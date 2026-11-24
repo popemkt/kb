@@ -49,6 +49,7 @@ const SCENES = {
   astral: () => import("../astral/astral-scene").then((m) => m.mountAstral),
   discField: () => import("../disc-field/disc-field-scene").then((m) => m.mountDiscField),
   gliding: () => import("../gliding/gliding-scene").then((m) => m.mountGliding),
+  ichiraku: () => import("../ichiraku/ichiraku-scene").then((m) => m.mountIchiraku),
 } satisfies Record<string, () => Promise<GpuBackdropMount>>;
 
 export type GpuSceneId = keyof typeof SCENES;

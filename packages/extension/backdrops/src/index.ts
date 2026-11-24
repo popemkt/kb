@@ -11,6 +11,7 @@ export {
   GLIDING_BACKDROP,
   GRADIENT_BACKDROP,
   GRADIENT_ORBS_BACKDROP,
+  ICHIRAKU_BACKDROP,
   LIGHT_TRAILS_BACKDROP,
   ASTRAL_BACKDROP,
   LENS_BACKDROP,
@@ -82,4 +83,10 @@ export {
   ASTRAL_KNOBS,
 } from "./knobs/astral.ts";
 export { GLIDING_KNOB_MAP, GLIDING_KNOBS } from "./knobs/gliding.ts";
+export {
+  ICHIRAKU_RAIN_KNOB,
+  ICHIRAKU_NEON_KNOB,
+  ICHIRAKU_INK_KNOB,
+  ICHIRAKU_KNOBS,
+} from "./knobs/ichiraku.ts";
 export { BackdropStudioParams, BackdropStudioView } from "./view.ts";
