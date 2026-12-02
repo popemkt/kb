@@ -154,7 +154,10 @@ function disposeSubtree(root: Object3D): void {
   for (const mat of materials) mat.dispose();
 }
 
-function buildWetStreet(shared: IchirakuUniforms, stage: SceneStage): Mesh {
+function buildWetStreet(
+  shared: IchirakuUniforms,
+  stage: SceneStage,
+): { readonly mesh: Mesh; readonly dispose: () => void } {
   // Canonical Three.js planar reflector: preserves `screenUV.flipX()` + ripple normal warp,
   // with `bounces: false` so WebGPU & WebGL2 never recurse on the floor pass.
   const reflection = reflector({ resolutionScale: 0.62, bounces: false });
@@ -167,7 +170,7 @@ function buildWetStreet(shared: IchirakuUniforms, stage: SceneStage): Mesh {
   street.rotation.x = -Math.PI / 2;
   street.position.set(0, 0, -2.5);
   stage.scene.add(street);
-  return street;
+  return { mesh: street, dispose: () => reflection.dispose() };
 }
 
 function createSharedUniforms(
@@ -293,7 +296,8 @@ function ichirakuParts(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
       blenderStage.dispose();
       disposeSubtree(live.group);
       disposeSubtree(rain.mesh);
-      disposeSubtree(street);
+      disposeSubtree(street.mesh);
+      street.dispose();
       textures.dispose();
     },
   };

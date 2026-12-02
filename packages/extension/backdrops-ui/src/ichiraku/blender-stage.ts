@@ -10,18 +10,17 @@ import {
   Group,
   LineSegments,
   Mesh,
-  MeshBasicNodeMaterial,
+  type MeshBasicNodeMaterial,
   type Material,
 } from "three/webgpu";
-import { sin, vec3 } from "three/tsl";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import creasesData from "./ichiraku-creases.json";
 import ichirakuGlbUrl from "./ichiraku.glb?url";
 import {
   creaseLineMaterial,
-  finalizeSceneColor,
   inkOutlineMaterial,
   painterlyCelMaterial,
+  solidTintMaterial,
   type CelOptions,
   type IchirakuUniforms,
 } from "./shaders";
@@ -295,11 +294,14 @@ function buildRoleMaterials(
   shared: IchirakuUniforms,
   textures: IchirakuTextures,
 ): Readonly<Record<string, MeshBasicNodeMaterial>> {
-  const cyanEmit = new MeshBasicNodeMaterial();
-  const pulse = sin(shared.time.mul(3.0)).mul(0.1).add(1.0).add(shared.writePulse.mul(0.75));
-  const nightGlow = vec3(0.32, 1.15, 1.38).mul(pulse).mul(shared.neonAmount);
-  const dayGlow = vec3(0.24, 0.54, 0.62);
-  cyanEmit.colorNode = finalizeSceneColor(shared, nightGlow, dayGlow);
+  const cyanEmit = solidTintMaterial(shared, {
+    night: [0.32, 1.15, 1.38],
+    day: [0.24, 0.54, 0.62],
+    useNeon: true,
+    pulseFreq: 3.0,
+    pulseAmp: 0.1,
+    writeBoost: 0.75,
+  });
 
   const roles: Record<string, MeshBasicNodeMaterial> = { MAT_cyan_emit: cyanEmit };
   for (const [key, opts] of Object.entries(CEL_ROLES)) {

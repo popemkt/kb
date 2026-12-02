@@ -21,6 +21,7 @@ import {
   DoubleSide,
   LineBasicNodeMaterial,
   MeshBasicNodeMaterial,
+  Vector3,
   type Texture,
   type UniformNode,
 } from "three/webgpu";
@@ -49,6 +50,7 @@ import {
   sin,
   smoothstep,
   texture,
+  uniform,
   uv,
   vec2,
   vec3,
@@ -89,9 +91,13 @@ const DAY_SUN_WARM = vec3(1.0, 0.95, 0.84);
 const DAY_SKY_BOUNCE = vec3(0.62, 0.8, 0.98);
 const DAY_GROUND_BOUNCE = vec3(0.92, 0.82, 0.66);
 
-function rgbVec(hex: number): TslNode<"vec3"> {
+function colorUniform(hex: number) {
   const c = new Color(hex);
-  return vec3(c.r, c.g, c.b);
+  return uniform(new Vector3(c.r, c.g, c.b));
+}
+
+function rgbUniform(r: number, g: number, b: number) {
+  return uniform(new Vector3(r, g, b));
 }
 
 /** Soft screen-space veil weight over kb's title & breadcrumbs (dark mode only; light mode stays naturally clean). */
@@ -198,7 +204,8 @@ function pbrSpecLobe(args: {
   readonly n: TslNode<"vec3">;
   readonly v: TslNode<"vec3">;
   readonly l: TslNode<"vec3">;
-  readonly roughness: number;
+  readonly specPow: TslNode<"float">;
+  readonly specNorm: TslNode<"float">;
   readonly f0: TslNode<"vec3">;
   readonly clearcoat: TslNode<"float">;
   readonly lightColor: TslNode<"vec3">;
@@ -209,14 +216,8 @@ function pbrSpecLobe(args: {
   const vdh = max(float(0.0), dot(args.v, h));
   const fPow = pow(float(1.0).sub(vdh).clamp(0, 1), float(5.0));
 
-  const r = Math.max(0.12, Math.min(0.98, args.roughness));
-  const specPow = Math.min(180, Math.max(6, 2 / (r * r * r * r + 0.004)));
-  const specNorm = (specPow + 2) / 25.13;
   const fBase = args.f0.add(vec3(1, 1, 1).sub(args.f0).mul(fPow));
-  const baseSpec = fBase
-    .mul(pow(ndh, float(specPow)))
-    .mul(specNorm)
-    .mul(ndl);
+  const baseSpec = fBase.mul(pow(ndh, args.specPow)).mul(args.specNorm).mul(ndl);
 
   const fCoat = vec3(0.04, 0.04, 0.04).add(vec3(0.96, 0.96, 0.96).mul(fPow));
   const coatSpec = fCoat
@@ -235,6 +236,10 @@ interface SurfaceContext {
   readonly brushSample: TslNode<"float">;
   readonly brushOffset: TslNode<"float">;
   readonly sideFog: TslNode<"float">;
+  readonly specPow: TslNode<"float">;
+  readonly specNorm: TslNode<"float">;
+  readonly metal: TslNode<"float">;
+  readonly clearcoat: TslNode<"float">;
 }
 
 function computeNightPbr(
@@ -242,12 +247,10 @@ function computeNightPbr(
   opts: CelOptions,
   ctx: SurfaceContext,
 ): TslNode<"vec3"> {
-  const baseCol = rgbVec(opts.base);
-  const shadowCol = rgbVec(opts.shade);
-  const litCol = rgbVec(opts.lit);
-  const rough = opts.roughness ?? 0.65;
-  const metal = opts.metalness ?? 0.0;
-  const wetCoat = float(opts.clearcoat ?? 0.0)
+  const baseCol = colorUniform(opts.base);
+  const shadowCol = colorUniform(opts.shade);
+  const litCol = colorUniform(opts.lit);
+  const wetCoat = ctx.clearcoat
     .add(smoothstep(0.45, 0.95, ctx.n.y).mul(0.38).mul(shared.rainAmount.clamp(0.1, 1.3)))
     .clamp(0, 1.0);
 
@@ -258,7 +261,7 @@ function computeNightPbr(
   albedo = mix(shadowCol.mul(0.42), albedo, ctx.aoCrevice.mul(0.84).add(0.16));
 
   if (opts.map !== undefined) {
-    const scale = opts.mapScale ?? 1;
+    const scale = uniform(opts.mapScale ?? 1);
     const uvXY = vec2(positionWorld.x.mul(scale), positionWorld.y.mul(scale));
     const uvZY = vec2(positionWorld.z.mul(scale), positionWorld.y.mul(scale));
     const wallUv = mix(uvXY, uvZY, smoothstep(0.42, 0.58, abs(ctx.n.x)));
@@ -266,8 +269,8 @@ function computeNightPbr(
   }
   albedo = albedo.mul(ctx.brushSample.sub(0.5).mul(0.26).add(0.86));
   const flankQuiet = smoothstep(10.5, 4.4, abs(positionWorld.x)).mul(0.58).add(0.42);
-  const diffuse = albedo.mul(flankQuiet).mul(1 - metal * 0.45);
-  const f0 = mix(vec3(0.04, 0.04, 0.04), litCol.mul(1.35), metal);
+  const diffuse = albedo.mul(flankQuiet).mul(float(1.0).sub(ctx.metal.mul(0.45)));
+  const f0 = mix(vec3(0.04, 0.04, 0.04), litCol.mul(1.35), ctx.metal);
 
   const signVec = SIGN_POS.sub(positionWorld);
   const signAtt = smoothstep(6.8, 1.2, length(signVec)).mul(shared.neonAmount);
@@ -275,7 +278,8 @@ function computeNightPbr(
     n: ctx.n,
     v: ctx.v,
     l: signVec.normalize(),
-    roughness: rough,
+    specPow: ctx.specPow,
+    specNorm: ctx.specNorm,
     f0,
     clearcoat: wetCoat,
     lightColor: CHARTREUSE_RIM.mul(signAtt).mul(0.58),
@@ -287,7 +291,8 @@ function computeNightPbr(
     n: ctx.n,
     v: ctx.v,
     l: tankVec.normalize(),
-    roughness: rough,
+    specPow: ctx.specPow,
+    specNorm: ctx.specNorm,
     f0,
     clearcoat: wetCoat,
     lightColor: CYAN_RIM.mul(tankAtt).mul(0.68),
@@ -301,12 +306,13 @@ function computeNightPbr(
     .mul(float(1.0).add(shared.writePulse.mul(0.35)));
   const lanternDiffuse = WARM_LANTERN_COLOR.mul(lanternMask)
     .mul(max(float(0.06), dot(ctx.n, lanternL)))
-    .mul((opts.lanternSpill ?? 0.35) * 0.72);
+    .mul(uniform((opts.lanternSpill ?? 0.35) * 0.72));
   const lanternSpec = pbrSpecLobe({
     n: ctx.n,
     v: ctx.v,
     l: lanternL,
-    roughness: rough,
+    specPow: ctx.specPow,
+    specNorm: ctx.specNorm,
     f0,
     clearcoat: wetCoat,
     lightColor: WARM_LANTERN_COLOR.mul(lanternMask).mul(0.85),
@@ -318,13 +324,13 @@ function computeNightPbr(
   )
     .mul(signAtt)
     .mul(rimVis)
-    .mul((opts.warmRim ?? 0.9) * 0.52);
+    .mul(uniform((opts.warmRim ?? 0.9) * 0.52));
   const cyanRimGlow = CYAN_RIM.mul(
     smoothstep(0.55, 0.69, ctx.fresnel.mul(smoothstep(0.2, 0.65, dot(ctx.n, CYAN_DIR)))),
   )
     .mul(tankAtt)
     .mul(rimVis)
-    .mul((opts.cyanRim ?? 0.8) * 0.48);
+    .mul(uniform((opts.cyanRim ?? 0.8) * 0.48));
 
   const upFace = smoothstep(0.55, 0.95, ctx.n.y).mul(ctx.aoCrevice);
   const skySpec = vec3(0.05, 0.08, 0.12)
@@ -349,12 +355,9 @@ function computeDayPbr(
   opts: CelOptions,
   ctx: SurfaceContext,
 ): TslNode<"vec3"> {
-  const dBaseCol = rgbVec(opts.dayBase ?? opts.lit);
-  const dShadeCol = rgbVec(opts.dayShade ?? opts.base);
-  const dLitCol = rgbVec(opts.dayLit ?? opts.lit);
-  const rough = opts.roughness ?? 0.65;
-  const metal = opts.metalness ?? 0.0;
-  const coat = float(opts.clearcoat ?? 0.0);
+  const dBaseCol = colorUniform(opts.dayBase ?? opts.lit);
+  const dShadeCol = colorUniform(opts.dayShade ?? opts.base);
+  const dLitCol = colorUniform(opts.dayLit ?? opts.lit);
 
   const dayNdl = dot(ctx.n, DAY_SUN_DIR)
     .add(ctx.brushOffset)
@@ -365,7 +368,7 @@ function computeDayPbr(
   surface = mix(dShadeCol.mul(0.7), surface, ctx.aoCrevice.mul(0.84).add(0.16));
 
   if (opts.map !== undefined) {
-    const scale = opts.mapScale ?? 1;
+    const scale = uniform(opts.mapScale ?? 1);
     const uvXY = vec2(positionWorld.x.mul(scale), positionWorld.y.mul(scale));
     const uvZY = vec2(positionWorld.z.mul(scale), positionWorld.y.mul(scale));
     const wallUv = mix(uvXY, uvZY, smoothstep(0.42, 0.58, abs(ctx.n.x)));
@@ -381,21 +384,22 @@ function computeDayPbr(
     .mul(0.14);
 
   // Real directional afternoon sun PBR specular + clearcoat sun-glints + metal IBL sky tint!
-  const f0 = mix(vec3(0.04, 0.04, 0.04), dLitCol, metal);
+  const f0 = mix(vec3(0.04, 0.04, 0.04), dLitCol, ctx.metal);
   const sunSpec = pbrSpecLobe({
     n: ctx.n,
     v: ctx.v,
     l: DAY_SUN_DIR,
-    roughness: rough,
+    specPow: ctx.specPow,
+    specNorm: ctx.specNorm,
     f0,
-    clearcoat: coat,
+    clearcoat: ctx.clearcoat,
     lightColor: DAY_SUN_WARM.mul(0.75),
   }).mul(ctx.aoCrevice.mul(0.7).add(0.3));
 
   const envReflect = mix(DAY_GROUND_BOUNCE, DAY_SKY_BOUNCE, hemiFactor)
     .mul(f0)
     .mul(ctx.fresnel.mul(0.65).add(0.35))
-    .mul(metal * 0.55 + (opts.clearcoat ?? 0) * 0.16)
+    .mul(uniform((opts.metalness ?? 0) * 0.55 + (opts.clearcoat ?? 0) * 0.16))
     .mul(ctx.aoCrevice);
 
   // Golden back-rim grazing mountain crest, tiled eaves & leaves from the visible sun behind Hokage Mountain!
@@ -405,15 +409,17 @@ function computeDayPbr(
     .mul(ctx.aoCrevice)
     .mul(0.28);
 
-  const clothSheen = dLitCol.mul(pow(ctx.fresnel, float(2.2))).mul((opts.sheen ?? 0) * 0.34);
+  const clothSheen = dLitCol
+    .mul(pow(ctx.fresnel, float(2.2)))
+    .mul(uniform((opts.sheen ?? 0) * 0.34));
   const leafSss = vec3(0.84, 0.96, 0.38)
     .mul(smoothstep(-0.1, 0.85, dot(ctx.n, DAY_SUN_DIR)))
     .mul(ctx.fresnel.mul(0.55).add(0.45))
-    .mul((opts.subsurface ?? 0) * 0.32);
+    .mul(uniform((opts.subsurface ?? 0) * 0.32));
 
   const depthMist = smoothstep(6.5, 22.0, positionWorld.z.negate()).mul(0.22);
   const lit = surface
-    .mul(1 - metal * 0.32)
+    .mul(float(1.0).sub(ctx.metal.mul(0.32)))
     .add(hemiBounce)
     .add(sunSpec)
     .add(envReflect)
@@ -430,7 +436,7 @@ export function painterlyCelMaterial(
   const material = new MeshBasicNodeMaterial();
   if (opts.doubleSide === true) material.side = DoubleSide;
 
-  const bScale = opts.brushScale ?? 0.55;
+  const bScale = uniform(opts.brushScale ?? 0.55);
   const brushUv = vec2(
     positionWorld.x.add(positionWorld.z).mul(bScale),
     positionWorld.y.mul(bScale),
@@ -447,7 +453,21 @@ export function painterlyCelMaterial(
     .clamp(0, 1);
   const sideFog = smoothstep(7.8, 13.8, abs(positionWorld.x));
 
-  const ctx: SurfaceContext = { n, v, aoCrevice, fresnel, brushSample, brushOffset, sideFog };
+  const r = Math.max(0.12, Math.min(0.98, opts.roughness ?? 0.65));
+  const specPowVal = Math.min(180, Math.max(6, 2 / (r * r * r * r + 0.004)));
+  const ctx: SurfaceContext = {
+    n,
+    v,
+    aoCrevice,
+    fresnel,
+    brushSample,
+    brushOffset,
+    sideFog,
+    specPow: uniform(specPowVal),
+    specNorm: uniform((specPowVal + 2) / 25.13),
+    metal: uniform(opts.metalness ?? 0),
+    clearcoat: uniform(opts.clearcoat ?? 0),
+  };
   const nightLit = computeNightPbr(shared, opts, ctx);
   const dayLit = computeDayPbr(shared, opts, ctx);
 
@@ -462,13 +482,13 @@ export function creaseLineMaterial(
   const material = new LineBasicNodeMaterial();
   material.transparent = true;
   material.depthWrite = false;
-  const col = rgbVec(opts.hex);
-  const glow = opts.glow ?? 1.0;
+  const col = colorUniform(opts.hex);
+  const glow = uniform(opts.glow ?? 1.0);
   const dayScale = mix(float(1.0), float(0.48), shared.dayLift);
   const sideFade = smoothstep(12.2, 6.8, abs(positionWorld.x));
   const veilFade = float(1.0).sub(textVeilWeight(shared));
   material.colorNode = mix(col.mul(glow), shared.paint(vec3(0.14, 0.18, 0.23)), shared.dayLift);
-  material.opacityNode = float(opts.baseOpacity)
+  material.opacityNode = uniform(opts.baseOpacity)
     .mul(shared.inkAmount)
     .mul(dayScale)
     .mul(sideFade)
@@ -480,7 +500,7 @@ export function creaseLineMaterial(
 export function inkOutlineMaterial(shared: IchirakuUniforms, width: number): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial();
   material.side = BackSide;
-  const scaledWidth = float(width).mul(mix(float(1.0), float(0.55), shared.dayLift));
+  const scaledWidth = uniform(width).mul(mix(float(1.0), float(0.55), shared.dayLift));
   material.positionNode = positionLocal.add(normalLocal.mul(scaledWidth));
   material.colorNode = finalizeSceneColor(
     shared,
@@ -501,11 +521,11 @@ export function norenClothMaterial(
 
   const hang = float(1.0).sub(uv().y);
   const gust = float(1.0).add(shared.writePulse.mul(1.8)).add(shared.navFlicker.mul(0.8));
-  const swayZ = sin(shared.time.mul(1.85).add(positionLocal.x.mul(2.1)).add(phaseOffset))
+  const swayZ = sin(shared.time.mul(1.85).add(positionLocal.x.mul(2.1)).add(uniform(phaseOffset)))
     .mul(0.052)
     .mul(hang.mul(hang))
     .mul(gust);
-  const wetSagY = hang.mul(hang).mul(-sagAmount);
+  const wetSagY = hang.mul(hang).mul(uniform(-sagAmount));
   material.positionNode = positionLocal.add(vec3(0, wetSagY, swayZ));
 
   const linen = texture(norenTex, uv()).rgb;
@@ -535,13 +555,13 @@ export function fresnelGlassMaterial(
   material.side = DoubleSide;
 
   const ndv = abs(dot(normalView, positionViewDirection)).clamp(0, 1);
-  const fresnel = pow(float(1.0).sub(ndv), float(opts.isTube === true ? 2.0 : 2.35));
+  const fresnel = pow(float(1.0).sub(ndv), uniform(opts.isTube === true ? 2.0 : 2.35));
 
-  const tintCol = rgbVec(opts.tint);
-  const rimCol = rgbVec(opts.rim);
+  const tintCol = colorUniform(opts.tint);
+  const rimCol = colorUniform(opts.rim);
   const pulse = float(1.0).add(shared.writePulse.mul(0.38));
 
-  const tubeScale = opts.isTube === true ? 0.42 : 0.68;
+  const tubeScale = uniform(opts.isTube === true ? 0.42 : 0.68);
   const nightCol = mix(tintCol.mul(0.35), rimCol.mul(1.05), fresnel)
     .mul(pulse)
     .mul(tubeScale)
@@ -550,10 +570,118 @@ export function fresnelGlassMaterial(
 
   material.colorNode = mix(nightCol, shared.paint(dayCol), shared.dayLift);
   material.opacityNode = fresnel
-    .mul(opts.isTube === true ? 0.54 : 0.62)
-    .add(opts.isTube === true ? 0.14 : 0.08)
+    .mul(uniform(opts.isTube === true ? 0.54 : 0.62))
+    .add(uniform(opts.isTube === true ? 0.14 : 0.08))
     .clamp(0.06, 0.78);
   return material;
+}
+
+/** Shared uniform-driven textured panel shader for signs, menus, HUD, vending & kitchen interior. */
+export function texturedPanelMaterial(
+  shared: IchirakuUniforms,
+  tex: Texture,
+  opts: {
+    readonly nightGain: number;
+    readonly dayGain: number;
+    readonly pulseGain?: number;
+    readonly useNeon?: boolean;
+  },
+): MeshBasicNodeMaterial {
+  const material = new MeshBasicNodeMaterial();
+  const sample = texture(tex, uv()).rgb;
+  const neonScale = mix(float(1.0), shared.neonAmount, uniform(opts.useNeon === true ? 1.0 : 0.0));
+  const nightCol = sample
+    .mul(uniform(opts.nightGain).add(shared.writePulse.mul(uniform(opts.pulseGain ?? 0.0))))
+    .mul(neonScale);
+  const dayCol = sample.mul(uniform(opts.dayGain));
+  material.colorNode = finalizeSceneColor(shared, nightCol, dayCol);
+  return material;
+}
+
+/** Shared uniform-driven solid tint shader for small opaque props (slats, wires, lanterns, eyes, fish). */
+export function solidTintMaterial(
+  shared: IchirakuUniforms,
+  opts: {
+    readonly night: readonly [number, number, number];
+    readonly day: readonly [number, number, number];
+    readonly useNeon?: boolean;
+    readonly pulseAmp?: number;
+    readonly pulseFreq?: number;
+    readonly writeBoost?: number;
+    readonly useFinalize?: boolean;
+  },
+): MeshBasicNodeMaterial {
+  const material = new MeshBasicNodeMaterial();
+  const nightCol = rgbUniform(opts.night[0], opts.night[1], opts.night[2]);
+  const dayCol = rgbUniform(opts.day[0], opts.day[1], opts.day[2]);
+  const wave = sin(shared.time.mul(uniform(opts.pulseFreq ?? 0.0)))
+    .mul(uniform(opts.pulseAmp ?? 0.0))
+    .add(float(1.0))
+    .add(shared.writePulse.mul(uniform(opts.writeBoost ?? 0.0)));
+  const neonScale = mix(float(1.0), shared.neonAmount, uniform(opts.useNeon === true ? 1.0 : 0.0));
+  const nightOut = nightCol.mul(wave).mul(neonScale);
+  const direct = mix(nightOut, dayCol, shared.dayLift);
+  const finalized = finalizeSceneColor(shared, nightOut, dayCol);
+  material.colorNode = mix(direct, finalized, uniform(opts.useFinalize === false ? 0.0 : 1.0));
+  return material;
+}
+
+/** Shared uniform-driven additive radial halo card shader. */
+export function radialGlowMaterial(
+  shared: IchirakuUniforms,
+  hex: number,
+  strength: number,
+): MeshBasicNodeMaterial {
+  const mat = new MeshBasicNodeMaterial();
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.blending = AdditiveBlending;
+  mat.side = DoubleSide;
+  const d = length(uv().sub(0.5)).mul(2.0);
+  const falloff = smoothstep(1.0, 0.0, d);
+  mat.colorNode = colorUniform(hex);
+  mat.opacityNode = falloff
+    .mul(falloff)
+    .mul(uniform(strength))
+    .mul(shared.neonAmount)
+    .mul(mix(float(1.0), float(0.08), shared.dayLift));
+  return mat;
+}
+
+/** Shared uniform-driven ribbed chochin paper lantern body shader. */
+export function chochinBodyMaterial(
+  shared: IchirakuUniforms,
+  brightness: number,
+): MeshBasicNodeMaterial {
+  const bodyMat = new MeshBasicNodeMaterial();
+  const y = uv().y;
+  const ribs = smoothstep(0.08, 0.28, abs(sin(y.mul(22.0))));
+  const coreCol = mix(vec3(0.95, 0.28, 0.05), vec3(1.0, 0.72, 0.24), smoothstep(0.05, 0.85, y));
+  const nightBody = coreCol
+    .mul(ribs.mul(0.42).add(0.58))
+    .mul(uniform(brightness).add(shared.writePulse.mul(0.32)).mul(1.05));
+  const dayBody = mix(
+    vec3(0.76, 0.28, 0.14),
+    vec3(0.92, 0.56, 0.28),
+    smoothstep(0.05, 0.85, y),
+  ).mul(ribs.mul(0.28).add(0.72));
+  bodyMat.colorNode = finalizeSceneColor(shared, nightBody, dayBody);
+  return bodyMat;
+}
+
+/** Shared uniform-driven daytime-only fading solid shader (perched sparrows). */
+export function dayFadeSolidMaterial(
+  shared: IchirakuUniforms,
+  rgb: readonly [number, number, number],
+  opacity: number,
+): MeshBasicNodeMaterial {
+  const mat = new MeshBasicNodeMaterial();
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.side = DoubleSide;
+  mat.colorNode = shared.paint(rgbUniform(rgb[0], rgb[1], rgb[2]));
+  mat.opacityNode = shared.dayLift.mul(uniform(opacity));
+  return mat;
 }
 
 function puddleSplashRipples(
@@ -745,7 +873,7 @@ export function steamWispMaterial(shared: IchirakuUniforms, phase: number): Mesh
   const p = uv();
   const scroll = vec3(
     p.x.mul(2.1).add(sin(p.y.mul(4.2).sub(shared.time.mul(1.1))).mul(0.22)),
-    p.y.mul(2.0).sub(shared.time.mul(0.42)).add(float(phase)),
+    p.y.mul(2.0).sub(shared.time.mul(0.42)).add(uniform(phase)),
     shared.time.mul(0.14),
   );
   const wisp = mx_fractal_noise_float(scroll, 3, 2.0, 0.5).mul(0.5).add(0.5);
@@ -773,7 +901,7 @@ export function groundMistMaterial(shared: IchirakuUniforms, phase: number): Mes
 
   const p = uv();
   const drift = vec3(
-    p.x.mul(1.8).add(shared.time.mul(0.06)).add(float(phase)),
+    p.x.mul(1.8).add(shared.time.mul(0.06)).add(uniform(phase)),
     p.y.mul(2.2),
     shared.time.mul(0.05),
   );
@@ -807,19 +935,19 @@ export function sunDiscMaterial(
     .mul(0.38)
     .add(0.62);
   const pulse = sin(shared.time.mul(1.15)).mul(0.05).add(0.95);
+  const wide = uniform(isWideHalo ? 1.0 : 0.0);
 
-  if (isWideHalo) {
-    const glow = smoothstep(1.0, 0.0, r);
-    material.colorNode = shared.paint(mix(vec3(1.0, 0.9, 0.68), vec3(1.0, 0.97, 0.84), glow));
-    material.opacityNode = glow.mul(glow).mul(0.52).mul(pulse).mul(shared.dayLift);
-    return material;
-  }
+  const glow = smoothstep(1.0, 0.0, r);
+  const haloCol = mix(vec3(1.0, 0.9, 0.68), vec3(1.0, 0.97, 0.84), glow);
+  const haloAlpha = glow.mul(glow).mul(0.52);
 
   const core = smoothstep(0.42, 0.18, r);
   const corona = smoothstep(1.0, 0.16, r).mul(spokes);
-  const sunCol = mix(vec3(1.0, 0.86, 0.5), vec3(1.0, 0.99, 0.92), core);
-  material.colorNode = shared.paint(sunCol);
-  material.opacityNode = core.max(corona.mul(0.72)).mul(pulse).mul(shared.dayLift);
+  const discCol = mix(vec3(1.0, 0.86, 0.5), vec3(1.0, 0.99, 0.92), core);
+  const discAlpha = core.max(corona.mul(0.72));
+
+  material.colorNode = shared.paint(mix(discCol, haloCol, wide));
+  material.opacityNode = mix(discAlpha, haloAlpha, wide).mul(pulse).mul(shared.dayLift);
   return material;
 }
 
@@ -835,13 +963,14 @@ export function sunRayMaterial(
   material.side = DoubleSide;
 
   const p = uv();
+  const phaseU = uniform(phase);
   const across = smoothstep(0.5, 0.05, abs(p.x.sub(0.5)));
   const along = smoothstep(0.0, 0.32, p.y).mul(smoothstep(1.0, 0.08, p.y));
-  const shafts = sin(p.x.mul(14.0).add(shared.time.mul(0.24)).add(float(phase)))
+  const shafts = sin(p.x.mul(14.0).add(shared.time.mul(0.24)).add(phaseU))
     .mul(0.24)
     .add(0.76);
   const shimmer = mx_fractal_noise_float(
-    vec3(p.x.mul(2.4), p.y.mul(1.4).sub(shared.time.mul(0.09)), float(phase)),
+    vec3(p.x.mul(2.4), p.y.mul(1.4).sub(shared.time.mul(0.09)), phaseU),
     2,
     2.0,
     0.5,
@@ -855,7 +984,7 @@ export function sunRayMaterial(
     .mul(along)
     .mul(shafts)
     .mul(shimmer)
-    .mul(strength)
+    .mul(uniform(strength))
     .mul(shared.dayLift)
     .clamp(0, 0.42);
   return material;

@@ -23,7 +23,12 @@ import {
   type Vector3,
 } from "three/webgpu";
 import { length, mix, smoothstep, uv, vec3 } from "three/tsl";
-import { sunDiscMaterial, sunRayMaterial, type IchirakuUniforms } from "./shaders";
+import {
+  dayFadeSolidMaterial,
+  sunDiscMaterial,
+  sunRayMaterial,
+  type IchirakuUniforms,
+} from "./shaders";
 
 export interface DaytimeLifeHandle {
   readonly group: Group;
@@ -105,19 +110,8 @@ function buildWireSparrows(
   shared: IchirakuUniforms,
   frontWire: CatmullRomCurve3,
 ): readonly PerchedSparrow[] {
-  const bodyMat = new MeshBasicNodeMaterial();
-  bodyMat.transparent = true;
-  bodyMat.depthWrite = false;
-  bodyMat.side = DoubleSide;
-  bodyMat.colorNode = shared.paint(vec3(0.14, 0.17, 0.24));
-  bodyMat.opacityNode = shared.dayLift.mul(0.96);
-
-  const bellyMat = new MeshBasicNodeMaterial();
-  bellyMat.transparent = true;
-  bellyMat.depthWrite = false;
-  bellyMat.side = DoubleSide;
-  bellyMat.colorNode = shared.paint(vec3(0.78, 0.7, 0.56));
-  bellyMat.opacityNode = shared.dayLift.mul(0.96);
+  const bodyMat = dayFadeSolidMaterial(shared, [0.14, 0.17, 0.24], 0.96);
+  const bellyMat = dayFadeSolidMaterial(shared, [0.78, 0.7, 0.56], 0.96);
 
   // Sample exact points along the live catenary wire so every sparrow perches cleanly with zero floating!
   const perchSpecs = [

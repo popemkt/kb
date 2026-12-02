@@ -13,10 +13,8 @@
  *   Rock cliff silhouette.
  */
 import {
-  AdditiveBlending,
   BoxGeometry,
   CatmullRomCurve3,
-  Color,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -29,14 +27,18 @@ import {
   TubeGeometry,
   Vector3,
 } from "three/webgpu";
-import { abs, float, length, mix, sin, smoothstep, texture, uv, vec3 } from "three/tsl";
+import { float, mix, sin, smoothstep, texture, uv, vec3 } from "three/tsl";
 import { buildDaytimeLife } from "./daytime-life";
 import {
+  chochinBodyMaterial,
   finalizeSceneColor,
   fresnelGlassMaterial,
   groundMistMaterial,
   norenClothMaterial,
+  radialGlowMaterial,
+  solidTintMaterial,
   steamWispMaterial,
+  texturedPanelMaterial,
   type IchirakuUniforms,
 } from "./shaders";
 import type { IchirakuTextures } from "./textures";
@@ -53,42 +55,17 @@ function radialGlowCard(
   hex: number,
   strength: number,
 ): Mesh {
-  const mat = new MeshBasicNodeMaterial();
-  mat.transparent = true;
-  mat.depthWrite = false;
-  mat.blending = AdditiveBlending;
-  mat.side = DoubleSide;
-  const col = new Color(hex);
-  const d = length(uv().sub(0.5)).mul(2.0);
-  const falloff = smoothstep(1.0, 0.0, d);
-  mat.colorNode = vec3(col.r, col.g, col.b);
-  mat.opacityNode = falloff
-    .mul(falloff)
-    .mul(strength)
-    .mul(shared.neonAmount)
-    .mul(mix(float(1.0), float(0.08), shared.dayLift));
-  return new Mesh(new PlaneGeometry(w, h), mat);
+  return new Mesh(new PlaneGeometry(w, h), radialGlowMaterial(shared, hex, strength));
 }
 
 function buildChochinLantern(shared: IchirakuUniforms, brightness: number): Group {
   const lantern = new Group();
-  const bodyMat = new MeshBasicNodeMaterial();
-  const y = uv().y;
-  const ribs = smoothstep(0.08, 0.28, abs(sin(y.mul(22.0))));
-  const coreCol = mix(vec3(0.95, 0.28, 0.05), vec3(1.0, 0.72, 0.24), smoothstep(0.05, 0.85, y));
-  // Daytime lanterns read as warm sunlit paper (unlit, zero halo); night lanterns glow fiery orange!
-  const nightBody = coreCol
-    .mul(ribs.mul(0.42).add(0.58))
-    .mul(float(brightness).add(shared.writePulse.mul(0.32)).mul(1.05));
-  const dayBody = mix(
-    vec3(0.76, 0.28, 0.14),
-    vec3(0.92, 0.56, 0.28),
-    smoothstep(0.05, 0.85, y),
-  ).mul(ribs.mul(0.28).add(0.72));
-  bodyMat.colorNode = finalizeSceneColor(shared, nightBody, dayBody);
-
-  const capMat = new MeshBasicNodeMaterial();
-  capMat.colorNode = vec3(0.07, 0.05, 0.08);
+  const bodyMat = chochinBodyMaterial(shared, brightness);
+  const capMat = solidTintMaterial(shared, {
+    night: [0.07, 0.05, 0.08],
+    day: [0.07, 0.05, 0.08],
+    useFinalize: false,
+  });
   const body = new Mesh(new SphereGeometry(0.18, 14, 12), bodyMat);
   body.scale.set(0.84, 1.32, 0.84);
   const topCap = new Mesh(new CylinderGeometry(0.1, 0.12, 0.055, 10), capMat);
@@ -109,9 +86,10 @@ function addIchirakuCounterDetails(
   textures: IchirakuTextures,
 ): (elapsed: number) => void {
   // Chalk menu board face mounted cleanly parallel & 1.5cm proud of the wooden A-frame from top to bottom!
-  const menuMat = new MeshBasicNodeMaterial();
-  const menuTex = texture(textures.menuBoard, uv()).rgb;
-  menuMat.colorNode = finalizeSceneColor(shared, menuTex.mul(0.76), menuTex.mul(0.95));
+  const menuMat = texturedPanelMaterial(shared, textures.menuBoard, {
+    nightGain: 0.76,
+    dayGain: 0.95,
+  });
   const menuFace = new Mesh(new PlaneGeometry(0.46, 0.74), menuMat);
   menuFace.rotation.order = "YXZ";
   menuFace.rotation.set(-0.14, 0.34, 0);
@@ -119,8 +97,10 @@ function addIchirakuCounterDetails(
   group.add(menuFace);
 
   // Cute eyes on Naruto's green Gama-chan frog coin purse resting on the counter!
-  const gamaEyeMat = new MeshBasicNodeMaterial();
-  gamaEyeMat.colorNode = finalizeSceneColor(shared, vec3(0.92, 0.92, 0.88), vec3(0.92, 0.92, 0.88));
+  const gamaEyeMat = solidTintMaterial(shared, {
+    night: [0.92, 0.92, 0.88],
+    day: [0.92, 0.92, 0.88],
+  });
   for (const gx of [0.15, 0.21]) {
     const ge = new Mesh(new SphereGeometry(0.011, 6, 6), gamaEyeMat);
     ge.position.set(gx, 1.155, 0.685);
@@ -128,8 +108,11 @@ function addIchirakuCounterDetails(
   }
 
   // Two tiny warm lantern-lit eyes on the curled alley cat sheltering dry under the counter!
-  const eyeMat = new MeshBasicNodeMaterial();
-  eyeMat.colorNode = vec3(1.0, 0.82, 0.35).mul(mix(float(1.0), float(0.4), shared.dayLift));
+  const eyeMat = solidTintMaterial(shared, {
+    night: [1.0, 0.82, 0.35],
+    day: [0.4, 0.328, 0.14],
+    useFinalize: false,
+  });
   for (const ex of [-0.025, 0.025]) {
     const eye = new Mesh(new SphereGeometry(0.012, 6, 6), eyeMat);
     eye.position.set(0.46 + ex, 0.23, 0.99);
@@ -178,13 +161,11 @@ function buildIchirakuOverlays(
   group.rotation.y = 0.24;
 
   // Warm golden Ichiraku kitchen interior (the single primary warm hero in both dark & light mode).
-  const kitchenMat = new MeshBasicNodeMaterial();
-  const kitchenTex = texture(textures.kitchenInterior, uv()).rgb;
-  kitchenMat.colorNode = finalizeSceneColor(
-    shared,
-    kitchenTex.mul(float(1.12).add(shared.writePulse.mul(0.32))),
-    kitchenTex.mul(0.86),
-  );
+  const kitchenMat = texturedPanelMaterial(shared, textures.kitchenInterior, {
+    nightGain: 1.12,
+    dayGain: 0.86,
+    pulseGain: 0.32,
+  });
   const kitchen = new Mesh(new PlaneGeometry(3.26, 1.34), kitchenMat);
   kitchen.position.set(0, 1.63, -0.71);
   group.add(kitchen);
@@ -251,14 +232,17 @@ function buildKoshiWindow(
   warmth: number,
 ): Group {
   const win = new Group();
-  const shojiMat = new MeshBasicNodeMaterial();
-  const nightShoji = vec3(0.9 * warmth, 0.58 * warmth, 0.25 * warmth).mul(shared.neonAmount);
-  const dayShoji = vec3(0.84, 0.8, 0.72);
-  shojiMat.colorNode = finalizeSceneColor(shared, nightShoji, dayShoji);
+  const shojiMat = solidTintMaterial(shared, {
+    night: [0.9 * warmth, 0.58 * warmth, 0.25 * warmth],
+    day: [0.84, 0.8, 0.72],
+    useNeon: true,
+  });
   win.add(new Mesh(new PlaneGeometry(w, h), shojiMat));
 
-  const slatMat = new MeshBasicNodeMaterial();
-  slatMat.colorNode = finalizeSceneColor(shared, vec3(0.07, 0.055, 0.065), vec3(0.32, 0.22, 0.18));
+  const slatMat = solidTintMaterial(shared, {
+    night: [0.07, 0.055, 0.065],
+    day: [0.32, 0.22, 0.18],
+  });
   const topBar = new Mesh(new BoxGeometry(w + 0.14, 0.08, 0.08), slatMat);
   topBar.position.set(0, h * 0.5 + 0.03, 0.03);
   const botBar = new Mesh(new BoxGeometry(w + 0.14, 0.08, 0.08), slatMat);
@@ -316,13 +300,11 @@ function buildAlleyOverlays(
   const group = new Group();
 
   // Relocated `ラーメン` lantern cleanly outside Ichiraku's tiled roof eave (zero clipping!).
-  const poleSignMat = new MeshBasicNodeMaterial();
-  const poleTex = texture(textures.poleLantern, uv()).rgb;
-  poleSignMat.colorNode = finalizeSceneColor(
-    shared,
-    poleTex.mul(1.02).mul(shared.neonAmount),
-    poleTex.mul(0.92),
-  );
+  const poleSignMat = texturedPanelMaterial(shared, textures.poleLantern, {
+    nightGain: 1.02,
+    dayGain: 0.92,
+    useNeon: true,
+  });
   const poleSignFace = new Mesh(new PlaneGeometry(0.36, 0.86), poleSignMat);
   poleSignFace.position.set(-4.22, 2.68, -1.05);
   const poleHalo = radialGlowCard(shared, 1.5, 1.85, 0xd0e848, 0.14);
@@ -330,13 +312,11 @@ function buildAlleyOverlays(
   group.add(poleSignFace, poleHalo);
 
   // Subtle dim Japanese drink vending machine tucked cleanly against House 3's left facade.
-  const vendMat = new MeshBasicNodeMaterial();
-  const vendTex = texture(textures.vendingFace, uv()).rgb;
-  vendMat.colorNode = finalizeSceneColor(
-    shared,
-    vendTex.mul(0.55).mul(shared.neonAmount),
-    vendTex.mul(0.9),
-  );
+  const vendMat = texturedPanelMaterial(shared, textures.vendingFace, {
+    nightGain: 0.55,
+    dayGain: 0.9,
+    useNeon: true,
+  });
   const vendFace = new Mesh(new PlaneGeometry(0.94, 1.58), vendMat);
   vendFace.position.set(-8.45, 1.12, -1.57);
   const vendHalo = radialGlowCard(shared, 1.85, 2.0, 0x56a8b8, 0.09);
@@ -355,9 +335,10 @@ function buildAlleyOverlays(
   group.add(crestCard);
 
   // Konoha village mission notice board centered cleanly between pillar (-7.82) and shutter (-6.82)!
-  const noticeMat = new MeshBasicNodeMaterial();
-  const noticeTex = texture(textures.noticeBoard, uv()).rgb;
-  noticeMat.colorNode = finalizeSceneColor(shared, noticeTex.mul(0.58), noticeTex.mul(0.94));
+  const noticeMat = texturedPanelMaterial(shared, textures.noticeBoard, {
+    nightGain: 0.58,
+    dayGain: 0.94,
+  });
   const noticeFace = new Mesh(new PlaneGeometry(0.78, 0.58), noticeMat);
   noticeFace.position.set(-7.3, 1.56, -2.12);
   group.add(noticeFace);
@@ -372,37 +353,40 @@ function buildAlleyOverlays(
   group.add(koshiHolder);
 
   // Tiny dim candle glint tucked inside the roadside *hokora* shrine beside House 4.
-  const candleMat = new MeshBasicNodeMaterial();
-  candleMat.colorNode = vec3(1.0, 0.68, 0.25).mul(sin(shared.time.mul(6.2)).mul(0.15).add(0.85));
+  const candleMat = solidTintMaterial(shared, {
+    night: [0.85, 0.578, 0.2125],
+    day: [0.85, 0.578, 0.2125],
+    pulseFreq: 6.2,
+    pulseAmp: 0.176,
+    useFinalize: false,
+  });
   const candle = new Mesh(new SphereGeometry(0.03, 8, 6), candleMat);
   candle.position.set(7.62, 1.12, -1.04);
   group.add(candle);
 
   // Real painted Japanese back-alley signs (`営業中` staggered cleanly in the alley gap & `酒処` above it!).
-  const openMat = new MeshBasicNodeMaterial();
-  const openTex = texture(textures.alleyOpen, uv()).rgb;
-  openMat.colorNode = finalizeSceneColor(
-    shared,
-    openTex.mul(0.95).mul(shared.neonAmount),
-    openTex.mul(0.92),
-  );
+  const openMat = texturedPanelMaterial(shared, textures.alleyOpen, {
+    nightGain: 0.95,
+    dayGain: 0.92,
+    useNeon: true,
+  });
   const openSign = new Mesh(new PlaneGeometry(0.36, 0.96), openMat);
   openSign.position.set(2.15, 2.02, -5.65);
 
-  const barMat = new MeshBasicNodeMaterial();
-  const barTex = texture(textures.alleyBar, uv()).rgb;
-  barMat.colorNode = finalizeSceneColor(
-    shared,
-    barTex.mul(0.88).mul(shared.neonAmount),
-    barTex.mul(0.92),
-  );
+  const barMat = texturedPanelMaterial(shared, textures.alleyBar, {
+    nightGain: 0.88,
+    dayGain: 0.92,
+    useNeon: true,
+  });
   const barSign = new Mesh(new PlaneGeometry(0.34, 0.92), barMat);
   barSign.position.set(2.62, 2.88, -4.2);
   group.add(openSign, barSign);
 
   // Properly anchored catenary powerlines spanning between our far-left & far-right poles and alley roofs!
-  const wireMat = new MeshBasicNodeMaterial();
-  wireMat.colorNode = finalizeSceneColor(shared, vec3(0.06, 0.07, 0.09), vec3(0.22, 0.25, 0.3));
+  const wireMat = solidTintMaterial(shared, {
+    night: [0.06, 0.07, 0.09],
+    day: [0.22, 0.25, 0.3],
+  });
   const curves = WIRE_SPANS.map(([p0, p1, p2]) => new CatmullRomCurve3([p0, p1, p2]));
   for (const curve of curves) {
     group.add(new Mesh(new TubeGeometry(curve, 26, 0.014, 5, false), wireMat));
@@ -462,13 +446,12 @@ function addAquariumGlassAndHoses(
   textures: IchirakuTextures,
 ): void {
   // Recessed glowing Konoha Chakra-Charger HUD screen on pedestal console!
-  const panelMat = new MeshBasicNodeMaterial();
-  const hudTex = texture(textures.chargeScreen, uv()).rgb;
-  panelMat.colorNode = finalizeSceneColor(
-    shared,
-    hudTex.mul(float(1.05).add(shared.writePulse.mul(0.38))).mul(shared.neonAmount),
-    hudTex.mul(0.68),
-  );
+  const panelMat = texturedPanelMaterial(shared, textures.chargeScreen, {
+    nightGain: 1.05,
+    dayGain: 0.68,
+    pulseGain: 0.38,
+    useNeon: true,
+  });
   const panel = new Mesh(new PlaneGeometry(0.44, 0.22), panelMat);
   panel.position.set(-0.3, 0.68, 0.648);
   panel.rotation.x = -0.28;
@@ -486,10 +469,12 @@ function addAquariumGlassAndHoses(
   liquidCyl.position.y = 1.68;
   liquidCyl.renderOrder = 1;
 
-  const meniscusMat = new MeshBasicNodeMaterial();
-  meniscusMat.colorNode = vec3(0.34, 1.05, 1.18).mul(
-    mix(shared.neonAmount, float(0.5), shared.dayLift),
-  );
+  const meniscusMat = solidTintMaterial(shared, {
+    night: [0.34, 1.05, 1.18],
+    day: [0.17, 0.525, 0.59],
+    useNeon: true,
+    useFinalize: false,
+  });
   const meniscus = new Mesh(new CylinderGeometry(0.47, 0.47, 0.03, 24), meniscusMat);
   meniscus.position.y = 2.25;
   meniscus.renderOrder = 2;
@@ -551,8 +536,11 @@ function buildAquariumLive(
   kiosk.rotation.y = -0.45;
   addAquariumGlassAndHoses(kiosk, shared, textures);
 
-  const fishMat = new MeshBasicNodeMaterial();
-  fishMat.colorNode = vec3(0.015, 0.04, 0.075);
+  const fishMat = solidTintMaterial(shared, {
+    night: [0.015, 0.04, 0.075],
+    day: [0.015, 0.04, 0.075],
+    useFinalize: false,
+  });
   const fishSpecs = [
     { y: 1.48, r: 0.24, speed: 0.72, phase: 0.2, scale: 1.38 },
     { y: 1.72, r: 0.28, speed: -0.58, phase: 1.8, scale: 1.55 },
@@ -569,10 +557,12 @@ function buildAquariumLive(
   });
 
   const bubbleCount = 20;
-  const bubbleMat = new MeshBasicNodeMaterial();
-  bubbleMat.colorNode = vec3(0.62, 1.25, 1.4).mul(
-    mix(shared.neonAmount, float(0.55), shared.dayLift),
-  );
+  const bubbleMat = solidTintMaterial(shared, {
+    night: [0.62, 1.25, 1.4],
+    day: [0.341, 0.6875, 0.77],
+    useNeon: true,
+    useFinalize: false,
+  });
   const bubbles = new InstancedMesh(new SphereGeometry(0.019, 8, 6), bubbleMat, bubbleCount);
   bubbles.renderOrder = 3;
   kiosk.add(bubbles);
