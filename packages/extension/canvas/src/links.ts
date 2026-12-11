@@ -3,6 +3,7 @@
  * read and written on any item, and the link item, a card for a web page
  * (`CanvasLinkNode`), whose address is where it leads.
  */
+import { isLinkAddress } from "@kb/model";
 import type { CanvasNode, CanvasNodeBase } from "./doc.ts";
 import { dropExtra } from "./extra.ts";
 import { isRecord } from "./fields.ts";
@@ -18,12 +19,12 @@ export type CanvasItemLink =
   | { readonly node: string; readonly item?: string }
   | { readonly item: string };
 
-/** The schemes a link's web address may have: a page or a mail, never script or data. */
-const LINK_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "mailto:"]);
-
-/** Whether `raw` is a web address a link may lead to (`LINK_SCHEMES`). */
+/**
+ * Whether `raw` is an address a link may lead to: one a link in kb may open
+ * (`@kb/model`'s `isLinkAddress`, the one statement of it), and one that parses.
+ */
 export function isLinkUrl(raw: string): boolean {
-  return URL.canParse(raw) && LINK_SCHEMES.has(new URL(raw).protocol);
+  return isLinkAddress(raw) && URL.canParse(raw);
 }
 
 /** A non-empty id, or undefined. */

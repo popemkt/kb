@@ -10,6 +10,7 @@
  */
 import { isAssetPath, mediaKindFromHref, type AssetMediaKind } from "./asset.ts";
 import { normalizeUrl } from "./field-value.ts";
+import { isLinkAddress } from "./link-address.ts";
 
 export type InlineSeg =
   | { t: "text"; v: string }
@@ -68,15 +69,17 @@ export function inlineSpanSource(span: InlineSpan): string {
 const CACHE_MAX = 256;
 const parseCache = new Map<string, InlineSpan[]>();
 
-/**
- * Only these link targets render as <a href>; anything else (javascript:,
- * data:, vbscript:, …) is left as plain text. Protocol-relative and
- * relative paths (assets/… for W6a media) are allowed.
- */
-const SAFE_HREF = /^(https?:\/\/|mailto:|#|\/|\.\/|\.\.\/|assets\/)/i;
+/** A target inside kb's own origin: a fragment, a path, or an asset (W6a media). */
+const RELATIVE_HREF = /^(#|\/|\.\.?\/|assets\/)/i;
 
+/**
+ * Whether a link target renders as <a href>: an address a link in kb may open
+ * (`isLinkAddress`, the one statement of it) or a target inside kb's own
+ * origin. Anything else is left as plain text.
+ */
 export function isSafeHref(href: string): boolean {
-  return SAFE_HREF.test(href.trim());
+  const h = href.trim();
+  return isLinkAddress(h) || RELATIVE_HREF.test(h);
 }
 
 /** Memoized source-keeping parse, keyed by full text. */

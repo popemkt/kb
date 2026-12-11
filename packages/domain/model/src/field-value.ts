@@ -17,36 +17,31 @@ import type { NodeLike } from "./node-like.ts";
 import type { NodeId, PropValue } from "./model.ts";
 import { parseDateInput, parseDay, type LocalDate } from "./local-date.ts";
 import { parseSecretRef } from "./secret-ref.ts";
+import { addressScheme, isLinkAddress } from "./link-address.ts";
 
 /** Why a secret field refuses what it was handed: it holds where a key is, not a key. */
 const NOT_A_SECRET_REF =
   "is not a secret reference (env:NAME, dotenv:/absolute/path#KEY or keychain:service[/account]); a key is never stored";
 
-/** The schemes a url value may carry: the ones a link in kb may open. */
-const LINK_SCHEME = /^(https?:\/\/|mailto:)/i;
-/** Any `scheme:` prefix, so an unsafe one is refused rather than prefixed. */
-const ANY_SCHEME = /^[a-z][a-z\d+.-]*:/i;
-/** `host:port` reads like a scheme to the pattern above, and is not one. */
-const HOST_PORT = /^[a-z\d-]+(\.[a-z\d-]+)*:\d+(\/|$)/i;
 /** A bare host: labels separated by dots (or `localhost`), then anything. */
 const BARE_HOST = /^(localhost|[a-z\d-]+(\.[a-z\d-]+)+)(:\d+)?([/?#]|$)/i;
 
 /**
  * A url value's canonical form, or null when the input is not a link.
  *
- * Trims; keeps an `http(s)://` or `mailto:` link as written; makes a bare
- * host (`example.com/x`, `localhost:3000`) and a protocol-relative `//host`
- * an `https://` link; and refuses every other scheme (`javascript:`,
- * `data:`, …) and anything with whitespace in it. Empty stays empty: an unset
+ * Trims; keeps an address a link may open (`isLinkAddress`) as written;
+ * makes a bare host (`example.com/x`, `localhost:3000`) and a
+ * protocol-relative `//host` an `https://` link; and refuses every other
+ * scheme and anything with whitespace in it. Empty stays empty: an unset
  * url is not an invalid one. Idempotent: a canonical url normalizes to itself.
  */
 export function normalizeUrl(raw: string): string | null {
   const text = raw.trim();
   if (text === "") return "";
   if (/\s/.test(text)) return null;
-  if (LINK_SCHEME.test(text)) return text;
+  if (isLinkAddress(text)) return text;
   if (text.startsWith("//")) return BARE_HOST.test(text.slice(2)) ? `https:${text}` : null;
-  if (ANY_SCHEME.test(text) && !HOST_PORT.test(text)) return null;
+  if (addressScheme(text) !== null) return null;
   return BARE_HOST.test(text) ? `https://${text}` : null;
 }
 

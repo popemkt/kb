@@ -949,7 +949,9 @@ type PropValue =
   date → `str` (a local `YYYY-MM-DD`; the legacy `{t:"date"}` carrier is
   rewritten on open). A value of the right kind must also be in its type's form
   (`field-value.ts`, the one statement of it: a url is a canonical link,
-  `normalizeUrl`; a time is a local wall clock in strict `HH:MM` form
+  `normalizeUrl`, to an address a link in kb may open — `link-address.ts`
+  states which, once, for the url field, node text, canvas links and a link
+  copied out as HTML alike; a time is a local wall clock in strict `HH:MM` form
   (00:00–23:59), without a date or zone; a secret is a reference to where a
   key lives, `env:NAME`, `keychain:<service>[/<account>]`,
   `dotenv:/absolute/path#KEY` or `sealed:<name>` (`secret-ref.ts`;
