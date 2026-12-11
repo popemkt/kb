@@ -13,18 +13,23 @@ else
   every=false
 fi
 
-# A changed path matches the pattern (touches), or one does not (strays).
+# A changed path matches the pattern (touches), or one does not (strays);
+# or any change at all selects the gate (always).
 touches() { printf '%s\n' "$changed" | grep -qE "$1"; }
 strays() { printf '%s\n' "$changed" | grep -qvE "$1"; }
+always() { true; }
 
-# gate <name> <touches|strays> <ERE>: whether the change selects <name>.
+# gate <name> <touches|strays|always> [<ERE>]: whether the change selects <name>.
 gate() {
-  if [ "$every" = true ] || "$2" "$3"; then
+  if [ "$every" = true ] || "$2" "${3-}"; then
     echo "$1=true"
   else
     echo "$1=false"
   fi
 }
+
+# The toolchain gate: types, lint, format, the audits, the generated docs.
+gate verify always
 
 # The runtime suites: anything but prose.
 gate runtime strays '^(docs/.*\.md|README\.md)$'

@@ -117,9 +117,10 @@ own tree, its dev shell and the flake, the files its Gradle build names
 outside it, and its own selection and job. Nothing else in the repository
 reaches the APK. The final `validate` job is the single required check. It
 reads every job result and fails for failed or cancelled gates. A gate is
-skipped only by its `if`, which reads the scope's answer for it, so on a PR,
-once `scope` has passed, a skip means the change did not select that gate;
-on a push to `main` a skip fails. Verify has no `if` and always runs.
+skipped only by its `if`, which reads the scope's answer for it, so once
+`scope` has passed, a job may be skipped only where the scope did not select
+its gate; any other skip fails, as does a job the check maps to no gate.
+`verify` is a gate every change selects.
 
 Core, UI, Android and the portable render specs run on Ubuntu, leaving three macOS
 jobs per run: the two `macos` render shards and the Nix package check. A

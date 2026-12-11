@@ -22,6 +22,7 @@ jobs:
   scope:
     runs-on: ubuntu-24.04
     outputs:
+      verify: ${{ steps.scope.outputs.verify }}
       runtime: ${{ steps.scope.outputs.runtime }}
       android: ${{ steps.scope.outputs.android }}
     steps:
@@ -83,6 +84,8 @@ jobs:
   # runs exactly this on Linux checkouts for every commit, and it keeps
   # Validate inside the five macOS jobs an account may run at once.
   verify:
+    needs: scope
+    if: needs.scope.outputs.verify == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Every step runs inside the flake's dev shell, so Bun is the one the
@@ -281,17 +284,22 @@ jobs:
     if: always()
     needs: [scope, verify, nix, core, ui, render, android]
     runs-on: ubuntu-24.04
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+      # Each gate bin/ci-scope answers for, and the jobs its answer runs.
+      GATES: '{"verify": ["verify"], "runtime": ["nix", "core", "ui", "render"], "android": ["android"]}'
     steps:
       # A gate is skipped only by its `if`, which reads the scope's answer
-      # for it (bin/ci-scope), so once scope has passed a skip on a PR means
-      # the change did not select that gate. A push selects every gate, so
-      # there a skip is a failure.
+      # for it (bin/ci-scope). So once scope has passed, a job passes or is
+      # skipped because the scope did not select its gate; any other skip,
+      # like a failure, fails the run.
       - name: All selected gates passed
-        env:
-          RESULTS: ${{ toJSON(needs) }}
         run: |
-          echo "$RESULTS" | jq -e '
+          echo "$RESULTS" | jq -e --argjson gates "$GATES" '
+            . as $needs |
             .scope.result == "success" and
-            (del(.scope) | all(.result == "success" or
-              (.result == "skipped" and $pr)))
-          ' --argjson pr '${{ github.event_name == 'pull_request' }}'
+            ((del(.scope) | keys) - [$gates[][]] == []) and
+            ($gates | to_entries | all(.key as $gate | .value | all(
+              $needs[.].result == "success" or
+              ($needs[.].result == "skipped" and $needs.scope.outputs[$gate] == "false"))))
+          '

@@ -86,3 +86,8 @@ test("the Android gate is selected by what the Gradle build reads, and only by t
   expect(touch("packages/x.ts").android).toBe(false);
   expect(touch("docs/y.md").android).toBe(false);
 });
+
+test("every change selects verify, prose alone included", () => {
+  expect(touch("docs/z.md").verify).toBe(true);
+  expect(touch("packages/z.ts").verify).toBe(true);
+});
