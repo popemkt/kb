@@ -3,6 +3,7 @@
  * read and written on any item, and the link item, a card for a web page
  * (`CanvasLinkNode`), whose address is where it leads.
  */
+import { isLinkAddress, isWebAddress } from "@kb/model";
 import type { CanvasNode, CanvasNodeBase } from "./doc.ts";
 import { dropExtra } from "./extra.ts";
 import { isRecord } from "./fields.ts";
@@ -18,12 +19,12 @@ export type CanvasItemLink =
   | { readonly node: string; readonly item?: string }
   | { readonly item: string };
 
-/** The schemes a link's web address may have: a page or a mail, never script or data. */
-const LINK_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "mailto:"]);
-
-/** Whether `raw` is a web address a link may lead to (`LINK_SCHEMES`). */
+/**
+ * Whether `raw` is an address a link may lead to: one a link in kb may open
+ * (`@kb/model`'s `isLinkAddress`, the one statement of it), and one that parses.
+ */
 export function isLinkUrl(raw: string): boolean {
-  return URL.canParse(raw) && LINK_SCHEMES.has(new URL(raw).protocol);
+  return isLinkAddress(raw) && URL.canParse(raw);
 }
 
 /** A non-empty id, or undefined. */
@@ -111,13 +112,21 @@ const PAGE_ENDING = /\.(?:html?|php|aspx?)$/i;
  * What the card for `url` says, from the address alone (kb never fetches
  * the page): its last path segment as words (`kb-canvas-tldraw-parity` →
  * "kb canvas tldraw parity"), or the host when the path names nothing; a
- * mail address is its own title. An address that does not parse is shown
- * as written, with no host.
+ * mail address is its own title. Any other link (an app's deeplink, a file)
+ * is on its scheme rather than a host, and is titled by its last path
+ * segment, or by its whole address after the scheme. An address that does
+ * not parse is shown as written, with no host.
  */
 export function linkCard(url: string): CanvasLinkCard {
   if (!URL.canParse(url)) return { title: url, host: "" };
   const parsed = new URL(url);
   if (parsed.protocol === "mailto:") return { title: decodeSafely(parsed.pathname), host: "mail" };
+  if (!isWebAddress(url)) {
+    const scheme = parsed.protocol.slice(0, -1);
+    const segment = parsed.pathname.split("/").findLast((part) => part !== "") ?? "";
+    const title = segment === "" ? url.slice(parsed.protocol.length).replace(/^\/\//, "") : segment;
+    return { title: decodeSafely(title), host: scheme };
+  }
   const host = parsed.hostname.replace(/^www\./, "");
   const segment = parsed.pathname.split("/").findLast((part) => part !== "") ?? "";
   const words = decodeSafely(segment)

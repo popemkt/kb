@@ -445,7 +445,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
   const follow = (link: CanvasItemLink) => {
     const step = linkStep(link, canvasId, world);
     if (step === null) return;
-    if (step.kind === "web") window.open(step.url, "_blank", "noopener,noreferrer");
+    if (step.kind === "address") window.open(step.url, "_blank", "noopener,noreferrer");
     else if (step.kind === "path") navigate(step.path);
     else showItem(step.item);
   };

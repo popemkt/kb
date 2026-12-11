@@ -6,7 +6,7 @@
  * media and any other link are their words, since an asset path or a page
  * route means nothing outside kb; a reference is written in its form.
  */
-import { markupWords, parseInlineSource, type InlineSpan } from "@kb/model";
+import { isLinkAddress, markupWords, parseInlineSource, type InlineSpan } from "@kb/model";
 import type { OutlineItem } from "./outline.ts";
 import type { WriteOptions } from "./write.ts";
 
@@ -33,9 +33,6 @@ const FORMATTED: Readonly<Record<"bold" | "italic" | "codeSpan", readonly [strin
   codeSpan: ["<code>", "</code>"],
 };
 
-/** A link another program can follow: http(s) or mail, never a path inside kb. */
-const ABSOLUTE_LINK = /^(https?:\/\/|mailto:)/i;
-
 function spanHtml(span: InlineSpan, options: WriteOptions): string {
   const { seg } = span;
   switch (seg.t) {
@@ -48,7 +45,8 @@ function spanHtml(span: InlineSpan, options: WriteOptions): string {
       return `${open}${escaped(seg.v)}${close}`;
     }
     case "link":
-      return ABSOLUTE_LINK.test(seg.href)
+      // A link another program can follow: an absolute address, never a path inside kb.
+      return isLinkAddress(seg.href)
         ? `<a href="${escaped(seg.href)}">${escaped(seg.label)}</a>`
         : escaped(seg.label);
     case "media":

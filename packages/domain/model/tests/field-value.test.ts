@@ -34,6 +34,9 @@ describe("normalizeUrl", () => {
     expect(normalizeUrl("https://kb.example/a?b=1#c")).toBe("https://kb.example/a?b=1#c");
     expect(normalizeUrl("http://x.dev")).toBe("http://x.dev");
     expect(normalizeUrl("mailto:me@x.dev")).toBe("mailto:me@x.dev");
+    expect(normalizeUrl(" obsidian://open?vault=kb ")).toBe("obsidian://open?vault=kb");
+    expect(normalizeUrl("file:///home/me/a.pdf")).toBe("file:///home/me/a.pdf");
+    expect(normalizeUrl("tel:+15550100")).toBe("tel:+15550100");
   });
 
   test("trims, and makes a bare host an https link", () => {
@@ -48,7 +51,9 @@ describe("normalizeUrl", () => {
       "javascript:alert(1)",
       "data:text/html,x",
       "vbscript:x",
-      "file:///etc/passwd",
+      "blob:https://kb.example/1",
+      "mailto:",
+      "C:\\Users\\me",
       "not a url",
       "word",
       "https://has space.dev",

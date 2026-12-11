@@ -103,12 +103,21 @@ export const AnchorSchema = z
 /** Where an item leads when followed (DESIGN.md → Canvas documents, `link`). */
 export const LinkSchema = z
   .union([
-    z.object({ url: z.string().refine(isLinkUrl, "an http, https or mailto address") }).strict(),
+    z
+      .object({
+        url: z
+          .string()
+          .refine(
+            isLinkUrl,
+            "an address a link may open (never javascript, vbscript, data or blob)",
+          ),
+      })
+      .strict(),
     z.object({ node: z.string().min(1), item: z.string().min(1).optional() }).strict(),
     z.object({ item: z.string().min(1) }).strict(),
   ])
   .describe(
-    "where it leads when followed: a web address ({url}), a node ({node}; a canvas is a page) " +
+    "where it leads when followed: an address outside kb ({url}: a web page, mail, file or app deeplink), a node ({node}; a canvas is a page) " +
       "and an item on that canvas ({node, item}), or an item on this canvas ({item})",
   );
 

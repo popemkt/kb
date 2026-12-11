@@ -1,0 +1,5 @@
+{
+  "reason": "Link addresses: @kb/model adds isLinkAddress, the one statement of which addresses a link in kb may open. The url field, node text's links, canvas links (@kb/canvas) and links copied out as HTML (@kb/outline-paste) all read it, where each kept its own scheme list before.",
+  "pr": "#299",
+  "raise": { "surface": { "@kb/model": 1 } }
+}

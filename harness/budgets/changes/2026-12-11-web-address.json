@@ -1,0 +1,9 @@
+{
+  "reason": "Links open app deeplinks and files. @kb/model adds isWebAddress, which tells a web address (http or https, naming a host) from any other link, so a url field's label (outline-ui) and a canvas link card (@kb/canvas) keep an app link's or a file's scheme instead of dropping it. The refused-scheme policy (link-address.ts) and the autolinker widened to any scheme:// ship in every reader of node text, so the CLI's eager graph grows by 450 bytes and the page's eager set by 453 (measured at this commit against the limits).",
+  "pr": "#299",
+  "raise": {
+    "surface": { "@kb/model": 1 },
+    "cli-closure": { "bytes": 450 },
+    "page-eager": { "bytes": 453 }
+  }
+}

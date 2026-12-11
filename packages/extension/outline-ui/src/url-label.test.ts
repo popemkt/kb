@@ -11,6 +11,14 @@ describe("a url's label", () => {
     expect(urlLabel("mailto:me@kb.example")).toBe("me@kb.example");
   });
 
+  it("keeps an app link's or a file's scheme, which is where it goes", () => {
+    expect(urlLabel("obsidian://open?vault=kb")).toBe("obsidian://open?vault=kb");
+    expect(urlLabel("file:///home/me/a.pdf")).toBe("file:///home/me/a.pdf");
+    const label = urlLabel(`vscode://file/${"a".repeat(80)}`);
+    expect(label.startsWith("vscode://file/")).toBe(true);
+    expect(label.length).toBe(48);
+  });
+
   it("keeps a long path's ends around an ellipsis", () => {
     const long = "https://github.com/popemkt/kb/blob/main/packages/app/ui/src/lib/follow.ts";
     const label = urlLabel(long);

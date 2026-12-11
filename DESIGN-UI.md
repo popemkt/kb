@@ -1056,8 +1056,12 @@ markdown. The caret rests beside a pill (in its parent), never inside it. A
 click on it navigates whether the row is being read or edited
 (`routeInlineClick`).
 
-**A bare url is a link.** The inline grammar (`lib/md-inline.ts`) autolinks a
-bare `http://`, `https://` or `www.` url the way GFM's extended autolink does:
+**A bare url is a link.** The inline grammar (`@kb/model`'s `inline.ts`)
+autolinks a bare `scheme://` or `www.` url the way GFM's extended autolink
+does, widened from `http(s)` to every scheme a link may open
+(`isLinkAddress`, so an app's deeplink or a `file://` path links and a
+`javascript://` one never does; a scheme with no `//`, like `tel:`, links
+only as `[label](tel:…)`, so `status:done` stays a word):
 it starts at the text's start, a space or one of `*_~(`, runs to whitespace or
 `<`, and leaves trailing sentence punctuation and a `)` it did not open
 outside it. It is the same link segment `[label](url)` makes, with no markup of
@@ -1929,8 +1933,9 @@ a line to draw. Debug fields draw every field as a row, and no line.
   (`readInlineInput`, `useRevealMarkup`), and a `[[id]]` token in it is a
   mention like one in node text (DESIGN.md → Refs, `nodeMentions`).
 - **url** is a link at rest, labelled short (`urlLabel`), the full url its
-  title. Its form is `@kb/model`'s (`normalizeUrl`: http(s)/mailto, a bare
-  host made https, every other scheme refused), and every surface parses
+  title (a web address without its scheme, any other link with it). Its form
+  is `@kb/model`'s (`normalizeUrl`: an address a link may open, a bare host
+  made https, anything else refused), and every surface parses
   input through the one `parseTypedValue`, which the write check agrees with.
 - **number** reads and writes in the browser's locale
   (`outline-ui/src/number-format`), grouped at rest and ungrouped while edited.
