@@ -1,0 +1,8 @@
+{
+  "reason": "Backdrop Studio registers the full-scene Gliding paint study and its paint-method selector. The shared declaration reaches both CLI and page. The paint shader loads with the scene.",
+  "raise": {
+    "surface": { "@kb/backdrops": 1 },
+    "cli-closure": { "bytes": 393 },
+    "page-eager": { "bytes": 439 }
+  }
+}

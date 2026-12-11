@@ -21,7 +21,7 @@ import type { Reactions } from "../scene/reactions";
 import { variation } from "../scene/seed";
 import { createAircraftRig } from "./aircraft-rig";
 import { createEnduranceHud } from "./endurance-hud";
-import { glidingUniforms, oceanFrame } from "./gliding-shader";
+import { glidingUniforms, oceanFrame, type GlidingUniforms } from "./gliding-shader";
 import {
   GLIDING_STILL,
   glidingTuning,
@@ -50,9 +50,8 @@ function syncWaveUniforms(
   wave.dolly.value.set(motion.dollyX, motion.dollyY);
 }
 
-function createGlidingStage(stage: SceneStage, init: GpuBackdropInit) {
+function createGlidingStage(stage: SceneStage, init: GpuBackdropInit, u: GlidingUniforms) {
   const vary = variation(init.seed);
-  const u = glidingUniforms();
   const wave = createOceanWaveUniforms();
   const grounds = groundsOf(stage);
   const originX = init.reducedMotion ? 1.85 : vary.range("ocean.x", -6, 6);
@@ -124,8 +123,10 @@ function gliding(
   stage: SceneStage,
   init: GpuBackdropInit,
   painterly: PainterlyUniforms,
+  ocean: GlidingUniforms,
+  updatePaint?: (look: GpuLook) => void,
 ): BackdropParts {
-  const st = createGlidingStage(stage, init);
+  const st = createGlidingStage(stage, init, ocean);
   const { u, wave, aircraft, windTrails, flock, hud } = st;
 
   let tuned: GlidingTuning = glidingTuning(init.knobs);
@@ -167,6 +168,7 @@ function gliding(
       tuned = glidingTuning(look.knobs);
       speedFactor = knobValue(look.knobs, SPEED_KNOB);
       applyGlidingLook(st, painterly, look, tuned);
+      updatePaint?.(look);
       stage.setBloom(0);
     },
     frame: (dt: number, reactions: Reactions) => {
@@ -233,8 +235,20 @@ function gliding(
   };
 }
 
-export function mountGliding(host: HTMLElement, init: GpuBackdropInit): Promise<GpuBackdropScene> {
-  const painterly = createPainterlyUniforms();
+export function mountGlidingScene(
+  host: HTMLElement,
+  init: GpuBackdropInit,
+  prepare: (
+    paper: PainterlyUniforms,
+    ocean: GlidingUniforms,
+  ) => {
+    finish: ReturnType<typeof painterlyFinish>;
+    setLook?: (look: GpuLook) => void;
+  },
+): Promise<GpuBackdropScene> {
+  const paper = createPainterlyUniforms();
+  const ocean = glidingUniforms();
+  const surface = prepare(paper, ocean);
   return mountBackdrop(
     host,
     init,
@@ -244,8 +258,12 @@ export function mountGliding(host: HTMLElement, init: GpuBackdropInit): Promise<
       lens: { aberration: 0, streak: 0, grain: 0.01 },
       fadeSpace: "display",
       feather: { sides: 0, top: 0.03, bottom: 0.05 },
-      finish: painterlyFinish(painterly),
+      finish: surface.finish,
     },
-    (stage, mountedInit) => gliding(stage, mountedInit, painterly),
+    (stage, mountedInit) => gliding(stage, mountedInit, paper, ocean, surface.setLook),
   );
+}
+
+export function mountGliding(host: HTMLElement, init: GpuBackdropInit): Promise<GpuBackdropScene> {
+  return mountGlidingScene(host, init, (paper) => ({ finish: painterlyFinish(paper) }));
 }

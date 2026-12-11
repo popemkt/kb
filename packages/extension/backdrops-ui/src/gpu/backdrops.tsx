@@ -83,3 +83,7 @@ export function GlidingBackdrop(props: BackdropProps) {
 export function IchirakuBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="ichiraku" backdrop={props} />;
 }
+
+export function GlidingPaintBackdrop(props: BackdropProps) {
+  return <GpuBackdropHost scene="glidingPaint" backdrop={props} />;
+}

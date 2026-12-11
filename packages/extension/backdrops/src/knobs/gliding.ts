@@ -24,6 +24,17 @@ const enumKnob = (spec: {
   readonly default: string;
 }): EnumKnob => ({ kind: "enum", ...spec });
 
+export const PAINT_METHOD = enumKnob({
+  id: "paint-method",
+  label: "Paint method",
+  options: [
+    { id: "bristle", label: "Broken bristle study" },
+    { id: "strokes", label: "Built from strokes" },
+    { id: "block-in", label: "Block-in only" },
+  ],
+  default: "bristle",
+});
+
 export const GLIDING_KNOB_MAP = {
   /** Sunlight warmth across shallow turquoise pools, foam and aircraft highlights. */
   sunWarmth: numKnob({
@@ -135,7 +146,7 @@ export const GLIDING_KNOB_MAP = {
   }),
   shadowSize: numKnob({
     id: "shadow-size",
-    label: "Shadow size",
+    label: "Shadow base size",
     min: 0.5,
     max: 1.5,
     step: 0.05,

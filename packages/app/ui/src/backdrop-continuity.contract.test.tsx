@@ -77,6 +77,7 @@ const GPU_BACKDROPS = new Set([
   "backdrops.astral",
   "backdrops.disc-field",
   "backdrops.gliding",
+  "backdrops.gliding-paint",
 ]);
 
 /** The browser entries of the families on in a store with no switch written, as the page loads them. */

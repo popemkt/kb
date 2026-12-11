@@ -199,6 +199,8 @@ function lightOceanColor(tone: F, warmth: F, page: V3): V3 {
   );
 }
 
+const OCEAN_WORLD_SCALE = 2.55;
+
 /** World coordinates at depth parallax offset `depthShift` (-1 seabed, 0 mid-water, +1 surface foam). */
 function layerWorld(u: GlidingUniforms, rel: V2, depthShift: number): V2 {
   const scrollMult = float(1).add(u.parallax.mul(depthShift * 0.28));
@@ -206,9 +208,14 @@ function layerWorld(u: GlidingUniforms, rel: V2, depthShift: number): V2 {
   const scrollDist = u.scroll.mul(scrollMult);
   const moved = rel.sub(u.dolly.mul(dollyMult));
   return moved
-    .mul(2.55)
+    .mul(OCEAN_WORLD_SCALE)
     .add(vec2(scrollDist.mul(HEADING_X), scrollDist.mul(HEADING_Y)))
     .add(u.origin);
+}
+
+/** Displacement of the middle water plane in frame heights, in screen-UV orientation. */
+export function waterStrokeOffset(u: GlidingUniforms): V2 {
+  return layerWorld(u, vec2(0), 0).mul(vec2(1, -1)).div(OCEAN_WORLD_SCALE);
 }
 
 interface WaterLayers {
