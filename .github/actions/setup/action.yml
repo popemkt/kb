@@ -25,19 +25,30 @@ runs:
     - name: Install Nix
       uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
 
-    # The key is the flake (nixpkgs, the dev shell) and the bun2nix inputs. A
-    # missed key restores the newest snapshot of the same flake.lock, so a
-    # bun.lock change builds only its new packages; a nixpkgs bump starts
-    # from empty, which is also what keeps the snapshot from carrying every
-    # old nixpkgs forward. No secret: the repository's Actions cache (10 GB,
-    # least recently used evicted first). A pull request reads main's
-    # snapshot and saves its own only when it changed what the key hashes.
+    # A snapshot is a Nix store database, which only the Nix that wrote it
+    # can merge: the installer takes the newest stable Nix, and a snapshot of
+    # an older one fails to restore (`table ValidPaths has 9 columns but 10
+    # values`). So the key starts with the installed Nix's version.
+    - name: Name the installed Nix
+      id: nix
+      if: inputs.flake-store == 'true'
+      shell: bash
+      run: echo "version=$(nix --version | tr -c 'A-Za-z0-9.\n' '-')" >> "$GITHUB_OUTPUT"
+
+    # The key is the Nix (above), the flake (nixpkgs, the dev shell) and the
+    # bun2nix inputs. A missed key restores the newest snapshot of the same
+    # Nix and flake.lock, so a bun.lock change builds only its new packages;
+    # a nixpkgs bump or a new Nix starts from empty, which is also what keeps
+    # the snapshot from carrying every old nixpkgs forward. No secret: the
+    # repository's Actions cache (10 GB, least recently used evicted first).
+    # A pull request reads main's snapshot and saves its own only when it
+    # changed what the key hashes.
     - name: Restore the Nix store
       if: inputs.flake-store == 'true'
       uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
       with:
-        primary-key: nix-flake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('bun.nix', 'nix/**') }}
-        restore-prefixes-first-match: nix-flake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}-
+        primary-key: nix-flake-${{ runner.os }}-${{ runner.arch }}-${{ steps.nix.outputs.version }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('bun.nix', 'nix/**') }}
+        restore-prefixes-first-match: nix-flake-${{ runner.os }}-${{ runner.arch }}-${{ steps.nix.outputs.version }}-${{ hashFiles('flake.nix', 'flake.lock') }}-
 
     - name: Install dependencies
       if: inputs.install == 'true'
