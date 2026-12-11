@@ -105,7 +105,18 @@ rather than passing on checks it could not make.
 
 ## Scheduling and selection
 
-Every main push runs every gate before publication. A PR's gates are selected
+Every tree that reaches main passes every gate before publication, and each
+gate runs once per tree. A push to main runs every gate except those a green
+pull-request run already passed on the same tree: when main did not move
+between that run and the merge, the merge commit's tree is the one the pull
+request tested. The PR run's final job records the gates it passed as the
+artifact `validated-<tree>` (14 days); the push's `scope` job reads it with
+`bin/ci-passed`, which counts only a finished, green, same-repository
+`pull_request` Validate run, and hands the names to `bin/ci-scope` as
+`PASSED`. A gate the PR did not select, such as `android` for most changes,
+still runs on the push; a tree no green run tested runs everything. A push
+that skips `nix` saves no Nix store snapshot, so pull requests restore the
+one the last push that ran it saved. A PR's gates are selected
 by the paths its diff touches, in `bin/ci-scope`, which the `scope` job runs
 and which prints one answer per gate. PRs whose entire diff is
 Markdown under `docs/` or `README.md` run verify (including rule-home audits)

@@ -14,8 +14,14 @@ const git = (...args: string[]) => {
 };
 
 /** `bin/ci-scope`'s answer, as the gate → selected map Validate reads. */
-const scope = (...range: string[]) => {
-  const result = Bun.spawnSync([join(WORKSPACE_ROOT, "bin/ci-scope"), ...range], { cwd });
+const scope = (...range: string[]) => scopeWith({}, ...range);
+
+/** `bin/ci-scope`'s answer with `env` set, e.g. the gates already passed. */
+const scopeWith = (env: Record<string, string>, ...range: string[]) => {
+  const result = Bun.spawnSync([join(WORKSPACE_ROOT, "bin/ci-scope"), ...range], {
+    cwd,
+    env: { ...process.env, ...env },
+  });
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   return Object.fromEntries(
     result.stdout
@@ -90,4 +96,11 @@ test("the Android gate is selected by what the Gradle build reads, and only by t
 test("every change selects verify, prose alone included", () => {
   expect(touch("docs/z.md").verify).toBe(true);
   expect(touch("packages/z.ts").verify).toBe(true);
+});
+
+test("a gate a green run already passed on this tree is not selected again", () => {
+  const gates = scopeWith({ PASSED: "verify runtime" });
+  expect(gates).toEqual({ verify: false, runtime: false, android: true });
+  // A name is a whole word: "run" passes nothing.
+  expect(Object.values(scopeWith({ PASSED: "run" })).every(Boolean)).toBe(true);
 });

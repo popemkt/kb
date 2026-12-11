@@ -19,9 +19,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which gates this run runs (bin/ci-scope). A push skips the gates a green
+  # pull-request run already passed on the same tree (bin/ci-passed): a
+  # merge that main did not move under is the tree its pull request tested,
+  # so each gate runs once per tree.
   scope:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      tree: ${{ steps.scope.outputs.tree }}
       verify: ${{ steps.scope.outputs.verify }}
       runtime: ${{ steps.scope.outputs.runtime }}
       android: ${{ steps.scope.outputs.android }}
@@ -34,12 +42,15 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = pull_request ]; then
-            bin/ci-scope "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
+            bin/ci-scope "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
           else
-            bin/ci-scope >> "$GITHUB_OUTPUT"
+            PASSED=$(bin/ci-passed "$tree") bin/ci-scope | tee -a "$GITHUB_OUTPUT"
           fi
 
   # The flake: formatting, the hook and scripts, the workflows, and the
@@ -303,3 +314,22 @@ jobs:
               $needs[.].result == "success" or
               ($needs[.].result == "skipped" and $needs.scope.outputs[$gate] == "false"))))
           '
+
+      # What a push of this same tree need not run again (bin/ci-passed):
+      # each gate whose every job ran and passed here.
+      - name: Record the gates this tree passed
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p passed
+          echo "$RESULTS" | jq -r --argjson gates "$GATES" '
+            . as $needs | [$gates | to_entries[] |
+              select(all(.value[]; $needs[.].result == "success")) | .key] | join(" ")
+          ' > passed/gates
+          cat passed/gates
+      - name: Keep the record
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: validated-${{ needs.scope.outputs.tree }}
+          path: passed/gates
+          retention-days: 14

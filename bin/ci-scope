@@ -2,9 +2,11 @@
 # Which of Validate's gates a change selects: one `<gate>=true|false` line
 # per gate, the form $GITHUB_OUTPUT reads (docs/ci.md, Scheduling and
 # selection). With a range, a PR's base and head, a gate is selected by the
-# paths the diff touches; with none, a push to main, every gate is.
-# Missing history is an error.
+# paths the diff touches; with none, a push to main, every gate is. Either
+# way a gate named in $PASSED (space-separated) is not: a green run already
+# passed it on this exact tree (bin/ci-passed). Missing history is an error.
 set -eu
+passed=" ${PASSED:-} "
 if [ $# -eq 0 ]; then
   changed=
   every=true
@@ -21,6 +23,10 @@ always() { true; }
 
 # gate <name> <touches|strays|always> [<ERE>]: whether the change selects <name>.
 gate() {
+  case "$passed" in *" $1 "*)
+    echo "$1=false"
+    return ;;
+  esac
   if [ "$every" = true ] || "$2" "${3-}"; then
     echo "$1=true"
   else
