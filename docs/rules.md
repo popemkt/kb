@@ -890,6 +890,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M3KA3ASYV7KP522KAD24ZT6S`
 
+### GAP: CI pins the Nix installer below the one whose store a snapshot merge cannot read
+
+- **expected** — The setup action installs the installer's newest stable Nix and restores the flake-check store snapshot with it.
+- **current** — The setup action pins nix-installer v3.24.3. From v3.25.0 a fresh store's ValidPaths table has a tenth column (provenance), and cache-nix-action v7.0.2 merges into a fixed nine-column table, so every restore that finds a snapshot fails.
+- **impact** — CI runs a Nix older than the newest stable, and the pin must be moved by hand; a bump past v3.24.x fails the Linux nix job the first time it restores a snapshot.
+- **closes** — A cache-nix-action release whose store merge carries every ValidPaths column, or a snapshot that does not merge store databases; then drop source-tag.
+- **node** — `01M9JYWFGDCRMV6Y9J4NA1XNY3`
+
 ### GAP: CLI pays full cold start on every invocation
 
 - **expected** — Interactive commands reach a running kb ui process instead of rebuilding the world per invocation.
