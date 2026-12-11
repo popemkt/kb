@@ -19,6 +19,20 @@ const wire = (id: string, children: string[] = [], order?: string): WireNode => 
   updatedAt: AT,
 });
 
+/** `node` with its id read through a getter that counts each read. */
+function counted(node: WireNode, reads: { n: number }): WireNode {
+  const { id, ...rest } = node;
+  const out = { ...rest } as WireNode;
+  Object.defineProperty(out, "id", {
+    enumerable: true,
+    get: () => {
+      reads.n++;
+      return id;
+    },
+  });
+  return out;
+}
+
 describe("restoreInvocations", () => {
   it("takes an added node back out", () => {
     const before = [wire("root", ["a"]), wire("a")];
@@ -89,5 +103,22 @@ describe("restoreInvocations", () => {
       { id: "node.update", input: { id: "p", text: "p", parent: null, position: 0 } },
       { id: "node.update", input: { id: "b", text: "b", parent: "p", position: 1 } },
     ]);
+  });
+
+  it("reads each node a bounded number of times, however large the graph", () => {
+    // A scan of the graph per node it places reads every node once per node:
+    // the cost of one new row would grow with the square of the graph.
+    const size = 2_000;
+    const ids = Array.from({ length: size }, (_, i) => `n${String(i).padStart(5, "0")}`);
+    const reads = { n: 0 };
+    const before = [wire("root", ids), ...ids.map((id) => wire(id))].map((n) => counted(n, reads));
+    const after = [wire("root", [...ids, "new"]), ...ids.map((id) => wire(id)), wire("new")].map(
+      (n) => counted(n, reads),
+    );
+    expect(restoreInvocations(after, before)).toEqual([
+      { id: "node.delete", input: { id: "new" } },
+      { id: "node.update", input: { id: "root", text: "root", parent: null, position: 0 } },
+    ]);
+    expect(reads.n / (before.length + after.length)).toBeLessThan(64);
   });
 });
