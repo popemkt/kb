@@ -26,6 +26,7 @@ export interface MentionSpan {
 }
 
 /** Every token in `text`, in order, with repeats. */
+// GAP [[01M9K1J9V5PWENRKDZ95G07E6X]] a markdown document's fenced code is read for mentions too
 export function mentionSpans(text: string): MentionSpan[] {
   if (!text.includes("[[")) return [];
   const out: MentionSpan[] = [];

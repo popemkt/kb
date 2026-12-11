@@ -97,6 +97,8 @@ export const SYSTEM_IDS = {
   /** The field a tag's nodes' box is tied to, and the value that checks it, on a tag. */
   tagCheckField: "sys.f.tag.check",
   tagCheckedValueField: "sys.f.tag.checkedValue",
+  /** Whether a tag's nodes are markdown documents: their text read whole, their title derived (checkbox, on a tag). */
+  tagDocumentField: "sys.f.tag.document",
   /** ⌘K: toggle the target row's box. */
   cmdToggleCheck: "sys.cmd.toggle-check",
   /** Declared value type on field nodes — a ref to one of the option nodes below. */

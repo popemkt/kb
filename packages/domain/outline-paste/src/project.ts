@@ -9,7 +9,7 @@ import {
   chipTagsOf,
   fieldShowOf,
   nodeName,
-  nodeTitleOf,
+  nodeWrittenTextOf,
   pinnedFirst,
   selectionRoots,
   shownWalk,
@@ -49,10 +49,11 @@ function heldFields(node: NodeLike): [NodeId, NodeLike["props"][string]][] {
   );
 }
 
-/** What a person reads of a row: the node it shows, its title, its chips and the fields it draws. */
+/** What a person reads of a row: the node it shows, its words as written out, its chips and the fields it draws. */
+// GAP [[01M9K1JHB4B35S6ZMCYRDGD8H3]] the md codec writes a document as an outline bullet
 function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: boolean): Parts {
   const { nodeOf } = nodes;
-  const text = nodeTitleOf(shown.id, shown, nodeOf);
+  const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
   if (!withMarks) return { text, tags: [], fields: [] };
   const drawn = heldFields(shown).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",

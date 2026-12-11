@@ -66,3 +66,31 @@ describe("document template", () => {
     expect(document([], ctx)).toBe("_Nothing to show._");
   });
 });
+
+describe("document template over a markdown document", () => {
+  const DOC_TAG = "01TESTDOCTAG00000000000000";
+  const README =
+    "---\ntitle: meta\n---\n# Casting\n\nSee [[root|Framework]].\n\n```sh\n[[ -f x ]] && echo ok\n```\n";
+  const docCtx: TemplateContext = {
+    nodes: new Map(
+      [
+        ...nodes,
+        node(DOC_TAG, "doc", {
+          "sys.f.type": [{ t: "ref", v: "sys.tag" }],
+          "sys.f.tag.document": [{ t: "bool", v: true }],
+        }),
+        node("readme", README, { "sys.f.type": [{ t: "ref", v: DOC_TAG }] }),
+        node("folder", "Lessons", {}, ["readme"]),
+      ].map((entry) => [entry.id, entry]),
+    ),
+    fieldIdByName: () => undefined,
+  };
+
+  test("a document root is its text as stored: no heading injected, no reference rewritten", () => {
+    expect(document([["readme"]], docCtx)).toBe(README.trimEnd());
+  });
+
+  test("a document under another root is written whole, verbatim, in its place", () => {
+    expect(document([["folder"]], docCtx)).toBe(`# Lessons\n\n${README.trimEnd()}`);
+  });
+});

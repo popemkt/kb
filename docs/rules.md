@@ -434,6 +434,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A default per place: a reference opened in place defaults its target's row open (isRowOpen reads the place's default before the node's), with the undoable rule judging a choice against that default
 - **node** — `01M7D8AP4A4W6S2X5T1DSE9D77`
 
+### GAP: a reference token inside a markdown document's fenced code is still read as a mention
+
+- **expected** — A document's :node/mentions are read from its prose only; a token in a fenced code block is code to the mention reader as it is to the page (block.ts).
+- **current** — mention.ts reads references through the inline grammar over the whole text, which knows code spans but not fences, so a bash test written with double square brackets in a README fence becomes a dangling mention of whatever it holds.
+- **impact** — Backlinks and the reference index gain phantom mentions from code in documents; a fence holding a real-looking reference token links a node the page never shows as a link.
+- **closes** — Mention extraction asks the block grammar for a document's prose spans (or skips fenced blocks for every multi-line text, if that is decided), with a property test that no fence content yields a mention.
+- **node** — `01M9K1J9V5PWENRKDZ95G07E6X`
+
 ### GAP: a registry composed blind to the store's switches replaces the session's
 
 - **expected** — Composing a root's registry never retires one a live session still reads: every caller passes the store's switches, or a session's FamilyKernels and catalog read the root's current registry per call.
@@ -492,6 +500,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — configures takes many values, or the guard reads settings from one place every sys kind shares, so sys.f.description configures every node kind; then the outliner's Add description is offered on seeded nodes too.
 - **rule** — Data-plane freedom: additive edits
 - **node** — `01M7ZP97P0FAAWC9NDQDWYAGK8`
+
+### GAP: a single untagged node cannot be a markdown document
+
+- **expected** — A per-node format setting, independent of tags (TiddlyWiki's per-tiddler type), that isDocumentOf reads before the node's kinds.
+- **current** — Only the tag behaviour sys.f.tag.document makes a node a document; a one-off README must carry a tag.
+- **impact** — A person tags one node only to opt it in, and the tag then means 'is a document' rather than what the node is.
+- **closes** — A node-level document setting read by isDocumentOf (nearest: the node, then its kinds), once a case needs it.
+- **node** — `01M9K1JAW5VX9GKXQV70YJQC37`
 
 ### GAP: a stage with ambient occlusion renders without MSAA until three r187
 
@@ -1127,6 +1143,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Tried 2026-11-21 (long/desktop-resolve): tsc declaration emit over node_modules/electrobun/dist/api/bun fails with TS4094 (private member of an exported anonymous class) and emits nothing, so a generated slice needs another emitter. Compiling the adapter against the source fails on 7 errors inside Electrobun: self is undeclared (5, native.ts) and noImplicitReturns (2, native.ts and Socket.ts); against the real types the adapter has 2 errors of its own (Tray menu items need type: "normal"), which the slice hid. Closing it needs an owner choice: sanction noImplicitReturns:false plus a declaration of Bun's self global for @kb/desktop in place of the paths delta, or move the Electrobun adapter into its own package with those deltas so the core stays strict. Or Electrobun ships declarations.
 - **node** — `01M7QTTS5YXQGNPZ1XRTVNTK4A`
 
+### GAP: kb export --format md writes a document as an outline bullet
+
+- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
+- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
+- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
+- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
+- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
+
 ### GAP: kb get without a host stops above D3's 100 ms target, inside the gate
 
 - **expected** — kb get, run one-shot with no host, answers in under 100 ms (D3, decided 2026-11-13: about 300 ms after #189 steps 2-6, under 100 ms after 7-8).
@@ -1193,6 +1217,22 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Add only the namespace-width and SDK-exposure measurement needed by a future approved lane.
 - **node** — `01M787EFNSYXKT510HYDPGVB9A`
 
+### GAP: name surfaces do not mark a node as a markdown document
+
+- **expected** — Wherever a document is named by its title (breadcrumbs, Recent, Pinned, the palette, search answers, pickers) a small document mark says it is a document, not a one-line node.
+- **current** — Only its tag chip, on its row and page, marks it; lists and breadcrumbs show the title alone.
+- **impact** — A 270-line README and a one-line node look the same in a list.
+- **closes** — A document glyph read from isDocumentOf, drawn by the shared name/row primitives.
+- **node** — `01M9K1JF2ZFXM1884FQCS115J0`
+
+### GAP: no Convert to document / Convert to outline action
+
+- **expected** — Two explicit actions: Convert to document (a node and its children written into one markdown text, tagged as a document) and Convert to outline (a document's blocks into child nodes, lossy, confirmed), as Obsidian's Convert to file.
+- **current** — Turning a document into nodes or nodes into a document is manual.
+- **impact** — People hand-copy between the two shapes, and the lossy direction has no confirmation step.
+- **closes** — Two actions with a preview of what the outline direction loses, and a confirm before it runs.
+- **node** — `01M9K1JD5QES002T3BT7SF6WVT`
+
 ### GAP: no feature-specific storage outside the store (an allowed-file list under KB_DATA) — debatable; refine later
 
 - **expected** — A feature keeps its state in the store. Off-store files are generic and listed: under KB_DATA the home store, trust.json, secrets/, extensions/ and backups/; runtime presence (.kb/ui.json, the socket); rebuildable caches in KB_CACHE. A check refuses any other path a feature writes there. Debatable; the owner wants this refined later.
@@ -1200,6 +1240,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A feature can put truth in a per-machine file that git, backups' restore, other machines and one-shot commands on another host never see, which the store-is-the-truth rule forbids in spirit but nothing catches.
 - **closes** — An allowed-file list for KB_DATA and KB_CACHE stated once, and a check over what the code writes there; docs/research/2026-11-11-cli-host-modes.md section 9.
 - **node** — `01M788TDKRD09FEQS10QZZ39S7`
+
+### GAP: no partial edit action for a node's text
+
+- **expected** — An agent-safe action that edits a span of a node's text (search and replace, or a range with the expected old text), as Notion's update_content does, refusing when the old text no longer matches.
+- **current** — node.update replaces the whole text, so an agent fixing one line of a 273-line document re-sends all of it.
+- **impact** — Agents rewrite whole documents to change a word; a stale copy overwrites a person's concurrent edit, and every edit costs the document's length in tokens.
+- **closes** — A node.text edit action with an expected-old-text guard, on every surface (CLI, MCP, page).
+- **node** — `01M9K1JBTN4DC0K1B66F5YKXP4`
 
 ### GAP: no pop-out OS windows for panes
 
@@ -1314,6 +1362,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The graph cannot take the lab's orbit without a lab import; two camera-control mechanisms.
 - **closes** — WP4 folds kit/orbit.ts into the scene kit with the lab kit's view controls, and the graph's flight and the orbit share one camera rig.
 - **node** — `01M3E9QZ3D6EG2W2MERM93ABNA`
+
+### GAP: outline rows and cards show no excerpt of a document
+
+- **expected** — A document's row or card shows its title and a one-line excerpt of its body.
+- **current** — A row and a card show the document's title only (nodeTitleOf).
+- **impact** — Two documents with similar titles read alike in a list until opened.
+- **closes** — An excerpt reading beside documentTitle (first paragraph after the title, plain words, one line) drawn by rows and cards.
+- **node** — `01M9K1JDZC6XZMETTE7EZEZZWR`
 
 ### GAP: outline zoom is one per tab, not one per pane
 
@@ -1476,6 +1532,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — multi-item scales in Global space distort turned items differently from Blender
 - **closes** — shear in the item record
 - **node** — `01M41W5655T0R7791KKJM4WYB2`
+
+### GAP: search answers show no body snippet for a markdown document
+
+- **expected** — A search that matches a document by its body answers with the title and the matching line of the body.
+- **current** — Search finds a document by any word of its text but answers with its title only; the search UI has no snippet.
+- **impact** — A person cannot see why a document matched a query whose words are not in its title.
+- **closes** — graph.search returns the matching span of the stored text, and the palette draws it under the title.
+- **node** — `01M9K1JG70AE5JT9JMXKHNM4DA`
 
 ### GAP: seed removal lookup follows only direct retirement aliases
 

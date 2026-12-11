@@ -80,6 +80,7 @@
 ### doing
 
 - Projection families · outline and graph leave core; kb = graph wrapper + outline editing mode + viz families. Plan: docs/brainstorms/2026-10-16-kb-projection-families/README.md
+- Render a markdown document node: block GFM on its page, derived title elsewhere, raw source editing
 
 ### todo
 
