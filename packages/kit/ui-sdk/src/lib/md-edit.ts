@@ -64,9 +64,9 @@ const INLINE_SEG_CLASS = "kb-md-seg";
 /**
  * One node of markdown's element tree: text, or an element named by its DOM
  * tag and attributes. This is the one description of what markdown renders
- * as ({@link inlineNodes}); {@link renderInlineMarkdown} builds it as live DOM and
- * `md-view.tsx` as React elements, and neither decides anything about
- * markdown.
+ * as, inline ({@link inlineNodes}) or a document's blocks (`md-blocks.ts`);
+ * {@link renderInlineMarkdown} builds it as live DOM and `md-view.tsx` as
+ * React elements, and neither decides anything about markdown.
  */
 export type MdNode =
   | string

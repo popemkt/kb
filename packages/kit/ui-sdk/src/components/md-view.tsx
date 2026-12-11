@@ -3,6 +3,7 @@ import { cn } from "../lib/cn";
 import { routePointerClick, type Follow } from "../lib/follow";
 import { inlineNodes, type MdNode, type RefLook } from "../lib/md-edit";
 import { KB_TEXT_CLASS } from "../lib/md-inline";
+import { DOCUMENT_CLASSES, documentNodes } from "../lib/md-blocks";
 
 /** DOM attribute names whose React prop is spelled differently. */
 const REACT_PROP: Readonly<Record<string, string>> = {
@@ -92,6 +93,37 @@ export const MdView = memo(function MdView({
       }}
     >
       <InlineMarkdown text={text} refs={refs} />
+    </div>
+  );
+});
+
+/**
+ * A markdown document, read (DESIGN.md → Data model → tag behaviours,
+ * document): its blocks drawn by `documentNodes`, its references and links
+ * followed as everywhere (`routePointerClick`). Read-only: the surface that
+ * shows it decides what editing it is, and edits the text as written.
+ */
+export const MdDocument = memo(function MdDocument({
+  text,
+  className,
+  onFollow,
+  refs,
+}: {
+  text: string;
+  className?: string;
+  onFollow: Follow;
+  refs: RefLook;
+}) {
+  const nodes = useMemo(() => documentNodes(text, refs), [text, refs]);
+  return (
+    <div
+      className={cn(KB_TEXT_CLASS, DOCUMENT_CLASSES.doc, className)}
+      data-md-document="true"
+      onClick={(e) => {
+        routePointerClick(e, onFollow);
+      }}
+    >
+      {nodes.map(toReact)}
     </div>
   );
 });
