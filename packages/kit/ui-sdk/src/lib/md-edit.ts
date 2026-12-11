@@ -62,34 +62,30 @@ export const INLINE_TEXT_CLASSES = {
 const INLINE_SEG_CLASS = "kb-md-seg";
 
 /**
- * One node of inline markdown's element tree: text, or an element named by
- * its DOM tag and attributes. This is the one description of what node text
- * renders as; {@link renderInlineMarkdown} builds it as live DOM and
- * `InlineMarkdown` (components/ui/md-view.tsx) as React elements, and
- * neither decides anything about markdown.
+ * One node of markdown's element tree: text, or an element named by its DOM
+ * tag and attributes. This is the one description of what markdown renders
+ * as ({@link inlineNodes}); {@link renderInlineMarkdown} builds it as live DOM and
+ * `md-view.tsx` as React elements, and neither decides anything about
+ * markdown.
  */
-export type InlineNode =
+export type MdNode =
   | string
   | {
       tag: string;
       attrs: Readonly<Record<string, string>>;
       /** CSS custom properties set on the element (a reference's ink). */
       vars?: Readonly<Record<string, string>>;
-      children: readonly InlineNode[];
+      children: readonly MdNode[];
     };
 
-function h(
-  tag: string,
-  attrs: Readonly<Record<string, string>>,
-  ...children: InlineNode[]
-): InlineNode {
+function h(tag: string, attrs: Readonly<Record<string, string>>, ...children: MdNode[]): MdNode {
   return { tag, attrs, children };
 }
 
-const mark = (source: string): InlineNode[] =>
+const mark = (source: string): MdNode[] =>
   source ? [h("span", { class: INLINE_TEXT_CLASSES.mark }, source)] : [];
 
-function mediaNode(seg: Extract<InlineSeg, { t: "media" }>): InlineNode {
+function mediaNode(seg: Extract<InlineSeg, { t: "media" }>): MdNode {
   const src = assetSrcUrl(seg.href);
   const common = { src, contenteditable: "false" };
   if (seg.kind === "image") {
@@ -111,7 +107,7 @@ function mediaNode(seg: Extract<InlineSeg, { t: "media" }>): InlineNode {
 }
 
 /** The element a formatted segment renders as, between its marks. */
-function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): InlineNode {
+function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): MdNode {
   switch (seg.t) {
     case "bold":
       return h("strong", {}, seg.v);
@@ -142,7 +138,7 @@ function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): Inl
   }
 }
 
-function spanNode(span: InlineSpan, refs: RefLook): InlineNode {
+function spanNode(span: InlineSpan, refs: RefLook): MdNode {
   const { seg } = span;
   if (seg.t === "text") return seg.v;
   if (seg.t === "ref") {
@@ -172,7 +168,7 @@ function spanNode(span: InlineSpan, refs: RefLook): InlineNode {
 }
 
 /** `text`'s inline element tree: every source character is in it (see the module doc). */
-export function inlineNodes(text: string, refs: RefLook): InlineNode[] {
+export function inlineNodes(text: string, refs: RefLook): MdNode[] {
   const nodes = parseInlineSource(text)
     .filter((span) => inlineSpanSource(span) !== "")
     .map((span) => spanNode(span, refs));
@@ -182,7 +178,7 @@ export function inlineNodes(text: string, refs: RefLook): InlineNode[] {
   return text.endsWith("\n") ? [...nodes, h("br", {})] : nodes;
 }
 
-function toDom(node: InlineNode): Node {
+function toDom(node: MdNode): Node {
   if (typeof node === "string") return document.createTextNode(node);
   const element = document.createElement(node.tag);
   for (const [name, value] of Object.entries(node.attrs)) element.setAttribute(name, value);

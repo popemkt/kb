@@ -1,7 +1,7 @@
 import { createElement, memo, useMemo, type ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { routePointerClick, type Follow } from "../lib/follow";
-import { inlineNodes, type InlineNode, type RefLook } from "../lib/md-edit";
+import { inlineNodes, type MdNode, type RefLook } from "../lib/md-edit";
 import { KB_TEXT_CLASS } from "../lib/md-inline";
 
 /** DOM attribute names whose React prop is spelled differently. */
@@ -10,7 +10,7 @@ const REACT_PROP: Readonly<Record<string, string>> = {
   contenteditable: "contentEditable",
 };
 
-function toReact(node: InlineNode, key: number): ReactNode {
+function toReact(node: MdNode, key: number): ReactNode {
   if (typeof node === "string") return node;
   const props: Record<string, unknown> = { key };
   for (const [name, value] of Object.entries(node.attrs)) {
