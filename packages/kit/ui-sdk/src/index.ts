@@ -194,6 +194,7 @@ export { ViewNotLoaded, ViewUnavailable } from "./components/view-unavailable";
 export {
   rowText,
   rowTitle,
+  rowIsDocument,
   rowName,
   nameIn,
   rowTextOf,
