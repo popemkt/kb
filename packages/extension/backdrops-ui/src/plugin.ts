@@ -6,6 +6,7 @@ import {
   DISC_FIELD_BACKDROP,
   FLOATING_GEOMETRY_BACKDROP,
   GLIDING_BACKDROP,
+  GLIDING_PAINT_BACKDROP,
   GRADIENT_BACKDROP,
   GRADIENT_ORBS_BACKDROP,
   ICHIRAKU_BACKDROP,
@@ -45,6 +46,7 @@ import {
   DiscFieldBackdrop,
   FloatingGeometryBackdrop,
   GlidingBackdrop,
+  GlidingPaintBackdrop,
   GradientOrbsBackdrop,
   IchirakuBackdrop,
   LensBackdrop,
@@ -394,6 +396,10 @@ export const backdropsUiPlugin = definePlugin({
         ctx.contribute(BackdropPoint, provideBackdrop(DISC_FIELD_BACKDROP, discField)),
         ctx.contribute(BackdropPoint, provideBackdrop(GLIDING_BACKDROP, gliding)),
         ctx.contribute(BackdropPoint, provideBackdrop(ICHIRAKU_BACKDROP, ichiraku)),
+        ctx.contribute(
+          BackdropPoint,
+          provideBackdrop(GLIDING_PAINT_BACKDROP, { ...gliding, Component: GlidingPaintBackdrop }),
+        ),
         ctx.contribute(
           ViewPoint,
           provideView(BackdropStudioView, {
