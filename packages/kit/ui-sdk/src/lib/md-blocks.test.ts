@@ -114,6 +114,16 @@ describe("MdDocument", () => {
     expect(unsafe.textContent).toContain("javascript:alert(1)");
   });
 
+  it("draws an image only from the store's own assets", () => {
+    const own = drawn("# T\n\n![diagram](assets/ab/diagram.png)");
+    expect(own.querySelectorAll("img")).toHaveLength(1);
+    expect(own.querySelector("img")?.getAttribute("alt")).toBe("diagram");
+    const remote = drawn("![x](https://example.com/x.png)\n\n![y](javascript:alert(1))");
+    expect(remote.querySelector("img")).toBeNull();
+    const hrefs = [...remote.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs.filter((href) => href.startsWith("javascript"))).toEqual([]);
+  });
+
   it("never draws raw HTML", () => {
     const doc = drawn('<script>alert(1)</script>\n\n<img src=x onerror="alert(1)">');
     expect(doc.querySelector("script")).toBeNull();

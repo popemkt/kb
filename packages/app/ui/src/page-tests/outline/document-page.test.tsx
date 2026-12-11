@@ -83,8 +83,8 @@ describe("a markdown document's page", () => {
     g.IS_REACT_ACT_ENVIRONMENT = true;
   });
   afterAll(() => syncUiPlugins([]));
-  beforeEach(() => {
-    resetOutlineStore();
+  /** The store holds `text` as the document's own, written as stored. */
+  function seed(text: string): void {
     useGraphStore.getState().hydrateFromWire(
       [
         ...structuredClone(fixtureGraph.nodes),
@@ -101,7 +101,7 @@ describe("a markdown document's page", () => {
         },
         {
           id: DOC,
-          text: LESSON,
+          text,
           props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: DOC_TAG }] },
           children: [],
           createdAt: AT,
@@ -111,6 +111,11 @@ describe("a markdown document's page", () => {
       fixtureGraph.rev,
       "fixtures",
     );
+  }
+
+  beforeEach(() => {
+    resetOutlineStore();
+    seed(LESSON);
     resetPushLaneForTests();
     setPostAction(null);
     container = dom.document.createElement("div") as unknown as HTMLDivElement;
@@ -196,5 +201,33 @@ describe("a markdown document's page", () => {
     );
     expect(useGraphStore.getState().index?.getNode(DOC)?.children).toEqual(children);
     expect(serializeEditable(editor)).toBe(`${LESSON}\n`);
+  });
+
+  it.each([
+    ["CRLF line ends", "# Title\r\n\r\nA line.\r\nAnother.\r\n"],
+    ["tabs, trailing spaces and blank runs", "# T\n\n\tindented\ttab  \n\n\n\nend   \n\n"],
+    ["text that looks like markup", "# T\n\n&amp; &lt;div&gt; <div>raw</div> <script>x</script>\n"],
+    ["no final line end", "# T\n\nlast line"],
+  ])("opens and leaves %s byte for byte", async (_, text) => {
+    seed(text);
+    const page = await open();
+    await act(async () => {
+      page.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    const editor = container.querySelector<HTMLElement>("[contenteditable='true']");
+    if (editor === null) throw new Error("the source did not open");
+    expect(serializeEditable(editor)).toBe(text);
+    await act(async () => {
+      editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    if (editor.isConnected)
+      await act(async () => {
+        editor.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      });
+    expect(storedText()).toBe(text);
+    // Raw HTML in the text is drawn as text, never as elements.
+    expect(
+      container.querySelector("[data-md-document] script, [data-md-document] div div"),
+    ).toBeNull();
   });
 });
