@@ -20,7 +20,7 @@ const world = canvasWorld([
 describe("following a link", () => {
   test("a web address is opened outside kb", () => {
     expect(linkStep({ url: "https://tldraw.dev" }, "n.here", world)).toEqual({
-      kind: "web",
+      kind: "address",
       url: "https://tldraw.dev",
     });
   });
@@ -31,13 +31,17 @@ describe("following a link", () => {
       "JavaScript:alert(1)",
       "data:text/html,<script>alert(1)</script>",
       "vbscript:x",
-      "file:///etc/passwd",
+      "blob:https://kb.test/1",
       "not a url",
     ]) {
       expect(linkStep({ url }, "n.here", world)).toBeNull();
     }
+    expect(linkStep({ url: "obsidian://open?vault=kb" }, "n.here", world)).toEqual({
+      kind: "address",
+      url: "obsidian://open?vault=kb",
+    });
     expect(linkStep({ url: "mailto:a@kb.test" }, "n.here", world)).toEqual({
-      kind: "web",
+      kind: "address",
       url: "mailto:a@kb.test",
     });
   });

@@ -54,7 +54,7 @@ export {
   parseTypedValue,
   valueSource,
 } from "./field-value.ts";
-export { isLinkAddress } from "./link-address.ts";
+export { isLinkAddress, isWebAddress } from "./link-address.ts";
 export type { NumberSeparators, ParseContext, ParsedValue } from "./field-value.ts";
 export {
   configures,

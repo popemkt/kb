@@ -11,16 +11,27 @@
  * Pure and isomorphic: no `URL` global (the iso preset has no DOM types).
  */
 
-/** A `scheme:` prefix (RFC 3986): a letter, then letters, digits, `+`, `.` or `-`. */
-const SCHEME = /^([a-z][a-z\d+.-]*):/i;
+/**
+ * A `scheme:` prefix (RFC 3986): a letter, then letters, digits, `+`, `.` or
+ * `-` — at least two characters, since one letter and a colon is a Windows
+ * drive (`C:\\…`), and no scheme is a single letter.
+ */
+const SCHEME = /^([a-z][a-z\d+.-]+):/i;
 /**
  * `host:port` reads like a scheme to the pattern above, and is not one: a
  * host a bare address may name (`localhost`, or dotted labels), then a port.
  */
 const HOST_PORT = /^(localhost|[a-z\d-]+(\.[a-z\d-]+)+):\d+(\/|$)/i;
 
-/** The schemes a link in kb may open. */
-const LINK_SCHEMES: ReadonlySet<string> = new Set(["http", "https", "mailto"]);
+/**
+ * The schemes no link in kb opens: an address that runs script
+ * (`javascript:`, `vbscript:`) or carries its own content to render in kb's
+ * origin (`data:`, `blob:`). Every other scheme is a place outside kb a link
+ * may hand the reader to — a web page, a mail, a file, or an app's deeplink
+ * (`obsidian://`, `vscode://`, `slack://`, `tel:`, …) — and the browser, not
+ * kb, decides whether and how it opens.
+ */
+const REFUSED_SCHEMES: ReadonlySet<string> = new Set(["javascript", "vbscript", "data", "blob"]);
 /** The schemes whose address names a host, so it is written with `//`: the web's. */
 const HOST_SCHEMES: ReadonlySet<string> = new Set(["http", "https"]);
 
@@ -31,11 +42,19 @@ export function addressScheme(text: string): string | null {
 }
 
 /**
- * Whether `text` is an absolute address a link in kb may open: its scheme is
- * one of `LINK_SCHEMES`, and a web address carries its `//`.
+ * Whether `text` is an absolute address a link in kb may open: it has a
+ * scheme, not one of `REFUSED_SCHEMES`, and something after it; a web
+ * address carries its `//`.
  */
 export function isLinkAddress(text: string): boolean {
   const scheme = addressScheme(text);
-  if (scheme === null || !LINK_SCHEMES.has(scheme)) return false;
+  if (scheme === null || REFUSED_SCHEMES.has(scheme)) return false;
+  if (text.length === scheme.length + 1) return false;
   return !HOST_SCHEMES.has(scheme) || text.startsWith("//", scheme.length + 1);
+}
+
+/** Whether `text` is a web address (`http`/`https`), which names a host. */
+export function isWebAddress(text: string): boolean {
+  const scheme = addressScheme(text);
+  return scheme !== null && HOST_SCHEMES.has(scheme) && isLinkAddress(text);
 }

@@ -10,6 +10,9 @@ import {
   parseInlineSource,
 } from "../src/inline.ts";
 
+/** A bare url's link: labelled with its own spelling. */
+const bareLink = (url: string) => ({ t: "link" as const, href: url, label: url });
+
 function literal(text: string): void {
   expect(parseInlineMd(text)).toEqual([{ t: "text", v: text }]);
 }
@@ -54,8 +57,30 @@ describe("parseInlineMd", () => {
     ]);
   });
 
+  it("autolinks an app's deeplink or a file, as written, and never script or data", () => {
+    expect(parseInlineMd("open obsidian://open?vault=kb&file=Idea.")).toEqual([
+      { t: "text", v: "open " },
+      bareLink("obsidian://open?vault=kb&file=Idea"),
+      { t: "text", v: "." },
+    ]);
+    expect(parseInlineMd("file:///home/me/a.pdf")).toEqual([bareLink("file:///home/me/a.pdf")]);
+    expect(parseInlineMd("(vscode://file/a.ts:3)")).toEqual([
+      { t: "text", v: "(" },
+      bareLink("vscode://file/a.ts:3"),
+      { t: "text", v: ")" },
+    ]);
+    literal("javascript://x.test/%0aalert(1)");
+    literal("data://x");
+    // A scheme with no `//` is not autolinked: `status:done` is a word.
+    literal("status:done");
+    expect(parseInlineMd("[call](tel:+15550100)")).toEqual([
+      { t: "link", href: "tel:+15550100", label: "call" },
+    ]);
+  });
+
   it("autolinks only at a word's start, and never inside other markup", () => {
-    literal("xhttps://ex.test");
+    // `xhttps` would be a scheme of its own; a digit cannot start one.
+    literal("1https://ex.test");
     literal("https://");
     literal("javascript:alert(1)");
     expect(parseInlineMd("[docs](https://ex.test)")).toEqual([

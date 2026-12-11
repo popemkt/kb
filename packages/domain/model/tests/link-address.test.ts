@@ -3,7 +3,7 @@
  * a url field, node text and a canvas link all read.
  */
 import { describe, expect, test } from "bun:test";
-import { isLinkAddress, normalizeUrl } from "../src/index.ts";
+import { isLinkAddress, isWebAddress, normalizeUrl } from "../src/index.ts";
 import { addressScheme } from "../src/link-address.ts";
 
 describe("addressScheme", () => {
@@ -14,7 +14,7 @@ describe("addressScheme", () => {
   });
 
   test("a host and its port, or no colon at all, is no scheme", () => {
-    for (const text of ["localhost:3000", "kb.test:8080/a", "kb.test", "/a:b", "1x:y"]) {
+    for (const text of ["localhost:3000", "kb.test:8080/a", "kb.test", "/a:b", "1x:y", "C:\\a"]) {
       expect(addressScheme(text)).toBeNull();
     }
   });
@@ -28,14 +28,45 @@ describe("isLinkAddress", () => {
     expect(isLinkAddress("http:kb.test")).toBe(false);
   });
 
-  test("never script or data", () => {
-    for (const text of ["javascript:alert(1)", "vbscript:x", "data:text/html,x"]) {
+  test("an app's deeplink, a file, a phone: any scheme with something after it", () => {
+    for (const text of [
+      "obsidian://open?vault=kb",
+      "vscode://file/a.ts:3",
+      "spotify:track:4uLU6hMCjMI75M1A2tKUQC",
+      "tel:+15550100",
+      "file:///home/me/a.pdf",
+      "x-devonthink-item://8A1F",
+    ]) {
+      expect(isLinkAddress(text)).toBe(true);
+    }
+    expect(isLinkAddress("obsidian:")).toBe(false);
+  });
+
+  test("never script, or content rendered in kb's origin", () => {
+    for (const text of [
+      "javascript:alert(1)",
+      "JavaScript://x.test/%0aalert(1)",
+      "vbscript:x",
+      "data:text/html,x",
+      "blob:https://kb.test/1",
+    ]) {
       expect(isLinkAddress(text)).toBe(false);
     }
   });
 
+  test("a web address is http or https, with its host", () => {
+    expect(isWebAddress("https://kb.test")).toBe(true);
+    expect(isWebAddress("http:kb.test")).toBe(false);
+    expect(isWebAddress("obsidian://open")).toBe(false);
+  });
+
   test("is what a url value keeps as written", () => {
-    for (const text of ["https://kb.test/a", "mailto:a@kb.test", "javascript:alert(1)"]) {
+    for (const text of [
+      "https://kb.test/a",
+      "mailto:a@kb.test",
+      "obsidian://open?vault=kb",
+      "javascript:alert(1)",
+    ]) {
       expect(normalizeUrl(text) === text).toBe(isLinkAddress(text));
     }
   });

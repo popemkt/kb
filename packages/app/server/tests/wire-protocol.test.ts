@@ -118,9 +118,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // build's page sends; an older page never needs it.
 // `includeSystem`'s description no longer names tags as scaffolding (a tag
 // is a node like any); text only, so no new protocol.
+// A canvas link's `url` accepts any address a link may open (an app's
+// deeplink, a file), not only http, https or mailto, and its description
+// says so. An earlier page sends only addresses this build accepts: no new
+// protocol.
 const RECORDED = {
   protocol: 13,
-  fingerprint: "b7791b604c1e8e6a41d49a456e095e0c7555e0e40231956a5b3fc5c0378cd424",
+  fingerprint: "c65b44cb1b7d517b3bea4b35b0bc9c1362337f6384c04f5faad634c0ff70d106",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

@@ -43,6 +43,14 @@ describe("a link item", () => {
     expect(linkCard("https://kb.test/")).toEqual({ title: "kb.test", host: "kb.test" });
     expect(linkCard("https://kb.test/a%20b_c/")).toEqual({ title: "a b c", host: "kb.test" });
     expect(linkCard("mailto:someone@kb.test")).toEqual({ title: "someone@kb.test", host: "mail" });
+    expect(linkCard("obsidian://open?vault=kb")).toEqual({
+      title: "open?vault=kb",
+      host: "obsidian",
+    });
+    expect(linkCard("file:///home/me/My%20notes.pdf")).toEqual({
+      title: "My notes.pdf",
+      host: "file",
+    });
     expect(linkCard("not an address")).toEqual({ title: "not an address", host: "" });
     expect(linkCard("https://kb.test/%E0%A4%A")).toEqual({ title: "%E0%A4%A", host: "kb.test" });
   });
@@ -51,6 +59,7 @@ describe("a link item", () => {
     expect(itemLead(link("https://kb.test/a"))).toEqual({ url: "https://kb.test/a" });
     expect(itemLead(link("https://kb.test/a", { link: { node: "n1" } }))).toEqual({ node: "n1" });
     expect(itemLead(link("javascript:alert(1)"))).toBeUndefined();
+    expect(itemLead(link("zotero://select/items/X"))).toEqual({ url: "zotero://select/items/X" });
     expect(itemLead({ id: "t", type: "text", text: "t", x: 0, y: 0, width: 9, height: 9 })).toBe(
       undefined,
     );

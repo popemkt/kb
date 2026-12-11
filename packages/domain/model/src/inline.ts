@@ -257,7 +257,8 @@ function emphasisAt(
 
 /** Where a GFM autolink may start: the text's start, a space, or `*_~(`. */
 const AUTOLINK_AFTER = /[\s*_~(]/u;
-const AUTOLINK_START = /^(?:https?:\/\/|www\.)[^\s<]/i;
+/** A bare url's start: any `scheme://` (which `isLinkAddress` then judges), or `www.`. */
+const AUTOLINK_START = /^(?:[a-z][a-z\d+.-]+:\/\/|www\.)[^\s<]/i;
 /** Punctuation a sentence ends with, never the url's own last character. */
 const AUTOLINK_TRAILING = /[?!.,:;*_~'"]/u;
 
@@ -269,26 +270,26 @@ function unbalancedClose(url: string): boolean {
 }
 
 /**
- * A bare url at `at` (GFM's extended autolink): `http://`, `https://` or
- * `www.`, up to whitespace or `<`, minus the sentence punctuation after it
- * and a closing paren it did not open — so `(see https://x.test).` links
- * `https://x.test`. Returns the url's end, or -1.
+ * A bare url at `at` (GFM's extended autolink, widened to every scheme a
+ * link may open): `scheme://` or `www.`, up to whitespace or `<`, minus the
+ * sentence punctuation after it and a closing paren it did not open — so
+ * `(see https://x.test).` links `https://x.test`. Returns the url's end, or
+ * -1. Whether its scheme may be opened is `autolinkSpan`'s question.
  */
 function autolinkEnd(text: string, at: number): number {
-  const first = text.charAt(at).toLowerCase();
-  if (first !== "h" && first !== "w") return -1;
+  if (!/[a-z]/i.test(text.charAt(at))) return -1;
   const before = text[at - 1];
   if (before !== undefined && !AUTOLINK_AFTER.test(before)) return -1;
-  if (!AUTOLINK_START.test(text.slice(at, at + 9))) return -1;
   let end = at;
   while (end < text.length && !/[\s<]/u.test(text.charAt(end))) end++;
   let url = text.slice(at, end);
+  if (!AUTOLINK_START.test(url)) return -1;
   for (;;) {
     if (AUTOLINK_TRAILING.test(url.slice(-1))) url = url.slice(0, -1);
     else if (unbalancedClose(url)) url = url.slice(0, -1);
     else break;
   }
-  return /^(?:https?:\/\/|www\.)[^\s<]/i.test(url) ? at + url.length : -1;
+  return AUTOLINK_START.test(url) ? at + url.length : -1;
 }
 
 /**
