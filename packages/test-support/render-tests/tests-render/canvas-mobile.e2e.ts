@@ -412,7 +412,11 @@ test.describe("the compact stage's chrome", () => {
 
   test("the view menu offers full screen where the browser has it", async ({ page, request }) => {
     await openCanvas(page, request);
-    await page.getByTestId("canvas-view-widget").getByRole("button").tap();
+    // The stage is measured after its first paint: until it reads as compact,
+    // the gizmo's axis buttons stand beside the view menu's.
+    const widget = page.getByTestId("canvas-view-widget");
+    await expect(widget.locator("[data-axis-end]")).toHaveCount(0);
+    await widget.getByRole("button").tap();
     const row = page.getByTestId("canvas-view-menu").getByRole("menuitemcheckbox", {
       name: "Full screen",
     });
