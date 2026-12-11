@@ -20,6 +20,7 @@ export {
   type InlineSeg,
   type InlineSpan,
 } from "./inline.ts";
+export { documentTitle, parseBlocks, type Block, type BlockAlign } from "./block.ts";
 export { markupWords, nodeName, plainWords, refName, type RefForm } from "./display-text.ts";
 
 export { mergeNodeSets } from "./merge.ts";

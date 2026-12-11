@@ -1,0 +1,12 @@
+{
+  "reason": "Markdown documents. @kb/model adds block.ts, the GitHub-flavoured block grammar of a document and the title read from it (documentTitle). A document node is named by that title wherever kb names a node, the CLI's search answers and labels included, so the grammar is in every reader of a title and the CLI's eager graph grows by one module and 8236 bytes (measured at this commit against the limits). Its public surface is four names: parseBlocks and Block, BlockAlign for a page that draws a document, and documentTitle.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 8236,
+      "modules": 1
+    },
+    "surface": {
+      "@kb/model": 4
+    }
+  }
+}
