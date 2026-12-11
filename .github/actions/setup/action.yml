@@ -22,13 +22,19 @@ inputs:
 runs:
   using: composite
   steps:
+    # GAP [[01M9JYWFGDCRMV6Y9J4NA1XNY3]] The installer is pinned below v3.25.0.
+    # From v3.25.0 a fresh store's ValidPaths table has a tenth column, and
+    # the snapshot restore below merges the fresh store's database into a
+    # fixed nine-column table, so every restore that finds a snapshot fails
+    # (`table ValidPaths has 9 columns but 10 values were supplied`).
     - name: Install Nix
       uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      with:
+        source-tag: v3.24.3
 
-    # A snapshot is a Nix store database, which only the Nix that wrote it
-    # can merge: the installer takes the newest stable Nix, and a snapshot of
-    # an older one fails to restore (`table ValidPaths has 9 columns but 10
-    # values`). So the key starts with the installed Nix's version.
+    # A snapshot is a Nix store database, and a store database is only read
+    # by the Nix that wrote it. So the key starts with the installed Nix's
+    # version: a new one starts from an empty store.
     - name: Name the installed Nix
       id: nix
       if: inputs.flake-store == 'true'
