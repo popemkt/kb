@@ -1,0 +1,7 @@
+{
+  "reason": "New rows and deletes no longer stall on undo bookkeeping. restoreInvocations (actions/restore.ts), which every structural edit runs before its cursor moves, reads each graph state through one IndexedNodes and finds each sibling group's positions once, instead of scanning the whole graph per node: ~500 ms of the main thread per new row on a 2,600-node graph, growing with its square, becomes ~10 ms. The per-group caches ship with every page, so the page's eager set grows by 233 bytes (measured at this commit against the limit).",
+  "pr": "#301",
+  "raise": {
+    "page-eager": { "bytes": 233 }
+  }
+}

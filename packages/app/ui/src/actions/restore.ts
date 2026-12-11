@@ -3,10 +3,12 @@
  * to another. Undo records these rather than a snapshot, so a restore is
  * written by the same actions every other edit is — actions remain the one
  * writer, and the server derives every rank a restore implies.
+ *
+ * Both states are whole graphs; each is read through one index
+ * (`IndexedNodes`), never scanned per node it places.
  */
 import type { WireNode } from "@kb/contracts";
-import { siblingSlots } from "@kb/model";
-import { findParentWire } from "@/lib/tx";
+import { IndexedNodes, type NodeGraph } from "@kb/model";
 import type { PropValue } from "@kb/ui-sdk";
 
 function propEntries(node: WireNode): Array<{ field: string; value: PropValue }> {
@@ -15,44 +17,76 @@ function propEntries(node: WireNode): Array<{ field: string; value: PropValue }>
   );
 }
 
+/** Each id's first index in `ids`: what `findIndex` answers, for every id at once. */
+function firstIndexes(ids: readonly string[]): Map<string, number> {
+  const indexes = new Map<string, number>();
+  ids.forEach((id, index) => {
+    if (!indexes.has(id)) indexes.set(id, index);
+  });
+  return indexes;
+}
+
+/** `cache`'s value for `key`, made the first time it is asked for. */
+function cached<K, V>(cache: Map<K, V>, key: K, make: () => V): V {
+  let value = cache.get(key);
+  if (value === undefined) {
+    value = make();
+    cache.set(key, value);
+  }
+  return value;
+}
+
+/** A node's parent in a graph: an id, or null for a forest root. */
+const parentIn = (graph: NodeGraph, id: string): string | null => graph.parentOf(id) ?? null;
+
+/** The ids of a sibling group, in order (the roots in visible order). */
+function groupIds(graph: NodeGraph, parent: string | null): string[] {
+  const slots = graph.slots(parent);
+  return Array.from({ length: slots.length }, (_, i) => slots.at(i)?.id ?? []).flat();
+}
+
+/** How many ancestors a node has in a graph. */
+function depthIn(graph: NodeGraph, id: string): number {
+  let count = 0;
+  for (let parent = parentIn(graph, id); parent !== null; parent = parentIn(graph, parent)) {
+    count += 1;
+  }
+  return count;
+}
+
 /**
- * Where a node sits in `state`, as action input: its parent (null: a root) and
- * its index in that sibling group. Restoring by position is how history puts
- * a node back; the rank it implies is the server's to derive, like any other
- * placement.
+ * Where a node sits in a graph, as action input: its parent (null: a root)
+ * and its index in that sibling group. Restoring by position is how history
+ * puts a node back; the rank it implies is the server's to derive, like any
+ * other placement. Each group's positions are found once.
  */
-function placementIn(state: WireNode[], id: string): { parent: string | null; position: number } {
-  const parent = findParentWire(state, id)?.id ?? null;
-  return {
-    parent,
-    position: siblingSlots(state, parent).findIndex((node) => node.id === id),
+function placements(graph: NodeGraph): (id: string) => { parent: string | null; position: number } {
+  const positions = new Map<string | null, Map<string, number>>();
+  return (id) => {
+    const parent = parentIn(graph, id);
+    const position = cached(positions, parent, () => firstIndexes(groupIds(graph, parent))).get(id);
+    return { parent, position: position ?? -1 };
   };
 }
 
-/** Each node's parent in a state: an id, or null for a forest root. */
-function parentsIn(state: WireNode[]): Map<string, string | null> {
-  const parents = new Map<string, string | null>(state.map((node) => [node.id, null]));
-  for (const node of state) for (const child of node.children) parents.set(child, node.id);
-  return parents;
-}
-
 /**
- * A node's place in `state`, as seen from `other`: its parent, and its index
- * among the siblings that share that parent in both states. Counting only the
- * shared siblings is what keeps a neighbour's move from reading as this
- * node's move.
+ * Each node's place in `graph`, as seen from `other`: its parent, and its
+ * index among the siblings that share that parent in both graphs (a child id
+ * `other` lists counts, as a node of it does). Counting only the shared
+ * siblings is what keeps a neighbour's move from reading as this node's
+ * move. Each group's shared siblings are counted once.
  */
-function placeKey(
-  state: WireNode[],
-  parents: Map<string, string | null>,
-  otherParents: Map<string, string | null>,
-  id: string,
-): string {
-  const parent = parents.get(id) ?? null;
-  const shared = siblingSlots(state, parent).filter(
-    (node) => otherParents.has(node.id) && otherParents.get(node.id) === parent,
-  );
-  return `${parent ?? ""}#${shared.findIndex((node) => node.id === id)}`;
+function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
+  const shared = new Map<string | null, Map<string, number>>();
+  const isShared = (id: string, parent: string | null): boolean =>
+    (other.has(id) || other.parentOf(id) !== undefined) && parentIn(other, id) === parent;
+  return (id) => {
+    const parent = parentIn(graph, id);
+    const indexes = cached(shared, parent, () =>
+      firstIndexes(groupIds(graph, parent).filter((member) => isShared(member, parent))),
+    );
+    return `${parent ?? ""}#${indexes.get(id) ?? -1}`;
+  };
 }
 
 /** Build inverse invocations from two graph states; actions remain the one writer. */
@@ -79,20 +113,14 @@ export function restoreInvocations(
   for (const node of removed) {
     actions.push({ id: "node.delete", input: { id: node.id } });
   }
+  const fromGraph = IndexedNodes.of(from);
+  const toGraph = IndexedNodes.of(to);
+  const placementIn = placements(toGraph);
   const missing = to.filter((node) => !fromById.has(node.id));
-  const depth = (node: WireNode): number => {
-    let count = 0;
-    let parent = findParentWire(to, node.id);
-    while (parent !== null) {
-      count += 1;
-      parent = findParentWire(to, parent.id);
-    }
-    return count;
-  };
   // Shallowest first, and left to right within a group, so each position is
   // counted over siblings that are already back.
   const restoreOrder = missing
-    .map((node) => ({ node, depth: depth(node), ...placementIn(to, node.id) }))
+    .map((node) => ({ node, depth: depthIn(toGraph, node.id), ...placementIn(node.id) }))
     .toSorted((a, b) => a.depth - b.depth || a.position - b.position);
   for (const { node, parent, position } of restoreOrder) {
     actions.push({
@@ -106,8 +134,8 @@ export function restoreInvocations(
       },
     });
   }
-  const fromParents = parentsIn(from);
-  const toParents = parentsIn(to);
+  const placeInFrom = placeKeys(fromGraph, toGraph);
+  const placeInTo = placeKeys(toGraph, fromGraph);
   for (const target of to) {
     const current = fromById.get(target.id);
     if (!current) continue;
@@ -116,9 +144,7 @@ export function restoreInvocations(
     // is a rank the store rewrote has nothing for history to restore.
     const { order: _was, ...was } = current;
     const { order: _is, ...is } = target;
-    const moved =
-      placeKey(from, fromParents, toParents, target.id) !==
-      placeKey(to, toParents, fromParents, target.id);
+    const moved = placeInFrom(target.id) !== placeInTo(target.id);
     if (!moved && JSON.stringify(was) === JSON.stringify(is)) continue;
     // One node.update, which removes before it adds: a restore is one
     // transaction, like every other replacement.
@@ -133,7 +159,7 @@ export function restoreInvocations(
         text: target.text,
         ...(unsetProps.length > 0 ? { unsetProps } : {}),
         ...(setProps.length > 0 ? { setProps } : {}),
-        ...placementIn(to, target.id),
+        ...placementIn(target.id),
       },
     });
   }
