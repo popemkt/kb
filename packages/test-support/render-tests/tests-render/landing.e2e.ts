@@ -102,8 +102,11 @@ test("Enter on a ⌘K hit opens the node's page, the keyboard on it", async ({ p
   const title = page.locator("[data-zoom-title]");
   await expect(title).toContainText("Fixture node 17");
   await expect(title).toBeFocused();
-  const paths = await page.evaluate(() => (window as unknown as { __kbPaths: string[] }).__kbPaths);
-  expect(paths).toEqual(["/node/render.fixture.node.3", `/node/${LEAF}`]);
+  // The record is sampled once a frame, so it can trail the URL by a frame;
+  // a path it took on the way would stay in it, and keep it from matching.
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __kbPaths: string[] }).__kbPaths))
+    .toEqual(["/node/render.fixture.node.3", `/node/${LEAF}`]);
 
   // The keyboard is on the node: Enter edits its title, the caret at its end.
   await page.keyboard.press("Enter");

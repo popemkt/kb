@@ -147,4 +147,5 @@
 
 ### (no status)
 
+- Make head-band-contrast.e2e.ts cheaper: it is 495 s of the macOS render shards' ~1,360 s (Validate 48706210569), the longest file in the critical path of every PR. Each case photographs the band in four looks over every backdrop × head × page × scheme; measure before cutting (fewer round trips per case, or one page per backdrop), keeping what each assertion reads.
 - Neighbourhood as one or-join query: or is in the IR subset now, so neighbourhoodQuery's two directions and queryNeighbourhood's union over edges can be one query

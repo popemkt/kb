@@ -1,0 +1,31 @@
+#!/bin/sh
+# The gates a green pull-request Validate run already passed on <tree>,
+# space-separated: what a push of that same tree need not run again
+# (docs/ci.md, Scheduling and selection). Each green pull-request run
+# records them as the artifact `validated-<tree>`; one from a run that has
+# not finished green, from another workflow, or from a fork counts for
+# nothing. Prints nothing when no run qualifies or GitHub cannot be asked:
+# then every gate runs. Reads GH_TOKEN (actions: read) and GITHUB_REPOSITORY.
+set -u
+tree=${1:?tree}
+repo=${GITHUB_REPOSITORY:?}
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+
+if ! gh api "repos/$repo/actions/artifacts?name=validated-$tree" \
+  --jq '.artifacts[] | select(.expired | not) | .workflow_run.id' >"$dir/found"; then
+  echo "ci-passed: could not list artifacts; every gate runs" >&2
+  exit 0
+fi
+while read -r run; do
+  green=$(gh api "repos/$repo/actions/runs/$run" --jq '
+    .path == ".github/workflows/validate.yml" and .event == "pull_request" and
+    .conclusion == "success" and .head_repository.full_name == .repository.full_name') || continue
+  [ "$green" = true ] || continue
+  gh run download "$run" --repo "$repo" --name "validated-$tree" --dir "$dir/$run" || continue
+  if gates=$(cat "$dir/$run/gates"); then
+    echo "ci-passed: run $run passed $gates on $tree" >&2
+    printf '%s\n' "$gates"
+    exit 0
+  fi
+done <"$dir/found"
