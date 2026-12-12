@@ -25,12 +25,16 @@ import { hash, hash2, gnoise } from "../gpu/noise";
 import type { GpuBackdropInit, GpuLook } from "../gpu/gpu-scene";
 import { mountGlidingScene } from "./gliding-scene";
 import type { PainterlyUniforms } from "./painterly-post";
-import { waterStrokeOffset, type GlidingUniforms } from "./gliding-shader";
+import { waterStrokeOffset, type WaterBrush, type GlidingUniforms } from "./gliding-shader";
 
 type F = TslNode<"float">;
 type V2 = TslNode<"vec2">;
 type V3 = TslNode<"vec3">;
 type Sample = (uv: V2) => V3;
+
+// Use the selector's own ordering for GPU indices. Saved choices use stable IDs.
+const methodIndex = (id: string) => PAINT_METHOD.options.findIndex((option) => option.id === id);
+const paintMode = () => uniform(methodIndex(PAINT_METHOD.default));
 
 const luma = (c: V3) => dot(c, vec3(0.22, 0.67, 0.11));
 
@@ -99,6 +103,43 @@ const pigment = Fn(([c]: readonly [V3]) => {
   return mix(c, sea, water);
 }).setLayout({ name: "kbGlidingPigment", type: "vec3", inputs: [{ name: "color", type: "vec3" }] });
 
+// A brush picks up one pigment load at the centre of each dab. Only the
+// drier parts of the moving wash expose individual hairs.
+function seaBrush(
+  ocean: GlidingUniforms,
+  paper: PainterlyUniforms,
+  mode: ReturnType<typeof paintMode>,
+): WaterBrush {
+  return (tone, flow, pigmentGrain) => {
+    const result = tone.toVar();
+    If(mode.equal(methodIndex("sea")), () => {
+      const pos = screenUV
+        .mul(vec2(ocean.aspect, 1))
+        .add(waterStrokeOffset(ocean))
+        .add(flow.mul(0.045))
+        .mul(760)
+        .toVar();
+      const dry = smoothstep(0.5, 0.8, pigmentGrain).toVar();
+      const strength = paper.brush;
+      for (const [pitch, salt] of [
+        [144, 2],
+        [106, 3.4],
+        [71, 7.1],
+        [42, 1.5],
+      ] as const) {
+        const mark = impression(pos, float(pitch), float(salt)).toVar();
+        const load = gnoise(pos.sub(mark.xy).mul(0.012).add(salt)).sub(0.5);
+        const stroke = load
+          .mul(mark.z)
+          .mul(0.12)
+          .add(mark.w.sub(mark.z.mul(0.21)).mul(dry).mul(0.11));
+        result.addAssign(stroke.mul(strength));
+      }
+    });
+    return result;
+  };
+}
+
 function paintFinish(
   u: PainterlyUniforms,
   ocean: GlidingUniforms,
@@ -116,77 +157,77 @@ function paintFinish(
       const guide = (uv: V2) => pigment(sample(clamp(uv, vec2(0.001), vec2(0.999))));
       const out = vec3(0.011, 0.083, 0.1).toVar();
 
-      If(method.equal(0), () => {
-        // Approved study: crossing sweeps of broken bristles within the underlying wash.
-        const wash = guide(screenUV).toVar();
-        const drag = float(0).toVar();
-        for (const [pitch, salt] of [
-          [173, 2],
-          [124, 3.4],
-          [96, 7.1],
-        ] as const) {
-          const mark = impression(waterPixel, scale.mul(pitch), float(salt)).toVar();
-          drag.addAssign(mark.w.sub(mark.z.mul(0.23)));
-        }
-        const edge = abs(luma(wash).sub(luma(guide(screenUV.add(u.texel.mul(vec2(1.5, -2)))))));
-        const skip = smoothstep(0.035, 0.24, edge).mul(clamp(tooth.add(grain), 0, 1));
-        out.assign(
-          wash
-            .mul(float(1).add(drag.mul(0.33)).sub(skip.mul(0.48)))
-            .add(vec3(0.004, 0.015, 0.017).mul(drag)),
-        );
-      }).Else(() => {
-        // Repaint on a dark ground. Each pass can deposit only the pigment picked up
-        // at the centre of its own stroke. Gaps expose the previous layer.
-        const dab = (position: V2, pitch: number, salt: number, wetness: number) => {
-          const mark = impression(position, scale.mul(pitch), float(salt)).toVar();
-          const color = guide(screenUV.sub(mark.xy.mul(u.texel))).toVar();
-          const opacity = mark.z.mul(wetness).add(mark.w.mul(1 - wetness));
-          const pickup = color.mul(float(0.92).add(mark.w.mul(0.34)));
-          out.assign(mix(out, pickup, opacity));
-        };
-        for (const [pitch, salt] of [
-          [114, 0.3],
-          [96, 1.5],
-          [72, 2.9],
-          [51, 4.2],
-          [37, 6.8],
-        ] as const)
-          dab(waterPixel, pitch, salt, 0.94);
-        If(method.equal(1), () => {
+      If(method.equal(methodIndex("sea")), () => {
+        out.assign(guide(screenUV));
+      })
+        .ElseIf(method.equal(methodIndex("bristle")), () => {
+          // Approved study: crossing sweeps of broken bristles within the underlying wash.
+          const wash = guide(screenUV).toVar();
+          const drag = float(0).toVar();
           for (const [pitch, salt] of [
-            [30, 1.9],
-            [20, 4.7],
-            [15, 7.8],
-            [9, 0.6],
-            [5, 3.6],
+            [173, 2],
+            [124, 3.4],
+            [96, 7.1],
+          ] as const) {
+            const mark = impression(waterPixel, scale.mul(pitch), float(salt)).toVar();
+            drag.addAssign(mark.w.sub(mark.z.mul(0.23)));
+          }
+          const edge = abs(luma(wash).sub(luma(guide(screenUV.add(u.texel.mul(vec2(1.5, -2)))))));
+          const skip = smoothstep(0.035, 0.24, edge).mul(clamp(tooth.add(grain), 0, 1));
+          out.assign(
+            wash
+              .mul(float(1).add(drag.mul(0.33)).sub(skip.mul(0.48)))
+              .add(vec3(0.004, 0.015, 0.017).mul(drag)),
+          );
+        })
+        .Else(() => {
+          // Repaint on a dark ground. Each pass can deposit only the pigment picked up
+          // at the centre of its own stroke. Gaps expose the previous layer.
+          const dab = (position: V2, pitch: number, salt: number, wetness: number) => {
+            const mark = impression(position, scale.mul(pitch), float(salt)).toVar();
+            const color = guide(screenUV.sub(mark.xy.mul(u.texel))).toVar();
+            const opacity = mark.z.mul(wetness).add(mark.w.mul(1 - wetness));
+            const pickup = color.mul(float(0.92).add(mark.w.mul(0.34)));
+            out.assign(mix(out, pickup, opacity));
+          };
+          for (const [pitch, salt] of [
+            [114, 0.3],
+            [96, 1.5],
+            [72, 2.9],
+            [51, 4.2],
+            [37, 6.8],
           ] as const)
-            dab(pixel, pitch, salt, 0.72);
-          // A pointed brush picks out high-contrast details left unresolved by the flats.
-          const nib = impression(pixel, scale.mul(3.2), float(2.3)).toVar();
-          const tip = guide(screenUV.sub(u.texel.mul(nib.xy))).toVar();
-          const error = length(tip.sub(out));
-          const pressure = smoothstep(0.048, 0.4, error);
-          out.assign(mix(out, tip, pressure.mul(nib.z.mul(0.84).add(nib.w.mul(0.16)))));
+            dab(waterPixel, pitch, salt, 0.94);
+          If(method.equal(methodIndex("strokes")), () => {
+            for (const [pitch, salt] of [
+              [30, 1.9],
+              [20, 4.7],
+              [15, 7.8],
+              [9, 0.6],
+              [5, 3.6],
+            ] as const)
+              dab(pixel, pitch, salt, 0.72);
+            // A pointed brush picks out high-contrast details left unresolved by the flats.
+            const nib = impression(pixel, scale.mul(3.2), float(2.3)).toVar();
+            const tip = guide(screenUV.sub(u.texel.mul(nib.xy))).toVar();
+            const error = length(tip.sub(out));
+            const pressure = smoothstep(0.048, 0.4, error);
+            out.assign(mix(out, tip, pressure.mul(nib.z.mul(0.84).add(nib.w.mul(0.16)))));
+          });
         });
-      });
-      return clamp(
-        out.mul(float(1).add(tooth.mul(0.055).add(grain.mul(0.085)).mul(u.paper))),
-        0,
-        1,
-      );
+      return clamp(out.mul(float(1).add(tooth.mul(0.08).add(grain.mul(0.11)).mul(u.paper))), 0, 1);
     })();
 }
 
-const paintMode = () => uniform(0);
 export function mountPaintStudy(host: HTMLElement, init: GpuBackdropInit) {
   return mountGlidingScene(host, init, (paper, ocean) => {
     const mode = paintMode();
     return {
+      brush: seaBrush(ocean, paper, mode),
       finish: paintFinish(paper, ocean, mode),
       setLook(look: GpuLook) {
         const choice = knobValue(look.knobs, PAINT_METHOD);
-        mode.value = choice === "strokes" ? 1 : choice === "block-in" ? 2 : 0;
+        mode.value = methodIndex(choice);
       },
     };
   });

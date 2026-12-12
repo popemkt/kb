@@ -21,7 +21,12 @@ import type { Reactions } from "../scene/reactions";
 import { variation } from "../scene/seed";
 import { createAircraftRig } from "./aircraft-rig";
 import { createEnduranceHud } from "./endurance-hud";
-import { glidingUniforms, oceanFrame, type GlidingUniforms } from "./gliding-shader";
+import {
+  glidingUniforms,
+  oceanFrame,
+  type WaterBrush,
+  type GlidingUniforms,
+} from "./gliding-shader";
 import {
   GLIDING_STILL,
   glidingTuning,
@@ -36,7 +41,12 @@ import { createWindTrails } from "./wind-trails";
 const CAMERA_FOV = 40;
 const CAMERA_Z = 10;
 
-function createGlidingStage(stage: SceneStage, init: GpuBackdropInit, u: GlidingUniforms) {
+function createGlidingStage(
+  stage: SceneStage,
+  init: GpuBackdropInit,
+  u: GlidingUniforms,
+  brush?: WaterBrush,
+) {
   const vary = variation(init.seed);
   const grounds = groundsOf(stage);
   const originX = init.reducedMotion ? 1.85 : vary.range("ocean.x", -6, 6);
@@ -46,7 +56,7 @@ function createGlidingStage(stage: SceneStage, init: GpuBackdropInit, u: Gliding
 
   stage.camera.position.set(0, 0, CAMERA_Z);
   stage.camera.lookAt(0, 0, 0);
-  stage.scene.backgroundNode = oceanFrame(u, grounds);
+  stage.scene.backgroundNode = oceanFrame(u, grounds, brush);
 
   const aircraft = createAircraftRig(grounds, u);
   const windTrails = createWindTrails(grounds);
@@ -103,14 +113,20 @@ function applyGlidingLook(
   st.hud.setLook({ dark: look.dark });
 }
 
+interface GlidingSurface {
+  finish: ReturnType<typeof painterlyFinish>;
+  brush?: WaterBrush;
+  setLook?: (look: GpuLook) => void;
+}
+
 function gliding(
   stage: SceneStage,
   init: GpuBackdropInit,
   painterly: PainterlyUniforms,
   ocean: GlidingUniforms,
-  updatePaint?: (look: GpuLook) => void,
+  surface: GlidingSurface,
 ): BackdropParts {
-  const st = createGlidingStage(stage, init, ocean);
+  const st = createGlidingStage(stage, init, ocean, surface.brush);
   const { u, aircraft, windTrails, flock, hud } = st;
 
   let tuned: GlidingTuning = glidingTuning(init.knobs);
@@ -135,9 +151,9 @@ function gliding(
       const isStudio = height > HEAD_HEIGHT * 1.25;
       u.bottomDissolve.value = isStudio ? 0 : 1;
       const sharedLayout = {
-        anchorX: isStudio ? layout.anchor.x - 0.24 : layout.anchor.x,
-        anchorY: isStudio ? layout.anchor.y + 0.07 : layout.anchor.y,
-        scale: isStudio ? layout.anchor.scale * 0.98 : layout.anchor.scale,
+        anchorX: isStudio ? Math.min(layout.anchor.x - 0.11, aspect * 0.18) : layout.anchor.x,
+        anchorY: isStudio ? layout.anchor.y + 0.045 : layout.anchor.y,
+        scale: isStudio ? Math.min(layout.anchor.scale * 1.15, aspect * 0.57) : layout.anchor.scale,
         aspect,
         fovDeg: CAMERA_FOV,
         cameraZ: CAMERA_Z,
@@ -151,7 +167,7 @@ function gliding(
       tuned = glidingTuning(look.knobs);
       speedFactor = knobValue(look.knobs, SPEED_KNOB);
       applyGlidingLook(st, painterly, look, tuned);
-      updatePaint?.(look);
+      surface.setLook?.(look);
       stage.setBloom(0);
     },
     frame: (dt: number, reactions: Reactions) => {
@@ -221,13 +237,7 @@ function gliding(
 export function mountGlidingScene(
   host: HTMLElement,
   init: GpuBackdropInit,
-  prepare: (
-    paper: PainterlyUniforms,
-    ocean: GlidingUniforms,
-  ) => {
-    finish: ReturnType<typeof painterlyFinish>;
-    setLook?: (look: GpuLook) => void;
-  },
+  prepare: (paper: PainterlyUniforms, ocean: GlidingUniforms) => GlidingSurface,
 ): Promise<GpuBackdropScene> {
   const paper = createPainterlyUniforms();
   const ocean = glidingUniforms();
@@ -243,7 +253,7 @@ export function mountGlidingScene(
       feather: { sides: 0, top: 0.03, bottom: 0.05 },
       finish: surface.finish,
     },
-    (stage, mountedInit) => gliding(stage, mountedInit, paper, ocean, surface.setLook),
+    (stage, mountedInit) => gliding(stage, mountedInit, paper, ocean, surface),
   );
 }
 

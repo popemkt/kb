@@ -1,25 +1,6 @@
-/**
- * Gliding's Vast 3-Layer Painterly Gouache Ocean shader: an aerial top-down
- * view of an endless sunlit tropical-to-marine ocean painted in the hand-
- * illustrated gouache aesthetic of anime film backgrounds.
- *
- * Three true depth planes with customizable inter-layer parallax & animation:
- * 1. **Deep Seabed & Shallows (`sampleSeabed`)**: slowest parallax plane —
- *    broad undulating sandbar depth shoals, deep Prussian marine troughs, and
- *    animated oblique submerged caustic cross-hatching (`applyShallowCaustics`).
- * 2. **Mid-Water Gouache Swells (`sampleMidWater`)**: middle parallax plane —
- *    sweeping domain-warped ocean currents, sculpted sunlit/shaded wave faces,
- *    overlapping curved flat-brush dabs, and matte pigment granulation.
- * 3. **Surface Chalky Sea-Foam (`applySeaFoam`)**: fastest surface plane —
- *    open S-curved chalky crest spines, true netted cellular bubble-web aprons,
- *    branching foam wisps, and feathery translucent aqua spray trails.
- *
- * Vastness & Blending:
- * - Full-bleed edge-to-edge horizontally and to the top chrome bar so the ocean
- *   reads as vast and boundless rather than vignetted inside a small pill.
- * - Organic undulating gouache-wash dissolve along the bottom edge (`bottomDissolve`)
- *   so page-head content merges seamlessly with zero straight cut-off line on
- *   both dark and light themes at desktop, ultra-wide, and mobile widths.
+/** Gliding's three water layers share the camera and scroll. Depth shifts
+ * the seabed and foam relative to the middle wash, where shadows land.
+ * Only the page header dissolves into the background below the water.
  */
 import {
   Fn,
@@ -27,7 +8,6 @@ import {
   abs,
   clamp,
   float,
-  floor,
   fract,
   fwidth,
   max,
@@ -44,9 +24,18 @@ import {
 import type { TslNode } from "@kb/scene-gpu";
 import { darkGrade } from "../gpu/dark-grade";
 import type { Grounds } from "../gpu/gpu-scene";
-import { gnoise, hash } from "../gpu/noise";
 import { textScrim } from "../gpu/text-scrim";
-import { alignBrush, createOceanWaveUniforms, layerWorld, OCEAN_WORLD_SCALE } from "./ocean-wave";
+import {
+  sampleSwell,
+  turn,
+  vnoise,
+  fbm2,
+  swellFbm,
+  alignBrush,
+  createOceanWaveUniforms,
+  layerWorld,
+  OCEAN_WORLD_SCALE,
+} from "./ocean-wave";
 import { glidingTuning } from "./gliding-tuning";
 
 type F = TslNode<"float">;
@@ -61,51 +50,20 @@ const lin = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.
 const rgb = (r: number, g: number, b: number): V3 => vec3(lin(r / 255), lin(g / 255), lin(b / 255));
 const align = (p: V2, cosA: number, sinA: number): V2 =>
   vec2(p.x.mul(cosA).add(p.y.mul(sinA)), p.y.mul(cosA).sub(p.x.mul(sinA)));
-const turn = (p: V2): V2 => vec2(p.x.mul(1.6).sub(p.y.mul(1.2)), p.x.mul(1.2).add(p.y.mul(1.6)));
-
-/** Fast scalar value noise (quintic smooth) for crisp brushwork, foam lace and paper tooth. */
-const vnoiseFn = Fn(([p]: readonly [V2]) => {
-  const i = floor(p).toVar();
-  const f = fract(p).toVar();
-  const u = f
-    .mul(f)
-    .mul(f)
-    .mul(f.mul(f.mul(6).sub(15)).add(10));
-  const a = hash(i);
-  const b = hash(i.add(vec2(1, 0)));
-  const c = hash(i.add(vec2(0, 1)));
-  const d = hash(i.add(vec2(1, 1)));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}).setLayout({ name: "kbGlideVnoise", type: "float", inputs: [{ name: "p", type: "vec2" }] });
-
 const vfbm2Fn = Fn(([start]: readonly [V2]) => {
-  const n0 = vnoiseFn(start);
-  const n1 = vnoiseFn(turn(start).add(vec2(5.3, 2.7)));
+  const n0 = vnoise(start);
+  const n1 = vnoise(turn(start).add(vec2(5.3, 2.7)));
   return n0.mul(0.64).add(n1.mul(0.36));
 }).setLayout({ name: "kbGlideVfbm2", type: "float", inputs: [{ name: "p", type: "vec2" }] });
 
-const fbm2Fn = Fn(([start]: readonly [V2]) => {
-  const n0 = gnoise(start);
-  const n1 = gnoise(turn(start).add(vec2(3.7, 1.9)));
-  return n0.mul(0.66).add(n1.mul(0.34));
-}).setLayout({ name: "kbGlideFbm2", type: "float", inputs: [{ name: "p", type: "vec2" }] });
-
-const swellFbmFn = Fn(([start]: readonly [V2]) => {
-  const p1 = turn(start).add(vec2(2.3, 4.1)).toVar();
-  const p2 = turn(p1).add(vec2(5.1, 1.7));
-  return gnoise(start).mul(0.54).add(vnoiseFn(p1).mul(0.3)).add(vnoiseFn(p2).mul(0.16));
-}).setLayout({ name: "kbGlideSwellFbm", type: "float", inputs: [{ name: "p", type: "vec2" }] });
-
 const gouacheToneFn = Fn(([x]: readonly [F]) => {
   const clamped = clamp(x, 0, 1);
-  const stepped = clamped.sub(sin(clamped.mul(Math.PI * 2 * 6.5)).mul(0.028));
+  const stepped = clamped.sub(sin(clamped.mul(Math.PI * 2 * 6.5)).mul(0.009));
   return clamp(stepped, 0, 1);
 }).setLayout({ name: "kbGlideGouacheTone", type: "float", inputs: [{ name: "x", type: "float" }] });
 
-const vnoise = (p: V2): F => vnoiseFn(p);
 const vfbm2 = (p: V2): F => vfbm2Fn(p);
-const fbm2 = (p: V2): F => fbm2Fn(p);
-const swellFbm = (p: V2): F => swellFbmFn(p);
+
 const gouacheTone = (x: F): F => gouacheToneFn(x);
 
 /** Everything the CPU updates per frame or layout. */
@@ -163,10 +121,10 @@ function darkOceanColor(tone: F, warmth: F): V3 {
 
 /** Light-mode painterly cerulean-teal watercolor wash: retains deep teal pools so birds, shadow & hull separate cleanly. */
 function lightOceanColor(tone: F, warmth: F, page: V3): V3 {
-  const deepPool = rgb(44, 126, 152);
-  const midTeal = rgb(94, 174, 194);
-  const sunlitAqua = rgb(156, 214, 224);
-  const paleWash = rgb(212, 238, 244);
+  const deepPool = rgb(14, 79, 112);
+  const midTeal = rgb(28, 127, 155);
+  const sunlitAqua = rgb(86, 182, 192);
+  const paleWash = rgb(169, 224, 225);
 
   const c = mix(deepPool, midTeal, smoothstep(0.06, 0.42, tone)).toVar();
   c.assign(mix(c, sunlitAqua, smoothstep(0.36, 0.72, tone)));
@@ -186,6 +144,8 @@ function lightOceanColor(tone: F, warmth: F, page: V3): V3 {
 export function waterStrokeOffset(u: GlidingUniforms): V2 {
   return layerWorld(u, vec2(0), 0).mul(vec2(1, -1)).div(OCEAN_WORLD_SCALE);
 }
+
+export type WaterBrush = (tone: F, flow: V2, pigment: F) => F;
 
 interface WaterLayers {
   readonly seabedBp: V2;
@@ -215,63 +175,57 @@ function sampleWaterLayers(u: GlidingUniforms, p: V2): WaterLayers {
 
   // Layer 2 sweeping current warp (driven by `swellPhase`).
   const sp = u.swellPhase;
-  const warpCoord = midBp.mul(vec2(0.38, 0.58));
-  const q = vec2(
-    fbm2(warpCoord.add(vec2(sp.mul(0.55), sp.mul(-0.32)))),
-    fbm2(warpCoord.add(vec2(4.7, 2.3)).add(vec2(sp.mul(-0.42), sp.mul(0.5)))),
-  )
-    .sub(0.5)
-    .toVar();
+  const { q, coord: swellCoord, height: swell } = sampleSwell(midBp, sp);
 
   // Layer 1 deep seabed sandbars & sunlit shallows (slower parallax, evolves on `seabedPhase`).
   // Strong sunlit shallow aqua toward upper-left, broad quiet deep petrol-marine toward right & lower-right.
   const bp1 = u.seabedPhase;
-  const diag = rel.x.mul(-0.42).add(rel.y.mul(0.44)).add(0.46);
+  const diag = p.x.mul(-0.38).add(p.y.mul(0.34)).add(0.58);
   const shoal = fbm2(
     seabedBp
-      .mul(vec2(0.28, 0.52))
+      .mul(vec2(0.48, 0.64))
       .add(q.mul(0.85))
       .add(vec2(bp1.mul(0.42).add(1.4), bp1.mul(-0.28).sub(2.2))),
   ).toVar();
 
   // Layer 2 sculpted mid-water gouache wave swells & curved overlapping flat-brush dabs.
-  const swellCoord = vec2(midBp.x.mul(0.62), midBp.y.mul(1.75))
-    .add(q.mul(vec2(1.15, 1.55)))
-    .add(vec2(sp.mul(0.22), sp.mul(-0.36)))
-    .toVar();
-  const swell = swellFbm(swellCoord).toVar();
   const waveRelief = clamp(
     swell.sub(swellFbm(swellCoord.add(vec2(-0.09, 0.15)))).mul(2.3),
     -0.34,
     0.34,
   );
   const brushDabA = vfbm2(
-    vec2(midBp.x.mul(1.65), midBp.y.mul(6.8))
+    vec2(midBp.x.mul(1.65), midBp.y.mul(3.2))
       .add(q.mul(vec2(1.8, 3.6)))
       .add(vec2(sp.mul(0.35).add(2.1), sp.mul(-0.22).sub(1.3))),
   ).toVar();
   const brushDabB = vfbm2(
-    vec2(cp.x.mul(2.1), cp.y.mul(5.8))
+    vec2(cp.x.mul(2.1), cp.y.mul(3.7))
       .add(q.mul(vec2(1.6, 3.1)))
       .add(vec2(sp.mul(-0.28).add(8.4), sp.mul(0.24).add(3.2))),
   );
   const pigmentGrain = vfbm2(midWp.mul(8.5).add(q.mul(3.2))).toVar();
 
+  // A few deep channels break up the bright shallows. Surface chalk
+  // continues over the darker water, independent of the seabed beneath it.
+  const channel = vfbm2(seabedBp.mul(vec2(0.66, 1.45)).add(q.mul(1.6)).add(vec2(2.8, 1.1)));
+  const pool = smoothstep(0.54, 0.88, channel).mul(smoothstep(0.36, 0.8, diag));
   const rawTone = clamp(
     diag
-      .mul(0.46)
-      .add(shoal.mul(0.38))
-      .add(swell.sub(0.5).mul(0.5))
-      .add(waveRelief.mul(0.4))
-      .add(brushDabA.sub(0.5).mul(0.22))
-      .add(brushDabB.sub(0.5).mul(0.18))
-      .add(pigmentGrain.sub(0.5).mul(0.12)),
+      .mul(0.55)
+      .add(0.24)
+      .add(shoal.sub(0.5).mul(0.61))
+      .add(swell.sub(0.5).mul(0.41))
+      .add(waveRelief.mul(0.15))
+      .add(brushDabA.sub(0.5).mul(0.115))
+      .add(brushDabB.sub(0.5).mul(0.105))
+      .add(pigmentGrain.sub(0.5).mul(0.065)),
     0,
     1,
   ).toVar();
   const tone = gouacheTone(rawTone);
   const troughEdge = smoothstep(0.26, 0.52, swell).mul(float(1).sub(smoothstep(0.52, 0.78, swell)));
-  const pooledTone = clamp(tone.sub(troughEdge.mul(0.055)), 0, 1);
+  const pooledTone = clamp(tone.sub(troughEdge.mul(0.018)).sub(pool.mul(0.24)), 0, 1);
 
   return {
     seabedBp,
@@ -374,6 +328,34 @@ function computeSeaGleam(u: GlidingUniforms, f: WaterLayers, quietFoam: F): F {
     .mul(u.seaGleam);
 }
 
+function foamRidges(f: WaterLayers, fp: F) {
+  // A broken crest divides into small rivulets, then closes again. Carry the
+  // fine ridges with the foam layer so their edges don't crawl over the wash.
+  const current = f.foamBp
+    .add(f.q.mul(0.55))
+    .add(vec2(fp.mul(0.12), fp.mul(-0.16)))
+    .toVar();
+  const ripple = fbm2(current.mul(vec2(3.2, 7.1)))
+    .sub(0.5)
+    .toVar();
+  const fork = vfbm2(current.mul(vec2(2.2, 4.7)))
+    .sub(0.5)
+    .toVar();
+  const spine = current.y
+    .mul(2.05)
+    .add(current.x.mul(0.31))
+    .add(vfbm2(current.mul(vec2(0.76, 1.56))).mul(0.95))
+    .add(f.swell.sub(0.5).mul(0.65))
+    .add(ripple.mul(0.52))
+    .add(fork.mul(0.28))
+    .add(f.pigmentGrain.sub(0.5).mul(0.08));
+  const dMain = fract(spine).sub(0.5).toVar();
+  const branch = abs(dMain.sub(fork.mul(0.87).add(ripple.mul(0.22))));
+  const absMain = min(abs(dMain), branch.mul(1.7).add(0.005)).toVar();
+
+  return { dMain, absMain };
+}
+
 /** Layer 3 detail: sparse, organic branching sea-foam fragments leaving broad quiet stretches of petrol-blue water. */
 function applySeaFoam(
   u: GlidingUniforms,
@@ -384,22 +366,13 @@ function applySeaFoam(
 ): { readonly dark: V3; readonly light: V3 } {
   const fp = u.foamPhase;
   const foamAmount = clamp(u.foam, 0, 2);
-  const sCurve = f.q.y
-    .mul(2.1)
-    .add(f.q.x.mul(1.1))
-    .add(f.swell.sub(0.5).mul(1.55))
-    .add(f.brushDabB.sub(0.5).mul(0.52));
-  // Lower spatial frequency & heavier domain warp so crests never march in uniform parallel stripes.
-  const dMain = fract(f.foamBp.y.mul(1.38).add(f.foamBp.x.mul(0.14)).add(sCurve).sub(fp.mul(0.24)))
-    .sub(0.5)
-    .toVar();
-  const absMain = abs(dMain);
+  const { dMain, absMain } = foamRidges(f, fp);
 
   // Broad quiet-water openings: breaks long lanes into short, organic branching fragments
   // and keeps the deeper right-hand ocean calm so WB-027, its shadow, and the HUD breathe.
   const calmPatches = smoothstep(
-    0.34,
-    0.68,
+    0.18,
+    0.6,
     fbm2(
       vec2(f.foamBp.x.mul(0.36), f.foamBp.y.mul(0.56))
         .add(f.q.mul(1.1))
@@ -407,8 +380,8 @@ function applySeaFoam(
     ),
   );
   const fragmentMask = smoothstep(
-    0.26,
-    0.66,
+    0.36,
+    0.72,
     vfbm2(
       vec2(f.foamBp.x.mul(0.95), f.foamBp.y.mul(1.35))
         .add(f.q.mul(1.25))
@@ -416,7 +389,7 @@ function applySeaFoam(
     ),
   );
   // Stronger sunlit foam fragments on the bright upper-left shallows; quiet sparse wisps in deeper petrol zones.
-  const sunlitBias = mix(float(0.42), float(1.45), smoothstep(0.24, 0.8, f.rawTone));
+  const sunlitBias = mix(float(0.18), float(1.52), smoothstep(0.38, 0.76, f.rawTone));
   const presence = clamp(calmPatches.mul(fragmentMask).mul(sunlitBias), 0, 1).toVar();
 
   const webA = float(1).sub(
@@ -429,15 +402,15 @@ function applySeaFoam(
       ).sub(0.5),
     ).mul(2.0),
   );
-  const chalkTooth = vnoise(f.foamBp.mul(vec2(38.0, 74.0)).add(f.q.mul(3.6))).toVar();
+  const chalkTooth = vnoise(f.foamBp.mul(vec2(78, 130)).add(f.q.mul(3.6))).toVar();
   const laceWeb = smoothstep(0.56, 0.86, webA.mul(0.68).add(chalkTooth.sub(0.5).mul(0.42))).toVar();
   const drySpeck = smoothstep(0.28, 0.78, f.pigmentGrain.mul(0.55).add(chalkTooth.mul(0.45)));
 
-  const spineW = mix(float(0.004), float(0.017), presence).mul(foamAmount.mul(0.42).add(0.52));
-  const edgeJagged = webA.sub(0.5).mul(0.028).add(chalkTooth.sub(0.5).mul(0.022));
+  const spineW = mix(float(0.01), float(0.043), presence).mul(foamAmount.mul(0.42).add(0.52));
+  const edgeJagged = webA.sub(0.5).mul(0.069).add(chalkTooth.sub(0.5).mul(0.075));
   const foamCore = float(1)
     .sub(smoothstep(spineW.mul(0.34), spineW.add(0.009), absMain.add(edgeJagged)))
-    .mul(smoothstep(0.22, 0.56, presence))
+    .mul(smoothstep(0.12, 0.62, presence))
     .mul(smoothstep(0.24, 0.68, webA.mul(0.52).add(chalkTooth.mul(0.48)).add(0.12)))
     .mul(min(foamAmount, 1.35));
 
@@ -459,8 +432,8 @@ function applySeaFoam(
     .mul(drySpeck)
     .mul(min(foamAmount, 1.25));
   const darkFoamCore = max(
-    rgb(212, 234, 230).add(vec3(0.032, 0.02, -0.022).mul(warmth)),
-    vec3(0.54, 0.72, 0.72),
+    rgb(172, 224, 227).add(vec3(0.032, 0.02, -0.022).mul(warmth)),
+    vec3(0.4, 0.72, 0.72),
   );
   const seaGleam = computeSeaGleam(u, f, quietFoam);
   const waveSheen = computeWaveEdgeSheen(u, f, dMain, presence).mul(quietFoam);
@@ -469,7 +442,7 @@ function applySeaFoam(
   const darkWash = clamp(foamWash.mul(0.22).add(dryBrush), 0, 0.4).mul(quietFoam);
   const lightWash = clamp(foamWash.mul(0.3).add(dryBrush.mul(0.8)), 0, 0.45).mul(quietFoam);
   const laceAmt = totalLace.mul(0.68).mul(quietFoam);
-  const coreAmt = foamCore.mul(0.86).mul(quietFoam);
+  const coreAmt = foamCore.mul(0.85).mul(quietFoam);
   const dark = mix(
     mix(mix(water.dark, rgb(64, 178, 190), darkWash), rgb(156, 218, 216), laceAmt),
     darkFoamCore,
@@ -492,7 +465,7 @@ function applySeaFoam(
  * full-bleed across width and top chrome, with an undulating organic gouache
  * dissolve along the bottom edge so page content meets the ocean cleanly.
  */
-export function oceanFrame(u: GlidingUniforms, { page, paint }: Grounds): V3 {
+export function oceanFrame(u: GlidingUniforms, { page, paint }: Grounds, brush?: WaterBrush): V3 {
   return Fn(() => {
     const at = vec2(screenUV.x, float(1).sub(screenUV.y)).toVar();
     const p = vec2(at.x.sub(0.5).mul(u.aspect), at.y.sub(0.5)).toVar();
@@ -503,8 +476,9 @@ export function oceanFrame(u: GlidingUniforms, { page, paint }: Grounds): V3 {
     If(bottomGuard.greaterThan(0.001), () => {
       const fields = sampleWaterLayers(u, p);
       const warmth = u.sunWarmth.add(u.seedWarmth);
-      const baseDark = darkOceanColor(fields.pooledTone, warmth);
-      const baseLight = lightOceanColor(fields.pooledTone, warmth, page);
+      const tone = brush?.(fields.pooledTone, fields.q, fields.pigmentGrain) ?? fields.pooledTone;
+      const baseDark = darkOceanColor(tone, warmth);
+      const baseLight = lightOceanColor(tone, warmth, page);
 
       const withCaustics = applyShallowCaustics(u, fields, baseDark, baseLight);
       // Only quiet foam gently under page-head title rows (never in full-bleed Studio, and never a white strip).
@@ -522,11 +496,11 @@ export function oceanFrame(u: GlidingUniforms, { page, paint }: Grounds): V3 {
       const scrimmedLight = withFoam.light;
 
       // Subtle ocean pigment tooth; main unified watercolor paper grain is applied in `painterly-post.ts`.
-      const paperTooth = vnoise(p.mul(230))
+      const paperTooth = vnoise(p.mul(280))
         .mul(0.58)
         .add(vnoise(p.mul(480).add(vec2(17.3, 9.1))).mul(0.42))
         .sub(0.5);
-      const texturedDark = scrimmedDark.add(vec3(paperTooth, paperTooth, paperTooth).mul(0.008));
+      const texturedDark = scrimmedDark.add(vec3(paperTooth, paperTooth, paperTooth).mul(0.012));
       const texturedLight = scrimmedLight.add(vec3(paperTooth, paperTooth, paperTooth).mul(0.006));
 
       // Vast ocean: full-bleed left, right, and top; organic ragged gouache-wash dissolve along the bottom only.
@@ -555,5 +529,5 @@ export function oceanFrame(u: GlidingUniforms, { page, paint }: Grounds): V3 {
 
 /** Keep light-mode watercolor wash softly grounded to page white so paper grain never clips harsh. */
 function lightWaterWithPaper(water: V3, page: V3): V3 {
-  return clamp(mix(water, page, float(0.04)), vec3(0, 0, 0), vec3(0.998, 0.998, 0.998));
+  return clamp(mix(water, page, float(0.023)), vec3(0, 0, 0), vec3(0.998, 0.998, 0.998));
 }

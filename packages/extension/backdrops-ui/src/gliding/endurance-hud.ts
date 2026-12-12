@@ -150,14 +150,14 @@ function drawNeedleAndLeader(
   ctx.rotate(needleAng);
   ctx.fillStyle = pal.ink;
   ctx.beginPath();
-  ctx.moveTo(-12, -3.5);
+  ctx.moveTo(-12, -5.5);
   ctx.lineTo(needleLen, -1.1);
   ctx.lineTo(needleLen, 1.1);
-  ctx.lineTo(-12, 3.5);
+  ctx.lineTo(-12, 5.5);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -204,7 +204,7 @@ function drawNeedleAndLeader(
   const clockText = formatEnduranceClock(
     BASE_ENDURANCE_SECONDS + (params.reducedMotion ? 0 : params.elapsedSeconds),
   );
-  ctx.font = '500 24px ui-monospace, "SF Mono", Menlo, monospace';
+  ctx.font = "500 23px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
   ctx.fillStyle = pal.ink;
@@ -323,9 +323,9 @@ export function createEnduranceHud(grounds: Grounds): EnduranceHud {
   };
 
   const applyPos = (dollyX: number, dollyY: number) => {
-    const hudHeight = (layout.isStudio ? 0.31 : 0.3) * layout.scale * layout.hudWorldPerHeight;
-    const offsetX = (layout.isStudio ? -0.45 : -0.4) * layout.scale;
-    const offsetY = (layout.isStudio ? -0.02 : -0.01) * layout.scale;
+    const hudHeight = (layout.isStudio ? 0.41 : 0.3) * layout.scale * layout.hudWorldPerHeight;
+    const offsetX = (layout.isStudio ? -0.4 : -0.4) * layout.scale;
+    const offsetY = (layout.isStudio ? -0.085 : -0.01) * layout.scale;
     const hx = (layout.anchorX + offsetX - dollyX * 0.28) * layout.hudWorldPerHeight;
     const hy = (layout.anchorY + offsetY - dollyY * 0.28) * layout.hudWorldPerHeight;
     group.position.set(hx, hy, HUD_Z);

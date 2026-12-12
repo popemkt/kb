@@ -31,8 +31,9 @@ export const PAINT_METHOD = enumKnob({
     { id: "bristle", label: "Broken bristle study" },
     { id: "strokes", label: "Built from strokes" },
     { id: "block-in", label: "Block-in only" },
+    { id: "sea", label: "Painted sea" },
   ],
-  default: "bristle",
+  default: "sea",
 });
 
 export const GLIDING_KNOB_MAP = {
@@ -96,7 +97,7 @@ export const GLIDING_KNOB_MAP = {
     default: 1,
     unit: "×",
   }),
-  /** Unified full-scene gouache brushwork & moving-painting edge harmony. */
+  /** Brush strength for the selected painting technique. */
   painterly: numKnob({
     id: "painterly",
     label: "Painterly brush",
@@ -124,7 +125,7 @@ export const GLIDING_KNOB_MAP = {
       { id: "normal", label: "Gouache" },
       { id: "burn", label: "Deep burn" },
     ],
-    default: "multiply",
+    default: "normal",
   }),
   /** Painterly ocean cast shadow intensity for both WB-027 and seagulls. */
   shadowDepth: numKnob({

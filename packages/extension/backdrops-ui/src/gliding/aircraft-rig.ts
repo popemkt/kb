@@ -281,6 +281,7 @@ function paintedPbrShade(
   const diffuseRamp = floorVal.add(band1.mul(float(0.88).sub(floorVal))).add(band2.mul(0.18));
 
   let castMask: F = float(0);
+  let enamel = baseColor;
   if (opts.planMappedHull) {
     const planUv = uv();
     const wx = planUv.x.mul(2.08).sub(1.04);
@@ -290,7 +291,22 @@ function paintedPbrShade(
     const inPortBand = smoothstep(reach.negate().sub(0.012), reach.negate().add(0.008), wx).mul(
       float(1).sub(smoothstep(-0.108, -0.092, wx)),
     );
-    castMask = inFwdSpan.mul(inPortBand);
+    // Let the rounded enamel tanks catch light on their starboard side.
+    // A narrow occlusion seam separates them from the stepped centre spine.
+    const span = abs(wx);
+    const radius = mix(float(0.031), float(0.038), smoothstep(0.035, 0.06, wy));
+    const radial = span.sub(0.064).div(radius);
+    const tank = smoothstep(-0.34, -0.326, wy).mul(float(1).sub(smoothstep(0.185, 0.2, wy)));
+    const rim = smoothstep(0.76, 1.04, abs(radial));
+    const spine = mix(float(0.029), float(0.015), smoothstep(-0.14, -0.11, wy));
+    const edge = rim
+      .mul(tank)
+      .mul(smoothstep(spine.sub(0.005), spine, span))
+      .mul(float(1).sub(smoothstep(0.104, 0.116, span)));
+    const form = smoothstep(-0.86, -0.15, radial.mul(wx.sign())).mul(0.61).add(0.39);
+    const volume = mix(float(1), form, tank.mul(float(1).sub(rim)));
+    enamel = baseColor.mul(volume);
+    castMask = max(inFwdSpan.mul(inPortBand), edge.mul(0.99));
   }
 
   // Stylized PBR microfacet specular + grazing Fresnel + sky/ocean environment gleam.
@@ -331,11 +347,11 @@ function paintedPbrShade(
   );
   const seaBounce = mix(rgb(18, 166, 184), rgb(96, 188, 204), float(1).sub(u.dark))
     .mul(clamp(float(1).sub(max(n.z, 0)), 0, 1))
-    .mul(0.24)
+    .mul(0.065)
     .mul(float(1).sub(castMask));
 
   const diffuseWeight = 1 - opts.metallic * 0.58;
-  const litUnshadowed = baseColor
+  const litUnshadowed = enamel
     .mul(diffuseWeight)
     .mul(diffuseRamp)
     .mul(shadowTint)
@@ -345,9 +361,9 @@ function paintedPbrShade(
     .add(envGleam)
     .add(pbrSpec);
 
-  const castShadowColor = mix(rgb(14, 34, 50), rgb(5, 14, 26), u.dark);
-  const castBlend = clamp(castMask.mul(0.86).mul(shadowAmt), 0, 0.94);
-  const lit = mix(litUnshadowed, baseColor.mul(0.13).add(castShadowColor), castBlend);
+  const castShadowColor = mix(rgb(14, 34, 50), rgb(4, 20, 28), u.dark);
+  const castBlend = clamp(castMask.mul(shadowAmt), 0, 1);
+  const lit = mix(litUnshadowed, baseColor.mul(0.008).add(castShadowColor), castBlend);
 
   const darkOut = darkGrade(clamp(lit, vec3(0, 0, 0), vec3(0.992, 0.992, 0.992)), page);
   const lightOut = clamp(
@@ -377,12 +393,12 @@ function createShadowMaterial(
   const rawMask = texture(shadowTex, baseUv).a;
   const edgeZone = rawMask.mul(float(1).sub(rawMask)).mul(4.0);
   const soft = clamp(u.shadowSoftness, 0, 2);
-  const refractAmp = float(0.011).add(edgeZone.mul(0.024)).mul(soft.mul(0.35).add(0.65));
+  const refractAmp = float(0.013).add(edgeZone.mul(0.017)).mul(soft.mul(0.35).add(0.65));
   const atWater = baseUv.add(vec2(w.slopeX.mul(refractAmp), w.slopeY.mul(refractAmp)));
   const warped = texture(shadowTex, atWater).a;
   // Contract the footprint across two brush axes. Thin projections lose most of their
   // pigment while broad wing and fuselage interiors retain full coverage.
-  const radius = soft.mul(0.0025).add(0.0035);
+  const radius = soft.mul(0.002).add(0.0025);
   const da = vec2(radius, radius.mul(0.4));
   const db = vec2(radius.mul(-0.4), radius);
   const across = texture(shadowTex, atWater.add(da)).a.min(texture(shadowTex, atWater.sub(da)).a);
@@ -394,18 +410,18 @@ function createShadowMaterial(
     w,
     soft.add(u.altitudeFactor.sub(1).mul(0.25)),
   );
-  const troughCol = mix(rgb(16, 72, 102), rgb(1, 14, 34), u.dark);
-  const crestCol = mix(rgb(46, 124, 152), rgb(7, 46, 74), u.dark);
-  const waveDensity = mix(float(1.14), float(0.76), w.height);
+  const troughCol = mix(rgb(16, 72, 102), rgb(6, 32, 82), u.dark);
+  const crestCol = mix(rgb(46, 124, 152), rgb(8, 56, 118), u.dark);
+  const waveDensity = mix(float(1.15), float(0.9), w.height);
   const altFade = clamp(float(1.12).sub(u.altitudeFactor.mul(0.22)), 0.55, 1.15);
   const alpha = clamp(
     edged.mask
       .mul(waveDensity)
       .mul(altFade)
       .mul(clamp(u.shadowDepth, 0, 1.5))
-      .mul(mix(float(0.62), float(0.84), u.dark)),
+      .mul(mix(float(0.78), float(0.94), u.dark)),
     0,
-    0.9,
+    0.95,
   );
   const blended = composeShadowBlend({
     mode: u.shadowBlend,
@@ -481,8 +497,8 @@ function applyAircraftMaterials(
   );
   const steelMat = new MeshBasicNodeMaterial();
   steelMat.colorNode = paintedPbrShade(
-    rgb(168, 178, 188),
-    { metallic: 0.9, roughness: 0.18, shadowFloor: 0.24, planMappedHull: false },
+    rgb(212, 217, 222),
+    { metallic: 0.68, roughness: 0.18, shadowFloor: 0.24, planMappedHull: false },
     u,
     grounds,
   );
@@ -600,6 +616,16 @@ interface AircraftLayoutState {
   readonly tanHalf: number;
 }
 
+/** Relative to the glider's size in frame heights. Base size changes the
+ * footprint without moving it. Climbing lengthens the offset and shrinks it. */
+export function shadowProjection(altitudeRatio: number, baseSize: number) {
+  return {
+    scale: baseSize * clampRange(1.06 - (altitudeRatio - 1) * 0.16, 0.82, 1.24),
+    x: -0.426 * altitudeRatio,
+    y: -0.055 * altitudeRatio,
+  };
+}
+
 function applyAircraftPose(
   nodes: AircraftPoseNodes,
   flight: AircraftFlightState,
@@ -632,20 +658,22 @@ function applyAircraftPose(
   nodes.group.rotation.set(0, 0, heading);
   nodes.hull.rotation.set(flight.bankPitch, flight.bankRoll, 0);
 
-  // Higher altitude -> shadow drifts farther down-left & shrinks slightly; lower -> pulls closer & grows larger!
-  const shadowScale =
-    layout.scale * worldPerHeight * clampRange(1.06 - (altRatio - 1) * 0.16, 0.82, 1.24);
-  const shadowShiftX = -0.35 * altRatio * layout.scale;
-  const shadowShiftY = -0.15 * altRatio * layout.scale;
+  const footprint = shadowProjection(altRatio, opts.shadowSize);
   const waterParallax = 1 + 0.08 * opts.parallax;
   const sx =
-    (layout.anchorX + shadowShiftX + flight.driftX * 0.7 - opts.dollyX * waterParallax) *
+    (layout.anchorX +
+      footprint.x * layout.scale +
+      flight.driftX * 0.7 -
+      opts.dollyX * waterParallax) *
     worldPerHeight;
   const sy =
-    (layout.anchorY + shadowShiftY + flight.driftY * 0.7 - opts.dollyY * waterParallax) *
+    (layout.anchorY +
+      footprint.y * layout.scale +
+      flight.driftY * 0.7 -
+      opts.dollyY * waterParallax) *
     worldPerHeight;
   nodes.castShadow.position.set(sx, sy, 0);
-  nodes.castShadow.scale.setScalar(shadowScale * opts.shadowSize);
+  nodes.castShadow.scale.setScalar(layout.scale * worldPerHeight * footprint.scale);
   nodes.castShadow.rotation.set(flight.bankPitch * 0.35, flight.bankRoll * 0.35, heading);
 }
 

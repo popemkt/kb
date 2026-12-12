@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRCRAFT_STILL, BANK_MAX, stepAircraftFlight } from "./aircraft-rig";
+import { AIRCRAFT_STILL, BANK_MAX, shadowProjection, stepAircraftFlight } from "./aircraft-rig";
 
 function simulateFlight(stepMs: number) {
   let state = AIRCRAFT_STILL;
@@ -70,5 +70,25 @@ describe("stepAircraftFlight", () => {
     expect(maxRoll).toBeGreaterThan(0);
     expect(Math.abs(state.bankRoll)).toBeLessThan(0.02);
     expect(Math.abs(state.bankPitch)).toBeLessThan(0.02);
+  });
+});
+
+describe("shadowProjection", () => {
+  it("scales the footprint around its own centre at every altitude", () => {
+    for (const height of [0.4, 1, 1.8]) {
+      const base = shadowProjection(height, 1);
+      const larger = shadowProjection(height, 1.5);
+      expect(larger.x).toBe(base.x);
+      expect(larger.y).toBe(base.y);
+      expect(larger.scale).toBeCloseTo(base.scale * 1.5);
+    }
+  });
+
+  it("moves the shadow farther down and left and shrinks it on a climb", () => {
+    const low = shadowProjection(0.4, 1.2);
+    const high = shadowProjection(1.8, 1.2);
+    expect(high.scale).toBeLessThan(low.scale);
+    expect(high.x).toBeLessThan(low.x);
+    expect(high.y).toBeLessThan(low.y);
   });
 });

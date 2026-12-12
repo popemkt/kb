@@ -12,7 +12,6 @@ import {
   fract,
   mix,
   pow,
-  sin,
   smoothstep,
   step,
   uniform,
@@ -27,7 +26,7 @@ import {
   type MeshBasicNodeMaterial,
 } from "three/webgpu";
 import type { TslNode } from "@kb/scene-gpu";
-import { hash } from "../gpu/noise";
+import { hash, gnoise } from "../gpu/noise";
 import type { ShadowBlendMode } from "./gliding-tuning";
 
 type F = TslNode<"float">;
@@ -90,16 +89,52 @@ export function layerWorld(u: OceanWaveUniforms, rel: V2, depthShift: number): V
 export const alignBrush = (p: V2): V2 =>
   vec2(p.x.mul(BRUSH_COS).add(p.y.mul(BRUSH_SIN)), p.y.mul(BRUSH_COS).sub(p.x.mul(BRUSH_SIN)));
 
-const fastNoiseFn = Fn(([p]: readonly [V2]) => {
+export const turn = (p: V2): V2 =>
+  vec2(p.x.mul(1.6).sub(p.y.mul(1.2)), p.x.mul(1.2).add(p.y.mul(1.6)));
+
+/** Fast scalar value noise (quintic smooth) for crisp brushwork, foam lace and paper tooth. */
+export const vnoise = Fn(([p]: readonly [V2]) => {
   const i = floor(p).toVar();
   const f = fract(p).toVar();
-  const u = f.mul(f).mul(f.mul(-2).add(3));
+  const u = f
+    .mul(f)
+    .mul(f)
+    .mul(f.mul(f.mul(6).sub(15)).add(10));
   const a = hash(i);
   const b = hash(i.add(vec2(1, 0)));
   const c = hash(i.add(vec2(0, 1)));
   const d = hash(i.add(vec2(1, 1)));
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}).setLayout({ name: "kbGlideWaveNoise", type: "float", inputs: [{ name: "p", type: "vec2" }] });
+}).setLayout({ name: "kbGlideVnoise", type: "float", inputs: [{ name: "p", type: "vec2" }] });
+
+export const fbm2 = Fn(([start]: readonly [V2]) => {
+  const n0 = gnoise(start);
+  const n1 = gnoise(turn(start).add(vec2(3.7, 1.9)));
+  return n0.mul(0.66).add(n1.mul(0.34));
+}).setLayout({ name: "kbGlideFbm2", type: "float", inputs: [{ name: "p", type: "vec2" }] });
+
+export const swellFbm = Fn(([start]: readonly [V2]) => {
+  const p1 = turn(start).add(vec2(2.3, 4.1)).toVar();
+  const p2 = turn(p1).add(vec2(5.1, 1.7));
+  return gnoise(start).mul(0.54).add(vnoise(p1).mul(0.3)).add(vnoise(p2).mul(0.16));
+}).setLayout({ name: "kbGlideSwellFbm", type: "float", inputs: [{ name: "p", type: "vec2" }] });
+
+/** One moving height field for the wash, the sunlit ridges and every projected silhouette. */
+export function sampleSwell(bp: V2, phase: F) {
+  const flow = bp.mul(vec2(0.54, 0.7));
+  const q = vec2(
+    fbm2(flow.add(vec2(phase.mul(0.55), phase.mul(-0.32)))),
+    fbm2(flow.add(vec2(4.7, 2.3)).add(vec2(phase.mul(-0.42), phase.mul(0.5)))),
+  )
+    .sub(0.5)
+    .toVar();
+  const coord = bp
+    .mul(vec2(0.68, 1.03))
+    .add(q.mul(1.32))
+    .add(vec2(phase.mul(0.22), phase.mul(-0.36)))
+    .toVar();
+  return { q, coord, height: swellFbm(coord).toVar() };
+}
 
 export interface WaveSample {
   /** Swell height in [0, 1]: 1 on sunlit wave crests, 0 in deep marine troughs. */
@@ -123,46 +158,14 @@ export function sampleOceanWaveAt(wave: OceanWaveUniforms, p: V2): WaveSample {
   const bp = alignBrush(layerWorld(wave, rel, 0)).toVar();
   const sp = wave.swellPhase;
 
-  // Primary directional ocean swells + cross-wave undulation matching `gliding-shader.ts` scale.
-  const qx = fastNoiseFn(bp.mul(vec2(0.38, 0.58)).add(vec2(sp.mul(0.55), sp.mul(-0.32)))).sub(0.5);
-  const qy = fastNoiseFn(
-    bp
-      .mul(vec2(0.38, 0.58))
-      .add(vec2(4.7, 2.3))
-      .add(vec2(sp.mul(-0.42), sp.mul(0.5))),
-  ).sub(0.5);
-
-  const sc = vec2(bp.x.mul(0.62), bp.y.mul(1.75))
-    .add(vec2(qx.mul(1.15), qy.mul(1.55)))
-    .add(vec2(sp.mul(0.22), sp.mul(-0.36)))
-    .toVar();
-
-  const h0 = fastNoiseFn(sc)
-    .mul(0.68)
-    .add(
-      sin(sc.y.mul(4.2).add(sc.x.mul(1.1)))
-        .mul(0.16)
-        .add(0.16),
-    );
-  const hx = fastNoiseFn(sc.add(vec2(0.14, 0)))
-    .mul(0.68)
-    .add(
-      sin(sc.y.mul(4.2).add(sc.x.add(0.14).mul(1.1)))
-        .mul(0.16)
-        .add(0.16),
-    );
-  const hy = fastNoiseFn(sc.add(vec2(0, 0.14)))
-    .mul(0.68)
-    .add(
-      sin(sc.y.add(0.14).mul(4.2).add(sc.x.mul(1.1)))
-        .mul(0.16)
-        .add(0.16),
-    );
+  const { coord, height: h0 } = sampleSwell(bp, sp);
+  const hx = swellFbm(coord.add(vec2(0.14, 0)));
+  const hy = swellFbm(coord.add(vec2(0, 0.14)));
 
   // World-locked capillary surface chop rushing past beneath the cast shadow at exact flight speed.
   const chopCoord = vec2(bp.x.mul(2.8), bp.y.mul(7.6)).add(vec2(sp.mul(0.9), sp.mul(-1.4)));
-  const chopX = fastNoiseFn(chopCoord).sub(0.5).mul(0.65);
-  const chopY = fastNoiseFn(chopCoord.add(vec2(6.3, 2.9)))
+  const chopX = vnoise(chopCoord).sub(0.5).mul(0.65);
+  const chopY = vnoise(chopCoord.add(vec2(6.3, 2.9)))
     .sub(0.5)
     .mul(0.65);
   const speedGain = clamp(wave.speed.mul(0.45).add(0.62), 0.55, 1.85);
@@ -214,21 +217,21 @@ export function painterlyShadowEdge(
   // World-locked water coordinates make swells & ripples stream directly across the shadow edge at flight speed!
   const waterBp = w.waterBp;
   const soft = clamp(softness, 0, 2);
-  const dabCoarse = fastNoiseFn(
+  const dabCoarse = vnoise(
     waterBp.mul(vec2(5.2, 13.5)).add(vec2(w.slopeX.mul(1.8), w.slopeY.mul(1.8))),
   ).sub(0.5);
-  const dabDry = fastNoiseFn(waterBp.mul(vec2(14.5, 29.0)).add(vec2(4.1, 7.3))).sub(0.5);
+  const dabDry = vnoise(waterBp.mul(vec2(22, 58)).add(vec2(4.1, 7.3))).sub(0.5);
   // Fine cold-press paper tooth stays stationary on the physical sheet while water streams underneath.
-  const paperBreak = fastNoiseFn(frameP.mul(145.0).add(vec2(2.3, 9.7))).sub(0.5);
+  const paperBreak = vnoise(frameP.mul(145.0).add(vec2(2.3, 9.7))).sub(0.5);
 
   const brushBreak = dabCoarse
-    .mul(0.38)
-    .add(dabDry.mul(0.28))
+    .mul(0.39)
+    .add(dabDry.mul(0.39))
     .mul(w.speedGain)
-    .add(paperBreak.mul(0.12));
+    .add(paperBreak.mul(0.24));
   const edgeZone = rawAlpha.mul(float(1).sub(rawAlpha)).mul(4.0);
   const disturbed = rawAlpha.add(
-    brushBreak.mul(float(0.36).add(soft.mul(0.54))).mul(float(0.24).add(edgeZone.mul(0.98))),
+    brushBreak.mul(float(0.36).add(soft.mul(0.54))).mul(float(0.12).add(edgeZone.mul(1.12))),
   );
 
   // Tighter painterly brush threshold instead of a wide foggy Gaussian ramp.

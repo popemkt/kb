@@ -98,12 +98,12 @@ export interface SeagullSpec {
  */
 export const SEAGULL_SPECS: readonly SeagullSpec[] = [
   {
-    x: -0.68,
-    y: 0.34,
+    x: -0.75,
+    y: 0.22,
     altitude: 0.88,
     altAmp: 0.22,
     scale: 0.058,
-    heading: -0.52,
+    heading: 1.21,
     speed: 0.082,
     curveAmp: 0.16,
     curveFreq: 0.24,
@@ -116,12 +116,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: 0.14,
   },
   {
-    x: -0.45,
-    y: 0.14,
+    x: -0.44,
+    y: 0.025,
     altitude: 0.56,
     altAmp: 0.2,
     scale: 0.05,
-    heading: -0.94,
+    heading: -0.72,
     speed: 0.112,
     curveAmp: 0.2,
     curveFreq: 0.34,
@@ -134,8 +134,8 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: -0.16,
   },
   {
-    x: -0.47,
-    y: -0.13,
+    x: -0.45,
+    y: -0.155,
     altitude: 0.98,
     altAmp: 0.26,
     scale: 0.06,
@@ -152,12 +152,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: -0.06,
   },
   {
-    x: -0.82,
+    x: -0.98,
     y: -0.36,
     altitude: 0.44,
     altAmp: 0.18,
     scale: 0.052,
-    heading: -0.36,
+    heading: -0.91,
     speed: 0.098,
     curveAmp: 0.18,
     curveFreq: 0.28,
@@ -170,12 +170,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: 0.1,
   },
   {
-    x: 0.12,
+    x: 0.21,
     y: -0.42,
     altitude: 0.54,
     altAmp: 0.18,
     scale: 0.044,
-    heading: -0.62,
+    heading: 0.18,
     speed: 0.122,
     curveAmp: 0.15,
     curveFreq: 0.36,
@@ -188,7 +188,7 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: -0.05,
   },
   {
-    x: -1.16,
+    x: -1.36,
     y: 0.06,
     altitude: 0.74,
     altAmp: 0.2,
@@ -208,11 +208,11 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
   // High-soaring gulls gliding ABOVE WB-027 (z > 1.38) on wide lazy ocean thermals.
   {
     x: 0.08,
-    y: 0.22,
+    y: -0.62,
     altitude: 2.02,
     altAmp: 0.24,
     scale: 0.054,
-    heading: -0.82,
+    heading: -0.15,
     speed: 0.072,
     curveAmp: 0.26,
     curveFreq: 0.18,
@@ -225,12 +225,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: 0.06,
   },
   {
-    x: 0.42,
-    y: -0.08,
+    x: 0.69,
+    y: -0.25,
     altitude: 2.2,
     altAmp: 0.22,
     scale: 0.049,
-    heading: -0.38,
+    heading: 0.95,
     speed: 0.092,
     curveAmp: 0.24,
     curveFreq: 0.23,
@@ -450,21 +450,21 @@ const VARIANT_SHAPES: Record<SeagullVariant, VariantShape> = {
     spanMult: 1.04,
     chordMult: 1.14,
     sweepBack: 0.0,
-    mantleTint: [238, 240, 238],
+    mantleTint: [212, 213, 219],
     tipStart: 0.64,
   },
   swept: {
     spanMult: 1.0,
     chordMult: 0.94,
     sweepBack: 0.09,
-    mantleTint: [216, 224, 232],
+    mantleTint: [184, 196, 209],
     tipStart: 0.58,
   },
   slender: {
     spanMult: 0.92,
     chordMult: 0.78,
     sweepBack: 0.16,
-    mantleTint: [204, 214, 224],
+    mantleTint: [145, 156, 181],
     tipStart: 0.54,
   },
 };
@@ -653,6 +653,7 @@ function createSoftBirdShadowTexture(blurPx: number): Texture {
 function createBirdMaterial(
   innerU: ScalarUniform,
   outerU: ScalarUniform,
+  altitude: ScalarUniform,
   shared: { readonly dark: ScalarUniform; readonly sunWarmth: ScalarUniform },
   grounds: Grounds,
 ): MeshBasicNodeMaterial {
@@ -664,15 +665,15 @@ function createBirdMaterial(
   const mat = new MeshBasicNodeMaterial({ side: DoubleSide });
   mat.positionNode = vec3(
     positionLocal.x.mul(foreshorten),
-    positionLocal.y,
+    positionLocal.y.sub(span.mul(span).mul(outerU).mul(0.45)),
     positionLocal.z.add(bendZ),
   );
 
   const sunDir = vec3(0.76, 0.36, 0.54).normalize();
   const n = normalWorld.normalize();
   const ndl = dot(n, sunDir);
-  const shade = float(0.56)
-    .add(smoothstep(-0.1, 0.35, ndl).mul(0.36))
+  const shade = float(0.42)
+    .add(smoothstep(-0.1, 0.46, ndl).mul(0.52))
     .add(smoothstep(0.55, 0.85, ndl).mul(0.14));
   const warmKey = vec3(1.04, 1.01, 0.94).add(vec3(0.06, 0.02, -0.07).mul(shared.sunWarmth));
   const rim = pow(
@@ -680,9 +681,12 @@ function createBirdMaterial(
     2.8,
   );
   const seaBounce = mix(rgb(22, 176, 192), rgb(110, 198, 214), float(1).sub(shared.dark)).mul(
-    clamp(float(1).sub(max(n.z, 0)), 0, 1).mul(0.24),
+    clamp(float(1).sub(max(n.z, 0)), 0, 1).mul(0.1),
   );
+  // Cool the high flock so their backs remain distinct over the ivory wings.
+  const mantle = mix(vec3(1), vec3(0.43, 0.51, 0.68), smoothstep(1.1, 1.8, altitude));
   const lit = vCol
+    .mul(mantle)
     .mul(shade)
     .mul(warmKey)
     .add(seaBounce)
@@ -898,7 +902,7 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
     const innerU = makeScalarUniform(spec.stillInner);
     const outerU = makeScalarUniform(spec.stillOuter);
     const altU = makeScalarUniform(spec.altitude);
-    const birdMat = createBirdMaterial(innerU, outerU, shared, grounds);
+    const birdMat = createBirdMaterial(innerU, outerU, altU, shared, grounds);
     const sTex = spec.altitude > 0.68 ? highShadowTex : lowShadowTex;
     const shadowMat = createWaveBirdShadowMaterial(sTex, altU, shared, wave, grounds);
     mats.push(birdMat, shadowMat);
