@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm, readFile, readdir, mkdir, writeFile, symlink } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  readFile,
+  readdir,
+  mkdir,
+  writeFile,
+  symlink,
+  realpath,
+} from "node:fs/promises";
 import { childProcessEnv } from "@kb/child-process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -372,11 +381,14 @@ test("gc retains an unregistered existing root's private install and reports orp
   expect(await call("extension.gc", {}, b)).toMatchObject({ retiredTrust: [], trees: [] });
   expect(await Bun.file(join(tree, "hello.ts")).exists()).toBe(true);
   expect(await readFile(ledger, "utf8")).toBe(bytes);
+  // A local lock names its root canonically, as the real path (a temporary
+  // directory may be reached through a symlink, as macOS's /var is).
+  const canonical = await realpath(ctx.root);
   await rm(ctx.root, { recursive: true, force: true });
   const collected = await call("extension.gc", {}, b);
   expect(collected).toMatchObject({
     retiredTrust: [{ digest: row.digest, name: "hello", files: row.files }],
-    orphanedLocalLocks: [expect.objectContaining({ root: ctx.root })],
+    orphanedLocalLocks: [expect.objectContaining({ root: canonical })],
   });
   expect(await Bun.file(join(tree, "hello.ts")).exists()).toBe(false);
 });
