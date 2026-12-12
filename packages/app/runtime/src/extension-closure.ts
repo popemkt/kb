@@ -140,14 +140,18 @@ const bundleHalf = Effect.fn("kb.bundleExtensionHalf")(function* (
     const why = built.logs.map((log) => log.message).join("; ");
     return yield* Effect.fail(`its ${half} half does not bundle: ${why}`);
   }
+  // An input's path from the folder, both real: Bun reports its inputs by
+  // their real paths, and the folder may be reached through a symlink (a
+  // macOS temporary directory is, under /var).
+  const fromFolder = (input: string): string =>
+    relative(realpathSync(resolve(buildCwd, folder.dir)), realpathSync(resolve(buildCwd, input)));
   if (folder.contained) {
     const refusal = yield* Effect.try({
       try: () => {
         if (built.metafile === undefined) return "bundle has no input inventory";
-        const base = realpathSync(resolve(buildCwd, folder.dir));
         for (const input of Object.keys(built.metafile.inputs)) {
           if (input.startsWith("kb-host:")) continue;
-          const path = relative(base, realpathSync(resolve(buildCwd, input)));
+          const path = fromFolder(input);
           if (path === ".." || path.startsWith("../") || isAbsolute(path))
             return `input escapes its folder: ${input}`;
         }
@@ -166,7 +170,7 @@ const bundleHalf = Effect.fn("kb.bundleExtensionHalf")(function* (
       Object.keys(built.metafile?.inputs ?? {})
         .filter((path) => !path.startsWith("kb-host:"))
         .map((path) => ({
-          path: relative(folder.dir, resolve(buildCwd, path)),
+          path: fromFolder(path),
           bytes: statSync(resolve(buildCwd, path)).size,
         })),
     catch: String,
