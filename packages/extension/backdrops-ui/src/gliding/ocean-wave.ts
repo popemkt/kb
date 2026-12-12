@@ -73,7 +73,21 @@ export function createOceanWaveUniforms(): OceanWaveUniforms {
   };
 }
 
-const alignBrush = (p: V2): V2 =>
+export const OCEAN_WORLD_SCALE = 2.55;
+
+/** World coordinates at depth parallax offset `depthShift` (-1 seabed, 0 mid-water, +1 surface foam). */
+export function layerWorld(u: OceanWaveUniforms, rel: V2, depthShift: number): V2 {
+  const scrollMult = float(1).add(u.parallax.mul(depthShift * 0.28));
+  const dollyMult = float(1).add(u.parallax.mul(depthShift * 0.38));
+  const scrollDist = u.scroll.mul(scrollMult);
+  const moved = rel.sub(u.dolly.mul(dollyMult));
+  return moved
+    .mul(OCEAN_WORLD_SCALE)
+    .add(vec2(scrollDist.mul(HEADING_X), scrollDist.mul(HEADING_Y)))
+    .add(u.origin);
+}
+
+export const alignBrush = (p: V2): V2 =>
   vec2(p.x.mul(BRUSH_COS).add(p.y.mul(BRUSH_SIN)), p.y.mul(BRUSH_COS).sub(p.x.mul(BRUSH_SIN)));
 
 const fastNoiseFn = Fn(([p]: readonly [V2]) => {
@@ -106,12 +120,7 @@ export interface WaveSample {
  */
 export function sampleOceanWaveAt(wave: OceanWaveUniforms, p: V2): WaveSample {
   const rel = p.sub(wave.anchor);
-  const moved = rel.sub(wave.dolly);
-  const midWp = moved
-    .mul(2.55)
-    .add(vec2(wave.scroll.mul(HEADING_X), wave.scroll.mul(HEADING_Y)))
-    .add(wave.origin);
-  const bp = alignBrush(midWp).toVar();
+  const bp = alignBrush(layerWorld(wave, rel, 0)).toVar();
   const sp = wave.swellPhase;
 
   // Primary directional ocean swells + cross-wave undulation matching `gliding-shader.ts` scale.

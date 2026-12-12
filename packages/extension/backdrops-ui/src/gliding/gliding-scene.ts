@@ -29,7 +29,6 @@ import {
   type GlidingMotion,
   type GlidingTuning,
 } from "./gliding-tuning";
-import { createOceanWaveUniforms, type OceanWaveUniforms } from "./ocean-wave";
 import { createPainterlyUniforms, painterlyFinish, type PainterlyUniforms } from "./painterly-post";
 import { createSeagullFlock } from "./seagulls";
 import { createWindTrails } from "./wind-trails";
@@ -37,40 +36,25 @@ import { createWindTrails } from "./wind-trails";
 const CAMERA_FOV = 40;
 const CAMERA_Z = 10;
 
-function syncWaveUniforms(
-  wave: OceanWaveUniforms,
-  motion: GlidingMotion,
-  parallax: number,
-  speedFactor: number,
-): void {
-  wave.scroll.value = motion.scroll;
-  wave.swellPhase.value = motion.swellPhase;
-  wave.parallax.value = parallax;
-  wave.speed.value = speedFactor;
-  wave.dolly.value.set(motion.dollyX, motion.dollyY);
-}
-
 function createGlidingStage(stage: SceneStage, init: GpuBackdropInit, u: GlidingUniforms) {
   const vary = variation(init.seed);
-  const wave = createOceanWaveUniforms();
   const grounds = groundsOf(stage);
   const originX = init.reducedMotion ? 1.85 : vary.range("ocean.x", -6, 6);
   const originY = init.reducedMotion ? 0.92 : vary.range("ocean.y", -6, 6);
   u.origin.value.set(originX, originY);
-  wave.origin.value.set(originX, originY);
   u.seedWarmth.value = init.reducedMotion ? 0 : vary.range("ocean.warmth", -0.14, 0.14);
 
   stage.camera.position.set(0, 0, CAMERA_Z);
   stage.camera.lookAt(0, 0, 0);
   stage.scene.backgroundNode = oceanFrame(u, grounds);
 
-  const aircraft = createAircraftRig(grounds, wave);
+  const aircraft = createAircraftRig(grounds, u);
   const windTrails = createWindTrails(grounds);
   aircraft.hull.add(windTrails.group);
-  const flock = createSeagullFlock(grounds, wave);
+  const flock = createSeagullFlock(grounds, u);
   const hud = createEnduranceHud(grounds);
   stage.scene.add(aircraft.castShadow, flock.shadows, flock.birds, aircraft.group, hud.group);
-  return { u, wave, aircraft, windTrails, flock, hud };
+  return { u, aircraft, windTrails, flock, hud };
 }
 
 type GlidingStage = ReturnType<typeof createGlidingStage>;
@@ -127,7 +111,7 @@ function gliding(
   updatePaint?: (look: GpuLook) => void,
 ): BackdropParts {
   const st = createGlidingStage(stage, init, ocean);
-  const { u, wave, aircraft, windTrails, flock, hud } = st;
+  const { u, aircraft, windTrails, flock, hud } = st;
 
   let tuned: GlidingTuning = glidingTuning(init.knobs);
   let speedFactor = knobValue(init.knobs, SPEED_KNOB);
@@ -145,7 +129,6 @@ function gliding(
       const aspect = width / Math.max(1, height);
       u.aspect.value = aspect;
       u.anchor.value.set(layout.anchor.x, layout.anchor.y);
-      wave.anchor.value.set(layout.anchor.x, layout.anchor.y);
       painterly.aspect.value = aspect;
       painterly.texel.value.set(1 / Math.max(1, width), 1 / Math.max(1, height));
       u.scrim.layout(layout);
@@ -190,7 +173,7 @@ function gliding(
       u.swellPhase.value = motion.swellPhase;
       u.foamPhase.value = motion.foamPhase;
       u.dolly.value.set(motion.dollyX, motion.dollyY);
-      syncWaveUniforms(wave, motion, tuned.parallax, speedFactor);
+      u.speed.value = speedFactor;
 
       const reducedMotion = stage.reduced();
       aircraft.update({

@@ -41,24 +41,18 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { Vector2 } from "three/webgpu";
 import type { TslNode } from "@kb/scene-gpu";
 import { darkGrade } from "../gpu/dark-grade";
 import type { Grounds } from "../gpu/gpu-scene";
 import { gnoise, hash } from "../gpu/noise";
 import { textScrim } from "../gpu/text-scrim";
+import { alignBrush, createOceanWaveUniforms, layerWorld, OCEAN_WORLD_SCALE } from "./ocean-wave";
 import { glidingTuning } from "./gliding-tuning";
 
 type F = TslNode<"float">;
 type V2 = TslNode<"vec2">;
 type V3 = TslNode<"vec3">;
 
-/** Flight heading (NE, ~40°): scrolling sample coordinates along +HEADING glides water toward SW (lower-left). */
-const HEADING_X = 0.766;
-const HEADING_Y = 0.643;
-/** Primary wave-crest & foam-current axis (~32° SW-to-NE diagonal). */
-const BRUSH_COS = 0.848;
-const BRUSH_SIN = 0.53;
 /** Secondary overlapping brushstroke axis (~24° offset for painterly cross-layered dabs). */
 const CROSS_COS = 0.99;
 const CROSS_SIN = 0.139;
@@ -118,24 +112,15 @@ const gouacheTone = (x: F): F => gouacheToneFn(x);
 export function glidingUniforms() {
   const tuned = glidingTuning({});
   return {
-    /** Cumulative world-space gliding scroll distance along flight heading. */
-    scroll: uniform(0),
+    ...createOceanWaveUniforms(),
     /** Independent organic evolution phase for deep seabed shoals & caustics. */
     seabedPhase: uniform(0),
-    /** Independent organic evolution phase for mid-water gouache swells & currents. */
-    swellPhase: uniform(0),
     /** Independent organic evolution phase for surface chalky sea-foam ribbons & lace. */
     foamPhase: uniform(0),
     /** 1 on dark page, 0 on light page. */
     dark: uniform(1),
     /** Frame aspect ratio (width / height). */
     aspect: uniform(3.55),
-    /** Hero composition anchor in frame units (width-agnostic, relative to content center). */
-    anchor: uniform(new Vector2(0, 0)),
-    /** Damped pointer dolly offset in frame units. */
-    dolly: uniform(new Vector2(0, 0)),
-    /** Seeded world origin offset so each load reveals a unique stretch of ocean. */
-    origin: uniform(new Vector2(0, 0)),
     /** Seeded subtle warmth offset. */
     seedWarmth: uniform(0),
     /** Sun warmth knob [-1, 1]. */
@@ -144,8 +129,6 @@ export function glidingUniforms() {
     foam: uniform(tuned.foam),
     /** Organic seafloor caustic dapples [0, 2]. */
     caustics: uniform(tuned.caustics),
-    /** Inter-layer depth parallax multiplier [0, 2]. */
-    parallax: uniform(tuned.parallax),
     /** Luminous anime sheen riding along sunlit wave-swell edges [0, 2]. */
     waveSheen: uniform(tuned.waveSheen),
     /** Sunlit diamond sea gleam across swell facets [0, 2]. */
@@ -199,20 +182,6 @@ function lightOceanColor(tone: F, warmth: F, page: V3): V3 {
   );
 }
 
-const OCEAN_WORLD_SCALE = 2.55;
-
-/** World coordinates at depth parallax offset `depthShift` (-1 seabed, 0 mid-water, +1 surface foam). */
-function layerWorld(u: GlidingUniforms, rel: V2, depthShift: number): V2 {
-  const scrollMult = float(1).add(u.parallax.mul(depthShift * 0.28));
-  const dollyMult = float(1).add(u.parallax.mul(depthShift * 0.38));
-  const scrollDist = u.scroll.mul(scrollMult);
-  const moved = rel.sub(u.dolly.mul(dollyMult));
-  return moved
-    .mul(OCEAN_WORLD_SCALE)
-    .add(vec2(scrollDist.mul(HEADING_X), scrollDist.mul(HEADING_Y)))
-    .add(u.origin);
-}
-
 /** Displacement of the middle water plane in frame heights, in screen-UV orientation. */
 export function waterStrokeOffset(u: GlidingUniforms): V2 {
   return layerWorld(u, vec2(0), 0).mul(vec2(1, -1)).div(OCEAN_WORLD_SCALE);
@@ -239,9 +208,9 @@ function sampleWaterLayers(u: GlidingUniforms, p: V2): WaterLayers {
   const midWp = layerWorld(u, rel, 0).toVar();
   const foamWp = layerWorld(u, rel, 1);
 
-  const seabedBp = align(seabedWp, BRUSH_COS, BRUSH_SIN).toVar();
-  const midBp = align(midWp, BRUSH_COS, BRUSH_SIN).toVar();
-  const foamBp = align(foamWp, BRUSH_COS, BRUSH_SIN).toVar();
+  const seabedBp = alignBrush(seabedWp).toVar();
+  const midBp = alignBrush(midWp).toVar();
+  const foamBp = alignBrush(foamWp).toVar();
   const cp = align(midWp, CROSS_COS, CROSS_SIN);
 
   // Layer 2 sweeping current warp (driven by `swellPhase`).
