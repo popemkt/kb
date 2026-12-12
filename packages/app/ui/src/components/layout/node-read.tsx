@@ -2,8 +2,10 @@ import { useMemo } from "react";
 import type { NodeReadParams } from "@kb/views";
 import {
   cn,
+  MdDocument,
   MdView,
   NotFound,
+  rowIsDocument,
   rowTitle,
   schemaOf,
   shownNodesOf,
@@ -28,6 +30,8 @@ const INDENT: readonly string[] = ["ps-0", "ps-5", "ps-10"];
  * row opens in that pane; at the page's zoom (the home), a row zooms. It is
  * what a node opens in where the view it would open in is not loaded
  * (`insteadOf`), so the page is never without a way to read the graph.
+ * A markdown document is read whole, in blocks, in its title's place: its
+ * own first heading is its title (DESIGN.md → tag behaviours, document).
  */
 // GAP [[01M5MWXM43Y12KDBM4JG7X1VRX]] the read view shows no fields: no core field value draws them
 export function NodeReadSurface({ params }: ViewProps<NodeReadParams>) {
@@ -59,7 +63,9 @@ export function NodeReadSurface({ params }: ViewProps<NodeReadParams>) {
           {params.insteadOf} is not loaded here, so this is shown read-only.
         </p>
       )}
-      {rootId === WORKSPACE_ROOT_ID ? null : (
+      {rootId === WORKSPACE_ROOT_ID ? null : rowIsDocument(root, schema) ? (
+        <MdDocument text={root.text} onFollow={follow} refs={refs} className="text-foreground/85" />
+      ) : (
         <h1 className="kb-display text-title font-medium text-foreground/85">
           <MdView text={textOr(rowTitle(root, schema), "Untitled")} onFollow={follow} refs={refs} />
         </h1>

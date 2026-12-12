@@ -20,6 +20,7 @@ export {
   type InlineSeg,
   type InlineSpan,
 } from "./inline.ts";
+export { documentTitle, parseBlocks, type Block, type BlockAlign } from "./block.ts";
 export { markupWords, nodeName, plainWords, refName, type RefForm } from "./display-text.ts";
 
 export { mergeNodeSets } from "./merge.ts";
@@ -306,7 +307,14 @@ export {
 } from "./display.ts";
 
 export { fieldShowOf, pinnedFirst, seededShowField } from "./field-display.ts";
-export { checkEdits, checkOf, nodeTitleOf, togglesChecked } from "./tag-behaviour.ts";
+export {
+  checkEdits,
+  checkOf,
+  isDocumentOf,
+  nodeTitleOf,
+  nodeWrittenTextOf,
+  togglesChecked,
+} from "./tag-behaviour.ts";
 
 export { roleNodeId, roleSelections, type RoleDefinition } from "./roles.ts";
 export { ADDITIVE_FIELDS } from "./system-write.ts";

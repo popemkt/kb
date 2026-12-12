@@ -1,0 +1,7 @@
+{
+  "reason": "Markdown documents. A sixth tag behaviour, sys.f.tag.document: @kb/model adds isDocumentOf, which reads it along a node's kinds, and nodeWrittenTextOf, the words an export writes for a node (a document's whole text, else its title). nodeTitleOf names a document by its title and the outline export writes it whole, so the CLI's eager graph grows by 919 bytes (measured against the limits with the behaviour in).",
+  "raise": {
+    "surface": { "@kb/model": 2 },
+    "cli-closure": { "bytes": 919 }
+  }
+}

@@ -5,9 +5,11 @@
  * named by, and the box it shows. Each is a field read along a node's
  * kinds, nearest first, and this module is the one reader of them all: the
  * write plans call the first two inside the write that makes or tags a
- * node, every surface that names a node asks the third, and every surface
- * that draws or toggles a box the fourth.
+ * node, every surface that names a node asks the third, every surface
+ * that draws or toggles a box the fourth, and every surface that draws a
+ * node's text whole the fifth: whether it is a markdown document.
  */
+import { documentTitle } from "./block.ts";
 import { cardinalityOf, fieldTypeOf } from "./field-type.ts";
 import { conformsToType } from "./field-value.ts";
 import { replaceMentions } from "./mention.ts";
@@ -109,6 +111,26 @@ export function gainedTags(
 /** What a title reads of a node: its text and its props. */
 type Titled = Pick<NodeLike, "text" | "props">;
 
+/**
+ * Whether a node is a markdown document (`sys.f.tag.document`): its nearest
+ * kind that says either way says it on. A document's text is the whole
+ * document, verbatim; a page draws it in blocks, and everything that names
+ * the node names it by its title ({@link nodeTitleOf}). Nothing about the
+ * text is written by it.
+ */
+export function isDocumentOf(
+  node: Pick<NodeLike, "props"> | undefined,
+  nodeOf: NodeLookup,
+): boolean {
+  const said = nearestSetting(kindsOf(node, nodeOf), SYSTEM_IDS.tagDocumentField, nodeOf);
+  return said?.t === "bool" && said.v;
+}
+
+/** The words a node's text names it by: a document's title, else the text itself. */
+function textTitle(node: Titled, nodeOf: (id: NodeId) => Titled | undefined): string {
+  return isDocumentOf(node, nodeOf) ? documentTitle(node.text) : node.text;
+}
+
 /** `value` as a title shows it; a ref by its target's title. */
 function valueText(
   value: PropValue,
@@ -135,7 +157,7 @@ function ownWords(
   nodeOf: (id: NodeId) => Titled | undefined,
   hostOf: ViewHostOf | undefined,
 ): string {
-  if (node.text !== "") return node.text;
+  if (node.text !== "") return textTitle(node, nodeOf);
   const option = viewOptionOf(node);
   if (option === null) return node.text;
   const named = nodeOf(option)?.text ?? "";
@@ -158,7 +180,7 @@ function titleWithin(
   // The fields the template names that the node holds no value of.
   const empty: NodeId[] = [];
   const title = replaceMentions(template.v, (span) => {
-    if (span.id === SYSTEM_IDS.nodeTextField) return node.text;
+    if (span.id === SYSTEM_IDS.nodeTextField) return textTitle(node, nodeOf);
     const values = node.props[span.id] ?? [];
     if (values.length === 0) empty.push(span.id);
     return values.map((value) => valueText(value, nodeOf, hostOf, within)).join(", ");
@@ -170,9 +192,10 @@ function titleWithin(
  * The name a node is shown by (`sys.f.tag.title`): its nearest kind's title
  * template with each field it names replaced by the node's values of it,
  * once every one holds a value; else, and with no template, its own words:
- * its text, or a view node's derived name (DESIGN.md → View nodes), which
- * names its host when `hostOf` reads who names it. A display rule: the
- * stored text is never written by it.
+ * its text (a document's title, {@link isDocumentOf}), or a view node's
+ * derived name (DESIGN.md → View nodes), which names its host when `hostOf`
+ * reads who names it. A display rule: the stored text is never written by
+ * it.
  */
 export function nodeTitleOf(
   id: NodeId,
@@ -181,6 +204,20 @@ export function nodeTitleOf(
   hostOf?: ViewHostOf,
 ): string {
   return titleWithin(id, node, nodeOf, hostOf, new Set());
+}
+
+/**
+ * A node's words as a writer writes the node out (an export, an outline
+ * copy): a document's whole text, verbatim, since its title only names it;
+ * else its title ({@link nodeTitleOf}), as a person reads the node.
+ */
+export function nodeWrittenTextOf(
+  id: NodeId,
+  node: Titled,
+  nodeOf: (id: NodeId) => Titled | undefined,
+  hostOf?: ViewHostOf,
+): string {
+  return isDocumentOf(node, nodeOf) ? node.text : nodeTitleOf(id, node, nodeOf, hostOf);
 }
 
 /**

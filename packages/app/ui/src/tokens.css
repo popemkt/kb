@@ -329,3 +329,141 @@
 .kb-md-media-audio {
   width: min(100%, 20rem);
 }
+
+/*
+ * A markdown document read on its page (DESIGN-UI.md → Markdown documents;
+ * `lib/md-blocks.ts` draws it). Body text at the body step; headings on the
+ * type scale, never a size of their own; code verbatim in the mono face,
+ * scrolling sideways rather than wrapping, so an ASCII diagram keeps its
+ * columns. Its line breaks inside a paragraph are soft, as in GFM.
+ */
+.kb-md-doc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.kb-md-doc > * + *,
+.kb-md-doc li > * + *,
+.kb-md-doc blockquote > * + * {
+  margin-top: 0.75em;
+}
+
+.kb-md-doc :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+
+.kb-md-doc h1 {
+  font-size: var(--type-title);
+}
+
+.kb-md-doc h2 {
+  font-size: var(--type-heading);
+}
+
+.kb-md-doc h3 {
+  font-size: var(--type-lead);
+}
+
+.kb-md-doc :is(h4, h5, h6) {
+  font-size: var(--type-body);
+}
+
+.kb-md-doc > :is(h1, h2, h3) + * {
+  margin-top: 0.5em;
+}
+
+.kb-md-doc :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+
+.kb-md-doc ul {
+  list-style: disc;
+}
+
+.kb-md-doc ol {
+  list-style: decimal;
+}
+
+.kb-md-doc li + li {
+  margin-top: 0.2em;
+}
+
+.kb-md-doc blockquote {
+  padding-inline-start: 0.85em;
+  border-inline-start: 3px solid color-mix(in oklch, var(--foreground) 18%, transparent);
+  color: color-mix(in oklch, var(--foreground) 70%, transparent);
+}
+
+.kb-md-doc hr {
+  border: 0;
+  border-top: var(--border-width) solid var(--border);
+}
+
+.kb-md-pre {
+  position: relative;
+  font-family: var(--app-font-mono);
+  font-size: var(--type-ui);
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: auto;
+  padding: 0.6em 0.85em;
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  @apply rounded-sm;
+}
+
+/* The fence's language, named in the corner (kb has no highlighter). */
+.kb-md-pre[data-lang]::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 0.3em;
+  right: 0.6em;
+  font-size: var(--type-caption);
+  color: color-mix(in oklch, var(--foreground) 40%, transparent);
+}
+
+.kb-md-table {
+  overflow-x: auto;
+}
+
+.kb-md-table table {
+  border-collapse: collapse;
+}
+
+.kb-md-table :is(th, td) {
+  padding: 0.3em 0.7em;
+  border: var(--border-width) solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.kb-md-table th {
+  font-weight: 600;
+  background: color-mix(in oklch, var(--foreground) 4%, transparent);
+}
+
+.kb-md-table [data-align="center"] {
+  text-align: center;
+}
+
+.kb-md-table [data-align="right"] {
+  text-align: right;
+}
+
+.kb-md-front {
+  font-size: var(--type-meta);
+  color: color-mix(in oklch, var(--foreground) 50%, transparent);
+}
+
+.kb-md-front > summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.kb-md-front > pre {
+  font-family: var(--app-font-mono);
+  white-space: pre;
+  overflow-x: auto;
+  margin-top: 0.4em;
+}

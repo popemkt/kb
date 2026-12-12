@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 import {
+  asInstance,
   cn,
+  getCaretSerializedOffset,
+  MD_FROM_ATTR,
+  MdDocument,
+  rowIsDocument,
   useFollow,
   useGraphRead,
   nodeTagColors,
@@ -31,6 +36,7 @@ import { ViewToolbar } from "./view-toolbar";
 import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
 import { createFirstChild } from "./editing-writes";
+import { applyEditingIntent } from "./editing-intents";
 import { takesRows } from "./takes-rows";
 import { useOutlineHost } from "./outline-host";
 
@@ -56,17 +62,22 @@ function EditableTitle({
   // rest, its references as pills (DESIGN.md → Display text).
   const title = rowTitle(node, schema);
   const name = rowName(node, schema);
+  // A markdown document fills the title's place: read whole, edited as written.
+  const isDocument = rowIsDocument(node, schema);
   const follow = useFollow();
   // Its edit is the page editor's, as a row's is: activated under its own
   // instance, so the page (and every backdrop reading `editing()`) knows the
   // owner is typing, and ended when that instance stops being the active one.
   const key = pageTitleInstanceKey(node.id, useOutlineHost());
   const editing = useOutlineStore((s) => s.activeInstanceKey === key);
-  const startEditing = useCallback(() => {
-    const store = useOutlineStore.getState();
-    store.activateNode(node.id, undefined, key);
-    store.placeCaret(key, "end");
-  }, [node.id, key]);
+  const startEditing = useCallback(
+    (at: number | "end" = "end") => {
+      const store = useOutlineStore.getState();
+      store.activateNode(node.id, undefined, key);
+      store.placeCaret(key, at);
+    },
+    [node.id, key],
+  );
   const commit = useCallback(() => {
     const store = useOutlineStore.getState();
     if (store.activeInstanceKey === key) store.deactivateNode();
@@ -84,18 +95,7 @@ function EditableTitle({
     if (selected) restingTitle.current?.focus({ preventScroll: true });
   }, [selected]);
 
-  if (readOnly) {
-    return (
-      <h1
-        title={`${name || "Untitled"} (system, read-only)`}
-        className={cn(TITLE_CLASS, "text-foreground/60")}
-        data-zoom-title-readonly="true"
-        onClick={(e) => routePointerClick(e, follow)}
-      >
-        {title ? <InlineMarkdown text={title} refs={refLookOf(schema)} /> : "Untitled"}
-      </h1>
-    );
-  }
+  if (readOnly) return <ReadOnlyTitle title={title} name={name} />;
 
   if (editing) {
     return (
@@ -105,12 +105,18 @@ function EditableTitle({
         isActive
         tags={[]}
         initialCaret="end"
-        textClassName={cn(TITLE_CLASS, "rounded-sm text-foreground/90")}
+        textClassName={
+          isDocument ? DOCUMENT_SOURCE_CLASS : cn(TITLE_CLASS, "rounded-sm text-foreground/90")
+        }
         onActivate={() => undefined}
         onBlur={commit}
         zoomTitleEditor
         onKeyDown={(e) => {
           e.stopPropagation();
+          if (isDocument) {
+            documentSourceKey(e, node.id, key, commit);
+            return;
+          }
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             commit();
@@ -118,6 +124,12 @@ function EditableTitle({
           }
         }}
       />
+    );
+  }
+
+  if (isDocument) {
+    return (
+      <RestingDocument node={node} name={name} restingRef={restingTitle} onEdit={startEditing} />
     );
   }
 
@@ -151,6 +163,71 @@ function EditableTitle({
   );
 }
 
+/** A title the row rule refuses to write: drawn as the page's, followed but not edited. */
+function ReadOnlyTitle({ title, name }: { title: string; name: string }) {
+  const schema = usePageGraph(schemaOf);
+  const follow = useFollow();
+  return (
+    <h1
+      title={`${name || "Untitled"} (system, read-only)`}
+      className={cn(TITLE_CLASS, "text-foreground/60")}
+      data-zoom-title-readonly="true"
+      onClick={(e) => routePointerClick(e, follow)}
+    >
+      {title ? <InlineMarkdown text={title} refs={refLookOf(schema)} /> : "Untitled"}
+    </h1>
+  );
+}
+
+/**
+ * A markdown document at rest, in the title's place: read whole, named by its
+ * derived title. A click edits the source with the caret at the block it
+ * landed in; Enter on the focused document edits it from the end.
+ */
+function RestingDocument({
+  node,
+  name,
+  restingRef,
+  onEdit,
+}: {
+  node: OutlineNode;
+  name: string;
+  restingRef: React.RefObject<HTMLDivElement | null>;
+  onEdit: (at?: number | "end") => void;
+}) {
+  const schema = usePageGraph(schemaOf);
+  const follow = useFollow();
+  return (
+    <div
+      ref={restingRef}
+      role="article"
+      aria-label={name || "Untitled"}
+      tabIndex={0}
+      className="min-w-0 cursor-text py-1 text-foreground/85 outline-none"
+      data-zoom-title="true"
+      data-zoom-document="true"
+      onClick={(e) => {
+        // A reference or a link is followed, folded metadata opens; the rest
+        // edits the source.
+        if (routePointerClick(e, follow)) return;
+        const target = asInstance(e.target, Element);
+        if (target !== undefined && target.closest("summary, a") !== null) return;
+        e.stopPropagation();
+        const from = Number(target?.closest(`[${MD_FROM_ATTR}]`)?.getAttribute(MD_FROM_ATTR));
+        onEdit(Number.isFinite(from) ? from : "end");
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget) {
+          e.preventDefault();
+          onEdit();
+        }
+      }}
+    >
+      <MdDocument text={node.text} onFollow={follow} refs={refLookOf(schema)} />
+    </div>
+  );
+}
+
 /**
  * The page heading wraps, every line of it, in view and in edit alike: it is
  * row text (`kb-text-row`, pre-wrap) at the title step. Truncation belongs to
@@ -163,6 +240,37 @@ const TITLE_CLASS = cn(
   "kb-display kb-text-row min-h-9 min-w-0 py-1",
   "text-title font-semibold leading-[1.4]",
 );
+
+/**
+ * A document's source while it is edited: the text as written, in the mono
+ * face so a table's pipes and a diagram's columns line up as they will in a
+ * file, at the UI step rather than the title's.
+ */
+const DOCUMENT_SOURCE_CLASS =
+  "kb-text-row min-h-9 min-w-0 rounded-sm py-1 font-mono text-ui text-foreground/90";
+
+/**
+ * A key in a document's source: Enter is a line break, as in any text
+ * editor (the row's soft break, which Shift+Enter is in a row), and
+ * ⌘/Ctrl+Enter or Escape ends the edit. Every other key is the text's own.
+ */
+function documentSourceKey(
+  e: React.KeyboardEvent<HTMLDivElement>,
+  nodeId: string,
+  instanceKey: string,
+  end: () => void,
+): void {
+  if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
+    e.preventDefault();
+    end();
+    return;
+  }
+  if (e.key !== "Enter" || e.altKey) return;
+  e.preventDefault();
+  const editor = e.currentTarget;
+  const cursor = getCaretSerializedOffset(editor);
+  applyEditingIntent({ type: "softBreak", nodeId, instanceKey, cursor }, editor);
+}
 
 /**
  * Who seeds the page's node, when the graph says (`GraphRead.ownerOf`): its

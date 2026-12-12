@@ -140,6 +140,10 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   const checkedValueField = singleField(SYSTEM_IDS.tagCheckedValueField, "checked value", "ref", {
     props: configuresTags,
   });
+  // Whether a tag's nodes are markdown documents: text read whole, title derived.
+  const documentField = singleField(SYSTEM_IDS.tagDocumentField, "document", "checkbox", {
+    props: configuresTags,
+  });
   const fillFromField = singleField(SYSTEM_IDS.fillFromField, "fill from", "ref", {
     props: {
       ...configuresFields,
@@ -204,6 +208,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       { t: "ref", v: SYSTEM_IDS.tagTitleField },
       { t: "ref", v: SYSTEM_IDS.tagCheckField },
       { t: "ref", v: SYSTEM_IDS.tagCheckedValueField },
+      { t: "ref", v: SYSTEM_IDS.tagDocumentField },
     ],
   });
 
@@ -643,6 +648,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     titleField,
     checkField,
     checkedValueField,
+    documentField,
     fillFromField,
     fieldTypeField,
     ...fieldTypeOptions,

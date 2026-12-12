@@ -8067,6 +8067,38 @@ nowhere, and is not editing it: editing shows the whole value, as it always
 does. So a pasted log, or a canvas's document under Show properties,
 stays a few lines in the outline until it is asked for.
 
+### Markdown documents
+
+A node a tag makes a markdown document (DESIGN.md → Data model → tag
+behaviours, document) is read on its page as a document. Its text fills the
+title's place (`EditableTitle`, outline-ui; core's read view the same),
+drawn in blocks by `MdDocument` (`@kb/ui-sdk`: `md-blocks.ts` turns the
+block grammar into the element tree inline markdown uses, `MdNode`, so a
+reference, a link, inline code and media read as they do in a row). Its
+first heading is the page's visible title; nothing is drawn above it, so
+the title is never shown twice and the body is never cut short of it.
+
+- **Blocks on the type scale.** `.kb-md-doc` and its classes in
+  `tokens.css` (the role layer): `h1` at the title step, `h2` at heading,
+  `h3` at lead, the rest at body; lists, quotes, rules and tables in the
+  design system's border and ink. Fenced code is verbatim in the mono
+  face, scrolling sideways rather than wrapping, so an ASCII diagram keeps
+  its columns; kb has no highlighter, so a fence's language is named in
+  its corner (`data-lang`), not coloured. A paragraph's line breaks are
+  soft, as in GFM. Frontmatter is folded metadata (`details`), muted and
+  closed: there to read, never what the page leads with.
+- **Safety is the inline grammar's.** Nothing is drawn but the grammar's
+  elements, never raw HTML or `innerHTML`; a link is an anchor only where
+  `isSafeHref` passes it, and an unsafe one stays text.
+- **Read, then edit the text as written.** A click on a reference or link
+  follows it, a click on the folded frontmatter opens it, and any other
+  click opens the source, its caret at the start of the block clicked
+  (`data-md-from`). The source is the node-text editor over the whole
+  text, in the mono face so a table's pipes line up. In it Enter is a line
+  break (the row's soft break) and ⌘/Ctrl+Enter or Escape ends the edit;
+  leaving it unchanged writes nothing. A row that shows a document is a
+  row: it draws the title at rest, as a title template's row does.
+
 ### Elevation
 
 How far a surface floats above the page, lowest first. `--elevation-<level>`
