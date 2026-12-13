@@ -1,8 +1,17 @@
 {
-  "reason": "The person a call is made for: @kb/model's PersonRef, its schema and personRef, what a transaction records of them (KbTx.person); @kb/contracts' currentPerson, which kb-ext-sdk serves an extension's code (current-person.ts, one module the contracts barrel carries into the CLI), personOnWire and PersonOnWire, a person as the wire shows them without their claims, ProvidedPerson, what an identity provider answers, and withoutPerson, which onWire and callWithin share so no request names a person; @kb/server's identity configuration (identityConfigOf, identityPlugins, trustsProxy, IdentityConfig) replacing identityHeaderIdentity and IdentityHeader, which kb ui reads to load the providers its --identity-config or --identity-header names; and the CLI's --identity-config option and its reader beside --identity-header's. The page parses the wider person the server tells it (PersonOnWireSchema: id, provider, login, avatarUrl), and graph.changes' person.",
+  "reason": "The person a call is made for: @kb/model's PersonRef, its schema and personRef, what a transaction records of them (KbTx.person); @kb/contracts' currentPerson, which kb-ext-sdk serves an extension's code (current-person.ts, one module the contracts barrel carries into the CLI), personOnWire and PersonOnWire, a person as the wire shows them without their claims, ProvidedPerson, what an identity provider answers, and withoutPerson, which onWire and callWithin share so no request names a person; @kb/server's identity configuration (identityConfigOf, identityPlugins, trustsProxy, IdentityConfig) replacing identityHeaderIdentity and IdentityHeader, which kb ui reads to load the providers its --identity-config or --identity-header names; and the CLI's --identity-config option and its reader beside --identity-header's. The page parses the wider person the server tells it (PersonOnWireSchema: id, provider, login, avatarUrl), and graph.changes' person. The CLI's usage error for a proxy-trusting provider off a socket names where providers come from, not their kinds.",
   "raise": {
-    "cli-closure": { "bytes": 2998, "modules": 1 },
-    "page-eager": { "bytes": 811 },
-    "surface": { "@kb/contracts": 5, "@kb/model": 3, "@kb/server": 2 }
+    "cli-closure": {
+      "bytes": 3081,
+      "modules": 1
+    },
+    "page-eager": {
+      "bytes": 811
+    },
+    "surface": {
+      "@kb/contracts": 5,
+      "@kb/model": 3,
+      "@kb/server": 2
+    }
   }
 }

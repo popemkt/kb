@@ -26,9 +26,11 @@
  * (`auth.ts`). A deployment that names no provider is the server's
  * owner's alone, so its page is the owner; one that names any is
  * reached by several people, so a page none of them names is nobody's, on a
- * program's wire. A provider that refuses a request refuses it. Any other
+ * program's wire. A provider that refuses a request refuses it on every
+ * path and wire, a page's files and the capture wire included. Any other
  * request is a local program's, an agent's, made for the person a provider
- * names behind it, or for nobody. A local program may send the UI's Origin too, and
+ * names behind it, or for nobody. A local program may send the UI's Origin
+ * too, and
  * then passes as the page: kb's actors are a record of who made a call, not
  * a security boundary, which is who can reach the server at all (the
  * machine's accounts, a tailnet's grants; DESIGN.md → Surfaces → Who the
@@ -178,6 +180,10 @@ export function requestGuard(site: GuardSite): RequestGuard {
       if (captureWire && (req.method !== "POST" || url.pathname !== "/api/action")) {
         return refused(403, "this listener or credential only admits capture actions");
       }
+      // A person the deployment's providers refuse is refused everywhere: a
+      // page's files and uploads, and the capture wire, as much as the API.
+      const identified = site.identify(req);
+      if ("refused" in identified) return refused(403, identified.refused);
       if (url.pathname !== "/ws" && !url.pathname.startsWith("/api/")) return { caller: PROGRAM };
       const host = req.headers.get("host");
       if (host === null || !hosts.has(host)) {
@@ -195,8 +201,6 @@ export function requestGuard(site: GuardSite): RequestGuard {
         return refused(415, `POST ${url.pathname} takes application/json`);
       }
       if (captureWire) return captureAdmission(authorization, origin);
-      const identified = site.identify(req);
-      if ("refused" in identified) return refused(403, identified.refused);
       return { caller: callerOf(identified.person, origin, site.owner) };
     },
   };

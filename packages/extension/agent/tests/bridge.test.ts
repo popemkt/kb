@@ -207,6 +207,14 @@ describe("the agent bridge", () => {
     expect(screen).toMatchObject({ tab: "tab.a", route: "/" });
     // The nodes the screen mentions are named; an id that is no node is not.
     expect(screen["names"]).toEqual({ "n.root": "Root", "n.focus": "Focused" });
+    // Every read of the turn, the provider, the screen and the manifest, is made for the speaker.
+    const reads = h.invoked.filter(({ id }) =>
+      ["kb.manifest", "ui.screen", "node.get"].includes(id),
+    );
+    expect(reads.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["kb.manifest", "ui.screen", "node.get"]),
+    );
+    expect(reads.every(({ person }) => person === OWNER)).toBe(true);
 
     peer.heard.length = 0;
     await peer.say(h.channel, { type: "send", conversation: "k1", text: "again" });

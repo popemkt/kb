@@ -395,6 +395,14 @@ describe("SqliteStore", () => {
           });
           const reopened = new SqliteStore(dirname(dirname(store.path)));
           yield* Effect.addFinalizer(() => reopened.closeEffect);
+          // Reading it migrates nothing: its nodes and tail read as they are, and it stays schema 7.
+          expect((yield* reopened.loadEffect).map(({ text }) => text)).toEqual(["a"]);
+          expect(reopened.txTail.entries().map((tx) => "person" in tx)).toEqual([false]);
+          withRawConnection(store.path, (db) => {
+            expect(db.query("SELECT value FROM meta WHERE key = 'schema_version'").get()).toEqual({
+              value: "7",
+            });
+          });
           const ana = { id: "tailscale:ana@example.com", name: "Ana" };
           yield* reopened.commitEffect(
             { upserts: [node("n-b", "b")], deletes: [] },

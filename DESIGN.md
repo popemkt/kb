@@ -3348,16 +3348,18 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     and `claims`, what the provider vouches for beyond who they are (a
     tailnet's app capabilities). A provider answers about a request it can
     vouch for (who it is, at that provider) or must refuse (a credential
-    that is not good here), and passes on any other; the first answer
-    holds (`identifyBy` in `app/server/src/auth.ts`, as Cordis's `bail`).
-    The host qualifies the answer: the provider is the contribution's id,
+    that is not good here), and passes on any other. Every provider is
+    asked: any refusal holds, so one listed earlier cannot admit what a
+    later one keeps out, and otherwise the first to name someone holds
+    (`identifyBy` in `app/server/src/auth.ts`). The host qualifies the answer: the provider is the contribution's id,
     and the person's id is that id and their login there
     (`tailscale:ana@example.com`), so no provider names another's people.
     A provider's refusal refuses the request. A deployment that loads no
     provider is the owner's alone, so its page is the server's owner, by
     the account that runs it (`local:<user>`). One that loads any is
     reached by several people, so a page none of them names is nobody's,
-    on a program's wire, never the owner. The person and the wire are
+    on a program's wire, never the owner, and it does not start unless
+    every provider it names loads. The person and the wire are
     apart: the wire is the surface's (the page's, or a program's), and the
     person is the request's, so a program a provider names someone behind
     calls for them on a program's wire. Which providers a deployment loads
@@ -3696,9 +3698,14 @@ What Tailscale does, read at v1.104.1 (tailscale/tailscale):
   `--tcp`/`--tun` endpoints bypass the proxy and set no header.
 
 What it does not cover: root on the host can connect to the socket and
-claim to be anyone, as root can do anything there; and a request from
-an untagged device carries its owner's login, so a person is whoever owns
-the devices that reach the Service as them. A Service is hosted by
+claim to be anyone, as root can do anything there. A `/ws` connection is
+identified once, at upgrade, so a person taken off `people` or the
+tailnet, or whose app capabilities changed, keeps the person and claims
+the socket opened with until it closes: the graph it is sent, and the
+agent sidebar's tool calls made for them, follow the old answer, while
+every new request is identified again. Restarting `kb ui` cuts every
+socket. A request from an untagged device carries its owner's login, so a
+person is whoever owns the devices that reach the Service as them. A Service is hosted by
 tagged nodes, so a process on the host itself that goes through the
 Service's address is a tagged device's and gets no header.
 

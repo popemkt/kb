@@ -77,6 +77,14 @@ describe("the identity configuration kb ui is given", () => {
     expect(() => checkUiIdentity({}, trustsProxy(config))).toThrow(CommanderError);
     expect(() => checkUiIdentity({ socket: "/run/kb/kb.sock" }, trustsProxy(config))).not.toThrow();
     expect(() => checkUiIdentity({}, trustsProxy({ providers: [] }))).not.toThrow();
+    const tailscale = identityConfigOf(
+      identityConfigJson({ identityConfig: "/etc/kb/identity.json" }, () => file),
+    );
+    if ("invalid" in tailscale) throw new Error(tailscale.invalid);
+    expect(() => checkUiIdentity({}, trustsProxy(tailscale))).toThrow(CommanderError);
+    expect(() =>
+      checkUiIdentity({ socket: "/run/kb/kb.sock" }, trustsProxy(tailscale)),
+    ).not.toThrow();
   });
 });
 

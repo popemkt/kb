@@ -17,6 +17,7 @@
 import { Effect, Option, Result, Schema } from "effect";
 import { IdentityPoint, type IdentityProvider, type ProvidedPerson } from "@kb/contracts";
 import { definePlugin, type Plugin } from "@kb/plugin";
+import { LOCAL_PROVIDER } from "./auth.ts";
 
 /**
  * Whom a provider names: the logins listed, each themselves, or `"*"`,
@@ -61,8 +62,9 @@ const ProviderConfigSchema = Schema.Union([HeaderProviderSchema, TailscaleProvid
 type ProviderConfig = typeof ProviderConfigSchema.Type;
 
 /**
- * A deployment's identity configuration: the providers it believes, asked
- * in this order, the first answer holding (`identifyBy`). The file
+ * A deployment's identity configuration: the providers it believes, every
+ * one asked; any one's refusal holds, else the first in this order to name
+ * someone (`identifyBy`). The file
  * `kb ui --identity-config` names holds it as JSON.
  */
 const IdentityConfigSchema = Schema.Struct({
@@ -84,6 +86,11 @@ export function identityConfigOf(raw: unknown): IdentityConfig | { readonly inva
     };
   }
   const ids = decoded.success.providers.map(providerId);
+  if (ids.includes(LOCAL_PROVIDER)) {
+    return {
+      invalid: `${LOCAL_PROVIDER} names the account that runs the server; give the provider another id`,
+    };
+  }
   const twice = ids.find((id, at) => ids.indexOf(id) !== at);
   return twice === undefined ? decoded.success : { invalid: `two providers are named ${twice}` };
 }
@@ -139,8 +146,18 @@ export const TAILSCALE_HEADERS: TrustedHeaders = {
   outside: "Tailscale-Funnel-Request",
 };
 
-/** One RFC 2047 encoded-word: `=?charset?encoding?text?=`. */
-const ENCODED_WORD = /=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g;
+/** One RFC 2047 encoded-word: `=?charset?encoding?text?=`, whatever its encoding says. */
+const ENCODED_WORD = /=\?([^?]+)\?([^?]*)\?([^?]*)\?=/g;
+/** Base64 text, padded, as a `B` encoded-word holds it. */
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+/** Whether `value` holds a control character, which no login, name or picture does. */
+function hasControl(value: string): boolean {
+  for (let at = 0; at < value.length; at++) {
+    const code = value.charCodeAt(at);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 /** The bytes a `Q` encoded-word's text stands for: `_` a space, `=XX` a byte. */
@@ -159,10 +176,22 @@ function qBytes(text: string): Uint8Array | null {
   return Uint8Array.from(bytes);
 }
 
+/** The bytes an encoded-word's text stands for in `encoding`, or null when it is malformed or another encoding. */
+function wordBytes(encoding: string, text: string): Uint8Array | null {
+  switch (encoding.toUpperCase()) {
+    case "Q":
+      return qBytes(text);
+    case "B":
+      return BASE64.test(text) ? Buffer.from(text, "base64") : null;
+    default:
+      return null;
+  }
+}
+
 /** What one encoded-word stands for, or null when it is malformed or not UTF-8. */
 function wordText(charset: string, encoding: string, text: string): string | null {
   if (charset.toLowerCase() !== "utf-8") return null;
-  const bytes = encoding.toUpperCase() === "Q" ? qBytes(text) : Buffer.from(text, "base64");
+  const bytes = wordBytes(encoding, text);
   if (bytes === null) return null;
   try {
     return UTF8.decode(bytes);
@@ -192,13 +221,16 @@ export function decodeHeaderValue(raw: string): string | null {
   return parts.join("");
 }
 
-/** A header's decoded value, or absent when the request has none or it is empty. */
+/**
+ * A header's decoded value, trimmed, or absent when the request has none,
+ * or it is blank, unreadable or holds a control character once decoded.
+ */
 function headerOf(req: Request, name: string | undefined): string | undefined {
   if (name === undefined) return undefined;
   const raw = req.headers.get(name);
   if (raw === null) return undefined;
-  const value = decodeHeaderValue(raw.trim());
-  return value === null || value === "" ? undefined : value;
+  const value = decodeHeaderValue(raw)?.trim();
+  return value === undefined || value === "" || hasControl(value) ? undefined : value;
 }
 
 /** An `https:` URL, as a person's picture may be; anything else is none. */

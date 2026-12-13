@@ -20,7 +20,10 @@ A deployment selects its providers in a JSON file, which it names with
 }
 ```
 
-- The server asks the providers in this order, and the first answer holds.
+- The server asks every provider. A refusal from any one of them refuses
+  the request, so a provider listed earlier cannot admit a request a later
+  one keeps out, such as a Funnel request. Otherwise the first provider in
+  this order to name someone holds.
 - `people` lists the logins that are people here, each as themselves. A
   login the proxy vouches for that is not listed is refused, whether it
   comes from a page or a program.
@@ -28,7 +31,8 @@ A deployment selects its providers in a JSON file, which it names with
   rules, such as a tailnet's grants, then decide alone who may write.
 - `id` is the provider's name. It defaults to the kind, and it prefixes
   every person id the provider names (`tailscale:ana@github`). Two
-  providers cannot share an id.
+  providers cannot share an id, and none may be `local`, which names the
+  account that runs the server.
 - `kb ui --identity-header <header>=<login>` (repeatable) is shorthand for
   one `header` provider, and cannot be used together with
   `--identity-config`.
@@ -98,7 +102,15 @@ need answers: which trust tier may do that, and how a deployment opts in.
 - MCP over HTTP has no identity. Its calls are made for nobody.
 - Capture devices are not mapped to people. A paired device's calls are
   made for nobody.
-- A `/ws` connection learns who it is once, at upgrade. A provider whose
-  credential expires during the connection would need to identify again.
+- A `/ws` connection learns who it is once, at upgrade, and keeps that
+  person, their `claims` included, until it closes. That has three effects:
+  - A person removed from `people`, or from the tailnet, keeps receiving
+    the graph on a socket that is already open.
+  - The agent sidebar's tool calls on that socket are still made for them,
+    with the claims they had when it opened. Each new HTTP request is
+    identified again and refused.
+  - A provider whose credential expires would need to identify again.
+
+  Restart `kb ui`, or close the person's tabs, to cut them off at once.
 - The page SDK has no hook for the person. The page learns who it is from
   the `person` frame, but `kb-ext-sdk/page` does not expose it yet.

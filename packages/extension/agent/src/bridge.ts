@@ -207,7 +207,8 @@ class Bridge {
     const runtimeOf = (chosen: Chosen) => this.runtimeOf(chosen);
     return Effect.gen(function* () {
       // The selection is read per turn: a provider chosen mid-conversation runs the next one.
-      const chosen = yield* chooseProvider(agentReads(host), backends);
+      const asked = agentReads(host, peer);
+      const chosen = yield* chooseProvider(asked, backends);
       yield* Effect.forEach(chosen.warnings, tell, { discard: true });
       const runtime = runtimeOf(chosen);
       if (conversation.provider !== chosen.key) {
@@ -219,8 +220,8 @@ class Bridge {
         conversation.resume = undefined;
         conversation.provider = chosen.key;
       }
-      const screen = yield* screenContext(host, peer.tab());
-      const manifest = yield* host.invoke(onWire(AGENT_WIRE, { id: "kb.manifest", input: {} }));
+      const screen = yield* screenContext(asked, peer.tab());
+      const manifest = yield* asked({ id: "kb.manifest", input: {} });
       const tools = listingOf(AGENT_WIRE, manifest);
       const outputs = runtime.turn({
         system: AGENT_SYSTEM_PROMPT,
@@ -269,9 +270,7 @@ class Bridge {
       input,
     }).pipe(
       // The agent acts for the person who asked: its call is made for them.
-      Effect.andThen(
-        host.invoke(onWire(AGENT_WIRE, { id: action, input, ...inTabOf(peer) }, peer.person)),
-      ),
+      Effect.andThen(agentReads(host, peer)({ id: action, input, ...inTabOf(peer) })),
       Effect.filterOrElse(
         (receipt) => receipt.status !== "failed" || receipt.code !== "approval_required",
         (refused) => askPerson(refused),
@@ -343,9 +342,13 @@ export function agentPlugin(options: {
   });
 }
 
-/** How the bridge reads kb for a turn: as the agent, on its wire. */
-function agentReads(host: UiHostService): Reads {
-  return (request) => host.invoke(onWire(AGENT_WIRE, request));
+/**
+ * How the bridge calls kb for `peer`: as the agent, on its wire, and for the
+ * person who spoke, so every read of a turn (the provider, the screen, the
+ * manifest) and every tool call sees what a guard lets that person see.
+ */
+function agentReads(host: UiHostService, peer: ChannelPeer): Reads {
+  return (request) => host.invoke(onWire(AGENT_WIRE, request, peer.person));
 }
 
 /** The tab session a call `peer` asked for is made in: the tab its connection publishes as. */

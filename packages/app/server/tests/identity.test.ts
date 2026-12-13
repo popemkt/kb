@@ -14,6 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import type { IdentityProvider, ServerMessage } from "@kb/contracts";
+import { definePlugin } from "@kb/plugin";
+import { FAKE_TAB_SCREEN, until, writeTrustedExtension } from "@kb/test-kit";
 import { identifyBy } from "../src/auth.ts";
 import {
   TAILSCALE_HEADERS,
@@ -177,6 +179,198 @@ describe("a kb ui that believes Tailscale's identity headers", () => {
   });
 });
 
+/** GET `path` from `server` with these headers: its status, and its refusal's message when it has one. */
+async function fetched(
+  server: UiServerHandle,
+  path: string,
+  headers: Record<string, string>,
+  init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<{ status: number; message?: string }> {
+  const res = await fetch(`${server.url}${path}`, {
+    ...init,
+    headers: { ...headers, ...init.headers },
+  });
+  const body = (await res.json().catch(() => ({}))) as { message?: string };
+  return { status: res.status, message: body.message };
+}
+
+/** A `/ws` connection with these handshake headers, once the server has told it who it is. */
+async function opened(server: UiServerHandle, headers: Record<string, string>) {
+  const ws = new WebSocket(`${server.url.replace(/^http/, "ws")}/ws`, { headers });
+  const heard: ServerMessage[] = [];
+  ws.addEventListener("message", (event) => {
+    heard.push(JSON.parse(String(event.data)) as ServerMessage);
+  });
+  await until(() => heard.some(({ op }) => op === "person") || undefined, "the person frame");
+  return { ws, heard };
+}
+
+describe("a person the providers refuse", () => {
+  const funnel = { "Tailscale-Funnel-Request": "?1" };
+  const stranger = { [LOGIN]: "someone@example.com" };
+  const capture = {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer kbcap_${"0".repeat(64)}`,
+    },
+    body: JSON.stringify({ id: "kb.manifest", input: {} }),
+  };
+
+  test.each([
+    ["from outside the tailnet (Funnel)", funnel, "outside the proxy's network"],
+    ["not among its people", stranger, "is not one of this kb's people"],
+  ])(
+    "%s is refused on every path: the API, the page, its uploads and the capture wire",
+    async (_, headers, why) => {
+      for (const [path, init] of [
+        ["/api/graph", {}],
+        ["/api/manifest", {}],
+        ["/", {}],
+        ["/assets/upload.png", {}],
+        ["/api/action", capture],
+      ] as const) {
+        const answer = await fetched(handle, path, headers, init);
+        expect({ path, ...answer }).toEqual({
+          path,
+          status: 403,
+          message: expect.stringContaining(why),
+        });
+      }
+    },
+  );
+
+  test("a page the proxy names nobody behind still gets the page itself", async () => {
+    expect((await fetched(handle, "/", {})).status).not.toBe(403);
+  });
+});
+
+describe("who may speak on a plugin channel", () => {
+  const CHANNEL = { op: "channel", channel: "no.such.channel", data: {} };
+  const answerOn = async (headers: Record<string, string>) => {
+    const { ws, heard } = await opened(handle, headers);
+    ws.send(JSON.stringify(CHANNEL));
+    await until(() => heard.some((msg) => msg.op === "error") || undefined, "the channel's answer");
+    ws.close();
+    return heard.find((msg) => msg.op === "error");
+  };
+
+  test("only the page of a person the proxy names; never a program, nor a page it names nobody behind", async () => {
+    expect(await answerOn({ ...pageOf(handle), [LOGIN]: OWNER })).toMatchObject({
+      code: "unknown_channel",
+    });
+    expect(await answerOn({ [LOGIN]: OWNER })).toMatchObject({ code: "forbidden" });
+    expect(await answerOn(pageOf(handle))).toMatchObject({ code: "forbidden" });
+  });
+});
+
+describe("a request cannot say who it is made for", () => {
+  test("a person a request names is not the person it is made for", async () => {
+    const before = await call(handle, {}, "graph.changes", { since: 0 });
+    const head = (before.body.output as { head: number }).head;
+    const claimed = { id: `tailscale:${OWNER}`, name: OWNER, provider: "tailscale", login: OWNER };
+    for (const headers of [{ ...pageOf(handle), [LOGIN]: MATE }, pageOf(handle), {}]) {
+      await fetch(`${handle.url}/api/action`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({ id: "node.add", input: { text: "who wrote me" }, person: claimed }),
+      });
+    }
+    const changes = await call(handle, {}, "graph.changes", { since: head });
+    const people = (changes.body.output as { changes: { person?: { id: string } }[] }).changes.map(
+      ({ person: by }) => by?.id,
+    );
+    expect(people).not.toContain(`tailscale:${OWNER}`);
+  });
+});
+
+describe("a person's claims", () => {
+  const caps = { "Tailscale-App-Capabilities": JSON.stringify({ "example.com/cap/kitty": [{}] }) };
+
+  test("stay off the wire: the connection's person frame and its tab's screen carry none", async () => {
+    const { ws, heard } = await opened(handle, { ...pageOf(handle), [LOGIN]: OWNER, ...caps });
+    expect(heard.find(({ op }) => op === "person")).toMatchObject({ person: owner });
+    expect(JSON.stringify(heard)).not.toContain("example.com/cap/kitty");
+    ws.send(JSON.stringify({ op: "screen", tab: "tab.claims", state: FAKE_TAB_SCREEN }));
+    let tabs: { tab: string; person: unknown }[] = [];
+    await until(async () => {
+      const screen = await call(handle, { [LOGIN]: OWNER }, "ui.screen", {});
+      tabs = (screen.body.output as { tabs: { tab: string; person: unknown }[] }).tabs;
+      return tabs.some(({ tab }) => tab === "tab.claims") || undefined;
+    }, "the tab's screen");
+    ws.close();
+    expect(tabs.find(({ tab }) => tab === "tab.claims")?.person).toEqual(owner);
+  });
+});
+
+describe("what a person is listed", () => {
+  test("GET /api/manifest lists the actions a guard lets the person behind the request see", async () => {
+    const bare = await mkdtemp(join(tmpdir(), "kb-identity-manifest-"));
+    await writeTrustedExtension(
+      bare,
+      "owner-deletes.ts",
+      `
+import { Effect, defineExtension, definePlugin, guardAction } from "kb-ext-sdk";
+export const declaration = defineExtension({ name: "owner-deletes", label: "Owner deletes" });
+export default definePlugin({
+  name: declaration.name,
+  apply: (plugin) => guardAction(plugin, "node.delete", {
+    before: ({ invocation }) => Effect.succeed(
+      invocation.person?.login === ${JSON.stringify(OWNER)}
+        ? { decision: "allow" }
+        : { decision: "deny", rule: "owner-deletes", message: "only the owner deletes" },
+    ),
+  }),
+});
+`,
+    );
+    const listing = await Effect.runPromise(
+      startUi({
+        root: bare,
+        port: 0,
+        openBrowser: false,
+        identity: identityPlugins({ providers: [{ kind: "tailscale", people: [OWNER, MATE] }] }),
+      }),
+    );
+    const listed = async (login: string) => {
+      const res = await fetch(`${listing.url}/api/manifest`, {
+        headers: { ...pageOf(listing), [LOGIN]: login },
+      });
+      return ((await res.json()) as { id: string }[]).map(({ id }) => id);
+    };
+    try {
+      expect(await listed(OWNER)).toContain("node.delete");
+      expect(await listed(MATE)).not.toContain("node.delete");
+    } finally {
+      await Effect.runPromise(listing.stop);
+      await rm(bare, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a kb ui whose identity provider does not load", () => {
+  test("does not start, rather than take its pages for the owner's", async () => {
+    const bare = await mkdtemp(join(tmpdir(), "kb-identity-broken-"));
+    const broken = definePlugin({
+      name: "identity-broken",
+      namespace: "",
+      apply: () =>
+        Effect.sync(() => {
+          throw new Error("no such directory");
+        }),
+    });
+    try {
+      const started = await Effect.runPromiseExit(
+        startUi({ root: bare, port: 0, openBrowser: false, identity: [broken] }),
+      );
+      expect(started._tag).toBe("Failure");
+      expect(JSON.stringify(started)).toContain("identity-broken");
+    } finally {
+      await rm(bare, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the trusted header provider", () => {
   const tailscale = trustedHeaderProvider(TAILSCALE_HEADERS, "*");
 
@@ -192,6 +386,37 @@ describe("the trusted header provider", () => {
       refused: expect.any(String),
     });
     expect(tailscale.identify(request({ [LOGIN]: "=?utf-8?q?=FF?=" }))).toMatchObject({
+      refused: expect.any(String),
+    });
+  });
+
+  test("refuses a login that is blank or holds a control character once decoded", () => {
+    for (const login of ["=?utf-8?q?___?=", "=?utf-8?q?ana=0Abo?=", "=?utf-8?q?ana=00?="]) {
+      expect({ login, answer: tailscale.identify(request({ [LOGIN]: login })) }).toEqual({
+        login,
+        answer: { refused: expect.any(String) },
+      });
+    }
+  });
+
+  test("trims a login after decoding it", () => {
+    expect(tailscale.identify(request({ [LOGIN]: "=?utf-8?q?_ana@example.com_?=" }))).toEqual({
+      person: { name: "ana@example.com", login: "ana@example.com" },
+    });
+  });
+
+  test("a header provider reads the name and picture headers it is given", () => {
+    const sso = trustedHeaderProvider({ login: "X-User", name: "X-Name", avatarUrl: "X-Avatar" }, [
+      "ana",
+    ]);
+    expect(
+      sso.identify(
+        request({ "X-User": "ana", "X-Name": "Ana Lê", "X-Avatar": "https://example.com/ana.png" }),
+      ),
+    ).toEqual({
+      person: { name: "Ana Lê", login: "ana", avatarUrl: "https://example.com/ana.png" },
+    });
+    expect(sso.identify(request({ "X-User": "bo" }))).toMatchObject({
       refused: expect.any(String),
     });
   });
@@ -223,9 +448,12 @@ describe("decodeHeaderValue", () => {
     expect(decodeHeaderValue("=?UTF-8?B?Tmd1eeG7hW4=?=")).toBe("Nguyễn");
   });
 
-  test("is null for a word that is not UTF-8", () => {
+  test("is null for a word that is not UTF-8, not base64, or in an encoding it does not know", () => {
     expect(decodeHeaderValue("=?utf-8?q?=FF?=")).toBeNull();
     expect(decodeHeaderValue("=?iso-8859-1?q?caf=E9?=")).toBeNull();
+    expect(decodeHeaderValue("=?utf-8?b?Tmd1!eG7hW4=?=")).toBeNull();
+    expect(decodeHeaderValue("=?utf-8?b?Tmd1e?=")).toBeNull();
+    expect(decodeHeaderValue("=?utf-8?x?ana?=")).toBeNull();
   });
 });
 
@@ -241,6 +469,11 @@ describe("the identity configuration", () => {
         ],
       }),
     ).toEqual({ invalid: "two providers are named tailscale" });
+    expect(
+      identityConfigOf({
+        providers: [{ kind: "header", id: "local", header: "X-User", people: "*" }],
+      }),
+    ).toMatchObject({ invalid: expect.stringContaining("local") });
     expect(identityConfigOf({ providers: [{ kind: "oidc" }] })).toMatchObject({
       invalid: expect.any(String),
     });
@@ -270,12 +503,35 @@ describe("identifyBy", () => {
     expect(identifyBy([passing, passing], request({}))).toEqual({ person: null });
   });
 
-  test("the first provider that answers decides, a refusal as much as a person", () => {
+  test("the first provider to name someone decides who they are", () => {
     expect(identifyBy([passing, person("a", "Ana"), person("b", "Bo")], request({}))).toEqual({
       person: { name: "Ana", id: "a:Ana", provider: "a" },
     });
+  });
+
+  test("any provider's refusal holds, wherever it is listed", () => {
     expect(identifyBy([passing, refusing, person("a", "Ana")], request({}))).toEqual({
       refused: "no",
+    });
+    expect(identifyBy([person("a", "Ana"), refusing], request({}))).toEqual({ refused: "no" });
+  });
+
+  test("a header provider listed before tailscale does not let a Funnel request in", () => {
+    const providers = [
+      ...identityPlugins({
+        providers: [
+          { kind: "header", id: "sso", header: "X-Forwarded-User", people: "*" },
+          { kind: "tailscale", people: [OWNER] },
+        ],
+      }),
+    ];
+    expect(providers.map(({ name }) => name)).toEqual(["identity-sso", "identity-tailscale"]);
+    const sso = { id: "sso", value: trustedHeaderProvider({ login: "X-Forwarded-User" }, "*") };
+    const tailscale = { id: "tailscale", value: trustedHeaderProvider(TAILSCALE_HEADERS, [OWNER]) };
+    const funnel = request({ "X-Forwarded-User": "anyone", "Tailscale-Funnel-Request": "?1" });
+    expect(identifyBy([sso, tailscale], funnel)).toMatchObject({ refused: expect.any(String) });
+    expect(identifyBy([sso, tailscale], request({ "X-Forwarded-User": "ana" }))).toMatchObject({
+      person: { id: "sso:ana" },
     });
   });
 

@@ -768,6 +768,8 @@ export declare const ActionPoint: PointKey<ActionContribution>;
 /** One socket connection speaking to a channel the extension owns. */
 export interface ChannelPeer {
   readonly connection: string;
+  /** Who speaks: the person the connection was authenticated as; a call made for them carries them. */
+  readonly person: Person;
   readonly tab: () => string | null;
   readonly send: (data: unknown) => effect.Effect.Effect<void>;
 }

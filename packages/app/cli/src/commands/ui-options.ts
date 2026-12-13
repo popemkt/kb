@@ -177,7 +177,7 @@ export const identityConfigJson = (
 export const checkUiIdentity = (args: UiIdentityArguments, trustsProxy: boolean): void => {
   if (args.socket === undefined && trustsProxy) {
     usage(
-      "a provider that believes a proxy's header (--identity-header, or kind header or tailscale) is believed only on a --socket its proxy is the one way into",
+      "a provider that believes a proxy's header (--identity-header, or one --identity-config names) is believed only on a --socket its proxy is the one way into",
     );
   }
 };
