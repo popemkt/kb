@@ -256,10 +256,30 @@ export function listingOf(wire: SurfaceWire, receipt: ActionReceipt): DecidedEnt
  * Every action a `kb.manifest` receipt lists, with what is decided about
  * the call that asked; none when the manifest could not be read.
  */
-function decidedActions(receipt: ActionReceipt): DecidedEntry[] {
+export function decidedActions(receipt: ActionReceipt): DecidedEntry[] {
   if (receipt.status !== "succeeded") return [];
   const parsed = ManifestActionsSchema.safeParse(receipt.output);
   return parsed.success ? parsed.data.actions : [];
+}
+
+/**
+ * Whether the action `id` is available to `caller`, from the actions
+ * `kb.manifest` listed for it (`decidedActions`): some loaded plugin offers
+ * it on this host, under its id or an alias, its declaration admits the
+ * caller, and no guard denies it. It is the one rule a family's server
+ * code (`actionAvailable`) and a page half (`useActionAvailable`) both ask
+ * before calling an action that only some hosts offer, such as
+ * `ext.agent.complete`, which only a `kb ui` hosting the agent has. An
+ * available action may still be refused when called: a guard that asks
+ * needs a person's approval, and a guard decides again on the input.
+ */
+export function availableIn(
+  actions: readonly DecidedEntry[],
+  id: string,
+  caller: Pick<ActionInvocation, "actor" | "caller" | "callerCeiling">,
+): boolean {
+  const entry = actions.find((action) => action.id === id);
+  return entry !== undefined && entry.decision !== "deny" && callerRefusal(entry, caller) === null;
 }
 
 /** An action as a call to it is decided: its id, its mode, and a batch's parts (`approvalSubject`). */

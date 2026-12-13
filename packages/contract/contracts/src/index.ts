@@ -59,6 +59,8 @@ export {
   madeBy,
   madeByScript,
   listedOn,
+  availableIn,
+  decidedActions,
   listingOf,
   onWire,
   PAGE_WIRE,
@@ -258,7 +260,8 @@ export type {
   UiSelectInput,
 } from "./screen.ts";
 export { KbCtx, KbStore, SessionSeed, inProcess, kbCtxLayer, kbStoreLayer } from "./session.ts";
-export { NO_SECRETS, SecretError } from "./secrets.ts";
+export { HostSecrets, NO_SECRETS, SecretError, readSecret } from "./secrets.ts";
+export { actionAvailable, invokeAction } from "./invoke-within.ts";
 export type { SecretSource, SecretSink, SecretStore } from "./secrets.ts";
 export {
   CreateFieldsSchema,

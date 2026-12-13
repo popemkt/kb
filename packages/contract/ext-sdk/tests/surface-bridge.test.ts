@@ -121,11 +121,11 @@ type PointNames = {
 type Providers = "provideAction" | "provideTemplate";
 /**
  * The values the surface states as a projection, held one way: the two
- * interception helpers take the surface's `PluginContext`, a part of the
- * kernel's, and `NoParams` is declared as the decoder it is, not as the
+ * interception helpers and `readSecret` take the surface's `PluginContext`,
+ * a part of the kernel's, and `NoParams` is declared as the decoder it is, not as the
  * schema class that implements it.
  */
-type Projected = "guardAction" | "onAction" | "NoParams";
+type Projected = "guardAction" | "onAction" | "NoParams" | "readSecret";
 /**
  * The library the module re-exports as it is (`effect`'s `Effect` and
  * `Schema`): its shape is the library's on both sides, not kb's to

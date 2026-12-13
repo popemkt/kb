@@ -4282,6 +4282,40 @@ from "kb-ext-sdk"`. Types are generated from
   and `mode: "apply"` with `mode: { kind: "write" }` (add
   `approval: "required"` if a person must approve each call). The loader
   skips an extension that still uses the old strings.
+- **What extension code asks of its host while it runs.** Both modules
+  serve it, over what bundled families already use, and nothing an
+  author passes widens it (docs/extensions/README.md shows each):
+  - `invokeAction(id, input)` (`kb-ext-sdk`, `invoke-within.ts` in
+    `@kb/contracts`) is a call made inside the running one, through the
+    host's `CoreInvoke`: as its caller (`callWithin`, so approval is only
+    the running call's), and within the running action's mode, so a read
+    action's code reaches reads alone. It answers a receipt. Outside a
+    running call it fails; a reaction keeps `kb.invoke`.
+  - `actionAvailable(id)` and the page's `useActionAvailable(id)` ask one
+    rule, `availableIn` (`@kb/contracts`): the action is listed by
+    `kb.manifest` for this caller, under its id or an alias, admits the
+    caller, and is not denied. The server asks the manifest as a read
+    inside the running call; the page reads the manifest it already
+    follows (`BrowserHost.actions`), null until a server answers. It is
+    how a family falls back where an action only some hosts offer
+    (`ext.agent.complete`, [Agent packages](#agent-packages)) is absent;
+    an available action may still refuse a call.
+  - `readSecret(ctx, name)` (`secrets.ts` in `@kb/contracts`) reads the
+    key a family's trusted manifest declares under `name`
+    (`capabilities.secrets`, each with its `ref`), from exactly that
+    reference, through `HostSecrets`, which `kbRuntimeLayer` binds to the
+    process's one secret store (`processSecrets`, the store `kb ui` also
+    hands its bundled families). The manifest's secrets reach it as the
+    plugin's host-bound authority (`manifestAuthority`), and `ctx` must be
+    one a kernel handed a live plugin (`contextAuthority`, `@kb/plugin`),
+    so a family cannot name another's. An undeclared name, a secret with
+    no `ref`, or a manifest with no secrets is refused; a failure names
+    the reference, never a value. The page binds no source and reads none.
+  - `kb-ext-sdk/page` adds the graph and the invoke path: `useNode(id)` (a
+    node by id, its tags and fields by id, `PageNode`), `useQuery(edn)`
+    (the replica's rows, `useQueryRows`), and `invokeAction(id, input)`,
+    the page's one invoke path (`BrowserHost.invoke`), as the person
+    whose page it is.
 
 #### Governance
 

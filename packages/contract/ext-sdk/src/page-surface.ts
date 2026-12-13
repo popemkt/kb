@@ -19,6 +19,7 @@ import type {
   RefAttributes,
 } from "react";
 import type {
+  ActionReceipt,
   BackdropDirection,
   BackdropStrength,
   ContributionEntry,
@@ -778,6 +779,62 @@ export declare function meterFrames(
 
 /** Whether the owner asks for reduced motion: a backdrop then draws one still frame. */
 export declare function useReducedMotion(): boolean;
+
+/** A node as a page half reads it: what it says, where it sits, its tags and its fields' values, by id. */
+export interface PageNode {
+  readonly id: string;
+  readonly text: string;
+  /** The node it is a child of; null for one at the top. */
+  readonly parent: string | null;
+  readonly children: readonly string[];
+  /** Its tags' node ids. */
+  readonly tags: readonly string[];
+  /** Its fields' values, by the field's node id. */
+  readonly props: Readonly<Record<NodeId, readonly PropValue[]>>;
+}
+
+/**
+ * The node `id` of the graph the page runs on, read again as it changes
+ * (a hook): undefined for no id, or no such node.
+ */
+export declare function useNode(id: string | undefined): PageNode | undefined;
+
+/** A query's rows, or why there are none. */
+export interface QueryRows {
+  readonly rows: unknown[][] | null;
+  readonly error: string | null;
+  /** The run took longer than its budget: `error` says so, and no number of rows is known. */
+  readonly overBudget: boolean;
+}
+
+/**
+ * The rows the Datalog query `edn` answers over the graph the page runs
+ * on, kept live while mounted (a hook): null rows and no error while
+ * unanswered. Name nodes by id in it (`[?t :node/id "<id>"]`), never by
+ * text, so a rename changes nothing it means.
+ */
+export declare function useQuery(edn: string | null): QueryRows;
+
+/**
+ * Invoke the action `id` (core's, or `ext.<name>.<id>`) with `input`
+ * through the page's one invoke path, as the person whose page it is,
+ * under the guards every call meets: its receipt, a refusal being a
+ * failed one.
+ */
+export declare function invokeAction(
+  id: string,
+  input?: Readonly<Record<string, unknown>>,
+): Promise<ActionReceipt>;
+
+/**
+ * Whether the action `id` is available to the person's calls from this
+ * page (a hook): offered by the server the page runs on, admitting a
+ * person, and not denied. Null while no server has answered. Ask it
+ * before calling an action only some hosts offer (`ext.agent.complete`),
+ * to show its absence rather than fail by name; an available action may
+ * still refuse a call.
+ */
+export declare function useActionAvailable(id: string): boolean | null;
 
 /** One field row, with checked host writes and no dependency on the owning extension's code. */
 export interface FieldRowProps {

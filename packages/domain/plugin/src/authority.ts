@@ -30,6 +30,18 @@ export interface PluginAuthority {
   readonly replacements: readonly RoleApproval[];
   readonly defaults: readonly RoleOwner[];
   readonly digest?: string;
+  /**
+   * The secrets its manifest declares, by the name the plugin reads each
+   * under, with the reference the host resolves it from, if any. Undefined
+   * is undeclared; either way a name not listed is read by no one.
+   */
+  readonly secrets?: readonly DeclaredSecret[];
+}
+
+/** A secret a manifest declares: the name it is read under, and where the key lives. */
+export interface DeclaredSecret {
+  readonly name: string;
+  readonly ref?: string;
 }
 
 const authorities = new WeakMap<Plugin, PluginAuthority>();
@@ -54,6 +66,11 @@ export function bindPluginAuthority(plugin: Plugin, authority: PluginAuthority):
       replacements: Object.freeze(
         authority.replacements.map((entry) => Object.freeze({ ...entry })),
       ),
+      ...(authority.secrets === undefined
+        ? {}
+        : {
+            secrets: Object.freeze(authority.secrets.map((entry) => Object.freeze({ ...entry }))),
+          }),
     }),
   );
   return bound;
@@ -61,6 +78,27 @@ export function bindPluginAuthority(plugin: Plugin, authority: PluginAuthority):
 
 export function authorityOf(plugin: Plugin): PluginAuthority | undefined {
   return authorities.get(plugin);
+}
+
+/** The authority behind each context the kernel handed a plugin, while it is live. */
+const contextAuthorities = new WeakMap<object, () => PluginAuthority | undefined>();
+
+/** Record that `context` is a kernel's, acting with what `authority` answers while it is live. */
+export function bindContextAuthority(
+  context: object,
+  authority: () => PluginAuthority | undefined,
+): void {
+  contextAuthorities.set(context, authority);
+}
+
+/**
+ * The host-bound authority a plugin context acts with: its plugin's, or
+ * its root plugin's for a child. Undefined for an object no kernel handed
+ * a plugin, or for a plugin no longer live, so a capability that reads it
+ * cannot be reached by naming another plugin.
+ */
+export function contextAuthority(context: object): PluginAuthority | undefined {
+  return contextAuthorities.get(context)?.();
 }
 
 /** The host-bound claim is the one authority used by registration and inspection. */
