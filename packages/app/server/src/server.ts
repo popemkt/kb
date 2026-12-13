@@ -111,9 +111,10 @@ export interface UiServerOptions {
   /**
    * The identity providers this deployment names the person with
    * (`auth.ts`): plugins that contribute to `IdentityPoint`, held whatever
-   * the store switches. Default: none, so the page is the account that
-   * runs the server; the composition root names them, as it names every
-   * plugin it hosts.
+   * the store switches, as its identity configuration selects them
+   * (`identityPlugins`). Default: none, so the page is the account that
+   * runs the server; with any, a page none of them names is nobody's. The
+   * composition root names them, as it names every plugin it hosts.
    */
   identity?: readonly Plugin[];
   /**
@@ -323,12 +324,8 @@ function serveUi(deps: {
         uiPort: deps.uiPort,
         proxyOrigins: deps.proxyOrigins,
         captureOnly: deps.captureOnly,
-        identify: (request) =>
-          identifyBy(
-            deps.kernel.contributions(IdentityPoint).map(({ value }) => value),
-            request,
-          ),
-        owner: serverOwner(),
+        identify: (request) => identifyBy(deps.kernel.contributions(IdentityPoint), request),
+        owner: () => (deps.kernel.contributions(IdentityPoint).length === 0 ? serverOwner() : null),
       });
       const admission = guard.admit(req, url);
       if ("refused" in admission) return admission.refused;

@@ -7,8 +7,9 @@ import type {
   CallerKind,
   EXTENSION_SDK,
   ExtensionDeclaration,
+  Person,
 } from "@kb/contracts";
-import type { Actor, FailureCode, Knob, NumberKnob } from "@kb/model";
+import type { Actor, FailureCode, Knob, NumberKnob, PersonRef } from "@kb/model";
 import type { BackdropVariant, SeedBackdrop } from "@kb/appearance";
 import type {
   Plugin,
@@ -52,6 +53,9 @@ const reactions: [
 void reactions;
 const actor: Same<Surface.Actor, Actor> = true;
 void actor;
+/** Who a call is made for, and how a transaction records them, are the contracts' and the model's. */
+const people: [Same<Surface.Person, Person>, Same<Surface.PersonRef, PersonRef>] = [true, true];
+void people;
 const modes: Same<Surface.ActionMode, ActionMode> = true;
 const callers: Same<Surface.CallerKind, CallerKind> = true;
 void callers;

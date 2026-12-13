@@ -4,7 +4,7 @@
  * (and root, as `tailscale serve` runs) can connect; a request through it
  * names `localhost`, as the proxy rewrites `Host`, and the page is the
  * proxy's public origin, which works as a page served any other way does,
- * named by the identity header the proxy sets where it sets one. A
+ * named by the identity headers the proxy sets where it sets them. A
  * stale socket is replaced, a live one (whatever listens on it) or a file
  * that is no socket is refused, and the socket is gone once the server stops.
  * Its presence names the socket, so a process on this machine reaches it
@@ -17,7 +17,7 @@ import { join, relative } from "node:path";
 import { Effect, Exit } from "effect";
 import { bunFileSystemLayer } from "@kb/runtime";
 import { requestUi, servingUi } from "@kb/workspace-fs";
-import { identityHeaderIdentity, startUi, type UiServerHandle } from "../src/index.ts";
+import { identityPlugins, startUi, type UiServerHandle } from "../src/index.ts";
 
 const HEADER = "Tailscale-User-Login";
 const OWNER = "owner@example.com";
@@ -37,7 +37,7 @@ function serve(socket: string, at = root) {
     publicOrigin: PUBLIC,
     aliasOrigins: [ALIAS],
     openBrowser: false,
-    identity: [identityHeaderIdentity({ header: HEADER, people: [OWNER] })],
+    identity: identityPlugins({ providers: [{ kind: "tailscale", people: [OWNER] }] }),
   });
 }
 
@@ -120,7 +120,7 @@ describe("kb ui on a Unix socket", () => {
     }
   });
 
-  test("a request through the socket without the page's Origin is a local program's, nobody's", async () => {
+  test("a request through the socket without the page's Origin is a local program's, made for whom the proxy names", async () => {
     // Whom `/ws` says the connection is: the guard's caller for the request.
     const personOf = async (headers: Record<string, string>) => {
       const ws = new WebSocket(`ws+unix://${path}:/ws`, { headers });
@@ -136,9 +136,14 @@ describe("kb ui on a Unix socket", () => {
         ws.close();
       }
     };
-    // The proxy's header does not make a program the person: only the page's Origin does.
-    expect(await personOf({ [HEADER]: OWNER })).toBeNull();
-    expect(await personOf({ [HEADER]: OWNER, Origin: PUBLIC })).toEqual({ name: OWNER });
+    // The proxy's header names who is behind a program and a page alike;
+    // the page's Origin is what makes the connection the page.
+    const owner = { id: `tailscale:${OWNER}`, name: OWNER, provider: "tailscale", login: OWNER };
+    expect(await personOf({ [HEADER]: OWNER })).toEqual(owner);
+    expect(await personOf({ [HEADER]: OWNER, Origin: PUBLIC })).toEqual(owner);
+    // Nobody the proxy names: the owner's CLI, or a tagged device.
+    expect(await personOf({})).toBeNull();
+    expect(await personOf({ Origin: PUBLIC })).toBeNull();
     // And presence's own request is a program's, which the API answers.
     const listed = (await (await requestUi(handle.at, "/api/manifest")).json()) as unknown[];
     expect(listed.length).toBeGreaterThan(0);
@@ -149,7 +154,7 @@ describe("kb ui on a Unix socket", () => {
     expect(res.status).toBe(403);
   });
 
-  test("its page works with or without the header its proxy sets, as on every deployment", async () => {
+  test("its page works for its people and for nobody's page, and refuses a login it does not know", async () => {
     const edit = async (headers: Record<string, string>) => {
       const res = await viaSocket("/api/action", {
         method: "POST",
@@ -158,17 +163,17 @@ describe("kb ui on a Unix socket", () => {
       });
       return { status: res.status, body: (await res.json()) as { status: string } };
     };
-    const headerSets: Record<string, string>[] = [
-      { [HEADER]: OWNER },
-      { [HEADER]: "someone@example.com" },
-      {},
-    ];
+    const headerSets: Record<string, string>[] = [{ [HEADER]: OWNER }, {}];
     for (const headers of headerSets) {
       expect(await edit(headers)).toEqual({
         status: 200,
         body: expect.objectContaining({ status: "succeeded" }),
       });
     }
+    expect(await edit({ [HEADER]: "someone@example.com" })).toEqual({
+      status: 403,
+      body: expect.objectContaining({ code: "forbidden" }),
+    });
   });
 });
 

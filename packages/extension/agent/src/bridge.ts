@@ -268,7 +268,10 @@ class Bridge {
       title: entry?.title ?? action,
       input,
     }).pipe(
-      Effect.andThen(host.invoke(onWire(AGENT_WIRE, { id: action, input, ...inTabOf(peer) }))),
+      // The agent acts for the person who asked: its call is made for them.
+      Effect.andThen(
+        host.invoke(onWire(AGENT_WIRE, { id: action, input, ...inTabOf(peer) }, peer.person)),
+      ),
       Effect.filterOrElse(
         (receipt) => receipt.status !== "failed" || receipt.code !== "approval_required",
         (refused) => askPerson(refused),

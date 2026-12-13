@@ -1,5 +1,5 @@
 import { Context, type Effect } from "effect";
-import type { Actor, DomainError, KbTx, StoreTx } from "@kb/model";
+import type { Actor, DomainError, KbTx, PersonRef, StoreTx } from "@kb/model";
 import type { StoreFingerprint } from "./store.ts";
 
 /**
@@ -95,6 +95,11 @@ export interface TxRecord {
   readonly origin?: string;
   /** Who made the call that committed it, when an invocation did (`KbTx.actor`). */
   readonly actor?: Actor;
+  /**
+   * The person an identity provider named behind that call, when one did
+   * (`KbTx.person`). The tail records only their id and name (`personRef`).
+   */
+  readonly person?: PersonRef;
   /** The tab session that call was made in, when it named one (`KbTx.session`). */
   readonly session?: string;
   /** The caller's label for the work that call belonged to, when it stated one (`KbTx.via`). */

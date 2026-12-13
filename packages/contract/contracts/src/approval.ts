@@ -12,6 +12,7 @@ import {
   type BatchPart,
   type CallerKind,
 } from "./actions.ts";
+import type { Person } from "./person.ts";
 
 /**
  * Approval (DESIGN.md → Action registry → Approval): what can be decided
@@ -89,8 +90,12 @@ function identityOnWire(
   wire: SurfaceWire,
   request: ActionRequest | ActionInvocation,
   scripted: boolean,
+  stamped: Person | null,
 ) {
   const relayed = wire.relays === true && "actor" in request ? request : undefined;
+  // A relayed call keeps the person it was made by, as it keeps its actor;
+  // any other is the person the surface vouched for behind this request.
+  const person = relayed === undefined ? (stamped ?? undefined) : relayed.person;
   const authority = relayed ?? wire;
   const wireCaller = invocationCaller(wire);
   // An external envelope can narrow the page's identity to a program. The
@@ -109,7 +114,20 @@ function identityOnWire(
     authority.callerCeiling ??
     wire.callerCeiling ??
     (changedIdentity ? { actor: wire.actor, caller: wireCaller } : undefined);
-  return { actor, caller, callerCeiling, changedIdentity };
+  return { actor, caller, callerCeiling, changedIdentity, person };
+}
+
+/**
+ * `request` with no person on it: who a call is made for is never the
+ * call's to say, but the wire's that stamps it (`onWire`), or the call's it
+ * is made inside (`callWithin`).
+ */
+export function withoutPerson<T extends ActionRequest | ActionInvocation>(
+  request: T,
+): Omit<T, "person"> {
+  if (!("person" in request)) return request;
+  const { person: _stated, ...rest } = request;
+  return rest;
 }
 
 /**
@@ -117,16 +135,21 @@ function identityOnWire(
  * wire's actor or, on a wire that relays, by whoever made the call it
  * relays (`relays`), carrying only what the wire carries (`carries`), and
  * labelled with the wire's `via` when it states none of its own. Every
- * surface hands the core its calls through this.
+ * surface hands the core its calls through this. `person` is who the
+ * surface vouches for behind this one request (the `kb ui` server's
+ * identity providers, `Caller.person`): the wire is the surface's, the
+ * person the request's. A call relayed from this process keeps its own.
  */
 export function onWire(
   wire: SurfaceWire,
   request: ActionRequest | ActionInvocation,
+  person: Person | null = null,
 ): ActionInvocation {
-  const { approved, script, ...call } = request;
+  const { approved, script, ...call } = withoutPerson(request);
   const scripted = script !== undefined && carries(wire, "script");
   const via = call.via ?? wire.via;
-  const { actor, caller, callerCeiling, changedIdentity } = identityOnWire(wire, request, scripted);
+  const identity = identityOnWire(wire, request, scripted, person);
+  const { actor, caller, callerCeiling, changedIdentity } = identity;
   return {
     ...call,
     ...(via === undefined ? {} : { via }),
@@ -137,6 +160,7 @@ export function onWire(
     actor,
     caller,
     ...(callerCeiling === undefined ? {} : { callerCeiling }),
+    ...(identity.person === undefined ? {} : { person: identity.person }),
   };
 }
 

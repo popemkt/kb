@@ -152,6 +152,7 @@ function rig(
 class Peer implements ChannelPeer {
   readonly heard: AgentEvent[] = [];
   readonly connection = "c1";
+  readonly person = { id: "local:owner", name: "owner", provider: "local" };
   readonly tab = () => null;
   readonly send = (data: unknown) =>
     Effect.sync(() => void this.heard.push(AgentEventSchema.parse(data)));

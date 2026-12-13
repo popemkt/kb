@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FailedReceiptSchema, SucceededReceiptSchema } from "./actions.ts";
-import { PersonSchema } from "./person.ts";
+import { PersonOnWireSchema } from "./person.ts";
 import { ScreenAckSchema, ScreenCommandSchema, ScreenStateSchema } from "./screen.ts";
 
 /**
@@ -183,7 +183,7 @@ export const ServerMessageSchema = z.discriminatedUnion("op", [
    */
   z.object({
     op: z.literal("person"),
-    person: PersonSchema.nullable(),
+    person: PersonOnWireSchema.nullable(),
     embedding: EmbeddingSchema.optional(),
   }),
   /** Node-level delta after a store change (from any surface: UI, CLI,

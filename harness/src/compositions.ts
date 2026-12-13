@@ -123,7 +123,7 @@ const { kbRuntimeLayer, invokeReceiptEffect, openKb, sessionRegistry } = await i
 const server = process.cwd() + "/../server/src/";
 const { SubscriptionHub } = await import(server + "session.ts");
 const { channelsOf, loadServerPlugins } = await import(server + "plugins.ts");
-const { identityHeaderIdentity } = await import(server + "auth.ts");
+const { identityPlugins } = await import(server + "identity-providers.ts");
 const ctx = await openKb(root);
 const kernel = makeKernel({ host: "server" });
 const hub = new SubscriptionHub(ctx, channelsOf(kernel));
@@ -134,7 +134,7 @@ const hosted = await Effect.runPromise(
     ctx,
     hub.screens,
     extensions,
-    [identityHeaderIdentity({ header: "X-Login", people: ["p"] })],
+    identityPlugins({ providers: [{ kind: "header", header: "X-Login", people: ["p"] }] }),
   ),
 );
 const call = (id, input) => Effect.runPromise(invokeReceiptEffect(ctx, { id, input, actor: "cli" })

@@ -2,6 +2,7 @@ import { CORE_POINT_DEFINITIONS } from "./point-definitions.ts";
 import type { Effect } from "effect";
 import { Point, Service } from "@kb/plugin";
 import type { ActionInvocation, ActionReceipt } from "./actions.ts";
+import type { Person } from "./person.ts";
 
 /**
  * Plugin channels: a plugin's own conversation with the connections of the
@@ -16,6 +17,12 @@ import type { ActionInvocation, ActionReceipt } from "./actions.ts";
 export interface ChannelPeer {
   /** The connection: one per socket, never reused. */
   readonly connection: string;
+  /**
+   * Who speaks: the person the connection was authenticated as. Only a
+   * person speaks on a channel, and a call the channel's plugin makes for
+   * them is made for them (`onWire`'s `person`).
+   */
+  readonly person: Person;
   /** The UI tab this connection publishes its screen as, or null while it publishes none. */
   readonly tab: () => string | null;
   /** Send `data` on this channel to this connection. A connection that has gone drops it. */

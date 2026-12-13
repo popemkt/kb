@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import type { ParseOptions } from "effect/SchemaAST";
-import { ActorSchema } from "./actor.ts";
+import { ActorSchema, PersonRefSchema } from "./actor.ts";
 
 /**
  * Internal Effect Schema for JSONL node rows.
@@ -95,6 +95,7 @@ const KbTxSchema = Schema.Struct({
   at: Schema.String,
   origin: Schema.optionalKey(Schema.String),
   actor: Schema.optionalKey(ActorSchema),
+  person: Schema.optionalKey(PersonRefSchema),
   session: Schema.optionalKey(Schema.String),
   via: Schema.optionalKey(Schema.String),
   ops: Schema.Struct({

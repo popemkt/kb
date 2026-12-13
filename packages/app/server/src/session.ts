@@ -13,6 +13,8 @@ import {
   type WireNode,
   VIRTUAL_ORIGIN,
   WIRE_PROTOCOL,
+  personOnWire,
+  type Person,
 } from "@kb/contracts";
 import type { KbNode, KbTx } from "@kb/model";
 import { bunFileSystemLayer } from "@kb/runtime";
@@ -251,7 +253,7 @@ export class SubscriptionHub {
       { op: "hello", rev: this.ctx.log.head, protocol: WIRE_PROTOCOL },
       {
         op: "person",
-        person: caller.person,
+        person: caller.person === null ? null : personOnWire(caller.person),
         ...(this.embedding.origins.length === 0 ? {} : { embedding: this.embedding }),
       },
       { op: "extension-watch", folder: this.watching },
@@ -327,9 +329,15 @@ export class SubscriptionHub {
   }
 
   /** `clientId` as a peer of the channel `channel`: what it may know of the connection. */
-  private peer(clientId: string, channel: string, client: ClientState): ChannelPeer {
+  private peer(
+    clientId: string,
+    channel: string,
+    client: ClientState,
+    person: Person,
+  ): ChannelPeer {
     return {
       connection: clientId,
+      person,
       tab: () => this.screens.tabOf(clientId),
       send: (data) => {
         const frame: ServerMessage = { op: "channel", channel, data };
@@ -349,7 +357,8 @@ export class SubscriptionHub {
     id: string,
     data: unknown,
   ): Effect.Effect<void> {
-    if (client.caller.person === null) {
+    const { person } = client.caller;
+    if (client.caller.kind !== "person" || person === null) {
       return client.send(
         JSON.stringify({
           op: "error",
@@ -372,7 +381,7 @@ export class SubscriptionHub {
           }),
         );
       }
-      return channel.receive(this.peer(clientId, id, client), data);
+      return channel.receive(this.peer(clientId, id, client, person), data);
     });
   }
 
@@ -421,7 +430,7 @@ export class SubscriptionHub {
           msg.tab,
           client.deliver,
           msg.state,
-          client.caller.person,
+          client.caller.person === null ? null : personOnWire(client.caller.person),
         );
       case "screen-ack":
         return this.screens.ack(clientId, msg.id, msg.result);

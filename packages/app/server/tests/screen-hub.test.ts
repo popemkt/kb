@@ -75,7 +75,7 @@ describe("ScreenHub", () => {
 
   test("the person's tabs come before nobody's, and a command with no tab goes to theirs", async () => {
     const hub = new ScreenHub(keptAt);
-    const person = { name: "owner" };
+    const person = { id: "local:owner", name: "owner", provider: "local" };
     const theirs = socket();
     const nobodys = socket();
     await run(hub.publish("c1", "tab.theirs", theirs.send, { ...at("/"), active: false }, person));

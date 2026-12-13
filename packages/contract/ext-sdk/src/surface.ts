@@ -591,11 +591,39 @@ export type Actor =
   | "script"
   | { readonly kind: "reaction"; readonly id: string };
 
+/**
+ * A person an identity provider vouched for: who stands behind a call on a
+ * `kb ui` server several people reach. `id` is stable (the provider and
+ * their login there, `tailscale:ana@example.com`); `name` is a label.
+ * `claims` is what the provider vouches for beyond who they are (a
+ * tailnet's app capabilities), for a guard to decide by.
+ */
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: string;
+  readonly login?: string;
+  readonly avatarUrl?: string;
+  readonly claims?: Readonly<Record<string, unknown>>;
+}
+
+/** A person as a transaction records them: their id and the name they went by. */
+export interface PersonRef {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** A call as the invoke core runs it: the action, its input, and who makes it. */
 export interface ActionInvocation {
   readonly id: string;
   readonly input: unknown;
   readonly actor: Actor;
+  /**
+   * The person the call is made for, when the surface knows one (a page
+   * or program a `kb ui` identity provider named). Every call made inside
+   * it keeps it; no caller can name one.
+   */
+  readonly person?: Person;
   /** A person approved it, on a surface that carries approval. */
   readonly approved?: boolean;
 }
@@ -683,6 +711,8 @@ export interface KbTx {
   at: string;
   origin?: string;
   actor?: Actor;
+  /** The person the call that committed it was made for, when one was known. */
+  person?: PersonRef;
   session?: string;
   via?: string;
 }
@@ -773,6 +803,13 @@ export declare function onAction(
 ): effect.Effect.Effect<void, PluginError>;
 /** Matching local commits, delivered after the outer invocation settles; no page-kernel reactions. */
 export declare const TxAfterPoint: PointKey<TxReaction>;
+/**
+ * The person the running call is made for (`ActionInvocation.person`), or
+ * null when nobody is known behind it or no call runs. Read it in an
+ * action's `effect`; a guard reads `call.invocation.person`, a reaction
+ * `change.tx.person`.
+ */
+export declare function currentPerson(): effect.Effect.Effect<Person | null>;
 export declare function onCommit(
   plugin: PluginContext,
   match: TxMatch,

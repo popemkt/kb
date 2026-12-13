@@ -5,7 +5,8 @@
  * - `assets` — Effect FileSystem static SPA + `.kb/assets` serving
  * - `build` — fresh-checkout UI build decision + execution (fingerprint/marker)
  * - `dev` — `--dev` Vite child orchestration (spawn / exit / port)
- * - `auth` — who the page's person is, from the identity providers a deployment loads (a trusted proxy's header), else the server's owner
+ * - `auth` — who the person behind a request is, from the identity providers a deployment loads, else the server's owner
+ * - `identity-providers` — the providers kb ships (a trusted proxy's headers, Tailscale's) and the configuration that selects them
  * - `guard` — who may reach the API, and whose wire a request is
  * - `listener` — where the server listens: a TCP port, or a socket only its owner can connect to
  * - `http` — Effect REST/API request routing + failure mapping
@@ -18,8 +19,9 @@
  */
 export { openBrowser, runUiCli, startUi } from "./server.ts";
 export type { UiServerHandle, UiServerOptions } from "./server.ts";
-export { identityHeaderIdentity, serverOwner } from "./auth.ts";
-export type { IdentityHeader } from "./auth.ts";
+export { serverOwner } from "./auth.ts";
+export { identityConfigOf, identityPlugins, trustsProxy } from "./identity-providers.ts";
+export type { IdentityConfig } from "./identity-providers.ts";
 export { HTTP_WIRE } from "./guard.ts";
 export { composeHosted } from "./plugins.ts";
 export type { HostedExtensions } from "./plugins.ts";

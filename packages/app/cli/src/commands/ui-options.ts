@@ -117,16 +117,23 @@ export const collectIdentity = (
   return { header: held.header, people: [...held.people, login] };
 };
 
-/** What `kb ui` was told about where it listens and whom it believes. */
+/** What `kb ui` was told about where it listens. */
 export interface UiListenArguments {
   readonly port?: number;
   readonly socket?: string;
   readonly dev?: boolean;
   readonly devPort?: number;
   readonly publicOrigin?: string;
-  readonly identityHeader?: { header: string; people: readonly string[] };
   readonly embedOrigin?: readonly string[];
   readonly embedScript?: readonly string[];
+}
+
+/** What `kb ui` was told about whom it believes, and where it listens. */
+export interface UiIdentityArguments {
+  readonly socket?: string;
+  /** The identity configuration file (`--identity-config`). */
+  readonly identityConfig?: string;
+  readonly identityHeader?: { header: string; people: readonly string[] };
 }
 
 /** A `kb ui` told two things that cannot both hold: a usage error. */
@@ -135,24 +142,63 @@ const usage = (message: string): never => {
 };
 
 /**
+ * The identity configuration `kb ui` was given, as JSON for the server to
+ * decode (`identityConfigOf` in `@kb/server`): the file `--identity-config`
+ * names, read by `read`, or the one `header` provider `--identity-header`
+ * is shorthand for, or none. Both at once is a usage error: a deployment
+ * names its providers in one place.
+ */
+export const identityConfigJson = (
+  args: UiIdentityArguments,
+  read: (path: string) => string,
+): unknown => {
+  const { identityConfig: file, identityHeader: header } = args;
+  if (file !== undefined && header !== undefined) {
+    usage("name identity providers in --identity-config or with --identity-header, not both");
+  }
+  if (header !== undefined) {
+    return { providers: [{ kind: "header", header: header.header, people: header.people }] };
+  }
+  if (file === undefined) return { providers: [] };
+  try {
+    return JSON.parse(read(file));
+  } catch (error) {
+    return usage(`--identity-config ${file} is not a JSON file kb can read: ${String(error)}`);
+  }
+};
+
+/**
+ * Refuse a provider that believes a proxy's header off a socket: anything
+ * that reaches a TCP port can send the header, while only the socket's
+ * owner and root can connect to a socket (DESIGN.md → Action registry →
+ * Hosted behind a proxy). `trustsProxy` is whether the configuration names
+ * one (`trustsProxy` in `@kb/server`).
+ */
+export const checkUiIdentity = (args: UiIdentityArguments, trustsProxy: boolean): void => {
+  if (args.socket === undefined && trustsProxy) {
+    usage(
+      "a provider that believes a proxy's header (--identity-header, or kind header or tailscale) is believed only on a --socket its proxy is the one way into",
+    );
+  }
+};
+
+/** Refuse an identity configuration the server cannot decode, naming where it came from. */
+export const invalidIdentity = (args: UiIdentityArguments, invalid: string): never =>
+  usage(
+    `${args.identityConfig === undefined ? "--identity-header" : `--identity-config ${args.identityConfig}`}: ${invalid}`,
+  );
+
+/**
  * Refuse a `kb ui` that listens one way and is told another. `--socket` is
  * a hosted listener: its proxy is the way in, so it names that proxy's
- * `--public-origin`, and a port or the dev server does not apply. A trusted
- * `--identity-header` is believed only on a socket, since anything that
- * reaches a TCP port can send the header, while only the socket's owner and
- * root can connect to a socket (DESIGN.md → Action registry → Hosted behind a proxy).
+ * `--public-origin`, and a port or the dev server does not apply.
  */
 export const checkUiListen = (args: UiListenArguments): void => {
   // A script is loaded only for a page some other origin frames.
   if (args.embedScript !== undefined && (args.embedOrigin ?? []).length === 0) {
     usage("--embed-script is loaded for the pages that frame kb; name them with --embed-origin");
   }
-  if (args.socket === undefined) {
-    if (args.identityHeader !== undefined) {
-      usage("--identity-header is believed only on a --socket its proxy is the one way into");
-    }
-    return;
-  }
+  if (args.socket === undefined) return;
   if (args.port !== undefined || args.dev === true || args.devPort !== undefined) {
     usage("--socket listens instead of a port; it takes no --port, --dev or --dev-port");
   }

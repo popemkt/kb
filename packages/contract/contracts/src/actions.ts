@@ -16,6 +16,7 @@ import {
 } from "@kb/model";
 import type { KbIndexService, QueryEngineService } from "@kb/query";
 import type { Screens } from "./screen.ts";
+import type { Person } from "./person.ts";
 import { NO_CONTEXT, type ContextReferences } from "./context.ts";
 import type { GraphWrites } from "./graph-writes.ts";
 import type { KbCtx, KbStore, SessionSeed } from "./session.ts";
@@ -497,6 +498,15 @@ export function sessionOfMeta(meta: unknown): string | undefined {
  */
 export type ActionInvocation = ActionRequest & {
   readonly actor: Actor;
+  /**
+   * The person behind the call, when the surface it arrived on knows them:
+   * the one the deployment's identity providers named for its request
+   * (`onWire`), kept by every call made inside it (`callWithin`). Never
+   * part of a request, so a caller cannot name one. A record of who, like
+   * the actor (`KbTx.person`), that a guard may decide by; absent on a call
+   * nobody is known behind (the CLI, MCP, a reaction).
+   */
+  readonly person?: Person;
   /** The surface's original caller when a relay narrows it. Stamped by the host. */
   readonly callerCeiling?: {
     readonly actor: Actor;

@@ -63,6 +63,7 @@ export {
   decidedActions,
   listingOf,
   onWire,
+  withoutPerson,
   PAGE_WIRE,
 } from "./approval.ts";
 export type {
@@ -196,8 +197,15 @@ export {
   contextRefusal,
 } from "./context.ts";
 export type { ContextReference, ContextReferences } from "./context.ts";
-export { IdentityPoint } from "./person.ts";
-export type { Identification, IdentityProvider, Person } from "./person.ts";
+export { currentPerson } from "./current-person.ts";
+export { IdentityPoint, personOnWire } from "./person.ts";
+export type {
+  Identification,
+  IdentityProvider,
+  Person,
+  PersonOnWire,
+  ProvidedPerson,
+} from "./person.ts";
 export {
   ActionResponseSchema,
   ClientMessageSchema,
