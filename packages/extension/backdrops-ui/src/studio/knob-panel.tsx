@@ -99,7 +99,16 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
   const [collapsed, setCollapsed] = useState(false);
   const drafts = useKnobDrafts();
   const anyHeld = useAnyHeld(groups, drafts.drafts);
-  const shown = groups.filter(({ knobs }) => knobs.length > 0);
+  const shown = groups.flatMap(({ holder, title, knobs }) =>
+    Array.from(
+      Map.groupBy(knobs, (knob) => knob.group ?? title),
+      ([heading, rows]) => ({
+        holder,
+        title: heading,
+        knobs: rows,
+      }),
+    ),
+  );
   return (
     <section
       aria-label="Knobs"
@@ -141,7 +150,7 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
           ) : (
             <div className="flex max-h-[52vh] flex-col gap-3 overflow-y-auto pr-1">
               {shown.map((group) => (
-                <GroupRows key={group.holder} group={group} drafts={drafts} />
+                <GroupRows key={`${group.holder}/${group.title}`} group={group} drafts={drafts} />
               ))}
             </div>
           )}

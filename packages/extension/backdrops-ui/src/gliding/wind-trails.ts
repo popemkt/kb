@@ -46,6 +46,7 @@ export function evaluateWindTrailIntensity(input: {
   readonly bankRoll: number;
   readonly bankPitch: number;
   readonly speedFactor: number;
+  readonly gust?: number;
   readonly gain: number;
   readonly reducedMotion: boolean;
 }): WindTrailIntensity {
@@ -55,7 +56,7 @@ export function evaluateWindTrailIntensity(input: {
   const { time, bankRoll, bankPitch, speedFactor, gain } = input;
   const leanMag = Math.abs(bankRoll) + Math.abs(bankPitch) * 0.55;
   const leanBoost = clamp01((leanMag - 0.048) / 0.085);
-  const speedBoost = clamp01((speedFactor - 1.18) / 0.8);
+  const speedBoost = Math.max(input.gust ?? 0, clamp01((speedFactor - 1.18) / 0.8));
 
   // Rare, gentle wingtip condensation whispers (silent most of the time).
   const gustPortRaw = Math.sin(time * 0.34 + 1.1) * Math.sin(time * 0.14 + 2.3);
@@ -126,7 +127,11 @@ function createRibbonMaterial(
     .mul(0.009)
     .mul(st.y);
   const bendX = st.y.mul(st.y).mul(shared.curlU).add(sway);
-  mat.positionNode = vec3(positionLocal.x.add(bendX), positionLocal.y, positionLocal.z);
+  mat.positionNode = vec3(
+    positionLocal.x.add(bendX),
+    positionLocal.y.sub(st.y.mul(cfg.uInt).mul(0.14)),
+    positionLocal.z,
+  );
 
   const across = float(1).sub(st.x.mul(2).sub(1).abs());
   const edgeSoft = smoothstep(0.0, 0.8, across);
@@ -159,6 +164,7 @@ export interface WindTrailsRig {
     readonly bankRoll: number;
     readonly bankPitch: number;
     readonly speedFactor: number;
+    readonly gust?: number;
     readonly reducedMotion: boolean;
   }) => void;
   readonly dispose: () => void;
@@ -201,16 +207,9 @@ export function createWindTrails(grounds: Grounds): WindTrailsRig {
       shared.darkU.value = dark ? 1 : 0;
       gain = nextGain;
     },
-    update: ({ time, bankRoll, bankPitch, speedFactor, reducedMotion }) => {
-      shared.timeU.value = time;
-      const res = evaluateWindTrailIntensity({
-        time,
-        bankRoll,
-        bankPitch,
-        speedFactor,
-        gain,
-        reducedMotion,
-      });
+    update: (frame) => {
+      shared.timeU.value = frame.time;
+      const res = evaluateWindTrailIntensity({ ...frame, gain });
       leftU.value = res.left;
       rightU.value = res.right;
       shared.curlU.value = res.curl;

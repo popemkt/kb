@@ -12,7 +12,12 @@ import { Schema } from "effect";
 const KnobOptionSchema = Schema.Struct({ id: Schema.String, label: Schema.String });
 
 /** What every knob carries: an id local to whatever declares it, and its label. */
-const knobBase = { id: Schema.String, label: Schema.String };
+const knobBase = {
+  id: Schema.String,
+  label: Schema.String,
+  /** Optional section heading within a holder. Fields still belong to that holder. */
+  group: Schema.optionalKey(Schema.String),
+};
 
 /** A number in a range, moved in steps; its unit is shown after the value. */
 const NumberKnobSchema = Schema.Struct({
