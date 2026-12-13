@@ -161,6 +161,20 @@ describe("a kb ui that believes Tailscale's identity headers", () => {
       { actor: "human", person: { id: `tailscale:${MATE}`, name: MATE } },
     ]);
   });
+
+  test("a page nobody is named behind writes as a program, for nobody, never as a person", async () => {
+    const before = await call(handle, {}, "graph.changes", { since: 0 });
+    const head = (before.body.output as { head: number }).head;
+    const write = await call(handle, pageOf(handle), "node.add", {
+      text: "a tagged device's note",
+    });
+    expect(write.body.status).toBe("succeeded");
+    const changes = await call(handle, {}, "graph.changes", { since: head });
+    const [recorded] = (changes.body.output as { changes: { person?: unknown; actor?: unknown }[] })
+      .changes;
+    expect(recorded?.actor).toBe("agent");
+    expect(recorded?.person).toBeUndefined();
+  });
 });
 
 describe("the trusted header provider", () => {

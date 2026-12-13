@@ -3666,7 +3666,10 @@ admits every login the tailnet's grants let reach the Service, each as
 themselves, and then those grants are the whole of who may write. A request
 Funnel forwards from the internet (`Tailscale-Funnel-Request`) is refused. A
 request with no login, which is the owner's CLI or `kb mcp` on the socket
-or a tagged device through the Service, is nobody's.
+or a tagged device through the Service, is nobody's: it runs on a program's
+wire, with a local agent's power and recorded as one, never as a person's. Who
+may reach the Service at all, a tagged device included, is the tailnet's
+grants, not kb.
 
 What Tailscale does, read at v1.104.1 (tailscale/tailscale):
 
