@@ -1,0 +1,4 @@
+{
+  "reason": "listingOf reads a kb.manifest receipt's decided actions through decidedActions, so the availability rule can read the same actions unfiltered.",
+  "raise": { "cli-closure": { "bytes": 54 } }
+}

@@ -249,10 +249,17 @@ const ManifestActionsSchema = z.object({ actions: z.array(DecidedEntrySchema) })
  * what else it could call.
  */
 export function listingOf(wire: SurfaceWire, receipt: ActionReceipt): DecidedEntry[] {
+  return decidedActions(receipt).filter((entry) => listedOn(wire, entry));
+}
+
+/**
+ * Every action a `kb.manifest` receipt lists, with what is decided about
+ * the call that asked; none when the manifest could not be read.
+ */
+function decidedActions(receipt: ActionReceipt): DecidedEntry[] {
   if (receipt.status !== "succeeded") return [];
   const parsed = ManifestActionsSchema.safeParse(receipt.output);
-  if (!parsed.success) return [];
-  return parsed.data.actions.filter((entry) => listedOn(wire, entry));
+  return parsed.success ? parsed.data.actions : [];
 }
 
 /** An action as a call to it is decided: its id, its mode, and a batch's parts (`approvalSubject`). */
