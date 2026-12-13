@@ -122,11 +122,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // deeplink, a file), not only http, https or mailto, and its description
 // says so. An earlier page sends only addresses this build accepts: no new
 // protocol.
-// An extension manifest's `capabilities.secrets` entry may name the `ref` its
-// handlers read, an optional field a previous page shows nothing of and
-// ignores: no new protocol.
+// Protocol 14: an extension manifest's `capabilities.secrets` entry may name
+// the `ref` its handlers read. The manifest is strict, so a page of protocol
+// 13 cannot decode a review that carries one, and its capability lines would
+// show a secret without the reference a person trusts; it reloads first.
 const RECORDED = {
-  protocol: 13,
+  protocol: 14,
   fingerprint: "1fe330ad5d7d0dbf3413a1ea532300c1979090c407c87be8dab32231d66f57a5",
 };
 

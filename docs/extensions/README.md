@@ -241,7 +241,7 @@ none, and a call to it fails by name (`unknown_action`). Ask
 `actionAvailable` first and fall back:
 
 ```ts
-import { Effect, actionAvailable, invokeAction, readSecret } from "kb-ext-sdk";
+import { Effect, actionAvailable, invokeAction } from "kb-ext-sdk";
 
 // In apply, where `ctx` is the plugin's own context:
 effect: (input: { readonly text: string }) =>
