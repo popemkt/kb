@@ -319,7 +319,7 @@ const gliding: Omit<Backdrop, "key"> = {
   interactions: [
     {
       cue: "pointer",
-      does: "hover to bank and light nearby waves. Sweep quickly to lift the plane and draw wingtip trails",
+      does: "hover banks the plane and lights waves; a quick sweep draws wingtip trails",
     },
     { cue: "editing", does: "the ocean glide calms and slows" },
   ],
