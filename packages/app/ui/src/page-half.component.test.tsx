@@ -46,7 +46,11 @@ const GRAPH: readonly WireNode[] = [
 /** Every node tagged with the group tag, named by the tag's id. */
 const GROUPS = `[:find ?id :where [?t :node/id "${GROUP_TAG}"] [?n :f/${SYSTEM_IDS.typeField} ?t] [?n :node/id ?id]]`;
 
-const entry = (id: string, decision: DecidedEntry["decision"] = "allow"): DecidedEntry => ({
+const entry = (
+  id: string,
+  decision: DecidedEntry["decision"] = "allow",
+  extra: Partial<DecidedEntry> = {},
+): DecidedEntry => ({
   id,
   title: id,
   description: id,
@@ -54,6 +58,7 @@ const entry = (id: string, decision: DecidedEntry["decision"] = "allow"): Decide
   inputSchema: {},
   outputSchema: {},
   decision,
+  ...extra,
 });
 
 let actions: readonly DecidedEntry[] | null = null;
@@ -68,7 +73,11 @@ const host = testBrowserHost({
   queries: () => queries,
   invoke: (id, input) => {
     calls.push({ id, input });
-    return Promise.resolve({ status: "succeeded", id, output: { drafted: true } });
+    return Promise.resolve(
+      id === "ext.ledger.refused"
+        ? { status: "failed", id, code: "forbidden", message: "a guard refused it" }
+        : { status: "succeeded", id, output: { drafted: true } },
+    );
   },
   actions: () => actions,
   subscribeManifest: (listener) => {
@@ -139,6 +148,30 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
     expect(container.textContent).toBe(`Weekend|${GROUP_TAG}|undefined`);
   });
 
+  it("reads no node for no id, and none for an id the graph does not hold", async () => {
+    function Absent({ id }: { readonly id: string | undefined }) {
+      return createElement("p", null, useNode(id) === undefined ? "none" : "some");
+    }
+    await draw(
+      createElement("div", null, [
+        createElement(Absent, { key: "a", id: undefined }),
+        createElement(Absent, { key: "b", id: "n.nowhere" }),
+      ]),
+    );
+    expect(container.textContent).toBe("nonenone");
+  });
+
+  it("answers no rows for no query, and an error for one that does not parse", async () => {
+    function Rows({ edn }: { readonly edn: string | null }) {
+      const { rows, error } = useQuery(edn);
+      return createElement("p", null, error === null ? `rows:${JSON.stringify(rows)}` : "error");
+    }
+    await draw(createElement(Rows, { edn: null }));
+    expect(container.textContent).toBe("rows:null");
+    await draw(createElement(Rows, { edn: "[:find ?x :where" }));
+    expect(container.textContent).toBe("error");
+  });
+
   it("answers a query over the graph the page runs on", async () => {
     function Groups() {
       const { rows, error } = useQuery(GROUPS);
@@ -149,13 +182,53 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
   });
 
   it("calls an action through the page's invoke path, and answers its receipt", async () => {
-    const receipt = await invokeAction("ext.kitty.draft", { text: "pizza 30" });
-    expect(calls).toEqual([{ id: "ext.kitty.draft", input: { text: "pizza 30" } }]);
+    const receipt = await invokeAction("ext.ledger.draft", { text: "pizza 30" });
+    expect(calls).toEqual([{ id: "ext.ledger.draft", input: { text: "pizza 30" } }]);
     expect(receipt).toEqual({
       status: "succeeded",
-      id: "ext.kitty.draft",
+      id: "ext.ledger.draft",
       output: { drafted: true },
     });
+  });
+
+  it("sends an empty input when none is given, and answers a refusal as a failed receipt", async () => {
+    await invokeAction("ext.ledger.draft");
+    expect(await invokeAction("ext.ledger.refused", {})).toEqual({
+      status: "failed",
+      id: "ext.ledger.refused",
+      code: "forbidden",
+      message: "a guard refused it",
+    });
+    expect(calls).toEqual([
+      { id: "ext.ledger.draft", input: {} },
+      { id: "ext.ledger.refused", input: {} },
+    ]);
+  });
+
+  it("answers availability for the person's calls: an alias and a write are, what admits no person is not", async () => {
+    function Available({ id }: { readonly id: string }) {
+      return createElement("p", null, `${id}=${String(useActionAvailable(id))};`);
+    }
+    await draw(
+      createElement(
+        "div",
+        null,
+        ["agent.complete", "ext.ledger.write", "ext.ledger.devices"].map((id) =>
+          createElement(Available, { key: id, id }),
+        ),
+      ),
+    );
+    await act(async () =>
+      serve([
+        entry("ext.agent.complete"),
+        entry("agent.complete", "allow", { aliasOf: "ext.agent.complete" }),
+        entry("ext.ledger.write", "ask", { mode: { kind: "write" } }),
+        entry("ext.ledger.devices", "allow", { callers: ["capture-device"] }),
+      ]),
+    );
+    expect(container.textContent).toBe(
+      "agent.complete=true;ext.ledger.write=true;ext.ledger.devices=false;",
+    );
   });
 
   it("says whether an action is available, unknown until a server answers, and again as it composes anew", async () => {

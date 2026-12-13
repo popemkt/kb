@@ -1,9 +1,9 @@
 {
-  "reason": "The extension SDK's host calls: invokeAction and actionAvailable (invoke-within.ts, over CoreInvoke, with availableIn and decidedActions, the one availability rule the page shares) and readSecret with HostSecrets in @kb/contracts, the manifest's secret references, contextAuthority and DeclaredSecret in @kb/plugin, and the page half's usePageNode, useQuery, invokeAction, useActionAvailable and PageNode in @kb/ui-sdk. The page eagerly carries the availability rule and the page half's hooks. The process's secret store stays lazy: kbRuntimeLayer imports it at the first key read.",
+  "reason": "The extension SDK's host calls: invokeAction and actionAvailable (invoke-within.ts, over CoreInvoke, with availableIn and decidedActions, the one availability rule the page shares) and readSecret with HostSecrets in @kb/contracts, the manifest's secret references, contextAuthority and DeclaredSecret in @kb/plugin, and the page half's usePageNode, useQuery, invokeAction, useActionAvailable and PageNode in @kb/ui-sdk. The page eagerly carries the availability rule and the page half's hooks. A running call carries the scope a call made from it is made at, and SecretError its failure code. The process's secret store stays lazy: kbRuntimeLayer imports it at the first key read.",
   "pr": "#309",
   "raise": {
-    "page-eager": { "bytes": 2684 },
-    "cli-closure": { "bytes": 8257, "modules": 1 },
+    "page-eager": { "bytes": 2852 },
+    "cli-closure": { "bytes": 9020, "modules": 1 },
     "surface": { "@kb/contracts": 6, "@kb/plugin": 2, "@kb/ui-sdk": 5 }
   }
 }

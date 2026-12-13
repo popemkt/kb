@@ -204,9 +204,11 @@ export default definePlugin({
         outputSchema: any,
         effect: (input: { readonly text: string }) =>
           Effect.gen(function* () {
-            const key = yield* readSecret(ctx, "fx").pipe(Effect.orElseSucceed(() => null));
+            // Yielded as is: a key that cannot be read fails the action, coded.
+            const key = yield* readSecret(ctx, "fx");
+            const fallback = yield* readSecret(ctx, "fx").pipe(Effect.orElseSucceed(() => null));
             if (!(yield* actionAvailable("ext.agent.complete"))) {
-              return { text: input.text, by: "rules", rates: key !== null };
+              return { text: input.text, by: "rules", rates: key.length > 0, fallback };
             }
             const receipt = yield* invokeAction("ext.agent.complete", { message: input.text });
             return receipt.status === "succeeded"

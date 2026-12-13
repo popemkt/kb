@@ -233,7 +233,14 @@ within its action's mode, so a read action reaches only reads, and an
 action that needs approval has it only when the running call does. It
 answers a receipt; a refusal is a failed receipt, never an error. A
 Promise `handler` cannot use it, and neither can code outside a running
-call: `apply` has no call, and a reaction has `kb.invoke` (above).
+call: `apply` and a channel have no call, and a reaction has `kb.invoke`
+(above).
+
+A guard or interceptor that decides about a call may use it too, but
+only to read: the call it decides about is not yet allowed, and its
+commit guards run while it commits, so a write from either is refused as
+`forbidden`. A write made from an `effect` commits as its own transaction
+at once; it is not undone if the running action fails afterwards.
 
 Some actions exist only where a host offers them. `ext.agent.complete`,
 for one, is `kb ui`'s while the agent is on; the CLI and `kb mcp` have
@@ -252,24 +259,34 @@ effect: (input: { readonly text: string }) =>
   }),
 ```
 
-An action is available to a call when this host offers it, its
-declaration admits the caller, and no guard denies it: what `kb.manifest`
-lists for that caller. An available action may still refuse the call (a
+An action is available to a call when this host offers it, the call's
+scope reaches it (a write is not available to a read action, or to a
+guard), its declaration admits the caller, and no guard denies it: what
+`kb.manifest` lists for that caller. An available action may still refuse the call (a
 guard that asks needs a person's approval).
 
 ## Reading a secret
 
 The server half reads a key with `readSecret(ctx, name)`, `ctx` being its
-plugin's own context from `apply`. kb reads exactly the reference the
-manifest declares for `name`, and nothing else:
+plugin's own context from `apply`, inside a call: an action's `effect` or a
+reaction. `apply` itself and a channel read no keys. kb reads exactly the
+reference the manifest declares for `name`, and nothing else:
 
 ```json
 "secrets": [{ "name": "fx", "why": "to fetch exchange rates", "ref": "keychain:kb/ledger-fx" }]
 ```
 
 ```ts
-const key = yield* readSecret(ctx, "fx"); // fails with a SecretError naming the reference, never a value
+effect: ({ from, to }: { readonly from: string; readonly to: string }) =>
+  Effect.gen(function* () {
+    // A key that cannot be read fails the action (`not_found`), naming the reference, never a value.
+    const key = yield* readSecret(ctx, "fx");
+    return yield* fetchRate(key, from, to);
+  }),
 ```
+
+To fall back instead of failing, catch the `SecretError`:
+`readSecret(ctx, "fx").pipe(Effect.orElseSucceed(() => null))`.
 
 - The reference is part of the manifest, so it is part of what a person
   trusts. Changing it is new code to trust again.

@@ -233,12 +233,14 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
       return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
     }
     const writes = writesOf(tx, (id) => ctx.index.getNode(id));
+    // The commit's guards decide about it as the call, at read scope: a call
+    // one of them makes cannot commit in the middle of this one (`RunningCall`).
     const outcome = yield* guardCommit(yield* CurrentInterception, {
       ctx,
       ...call,
       writes,
       nodeOf: (id) => ctx.index.getNode(id),
-    });
+    }).pipe(Effect.provideService(CurrentCall, Object.freeze({ ...call, scope: "read" as const })));
     const refusal = refusalOf(outcome, call.invocation);
     if (refusal !== null) return yield* domainError(refusal.code, refusal.message, refusal.details);
   }

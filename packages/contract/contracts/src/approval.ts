@@ -263,9 +263,11 @@ export function decidedActions(receipt: ActionReceipt): DecidedEntry[] {
 }
 
 /**
- * Whether the action `id` is available to `caller`, from the actions
- * `kb.manifest` listed for it (`decidedActions`): some loaded plugin offers
- * it on this host, under its id or an alias, its declaration admits the
+ * Whether the action `id` is available to `caller`, calling at `scope`,
+ * from the actions `kb.manifest` listed for it (`decidedActions`): some
+ * loaded plugin offers it on this host, under its id or an alias, the
+ * scope reaches its mode (a read scope reaches only reads, as the invoke
+ * core refuses a write made while reading), its declaration admits the
  * caller, and no guard denies it. It is the one rule a family's server
  * code (`actionAvailable`) and a page half (`useActionAvailable`) both ask
  * before calling an action that only some hosts offer, such as
@@ -277,9 +279,15 @@ export function availableIn(
   actions: readonly DecidedEntry[],
   id: string,
   caller: Pick<ActionInvocation, "actor" | "caller" | "callerCeiling">,
+  scope: ActionMode["kind"],
 ): boolean {
   const entry = actions.find((action) => action.id === id);
-  return entry !== undefined && entry.decision !== "deny" && callerRefusal(entry, caller) === null;
+  return (
+    entry !== undefined &&
+    (scope === "write" || entry.mode.kind === "read") &&
+    entry.decision !== "deny" &&
+    callerRefusal(entry, caller) === null
+  );
 }
 
 /** An action as a call to it is decided: its id, its mode, and a batch's parts (`approvalSubject`). */
@@ -296,6 +304,14 @@ export interface RunningCall {
   readonly action: CalledAction;
   /** How many calls deep it runs: 1 for a call a surface made, one more for each made inside another. */
   readonly depth?: number;
+  /**
+   * The scope a call made from here is made at. While the action's own
+   * handler runs it is the action's mode. While interceptors and guards
+   * decide about the call, before it is allowed, and while the commit is
+   * checked, it is `read`, so code that decides about a write cannot write
+   * before that write is allowed, or in the middle of its commit.
+   */
+  readonly scope: ActionMode["kind"];
 }
 
 /**

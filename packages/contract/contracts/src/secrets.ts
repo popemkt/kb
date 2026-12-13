@@ -14,10 +14,20 @@ export interface SecretSource {
   readonly resolve: (ref: SecretRef) => Effect.Effect<string, SecretError>;
 }
 
-/** A reference that cannot be read or written here; failures never include values. */
+/**
+ * A reference that cannot be read or written here; failures never include
+ * values. Its failure code is `not_found`: the key is not where the call
+ * looked for it, whether nothing declares it, its reference names nothing
+ * set, or its source refuses it. So an action's effect may yield a read and
+ * let a failed one fail the action with a receipt naming the reference.
+ */
 export class SecretError extends Schema.TaggedError<SecretError>()("Kb/SecretError", {
   message: Schema.String,
-}) {}
+}) {
+  get code(): "not_found" {
+    return "not_found";
+  }
+}
 
 /** A source that holds no key: every reference fails, naming what it refers to. */
 export const NO_SECRETS: SecretSource = {

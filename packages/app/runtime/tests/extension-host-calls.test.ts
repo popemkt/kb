@@ -26,19 +26,45 @@ const FX_VALUE = "fx-key-for-tests";
  * is kept from `apply`, the one way it reads a secret.
  */
 const CALLER = `
-import { ActionPoint, Effect, actionAvailable, defineExtension, definePlugin, extensionNamespace, invokeAction, provideAction, readSecret } from "kb-ext-sdk";
+import { ActionPoint, Effect, actionAvailable, defineExtension, definePlugin, extensionNamespace, guardAction, invokeAction, provideAction, readSecret } from "kb-ext-sdk";
 export const declaration = defineExtension({ name: "caller", label: "Caller" });
 const any = { parse: (value) => value };
 const action = (id, mode, effect) => provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
+/** What a guard's own calls got, told back as its refusal, so the call it decides about reports them. */
+const probe = (rule) =>
+  Effect.gen(function* () {
+    const wrote = yield* invokeAction("node.add", { text: "from " + rule });
+    const read = yield* invokeAction("node.get", { id: "sys.extensions" });
+    const canWrite = yield* actionAvailable("node.add");
+    return { decision: "deny", rule, message: [wrote.status === "failed" ? wrote.code : "wrote", read.status, canWrite].join(" ") };
+  });
+/** What these host calls answer at apply, where no call runs. */
+let atApply;
 export default definePlugin({
   name: declaration.name,
   namespace: extensionNamespace(declaration.name),
   apply: (ctx) =>
-    Effect.forEach(
+    Effect.gen(function* () {
+      atApply = {
+        invoked: yield* invokeAction("node.get", { id: "sys.extensions" }),
+        available: yield* actionAvailable("node.get"),
+        secret: yield* readSecret(ctx, "fx").pipe(Effect.match({ onFailure: (error) => ({ refused: error.message, code: error.code }), onSuccess: () => ({ read: true }) })),
+      };
+      yield* guardAction(ctx, "ext.caller.guarded", {
+        before: (call) => (call.phase === "invoke" ? probe("before") : Effect.succeed({ decision: "allow" })),
+      });
+      yield* guardAction(ctx, "node.add", {
+        commit: (call) => (call.invocation.input.text === "probe the commit" ? probe("commit") : Effect.succeed({ decision: "allow" })),
+      });
+      yield* guardAction(ctx, "ext.caller.denied", {
+        before: () => Effect.succeed({ decision: "deny", rule: "never", message: "never runs" }),
+      });
+    }).pipe(Effect.andThen(Effect.forEach(
       [
         action("read-calls", { kind: "read" }, ({ id, input }) => invokeAction(id, input ?? {})),
         action("write-calls", { kind: "write" }, ({ id, input }) => invokeAction(id, input ?? {})),
         action("available", { kind: "read" }, ({ id }) => actionAvailable(id)),
+        action("write-available", { kind: "write" }, ({ id }) => actionAvailable(id)),
         action("secret", { kind: "read" }, ({ name }) =>
           readSecret(ctx, name).pipe(
             Effect.map((value) => ({ value })),
@@ -52,10 +78,19 @@ export default definePlugin({
           ),
         ),
         action("asks", { kind: "write", approval: "required" }, () => Effect.succeed("ran")),
+        action("guarded", { kind: "write" }, () => Effect.succeed("ran")),
+        action("denied", { kind: "write" }, () => Effect.succeed("ran")),
+        action("recurse", { kind: "read" }, () =>
+          invokeAction("ext.caller.recurse", {}).pipe(
+            Effect.map((receipt) => (receipt.status === "succeeded" ? receipt.output : receipt)),
+          ),
+        ),
+        action("at-apply", { kind: "read" }, () => Effect.succeed(atApply)),
+        action("must-read", { kind: "read" }, ({ name }) => readSecret(ctx, name)),
       ],
       (entry) => ctx.contribute(ActionPoint, entry),
       { discard: true },
-    ),
+    ))),
 });
 `;
 
@@ -142,10 +177,51 @@ describe("invokeAction, from a repository extension's action", () => {
   });
 });
 
+describe("invokeAction, from code that decides about a call", () => {
+  test("a before guard on a write reads, and cannot write before the call it decides about is allowed", async () => {
+    const ctx = await openKb(ROOT);
+    const receipt = await invoke(ctx, { id: "ext.caller.guarded", input: {} });
+    expect(receipt).toMatchObject({ status: "failed", message: "forbidden succeeded false" });
+  });
+
+  test("a commit guard reads, and cannot commit in the middle of the commit it decides about", async () => {
+    const receipt = await answer("write-calls", {
+      id: "node.add",
+      input: { text: "probe the commit" },
+    });
+    expect(receipt).toMatchObject({ status: "failed", message: "forbidden succeeded false" });
+  });
+
+  test("a call refused by a guard is refused, and is not available", async () => {
+    expect(await answer("write-calls", { id: "ext.caller.denied" })).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+    });
+    expect(await answer("available", { id: "ext.caller.denied" })).toBe(false);
+  });
+
+  test("calls nest no deeper than the invoke core allows", async () => {
+    expect(await answer("recurse", {})).toMatchObject({
+      status: "failed",
+      code: "internal",
+      message: expect.stringContaining("calls nest deeper than 16"),
+    });
+  });
+
+  test("at apply, where no call runs, nothing is invoked and nothing is available", async () => {
+    expect(await answer("at-apply", {})).toMatchObject({
+      invoked: { status: "failed", code: "forbidden" },
+      available: false,
+    });
+  });
+});
+
 describe("actionAvailable, from a repository extension's action", () => {
   test("is true for what this host offers, and false for what it does not, which a call refuses", async () => {
     expect(await answer("available", { id: "node.get" })).toBe(true);
-    expect(await answer("available", { id: "ext.caller.asks" })).toBe(true);
+    // A read action reaches reads alone: a write is not available to it.
+    expect(await answer("available", { id: "ext.caller.asks" })).toBe(false);
+    expect(await answer("write-available", { id: "ext.caller.asks" })).toBe(true);
     // No one-shot command hosts the agent: its completion is kb ui's.
     expect(await answer("available", { id: "ext.agent.complete" })).toBe(false);
     expect(await answer("available", { id: "ext.nobody.anything" })).toBe(false);
@@ -184,6 +260,27 @@ describe("readSecret, from a repository extension's action", () => {
       expect(await answer("forged-secret", { name: "fx" })).toEqual({
         refused: "fx: secrets are read through a live plugin's own context",
       });
+    } finally {
+      delete process.env[FX_VARIABLE];
+    }
+  });
+
+  test("an action's effect that yields a read fails with it, coded, naming the reference", async () => {
+    delete process.env[FX_VARIABLE];
+    const ctx = await openKb(ROOT);
+    expect(await invoke(ctx, { id: "ext.caller.must-read", input: { name: "fx" } })).toMatchObject({
+      status: "failed",
+      code: "not_found",
+      message: `the environment variable ${FX_VARIABLE} is not set`,
+    });
+  });
+
+  test("at apply, which binds no secret source, a declared key is not read", async () => {
+    process.env[FX_VARIABLE] = FX_VALUE;
+    try {
+      resetRegistryCache();
+      expect(await answer("at-apply", {})).toMatchObject({ secret: { code: "not_found" } });
+      expect(JSON.stringify(await answer("at-apply", {}))).not.toContain(FX_VALUE);
     } finally {
       delete process.env[FX_VARIABLE];
     }

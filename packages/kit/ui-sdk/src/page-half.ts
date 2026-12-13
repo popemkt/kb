@@ -75,7 +75,7 @@ export function useActionAvailable(id: string): boolean | null {
   const host = browserHost();
   const read = () => {
     const actions = host.actions();
-    return actions === null ? null : availableIn(actions, id, PAGE_WIRE);
+    return actions === null ? null : availableIn(actions, id, PAGE_WIRE, "write");
   };
   return useSyncExternalStore(host.subscribeManifest, read, read);
 }
