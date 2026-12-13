@@ -766,7 +766,6 @@ export interface SeagullFlockRig {
   readonly setLook: (opts: {
     readonly dark: boolean;
     readonly sunWarmth: number;
-    readonly parallax: number;
     readonly shadowBlend: ShadowBlendMode;
     readonly shadowDepth: number;
     readonly shadowSoftness: number;
@@ -782,12 +781,7 @@ export interface SeagullFlockRig {
     readonly fovDeg: number;
     readonly cameraZ: number;
   }) => void;
-  readonly update: (opts: {
-    readonly time: number;
-    readonly dollyX: number;
-    readonly dollyY: number;
-    readonly reducedMotion: boolean;
-  }) => void;
+  readonly update: (opts: { readonly time: number; readonly reducedMotion: boolean }) => void;
   readonly dispose: () => void;
 }
 
@@ -813,9 +807,6 @@ function positionBirdInstance(
   layout: FlockLayout,
   ctx: {
     readonly time: number;
-    readonly dollyX: number;
-    readonly dollyY: number;
-    readonly parallax: number;
     readonly altScale: number;
     readonly shadowSize: number;
     readonly birdsAmount: number;
@@ -830,30 +821,17 @@ function positionBirdInstance(
   altU.value = alt;
 
   const waterWorldPerHeight = 2 * layout.cameraZ * layout.tanHalf;
-  const waterParallax = 1 + 0.08 * ctx.parallax;
   const birdWorldPerHeight = 2 * Math.max(3, layout.cameraZ - alt) * layout.tanHalf;
-  const birdParallax = 1 + (0.14 + alt * 0.34) * ctx.parallax;
-
-  const bx =
-    (layout.anchorX + pose.x * layout.scale - ctx.dollyX * birdParallax) * birdWorldPerHeight;
-  const by =
-    (layout.anchorY + pose.y * layout.scale - ctx.dollyY * birdParallax) * birdWorldPerHeight;
-  mesh.position.set(bx, by, alt);
+  // The flock follows its own track. Pointer sway banks the aircraft alone.
+  // Only refraction at the water surface changes the shape of a gull's shadow.
+  const x = layout.anchorX + pose.x * layout.scale;
+  const y = layout.anchorY + pose.y * layout.scale;
+  mesh.position.set(x * birdWorldPerHeight, y * birdWorldPerHeight, alt);
   mesh.scale.setScalar(spec.scale * layout.scale * birdWorldPerHeight);
   mesh.rotation.set(0, pose.bank, pose.heading);
 
-  const sx =
-    (layout.anchorX +
-      pose.x * layout.scale -
-      0.22 * alt * layout.scale -
-      ctx.dollyX * waterParallax) *
-    waterWorldPerHeight;
-  const sy =
-    (layout.anchorY +
-      pose.y * layout.scale -
-      0.1 * alt * layout.scale -
-      ctx.dollyY * waterParallax) *
-    waterWorldPerHeight;
+  const sx = (x - 0.22 * alt * layout.scale) * waterWorldPerHeight;
+  const sy = (y - 0.1 * alt * layout.scale) * waterWorldPerHeight;
   // Lower altitude -> tighter/crisper shadow; higher altitude -> slightly wider, softer penumbra.
   const penumbra =
     ctx.shadowSize *
@@ -914,33 +892,28 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
     return { spec, mesh, shadowMesh, innerU, outerU, altU };
   });
 
-  let parallax = 1;
   let altScale = 1;
   let shadowSize = 1;
   let birdsAmount = 1;
-  let lastTime = 0;
+  let lastFrame = { time: 0, reducedMotion: true };
   let layout = INITIAL_FLOCK_LAYOUT;
 
-  const applyFrame = (time: number, dollyX: number, dollyY: number, reducedMotion: boolean) => {
-    lastTime = time;
+  const applyFrame: SeagullFlockRig["update"] = (frame) => {
+    lastFrame = frame;
     const visible = birdsAmount > 0.02;
     birds.visible = visible;
     shadows.visible = visible;
     if (!visible) return;
     const ctx = {
-      time,
-      dollyX,
-      dollyY,
-      parallax,
+      ...frame,
       altScale,
       shadowSize,
       birdsAmount,
-      reducedMotion,
     };
     for (const item of instances) positionBirdInstance(item, layout, ctx);
   };
 
-  applyFrame(0, 0, 0, true);
+  applyFrame(lastFrame);
 
   return {
     birds,
@@ -948,7 +921,6 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
     setLook: ({
       dark,
       sunWarmth,
-      parallax: nextParallax,
       shadowBlend,
       shadowDepth,
       shadowSoftness,
@@ -962,7 +934,6 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
       shared.shadowDepth.value = shadowDepth;
       shared.shadowSoftness.value = shadowSoftness;
       for (const sm of shadowMats) applyShadowBlending(sm, shadowBlend);
-      parallax = nextParallax;
       altScale = shadowAltitude;
       shadowSize = nextSize;
       birdsAmount = nextBirds;
@@ -976,11 +947,9 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
         cameraZ,
         tanHalf: Math.tan(((fovDeg * Math.PI) / 180) * 0.5),
       };
-      applyFrame(lastTime, 0, 0, false);
+      applyFrame(lastFrame);
     },
-    update: ({ time, dollyX, dollyY, reducedMotion }) => {
-      applyFrame(time, dollyX, dollyY, reducedMotion);
-    },
+    update: applyFrame,
     dispose: () => {
       variantGeos.broad.dispose();
       variantGeos.swept.dispose();

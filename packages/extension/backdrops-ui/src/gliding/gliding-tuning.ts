@@ -4,6 +4,7 @@
  * independent per-layer animation phases, and damped camera dolly in a strictly
  * frame-rate-independent way.
  */
+import { damp, smoothstep } from "../scene/math";
 import { GLIDING_KNOB_MAP } from "@kb/backdrops";
 import { knobValue, type KnobValues } from "@kb/model";
 
@@ -64,6 +65,9 @@ export type ShadowBlendMode = "multiply" | "ink" | "normal" | "burn";
 
 export interface GlidingTuning {
   readonly sunWarmth: number;
+  readonly waveDensity: number;
+  readonly waveHeight: number;
+  readonly heightVariation: number;
   readonly foam: number;
   readonly caustics: number;
   readonly parallax: number;
@@ -92,6 +96,9 @@ export function glidingTuning(knobs: KnobValues): GlidingTuning {
   const k = GLIDING_KNOB_MAP;
   return {
     sunWarmth: knobValue(knobs, k.sunWarmth),
+    waveDensity: knobValue(knobs, k.waveDensity),
+    waveHeight: knobValue(knobs, k.waveHeight),
+    heightVariation: knobValue(knobs, k.heightVariation),
     foam: knobValue(knobs, k.foam),
     caustics: knobValue(knobs, k.caustics),
     parallax: knobValue(knobs, k.parallax),
@@ -120,6 +127,8 @@ export interface GlidingMotion {
   readonly seabedPhase: number;
   readonly swellPhase: number;
   readonly foamPhase: number;
+  /** Brief updraft from a quick pointer sweep, 0..1. */
+  readonly gust: number;
   readonly dollyX: number;
   readonly dollyY: number;
   readonly dollyVelX: number;
@@ -133,6 +142,7 @@ export const GLIDING_STILL: GlidingMotion = {
   seabedPhase: 0,
   swellPhase: 0,
   foamPhase: 0,
+  gust: 0,
   dollyX: 0,
   dollyY: 0,
   dollyVelX: 0,
@@ -153,6 +163,8 @@ export function stepGlidingMotion(
     readonly dt: number;
     readonly calm: number;
     readonly pointerNear: number;
+    /** Frame heights per second. */
+    readonly sweepSpeed?: number;
     readonly pointerOffsetX: number;
     readonly pointerOffsetY: number;
     readonly seabedMotion?: number;
@@ -168,6 +180,8 @@ export function stepGlidingMotion(
   const swellRate = clamp(input.swellMotion ?? 1, 0, 2);
   const foamRate = clamp(input.foamMotion ?? 1, 0, 2);
   const near = clamp(pointerNear, 0, 1) * (1 - clamp(calm, 0, 1) * 0.7);
+  const sweep = smoothstep(0.6, 2.3, input.sweepSpeed ?? 0) * near * (1 - clamp(calm, 0, 1));
+  const gust = damp(state.gust, sweep, sweep > state.gust ? 9 : 2.6, dt);
   const targetX = clamp(pointerOffsetX, -1, 1) * DOLLY_MAX.x * near;
   const targetY = clamp(pointerOffsetY, -1, 1) * DOLLY_MAX.y * near;
   const omega = near > 0.05 ? DOLLY_OMEGA_ATTACK : DOLLY_OMEGA_RELEASE;
@@ -193,6 +207,7 @@ export function stepGlidingMotion(
     seabedPhase: state.seabedPhase + delta * SEABED_PHASE_RATIO * seabedRate,
     swellPhase: state.swellPhase + delta * SWELL_PHASE_RATIO * swellRate,
     foamPhase: state.foamPhase + delta * FOAM_PHASE_RATIO * foamRate,
+    gust,
     dollyX: clamp(sx.value, -DOLLY_MAX.x * 1.25, DOLLY_MAX.x * 1.25),
     dollyY: clamp(sy.value, -DOLLY_MAX.y * 1.25, DOLLY_MAX.y * 1.25),
     dollyVelX: sx.velocity,

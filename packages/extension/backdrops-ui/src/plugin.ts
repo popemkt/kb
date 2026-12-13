@@ -317,7 +317,10 @@ const gliding: Omit<Backdrop, "key"> = {
   presentation: { ...sceneFrame, span: { reach: "region" } },
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
-    { cue: "pointer", does: "the aerial view gently leans with the cursor" },
+    {
+      cue: "pointer",
+      does: "hover to bank and light nearby waves. Sweep quickly to lift the plane and draw wingtip trails",
+    },
     { cue: "editing", does: "the ocean glide calms and slows" },
   ],
   Component: GlidingBackdrop,

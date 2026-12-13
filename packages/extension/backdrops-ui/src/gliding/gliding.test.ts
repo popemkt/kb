@@ -35,6 +35,9 @@ describe("glidingTuning", () => {
     const k = GLIDING_KNOB_MAP;
     expect(glidingTuning({})).toEqual({
       sunWarmth: k.sunWarmth.default,
+      waveDensity: k.waveDensity.default,
+      waveHeight: k.waveHeight.default,
+      heightVariation: k.heightVariation.default,
       foam: k.foam.default,
       caustics: k.caustics.default,
       parallax: k.parallax.default,
@@ -61,6 +64,9 @@ describe("glidingTuning", () => {
     const k = GLIDING_KNOB_MAP;
     const mapped = glidingTuning({
       [k.sunWarmth.id]: 0.65,
+      [k.waveDensity.id]: 1.3,
+      [k.waveHeight.id]: 0,
+      [k.heightVariation.id]: 0.4,
       [k.foam.id]: 1.4,
       [k.caustics.id]: 0.35,
       [k.parallax.id]: 1.6,
@@ -174,5 +180,36 @@ describe("stepGlidingMotion", () => {
     expect(minDollyX).toBeLessThan(0);
     expect(Math.abs(state.dollyX)).toBeLessThan(DOLLY_MAX.x * 0.02);
     expect(Math.abs(state.dollyY)).toBeLessThan(DOLLY_MAX.y * 0.02);
+  });
+});
+
+describe("pointer updraft", () => {
+  const sweep = {
+    dt: 0.2,
+    calm: 0,
+    pointerNear: 1,
+    pointerOffsetX: 0,
+    pointerOffsetY: 0,
+    sweepSpeed: 3,
+  };
+
+  it("builds on a fast pass and dies away after the pointer stops without speeding up the scene", () => {
+    const fast = stepGlidingMotion(GLIDING_STILL, sweep);
+    const slow = stepGlidingMotion(GLIDING_STILL, { ...sweep, sweepSpeed: 0.3 });
+    expect(fast.gust).toBeGreaterThan(0.7);
+    expect(fast.gust).toBeLessThan(1);
+    expect(slow.gust).toBe(0);
+    expect(fast.time).toBe(slow.time);
+    expect(fast.scroll).toBe(slow.scroll);
+    const release = stepGlidingMotion(fast, { ...sweep, sweepSpeed: 0 });
+    expect(release.gust).toBeGreaterThan(0);
+    expect(release.gust).toBeLessThan(fast.gust);
+    expect(stepGlidingMotion(release, { ...sweep, dt: 2, pointerNear: 0 }).gust).toBeLessThan(0.01);
+  });
+
+  it("ignores sweeps during still frames, editing and outside the backdrop", () => {
+    for (const overrides of [{ dt: 0 }, { calm: 1 }, { pointerNear: 0 }]) {
+      expect(stepGlidingMotion(GLIDING_STILL, { ...sweep, ...overrides }).gust).toBe(0);
+    }
   });
 });

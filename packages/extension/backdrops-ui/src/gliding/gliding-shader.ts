@@ -7,6 +7,7 @@ import {
   If,
   abs,
   clamp,
+  dot,
   float,
   fract,
   fwidth,
@@ -21,6 +22,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import { Vector3 } from "three/webgpu";
 import type { TslNode } from "@kb/scene-gpu";
 import { darkGrade } from "../gpu/dark-grade";
 import type { Grounds } from "../gpu/gpu-scene";
@@ -70,7 +72,7 @@ const gouacheTone = (x: F): F => gouacheToneFn(x);
 export function glidingUniforms() {
   const tuned = glidingTuning({});
   return {
-    ...createOceanWaveUniforms(),
+    ...createOceanWaveUniforms(tuned),
     /** Independent organic evolution phase for deep seabed shoals & caustics. */
     seabedPhase: uniform(0),
     /** Independent organic evolution phase for surface chalky sea-foam ribbons & lace. */
@@ -91,6 +93,8 @@ export function glidingUniforms() {
     waveSheen: uniform(tuned.waveSheen),
     /** Sunlit diamond sea gleam across swell facets [0, 2]. */
     seaGleam: uniform(tuned.seaGleam),
+    /** Pointer in frame heights and eased proximity. */
+    sunCatch: uniform(new Vector3()),
     /** How much bottom organic gouache dissolve applies: 1 on page-head, 0 in full-bleed Studio. */
     bottomDissolve: uniform(1),
     /** Head text readability scrim (`gpu/text-scrim.ts`). */
@@ -154,6 +158,10 @@ interface WaterLayers {
   readonly q: V2;
   readonly shoal: F;
   readonly swell: F;
+  readonly sunCatch: F;
+  readonly crest: F;
+  readonly lift: F;
+  readonly chop: F;
   readonly brushDabA: F;
   readonly brushDabB: F;
   readonly pigmentGrain: F;
@@ -163,6 +171,11 @@ interface WaterLayers {
 
 /** Evaluate Layer 1 (deep seabed shoals) + Layer 2 (mid-water gouache swells & brushwork). */
 function sampleWaterLayers(u: GlidingUniforms, p: V2): WaterLayers {
+  const toPointer = p.sub(u.sunCatch.xy);
+  const sunCatch = float(1)
+    .sub(smoothstep(0.001, 0.043, dot(toPointer, toPointer)))
+    .mul(u.sunCatch.z)
+    .toVar();
   const rel = p.sub(u.anchor).toVar();
   const seabedWp = layerWorld(u, rel, -1).toVar();
   const midWp = layerWorld(u, rel, 0).toVar();
@@ -175,7 +188,16 @@ function sampleWaterLayers(u: GlidingUniforms, p: V2): WaterLayers {
 
   // Layer 2 sweeping current warp (driven by `swellPhase`).
   const sp = u.swellPhase;
-  const { q, coord: swellCoord, height: swell } = sampleSwell(midBp, sp);
+  const {
+    q,
+    coord: swellCoord,
+    swell: baseSwell,
+    height: swell,
+    slope,
+    distance: crest,
+    lift,
+    chop,
+  } = sampleSwell(midBp, u);
 
   // Layer 1 deep seabed sandbars & sunlit shallows (slower parallax, evolves on `seabedPhase`).
   // Strong sunlit shallow aqua toward upper-left, broad quiet deep petrol-marine toward right & lower-right.
@@ -190,7 +212,7 @@ function sampleWaterLayers(u: GlidingUniforms, p: V2): WaterLayers {
 
   // Layer 2 sculpted mid-water gouache wave swells & curved overlapping flat-brush dabs.
   const waveRelief = clamp(
-    swell.sub(swellFbm(swellCoord.add(vec2(-0.09, 0.15)))).mul(2.3),
+    baseSwell.sub(swellFbm(swellCoord.add(vec2(-0.09, 0.15)))).mul(2.3),
     -0.34,
     0.34,
   );
@@ -216,7 +238,8 @@ function sampleWaterLayers(u: GlidingUniforms, p: V2): WaterLayers {
       .add(0.24)
       .add(shoal.sub(0.5).mul(0.61))
       .add(swell.sub(0.5).mul(0.41))
-      .add(waveRelief.mul(0.15))
+      .add(waveRelief.mul(0.24))
+      .add(slope.mul(0.095))
       .add(brushDabA.sub(0.5).mul(0.115))
       .add(brushDabB.sub(0.5).mul(0.105))
       .add(pigmentGrain.sub(0.5).mul(0.065)),
@@ -234,6 +257,10 @@ function sampleWaterLayers(u: GlidingUniforms, p: V2): WaterLayers {
     q,
     shoal,
     swell,
+    sunCatch,
+    crest,
+    lift,
+    chop,
     brushDabA,
     brushDabB,
     pigmentGrain,
@@ -304,8 +331,8 @@ function computeWaveEdgeSheen(
   const along = f.foamBp.x.mul(1.6).add(f.q.x).sub(u.foamPhase.mul(3.4));
   const stroke = float(1).sub(smoothstep(0.058, 0.115, abs(fract(along).sub(0.5))));
   return edge
-    .mul(stroke)
-    .mul(smoothstep(0.18, 0.56, presence))
+    .mul(max(stroke, f.sunCatch.mul(0.92)))
+    .mul(smoothstep(0.18, 0.56, presence.add(f.sunCatch.mul(f.lift).mul(0.52))))
     .mul(u.waveSheen);
 }
 
@@ -323,7 +350,7 @@ function computeSeaGleam(u: GlidingUniforms, f: WaterLayers, quietFoam: F): F {
     .add(0.5);
   return gleamSpark
     .mul(gleamAngle)
-    .mul(smoothstep(0.4, 0.9, gleamPulse))
+    .mul(smoothstep(0.4, 0.9, gleamPulse).add(f.sunCatch.mul(2.8)))
     .mul(quietFoam)
     .mul(u.seaGleam);
 }
@@ -335,22 +362,15 @@ function foamRidges(f: WaterLayers, fp: F) {
     .add(f.q.mul(0.55))
     .add(vec2(fp.mul(0.12), fp.mul(-0.16)))
     .toVar();
-  const ripple = fbm2(current.mul(vec2(3.2, 7.1)))
-    .sub(0.5)
-    .toVar();
   const fork = vfbm2(current.mul(vec2(2.2, 4.7)))
     .sub(0.5)
     .toVar();
-  const spine = current.y
-    .mul(2.05)
-    .add(current.x.mul(0.31))
-    .add(vfbm2(current.mul(vec2(0.76, 1.56))).mul(0.95))
-    .add(f.swell.sub(0.5).mul(0.65))
-    .add(ripple.mul(0.52))
-    .add(fork.mul(0.28))
-    .add(f.pigmentGrain.sub(0.5).mul(0.08));
-  const dMain = fract(spine).sub(0.5).toVar();
-  const branch = abs(dMain.sub(fork.mul(0.87).add(ripple.mul(0.22))));
+  const dMain = f.crest
+    .add(f.chop.mul(0.12))
+    .add(fork.mul(0.15))
+    .add(f.pigmentGrain.sub(0.5).mul(0.08))
+    .toVar();
+  const branch = abs(dMain.sub(fork.mul(0.8).add(f.chop.mul(0.28))));
   const absMain = min(abs(dMain), branch.mul(1.7).add(0.005)).toVar();
 
   return { dMain, absMain };
@@ -371,8 +391,8 @@ function applySeaFoam(
   // Broad quiet-water openings: breaks long lanes into short, organic branching fragments
   // and keeps the deeper right-hand ocean calm so WB-027, its shadow, and the HUD breathe.
   const calmPatches = smoothstep(
-    0.18,
-    0.6,
+    0.17,
+    0.56,
     fbm2(
       vec2(f.foamBp.x.mul(0.36), f.foamBp.y.mul(0.56))
         .add(f.q.mul(1.1))
@@ -380,7 +400,7 @@ function applySeaFoam(
     ),
   );
   const fragmentMask = smoothstep(
-    0.36,
+    0.3,
     0.72,
     vfbm2(
       vec2(f.foamBp.x.mul(0.95), f.foamBp.y.mul(1.35))
@@ -389,8 +409,17 @@ function applySeaFoam(
     ),
   );
   // Stronger sunlit foam fragments on the bright upper-left shallows; quiet sparse wisps in deeper petrol zones.
-  const sunlitBias = mix(float(0.18), float(1.52), smoothstep(0.38, 0.76, f.rawTone));
-  const presence = clamp(calmPatches.mul(fragmentMask).mul(sunlitBias), 0, 1).toVar();
+  const sunlitBias = mix(float(0.11), float(1.38), smoothstep(0.38, 0.8, f.rawTone));
+  const presence = clamp(
+    calmPatches
+      .mul(fragmentMask)
+      .mul(sunlitBias)
+      .mul(f.lift.mul(1.04).add(0.36))
+      .mul(smoothstep(0, 0.35, u.waveHeight))
+      .mul(float(1).sub(smoothstep(0.36, 0.49, abs(f.crest)))),
+    0,
+    1,
+  ).toVar();
 
   const webA = float(1).sub(
     abs(
@@ -406,7 +435,7 @@ function applySeaFoam(
   const laceWeb = smoothstep(0.56, 0.86, webA.mul(0.68).add(chalkTooth.sub(0.5).mul(0.42))).toVar();
   const drySpeck = smoothstep(0.28, 0.78, f.pigmentGrain.mul(0.55).add(chalkTooth.mul(0.45)));
 
-  const spineW = mix(float(0.01), float(0.043), presence).mul(foamAmount.mul(0.42).add(0.52));
+  const spineW = mix(float(0.013), float(0.053), presence).mul(foamAmount.mul(0.42).add(0.52));
   const edgeJagged = webA.sub(0.5).mul(0.069).add(chalkTooth.sub(0.5).mul(0.075));
   const foamCore = float(1)
     .sub(smoothstep(spineW.mul(0.34), spineW.add(0.009), absMain.add(edgeJagged)))
@@ -415,7 +444,7 @@ function applySeaFoam(
     .mul(min(foamAmount, 1.35));
 
   const apronDist = mix(absMain.mul(1.85), absMain, smoothstep(-0.02, 0.04, dMain));
-  const apronW = mix(float(0.028), float(0.12), presence).mul(foamAmount.mul(0.45).add(0.5));
+  const apronW = mix(float(0.03), float(0.155), presence).mul(foamAmount.mul(0.45).add(0.5));
   const totalLace = float(1)
     .sub(smoothstep(apronW.mul(0.2), apronW.add(0.024), apronDist.add(edgeJagged.mul(1.45))))
     .mul(presence)
@@ -439,10 +468,10 @@ function applySeaFoam(
   const waveSheen = computeWaveEdgeSheen(u, f, dMain, presence).mul(quietFoam);
   const gleamCol = rgb(255, 250, 232).add(vec3(0.05, 0.03, -0.04).mul(warmth));
   const sheenCol = rgb(226, 252, 255).add(vec3(0.05, 0.03, -0.02).mul(warmth));
-  const darkWash = clamp(foamWash.mul(0.22).add(dryBrush), 0, 0.4).mul(quietFoam);
+  const darkWash = clamp(foamWash.mul(0.32).add(dryBrush), 0, 0.4).mul(quietFoam);
   const lightWash = clamp(foamWash.mul(0.3).add(dryBrush.mul(0.8)), 0, 0.45).mul(quietFoam);
   const laceAmt = totalLace.mul(0.68).mul(quietFoam);
-  const coreAmt = foamCore.mul(0.85).mul(quietFoam);
+  const coreAmt = foamCore.mul(0.72).mul(quietFoam);
   const dark = mix(
     mix(mix(water.dark, rgb(64, 178, 190), darkWash), rgb(156, 218, 216), laceAmt),
     darkFoamCore,

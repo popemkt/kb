@@ -47,3 +47,20 @@ describe("evaluateWindTrailIntensity", () => {
     expect(fast.right).toBeGreaterThan(0.5);
   });
 });
+
+it("draws both trails during a quick sweep at cruising speed and respects the gain", () => {
+  const frame = {
+    time: 0,
+    bankRoll: 0,
+    bankPitch: 0,
+    speedFactor: 1,
+    gain: 1,
+    gust: 1,
+    reducedMotion: false,
+  };
+  const trails = evaluateWindTrailIntensity(frame);
+  expect(trails.left).toBeGreaterThan(0.5);
+  expect(trails.right).toBeGreaterThan(0.5);
+  expect(evaluateWindTrailIntensity({ ...frame, gain: 0 }).left).toBe(0);
+  expect(evaluateWindTrailIntensity({ ...frame, reducedMotion: true }).right).toBe(0);
+});

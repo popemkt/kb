@@ -77,6 +77,9 @@ function applyGlidingLook(
 ): void {
   st.u.dark.value = look.dark ? 1 : 0;
   st.u.sunWarmth.value = tuned.sunWarmth;
+  st.u.waveDensity.value = tuned.waveDensity;
+  st.u.waveHeight.value = tuned.waveHeight;
+  st.u.heightVariation.value = tuned.heightVariation;
   st.u.foam.value = tuned.foam;
   st.u.caustics.value = tuned.caustics;
   st.u.parallax.value = tuned.parallax;
@@ -101,7 +104,6 @@ function applyGlidingLook(
   st.flock.setLook({
     dark: look.dark,
     sunWarmth: tuned.sunWarmth,
-    parallax: tuned.parallax,
     shadowBlend: tuned.shadowBlend,
     shadowDepth: tuned.shadowDepth,
     shadowSoftness: tuned.shadowSoftness,
@@ -172,14 +174,17 @@ function gliding(
     },
     frame: (dt: number, reactions: Reactions) => {
       const pointer = reactions.pointer;
-      const offsetX = width > 0 ? ((pointer.x - width / 2) / Math.max(1, height)) * 0.9 : 0;
-      const offsetY = height > 0 ? ((height / 2 - pointer.y) / Math.max(1, height)) * 1.4 : 0;
+      const x = (pointer.x - width / 2) / Math.max(1, height);
+      const y = (height / 2 - pointer.y) / Math.max(1, height);
+      const offsetX = x * 0.9;
+      const offsetY = y * 1.4;
       motion = stepGlidingMotion(motion, {
         dt,
         calm: reactions.calm,
         pointerNear: pointer.near,
         pointerOffsetX: offsetX,
         pointerOffsetY: offsetY,
+        sweepSpeed: pointer.speed / Math.max(360, height),
         seabedMotion: tuned.seabedMotion,
         swellMotion: tuned.swellMotion,
         foamMotion: tuned.foamMotion,
@@ -192,6 +197,7 @@ function gliding(
       u.speed.value = speedFactor;
 
       const reducedMotion = stage.reduced();
+      u.sunCatch.value.set(x, y, reducedMotion ? 0 : pointer.near * (1 - reactions.calm));
       aircraft.update({
         dt,
         time: motion.time,
@@ -202,6 +208,7 @@ function gliding(
         dollyX: motion.dollyX,
         dollyY: motion.dollyY,
         speedFactor,
+        gust: motion.gust,
         reducedMotion,
       });
       const flight = aircraft.flightState();
@@ -210,14 +217,10 @@ function gliding(
         bankRoll: flight.bankRoll,
         bankPitch: flight.bankPitch,
         speedFactor,
+        gust: motion.gust,
         reducedMotion,
       });
-      flock.update({
-        time: motion.time,
-        dollyX: motion.dollyX,
-        dollyY: motion.dollyY,
-        reducedMotion,
-      });
+      flock.update({ time: motion.time, reducedMotion });
       hud.update({
         time: motion.time,
         dollyX: motion.dollyX,

@@ -92,3 +92,12 @@ describe("shadowProjection", () => {
     expect(high.y).toBeLessThan(low.y);
   });
 });
+
+it("a gust pitches the nose up and lifts the plane without adding a roll", () => {
+  const frame = { dt: 0.2, time: 1, calm: 0, pointerNear: 1, pointerOffsetX: 0, pointerOffsetY: 0 };
+  const level = stepAircraftFlight(AIRCRAFT_STILL, frame);
+  const climbing = stepAircraftFlight(AIRCRAFT_STILL, { ...frame, gust: 1 });
+  expect(climbing.bankPitch).toBeGreaterThan(level.bankPitch);
+  expect(climbing.altitudeDelta).toBeGreaterThan(level.altitudeDelta);
+  expect(climbing.bankRoll).toEqual(level.bankRoll);
+});

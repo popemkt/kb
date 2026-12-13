@@ -13,6 +13,7 @@ import {
   mix,
   pow,
   smoothstep,
+  sin,
   step,
   uniform,
   vec2,
@@ -27,7 +28,7 @@ import {
 } from "three/webgpu";
 import type { TslNode } from "@kb/scene-gpu";
 import { hash, gnoise } from "../gpu/noise";
-import type { ShadowBlendMode } from "./gliding-tuning";
+import type { GlidingTuning, ShadowBlendMode } from "./gliding-tuning";
 
 type F = TslNode<"float">;
 type V2 = TslNode<"vec2">;
@@ -42,6 +43,9 @@ const BRUSH_SIN = 0.53;
 
 /** Shared ocean wave uniforms synced every frame across ocean shader & all shadow receivers. */
 export interface OceanWaveUniforms {
+  readonly waveDensity: ReturnType<typeof makeFloatUniform>;
+  readonly waveHeight: ReturnType<typeof makeFloatUniform>;
+  readonly heightVariation: ReturnType<typeof makeFloatUniform>;
   readonly scroll: ReturnType<typeof makeFloatUniform>;
   readonly swellPhase: ReturnType<typeof makeFloatUniform>;
   readonly parallax: ReturnType<typeof makeFloatUniform>;
@@ -60,8 +64,11 @@ function makeVec2Uniform() {
   return uniform(new Vector2(0, 0));
 }
 
-export function createOceanWaveUniforms(): OceanWaveUniforms {
+export function createOceanWaveUniforms(tuned: GlidingTuning): OceanWaveUniforms {
   return {
+    waveDensity: makeFloatUniform(tuned.waveDensity),
+    waveHeight: makeFloatUniform(tuned.waveHeight),
+    heightVariation: makeFloatUniform(tuned.heightVariation),
     scroll: makeFloatUniform(0),
     swellPhase: makeFloatUniform(0),
     parallax: makeFloatUniform(1),
@@ -120,7 +127,8 @@ export const swellFbm = Fn(([start]: readonly [V2]) => {
 }).setLayout({ name: "kbGlideSwellFbm", type: "float", inputs: [{ name: "p", type: "vec2" }] });
 
 /** One moving height field for the wash, the sunlit ridges and every projected silhouette. */
-export function sampleSwell(bp: V2, phase: F) {
+export function sampleSwell(bp: V2, wave: OceanWaveUniforms) {
+  const phase = wave.swellPhase;
   const flow = bp.mul(vec2(0.54, 0.7));
   const q = vec2(
     fbm2(flow.add(vec2(phase.mul(0.55), phase.mul(-0.32)))),
@@ -133,7 +141,49 @@ export function sampleSwell(bp: V2, phase: F) {
     .add(q.mul(1.32))
     .add(vec2(phase.mul(0.22), phase.mul(-0.36)))
     .toVar();
-  return { q, coord, height: swellFbm(coord).toVar() };
+  const swell = swellFbm(coord).toVar();
+  // Long travelling fronts rise in sets. Cross chop bends the crest, while
+  // its steep face and long backslope stay continuous across phase wraps.
+  const current = bp.add(q.mul(0.62)).toVar();
+  const surge = fbm2(
+    current.mul(vec2(0.86, 1.48)).add(vec2(phase.mul(1.4), phase.mul(-2.1))),
+  ).toVar();
+  const chop = fbm2(current.mul(vec2(3.2, 6.4)).add(vec2(phase.mul(-2.8), phase.mul(1.3))))
+    .sub(0.5)
+    .toVar();
+  const front = current.y
+    .mul(1.98)
+    .add(current.x.mul(0.38))
+    .add(surge.sub(0.5).mul(1.42))
+    .add(swell.sub(0.5).mul(0.6))
+    .sub(phase.mul(1.48))
+    .mul(wave.waveDensity)
+    .add(chop.mul(0.32))
+    .add(1.14)
+    .toVar();
+  const distance = fract(front).sub(0.5).toVar();
+  // A set usually brings one tall breaker and several low ripples. Use
+  // the travelling front's index so its strength stays with it as it rolls.
+  const peak = sin(
+    floor(front)
+      .sub(3)
+      .mul(1.22)
+      .add(Math.PI / 2),
+  )
+    .mul(0.5)
+    .add(0.5);
+  const contrast = mix(float(1), pow(peak, 5).mul(1.18).add(0.13), wave.heightVariation);
+  const lift = smoothstep(0.27, 0.68, surge.mul(0.54).add(swell.mul(0.46)).add(chop.mul(0.22)))
+    .mul(contrast)
+    .mul(wave.waveHeight)
+    .toVar();
+  const back = smoothstep(-0.44, -0.015, distance);
+  const face = float(1).sub(smoothstep(-0.015, 0.17, distance));
+  const ridge = back.mul(face).toVar();
+  const lee = smoothstep(0, 0.105, distance).mul(float(1).sub(smoothstep(0.105, 0.46, distance)));
+  const slope = ridge.sub(lee).mul(lift).toVar();
+  const height = clamp(swell.add(slope.mul(0.22)), 0, 1).toVar();
+  return { q, coord, swell, height, slope, distance, lift, chop };
 }
 
 export interface WaveSample {
@@ -158,7 +208,7 @@ export function sampleOceanWaveAt(wave: OceanWaveUniforms, p: V2): WaveSample {
   const bp = alignBrush(layerWorld(wave, rel, 0)).toVar();
   const sp = wave.swellPhase;
 
-  const { coord, height: h0 } = sampleSwell(bp, sp);
+  const { coord, swell: h0, height, slope } = sampleSwell(bp, wave);
   const hx = swellFbm(coord.add(vec2(0.14, 0)));
   const hy = swellFbm(coord.add(vec2(0, 0.14)));
 
@@ -171,9 +221,9 @@ export function sampleOceanWaveAt(wave: OceanWaveUniforms, p: V2): WaveSample {
   const speedGain = clamp(wave.speed.mul(0.45).add(0.62), 0.55, 1.85);
 
   return {
-    height: clamp(h0, 0, 1),
+    height,
     slopeX: clamp(hx.sub(h0).mul(3.4).add(chopX).mul(speedGain), -1.35, 1.35),
-    slopeY: clamp(hy.sub(h0).mul(3.4).add(chopY).mul(speedGain), -1.35, 1.35),
+    slopeY: clamp(hy.sub(h0).mul(3.4).add(chopY).sub(slope.mul(0.52)).mul(speedGain), -1.35, 1.35),
     waterBp: bp,
     speedGain,
   };

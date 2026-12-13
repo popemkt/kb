@@ -500,6 +500,7 @@ export type Knob =
       readonly kind: "number";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly min: number;
       readonly max: number;
       readonly step: number;
@@ -510,12 +511,14 @@ export type Knob =
       readonly kind: "boolean";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly default: boolean;
     }
   | {
       readonly kind: "enum";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly options: readonly KnobOption[];
       readonly default: string;
     }
@@ -524,6 +527,7 @@ export type Knob =
       readonly kind: "color";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly default: string;
     }
   /** The seed a scene's variation is drawn from: a whole number pins one; null draws one each load. */
@@ -531,6 +535,7 @@ export type Knob =
       readonly kind: "seed";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly default: number | null;
     };
 
