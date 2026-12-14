@@ -25,7 +25,7 @@ import {
   textOr,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { selectionRoots } from "@kb/model";
+import { lockGestureRefusal, selectionRoots } from "@kb/model";
 import { outlineNodes, useOutlineStore } from "./outline.store";
 import { moveRows } from "./row-moves";
 
@@ -439,5 +439,17 @@ export function pressRowBullet(
 ): void {
   if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   if (isProjectedRow(instanceKey)) return;
+  const nodes = outlineNodes();
+  const schema = browserHost().schema();
+  const nodeOf = (id: string) => schema.get(id);
+  if (
+    pickedUp(nodeId, instanceKey).ids.some(
+      (id) =>
+        lockGestureRefusal({ kind: "move", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
+        null,
+    )
+  ) {
+    return;
+  }
   new RowDrag(e, nodeId, instanceKey).listen();
 }

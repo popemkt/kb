@@ -4,6 +4,7 @@ import { Clock, Effect, Random, Result } from "effect";
 import {
   currentIso,
   extensionNameOf,
+  lockTxRefusal,
   SYSTEM_IDS,
   type DomainError,
   domainError,
@@ -30,7 +31,7 @@ import {
 import { CurrentCommitFrame } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
-import { personWriteRefusal } from "./write-refusal.ts";
+import { holdsFor, personWriteRefusal } from "./write-refusal.ts";
 
 /**
  * The store as this session last saw it.
@@ -236,8 +237,12 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     return yield* domainError("invalid_input", `invalid graph transaction: ${integrityError}`);
   }
   const call = yield* CurrentCall;
-  if (systemWrites === "checked") {
-    const refused = personWriteRefusal(tx, ctx.index);
+  if (systemWrites !== "system") {
+    const holds = holdsFor(call);
+    const refused =
+      systemWrites === "checked"
+        ? personWriteRefusal(tx, ctx.index, holds)
+        : lockTxRefusal(tx, (id) => ctx.index.getNode(id), holds);
     if (refused !== null) {
       return yield* domainError("forbidden", writeRefusalMessage(refused), {
         ...refused,

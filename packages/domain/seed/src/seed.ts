@@ -17,6 +17,8 @@ import {
   type MotionSettings,
 } from "@kb/appearance";
 import {
+  LOCK_KEEPS,
+  LOCK_KEEPS_OPTION_IDS,
   MIGRATION_STATES,
   SYSTEM_IDS,
   extensionNodeId,
@@ -474,6 +476,55 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     // Which family manages a field is kb's wiring: tucked.
     { one: true, show: "tucked" },
   );
+  /*
+   * Locks (DESIGN.md → Data model → Locks): a lock is a node of `sys.tag.lock`
+   * naming its holder, which aspects it keeps, optional scoped fields, and an
+   * optional edit action id, attached by `sys.f.locks` (node), `sys.f.locks.tagged`
+   * (tag), or `sys.f.locks.values` (field). All lock wiring fields are tucked.
+   */
+  const lockHolderField = refQueryField(
+    SYSTEM_IDS.lockHolderField,
+    "lock holder",
+    childrenTargetQuery(SYSTEM_IDS.extensionsRoot),
+    { one: true, show: "tucked" },
+  );
+  const lockKeepsOptions = LOCK_KEEPS.map((aspect) => mk(LOCK_KEEPS_OPTION_IDS[aspect], aspect));
+  const lockKeepsField: KbNode = {
+    ...typedField(SYSTEM_IDS.lockKeepsField, "lock keeps", "ref", { show: "tucked" }),
+    children: lockKeepsOptions.map((option) => option.id),
+  };
+  const lockFieldsField = refField(SYSTEM_IDS.lockFieldsField, "lock fields", SYSTEM_IDS.field, {
+    show: "tucked",
+  });
+  const lockEditField = singleField(SYSTEM_IDS.lockEditField, "lock edit", "text", {
+    show: "tucked",
+  });
+  const lockTag = seededTag(
+    SYSTEM_IDS.lockTag,
+    "lock",
+    [
+      SYSTEM_IDS.lockHolderField,
+      SYSTEM_IDS.lockKeepsField,
+      SYSTEM_IDS.lockFieldsField,
+      SYSTEM_IDS.lockEditField,
+    ],
+    at,
+  );
+  const locksField = refField(SYSTEM_IDS.locksField, "locks", SYSTEM_IDS.lockTag, {
+    show: "tucked",
+  });
+  const locksTaggedField = refField(
+    SYSTEM_IDS.locksTaggedField,
+    "locks tagged",
+    SYSTEM_IDS.lockTag,
+    { show: "tucked" },
+  );
+  const locksValuesField = refField(
+    SYSTEM_IDS.locksValuesField,
+    "locks values",
+    SYSTEM_IDS.lockTag,
+    { show: "tucked" },
+  );
   const roleTag = seededTag(SYSTEM_IDS.roleTag, "role", [SYSTEM_IDS.providerField], at);
   const providerField = refQueryField(
     SYSTEM_IDS.providerField,
@@ -698,6 +749,15 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     extensionEnabledField,
     configuresField,
     managedByField,
+    lockHolderField,
+    lockKeepsField,
+    ...lockKeepsOptions,
+    lockFieldsField,
+    lockEditField,
+    lockTag,
+    locksField,
+    locksTaggedField,
+    locksValuesField,
     backdropField,
     backdropHeadField,
     ...headOptions,

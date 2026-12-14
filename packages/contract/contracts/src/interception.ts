@@ -3,7 +3,7 @@ import { Context, Effect } from "effect";
 import { Point, type PluginContext, type PluginError } from "@kb/plugin";
 import type { NodeId, NodeLike, NodeWrite } from "@kb/model";
 import type { ActionInvocation } from "./actions.ts";
-import type { CalledAction } from "./approval.ts";
+import type { ActionFrame, CalledAction } from "./approval.ts";
 import type { NodeIndex } from "@kb/query";
 import type { KbContext } from "./session.ts";
 
@@ -44,6 +44,14 @@ export interface GuardCall {
   readonly invocation: ActionInvocation;
   /** The action it invokes, with its mode and a batch's parts. */
   readonly action: CalledAction;
+  /** The family that provides the action this call invokes, or null for core's. */
+  readonly family: string | null;
+  /**
+   * The calls this one runs inside, outermost first (`RunningCall.within`):
+   * empty for a call a surface made, sealed by the invoke core so no caller
+   * can forge it.
+   */
+  readonly within: readonly ActionFrame[];
   /**
    * `invoke` for a call about to run; `list` when a surface asks what would
    * be decided about its caller's call, to list the action (`kb.manifest`),

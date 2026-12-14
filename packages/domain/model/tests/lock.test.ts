@@ -1,0 +1,513 @@
+import { describe, expect, test } from "bun:test";
+import {
+  LOCK_KEEPS_OPTION_IDS,
+  SYSTEM_IDS,
+  extensionNodeId,
+  fieldValueLockOf,
+  lockNodeId,
+  lockOf,
+  lockTxRefusal,
+  locksOn,
+  nodeLockOf,
+  valueLocksOf,
+  writeRefusalMessage,
+  writeRefusalOf,
+  type KbNode,
+  type LockAspect,
+  type NodeId,
+  type PropValue,
+} from "../src/index.ts";
+
+const AT = "2026-12-15T00:00:00.000Z";
+const KITTY = extensionNodeId("kitty");
+const OTHER = extensionNodeId("other");
+
+function node(
+  id: NodeId,
+  text = id,
+  props: Record<NodeId, PropValue[]> = {},
+  children: NodeId[] = [],
+  order?: string,
+): KbNode {
+  return {
+    id,
+    text,
+    props,
+    children,
+    ...(order === undefined ? {} : { order }),
+    createdAt: AT,
+    updatedAt: AT,
+  };
+}
+
+function lockNode(
+  id: NodeId,
+  holder: NodeId,
+  keeps: readonly LockAspect[],
+  options: { readonly fields?: readonly NodeId[]; readonly edit?: string } = {},
+): KbNode {
+  return node(id, id, {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+    [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: holder }],
+    [SYSTEM_IDS.lockKeepsField]: keeps.map((aspect) => ({
+      t: "ref",
+      v: LOCK_KEEPS_OPTION_IDS[aspect],
+    })),
+    ...(options.fields === undefined
+      ? {}
+      : { [SYSTEM_IDS.lockFieldsField]: options.fields.map((field) => ({ t: "ref", v: field })) }),
+    ...(options.edit === undefined
+      ? {}
+      : { [SYSTEM_IDS.lockEditField]: [{ t: "str", v: options.edit }] }),
+  });
+}
+
+function graph(...nodes: KbNode[]): (id: NodeId) => KbNode | undefined {
+  const map = new Map(nodes.map((entry) => [entry.id, entry] as const));
+  return (id) => map.get(id);
+}
+
+const PERSON = () => false;
+const AS_KITTY = (holder: NodeId) => holder === KITTY;
+const AS_OTHER = (holder: NodeId) => holder === OTHER;
+
+describe("lock readers", () => {
+  test("reads holder, aspects, fields and edit action from a lock node", () => {
+    const id = lockNodeId("kitty", "expense");
+    const nodeOf = graph(
+      node(KITTY, "Kitty"),
+      lockNode(id, KITTY, ["node", "fields", "values"], {
+        fields: ["f.amount"],
+        edit: "ext.kitty.edit",
+      }),
+    );
+    expect(lockOf(id, nodeOf)).toEqual({
+      id,
+      holder: KITTY,
+      keeps: ["node", "fields", "values"],
+      fields: ["f.amount"],
+      edit: "ext.kitty.edit",
+    });
+  });
+
+  test("resolves direct locks, tag locks, inherited tag locks and value locks", () => {
+    const directLock = lockNode("sys.lock.kitty.direct", KITTY, ["node"]);
+    const tagLock = lockNode("sys.lock.kitty.expense", KITTY, ["node", "fields"]);
+    const valueLock = lockNode("sys.lock.kitty.amount", KITTY, ["values"]);
+    const baseTag = node("t.expense", "expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: tagLock.id }],
+    });
+    const subTag = node("t.travel", "travel", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: baseTag.id }],
+    });
+    const amountField = node("f.amount", "amount", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+      [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: valueLock.id }],
+    });
+    const item = node("n.1", "Lunch", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: subTag.id }],
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: directLock.id }],
+    });
+    const nodeOf = graph(
+      node(KITTY, "Kitty"),
+      directLock,
+      tagLock,
+      valueLock,
+      baseTag,
+      subTag,
+      amountField,
+      item,
+    );
+
+    expect(locksOn(item, nodeOf).map((lock) => lock.id)).toEqual([directLock.id, tagLock.id]);
+    expect(valueLocksOf(amountField.id, nodeOf).map((lock) => lock.id)).toEqual([valueLock.id]);
+    expect(nodeLockOf(item, nodeOf, "fields")?.id).toBe(tagLock.id);
+    expect(fieldValueLockOf(item, amountField.id, nodeOf)?.id).toBe(valueLock.id);
+  });
+
+  test("releases locks when the holding extension is switched off", () => {
+    const lock = lockNode("sys.lock.kitty.expense", KITTY, ["node", "values"]);
+    const disabledKitty = node(KITTY, "Kitty", {
+      [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool", v: false }],
+    });
+    const item = node("n.1", "Lunch", {
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }],
+    });
+    const nodeOf = graph(disabledKitty, lock, item);
+
+    expect(locksOn(item, nodeOf)).toEqual([]);
+    expect(
+      lockTxRefusal({ upserts: [{ ...item, text: "Dinner" }], deletes: [] }, nodeOf, PERSON),
+    ).toBeNull();
+  });
+});
+
+describe("lockTxRefusal — node aspect", () => {
+  const lock = lockNode("sys.lock.kitty.expense", KITTY, ["node"], { edit: "ext.kitty.edit" });
+  const tag = node("t.expense", "expense", {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+    [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: lock.id }],
+  });
+  const kitty = node(KITTY, "Kitty");
+  const expense = node(
+    "n.exp",
+    "Coffee",
+    { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] },
+    ["n.note"],
+    "a0",
+  );
+  const note = node("n.note", "My note");
+  const parent = node("n.parent", "Expenses", {}, ["n.exp", "n.exp2"]);
+  const expense2 = node(
+    "n.exp2",
+    "Taxi",
+    { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] },
+    [],
+    "a1",
+  );
+  const nodeOf = graph(kitty, lock, tag, expense, expense2, note, parent);
+
+  test("refuses text edit, untagging, rank change, delete, reparent and reorder for non-holder", () => {
+    expect(
+      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], deletes: [] }, nodeOf, PERSON),
+    ).toEqual({
+      rule: "kept",
+      id: "n.exp",
+      lock: lock.id,
+      holder: KITTY,
+      by: "Kitty",
+      part: "text",
+      edit: "ext.kitty.edit",
+    });
+
+    expect(
+      lockTxRefusal({ upserts: [{ ...expense, props: {} }], deletes: [] }, nodeOf, PERSON),
+    ).toMatchObject({ rule: "kept", id: "n.exp", part: "tags" });
+
+    expect(
+      lockTxRefusal({ upserts: [{ ...expense, order: "b0" }], deletes: [] }, nodeOf, PERSON),
+    ).toMatchObject({ rule: "kept", id: "n.exp", part: "place" });
+
+    // Deletes checked before parent list change so refusal names deleted node.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...parent, children: ["n.exp2"] }],
+          deletes: ["n.exp"],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.exp", part: "delete" });
+
+    // Reordering locked siblings is refused.
+    expect(
+      lockTxRefusal(
+        { upserts: [{ ...parent, children: ["n.exp2", "n.exp"] }], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.exp", part: "place" });
+
+    // Reparenting a locked child out of its parent is refused.
+    expect(
+      lockTxRefusal(
+        { upserts: [{ ...parent, children: ["n.exp2"] }], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.exp", part: "place" });
+
+    // Another extension is also refused.
+    expect(
+      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], deletes: [] }, nodeOf, AS_OTHER),
+    ).toMatchObject({ rule: "kept", id: "n.exp", part: "text" });
+  });
+
+  test("allows holder writes for every node mutation", () => {
+    expect(
+      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], deletes: [] }, nodeOf, AS_KITTY),
+    ).toBeNull();
+    expect(
+      lockTxRefusal(
+        { upserts: [{ ...parent, children: ["n.exp2"] }], deletes: ["n.exp"] },
+        nodeOf,
+        AS_KITTY,
+      ),
+    ).toBeNull();
+  });
+
+  test("refuses creating a new node with a node-locked tag or adding that tag to an unlocked node", () => {
+    const forged = node("n.new", "Forged", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+    });
+    expect(lockTxRefusal({ upserts: [forged], deletes: [] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: "n.new",
+      part: "tags",
+    });
+    expect(lockTxRefusal({ upserts: [forged], deletes: [] }, nodeOf, AS_KITTY)).toBeNull();
+
+    const taggedNote: KbNode = {
+      ...note,
+      props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] },
+    };
+    expect(lockTxRefusal({ upserts: [taggedNote], deletes: [] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: "n.note",
+      part: "tags",
+    });
+  });
+
+  test("allows adding, editing and deleting untagged children under a node-locked node without children aspect", () => {
+    const newChild = node("n.note2", "Another note");
+    expect(
+      lockTxRefusal(
+        { upserts: [newChild, { ...expense, children: ["n.note", "n.note2"] }], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+    expect(
+      lockTxRefusal({ upserts: [{ ...note, text: "Edited note" }], deletes: [] }, nodeOf, PERSON),
+    ).toBeNull();
+    expect(
+      lockTxRefusal(
+        { upserts: [{ ...expense, children: [] }], deletes: ["n.note"] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+
+    // Adding an unlocked sibling around locked siblings keeps locked order.
+    const freeSibling = node("n.free", "Free");
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [freeSibling, { ...parent, children: ["n.exp", "n.free", "n.exp2"] }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("lockTxRefusal — children, fields, values and attachment aspects", () => {
+  test("children aspect refuses any children list change", () => {
+    const lock = lockNode("sys.lock.kitty.folder", KITTY, ["children"]);
+    const folder = node(
+      "n.folder",
+      "Folder",
+      { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }] },
+      ["n.a"],
+    );
+    const nodeOf = graph(node(KITTY, "Kitty"), lock, folder, node("n.a", "a"));
+
+    expect(
+      lockTxRefusal(
+        { upserts: [{ ...folder, children: ["n.a", "n.b"] }, node("n.b")], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.folder", part: "children" });
+    expect(
+      lockTxRefusal({ upserts: [{ ...folder, text: "Renamed" }], deletes: [] }, nodeOf, PERSON),
+    ).toBeNull();
+  });
+
+  test("fields aspect locks the carried field set while allowing templated slots to fill or clear", () => {
+    const lock = lockNode("sys.lock.kitty.shape", KITTY, ["fields"]);
+    const tag = node("t.item", "item", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: "f.amount" }],
+      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: lock.id }],
+    });
+    const item = node("n.item", "Item", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+      "f.extra": [{ t: "str", v: "kept" }],
+    });
+    const nodeOf = graph(node(KITTY, "Kitty"), lock, tag, item);
+
+    // Filling a templated field is NOT a field-set change.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...item, props: { ...item.props, "f.amount": [{ t: "num", v: 12 }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+
+    // Adding a non-templated field is refused.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...item, props: { ...item.props, "f.notes": [{ t: "str", v: "hi" }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.item", part: "fields", field: "f.notes" });
+
+    // Removing a non-templated field is refused.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...item, props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.item", part: "fields", field: "f.extra" });
+  });
+
+  test("values aspect locks scoped or all fields, and field-level sys.f.locks.values locks every node", () => {
+    const scopedLock = lockNode("sys.lock.kitty.amount", KITTY, ["values"], {
+      fields: ["f.amount"],
+    });
+    const globalValueLock = lockNode("sys.lock.kitty.extId", KITTY, ["values"]);
+    const extIdField = node("f.extId", "External ID", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+      [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: globalValueLock.id }],
+    });
+    const item = node("n.item", "Item", {
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: scopedLock.id }],
+      "f.amount": [{ t: "num", v: 10 }],
+      "f.note": [{ t: "str", v: "ok" }],
+    });
+    const plain = node("n.plain", "Plain");
+    const nodeOf = graph(
+      node(KITTY, "Kitty"),
+      scopedLock,
+      globalValueLock,
+      extIdField,
+      item,
+      plain,
+    );
+
+    // Covered field is refused.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...item, props: { ...item.props, "f.amount": [{ t: "num", v: 99 }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.item", part: "value", field: "f.amount" });
+
+    // Uncovered field on the same node is allowed.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...item, props: { ...item.props, "f.note": [{ t: "str", v: "changed" }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+
+    // Field-level value lock refuses writes on any node, including new nodes.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...plain, props: { "f.extId": [{ t: "str", v: "gcal-1" }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.plain", part: "value", field: "f.extId" });
+
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [node("n.fresh", "Fresh", { "f.extId": [{ t: "str", v: "gcal-2" }] })],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.fresh", part: "value", field: "f.extId" });
+
+    // Holder may write both.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...plain, props: { "f.extId": [{ t: "str", v: "gcal-1" }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        AS_KITTY,
+      ),
+    ).toBeNull();
+  });
+
+  test("attaching or detaching a lock in any attachment field is holder-only", () => {
+    const lock = lockNode("sys.lock.kitty.node", KITTY, ["node"]);
+    const free = node("n.free", "Free");
+    const locked = node("n.locked", "Locked", {
+      [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }],
+    });
+    const nodeOf = graph(node(KITTY, "Kitty"), lock, free, locked);
+
+    // Non-holder attaching
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...free, props: { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.free", part: "lock", field: SYSTEM_IDS.locksField });
+
+    // Non-holder detaching
+    expect(
+      lockTxRefusal({ upserts: [{ ...locked, props: {} }], deletes: [] }, nodeOf, PERSON),
+    ).toMatchObject({ rule: "kept", id: "n.locked", part: "lock", field: SYSTEM_IDS.locksField });
+
+    // Holder attaching & detaching succeeds
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [{ ...free, props: { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }] } }],
+          deletes: [],
+        },
+        nodeOf,
+        AS_KITTY,
+      ),
+    ).toBeNull();
+    expect(
+      lockTxRefusal({ upserts: [{ ...locked, props: {} }], deletes: [] }, nodeOf, AS_KITTY),
+    ).toBeNull();
+  });
+});
+
+describe("kept WriteRefusal wording and schema", () => {
+  test("formats without force override and round-trips through writeRefusalOf", () => {
+    const refusal = {
+      rule: "kept" as const,
+      id: "n.exp",
+      lock: "sys.lock.kitty.expense",
+      holder: KITTY,
+      by: "Kitty",
+      part: "text" as const,
+      edit: "ext.kitty.edit",
+    };
+    expect(writeRefusalMessage(refusal)).toBe("n.exp: kept by Kitty — change it in Kitty");
+    expect(writeRefusalMessage(refusal)).not.toContain("force");
+    expect(writeRefusalOf(refusal)).toEqual(refusal);
+  });
+});

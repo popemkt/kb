@@ -334,6 +334,49 @@ Extension families). A field whose `sys.f.configures` names its node,
 `sys.extension.<name>`, is one of its settings. Until it is trusted, only
 its own node is seeded.
 
+## Declaring locks
+
+When an extension owns data that should only change through its own actions
+(synced external ids, ledger records), declare locks in `defineExtension`:
+
+```ts
+export const declaration = defineExtension({
+  name: "kitty",
+  label: "Kitty",
+  seed: (at) => [/* own tags and fields */],
+  locks: {
+    expense: {
+      keeps: ["node", "fields", "values"], // omit "children" so people can add notes underneath
+      fields: ["sys.f.kitty.amount"],      // optional; absent locks every field's values
+      tags: ["sys.tag.kitty.expense"],     // attaches sys.f.locks.tagged on own tags
+      edit: "edit",                        // local action id -> ext.kitty.edit invoked with { id }
+    },
+    externalId: {
+      keeps: ["values"],
+      values: ["sys.f.kitty.externalId"],  // attaches sys.f.locks.values on own fields (every node)
+    },
+  },
+});
+```
+
+- Each declared lock seeds `sys.lock.<name>.<lock>` under `sys.extension.<name>`,
+  held by that extension node. A family may only attach `tags` and `values`
+  locks to tags and fields it seeds itself.
+- Writes covered by a lock succeed only inside the holder's own actions,
+  including nested `invokeAction` calls (checked via the sealed
+  `RunningCall.within` / `family` stack, also exposed read-only on
+  `GuardCall` and `CommitCall`). Reactions run outside any action call and
+  must go through one of the family's own actions to write locked data.
+- To lock or unlock a single node from an action, write `sys.f.locks` via
+  `invokeAction("node.update", { id, setProps: [{ field: "sys.f.locks", value: { t: "ref", v: "sys.lock.<name>.<lock>" } }] })`
+  (or `unsetProps` to release it). Attaching and detaching are holder-only.
+- Switching the extension off (`extension.switch` / Settings) releases its
+  locks so the owner can always reach their data; switching it back on
+  re-engages them.
+- Page views contributed with `provideView` from `kb-ext-sdk/page` may pass
+  `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) to control how
+  the pane frames the full-page view.
+
 ## Declared capability requirements
 
 `uses` lists named points reached through `ctx.point`, with the kernel of

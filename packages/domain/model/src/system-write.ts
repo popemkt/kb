@@ -98,7 +98,6 @@ export function fieldWriting(
 ): FieldWriting {
   if (isSysPrefixed(node.id) && !configures(fieldId, fieldNode, node)) return { kind: "closed" };
   const [family] = refValuesOf(fieldNode, SYSTEM_IDS.managedByField);
-  // GAP [[01M74AS94FM8GDGF3W10M84P43]] no managed field is locked to its family, even one no constraint can check
   return family === undefined ? { kind: "open" } : { kind: "managed", family };
 }
 

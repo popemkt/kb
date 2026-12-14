@@ -44,6 +44,7 @@ describe("kinds, roles and options", () => {
       "facet",
       "google-account",
       "image source",
+      "lock",
       "look",
       "migration",
       "occurrence",

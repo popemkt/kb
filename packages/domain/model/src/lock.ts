@@ -1,0 +1,601 @@
+/**
+ * Locks (DESIGN.md → Data model → Locks; AGENTS.md → Data-plane freedom).
+ *
+ * A lock is an ordinary node of `sys.tag.lock` with four fields:
+ * - `sys.f.lock.holder` (ref, one): who holds it — today an extension's node
+ *   `sys.extension.<name>`, leaving room for a person or a role later.
+ * - `sys.f.lock.keeps` (refs, many): which aspects it keeps, from
+ *   {@link LOCK_KEEPS}:
+ *   - `node`: text, tags (`sys.f.type`), own `order` when both are ranked and
+ *     differ, deletion, and place among siblings (`keepsOrder`).
+ *   - `children`: the node's children list may not change at all. Leaving it
+ *     out allows a person's untagged children under a locked node.
+ *   - `fields`: the set of fields the node carries (keys with values ∪
+ *     `templateFieldsOf(tags)`). Filling or clearing a templated slot is not
+ *     a change.
+ *   - `values`: the values of the covered fields (`sys.f.lock.fields`; absent
+ *     means every field).
+ * - `sys.f.lock.fields` (refs, many): scopes `values` to these fields; empty
+ *   means every field.
+ * - `sys.f.lock.edit` (text, one): the holder's action id a surface invokes
+ *   with `{ id }` for an edit gesture on a locked row.
+ *
+ * A lock applies through three attachment fields:
+ * - `sys.f.locks` on any node: applies to that node.
+ * - `sys.f.locks.tagged` on a tag node: applies to every node of that tag
+ *   (through `tagChains(nodeOf).kindsOf`, so extending tags inherit it).
+ * - `sys.f.locks.values` on a field node: keeps that field's values on every
+ *   node when the lock keeps `values`.
+ *
+ * Attaching or detaching a lock in any of those three fields is itself
+ * holder-only, and every aspect ignores `updatedAt`, `sys.f.type` (which
+ * belongs to `node`), and the three attachment fields.
+ *
+ * Switching the holding extension off (`sys.f.extension.enabled = false` on
+ * its node) releases its locks so the owner can always reach their data by a
+ * deliberate, visible step, and switching it back on re-engages them.
+ */
+import {
+  SYSTEM_IDS,
+  extensionNameOf,
+  isExtensionNodeId,
+  type KbNode,
+  type NodeId,
+} from "./model.ts";
+import { keepsOrder } from "./kept-order.ts";
+import { firstBool, firstRef, firstStr } from "./node-config.ts";
+import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
+import type { NodeOf } from "./system-write.ts";
+import { tagChains, templateFieldsOf } from "./tag-kinds.ts";
+import { changedFields } from "./tx.ts";
+import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
+
+/** Every aspect a lock may keep, in canonical order. */
+export const LOCK_KEEPS = ["node", "children", "fields", "values"] as const;
+export type LockAspect = (typeof LOCK_KEEPS)[number];
+
+/** The option node id under `sys.f.lock.keeps` for each aspect. */
+export const LOCK_KEEPS_OPTION_IDS: Readonly<Record<LockAspect, NodeId>> = {
+  node: SYSTEM_IDS.lockKeepsNode,
+  children: SYSTEM_IDS.lockKeepsChildren,
+  fields: SYSTEM_IDS.lockKeepsFields,
+  values: SYSTEM_IDS.lockKeepsValues,
+};
+
+const LOCK_ASPECT_BY_OPTION = new Map<NodeId, LockAspect>(
+  LOCK_KEEPS.map((aspect) => [LOCK_KEEPS_OPTION_IDS[aspect], aspect] as const),
+);
+
+/** The three fields that attach a lock to a node, a tag, or a field. */
+const LOCK_ATTACHMENT_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.locksField,
+  SYSTEM_IDS.locksTaggedField,
+  SYSTEM_IDS.locksValuesField,
+];
+
+/** Fields every aspect ignores as field/value changes (`type` belongs to `node`; attachments are checked on their own). */
+const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
+  SYSTEM_IDS.typeField,
+  ...LOCK_ATTACHMENT_FIELDS,
+]);
+
+/** A lock declared by an extension family (`ExtensionDeclaration.locks`). */
+export interface LockDeclaration {
+  readonly keeps: readonly LockAspect[];
+  /** Which fields' values `values` keeps; absent means every field. */
+  readonly fields?: readonly NodeId[];
+  /** This family's own tags whose nodes this lock keeps (`sys.f.locks.tagged`). */
+  readonly tags?: readonly NodeId[];
+  /** This family's own fields whose values this lock keeps on every node (`sys.f.locks.values`). */
+  readonly values?: readonly NodeId[];
+  /** Local action id in this family (`ext.<family>.<edit>`) invoked with `{ id }` on edit gestures. */
+  readonly edit?: string;
+}
+
+/** A resolved lock node read from the graph. */
+export interface Lock {
+  readonly id: NodeId;
+  readonly holder: NodeId;
+  readonly keeps: readonly LockAspect[];
+  /** Empty means every field when `values` is kept; otherwise only these field ids. */
+  readonly fields: readonly NodeId[];
+  /** The holder's action id a surface invokes with `{ id }`, or null. */
+  readonly edit: string | null;
+}
+
+/** Whether a caller holds the lock held by `holder`. */
+export type HoldsLock = (holder: NodeId) => boolean;
+
+/** A node reader that carries text too, so refusals can label the holder. */
+type LockNodeOf = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
+
+/** The frozen system id of the lock `name` declared by `family`. */
+export function lockNodeId(family: string, name: string): NodeId {
+  return `sys.lock.${family}.${name}`;
+}
+
+/**
+ * Whether `holder`'s locks are active: an extension node explicitly switched
+ * off (`sys.f.extension.enabled = false`) releases its locks until switched
+ * back on. Holders of other kinds are always active.
+ */
+function isLockHolderActive(holder: NodeId, nodeOf: NodeOf): boolean {
+  if (!isExtensionNodeId(holder)) return true;
+  const props = nodeOf(holder)?.props;
+  return props === undefined || firstBool(SYSTEM_IDS.extensionEnabledField)(props) !== false;
+}
+
+/** Read the lock described by node `id`, or null when `id` is absent or names no holder. */
+export function lockOf(id: NodeId, nodeOf: NodeOf): Lock | null {
+  const node = nodeOf(id);
+  if (node === undefined) return null;
+  const holder = firstRef(SYSTEM_IDS.lockHolderField)(node.props);
+  if (holder === undefined) return null;
+  const keeps: LockAspect[] = [];
+  for (const optionId of refValuesOf(node, SYSTEM_IDS.lockKeepsField)) {
+    const aspect = LOCK_ASPECT_BY_OPTION.get(optionId);
+    if (aspect !== undefined && !keeps.includes(aspect)) keeps.push(aspect);
+  }
+  return {
+    id,
+    holder,
+    keeps,
+    fields: refValuesOf(node, SYSTEM_IDS.lockFieldsField),
+    edit: firstStr(SYSTEM_IDS.lockEditField)(node.props) ?? null,
+  };
+}
+
+/** Deduplicate lock ids and resolve the active ones in order. */
+function resolveActiveLocks(ids: Iterable<NodeId>, nodeOf: NodeOf): Lock[] {
+  const seen = new Set<NodeId>();
+  const locks: Lock[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const lock = lockOf(id, nodeOf);
+    if (lock !== null && isLockHolderActive(lock.holder, nodeOf)) locks.push(lock);
+  }
+  return locks;
+}
+
+/**
+ * Every active lock that applies to `node`: its own `sys.f.locks` first, then
+ * `sys.f.locks.tagged` from every tag kind it is (`tagChains(nodeOf).kindsOf`).
+ */
+export function locksOn(
+  node: Pick<NodeLike, "props"> | undefined,
+  nodeOf: NodeOf,
+  chains: ReturnType<typeof tagChains> = tagChains(nodeOf),
+): Lock[] {
+  if (node === undefined) return [];
+  const ids = [...refValuesOf(node, SYSTEM_IDS.locksField)];
+  for (const kind of chains.kindsOf(node)) {
+    ids.push(...refValuesOf(nodeOf(kind), SYSTEM_IDS.locksTaggedField));
+  }
+  return resolveActiveLocks(ids, nodeOf);
+}
+
+/**
+ * Every active lock attached to field `fieldId` via `sys.f.locks.values`
+ * that keeps values (applies to that field's values on every node).
+ */
+export function valueLocksOf(fieldId: NodeId, nodeOf: NodeOf): Lock[] {
+  return resolveActiveLocks(
+    refValuesOf(nodeOf(fieldId), SYSTEM_IDS.locksValuesField),
+    nodeOf,
+  ).filter((lock) => lock.keeps.includes("values"));
+}
+
+/**
+ * The first active lock on `node` that keeps `aspect` and is not held by
+ * `holds` (defaults to a person, who holds no lock), or null.
+ */
+export function nodeLockOf(
+  node: Pick<NodeLike, "props"> | undefined,
+  nodeOf: NodeOf,
+  aspect: LockAspect,
+  holds: HoldsLock = () => false,
+): Lock | null {
+  return (
+    locksOn(node, nodeOf).find((lock) => lock.keeps.includes(aspect) && !holds(lock.holder)) ?? null
+  );
+}
+
+/**
+ * The first active lock that keeps `fieldId`'s values on `node` and is not
+ * held by `holds`, or null: checks node/tag value locks first, then field-level
+ * `sys.f.locks.values` locks.
+ */
+export function fieldValueLockOf(
+  node: Pick<NodeLike, "props"> | undefined,
+  fieldId: NodeId,
+  nodeOf: NodeOf,
+  holds: HoldsLock = () => false,
+): Lock | null {
+  if (IGNORED_LOCK_FIELDS.has(fieldId)) return null;
+  const onNode = locksOn(node, nodeOf).find(
+    (lock) =>
+      lock.keeps.includes("values") &&
+      (lock.fields.length === 0 || lock.fields.includes(fieldId)) &&
+      !holds(lock.holder),
+  );
+  if (onNode !== undefined) return onNode;
+  return valueLocksOf(fieldId, nodeOf).find((lock) => !holds(lock.holder)) ?? null;
+}
+
+/** Human-readable label of a lock's holder, from the graph. */
+export function lockHolderLabel(holder: NodeId, nodeOf: LockNodeOf): string {
+  const text = nodeOf(holder)?.text.trim();
+  if (text !== undefined && text !== "") return text;
+  return extensionNameOf(holder) ?? holder;
+}
+
+function refusalFor(
+  id: NodeId,
+  lock: Lock,
+  part: LockRefusalPart,
+  nodeOf: LockNodeOf,
+  field?: NodeId,
+): LockRefusal {
+  return {
+    rule: "kept",
+    id,
+    lock: lock.id,
+    holder: lock.holder,
+    by: lockHolderLabel(lock.holder, nodeOf),
+    part,
+    ...(field === undefined ? {} : { field }),
+    ...(lock.edit === null ? {} : { edit: lock.edit }),
+  };
+}
+
+function sameIds(a: readonly NodeId[], b: readonly NodeId[]): boolean {
+  return a.length === b.length && a.every((id, index) => b[index] === id);
+}
+
+function sameProps(
+  a: KbNode["props"][string] | undefined,
+  b: KbNode["props"][string] | undefined,
+): boolean {
+  return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+}
+
+/** The set of fields `node` carries: non-empty prop keys ∪ template fields of its tags, minus ignored lock/type fields. */
+function carriedFieldsOf(node: Pick<NodeLike, "props">, nodeOf: NodeOf): Set<NodeId> {
+  const fields = new Set<NodeId>();
+  for (const [field, values] of Object.entries(node.props)) {
+    if (!IGNORED_LOCK_FIELDS.has(field) && values.length > 0) fields.add(field);
+  }
+  for (const field of templateFieldsOf(typeRefsOf(node), nodeOf)) {
+    if (!IGNORED_LOCK_FIELDS.has(field)) fields.add(field);
+  }
+  return fields;
+}
+
+/** First field present in one of `before`/`next` but not the other, or null when the sets match. */
+function changedFieldSet(before: ReadonlySet<NodeId>, next: ReadonlySet<NodeId>): NodeId | null {
+  for (const field of next) if (!before.has(field)) return field;
+  for (const field of before) if (!next.has(field)) return field;
+  return null;
+}
+
+/** Combine two lock lists without duplicates, preserving order. */
+function unionLocks(first: readonly Lock[], second: readonly Lock[]): Lock[] {
+  if (second.length === 0) return [...first];
+  if (first.length === 0) return [...second];
+  const seen = new Set(first.map((lock) => lock.id));
+  const out = [...first];
+  for (const lock of second) {
+    if (!seen.has(lock.id)) {
+      seen.add(lock.id);
+      out.push(lock);
+    }
+  }
+  return out;
+}
+
+/** Check whether any lock id was added to or removed from an attachment field by a non-holder. */
+function attachmentRefusal(
+  before: KbNode | undefined,
+  next: KbNode,
+  nodeOf: LockNodeOf,
+  afterNodeOf: LockNodeOf,
+  holds: HoldsLock,
+): LockRefusal | null {
+  for (const attachField of LOCK_ATTACHMENT_FIELDS) {
+    const beforeIds = new Set(refValuesOf(before, attachField));
+    const nextIds = new Set(refValuesOf(next, attachField));
+    const touched = [
+      ...[...nextIds].filter((id) => !beforeIds.has(id)),
+      ...[...beforeIds].filter((id) => !nextIds.has(id)),
+    ];
+    for (const lockId of touched) {
+      const lock = lockOf(lockId, nodeOf) ?? lockOf(lockId, afterNodeOf);
+      if (lock !== null && isLockHolderActive(lock.holder, nodeOf) && !holds(lock.holder)) {
+        return refusalFor(next.id, lock, "lock", nodeOf, attachField);
+      }
+    }
+  }
+  return null;
+}
+
+/** Check whether `before` → `next` violates a lock keeping children placement for `node`-locked children. */
+function childPlacementRefusal(
+  beforeChildren: readonly NodeId[],
+  nextChildren: readonly NodeId[],
+  nodeOf: LockNodeOf,
+  chains: ReturnType<typeof tagChains>,
+  holds: HoldsLock,
+): LockRefusal | null {
+  if (sameIds(beforeChildren, nextChildren)) return null;
+  const lockedChild = (childId: NodeId): Lock | null =>
+    locksOn(nodeOf(childId), nodeOf, chains).find(
+      (lock) => lock.keeps.includes("node") && !holds(lock.holder),
+    ) ?? null;
+  if (keepsOrder(beforeChildren, nextChildren, (id) => lockedChild(id) !== null)) return null;
+  const beforeKept = beforeChildren.filter((id) => lockedChild(id) !== null);
+  const nextKept = nextChildren.filter((id) => lockedChild(id) !== null);
+  const nextSet = new Set(nextKept);
+  const beforeSet = new Set(beforeKept);
+  const offender =
+    beforeKept.find((id) => !nextSet.has(id)) ??
+    nextKept.find((id) => !beforeSet.has(id)) ??
+    beforeKept.find((id, at) => nextKept[at] !== id);
+  if (offender === undefined) return null;
+  const lock = lockedChild(offender);
+  return lock === null ? null : refusalFor(offender, lock, "place", nodeOf);
+}
+
+/** First unheld lock in `locks` or `valueLocksOf(field)` that keeps `field`'s values. */
+function valueRefusalFor(
+  id: NodeId,
+  field: NodeId,
+  locks: readonly Lock[],
+  nodeOf: LockNodeOf,
+  holds: HoldsLock,
+): LockRefusal | null {
+  if (IGNORED_LOCK_FIELDS.has(field)) return null;
+  const lock =
+    locks.find(
+      (entry) =>
+        entry.keeps.includes("values") &&
+        (entry.fields.length === 0 || entry.fields.includes(field)) &&
+        !holds(entry.holder),
+    ) ?? valueLocksOf(field, nodeOf).find((entry) => !holds(entry.holder));
+  return lock === undefined ? null : refusalFor(id, lock, "value", nodeOf, field);
+}
+
+/** Check lock rules for a brand-new node (`before === undefined`). */
+function newNodeRefusal(
+  next: KbNode,
+  nextLocks: readonly Lock[],
+  nodeOf: LockNodeOf,
+  holds: HoldsLock,
+): LockRefusal | null {
+  const nodeLock = nextLocks.find((lock) => lock.keeps.includes("node") && !holds(lock.holder));
+  if (nodeLock !== undefined) return refusalFor(next.id, nodeLock, "tags", nodeOf);
+
+  const fieldsLock = nextLocks.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
+  if (fieldsLock !== undefined) {
+    const templated = new Set(templateFieldsOf(typeRefsOf(next), nodeOf));
+    const extra = changedFieldSet(templated, carriedFieldsOf(next, nodeOf));
+    if (extra !== null) return refusalFor(next.id, fieldsLock, "fields", nodeOf, extra);
+  }
+
+  for (const [field, values] of Object.entries(next.props)) {
+    if (values.length === 0) continue;
+    const refused = valueRefusalFor(next.id, field, nextLocks, nodeOf, holds);
+    if (refused !== null) return refused;
+  }
+  return null;
+}
+
+/** Check `node` aspect changes (text, tags, own rank) on an existing node. */
+function existingNodeAspectRefusal(
+  before: KbNode,
+  next: KbNode,
+  allLocks: readonly Lock[],
+  nodeOf: LockNodeOf,
+  holds: HoldsLock,
+): LockRefusal | null {
+  const nodeLock = allLocks.find((lock) => lock.keeps.includes("node") && !holds(lock.holder));
+  if (nodeLock === undefined) return null;
+  if (before.text !== next.text) return refusalFor(next.id, nodeLock, "text", nodeOf);
+  if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
+    return refusalFor(next.id, nodeLock, "tags", nodeOf);
+  }
+  if (before.order !== undefined && next.order !== undefined && before.order !== next.order) {
+    return refusalFor(next.id, nodeLock, "place", nodeOf);
+  }
+  return null;
+}
+
+/** Check lock rules for an existing node (`before !== undefined`). */
+function existingNodeRefusal(
+  before: KbNode,
+  next: KbNode,
+  locks: { readonly before: readonly Lock[]; readonly all: readonly Lock[] },
+  nodeOf: LockNodeOf,
+  holds: HoldsLock,
+): LockRefusal | null {
+  const nodeRefused = existingNodeAspectRefusal(before, next, locks.all, nodeOf, holds);
+  if (nodeRefused !== null) return nodeRefused;
+
+  const childrenLock = locks.before.find(
+    (lock) => lock.keeps.includes("children") && !holds(lock.holder),
+  );
+  if (childrenLock !== undefined && !sameIds(before.children, next.children)) {
+    return refusalFor(next.id, childrenLock, "children", nodeOf);
+  }
+
+  const fieldsLock = locks.all.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
+  if (fieldsLock !== undefined) {
+    const diff = changedFieldSet(carriedFieldsOf(before, nodeOf), carriedFieldsOf(next, nodeOf));
+    if (diff !== null) return refusalFor(next.id, fieldsLock, "fields", nodeOf, diff);
+  }
+
+  for (const field of changedFields(before, next)) {
+    const refused = valueRefusalFor(next.id, field, locks.all, nodeOf, holds);
+    if (refused !== null) return refused;
+  }
+  return null;
+}
+
+/**
+ * Why committing `tx` over the graph `nodeOf` reads is refused by a lock
+ * that `holds` does not hold, or null when every lock admits it.
+ *
+ * Deletes are checked first, so a refused delete names the deleted node
+ * rather than its parent's children list.
+ */
+export function lockTxRefusal(
+  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  nodeOf: (id: NodeId) => KbNode | undefined,
+  holds: HoldsLock,
+): LockRefusal | null {
+  const chains = tagChains(nodeOf);
+
+  // 1. Deletes first: deleting a `node`-locked node is refused by its own id.
+  for (const id of tx.deletes) {
+    const before = nodeOf(id);
+    if (before === undefined) continue;
+    const lock = locksOn(before, nodeOf, chains).find(
+      (entry) => entry.keeps.includes("node") && !holds(entry.holder),
+    );
+    if (lock !== undefined) return refusalFor(id, lock, "delete", nodeOf);
+  }
+
+  const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
+  const afterNodeOf: LockNodeOf = (id) => upsertsById.get(id) ?? nodeOf(id);
+
+  // 2. Upserts: attachment changes, node/children/fields/values aspects, and locked-child placement.
+  for (const next of tx.upserts) {
+    const before = nodeOf(next.id);
+    const attached = attachmentRefusal(before, next, nodeOf, afterNodeOf, holds);
+    if (attached !== null) return attached;
+
+    const beforeLocks = locksOn(before, nodeOf, chains);
+    const nextLocks = locksOn(next, nodeOf, chains);
+    const nodeRefused =
+      before === undefined
+        ? newNodeRefusal(next, nextLocks, nodeOf, holds)
+        : existingNodeRefusal(
+            before,
+            next,
+            { before: beforeLocks, all: unionLocks(beforeLocks, nextLocks) },
+            nodeOf,
+            holds,
+          );
+    if (nodeRefused !== null) return nodeRefused;
+
+    const placed = childPlacementRefusal(
+      before?.children ?? [],
+      next.children,
+      nodeOf,
+      chains,
+      holds,
+    );
+    if (placed !== null) return placed;
+  }
+
+  return null;
+}
+
+/** A planned UI gesture checked against the commit's lock rule ({@link lockTxRefusal}). */
+type LockGesture =
+  | { readonly kind: "delete"; readonly id: NodeId; readonly parentId?: NodeId | null }
+  | { readonly kind: "move"; readonly id: NodeId; readonly parentId?: NodeId | null }
+  | { readonly kind: "untag"; readonly id: NodeId; readonly tagId?: NodeId }
+  | { readonly kind: "addTag"; readonly id: NodeId }
+  | { readonly kind: "addField"; readonly id: NodeId };
+
+const PERSON_HOLDS: HoldsLock = () => false;
+
+function parentNodeOf(
+  parentId: NodeId | null | undefined,
+  nodeOf: (id: NodeId) => KbNode | undefined,
+): KbNode | undefined {
+  return parentId === undefined || parentId === null ? undefined : nodeOf(parentId);
+}
+
+function moveGestureRefusal(
+  id: NodeId,
+  parentId: NodeId | null | undefined,
+  nodeOf: (id: NodeId) => KbNode | undefined,
+): LockRefusal | null {
+  const node = nodeOf(id);
+  if (node === undefined) return null;
+  const parent = parentNodeOf(parentId, nodeOf);
+  if (parent !== undefined && parent.children.includes(id)) {
+    return lockTxRefusal(
+      { upserts: [{ ...parent, children: parent.children.filter((c) => c !== id) }], deletes: [] },
+      nodeOf,
+      PERSON_HOLDS,
+    );
+  }
+  const lock = nodeLockOf(node, nodeOf, "node", PERSON_HOLDS);
+  return lock === null ? null : refusalFor(node.id, lock, "place", nodeOf);
+}
+
+function untagGestureRefusal(
+  id: NodeId,
+  tagId: NodeId | undefined,
+  nodeOf: (id: NodeId) => KbNode | undefined,
+): LockRefusal | null {
+  const node = nodeOf(id);
+  if (node === undefined) return null;
+  const types = node.props[SYSTEM_IDS.typeField] ?? [];
+  const kept =
+    tagId === undefined ? [] : types.filter((value) => !(value.t === "ref" && value.v === tagId));
+  const props = { ...node.props };
+  if (kept.length === 0) delete props[SYSTEM_IDS.typeField];
+  else props[SYSTEM_IDS.typeField] = kept;
+  return lockTxRefusal({ upserts: [{ ...node, props }], deletes: [] }, nodeOf, PERSON_HOLDS);
+}
+
+/**
+ * Whether `gesture` would be refused by an active lock for a person, asked
+ * through {@link lockTxRefusal} so disabled UI controls match the commit rule.
+ */
+export function lockGestureRefusal(
+  gesture: LockGesture,
+  nodeOf: (id: NodeId) => KbNode | undefined,
+): LockRefusal | null {
+  switch (gesture.kind) {
+    case "delete": {
+      const parent = parentNodeOf(gesture.parentId, nodeOf);
+      const upserts =
+        parent === undefined
+          ? []
+          : [{ ...parent, children: parent.children.filter((child) => child !== gesture.id) }];
+      return lockTxRefusal({ upserts, deletes: [gesture.id] }, nodeOf, PERSON_HOLDS);
+    }
+    case "move":
+      return moveGestureRefusal(gesture.id, gesture.parentId, nodeOf);
+    case "untag":
+      return untagGestureRefusal(gesture.id, gesture.tagId, nodeOf);
+    case "addTag": {
+      const node = nodeOf(gesture.id);
+      if (node === undefined) return null;
+      const props = {
+        ...node.props,
+        [SYSTEM_IDS.typeField]: [
+          ...(node.props[SYSTEM_IDS.typeField] ?? []),
+          { t: "ref" as const, v: "__kb_lock_probe_tag__" },
+        ],
+      };
+      return lockTxRefusal({ upserts: [{ ...node, props }], deletes: [] }, nodeOf, PERSON_HOLDS);
+    }
+    case "addField": {
+      const node = nodeOf(gesture.id);
+      if (node === undefined) return null;
+      const props = {
+        ...node.props,
+        __kb_lock_probe_field__: [{ t: "str" as const, v: "" }],
+      };
+      return lockTxRefusal({ upserts: [{ ...node, props }], deletes: [] }, nodeOf, PERSON_HOLDS);
+    }
+    default:
+      return null;
+  }
+}

@@ -801,10 +801,73 @@ type PropValue =
   Edit that unlocks the row (DESIGN-UI.md → Field values). The write rule
   reads it in one place, `fieldWriting` in `@kb/model`'s `system-write.ts`
   (`open`, `managed` or `closed`); `isWritableField` is whether it is not
-  `closed`. A field whose value mirrors something outside the store, which
-  no constraint can check (a calendar sync's event id), would need the
-  commit to refuse anyone but its family; there is no such lock yet
-  (GAP [[01M74AS94FM8GDGF3W10M84P43]]).
+  `closed`. A field or node whose writes belong solely to its holder uses a
+  **lock** (below).
+- **Locks** (`lock.ts` in `@kb/model`). When a family owns data that no
+  constraint can validate — values mirroring something outside kb (a
+  calendar sync's event id), or records kept exclusively through the
+  family's actions (an expense ledger) — it protects them with a **lock**
+  stored as ordinary data on the graph:
+  - A lock is a node of `sys.tag.lock` (`sys.lock.<family>.<name>` when
+    declared in `ExtensionDeclaration.locks`, filed under
+    `sys.extension.<family>`), carrying four tucked fields:
+    `sys.f.lock.holder` (ref, one — today an extension's node, leaving room
+    for a person or role later), `sys.f.lock.keeps` (refs to
+    `sys.lock.keeps.{node,children,fields,values}`), `sys.f.lock.fields`
+    (refs scoping `values`; absent means every field), and
+    `sys.f.lock.edit` (text, one — a local action id stored as
+    `ext.<family>.<edit>`, invoked with `{ id }` on edit gestures).
+  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order` (when both
+    are ranked and differ), deletion, and place among siblings
+    (`keepsOrder`); `children` forbids any change to the node's children
+    list (leaving it out allows a person's untagged children under a locked
+    node); `fields` keeps the set of fields carried (`keys with values ∪
+    templateFieldsOf(tags)`, so filling or clearing a templated slot is
+    allowed); `values` keeps the values of the covered fields. Every aspect
+    ignores `updatedAt`, `sys.f.type` (`node`'s), and the attachment
+    fields.
+  - Attachments: `sys.f.locks` (on any node, for that node),
+    `sys.f.locks.tagged` (on a tag, for every node of that tag via
+    `tagChains(nodeOf).kindsOf` so extending tags inherit it), and
+    `sys.f.locks.values` (on a field, for that field's values on every
+    node), all tucked. In `foldSeed`, a family may attach declared locks
+    only to tags and fields it owns. Attaching or detaching a lock in any
+    attachment field is itself holder-only, so an extension sets or clears
+    a per-node lock by writing `sys.f.locks` through `node.update` inside
+    one of its own actions.
+  - **Holder-only writes via the sealed call chain.** `RunningCall` carries
+    `family` (the family providing the called action, or null for core) and
+    `within` (the enclosing `ActionFrame[]`, outermost first), derived and
+    frozen by `invokeCall` in `@kb/operations` and never settable by any
+    caller or request schema. Guards receive `family` and `within` read-only
+    on `GuardCall` and `CommitCall` (and in `kb-ext-sdk`); guards and
+    interceptors run at `read` scope so they cannot write even inside a
+    holder's chain, and reactions reset `CurrentCall` to null so a family's
+    reaction writes through one of its own actions. A commit admits a
+    locked write iff `holdsFor(call)` sees the holder's family in
+    `callChain(call)`; every other caller (page replica, CLI, MCP, agent,
+    HTTP, another extension, or a direct `node.batch` with a forged `via`)
+    is refused with a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by
+    <by> — change it in <by>"` for CLI/agents, `"Kept by <by> — change it
+    in <by>."` for a person.
+  - **Force, switched-off holder, undo, edit action, and rank.**
+    `persistAttempt` runs `lockTxRefusal` whenever `systemWrites !==
+    "system"`, so `--force` does **not** bypass a lock and refusals never
+    suggest it. Switching the holding extension off
+    (`sys.f.extension.enabled = false` on its node) releases all of its
+    locks across every surface so the owner can always reach their data by
+    a deliberate, visible step (and switching it back on re-engages them;
+    `--force` can also edit the `sys.lock.*` node itself if needed).
+    Undoing a holder's write replays outside the holder's call chain and is
+    refused; reversals go through the holder's actions. In the UI, locked
+    rows render identically to other rows (no owner chip), using the
+    existing read-only path (`rowTextReadOnlyReason` → hover padlock and
+    select-not-focus; `useFieldWrite` → read-only at rest with no Edit
+    unlock), disabling delete, drag, untag, add-tag and add-field ahead of
+    the write via `lockGestureRefusal`, and routing Enter or typing on a
+    locked row to `lock.edit` with `{ id }` (or showing the reason when
+    absent). `rankTx` runs inside the store after the lock check, and
+    sibling insertions never rewrite a locked sibling's `order`.
 - **System nodes**, seeded on init, are ordinary nodes with reserved ids:
   `sys.field` (the type of fields), `sys.tag` (the type of tags),
   `sys.f.type` (the "type/tag" field), `sys.f.fields` (tag→templated fields).

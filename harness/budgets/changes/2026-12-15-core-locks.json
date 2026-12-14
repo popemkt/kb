@@ -1,0 +1,16 @@
+{
+  "reason": "Core general lock primitive and sealed enclosing-action provenance: @kb/model adds kept-order.ts and lock.ts (+2 modules in cli-closure, +15 surface exports for lock reading, tx/gesture refusal, and declaration types) alongside LockRefusal in write-refusal.ts; @kb/contracts exports ActionFrame and callChain (+2 surface exports) for unspoofable RunningCall/GuardCall.within and family provenance; @kb/seed seeds sys.tag.lock, its fields/options, and folds declared extension locks; @kb/operations enforces lockTxRefusal in personWriteRefusal and persistAttempt; and the UI reads nodeLockOf, fieldValueLockOf, and lockGestureRefusal for read-only padlock/field/command gating (+11666 bytes in page-eager, +18693 bytes in cli-closure).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 18940,
+      "modules": 1
+    },
+    "page-eager": {
+      "bytes": 11800
+    },
+    "surface": {
+      "@kb/contracts": 2,
+      "@kb/model": 15
+    }
+  }
+}

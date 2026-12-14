@@ -20,7 +20,8 @@ import {
 const running = (scope: ActionMode["kind"]): RunningCall => ({
   invocation: { id: "ext.a.run", input: {}, actor: "human" },
   action: { id: "ext.a.run", mode: { kind: scope } },
-  depth: 1,
+  family: "a",
+  within: [],
   scope,
 });
 

@@ -17,7 +17,7 @@ import { writeRefusalOf, type NodeId, type WriteRefusal } from "@kb/model";
 import type { NodeIndex } from "@kb/query";
 import { BrowserHostService } from "../host";
 import { currentService } from "./plugins.ts";
-import { FROM_SOURCE } from "./contextual-ref";
+import { FROM_SOURCE, keptByReason } from "./contextual-ref";
 
 /** The names a refusal is worded with, read from the graph. */
 export interface RefusalNames {
@@ -48,6 +48,8 @@ export function personRefusal(refusal: WriteRefusal, names: RefusalNames): strin
   // A node no family seeds (an extension's own node) comes with kb itself.
   const owner = names.owner(refusal.id) ?? "kb";
   switch (refusal.rule) {
+    case "kept":
+      return keptByReason(refusal.by);
     case "virtual":
       return `${node} is read ${FROM_SOURCE}.`;
     case "mint":

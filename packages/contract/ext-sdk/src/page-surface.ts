@@ -81,6 +81,7 @@ export interface ProvidedView {
   readonly placements: readonly Placement[];
   readonly sample: unknown;
   readonly Component: FunctionComponent<ViewProps<never>>;
+  readonly frame?: RouteFrame;
 }
 
 /** Every view the page can draw, by its key's id. */
@@ -94,6 +95,8 @@ export declare function provideView<P>(
     /** The params the view contract mounts this view with. */
     readonly sample: P;
     readonly Component: FunctionComponent<ViewProps<P>>;
+    /** How a page it is the whole of is framed where no route opens it; default `fixed`. */
+    readonly frame?: RouteFrame;
   },
 ): ContributionEntry<ProvidedView>;
 

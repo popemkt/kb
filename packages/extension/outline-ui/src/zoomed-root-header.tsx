@@ -13,7 +13,6 @@ import {
   routePointerClick,
   InlineMarkdown,
   refLookOf,
-  rowName,
   rowTitle,
   rowTextReadOnlyReason,
   schemaOf,
@@ -51,11 +50,11 @@ function EditableTitle({
   const { isVirtual } = useGraphRead();
   // The same text channel as a row: what it shows and whether it can be
   // written are the row rules (`lib/contextual-ref`), not a second copy.
-  const readOnly = rowTextReadOnlyReason(node.id, node, schema, isVirtual) !== null;
+  const readOnlyReason = rowTextReadOnlyReason(node.id, node, schema, isVirtual);
+  const readOnly = readOnlyReason !== null;
   // At rest the title is the row's display text, rich: what a row draws at
   // rest, its references as pills (DESIGN.md → Display text).
   const title = rowTitle(node, schema);
-  const name = rowName(node, schema);
   const follow = useFollow();
   // Its edit is the page editor's, as a row's is: activated under its own
   // instance, so the page (and every backdrop reading `editing()`) knows the
@@ -87,7 +86,7 @@ function EditableTitle({
   if (readOnly) {
     return (
       <h1
-        title={`${name || "Untitled"} (system, read-only)`}
+        title={readOnlyReason}
         className={cn(TITLE_CLASS, "text-foreground/60")}
         data-zoom-title-readonly="true"
         onClick={(e) => routePointerClick(e, follow)}

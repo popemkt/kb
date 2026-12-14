@@ -61,6 +61,7 @@ import {
   isContextualRef,
   isQueryNode,
   isViewNode,
+  lockGestureRefusal,
   present,
   selectionRoots,
   togglesChecked,
@@ -393,6 +394,44 @@ function layoutOf(ctx: CommandContext): LayoutTree | null {
   return Result.isSuccess(params) ? params.success.root : null;
 }
 
+/** Node lookup over the command context's graph, used to check locks before offering a gesture. */
+function lockLookup(ctx: CommandContext) {
+  const byId = new Map(ctx.outline.wireNodes.map((node) => [node.id, node] as const));
+  const schema = browserHost().schema();
+  return (id: string) => byId.get(id) ?? schema.get(id);
+}
+
+/** Whether `gesture` is allowed for every target id (none refused by an active lock). */
+function allowsForTargets(
+  ctx: CommandContext,
+  ids: readonly string[],
+  kind: "delete" | "move" | "addTag" | "addField",
+): boolean {
+  if (ids.length === 0) return false;
+  const nodeOf = lockLookup(ctx);
+  return ids.every((id) => {
+    if (kind === "delete" || kind === "move") {
+      return (
+        lockGestureRefusal({ kind, id, parentId: ctx.outline.nodes.get(id)?.parentId }, nodeOf) ===
+        null
+      );
+    }
+    return lockGestureRefusal({ kind, id }, nodeOf) === null;
+  });
+}
+
+/** Whether at least one target node carries a tag that can be removed without hitting a lock. */
+function canRemoveAnyTag(ctx: CommandContext): boolean {
+  const nodeOf = lockLookup(ctx);
+  return ctx.target.nodeIds.some((id) => {
+    const row = ctx.outline.nodes.get(id);
+    const shownId = row === undefined ? id : shownNodeId(row);
+    return tagsOf(ctx, id).some(
+      (tagId) => lockGestureRefusal({ kind: "untag", id: shownId, tagId }, nodeOf) === null,
+    );
+  });
+}
+
 /**
  * The shell's own node commands. Each says where the node menu lists it,
  * and a conditional one when it is offered (`when`).
@@ -403,6 +442,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("make", 10),
     many: true,
     chrome: () => ({ label: "Add tag", icon: <HashIcon size={14} weight="bold" /> }),
+    when: (ctx) => allowsForTargets(ctx, shownIdsOf(ctx), "addTag"),
     run: (ctx) => ctx.palette.openStep("outline.add-tag"),
   },
   {
@@ -410,7 +450,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("make", 12),
     many: true,
     chrome: () => ({ label: "Remove tag…", icon: <HashIcon size={14} weight="regular" /> }),
-    when: (ctx) => ctx.target.nodeIds.some((id) => tagsOf(ctx, id).length > 0),
+    when: canRemoveAnyTag,
     run: (ctx) => ctx.palette.openStep("outline.remove-tag"),
   },
   {
@@ -469,6 +509,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("make", 40),
     many: true,
     chrome: () => ({ label: "Add field", icon: <TextTIcon size={14} weight="bold" /> }),
+    when: (ctx) => allowsForTargets(ctx, shownIdsOf(ctx), "addField"),
     run: (ctx) => ctx.palette.openStep("outline.add-field"),
   },
   {
@@ -562,12 +603,14 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     id: "indent",
     menu: nodeMenu("arrange", 10),
     chrome: () => ({ label: "Indent", icon: <ArrowRightIcon size={14} /> }),
+    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.indentNodes([nodeId])),
   },
   {
     id: "outdent",
     menu: nodeMenu("arrange", 20),
     chrome: () => ({ label: "Outdent", icon: <ArrowBendUpLeftIcon size={14} /> }),
+    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => nodeAction(ctx, (nodeId, writes) => writes.outdentNodes([nodeId])),
   },
   {
@@ -576,6 +619,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("arrange", 30),
     many: true,
     chrome: () => ({ label: "Move to…", icon: <ArrowBendDownRightIcon size={14} /> }),
+    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => ctx.palette.openStep("outline.move-to"),
   },
   {
@@ -584,6 +628,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("arrange", 35),
     many: true,
     chrome: () => ({ label: "Move and leave reference…", icon: <ArrowsSplitIcon size={14} /> }),
+    when: (ctx) => allowsForTargets(ctx, ctx.target.nodeIds, "move"),
     run: (ctx) => ctx.palette.openStep("outline.move-leaving-reference"),
   },
   {
@@ -659,6 +704,10 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
       label: ctx.target.nodeIds.length > 1 ? "Delete nodes" : "Delete node",
       icon: <TrashIcon size={14} />,
     }),
+    when: (ctx) => {
+      const roots = selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
+      return allowsForTargets(ctx, roots, "delete");
+    },
     // A selected row under another selected row goes with it.
     run: (ctx) => {
       const roots = selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
