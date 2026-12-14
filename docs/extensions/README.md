@@ -366,10 +366,11 @@ export const declaration = defineExtension({
 - Upgrading a declaration's `keeps`, `fields`, or `edit`, or adding new
   `tags` / `values` attachments on seeded tags or fields, propagates
   automatically to existing stores on the next open (`ensureSystemSeed`,
-  keeping person-edited labels). Removing a lock or detaching an existing
-  lock attachment from a seeded tag or field is done through an explicit
-  family migration (`MigrationPoint`, which holds its own locks) or
-  `SeedRetirement`.
+  keeping person-edited labels; manual `--force` edits to those four
+  policy fields revert on the next open while the family is installed).
+  Removing a lock or detaching an existing lock attachment from a seeded
+  tag or field is done through an explicit family migration
+  (`MigrationPoint`, which holds its own locks) or `SeedRetirement`.
 - Writes covered by a lock succeed only inside the holder's own actions,
   including nested `invokeAction` calls (checked via the sealed
   `RunningCall.within` / `family` stack, also exposed read-only on
@@ -378,11 +379,16 @@ export const declaration = defineExtension({
   family's own actions to write locked data.
 - To lock or unlock a single node from an action, write `sys.f.locks` via
   `invokeAction("node.update", { id, setProps: [{ field: "sys.f.locks", value: { t: "ref", v: "sys.lock.<name>.<lock>" } }] })`
-  (or `unsetProps` to release it). Attaching and detaching are holder-only.
+  (or `unsetProps` to release it). Attaching and detaching are holder-only;
+  extensions, reactions, and migrations may attach `sys.f.locks.tagged` /
+  `sys.f.locks.values` only to nodes they own, and `sys.f.locks` cannot
+  target another family's `sys.*` node or a node already locked by another
+  holder.
 - Switching an extension off (`extension.switch` / Settings) releases its
   locks so the owner can always reach their data; switching it back on
-  re-engages them. Extensions and reactions cannot switch any extension or
-  alter another family's lock nodes (even with `force`).
+  re-engages them. Extensions, reactions, and migrations cannot switch
+  any extension, delete another family's lock-carrying tag/field nodes,
+  or alter another family's lock nodes (even with `force`).
 - Page views contributed with `provideView` from `kb-ext-sdk/page` may pass
   `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) to control how
   the pane frames the full-page view.

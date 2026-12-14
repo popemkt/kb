@@ -509,6 +509,69 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal({ upserts: [{ ...locked, props: {} }], deletes: [] }, nodeOf, AS_KITTY),
     ).toBeNull();
   });
+
+  test("deleting an active lock carrier or dropping an extends edge to one is holder-only (and released when holder is off)", () => {
+    const tagLock = lockNode("sys.lock.kitty.expense", KITTY, ["node"]);
+    const valLock = lockNode("sys.lock.kitty.ext", KITTY, ["values"]);
+    const tag = node("sys.tag.kitty.expense", "expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: tagLock.id }],
+    });
+    const subtag = node("sys.tag.kitty.sub", "sub", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.extendsField]: [{ t: "ref", v: tag.id }],
+    });
+    const field = node("sys.f.kitty.ext", "ext", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+      [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: valLock.id }],
+    });
+    const kittyOn = node(KITTY, "Kitty");
+    const kittyOff = node(KITTY, "Kitty", {
+      [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool", v: false }],
+    });
+    const nodeOf = graph(kittyOn, tagLock, valLock, tag, subtag, field);
+
+    // Non-holder deleting tag or field carrier is refused.
+    expect(lockTxRefusal({ upserts: [], deletes: [tag.id] }, nodeOf, AS_OTHER)).toMatchObject({
+      rule: "kept",
+      id: tag.id,
+      part: "lock",
+      field: SYSTEM_IDS.locksTaggedField,
+    });
+    expect(lockTxRefusal({ upserts: [], deletes: [field.id] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: field.id,
+      part: "lock",
+      field: SYSTEM_IDS.locksValuesField,
+    });
+    // Non-holder stripping extends edge to a locked ancestor tag is refused.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [
+            { ...subtag, props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] } },
+          ],
+          deletes: [],
+        },
+        nodeOf,
+        AS_OTHER,
+      ),
+    ).toMatchObject({
+      rule: "kept",
+      id: subtag.id,
+      part: "lock",
+      field: SYSTEM_IDS.extendsField,
+    });
+    // Holder succeeds on all three.
+    expect(
+      lockTxRefusal({ upserts: [], deletes: [tag.id, field.id] }, nodeOf, AS_KITTY),
+    ).toBeNull();
+    // Switching holder off releases carrier delete protection for the owner escape hatch.
+    const nodeOfOff = graph(kittyOff, tagLock, valLock, tag, subtag, field);
+    expect(
+      lockTxRefusal({ upserts: [], deletes: [tag.id, field.id] }, nodeOfOff, PERSON),
+    ).toBeNull();
+  });
 });
 
 describe("kept WriteRefusal wording and schema", () => {

@@ -196,12 +196,17 @@ import {
 } from "kb-ext-sdk";
 
 const EXPENSE = ${JSON.stringify(EXPENSE)};
+const EXT_ID = ${JSON.stringify(EXT_ID)};
 const EXPENSE_LOCK = ${JSON.stringify(lockNodeId("kitty", "expense"))};
+const DENIAL_LOCK = ${JSON.stringify(lockNodeId("rival", "denial"))};
 const KITTY_EXT_NODE = ${JSON.stringify(extensionNodeId("kitty"))};
 
 export const declaration = defineExtension({
   name: "rival",
   label: "Rival",
+  locks: {
+    denial: { keeps: ["node", "values"] },
+  },
 });
 const any = { parse: (v) => v };
 const act = (id, mode, effect) =>
@@ -255,6 +260,21 @@ export default definePlugin({
                   force: true,
                 });
                 return { del, upd };
+              }),
+            ),
+            act("deleteCarriersAndEdit", { kind: "write" }, ({ id, text }) =>
+              Effect.gen(function* () {
+                const delTag = yield* invokeAction("node.delete", { id: EXPENSE, force: true });
+                const delField = yield* invokeAction("node.delete", { id: EXT_ID, force: true });
+                const edit = yield* invokeAction("node.update", { id, text });
+                return { delTag, delField, edit };
+              }),
+            ),
+            act("attachForeign", { kind: "write" }, ({ target, field, force }) =>
+              invokeAction("node.update", {
+                id: target,
+                setProps: [{ field, value: { t: "ref", v: DENIAL_LOCK } }],
+                ...(force ? { force: true } : {}),
               }),
             ),
             act("reactionReceipts", { kind: "read" }, () => {
@@ -632,9 +652,59 @@ describe("core locks across callers and nested invokeAction chains", () => {
     }[];
     expect(reactionList).toHaveLength(1);
     expect(reactionList[0]).toMatchObject({ status: "failed", code: "forbidden" });
+
+    // 5. Rival force-deleting Kitty's attachment carrier tag or field is refused; expense stays locked.
+    const carrierAttack = await invoke(ctx, {
+      id: "ext.rival.deleteCarriersAndEdit",
+      input: { id: expenseId, text: "Stolen after carrier delete" },
+      actor: "human",
+      approved: true,
+    });
+    expect(carrierAttack.status).toBe("succeeded");
+    const carrierOut = (carrierAttack.status === "succeeded" ? carrierAttack.output : null) as {
+      delTag: { status: string; code?: string };
+      delField: { status: string; code?: string };
+      edit: { status: string; code?: string };
+    };
+    expect(carrierOut.delTag).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(carrierOut.delField).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(carrierOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(ctx.index.getNode(EXPENSE)).toBeDefined();
+    expect(ctx.index.getNode(EXT_ID)).toBeDefined();
+    expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
+
+    // 6. Rival cannot attach its own lock onto Kitty's tag/field, core fields, or a Kitty-locked node.
+    const customField = await invoke(ctx, {
+      id: "node.add",
+      input: { text: "My custom field", tags: [SYSTEM_IDS.field] },
+      actor: "cli",
+    });
+    const customFieldId = present(
+      customField.status === "succeeded" ? (customField.output as { id: string }) : undefined,
+      "custom field",
+    ).id;
+    for (const attempt of [
+      { target: EXPENSE, field: SYSTEM_IDS.locksTaggedField, force: true },
+      { target: SYSTEM_IDS.descriptionField, field: SYSTEM_IDS.locksValuesField, force: true },
+      { target: customFieldId, field: SYSTEM_IDS.locksValuesField, force: false },
+      { target: EXPENSE, field: SYSTEM_IDS.locksField, force: true },
+      { target: expenseId, field: SYSTEM_IDS.locksField, force: false },
+    ]) {
+      const res = await invoke(ctx, {
+        id: "ext.rival.attachForeign",
+        input: attempt,
+        actor: "human",
+        approved: true,
+      });
+      expect(res.status).toBe("succeeded");
+      expect(res.status === "succeeded" ? res.output : null).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+      });
+    }
   });
 
-  test("migrations enforce locks: a rival family's migration is refused while the holder's own migration succeeds", async () => {
+  test("migrations enforce locks and lock controls: rival migrations cannot steal, disable, delete carriers, or hijack locks", async () => {
     const root = await lockFixtureRoot();
     const ctx = await openKb(root);
 
@@ -662,6 +732,48 @@ describe("core locks across callers and nested invokeAction chains", () => {
             upserts: graph.nodes
               .filter((node) => node.id === expenseId)
               .map((node) => ({ ...node, text: "Stolen by migration", updatedAt: graph.at })),
+            deletes: [],
+          }),
+        },
+        {
+          id: "disable-kitty",
+          title: "Try to disable Kitty via migration",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((node) => node.id === extensionNodeId("kitty"))
+              .map((node) => ({
+                ...node,
+                props: {
+                  ...node.props,
+                  [SYSTEM_IDS.extensionEnabledField]: [{ t: "bool" as const, v: false }],
+                },
+                updatedAt: graph.at,
+              })),
+            deletes: [],
+          }),
+        },
+        {
+          id: "delete-carrier",
+          title: "Try to delete Kitty tag carrier via migration",
+          run: () => ({ upserts: [], deletes: [EXPENSE] }),
+        },
+        {
+          id: "hijack-tag",
+          title: "Try to attach rival lock onto Kitty tag via migration",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((node) => node.id === EXPENSE)
+              .map((node) => ({
+                ...node,
+                props: {
+                  ...node.props,
+                  [SYSTEM_IDS.locksTaggedField]: [
+                    ...(node.props[SYSTEM_IDS.locksTaggedField] ?? []),
+                    { t: "ref" as const, v: lockNodeId("rival", "denial") },
+                  ],
+                },
+                updatedAt: graph.at,
+              })),
             deletes: [],
           }),
         },
@@ -700,12 +812,28 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "succeeded",
     );
 
-    // Rival migration cannot preview or apply changes to Kitty's locked expense.
-    const rivalPreview = await runWith("migration.preview", { migration: "rival.steal" });
-    expect(rivalPreview).toMatchObject({
+    // Rival migrations cannot edit locked data, disable Kitty, delete carriers, or hijack Kitty's tag.
+    expect(await runWith("migration.preview", { migration: "rival.steal" })).toMatchObject({
       status: "failed",
       code: "forbidden",
       details: expect.objectContaining({ rule: "kept", id: expenseId, by: "Kitty" }),
+    });
+    expect(await runWith("migration.preview", { migration: "rival.disable-kitty" })).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "switch", id: extensionNodeId("kitty") }),
+    });
+    expect(await runWith("migration.preview", { migration: "rival.delete-carrier" })).toMatchObject(
+      {
+        status: "failed",
+        code: "forbidden",
+        details: expect.objectContaining({ rule: "kept", id: EXPENSE, by: "Kitty" }),
+      },
+    );
+    expect(await runWith("migration.preview", { migration: "rival.hijack-tag" })).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "lock_target", id: EXPENSE }),
     });
     expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
 

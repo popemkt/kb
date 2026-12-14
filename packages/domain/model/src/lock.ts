@@ -295,6 +295,45 @@ function unionLocks(first: readonly Lock[], second: readonly Lock[]): Lock[] {
   return out;
 }
 
+/** Deleting a tag or field node carrying active lock attachments detaches those locks. */
+function carrierDeleteRefusal(
+  before: KbNode,
+  nodeOf: LockNodeOf,
+  holds: HoldsLock,
+): LockRefusal | null {
+  for (const attachField of [SYSTEM_IDS.locksTaggedField, SYSTEM_IDS.locksValuesField]) {
+    const lock = resolveActiveLocks(refValuesOf(before, attachField), nodeOf).find(
+      (entry) => !holds(entry.holder),
+    );
+    if (lock !== undefined) return refusalFor(before.id, lock, "lock", nodeOf, attachField);
+  }
+  return null;
+}
+
+/** Dropping a `sys.f.extends` ancestor carrying an active tag lock detaches it from subtags. */
+function extendsLockRefusal(
+  before: KbNode | undefined,
+  next: KbNode,
+  nodeOf: LockNodeOf,
+  chains: ReturnType<typeof tagChains>,
+  holds: HoldsLock,
+): LockRefusal | null {
+  if (before === undefined) return null;
+  const nextExtends = new Set(refValuesOf(next, SYSTEM_IDS.extendsField));
+  for (const dropped of refValuesOf(before, SYSTEM_IDS.extendsField)) {
+    if (nextExtends.has(dropped)) continue;
+    const lock = resolveActiveLocks(
+      chains
+        .ancestors(dropped)
+        .flatMap((tagId) => refValuesOf(nodeOf(tagId), SYSTEM_IDS.locksTaggedField)),
+      nodeOf,
+    ).find((entry) => !holds(entry.holder));
+    if (lock !== undefined)
+      return refusalFor(next.id, lock, "lock", nodeOf, SYSTEM_IDS.extendsField);
+  }
+  return null;
+}
+
 /** Check whether any lock id was added to or removed from an attachment field by a non-holder. */
 function attachmentRefusal(
   before: KbNode | undefined,
@@ -456,7 +495,7 @@ export function lockTxRefusal(
 ): LockRefusal | null {
   const chains = tagChains(nodeOf);
 
-  // 1. Deletes first: deleting a `node`-locked node is refused by its own id.
+  // 1. Deletes first: deleting a `node`-locked node or an active lock carrier is refused by its own id.
   for (const id of tx.deletes) {
     const before = nodeOf(id);
     if (before === undefined) continue;
@@ -464,16 +503,20 @@ export function lockTxRefusal(
       (entry) => entry.keeps.includes("node") && !holds(entry.holder),
     );
     if (lock !== undefined) return refusalFor(id, lock, "delete", nodeOf);
+    const carrier = carrierDeleteRefusal(before, nodeOf, holds);
+    if (carrier !== null) return carrier;
   }
 
   const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: LockNodeOf = (id) => upsertsById.get(id) ?? nodeOf(id);
 
-  // 2. Upserts: attachment changes, node/children/fields/values aspects, and locked-child placement.
+  // 2. Upserts: attachment changes, extends lock stripping, node/children/fields/values aspects, and placement.
   for (const next of tx.upserts) {
     const before = nodeOf(next.id);
     const attached = attachmentRefusal(before, next, nodeOf, afterNodeOf, holds);
     if (attached !== null) return attached;
+    const unextended = extendsLockRefusal(before, next, nodeOf, chains, holds);
+    if (unextended !== null) return unextended;
 
     const beforeLocks = locksOn(before, nodeOf, chains);
     const nextLocks = locksOn(next, nodeOf, chains);

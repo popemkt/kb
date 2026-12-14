@@ -832,16 +832,27 @@ type PropValue =
     node), all tucked. In `foldSeed`, a family may attach declared locks
     only to tags and fields it owns, and `fields` must name known seeded
     field definitions. Attaching or detaching a lock in any attachment
-    field is itself holder-only, so an extension sets or clears a per-node
-    lock by writing `sys.f.locks` through `node.update` inside one of its
-    own actions.
-  - **Seed evolution.** On open, `ensureSystemSeed` reconciles the declared
-    policy props (`holder`, `keeps`, `fields`, `edit`) on existing seeded
-    `sys.lock.*` nodes (preserving person-edited labels and extra props)
-    and unions newly declared `tags`/`values` attachments onto seeded tags
-    and fields. Removing a lock or detaching an existing attachment from a
-    seeded tag or field is an explicit family migration (`MigrationPoint`)
-    or `SeedRetirement`.
+    field is itself holder-only, as is deleting a tag or field node
+    carrying an active `sys.f.locks.tagged` / `sys.f.locks.values` lock or
+    dropping a `sys.f.extends` edge to an ancestor tag carrying one. At
+    runtime, automated callers (extensions, reactions, migrations) may
+    attach `sys.f.locks.tagged` / `sys.f.locks.values` only to nodes
+    owned by the lock's holder (`:node/owner`), and may attach per-node
+    `sys.f.locks` only to non-`sys.*` nodes (or `sys.*` nodes the holder
+    owns) not already locked by another holder; a trusted extension's
+    per-node locks on person nodes are released by switching it off.
+  - **Seed evolution.** On open, `ensureSystemSeed` reconciles the four
+    declared policy props (`holder`, `keeps`, `fields`, `edit`) on
+    existing seeded `sys.lock.*` nodes against the installed family's
+    declaration (preserving person-edited labels and extra props) and
+    unions newly declared `tags`/`values` attachments onto seeded tags
+    and fields. Any manual `--force` edit to those four policy fields on
+    a seeded `sys.lock.*` node therefore reverts on the next open while
+    the family is installed; switching the holding extension off
+    (`extension.switch` / Settings) is the durable owner escape hatch.
+    Removing a lock or detaching an existing attachment from a seeded tag
+    or field is an explicit family migration (`MigrationPoint`) or
+    `SeedRetirement`.
   - **Holder-only writes via the sealed call chain.** `RunningCall` carries
     `family` (the family providing the called action, or null for core) and
     `within` (the enclosing `ActionFrame[]`, outermost first), derived and
@@ -857,9 +868,11 @@ type PropValue =
     is refused with a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by
     <by> — change it in <by>"` for CLI/agents, `"Kept by <by> — change it
     in <by>."` for a person. `migration.preview` and `migration.apply`
-    check the planned writes against `lockTxRefusal` with the migrating
-    family's holds, so a family can migrate its own locked data while a
-    different family's migration is refused.
+    check the planned writes against both `lockControlTxRefusal` and
+    `lockTxRefusal` with the migrating family's holds, so a family can
+    migrate its own locked data while a different family's migration
+    cannot edit its data, delete its lock/tag/field carriers, toggle
+    extension switches, or attach locks to nodes it does not own.
   - **Force, switched-off holder, lock controls, merge driver, undo, edit
     action, and rank.** `persistAttempt` runs `lockControlRefusal` and
     `lockTxRefusal` whenever `systemWrites !== "system"`, so `--force` does

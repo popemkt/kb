@@ -52,6 +52,7 @@ import {
 import { trustDigest } from "@kb/sandbox";
 import { persistPlannedEffect, reloadEffect } from "./session.ts";
 import { currentBackup, storeRestoreEffect } from "./store-backup.ts";
+import { lockControlTxRefusal, ownerOfFrom } from "./write-refusal.ts";
 
 /** What the digest of a plan covers; a change to it makes every preview stale. */
 const PLAN_FORMAT = "kb.migration/1";
@@ -216,7 +217,7 @@ const planOf = Effect.fn("migration.planOf")(function* (
   migration: OwnedMigration,
   nodes: readonly KbNode[],
   at: string,
-): Effect.fn.Return<Plan, DomainError> {
+): Effect.fn.Return<Plan, DomainError, KbCtx> {
   const graph = graphOf(nodes, at);
   const planned = yield* Effect.try({
     try: () => migration.run(graph),
@@ -249,7 +250,16 @@ const planOf = Effect.fn("migration.planOf")(function* (
   });
   const deletes = [...new Set(planned.deletes)].filter((del) => graph.nodeOf(del) !== undefined);
   const holderId = extensionNodeId(migration.owner);
-  const locked = lockTxRefusal({ upserts: changed, deletes }, graph.nodeOf, (h) => h === holderId);
+  const holds = (h: NodeId) => h === holderId;
+  const ownerOf = ownerOfFrom((yield* KbCtx).index);
+  const control = lockControlTxRefusal({ upserts: changed, deletes }, graph.nodeOf, ownerOf, holds);
+  if (control !== null) {
+    return yield* domainError("forbidden", control.message, {
+      ...control.details,
+      migration: id,
+    });
+  }
+  const locked = lockTxRefusal({ upserts: changed, deletes }, graph.nodeOf, holds);
   if (locked !== null) {
     return yield* domainError("forbidden", writeRefusalMessage(locked), {
       ...locked,
