@@ -79,6 +79,16 @@ export const SYSTEM_IDS = {
   showTucked: "sys.show.tucked",
   showNever: "sys.show.never",
   /**
+   * How a field's row is drawn where show places one (DESIGN.md → Data
+   * model → field display): a ref to one of its own three children below;
+   * absent reads row (the label beside its values). Read by `fieldFormOf`;
+   * a chip or tucked field is drawn as its show says, form or none.
+   */
+  formField: "sys.f.form",
+  formRow: "sys.form.row",
+  formValue: "sys.form.value",
+  formInline: "sys.form.inline",
+  /**
    * The checkbox show took over from: read, never written. Its `true` is
    * show hidden on a field whose show names no option (`fieldShowOf`).
    */

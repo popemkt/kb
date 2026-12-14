@@ -21,6 +21,7 @@ import {
   useNode,
   useNodePaletteOpen,
   usePane,
+  type VisibleProp,
 } from "@kb/ui-sdk";
 import { extensionNodeId } from "@kb/model";
 import { showsChildCounts } from "@kb/outline";
@@ -175,12 +176,28 @@ export const NodeBlock = memo(function NodeBlock({
   const pane = usePane();
 
   // The node's fields, resolved and opened (DESIGN-UI.md → Field values):
-  // the row owns the state, since the section it feeds is drawn under it.
-  const rowFields = useRowFields(shown);
+  // the row owns the state, since it draws the node's line the inline
+  // values stand on, and the section the chips stand in.
+  const rowFields = useRowFields(shown, nodeId, instanceKey);
 
   if (!node || !shown) return null;
 
   const check = rowCheckOf(shown, schema);
+  // On the node's own line: a field show places as a row whose form says
+  // inline, holding a value to draw. A row view owns the line, so inline
+  // fields fall back to their row there, and a field open as a row stays a
+  // row, whatever its form.
+  const inlineFields: VisibleProp[] =
+    rowView === null
+      ? rowFields.props.filter(
+          (p) =>
+            p.placement === "row" &&
+            p.form === "inline" &&
+            p.values.length > 0 &&
+            !rowFields.opened.has(p.fieldId),
+        )
+      : [];
+  const inlineIds = new Set(inlineFields.map((p) => p.fieldId));
   const chrome = resolveRowChrome({
     node,
     schema,
@@ -245,6 +262,14 @@ export const NodeBlock = memo(function NodeBlock({
                 }
                 onActivate={handleActivate}
                 onKeyDown={handleKeyDown}
+                inlineFields={inlineFields}
+                onOpenField={(fieldId) => {
+                  // The field's editor is a row among the rows: a press on a
+                  // closed row opens it, as the row the chip's field opened in
+                  // was open already (its chips stand in its section).
+                  if (!open) toggleCollapse(instanceKey);
+                  rowFields.openField(fieldId, "inline");
+                }}
               />
             }
           />
@@ -288,7 +313,7 @@ export const NodeBlock = memo(function NodeBlock({
             depth={depth}
             instanceKey={instanceKey}
             props={rowFields.props}
-            inline={new Set()}
+            inline={inlineIds}
             opened={new Set(rowFields.opened.keys())}
             onOpen={rowFields.openField}
             onClose={rowFields.closeField}

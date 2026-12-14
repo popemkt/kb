@@ -18,6 +18,7 @@ import { outlineTriggers } from "./outline-triggers";
 import { openReferencesOf, opensInPlace } from "./open-references";
 import { useOutlineStore } from "./outline.store";
 import { RowView } from "./row-view";
+import { InlineFieldValues, type InlineField } from "./inline-field-values";
 
 /** The text host's `display`: the row's text, placed by the row view `view`. */
 function drawnAs(view: ViewKey<unknown>, nodeId: string, markdown: string) {
@@ -62,8 +63,15 @@ export function NodeContent({
   node: OutlineNode;
   /** The view the shown node's row is drawn as, if its tag names one this page draws. */
   rowView?: ViewKey<unknown> | null;
+  /**
+   * The fields drawn on the node's own line (form inline), resolved by the
+   * row; none while a row view owns the line or the row is edited.
+   */
+  inlineFields?: readonly InlineField[];
+  /** Open an inline value's field as a row among the rows, as a chip's press does. */
+  onOpenField?: (fieldId: string) => void;
 }) {
-  const { rowView, ...hostProps } = props;
+  const { rowView, inlineFields = [], onOpenField, ...hostProps } = props;
   const binding = useNodeTextBinding(props.instanceKey);
   const content = rowText(node, binding.schema);
   const textNodeId = shownNodeId(node);
@@ -100,6 +108,11 @@ export function NodeContent({
       nodeId={node.id}
       content={content}
       shown={rowTitle(node, binding.schema)}
+      afterText={
+        inlineFields.length === 0 || onOpenField === undefined ? undefined : (
+          <InlineFieldValues fields={inlineFields} schema={binding.schema} onOpen={onOpenField} />
+        )
+      }
       display={
         rowView === undefined || rowView === null
           ? undefined

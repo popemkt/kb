@@ -1,0 +1,8 @@
+{
+  "reason": "Field display's second axis, form: how a field show places as a row is drawn. @kb/model's field-form.ts states the three options' vocabulary and the seededFormField fold the page carries; fieldFormOf and seededField's form option ride the model barrel into the CLI graph (the show vocabulary's route). The page's eager half grows by the row's resolution of each field's form, the inline values' line (a number's and a date's reading, the field type lookup) and the value-only row's hidden label.",
+  "raise": {
+    "surface": { "@kb/model": 5 },
+    "cli-closure": { "bytes": 1400, "modules": 1 },
+    "page-eager": { "bytes": 5000 }
+  }
+}

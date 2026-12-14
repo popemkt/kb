@@ -221,8 +221,10 @@ export function ZoomedRootHeader({
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
   const described = useDescriptionShown(node.id, titleKey);
   // The page's fields, resolved as a row's are, and the fields opened from a
-  // chip, the page's passing state (DESIGN-UI.md → Field values).
-  const fields = useRowFields(node);
+  // chip, the page's passing state (DESIGN-UI.md → Field values). A field a
+  // form draws on the node's own line draws its row on the page: the head's
+  // title owns its line, and the fields follow as rows.
+  const fields = useRowFields(node, node.id, titleKey);
 
   return (
     <div

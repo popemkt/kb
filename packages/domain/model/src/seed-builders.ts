@@ -2,6 +2,7 @@
 import { SYSTEM_IDS, type KbNode } from "./model.ts";
 import { cardinalityValue, fieldTypeValue, type FieldType } from "./field-type.ts";
 import { FIELD_SHOW_OPTION_IDS, type FieldShow } from "./field-show.ts";
+import { FIELD_FORM_OPTION_IDS, type FieldForm } from "./field-form.ts";
 
 /** What a field that holds one value declares: its cardinality. */
 const SINGLE: KbNode["props"] = { [SYSTEM_IDS.cardinalityField]: [cardinalityValue("one")] };
@@ -15,6 +16,12 @@ export interface FieldOptions {
    * always (DESIGN.md → Data model → field display).
    */
   readonly show?: FieldShow;
+  /**
+   * How its row is drawn where show places one (`sys.f.form`); left out,
+   * the label beside its values, which every field drew before form
+   * (DESIGN.md → Data model → field display).
+   */
+  readonly form?: FieldForm;
   /** Any other declaration it carries. */
   readonly props?: KbNode["props"];
 }
@@ -38,14 +45,16 @@ export interface FieldOptions {
  * `sys.f.show`), by what it holds: never for a node's structure or a field
  * a surface of its own writes, tucked for machine and sync state, when
  * filled for a value a node of the kind may or may not carry; left out, it
- * is always a row (DESIGN.md → Data model → field display).
+ * is always a row. It may also say how its row is drawn (`form`, which
+ * writes `sys.f.form`): left out, the label beside its values (DESIGN.md →
+ * Data model → field display).
  */
 export function seededField(
   id: string,
   text: string,
   type: FieldType,
   at: string,
-  { one = false, show, props = {} }: FieldOptions = {},
+  { one = false, show, form, props = {} }: FieldOptions = {},
 ): KbNode {
   return {
     id,
@@ -57,6 +66,9 @@ export function seededField(
       ...(show === undefined
         ? {}
         : { [SYSTEM_IDS.showField]: [{ t: "ref", v: FIELD_SHOW_OPTION_IDS[show] }] }),
+      ...(form === undefined
+        ? {}
+        : { [SYSTEM_IDS.formField]: [{ t: "ref", v: FIELD_FORM_OPTION_IDS[form] }] }),
       ...props,
     },
     children: [],

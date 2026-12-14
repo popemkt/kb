@@ -56,7 +56,7 @@ function seed() {
 /** The section as a row draws it: the row resolves its fields and owns the opened ones. */
 function Section({ nodeId, instanceKey }: { nodeId: string; instanceKey: string }) {
   const { outline } = useGraphRead();
-  const fields = useRowFields(outline.get(nodeId));
+  const fields = useRowFields(outline.get(nodeId), nodeId, instanceKey);
   return (
     <FieldsSection
       nodeId={nodeId}

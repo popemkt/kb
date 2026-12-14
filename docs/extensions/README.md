@@ -334,6 +334,15 @@ Extension families). A field whose `sys.f.configures` names its node,
 `sys.extension.<name>`, is one of its settings. Until it is trusted, only
 its own node is seeded.
 
+A field the seed builds with `seededField` (`@kb/model`, as a bundled
+family's seed does) declares where it is drawn and how: its `show` option
+says whether and where, and its `form` option says how a row is drawn —
+the label beside its values (absent), the values only, or the values on
+the node's own line (DESIGN.md → Data model → field display). A store
+seeded before the declaration gains either through the seed's fill-absent
+pass; a show or a form a person chose is theirs, and the seed never
+rewrites it.
+
 ## Declared capability requirements
 
 `uses` lists named points reached through `ctx.point`, with the kernel of

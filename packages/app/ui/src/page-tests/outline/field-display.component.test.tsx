@@ -38,7 +38,7 @@ const FILLED = show(SYSTEM_IDS.showFilled);
 /** The section as a row draws it: the row resolves its fields and owns the opened ones. */
 function Section() {
   const { outline } = useGraphRead();
-  const fields = useRowFields(outline.get("n.p"));
+  const fields = useRowFields(outline.get("n.p"), "n.p", "tree/n.p");
   return (
     <FieldsSection
       nodeId="n.p"

@@ -312,7 +312,14 @@ export {
   type PreviewKind,
 } from "./display.ts";
 
-export { fieldShowOf, pinnedFirst, seededShowField } from "./field-display.ts";
+export {
+  fieldFormOf,
+  fieldShowOf,
+  pinnedFirst,
+  seededFormField,
+  seededShowField,
+} from "./field-display.ts";
+export { FIELD_FORMS, FIELD_FORM_OPTION_IDS, type FieldForm } from "./field-form.ts";
 export { checkEdits, checkOf, nodeTitleOf, togglesChecked } from "./tag-behaviour.ts";
 
 export { roleNodeId, roleSelections, type RoleDefinition } from "./roles.ts";

@@ -815,8 +815,8 @@ type PropValue =
   system field (`sys.f.type` holds refs, `sys.f.pinned` a bool), so no system
   field leans on it. The seed's fill-absent pass carries a declaration added
   later to stores seeded before it.
-- **Whether and where a field is drawn is its field node's to say** (field
-  display). Two settings of every field (`sys.field`'s template) say it,
+- **Whether, where and how a field is drawn is its field node's to say** (field
+  display). Three settings of every field (`sys.field`'s template) say it,
   and `@kb/model`'s `field-display.ts` is their one reader:
   - **show** (`sys.f.show`, one, an option set of its own children:
     `sys.show.always`, `sys.show.filled`, `sys.show.hidden`,
@@ -841,17 +841,45 @@ type PropValue =
     row's collapse default and a table's columns ask. A table's columns
     and the view settings' field lists leave out *never* only, since a
     column serves every row and some rows are filled.
+  - **form** (`sys.f.form`, one, an option set of its own children:
+    `sys.form.row`, `sys.form.value`, `sys.form.inline`; absent reads
+    *row*). It says how a field its show places as a row is drawn:
+    - *Row* ("label and value"): the field's row, its name beside its
+      values — what every field drew before form, so a store seeded
+      before it reads as it is, with nothing to migrate.
+    - *Value* ("value only"): the field's row with the values only, no
+      name, for a value that reads for itself (an amount, a date). The
+      row keeps the field's glyph, so its page stays one click away, and
+      the value starts where the values of the rows beside it start.
+    - *Inline* ("on the line"): the field's values on the node's own
+      line, after its text and before its tag chips, each read as its
+      type reads at rest (a number grouped, a date labelled near today,
+      a ref as its target's name). The line is read-only: a press opens
+      the field's normal editor — the field as a row among the rows,
+      with the keyboard on the value, exactly as a hidden field's chip's
+      press does, opening the row first where it was closed. An inline
+      field with no value draws its empty row, and where the node's line
+      is not the row's to draw — a row view owns it, or the page's head
+      draws the title — inline fields draw their rows (DESIGN-UI.md →
+      Field values → a field's form).
+
+    Form applies exactly where show places a row: a chip or tucked field
+    is drawn as its show says, form or none, and a debug row or a row the
+    node's display reveals is a labelled row, whatever the field says.
+    `fieldFormOf` reads form; `resolveVisibleProps` carries it on every
+    field it places as a row.
   - **pinned** (`sys.f.pinned`, a checkbox, one). A pinned field comes
     first wherever fields are listed for a node or a frame: a node's field
     rows, the query builder's subjects and the view settings' fields
     (filter, group, display). `pinnedFirst` is the one order: pinned
     fields keep their order among themselves, as do the rest.
 
-  Both apply to a system field as much as a person's. No list in the page
-  names which system fields a person sees: a seed declares each field's
-  show (`seededField`'s `show` option) by what the field holds, so a
-  node's rows are what a person reads or edits there, and the node's text
-  stays first.
+  All three apply to a system field as much as a person's. No list in the
+  page names which system fields a person sees: a seed declares each
+  field's show (`seededField`'s `show` option) by what the field holds, so
+  a node's rows are what a person reads or edits there, and the node's
+  text stays first. A seed may also declare a field's form
+  (`seededField`'s `form` option); left out, it is row.
   - *Always* (the option left out) for what a person reads or edits on
     that node. That is the configuration of a field or a tag (a field's
     type, cardinality and inverse, a tag's child tag and title), a setting
@@ -879,8 +907,9 @@ type PropValue =
     project and setup, which the calendar's Sync services page writes.
 
   A level a family changes reaches a store seeded before it through the
-  fill-absent pass, since a seeded field carried no show there before.
-  A show a person chose is theirs and the seed never rewrites it. A prop whose field node the graph
+  fill-absent pass, since a seeded field carried no show or form there
+  before. A show or a form a person chose is theirs and the seed never
+  rewrites it. A prop whose field node the graph
   does not hold has nothing to say it is hidden, so it is drawn, named by
   its id: a store seeds every bundled family's fields, and the seed moves
   or drops the values of a field it retires (Extension families → the

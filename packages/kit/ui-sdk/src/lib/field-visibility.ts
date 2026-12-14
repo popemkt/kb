@@ -1,4 +1,11 @@
-import { fieldShowOf, pinnedFirst, templateFieldsOf, typeRefsOf } from "@kb/model";
+import {
+  fieldFormOf,
+  fieldShowOf,
+  pinnedFirst,
+  templateFieldsOf,
+  typeRefsOf,
+  type FieldForm,
+} from "@kb/model";
 import { nameIn } from "./contextual-ref";
 import type { SchemaIndex } from "./schema";
 import type { OutlineNode, PropValue, ResolvedProp } from "./types";
@@ -49,6 +56,14 @@ export type VisibleProp = ResolvedProp & {
   empty?: boolean;
   /** Where the node draws the field (`FieldPlacement`). */
   placement: FieldPlacement;
+  /**
+   * How a field placed as a row is drawn (`FieldForm`): the label beside
+   * its values, the values alone, or the values on the node's own line.
+   * A chip or tucked field is drawn as its show says, form or none, and a
+   * debug or revealed row reads row, whatever the field says (DESIGN.md →
+   * Data model → field display).
+   */
+  form: FieldForm;
 };
 
 /**
@@ -103,11 +118,11 @@ export function resolveVisibleProps(
 ): VisibleProp[] {
   const showAll = opts.showDebugFields ?? false;
   const revealed = opts.revealed ?? NONE;
-  // Debug fields draw every field as a row, as a node's display draws those it reveals.
+  // Debug fields draw every field as a row, as a node's display draws
+  // those it reveals; those rows read as a labelled row, form or none.
+  const drawnAsRow = (fieldId: string) => showAll || revealed.has(fieldId);
   const place = (fieldId: string, fieldNode: FieldNode | undefined, filled: boolean) =>
-    showAll || revealed.has(fieldId)
-      ? "row"
-      : PLACEMENT_BY_SHOW[fieldShowOf(fieldNode?.props)](filled);
+    drawnAsRow(fieldId) ? "row" : PLACEMENT_BY_SHOW[fieldShowOf(fieldNode?.props)](filled);
   // Hidden from this node's rows: its field node hides it, and its display does not reveal it.
   const hides = (fieldId: string) => !revealed.has(fieldId) && isFieldHidden(fieldId, schema);
   const out: VisibleProp[] = [];
@@ -125,6 +140,7 @@ export function resolveVisibleProps(
       values,
       debug: showAll && hiddenByDefault,
       placement: place(fieldId, fieldNode, true),
+      form: drawnAsRow(fieldId) ? "row" : fieldFormOf(fieldNode?.props),
     });
   }
 
@@ -141,6 +157,7 @@ export function resolveVisibleProps(
       values: [] as PropValue[],
       empty: true,
       placement: place(fieldId, fieldNode, false),
+      form: drawnAsRow(fieldId) ? "row" : fieldFormOf(fieldNode?.props),
     });
     seen.add(fieldId);
   }
