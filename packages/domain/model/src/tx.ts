@@ -1,7 +1,7 @@
 import { canonicalJson } from "./canonical.ts";
 import { cardinalityOf } from "./field-type.ts";
 import { valueConformanceError } from "./field-value.ts";
-import type { Actor } from "./actor.ts";
+import { personRef, type Actor, type PersonRef } from "./actor.ts";
 import type { KbNode, NodeId } from "./model.ts";
 import { present } from "./present.ts";
 import { docsViewNameError, docsViewNameOf, isDocsView } from "./view-node.ts";
@@ -241,7 +241,10 @@ export function txIntegrityError(previous: KbNode[], tx: StoreTx): string | null
  * rather than so the server can skip it. `at` is the caller's `Clock` reading:
  * the log is synchronous, and the seam that owns time is an Effect service.
  * `actor` is who made the call that committed it, when an invocation did; it
- * is recorded for later use, and nothing decides by it. `session` is the tab
+ * is recorded for later use, and nothing decides by it. `person` is the
+ * person an identity provider named behind that call, when one did (who
+ * added an expense on a shared server, where every page is `human`).
+ * `session` is the tab
  * session that call was made in, when it named one: what a person's tab, or
  * an agent working in it, wrote there. `via` is the caller's own label for the
  * work that call belonged to, when it stated one (an agent session, a job):
@@ -253,6 +256,7 @@ export interface KbTx {
   at: string;
   origin?: string;
   actor?: Actor;
+  person?: PersonRef;
   session?: string;
   via?: string;
 }
@@ -268,6 +272,7 @@ export function recordedTx(
     readonly at: string;
     readonly origin?: string;
     readonly actor?: Actor;
+    readonly person?: PersonRef;
     readonly session?: string;
     readonly via?: string;
   },
@@ -278,6 +283,7 @@ export function recordedTx(
     at: record.at,
     ...(record.origin === undefined ? {} : { origin: record.origin }),
     ...(record.actor === undefined ? {} : { actor: record.actor }),
+    ...(record.person === undefined ? {} : { person: personRef(record.person) }),
     ...(record.session === undefined ? {} : { session: record.session }),
     ...(record.via === undefined ? {} : { via: record.via }),
   };

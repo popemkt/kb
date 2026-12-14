@@ -4,9 +4,11 @@
  *
  * ```sql
  * CREATE TABLE tx (rev INTEGER PRIMARY KEY, at TEXT NOT NULL,
- *                  origin TEXT, actor TEXT, session TEXT, via TEXT,
+ *                  origin TEXT, actor TEXT, person TEXT, session TEXT, via TEXT,
  *                  ops TEXT NOT NULL, mark TEXT NOT NULL, base TEXT);
  * ```
+ *
+ * `person` is the `canonicalJson` of the recorded `{id, name}` (`KbTx.person`).
  *
  * `ops` is the `canonicalJson` of the `StoreTx` — the nodes' own bytes again,
  * for the same reason the `nodes` table stores a body rather than a column per
@@ -37,7 +39,9 @@ import {
   type DomainError,
   recordedTx,
   type KbTx,
+  personRef,
   type Actor,
+  type PersonRef,
   type StoreTx,
 } from "@kb/model";
 import {
@@ -57,6 +61,7 @@ interface TxRow {
   at: string;
   origin: string | null;
   actor?: string | null;
+  person?: string | null;
   session?: string | null;
   via?: string | null;
   ops: string;
@@ -69,13 +74,14 @@ function tailOf(db: Database | null): Database | null {
 
 function toKbTx(row: TxRow): KbTx {
   // Older tails omit columns that a later write will add.
-  const { actor = null, session = null, via = null } = row;
+  const { actor = null, person = null, session = null, via = null } = row;
   return decodeStoredTx({
     rev: row.rev,
     at: row.at,
     ops: JSON.parse(row.ops),
     ...(row.origin === null ? {} : { origin: row.origin }),
     ...(actor === null ? {} : { actor: actor.startsWith("{") ? JSON.parse(actor) : actor }),
+    ...(person === null ? {} : { person: JSON.parse(person) }),
     ...(session === null ? {} : { session }),
     ...(via === null ? {} : { via }),
   });
@@ -84,6 +90,11 @@ function toKbTx(row: TxRow): KbTx {
 /** Preserve the legacy scalar representation; identified actors use JSON in the same column. */
 function sqlActor(actor: Actor | undefined): string | null {
   return actor === undefined ? null : typeof actor === "string" ? actor : canonicalJson(actor);
+}
+
+/** The recorded person, as its column holds it. */
+function sqlPerson(person: PersonRef | undefined): string | null {
+  return person === undefined ? null : canonicalJson(personRef(person));
 }
 
 export class SqliteTxTail implements TxTail {
@@ -195,9 +206,19 @@ export class SqliteTxTail implements TxTail {
       const mark = commitMark(db) ?? "";
       const insert = db.prepare<
         unknown,
-        [number, string, string | null, string | null, string | null, string | null, string, string]
+        [
+          number,
+          string,
+          string | null,
+          string | null,
+          string | null,
+          string | null,
+          string | null,
+          string,
+          string,
+        ]
       >(
-        "INSERT INTO tx (rev, at, origin, actor, session, via, ops, mark) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tx (rev, at, origin, actor, person, session, via, ops, mark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       );
       for (const tx of kept) {
         insert.run(
@@ -205,6 +226,7 @@ export class SqliteTxTail implements TxTail {
           tx.at,
           tx.origin ?? null,
           sqlActor(tx.actor),
+          sqlPerson(tx.person),
           tx.session ?? null,
           tx.via ?? null,
           canonicalJson(tx.ops),
@@ -232,17 +254,19 @@ export class SqliteTxTail implements TxTail {
         string | null,
         string | null,
         string | null,
+        string | null,
         string,
         string,
         string | null,
       ]
     >(
-      "INSERT INTO tx (rev, at, origin, actor, session, via, ops, mark, base) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tx (rev, at, origin, actor, person, session, via, ops, mark, base) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).run(
       rev,
       record.at,
       record.origin ?? null,
       sqlActor(record.actor),
+      sqlPerson(record.person),
       record.session ?? null,
       record.via ?? null,
       canonicalJson(ops),

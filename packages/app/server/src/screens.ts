@@ -9,7 +9,7 @@ import {
   type ActionHandlerEnv,
   type HostedFamilies,
   type KbContext,
-  type Person,
+  type PersonOnWire,
   type ScreenAck,
   type ScreenCapture,
   type ScreenCommand,
@@ -30,7 +30,7 @@ interface Tab {
   readonly send: ClientSend;
   readonly state: ScreenState;
   /** Whose tab it is: the person's, as its connection was authenticated, or nobody's. */
-  readonly person: Person | null;
+  readonly person: PersonOnWire | null;
   /**
    * When the tab last published while it had the person's attention, as a
    * position in the order of events; 0 for a tab that never has.
@@ -91,7 +91,7 @@ export class ScreenHub {
     tab: string,
     send: ClientSend,
     state: ScreenState,
-    person: Person | null,
+    person: PersonOnWire | null,
   ): Effect.Effect<void> {
     return Effect.suspend(() => {
       const owner = this.tabs.get(tab);

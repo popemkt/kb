@@ -212,8 +212,8 @@ describe("SqliteStore", () => {
             const version = db
               .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'schema_version'")
               .get();
-            // 7 since the tail records the mark each commit began on; see `connection.ts`.
-            expect(present(version, "expected schema_version").value).toBe("7");
+            // 8 since the tail records the person behind each commit; see `connection.ts`.
+            expect(present(version, "expected schema_version").value).toBe("8");
           });
         }),
       ),
@@ -377,6 +377,45 @@ describe("SqliteStore", () => {
           } finally {
             yield* reopened.closeEffect;
           }
+        }),
+      ),
+    ));
+
+  test("a schema-7 tail gains the person column: its rows name nobody, and the next commit records its person", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* scratchStore;
+          yield* store.commitEffect({ upserts: [node("n-a", "a")], deletes: [] }, { at: AT });
+          yield* store.closeEffect;
+          // Back to schema 7: the tail as it was before the person was recorded.
+          withRawConnection(store.path, (db) => {
+            db.run("ALTER TABLE tx DROP COLUMN person");
+            db.run("UPDATE meta SET value = '7' WHERE key = 'schema_version'");
+          });
+          const reopened = new SqliteStore(dirname(dirname(store.path)));
+          yield* Effect.addFinalizer(() => reopened.closeEffect);
+          // Reading it migrates nothing: its nodes and tail read as they are, and it stays schema 7.
+          expect((yield* reopened.loadEffect).map(({ text }) => text)).toEqual(["a"]);
+          expect(reopened.txTail.entries().map((tx) => "person" in tx)).toEqual([false]);
+          withRawConnection(store.path, (db) => {
+            expect(db.query("SELECT value FROM meta WHERE key = 'schema_version'").get()).toEqual({
+              value: "7",
+            });
+          });
+          const ana = { id: "tailscale:ana@example.com", name: "Ana" };
+          yield* reopened.commitEffect(
+            { upserts: [node("n-b", "b")], deletes: [] },
+            { at: AT, actor: "human", person: ana },
+          );
+          const [old, made] = reopened.txTail.entries();
+          expect(old !== undefined && "person" in old).toBe(false);
+          expect(made?.person).toEqual(ana);
+          withRawConnection(store.path, (db) => {
+            expect(db.query("SELECT value FROM meta WHERE key = 'schema_version'").get()).toEqual({
+              value: "8",
+            });
+          });
         }),
       ),
     ));

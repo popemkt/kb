@@ -1,7 +1,7 @@
 import { Context, type Effect } from "effect";
 import { z } from "zod";
 import type { DomainError } from "@kb/model";
-import { PersonSchema } from "./person.ts";
+import { PersonOnWireSchema } from "./person.ts";
 
 /**
  * Screen state: what each open kb UI tab shows, and the commands that move
@@ -143,7 +143,7 @@ export type ScreenState = z.infer<typeof ScreenStateSchema>;
  * authenticated, or nobody's (`null`), which any connection may publish.
  */
 const TabScreenSchema = z
-  .object({ tab: z.string().min(1), person: PersonSchema.nullable(), ...screenShape })
+  .object({ tab: z.string().min(1), person: PersonOnWireSchema.nullable(), ...screenShape })
   .superRefine(panesAgree);
 export type TabScreen = z.infer<typeof TabScreenSchema>;
 

@@ -7,8 +7,10 @@ import type {
   CallerKind,
   EXTENSION_SDK,
   ExtensionDeclaration,
+  ChannelPeer,
+  Person,
 } from "@kb/contracts";
-import type { Actor, FailureCode, Knob, NumberKnob } from "@kb/model";
+import type { Actor, FailureCode, Knob, NumberKnob, PersonRef } from "@kb/model";
 import type { BackdropVariant, SeedBackdrop } from "@kb/appearance";
 import type {
   Plugin,
@@ -52,6 +54,15 @@ const reactions: [
 void reactions;
 const actor: Same<Surface.Actor, Actor> = true;
 void actor;
+/** Who a call is made for, and how a transaction records them, are the contracts' and the model's. */
+const people: [
+  Same<Surface.Person, Person>,
+  Same<Surface.PersonRef, PersonRef>,
+  // A peer is a parameter of `Channel.receive`, so a narrower SDK peer would
+  // still be assignable there; only the peer's own identity catches it.
+  Same<Surface.ChannelPeer, ChannelPeer>,
+] = [true, true, true];
+void people;
 const modes: Same<Surface.ActionMode, ActionMode> = true;
 const callers: Same<Surface.CallerKind, CallerKind> = true;
 void callers;

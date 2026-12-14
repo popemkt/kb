@@ -16,6 +16,7 @@ import {
 import {
   ResolveError,
   ActorSchema,
+  PersonRefSchema,
   SYSTEM_IDS,
   currentIso,
   domainError,
@@ -257,6 +258,7 @@ const ChangeSchema = Schema.Struct({
   rev: Schema.Finite,
   at: Schema.String,
   actor: Schema.optionalKey(ActorSchema),
+  person: Schema.optionalKey(PersonRefSchema),
   session: Schema.optionalKey(Schema.String),
   via: Schema.optionalKey(Schema.String),
   wrote: Schema.Array(
@@ -275,7 +277,7 @@ export const graphChangesDef = {
   id: "graph.changes",
   title: "Changes since",
   description:
-    "The transactions committed after rev `since`, oldest first, one page at a time: when, who made each (actor, tab session, the caller's via label) and which nodes it wrote or deleted. `viaPrefix` keeps the ones whose via is that label or one of its parts. `fields` names field ids whose values each written node is answered with, as that transaction wrote them. Read on from `through` while it is below `head`. `complete` is false when the log no longer reaches back to `since`.",
+    "The transactions committed after rev `since`, oldest first, one page at a time: when, who made each (actor, the person behind it, tab session, the caller's via label) and which nodes it wrote or deleted. `viaPrefix` keeps the ones whose via is that label or one of its parts. `fields` names field ids whose values each written node is answered with, as that transaction wrote them. Read on from `through` while it is below `head`. `complete` is false when the log no longer reaches back to `since`.",
   mode: { kind: "read" } as const,
   inputSchema: z.object({
     since: z.number().int().nonnegative(),
@@ -888,6 +890,7 @@ export const graphChangesEffect = Effect.fn("graph.changes")(function* (
       rev: tx.rev,
       at: tx.at,
       ...(tx.actor === undefined ? {} : { actor: tx.actor }),
+      ...(tx.person === undefined ? {} : { person: tx.person }),
       ...(tx.session === undefined ? {} : { session: tx.session }),
       ...(tx.via === undefined ? {} : { via: tx.via }),
       wrote: tx.ops.upserts.map((node) => ({

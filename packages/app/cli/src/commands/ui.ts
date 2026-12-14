@@ -1,16 +1,20 @@
 /** `kb ui`: the browser UI's host, and the options that say where it listens and whom it believes. */
 import type { Command } from "commander";
+import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { UI_DEFAULT_PORT } from "@kb/contracts";
 import { resolveRootEffect } from "@kb/runtime";
 import { ACTION_INVOKE_WIRE, cliAction } from "../command.ts";
 import { hostExtensions } from "../host-plugins.ts";
 import {
+  checkUiIdentity,
   checkUiListen,
   collectAliasOrigins,
   collectEmbedOrigins,
   collectIdentity,
   collectScripts,
+  identityConfigJson,
+  invalidIdentity,
   toPort,
   toPublicOrigin,
 } from "./ui-options.ts";
@@ -48,8 +52,12 @@ export function uiCommand(program: Command): void {
       collectScripts,
     )
     .option(
+      "--identity-config <file>",
+      "the identity providers that say who each request is, as JSON (see docs/identity-providers.md)",
+    )
+    .option(
       "--identity-header <header=login>",
-      "trust the reverse proxy's <header> to name the person; a request whose header is <login> is theirs (repeatable; with --socket)",
+      "trust the reverse proxy's <header> to name the person; a request whose header is <login> is theirs, any other login is refused (repeatable; with --socket)",
       collectIdentity,
     )
     .option(
@@ -72,6 +80,7 @@ export function uiCommand(program: Command): void {
               aliasOrigin?: readonly string[];
               embedOrigin?: readonly string[];
               embedScript?: readonly string[];
+              identityConfig?: string;
               identityHeader?: { header: string; people: readonly string[] };
               watchExtensions?: boolean;
               open?: boolean;
@@ -80,11 +89,14 @@ export function uiCommand(program: Command): void {
         ) =>
           Effect.gen(function* () {
             checkUiListen(opts);
-            const { identityHeaderIdentity, runUiCli } = yield* Effect.promise(
-              () => import("@kb/server"),
+            const server = yield* Effect.promise(() => import("@kb/server"));
+            const config = server.identityConfigOf(
+              identityConfigJson(opts, (path) => readFileSync(path, "utf8")),
             );
+            if ("invalid" in config) return invalidIdentity(opts, config.invalid);
+            checkUiIdentity(opts, server.trustsProxy(config));
             const root = yield* resolveRootEffect({ root: globals.root });
-            return yield* runUiCli({
+            return yield* server.runUiCli({
               root,
               port: opts.port ?? UI_DEFAULT_PORT,
               socket: opts.socket,
@@ -95,12 +107,9 @@ export function uiCommand(program: Command): void {
               publicOrigin: opts.publicOrigin,
               aliasOrigins: opts.aliasOrigin ?? [],
               embedding: { origins: opts.embedOrigin ?? [], scripts: opts.embedScript ?? [] },
-              // The page is the server's owner; a hosted deployment may name
-              // the person by the proxy it trusts instead.
-              identity:
-                opts.identityHeader === undefined
-                  ? []
-                  : [identityHeaderIdentity(opts.identityHeader)],
+              // With no provider the page is the server's owner; a hosted
+              // deployment names its people by the providers it configures.
+              identity: server.identityPlugins(config),
               extensions:
                 opts.captureOnly === true
                   ? []

@@ -22,10 +22,15 @@
  * A request that passes them and carries the UI's Origin is the page's: a
  * browser sets Origin on every request a page makes but a same-origin GET,
  * and no site but the UI's gets past the Origin check. It is on the page's
- * wire, the person's, under the name the deployment's identity providers
- * give them (`auth.ts`), or the server's owner's when none does; a provider
- * that refuses a request refuses it. Any other request is a local
- * program's, an agent's. A local program may send the UI's Origin too, and
+ * wire, the person's, as the deployment's identity providers name them
+ * (`auth.ts`). A deployment that names no provider is the server's
+ * owner's alone, so its page is the owner; one that names any is
+ * reached by several people, so a page none of them names is nobody's, on a
+ * program's wire. A provider that refuses a request refuses it on every
+ * path and wire, a page's files and the capture wire included. Any other
+ * request is a local program's, an agent's, made for the person a provider
+ * names behind it, or for nobody. A local program may send the UI's Origin
+ * too, and
  * then passes as the page: kb's actors are a record of who made a call, not
  * a security boundary, which is who can reach the server at all (the
  * machine's accounts, a tailnet's grants; DESIGN.md → Surfaces → Who the
@@ -66,8 +71,11 @@ export interface GuardSite {
   readonly proxyOrigins?: readonly string[];
   /** Who a request is, by every identity provider the server holds (`identifyBy`). */
   readonly identify: (req: Request) => Identification;
-  /** Who the page is when no provider names them (`serverOwner`). */
-  readonly owner: Person;
+  /**
+   * Who the page is when no provider names them: the server's owner
+   * (`serverOwner`) while the deployment names no provider, else nobody.
+   */
+  readonly owner: () => Person | null;
   /** This listener admits only the capture wire. */
   readonly captureOnly?: boolean;
 }
@@ -75,7 +83,10 @@ export interface GuardSite {
 /**
  * Who a request the guard lets through comes from: the page (`person`), a
  * local program (`program`), a paired capture device (`capture-device`), or an
- * unpaired capture client (`capture-pairing`), together with its wire.
+ * unpaired capture client (`capture-pairing`), together with its wire, and
+ * the person a provider names behind it. The wire is the surface's; the
+ * person is the request's, and every call it makes is made for them
+ * (`onWire`).
  */
 export interface Caller {
   readonly kind: CallerKind;
@@ -133,9 +144,16 @@ function addressesOf(site: GuardSite): { origins: Set<string>; hosts: Set<string
   return { origins, hosts };
 }
 
-/** The page's request, as `person`. */
-function page(person: Person): Admission {
-  return { caller: { kind: "person", wire: PAGE_WIRE, person } };
+/**
+ * Who an admitted request is from: a local program's, without an Origin,
+ * made for the person a provider names behind it or for nobody; else the
+ * page's, the person's, or the owner's when no provider is loaded to name
+ * them, and nobody's otherwise, on a program's wire.
+ */
+function callerOf(person: Person | null, origin: string | null, owner: GuardSite["owner"]): Caller {
+  if (origin === null) return { ...PROGRAM, person };
+  const named = person ?? owner();
+  return named === null ? PROGRAM : { kind: "person", wire: PAGE_WIRE, person: named };
 }
 
 function captureAdmission(authorization: string, origin: string | null): Admission {
@@ -162,6 +180,10 @@ export function requestGuard(site: GuardSite): RequestGuard {
       if (captureWire && (req.method !== "POST" || url.pathname !== "/api/action")) {
         return refused(403, "this listener or credential only admits capture actions");
       }
+      // A person the deployment's providers refuse is refused everywhere: a
+      // page's files and uploads, and the capture wire, as much as the API.
+      const identified = site.identify(req);
+      if ("refused" in identified) return refused(403, identified.refused);
       if (url.pathname !== "/ws" && !url.pathname.startsWith("/api/")) return { caller: PROGRAM };
       const host = req.headers.get("host");
       if (host === null || !hosts.has(host)) {
@@ -179,10 +201,7 @@ export function requestGuard(site: GuardSite): RequestGuard {
         return refused(415, `POST ${url.pathname} takes application/json`);
       }
       if (captureWire) return captureAdmission(authorization, origin);
-      const identified = site.identify(req);
-      if ("refused" in identified) return refused(403, identified.refused);
-      if (origin === null) return { caller: PROGRAM };
-      return page(identified.person ?? site.owner);
+      return { caller: callerOf(identified.person, origin, site.owner) };
     },
   };
 }

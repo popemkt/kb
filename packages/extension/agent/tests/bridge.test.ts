@@ -63,9 +63,12 @@ const DENIED: ManifestEntry = {
   outputSchema: {},
 };
 
+/** The person who speaks on the agent's channel. */
+const OWNER = { id: "local:owner", name: "owner", provider: "local" };
+
 const SCREEN: TabScreen = {
   tab: "tab.a",
-  person: { name: "owner" },
+  person: OWNER,
   route: "/",
   active: true,
   activePane: "main",
@@ -148,6 +151,7 @@ function harness(script: (text: string) => readonly ScriptStep[]): Harness {
 class Peer implements ChannelPeer {
   readonly heard: AgentEvent[] = [];
   readonly connection: string;
+  readonly person = OWNER;
   readonly tab: () => string | null;
   constructor(connection: string, tab: string | null = "tab.a") {
     this.connection = connection;
@@ -203,6 +207,14 @@ describe("the agent bridge", () => {
     expect(screen).toMatchObject({ tab: "tab.a", route: "/" });
     // The nodes the screen mentions are named; an id that is no node is not.
     expect(screen["names"]).toEqual({ "n.root": "Root", "n.focus": "Focused" });
+    // Every read of the turn, the provider, the screen and the manifest, is made for the speaker.
+    const reads = h.invoked.filter(({ id }) =>
+      ["kb.manifest", "ui.screen", "node.get"].includes(id),
+    );
+    expect(reads.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["kb.manifest", "ui.screen", "node.get"]),
+    );
+    expect(reads.every(({ person }) => person === OWNER)).toBe(true);
 
     peer.heard.length = 0;
     await peer.say(h.channel, { type: "send", conversation: "k1", text: "again" });
@@ -238,11 +250,14 @@ describe("the agent bridge", () => {
     const receipt = succeeded("node.get", { node: { id: "n.root", text: "Root" } });
     expect(result).toMatchObject({ call: (call as { call: string }).call, receipt });
     expect(seen).toEqual([receipt]);
+    // The agent's call is made for the person who asked it.
     expect(h.invoked).toContainEqual({
       id: "node.get",
       input: { id: "n.root", depth: 0 },
+      session: "tab.a",
       actor: "agent",
       caller: "program",
+      person: OWNER,
     });
     expect(peer.heard.some((event) => event.type === "approval")).toBe(false);
   });
@@ -290,7 +305,14 @@ describe("the agent bridge", () => {
     // The host saw only the agent's own call, which it refused; the bridge never approves.
     // The call is made in the tab session of the person who asked.
     expect(h.invoked.filter((invocation) => invocation.id === "ext.gated.stamp")).toEqual([
-      { id: "ext.gated.stamp", input: {}, actor: "agent", caller: "program", session: "tab.a" },
+      {
+        id: "ext.gated.stamp",
+        input: {},
+        actor: "agent",
+        caller: "program",
+        session: "tab.a",
+        person: OWNER,
+      },
     ]);
   });
 

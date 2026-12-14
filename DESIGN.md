@@ -2427,7 +2427,15 @@ when set; SQLite keeps it in a column schema 4 added (`ALTER TABLE` on an
 older database, whose rows read with none). It is recorded for later use
 only: nothing decides by it (Action registry → Current stance).
 
-Beside it, `session`: the tab session that call was made in, when it named
+And `person`: the person that call was made for, when one was known
+(Action registry → A call is made for a person), as `{id, name}` only:
+`recordedTx` keeps nothing else of them (`personRef`), so a provider's
+claims never reach the log. It is how history says which of several people
+on one server made a change, where every page's actor is `human`. SQLite
+keeps it as JSON in a column schema 8 added the same way; `graph.changes`
+answers it beside the actor.
+
+Beside them, `session`: the tab session that call was made in, when it named
 one (Action registry → A call made in a tab session) — the same path, and a
 column schema 5 added the same way. It is not `origin`, which names the
 producer (`@kb/client`, the virtual set); a tab's commit names its tab here.
@@ -3276,6 +3284,25 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     `ActionInvocation`, whose actor the type requires. A call an action
     makes while another runs (`CoreInvoke`) is made by that one's actor
     (`callWithin`, [Grants](#grants-and-the-script-actor)).
+  - **A call is made for a person, when one is known.** Beside its actor,
+    an invocation carries the person behind it (`ActionInvocation.person`):
+    the one the `kb ui` server's identity providers named for its request
+    (Surfaces → Who the person is). The surface stamps it (`onWire`'s
+    `person`), as it stamps the actor; it is never part of a request, so
+    no caller names one (`requestOf` drops it, and a wire that does not
+    relay drops one an invocation carried, `withoutPerson`). A wire that
+    relays a call already made in this process keeps its person, and a
+    call made inside another is made for the outer call's person, whatever
+    it says, a script's included (`callWithin`). A reaction's own call is
+    made for nobody, and its change names whose commit it follows. The
+    person reaches everything the call does: its guards
+    (`GuardCall.invocation.person`, before it runs and at its commit), its
+    handler (`currentPerson`, which `kb-ext-sdk` serves), the channel a
+    person speaks on (`ChannelPeer.person`, so the agent sidebar's calls
+    are made for the person who asked), and the transaction it commits,
+    which records their id and name (`KbTx.person`; never their claims).
+    Like the actor, it grants nothing by itself; a guard may decide by it.
+    The CLI, MCP and capture devices make calls for nobody.
   - **Listings are honest.** Each surface declares what its wire carries
     once, as a `SurfaceWire` (`MCP_WIRE`, `HTTP_WIRE`, …), and lists by
     calling `kb.manifest` on that wire. `kb.manifest` lists every action and
@@ -3313,20 +3340,37 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     against other sites. On a host where another account can reach a TCP
     `kb ui`, that account can act as the page; a deployment that must keep
     it out listens on a socket.
-    The name the person goes by (`Person` in `@kb/contracts`) comes from
+    Who stands behind a request (`Person` in `@kb/contracts`) comes from
     the deployment's identity providers, plugins that contribute to
-    `IdentityPoint` (`identity.providers`). A provider answers about a
-    request it can vouch for (the person, by name) or must refuse (a
-    credential that is not good here), and passes on any other; the first
-    answer holds (`identifyBy` in `app/server/src/auth.ts`, as Cordis's
-    `bail`). A provider's refusal refuses the request; a page no provider
-    names is the server's owner, by the account that runs it. Which
-    providers a deployment loads is its configuration, never a graph
-    write: the composition root that starts the server names them
-    (`identity` on `startUi`). `kb ui` loads its proxy's with
-    `--identity-header` (`identityHeaderIdentity`, only with `--socket`;
-    Hosted behind a proxy, at the end of [Action registry](#action-registry)).
-    A `/ws` connection is told who it is after `hello` (`{op: "person"}`).
+    `IdentityPoint` (`identity.providers`). A person is a stable
+    principal: an `id`, the `provider` that named them, the `name` they go
+    by, and, where the provider has them, their `login`, an `avatarUrl`
+    and `claims`, what the provider vouches for beyond who they are (a
+    tailnet's app capabilities). A provider answers about a request it can
+    vouch for (who it is, at that provider) or must refuse (a credential
+    that is not good here), and passes on any other. Every provider is
+    asked: any refusal holds, so one listed earlier cannot admit what a
+    later one keeps out, and otherwise the first to name someone holds
+    (`identifyBy` in `app/server/src/auth.ts`). The host qualifies the answer: the provider is the contribution's id,
+    and the person's id is that id and their login there
+    (`tailscale:ana@example.com`), so no provider names another's people.
+    A provider's refusal refuses the request. A deployment that loads no
+    provider is the owner's alone, so its page is the server's owner, by
+    the account that runs it (`local:<user>`). One that loads any is
+    reached by several people, so a page none of them names is nobody's,
+    on a program's wire, never the owner, and it does not start unless
+    every provider it names loads. The person and the wire are
+    apart: the wire is the surface's (the page's, or a program's), and the
+    person is the request's, so a program a provider names someone behind
+    calls for them on a program's wire. Which providers a deployment loads
+    is its configuration, never a graph write: the composition root that
+    starts the server names them (`identity` on `startUi`), and `kb ui`
+    selects them with `--identity-config` (`docs/identity-providers.md`),
+    or `--identity-header`, shorthand for one `header` provider. Hosted
+    behind a proxy, at the end of [Action registry](#action-registry), is
+    the recipe. A `/ws` connection is told who it is after `hello`
+    (`{op: "person"}`), without the provider's `claims`, which stay on the
+    server.
   - **What needs the person.** Decided per operation:
     - Reading (subscribe, watch, catch up, `GET /api/*`) and calling
       actions: every wire. Nothing asks or refuses a call for who makes it
@@ -3546,16 +3590,21 @@ proxy's.
 
 A hosted page works as a local one does: the
 page is the person's by its `Origin` (Surfaces → Who the person is), with
-nothing to open it by. A proxy that authenticates the person can also tell
-`kb ui` their name: `kb ui --identity-header <header>=<login>`
-(repeatable, one header) trusts the proxy's `<header>`, and a request
-whose header is one of the logins is the person's, under that login
-(`identityHeaderIdentity` in `app/server/src/auth.ts`). A request whose
-header names anyone else, or carries none, is named as any other is.
+nothing to open it by. A proxy that authenticates people can also tell
+`kb ui` who each request is, through the providers its identity
+configuration names (`kb ui --identity-config <file>`,
+`docs/identity-providers.md`): `tailscale` believes Tailscale Serve's
+identity headers, and `header` any proxy's one login header, which
+`kb ui --identity-header <header>=<login>` (repeatable, one header) is
+shorthand for. A request whose login is one of the provider's `people` is
+theirs, under the provider's id for them; one whose login is anyone else is
+refused; one that carries none is nobody's (`trustedHeaderProvider` in
+`app/server/src/identity-providers.ts`).
 
-The header is believed from whatever reaches the server, so it is sound
-only where the proxy is the one way in, and `kb ui` takes it only with
-`--socket <path>` (`checkUiListen` in `app/cli/src/commands/ui-options.ts`): the
+A header is believed from whatever reaches the server, so it is sound
+only where the proxy is the one way in, and `kb ui` loads a provider that
+believes one (`TRUSTS_PROXY`) only with `--socket <path>` (`checkUiIdentity`
+in `app/cli/src/commands/ui-options.ts`): the
 server listens on a Unix socket instead of a TCP port, created with mode
 0600 under a matching umask, so only its owner and root can connect
 (`listen` in `@kb/listener`). A socket is reached through its
@@ -3593,14 +3642,36 @@ CLI finds the server; another account's finds none, as it would find no
 presence it cannot read.
 
 The recipe behind Tailscale, on Linux, as a service account `kb` whose
-systemd unit has `RuntimeDirectory=kb` and `RuntimeDirectoryMode=0700`:
+systemd unit has `RuntimeDirectory=kb` and `RuntimeDirectoryMode=0700`. The
+account is the store's only writer and owns `/srv/kb`; the people who use it
+are the logins in `/etc/kb/identity.json`, and every write records which of
+them made it (`KbTx.person`):
+
+```json
+{ "providers": [{ "kind": "tailscale", "people": ["ana@github", "bo@github"] }] }
+```
 
 ```bash
 kb ui --root /srv/kb --no-open --socket /run/kb/kb.sock \
   --public-origin https://kb.<tailnet>.ts.net \
-  --identity-header Tailscale-User-Login=<login>
+  --identity-config /etc/kb/identity.json
 sudo tailscale serve --service=svc:kb --https=443 unix:/run/kb/kb.sock
 ```
+
+The `tailscale` provider (`app/server/src/identity-providers.ts`) reads
+`Tailscale-User-Login`, `-Name` and `-Profile-Pic`, and
+`Tailscale-App-Capabilities` into `claims` when `serve --accept-app-caps`
+names capabilities; Tailscale Q-encodes a value that is not ASCII (RFC 2047),
+and kb decodes it before it compares a login. A login that is not among
+`people` is refused, page or program, never taken for the owner; `"*"`
+admits every login the tailnet's grants let reach the Service, each as
+themselves, and then those grants are the whole of who may write. A request
+Funnel forwards from the internet (`Tailscale-Funnel-Request`) is refused. A
+request with no login, which is the owner's CLI or `kb mcp` on the socket
+or a tagged device through the Service, is nobody's: it runs on a program's
+wire, with a local agent's power and recorded as one, never as a person's. Who
+may reach the Service at all, a tagged device included, is the tailnet's
+grants, not kb.
 
 What Tailscale does, read at v1.104.1 (tailscale/tailscale):
 
@@ -3619,15 +3690,22 @@ What Tailscale does, read at v1.104.1 (tailscale/tailscale):
   (`ipn/ipnlocal/serve.go:970-1003`). `addTailscaleIdentityHeaders`
   deletes any copy the client sent, then sets `Tailscale-User-Login` from
   the tailnet's WhoIs, and sets none for a tagged device or for Funnel
-  (`:1098-1125`); those reach kb as nobody's. A Service's HTTP endpoint
+  (`:1098-1125`); those reach kb as nobody's, or refused for Funnel. It
+  also deletes `Tailscale-App-Capabilities` and sets it only for the
+  capabilities `--accept-app-caps` names (`:1144-1171`). A Service's HTTP endpoint
   reaches the same handler (`tcpHandlerForVIPService` →
   `tcpHandlerForServeTCP` → `serveWebHandler`, `:608-638,665`); its
   `--tcp`/`--tun` endpoints bypass the proxy and set no header.
 
 What it does not cover: root on the host can connect to the socket and
-claim to be the person, as root can do anything there; and a request from
-an untagged device carries its owner's login, so the person's login is
-whoever owns the devices that reach the Service. A Service is hosted by
+claim to be anyone, as root can do anything there. A `/ws` connection is
+identified once, at upgrade, so a person taken off `people` or the
+tailnet, or whose app capabilities changed, keeps the person and claims
+the socket opened with until it closes: the graph it is sent, and the
+agent sidebar's tool calls made for them, follow the old answer, while
+every new request is identified again. Restarting `kb ui` cuts every
+socket. A request from an untagged device carries its owner's login, so a
+person is whoever owns the devices that reach the Service as them. A Service is hosted by
 tagged nodes, so a process on the host itself that goes through the
 Service's address is a tagged device's and gets no header.
 
@@ -3854,7 +3932,12 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   declaration's plugin (`declarationPlugin`). What it imports from kb is
   the host's own objects (`kb-ext-sdk`, `EXTENSION_SDK` in
   `@kb/contracts`: the plugin model, the points and keys, `Effect` and
-  `Schema`), since the kernel compares keys by identity. The module is
+  `Schema`, and `currentPerson`, who the call its code runs in is made
+  for), since the kernel compares keys by identity. Its code reads the
+  person read-only, wherever it runs: an action's `effect` through
+  `currentPerson()`, a guard through `call.invocation.person`, a reaction
+  through `change.tx.person` (Action registry → A call is made for a
+  person). The module is
   decoded once (`decodeExtensionModule`, `@kb/ext-sdk`), its entry paired
   with its declaration by the one rule a bundled family's is
   (`serverEntriesFor`), and its seed's nodes are checked as a store's are.
@@ -7466,7 +7549,7 @@ point. A plugin reaches another through an injected service or a declared point 
 | Actions                          | `ActionPoint` (`provideAction`)                                                                                                                                   | every surface, through the invoke core | each family's verbs               |
 | Policy over calls                | guards, `ActionGuardPoint` (`guardAction`)                                                                                                                        | before a call and before its commit    | governance's approval and `force` |
 | Transforms of calls              | interceptors, `ActionInterceptorPoint` (`onAction`)                                                                                                               | around a call's input and output       | —                                 |
-| Who the person is                | `IdentityPoint` (`identity.providers`)                                                                                                                            | the `kb ui` server's request guard     | proxy header                      |
+| Who the person is                | `IdentityPoint` (`identity.providers`)                                                                                                                            | the `kb ui` server's request guard     | proxy headers, Tailscale          |
 | Views and templates              | `ViewKeyPoint`, `TemplatePoint`                                                                                                                                   | server text, docs, the page            | outline, collections, docs        |
 | Page UI                          | `ui.routes`, `ui.views`, `ui.sidebar`, `ui.docks`, `ui.overlays`, `ui.commands`, `ui.palette-steps`, `ui.keybindings`, design systems, backdrops, option previews | the page                               | every `-ui` half                  |
 | Conversations with the page      | `ChannelPoint`, beside `UiHost`                                                                                                                                   | the `kb ui` server                     | the agent sidebar                 |
@@ -7694,7 +7777,8 @@ added or removed tags, changed fields, creations or deletions; any named
 condition can match. An empty match observes every committed node write.
 The host matches before calling extension code, once per transaction, and
 hands the callback transaction metadata and matching before/after writes;
-`writes` is its only copy of node data.
+`writes` is its only copy of node data. The metadata names who made the
+commit, and the person it was made for (`change.tx.person`).
 
 The store receipt carries the exact local tail record and before/after
 writes from the state held under its commit exclusion. `persistEffect`

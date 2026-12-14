@@ -44,7 +44,7 @@ describe("browser action runtime", () => {
           tabs: [
             {
               tab: tabSession(),
-              person: { name: "A" },
+              person: { id: "local:a", name: "A", provider: "local" },
               route: "/",
               active: true,
               activePane: "main",

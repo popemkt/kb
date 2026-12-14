@@ -28,6 +28,7 @@ import { TxAfterPoint, onCommit } from "./reactions.ts";
 import { ActionGuardPoint, ActionInterceptorPoint, guardAction, onAction } from "./interception.ts";
 import { actionAvailable, invokeAction } from "./invoke-within.ts";
 import { readSecret } from "./secrets.ts";
+import { currentPerson } from "./current-person.ts";
 
 /**
  * Extension contract: what a family contributes to the points every host
@@ -163,8 +164,8 @@ export function provideTemplate(template: ExtensionTemplate): ContributionEntry<
  * Schema its plugins and view keys are written in, the declared-option
  * kinds a declaration names its backdrops and field types by, and what its
  * code asks of the host while it runs: a call made inside its own running
- * call, whether an action is available there, and a key its manifest
- * declares. The host serves it; an
+ * call, whether an action is available there, a key its manifest
+ * declares, and who that call is made for (`currentPerson`). The host serves it; an
  * extension never carries a copy. Its types are `@kb/ext-sdk`'s surface.
  */
 export const EXTENSION_SDK = {
@@ -186,6 +187,7 @@ export const EXTENSION_SDK = {
   invokeAction,
   actionAvailable,
   readSecret,
+  currentPerson,
   TemplatePoint,
   ViewKeyPoint,
   guardAction,
