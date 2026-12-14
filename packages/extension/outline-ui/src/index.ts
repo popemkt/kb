@@ -18,6 +18,7 @@ export { backlinkRows } from "./backlinks";
 export { longDateLabel, relativeDateLabel } from "./date-display";
 export { createTransientNode, mergeWithPrevious } from "./editing-writes";
 export { FieldsSection, FieldValueStack } from "./fields-section";
+export { useOpenedFields, useRowFields } from "./fields-state";
 export { FrameViewSlot } from "./frame-view-slot";
 export { outlineFrameSubject } from "./outline-frame";
 export { NodeBlock } from "./node-block";

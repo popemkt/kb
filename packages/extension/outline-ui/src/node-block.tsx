@@ -15,13 +15,13 @@ import {
   type SchemaIndex,
   shownNode,
   showsAncestor,
-  useDebugFields,
   useFollow,
   useFrameView,
   useGraphRead,
   useNode,
   useNodePaletteOpen,
   usePane,
+  type VisibleProp,
 } from "@kb/ui-sdk";
 import { extensionNodeId } from "@kb/model";
 import { showsChildCounts } from "@kb/outline";
@@ -29,6 +29,7 @@ import { useOutlineStore } from "./outline.store";
 import { pressRowBullet } from "./row-drag";
 
 import { FieldsSection } from "./fields-section";
+import { useRowFields } from "./fields-state";
 import { RowChildren } from "./frame-view-slot";
 import { DescriptionLine } from "./description-line";
 import { NodeContent } from "./node-content";
@@ -82,8 +83,6 @@ export const NodeBlock = memo(function NodeBlock({
   // the target (`lib/contextual-ref`). Its place — selection, collapse, the
   // instance key, the keymaps — stays `nodeId`.
   const { shown, shownId } = rowShows(nodeId, node, schema);
-  const showDebugFields = useDebugFields(shownId);
-
   const instanceKey = instanceKeyProp ?? outlineInstanceKey(nodeId, outline);
   // Focus is this instance's or not: a row re-renders when it gains or loses
   // it, not whenever it moves between other rows.
@@ -176,17 +175,36 @@ export const NodeBlock = memo(function NodeBlock({
   const rowView = useRowView(shown);
   const pane = usePane();
 
+  // The node's fields, resolved and opened (DESIGN-UI.md → Field values):
+  // the row owns the state, since it draws the node's line the inline
+  // values stand on, and the section the chips stand in.
+  const rowFields = useRowFields(shown, nodeId, instanceKey);
+
   if (!node || !shown) return null;
 
   const check = rowCheckOf(shown, schema);
+  // On the node's own line: a field show places as a row whose form says
+  // inline, holding a value to draw. A row view owns the line, so inline
+  // fields fall back to their row there, and a field open as a row stays a
+  // row, whatever its form.
+  const inlineFields: VisibleProp[] =
+    rowView === null
+      ? rowFields.props.filter(
+          (p) =>
+            p.placement === "row" &&
+            p.form === "inline" &&
+            p.values.length > 0 &&
+            !rowFields.opened.has(p.fieldId),
+        )
+      : [];
+  const inlineIds = new Set(inlineFields.map((p) => p.fieldId));
   const chrome = resolveRowChrome({
     node,
     schema,
     view: frameViewKey,
     instanceKey,
     open,
-    showDebugFields,
-    revealed: opening?.revealed,
+    fields: rowFields.props,
   });
 
   return (
@@ -244,6 +262,14 @@ export const NodeBlock = memo(function NodeBlock({
                 }
                 onActivate={handleActivate}
                 onKeyDown={handleKeyDown}
+                inlineFields={inlineFields}
+                onOpenField={(fieldId) => {
+                  // The field's editor is a row among the rows: a press on a
+                  // closed row opens it, as the row the chip's field opened in
+                  // was open already (its chips stand in its section).
+                  if (!open) toggleCollapse(instanceKey);
+                  rowFields.openField(fieldId, "inline");
+                }}
               />
             }
           />
@@ -282,7 +308,18 @@ export const NodeBlock = memo(function NodeBlock({
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />
           </div>
 
-          <FieldsSection nodeId={shownId} depth={depth} instanceKey={instanceKey} />
+          <FieldsSection
+            nodeId={shownId}
+            depth={depth}
+            instanceKey={instanceKey}
+            props={rowFields.props}
+            inline={inlineIds}
+            opened={new Set(rowFields.opened.keys())}
+            onOpen={rowFields.openField}
+            onClose={rowFields.closeField}
+            landing={rowFields.landing}
+            onLanded={rowFields.landNothing}
+          />
 
           {chrome.showsQueryResults && (
             <QueryResultsSection

@@ -136,6 +136,7 @@ describe("typed field seeds", () => {
       SYSTEM_IDS.relationInverseField,
       SYSTEM_IDS.acyclicField,
       SYSTEM_IDS.showField,
+      SYSTEM_IDS.formField,
       SYSTEM_IDS.pinnedField,
       SYSTEM_IDS.fillFromField,
     ]);

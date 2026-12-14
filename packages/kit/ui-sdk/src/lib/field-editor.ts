@@ -32,6 +32,8 @@ export interface FieldEditorProps {
   readonly instanceKey?: string;
   /** Only the value, without the field's label (a table cell). */
   readonly valueOnly?: boolean;
+  /** The field's form draws the value only: the row keeps its glyph, and draws no name. */
+  readonly labelHidden?: boolean;
   /** Indent of the label column; a card or a settings row passes -1. */
   readonly depth?: number;
   /** A field its node hides, revealed by the node's debug-fields setting. */
@@ -56,7 +58,7 @@ export function useFieldEditor(): ComponentType<FieldEditorProps> {
 /** The author-facing row contract; writes stay on the host's checked action path. */
 export interface FieldRowProps extends Pick<
   FieldEditorProps,
-  "nodeId" | "fieldId" | "label" | "values" | "valueOnly"
+  "nodeId" | "fieldId" | "label" | "values" | "valueOnly" | "labelHidden"
 > {
   readonly fieldType: FieldType;
   readonly readOnly: boolean;
@@ -67,7 +69,15 @@ export interface FieldRowProps extends Pick<
 
 /** Offer this family's row component; the kernel admits it only for an approved role claim. */
 export function provideFieldEditor(ctx: PluginContext, Component: ComponentType<FieldRowProps>) {
-  function Editor({ nodeId, fieldId, label, values, context, valueOnly }: FieldEditorProps) {
+  function Editor({
+    nodeId,
+    fieldId,
+    label,
+    values,
+    context,
+    valueOnly,
+    labelHidden,
+  }: FieldEditorProps) {
     const { schema } = context;
     const fieldType = resolveFieldTypeById(fieldId, schema);
     // The row is the family's; a managed field's note is the page's, under it.
@@ -78,6 +88,7 @@ export function provideFieldEditor(ctx: PluginContext, Component: ComponentType<
       label,
       values,
       valueOnly,
+      labelHidden,
       fieldType,
       parse: (text) => parseTypedValue(text, fieldType),
       readOnly,

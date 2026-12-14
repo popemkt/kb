@@ -1,0 +1,6 @@
+{
+  "reason": "A row's fields, resolved once and opened by the row: the state lift out of FieldsSection into the row (fields-state.ts, the one wiring the outline row and the page head take), and resolveRowChrome reading the fields the row resolved instead of resolving them again. The surfaces grow by the two hooks the outline exports and the VisibleProp type the row's resolution is typed with.",
+  "raise": {
+    "surface": { "@kb/outline-ui": 2, "@kb/ui-sdk": 1 }
+  }
+}

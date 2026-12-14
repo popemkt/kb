@@ -1883,12 +1883,12 @@ Picked values are added in the picker. A one-valued field — and a checkbox,
 which holds one value by its type (`cardinalityOf`) — offers no add.
 
 **Hidden fields chips; pinned fields lead.** Which of a node's fields
-are drawn, where, and in what order is the field nodes' to say (show and
-pinned, DESIGN.md → [Data model](DESIGN.md#data-model--everything-is-a-node),
+are drawn, where, and in what order is the field nodes' to say (show,
+form and pinned, DESIGN.md → [Data model](DESIGN.md#data-model--everything-is-a-node),
 field display). `resolveVisibleProps` (`@kb/ui-sdk`) is the one answer
 every surface's fields take. It lists the fields drawn, pinned ones first,
 each with its **placement**: a row, a **chip** (shown *when filled* and
-empty, or *hidden*) or **tucked**.
+empty, or *hidden*) or **tucked** — and its **form**, how a row is drawn.
 
 The outline draws a node's chips as one line after its rows
 (`FieldsSection`). Each chip is the field's type icon and its name, so a
@@ -1926,6 +1926,36 @@ passing state, like whether a picker is open, and are written nowhere: what
 a person would expect to keep, which fields hide, is the field nodes'. A
 row whose only fields are chips or tucked is still expandable, since it has
 a line to draw. Debug fields draw every field as a row, and no line.
+
+**A field's form.** How a field drawn as a row is drawn is its field
+node's to say too (DESIGN.md → Data model → field display): `sys.f.form`,
+one of its own children, read by `resolveVisibleProps` beside show, and
+absent reads *row*, the label beside its values. *Value* draws the row
+with the values only, no name, for a value that reads for itself: the
+row keeps the field's glyph — its page stays one click away — and the
+values start where the values of the rows beside them start. *Inline*
+draws the field's values on the node's own line, after its text and
+before its tag chips, each read as its type reads at rest. The line is
+read-only: a press opens the field's normal editor — the field as a row
+among the rows, with the keyboard on its value, exactly as a hidden
+field's chip's press does, opening the row first where it was closed.
+Escape on an empty value opened from the line goes back to the row, as
+back from a chip goes to the chip. Each value cuts short rather than
+widening the row, and on a narrow pane the values wrap, so nothing
+overflows. An inline field with no value draws its empty row, and where
+the node's line is not the row's to draw — a row view owns it, or the
+page's head draws the title — inline fields draw their rows. Form
+applies exactly where show places a row: a chip or tucked field keeps
+its chips, and a debug row or a row the node's display reveals is a
+labelled row, whatever the field says. The line stands in the text's
+flow, not in the text: a native drag-selection reads the text alone (the
+values are not selectable), a press on the line that is not on a value
+opens nothing, and kb's own copy paths are the model's, never the DOM's.
+The field's page shows form beside show — two option sets side by side in
+a fresh store, where `sys.field`'s template puts form right after show; a
+store seeded before form gains it at the template's end, the additive
+union's documented order, still on the same page. A seed declares a form
+as it declares a show (`seededField`'s `form` option).
 
 **Per kind.**
 

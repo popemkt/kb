@@ -26,6 +26,12 @@ export interface FieldRowProps {
   /** Table cells: keep FieldRow shell, hide icon/label chrome (value slot only). */
   valueOnly?: boolean;
   /**
+   * A field whose form draws the value only (DESIGN-UI.md → Field values →
+   * a field's form): the row keeps its glyph and its value column, and
+   * draws no name. The row is still named by its label for readers.
+   */
+  labelHidden?: boolean;
+  /**
    * Carry out a follow (`useFollow`). Given with a `fieldId`, the glyph is
    * the field's own button: the field is a node, and its page is where it is
    * configured, so the glyph opens it (⌘/Ctrl-click reveals it in place).
@@ -143,6 +149,7 @@ export function FieldRow({
   debug = false,
   mismatch = false,
   valueOnly = false,
+  labelHidden = false,
   onFollow,
   children,
   className,
@@ -151,6 +158,7 @@ export function FieldRow({
     "data-field-row": "true",
     "data-field": fieldId,
     "data-field-value-only": valueOnly ? "true" : undefined,
+    "data-field-label-hidden": labelHidden ? "true" : undefined,
     "data-debug-field": debug ? "true" : undefined,
     "data-field-mismatch": mismatch ? "true" : undefined,
   };
@@ -179,12 +187,16 @@ export function FieldRow({
   return (
     <OutlineLine
       depth={depth + 1}
+      role={labelHidden ? "group" : undefined}
+      aria-label={labelHidden ? label : undefined}
       glyph={
         <FieldGlyph icon={icon} ink={ink} fieldId={fieldId} label={label} onFollow={onFollow} />
       }
       text={
         <>
-          <FieldName fieldId={fieldId} label={label} labelTitle={labelTitle} debug={debug} />
+          {!labelHidden && (
+            <FieldName fieldId={fieldId} label={label} labelTitle={labelTitle} debug={debug} />
+          )}
           {value}
         </>
       }

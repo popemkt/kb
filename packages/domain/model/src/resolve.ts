@@ -67,6 +67,8 @@ const FIELD_ID_ALIASES: Record<string, NodeId> = {
   [SYSTEM_IDS.fieldsField]: SYSTEM_IDS.fieldsField,
   show: SYSTEM_IDS.showField,
   [SYSTEM_IDS.showField]: SYSTEM_IDS.showField,
+  form: SYSTEM_IDS.formField,
+  [SYSTEM_IDS.formField]: SYSTEM_IDS.formField,
   pinned: SYSTEM_IDS.pinnedField,
   [SYSTEM_IDS.pinnedField]: SYSTEM_IDS.pinnedField,
   fieldType: SYSTEM_IDS.fieldTypeField,

@@ -2,7 +2,6 @@ import {
   Suspense,
   createContext,
   lazy,
-  useCallback,
   useContext,
   useLayoutEffect,
   useRef,
@@ -26,15 +25,14 @@ import {
   ManagedNote,
   type PropValue,
   resolveFieldTypeById,
-  resolveVisibleProps,
   rowTextOf,
-  useDebugFields,
   useFollow,
   useFieldEditor,
   useFieldWrite,
   useGraphRead,
   useOptionPreview,
   type FieldHandle,
+  type VisibleProp,
   type ValueKindSpec,
 } from "@kb/ui-sdk";
 import { backToRow } from "./back-to-row";
@@ -46,7 +44,6 @@ import { FieldPicker } from "./field-picker";
 import { useSlotKind } from "./slot-kind";
 import { arriveAt, fieldSlot, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
-import { useRowOpening } from "./row-opening";
 import { fieldTargetsOf } from "./field-targets";
 import { pastedValues } from "./value-paste";
 
@@ -61,10 +58,11 @@ const OptionGallery = lazy(() =>
 );
 
 /**
- * Close a field opened from its node's hidden fields back into them
- * (DESIGN-UI.md → Field values → hidden fields chips): the way back from
- * such a field while it is empty. True when `fieldId` was one, and closed.
- * Absent, no field under it was opened from a chip.
+ * Close a field opened from its node's hidden fields back into them, or
+ * one opened from an inline value back to the row (DESIGN-UI.md → Field
+ * values → hidden fields chips, inline fields): the way back from such a
+ * field while it is empty. True when `fieldId` was one, and closed.
+ * Absent, no field under it was opened from a chip or an inline value.
  */
 const CloseOpenedField = createContext<((fieldId: string) => boolean) | null>(null);
 
@@ -73,6 +71,24 @@ interface FieldsSectionProps {
   depth: number;
   /** The row instance these fields are drawn under (the keyboard's way back). */
   instanceKey: string;
+  /** The node's visible fields, resolved once by its row (DESIGN-UI.md → Field values). */
+  props: VisibleProp[];
+  /** The fields drawn on the node's own line (form inline): left out of the rows. */
+  inline: ReadonlySet<string>;
+  /**
+   * The fields opened from a chip or an inline value: this drawn row's
+   * passing state, written nowhere, owned by the row (the inline values
+   * live on its line, the section cannot reach them).
+   */
+  opened: ReadonlySet<string>;
+  /** Open a field as a row: a chip's press, or an inline value's. */
+  onOpen: (fieldId: string, from: "chip" | "inline") => void;
+  /** Close a field opened from a chip; true when it was one. The keyboard's way back is the row's to say. */
+  onClose: (fieldId: string) => boolean;
+  /** Where the keyboard lands once the section redraws: an opened field's value, or a closed one's chip. */
+  landing: { on: "field" | "chip"; fieldId: string } | null;
+  /** The landing was made (or its field is gone). */
+  onLanded: () => void;
 }
 
 export interface FieldValueStackProps {
@@ -419,8 +435,9 @@ function useFieldHandle({
     addSlot: () => setPending((ids) => [...ids, (nextPending.current += 1)]),
     addValue: () =>
       picks ? setPicker({ query: "" }) : setPending((ids) => [...ids, (nextPending.current += 1)]),
-    // Back from an empty field opened from its chip closes it into the chips;
-    // from any other field, back is to the row.
+    // Back from an empty field opened from its chip closes it into the chips
+    // (one opened from an inline value, back to the row); from any other
+    // field, back is to the row.
     leave: (way) => {
       if (way === "back" && values.length === 0 && closeOpened?.(fieldId) === true) return;
       leaveFields(nodeId, instanceKey, host, way);
@@ -573,6 +590,8 @@ interface NodeFieldProps {
   depth?: number;
   /** A table cell: the column header is the label, so the row draws none. */
   valueOnly?: boolean;
+  /** A field whose form draws the value only: the row keeps its glyph, and draws no name. */
+  labelHidden?: boolean;
   /** A field its node hides, shown because the node asked for its debug fields. */
   debug?: boolean;
   /** The row instance the field is drawn under (the keyboard's way back). */
@@ -596,6 +615,7 @@ export function NodeField({
   context,
   depth = 0,
   valueOnly = false,
+  labelHidden = false,
   debug = false,
   instanceKey,
 }: NodeFieldProps) {
@@ -610,6 +630,7 @@ export function NodeField({
   const gallery =
     card !== null &&
     !valueOnly &&
+    !labelHidden &&
     declaresOptionSet(fieldNode) &&
     cardinalityOf(fieldNode?.props, (id) => context.schema.get(id)) === "one";
   const stack = (
@@ -628,6 +649,7 @@ export function NodeField({
     <FieldRow
       depth={depth}
       valueOnly={valueOnly}
+      labelHidden={labelHidden}
       icon={icon}
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
       fieldId={fieldId}
@@ -657,20 +679,23 @@ export function NodeField({
 }
 
 /** Inline field rows under a node (DESIGN-RESKIN §1.4), then its hidden fields' chips. */
-export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps) {
+export function FieldsSection({
+  nodeId,
+  depth,
+  instanceKey,
+  props,
+  inline,
+  opened,
+  onOpen,
+  onClose,
+  landing,
+  onLanded,
+}: FieldsSectionProps) {
   const Field = useFieldEditor();
   // Field definitions come from the whole graph, never the scoped projection;
   // the section depends on the definitions and values it reads, not the graph.
   const context = useGraphRead();
   const node = context.outline.get(nodeId);
-  // Debug rows are this node's own business (⌘K → "Show debug fields"), and
-  // so are the fields its tag opening's view draws, while its properties show.
-  const showDebugFields = useDebugFields(nodeId);
-  const revealed = useRowOpening(node)?.revealed;
-  // The fields opened from a chip are this drawn row's passing state, written nowhere.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  /** Where the keyboard lands once the section redraws: an opened field's value, or a closed one's chip. */
-  const [landing, setLanding] = useState<{ on: "field" | "chip"; fieldId: string } | null>(null);
   const section = useRef<HTMLDivElement>(null);
   const host = useOutlineHost();
 
@@ -678,37 +703,26 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
     if (landing?.on !== "field" || section.current === null) return;
     const slot = fieldSlot(section.current, landing.fieldId);
     if (slot !== null) arriveAt(slot, "rest");
-    setLanding(null);
-  }, [landing]);
+    onLanded();
+  }, [landing, onLanded]);
 
-  const close = useCallback(
-    (fieldId: string) => {
-      if (!opened.has(fieldId)) return false;
-      setOpened((ids) => new Set([...ids].filter((id) => id !== fieldId)));
-      setLanding({ on: "chip", fieldId });
-      return true;
-    },
-    [opened],
+  if (!node || props.length === 0) return null;
+  // A row the node's show places, unless its form draws it on the node's
+  // own line; a field opened from a chip or an inline value draws as its
+  // labelled row, the field's normal editor, whatever its form says.
+  const rows = props.filter(
+    (p) => (p.placement === "row" && !inline.has(p.fieldId)) || opened.has(p.fieldId),
   );
-
-  if (!node) return null;
-  const props = resolveVisibleProps(node, context.schema, { showDebugFields, revealed });
-  if (props.length === 0) return null;
-  const rows = props.filter((p) => p.placement === "row" || opened.has(p.fieldId));
   const closed = (placement: "chip" | "tucked") =>
     props
       .filter((p) => p.placement === placement && !opened.has(p.fieldId))
       .map((p) => ({ ...p, ink: fieldInkOn(node, p.fieldId, context.schema) }));
   const chips = closed("chip");
   const tucked = closed("tucked");
-  const open = (fieldId: string) => {
-    setOpened((ids) => new Set([...ids, fieldId]));
-    setLanding({ on: "field", fieldId });
-  };
 
   return (
     <div className="fields-section" {...fieldsSectionProps(nodeId, instanceKey)} ref={section}>
-      <CloseOpenedField.Provider value={close}>
+      <CloseOpenedField.Provider value={onClose}>
         {rows.map((p) => (
           <Field
             key={p.fieldId}
@@ -720,6 +734,7 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
             depth={depth}
             instanceKey={instanceKey}
             debug={p.debug ?? false}
+            labelHidden={p.form === "value" && !opened.has(p.fieldId)}
           />
         ))}
       </CloseOpenedField.Provider>
@@ -730,8 +745,8 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
           depth={depth}
           schema={context.schema}
           landing={landing?.on === "chip" ? landing.fieldId : null}
-          onLanded={() => setLanding(null)}
-          onOpen={open}
+          onLanded={onLanded}
+          onOpen={(fieldId) => onOpen(fieldId, "chip")}
           onLeave={(way) => leaveFields(nodeId, instanceKey, host, way)}
         />
       )}

@@ -1,11 +1,13 @@
 /**
- * Whether and where a field is drawn, as its field node says (DESIGN.md →
- * Data model → field display): its show option and whether it is pinned.
- * This module is the one reader of both, and of the order they give a list
- * of fields; every surface that draws or lists fields asks it.
+ * Whether, where and how a field is drawn, as its field node says
+ * (DESIGN.md → Data model → field display): its show option, its form, and
+ * whether it is pinned. This module is the one reader of the three, and of
+ * the order they give a list of fields; every surface that draws or lists
+ * fields asks it.
  */
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
 import { FIELD_SHOWS, FIELD_SHOW_OPTION_IDS, type FieldShow } from "./field-show.ts";
+import { FIELD_FORMS, FIELD_FORM_OPTION_IDS, type FieldForm } from "./field-form.ts";
 import { seededField } from "./seed-builders.ts";
 
 /** What this module reads of a field node: its props. */
@@ -18,6 +20,13 @@ const FIELD_SHOW_LABELS: Readonly<Record<FieldShow, string>> = {
   hidden: "hidden",
   tucked: "tucked",
   never: "never",
+};
+
+/** Each form's label, as the seed writes its option. */
+const FIELD_FORM_LABELS: Readonly<Record<FieldForm, string>> = {
+  row: "label and value",
+  value: "value only",
+  inline: "on the line",
 };
 
 /**
@@ -48,6 +57,28 @@ export function seededShowField(at: string, props: KbNode["props"] = {}): KbNode
 }
 
 /**
+ * The form field as core's seed declares it, stamped `at`: one value, a ref
+ * to one of its own children, which are its options (the option-set shape,
+ * like `sys.f.show`'s), followed by those options. `props` adds to the
+ * field's own. Absent reads row, which is what every field drew before
+ * form: a store seeded before it reads as it is, with nothing to migrate.
+ */
+export function seededFormField(at: string, props: KbNode["props"] = {}): KbNode[] {
+  const options = FIELD_FORMS.map(
+    (form): KbNode => ({
+      id: FIELD_FORM_OPTION_IDS[form],
+      text: FIELD_FORM_LABELS[form],
+      props: {},
+      children: [],
+      createdAt: at,
+      updatedAt: at,
+    }),
+  );
+  const field = seededField(SYSTEM_IDS.formField, "form", "ref", at, { one: true, props });
+  return [{ ...field, children: options.map((option) => option.id) }, ...options];
+}
+
+/**
  * A field node's show: the option its `sys.f.show` names; else hidden where
  * the checkbox show took over from (`sys.f.hidden`) holds `true`, so a store
  * written before show reads as it is, with nothing to migrate; else always.
@@ -60,6 +91,19 @@ export function fieldShowOf(props: FieldProps): FieldShow {
   if (named !== undefined) return named;
   const hid = props?.[SYSTEM_IDS.hiddenField]?.some((value) => value.t === "bool" && value.v);
   return hid === true ? "hidden" : "always";
+}
+
+/**
+ * A field node's form: the option its `sys.f.form` names; else row, which
+ * is how every field drew before form existed, so a store seeded before it
+ * reads as it is, with nothing to migrate.
+ */
+export function fieldFormOf(props: FieldProps): FieldForm {
+  const raw = props?.[SYSTEM_IDS.formField]?.[0];
+  const named = FIELD_FORMS.find(
+    (form) => raw?.t === "ref" && FIELD_FORM_OPTION_IDS[form] === raw.v,
+  );
+  return named ?? "row";
 }
 
 /** Whether a field node says it is pinned. */

@@ -28,6 +28,7 @@ import {
   FIELD_TYPES,
   FIELD_TYPE_OPTION_IDS,
   seededShowField,
+  seededFormField,
   childrenTargetQuery,
   type FieldType,
   ONTOLOGY_TARGET_QUERY,
@@ -88,6 +89,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       { t: "ref", v: SYSTEM_IDS.acyclicField },
       // Last, where the seed's union puts them in a store seeded before them.
       { t: "ref", v: SYSTEM_IDS.showField },
+      { t: "ref", v: SYSTEM_IDS.formField },
       { t: "ref", v: SYSTEM_IDS.pinnedField },
       { t: "ref", v: SYSTEM_IDS.fillFromField },
     ],
@@ -105,15 +107,16 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     "text",
     OWNED,
   );
-  // Where a field's rows are drawn: one of its own children (the option-set
-  // shape), and whether it leads the lists of fields (DESIGN.md → Data model
-  // → field display).
+  // Where a field's rows are drawn and how its row is drawn: one of each
+  // field's own children (the option-set shape), and whether it leads the
+  // lists of fields (DESIGN.md → Data model → field display).
   // Settings of every field (they configure the kind `sys.field`), so a
   // person shows, pins or fills a seeded field as they do their own.
   const configuresFields: KbNode["props"] = {
     [SYSTEM_IDS.configuresField]: [{ t: "ref", v: SYSTEM_IDS.field }],
   };
   const showNodes = seededShowField(at, configuresFields);
+  const formNodes = seededFormField(at, configuresFields);
   const pinnedField = singleField(SYSTEM_IDS.pinnedField, "pinned", "checkbox", {
     props: configuresFields,
   });
@@ -638,6 +641,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     colorField,
     descriptionField,
     ...showNodes,
+    ...formNodes,
     pinnedField,
     childTagField,
     titleField,

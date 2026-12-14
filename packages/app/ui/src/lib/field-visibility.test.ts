@@ -28,6 +28,13 @@ const placed = (props: readonly { fieldId: string; placement: string }[]) =>
 const show = (option: string): Record<string, PropValue[]> => ({
   "sys.f.show": [{ t: "ref", v: option }],
 });
+/** A field node's form option, as props. */
+const form = (option: string): Record<string, PropValue[]> => ({
+  "sys.f.form": [{ t: "ref", v: option }],
+});
+/** Each field's form, by field id. */
+const forms = (props: readonly { fieldId: string; form: string }[]) =>
+  Object.fromEntries(props.map((p) => [p.fieldId, p.form]));
 
 describe("field visibility", () => {
   it("hides the fields whose nodes say hidden, a system field's as much as a person's", () => {
@@ -197,6 +204,9 @@ describe("field visibility", () => {
         fieldNode("f.pinned", pinned),
         fieldNode("f.hidden", show("sys.show.hidden")),
         fieldNode("f.tucked", show("sys.show.tucked")),
+        fieldNode("f.inline", form("sys.form.inline")),
+        fieldNode("f.valonly", form("sys.form.value")),
+        fieldNode("f.inline-hidden", { ...show("sys.show.hidden"), ...form("sys.form.inline") }),
         {
           id: "t.task",
           text: "task",
@@ -210,6 +220,9 @@ describe("field visibility", () => {
               "f.pinned",
               "f.hidden",
               "f.tucked",
+              "f.inline",
+              "f.valonly",
+              "f.inline-hidden",
             ].map((v) => ({
               t: "ref" as const,
               v,
@@ -246,11 +259,21 @@ describe("field visibility", () => {
         "f.filled",
         "f.hidden",
         "f.tucked",
+        "f.inline",
+        "f.valonly",
+        "f.inline-hidden",
       ]);
     });
 
     it("places hidden as a chip and tucked as tucked, filled or not", () => {
-      const empty = { "f.pinned": "row", "f.plain": "row", "f.filled": "chip" };
+      const empty = {
+        "f.pinned": "row",
+        "f.plain": "row",
+        "f.filled": "chip",
+        "f.inline": "row",
+        "f.valonly": "row",
+        "f.inline-hidden": "chip",
+      };
       expect(placed(resolve({}))).toEqual({ ...empty, "f.hidden": "chip", "f.tucked": "tucked" });
       const x: PropValue[] = [{ t: "str", v: "x" }];
       expect(placed(resolve({ "f.hidden": x, "f.tucked": x }))).toEqual({
@@ -285,6 +308,37 @@ describe("field visibility", () => {
       expect(isFieldHidden("f.never", schemaFor(nodes))).toBe(true);
       expect(isFieldHidden("f.filled", schemaFor(nodes))).toBe(false);
       expect(isFieldHidden("f.plain", schemaFor(nodes))).toBe(false);
+    });
+
+    describe("form (DESIGN.md → Data model → field display)", () => {
+      it("reads each field's form, and an absent one as row", () => {
+        const resolved = resolve({ "f.inline": [{ t: "str", v: "x" }] });
+        expect(forms(resolved)).toMatchObject({
+          "f.plain": "row",
+          "f.inline": "inline",
+          "f.valonly": "value",
+        });
+      });
+
+      it("ignores form where show places a chip or tucks: the field is its show's", () => {
+        const resolved = resolve({
+          "f.inline-hidden": [{ t: "str", v: "x" }],
+          "f.tucked": [{ t: "str", v: "x" }],
+        });
+        expect(resolved.find((p) => p.fieldId === "f.inline-hidden")?.placement).toBe("chip");
+        expect(resolved.find((p) => p.fieldId === "f.tucked")?.placement).toBe("tucked");
+      });
+
+      it("reads debug and revealed rows as a labelled row, whatever the field says", () => {
+        const debug = resolve({ "f.inline": [{ t: "str", v: "x" }] }, true);
+        expect(debug.find((p) => p.fieldId === "f.inline")?.form).toBe("row");
+        const revealed = resolve(
+          { "f.inline": [{ t: "str", v: "x" }] },
+          false,
+          new Set(["f.inline"]),
+        );
+        expect(revealed.find((p) => p.fieldId === "f.inline")?.form).toBe("row");
+      });
     });
   });
 });

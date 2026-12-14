@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { syncUiPlugins } from "@kb/ui-sdk";
+import { syncUiPlugins, useGraphRead } from "@kb/ui-sdk";
 import { bundledSeed } from "@kb/bundled";
 import { present, SYSTEM_IDS } from "@kb/model";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
@@ -18,7 +18,7 @@ import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
-import { FieldsSection } from "@kb/outline-ui";
+import { FieldsSection, useRowFields } from "@kb/outline-ui";
 
 const ISO = "2026-08-08T05:00:00.000Z";
 
@@ -51,6 +51,26 @@ function seed() {
   resetOutlineStore();
   useGraphStore.getState().hydrateFromWire(graph(), 1, "fixtures");
   useDebugFieldsStore.setState({ ids: new Set() });
+}
+
+/** The section as a row draws it: the row resolves its fields and owns the opened ones. */
+function Section({ nodeId, instanceKey }: { nodeId: string; instanceKey: string }) {
+  const { outline } = useGraphRead();
+  const fields = useRowFields(outline.get(nodeId), nodeId, instanceKey);
+  return (
+    <FieldsSection
+      nodeId={nodeId}
+      depth={0}
+      instanceKey={instanceKey}
+      props={fields.props}
+      inline={new Set()}
+      opened={new Set(fields.opened.keys())}
+      onOpen={fields.openField}
+      onClose={fields.closeField}
+      landing={fields.landing}
+      onLanded={fields.landNothing}
+    />
+  );
 }
 
 describe("per-node debug field rows", () => {
@@ -89,8 +109,8 @@ describe("per-node debug field rows", () => {
     await act(async () => {
       root.render(
         <>
-          <FieldsSection nodeId="n.a" depth={0} instanceKey="tree/n.a" />
-          <FieldsSection nodeId="n.b" depth={0} instanceKey="tree/n.b" />
+          <Section nodeId="n.a" instanceKey="tree/n.a" />
+          <Section nodeId="n.b" instanceKey="tree/n.b" />
         </>,
       );
     });

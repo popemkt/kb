@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { syncUiPlugins } from "@kb/ui-sdk";
+import { syncUiPlugins, useGraphRead } from "@kb/ui-sdk";
 import { bundledSeed } from "@kb/bundled";
 import { present, SYSTEM_IDS, type PropValue } from "@kb/model";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
@@ -18,7 +18,7 @@ import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
-import { FieldsSection } from "@kb/outline-ui";
+import { FieldsSection, useRowFields } from "@kb/outline-ui";
 
 const ISO = "2026-11-14T05:00:00.000Z";
 
@@ -34,6 +34,26 @@ const field = (id: string, props: Record<string, PropValue[]> = {}) =>
   });
 const show = (option: string) => ({ [SYSTEM_IDS.showField]: [{ t: "ref" as const, v: option }] });
 const FILLED = show(SYSTEM_IDS.showFilled);
+
+/** The section as a row draws it: the row resolves its fields and owns the opened ones. */
+function Section() {
+  const { outline } = useGraphRead();
+  const fields = useRowFields(outline.get("n.p"), "n.p", "tree/n.p");
+  return (
+    <FieldsSection
+      nodeId="n.p"
+      depth={0}
+      instanceKey="tree/n.p"
+      props={fields.props}
+      inline={new Set()}
+      opened={new Set(fields.opened.keys())}
+      onOpen={fields.openField}
+      onClose={fields.closeField}
+      landing={fields.landing}
+      onLanded={fields.landNothing}
+    />
+  );
+}
 
 /**
  * A #project templating status, a pinned priority, a field shown when
@@ -113,7 +133,7 @@ describe("field display: show and pinned", () => {
     useGraphStore.getState().hydrateFromWire(nodes(member), 1, "fixtures");
     useDebugFieldsStore.setState({ ids: new Set() });
     await act(async () => {
-      root.render(<FieldsSection nodeId="n.p" depth={0} instanceKey="tree/n.p" />);
+      root.render(<Section />);
     });
   }
 

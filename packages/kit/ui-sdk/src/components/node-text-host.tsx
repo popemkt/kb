@@ -94,6 +94,14 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    * `content`.
    */
   shown?: string | undefined;
+  /**
+   * Drawn in the text's flow after the node's words while no one edits the
+   * row, and never while an editor is open: a field's values on the node's
+   * own line (DESIGN-UI.md → Field values → inline fields). It is not part
+   * of the text — its presses, its selection and its reading are its own —
+   * and the host never decides what belongs there: the surface passes it.
+   */
+  afterText?: ReactNode | undefined;
   textClassName?: string;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
@@ -199,6 +207,7 @@ export function NodeTextHost({
   initialCaret,
   display,
   shown = content,
+  afterText,
   textClassName,
   onBlur,
   zoomTitleEditor,
@@ -622,6 +631,7 @@ export function NodeTextHost({
             // The same element and tree, owned by React while nothing edits it.
             <div ref={editorRef} key="view" className={textClass} role="presentation">
               {shown ? <InlineMarkdown text={shown} refs={refs} /> : "\u200B"}
+              {afterText}
             </div>,
           )
         )}

@@ -843,6 +843,8 @@ export interface FieldRowProps {
   readonly label: string;
   readonly values: PropValue[];
   readonly valueOnly?: boolean;
+  /** The field's form draws the value only: the row keeps its glyph, and draws no name. */
+  readonly labelHidden?: boolean;
   readonly fieldType: "text" | "number" | "date" | "time" | "url" | "checkbox" | "ref" | "secret";
   readonly readOnly: boolean;
   readonly parse: (text: string) => { ok: true; value: PropValue } | { ok: false; reason: string };
