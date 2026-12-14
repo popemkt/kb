@@ -94,6 +94,19 @@ export function systemSecrets(
   };
 }
 
+let processStore: SecretStore | undefined;
+
+/**
+ * This process's secret store, made when first asked: the one source every
+ * family in the process reads keys through, bundled ones handed it at
+ * composition (`kb ui`'s `hostExtensions`) and repository extensions'
+ * `readSecret` through `HostSecrets`, which `kbRuntimeLayer` binds to it.
+ */
+export function processSecrets(): SecretStore {
+  processStore ??= systemSecrets();
+  return processStore;
+}
+
 /** The sealed store under `<data>/secrets`, the data directory resolved when first used. */
 function defaultSealed(
   env: Readonly<Record<string, string | undefined>>,

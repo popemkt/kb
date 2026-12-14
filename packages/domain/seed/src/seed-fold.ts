@@ -1,6 +1,7 @@
 /**
- * The bundled fold (DESIGN.md → Extension families → the seed is the bundled
- * fold): every declaration's seed nodes, the node each declaration derives
+ * The root's fold (DESIGN.md → Extension families → the seed is the root's
+ * fold): every declaration's seed nodes, bundled or a trusted repository
+ * extension's, the node each declaration derives
  * under `sys.extensions`, the option node each declared view derives under
  * `sys.views`, the option node each declared option (a backdrop, a design
  * system) derives
@@ -60,7 +61,7 @@ export interface SeedView {
 
 /**
  * What one declaration gives the seed (DESIGN.md → Extension families → the
- * seed is the bundled fold): its own system nodes under frozen ids, the
+ * seed is the root's fold): its own system nodes under frozen ids, the
  * views whose option nodes the fold derives, and, from at most one source,
  * which of those views a node that names no view opens in.
  */

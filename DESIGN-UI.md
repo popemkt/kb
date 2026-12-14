@@ -5018,6 +5018,12 @@ the shell.
   page installs them once (`installHostModules`), so the half builds
   against `@kb/ui-sdk` as `kb-ext-sdk/page`, holds the page's one React,
   and runs with the page's power, which is the trust a person gave it.
+  What it reads of the graph and calls is the shell's own, narrowed
+  (`page-half.ts`): `useNode` and `useQuery` over the page's graph and
+  replica, `invokeAction` over the page's one invoke path as the person,
+  and `useActionAvailable` over the manifest the page follows
+  (DESIGN.md → Core boundary & extensions → What extension code asks of
+  its host while it runs).
 - **The browser entry** is the family's shared plugin, loaded as a child
   (`ctx.plugin`), plus its UI contributions. So the page kernel holds the
   family's view keys, and the page's catalog is the manifest's catalog

@@ -108,7 +108,10 @@ describe("action caller enforcement through the invocation contract", () => {
   test("a nested relay retains the ceiling for before and commit guards", async () => {
     const action = { id: "test.guard", mode: { kind: "write" } } as const;
     const invocation = onWire(PAGE_WIRE, { id: action.id, input: {}, caller: "program" });
-    const nested = callWithin({ invocation, action, depth: 1 }, { id: action.id, input: {} });
+    const nested = callWithin(
+      { invocation, action, depth: 1, scope: "write" },
+      { id: action.id, input: {} },
+    );
     if (nested === null) throw new Error("expected a nested invocation");
     const interception = interceptionOf({
       guards: [

@@ -12,7 +12,7 @@
  * `useSyncExternalStore`.
  */
 import { Service } from "@kb/plugin";
-import type { ActionInvocation, ActionReceipt, WireNode } from "@kb/contracts";
+import type { ActionInvocation, ActionReceipt, DecidedEntry, WireNode } from "@kb/contracts";
 import type { CommandTarget, NodeCommandListing, PaletteSurface } from "./lib/command-point";
 import type { NodeTextPort } from "./components/node-text-port";
 import type { RefLook } from "./lib/md-edit";
@@ -112,6 +112,12 @@ export interface BrowserHost extends NodeTextPort {
    * (`extension.list`) is read again then.
    */
   readonly subscribeManifest: (listener: () => void) => () => void;
+  /**
+   * The actions the server's manifest lists for the page's own calls, each
+   * with what is decided about them (`kb.manifest`); null while no server
+   * has answered. Read again when `subscribeManifest` calls.
+   */
+  readonly actions: () => readonly DecidedEntry[] | null;
   /** Where a view reports what it shows for its pane (`usePaneScreen`). */
   readonly screen: PaneScreenPort;
   /** The page's end of the sandbox bridge (DESIGN.md → Sandbox). */

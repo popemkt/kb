@@ -27,6 +27,10 @@ const FULL: ExtensionManifest = {
   },
 };
 
+/** Whether a manifest declaring `list` as its secrets parses. */
+const takesSecrets = (list: object[]) =>
+  ExtensionManifestSchema.safeParse({ capabilities: { secrets: list } }).success;
+
 describe("the manifest's shape", () => {
   test("takes every field, and none of them is needed", () => {
     expect(ExtensionManifestSchema.parse(FULL)).toEqual(FULL);
@@ -47,6 +51,19 @@ describe("the manifest's shape", () => {
     expect(ExtensionManifestSchema.safeParse({ author: "  " }).success).toBe(false);
     expect(
       ExtensionManifestSchema.safeParse({ capabilities: { page: "everything" } }).success,
+    ).toBe(false);
+  });
+
+  test("takes a secret's reference only as one of kb's secret references, and each name once", () => {
+    for (const ref of ["env:FX_KEY", "keychain:kb/fx", "dotenv:/home/a/.env#FX", "sealed:fx"]) {
+      expect(takesSecrets([{ name: "fx", why: "rates", ref }])).toBe(true);
+    }
+    expect(takesSecrets([{ name: "fx", why: "rates", ref: "sk-a-pasted-key" }])).toBe(false);
+    expect(
+      takesSecrets([
+        { name: "fx", why: "rates", ref: "env:A" },
+        { name: "fx", why: "again", ref: "env:B" },
+      ]),
     ).toBe(false);
   });
 });
@@ -78,6 +95,13 @@ describe("each capability in plain words", () => {
       Background: "runs nothing in the background",
       Page: "not declared",
     });
+  });
+
+  test("a secret's reference is said by what it names", () => {
+    const secrets = capabilityLines({
+      capabilities: { secrets: [{ name: "fx", why: "to read rates", ref: "env:FX_KEY" }] },
+    }).find(({ label }) => label === "Secrets");
+    expect(secrets?.text).toBe("needs fx (the environment variable FX_KEY): to read rates");
   });
 
   test("what it declares, it says in words", () => {

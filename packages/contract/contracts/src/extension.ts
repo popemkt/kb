@@ -26,6 +26,8 @@ import type { ExtensionOrigin } from "./extension-review.ts";
 import { ViewKeyPoint, viewDef } from "./view-catalog.ts";
 import { TxAfterPoint, onCommit } from "./reactions.ts";
 import { ActionGuardPoint, ActionInterceptorPoint, guardAction, onAction } from "./interception.ts";
+import { actionAvailable, invokeAction } from "./invoke-within.ts";
+import { readSecret } from "./secrets.ts";
 
 /**
  * Extension contract: what a family contributes to the points every host
@@ -158,8 +160,11 @@ export function provideTemplate(template: ExtensionTemplate): ContributionEntry<
  * What a repository extension imports as `kb-ext-sdk`: the plugin model and
  * the points and keys a bundled family builds with, as the host's own
  * objects, since the kernel compares keys by identity, the Effect and
- * Schema its plugins and view keys are written in, and the declared-option
- * kinds a declaration names its backdrops and field types by. The host serves it; an
+ * Schema its plugins and view keys are written in, the declared-option
+ * kinds a declaration names its backdrops and field types by, and what its
+ * code asks of the host while it runs: a call made inside its own running
+ * call, whether an action is available there, and a key its manifest
+ * declares. The host serves it; an
  * extension never carries a copy. Its types are `@kb/ext-sdk`'s surface.
  */
 export const EXTENSION_SDK = {
@@ -178,6 +183,9 @@ export const EXTENSION_SDK = {
   ActionInterceptorPoint,
   TxAfterPoint,
   onCommit,
+  invokeAction,
+  actionAvailable,
+  readSecret,
   TemplatePoint,
   ViewKeyPoint,
   guardAction,

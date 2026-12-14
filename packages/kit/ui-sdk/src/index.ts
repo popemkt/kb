@@ -46,6 +46,14 @@ export {
 } from "./hooks";
 
 export { browserHost, type BrowserHost, BrowserHostService, keepEditing } from "./host";
+// What a repository extension's page half reads and calls (`kb-ext-sdk/page`).
+export {
+  invokeAction,
+  type PageNode,
+  useActionAvailable,
+  usePageNode,
+  useQuery,
+} from "./page-half";
 export type { HostedFrame, SandboxEvents, SandboxPorts, SandboxRun } from "./sandbox";
 // Running sandboxed code the one way: its trust, its ports and the calls
 // waiting on a person, its frame, and the card a person answers them on.

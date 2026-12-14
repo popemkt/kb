@@ -308,12 +308,17 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   // Everything the call runs — its listeners as much as its handler — runs
   // as this call, so a call any of them makes nests in it and counts
   // toward the depth limit.
-  const asCall = (as: ActionInvocation) =>
-    Effect.provideService(CurrentCall, Object.freeze({ invocation: as, action, depth }));
+  // A call made while the handler runs reaches what its action's mode does;
+  // one made while the call is still decided about only reads (`RunningCall`).
+  const asCall = (as: ActionInvocation, reach: ActionMode["kind"]) =>
+    Effect.provideService(
+      CurrentCall,
+      Object.freeze({ invocation: as, action, depth, scope: reach }),
+    );
   const interception = yield* CurrentInterception;
   const invocation = yield* interceptInput(interception, { ctx, invocation: held, action }).pipe(
     Effect.flatMap(sealedPart),
-    asCall(held),
+    asCall(held, "read"),
   );
   const { input } = invocation;
   const outcome = yield* guardBefore(interception, {
@@ -321,7 +326,7 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
     invocation,
     action,
     phase: "invoke",
-  }).pipe(asCall(invocation));
+  }).pipe(asCall(invocation, "read"));
   const refusal = refusalOf(outcome, invocation);
   if (refusal !== null) return failed(id, refusal.code, refusal.message, refusal.details);
 
@@ -334,9 +339,9 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const run = dispatch(entry, ctx, parsed);
   if (run === null) return failed(id, "internal", `action has no effect or handler: ${id}`);
 
-  const produced = yield* run.pipe(asCall(invocation));
+  const produced = yield* run.pipe(asCall(invocation, entry.def.mode.kind));
   const output = interceptOutput(interception, { ctx, invocation, action }, produced).pipe(
-    asCall(invocation),
+    asCall(invocation, "read"),
   );
   const projected = yield* outputForCaller(entry.def, made, output);
   return succeeded(id, projected, fill.context);

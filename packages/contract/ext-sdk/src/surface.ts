@@ -780,6 +780,54 @@ export declare function onCommit(
   id?: string,
 ): effect.Effect.Effect<void, PluginError>;
 
+/**
+ * Invoke the action `id` from code that runs inside a call: an action's
+ * `effect`, or a guard or interceptor asked about one. The call is made as
+ * the running call's caller and needs approval exactly as the running call
+ * has it. It is made at the running call's scope: an action's `effect`
+ * reaches what its mode does (a read action reaches only reads), and a
+ * guard or interceptor reaches only reads, since the call it decides about
+ * is not yet allowed. It answers a receipt; a refusal is a failed one.
+ * Outside a running call (at `apply`, in a channel; a reaction has
+ * `kb.invoke`) it fails.
+ */
+export declare function invokeAction(
+  id: string,
+  input: Readonly<Record<string, unknown>>,
+): effect.Effect.Effect<ActionReceipt>;
+/**
+ * Whether the action `id` is available to the running call: offered on
+ * this host, reachable at the running call's scope (a write is not, from a
+ * read action or a guard), its declaration admitting the caller, and no
+ * guard denying it. Ask it before calling an action only some hosts offer
+ * (`ext.agent.complete` is `kb ui`'s, with the agent on), to fall back
+ * where it is not; an available action may still refuse a call.
+ */
+export declare function actionAvailable(id: string): effect.Effect.Effect<boolean>;
+
+/**
+ * A secret that could not be read: what it names, never a value. It is a
+ * {@link CodedError} (`not_found`), so an action's `effect` may yield
+ * `readSecret` and fail with it.
+ */
+export interface SecretError extends effect.Cause.YieldableError {
+  readonly _tag: "Kb/SecretError";
+  readonly message: string;
+  readonly code: "not_found";
+}
+/**
+ * The key the plugin `plugin` reads under `name`: the secret its manifest
+ * declares by that name (`capabilities.secrets`), read from the reference
+ * declared with it (`env:`, `keychain:`, `dotenv:`, `sealed:`) on the
+ * server, inside a call: an action's `effect` or a reaction. Any other
+ * name fails, and so does a read at `apply`, in a channel or on the page,
+ * none of which reads keys.
+ */
+export declare function readSecret(
+  plugin: PluginContext,
+  name: string,
+): effect.Effect.Effect<string, SecretError>;
+
 export declare function provideAction(
   action: ExtensionAction,
 ): ContributionEntry<ActionContribution>;

@@ -10,6 +10,7 @@
  * "nothing", an absent one says nothing at all.
  */
 import { z } from "zod";
+import { parseSecretRef, secretRefLabel } from "@kb/model";
 import { KERNEL_HOSTS } from "@kb/plugin";
 import { PointNameSchema, RoleNameSchema } from "./point-names.ts";
 import { TxMatchSchema, describeTxMatch } from "./tx-match.ts";
@@ -33,8 +34,32 @@ const ExtensionCapabilitiesSchema = z.strictObject({
       z.strictObject({ kind: z.enum(["files", "database", "service"]), what: Words, where: Words }),
     )
     .optional(),
-  /** The secrets it needs, each by the name it reads it under, and why. */
-  secrets: z.array(z.strictObject({ name: Words, why: Words })).optional(),
+  /**
+   * The secrets it needs, each by the name it reads it under, why, and
+   * where the key lives (`ref`, a secret reference: `env:`, `keychain:`,
+   * `dotenv:` or `sealed:`). The server half reads a key by its name
+   * (`kb-ext-sdk`'s `readSecret`), and the host resolves exactly the
+   * reference declared here, which is part of what a person trusts; a
+   * secret declared without one is said, never read.
+   */
+  secrets: z
+    .array(
+      z.strictObject({
+        name: Words,
+        why: Words,
+        ref: z
+          .string()
+          .refine((text) => parseSecretRef(text) !== null, {
+            message:
+              "must be a secret reference: env:NAME, keychain:<service>[/<account>], dotenv:/absolute/path#KEY or sealed:<name>",
+          })
+          .optional(),
+      }),
+    )
+    .refine((secrets) => new Set(secrets.map(({ name }) => name)).size === secrets.length, {
+      message: "a secret may not be declared more than once",
+    })
+    .optional(),
   /** The kb data it reads and writes: tags, fields, node kinds, by name or id. */
   data: z.strictObject({ reads: z.array(Words), writes: z.array(Words) }).optional(),
   /** How much of the page its page half asks for. */
@@ -158,7 +183,12 @@ export function capabilityLines(
     line("Secrets", said.secrets, (secrets) =>
       secrets.length === 0
         ? "needs no secrets"
-        : secrets.map(({ name, why }) => `needs ${name}: ${why}`).join("; "),
+        : secrets
+            .map(({ name, why, ref }) => {
+              const from = ref === undefined ? null : parseSecretRef(ref);
+              return `needs ${name}${from === null ? "" : ` (${secretRefLabel(from)})`}: ${why}`;
+            })
+            .join("; "),
     ),
     line("kb data", said.data, ({ reads, writes }) =>
       reads.length === 0 && writes.length === 0

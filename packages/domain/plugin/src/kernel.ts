@@ -3,7 +3,12 @@ import { checkHost, checkPointSpec } from "./specs.ts";
 import { contributeErased, contributionsAt, matchesPoint, pointValue } from "./points.ts";
 import { Effect, Exit, Scope } from "effect";
 import type { PluginError } from "./errors.ts";
-import { authorityOf, pointUseAllowed, type PluginAuthority } from "./authority.ts";
+import {
+  authorityOf,
+  bindContextAuthority,
+  pointUseAllowed,
+  type PluginAuthority,
+} from "./authority.ts";
 import {
   elected,
   registration,
@@ -633,7 +638,7 @@ const declarePoint = Effect.fnUntraced(function* <C>(
 
 function contextFor(state: State, active: Activation): PluginContext {
   const { entry } = active;
-  return {
+  const context: PluginContext = {
     name: entry.name,
     namespace: entry.namespace,
     host: state.host,
@@ -654,6 +659,10 @@ function contextFor(state: State, active: Activation): PluginContext {
       ),
     plugin: (child) => loadEntry(state, child, active),
   };
+  bindContextAuthority(context, () =>
+    entry.activation === active && active.phase !== "closing" ? entry.authority : undefined,
+  );
+  return context;
 }
 
 /** The same whole-activation boundary governs registrations and their code origin. */
