@@ -15,8 +15,7 @@ import { isContextualRef, isQueryNode } from "@kb/model";
 import { projectsRows, type FrameViewKey } from "@kb/views";
 import { shownNode, showsAncestor } from "./contextual-ref";
 import { isProjectedRow } from "./instance-key";
-import { resolveProps } from "./graph-view";
-import type { OutlineNode } from "./types";
+import type { OutlineNode, ResolvedProp } from "./types";
 import type { SchemaIndex } from "./schema";
 
 /** What a row draws under it: its query's results, or its children and the strip that adds one. */
@@ -77,9 +76,12 @@ export interface RowChromeInput {
   instanceKey: string;
   /** Whether the row is open there (`isRowOpen`): open or closed is the row's own. */
   open: boolean;
-  showDebugFields: boolean;
-  /** Hidden fields the row's display draws anyway (`ResolvePropsOptions.revealed`). */
-  revealed?: ReadonlySet<string> | undefined;
+  /**
+   * The shown node's visible fields, resolved once by the row and handed to
+   * every consumer — this chrome reads their count, and the row draws them
+   * (`resolveVisibleProps` is the one answer, DESIGN-UI.md → Field values).
+   */
+  fields: readonly ResolvedProp[];
 }
 
 /**
@@ -114,7 +116,8 @@ export function resolveRowRows({
 /**
  * What the row draws is its shown node's (`shownNode`): children, query,
  * fields. Whether it is open is the row's own (`open`), and so is the
- * reference ring.
+ * reference ring. The fields are the row's one resolution, resolved with
+ * the options the row read and handed in (`fields`).
  */
 export function resolveRowChrome({
   node,
@@ -122,13 +125,11 @@ export function resolveRowChrome({
   view,
   instanceKey,
   open,
-  showDebugFields,
-  revealed,
+  fields,
 }: RowChromeInput): RowChrome {
   const rows = resolveRowRows({ node, schema, view, instanceKey });
   const hasFrameRows = rows.showsChildren || rows.showsQueryResults;
-  const hasFields =
-    resolveProps(shownNode(node, schema), schema, { showDebugFields, revealed }).length > 0;
+  const hasFields = fields.length > 0;
   const isExpandable = hasFrameRows || hasFields;
   const projected = projectsRows(view);
 

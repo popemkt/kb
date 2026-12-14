@@ -27,6 +27,7 @@ import { projectsRows, type FrameViewKey } from "@kb/views";
 import { DescriptionLine } from "./description-line";
 import { useDescriptionShown } from "./description-state";
 import { FieldsSection } from "./fields-section";
+import { useRowFields } from "./fields-state";
 import { ViewToolbar } from "./view-toolbar";
 import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
@@ -219,6 +220,9 @@ export function ZoomedRootHeader({
   const owner = useOwner(node.id);
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
   const described = useDescriptionShown(node.id, titleKey);
+  // The page's fields, resolved as a row's are, and the fields opened from a
+  // chip, the page's passing state (DESIGN-UI.md → Field values).
+  const fields = useRowFields(node);
 
   return (
     <div
@@ -295,7 +299,18 @@ export function ZoomedRootHeader({
 
       {/* The page's fields are the title instance's, so the keyboard leaving
           the title, or its description, finds them, and leaves them for it. */}
-      <FieldsSection nodeId={node.id} depth={-1} instanceKey={titleKey} />
+      <FieldsSection
+        nodeId={node.id}
+        depth={-1}
+        instanceKey={titleKey}
+        props={fields.props}
+        inline={new Set()}
+        opened={new Set(fields.opened.keys())}
+        onOpen={fields.openField}
+        onClose={fields.closeField}
+        landing={fields.landing}
+        onLanded={fields.landNothing}
+      />
     </div>
   );
 }

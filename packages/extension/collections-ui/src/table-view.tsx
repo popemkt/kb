@@ -17,6 +17,7 @@ import {
   type SchemaIndex,
   resolveRowChrome,
   resolveTableColumns,
+  resolveVisibleProps,
   shownNode,
   shownNodeId,
   type TableColumnSpec,
@@ -304,7 +305,7 @@ const TableRow = memo(function TableRow({
     view: shownView?.key ?? null,
     instanceKey: childKey,
     open,
-    showDebugFields: rowDebug,
+    fields: resolveVisibleProps(shown, context.schema, { showDebugFields: rowDebug }),
   });
 
   return (

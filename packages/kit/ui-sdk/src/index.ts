@@ -219,7 +219,7 @@ export {
   resolveAllowedRefIdsCached,
   resolveFieldTypeById,
 } from "./lib/field-type";
-export { isFieldHidden, resolveVisibleProps } from "./lib/field-visibility";
+export { isFieldHidden, resolveVisibleProps, type VisibleProp } from "./lib/field-visibility";
 export {
   type CompletionReply,
   type CompletionRequest,
