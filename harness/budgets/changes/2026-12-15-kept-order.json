@@ -1,0 +1,9 @@
+{
+  "reason": "Extract keepsOrder subsequence check from @kb/model's system-write.ts into kept-order.ts so system writes and locks share one order-preservation check (+1 module, +49 bytes in cli-closure).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 60,
+      "modules": 1
+    }
+  }
+}
