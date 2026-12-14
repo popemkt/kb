@@ -23,7 +23,12 @@ const ANA: Person = { id: "tailscale:ana@example.com", name: "Ana", provider: "t
 const BO: Person = { id: "tailscale:bo@example.com", name: "Bo", provider: "tailscale" };
 
 function running(invocation: ActionInvocation): RunningCall {
-  return { invocation, action: { id: invocation.id, mode: { kind: "write" } }, depth: 1 };
+  return {
+    invocation,
+    action: { id: invocation.id, mode: { kind: "write" } },
+    depth: 1,
+    scope: "write",
+  };
 }
 
 describe("the person a surface vouches for", () => {
