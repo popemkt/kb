@@ -6,12 +6,21 @@ import type {
   ActionFrame,
   ActionMode,
   CallerKind,
-  EXTENSION_SDK,
   ExtensionDeclaration,
   ChannelPeer,
   Person,
 } from "@kb/contracts";
-import type { Actor, FailureCode, Knob, LockDeclaration, NumberKnob, PersonRef } from "@kb/model";
+import { EXTENSION_SDK } from "@kb/contracts";
+import {
+  FIELD_SHOW_OPTION_IDS,
+  type Actor,
+  type FailureCode,
+  type FieldShow,
+  type Knob,
+  type LockDeclaration,
+  type NumberKnob,
+  type PersonRef,
+} from "@kb/model";
 import type { BackdropVariant, SeedBackdrop } from "@kb/appearance";
 import type {
   Plugin,
@@ -75,6 +84,11 @@ const codes: Same<Surface.FailureCode, FailureCode> = true;
 /** A backdrop's key and its knobs, as an author declares them, are the model's own. */
 const knobs: Same<Surface.Knob, Knob> = true;
 const backdrops: Same<Surface.SeedBackdrop, SeedBackdrop> = true;
+/** A seed's show vocabulary is the model's own: the five places and the ids that name each. */
+const shows: [
+  Same<Surface.FieldShow, FieldShow>,
+  Same<typeof Surface.FIELD_SHOW_OPTION_IDS, typeof FIELD_SHOW_OPTION_IDS>,
+] = [true, true];
 /**
  * The witnesses that it holds: a host that dropped optional metadata the
  * surface still advertises fails, at the top, inside an optional member,
@@ -200,6 +214,11 @@ describe("extension SDK surface", () => {
   test("declares a backdrop and its knobs in the model's shapes", () => {
     expect([knobs, backdrops]).toEqual([true, true]);
     expect([dropsCredit, dropsVariantStrength, dropsUnit]).toEqual([false, false, false]);
+  });
+
+  test("serves the sys.f.show option ids as the model's own", () => {
+    expect([shows]).toEqual([[true, true]]);
+    expect(EXTENSION_SDK.FIELD_SHOW_OPTION_IDS).toEqual(FIELD_SHOW_OPTION_IDS);
   });
 
   test("declares exactly the values the host serves as kb-ext-sdk, and its contributions' data", () => {

@@ -2,7 +2,7 @@ import { ChannelPoint } from "./channel.ts";
 import { CORE_POINT_DEFINITIONS } from "./point-definitions.ts";
 import { Effect, Schema } from "effect";
 import { BACKDROP_OPTIONS, BACKDROP_VARIANT_OPTIONS, backdropVariantOptions } from "@kb/appearance";
-import { FIELD_TYPE_OPTIONS } from "@kb/model";
+import { FIELD_SHOW_OPTION_IDS, FIELD_TYPE_OPTIONS } from "@kb/model";
 import { NoParams, viewKey } from "@kb/views";
 import {
   Point,
@@ -201,4 +201,5 @@ export const EXTENSION_SDK = {
   BACKDROP_VARIANT_OPTIONS,
   backdropVariantOptions,
   FIELD_TYPE_OPTIONS,
+  FIELD_SHOW_OPTION_IDS,
 } as const;

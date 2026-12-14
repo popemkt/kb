@@ -1,0 +1,14 @@
+{
+  "reason": "The sys.f.show vocabulary joins the model barrel (FIELD_SHOW_OPTION_IDS, FieldShow) so kb-ext-sdk serves the option ids a seed writes on sys.f.show, instead of extension authors hard-coding the strings; the regenerated SDK declarations the CLI bundles carry them too, and the page's eager bundle serves them with the host SDK. Measured on the production build: cli-closure 2,815,344 → 2,815,826 bytes; page-eager 2,099,424 → 2,099,462 bytes.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 482
+    },
+    "page-eager": {
+      "bytes": 38
+    },
+    "surface": {
+      "@kb/model": 2
+    }
+  }
+}

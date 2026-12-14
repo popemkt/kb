@@ -53,10 +53,11 @@ action, so `location_*`, `docs_check`, `docs_materialize` and
 tools. Their old names still run. `kb mcp --listen` serves the same tools
 over Streamable HTTP, on a socket (mode 0600) or a loopback port only; it
 checks no credentials, so anything that exposes it further must
-authenticate in front of it (DESIGN.md → Surfaces → MCP). The skill that teaches an agent
-to work in kb, [`skills/kb`](skills/kb/SKILL.md), ships with every install at
-`<prefix>/share/kb/skills/kb` (`$out/share/kb/skills/kb` in Nix). Link your
-agents' skills directory to it.
+authenticate in front of it (DESIGN.md → Surfaces → MCP). The skills that
+teach an agent to work in kb, [`skills/kb`](skills/kb/SKILL.md), and to build
+an extension, [`skills/kb-extension-author`](skills/kb-extension-author/SKILL.md),
+ship with every install at `<prefix>/share/kb/skills/` (`$out/share/kb/skills/`
+in Nix). Link your agents' skills directory to them.
 
 Every command finds its store by walking up from the working directory to
 the nearest `.kb/`, or takes `--root <path>`. `--json` gives machine output.
@@ -226,7 +227,7 @@ workflow, and it names the commit that bundle was built from.
 The release is one platform-independent bundle, `kb-<version>.tar.gz` with its
 `.sha256`. It unpacks to `kb-<version>/bin/kb`, a launcher that runs the bundled
 CLI on the `bun` on PATH, beside `lib/kb/` (the CLI and the UI it serves) and
-`share/kb/skills/kb/` (the agent skill).
+`share/kb/skills/` (the agent skills).
 `bun run release:bundle [<version>]` builds it into `out/`. `bun run
 release:smoke out/kb-<version>.tar.gz` runs the same smoke test CI runs.
 
