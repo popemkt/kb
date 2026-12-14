@@ -21,8 +21,10 @@ drawn", drifting the moment the outline changes. kb draws nodes tagged
 
 - Your page: claim the tag in `tagDefaultViews`, so its node opens in your
   view.
-- A dock, or an `inline` view (DESIGN-UI → Docks): `provideView` from
-  `kb-ext-sdk/page`.
+- An `inline` view beside the outline: `provideView` from `kb-ext-sdk/page`.
+- A dock: chrome, contributed to `DockPoint` from `kb-ext-sdk/page` —
+  `ctx.contribute(DockPoint, { order, label, icon, Component })`
+  (DESIGN-UI → Docks).
 
 **`tagRowViews` shows the row's text, never a restyled row.** Use it only
 when the row's text itself is the thing being shown: a `#callout` whose text
@@ -41,10 +43,11 @@ tagRowViews: { [CALLOUT]: CalloutView },
 
 ## 2. Tuck away what a person does not read
 
-**Why.** Where a field is drawn is its field node's to say, and the seed is a
-family's one chance to say it for everyone: a field with no `sys.f.show` is
-drawn as a row on every node (absent reads *always*). Rows of ids, timestamps
-and audit fields bury the text a person reads. The same holds for rows
+**Why.** Where a field is drawn is its field node's to say: a field with no
+`sys.f.show` is drawn as a row on every node (absent reads *always*), and
+rows of ids, timestamps and audit fields bury the text a person reads. The
+seed is where a family's show levels start — a level it changes later reaches
+stores seeded earlier through the fill-absent pass. The same holds for rows
 themselves: a machine row a person reads only when something is wrong must
 not stand in the outline every time it opens.
 
@@ -55,10 +58,17 @@ in `packages/domain/model/src/model.ts`; the rule, DESIGN.md → Data model →
 field display). Default each seeded field deliberately:
 
 - what a person reads or edits on the node stays visible — `always`, or
-  `filled` for a value a node of the kind may not carry (empty, it is a chip);
-- ids, timestamps, computed and audit fields are `never`;
-- rarely needed detail — machine and sync state, provenance — is `tucked`,
-  behind the chips' "…".
+  `filled` for a value a node of the kind may or may not carry (empty, it is
+  a chip);
+- `hidden` keeps the field as a chip in the node's one line of hidden
+  fields: its name shows without a click, and there is no row;
+- ids, timestamps and audit records a person reads only when something is
+  wrong — machine and sync state — are `tucked`, behind the chips' "…", and
+  stay columns of a table;
+- `never` is for a node's structure (`sys.f.type`, `sys.f.fields`) and
+  fields a surface of their own draws and writes, only: it drops a field
+  from tables and view settings too, so nothing a person may need goes
+  there.
 
 A show a person chose is theirs: the seed never rewrites it. Show is the
 seed's default, nothing more.
@@ -119,15 +129,21 @@ and **your extension and where to change it**, so the person can act instead
 of being told "no".
 
 ```ts
-guardAction(ctx, "every write", {
-  commit: (call) =>
-    Effect.sync(() => {
-      const refusal = oneBoxRefusal(call.writes);
-      return refusal === null
-        ? { decision: "allow" }
-        : { decision: "deny", rule: "kitty.one-box", message: refusal };
-    }),
-}, "one-box");
+import { Effect, guardAction } from "kb-ext-sdk";
+
+apply: (ctx) =>
+  Effect.gen(function* () {
+    // `guardAction` returns an Effect: it registers only when it runs.
+    yield* guardAction(ctx, "every write", {
+      commit: (call) =>
+        Effect.sync(() => {
+          const refusal = oneBoxRefusal(call.writes);
+          return refusal === null
+            ? { decision: "allow" }
+            : { decision: "deny", rule: "kitty.one-box", message: refusal };
+        }),
+    }, "one-box");
+  }),
 // `oneBoxRefusal` answers like: “Mittens” holds two litter boxes, and a
 // #kitty takes one. Remove one on its page, or change the limit in
 // Settings → Kitty.
@@ -135,17 +151,19 @@ guardAction(ctx, "every write", {
 
 ## 4. Locks
 
-kb is adding a core lock primitive to the store: a lock on a node, on field
-contents, and on the fields on a node, enforced at the commit. Once it lands,
-an extension that must keep part of its data out of anyone else's hand uses
-that lock — not a hand-rolled guard — and this section says how.
+kb is adding a core lock primitive to the store; the pending work is
+https://github.com/popemkt/kb/pull/311, which DESIGN.md describes today as
+"there is no such lock yet". Once it lands, an extension that must keep part
+of its data out of anyone else's hand uses that lock — not a hand-rolled
+guard — and this section states its final API.
 
-<!-- TODO(kb): the lock PR has merged — point this section at the final lock
-     API in DESIGN.md (node / field contents / fields on a node) and drop the
-     hand-rolled-guard fallback. -->
+<!-- TODO(kb): PR #311 has merged — point this section at the final lock API
+     in DESIGN.md and drop the guard fallback. -->
 
 ## Worked example
 
-Kitty (https://github.com/popemkt/kb-extensions, `extensions/kitty`) is the
-worked example of every rule here, once published. Read it before writing a
-new extension.
+Kitty, the shared-expenses extension (popemkt/kb-extensions →
+`extensions/kitty`), is the worked example of every rule here once its PR
+merges: https://github.com/popemkt/kb-extensions/pull/14. Until then,
+`extensions/callout` in the same repo is the live example of the row-view
+rule.

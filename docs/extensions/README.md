@@ -346,9 +346,11 @@ them for an agent.
   · `sys.show.never` (the rule: [DESIGN.md → Data model → field
   display](../../DESIGN.md#data-model--everything-is-a-node)). What a person
   reads or edits stays visible — `always`, or `filled` for a value a node of
-  the kind may not carry, empty shown as a chip. Ids, timestamps, computed
-  and audit fields are `never`; rarely needed detail is `tucked` behind the
-  chips' "…". A show a person chose is theirs: the seed never rewrites it.
+  the kind may or may not carry, empty shown as a chip; `hidden` shows a chip
+  in the node's one line of hidden fields. Ids, timestamps and audit records
+  a person reads only when something is wrong are `tucked`, behind the chips'
+  "…"; `never` is for a node's structure and fields a surface of their own
+  draws, only. A show a person chose is theirs: the seed never rewrites it.
 
   ```ts
   import { FIELD_SHOW_OPTION_IDS } from "kb-ext-sdk";
