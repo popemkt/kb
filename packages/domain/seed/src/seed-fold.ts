@@ -27,6 +27,7 @@ import {
   nowIso,
   roleNodeId,
   seededCommand,
+  typeRefsOf,
   type RoleDefinition,
   displaySettingFields,
   displaySettingRetirements,
@@ -289,11 +290,12 @@ function lockNodesOf(source: SeedSource, at: string): KbNode[] {
 /**
  * Lock attachments each source declares on its own tags (`sys.f.locks.tagged`)
  * and fields (`sys.f.locks.values`), validated so a family may lock only nodes
- * it owns.
+ * it owns and `fields` scopes only to known field definitions.
  */
 function lockClaimProps(
   sources: readonly SeedSource[],
   owners: ReadonlyMap<NodeId, string>,
+  byId: ReadonlyMap<NodeId, KbNode>,
 ): Map<NodeId, KbNode["props"]> {
   const props = new Map<NodeId, KbNode["props"]>();
   const attach = (target: NodeId, field: NodeId, lockId: NodeId) => {
@@ -306,6 +308,12 @@ function lockClaimProps(
   for (const source of sources) {
     for (const [name, decl] of Object.entries(source.locks ?? {})) {
       const id = lockNodeId(source.name, name);
+      for (const field of decl.fields ?? []) {
+        const node = byId.get(field);
+        if (node === undefined || !typeRefsOf(node).includes(SYSTEM_IDS.field)) {
+          throw new Error(`${source.name} lock ${name} scopes values to unknown field ${field}`);
+        }
+      }
       for (const tag of decl.tags ?? []) {
         if (owners.get(tag) !== source.name) {
           throw new Error(`${source.name} locks tag ${tag}, which it does not seed`);
@@ -640,10 +648,11 @@ export function foldSeed(sources: readonly SeedSource[], at: string = nowIso()):
       ),
     ),
   );
+  const byId = new Map(folded.map((node) => [node.id, node] as const));
   // Read once every id is known to have one owner, so a doubled source is
   // refused for its ids first.
   const claimed = viewClaimProps(sources, seen);
-  const locked = lockClaimProps(sources, owners);
+  const locked = lockClaimProps(sources, owners, byId);
   const retired = [
     ...retiredRows(sources, seen),
     ...sources.flatMap((source) => tagOpened(source).flatMap(displaySettingRetirements)),

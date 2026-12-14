@@ -6,10 +6,11 @@
  *   `sys.extension.<name>`, leaving room for a person or a role later.
  * - `sys.f.lock.keeps` (refs, many): which aspects it keeps, from
  *   {@link LOCK_KEEPS}:
- *   - `node`: text, tags (`sys.f.type`), own `order` when both are ranked and
- *     differ, deletion, and place among siblings (`keepsOrder`).
+ *   - `node`: text, tags (`sys.f.type`), own `order`, deletion, and place
+ *     among siblings (`keepsOrder`).
  *   - `children`: the node's children list may not change at all. Leaving it
- *     out allows a person's untagged children under a locked node.
+ *     out allows adding or editing children that no lock keeps under a locked
+ *     node.
  *   - `fields`: the set of fields the node carries (keys with values ∪
  *     `templateFieldsOf(tags)`). Filling or clearing a templated slot is not
  *     a change.
@@ -404,7 +405,7 @@ function existingNodeAspectRefusal(
   if (!sameProps(before.props[SYSTEM_IDS.typeField], next.props[SYSTEM_IDS.typeField])) {
     return refusalFor(next.id, nodeLock, "tags", nodeOf);
   }
-  if (before.order !== undefined && next.order !== undefined && before.order !== next.order) {
+  if (before.order !== next.order) {
     return refusalFor(next.id, nodeLock, "place", nodeOf);
   }
   return null;

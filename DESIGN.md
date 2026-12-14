@@ -817,24 +817,31 @@ type PropValue =
     (refs scoping `values`; absent means every field), and
     `sys.f.lock.edit` (text, one — a local action id stored as
     `ext.<family>.<edit>`, invoked with `{ id }` on edit gestures).
-  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order` (when both
-    are ranked and differ), deletion, and place among siblings
-    (`keepsOrder`); `children` forbids any change to the node's children
-    list (leaving it out allows a person's untagged children under a locked
-    node); `fields` keeps the set of fields carried (`keys with values ∪
-    templateFieldsOf(tags)`, so filling or clearing a templated slot is
-    allowed); `values` keeps the values of the covered fields. Every aspect
-    ignores `updatedAt`, `sys.f.type` (`node`'s), and the attachment
-    fields.
+  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order`, deletion,
+    and place among siblings (`keepsOrder`); `children` forbids any change
+    to the node's children list (leaving it out allows adding or editing
+    children that no lock keeps under a locked node); `fields` keeps the
+    set of fields carried (`keys with values ∪ templateFieldsOf(tags)`, so
+    filling or clearing a templated slot is allowed); `values` keeps the
+    values of the covered fields. Every aspect ignores `updatedAt`,
+    `sys.f.type` (`node`'s), and the attachment fields.
   - Attachments: `sys.f.locks` (on any node, for that node),
     `sys.f.locks.tagged` (on a tag, for every node of that tag via
     `tagChains(nodeOf).kindsOf` so extending tags inherit it), and
     `sys.f.locks.values` (on a field, for that field's values on every
     node), all tucked. In `foldSeed`, a family may attach declared locks
-    only to tags and fields it owns. Attaching or detaching a lock in any
-    attachment field is itself holder-only, so an extension sets or clears
-    a per-node lock by writing `sys.f.locks` through `node.update` inside
-    one of its own actions.
+    only to tags and fields it owns, and `fields` must name known seeded
+    field definitions. Attaching or detaching a lock in any attachment
+    field is itself holder-only, so an extension sets or clears a per-node
+    lock by writing `sys.f.locks` through `node.update` inside one of its
+    own actions.
+  - **Seed evolution.** On open, `ensureSystemSeed` reconciles the declared
+    policy props (`holder`, `keeps`, `fields`, `edit`) on existing seeded
+    `sys.lock.*` nodes (preserving person-edited labels and extra props)
+    and unions newly declared `tags`/`values` attachments onto seeded tags
+    and fields. Removing a lock or detaching an existing attachment from a
+    seeded tag or field is an explicit family migration (`MigrationPoint`)
+    or `SeedRetirement`.
   - **Holder-only writes via the sealed call chain.** `RunningCall` carries
     `family` (the family providing the called action, or null for core) and
     `within` (the enclosing `ActionFrame[]`, outermost first), derived and
@@ -849,20 +856,33 @@ type PropValue =
     HTTP, another extension, or a direct `node.batch` with a forged `via`)
     is refused with a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by
     <by> — change it in <by>"` for CLI/agents, `"Kept by <by> — change it
-    in <by>."` for a person.
-  - **Force, switched-off holder, undo, edit action, and rank.**
-    `persistAttempt` runs `lockTxRefusal` whenever `systemWrites !==
-    "system"`, so `--force` does **not** bypass a lock and refusals never
-    suggest it. Switching the holding extension off
-    (`sys.f.extension.enabled = false` on its node) releases all of its
-    locks across every surface so the owner can always reach their data by
-    a deliberate, visible step (and switching it back on re-engages them;
-    `--force` can also edit the `sys.lock.*` node itself if needed).
-    Undoing a holder's write replays outside the holder's call chain and is
-    refused; reversals go through the holder's actions. In the UI, locked
-    rows render identically to other rows (no owner chip), using the
-    existing read-only path (`rowTextReadOnlyReason` → hover padlock and
-    select-not-focus; `useFieldWrite` → read-only at rest with no Edit
+    in <by>."` for a person. `migration.preview` and `migration.apply`
+    check the planned writes against `lockTxRefusal` with the migrating
+    family's holds, so a family can migrate its own locked data while a
+    different family's migration is refused.
+  - **Force, switched-off holder, lock controls, merge driver, undo, edit
+    action, and rank.** `persistAttempt` runs `lockControlRefusal` and
+    `lockTxRefusal` whenever `systemWrites !== "system"`, so `--force` does
+    **not** bypass a lock and refusals never suggest it. Switching the
+    holding extension off (`sys.f.extension.enabled = false` on its node)
+    releases all of its locks across every surface so the owner can always
+    reach their data by a deliberate, visible step (and switching it back
+    on re-engages them). Because switching an extension off releases its
+    locks, `lockControlRefusal` refuses any write to
+    `sys.f.extension.enabled`, any extension deletion, or any write to
+    another holder's `sys.tag.lock` node when called from inside an
+    extension's action chain or a reaction (even with `--force`), so no
+    rival extension can switch a holder off, tamper with its lock, edit its
+    data, and switch it back on. `kb merge-jsonl` (the git merge driver) is
+    a file-level three-way merge of two committed histories with no
+    `RunningCall` provenance: one-sided edits to a locked node (such as the
+    holder's own action having run on another device) merge cleanly without
+    a lock check, while two-sided conflicting edits exit 3 for a human
+    decision. Undoing a holder's write replays outside the holder's call
+    chain and is refused; reversals go through the holder's actions. In the
+    UI, locked rows render identically to other rows (no owner chip), using
+    the existing read-only path (`rowTextReadOnlyReason` → hover padlock
+    and select-not-focus; `useFieldWrite` → read-only at rest with no Edit
     unlock), disabling delete, drag, untag, add-tag and add-field ahead of
     the write via `lockGestureRefusal`, and routing Enter or typing on a
     locked row to `lock.edit` with `{ id }` (or showing the reason when

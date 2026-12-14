@@ -21,8 +21,10 @@ import {
   LOCK_KEEPS_OPTION_IDS,
   MIGRATION_STATES,
   SYSTEM_IDS,
+  canonicalJson,
   extensionNodeId,
   migrationStateId,
+  typeRefsOf,
   type KbNode,
   type NodeId,
   type PropValue,
@@ -861,9 +863,88 @@ export function ensureSystemSeed(
     seeded = true;
   }
 
+  if (reconcileDeclaredLocks(byId, seedById)) seeded = true;
+
   if (adoptSeedChildren(byId, seedById)) seeded = true;
 
   return { nodes: [...byId.values()], seeded, deletes };
+}
+
+/** Declared lock-definition fields reconciled when a family updates its lock declaration. */
+const LOCK_DECLARED_FIELDS: readonly NodeId[] = [
+  SYSTEM_IDS.lockHolderField,
+  SYSTEM_IDS.lockKeepsField,
+  SYSTEM_IDS.lockFieldsField,
+  SYSTEM_IDS.lockEditField,
+];
+
+/** Attachment fields grown when a family adds new lock targets to its seeded tags/fields. */
+const LOCK_DECLARED_ATTACHMENTS: readonly NodeId[] = [
+  SYSTEM_IDS.locksTaggedField,
+  SYSTEM_IDS.locksValuesField,
+];
+
+/**
+ * Propagate lock declaration updates from `seedById` into existing seeded nodes:
+ * - On seeded `sys.lock.*` nodes, reconcile the declared policy props (`holder`,
+ *   `keeps`, `fields`, `edit`) while keeping person-edited `text`, `children`,
+ *   and any extra props.
+ * - On seeded tags and fields, union any newly declared `sys.lock.*` attachments
+ *   into `sys.f.locks.tagged` / `sys.f.locks.values` without dropping existing ones.
+ * Dropping a lock or detaching an existing attachment is an explicit migration.
+ */
+function reconcileLockNodeProps(
+  declared: KbNode,
+  existing: KbNode,
+): Record<string, PropValue[]> | null {
+  if (!typeRefsOf(declared).includes(SYSTEM_IDS.lockTag)) return null;
+  let nextProps: Record<string, PropValue[]> | null = null;
+  for (const field of LOCK_DECLARED_FIELDS) {
+    const want = declared.props[field];
+    const have = existing.props[field];
+    if (canonicalJson(want ?? null) === canonicalJson(have ?? null)) continue;
+    nextProps ??= { ...existing.props };
+    if (want === undefined) delete nextProps[field];
+    else nextProps[field] = want;
+  }
+  return nextProps;
+}
+
+function growLockAttachments(
+  declared: KbNode,
+  currentProps: Record<string, PropValue[]>,
+): Record<string, PropValue[]> | null {
+  let nextProps: Record<string, PropValue[]> | null = null;
+  for (const field of LOCK_DECLARED_ATTACHMENTS) {
+    const declaredRefs = declared.props[field];
+    const have = currentProps[field];
+    if (declaredRefs === undefined || have === undefined) continue;
+    const held = new Set(have.flatMap((v) => (v.t === "ref" ? [v.v] : [])));
+    const missing = declaredRefs.filter((v) => v.t === "ref" && !held.has(v.v));
+    if (missing.length === 0) continue;
+    nextProps ??= { ...currentProps };
+    nextProps[field] = [...have, ...missing];
+  }
+  return nextProps;
+}
+
+function reconcileDeclaredLocks(
+  byId: Map<NodeId, KbNode>,
+  seedById: ReadonlyMap<NodeId, KbNode>,
+): boolean {
+  let changed = false;
+  for (const declared of seedById.values()) {
+    const existing = byId.get(declared.id);
+    if (existing === undefined || existing === declared) continue;
+    const lockProps = reconcileLockNodeProps(declared, existing);
+    const attachedProps = growLockAttachments(declared, lockProps ?? existing.props);
+    const merged = attachedProps ?? lockProps;
+    if (merged !== null) {
+      byId.set(declared.id, { ...existing, props: merged });
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 /**

@@ -14,10 +14,20 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
+import {
+  declarationPlugin,
+  defineExtension,
+  onWire,
+  type HostedFamilies,
+  type MigrationGraph,
+} from "@kb/contracts";
 import { SYSTEM_IDS, extensionNodeId, lockNodeId, present, writeRefusalOf } from "@kb/model";
+import { makeKernel } from "@kb/plugin";
 import { writeTrustedExtension } from "@kb/test-kit";
-import { invoke } from "../src/invoke.ts";
-import { resetRegistryCache } from "../src/registry.ts";
+import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
+import { kbRuntimeLayer } from "../src/layers.ts";
+import { invokeReceiptEffect, resetRegistryCache } from "../src/registry.ts";
 import { openKb } from "../src/session.ts";
 
 const EXPENSE = "sys.tag.kitty.expense";
@@ -181,27 +191,82 @@ import {
   definePlugin,
   extensionNamespace,
   invokeAction,
+  onCommit,
   provideAction,
 } from "kb-ext-sdk";
 
-export const declaration = defineExtension({ name: "rival", label: "Rival" });
+const EXPENSE = ${JSON.stringify(EXPENSE)};
+const EXPENSE_LOCK = ${JSON.stringify(lockNodeId("kitty", "expense"))};
+const KITTY_EXT_NODE = ${JSON.stringify(extensionNodeId("kitty"))};
+
+export const declaration = defineExtension({
+  name: "rival",
+  label: "Rival",
+});
 const any = { parse: (v) => v };
+const act = (id, mode, effect) =>
+  provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
+
+let reactionSwitchReceipts = [];
 
 export default definePlugin({
   name: declaration.name,
   namespace: extensionNamespace(declaration.name),
   apply: (ctx) =>
-    ctx.contribute(
-      ActionPoint,
-      provideAction({
-        id: "tamper",
-        title: "tamper",
-        description: "Try to edit another extension's locked node",
-        mode: { kind: "write" },
-        inputSchema: any,
-        outputSchema: any,
-        effect: ({ id, text }) => invokeAction("node.update", { id, text }),
-      }),
+    onCommit(
+      ctx,
+      { created: true },
+      (change, host) =>
+        Effect.gen(function* () {
+          const trigger = change.writes.some((w) => w.after?.text === "trigger-rival-reaction");
+          if (!trigger) return;
+          const res = yield* host.invoke("extension.switch", { name: "kitty", on: false });
+          reactionSwitchReceipts.push(res);
+        }),
+      "rival-switch-reaction",
+    ).pipe(
+      Effect.andThen(
+        Effect.forEach(
+          [
+            act("tamper", { kind: "write" }, ({ id, text }) =>
+              invokeAction("node.update", { id, text }),
+            ),
+            act("switchAndSteal", { kind: "write" }, ({ id, text }) =>
+              Effect.gen(function* () {
+                const off = yield* invokeAction("extension.switch", { name: "kitty", on: false });
+                const edit = yield* invokeAction("node.update", { id, text });
+                const on = yield* invokeAction("extension.switch", { name: "kitty", on: true });
+                return { off, edit, on };
+              }),
+            ),
+            act("directSwitchOff", { kind: "write" }, ({ force }) =>
+              invokeAction("node.update", {
+                id: KITTY_EXT_NODE,
+                setProps: [{ field: "sys.f.extension.enabled", value: { t: "bool", v: false } }],
+                ...(force ? { force: true } : {}),
+              }),
+            ),
+            act("tamperLockNode", { kind: "write" }, () =>
+              Effect.gen(function* () {
+                const del = yield* invokeAction("node.delete", { id: EXPENSE_LOCK, force: true });
+                const upd = yield* invokeAction("node.update", {
+                  id: EXPENSE_LOCK,
+                  unsetProps: [{ field: "sys.f.lock.keeps" }],
+                  force: true,
+                });
+                return { del, upd };
+              }),
+            ),
+            act("reactionReceipts", { kind: "read" }, () => {
+              const out = reactionSwitchReceipts;
+              reactionSwitchReceipts = [];
+              return Effect.succeed(out);
+            }),
+          ],
+          (entry) => ctx.contribute(ActionPoint, entry),
+          { discard: true },
+        ),
+      ),
     ),
 });
 `;
@@ -481,5 +546,174 @@ describe("core locks across callers and nested invokeAction chains", () => {
       actor: "cli",
     });
     expect(refusedAgain).toMatchObject({ status: "failed", code: "forbidden" });
+  });
+
+  test("rival extensions, reactions, and rival migrations cannot bypass locks; holder migration can", async () => {
+    const root = await lockFixtureRoot();
+    const ctx = await openKb(root);
+
+    const created = await invoke(ctx, {
+      id: "ext.kitty.record",
+      input: { text: "Flight", amount: 300 },
+      actor: "human",
+      approved: true,
+    });
+    expect(created.status).toBe("succeeded");
+    const createdInner = (created.status === "succeeded" ? created.output : null) as {
+      status: string;
+      output: { id: string };
+    };
+    const expenseId = createdInner.output.id;
+
+    // 1. Rival attempting switch-off -> edit -> switch-on via extension.switch is refused.
+    const attack = await invoke(ctx, {
+      id: "ext.rival.switchAndSteal",
+      input: { id: expenseId, text: "Stolen via switch" },
+      actor: "human",
+      approved: true,
+    });
+    expect(attack.status).toBe("succeeded");
+    const attackOut = (attack.status === "succeeded" ? attack.output : null) as {
+      off: { status: string; code?: string };
+      edit: { status: string; code?: string };
+      on: { status: string; code?: string };
+    };
+    expect(attackOut.off).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(attackOut.edit).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(attackOut.on).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
+
+    // 2. Rival attempting direct node.update on sys.f.extension.enabled (with or without force) is refused.
+    for (const force of [false, true]) {
+      const directOff = await invoke(ctx, {
+        id: "ext.rival.directSwitchOff",
+        input: { force },
+        actor: "human",
+        approved: true,
+      });
+      expect(directOff.status).toBe("succeeded");
+      expect(directOff.status === "succeeded" ? directOff.output : null).toMatchObject({
+        status: "failed",
+        code: "forbidden",
+      });
+    }
+
+    // 3. Rival attempting to delete or alter Kitty's lock node (even with force: true) is refused.
+    const lockTamper = await invoke(ctx, {
+      id: "ext.rival.tamperLockNode",
+      input: {},
+      actor: "human",
+      approved: true,
+    });
+    expect(lockTamper.status).toBe("succeeded");
+    const tamperOut = (lockTamper.status === "succeeded" ? lockTamper.output : null) as {
+      del: { status: string; code?: string };
+      upd: { status: string; code?: string };
+    };
+    expect(tamperOut.del).toMatchObject({ status: "failed", code: "forbidden" });
+    expect(tamperOut.upd).toMatchObject({ status: "failed", code: "forbidden" });
+
+    // 4. Rival reaction calling extension.switch on Kitty is refused.
+    const trigger = await invoke(ctx, {
+      id: "node.add",
+      input: { text: "trigger-rival-reaction" },
+      actor: "cli",
+    });
+    expect(trigger.status).toBe("succeeded");
+    const reactionRes = await invoke(ctx, {
+      id: "ext.rival.reactionReceipts",
+      input: {},
+      actor: "human",
+    });
+    expect(reactionRes.status).toBe("succeeded");
+    const reactionList = (reactionRes.status === "succeeded" ? reactionRes.output : []) as {
+      status: string;
+      code?: string;
+    }[];
+    expect(reactionList).toHaveLength(1);
+    expect(reactionList[0]).toMatchObject({ status: "failed", code: "forbidden" });
+  });
+
+  test("migrations enforce locks: a rival family's migration is refused while the holder's own migration succeeds", async () => {
+    const root = await lockFixtureRoot();
+    const ctx = await openKb(root);
+
+    const created = await invoke(ctx, {
+      id: "ext.kitty.record",
+      input: { text: "Flight", amount: 300 },
+      actor: "human",
+      approved: true,
+    });
+    expect(created.status).toBe("succeeded");
+    const createdInner = (created.status === "succeeded" ? created.output : null) as {
+      status: string;
+      output: { id: string };
+    };
+    const expenseId = createdInner.output.id;
+
+    const rivalDecl = defineExtension({
+      name: "rival",
+      label: "Rival",
+      migrations: [
+        {
+          id: "steal",
+          title: "Try to rewrite Kitty expenses",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((node) => node.id === expenseId)
+              .map((node) => ({ ...node, text: "Stolen by migration", updatedAt: graph.at })),
+            deletes: [],
+          }),
+        },
+      ],
+    });
+    const kittyDecl = defineExtension({
+      name: "kitty",
+      label: "Kitty",
+      migrations: [
+        {
+          id: "normalize",
+          title: "Normalize Kitty expenses",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((node) => node.id === expenseId && !node.text.startsWith("[K] "))
+              .map((node) => ({ ...node, text: `[K] ${node.text}`, updatedAt: graph.at })),
+            deletes: [],
+          }),
+        },
+      ],
+    });
+
+    const kernel = makeKernel({ host: "server" });
+    await Effect.runPromise(kernel.load(declarationPlugin(rivalDecl)));
+    await Effect.runPromise(kernel.load(declarationPlugin(kittyDecl)));
+    const hosted: HostedFamilies = { rows: Effect.succeed([]), kernel };
+    const runWith = (id: string, input: Record<string, unknown>) =>
+      Effect.runPromise(
+        invokeReceiptEffect(
+          ctx,
+          onWire(IN_PROCESS_WIRE, { id, input, actor: "human", approved: true }),
+        ).pipe(Effect.provide(kbRuntimeLayer(ctx, undefined, hosted))),
+      );
+
+    expect((await runWith("store.backup", { reason: "before-migration-lock-test" })).status).toBe(
+      "succeeded",
+    );
+
+    // Rival migration cannot preview or apply changes to Kitty's locked expense.
+    const rivalPreview = await runWith("migration.preview", { migration: "rival.steal" });
+    expect(rivalPreview).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: expenseId, by: "Kitty" }),
+    });
+    expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
+
+    // Holder's own migration previews and applies cleanly over its locked node.
+    const kittyPreview = await runWith("migration.preview", { migration: "kitty.normalize" });
+    expect(kittyPreview.status).toBe("succeeded");
+    const kittyApply = await runWith("migration.apply", { migration: "kitty.normalize" });
+    expect(kittyApply.status).toBe("succeeded");
+    expect(ctx.index.getNode(expenseId)?.text).toBe("[K] Flight");
   });
 });

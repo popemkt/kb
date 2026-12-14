@@ -10,7 +10,7 @@ import {
   seededTag,
   valueLocksOf,
 } from "@kb/model";
-import { foldSeed, systemSeedNodes, type SeedSource } from "../src/index.ts";
+import { ensureSystemSeed, foldSeed, systemSeedNodes, type SeedSource } from "../src/index.ts";
 
 const AT = "2026-12-15T00:00:00.000Z";
 const CORE: SeedSource = { name: "core", label: "Core", seed: systemSeedNodes };
@@ -123,5 +123,79 @@ describe("lock seed and declaration fold", () => {
       locks: { x: { keeps: ["node"], edit: "ext.other.hack" } },
     };
     expect(() => foldSeed([CORE, badEdit], AT)).toThrow(/local action id/);
+
+    const badScopeField: SeedSource = {
+      name: "bad",
+      label: "Bad",
+      locks: { x: { keeps: ["values"], fields: ["sys.f.bad.typo"] } },
+    };
+    expect(() => foldSeed([CORE, badScopeField], AT)).toThrow(/unknown field/);
+  });
+
+  test("ensureSystemSeed propagates lock declaration upgrades while keeping person-edited labels", () => {
+    const EXPENSE = "sys.tag.kitty.expense";
+    const AMOUNT = "sys.f.kitty.amount";
+    const CATEGORY = "sys.f.kitty.category";
+    const v1: SeedSource = {
+      name: "kitty",
+      label: "Kitty",
+      seed: (at) => [
+        seededField(AMOUNT, "amount", "number", at, { one: true }),
+        seededField(CATEGORY, "category", "text", at, { one: true }),
+        seededTag(EXPENSE, "expense", [AMOUNT, CATEGORY], at),
+      ],
+      locks: {
+        expense: {
+          keeps: ["node"],
+          tags: [EXPENSE],
+          edit: "editV1",
+        },
+      },
+    };
+    const v1Fold = foldSeed([CORE, v1], AT);
+    const expLockId = lockNodeId("kitty", "expense");
+    const renamedStore = v1Fold.nodes.map((node) =>
+      node.id === expLockId ? { ...node, text: "My custom lock label" } : node,
+    );
+
+    const v2: SeedSource = {
+      ...v1,
+      locks: {
+        expense: {
+          keeps: ["node", "fields", "values"],
+          fields: [AMOUNT, CATEGORY],
+          tags: [EXPENSE],
+          edit: "editV2",
+        },
+        extra: {
+          keeps: ["children"],
+          tags: [EXPENSE],
+        },
+      },
+    };
+    const v2Fold = foldSeed([CORE, v2], AT);
+    const upgraded = ensureSystemSeed(renamedStore, v2Fold);
+    expect(upgraded.seeded).toBe(true);
+
+    const byId = new Map(upgraded.nodes.map((node) => [node.id, node] as const));
+    const nodeOf = (id: string) => byId.get(id);
+    // Person's label on the lock node survives the upgrade.
+    expect(byId.get(expLockId)?.text).toBe("My custom lock label");
+    // Updated keeps, fields scope, and edit action propagated.
+    expect(lockOf(expLockId, nodeOf)).toEqual({
+      id: expLockId,
+      holder: extensionNodeId("kitty"),
+      keeps: ["node", "fields", "values"],
+      fields: [AMOUNT, CATEGORY],
+      edit: "ext.kitty.editV2",
+    });
+    // New lock attachment grew onto the already-seeded tag alongside the earlier one.
+    expect(
+      byId.get(EXPENSE)?.props[SYSTEM_IDS.locksTaggedField]?.map((v) => (v.t === "ref" ? v.v : "")),
+    ).toEqual([expLockId, lockNodeId("kitty", "extra")]);
+
+    // Second open is a no-op (opens unwritten).
+    const again = ensureSystemSeed(upgraded.nodes, v2Fold);
+    expect(again.seeded).toBe(false);
   });
 });

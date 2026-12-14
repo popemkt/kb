@@ -47,7 +47,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Admission gate | AGENTS.md#gate-run-first | repo | Every commit is admitted through the one pre-commit gate; a missing tool is restored, never worked around. | prose | — |
 | Batch related changes in one reviewable PR | docs/ci.md#batches | repo | Related changes land together, with separate structural and behavior commits. | prose | — |
 | Canonical statements | AGENTS.md#canonical-statements | repo | Every rule, principle and decision has exactly one home; other files link to it and never restate it. Restatement is drift. | prose | — |
-| Data-plane freedom: constrain before you lock | AGENTS.md#data-plane-freedom | repo | A family protects its data first by the field's constraints, enforced at the commit on every surface: the type and its form, the option source (children, a tag, a query), a closed option set, the family's commit guard. It locks only its identity and structure (its ids, its seeded nodes, what they ship) and values that mirror something outside the person's hand which no constraint can check, such as a synced event's Google Calendar id. A value its constraints keep valid is managed (sys.f.managedBy), not locked: days' period key is the example. | prose | The commit enforcing a ref field's target constraint (commit locks are implemented and tested via lockTxRefusal and runtime/MCP/HTTP/UI lock suites). |
+| Data-plane freedom: constrain before you lock | AGENTS.md#data-plane-freedom | repo | A family protects its data first by the field's constraints, enforced at the commit on every surface: the type and its form, the option source (children, a tag, a query), a closed option set, the family's commit guard. It locks only three things: its identity and structure (its ids, its seeded nodes, what they ship), values that mirror something outside the person's hand which no constraint can check (such as a synced event's Google Calendar id), and records explicitly locked through kb's lock primitive (sys.tag.lock), releasing when the holding extension is switched off. A value its constraints keep valid is managed (sys.f.managedBy), not locked: days' period key is the example. | prose | The commit enforcing a ref field's target constraint; commit locks are enforced by lockTxRefusal and tested across runtime, MCP, HTTP, and UI suites. |
 | Domain typing — discriminator over optional | DESIGN.md#domain-typing--effect-schema | repo | If the rule for when a field appears is encodable, lift it into a discriminator instead of declaring an optional field. | prose | — |
 | Domain typing — literal discriminators | DESIGN.md#domain-typing--effect-schema | repo | A discriminator is a literal or an enum of literals, never a bare string. | prose | — |
 | Domain typing — one canonical schema | DESIGN.md#domain-typing--effect-schema | repo | A shared shape is declared once and referenced; an inline re-declaration of it is a divergence waiting to drop a field. | prose | — |
@@ -1175,6 +1175,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — multi-select Local rotations and scales differ from Blender
 - **closes** — per-item origins in the gizmo
 - **node** — `01M41W57GRNCMBJG1RYJQTA68P`
+
+### GAP: locked field rows render read-only without exposing lock.edit inline
+
+- **expected** — A locked field row exposes the lock holder's declared edit action (sys.f.lock.edit) inline in place of ManagedNote's Edit button, matching the refusal wording.
+- **current** — useFieldWrite returns readOnly: true with managed: null so locked field rows stay inert read-only with no extra chrome (per the outliner no-rerendering direction), while row-level Enter/typing invokes lock.edit.
+- **impact** — A person inspecting a field-values-only lock (where the parent row itself is not node-locked) sees a read-only field without an inline trigger to the holder's edit action.
+- **closes** — Expose lock.edit on locked field rows (e.g. a hover action or compact trigger beside the field value) without adding an always-visible owner chip, then remove this gap.
+- **rule** — Data-plane freedom: constrain before you lock
+- **node** — `01M9V3QSDEHH7BYN31MXQHBNDN`
 
 ### GAP: Manage capture devices with verified host approval
 

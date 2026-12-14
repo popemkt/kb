@@ -1,0 +1,11 @@
+{
+  "reason": "Protect lock controls from extension actions and reactions (lockControlRefusal in @kb/operations), enforce lockTxRefusal in migration planning/apply, reconcile declared lock policies and attachments in ensureSystemSeed, and validate lock fields scope in foldSeed (+3880 bytes in cli-closure, +1306 bytes in page-eager).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 4000
+    },
+    "page-eager": {
+      "bytes": 1400
+    }
+  }
+}

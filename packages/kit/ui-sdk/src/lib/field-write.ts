@@ -39,6 +39,7 @@ export function useFieldWrite(nodeId: string, fieldId: string, schema: SchemaInd
   const nodeOf = (id: string) => schema.get(id);
   const node = schema.get(nodeId);
   if (fieldValueLockOf(node, fieldId, nodeOf) !== null) {
+    // GAP [[01M9V3QSDEHH7BYN31MXQHBNDN]] locked field rows render inert read-only without exposing lock.edit inline
     return { readOnly: true, managed: null };
   }
   const writing = fieldWriting(node ?? { id: nodeId }, fieldId, schema.get(fieldId));

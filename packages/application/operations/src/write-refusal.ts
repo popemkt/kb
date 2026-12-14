@@ -8,10 +8,17 @@
 import type { NodeIndex } from "@kb/query";
 import { callChain, type RunningCall } from "@kb/contracts";
 import {
+  SYSTEM_IDS,
+  actorKind,
+  changedFields,
   extensionNameOf,
+  lockHolderLabel,
+  lockOf,
   lockTxRefusal,
   systemTxRefusal,
+  writeRefusalMessage,
   type HoldsLock,
+  type NodeId,
   type StoreTx,
   type WriteRefusal,
 } from "@kb/model";
@@ -30,6 +37,97 @@ export function holdsFor(call: RunningCall | null): HoldsLock {
     const name = extensionNameOf(holder);
     return name !== undefined && families.has(name);
   };
+}
+
+/** Lock-definition fields on a `sys.tag.lock` node that rival extensions may never tamper with. */
+const LOCK_DEFINITION_FIELDS: ReadonlySet<NodeId> = new Set([
+  SYSTEM_IDS.typeField,
+  SYSTEM_IDS.lockHolderField,
+  SYSTEM_IDS.lockKeepsField,
+  SYSTEM_IDS.lockFieldsField,
+  SYSTEM_IDS.lockEditField,
+]);
+
+/** Whether `call` runs inside an extension's action chain or a reaction (not a direct surface call). */
+function isAutomatedLockCaller(call: RunningCall | null): boolean {
+  if (call === null) return false;
+  if (actorKind(call.invocation.actor) === "reaction") return true;
+  return callChain(call).some((frame) => frame.family !== null);
+}
+
+type ControlRefusal = {
+  readonly message: string;
+  readonly details: Readonly<Record<string, unknown>>;
+};
+
+function switchControlRefusal(id: NodeId, nodeOf: NodeIndex["getNode"]): ControlRefusal {
+  const by = lockHolderLabel(id, nodeOf);
+  return {
+    message: `${id}: only a direct call outside any extension or reaction may switch ${by}`,
+    details: { rule: "switch", id, by },
+  };
+}
+
+function lockNodeControlRefusal(
+  id: NodeId,
+  nodeOf: NodeIndex["getNode"],
+  holds: HoldsLock,
+): ControlRefusal | null {
+  const lock = lockOf(id, nodeOf);
+  if (lock === null || holds(lock.holder)) return null;
+  const refusal: WriteRefusal = {
+    rule: "kept",
+    id,
+    lock: lock.id,
+    holder: lock.holder,
+    by: lockHolderLabel(lock.holder, nodeOf),
+    part: "lock",
+    ...(lock.edit === null ? {} : { edit: lock.edit }),
+  };
+  return { message: writeRefusalMessage(refusal), details: refusal };
+}
+
+/**
+ * Protect lock controls from extensions and reactions (even under `force`):
+ * - Toggling `sys.f.extension.enabled` (or deleting an extension node) releases
+ *   that family's locks and must be a direct surface call, never an extension
+ *   action (`extension.switch`, `node.update`, `node.batch`) or a reaction.
+ * - Deleting or altering another holder's lock node (`sys.tag.lock`) is refused
+ *   to any extension or reaction that does not hold it.
+ */
+export function lockControlRefusal(
+  tx: StoreTx,
+  index: NodeIndex,
+  call: RunningCall | null,
+  holds: HoldsLock,
+): ControlRefusal | null {
+  if (!isAutomatedLockCaller(call)) return null;
+  const nodeOf = (id: string) => index.getNode(id);
+
+  for (const id of tx.deletes) {
+    if (extensionNameOf(id) !== undefined) return switchControlRefusal(id, nodeOf);
+    const lockRefused = lockNodeControlRefusal(id, nodeOf, holds);
+    if (lockRefused !== null) return lockRefused;
+  }
+
+  for (const next of tx.upserts) {
+    const before = nodeOf(next.id);
+    if (extensionNameOf(next.id) !== undefined) {
+      const touched =
+        before === undefined
+          ? SYSTEM_IDS.extensionEnabledField in next.props
+          : changedFields(before, next).includes(SYSTEM_IDS.extensionEnabledField);
+      if (touched) return switchControlRefusal(next.id, nodeOf);
+    }
+    if (
+      before !== undefined &&
+      changedFields(before, next).some((field) => LOCK_DEFINITION_FIELDS.has(field))
+    ) {
+      const lockRefused = lockNodeControlRefusal(before.id, nodeOf, holds);
+      if (lockRefused !== null) return lockRefused;
+    }
+  }
+  return null;
 }
 
 /**

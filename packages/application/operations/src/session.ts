@@ -31,7 +31,7 @@ import {
 import { CurrentCommitFrame } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
-import { holdsFor, personWriteRefusal } from "./write-refusal.ts";
+import { holdsFor, lockControlRefusal, personWriteRefusal } from "./write-refusal.ts";
 
 /**
  * The store as this session last saw it.
@@ -239,6 +239,13 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const call = yield* CurrentCall;
   if (systemWrites !== "system") {
     const holds = holdsFor(call);
+    const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
+    if (controlRefused !== null) {
+      return yield* domainError("forbidden", controlRefused.message, {
+        ...controlRefused.details,
+        ...(call === null ? {} : { action: call.invocation.id }),
+      });
+    }
     const refused =
       systemWrites === "checked"
         ? personWriteRefusal(tx, ctx.index, holds)

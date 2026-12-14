@@ -190,6 +190,22 @@ describe("lockTxRefusal — node aspect", () => {
       lockTxRefusal({ upserts: [{ ...expense, order: "b0" }], deletes: [] }, nodeOf, PERSON),
     ).toMatchObject({ rule: "kept", id: "n.exp", part: "place" });
 
+    // Setting or clearing `order` on a node-locked node is also refused.
+    const { order: _dropped, ...unrankedExpense } = expense;
+    expect(
+      lockTxRefusal({ upserts: [unrankedExpense], deletes: [] }, nodeOf, PERSON),
+    ).toMatchObject({ rule: "kept", id: "n.exp", part: "place" });
+    const unrankedLockNode = node("n.unranked", "Unranked", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+    });
+    expect(
+      lockTxRefusal(
+        { upserts: [{ ...unrankedLockNode, order: "a0" }], deletes: [] },
+        graph(kitty, lock, tag, unrankedLockNode),
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: "n.unranked", part: "place" });
+
     // Deletes checked before parent list change so refusal names deleted node.
     expect(
       lockTxRefusal(
