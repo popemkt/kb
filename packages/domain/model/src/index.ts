@@ -1,6 +1,13 @@
 export { pinnedBackups } from "./backup-pins.ts";
-export { ACTORS, AGENT_ACTOR, ActorSchema, actorKind } from "./actor.ts";
-export type { Actor, ActorKind } from "./actor.ts";
+export {
+  ACTORS,
+  AGENT_ACTOR,
+  ActorSchema,
+  PersonRefSchema,
+  actorKind,
+  personRef,
+} from "./actor.ts";
+export type { Actor, ActorKind, PersonRef } from "./actor.ts";
 
 export { byNodeId, canonicalJson, canonicalJsonl, canonicalJsonlOf } from "./canonical.ts";
 export {
@@ -72,6 +79,20 @@ export type { SecretRef } from "./secret-ref.ts";
 export type { NodeOf } from "./system-write.ts";
 export { writeRefusalMessage, writeRefusalOf } from "./write-refusal.ts";
 export type { WriteRefusal } from "./write-refusal.ts";
+export {
+  LOCK_KEEPS,
+  LOCK_KEEPS_OPTION_IDS,
+  fieldValueLockOf,
+  lockGestureRefusal,
+  lockHolderLabel,
+  lockNodeId,
+  lockOf,
+  lockTxRefusal,
+  locksOn,
+  nodeLockOf,
+  valueLocksOf,
+} from "./lock.ts";
+export type { HoldsLock, Lock, LockAspect, LockDeclaration } from "./lock.ts";
 export {
   addDays,
   addMonths,

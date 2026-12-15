@@ -1,0 +1,11 @@
+{
+  "reason": "Guard lock attachment carriers and extends inheritance in @kb/model's lockTxRefusal (carrierDeleteRefusal, extendsLockRefusal), enforce attachment target ownership and hijack checks in lockControlTxRefusal, and share lockControlTxRefusal across persistAttempt and migration planOf (+3596 bytes in cli-closure, +1834 bytes in page-eager).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 3700
+    },
+    "page-eager": {
+      "bytes": 1950
+    }
+  }
+}

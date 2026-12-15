@@ -24,7 +24,12 @@ import { FAKE_TAB_SCREEN, FakeTab, until } from "@kb/test-kit";
 import { startUi, type UiServerHandle } from "../src/index.ts";
 
 /** Who the page is: the account that runs the server. */
-const PERSON = { name: userInfo().username };
+const PERSON = {
+  id: `local:${userInfo().username}`,
+  name: userInfo().username,
+  provider: "local",
+  login: userInfo().username,
+};
 
 const run = Effect.runPromise;
 

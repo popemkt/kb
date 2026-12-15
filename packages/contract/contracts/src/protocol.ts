@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FailedReceiptSchema, SucceededReceiptSchema } from "./actions.ts";
-import { PersonSchema } from "./person.ts";
+import { PersonOnWireSchema } from "./person.ts";
 import { ScreenAckSchema, ScreenCommandSchema, ScreenStateSchema } from "./screen.ts";
 
 /**
@@ -24,7 +24,7 @@ import { ScreenAckSchema, ScreenCommandSchema, ScreenStateSchema } from "./scree
  * The wire's fingerprint is recorded with it in
  * `packages/app/server/tests/wire-protocol.test.ts`.
  */
-export const WIRE_PROTOCOL = 13;
+export const WIRE_PROTOCOL = 14;
 
 /**
  * Which kb this is, as `kb --version --json` prints it: its version, and the
@@ -183,7 +183,7 @@ export const ServerMessageSchema = z.discriminatedUnion("op", [
    */
   z.object({
     op: z.literal("person"),
-    person: PersonSchema.nullable(),
+    person: PersonOnWireSchema.nullable(),
     embedding: EmbeddingSchema.optional(),
   }),
   /** Node-level delta after a store change (from any surface: UI, CLI,

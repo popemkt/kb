@@ -106,6 +106,7 @@ const host: BrowserHost = {
   invoke,
   runCommand: runKeyCommand,
   subscribeManifest,
+  actions: () => servedManifest()?.actions ?? null,
   screen: paneScreenPort,
   sandbox: { hostFrame: hostSandboxFrame, invokeAsScript, isTrusted, setTrusted },
 };

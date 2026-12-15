@@ -30,3 +30,25 @@ export type Actor = typeof ActorSchema.Type;
 export function actorKind(actor: Actor): ActorKind {
   return typeof actor === "string" ? actor : actor.kind;
 }
+
+/**
+ * Who a person is, as a transaction records them (`KbTx.person`): the
+ * stable, provider-qualified id an identity provider named them by
+ * (`tailscale:ana@example.com`), and the name they went by when they made
+ * the call. The id is identity, the name a label (`Person` in
+ * `@kb/contracts` is the whole principal a provider answers with).
+ */
+export const PersonRefSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  name: Schema.NonEmptyString,
+});
+export type PersonRef = typeof PersonRefSchema.Type;
+
+/**
+ * The record of `person`: its id and name, and nothing else a wider
+ * principal carries (a provider's claims stay with the call, never in the
+ * log).
+ */
+export function personRef(person: PersonRef): PersonRef {
+  return { id: person.id, name: person.name };
+}

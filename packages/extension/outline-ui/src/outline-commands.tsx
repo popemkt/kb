@@ -21,7 +21,9 @@ import type { ReactNode } from "react";
 import {
   descriptionOf,
   DISPLAY_OPTIONS,
+  fieldValueLockOf,
   isWritableField,
+  lockGestureRefusal,
   queryTextOf,
   type DisplayOption,
   SYSTEM_IDS,
@@ -80,9 +82,14 @@ function targetDescription(ctx: CommandContext): { has: boolean; writable: boole
   const schema = browserHost().schema();
   const node = shownNode(row, schema);
   const field = SYSTEM_IDS.descriptionField;
+  const nodeOf = (id: string) => schema.get(id);
+  const has = descriptionOf(node) !== null;
   return {
-    has: descriptionOf(node) !== null,
-    writable: isWritableField(node, field, schema.get(field)),
+    has,
+    writable:
+      isWritableField(node, field, schema.get(field)) &&
+      fieldValueLockOf(node, field, nodeOf) === null &&
+      (has || lockGestureRefusal({ kind: "addField", id: node.id }, nodeOf) === null),
   };
 }
 

@@ -13,6 +13,7 @@ import {
   madeBy,
   hasPerson,
   madeByScript,
+  withoutPerson,
   type ActionDefinition,
   type ActionInvocation,
   type ActionRequest,
@@ -32,7 +33,9 @@ const decodeGrant = Schema.decodeUnknownOption(CodeGrant);
  * down; an inner call retains its wire's attribution, but only its caller's approval
  * can authorize it, even when it labels itself human. Entering
  * a script narrows the call to the script's grant and strips approval. Null for a bare request made while nothing runs: no
- * one makes it. A call made inside another is made in the outer call's tab
+ * one makes it. An inner call is made for the person the outer one was,
+ * whatever it says, as it is made with the outer one's approval: a script
+ * a person's page runs acts for that person, under its own grant. A call made inside another is made in the outer call's tab
  * session, and for its `via`: a script's always, any other's unless it names
  * its own.
  */
@@ -42,6 +45,11 @@ function inheritedCaller(
 ) {
   if (outer !== undefined) return invocationCaller(outer);
   return "caller" in request ? request.caller : undefined;
+}
+
+/** The person `request` was already made for, when it is an invocation that names one. */
+function personOf(request: ActionRequest | ActionInvocation): ActionInvocation["person"] {
+  return "person" in request ? request.person : undefined;
 }
 
 export function callWithin(outer: RunningCall | null, request: ActionInvocation): ActionInvocation;
@@ -73,12 +81,14 @@ function ordinaryWithin(
   const session = request.session ?? caller?.session;
   const via = request.via ?? caller?.via;
   const callerKind = inheritedCaller(caller, request);
-  const { approved: statedApproval, ...requestData } = request;
+  const { approved: statedApproval, ...requestData } = withoutPerson(request);
   const approved =
     caller === undefined ? statedApproval : statedApproval === false ? false : hasPerson(caller);
+  const person = caller === undefined ? personOf(request) : caller.person;
   return {
     ...requestData,
     actor,
+    ...(person === undefined ? {} : { person }),
     ...(callerKind === undefined ? {} : { caller: callerKind }),
     ...(approved === undefined ? {} : { approved }),
     ...(session === undefined ? {} : { session }),
@@ -92,10 +102,11 @@ function scriptWithin(
   request: ActionRequest | ActionInvocation,
 ): ActionInvocation {
   const scope = madeByScript(caller) ? caller : request;
-  const { approved: _ignored, session: _stated, via: _label, ...rest } = request;
+  const { approved: _ignored, session: _stated, via: _label, ...rest } = withoutPerson(request);
   return {
     ...rest,
     actor: "script",
+    ...(caller.person === undefined ? {} : { person: caller.person }),
     caller: invocationCaller(caller),
     ...((scope.session ?? caller.session) === undefined
       ? {}

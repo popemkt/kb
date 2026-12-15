@@ -25,7 +25,9 @@ import {
   type KbContext,
   CoreInvoke,
   CurrentCall,
+  HostSecrets,
   type CoreInvoker,
+  type SecretSource,
   type Screens,
   kernelCaptureTarget,
   TemplateRegistry,
@@ -139,6 +141,7 @@ export function kbRuntimeLayer(
         ),
         Layer.succeed(UntrustedEngine, quickjsEngine),
         Layer.succeed(CoreInvoke, coreInvoke(ctx, screens, hosted)),
+        Layer.succeed(HostSecrets, PROCESS_SECRETS),
         Layer.effect(
           ActionCatalog,
           registry.pipe(
@@ -157,6 +160,18 @@ export function kbRuntimeLayer(
     ),
   );
 }
+
+/**
+ * The process's secret store as code the core runs reads it (`readSecret`):
+ * loaded at the first key read, so a command that reads none never loads
+ * the keychain or the sealed store.
+ */
+const PROCESS_SECRETS: SecretSource = {
+  resolve: (ref) =>
+    Effect.promise(() => import("./secrets.ts")).pipe(
+      Effect.flatMap(({ processSecrets }) => processSecrets().resolve(ref)),
+    ),
+};
 
 /** The kernels a host holds families in: the registry's, then the one it hosts beside it, if any. */
 function familyKernels(registry: Registry, hosted: HostedFamilies | undefined): FamilyKernel[] {

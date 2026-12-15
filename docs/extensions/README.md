@@ -89,7 +89,7 @@ Each capability is one line on the review sheet and in the card's Details.
 | --- | --- | --- | --- |
 | `network` | `{ "hosts": string[] }` | Every host it calls, by name. | _reaches api.github.com_ |
 | `storage` | `[{ "kind": "files" \| "database" \| "service", "what", "where" }]` | What it keeps outside kb's graph, and where. | _keeps its cache in its own files at ~/.cache/hello_ |
-| `secrets` | `[{ "name", "why" }]` | Each secret by the name it reads it under, and why it needs it. | _needs GITHUB_TOKEN: to read private repositories_ |
+| `secrets` | `[{ "name", "why", "ref"? }]` | Each secret by the name it reads it under, why it needs it, and where the key lives (`ref`: `env:`, `keychain:`, `dotenv:` or `sealed:`). See [Reading a secret](#reading-a-secret). | _needs GITHUB_TOKEN (the environment variable GITHUB_TOKEN): to read private repositories_ |
 | `data` | `{ "reads": string[], "writes": string[] }` | The kb data it reads and writes: tags, fields, node kinds, by name or id. | _reads #todo; writes status_ |
 | `page` | `"none" \| "data" \| "drawing" \| "scene" \| "full"` | How much of the page its page half asks for. | _a canvas scene_ |
 | `services` | `[{ "name", "what" }]` | What it runs in the background, without anyone asking. | _runs sync: pulls the calendar every 15 minutes_ |
@@ -133,7 +133,7 @@ An extension that calls one API with a token, and asks before it writes:
   "capabilities": {
     "network": { "hosts": ["api.github.com"] },
     "storage": [],
-    "secrets": [{ "name": "GITHUB_TOKEN", "why": "to open issues as you" }],
+    "secrets": [{ "name": "GITHUB_TOKEN", "why": "to open issues as you", "ref": "env:GITHUB_TOKEN" }],
     "data": { "reads": ["#todo"], "writes": ["issue"] },
     "page": "none",
     "services": [],
@@ -224,6 +224,174 @@ before/after nodes. `ReactionHost.invoke` returns an action receipt, so a
 reaction decides how to handle a refused checked call. See
 [inbox-router](https://github.com/popemkt/kb-extensions/tree/main/samples/inbox-router)
 for a complete extension, including its seed nodes and manifest.
+
+## Calling actions from an action
+
+An action's `effect` calls another action with `invokeAction` from
+`kb-ext-sdk`. The call is made inside the one that runs: as its caller,
+within its action's mode, so a read action reaches only reads, and an
+action that needs approval has it only when the running call does. It
+answers a receipt; a refusal is a failed receipt, never an error. A
+Promise `handler` cannot use it, and neither can code outside a running
+call: `apply` and a channel have no call, and a reaction has `kb.invoke`
+(above).
+
+A guard or interceptor that decides about a call may use it too, but
+only to read: the call it decides about is not yet allowed, and its
+commit guards run while it commits, so a write from either is refused as
+`forbidden`. A write made from an `effect` commits as its own transaction
+at once; it is not undone if the running action fails afterwards.
+
+Some actions exist only where a host offers them. `ext.agent.complete`,
+for one, is `kb ui`'s while the agent is on; the CLI and `kb mcp` have
+none, and a call to it fails by name (`unknown_action`). Ask
+`actionAvailable` first and fall back:
+
+```ts
+import { Effect, actionAvailable, invokeAction } from "kb-ext-sdk";
+
+// In apply, where `ctx` is the plugin's own context:
+effect: (input: { readonly text: string }) =>
+  Effect.gen(function* () {
+    if (!(yield* actionAvailable("ext.agent.complete"))) return draftByRules(input.text);
+    const receipt = yield* invokeAction("ext.agent.complete", { message: input.text });
+    return receipt.status === "succeeded" ? fromModel(receipt.output) : draftByRules(input.text);
+  }),
+```
+
+An action is available to a call when this host offers it, the call's
+scope reaches it (a write is not available to a read action, or to a
+guard), its declaration admits the caller, and no guard denies it: what
+`kb.manifest` lists for that caller. An available action may still refuse the call (a
+guard that asks needs a person's approval).
+
+## Reading a secret
+
+The server half reads a key with `readSecret(ctx, name)`, `ctx` being its
+plugin's own context from `apply`, inside a call: an action's `effect` or a
+reaction. `apply` itself and a channel read no keys. kb reads exactly the
+reference the manifest declares for `name`, and nothing else:
+
+```json
+"secrets": [{ "name": "fx", "why": "to fetch exchange rates", "ref": "keychain:kb/ledger-fx" }]
+```
+
+```ts
+effect: ({ from, to }: { readonly from: string; readonly to: string }) =>
+  Effect.gen(function* () {
+    // A key that cannot be read fails the action (`not_found`), naming the reference, never a value.
+    const key = yield* readSecret(ctx, "fx");
+    return yield* fetchRate(key, from, to);
+  }),
+```
+
+To fall back instead of failing, catch the `SecretError`:
+`readSecret(ctx, "fx").pipe(Effect.orElseSucceed(() => null))`.
+
+- The reference is part of the manifest, so it is part of what a person
+  trusts. Changing it is new code to trust again.
+- A name the manifest does not declare, one declared without a `ref`, or a
+  manifest with no `secrets` at all is refused.
+- Keys are read on the server only. The page half reads none.
+- The person puts the key where the reference points: `env:NAME` in the
+  environment of the process that runs kb, `keychain:<service>[/<account>]`
+  in the platform keychain, `sealed:<name>` in kb's sealed store, or
+  `dotenv:/absolute/path#KEY`.
+
+## Reading the graph and calling actions from the page
+
+A page half (a view, a dock, a route) reads the store the page runs on and
+calls actions through `kb-ext-sdk/page`:
+
+| Value | What it does |
+| --- | --- |
+| `useNode(id)` | The node `id`, live: its text, parent, children, tag ids and field values by field id. |
+| `useQuery(edn)` | The rows a Datalog query answers, live. Name nodes by id in it, never by text. |
+| `invokeAction(id, input)` | A call through the page's one invoke path, as the person, under every guard. Answers its receipt. |
+| `useActionAvailable(id)` | Whether the action is available to the person's calls; `null` until a server has answered. |
+
+```tsx
+import { invokeAction, useActionAvailable, useNode, useQuery } from "kb-ext-sdk/page";
+
+const GROUPS =
+  '[:find ?id :where [?t :node/id "ext.ledger.group"] [?n :f/sys.f.type ?t] [?n :node/id ?id]]';
+
+function Ledger() {
+  const trip = useNode("ext.ledger.trip");
+  const { rows } = useQuery(GROUPS);
+  const ai = useActionAvailable("ext.agent.complete");
+  const draft = () => invokeAction("ext.ledger.draft", { text: "pizza 30" });
+  return <button onClick={() => void draft()}>{trip?.text} · {rows?.length ?? 0} · {ai ? "AI on" : "AI off"}</button>;
+}
+```
+
+## Seeding tags, fields and settings
+
+A repository extension seeds its own nodes the way a bundled family does:
+its declaration's `seed` returns them under frozen ids, and the root's fold
+folds them in once a person has trusted the extension (DESIGN.md →
+Extension families). A field whose `sys.f.configures` names its node,
+`sys.extension.<name>`, is one of its settings. Until it is trusted, only
+its own node is seeded.
+
+## Declaring locks
+
+When an extension owns data that should only change through its own actions
+(synced external ids, ledger records), declare locks in `defineExtension`:
+
+```ts
+export const declaration = defineExtension({
+  name: "kitty",
+  label: "Kitty",
+  seed: (at) => [/* own tags and fields */],
+  locks: {
+    expense: {
+      keeps: ["node", "fields", "values"], // omit "children" so people can add notes underneath
+      fields: ["sys.f.kitty.amount"],      // optional; absent locks every field's values
+      tags: ["sys.tag.kitty.expense"],     // attaches sys.f.locks.tagged on own tags
+      edit: "edit",                        // local action id -> ext.kitty.edit invoked with { id }
+    },
+    externalId: {
+      keeps: ["values"],
+      values: ["sys.f.kitty.externalId"],  // attaches sys.f.locks.values on own fields (every node)
+    },
+  },
+});
+```
+
+- Each declared lock seeds `sys.lock.<name>.<lock>` under `sys.extension.<name>`,
+  held by that extension node. A family may only attach `tags` and `values`
+  locks to tags and fields it seeds itself, and `fields` must name known
+  seeded field definitions.
+- Upgrading a declaration's `keeps`, `fields`, or `edit`, or adding new
+  `tags` / `values` attachments on seeded tags or fields, propagates
+  automatically to existing stores on the next open (`ensureSystemSeed`,
+  keeping person-edited labels; manual `--force` edits to those four
+  policy fields revert on the next open while the family is installed).
+  Removing a lock or detaching an existing lock attachment from a seeded
+  tag or field is done through an explicit family migration
+  (`MigrationPoint`, which holds its own locks) or `SeedRetirement`.
+- Writes covered by a lock succeed only inside the holder's own actions,
+  including nested `invokeAction` calls (checked via the sealed
+  `RunningCall.within` / `family` stack, also exposed read-only on
+  `GuardCall` and `CommitCall`), and inside the holder's own migrations.
+  Reactions run outside any action call and must go through one of the
+  family's own actions to write locked data.
+- To lock or unlock a single node from an action, write `sys.f.locks` via
+  `invokeAction("node.update", { id, setProps: [{ field: "sys.f.locks", value: { t: "ref", v: "sys.lock.<name>.<lock>" } }] })`
+  (or `unsetProps` to release it). Attaching and detaching are holder-only;
+  extensions, reactions, and migrations may attach `sys.f.locks.tagged` /
+  `sys.f.locks.values` only to nodes they own, and `sys.f.locks` cannot
+  target another family's `sys.*` node or a node already locked by another
+  holder.
+- Switching an extension off (`extension.switch` / Settings) releases its
+  locks so the owner can always reach their data; switching it back on
+  re-engages them. Extensions, reactions, and migrations cannot switch
+  any extension, delete another family's lock-carrying tag/field nodes,
+  or alter another family's lock nodes (even with `force`).
+- Page views contributed with `provideView` from `kb-ext-sdk/page` may pass
+  `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) to control how
+  the pane frames the full-page view.
 
 ## Declared capability requirements
 

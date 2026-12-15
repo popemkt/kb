@@ -9,7 +9,7 @@ release it.
 | `kb-mutation.yml` | Weekly (Mon 04:00 UTC, incremental), monthly (full), manual | Which mutants does the test suite fail to kill? |
 | `release.yml` (Release) | Manual with a bump, or a hand-pushed `v<major.minor.patch>` tag | Cut a stable release: version, CHANGELOG, commit and tag, then publish |
 | `nightly.yml` (Nightly) | Validate green on a push to `main`, manual; daily 03:00 UTC retries green main and prunes | Publish that commit as a `-nightly.<UTC YYYYMMDDHHMMSS>` prerelease, unless a nightly holds it |
-| `publish.yml` (Publish) | Called by Release and Nightly only | Build, smoke-test, attest and publish one release |
+| `publish.yml` (Publish) | Called by Release and Nightly only | Build, smoke-test, attest and publish one release, then start the dotfiles' kb update |
 
 `validate.yml` is the single answer to "does this change land". Its jobs run
 in parallel because they share nothing but setup, the composite action
@@ -227,10 +227,27 @@ the results represented in that file.
 Release and Nightly each decide *what* to release, and both refuse unless
 Validate passed at that commit (`bin/validate-green`). Neither builds
 anything itself: both call `publish.yml`, the one path to a GitHub release.
+A published release then starts the dotfiles' `update-kb` workflow
+(`popemkt/mac-backup`), which bumps their kb pin to the newest release,
+builds it and merges, so shared-server runs it minutes later. That
+workflow's hourly schedule ran with a median gap of 8 hours (100 runs,
+2026-11-06 to 12-11), the longest wait between a merge here and the hosts.
 The README's [Releasing](../README.md#releasing) section is the owner-facing
 account, covering the stable flow, nightlies, and `gh attestation verify`.
 
 ## Still manual
+
+**The dotfiles dispatch token.** `publish.yml`'s `installs` job starts
+`update-kb.yml` in `popemkt/mac-backup`, which the workflow's own token
+cannot reach. It reads the repository secret `DOTFILES_DISPATCH_TOKEN`: a
+fine-grained personal access token, resource owner `popemkt`, repository
+access `popemkt/mac-backup` only, permission Actions read and write. Without
+it the job fails after the release is published, saying so; the release
+itself stands.
+
+```bash
+gh secret set DOTFILES_DISPATCH_TOKEN --repo popemkt/kb
+```
 
 **Branch protection is not enabled.** CI runs on every push to `main`, but
 nothing stops a push that fails it. Making the checks required means:

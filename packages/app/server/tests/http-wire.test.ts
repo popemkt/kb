@@ -316,7 +316,9 @@ describe("who speaks on /ws", () => {
       CHANNEL.channel,
     );
     expect(opened).toBe(true);
-    expect(person).toEqual({ name: expect.any(String) });
+    expect(person).toEqual(
+      expect.objectContaining({ name: expect.any(String), provider: "local" }),
+    );
     expect(heard).toEqual([
       expect.objectContaining({ op: "error", id: CHANNEL.channel, code: "unknown_channel" }),
     ]);

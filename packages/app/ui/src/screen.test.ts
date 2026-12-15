@@ -420,14 +420,14 @@ describe("the tab's screen", () => {
     const { plugin, served } = tab();
     syncUiPlugins([paletteStepsPlugin, browserHostUiPlugin, outlineUiPlugin, plugin]);
     report();
-    useUiStore.setState({ person: { name: "A" } });
+    useUiStore.setState({ person: { id: "local:a", name: "A", provider: "local" } });
     const screens = served();
     if (screens === null) throw new Error("no screen served");
     const own = Effect.runSync(screens.screen({ session: "tab.first" }));
     expect(own.tabs).toMatchObject([
       {
         tab: "tab.first",
-        person: { name: "A" },
+        person: { id: "local:a", name: "A", provider: "local" },
         activePane: "main",
         panes: [{ id: "main", focused: "n.root-a" }],
       },

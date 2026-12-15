@@ -57,7 +57,7 @@ function EditableTitle({
   const { isVirtual } = useGraphRead();
   // The same text channel as a row: what it shows and whether it can be
   // written are the row rules (`lib/contextual-ref`), not a second copy.
-  const readOnly = rowTextReadOnlyReason(node.id, node, schema, isVirtual) !== null;
+  const readOnlyReason = rowTextReadOnlyReason(node.id, node, schema, isVirtual);
   // At rest the title is the row's display text, rich: what a row draws at
   // rest, its references as pills (DESIGN.md → Display text).
   const title = rowTitle(node, schema);
@@ -95,7 +95,7 @@ function EditableTitle({
     if (selected) restingTitle.current?.focus({ preventScroll: true });
   }, [selected]);
 
-  if (readOnly) return <ReadOnlyTitle title={title} name={name} />;
+  if (readOnlyReason !== null) return <ReadOnlyTitle title={title} reason={readOnlyReason} />;
 
   if (editing) {
     return (
@@ -164,12 +164,12 @@ function EditableTitle({
 }
 
 /** A title the row rule refuses to write: drawn as the page's, followed but not edited. */
-function ReadOnlyTitle({ title, name }: { title: string; name: string }) {
+function ReadOnlyTitle({ title, reason }: { title: string; reason: string }) {
   const schema = usePageGraph(schemaOf);
   const follow = useFollow();
   return (
     <h1
-      title={`${name || "Untitled"} (system, read-only)`}
+      title={reason}
       className={cn(TITLE_CLASS, "text-foreground/60")}
       data-zoom-title-readonly="true"
       onClick={(e) => routePointerClick(e, follow)}

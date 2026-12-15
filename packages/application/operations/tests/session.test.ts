@@ -18,7 +18,13 @@ import { callWithin } from "@kb/sandbox";
 const PROGRAM_WIRE: SurfaceWire = { carriesApproval: false, actor: "agent" };
 
 function running(invocation: ActionInvocation): RunningCall {
-  return { invocation, action: { id: invocation.id, mode: { kind: "read" } }, depth: 1 };
+  return {
+    invocation,
+    action: { id: invocation.id, mode: { kind: "read" } },
+    family: null,
+    within: [],
+    scope: "read",
+  };
 }
 
 describe("the tab session a call is made in", () => {

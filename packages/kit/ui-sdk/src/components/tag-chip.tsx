@@ -165,11 +165,14 @@ export function TagChipGroup({
   tags,
   onTagClick,
   onTagRemove,
+  canRemoveTag,
   tagAction,
 }: {
   tags: TagBadge[];
   onTagClick?: (tag: TagBadge, e: React.MouseEvent) => void;
   onTagRemove?: (tag: TagBadge, e: React.MouseEvent) => void;
+  /** Whether a given tag's remove button is offered; absent means every tag. */
+  canRemoveTag?: (tag: TagBadge) => boolean;
   /** The action segment of the chip of the tag it names (`TagChipAction`). */
   tagAction?: (TagChipAction & { readonly tag: string }) | undefined;
 }) {
@@ -184,7 +187,11 @@ export function TagChipGroup({
           key={tag.id}
           tag={tag}
           onClick={onTagClick ? (e) => onTagClick(tag, e) : undefined}
-          onRemove={onTagRemove ? (e) => onTagRemove(tag, e) : undefined}
+          onRemove={
+            onTagRemove && (canRemoveTag === undefined || canRemoveTag(tag))
+              ? (e) => onTagRemove(tag, e)
+              : undefined
+          }
           action={tagAction?.tag === tag.id ? tagAction : undefined}
         />
       ))}

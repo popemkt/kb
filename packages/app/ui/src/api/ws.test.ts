@@ -295,8 +295,8 @@ describe("KbWsClient", () => {
     client.connect();
     server.accept(0);
     server.push({ op: "person", person: null });
-    server.push({ op: "person", person: { name: "owner" } });
-    expect(told).toEqual([null, { name: "owner" }]);
+    server.push({ op: "person", person: { id: "local:owner", name: "owner", provider: "local" } });
+    expect(told).toEqual([null, { id: "local:owner", name: "owner", provider: "local" }]);
   });
 
   it("carries a plugin channel both ways, and its error to its own sink", () => {

@@ -38,7 +38,15 @@ import { instanceAncestorIds } from "./instance-key";
 import type { RowSource, SchemaIndex } from "./schema";
 import { viewHostsIn } from "./view-hosts";
 import type { OutlineNode } from "./types";
-import { contextualTargetOf, isDocumentOf, nodeTitleOf, plainWords, shownNodeOf } from "@kb/model";
+import {
+  contextualTargetOf,
+  isDocumentOf,
+  lockHolderLabel,
+  nodeLockOf,
+  nodeTitleOf,
+  plainWords,
+  shownNodeOf,
+} from "@kb/model";
 
 /**
  * Where a node the index serves from a file (a saved query's `.edn`) is
@@ -46,6 +54,11 @@ import { contextualTargetOf, isDocumentOf, nodeTitleOf, plainWords, shownNodeOf 
  * and in a refused write's toast (`lib/refusal`).
  */
 export const FROM_SOURCE = "from its source file — change it there";
+
+/** How a lock refusal reads to a person: in a toast, or in a row's hover padlock. */
+export function keptByReason(by: string): string {
+  return `Kept by ${by} — change it in ${by}.`;
+}
 
 /**
  * The node a row shows: its target for a contextual reference, itself for
@@ -166,5 +179,8 @@ export function rowTextReadOnlyReason(
   const shownId = node ? shownNodeId(node) : id;
   if (isVirtual(id) || isVirtual(shownId)) return `Read ${FROM_SOURCE}`;
   if (shownId !== id && schema.get(shownId) === undefined) return "Reference target is missing";
+  const nodeOf = (nodeId: string) => schema.get(nodeId);
+  const lock = nodeLockOf(schema.get(shownId) ?? node, nodeOf, "node");
+  if (lock !== null) return keptByReason(lockHolderLabel(lock.holder, nodeOf));
   return null;
 }

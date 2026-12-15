@@ -136,7 +136,12 @@ const JSON_READS: ReadonlyMap<string, JsonRead> = new Map<string, JsonRead>([
     (deps) =>
       provideActions(
         deps,
-        serverInvoke(deps.ctx, onWire(HTTP_WIRE, { id: "kb.manifest", input: {} })),
+        // Listed for the person behind the request, as a guard deciding by
+        // the person sees them on every call they make.
+        serverInvoke(
+          deps.ctx,
+          onWire(HTTP_WIRE, { id: "kb.manifest", input: {} }, deps.caller?.person ?? null),
+        ),
       ).pipe(
         Effect.map((receipt) => listingOf(HTTP_WIRE, receipt)),
         // A store that cannot be reloaded lists nothing, as a refused manifest does.
@@ -259,7 +264,7 @@ const captureResponse = Effect.fn("kb.ui.capture")(function* (
     jsonResponse(failed(id, "forbidden", message), { status: 403 });
   yield* reloadEffect(ctx);
   const def = yield* actionDefinitionEffect(ctx, id);
-  const invocation = onWire(caller.wire, { id, input });
+  const invocation = onWire(caller.wire, { id, input }, caller.person);
   const denied = callerRefusal(def, invocation);
   if (denied !== null) return refuse(denied);
   const token = caller.capture?.token;
@@ -291,7 +296,8 @@ const postActionResponse = Effect.fn("kb.ui.postAction")(function* (
     return yield* captureResponse(deps.ctx, made.request, caller);
   }
   const def = yield* actionDefinitionEffect(deps.ctx, made.request.id);
-  const receipt = yield* serverInvoke(deps.ctx, onWire(caller.wire, made.request));
+  // The wire is the surface's; the person is this request's (`Caller`).
+  const receipt = yield* serverInvoke(deps.ctx, onWire(caller.wire, made.request, caller.person));
   const headers =
     def !== undefined && admitsCaptureCaller(def) ? { "cache-control": "no-store" } : undefined;
   return actionResponse(deps.ctx, receipt, headers);

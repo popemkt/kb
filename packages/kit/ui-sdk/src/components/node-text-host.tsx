@@ -30,6 +30,7 @@ import {
 } from "../lib/md-edit.ts";
 import { nodeTarget, routePointerClick, type Follow } from "../lib/follow";
 import type { OpenTrigger, TextTrigger, TriggerPick } from "../lib/text-triggers";
+import { lockGestureRefusal } from "@kb/model";
 import { rowTextReadOnlyReason, shownNodeId } from "../lib/contextual-ref";
 import { refLookOf } from "../lib/ref-look";
 import type { SchemaIndex } from "../lib/schema";
@@ -593,6 +594,16 @@ export function NodeTextHost({
                 e.stopPropagation();
                 onRemoveTag(tag.id);
               }}
+              canRemoveTag={(tag) =>
+                lockGestureRefusal(
+                  {
+                    kind: "untag",
+                    id: node === undefined ? nodeId : shownNodeId(node),
+                    tagId: tag.id,
+                  },
+                  (id) => schema.get(id),
+                ) === null
+              }
               tagAction={tagAction}
             />
           </span>

@@ -20,7 +20,13 @@ const PROGRAM_WIRE: SurfaceWire = { carriesApproval: false, actor: "agent" };
 const LABELLED_WIRE: SurfaceWire = { carriesApproval: true, actor: "cli", via: "job:wire" };
 
 function running(invocation: ActionInvocation): RunningCall {
-  return { invocation, action: { id: invocation.id, mode: { kind: "write" } }, depth: 1 };
+  return {
+    invocation,
+    action: { id: invocation.id, mode: { kind: "write" } },
+    family: null,
+    within: [],
+    scope: "write",
+  };
 }
 
 describe("the via a call is made for", () => {

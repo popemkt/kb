@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { z } from "zod";
-import { ScreenListSchema, onWire, type TabScreen, type UiHostService } from "@kb/contracts";
-import { AGENT_WIRE } from "./protocol.ts";
+import { ScreenListSchema, type TabScreen } from "@kb/contracts";
+import type { Reads } from "./selection.ts";
 import type { AgentMessage } from "./runtime.ts";
 
 /**
@@ -38,15 +38,10 @@ function mentioned(screen: TabScreen): string[] {
  * The text of each id that names a node. A selection can hold ids that are
  * not nodes (a canvas's items), and those are left out.
  */
-const namesOf = Effect.fn("kb.agent.screenNames")(function* (
-  host: UiHostService,
-  ids: readonly string[],
-) {
+const namesOf = Effect.fn("kb.agent.screenNames")(function* (reads: Reads, ids: readonly string[]) {
   const names: Record<string, string> = {};
   for (const id of ids) {
-    const receipt = yield* host.invoke(
-      onWire(AGENT_WIRE, { id: "node.get", input: { id, depth: 0 } }),
-    );
+    const receipt = yield* reads({ id: "node.get", input: { id, depth: 0 } });
     if (receipt.status !== "succeeded") continue;
     const read = NodeTextSchema.safeParse(receipt.output);
     if (read.success) names[id] = read.data.node.text;
@@ -64,17 +59,15 @@ const NO_TAB_SCREEN = "No kb tab sent this message, so there is no screen.";
  * carries a screen, as its system prompt says.
  */
 export const screenContext = Effect.fn("kb.agent.screenContext")(function* (
-  host: UiHostService,
+  reads: Reads,
   tab: string | null,
 ) {
   if (tab === null) return NO_TAB_SCREEN;
-  const receipt = yield* host.invoke(
-    onWire(AGENT_WIRE, { id: "ui.screen", input: { session: tab } }),
-  );
+  const receipt = yield* reads({ id: "ui.screen", input: { session: tab } });
   if (receipt.status !== "succeeded") return NO_TAB_SCREEN;
   const screen = ScreenListSchema.safeParse(receipt.output).data?.tabs[0];
   if (screen === undefined) return NO_TAB_SCREEN;
-  const names = yield* namesOf(host, mentioned(screen));
+  const names = yield* namesOf(reads, mentioned(screen));
   return JSON.stringify({ ...screen, names }, null, 2);
 });
 

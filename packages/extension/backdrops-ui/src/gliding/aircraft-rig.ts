@@ -125,6 +125,7 @@ export function stepAircraftFlight(
     readonly pointerOffsetX: number;
     readonly pointerOffsetY: number;
     readonly pointerNear: number;
+    readonly gust?: number;
   },
 ): AircraftFlightState {
   const { dt, time, calm, pointerOffsetX, pointerOffsetY, pointerNear } = input;
@@ -137,7 +138,10 @@ export function stepAircraftFlight(
   const idlePitch =
     (Math.sin(time * 0.33 + 1.4) * 0.02 + Math.cos(time * 0.15 + 0.3) * 0.012) * calmFactor;
   const targetRoll = clampRange(-pointerOffsetX, -1, 1) * BANK_MAX.roll * near + idleRoll;
-  const targetPitch = clampRange(pointerOffsetY, -1, 1) * BANK_MAX.pitch * near + idlePitch;
+  const targetPitch =
+    clampRange(pointerOffsetY, -1, 1) * BANK_MAX.pitch * near +
+    idlePitch +
+    (input.gust ?? 0) * 0.075;
   const bankOmega = near > 0.05 ? BANK_OMEGA_ATTACK : BANK_OMEGA_RELEASE;
   const roll = stepSpring({
     value: state.bankRoll,
@@ -217,12 +221,17 @@ interface ShadeOpts {
   readonly planMappedHull: boolean;
 }
 
-/** A short brushstroke follows the projected WB-027 contour in the painted hull's plan-view UVs. */
+// UV0 fits the enamel artwork to each panel. UV1 keeps the continuous
+// plan coordinates across the hinge so light can turn around the wingtip.
+function hullPlan() {
+  const plan = uv(1);
+  return { x: plan.x.mul(2.08).sub(1.04), forward: float(0.36).sub(plan.y.mul(1.3)) };
+}
+
+/** A short brushstroke follows the projected WB-027 contour. */
 function hullEdgeSheen(time: F, ndl: F, ndv: F): F {
-  const plan = uv();
-  const x = plan.x.mul(2.08).sub(1.04);
+  const { x, forward } = hullPlan();
   const span = abs(x);
-  const forward = float(0.36).sub(plan.y.mul(1.3));
   // Sweep the two wings at different times. The segment retreats around the tip onto the aft bevel.
   const phase = fract(
     time
@@ -238,7 +247,7 @@ function hullEdgeSheen(time: F, ndl: F, ndv: F): F {
   };
   // Leading and outer trailing edge stations from the wing planform, in model units.
   const leading = float(0.132).sub(span.sub(0.095).mul(0.146));
-  const aft = float(-0.009).sub(float(0.992).sub(span).mul(0.275));
+  const aft = float(-0.008).sub(float(0.99).sub(span).mul(0.415));
   const wing = max(
     ribbon(forward.sub(leading), span, 0.01, 0.19),
     ribbon(forward.sub(aft), float(2).sub(span), 0.006, 0.19).mul(smoothstep(0.79, 0.84, span)),
@@ -258,6 +267,50 @@ function hullEdgeSheen(time: F, ndl: F, ndv: F): F {
     .mul(float(1).sub(smoothstep(0.19, 0.198, forward)));
   const catchesLight = smoothstep(-0.18, 0.55, ndl).mul(float(1.25).sub(ndv.mul(0.58)));
   return max(wing, max(lip, side)).mul(catchesLight);
+}
+
+/** Wing enamel, cowling volume and the shadow they cast on the port panel. */
+function hullEnamel(baseColor: V3) {
+  const { x: wx, forward: wy } = hullPlan();
+  const inFwdSpan = smoothstep(-0.37, -0.31, wy).mul(float(1).sub(smoothstep(0.115, 0.145, wy)));
+  const reach = mix(float(0.175), float(0.193), smoothstep(-0.34, 0.11, wy));
+  const steppedReach = reach.add(smoothstep(-0.028, -0.016, wy).mul(-0.022));
+  const inPortBand = smoothstep(
+    steppedReach.negate().sub(0.012),
+    steppedReach.negate().add(0.008),
+    wx,
+  ).mul(float(1).sub(smoothstep(-0.093, -0.068, wx)));
+  // Let the rounded enamel tanks catch light on their starboard side.
+  // A narrow occlusion seam separates them from the stepped centre spine.
+  const span = abs(wx);
+  const radius = mix(float(0.031), float(0.038), smoothstep(0.035, 0.06, wy));
+  const radial = span.sub(0.064).div(radius);
+  const tank = smoothstep(-0.34, -0.326, wy).mul(float(1).sub(smoothstep(0.185, 0.2, wy)));
+  const rim = smoothstep(0.94, 1.14, abs(radial));
+  const spine = mix(float(0.029), float(0.015), smoothstep(-0.14, -0.11, wy));
+  const edge = rim
+    .mul(tank)
+    .mul(smoothstep(spine.sub(0.005), spine, span))
+    .mul(float(1).sub(smoothstep(0.104, 0.116, span)));
+  // A long reflected strip rounds the cowlings. Keep the port flank in
+  // cooler half-light and lose the highlight before the outer seam.
+  const facing = radial.mul(wx.sign());
+  const strip = float(1).sub(smoothstep(0.02, 0.3, abs(facing.sub(0.33))));
+  const form = smoothstep(-0.86, 0.3, facing).mul(0.76).add(0.18).add(strip.mul(0.24));
+  const volume = mix(float(1), form, tank.mul(float(1).sub(rim)));
+  // One ivory glaze ties the forward and rear skins together without filling the panel lines.
+  const panel = smoothstep(0.19, 0.24, span).mul(float(1).sub(smoothstep(0.82, 0.94, span)));
+  const graphite = smoothstep(0.018, 0.15, baseColor.g).mul(
+    float(1).sub(smoothstep(0.2, 0.58, baseColor.g)),
+  );
+  const ivory = smoothstep(0.36, 0.66, baseColor.g).mul(smoothstep(0.105, 0.19, span));
+  const enamel = mix(
+    baseColor,
+    rgb(228, 220, 207),
+    max(panel.mul(graphite).mul(0.38), ivory.mul(0.72)),
+  ).mul(volume);
+  const castMask = max(inFwdSpan.mul(inPortBand), edge.mul(0.84));
+  return { enamel, castMask };
 }
 
 /** Stylized PBR + anime-gouache hybrid shader with controllable hull shadow & corner/edge-riding sheen (4A). */
@@ -280,18 +333,9 @@ function paintedPbrShade(
   const floorVal = clamp(float(1).sub(float(1 - opts.shadowFloor).mul(shadowAmt)), 0.08, 0.96);
   const diffuseRamp = floorVal.add(band1.mul(float(0.88).sub(floorVal))).add(band2.mul(0.18));
 
-  let castMask: F = float(0);
-  if (opts.planMappedHull) {
-    const planUv = uv();
-    const wx = planUv.x.mul(2.08).sub(1.04);
-    const wy = float(0.36).sub(planUv.y.mul(1.3));
-    const inFwdSpan = smoothstep(-0.37, -0.31, wy).mul(float(1).sub(smoothstep(0.115, 0.145, wy)));
-    const reach = mix(float(0.175), float(0.258), smoothstep(-0.34, 0.11, wy));
-    const inPortBand = smoothstep(reach.negate().sub(0.012), reach.negate().add(0.008), wx).mul(
-      float(1).sub(smoothstep(-0.108, -0.092, wx)),
-    );
-    castMask = inFwdSpan.mul(inPortBand);
-  }
+  const { enamel, castMask } = opts.planMappedHull
+    ? hullEnamel(baseColor)
+    : { enamel: baseColor, castMask: float(0) };
 
   // Stylized PBR microfacet specular + grazing Fresnel + sky/ocean environment gleam.
   const halfVec = sunDir.add(v).normalize();
@@ -303,7 +347,7 @@ function paintedPbrShade(
   const fresnelCol = f0.add(vec3(1, 1, 1).sub(f0).mul(fresnel));
 
   const refl = reflect(v.negate(), n);
-  const envSky = mix(rgb(18, 138, 162), rgb(246, 240, 224), smoothstep(-0.2, 0.72, refl.z));
+  const envSky = mix(rgb(16, 76, 91), rgb(246, 240, 224), smoothstep(-0.2, 0.72, refl.z));
   const envGleam = envSky
     .mul(fresnelCol)
     .mul(opts.metallic * 0.62 + (1 - opts.roughness) * 0.22)
@@ -331,11 +375,11 @@ function paintedPbrShade(
   );
   const seaBounce = mix(rgb(18, 166, 184), rgb(96, 188, 204), float(1).sub(u.dark))
     .mul(clamp(float(1).sub(max(n.z, 0)), 0, 1))
-    .mul(0.24)
+    .mul(0.065)
     .mul(float(1).sub(castMask));
 
   const diffuseWeight = 1 - opts.metallic * 0.58;
-  const litUnshadowed = baseColor
+  const litUnshadowed = enamel
     .mul(diffuseWeight)
     .mul(diffuseRamp)
     .mul(shadowTint)
@@ -345,9 +389,9 @@ function paintedPbrShade(
     .add(envGleam)
     .add(pbrSpec);
 
-  const castShadowColor = mix(rgb(14, 34, 50), rgb(5, 14, 26), u.dark);
-  const castBlend = clamp(castMask.mul(0.86).mul(shadowAmt), 0, 0.94);
-  const lit = mix(litUnshadowed, baseColor.mul(0.13).add(castShadowColor), castBlend);
+  const castShadowColor = mix(rgb(14, 34, 50), rgb(4, 20, 28), u.dark);
+  const castBlend = clamp(castMask.mul(shadowAmt), 0, 1);
+  const lit = mix(litUnshadowed, baseColor.mul(0.008).add(castShadowColor), castBlend);
 
   const darkOut = darkGrade(clamp(lit, vec3(0, 0, 0), vec3(0.992, 0.992, 0.992)), page);
   const lightOut = clamp(
@@ -377,12 +421,12 @@ function createShadowMaterial(
   const rawMask = texture(shadowTex, baseUv).a;
   const edgeZone = rawMask.mul(float(1).sub(rawMask)).mul(4.0);
   const soft = clamp(u.shadowSoftness, 0, 2);
-  const refractAmp = float(0.011).add(edgeZone.mul(0.024)).mul(soft.mul(0.35).add(0.65));
+  const refractAmp = float(0.013).add(edgeZone.mul(0.017)).mul(soft.mul(0.35).add(0.65));
   const atWater = baseUv.add(vec2(w.slopeX.mul(refractAmp), w.slopeY.mul(refractAmp)));
   const warped = texture(shadowTex, atWater).a;
   // Contract the footprint across two brush axes. Thin projections lose most of their
   // pigment while broad wing and fuselage interiors retain full coverage.
-  const radius = soft.mul(0.0025).add(0.0035);
+  const radius = soft.mul(0.002).add(0.0025);
   const da = vec2(radius, radius.mul(0.4));
   const db = vec2(radius.mul(-0.4), radius);
   const across = texture(shadowTex, atWater.add(da)).a.min(texture(shadowTex, atWater.sub(da)).a);
@@ -394,18 +438,18 @@ function createShadowMaterial(
     w,
     soft.add(u.altitudeFactor.sub(1).mul(0.25)),
   );
-  const troughCol = mix(rgb(16, 72, 102), rgb(1, 14, 34), u.dark);
-  const crestCol = mix(rgb(46, 124, 152), rgb(7, 46, 74), u.dark);
-  const waveDensity = mix(float(1.14), float(0.76), w.height);
+  const troughCol = mix(rgb(16, 72, 102), rgb(6, 32, 82), u.dark);
+  const crestCol = mix(rgb(46, 124, 152), rgb(8, 56, 118), u.dark);
+  const waveDensity = mix(float(1.08), float(0.73), w.height);
   const altFade = clamp(float(1.12).sub(u.altitudeFactor.mul(0.22)), 0.55, 1.15);
   const alpha = clamp(
     edged.mask
       .mul(waveDensity)
       .mul(altFade)
       .mul(clamp(u.shadowDepth, 0, 1.5))
-      .mul(mix(float(0.62), float(0.84), u.dark)),
+      .mul(mix(float(0.78), float(0.88), u.dark)),
     0,
-    0.9,
+    0.95,
   );
   const blended = composeShadowBlend({
     mode: u.shadowBlend,
@@ -481,8 +525,8 @@ function applyAircraftMaterials(
   );
   const steelMat = new MeshBasicNodeMaterial();
   steelMat.colorNode = paintedPbrShade(
-    rgb(168, 178, 188),
-    { metallic: 0.9, roughness: 0.18, shadowFloor: 0.24, planMappedHull: false },
+    rgb(212, 217, 222),
+    { metallic: 0.68, roughness: 0.18, shadowFloor: 0.24, planMappedHull: false },
     u,
     grounds,
   );
@@ -575,6 +619,7 @@ export interface AircraftRig {
     readonly pointerOffsetX: number;
     readonly pointerOffsetY: number;
     readonly pointerNear: number;
+    readonly gust?: number;
     readonly dollyX: number;
     readonly dollyY: number;
     readonly speedFactor: number;
@@ -598,6 +643,16 @@ interface AircraftLayoutState {
   readonly scale: number;
   readonly cameraZ: number;
   readonly tanHalf: number;
+}
+
+/** Relative to the glider's size in frame heights. Base size changes the
+ * footprint without moving it. Climbing lengthens the offset and shrinks it. */
+export function shadowProjection(altitudeRatio: number, baseSize: number) {
+  return {
+    scale: baseSize * clampRange(1.06 - (altitudeRatio - 1) * 0.16, 0.82, 1.24),
+    x: -0.426 * altitudeRatio,
+    y: -0.055 * altitudeRatio,
+  };
 }
 
 function applyAircraftPose(
@@ -632,20 +687,22 @@ function applyAircraftPose(
   nodes.group.rotation.set(0, 0, heading);
   nodes.hull.rotation.set(flight.bankPitch, flight.bankRoll, 0);
 
-  // Higher altitude -> shadow drifts farther down-left & shrinks slightly; lower -> pulls closer & grows larger!
-  const shadowScale =
-    layout.scale * worldPerHeight * clampRange(1.06 - (altRatio - 1) * 0.16, 0.82, 1.24);
-  const shadowShiftX = -0.35 * altRatio * layout.scale;
-  const shadowShiftY = -0.15 * altRatio * layout.scale;
+  const footprint = shadowProjection(altRatio, opts.shadowSize);
   const waterParallax = 1 + 0.08 * opts.parallax;
   const sx =
-    (layout.anchorX + shadowShiftX + flight.driftX * 0.7 - opts.dollyX * waterParallax) *
+    (layout.anchorX +
+      footprint.x * layout.scale +
+      flight.driftX * 0.7 -
+      opts.dollyX * waterParallax) *
     worldPerHeight;
   const sy =
-    (layout.anchorY + shadowShiftY + flight.driftY * 0.7 - opts.dollyY * waterParallax) *
+    (layout.anchorY +
+      footprint.y * layout.scale +
+      flight.driftY * 0.7 -
+      opts.dollyY * waterParallax) *
     worldPerHeight;
   nodes.castShadow.position.set(sx, sy, 0);
-  nodes.castShadow.scale.setScalar(shadowScale * opts.shadowSize);
+  nodes.castShadow.scale.setScalar(layout.scale * worldPerHeight * footprint.scale);
   nodes.castShadow.rotation.set(flight.bankPitch * 0.35, flight.bankRoll * 0.35, heading);
 }
 
@@ -657,8 +714,8 @@ function animateControlSurfaces(
   reducedMotion: boolean,
 ): void {
   if (!parts) return;
-  const pitchDeflect = flight.bankPitch * 2.2;
-  const rollDeflect = flight.bankRoll * 2.0;
+  const pitchDeflect = flight.bankPitch * 0.32;
+  const rollDeflect = flight.bankRoll * 0.26;
   const leftDeflect = pitchDeflect - rollDeflect;
   const rightDeflect = pitchDeflect + rollDeflect;
   if (parts.elevonL) parts.elevonL.rotation.x = parts.baseElevonLRotX + leftDeflect;

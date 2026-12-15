@@ -12,7 +12,7 @@
  * constraints judge both (DESIGN.md → Data-plane freedom).
  */
 import { useState } from "react";
-import { fieldWriting } from "@kb/model";
+import { fieldValueLockOf, fieldWriting } from "@kb/model";
 import { formatPropValue } from "./graph-view";
 import type { SchemaIndex } from "./schema";
 
@@ -36,7 +36,13 @@ interface FieldWrite {
 /** How the row of `fieldId` on `nodeId` may be written; the step is the row's own. */
 export function useFieldWrite(nodeId: string, fieldId: string, schema: SchemaIndex): FieldWrite {
   const [editing, setEditing] = useState(false);
-  const writing = fieldWriting(schema.get(nodeId) ?? { id: nodeId }, fieldId, schema.get(fieldId));
+  const nodeOf = (id: string) => schema.get(id);
+  const node = schema.get(nodeId);
+  if (fieldValueLockOf(node, fieldId, nodeOf) !== null) {
+    // GAP [[01M9V3QSDEHH7BYN31MXQHBNDN]] locked field rows render inert read-only without exposing lock.edit inline
+    return { readOnly: true, managed: null };
+  }
+  const writing = fieldWriting(node ?? { id: nodeId }, fieldId, schema.get(fieldId));
   if (writing.kind !== "managed") return { readOnly: writing.kind === "closed", managed: null };
   const by = formatPropValue({ t: "ref", v: writing.family }, schema);
   return { readOnly: !editing, managed: { by, editing, setEditing } };

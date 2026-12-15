@@ -422,6 +422,13 @@ export interface ExtensionDeclaration {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
   /**
+   * The locks this extension declares (DESIGN.md → Data model → Locks): each
+   * named by a local id (`sys.lock.<name>.<lock>`), held by this extension's
+   * node, filed under it, and attached to its own tags (`tags` →
+   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
+   */
+  readonly locks?: Readonly<Record<string, LockDeclaration>>;
+  /**
    * The declared options it contributes, by kind (a design system, a
    * backdrop): each named by the id its page contribution answers to.
    */
@@ -432,6 +439,22 @@ export interface ExtensionDeclaration {
    * which opening applies before it seeds.
    */
   readonly retires?: readonly SeedRetirement[];
+}
+
+/** Every aspect a lock may keep (`sys.f.lock.keeps`). */
+export type LockAspect = "node" | "children" | "fields" | "values";
+
+/** A lock declared by an extension (`ExtensionDeclaration.locks`). */
+export interface LockDeclaration {
+  readonly keeps: readonly LockAspect[];
+  /** Which fields' values `values` keeps; absent means every field. */
+  readonly fields?: readonly NodeId[];
+  /** This extension's own tags whose nodes this lock keeps (`sys.f.locks.tagged`). */
+  readonly tags?: readonly NodeId[];
+  /** This extension's own fields whose values this lock keeps on every node (`sys.f.locks.values`). */
+  readonly values?: readonly NodeId[];
+  /** Local action id in this extension (`ext.<name>.<edit>`) invoked with `{ id }` on edit gestures. */
+  readonly edit?: string;
 }
 
 /**
@@ -500,6 +523,7 @@ export type Knob =
       readonly kind: "number";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly min: number;
       readonly max: number;
       readonly step: number;
@@ -510,12 +534,14 @@ export type Knob =
       readonly kind: "boolean";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly default: boolean;
     }
   | {
       readonly kind: "enum";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly options: readonly KnobOption[];
       readonly default: string;
     }
@@ -524,6 +550,7 @@ export type Knob =
       readonly kind: "color";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly default: string;
     }
   /** The seed a scene's variation is drawn from: a whole number pins one; null draws one each load. */
@@ -531,6 +558,7 @@ export type Knob =
       readonly kind: "seed";
       readonly id: string;
       readonly label: string;
+      readonly group?: string;
       readonly default: number | null;
     };
 
@@ -586,11 +614,39 @@ export type Actor =
   | "script"
   | { readonly kind: "reaction"; readonly id: string };
 
+/**
+ * A person an identity provider vouched for: who stands behind a call on a
+ * `kb ui` server several people reach. `id` is stable (the provider and
+ * their login there, `tailscale:ana@example.com`); `name` is a label.
+ * `claims` is what the provider vouches for beyond who they are (a
+ * tailnet's app capabilities), for a guard to decide by.
+ */
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: string;
+  readonly login?: string;
+  readonly avatarUrl?: string;
+  readonly claims?: Readonly<Record<string, unknown>>;
+}
+
+/** A person as a transaction records them: their id and the name they went by. */
+export interface PersonRef {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** A call as the invoke core runs it: the action, its input, and who makes it. */
 export interface ActionInvocation {
   readonly id: string;
   readonly input: unknown;
   readonly actor: Actor;
+  /**
+   * The person the call is made for, when the surface knows one (a page
+   * or program a `kb ui` identity provider named). Every call made inside
+   * it keeps it; no caller can name one.
+   */
+  readonly person?: Person;
   /** A person approved it, on a surface that carries approval. */
   readonly approved?: boolean;
 }
@@ -618,10 +674,20 @@ export interface GuardedAction {
   readonly mode: ActionMode;
 }
 
+/** One call of a running chain, sealed by the invoke core: the action and its family (null for core). */
+export interface ActionFrame {
+  readonly id: string;
+  readonly family: string | null;
+}
+
 /** A call as a guard is asked about it: everything it may read, nothing it may change. */
 export interface GuardCall {
   readonly invocation: ActionInvocation;
   readonly action: GuardedAction;
+  /** The family that provides the action this call invokes, or null for core's. */
+  readonly family: string | null;
+  /** Enclosing calls, outermost first; empty for a top-level call. Sealed by the invoke core. */
+  readonly within: readonly ActionFrame[];
   /** `invoke` for a call about to run; `list` when a surface lists the action, with no input. */
   readonly phase: "list" | "invoke";
   /** Aborted when the call is interrupted or the guard's budget runs out. */
@@ -678,6 +744,8 @@ export interface KbTx {
   at: string;
   origin?: string;
   actor?: Actor;
+  /** The person the call that committed it was made for, when one was known. */
+  person?: PersonRef;
   session?: string;
   via?: string;
 }
@@ -733,6 +801,8 @@ export declare const ActionPoint: PointKey<ActionContribution>;
 /** One socket connection speaking to a channel the extension owns. */
 export interface ChannelPeer {
   readonly connection: string;
+  /** Who speaks: the person the connection was authenticated as; a call made for them carries them. */
+  readonly person: Person;
   readonly tab: () => string | null;
   readonly send: (data: unknown) => effect.Effect.Effect<void>;
 }
@@ -768,12 +838,67 @@ export declare function onAction(
 ): effect.Effect.Effect<void, PluginError>;
 /** Matching local commits, delivered after the outer invocation settles; no page-kernel reactions. */
 export declare const TxAfterPoint: PointKey<TxReaction>;
+/**
+ * The person the running call is made for (`ActionInvocation.person`), or
+ * null when nobody is known behind it or no call runs. Read it in an
+ * action's `effect`; a guard reads `call.invocation.person`, a reaction
+ * `change.tx.person`.
+ */
+export declare function currentPerson(): effect.Effect.Effect<Person | null>;
 export declare function onCommit(
   plugin: PluginContext,
   match: TxMatch,
   react: TxReaction["react"],
   id?: string,
 ): effect.Effect.Effect<void, PluginError>;
+
+/**
+ * Invoke the action `id` from code that runs inside a call: an action's
+ * `effect`, or a guard or interceptor asked about one. The call is made as
+ * the running call's caller and needs approval exactly as the running call
+ * has it. It is made at the running call's scope: an action's `effect`
+ * reaches what its mode does (a read action reaches only reads), and a
+ * guard or interceptor reaches only reads, since the call it decides about
+ * is not yet allowed. It answers a receipt; a refusal is a failed one.
+ * Outside a running call (at `apply`, in a channel; a reaction has
+ * `kb.invoke`) it fails.
+ */
+export declare function invokeAction(
+  id: string,
+  input: Readonly<Record<string, unknown>>,
+): effect.Effect.Effect<ActionReceipt>;
+/**
+ * Whether the action `id` is available to the running call: offered on
+ * this host, reachable at the running call's scope (a write is not, from a
+ * read action or a guard), its declaration admitting the caller, and no
+ * guard denying it. Ask it before calling an action only some hosts offer
+ * (`ext.agent.complete` is `kb ui`'s, with the agent on), to fall back
+ * where it is not; an available action may still refuse a call.
+ */
+export declare function actionAvailable(id: string): effect.Effect.Effect<boolean>;
+
+/**
+ * A secret that could not be read: what it names, never a value. It is a
+ * {@link CodedError} (`not_found`), so an action's `effect` may yield
+ * `readSecret` and fail with it.
+ */
+export interface SecretError extends effect.Cause.YieldableError {
+  readonly _tag: "Kb/SecretError";
+  readonly message: string;
+  readonly code: "not_found";
+}
+/**
+ * The key the plugin `plugin` reads under `name`: the secret its manifest
+ * declares by that name (`capabilities.secrets`), read from the reference
+ * declared with it (`env:`, `keychain:`, `dotenv:`, `sealed:`) on the
+ * server, inside a call: an action's `effect` or a reaction. Any other
+ * name fails, and so does a read at `apply`, in a channel or on the page,
+ * none of which reads keys.
+ */
+export declare function readSecret(
+  plugin: PluginContext,
+  name: string,
+): effect.Effect.Effect<string, SecretError>;
 
 export declare function provideAction(
   action: ExtensionAction,

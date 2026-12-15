@@ -11,3 +11,7 @@ marketplace listing needs, is [docs/extensions](../README.md).
 
 A page half would be `hello.page.tsx` beside it, and its manifest would
 then declare a page tier of `drawing`, `scene` or `full`.
+
+What its code can ask of kb while it runs (call another action, check that
+an optional one is there, read a secret its manifest declares, and, in a
+page half, read the graph) is in [docs/extensions](../README.md#calling-actions-from-an-action).

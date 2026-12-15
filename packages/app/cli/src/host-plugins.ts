@@ -11,13 +11,14 @@
  * while it is reported on. They load on demand, so no other command pays
  * for the agent packages. A key a provider refers to is read from this
  * process's environment, the platform keychain or the sealed store
- * (`systemSecrets`), and a key routines' setup is handed is kept there.
+ * (`processSecrets`, the one store `readSecret` reads through too), and a
+ * key routines' setup is handed is kept there.
  */
 import { Effect } from "effect";
 import type { AccountConfig, CalendarBinding, SyncError as RoutineSyncError } from "@kb/routines";
 import type { AgentAdapter } from "@kb/agent";
 import type { ExtensionEntry } from "@kb/contracts";
-import { childProcessEnv, systemSecrets } from "@kb/runtime";
+import { childProcessEnv, processSecrets } from "@kb/runtime";
 
 /** The adapter for each of `AGENT_ADAPTERS`, running in `root`; the test holds it to every one. */
 export const hostAgentAdapters = Effect.fn("kb.cli.hostAgentAdapters")(function* (
@@ -75,7 +76,7 @@ export const hostExtensions = Effect.fn("kb.cli.hostExtensions")(function* (
     ]),
   );
   const runner = crypto.randomUUID();
-  const secrets = systemSecrets();
+  const secrets = processSecrets();
   const sink = (reference: string) => {
     const parsed = parseSecretRef(reference);
     if (parsed === null) throw new SyncError({ status: 401, code: "auth_needed" });

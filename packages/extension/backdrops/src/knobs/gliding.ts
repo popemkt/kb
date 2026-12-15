@@ -31,8 +31,9 @@ export const PAINT_METHOD = enumKnob({
     { id: "bristle", label: "Broken bristle study" },
     { id: "strokes", label: "Built from strokes" },
     { id: "block-in", label: "Block-in only" },
+    { id: "sea", label: "Painted sea" },
   ],
-  default: "bristle",
+  default: "sea",
 });
 
 export const GLIDING_KNOB_MAP = {
@@ -44,6 +45,30 @@ export const GLIDING_KNOB_MAP = {
     max: 1,
     step: 0.05,
     default: 0,
+  }),
+  waveDensity: numKnob({
+    id: "wave-density",
+    label: "Wave density",
+    min: 0.35,
+    max: 1.8,
+    step: 0.05,
+    default: 0.7,
+  }),
+  waveHeight: numKnob({
+    id: "wave-height",
+    label: "Wave height",
+    min: 0,
+    max: 2,
+    step: 0.05,
+    default: 1,
+  }),
+  heightVariation: numKnob({
+    id: "height-variation",
+    label: "Height variation",
+    min: 0,
+    max: 1,
+    step: 0.05,
+    default: 0.9,
   }),
   /** Sea-foam ribbon density and crest coverage across ocean swells. */
   foam: numKnob({ id: "foam", label: "Sea foam", min: 0, max: 2, step: 0.05, default: 1 }),
@@ -96,7 +121,7 @@ export const GLIDING_KNOB_MAP = {
     default: 1,
     unit: "×",
   }),
-  /** Unified full-scene gouache brushwork & moving-painting edge harmony. */
+  /** Brush strength for the selected painting technique. */
   painterly: numKnob({
     id: "painterly",
     label: "Painterly brush",
@@ -124,7 +149,7 @@ export const GLIDING_KNOB_MAP = {
       { id: "normal", label: "Gouache" },
       { id: "burn", label: "Deep burn" },
     ],
-    default: "multiply",
+    default: "normal",
   }),
   /** Painterly ocean cast shadow intensity for both WB-027 and seagulls. */
   shadowDepth: numKnob({
@@ -212,25 +237,31 @@ export const GLIDING_KNOB_MAP = {
   birds: numKnob({ id: "birds", label: "Seagulls", min: 0, max: 2, step: 0.05, default: 1 }),
 } as const;
 
+const section = (group: string, ...knobs: Knob[]): Knob[] =>
+  knobs.map((knob) => ({ ...knob, group }));
+const k = GLIDING_KNOB_MAP;
+
 export const GLIDING_KNOBS: readonly Knob[] = [
-  GLIDING_KNOB_MAP.painterly,
-  GLIDING_KNOB_MAP.paperTexture,
-  GLIDING_KNOB_MAP.shadowBlend,
-  GLIDING_KNOB_MAP.shadowDepth,
-  GLIDING_KNOB_MAP.shadowSoftness,
-  GLIDING_KNOB_MAP.shadowSize,
-  GLIDING_KNOB_MAP.shadowAltitude,
-  GLIDING_KNOB_MAP.hullShadow,
-  GLIDING_KNOB_MAP.hullSheen,
-  GLIDING_KNOB_MAP.waveSheen,
-  GLIDING_KNOB_MAP.seaGleam,
-  GLIDING_KNOB_MAP.sunWarmth,
-  GLIDING_KNOB_MAP.foam,
-  GLIDING_KNOB_MAP.caustics,
-  GLIDING_KNOB_MAP.parallax,
-  GLIDING_KNOB_MAP.seabedMotion,
-  GLIDING_KNOB_MAP.swellMotion,
-  GLIDING_KNOB_MAP.foamMotion,
-  GLIDING_KNOB_MAP.windTrails,
-  GLIDING_KNOB_MAP.birds,
+  ...section(
+    "Waves",
+    k.waveDensity,
+    k.waveHeight,
+    k.heightVariation,
+    k.swellMotion,
+    k.foam,
+    k.foamMotion,
+    k.waveSheen,
+    k.seaGleam,
+  ),
+  ...section(
+    "Water & paint",
+    k.painterly,
+    k.paperTexture,
+    k.sunWarmth,
+    k.caustics,
+    k.seabedMotion,
+    k.parallax,
+  ),
+  ...section("Flight", k.shadowAltitude, k.hullShadow, k.hullSheen, k.windTrails, k.birds),
+  ...section("Cast shadows", k.shadowBlend, k.shadowDepth, k.shadowSoftness, k.shadowSize),
 ];

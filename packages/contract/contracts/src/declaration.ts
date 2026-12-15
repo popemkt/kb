@@ -32,6 +32,7 @@ import {
   extensionNodeId,
   type DeclaredOptionSet,
   type KbNode,
+  type LockDeclaration,
   type NodeId,
   type SeedRetirement,
 } from "@kb/model";
@@ -96,9 +97,11 @@ export interface ExtensionDeclaration {
    */
   readonly tags?: readonly string[];
   /**
-   * The system nodes the family seeds, under frozen ids. Only a bundled
-   * family's declaration is folded into the seed; a host or repository
-   * plugin contributes none.
+   * The system nodes the family seeds, under frozen ids: its own tags,
+   * fields, settings and options. The root's fold folds every declaration
+   * it composes, a bundled family's and a trusted repository extension's
+   * alike (DESIGN.md → Extension families → the seed is the root's fold);
+   * a repository extension no one trusted here seeds only its own node.
    */
   readonly seed?: (at: string) => readonly KbNode[];
   /** One keyboard definition supplies default graph descriptions and the page contributions. */
@@ -148,6 +151,13 @@ export interface ExtensionDeclaration {
    * another declaration claims, as it does `tagDefaultViews`.
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
+  /**
+   * The locks the family declares (DESIGN.md → Data model → Locks): each named
+   * by a local id (`sys.lock.<name>.<lock>`), held by this family's extension
+   * node, filed under it, and attached to its own tags (`tags` →
+   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
+   */
+  readonly locks?: Readonly<Record<string, LockDeclaration>>;
   /**
    * The declared options the family contributes (DESIGN.md → Extension
    * families → Declared options), by kind: page-head backdrops

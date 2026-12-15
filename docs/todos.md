@@ -85,6 +85,7 @@
 
 - 3D step 10 · formats: JSON Canvas export, GLB
 - 3D step 9 · connectors
+- A paired capture device calls for nobody: map each capture credential to the person who paired it, so its captures record them (KbTx.person)
 - Canvas UX pass 2 (2026-10-25): what still falls short of tldraw for a human — remaining fixes, highest severity per effort first (study: popemkt/dotfiles docs/research/2026-10-25-canvas-ux-pass.md)
 - commander 15 (check the --no-* options)
 - Cordis-level plugin integration, maybe more: config as fields on sys.extension.<name> with re-apply; a graph-driven loader; a plugin view; hot reload; optional injects and lifecycle events. First a Sonnet survey, then an Opus plan (integration.md)
@@ -101,6 +102,7 @@
 - Idea (later, owner 2026-11-25): a server-database adapter (Postgres). The store contract (storeContract) already makes the data path pluggable. What needs design is everything built on "a root is a folder": selectStore picks a backend by which files exist, and a database needs connection config, which DESIGN deliberately avoids; backups are same-backend copies under KB_DATA; kb store migrate deletes the source files; change announcements (LISTEN/NOTIFY would replace watch and poll); and the CLI, Mac and phone opening a root directly. Not needed at one-person scale; recorded so the trade-off is not worked out again.
 - Idea (later, owner 2026-11-25): ping other instances on commit. Today another process's commit is noticed through directory events, bounded by STORE_CHANGES_POLL (1 s), because a long-lived sqlite connection's WAL writes raise no event. Cheap improvement: after a commit, the writing kb notifies the other kb processes on the same root (a small per-root unix socket, or a touched marker file the watchers already see), so a change from another process arrives almost at once; the poll stays as the safety net. Context: the public MCP edge runs kb-remote beside app-kb on one store.
 - kb work queue, in order (owner's priority 2026-10-04; resume notes: docs/brainstorms/2026-09-29-kb-genui-canvas-agents/resume.md)
+- MCP over HTTP carries no person: a kb mcp reached through a proxy calls for nobody; give it an identity provider as kb ui has (docs/identity-providers.md → Not covered yet)
 - O1 follow-up · expansion storage tests (two tabs one id, malformed kb-expansion, legacy first save with a change) and DESIGN-UI wording (memory vs storage merge, mixed-build rule, legacy opens equal to default drop on first save)
 - Open: flaky canvas-camera.test.ts timeout; confirm the test:ui per-package total
 - Overnight plans (2026-10-17): canvas tldraw parity first, then locations, agent providers, family footprints, trace and label — start only after O3–O5. Index: docs/brainstorms/2026-10-17-kb-overnight-plans.md

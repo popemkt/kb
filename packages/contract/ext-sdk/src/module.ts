@@ -20,7 +20,7 @@ import {
   type ExtensionEntry,
   type ExtensionManifest,
 } from "@kb/contracts";
-import { KbNodeSchema, KnobSchema, knobSchemaError } from "@kb/model";
+import { KbNodeSchema, KnobSchema, LOCK_KEEPS, knobSchemaError } from "@kb/model";
 import { EXTENSION_NAME_PATTERN, bindPluginAuthority, isPlugin, type Plugin } from "@kb/plugin";
 
 /** One line, for a warning the loader prints per module: a `Schema` issue is an indented tree. */
@@ -41,6 +41,18 @@ const DeclarationData = Schema.Struct({
   ),
   label: Schema.String,
   optional: Schema.optional(Schema.Struct({ byDefault: Schema.Literals(["on", "off"]) })),
+  locks: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        keeps: Schema.Array(Schema.Literals(LOCK_KEEPS)),
+        fields: Schema.optional(Schema.Array(Schema.String)),
+        tags: Schema.optional(Schema.Array(Schema.String)),
+        values: Schema.optional(Schema.Array(Schema.String)),
+        edit: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
   declaredOptions: Schema.optional(
     Schema.Array(
       Schema.Struct({

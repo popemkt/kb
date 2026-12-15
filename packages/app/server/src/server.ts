@@ -111,9 +111,11 @@ export interface UiServerOptions {
   /**
    * The identity providers this deployment names the person with
    * (`auth.ts`): plugins that contribute to `IdentityPoint`, held whatever
-   * the store switches. Default: none, so the page is the account that
-   * runs the server; the composition root names them, as it names every
-   * plugin it hosts.
+   * the store switches, as its identity configuration selects them
+   * (`identityPlugins`). Default: none, so the page is the account that
+   * runs the server; with any, a page none of them names is nobody's, and
+   * the server does not start unless every one loads (it fails closed). The
+   * composition root names them, as it names every plugin it hosts.
    */
   identity?: readonly Plugin[];
   /**
@@ -304,6 +306,12 @@ function serveUi(deps: {
   hosted: HostedFamilies;
   /** The server's kernel, whose identity providers say who a request is. */
   kernel: Kernel;
+  /**
+   * The deployment names its people by identity providers
+   * ({@link UiServerOptions.identity}), so a request none of them names is
+   * nobody's, never the server's owner's, whatever is loaded.
+   */
+  namesPeople: boolean;
   /** Where earlier builds are kept ({@link UiServerOptions.builds}). */
   builds: string | null;
 }): Bun.Server<WsData> {
@@ -323,12 +331,11 @@ function serveUi(deps: {
         uiPort: deps.uiPort,
         proxyOrigins: deps.proxyOrigins,
         captureOnly: deps.captureOnly,
-        identify: (request) =>
-          identifyBy(
-            deps.kernel.contributions(IdentityPoint).map(({ value }) => value),
-            request,
-          ),
-        owner: serverOwner(),
+        identify: (request) => identifyBy(deps.kernel.contributions(IdentityPoint), request),
+        owner: () =>
+          deps.namesPeople || deps.kernel.contributions(IdentityPoint).length > 0
+            ? null
+            : serverOwner(),
       });
       const admission = guard.admit(req, url);
       if ("refused" in admission) return admission.refused;
@@ -545,6 +552,29 @@ function extensionSignals(ctx: KbContext, hub: SubscriptionHub, watchExtensions:
 }
 
 /**
+ * Every identity provider the deployment chose is loaded, or `kb ui` does not
+ * start: a provider that failed to load would leave its people unnamed, and
+ * a server that guessed who they are would fail open.
+ */
+function identityLoaded(
+  kernel: Kernel,
+  identity: readonly Plugin[],
+): Effect.Effect<void, DomainError> {
+  const active = new Set(
+    kernel
+      .plugins()
+      .filter((state) => state.status === "active")
+      .map((state) => state.name),
+  );
+  const down = identity.map(({ name }) => name).filter((name) => !active.has(name));
+  return down.length === 0
+    ? Effect.void
+    : Effect.fail(
+        domainError("invalid_input", `identity provider ${down.join(", ")} did not load`),
+      );
+}
+
+/**
  * Start the `kb ui` HTTP+WS server.
  *
  * Single Bun.serve / Effect runtime boundary: `Bun.serve` owns the TCP listen,
@@ -579,6 +609,7 @@ const startUiIn = Effect.fn("kb.startUiIn")(function* (
     opts.extensions ?? [],
     opts.identity ?? [],
   );
+  yield* identityLoaded(kernel, opts.identity ?? []);
   const observation = yield* observeExtensions(ctx, hosted, hub);
   yield* Scope.addFinalizer(lifetime, Effect.sync(observation.unsubscribe));
   const queries = new SavedQuerySet(ctx);
@@ -624,6 +655,7 @@ const startUiIn = Effect.fn("kb.startUiIn")(function* (
       hub,
       hosted,
       kernel,
+      namesPeople: (opts.identity ?? []).length > 0,
       builds,
     }),
   );

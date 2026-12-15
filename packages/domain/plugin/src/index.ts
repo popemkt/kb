@@ -26,7 +26,9 @@ export type { PointKey, PointSpec, PointReference, KernelHost, ServiceKey } from
 
 export {
   bindPluginAuthority,
+  contextAuthority,
   DEFAULT_REPLACEMENT_PRIORITY,
+  type DeclaredSecret,
   type PluginAuthority,
 } from "./authority.ts";
 export { type RoleCandidate } from "./roles.ts";

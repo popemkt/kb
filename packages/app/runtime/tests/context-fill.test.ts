@@ -42,7 +42,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const PERSON = { name: "A" };
+const PERSON = { id: "local:a", name: "A", provider: "local" };
 
 function pane(id: string, focused: string | null): PaneScreen {
   return { id, route: "/", view: null, focused, selection: [] };

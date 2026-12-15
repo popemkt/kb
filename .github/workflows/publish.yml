@@ -8,7 +8,9 @@ name: Publish
 # v<version> with notes from bin/release-notes. Without `publish` it is a dry
 # run: the bundle is a workflow artifact and nothing is published. What the
 # bundle holds is bin/release-bundle's; what the smoke test asserts is
-# bin/release-smoke's. The bundle is the only artifact:
+# bin/release-smoke's. A published release then starts the dotfiles' kb
+# update (`installs`), so the hosts that run kb pick it up without waiting
+# for a schedule. The bundle is the only artifact:
 # GAP [[01M56H9MA14N5TG8640BN6PHXP]] no standalone compiled binaries yet.
 
 on:
@@ -34,6 +36,12 @@ on:
         description: Publish the release; false builds and smoke-tests only.
         type: boolean
         default: true
+    secrets:
+      dotfiles-dispatch-token:
+        description: >-
+          Starts popemkt/mac-backup's update-kb workflow: a fine-grained token
+          for that repository alone, with Actions read and write.
+        required: false
 
 permissions:
   contents: read
@@ -208,3 +216,26 @@ jobs:
             --notes-file release-notes.md \
             "dist-release/kb-$VERSION.tar.gz" \
             "dist-release/kb-$VERSION.tar.gz.sha256"
+
+  # The dotfiles (popemkt/mac-backup) pin kb's newest release, stable or
+  # nightly, through their update-kb workflow, which bumps the pin, builds
+  # it and merges; shared-server applies the result. Its own schedule is
+  # hourly in name only: GitHub ran it with a median gap of 8 h between runs
+  # (100 runs, 2026-11-06 to 12-11), so a release waited hours to be
+  # installed. Starting it here makes it follow the release in seconds. It
+  # decides nothing itself: update-kb resolves and checks the newest release
+  # as it always does.
+  installs:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the dotfiles' kb update
+        env:
+          GH_TOKEN: ${{ secrets.dotfiles-dispatch-token }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::no dotfiles-dispatch-token; add the DOTFILES_DISPATCH_TOKEN secret (docs/ci.md, Still manual)"
+            exit 1
+          fi
+          gh workflow run update-kb.yml --repo popemkt/mac-backup --ref main

@@ -122,9 +122,18 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // deeplink, a file), not only http, https or mailto, and its description
 // says so. An earlier page sends only addresses this build accepts: no new
 // protocol.
+// The `person` the server tells a connection (and a tab's screen names) is
+// a principal: an `id`, the `provider` that named them, and optionally their
+// `login` and `avatarUrl`, beside the `name` an earlier page reads, which
+// ignores the rest. `graph.changes` names each change's optional `person`,
+// which an earlier page ignores too: no new protocol.
+// Protocol 14: an extension manifest's `capabilities.secrets` entry may name
+// the `ref` its handlers read. The manifest is strict, so a page of protocol
+// 13 cannot decode a review that carries one, and its capability lines would
+// show a secret without the reference a person trusts; it reloads first.
 const RECORDED = {
-  protocol: 13,
-  fingerprint: "c65b44cb1b7d517b3bea4b35b0bc9c1362337f6384c04f5faad634c0ff70d106",
+  protocol: 14,
+  fingerprint: "4c4714db027d80e273c3303085fa05fe39f92e10bb830c55c4180b0321257d4d",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

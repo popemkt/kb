@@ -25,7 +25,7 @@ export {
 } from "./registry.ts";
 export type { ActionHandlerEnv, RegisteredTemplate } from "./registry.ts";
 export { RootNotFoundError, resolveRootEffect } from "./root.ts";
-export { systemSecrets } from "./secrets.ts";
+export { processSecrets, systemSecrets } from "./secrets.ts";
 export { aesGcmCipher, sealedSecrets, systemdCredsCipher } from "./sealed-secrets.ts";
 export type { SealCipher, SealedSecrets } from "./sealed-secrets.ts";
 export { STORE_BACKENDS, createStore, migrateStore, selectStore } from "./store-selection.ts";

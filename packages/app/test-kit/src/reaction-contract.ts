@@ -4,18 +4,21 @@ import { Deferred, Effect, Fiber } from "effect";
 import { z } from "zod";
 import {
   ActionReceiptSchema,
+  CoreInvoke,
   CurrentInterception,
   CurrentReactions,
   ExtensionCatalog,
   ExtensionFailures,
   FamilyKernels,
   extensionRow,
+  currentPerson,
   guardAction,
   onCommit,
   type ActionInvocation,
   type ActionMode,
   type ActionReceipt,
   type KbContext,
+  type Person,
   type Reactions,
   type TxReaction,
 } from "@kb/contracts";
@@ -552,6 +555,105 @@ function approvalAndGuards(makeStore: StoreFactory): Promise<void> {
   );
 }
 
+/**
+ * The person a call is made for reaches everything the call does: its
+ * guards, before it runs and at its commit, its handler (`currentPerson`),
+ * every call made inside it, whatever that call says, and the reactions to
+ * what it commits, through the transaction that records them by id and
+ * name only. A reaction's own call is made for nobody.
+ */
+function personFollowsTheCall(makeStore: StoreFactory): Promise<void> {
+  return withReactions(makeStore, (h) =>
+    Effect.gen(function* () {
+      const ana: Person = {
+        id: "tailscale:ana@example.com",
+        name: "Ana",
+        provider: "tailscale",
+        login: "ana@example.com",
+        claims: { "example.com/cap/kitty": [{ pay: true }] },
+      };
+      const bo: Person = { id: "tailscale:bo@example.com", name: "Bo", provider: "tailscale" };
+      const guarded: (Person | undefined)[] = [];
+      const handled: (Person | null)[] = [];
+      const reacted: unknown[] = [];
+      yield* h.kernel.load(
+        definePlugin({
+          name: "watcher",
+          apply: (ctx) =>
+            guardAction(ctx, "node.add", {
+              before: ({ invocation }) =>
+                Effect.sync(() => {
+                  guarded.push(invocation.person);
+                  return { decision: "allow" } as const;
+                }),
+              commit: ({ invocation }) =>
+                Effect.sync(() => {
+                  guarded.push(invocation.person);
+                  return { decision: "allow" } as const;
+                }),
+            }),
+        }),
+      );
+      yield* listen(h, {
+        seen: {
+          match: { created: true },
+          react: (change, kb) =>
+            Effect.gen(function* () {
+              reacted.push(change.tx.person ?? null);
+              if (change.writes.some(({ after }) => after?.id === "by-ana")) {
+                yield* kb.invoke("node.add", { id: "by-reaction", text: "r", parent: null });
+              }
+            }),
+        },
+      });
+      h.actions.set(
+        "test.outer",
+        action("test.outer", () =>
+          Effect.gen(function* () {
+            handled.push(yield* currentPerson());
+            const core = present(yield* CoreInvoke, "the runtime's invoke core");
+            // An inner call is made for the outer call's person, whoever it names.
+            const inner: ActionInvocation = {
+              id: "node.add",
+              input: { id: "by-ana", text: "a", parent: null },
+              actor: "human",
+              person: bo,
+            };
+            return yield* core(inner, "write");
+          }),
+        ),
+      );
+      expect(
+        (yield* h.run({ id: "test.outer", input: {}, actor: "human", person: ana })).status,
+      ).toBe("succeeded");
+      expect(handled).toEqual([ana]);
+      // The reaction to `by-ana` called as nobody.
+      expect(guarded).toEqual([undefined, undefined]);
+      guarded.length = 0;
+      const direct = yield* h.run({
+        id: "node.add",
+        input: { id: "direct", text: "d", parent: null },
+        actor: "human",
+        person: ana,
+      });
+      expect(direct.status).toBe("succeeded");
+      // The direct call's guards, before it runs and at its commit.
+      expect(guarded).toEqual([ana, ana]);
+      const recorded = new Map(
+        makeStore(h.root)
+          .txTail.entries()
+          .flatMap((tx) => tx.ops.upserts.map(({ id }) => [id, tx.person] as const)),
+      );
+      const anaRef = { id: ana.id, name: ana.name };
+      expect([recorded.get("by-ana"), recorded.get("direct"), recorded.get("by-reaction")]).toEqual(
+        [anaRef, anaRef, undefined],
+      );
+      // A reaction never sees its own writes (`ownWritesExcluded`).
+      expect(reacted).toEqual([anaRef, anaRef]);
+    }),
+  );
+}
+
 function interruptedOuterCall(makeStore: StoreFactory): Promise<void> {
   return withReactions(
     makeStore,
@@ -598,6 +700,10 @@ const PROPERTIES: readonly (readonly [string, (makeStore: StoreFactory) => Promi
   ["mutual reaction chains stop at the separate depth cap", chainStops],
   ["defects and overruns leave the outer receipt and other observers intact", failureIsolation],
   ["reactions and their nested calls cannot inherit approval or skip guards", approvalAndGuards],
+  [
+    "the person a call is made for reaches its guards, handler, inner calls and reactions",
+    personFollowsTheCall,
+  ],
   ["a retained host call retires when its callback settles", hostRetires],
   ["an interrupted outer call still bounds its drain", interruptedOuterCall],
 ];

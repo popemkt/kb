@@ -98,12 +98,12 @@ export interface SeagullSpec {
  */
 export const SEAGULL_SPECS: readonly SeagullSpec[] = [
   {
-    x: -0.68,
-    y: 0.34,
+    x: -0.75,
+    y: 0.22,
     altitude: 0.88,
     altAmp: 0.22,
     scale: 0.058,
-    heading: -0.52,
+    heading: 1.21,
     speed: 0.082,
     curveAmp: 0.16,
     curveFreq: 0.24,
@@ -116,12 +116,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: 0.14,
   },
   {
-    x: -0.45,
-    y: 0.14,
+    x: -0.44,
+    y: 0.025,
     altitude: 0.56,
     altAmp: 0.2,
     scale: 0.05,
-    heading: -0.94,
+    heading: -0.72,
     speed: 0.112,
     curveAmp: 0.2,
     curveFreq: 0.34,
@@ -134,8 +134,8 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: -0.16,
   },
   {
-    x: -0.47,
-    y: -0.13,
+    x: -0.45,
+    y: -0.155,
     altitude: 0.98,
     altAmp: 0.26,
     scale: 0.06,
@@ -152,12 +152,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: -0.06,
   },
   {
-    x: -0.82,
+    x: -0.98,
     y: -0.36,
     altitude: 0.44,
     altAmp: 0.18,
     scale: 0.052,
-    heading: -0.36,
+    heading: -0.91,
     speed: 0.098,
     curveAmp: 0.18,
     curveFreq: 0.28,
@@ -170,12 +170,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: 0.1,
   },
   {
-    x: 0.12,
+    x: 0.21,
     y: -0.42,
     altitude: 0.54,
     altAmp: 0.18,
     scale: 0.044,
-    heading: -0.62,
+    heading: 0.18,
     speed: 0.122,
     curveAmp: 0.15,
     curveFreq: 0.36,
@@ -188,7 +188,7 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: -0.05,
   },
   {
-    x: -1.16,
+    x: -1.36,
     y: 0.06,
     altitude: 0.74,
     altAmp: 0.2,
@@ -208,11 +208,11 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
   // High-soaring gulls gliding ABOVE WB-027 (z > 1.38) on wide lazy ocean thermals.
   {
     x: 0.08,
-    y: 0.22,
+    y: -0.62,
     altitude: 2.02,
     altAmp: 0.24,
     scale: 0.054,
-    heading: -0.82,
+    heading: -0.15,
     speed: 0.072,
     curveAmp: 0.26,
     curveFreq: 0.18,
@@ -225,12 +225,12 @@ export const SEAGULL_SPECS: readonly SeagullSpec[] = [
     stillOuter: 0.06,
   },
   {
-    x: 0.42,
-    y: -0.08,
+    x: 0.69,
+    y: -0.25,
     altitude: 2.2,
     altAmp: 0.22,
     scale: 0.049,
-    heading: -0.38,
+    heading: 0.95,
     speed: 0.092,
     curveAmp: 0.24,
     curveFreq: 0.23,
@@ -450,21 +450,21 @@ const VARIANT_SHAPES: Record<SeagullVariant, VariantShape> = {
     spanMult: 1.04,
     chordMult: 1.14,
     sweepBack: 0.0,
-    mantleTint: [238, 240, 238],
+    mantleTint: [212, 213, 219],
     tipStart: 0.64,
   },
   swept: {
     spanMult: 1.0,
     chordMult: 0.94,
     sweepBack: 0.09,
-    mantleTint: [216, 224, 232],
+    mantleTint: [184, 196, 209],
     tipStart: 0.58,
   },
   slender: {
     spanMult: 0.92,
     chordMult: 0.78,
     sweepBack: 0.16,
-    mantleTint: [204, 214, 224],
+    mantleTint: [145, 156, 181],
     tipStart: 0.54,
   },
 };
@@ -653,6 +653,7 @@ function createSoftBirdShadowTexture(blurPx: number): Texture {
 function createBirdMaterial(
   innerU: ScalarUniform,
   outerU: ScalarUniform,
+  altitude: ScalarUniform,
   shared: { readonly dark: ScalarUniform; readonly sunWarmth: ScalarUniform },
   grounds: Grounds,
 ): MeshBasicNodeMaterial {
@@ -664,15 +665,15 @@ function createBirdMaterial(
   const mat = new MeshBasicNodeMaterial({ side: DoubleSide });
   mat.positionNode = vec3(
     positionLocal.x.mul(foreshorten),
-    positionLocal.y,
+    positionLocal.y.sub(span.mul(span).mul(outerU).mul(0.45)),
     positionLocal.z.add(bendZ),
   );
 
   const sunDir = vec3(0.76, 0.36, 0.54).normalize();
   const n = normalWorld.normalize();
   const ndl = dot(n, sunDir);
-  const shade = float(0.56)
-    .add(smoothstep(-0.1, 0.35, ndl).mul(0.36))
+  const shade = float(0.42)
+    .add(smoothstep(-0.1, 0.46, ndl).mul(0.52))
     .add(smoothstep(0.55, 0.85, ndl).mul(0.14));
   const warmKey = vec3(1.04, 1.01, 0.94).add(vec3(0.06, 0.02, -0.07).mul(shared.sunWarmth));
   const rim = pow(
@@ -680,9 +681,12 @@ function createBirdMaterial(
     2.8,
   );
   const seaBounce = mix(rgb(22, 176, 192), rgb(110, 198, 214), float(1).sub(shared.dark)).mul(
-    clamp(float(1).sub(max(n.z, 0)), 0, 1).mul(0.24),
+    clamp(float(1).sub(max(n.z, 0)), 0, 1).mul(0.1),
   );
+  // Cool the high flock so their backs remain distinct over the ivory wings.
+  const mantle = mix(vec3(1), vec3(0.43, 0.51, 0.68), smoothstep(1.1, 1.8, altitude));
   const lit = vCol
+    .mul(mantle)
     .mul(shade)
     .mul(warmKey)
     .add(seaBounce)
@@ -762,7 +766,6 @@ export interface SeagullFlockRig {
   readonly setLook: (opts: {
     readonly dark: boolean;
     readonly sunWarmth: number;
-    readonly parallax: number;
     readonly shadowBlend: ShadowBlendMode;
     readonly shadowDepth: number;
     readonly shadowSoftness: number;
@@ -778,12 +781,7 @@ export interface SeagullFlockRig {
     readonly fovDeg: number;
     readonly cameraZ: number;
   }) => void;
-  readonly update: (opts: {
-    readonly time: number;
-    readonly dollyX: number;
-    readonly dollyY: number;
-    readonly reducedMotion: boolean;
-  }) => void;
+  readonly update: (opts: { readonly time: number; readonly reducedMotion: boolean }) => void;
   readonly dispose: () => void;
 }
 
@@ -809,9 +807,6 @@ function positionBirdInstance(
   layout: FlockLayout,
   ctx: {
     readonly time: number;
-    readonly dollyX: number;
-    readonly dollyY: number;
-    readonly parallax: number;
     readonly altScale: number;
     readonly shadowSize: number;
     readonly birdsAmount: number;
@@ -826,30 +821,17 @@ function positionBirdInstance(
   altU.value = alt;
 
   const waterWorldPerHeight = 2 * layout.cameraZ * layout.tanHalf;
-  const waterParallax = 1 + 0.08 * ctx.parallax;
   const birdWorldPerHeight = 2 * Math.max(3, layout.cameraZ - alt) * layout.tanHalf;
-  const birdParallax = 1 + (0.14 + alt * 0.34) * ctx.parallax;
-
-  const bx =
-    (layout.anchorX + pose.x * layout.scale - ctx.dollyX * birdParallax) * birdWorldPerHeight;
-  const by =
-    (layout.anchorY + pose.y * layout.scale - ctx.dollyY * birdParallax) * birdWorldPerHeight;
-  mesh.position.set(bx, by, alt);
+  // The flock follows its own track. Pointer sway banks the aircraft alone.
+  // Only refraction at the water surface changes the shape of a gull's shadow.
+  const x = layout.anchorX + pose.x * layout.scale;
+  const y = layout.anchorY + pose.y * layout.scale;
+  mesh.position.set(x * birdWorldPerHeight, y * birdWorldPerHeight, alt);
   mesh.scale.setScalar(spec.scale * layout.scale * birdWorldPerHeight);
   mesh.rotation.set(0, pose.bank, pose.heading);
 
-  const sx =
-    (layout.anchorX +
-      pose.x * layout.scale -
-      0.22 * alt * layout.scale -
-      ctx.dollyX * waterParallax) *
-    waterWorldPerHeight;
-  const sy =
-    (layout.anchorY +
-      pose.y * layout.scale -
-      0.1 * alt * layout.scale -
-      ctx.dollyY * waterParallax) *
-    waterWorldPerHeight;
+  const sx = (x - 0.22 * alt * layout.scale) * waterWorldPerHeight;
+  const sy = (y - 0.1 * alt * layout.scale) * waterWorldPerHeight;
   // Lower altitude -> tighter/crisper shadow; higher altitude -> slightly wider, softer penumbra.
   const penumbra =
     ctx.shadowSize *
@@ -898,7 +880,7 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
     const innerU = makeScalarUniform(spec.stillInner);
     const outerU = makeScalarUniform(spec.stillOuter);
     const altU = makeScalarUniform(spec.altitude);
-    const birdMat = createBirdMaterial(innerU, outerU, shared, grounds);
+    const birdMat = createBirdMaterial(innerU, outerU, altU, shared, grounds);
     const sTex = spec.altitude > 0.68 ? highShadowTex : lowShadowTex;
     const shadowMat = createWaveBirdShadowMaterial(sTex, altU, shared, wave, grounds);
     mats.push(birdMat, shadowMat);
@@ -910,33 +892,28 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
     return { spec, mesh, shadowMesh, innerU, outerU, altU };
   });
 
-  let parallax = 1;
   let altScale = 1;
   let shadowSize = 1;
   let birdsAmount = 1;
-  let lastTime = 0;
+  let lastFrame = { time: 0, reducedMotion: true };
   let layout = INITIAL_FLOCK_LAYOUT;
 
-  const applyFrame = (time: number, dollyX: number, dollyY: number, reducedMotion: boolean) => {
-    lastTime = time;
+  const applyFrame: SeagullFlockRig["update"] = (frame) => {
+    lastFrame = frame;
     const visible = birdsAmount > 0.02;
     birds.visible = visible;
     shadows.visible = visible;
     if (!visible) return;
     const ctx = {
-      time,
-      dollyX,
-      dollyY,
-      parallax,
+      ...frame,
       altScale,
       shadowSize,
       birdsAmount,
-      reducedMotion,
     };
     for (const item of instances) positionBirdInstance(item, layout, ctx);
   };
 
-  applyFrame(0, 0, 0, true);
+  applyFrame(lastFrame);
 
   return {
     birds,
@@ -944,7 +921,6 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
     setLook: ({
       dark,
       sunWarmth,
-      parallax: nextParallax,
       shadowBlend,
       shadowDepth,
       shadowSoftness,
@@ -958,7 +934,6 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
       shared.shadowDepth.value = shadowDepth;
       shared.shadowSoftness.value = shadowSoftness;
       for (const sm of shadowMats) applyShadowBlending(sm, shadowBlend);
-      parallax = nextParallax;
       altScale = shadowAltitude;
       shadowSize = nextSize;
       birdsAmount = nextBirds;
@@ -972,11 +947,9 @@ export function createSeagullFlock(grounds: Grounds, wave: OceanWaveUniforms): S
         cameraZ,
         tanHalf: Math.tan(((fovDeg * Math.PI) / 180) * 0.5),
       };
-      applyFrame(lastTime, 0, 0, false);
+      applyFrame(lastFrame);
     },
-    update: ({ time, dollyX, dollyY, reducedMotion }) => {
-      applyFrame(time, dollyX, dollyY, reducedMotion);
-    },
+    update: applyFrame,
     dispose: () => {
       variantGeos.broad.dispose();
       variantGeos.swept.dispose();

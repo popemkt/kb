@@ -3,12 +3,15 @@ import type {
   TxChange,
   ReactionHost,
   TxMatch,
+  ActionFrame,
   ActionMode,
   CallerKind,
   EXTENSION_SDK,
   ExtensionDeclaration,
+  ChannelPeer,
+  Person,
 } from "@kb/contracts";
-import type { Actor, FailureCode, Knob, NumberKnob } from "@kb/model";
+import type { Actor, FailureCode, Knob, LockDeclaration, NumberKnob, PersonRef } from "@kb/model";
 import type { BackdropVariant, SeedBackdrop } from "@kb/appearance";
 import type {
   Plugin,
@@ -52,7 +55,20 @@ const reactions: [
 void reactions;
 const actor: Same<Surface.Actor, Actor> = true;
 void actor;
+/** Who a call is made for, and how a transaction records them, are the contracts' and the model's. */
+const people: [
+  Same<Surface.Person, Person>,
+  Same<Surface.PersonRef, PersonRef>,
+  // A peer is a parameter of `Channel.receive`, so a narrower SDK peer would
+  // still be assignable there; only the peer's own identity catches it.
+  Same<Surface.ChannelPeer, ChannelPeer>,
+] = [true, true, true];
+void people;
 const modes: Same<Surface.ActionMode, ActionMode> = true;
+const frames: Same<Surface.ActionFrame, ActionFrame> = true;
+const locks: Same<Surface.LockDeclaration, LockDeclaration> = true;
+void frames;
+void locks;
 const callers: Same<Surface.CallerKind, CallerKind> = true;
 void callers;
 const codes: Same<Surface.FailureCode, FailureCode> = true;
@@ -121,11 +137,11 @@ type PointNames = {
 type Providers = "provideAction" | "provideTemplate";
 /**
  * The values the surface states as a projection, held one way: the two
- * interception helpers take the surface's `PluginContext`, a part of the
- * kernel's, and `NoParams` is declared as the decoder it is, not as the
+ * interception helpers and `readSecret` take the surface's `PluginContext`,
+ * a part of the kernel's, and `NoParams` is declared as the decoder it is, not as the
  * schema class that implements it.
  */
-type Projected = "guardAction" | "onAction" | "NoParams";
+type Projected = "guardAction" | "onAction" | "NoParams" | "readSecret";
 /**
  * The library the module re-exports as it is (`effect`'s `Effect` and
  * `Schema`): its shape is the library's on both sides, not kb's to

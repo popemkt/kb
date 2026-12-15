@@ -1,0 +1,264 @@
+/**
+ * Core locks on the browser page:
+ * - replica mutations refuse writes on locked nodes, value-locked fields and
+ *   field-set locks, wording the toast as "Kept by Kitty — change it in Kitty.";
+ * - untagged children under a node-locked node (without `children`) are allowed;
+ * - `rowTextReadOnlyReason` drives the hover padlock and makes click select
+ *   instead of focus;
+ * - `NodeTextHost` shows the hover padlock and omits tag-chip remove buttons;
+ * - delete, drag, untag, add-tag and add-field commands are disabled ahead of the write.
+ */
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  LOCK_KEEPS_OPTION_IDS,
+  SYSTEM_IDS,
+  extensionNodeId,
+  lockNodeId,
+  present,
+  seededField,
+  type LockAspect,
+} from "@kb/model";
+import { bundledSeed } from "@kb/bundled";
+import type { WireNode } from "@kb/contracts";
+import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } from "@kb/ui-sdk";
+import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
+import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { mutations } from "@/actions/mutations";
+import { commandTargetNodeId, listNodeCommands, viewTargetFrameId } from "@/lib/commands";
+import { useDebugFieldsStore } from "@/stores/debug-fields.store";
+import { useGraphStore } from "@/stores/graph.store";
+import { pageCommandApi } from "@/stores/page-commands";
+import { usePrefsStore } from "@/stores/prefs.store";
+import { useUiStore } from "@/stores/ui.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
+import { resetOutlineStore } from "@/test-support/outline-store";
+
+const AT = "2026-12-15T00:00:00.000Z";
+const KITTY = extensionNodeId("kitty");
+const TAG_EXPENSE = "sys.tag.kitty.expense";
+const FIELD_AMOUNT = "sys.f.kitty.amount";
+const FIELD_NOTE = "sys.f.kitty.note";
+const FIELD_EXTRA = "f.user.extra";
+const LOCK_EXPENSE = lockNodeId("kitty", "expense");
+
+const wire = (
+  id: string,
+  text: string,
+  props: WireNode["props"] = {},
+  children: string[] = [],
+): WireNode => ({ id, text, props, children, createdAt: AT, updatedAt: AT });
+
+const lockWire = (
+  id: string,
+  keeps: readonly LockAspect[],
+  opts: { fields?: readonly string[]; edit?: string } = {},
+): WireNode =>
+  wire(id, id, {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+    [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
+    [SYSTEM_IDS.lockKeepsField]: keeps.map((a) => ({ t: "ref", v: LOCK_KEEPS_OPTION_IDS[a] })),
+    ...(opts.fields
+      ? { [SYSTEM_IDS.lockFieldsField]: opts.fields.map((f) => ({ t: "ref", v: f })) }
+      : {}),
+    ...(opts.edit !== undefined
+      ? { [SYSTEM_IDS.lockEditField]: [{ t: "str", v: opts.edit }] }
+      : {}),
+  });
+
+function hydrateLocks(extra: WireNode[] = []): void {
+  const seeded = bundledSeed(AT).map((n) => ({ ...n }));
+  const nodes: WireNode[] = [
+    wire(KITTY, "Kitty"),
+    seededField(FIELD_AMOUNT, "amount", "number", AT, { one: true }),
+    seededField(FIELD_NOTE, "note", "text", AT, { one: true }),
+    seededField(FIELD_EXTRA, "extra", "text", AT),
+    lockWire(LOCK_EXPENSE, ["node", "fields", "values"], {
+      fields: [FIELD_AMOUNT],
+      edit: "ext.kitty.edit",
+    }),
+    wire(TAG_EXPENSE, "expense", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.fieldsField]: [
+        { t: "ref", v: FIELD_AMOUNT },
+        { t: "ref", v: FIELD_NOTE },
+      ],
+      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: LOCK_EXPENSE }],
+    }),
+    wire(
+      "n.exp",
+      "Coffee 5 EUR",
+      {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: TAG_EXPENSE }],
+        [FIELD_AMOUNT]: [{ t: "num", v: 5 }],
+      },
+      ["n.exp-child"],
+    ),
+    wire("n.exp-child", "My personal note"),
+    ...extra,
+  ];
+  const ids = new Set(nodes.map((n) => n.id));
+  const kept = seeded.filter((n) => !ids.has(n.id));
+  useGraphStore.getState().hydrateFromWire([...kept, ...nodes], 1, "fixtures");
+}
+
+function commandContext(nodeId: string): CommandContext {
+  useOutlineStore.setState({ selectedNodeId: nodeId });
+  const outline = pageCommandApi();
+  return {
+    target: {
+      nodeId: commandTargetNodeId(outline),
+      frameId: viewTargetFrameId(outline),
+      nodeIds: [nodeId],
+    },
+    outline,
+    prefs: usePrefsStore.getState(),
+    ui: useUiStore.getState(),
+    debugFields: useDebugFieldsStore.getState(),
+    workspace: useWorkspaceStore.getState(),
+    palette: { close: () => {}, openStep: () => {} },
+    writes: mutations,
+  };
+}
+
+const toasts = () => useUiStore.getState().toasts.map((t) => t.text);
+
+describe("locks on the browser page", () => {
+  let dom: InstalledDom;
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    dom = installDomGlobals();
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    resetOutlineStore();
+    useUiStore.setState({ toasts: [] });
+    hydrateLocks();
+    container = dom.window.document.createElement("div") as unknown as HTMLDivElement;
+    dom.window.document.body.appendChild(container as unknown as never);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    dom.restore();
+    vi.restoreAllMocks();
+  });
+
+  it("refuses page replica writes on locked nodes/values/fields and allows untagged children", async () => {
+    await mutations.updateNodeContent("n.exp", "Tampered");
+    expect(present(outlineNodes().get("n.exp"), "n.exp").text).toBe("Coffee 5 EUR");
+    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+    expect(toasts().some((t) => /force|override/i.test(t))).toBe(false);
+
+    useUiStore.setState({ toasts: [] });
+    await mutations.deleteNode("n.exp");
+    expect(outlineNodes().has("n.exp")).toBe(true);
+    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+
+    // Locked field value -> refused; uncovered templated field -> allowed.
+    useUiStore.setState({ toasts: [] });
+    await mutations.updateProp("n.exp", FIELD_AMOUNT, { t: "num", v: 99 });
+    expect(present(outlineNodes().get("n.exp"), "n.exp").props[FIELD_AMOUNT]).toEqual([
+      { t: "num", v: 5 },
+    ]);
+    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+
+    useUiStore.setState({ toasts: [] });
+    await mutations.updateProp("n.exp", FIELD_NOTE, { t: "str", v: "receipt kept" });
+    expect(present(outlineNodes().get("n.exp"), "n.exp").props[FIELD_NOTE]).toEqual([
+      { t: "str", v: "receipt kept" },
+    ]);
+    expect(toasts()).toEqual([]);
+
+    // Adding an extra field outside template -> refused by `fields` lock.
+    await mutations.initializeProp("n.exp", FIELD_EXTRA, { t: "str", v: "" });
+    expect(present(outlineNodes().get("n.exp"), "n.exp").props[FIELD_EXTRA]).toBeUndefined();
+    expect(toasts()).toEqual(["Kept by Kitty — change it in Kitty."]);
+
+    // Untagged child under the locked expense -> add, edit, delete all succeed.
+    useUiStore.setState({ toasts: [] });
+    await mutations.createNodeAfter("n.exp-child");
+    expect(present(outlineNodes().get("n.exp"), "n.exp").children).toHaveLength(2);
+    useUiStore.setState({ toasts: [] });
+    await mutations.updateNodeContent("n.exp-child", "Edited personal note");
+    expect(present(outlineNodes().get("n.exp-child"), "n.exp-child").text).toBe(
+      "Edited personal note",
+    );
+    await mutations.deleteNode("n.exp-child");
+    expect(outlineNodes().has("n.exp-child")).toBe(false);
+    expect(toasts()).toEqual([]);
+  });
+
+  it("drives the hover padlock, hides tag remove buttons, and degrades click activation to selection", async () => {
+    const schema = schemaOf(useGraphStore.getState());
+    const exp = present(outlineNodes().get("n.exp"), "n.exp");
+    expect(rowTextReadOnlyReason("n.exp", exp, schema, () => false)).toBe(
+      "Kept by Kitty — change it in Kitty.",
+    );
+
+    // Click activation selects without focusing.
+    useOutlineStore.getState().activateNode("n.exp", 0, "tree/n.exp");
+    expect(useOutlineStore.getState().activeNodeId).toBeNull();
+    expect(useOutlineStore.getState().selectedNodeId).toBe("n.exp");
+
+    // NodeTextHost renders the hover padlock with the reason and omits tag remove buttons.
+    await act(async () =>
+      root.render(
+        createElement(NodeTextHost, {
+          nodeId: "n.exp",
+          instanceKey: "tree/n.exp",
+          content: exp.text,
+          shown: exp.text,
+          isActive: false,
+          tags: exp.tags,
+          nodes: outlineNodes(),
+          schema,
+          isVirtual: () => false,
+          onActivate: () => undefined,
+          onBlur: () => undefined,
+          onChange: () => undefined,
+          writeText: () => Promise.resolve(),
+          readText: () => exp.text,
+          onKeyDown: () => undefined,
+          pendingCaret: null,
+          onFollow: () => undefined,
+          consumeCaret: () => null,
+          placeCaret: () => undefined,
+          registerTextHost: () => undefined,
+          unregisterTextHost: () => undefined,
+          ingest: { accepts: () => false, offer: () => false },
+          onRemoveTag: () => undefined,
+          triggers: [],
+        }),
+      ),
+    );
+    const padlock = container.querySelector('[data-read-only="true"]');
+    expect(padlock).not.toBeNull();
+    expect(padlock?.getAttribute("title")).toBe("Kept by Kitty — change it in Kitty.");
+    expect(container.querySelector('[aria-label^="Remove "]')).toBeNull();
+  });
+
+  it("disables delete, untag, add-tag, add-field and move commands ahead of the write", () => {
+    const ids = new Set(listNodeCommands(commandContext("n.exp")).map((cmd) => cmd.id));
+    for (const disabled of [
+      "delete",
+      "remove-tag",
+      "add-tag",
+      "add-field",
+      "indent",
+      "outdent",
+      "move-to",
+      "move-leaving-reference",
+    ]) {
+      expect(ids.has(disabled), disabled).toBe(false);
+    }
+    // Untagged child under the locked node keeps all normal commands!
+    const childIds = new Set(listNodeCommands(commandContext("n.exp-child")).map((cmd) => cmd.id));
+    expect(childIds.has("delete")).toBe(true);
+    expect(childIds.has("add-field")).toBe(true);
+    expect(childIds.has("add-tag")).toBe(true);
+  });
+});

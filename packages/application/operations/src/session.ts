@@ -4,6 +4,7 @@ import { Clock, Effect, Random, Result } from "effect";
 import {
   currentIso,
   extensionNameOf,
+  lockTxRefusal,
   SYSTEM_IDS,
   type DomainError,
   domainError,
@@ -21,14 +22,16 @@ import {
   TxOrigin,
   WriteLockDeadline,
   writeLockEnd,
+  type ActionInvocation,
   type KbContext,
   type StoreCommit,
   type StoreFingerprint,
+  type TxRecord,
 } from "@kb/contracts";
 import { CurrentCommitFrame } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
-import { personWriteRefusal } from "./write-refusal.ts";
+import { holdsFor, lockControlRefusal, personWriteRefusal } from "./write-refusal.ts";
 
 /**
  * The store as this session last saw it.
@@ -201,6 +204,22 @@ const retryCommit = Effect.fnUntraced(function* <A, E, R>(
 });
 
 /**
+ * Who made a call, as what it commits records them (`TxRecord`): its actor,
+ * the person it was made for, its tab session and its via, each only when
+ * said. Recorded with what it wrote; nothing decides by it.
+ */
+function callRecord(invocation: ActionInvocation | undefined): Omit<TxRecord, "at" | "origin"> {
+  if (invocation === undefined) return {};
+  const { actor, person, session, via } = invocation;
+  return {
+    actor,
+    ...(person === undefined ? {} : { person }),
+    ...(session === undefined ? {} : { session }),
+    ...(via === undefined ? {} : { via }),
+  };
+}
+
+/**
  * One attempt of {@link persistEffect}: catch up, check, and commit on the
  * state the checks read, or on the caller's `expected`.
  */
@@ -218,8 +237,19 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     return yield* domainError("invalid_input", `invalid graph transaction: ${integrityError}`);
   }
   const call = yield* CurrentCall;
-  if (systemWrites === "checked") {
-    const refused = personWriteRefusal(tx, ctx.index);
+  if (systemWrites !== "system") {
+    const holds = holdsFor(call);
+    const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
+    if (controlRefused !== null) {
+      return yield* domainError("forbidden", controlRefused.message, {
+        ...controlRefused.details,
+        ...(call === null ? {} : { action: call.invocation.id }),
+      });
+    }
+    const refused =
+      systemWrites === "checked"
+        ? personWriteRefusal(tx, ctx.index, holds)
+        : lockTxRefusal(tx, (id) => ctx.index.getNode(id), holds);
     if (refused !== null) {
       return yield* domainError("forbidden", writeRefusalMessage(refused), {
         ...refused,
@@ -233,22 +263,18 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
       return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
     }
     const writes = writesOf(tx, (id) => ctx.index.getNode(id));
+    // The commit's guards decide about it as the call, at read scope: a call
+    // one of them makes cannot commit in the middle of this one (`RunningCall`).
     const outcome = yield* guardCommit(yield* CurrentInterception, {
       ctx,
       ...call,
       writes,
       nodeOf: (id) => ctx.index.getNode(id),
-    });
+    }).pipe(Effect.provideService(CurrentCall, Object.freeze({ ...call, scope: "read" as const })));
     const refusal = refusalOf(outcome, call.invocation);
     if (refusal !== null) return yield* domainError(refusal.code, refusal.message, refusal.details);
   }
   const caughtUpTo = seen.get(ctx) ?? null;
-  // Who made the call is recorded with what it wrote; nothing decides by it.
-  const actor = call === null ? {} : { actor: call.invocation.actor };
-  const session = call?.invocation.session;
-  const where = session === undefined ? {} : { session };
-  const via = call?.invocation.via;
-  const label = via === undefined ? {} : { via };
   const at = yield* currentIso;
   // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
   const choices =
@@ -266,7 +292,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
   const commit = yield* store.commitEffect(
     write,
-    { at, origin, ...actor, ...where, ...label },
+    { at, origin, ...callRecord(call?.invocation) },
     checkedOn,
   );
   // Once durable, reconciliation and receipt capture finish even if the caller is interrupted.

@@ -40,6 +40,7 @@
  */
 import { SYSTEM_IDS, isExtensionNodeId, isSysPrefixed, type KbNode, type NodeId } from "./model.ts";
 import { changedFields } from "./tx.ts";
+import { keepsOrder } from "./kept-order.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import type { SystemRefusal } from "./write-refusal.ts";
 
@@ -97,7 +98,6 @@ export function fieldWriting(
 ): FieldWriting {
   if (isSysPrefixed(node.id) && !configures(fieldId, fieldNode, node)) return { kind: "closed" };
   const [family] = refValuesOf(fieldNode, SYSTEM_IDS.managedByField);
-  // GAP [[01M74AS94FM8GDGF3W10M84P43]] no managed field is locked to its family, even one no constraint can check
   return family === undefined ? { kind: "open" } : { kind: "managed", family };
 }
 
@@ -140,10 +140,7 @@ export function isShipped(holder: NodeId, id: NodeId): boolean {
  * Every other id is a person's, added, moved or taken back as they like.
  */
 function keepsSeeded(holder: NodeId, before: readonly NodeId[], next: readonly NodeId[]): boolean {
-  const ships = (id: NodeId) => isShipped(holder, id);
-  const shipped = before.filter(ships);
-  const kept = next.filter(ships);
-  return shipped.length === kept.length && shipped.every((id, at) => kept[at] === id);
+  return keepsOrder(before, next, (id) => isShipped(holder, id));
 }
 
 /** The node ids `values` hold: what an additive field's list is made of. */

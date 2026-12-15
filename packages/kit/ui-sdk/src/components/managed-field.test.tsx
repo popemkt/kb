@@ -7,7 +7,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { SYSTEM_IDS } from "@kb/model";
+import { LOCK_KEEPS_OPTION_IDS, SYSTEM_IDS, extensionNodeId } from "@kb/model";
 import { schemaOfGraph, type SchemaIndex } from "../lib/schema";
 import type { OutlineNode } from "../lib/types";
 import { useFieldWrite } from "../lib/field-write";
@@ -28,11 +28,22 @@ function node(id: string, text: string, props: OutlineNode["props"] = {}): Outli
   };
 }
 
+const KITTY = extensionNodeId("kitty");
 const schema: SchemaIndex = schemaOfGraph(
   new Map(
     [
       node("fam.days", "Days"),
+      node(KITTY, "Kitty"),
+      node("sys.lock.kitty.amount", "Kitty: amount", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
+        [SYSTEM_IDS.lockHolderField]: [{ t: "ref", v: KITTY }],
+        [SYSTEM_IDS.lockKeepsField]: [{ t: "ref", v: LOCK_KEEPS_OPTION_IDS.values }],
+      }),
       node("f.key", "period", { [SYSTEM_IDS.managedByField]: [{ t: "ref", v: "fam.days" }] }),
+      node("f.locked", "amount", {
+        [SYSTEM_IDS.managedByField]: [{ t: "ref", v: KITTY }],
+        [SYSTEM_IDS.locksValuesField]: [{ t: "ref", v: "sys.lock.kitty.amount" }],
+      }),
       node("f.note", "note"),
       node("day", "Wed, Nov 11"),
     ].map((n) => [n.id, n]),
@@ -104,6 +115,12 @@ describe("a managed field's row", () => {
 
   it("a system node's field it does not configure stays closed, managed or not", async () => {
     await draw("sys.some.node", "f.key");
+    expect(readOnly()).toBe("true");
+    expect(note()).toBeNull();
+  });
+
+  it("shows a value-locked field read-only at rest with no Edit unlock", async () => {
+    await draw("day", "f.locked");
     expect(readOnly()).toBe("true");
     expect(note()).toBeNull();
   });
