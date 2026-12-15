@@ -16,12 +16,15 @@ import {
   browserHost,
   childInstanceKey,
   nodeOfInstance,
+  rowTextReadOnlyReason,
   runKeyCall,
   rowTextOf,
   shownNode,
+  shownNodeId,
+  toast,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { selectionRoots } from "@kb/model";
+import { lockGestureRefusal, nodeLockOf, selectionRoots } from "@kb/model";
 import type { SelectionKeyAction } from "./selection-keymap";
 import { outlineSource, useOutlineStore, outlineNodes } from "./outline.store";
 import { enterFields } from "./value-slot-nav";
@@ -78,8 +81,37 @@ function createAfter({ nodeId, instanceKey }: ActionOf<"createAfter">): void {
   void createTransientNode(node?.parentId ?? WORKSPACE_ROOT_ID, nodeId);
 }
 
+/**
+ * Handle an edit gesture (Enter or typing) on a read-only row. If a `node`
+ * lock covers the shown node and declares an edit action, invoke it with
+ * `{ id }`; otherwise show the read-only reason. Returns true when handled
+ * (so the caller does not focus or mutate the row).
+ */
+function handleReadOnlyEdit(nodeId: string): boolean {
+  const host = browserHost();
+  const schema = host.schema();
+  const node = outlineNodes().get(nodeId);
+  const reason = rowTextReadOnlyReason(
+    nodeId,
+    node,
+    schema,
+    (id) => host.graph.state().index?.isVirtual(id) ?? false,
+  );
+  if (reason === null) return false;
+  const shownId = node === undefined ? nodeId : shownNodeId(node);
+  const nodeOf = (id: string) => schema.get(id);
+  const lock = nodeLockOf(schema.get(shownId) ?? node, nodeOf, "node");
+  if (lock?.edit !== null && lock?.edit !== undefined) {
+    void runKeyCall({ type: "runAction", action: lock.edit, input: { id: shownId } });
+  } else {
+    toast(reason, "info");
+  }
+  return true;
+}
+
 /** A printable character: activate at text end with the character appended. */
 function append({ nodeId, instanceKey, char }: ActionOf<"append">): void {
+  if (handleReadOnlyEdit(nodeId)) return;
   const store = useOutlineStore.getState();
   const { text, textNodeId } = rowTextOf(outlineSource(), nodeId);
   const nextText = text + char;
@@ -127,6 +159,18 @@ function eachInstance(instanceKey: string): readonly string[] {
  */
 function arrange(write: (ids: readonly string[]) => Promise<void>, nodeId: string): void {
   const { ids, range } = topRows(nodeId);
+  const nodes = outlineNodes();
+  const schema = browserHost().schema();
+  const nodeOf = (id: string) => schema.get(id);
+  if (
+    ids.some(
+      (id) =>
+        lockGestureRefusal({ kind: "move", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
+        null,
+    )
+  ) {
+    return;
+  }
   const { selectionAnchorKey } = useOutlineStore.getState();
   void write(ids).then(() => {
     if (range && selectionAnchorKey !== null) {
@@ -176,6 +220,18 @@ function deleteRow({ nodeId, instanceKey }: ActionOf<"delete">): void {
   const prev = store.getPreviousVisibleInstance(first);
   const next = store.getNextVisibleInstance(last);
   const { ids } = topRows(nodeId);
+  const nodes = outlineNodes();
+  const schema = browserHost().schema();
+  const nodeOf = (id: string) => schema.get(id);
+  if (
+    ids.some(
+      (id) =>
+        lockGestureRefusal({ kind: "delete", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
+        null,
+    )
+  ) {
+    return;
+  }
   void asOneWrite(browserHost().writes, ids, (writes) =>
     Promise.all(ids.map((id) => writes.deleteNode(id))),
   ).then(() => {
@@ -194,8 +250,10 @@ const SELECTION_STEPS: SelectionSteps = {
   extend: ({ direction }) => useOutlineStore.getState().extendSelection(direction),
   enterFields: ({ instanceKey, which }) => void enterFields(instanceKey, which),
   clear: () => useOutlineStore.getState().selectNode(null),
-  edit: ({ nodeId, instanceKey }) =>
-    useOutlineStore.getState().activateNode(nodeId, 0, instanceKey),
+  edit: ({ nodeId, instanceKey }) => {
+    if (handleReadOnlyEdit(nodeId)) return;
+    useOutlineStore.getState().activateNode(nodeId, 0, instanceKey);
+  },
   // Three chords, one gesture: ArrowLeft and ArrowRight only reach these rows
   // when the toggle would move in their direction.
   toggleCollapse: ({ instanceKey }) => useOutlineStore.getState().toggleCollapse(instanceKey),

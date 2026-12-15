@@ -297,11 +297,18 @@ export function sealedPart<T>(value: T): Effect.Effect<T, DomainError> {
  * cannot change what it is asked about: each is sealed, so an assignment
  * anywhere in them throws, and a guard that throws denies.
  */
-function frozen<T extends { readonly invocation: object; readonly action: object }>(value: T): T {
+function frozen<
+  T extends {
+    readonly invocation: object;
+    readonly action: object;
+    readonly within?: readonly unknown[];
+  },
+>(value: T): T {
   return Object.freeze({
     ...value,
     invocation: sealed(value.invocation),
     action: sealed(value.action),
+    ...(value.within === undefined ? {} : { within: sealed(value.within) }),
   });
 }
 

@@ -334,6 +334,65 @@ Extension families). A field whose `sys.f.configures` names its node,
 `sys.extension.<name>`, is one of its settings. Until it is trusted, only
 its own node is seeded.
 
+## Declaring locks
+
+When an extension owns data that should only change through its own actions
+(synced external ids, ledger records), declare locks in `defineExtension`:
+
+```ts
+export const declaration = defineExtension({
+  name: "kitty",
+  label: "Kitty",
+  seed: (at) => [/* own tags and fields */],
+  locks: {
+    expense: {
+      keeps: ["node", "fields", "values"], // omit "children" so people can add notes underneath
+      fields: ["sys.f.kitty.amount"],      // optional; absent locks every field's values
+      tags: ["sys.tag.kitty.expense"],     // attaches sys.f.locks.tagged on own tags
+      edit: "edit",                        // local action id -> ext.kitty.edit invoked with { id }
+    },
+    externalId: {
+      keeps: ["values"],
+      values: ["sys.f.kitty.externalId"],  // attaches sys.f.locks.values on own fields (every node)
+    },
+  },
+});
+```
+
+- Each declared lock seeds `sys.lock.<name>.<lock>` under `sys.extension.<name>`,
+  held by that extension node. A family may only attach `tags` and `values`
+  locks to tags and fields it seeds itself, and `fields` must name known
+  seeded field definitions.
+- Upgrading a declaration's `keeps`, `fields`, or `edit`, or adding new
+  `tags` / `values` attachments on seeded tags or fields, propagates
+  automatically to existing stores on the next open (`ensureSystemSeed`,
+  keeping person-edited labels; manual `--force` edits to those four
+  policy fields revert on the next open while the family is installed).
+  Removing a lock or detaching an existing lock attachment from a seeded
+  tag or field is done through an explicit family migration
+  (`MigrationPoint`, which holds its own locks) or `SeedRetirement`.
+- Writes covered by a lock succeed only inside the holder's own actions,
+  including nested `invokeAction` calls (checked via the sealed
+  `RunningCall.within` / `family` stack, also exposed read-only on
+  `GuardCall` and `CommitCall`), and inside the holder's own migrations.
+  Reactions run outside any action call and must go through one of the
+  family's own actions to write locked data.
+- To lock or unlock a single node from an action, write `sys.f.locks` via
+  `invokeAction("node.update", { id, setProps: [{ field: "sys.f.locks", value: { t: "ref", v: "sys.lock.<name>.<lock>" } }] })`
+  (or `unsetProps` to release it). Attaching and detaching are holder-only;
+  extensions, reactions, and migrations may attach `sys.f.locks.tagged` /
+  `sys.f.locks.values` only to nodes they own, and `sys.f.locks` cannot
+  target another family's `sys.*` node or a node already locked by another
+  holder.
+- Switching an extension off (`extension.switch` / Settings) releases its
+  locks so the owner can always reach their data; switching it back on
+  re-engages them. Extensions, reactions, and migrations cannot switch
+  any extension, delete another family's lock-carrying tag/field nodes,
+  or alter another family's lock nodes (even with `force`).
+- Page views contributed with `provideView` from `kb-ext-sdk/page` may pass
+  `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) to control how
+  the pane frames the full-page view.
+
 ## Declared capability requirements
 
 `uses` lists named points reached through `ctx.point`, with the kernel of

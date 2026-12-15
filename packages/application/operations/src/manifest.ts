@@ -84,14 +84,18 @@ export const kbManifestEffect = Effect.fn("kb.manifest")(function* (): Effect.fn
   const call = yield* CurrentCall;
   if (call === null) return yield* Effect.die("kb.manifest runs only as an action's handler");
   const interception = yield* CurrentInterception;
-  const actions = yield* Effect.forEach((yield* ActionCatalog)(), (entry) =>
-    guardBefore(interception, {
+  const actions = yield* Effect.forEach((yield* ActionCatalog)(), (entry) => {
+    const canonical = entry.aliasOf ?? entry.id;
+    const family = canonical.startsWith("ext.") ? (canonical.split(".")[1] ?? null) : null;
+    return guardBefore(interception, {
       ctx,
       invocation: { ...call.invocation, id: entry.id, input: undefined },
       action: entry,
+      family,
+      within: [],
       phase: "list",
-    }).pipe(Effect.map(({ decision }) => ({ ...entry, decision }))),
-  );
+    }).pipe(Effect.map(({ decision }) => ({ ...entry, decision })));
+  });
   return {
     root: ctx.root,
     ...(actions.some(({ id }) => id === CAPTURE_SUBMIT)

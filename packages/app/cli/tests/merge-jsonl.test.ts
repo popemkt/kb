@@ -342,4 +342,53 @@ describe("nodes.jsonl merge driver", () => {
     expect(merge.stderr).toContain("01BBB: modified-both-same-stamp");
     expect(merge.stderr).toContain("01BBB: modified-both-position");
   });
+
+  test("locked nodes merge cleanly for one-sided history edits and conflict when both sides edit", async () => {
+    const ext: KbNode = {
+      ...node("sys.extension.kitty", "Kitty"),
+      props: {},
+    };
+    const lock: KbNode = {
+      ...node("sys.lock.kitty.expense", "Kitty: expense"),
+      props: {
+        "sys.f.type": [{ t: "ref", v: "sys.tag.lock" }],
+        "sys.f.lock.holder": [{ t: "ref", v: "sys.extension.kitty" }],
+        "sys.f.lock.keeps": [{ t: "ref", v: "sys.lock.keeps.node" }],
+      },
+    };
+    const exp: KbNode = {
+      ...node("01EXP", "Lunch"),
+      props: { "sys.f.locks": [{ t: "ref", v: lock.id }] },
+    };
+    await writeStore([ext, lock, exp]);
+    await git("add", "-A");
+    await git("commit", "-qm", "base");
+
+    // One-sided edit (e.g., holder ran on another device) merges cleanly because git merge
+    // is file-level with no runtime call-chain provenance (DESIGN.md → Locks).
+    await branchWith("theirs-clean", [
+      ext,
+      lock,
+      { ...exp, text: "Team lunch", updatedAt: "2026-02-01T00:00:00.000Z" },
+    ]);
+    const clean = await git("merge", "--no-edit", "theirs-clean");
+    expect(clean.code).toBe(0);
+    expect(await readStore()).toContain("Team lunch");
+
+    // Two-sided conflicting edit to a locked node stops with a conflict for a human decision.
+    await branchWith("theirs-conflict", [
+      ext,
+      lock,
+      { ...exp, text: "Theirs edit", updatedAt: "2026-03-01T00:00:00.000Z" },
+    ]);
+    await writeStore([
+      ext,
+      lock,
+      { ...exp, text: "Ours edit", updatedAt: "2026-03-01T00:00:00.000Z" },
+    ]);
+    await git("commit", "-qam", "ours-conflict");
+    const conflicted = await git("merge", "--no-edit", "theirs-conflict");
+    expect(conflicted.code).toBe(1);
+    expect(conflicted.stderr).toContain("01EXP: modified-both-same-stamp");
+  });
 });

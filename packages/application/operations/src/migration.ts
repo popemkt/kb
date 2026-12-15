@@ -37,9 +37,12 @@ import {
   currentIso,
   diffTx,
   domainError,
+  extensionNodeId,
+  lockTxRefusal,
   migrationRecordId,
   migrationStateId,
   writeChange,
+  writeRefusalMessage,
   writesOf,
   type DomainError,
   type KbNode,
@@ -49,6 +52,7 @@ import {
 import { trustDigest } from "@kb/sandbox";
 import { persistPlannedEffect, reloadEffect } from "./session.ts";
 import { currentBackup, storeRestoreEffect } from "./store-backup.ts";
+import { lockControlTxRefusal, ownerOfFrom } from "./write-refusal.ts";
 
 /** What the digest of a plan covers; a change to it makes every preview stale. */
 const PLAN_FORMAT = "kb.migration/1";
@@ -79,22 +83,27 @@ function isLedger(id: NodeId): boolean {
   return id === SYSTEM_IDS.migrationsList || id.startsWith(migrationRecordId(""));
 }
 
+/** A migration paired with the plugin family that contributed it. */
+interface OwnedMigration extends ExtensionMigration {
+  readonly owner: string;
+}
+
 /** Every migration this host's kernels hold, by `<family>.<id>`, the first kernel's winning. */
 const migrations = Effect.fn("migration.all")(function* (): Effect.fn.Return<
-  ReadonlyMap<string, ExtensionMigration>,
+  ReadonlyMap<string, OwnedMigration>,
   never,
   FamilyKernels
 > {
-  const found = new Map<string, ExtensionMigration>();
+  const found = new Map<string, OwnedMigration>();
   for (const { kernel } of yield* FamilyKernels)
-    for (const { id, value } of kernel.contributions(MigrationPoint))
-      if (!found.has(id)) found.set(id, value);
+    for (const { id, owner, value } of kernel.contributions(MigrationPoint))
+      if (!found.has(id)) found.set(id, { ...value, owner });
   return found;
 });
 
 const migrationOf = Effect.fn("migration.of")(function* (
   id: string,
-): Effect.fn.Return<ExtensionMigration, DomainError, FamilyKernels> {
+): Effect.fn.Return<OwnedMigration, DomainError, FamilyKernels> {
   const found = (yield* migrations()).get(id);
   return found ?? (yield* domainError("not_found", `no migration ${id}`, { migration: id }));
 });
@@ -205,10 +214,10 @@ const decodeNodes = Schema.decodeUnknownEffect(Schema.Array(KbNodeSchema));
  */
 const planOf = Effect.fn("migration.planOf")(function* (
   id: string,
-  migration: ExtensionMigration,
+  migration: OwnedMigration,
   nodes: readonly KbNode[],
   at: string,
-): Effect.fn.Return<Plan, DomainError> {
+): Effect.fn.Return<Plan, DomainError, KbCtx> {
   const graph = graphOf(nodes, at);
   const planned = yield* Effect.try({
     try: () => migration.run(graph),
@@ -240,6 +249,23 @@ const planOf = Effect.fn("migration.planOf")(function* (
     return held === undefined || canonicalJson(held) !== canonicalJson(node);
   });
   const deletes = [...new Set(planned.deletes)].filter((del) => graph.nodeOf(del) !== undefined);
+  const holderId = extensionNodeId(migration.owner);
+  const holds = (h: NodeId) => h === holderId;
+  const ownerOf = ownerOfFrom((yield* KbCtx).index);
+  const control = lockControlTxRefusal({ upserts: changed, deletes }, graph.nodeOf, ownerOf, holds);
+  if (control !== null) {
+    return yield* domainError("forbidden", control.message, {
+      ...control.details,
+      migration: id,
+    });
+  }
+  const locked = lockTxRefusal({ upserts: changed, deletes }, graph.nodeOf, holds);
+  if (locked !== null) {
+    return yield* domainError("forbidden", writeRefusalMessage(locked), {
+      ...locked,
+      migration: id,
+    });
+  }
   const digest = yield* trustDigest({
     format: PLAN_FORMAT,
     migration: id,
@@ -405,7 +431,7 @@ export const migrationPlanEffect = Effect.fn("migration.plan")(function* (
  */
 const editsSince = Effect.fn("migration.editsSince")(function* (
   id: string,
-  migration: ExtensionMigration,
+  migration: OwnedMigration,
   record: MigrationRecord,
   nodes: readonly KbNode[],
 ): Effect.fn.Return<number, DomainError, KbCtx | KbRoots> {
@@ -434,7 +460,7 @@ const editsSince = Effect.fn("migration.editsSince")(function* (
  */
 const rollbackNotes = Effect.fn("migration.rollbackNotes")(function* (
   id: string,
-  migration: ExtensionMigration,
+  migration: OwnedMigration,
   record: MigrationRecord,
   nodes: readonly KbNode[],
 ): Effect.fn.Return<string[], DomainError, KbCtx | KbStore | KbRoots> {

@@ -79,6 +79,20 @@ export type { NodeOf } from "./system-write.ts";
 export { writeRefusalMessage, writeRefusalOf } from "./write-refusal.ts";
 export type { WriteRefusal } from "./write-refusal.ts";
 export {
+  LOCK_KEEPS,
+  LOCK_KEEPS_OPTION_IDS,
+  fieldValueLockOf,
+  lockGestureRefusal,
+  lockHolderLabel,
+  lockNodeId,
+  lockOf,
+  lockTxRefusal,
+  locksOn,
+  nodeLockOf,
+  valueLocksOf,
+} from "./lock.ts";
+export type { HoldsLock, Lock, LockAspect, LockDeclaration } from "./lock.ts";
+export {
   addDays,
   addMonths,
   dayAt,

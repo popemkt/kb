@@ -16,6 +16,7 @@ import {
   CurrentContextReferences,
   CurrentInterception,
   approvalSubject,
+  callChain,
   callerRefusal,
   invocationCaller,
   isCaptureCaller,
@@ -66,14 +67,22 @@ export interface RegisteredAction<R = ActionHandlerEnv> {
   aliases: readonly string[];
 }
 
+/** How `source` names an extension's action: `ext:<name>`. */
+const EXTENSION_SOURCE = "ext:";
+
+/** The family that provides `entry`, as its `source` names it, or null for core's. */
+function familyOf(entry: Pick<RegisteredAction<unknown>, "source">): string | null {
+  return entry.source.startsWith(EXTENSION_SOURCE)
+    ? entry.source.slice(EXTENSION_SOURCE.length)
+    : null;
+}
+
 export function coreNative<R>(
   def: ActionDefinition,
   effect: ActionEffectHandler<R>,
 ): RegisteredAction<R> {
   return { def, effect, source: "core", aliases: [] };
 }
-
-/** Extensions shipped with kb itself; loaded like repo extensions. */
 
 export function isEffectNativeAction(action: RegisteredAction): boolean {
   return typeof action.effect === "function";
@@ -277,7 +286,10 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const outer = yield* CurrentCall;
   const made = callWithin(outer, asked);
   const { id } = made;
-  const depth = (outer?.depth ?? 0) + 1;
+  // The chain this call runs in is the invoke core's to record, from the
+  // call it nests in: nothing the caller sends can name it (`RunningCall.within`).
+  const within = Object.freeze(callChain(outer).map((frame) => Object.freeze({ ...frame })));
+  const depth = within.length + 1;
   if (depth > MAX_CALL_DEPTH) {
     return failed(id, "internal", `calls nest deeper than ${MAX_CALL_DEPTH}; ${id} is refused`, {
       depth,
@@ -291,29 +303,20 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
     return failed(id, "forbidden", `${id} is a write, and a call made while reading may only read`);
   }
   // Every call passes the interceptors, then is put to the guards as it will
-  // run, here on invoke itself, so no surface can skip either
-  // (`interception.ts`).
-  // The call is held as sealed data from here on (`sealedPart`): what the
-  // guards decide about is what runs, and no reader of it — a listener,
-  // a handler through `CurrentCall`, a nested call — can change it, or the
-  // registry's definition its action came from.
+  // run (`interception.ts`). Held as sealed data (`sealedPart`) so no listener,
+  // handler (`CurrentCall`), or nested call can mutate it or the action def.
   const action = yield* sealedPart(
     approvalSubject(entry.def, (part) => actions.get(part)?.def.mode),
   );
-  // A call made in a tab session is first given the required inputs it left
-  // out from what its person is looking at, so all that follows sees the
-  // input as it will run (`context-fill.ts`).
+  const family = familyOf(entry);
+  // Fill required inputs omitted in a tab session (`context-fill.ts`).
   const fill = yield* fillFromSession(entry.def, invocationFor(entry.def, made), outer);
   const held = yield* sealedPart(fill.invocation);
-  // Everything the call runs — its listeners as much as its handler — runs
-  // as this call, so a call any of them makes nests in it and counts
-  // toward the depth limit.
-  // A call made while the handler runs reaches what its action's mode does;
-  // one made while the call is still decided about only reads (`RunningCall`).
+  // Listeners run with read reach; the handler runs with its action's mode.
   const asCall = (as: ActionInvocation, reach: ActionMode["kind"]) =>
     Effect.provideService(
       CurrentCall,
-      Object.freeze({ invocation: as, action, depth, scope: reach }),
+      Object.freeze({ invocation: as, action, family, within, scope: reach }),
     );
   const interception = yield* CurrentInterception;
   const invocation = yield* interceptInput(interception, { ctx, invocation: held, action }).pipe(
@@ -325,6 +328,8 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
     ctx,
     invocation,
     action,
+    family,
+    within,
     phase: "invoke",
   }).pipe(asCall(invocation, "read"));
   const refusal = refusalOf(outcome, invocation);

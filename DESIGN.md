@@ -801,10 +801,106 @@ type PropValue =
   Edit that unlocks the row (DESIGN-UI.md → Field values). The write rule
   reads it in one place, `fieldWriting` in `@kb/model`'s `system-write.ts`
   (`open`, `managed` or `closed`); `isWritableField` is whether it is not
-  `closed`. A field whose value mirrors something outside the store, which
-  no constraint can check (a calendar sync's event id), would need the
-  commit to refuse anyone but its family; there is no such lock yet
-  (GAP [[01M74AS94FM8GDGF3W10M84P43]]).
+  `closed`. A field or node whose writes belong solely to its holder uses a
+  **lock** (below).
+- **Locks** (`lock.ts` in `@kb/model`). When a family owns data that no
+  constraint can validate — values mirroring something outside kb (a
+  calendar sync's event id), or records kept exclusively through the
+  family's actions (an expense ledger) — it protects them with a **lock**
+  stored as ordinary data on the graph:
+  - A lock is a node of `sys.tag.lock` (`sys.lock.<family>.<name>` when
+    declared in `ExtensionDeclaration.locks`, filed under
+    `sys.extension.<family>`), carrying four tucked fields:
+    `sys.f.lock.holder` (ref, one — today an extension's node, leaving room
+    for a person or role later), `sys.f.lock.keeps` (refs to
+    `sys.lock.keeps.{node,children,fields,values}`), `sys.f.lock.fields`
+    (refs scoping `values`; absent means every field), and
+    `sys.f.lock.edit` (text, one — a local action id stored as
+    `ext.<family>.<edit>`, invoked with `{ id }` on edit gestures).
+  - Aspects: `node` keeps text, tags (`sys.f.type`), own `order`, deletion,
+    and place among siblings (`keepsOrder`); `children` forbids any change
+    to the node's children list (leaving it out allows adding or editing
+    children that no lock keeps under a locked node); `fields` keeps the
+    set of fields carried (`keys with values ∪ templateFieldsOf(tags)`, so
+    filling or clearing a templated slot is allowed); `values` keeps the
+    values of the covered fields. Every aspect ignores `updatedAt`,
+    `sys.f.type` (`node`'s), and the attachment fields.
+  - Attachments: `sys.f.locks` (on any node, for that node),
+    `sys.f.locks.tagged` (on a tag, for every node of that tag via
+    `tagChains(nodeOf).kindsOf` so extending tags inherit it), and
+    `sys.f.locks.values` (on a field, for that field's values on every
+    node), all tucked. In `foldSeed`, a family may attach declared locks
+    only to tags and fields it owns, and `fields` must name known seeded
+    field definitions. Attaching or detaching a lock in any attachment
+    field is itself holder-only, as is deleting a tag or field node
+    carrying an active `sys.f.locks.tagged` / `sys.f.locks.values` lock or
+    dropping a `sys.f.extends` edge to an ancestor tag carrying one. At
+    runtime, automated callers (extensions, reactions, migrations) may
+    attach `sys.f.locks.tagged` / `sys.f.locks.values` only to nodes
+    owned by the lock's holder (`:node/owner`), and may attach per-node
+    `sys.f.locks` only to non-`sys.*` nodes (or `sys.*` nodes the holder
+    owns) not already locked by another holder; a trusted extension's
+    per-node locks on person nodes are released by switching it off.
+  - **Seed evolution.** On open, `ensureSystemSeed` reconciles the four
+    declared policy props (`holder`, `keeps`, `fields`, `edit`) on
+    existing seeded `sys.lock.*` nodes against the installed family's
+    declaration (preserving person-edited labels and extra props) and
+    unions newly declared `tags`/`values` attachments onto seeded tags
+    and fields. Any manual `--force` edit to those four policy fields on
+    a seeded `sys.lock.*` node therefore reverts on the next open while
+    the family is installed; switching the holding extension off
+    (`extension.switch` / Settings) is the durable owner escape hatch.
+    Removing a lock or detaching an existing attachment from a seeded tag
+    or field is an explicit family migration (`MigrationPoint`) or
+    `SeedRetirement`.
+  - **Holder-only writes via the sealed call chain.** `RunningCall` carries
+    `family` (the family providing the called action, or null for core) and
+    `within` (the enclosing `ActionFrame[]`, outermost first), derived and
+    frozen by `invokeCall` in `@kb/operations` and never settable by any
+    caller or request schema. Guards receive `family` and `within` read-only
+    on `GuardCall` and `CommitCall` (and in `kb-ext-sdk`); guards and
+    interceptors run at `read` scope so they cannot write even inside a
+    holder's chain, and reactions reset `CurrentCall` to null so a family's
+    reaction writes through one of its own actions. A commit admits a
+    locked write iff `holdsFor(call)` sees the holder's family in
+    `callChain(call)`; every other caller (page replica, CLI, MCP, agent,
+    HTTP, another extension, or a direct `node.batch` with a forged `via`)
+    is refused with a `WriteRefusal` (`rule: "kept"`): `"<id>: kept by
+    <by> — change it in <by>"` for CLI/agents, `"Kept by <by> — change it
+    in <by>."` for a person. `migration.preview` and `migration.apply`
+    check the planned writes against both `lockControlTxRefusal` and
+    `lockTxRefusal` with the migrating family's holds, so a family can
+    migrate its own locked data while a different family's migration
+    cannot edit its data, delete its lock/tag/field carriers, toggle
+    extension switches, or attach locks to nodes it does not own.
+  - **Force, switched-off holder, lock controls, merge driver, undo, edit
+    action, and rank.** `persistAttempt` runs `lockControlRefusal` and
+    `lockTxRefusal` whenever `systemWrites !== "system"`, so `--force` does
+    **not** bypass a lock and refusals never suggest it. Switching the
+    holding extension off (`sys.f.extension.enabled = false` on its node)
+    releases all of its locks across every surface so the owner can always
+    reach their data by a deliberate, visible step (and switching it back
+    on re-engages them). Because switching an extension off releases its
+    locks, `lockControlRefusal` refuses any write to
+    `sys.f.extension.enabled`, any extension deletion, or any write to
+    another holder's `sys.tag.lock` node when called from inside an
+    extension's action chain or a reaction (even with `--force`), so no
+    rival extension can switch a holder off, tamper with its lock, edit its
+    data, and switch it back on. `kb merge-jsonl` (the git merge driver) is
+    a file-level three-way merge of two committed histories with no
+    `RunningCall` provenance: one-sided edits to a locked node (such as the
+    holder's own action having run on another device) merge cleanly without
+    a lock check, while two-sided conflicting edits exit 3 for a human
+    decision. Undoing a holder's write replays outside the holder's call
+    chain and is refused; reversals go through the holder's actions. In the
+    UI, locked rows render identically to other rows (no owner chip), using
+    the existing read-only path (`rowTextReadOnlyReason` → hover padlock
+    and select-not-focus; `useFieldWrite` → read-only at rest with no Edit
+    unlock), disabling delete, drag, untag, add-tag and add-field ahead of
+    the write via `lockGestureRefusal`, and routing Enter or typing on a
+    locked row to `lock.edit` with `{ id }` (or showing the reason when
+    absent). `rankTx` runs inside the store after the lock check, and
+    sibling insertions never rewrite a locked sibling's `order`.
 - **System nodes**, seeded on init, are ordinary nodes with reserved ids:
   `sys.field` (the type of fields), `sys.tag` (the type of tags),
   `sys.f.type` (the "type/tag" field), `sys.f.fields` (tag→templated fields).

@@ -422,6 +422,13 @@ export interface ExtensionDeclaration {
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
   /**
+   * The locks this extension declares (DESIGN.md → Data model → Locks): each
+   * named by a local id (`sys.lock.<name>.<lock>`), held by this extension's
+   * node, filed under it, and attached to its own tags (`tags` →
+   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
+   */
+  readonly locks?: Readonly<Record<string, LockDeclaration>>;
+  /**
    * The declared options it contributes, by kind (a design system, a
    * backdrop): each named by the id its page contribution answers to.
    */
@@ -432,6 +439,22 @@ export interface ExtensionDeclaration {
    * which opening applies before it seeds.
    */
   readonly retires?: readonly SeedRetirement[];
+}
+
+/** Every aspect a lock may keep (`sys.f.lock.keeps`). */
+export type LockAspect = "node" | "children" | "fields" | "values";
+
+/** A lock declared by an extension (`ExtensionDeclaration.locks`). */
+export interface LockDeclaration {
+  readonly keeps: readonly LockAspect[];
+  /** Which fields' values `values` keeps; absent means every field. */
+  readonly fields?: readonly NodeId[];
+  /** This extension's own tags whose nodes this lock keeps (`sys.f.locks.tagged`). */
+  readonly tags?: readonly NodeId[];
+  /** This extension's own fields whose values this lock keeps on every node (`sys.f.locks.values`). */
+  readonly values?: readonly NodeId[];
+  /** Local action id in this extension (`ext.<name>.<edit>`) invoked with `{ id }` on edit gestures. */
+  readonly edit?: string;
 }
 
 /**
@@ -651,10 +674,20 @@ export interface GuardedAction {
   readonly mode: ActionMode;
 }
 
+/** One call of a running chain, sealed by the invoke core: the action and its family (null for core). */
+export interface ActionFrame {
+  readonly id: string;
+  readonly family: string | null;
+}
+
 /** A call as a guard is asked about it: everything it may read, nothing it may change. */
 export interface GuardCall {
   readonly invocation: ActionInvocation;
   readonly action: GuardedAction;
+  /** The family that provides the action this call invokes, or null for core's. */
+  readonly family: string | null;
+  /** Enclosing calls, outermost first; empty for a top-level call. Sealed by the invoke core. */
+  readonly within: readonly ActionFrame[];
   /** `invoke` for a call about to run; `list` when a surface lists the action, with no input. */
   readonly phase: "list" | "invoke";
   /** Aborted when the call is interrupted or the guard's budget runs out. */

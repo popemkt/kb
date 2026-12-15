@@ -5,6 +5,13 @@
  * ({@link writeRefusalMessage} for an agent or a command line, the page for
  * a person), so the reason is stated once and read by each.
  *
+ * A lock's write (`lockTxRefusal`, in lock.ts):
+ * - `kept`: `id` is kept by `lock` (held by `holder`, labelled `by`), and
+ *   the write changes `part` (`text`, `tags`, `place`, `delete`, `children`,
+ *   `fields`, `value`, or `lock`, naming `field` when one is involved and
+ *   `edit` when the lock declares an edit action). Only a call inside the
+ *   holder's own call chain may make it; `--force` does not bypass it.
+ *
  * A system node's write (`systemTxRefusal`, in system-write.ts):
  * - `mint`: `id` is a system id the graph does not hold, which only its
  *   owner's seed makes.
@@ -27,6 +34,30 @@
  */
 import { Schema } from "effect";
 
+const LOCK_REFUSAL_PARTS = [
+  "text",
+  "tags",
+  "place",
+  "delete",
+  "children",
+  "fields",
+  "value",
+  "lock",
+] as const;
+export type LockRefusalPart = (typeof LOCK_REFUSAL_PARTS)[number];
+
+const LockRefusalSchema = Schema.Struct({
+  rule: Schema.Literal("kept"),
+  id: Schema.String,
+  lock: Schema.String,
+  holder: Schema.String,
+  by: Schema.String,
+  part: Schema.Literals(LOCK_REFUSAL_PARTS),
+  field: Schema.optionalKey(Schema.String),
+  edit: Schema.optionalKey(Schema.String),
+});
+export type LockRefusal = typeof LockRefusalSchema.Type;
+
 const SystemRefusalSchema = Schema.Union([
   Schema.Struct({
     rule: Schema.Literals(["mint", "rank", "stamp", "children", "delete"]),
@@ -41,6 +72,7 @@ const SystemRefusalSchema = Schema.Union([
 export type SystemRefusal = typeof SystemRefusalSchema.Type;
 
 const WriteRefusalSchema = Schema.Union([
+  LockRefusalSchema,
   SystemRefusalSchema,
   Schema.Struct({ rule: Schema.Literal("virtual"), id: Schema.String }),
 ]);
@@ -58,6 +90,8 @@ const KEEPS = "its owner seeded, in their order: a person's may be added, moved 
 export function writeRefusalMessage(refusal: WriteRefusal): string {
   const { id } = refusal;
   switch (refusal.rule) {
+    case "kept":
+      return `${id}: kept by ${refusal.by} — change it in ${refusal.by}`;
     case "virtual":
       return `${id} is read from its source file, not the store; change it there`;
     case "mint":

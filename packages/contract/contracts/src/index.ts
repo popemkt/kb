@@ -60,6 +60,7 @@ export {
   madeByScript,
   listedOn,
   availableIn,
+  callChain,
   decidedActions,
   listingOf,
   onWire,
@@ -69,6 +70,7 @@ export {
 export type {
   ApprovalAsk,
   ApprovalDecision,
+  ActionFrame,
   CalledAction,
   DecidedEntry,
   RunningCall,

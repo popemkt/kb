@@ -74,6 +74,8 @@ const dropsBudget: Declares<
  */
 const fieldRows: Same<UiSdk.FieldRowProps, PageSurface.FieldRowProps> = true;
 void fieldRows;
+const viewFrame: Same<UiSdk.ProvidedView["frame"], PageSurface.ProvidedView["frame"]> = true;
+void viewFrame;
 const cues: Same<AppearanceKit.BackdropCue, PageSurface.BackdropCue> = true;
 const interactions: Same<AppearanceKit.BackdropInteraction, PageSurface.BackdropInteraction> = true;
 const dropsACue: Same<

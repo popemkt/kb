@@ -333,6 +333,35 @@ export const SYSTEM_IDS = {
    */
   managedByField: "sys.f.managedBy",
   /**
+   * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
+   * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
+   * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields
+   * whose values it keeps (refs; none: every field), and the holder's
+   * action a surface invokes when a person asks to change what it keeps
+   * (text, one: an action id). A write that changes what a lock keeps is
+   * the holder's alone: the commit admits it only inside one of the
+   * holder's own calls.
+   */
+  lockTag: "sys.tag.lock",
+  lockHolderField: "sys.f.lock.holder",
+  lockKeepsField: "sys.f.lock.keeps",
+  lockKeepsNode: "sys.lock.keeps.node",
+  lockKeepsChildren: "sys.lock.keeps.children",
+  lockKeepsFields: "sys.lock.keeps.fields",
+  lockKeepsValues: "sys.lock.keeps.values",
+  lockFieldsField: "sys.f.lock.fields",
+  lockEditField: "sys.f.lock.edit",
+  /**
+   * Where a lock applies, by the node that names it: on any node, the locks
+   * that keep that node (`sys.f.locks`); on a tag, the locks that keep every
+   * node it tags (`sys.f.locks.tagged`); on a field, the locks that keep its
+   * values on every node (`sys.f.locks.values`). Naming a lock, or taking it
+   * back, is a write of what it keeps, so it is its holder's alone.
+   */
+  locksField: "sys.f.locks",
+  locksTaggedField: "sys.f.locks.tagged",
+  locksValuesField: "sys.f.locks.values",
+  /**
    * A page head's backdrop (`backdrop.ts`): which one, how strong and which
    * way it faces, each a ref to one of its field's children.
    * Settings of core's node, and on any node, of that node's page.

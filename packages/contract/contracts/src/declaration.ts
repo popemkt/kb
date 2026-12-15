@@ -32,6 +32,7 @@ import {
   extensionNodeId,
   type DeclaredOptionSet,
   type KbNode,
+  type LockDeclaration,
   type NodeId,
   type SeedRetirement,
 } from "@kb/model";
@@ -150,6 +151,13 @@ export interface ExtensionDeclaration {
    * another declaration claims, as it does `tagDefaultViews`.
    */
   readonly tagRowViews?: Readonly<Record<NodeId, ViewKey<unknown>>>;
+  /**
+   * The locks the family declares (DESIGN.md → Data model → Locks): each named
+   * by a local id (`sys.lock.<name>.<lock>`), held by this family's extension
+   * node, filed under it, and attached to its own tags (`tags` →
+   * `sys.f.locks.tagged`) and fields (`values` → `sys.f.locks.values`).
+   */
+  readonly locks?: Readonly<Record<string, LockDeclaration>>;
   /**
    * The declared options the family contributes (DESIGN.md → Extension
    * families → Declared options), by kind: page-head backdrops

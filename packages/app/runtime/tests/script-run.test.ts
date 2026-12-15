@@ -177,6 +177,8 @@ describe("running a script once", () => {
         Effect.provideService(CurrentCall, {
           invocation: outer,
           action: { id: outer.id, mode: { kind: "read" } },
+          family: null,
+          within: [],
           scope: "read",
         }),
         Effect.provide(kbRuntimeLayer(ctx)),

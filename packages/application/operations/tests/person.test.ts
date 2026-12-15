@@ -26,7 +26,8 @@ function running(invocation: ActionInvocation): RunningCall {
   return {
     invocation,
     action: { id: invocation.id, mode: { kind: "write" } },
-    depth: 1,
+    family: null,
+    within: [],
     scope: "write",
   };
 }

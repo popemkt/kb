@@ -322,12 +322,32 @@ export interface CalledAction {
   readonly batchOf?: readonly BatchPart[] | undefined;
 }
 
+/**
+ * One call of a running chain, as the invoke core records it: the action it
+ * invokes, and the family that provides that action (its plugin's root
+ * name, `ext:<name>` in the registry's `source`), or null for core's.
+ */
+export interface ActionFrame {
+  readonly id: string;
+  readonly family: string | null;
+}
+
 /** The call a handler runs as: the invocation, and the action it invokes. */
 export interface RunningCall {
   readonly invocation: ActionInvocation;
   readonly action: CalledAction;
-  /** How many calls deep it runs: 1 for a call a surface made, one more for each made inside another. */
-  readonly depth?: number;
+  /** The family that provides the action this call invokes, or null for core's. */
+  readonly family: string | null;
+  /**
+   * The calls this one runs inside, outermost first: empty for a call a
+   * surface made, and each call made inside another adds that one. The
+   * invoke core derives it from the call it nests in, and nothing a caller
+   * sends can name it, so a commit can tell a family's own action, and
+   * every call made inside one, from a call anyone could make
+   * (`lockTxRefusal` in `@kb/model`). How deep a call runs is its length
+   * plus one.
+   */
+  readonly within: readonly ActionFrame[];
   /**
    * The scope a call made from here is made at. While the action's own
    * handler runs it is the action's mode. While interceptors and guards
@@ -336,6 +356,15 @@ export interface RunningCall {
    * before that write is allowed, or in the middle of its commit.
    */
   readonly scope: ActionMode["kind"];
+}
+
+/**
+ * The chain `call` runs in, outermost first, ending with `call` itself: the
+ * calls it runs inside (`RunningCall.within`), then its own. Empty outside
+ * any call.
+ */
+export function callChain(call: RunningCall | null): readonly ActionFrame[] {
+  return call === null ? [] : [...call.within, { id: call.action.id, family: call.family }];
 }
 
 /**

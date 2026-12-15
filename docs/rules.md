@@ -47,7 +47,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Admission gate | AGENTS.md#gate-run-first | repo | Every commit is admitted through the one pre-commit gate; a missing tool is restored, never worked around. | prose | — |
 | Batch related changes in one reviewable PR | docs/ci.md#batches | repo | Related changes land together, with separate structural and behavior commits. | prose | — |
 | Canonical statements | AGENTS.md#canonical-statements | repo | Every rule, principle and decision has exactly one home; other files link to it and never restate it. Restatement is drift. | prose | — |
-| Data-plane freedom: constrain before you lock | AGENTS.md#data-plane-freedom | repo | A family protects its data first by the field's constraints, enforced at the commit on every surface: the type and its form, the option source (children, a tag, a query), a closed option set, the family's commit guard. It locks only its identity and structure (its ids, its seeded nodes, what they ship) and values that mirror something outside the person's hand which no constraint can check, such as a synced event's Google Calendar id. A value its constraints keep valid is managed (sys.f.managedBy), not locked: days' period key is the example. | prose | The commit enforcing a ref field's target constraint, and the managed-field commit lock for values no constraint can check (gap 01M74AS94FM8GDGF3W10M84P43), each with a contract property. |
+| Data-plane freedom: constrain before you lock | AGENTS.md#data-plane-freedom | repo | A family protects its data first by the field's constraints, enforced at the commit on every surface: the type and its form, the option source (children, a tag, a query), a closed option set, the family's commit guard. It locks only three things: its identity and structure (its ids, its seeded nodes, what they ship), values that mirror something outside the person's hand which no constraint can check (such as a synced event's Google Calendar id), and records explicitly locked through kb's lock primitive (sys.tag.lock), releasing when the holding extension is switched off. A value its constraints keep valid is managed (sys.f.managedBy), not locked: days' period key is the example. | prose | The commit enforcing a ref field's target constraint; commit locks are enforced by lockTxRefusal and tested across runtime, MCP, HTTP, and UI suites. |
 | Domain typing — discriminator over optional | DESIGN.md#domain-typing--effect-schema | repo | If the rule for when a field appears is encodable, lift it into a discriminator instead of declaring an optional field. | prose | — |
 | Domain typing — literal discriminators | DESIGN.md#domain-typing--effect-schema | repo | A discriminator is a literal or an enum of literals, never a bare string. | prose | — |
 | Domain typing — one canonical schema | DESIGN.md#domain-typing--effect-schema | repo | A shared shape is declared once and referenced; an inline re-declaration of it is a divergence waiting to drop a field. | prose | — |
@@ -1176,6 +1176,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — per-item origins in the gizmo
 - **node** — `01M41W57GRNCMBJG1RYJQTA68P`
 
+### GAP: locked field rows render read-only without exposing lock.edit inline
+
+- **expected** — A locked field row exposes the lock holder's declared edit action (sys.f.lock.edit) inline in place of ManagedNote's Edit button, matching the refusal wording.
+- **current** — useFieldWrite returns readOnly: true with managed: null so locked field rows stay inert read-only with no extra chrome (per the outliner no-rerendering direction), while row-level Enter/typing invokes lock.edit.
+- **impact** — A person inspecting a field-values-only lock (where the parent row itself is not node-locked) sees a read-only field without an inline trigger to the holder's edit action.
+- **closes** — Expose lock.edit on locked field rows (e.g. a hover action or compact trigger beside the field value) without adding an always-visible owner chip, then remove this gap.
+- **rule** — Data-plane freedom: constrain before you lock
+- **node** — `01M9V3QSDEHH7BYN31MXQHBNDN`
+
 ### GAP: Manage capture devices with verified host approval
 
 - **expected** — A person can inspect, pair and revoke their devices from an authenticated host surface. Pairings survive a store move and expired codes are retired.
@@ -1183,15 +1192,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Moving a store requires re-pairing and old pairing rows may accumulate. The person needs host CLI access for administration.
 - **closes** — Give the store a portable identity and add authenticated pairing and revocation with expiry cleanup.
 - **node** — `01M7QT8Z33KEHWZ5KNQXRWGYZ4`
-
-### GAP: managed-field commit lock
-
-- **expected** — A field whose value mirrors something outside the store, which no constraint can check (routines' gcal sync fields: the event id, its status, synced at), is locked to its family: the commit admits its values only from that family's actions, on every surface, and the editor names the action to use instead of an Edit.
-- **current** — sys.f.managedBy declares that a family manages a field, and the page puts an Edit step in front of a person's write, but the commit admits the write from anyone. Days needs no more (its period-key and unique-key guards keep every key valid); routines' sync fields have no constraint that could tell a right event id from a wrong one.
-- **impact** — A person's or an agent's write to a sync field can corrupt the sync's bookkeeping: a wrong gcal event id re-creates or orphans a Google event. A family that wants protection today can only reach for the sys.* node lock, which is the wrong grain.
-- **closes** — The commit reads sys.f.managedBy against the call's owning family (the called action's owner, part of the action contract), for fields that declare the lock; the field row shows the family's action in place of Edit. Only where no constraint can do the job (data-plane freedom: constrain before you lock). Owner decision first: how a field declares the lock (a value beside sys.f.managedBy, such as a managed/locked option), and how the commit learns the calling action's family (the owner of CurrentCall's action id).
-- **rule** — Data-plane freedom: constrain before you lock
-- **node** — `01M74AS94FM8GDGF3W10M84P43`
 
 ### GAP: module namespace-member width and served SDK membership remain unmeasured
 

@@ -24,6 +24,14 @@ const names: RefusalNames = {
 };
 
 const REFUSALS: readonly WriteRefusal[] = [
+  {
+    rule: "kept",
+    id: "n.exp",
+    lock: "sys.lock.kitty.expense",
+    holder: "sys.extension.kitty",
+    by: "Kitty",
+    part: "text",
+  },
   { rule: "virtual", id: "sys.extensions" },
   { rule: "mint", id: "sys.new" },
   { rule: "rank", id: "sys.tag.routine" },
@@ -58,6 +66,19 @@ describe("a refused write, worded for a person", () => {
     expect(
       personRefusal({ rule: "setting", id: "sys.tag.routine", field: "sys.f.views" }, names),
     ).toBe("Events sets the views of event.");
+    expect(
+      personRefusal(
+        {
+          rule: "kept",
+          id: "n.exp",
+          lock: "sys.lock.kitty.expense",
+          holder: "sys.extension.kitty",
+          by: "Kitty",
+          part: "text",
+        },
+        names,
+      ),
+    ).toBe("Kept by Kitty — change it in Kitty.");
   });
 
   it("says kb owns a node no family seeds", () => {
