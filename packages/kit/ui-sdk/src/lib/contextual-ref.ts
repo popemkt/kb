@@ -40,6 +40,7 @@ import { viewHostsIn } from "./view-hosts";
 import type { OutlineNode } from "./types";
 import {
   contextualTargetOf,
+  isDocumentOf,
   lockHolderLabel,
   nodeLockOf,
   nodeTitleOf,
@@ -116,6 +117,15 @@ export function rowTitle(node: OutlineNode, schema: SchemaIndex): string {
   const shownId = shownNodeId(node);
   if (shownId !== node.id && schema.get(shownId) === undefined) return text;
   return nodeTitleOf(shownId, shownNode(node, schema), (id) => schema.get(id), viewHostsIn(schema));
+}
+
+/**
+ * Whether the node a row shows is a markdown document (DESIGN.md → Data
+ * model → tag behaviours, document): a page reads its text whole, in
+ * blocks, while every name of it is its title ({@link rowTitle}).
+ */
+export function rowIsDocument(node: OutlineNode, schema: SchemaIndex): boolean {
+  return isDocumentOf(shownNode(node, schema), (id) => schema.get(id));
 }
 
 /**

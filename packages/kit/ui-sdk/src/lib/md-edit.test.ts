@@ -15,7 +15,7 @@ import {
   insertAtSelection,
   inlineNodes,
   isCanonicalInline,
-  type InlineNode,
+  type MdNode,
   readInlineInput,
   renderInlineMarkdown,
   revealMarkupAtSelection,
@@ -441,7 +441,7 @@ describe("text put in at the selection", () => {
 });
 
 /** Every element tag in a tree, a wrapper's or a mark's span left out. */
-function elementTags(nodes: readonly InlineNode[]): string[] {
+function elementTags(nodes: readonly MdNode[]): string[] {
   return nodes.flatMap((node) =>
     typeof node === "string"
       ? []

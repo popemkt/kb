@@ -1,0 +1,6 @@
+{
+  "reason": "Markdown documents. @kb/ui-sdk draws a document's blocks: MdDocument, the read-only component a page shows a document in, and MD_FROM_ATTR, the source offset each top-level block carries so a click opens the source where the reader was.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 2 }
+  }
+}

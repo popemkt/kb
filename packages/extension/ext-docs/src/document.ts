@@ -1,4 +1,4 @@
-import type { KbNode, NodeId } from "@kb/model";
+import { isDocumentOf, type KbNode, type NodeId } from "@kb/model";
 import { renderText, type TemplateContext } from "@kb/contracts";
 import { fieldLines, rowIds, typeRefIds } from "./nodes.ts";
 
@@ -10,6 +10,11 @@ import { fieldLines, rowIds, typeRefIds } from "./nodes.ts";
  * order each tag lists them (`sys.f.fields`), then its own children. A
  * checklist, a framework or a glossary kept as nodes renders through it
  * with no template of its own.
+ *
+ * A markdown document (DESIGN.md → tag behaviours, document) is already a
+ * document: it is written as its text, verbatim, and nothing is injected
+ * before it, no heading of its title and no rewritten reference, since its
+ * own first heading is its title and a `[[` in its code is code.
  */
 
 /** Headings stop deepening here; a deeper section keeps this level. */
@@ -26,6 +31,13 @@ function taggedFields(ctx: TemplateContext, node: KbNode): NodeId[] {
   return fields;
 }
 
+/** Whether `node` is a markdown document, written as it is stored. */
+const isDocument = (ctx: TemplateContext, node: KbNode): boolean =>
+  isDocumentOf(node, (id) => ctx.nodes.get(id));
+
+/** A document's own lines, as stored, then a blank line. */
+const verbatim = (node: KbNode): string[] => [node.text, ""];
+
 function block(ctx: TemplateContext, node: KbNode, level: number, seen: Set<NodeId>): string[] {
   if (seen.has(node.id)) return [];
   seen.add(node.id);
@@ -33,6 +45,9 @@ function block(ctx: TemplateContext, node: KbNode, level: number, seen: Set<Node
   const children = node.children
     .map((id) => ctx.nodes.get(id))
     .filter((child): child is KbNode => child !== undefined);
+  if (isDocument(ctx, node)) {
+    return [...verbatim(node), ...children.flatMap((child) => block(ctx, child, level, seen))];
+  }
   if (typeRefIds(node).length === 0) {
     const own = text.trim() === "" ? [] : [text, ""];
     return [...own, ...children.flatMap((child) => block(ctx, child, level, seen))];
@@ -60,7 +75,8 @@ export function document(rows: unknown[][], ctx: TemplateContext): string {
         .map((id) => ctx.nodes.get(id))
         .filter((child): child is KbNode => child !== undefined)
         .flatMap((child) => block(ctx, child, 2, seen));
-      return [`# ${renderText(root.text, ctx)}`, "", ...body];
+      const head = isDocument(ctx, root) ? verbatim(root) : [`# ${renderText(root.text, ctx)}`, ""];
+      return [...head, ...body];
     })
     .join("\n")
     .trimEnd();

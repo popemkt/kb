@@ -625,6 +625,65 @@ describe("cli e2e (tmpdir)", () => {
     });
   });
 
+  test("a markdown document's text round-trips byte for byte, and is named by its title", async () => {
+    const lesson = [
+      "---",
+      "source: ts-features/casting",
+      "---",
+      "# TypeScript Casting & Type Assertions Deep Dive",
+      "",
+      "An exhaustive guide: why double casting (`as unknown as T`) is dangerous.  ",
+      "",
+      "---",
+      "",
+      "## 1. Casting vs. Type Assertion",
+      "- `(int)3.14` in C# truncates the float.",
+      "\t- `dynamic_cast<T*>` in C++ inspects RTTI tables.",
+      "",
+      "```ts",
+      "// 🔒 COMPILE-TIME: 'as' tells the compiler to treat 'val' as 'User'",
+      "const user = val as User;",
+      "```",
+      "",
+      "| TypeScript Source Code | Emitted JavaScript Code |",
+      "| :--- | :--- |",
+      "| `const user = rawData as User;` | `const user = rawData;` |",
+      "",
+      "```",
+      "┌──────────────────────────────┐",
+      "│  rawData ──[ as User ]──►    │",
+      "└──────────────────────────────┘",
+      "[[ -f x ]] && echo <b>raw</b>",
+      "```",
+      "",
+      "> Note: see [narrowing](../narrowing/README.md) and [the handbook](https://www.typescriptlang.org/docs/handbook/2/narrowing.html).",
+      "",
+      "",
+    ].join("\n");
+    await kb(["init", "--bare"]);
+    const tag = JSON.parse((await kb(["tag", "define", "doc"])).stdout).output.id as string;
+    expect((await kb(["set", tag, SYSTEM_IDS.tagDocumentField, "true"])).code).toBe(0);
+    // After `--`: a document may start with `---`, which is no option.
+    const added = await kb(["add", "--top", "--tag", "doc", "--", lesson]);
+    expect(added.code).toBe(0);
+    const id = JSON.parse(added.stdout).output.id as string;
+
+    // Stored, read back and exported: the same bytes.
+    const stored = (await readFile(join(root, ".kb", "nodes.jsonl"), "utf8"))
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => JSON.parse(line) as KbNode)
+      .find((node) => node.id === id);
+    expect(stored?.text).toBe(lesson);
+    expect(JSON.parse((await kb(["get", id])).stdout).output.node.text).toBe(lesson);
+    const exported = JSON.parse((await kb(["export", id, "--format", "json"])).stdout).output;
+    expect((JSON.parse(exported.text) as { text: string }[])[0]?.text).toBe(lesson);
+
+    // Named by its title wherever a name is shown; found by its body.
+    const found = JSON.parse((await kb(["search", "RTTI"])).stdout).output.rows as string[][];
+    expect(found).toContainEqual([id, "TypeScript Casting & Type Assertions Deep Dive"]);
+  });
+
   test("add --outline - reads stdin; it refuses <text>, --tag, --prop and --id", async () => {
     await kb(["init", "--bare"]);
     const prevStdin = process.stdin;

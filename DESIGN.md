@@ -652,8 +652,8 @@ type PropValue =
   copied, so a field a family adds to its tag reaches every subtype at once
   (the seed unions what it ships into a seeded tag's additive lists, after
   the person's).
-- **A tag shapes the nodes it is on** (tag behaviours). Five settings,
-  fields like any other, say how; four are on every tag (`sys.tag`'s
+- **A tag shapes the nodes it is on** (tag behaviours). Six settings,
+  fields like any other, say how; five are on every tag (`sys.tag`'s
   template) and one on every field (`sys.field`'s). Each is read along a
   node's kinds, nearest first (`kindsOf`), as templates are, by
   `@kb/model`'s `tag-behaviour.ts`, the one reader. Child tag and fill
@@ -712,6 +712,39 @@ type PropValue =
     field's write is `node.update`, which every surface reaches. A
     checkbox field of a family, such as checklist's `done`, is a box
     once a tag names it.
+  - **document** (`sys.f.tag.document`, on a tag; one, checkbox). A node
+    of the tag is a markdown document (`isDocumentOf`, the nearest kind
+    that says either way, so a tag that extends a document tag may say it
+    is not one). Its text is the whole document: one string, stored as
+    written, and nothing reads it into child nodes, strips it or rewrites
+    it. What it changes is read, never written:
+    - **Its name is its title.** `nodeTitleOf` reads a document's own
+      words as `documentTitle` (`@kb/model`'s `block.ts`): the first block
+      of its text that has words, past a leading YAML frontmatter block
+      and any rule, a heading's `#` marks dropped and a paragraph's first
+      line taken, cut to 120 characters at a word. So a breadcrumb, a
+      tab, a list, a search answer, a reference's pill and an outline row
+      name a 270-line README by its first heading, and a title template on
+      a nearer kind still wins, its `[[sys.f.node.text]]` reading as that
+      title. A document with no words is named as any node without them.
+      Search still finds it by any word of its text.
+    - **Its page reads it whole.** The block grammar (`block.ts`: ATX
+      headings, paragraphs, nested lists, block quotes, rules, fenced code
+      with its language, GFM tables, the frontmatter; inline content is
+      `inline.ts`'s) is what a page draws it in, in the place of its title,
+      whose first heading is the title (DESIGN-UI.md → Markdown documents).
+      Raw HTML is text, and what the grammar does not read (setext
+      headings, indented code, reference definitions, hard breaks) stays
+      paragraph text, so nothing is lost.
+    - **It is written out as it is stored.** An export and an outline copy
+      write a document's whole text (`nodeWrittenTextOf`), and a docs
+      template writes it verbatim, with no heading of its title injected
+      and no reference rewritten (a `[[` in its code is code). The CLI and
+      MCP print the stored text, as they do every node's.
+
+    Its option is a tag setting, so one tagging opts many nodes in and any
+    view family reads the same fact; with the outline off, core's read
+    view draws it the same way.
 - **Ref targets are declared on the field node**, by exactly one of three
   carriers: `sys.f.targetQuery` (general form — parameter-free EDN whose rows
   name node ids), `sys.f.targetTag` (sugar — union of the listed tags'

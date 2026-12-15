@@ -16,6 +16,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { extensionRow, type GraphSnapshot, type WireNode } from "@kb/contracts";
+import { SYSTEM_IDS } from "@kb/model";
 import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES } from "@kb/bundled";
 import { outlineExtension } from "@kb/outline";
 import { NodeReadView, OutlineView, viewCatalogOf } from "@kb/views";
@@ -57,6 +58,9 @@ function node(
   return { id, text, props, children, createdAt: ISO, updatedAt: ISO };
 }
 
+/** A markdown document: its kind turns `document` on, so its text is read whole. */
+const DOC_TEXT = "# Read me\n\nWhy it **matters**.\n\n## Steps\n\n- one\n- two\n";
+
 function snapshot(): GraphSnapshot {
   return {
     rev: 1,
@@ -65,6 +69,11 @@ function snapshot(): GraphSnapshot {
       node("n.plans", "Plans", ["n.trip"]),
       node("n.trip", "Trip to **Hanoi**", ["n.flights"]),
       node("n.flights", "Book flights"),
+      node("t.doc", "doc", [], {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+        [SYSTEM_IDS.tagDocumentField]: [{ t: "bool", v: true }],
+      }),
+      node("n.doc", DOC_TEXT, [], { [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.doc" }] }),
     ],
   };
 }
@@ -181,6 +190,18 @@ describe("the outline switched off (acceptance)", () => {
     await act(async () => row?.click());
     await until(() => read("n.flights") !== null);
     expect(getPath()).toBe("/node/n.flights");
+  });
+
+  it("reads a markdown document whole, in blocks, with the outline off", async () => {
+    await act(async () => navigate("/node/n.doc"));
+    await until(() => read("n.doc") !== null);
+    const page = read("n.doc");
+    const doc = page?.querySelector("[data-md-document]");
+    expect(doc?.querySelector("h1")?.textContent).toBe("Read me");
+    expect(doc?.querySelector("h2")?.textContent).toBe("Steps");
+    expect(doc?.querySelectorAll("ul > li")).toHaveLength(2);
+    // The text is the document, not a title: no heading holds all of it.
+    expect(page?.querySelector("h1")?.textContent).toBe("Read me");
   });
 
   it("follows the outline switched on and off mid-session, at home", async () => {

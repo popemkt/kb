@@ -10,6 +10,7 @@ import {
   SYSTEM_IDS,
   checkEdits,
   checkOf,
+  isDocumentOf,
   nodeTitleOf,
   planNodeAdd,
   present,
@@ -235,5 +236,55 @@ describe("check", () => {
     const props = projectPropEdits(g, n, checkEdits(before));
     expect(props["f.status"]).toEqual([ref("opt.done")]);
     expect(checkOf({ props }, (id) => g.get(id))?.checked).toBe(true);
+  });
+});
+
+describe("document", () => {
+  const README =
+    "---\ntitle: meta\n---\n\n# Casting deep dive\n\nBody with `code`.\n\n```sh\n[[ -f x ]]\n```\n";
+  const docs = () =>
+    IndexedNodes.of([
+      seededField(SYSTEM_IDS.tagDocumentField, "document", "checkbox", AT, { one: true }),
+      seededField(SYSTEM_IDS.tagTitleField, "title", "text", AT, { one: true }),
+      tagWith("t.doc", [], { [SYSTEM_IDS.tagDocumentField]: [{ t: "bool", v: true }] }),
+      // Extends a document tag and says it is not one: the nearer kind wins.
+      tagWith("t.plain", [], {
+        [SYSTEM_IDS.extendsField]: [ref("t.doc")],
+        [SYSTEM_IDS.tagDocumentField]: [{ t: "bool", v: false }],
+      }),
+      tagWith("t.titled", [], {
+        [SYSTEM_IDS.extendsField]: [ref("t.doc")],
+        [SYSTEM_IDS.tagTitleField]: [str("Lesson: [[sys.f.node.text]]")],
+      }),
+      node("readme", README, { [SYSTEM_IDS.typeField]: [ref("t.doc")] }),
+      node("plain", README, { [SYSTEM_IDS.typeField]: [ref("t.plain")] }),
+      node("titled", README, { [SYSTEM_IDS.typeField]: [ref("t.titled")] }),
+      node("untagged", README),
+    ]);
+  const nodeOf = (id: string) => docs().get(id);
+  const titleOf = (id: string) => {
+    const held = nodeOf(id);
+    if (held === undefined) throw new Error(id);
+    return nodeTitleOf(id, held, nodeOf);
+  };
+
+  test("a node of a document tag is a document; a nearer kind may say it is not", () => {
+    expect(isDocumentOf(nodeOf("readme"), nodeOf)).toBe(true);
+    expect(isDocumentOf(nodeOf("plain"), nodeOf)).toBe(false);
+    expect(isDocumentOf(nodeOf("untagged"), nodeOf)).toBe(false);
+  });
+
+  test("a document is named by its title, read from its text past the frontmatter", () => {
+    expect(titleOf("readme")).toBe("Casting deep dive");
+    expect(titleOf("plain")).toBe(README);
+    expect(titleOf("untagged")).toBe(README);
+  });
+
+  test("a title template still wins, its node text read as the document's title", () => {
+    expect(titleOf("titled")).toBe("Lesson: Casting deep dive");
+  });
+
+  test("the stored text is never touched by being read", () => {
+    expect(nodeOf("readme")?.text).toBe(README);
   });
 });
