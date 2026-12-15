@@ -334,6 +334,55 @@ Extension families). A field whose `sys.f.configures` names its node,
 `sys.extension.<name>`, is one of its settings. Until it is trusted, only
 its own node is seeded.
 
+### Keep the outliner clean
+
+The outline draws every node's rows, and a family's seed decides how its own
+rows start out. These rules keep them clean; the
+[kb-extension-author skill](../../skills/kb-extension-author/SKILL.md) states
+them for an agent.
+
+- **Every seeded field says where it is drawn** — `sys.f.show`, one of
+  `sys.show.always` · `sys.show.filled` · `sys.show.hidden` · `sys.show.tucked`
+  · `sys.show.never` (the rule: [DESIGN.md → Data model → field
+  display](../../DESIGN.md#data-model--everything-is-a-node)). What a person
+  reads or edits stays visible — `always`, or `filled` for a value a node of
+  the kind may or may not carry, empty shown as a chip; `hidden` shows a chip
+  in the node's one line of hidden fields. Ids, timestamps and audit records
+  a person reads only when something is wrong are `tucked`, behind the chips'
+  "…"; `never` is for a node's structure and fields a surface of their own
+  draws, only. A show a person chose is theirs: the seed never rewrites it.
+
+  ```ts
+  import { FIELD_SHOW_OPTION_IDS } from "kb-ext-sdk";
+
+  seed: (at) => [{
+    id: "kitty.favorite",
+    text: "favorite",
+    props: {
+      "sys.f.type": [{ t: "ref", v: "sys.field" }],
+      "sys.f.fieldType": [{ t: "ref", v: "sys.ft.checkbox" }],
+      "sys.f.show": [{ t: "ref", v: FIELD_SHOW_OPTION_IDS.filled }],
+    },
+    children: [],
+    createdAt: at,
+    updatedAt: at,
+  }]
+  ```
+
+- **Never re-render the outliner.** kb draws `#your-tag` rows as normal rows.
+  Rich UI goes in your page (`tagDefaultViews`), a dock, or an `inline` view.
+  `tagRowViews` draws the row's text itself — a `#callout` whose text sits in
+  a tinted box — never a restyle of the whole row.
+
+- **Tuck away what a person does not read.** Beyond the fields above: machine
+  child rows — shares, line items, audit records — are children of the node
+  they belong to, which the outline draws collapsed by default (a node with
+  children starts closed, one press opens it), never top-level rows to scroll
+  past. Any row that does show carries text a person reads, never a raw id or
+  a stored blob.
+
+>>>>>>> 07265a689 (Teach extension authors the outliner rules and serve the show vocabulary)
+
 ## Declaring locks
 
 When an extension owns data that should only change through its own actions

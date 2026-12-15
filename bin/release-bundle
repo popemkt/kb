@@ -4,7 +4,7 @@
 #   out/kb-<version>/lib/kb/cli.js                  the CLI's entry, and its chunks
 #                                                   beside it (bin/build-cli)
 #   out/kb-<version>/lib/kb/packages/app/ui/dist    the UI it serves
-#   out/kb-<version>/share/kb/skills/kb             the agent skill
+#   out/kb-<version>/share/kb/skills/               the agent skills
 # packed as out/kb-<version>.tar.gz with out/kb-<version>.tar.gz.sha256.
 # The version is package.json's, or the one given as `bin/release-bundle
 # <version>` — a nightly's, which is derived, never committed
@@ -38,6 +38,7 @@ cp packages/infrastructure/child-process/src/kb-launch-flags.txt "$stage/lib/kb/
 cp -R packages/app/ui/dist "$stage/lib/kb/packages/app/ui/dist"
 mkdir -p "$stage/share/kb/skills"
 cp -R skills/kb "$stage/share/kb/skills/kb"
+cp -R skills/kb-extension-author "$stage/share/kb/skills/kb-extension-author"
 for f in README.md LICENSE; do
   if [ -f "$f" ]; then cp "$f" "$stage/"; fi
 done
