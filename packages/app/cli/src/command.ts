@@ -225,12 +225,20 @@ export const askTerminal = Effect.fn("askTerminal")(function* <R>(
         ).pipe(Effect.timeoutOption(120_000));
         return Option.isSome(answer) && /^(y|yes)$/i.test(answer.value.trim());
       }),
+    // The terminal's echo of the answer is still queued on its output when
+    // the answer arrives: the output is ended and flushed, never destroyed
+    // under those writes, which would fail the process after a yes.
     (tty) =>
-      Effect.sync(() => {
-        tty?.terminal.close();
-        tty?.input.destroy();
-        tty?.output.destroy();
-      }),
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            if (tty === null) return resolve();
+            tty.terminal.close();
+            tty.input.destroy();
+            tty.output.once("error", () => resolve());
+            tty.output.end(() => resolve());
+          }),
+      ),
   );
 });
 

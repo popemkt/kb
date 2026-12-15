@@ -1,0 +1,6 @@
+{
+  "reason": "A terminal yes no longer fails the approved call: askTerminal ends the terminal's output and waits for it to flush instead of destroying it under readline's queued echo, which raised ERR_STREAM_DESTROYED after the call succeeded. The release is now a promise rather than a sync step, so the CLI's eager graph grows by 102 bytes (measured at this commit against the limit).",
+  "raise": {
+    "cli-closure": { "bytes": 102 }
+  }
+}

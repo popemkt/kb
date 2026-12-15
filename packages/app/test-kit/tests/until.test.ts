@@ -45,7 +45,12 @@ test("the next test owns its waits", async () => {
     expect(code).toBe(1);
     expect(output).toContain("Still waiting for a result that never arrives");
     expect(output).toContain("(fail) timed-out wait");
-    expect(output).toContain("(pass) the next test owns its waits");
+    // Bun lists a passing test only when no AI agent runs it (CLAUDECODE and
+    // the like quiet its reporter); the next test is proven by the counts,
+    // which every reporter prints: one pass, and the one failure is the wait.
+    expect(output).not.toContain("(fail) the next test owns its waits");
+    expect(output).toMatch(/^\s*1 pass$/m);
+    expect(output).toMatch(/^\s*1 fail$/m);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
