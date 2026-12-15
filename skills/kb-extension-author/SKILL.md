@@ -25,6 +25,9 @@ drawn", drifting the moment the outline changes. kb draws nodes tagged
 - A dock: chrome, contributed to `DockPoint` from `kb-ext-sdk/page` —
   `ctx.contribute(DockPoint, { order, label, icon, Component })`
   (DESIGN-UI → Docks).
+- A full-page view frames itself: `provideView` takes
+  `frame: "scroll" | "fixed" | "full"` (default `"fixed"`) for how the pane
+  frames it.
 
 **`tagRowViews` shows the row's text, never a restyled row.** Use it only
 when the row's text itself is the thing being shown: a `#callout` whose text
@@ -151,19 +154,37 @@ apply: (ctx) =>
 
 ## 4. Locks
 
-kb is adding a core lock primitive to the store; the pending work is
-https://github.com/popemkt/kb/pull/311, which DESIGN.md describes today as
-"there is no such lock yet". Once it lands, an extension that must keep part
-of its data out of anyone else's hand uses that lock — not a hand-rolled
-guard — and this section states its final API.
+When an extension owns data that no constraint can validate — values that
+mirror something outside kb (a synced id), or records kept exclusively
+through its own actions (a ledger) — it protects them with a lock declared
+in `defineExtension` and stored as ordinary nodes (the rule: DESIGN.md →
+Data model → Locks; the authoring guide: docs/extensions/README.md →
+Declaring locks):
 
-<!-- TODO(kb): PR #311 has merged — point this section at the final lock API
-     in DESIGN.md and drop the guard fallback. -->
+```ts
+locks: {
+  expense: {
+    keeps: ["node", "fields", "values"], // leave "children" out so a person can add notes under the row
+    fields: ["sys.f.kitty.amount"],      // absent: "values" covers every field
+    tags: ["sys.tag.kitty.expense"],     // own tags only: attaches sys.f.locks.tagged
+    values: ["sys.f.kitty.externalId"],  // own fields only: attaches sys.f.locks.values
+    edit: "edit",                        // local action id, invoked with { id } on edit gestures
+  },
+},
+```
+
+- A declared lock is a node `sys.lock.kitty.expense` under
+  `sys.extension.kitty`; a single node is locked by writing `sys.f.locks`
+  through `node.update` from inside the holder's own action.
+- A write a lock keeps is admitted only inside the holder's own action
+  calls — the sealed provenance a guard reads on `GuardCall` / `CommitCall`
+  (`family`, `within`) — and refused for every other caller with the holder
+  named.
+- The owner's escape hatch: switching the extension off in Settings
+  releases its locks, so a person can always reach their data.
 
 ## Worked example
 
-Kitty, the shared-expenses extension (popemkt/kb-extensions →
-`extensions/kitty`), is the worked example of every rule here once its PR
-merges: https://github.com/popemkt/kb-extensions/pull/14. Until then,
-`extensions/callout` in the same repo is the live example of the row-view
-rule.
+Kitty, the shared-expenses extension
+(https://github.com/popemkt/kb-extensions, `extensions/kitty`), is the
+worked example of every rule here. Read it before writing a new extension.

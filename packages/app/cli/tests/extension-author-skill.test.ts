@@ -16,9 +16,11 @@ const text = readFileSync(SKILL, "utf8");
 
 /** Each SDK name the skill uses, and the module an author imports it from. */
 const SDK_NAMES: Readonly<Record<string, string>> = {
+  CommitCall: "kb-ext-sdk",
   Effect: "kb-ext-sdk",
   defineExtension: "kb-ext-sdk",
   FIELD_SHOW_OPTION_IDS: "kb-ext-sdk",
+  GuardCall: "kb-ext-sdk",
   guardAction: "kb-ext-sdk",
   tagDefaultViews: "kb-ext-sdk",
   tagRowViews: "kb-ext-sdk",
