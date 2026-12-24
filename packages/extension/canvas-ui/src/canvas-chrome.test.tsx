@@ -11,12 +11,23 @@ import { edgeRoute, routeMidpoint, type CanvasDoc, type CanvasNode } from "@kb/c
 import { present } from "@kb/model";
 import { projectPoint, screenBounds, viewOfPan, type ScreenRect } from "./canvas-camera";
 import { chromeReach, labelChip, labelReach, LABEL_FIELD } from "./canvas-chrome";
+import { FIRST_GIZMO, gizmoOn } from "./canvas-gizmo";
 import { CanvasPorts } from "./canvas-ports";
 import { canvasProjection } from "./canvas-projections";
 import { CanvasResizeHandles } from "./canvas-resize-handles";
 import { pressRegions } from "./canvas-visible";
 
 const noop = () => {};
+
+const square: CanvasNode = {
+  id: "square",
+  type: "shape",
+  shape: "rect",
+  x: 200,
+  y: 200,
+  width: 100,
+  height: 60,
+};
 
 /** Each element's inline style in `html`: its lengths in px, by property. */
 function stylesOf(html: string): Record<string, number>[] {
@@ -59,6 +70,7 @@ describe("the 2D chrome stands within the reach it is read by", () => {
     const handles = stylesOf(
       renderToStaticMarkup(
         createElement(CanvasResizeHandles, {
+          card: square,
           selected: true,
           onResizeStart: noop,
           onRotateStart: noop,
@@ -69,6 +81,32 @@ describe("the 2D chrome stands within the reach it is read by", () => {
     for (const handle of handles) expect(pastFace(handle)).toBeLessThanOrEqual(chromeReach(true));
     // The rotate handle is the furthest: the reach is no wider than it needs.
     expect(Math.max(...handles.map(pastFace))).toBe(chromeReach(true));
+  });
+
+  it("a locked item shows no handles, in 2D or as the 3D gizmo, and its reach leaves them out", () => {
+    const locked = { ...square, locked: true };
+    const markup = renderToStaticMarkup(
+      createElement(CanvasResizeHandles, {
+        card: locked,
+        selected: true,
+        onResizeStart: noop,
+        onRotateStart: noop,
+      }),
+    );
+    expect(markup).toBe("");
+    const size = { width: 800, height: 600 };
+    const view = viewOfPan({ x: 0, y: 0 }, 1, size);
+    const selected = new Set([square.id]);
+    const { chrome } = canvasProjection("2d");
+    const reachOf = (node: CanvasNode) =>
+      boxesOf(
+        pressRegions({ nodes: [node], edges: [] }, view, size, { chrome, selected, own: [] }),
+      )[0]?.top;
+    expect(reachOf(square)).toBe(square.y - chromeReach(true));
+    expect(reachOf(locked)).toBe(square.y - chromeReach(false));
+    const free = { ...square, id: "free" };
+    expect(gizmoOn(FIRST_GIZMO, [locked], selected)).toBeNull();
+    expect(gizmoOn(FIRST_GIZMO, [locked, free], new Set([square.id, "free"]))).toBe(FIRST_GIZMO);
   });
 
   it("an edge's label, chip or field, stands within its label reach", () => {

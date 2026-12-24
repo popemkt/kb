@@ -35,9 +35,9 @@ export function labelChip(label: string): {
   return { x: -width / 2, y: -LABEL_CHIP.height / 2, width, height: LABEL_CHIP.height };
 }
 
-/** How far an item's chrome reaches past its face: its ports, and when selected its handles. */
-export function chromeReach(selected: boolean): number {
-  return selected
+/** How far an item's chrome reaches past its face: its ports, and its handles where it shows them. */
+export function chromeReach(handles: boolean): number {
+  return handles
     ? Math.max(ROTATE_HANDLE.height, CORNER_HANDLE_SIZE / 2, PORT_SIZE / 2)
     : PORT_SIZE / 2;
 }

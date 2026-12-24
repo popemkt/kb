@@ -92,7 +92,7 @@ import { CanvasLinkMarks } from "./canvas-link-marks";
 import { CanvasCommentList, CommentsToggle } from "./canvas-comment-list";
 import { useCanvasComments } from "./use-canvas-comments";
 
-import { FIRST_GIZMO, NO_GIZMO, type GizmoChoice, type SceneGizmo } from "./canvas-gizmo";
+import { FIRST_GIZMO, NO_GIZMO, gizmoOn, type GizmoChoice, type SceneGizmo } from "./canvas-gizmo";
 import { viewOfPan, type CanvasHitItem } from "./canvas-camera";
 import { placeUnder } from "./canvas-faces";
 import type { TransformCamera } from "./canvas-transform-input";
@@ -844,7 +844,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
           }}
           onPickNode={addKbNode}
           onClosePicker={() => setPickerOpen(false)}
-          gizmo={in3d ? gizmo : null}
+          gizmo={in3d ? gizmoOn(gizmo, doc.nodes, selection.nodeIds) : null}
           onGizmoChange={setGizmo}
         />
       </div>

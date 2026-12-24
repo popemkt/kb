@@ -365,7 +365,7 @@ export function CanvasOverlays({
           count={selection.nodeIds.size + selection.edgeIds.size}
           canGroup={selection.nodeIds.size > 0}
           canUngroup={canUngroup}
-          gizmo={selection.nodeIds.size > 0 ? gizmo : null}
+          gizmo={gizmo}
           onGizmoChange={onGizmoChange}
           onGroup={onGroup}
           onUngroup={onUngroup}

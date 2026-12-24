@@ -833,14 +833,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the scene gestures tell a right press that did not pan from a right drag, and open useCanvasContextMenu at the release with the item the 3D hit test names
 - **node** — `01M5QQVBJFGF3GKZJVF151CABJ`
 
-### GAP: canvas drafts and tool presses do not snap to items or the grid
-
-- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
-- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
-- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
-- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
-- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
-
 ### GAP: canvas handles and ports keep their mouse size under a finger
 
 - **expected** — The resize and rotate handles and the edge ports reach a coarse pointer's 40px (tldraw's), from the one statement of their size (canvas-chrome.ts), which the scripts' press mask reads too
@@ -1615,14 +1607,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Draw colour as a value kind in VALUE_KINDS with a swatch picker opened from the slot.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M3KA39WTMVDWE004ZQA59FQ5`
-
-### GAP: the 3D gizmo shows over a locked selection
-
-- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
-- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
-- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
-- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
-- **node** — `01M53H6ZWR6F960M40021EF9SW`
 
 ### GAP: the action registry is build-once per process though the kernel can unload
 
@@ -2576,6 +2560,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A concurrent edit can be replaced by an older canvas document or parent link.
 - **closes** — Move Canvas document edits, related writes and import planning into the GraphWrites callback and prove concurrent edits survive on both store backends.
 - **node** — `01M7XES1FFV2N8AEZREJN7CQG7`
+
+### GAP: canvas drafts and tool presses do not snap to items or the grid
+
+- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
+- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
+- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
+- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
+- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
 
 ### GAP: canvas move release persists the unsnapped position
 
@@ -3552,6 +3544,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A graph with more than 400 distinct bullets (many multi-tag colour sets) draws the overflow as the wrong bullet in the bullet theme.
 - **closes** — A second atlas page (a texture array) or painting overflow cells on demand, with a test that a graph past the capacity draws every bullet from its own cell.
 - **node** — `01M3FNF3PFQA9J4XM76G3K7P9A`
+
+### GAP: the 3D gizmo shows over a locked selection
+
+- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
+- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
+- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
+- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
+- **node** — `01M53H6ZWR6F960M40021EF9SW`
 
 ### GAP: the Android capture app is built and tested by no gate
 
