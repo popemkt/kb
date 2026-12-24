@@ -152,8 +152,9 @@ The backend runs on **Bun** in production; the toolchain around it is **Vite+
   - `bun run knip` → the hard, unbaselined dead-code report for cleanup work
   - `bun run harness` → repository constraints plus the shared lint/Knip debt
     ratchet
-  - `bun run verify` → typecheck + lint + format check + harness; Knip admission
-    runs through the harness ratchet until its lane reaches zero
+  - `bun run verify` → typecheck + format check + harness. The harness ratchet
+    runs the lint, so its errors and its warnings come from one run, and holds
+    Knip admission until its lane reaches zero
 - **Two runners, split by package, not by file.** Every `scope:browser`
   package (`@kb/ui`, the kit, each family's UI half, and `@kb/ui-test-kit`,
   the DOM and GPU stand-ins their tests share) runs on Vitest, because
@@ -264,13 +265,17 @@ file sets on purpose.
   the root `lint` script itself, so the lint scope is authored once and the
   ledger cannot drift from what the gate lints. Where a rule means something
   different in a test, that is said once in `.oxlintrc.json` `overrides` — the
-  file glob is the scope, and the ledger just follows it.
-- **`@effect/tsgo`** has no per-file severity, so the scope lives in the
-  collector instead. Correctness-severity diagnostics count wherever they
-  appear. Suggestion-severity ones — the Effect-native preference group
+  file glob is the scope, and the ledger just follows it. An error fails the
+  same check, so `verify` lints once.
+- **Effect's diagnostics** are the ones `bun run typecheck` prints: the
+  patched `tsc` already reports them for every project, and Nx keeps what each
+  printed, so the ledger reads that answer and compiles nothing again. They
+  have no per-file severity, so the scope lives in the collector instead.
+  Correctness-severity diagnostics count wherever they appear.
+  Suggestion-severity ones — the Effect-native preference group
   (`asyncFunction`, `globalConsole`, `globalDate`, `globalTimers`,
-  `processEnv`, `globalRandom`), emitted by tsgo as `message` — count only
-  under a package's `src/`, which is kb's production code.
+  `processEnv`, `globalRandom`) — count only under a package's `src/`, which
+  is kb's production code.
 - **Knip** contributes one stable identity per dead-code finding to the same
   blocking ledger. Its raw script remains a hard report for cleanup work;
   normal admission compares the complete decoded finding set with the
