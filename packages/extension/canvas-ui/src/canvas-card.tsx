@@ -23,8 +23,8 @@ import { type CanvasKbNode, type CanvasTextNode, itemPaint, withBox } from "@kb/
 import type { FaceLayout } from "./canvas-face";
 import { ItemOutline } from "./canvas-item-outline";
 import { inkStyle, wordsStyle } from "./canvas-dom-paint";
-import { CanvasPorts } from "./canvas-ports";
-import { CanvasResizeHandles, type CanvasCorner } from "./canvas-resize-handles";
+import { CanvasCardHandles } from "./canvas-card-handles";
+import type { CanvasCorner } from "./canvas-resize-handles";
 
 interface KbCardProps extends FaceLayout {
   card: CanvasKbNode;
@@ -191,9 +191,9 @@ export function KbNodeCard({
           />
         }
       />
-      <CanvasPorts onPortDown={onPortDown} />
-      <CanvasResizeHandles
+      <CanvasCardHandles
         selected={selected}
+        onPortDown={onPortDown}
         onResizeStart={onResizeStart}
         onRotateStart={onRotateStart}
       />
@@ -285,9 +285,9 @@ export function TextCard({
         }}
         onPointerDown={(e) => e.stopPropagation()}
       />
-      <CanvasPorts onPortDown={onPortDown} />
-      <CanvasResizeHandles
+      <CanvasCardHandles
         selected={selected}
+        onPortDown={onPortDown}
         onResizeStart={onResizeStart}
         onRotateStart={onRotateStart}
       />
