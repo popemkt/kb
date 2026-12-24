@@ -7,12 +7,12 @@
  */
 import type { ReactNode } from "react";
 import { useFollow, useNodes, useOpenNode, useRefLook } from "../hooks";
-import { cn } from "../lib/cn";
 import { bulletClickIntent, nodeTarget } from "../lib/follow";
 import type { OutlineNode, TagBadge } from "../lib/types";
 import { Bullet } from "./bullet";
 import { MdView } from "./md-view";
 import { NodeRow } from "./node-row";
+import { RowActions } from "./reveal";
 import { TagChipGroup } from "./tag-chip";
 
 /** Whether what the list draws under the row is shown, and how to switch it. */
@@ -38,10 +38,8 @@ interface NodeLinkRowProps {
    */
   readonly fold?: NodeLinkFold | undefined;
   /**
-   * An action on the node the row names (Link, say). It is drawn over the
-   * row's right end while the row is hovered or holds focus, and takes no
-   * width, so showing it never moves the row's words (DESIGN-UI.md →
-   * "Row actions take no width").
+   * An action on the node the row names (Link, say), laid over the right end
+   * of its words (`RowActions`).
    */
   readonly action?: ReactNode;
 }
@@ -101,7 +99,7 @@ export function NodeLinkRow({
               tags after it stay uncovered and tappable. */}
           <div className="relative min-w-0 flex-1" data-row-words="true">
             <MdView text={text} className="text-foreground/85" onFollow={follow} refs={refs} />
-            {action !== undefined && <RowAction>{action}</RowAction>}
+            {action !== undefined && <RowActions touch="rest">{action}</RowActions>}
           </div>
           {tags.length > 0 && (
             <TagChipGroup
@@ -115,44 +113,5 @@ export function NodeLinkRow({
         </>
       }
     />
-  );
-}
-
-/**
- * The row's action, laid over the right end of its words, before its
- * tags: absolute, so it takes no width; shown while the row is hovered or
- * something in it holds focus, and always where nothing hovers; on a
- * ground of the page's own colour, faded in from the left, so the words
- * under it stay legible up to it. Only the action itself takes the
- * pointer, and only while shown: the fade never does, so a tap or click
- * beside the action still reaches the row.
- * NodeBlock's view toolbar lays itself over its row on its own terms.
- * GAP [[01M7ZN612X0JRVRG29RARKF1DR]]
- */
-function RowAction({ children }: { readonly children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "absolute right-0 top-0 flex items-center pl-6 pr-1",
-        "bg-linear-to-r from-transparent via-background via-40% to-background",
-        "pointer-events-none opacity-0 transition-opacity duration-100",
-        "group-hover/node:opacity-100 group-focus-within/node:opacity-100",
-        "[@media(hover:none)]:opacity-100",
-      )}
-      style={{ height: "var(--kb-row-h)" }}
-      data-row-action="true"
-    >
-      <span
-        className={cn(
-          "pointer-events-none",
-          "group-hover/node:pointer-events-auto group-focus-within/node:pointer-events-auto",
-          "[@media(hover:none)]:pointer-events-auto",
-        )}
-        data-row-action-target="true"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {children}
-      </span>
-    </div>
   );
 }

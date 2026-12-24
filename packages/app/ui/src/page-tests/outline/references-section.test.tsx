@@ -189,14 +189,14 @@ describe("node page references", () => {
       present(find('[data-unlinked-mention-id="n.tagged"]'), "tagged mention"),
     );
     const words = present(row.querySelector("[data-row-words]"), "the words' column");
-    const action = present(row.querySelector("[data-row-action]"), "Link's overlay");
+    const action = present(row.querySelector("[data-row-actions]"), "Link's overlay");
     const chip = present(row.querySelector("[data-tag-chip]"), "the tag chip");
     expect(words.contains(action)).toBe(true);
     expect(words.contains(chip)).toBe(false);
-    // The fade never takes the pointer; only Link's own target does, while shown.
+    // The overlay never takes the pointer; only Link does, while it shows.
     expect(action.className).toContain("pointer-events-none");
-    expect(action.className).not.toMatch(/:pointer-events-auto/);
-    const target = present(row.querySelector("[data-row-action-target]"), "Link's target");
+    const target = present(action.querySelector("[data-reveal]"), "Link's reveal");
+    expect(target.className).toContain("kb-hidden");
     expect(target.contains(row.querySelector('[data-link-mention="n.tagged"]'))).toBe(true);
   });
 
@@ -270,7 +270,7 @@ describe("node page references", () => {
       expect(find('[data-link-mention="n.plain"]')?.hasAttribute("disabled")).toBe(false),
     );
     // The action is laid over the row, not beside it.
-    expect(find('[data-unlinked-mention-id="n.plain"] [data-row-action]')).not.toBeNull();
+    expect(find('[data-unlinked-mention-id="n.plain"] [data-row-actions]')).not.toBeNull();
     await act(async () => present(find('[data-link-mention="n.plain"]'), "Link").click());
     await settled(() => expect(find('[data-backlink-id="n.plain"]')).not.toBeNull());
     expect(find('[data-link-mention="n.plain"]')).toBeNull();

@@ -869,24 +869,42 @@ in the same write. The CLI and MCP make the same moves with `node.update`
   only. The footer names that alternate pick (⌥↵ move only). Both steps are
   made by one function from which pick leaves a reference, so the two
   cannot drift apart.
-- **A drag** starts on a row's bullet: a press that travels past its
-  pointer's slop (`POINTER_SLOPS`) before a long press is a drag; a press
-  that does not stays a click (zoom), and a finger held still stays the
-  menu (`useMenuGesture`). A finger drags as a mouse does: the bullet is
-  `touch-action: none`, so the page does not scroll under it. While it
-  lasts, a ghost of the row (and how many rows go with it) follows the
-  pointer, right of it and below the row aimed at so that row stays
-  readable (`ghostAt`), and a drop line shows where the rows will land: above or below
-  the row under the pointer, as its sibling, or, with the pointer past that
-  row's text start or below a row whose children are shown, as its first
-  child, a collapsed row opening to show them. Near the top or bottom of the
-  scroller the page scrolls. Escape cancels it. Over a row being moved, or
-  one under it, no line is shown and a drop moves nothing. Each drop lands
-  where its line was.
+- **A drag** starts on a row's bullet, once a press that may carry the row
+  travels past its pointer's slop (`POINTER_SLOPS`); a press that does not
+  stays a click (zoom). A mouse's or a pen's press may carry it at once, a
+  finger's only after a hold (`LONG_PRESS_MS`; `usePressGesture`,
+  `@kb/ui-sdk`), so a swipe that starts on a bullet scrolls the page and
+  moves nothing. The hold opens the row's menu: lifting leaves the menu
+  open, and moving puts it away and drags. The page stays still under a
+  press that may carry a row. A projected row has no place of its own to
+  leave, so its bullet only clicks. While the drag lasts, a ghost of the row
+  (and how many rows go with it) follows the pointer, right of it and below the row aimed at so
+  that row stays readable (`ghostAt`), and a drop line shows where the rows
+  will land: above or below the row under the pointer, as its sibling, or,
+  with the pointer past that row's text start or below a row whose children
+  are shown, as its first child, a collapsed row opening to show them. Near
+  the top or bottom of the scroller the page scrolls. Escape puts the rows
+  down where they were, and so does the platform taking the touch away. Over
+  a row being moved, or one under it, no line is shown and a drop moves
+  nothing. Each drop lands where its line was.
 - After a move, the rows moved stay selected where they landed when they
   are drawn there, else the selection goes to the row before where they
   were, as after Delete, and a toast says where they went; a move that
   left references selects them.
+
+**A delete or a move can be taken back without a key.** A mouse comes with
+⌘Z, and the page shows what a write did, so a toast is only for what it does
+not show (a row moved where it is not drawn). Where nothing hovers
+(`nothingHovers`, `hover: none`) every delete and every move of rows
+anywhere says what it did, with Undo beside it: "Deleted Colophon · Undo",
+"Moved to Garden plan · Undo". Undo is the page's undo, offered only while
+that write is still the last one the page made, so it never takes back
+another. A caller says what its write did and whether the page shows it
+(`aboutToWrite`, `deleteNodes`, `@kb/ui-sdk`), and never asks what is
+pointing. ⌘K's _Undo_ and _Redo_ (`sys.cmd.undo`, `sys.cmd.redo`) take the
+same steps on any device, and say so when there is none. On a canvas they
+step the page's writes, never the canvas's own (GAP
+[[01MAN3DV9WBD6J8CVVASNEAVG2]]).
 
 **What rows hold, read and copied: Count words and Copy node ID.** Two
 node commands that act on many rows and write nothing. The rows Count words
@@ -986,10 +1004,13 @@ is its one-flavour case).
   They are the graph's, not this device's: a choice made in one tab is the
   next tab's. The dialog's code loads when it first opens.
 
-A toast says what kind it is (`toast(message, kind)`): `info` for what was
-done, such as a count, a copy or where a move put rows, and `error`, the
-default, for what failed or was refused. Only an error is drawn as a
-failure and counted as one (`PageEvents.errors`).
+A toast says what kind it is (`toast(message, kind, action)`): `info` for
+what was done, such as a count, a copy or where a move put rows, and
+`error`, the default, for what failed or was refused. Only an error is drawn
+as a failure and counted as one (`PageEvents.errors`). It may offer one
+action (`ToastAction`: a label and what it runs), drawn as a button beside
+its words only while pressing it would still do what it says (`stands`). A
+toast leaves after 6 seconds, or when it is pressed.
 
 **Caret geometry is measured, not guessed.** `lib/caret.ts`
 exposes `readCaretGeometry` (range rects → real line detection),
@@ -1259,12 +1280,13 @@ Tana keeps a search node's expression behind "Edit query", the builder
 that opens it is the node's own view toolbar, beside its view modes and
 filters: a Query button (`data-query-toggle`, `aria-expanded`,
 `aria-controls` the builder). On a row the toolbar shows on hover or focus
-within, and stays while anything it opened is open; on a zoomed query page it
-sits in the header, one click from the query, never behind the plain list's
-gear. A zoomed query page draws the query's results as its rows, as under a
-query row, and ends in a ghost row that adds a result, not a child: what it
-adds is a node the query answers, not a child of the query (Frame views →
-_Adding to a frame_). Open or closed is the outline's
+within, and stays while anything it opened is open. Where nothing hovers it
+is one gear, shown while the row holds focus, that opens it. On a zoomed
+query page it sits in the header, one click from the query, never behind the
+plain list's gear. A zoomed query page draws the query's results as its
+rows, as under a query row, and ends in a ghost row that adds a result, not a
+child: what it adds is a node the query answers, not a child of the query
+(Frame views → _Adding to a frame_). Open or closed is the outline's
 screen state per node (`queryBuilders`), kept for the session and never
 written to the graph. A query that says nothing yet — no EDN or no
 conditions — opens its builder; one that says something
@@ -1430,7 +1452,7 @@ column, so each starts on the text column the page's rows start on:
 3. **Its tags and owner**, a line drawn only when it has either.
 4. **Its view control**, on a line of its own.
    - On a list page it is the one quiet gear, shown on hover or keyboard
-     focus of the head.
+     focus of the head, and always where nothing hovers.
    - On a projected view or a query page it is the whole toolbar. The view
      is that page's content, and the toolbar holds its filters and query.
 
@@ -1466,6 +1488,51 @@ of nesting, and showed a "+" with no words beside it in one place and
 guessing. Adding the first row still has a place, and adding the next is
 Enter.
 
+#### A quiet action shows and presses together
+
+A quiet action is a control its box offers but does not draw at rest: a
+value's remove and add, a tag chip's remove, a page head's View options, a
+row's view toolbar, a pane tab's close, an ontology member's Pin and
+Exclude, a day's "+", a canvas card's ports. `Reveal` (`@kb/ui-sdk`) is the
+one way to hide one, but for an event line's choices, which still hide
+themselves (GAP [[01M7FCAK9J8CW07B0W958HDWYR]]). The
+`design-tokens/no-raw-reveal` lint refuses `opacity-0` shown by a group's
+hover anywhere else.
+
+- **Hidden, it takes no press.** Its opacity and its pointer events change
+  together, by one utility each way (`kb-hidden`, `kb-shown`), so a press on
+  what looks like blank space is never an action's.
+- **Its box's hover or focus shows it**, and so does something it opened
+  being open (a control of it is `aria-expanded`). It is a Tab stop, so Tab
+  onto it shows it. A row's box is its own line: a row under it does not
+  show its actions.
+- **Where nothing hovers (`hover: none`), each says how it shows**
+  (`touch`). `rest` is always: View options, Link, an ontology's actions, a
+  tab's close. `focus` is while its box holds focus, for the ones a page
+  would otherwise draw one of per value, tag or row: a tap on a value shows
+  its remove and add. Pressing one keeps the focus that shows it. A tap on a
+  tag goes to it, so a finger removes one from the row's menu (_Remove
+  tag…_).
+- **A finger's target is wider than the button.** On a coarse pointer an
+  icon button in a `Reveal` takes a press 44px wide by its line's height.
+  Neighbours stand that far apart, and a value's words stand clear of it.
+
+**Row actions take no width** (`RowActions`). A row's own actions, such as
+Link on an unlinked mention or an outline row's view toolbar, are laid over
+the right end of its first line. They sit on the page's own ground, faded in
+from the left, so the words under them stay legible up to them. Showing them
+never moves or rewraps a word of the row. The fade takes no press, so a
+click or tap beside them still reaches the row. Where nothing hovers a row's
+view toolbar is one gear, which opens the bar, since the whole bar would
+cover the row's words. The alternatives we rejected:
+
+- an inline button: it pushed the row's words aside;
+- a reserved actions gutter: it shortens every row to keep space for an
+  action that most rows never show;
+- the row's menu only (⌘K or the bullet's menu): it is a reach for the
+  one thing a reader comes to Unlinked mentions to do;
+- keyboard only: it hides the action from the pointer.
+
 #### One rhythm
 
 - A line's glyph is level with its first line of text, however many lines
@@ -1482,8 +1549,8 @@ Enter.
 A node's page (`/node/<id>`, the outline rooted at the node) is the same
 for every node: a day, a tag, a person's note. Under the page head come
 its title, tags and fields, its children in its view, and then what
-reaches it from elsewhere: for a tag or field, what carries it (Schema),
-then its References.
+reaches it from elsewhere: for a tag or field, the nodes it is on, then its
+References.
 
 - **The crumbs never scroll sideways.** The head's crumb row (Home, then
   each node down to the page's) keeps Home and the page's own node on
@@ -1511,6 +1578,15 @@ then its References.
     without a hover; once the page holds one, it shows on hover
     ([A ghost row is an add row](#a-ghost-row-is-an-add-row)). Nothing is
     written until the person asks.
+- **A definition's instances are links** (`schema-section.tsx`). A tag's page
+  lists its fields, then "Tagged instances"; a field's page lists "Nodes with
+  this field". Each is a row that opens its node, as a reference is
+  (`LinkedRow`, [References](#references)): a click or Enter on its words
+  opens the node in this pane, and its bullet folds its children open in
+  place. The newest edit is first. The page's own tag is not on the rows,
+  since it is on all of them. The first 50 are shown, then "Show 50 more ·
+  431 hidden", and a list left longer is as long on coming Back. The section
+  loads when a definition is open.
 - **Sections below the outline, contributed per tag.** A family that
   shows something on the page of a node that is one of its tags
   contributes a section to the core point `ui.node-sections` (page
@@ -1727,24 +1803,10 @@ hundreds of places costs one line until the reader asks for more
   heading inside the open section, closed by default and grouped and
   paged as references are.
 
-**Row actions take no width.** An action a row offers, such as Link on an
-unlinked mention, is drawn over the right end of the row's words, before
-its tags, while the row is hovered or holds focus (`NodeLinkRow`'s
-`action`). It never covers a tag chip, so both stay reachable. It sits on
-the page's own ground, faded in from the left, so the words under it stay
-legible up to it. It takes no width, so showing it never moves or rewraps
-a word of the row. Only the action itself takes the pointer, and only
-while shown: the fade never does, so a click or tap beside it still
-reaches the row. It is a button, so Tab reaches it and focus shows it.
-Where nothing hovers (`hover: none`), it is always shown. The alternatives
-we rejected:
-
-- an inline button: it pushed the row's words aside;
-- a reserved actions gutter: it shortens every row to keep space for an
-  action that most rows never show;
-- the row's menu only (⌘K or the bullet's menu): it is a reach for the
-  one thing a reader comes to Unlinked mentions to do;
-- keyboard only: it hides the action from the pointer.
+A row's action, such as Link on an unlinked mention, is laid over the right
+end of the row's words, before its tags, so it never covers a tag chip
+(`NodeLinkRow`'s `action`; [A quiet action shows and presses
+together](#a-quiet-action-shows-and-presses-together)).
 
 **Unlinked mentions** finds a case-insensitive whole-word or phrase match
 for the displayed title in plain-text segments.
@@ -1860,7 +1922,13 @@ one column.
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Follow** (a ref's node, an option's page, a url) | plain click on a _pointer segment_ — a ref label, an option chip, a url's link, a `[[ref]]` pill in text — exactly as in node text; ⌘/Ctrl-click anywhere on the value | ⌘Enter, at rest or editing                                                                                                                 |
 | **Edit**                                           | plain click anywhere else in the slot; a caret lands where the click did                                                                                               | Enter or F2; a printable key opens it with that key typed (replacing the value; a picker starts its query with it); Space flips a checkbox |
-| **Add** (many-valued fields only)                  | the "+" in the trailing space of the last value, on hover or focus                                                                                                     | Enter at the end of a typed value; the picker, which stays open; from anywhere on the row, Add value… in its ⌘K menu                       |
+| **Add** (many-valued fields only)                  | the "+" in the trailing space of the last value, on hover or focus of the field                                                                                        | Enter at the end of a typed value; the picker, which stays open; from anywhere on the row, Add value… in its ⌘K menu                       |
+
+A press on the blank space beside a value is on that value: a typed one
+opens with the caret at its end, a picked one opens its picker, and a
+checkbox is only focused, since its box alone flips it. Blank space under a
+field's values is its last value's. A drag over the words that ends there
+selects them (`pressBlank`).
 
 **Add value…** is the Add verb reached from the row's ⌘K menu, for a field
 whose row is off screen or collapsed. It lists the fields the row draws as
@@ -4352,7 +4420,10 @@ until "Save workspace".
 - **Back and Forward** sit beside the sidebar toggle and run the same
   commands as ⌘K and the rebindable `Mod-[` and `Mod-]` page shortcuts.
   The buttons are enabled for known history entries. Immediately after a
-  reload, forward history is unknown.
+  reload, forward history is unknown. A page opens at its top, and Back and
+  Forward return to where it was scrolled (`keepEntryScroll`): the focused
+  pane's offset is kept for each entry until the tab reloads, and put back
+  once the page is drawn as tall as it was, unless the person moves it first.
 - **One pane has no chrome.** A workspace of one pane is drawn as the page
   always was: the header, then the pane. Two or more panes are a movable
   layout grid, and the header stays. The header is the shell's: every page
@@ -4425,13 +4496,14 @@ until "Save workspace".
   the tag. The segment is always there, faint until the row is hovered or
   holds focus, so the chip is as wide at rest as under the pointer and the
   row's words never rewrap when it shows ("Row actions take no width",
-  References). It is a button, so Tab reaches it. A click on the bullet stays as resolved.
+  Outline layout). It is a button, so Tab reaches it. A click on the bullet stays as resolved.
 - **The bullet's menu.** A right click on a row's bullet, or a finger held
-  on it for `LONG_PRESS_MS` (`useMenuGesture`, `@kb/ui-sdk`), selects the
+  on it for `LONG_PRESS_MS` (`usePressGesture`, `@kb/ui-sdk`), selects the
   row and opens the node menu on it, as ⌘K does on a selected row. A long
   press opens it under the finger, so the rest of that touch is the
-  menu's: the click the finger lifts with lands nowhere, on the bullet or
-  on the menu opened over it. It is how a phone reaches the node
+  hold's: moving drags the row ("A drag", Outline editor), and the click the
+  finger lifts with lands nowhere, on the bullet or on the menu opened over
+  it. It is how a phone reaches the node
   menu, and so the display toggles.
 - **A row's display options.** After "Open in …", the node menu offers
   "Show …" / "Hide …" for each display option the opening offers: the

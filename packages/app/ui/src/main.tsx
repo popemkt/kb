@@ -4,6 +4,7 @@ import { App } from "@/components/App";
 import { initScrollbarManager } from "@/lib/scrollbar-manager";
 import { startDesignSystems } from "@/stores/design-system.store";
 import { initPrefs } from "@/stores/prefs.store";
+import { keepEntryScroll } from "@/stores/pane-scroll";
 import { followPageBuild, restoreCarried } from "@/stores/reload";
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import "./index.css";
@@ -29,6 +30,7 @@ preloadInterLatin();
 // build.
 if (!import.meta.env.DEV) followPageBuild();
 restoreCarried();
+keepEntryScroll();
 initPrefs();
 startDesignSystems();
 // The motion painter paints once the graph has arrived, so it loads with

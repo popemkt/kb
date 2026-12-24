@@ -25,6 +25,7 @@ import {
   refSearchOf,
   ManagedNote,
   type PropValue,
+  Reveal,
   resolveFieldTypeById,
   resolveVisibleProps,
   rowTextOf,
@@ -44,7 +45,7 @@ import { rowAfter } from "./row-after";
 import { ValueSlot } from "./value-slot";
 import { FieldPicker } from "./field-picker";
 import { useSlotKind } from "./slot-kind";
-import { arriveAt, fieldSlot, slotAt } from "./value-slot-nav";
+import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
 import { useRowOpening } from "./row-opening";
 import { fieldTargetsOf } from "./field-targets";
@@ -147,6 +148,9 @@ export function FieldValueStack({
       data-field-values={fieldId}
       data-layout={spec.layout}
       onPaste={paste}
+      onClick={(e) => {
+        if (!readOnly) pressBlank(e.currentTarget, e.target);
+      }}
     >
       {valueKeys(values).map(({ key, value }, i) => (
         <ValueItem
@@ -461,7 +465,7 @@ function ValueItem({
     <div
       className={cn(
         "group/value flex min-w-0 items-start",
-        inline ? "relative max-w-full gap-0.5" : "gap-1",
+        inline ? "relative max-w-full gap-0.5" : "gap-1 pointer-coarse:gap-3",
       )}
       data-field-value="true"
     >
@@ -470,39 +474,21 @@ function ValueItem({
         (inline ? (
           <ChipRemoveButton onRemove={onRemove} />
         ) : (
-          <ValueAction>
+          <Reveal by="value" touch="focus" className="h-6 shrink-0">
             <IconButton
               label="Remove this value"
               icon={XIcon}
-              // The keyboard's remove is Backspace on the value; this is the mouse's.
+              // The keyboard's remove is Backspace on the value; this is the pointer's.
               tabIndex={-1}
-              className="opacity-0 group-hover/value:opacity-100 focus-visible:opacity-100"
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove();
               }}
             />
-          </ValueAction>
+          </Reveal>
         ))}
       {onAdd !== null && <AddValueButton onAdd={onAdd} />}
     </div>
-  );
-}
-
-/**
- * The slot a value's trailing action sits in: one text line tall (the `h-6`
- * the label column is aligned to), its button centred on it. Remove and add
- * both sit in it, so they share a line whichever of them a value shows.
- */
-function ValueAction({
-  zeroWidth = false,
-  children,
-}: {
-  zeroWidth?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <span className={cn("flex h-6 shrink-0 items-center", zeroWidth && "w-0")}>{children}</span>
   );
 }
 
@@ -513,24 +499,25 @@ function ValueAction({
  */
 function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
   return (
-    <button
-      type="button"
-      tabIndex={-1}
-      className={cn(
-        "absolute -right-1 -top-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center",
-        "rounded-full border border-border bg-popover text-foreground/40 hover:text-foreground/70",
-        "opacity-0 transition-opacity group-hover/value:opacity-100 focus-visible:opacity-100",
-        "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
-      )}
-      title="Remove this value"
-      aria-label="Remove this value"
-      onClick={(e) => {
-        e.stopPropagation();
-        onRemove();
-      }}
-    >
-      <XIcon size={7} weight="bold" aria-hidden />
-    </button>
+    <Reveal by="value" touch="focus" className="absolute -right-1 -top-0.5">
+      <button
+        type="button"
+        tabIndex={-1}
+        className={cn(
+          "flex h-3.5 w-3.5 shrink-0 items-center justify-center",
+          "rounded-full border border-border bg-popover text-foreground/40 hover:text-foreground/70",
+          "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
+        )}
+        title="Remove this value"
+        aria-label="Remove this value"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <XIcon size={7} weight="bold" aria-hidden />
+      </button>
+    </Reveal>
   );
 }
 
@@ -542,22 +529,22 @@ function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
  */
 function AddValueButton({ onAdd }: { onAdd: () => void }) {
   return (
-    <ValueAction zeroWidth>
+    <Reveal
+      by="field"
+      touch="focus"
+      className="h-6 w-0 shrink-0 pointer-coarse:mr-1 pointer-coarse:ml-3"
+    >
       <IconButton
         label="Add a value"
         icon={PlusIcon}
         tabIndex={-1}
-        className={cn(
-          "opacity-0 group-hover/field:opacity-100 group-focus-within/field:opacity-100",
-          "focus-visible:opacity-100",
-        )}
         data-add-value="true"
         onClick={(e) => {
           e.stopPropagation();
           onAdd();
         }}
       />
-    </ValueAction>
+    </Reveal>
   );
 }
 

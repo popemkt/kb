@@ -4,7 +4,7 @@
 // makes the page scroll sideways, and whether an absolutely placed badge is
 // clipped. Only a real engine measuring real boxes can answer either.
 import type { APIRequestContext, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, pressQuiet, test } from "./harness-test.ts";
 
 // Each child count is drawn only when the outline's setting asks for it
 // (DESIGN-UI.md → "A collapsed parent's halo says it is closed; its count is
@@ -209,9 +209,12 @@ test.describe("the view control holds still", () => {
 
   test("on a page shown as a view, choosing each view", async ({ page, request }) => {
     await page.goto(`/node/${await seedPage(request)}`);
-    await page.locator("[data-view-toolbar-gear]").click();
-    await page.locator('[data-mode-button="table"]').click();
+    await pressQuiet(page.locator("[data-view-toolbar-gear]"));
+    const table = page.locator('[data-mode-button="table"]');
+    await table.press("Enter");
     await expect(page.locator('[data-view-toolbar][data-active-mode="table"]')).toBeVisible();
+    // Quiet on a list, drawn at rest on a table: it is one control, and keeps the keyboard.
+    await expect(table).toBeFocused();
     await page.mouse.move(0, 0);
     const first = await rects(page);
     const modes = await page

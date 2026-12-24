@@ -811,6 +811,13 @@ describe("a checkbox value", () => {
       box.click();
     });
     expect(committed).toEqual([{ t: "bool", v: true }]);
+    // Beside its box, a press only lands on the value.
+    const slot = present(container.querySelector<HTMLElement>("[data-value-slot]"), "slot");
+    await act(async () => {
+      slot.click();
+    });
+    expect(committed).toHaveLength(1);
+    expect(dom.window.document.activeElement as unknown).toBe(slot);
   });
 
   it("holds one value by its type, so its field offers no second one", async () => {

@@ -5,6 +5,7 @@ import {
   FieldRow,
   type Follow,
   IconButton,
+  Reveal,
   PickerList,
   pickerRows,
   schemaOf,
@@ -181,7 +182,6 @@ function TemplateFieldRow({
   onRemove: (fieldId: string) => void;
   onFollow: Follow;
 }) {
-  const reveal = "opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100";
   const landing = dragged !== null && dragged !== field.id;
   return (
     // A person's row drags onto another row, landing at that row's place.
@@ -218,13 +218,12 @@ function TemplateFieldRow({
       >
         <div className="flex min-w-0 flex-1 items-center justify-end">
           {mine ? (
-            <>
+            <Reveal by="field" touch="rest">
               {at > 0 && (
                 <IconButton
                   label={`Move ${field.name} up`}
                   title={`Move ${field.name} up`}
                   icon={CaretUpIcon}
-                  className={reveal}
                   onClick={() => onMove(field.id, at - 1)}
                 />
               )}
@@ -233,7 +232,6 @@ function TemplateFieldRow({
                   label={`Move ${field.name} down`}
                   title={`Move ${field.name} down`}
                   icon={CaretDownIcon}
-                  className={reveal}
                   onClick={() => onMove(field.id, at + 1)}
                 />
               )}
@@ -241,10 +239,9 @@ function TemplateFieldRow({
                 label={`Remove field ${field.name} from this tag`}
                 title={`Remove ${field.name} from this tag`}
                 icon={XIcon}
-                className={reveal}
                 onClick={() => onRemove(field.id)}
               />
-            </>
+            </Reveal>
           ) : (
             <span
               className="text-meta text-foreground/30"

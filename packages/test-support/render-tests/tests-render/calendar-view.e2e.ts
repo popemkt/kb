@@ -6,7 +6,7 @@
 // busy day never grows its week, and a week's columns list their rows whole.
 // The browser's clock is pinned, so the month shown is the same on every run.
 import type { APIRequestContext } from "playwright/test";
-import { expect, settledBox, test } from "./harness-test.ts";
+import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const FRAME = "cal.frame";
@@ -51,7 +51,7 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
   const toolbar = page.locator(`[data-view-toolbar][data-frame-id="${FRAME}"]`).first();
   const gear = page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).first();
   await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await gear.click();
+  if (await gear.isVisible()) await pressQuiet(gear);
   await toolbar.locator('[data-mode-button="calendar"]').click();
   await toolbar.locator('[data-view-settings-button="true"]').click();
   const popover = page.getByTestId("view-settings-popover");

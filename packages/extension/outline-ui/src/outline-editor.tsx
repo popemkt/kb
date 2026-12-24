@@ -5,6 +5,7 @@ import {
   nodeTagColors,
   OpenNodeContext,
   type OutlineNode,
+  schemaZoomKind,
   useFrameView,
   useNodePaletteOpen,
   usePageGraph,
@@ -22,7 +23,6 @@ import { NodeBlock } from "./node-block";
 import { QueryResultsSection } from "./query-results";
 import { NodeCommandPalette } from "./node-command-palette";
 import { NodeSections } from "./node-sections";
-import { SchemaSection } from "./schema-section";
 import { ZoomedRootHeader } from "./zoomed-root-header";
 import { useSelectionKeymap } from "./use-selection-keymap";
 import { CopyAsHost } from "./copy-as";
@@ -31,6 +31,11 @@ import { setOutlineHost } from "./outline-hosts";
 import { useLeadsOutlines, useOutlineHost } from "./outline-host";
 import { takesRows } from "./takes-rows";
 import { GhostRow } from "./ghost-row";
+
+/** What only a definition's page draws, loaded when one is open. */
+const SchemaSection = lazy(() =>
+  import("./schema-section").then((module) => ({ default: module.SchemaSection })),
+);
 
 const ReferencesSection = lazy(() =>
   import("./references-section").then((module) => ({ default: module.ReferencesSection })),
@@ -112,6 +117,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     );
   }
 
+  const definition = schemaZoomKind(root);
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
   if (rootNodeId !== WORKSPACE_ROOT_ID) {
@@ -132,10 +138,11 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
         {rootRows}
 
         {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
-        {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-        <SchemaSection nodeId={rootNodeId} />
-        <Suspense fallback={null}>
-          <ReferencesSection key={rootNodeId} nodeId={rootNodeId} />
+        {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
+        <Suspense key={rootNodeId} fallback={null}>
+          {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
+          {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
+          <ReferencesSection nodeId={rootNodeId} />
         </Suspense>
         <NodeSections nodeId={rootNodeId} />
         {leads ? <OutlinePageKeys /> : null}

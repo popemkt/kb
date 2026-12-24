@@ -23,6 +23,7 @@ import {
   tagPalette,
   textOr,
   useAnswered,
+  Reveal,
 } from "@kb/ui-sdk";
 import { MemberRow } from "@/components/ontology/member-row";
 import { RefAddPopover } from "@/components/ontology/ref-add-popover";
@@ -363,15 +364,17 @@ function Chip({
       }
     >
       <span className="truncate">{label}</span>
-      <button
-        type="button"
-        aria-label={removeLabel}
-        title={removeLabel}
-        className="ml-0.5 flex h-3 w-3 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity group-hover/chip:opacity-60 hover:!opacity-100 focus-visible:opacity-100"
-        onClick={onRemove}
-      >
-        <XIcon size={9} weight="bold" />
-      </button>
+      <Reveal by="chip" touch="rest" className="ml-0.5 shrink-0">
+        <button
+          type="button"
+          aria-label={removeLabel}
+          title={removeLabel}
+          className="flex h-3 w-3 items-center justify-center rounded-sm opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+          onClick={onRemove}
+        >
+          <XIcon size={9} weight="bold" />
+        </button>
+      </Reveal>
     </span>
   );
 }

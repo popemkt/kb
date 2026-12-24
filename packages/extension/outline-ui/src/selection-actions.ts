@@ -15,6 +15,7 @@ import {
   asOneWrite,
   browserHost,
   childInstanceKey,
+  deleteNodes,
   nodeOfInstance,
   rowTextReadOnlyReason,
   runKeyCall,
@@ -232,10 +233,8 @@ function deleteRow({ nodeId, instanceKey }: ActionOf<"delete">): void {
   ) {
     return;
   }
-  void asOneWrite(browserHost().writes, ids, (writes) =>
-    Promise.all(ids.map((id) => writes.deleteNode(id))),
-  ).then(() => {
-    if (ids.some((id) => outlineNodes().has(id))) return;
+  void deleteNodes(browserHost().writes, ids).then((landed) => {
+    if (!landed) return;
     const pick = prev ?? next;
     if (pick) {
       useOutlineStore.getState().selectNode(pick.nodeId, pick.instanceKey);

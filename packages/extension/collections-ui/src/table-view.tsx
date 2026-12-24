@@ -12,6 +12,7 @@ import {
   type FrameSubject,
   type NodeMap,
   NodeRow,
+  Reveal,
   nodeTarget,
   type OutlineNode,
   type SchemaIndex,
@@ -174,7 +175,7 @@ export function TableView({
         <thead>
           <tr className="border-b border-foreground/[0.06] bg-foreground/[0.02]">
             <th
-              className="group relative px-2 py-1.5 text-label font-medium text-foreground/35 select-none"
+              className="group/column relative px-2 py-1.5 text-label font-medium text-foreground/35 select-none"
               style={{
                 width: `${localColwidth[NAME_COLUMN] ?? settings.colwidth[NAME_COLUMN] ?? 220}px`,
               }}
@@ -203,7 +204,7 @@ export function TableView({
               return (
                 <th
                   key={col.fieldId}
-                  className="group relative px-2 py-1.5 text-label font-medium text-foreground/35 select-none"
+                  className="group/column relative px-2 py-1.5 text-label font-medium text-foreground/35 select-none"
                   style={{ width: `${currentWidth}px` }}
                 >
                   <div
@@ -447,11 +448,13 @@ function SortIndicator({ sort, fieldId }: { sort: readonly SortSpec[]; fieldId: 
 
 function ResizeHandle({ onMouseDown }: { onMouseDown: (e: React.MouseEvent) => void }) {
   return (
-    <div
-      className="absolute top-0 right-0 bottom-0 w-2 cursor-col-resize opacity-0 group-hover:opacity-100 flex items-center justify-center"
-      onMouseDown={onMouseDown}
-    >
-      <div className="w-0.5 h-3 bg-foreground/20 rounded-full" />
-    </div>
+    <Reveal by="column" touch="focus" className="absolute top-0 right-0 bottom-0">
+      <div
+        className="flex h-full w-2 cursor-col-resize items-center justify-center"
+        onMouseDown={onMouseDown}
+      >
+        <div className="w-0.5 h-3 bg-foreground/20 rounded-full" />
+      </div>
+    </Reveal>
   );
 }

@@ -4,14 +4,16 @@ import {
   browserHost,
   Bullet,
   bulletClickIntent,
-  cn,
+  type CarryPress,
   guideLineStyle,
+  isProjectedRow,
   isRowOpen,
   NodeRow,
   nodeTarget,
   outlineInstanceKey,
   type OutlineNode,
   resolveRowChrome,
+  RowActions,
   type SchemaIndex,
   shownNode,
   showsAncestor,
@@ -21,12 +23,13 @@ import {
   useGraphRead,
   useNode,
   useNodePaletteOpen,
+  useNothingHovers,
   usePane,
 } from "@kb/ui-sdk";
 import { extensionNodeId } from "@kb/model";
 import { showsChildCounts } from "@kb/outline";
 import { useOutlineStore } from "./outline.store";
-import { pressRowBullet } from "./row-drag";
+import { carryRow } from "./row-drag";
 
 import { FieldsSection } from "./fields-section";
 import { RowChildren } from "./frame-view-slot";
@@ -125,9 +128,9 @@ export const NodeBlock = memo(function NodeBlock({
     browserHost().setNodePaletteOpen(true);
   }, [selectNode, nodeId, instanceKey]);
 
-  // A press on the bullet that travels drags the row (`row-drag`).
-  const handleBulletPress = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => pressRowBullet(e, nodeId, instanceKey),
+  // The bullet carries its row (`row-drag`); a projected row has no place of its own to leave.
+  const handleBulletCarry = useCallback(
+    (press: CarryPress) => carryRow(press, nodeId, instanceKey),
     [nodeId, instanceKey],
   );
 
@@ -175,6 +178,8 @@ export const NodeBlock = memo(function NodeBlock({
   // The view the shown node's tag draws its row as, in place of its text.
   const rowView = useRowView(shown);
   const pane = usePane();
+  // A finger's row has no room for the whole toolbar over its words: a gear there.
+  const touched = useNothingHovers();
 
   if (!node || !shown) return null;
 
@@ -191,13 +196,14 @@ export const NodeBlock = memo(function NodeBlock({
 
   return (
     <div
-      className="node-block relative group/frame"
+      className="node-block relative"
       data-node-block="true"
       data-node-id={nodeId}
       data-instance-key={instanceKey}
     >
       <div className="relative flex items-center" onClickCapture={handleShiftClick}>
-        <div className="relative flex-1 min-w-0">
+        {/* The row's line, which its toolbar shows with: never the rows under it. */}
+        <div className="group/node relative flex-1 min-w-0">
           <NodeRow
             depth={depth}
             nodeId={nodeId}
@@ -215,7 +221,7 @@ export const NodeBlock = memo(function NodeBlock({
                 isRef={chrome.bulletIsRef}
                 onClick={handleBulletClick}
                 onMenu={handleBulletMenu}
-                onPress={handleBulletPress}
+                onCarry={isProjectedRow(instanceKey) ? undefined : handleBulletCarry}
               />
             }
             lead={
@@ -248,16 +254,9 @@ export const NodeBlock = memo(function NodeBlock({
             }
           />
           {chrome.showToolbar && (
-            // The toolbar stays out while something it opened is open (a
-            // control of it is `aria-expanded`): the filters, or the query.
-            <div
-              className={cn(
-                "absolute right-2 top-1/2 -translate-y-1/2 transition-opacity z-10",
-                "opacity-0 group-hover/frame:opacity-100 group-focus-within/frame:opacity-100 has-[[aria-expanded=true]]:opacity-100",
-              )}
-            >
-              <ViewToolbar frameId={shownId} view={frameViewKey} />
-            </div>
+            <RowActions touch="focus">
+              <ViewToolbar frameId={shownId} view={frameViewKey} tucked={touched} />
+            </RowActions>
           )}
         </div>
       </div>

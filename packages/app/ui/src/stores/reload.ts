@@ -23,6 +23,7 @@ import {
 import { layoutPanes } from "@kb/views";
 import { browserReplica } from "@/session/runtime";
 import { pageEditor } from "@/stores/page-editor";
+import { putBack, type Putting, scrollBack, scrollRegions } from "@/stores/pane-scroll";
 import { useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 
@@ -33,9 +34,6 @@ const QUIET_MS = 1500;
 const POLL_MS = 400;
 /** How long the next page looks for what it was carried to before it gives up. */
 const RESTORE_MS = 10_000;
-
-/** Each pane's scroll region (`PageFrame`), in the workspace's order, which a reload keeps. */
-const SCROLL_REGIONS = '[data-main-region="scroll"]';
 
 const CarriedSchema = z.object({
   scroll: z.array(z.object({ top: z.number(), left: z.number() })),
@@ -78,10 +76,7 @@ function whenIdle(): Promise<void> {
 // off-graph: fine — where panes are scrolled and where the caret is, carried across one reload, read once and removed
 /** Write down where each pane is scrolled and where the caret is, for the next page. */
 export function carryPage(storage: Pick<Storage, "setItem"> = sessionStorage): void {
-  const scroll = [...document.querySelectorAll<HTMLElement>(SCROLL_REGIONS)].map((region) => ({
-    top: region.scrollTop,
-    left: region.scrollLeft,
-  }));
+  const scroll = scrollRegions().map(({ scrollTop: top, scrollLeft: left }) => ({ top, left }));
   const { activeNodeId, activeInstanceKey } = pageEditor().getState();
   const active = document.activeElement;
   const caret =
@@ -101,18 +96,6 @@ export function carryPage(storage: Pick<Storage, "setItem"> = sessionStorage): v
   } catch {
     // Storage refused: the page comes back where the URL says, unscrolled.
   }
-}
-
-/** Put back one carried thing; true once it is back. */
-type Putting = () => boolean;
-
-function scrollBack(index: number, to: Carried["scroll"][number]): Putting {
-  return () => {
-    const region = document.querySelectorAll<HTMLElement>(SCROLL_REGIONS)[index];
-    if (region === undefined || region.scrollHeight - region.clientHeight < to.top) return false;
-    region.scrollTo({ top: to.top, left: to.left });
-    return true;
-  };
 }
 
 /**
@@ -167,16 +150,13 @@ export function restoreCarried(
   const carried = CarriedSchema.safeParse(json);
   if (!carried.success) return;
   const { scroll, caret } = carried.data;
-  let putting: Putting[] = [
-    ...scroll.map((to, index) => scrollBack(index, to)),
-    ...(caret === null ? [] : [caretBack(caret)]),
-  ];
-  const until = performance.now() + RESTORE_MS;
-  const step = (): void => {
-    putting = putting.filter((put) => !put());
-    if (putting.length > 0 && performance.now() < until) requestAnimationFrame(step);
-  };
-  step();
+  putBack(
+    [
+      ...scroll.map((to, index) => () => scrollBack(scrollRegions()[index], to)),
+      ...(caret === null ? [] : [caretBack(caret)]),
+    ],
+    RESTORE_MS,
+  );
 }
 
 function noteInput(): void {

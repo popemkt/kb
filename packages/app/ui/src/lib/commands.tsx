@@ -78,6 +78,7 @@ import {
   CommandPoint,
   copyText,
   currentContributions,
+  deleteNodes,
   frameViewOf,
   type FrameView,
   isPinned,
@@ -236,7 +237,16 @@ function preferredOntologyId(ctx: CommandContext): string | null {
   return preferred ?? null;
 }
 
+// GAP [[01MAN3DV9WBD6J8CVVASNEAVG2]] a canvas keeps its own history, which these commands do not step
+/** Take one step through the page's history, or say there is none that way. */
+async function stepHistory(writes: PageWrites, way: "undo" | "redo"): Promise<void> {
+  if (writes.history()[way].length === 0) toast(`Nothing to ${way}`, "info");
+  else await writes[way]();
+}
+
 const GLOBAL_COMMANDS: readonly Command[] = [
+  { id: SYSTEM_IDS.cmdUndo, menu: GLOBAL, run: (ctx) => stepHistory(ctx.writes, "undo") },
+  { id: SYSTEM_IDS.cmdRedo, menu: GLOBAL, run: (ctx) => stepHistory(ctx.writes, "redo") },
   {
     id: SYSTEM_IDS.cmdAddNode,
     menu: GLOBAL,
@@ -709,11 +719,11 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
       return allowsForTargets(ctx, roots, "delete");
     },
     // A selected row under another selected row goes with it.
-    run: (ctx) => {
+    run: async (ctx) => {
       const roots = selectionRoots(ctx.target.nodeIds, (id) => ctx.outline.nodes.get(id)?.parentId);
-      return nodeAction({ ...ctx, target: { ...ctx.target, nodeIds: roots } }, (nodeId, writes) =>
-        writes.deleteNode(nodeId),
-      );
+      const deleted = deleteNodes(ctx.writes, roots);
+      ctx.palette.close();
+      await deleted;
     },
   },
   {

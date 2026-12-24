@@ -10,6 +10,7 @@ import {
   useGraphRead,
   nodeTagColors,
   OptionChip,
+  Reveal,
   menuAnchor,
   nameIn,
   OutlineLine,
@@ -387,17 +388,14 @@ export function ZoomedRootHeader({
         depth={0}
         textClassName="@container/viewbar"
         text={
-          <span
-            className={cn(
-              "flex min-h-6 max-w-full items-center transition-opacity duration-100",
-              isList &&
-                "opacity-0 focus-within:opacity-100 group-hover/header:opacity-100 has-[[aria-expanded=true]]:opacity-100",
-              tucked && "has-[[data-view-toolbar]]:opacity-100",
-            )}
+          <Reveal
+            by={isList ? "header" : null}
+            touch="rest"
+            className="flex min-h-6 max-w-full"
             data-view-control="true"
           >
             <ViewToolbar frameId={node.id} view={view} tucked={tucked} />
-          </span>
+          </Reveal>
         }
       />
 

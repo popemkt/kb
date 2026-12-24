@@ -12,9 +12,9 @@ interface ViewToolbarProps {
   view: FrameViewKey | null;
   className?: string;
   /**
-   * Zoomed-header mode: collapse modes and settings behind a single gear until
-   * expanded on demand (or while this frame's settings popover is open). A
-   * query's toolbar is never tucked, so it holds no Query button here.
+   * Modes and settings wait behind a single gear until expanded on demand
+   * (or while this frame's settings popover is open): on a list page's head,
+   * and on a row where nothing hovers.
    */
   tucked?: boolean;
 }
@@ -112,6 +112,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
           className="flex h-6 w-6 items-center justify-center rounded-xs text-foreground/40 hover:bg-foreground/[0.04] hover:text-foreground/70"
           data-view-toolbar-gear="true"
           data-frame-id={frameId}
+          aria-expanded={false}
           title="View options"
           aria-label="View options"
           onClick={(e) => {
@@ -183,6 +184,8 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
         <button
           type="button"
           className="flex h-6 w-6 items-center justify-center rounded-xs text-foreground/30 hover:text-foreground/60"
+          // Open, the bar is what this button opened: it stays while it is.
+          aria-expanded
           title="Collapse view options"
           aria-label="Collapse view options"
           onClick={(e) => {

@@ -1,11 +1,11 @@
 /**
  * The canvas on a phone (DESIGN-UI.md → Canvas → Touch; the design note
- * `docs/research/2026-10-28-canvas-mobile.md`): fingers, sent the way a
- * real screen's are (CDP `Input.dispatchTouchEvent`), over a phone-sized
- * page that has touch.
+ * `docs/research/2026-10-28-canvas-mobile.md`): fingers (`Fingers`) over a
+ * phone-sized page that has touch.
  */
-import type { APIRequestContext, CDPSession, Page } from "playwright/test";
+import type { APIRequestContext, Page } from "playwright/test";
 import { present } from "@kb/model";
+import { type Finger, Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
 
 const CANVAS = "render.canvas.mobile";
@@ -48,54 +48,6 @@ const DOC = {
 /** A Pixel 7 held upright: the owner's phone. */
 const PIXEL = { width: 412, height: 915 } as const;
 const PHONE = { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } as const;
-
-interface Finger {
-  readonly x: number;
-  readonly y: number;
-}
-
-/**
- * Fingers on the glass, as CDP reports a touch screen's: each call is the
- * fingers down now, by id; a finger left out has lifted, and none lifts all.
- */
-class Fingers {
-  private readonly cdp: CDPSession;
-
-  private constructor(cdp: CDPSession) {
-    this.cdp = cdp;
-  }
-
-  static async on(page: Page): Promise<Fingers> {
-    return new Fingers(await page.context().newCDPSession(page));
-  }
-
-  private down = 0;
-
-  async touch(...fingers: Finger[]): Promise<void> {
-    const touchPoints = fingers.map((finger, id) => ({ ...finger, id }));
-    const type =
-      fingers.length === 0 ? "touchEnd" : fingers.length > this.down ? "touchStart" : "touchMove";
-    this.down = fingers.length;
-    await this.cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
-  }
-
-  /** Fingers moved from where `from` holds them to `to`, in `steps` frames. */
-  async slide(from: readonly Finger[], to: readonly Finger[], steps = 8): Promise<void> {
-    for (let step = 1; step <= steps; step += 1) {
-      const t = step / steps;
-      await this.touch(
-        ...from.map((f, i) => {
-          const end = present(to[i], "a finger to slide to");
-          return { x: f.x + (end.x - f.x) * t, y: f.y + (end.y - f.y) * t };
-        }),
-      );
-    }
-  }
-
-  async lift(): Promise<void> {
-    await this.touch();
-  }
-}
 
 async function openCanvas(page: Page, request: APIRequestContext) {
   const response = await request.post("/api/action", {

@@ -33,19 +33,21 @@ export interface SchemaHit {
 
 /** EDN for "everything whose `sys.f.type` is this tag node". */
 export function taggedInstancesQuery(tagId: string): string {
-  return `[:find ?id ?text
+  return `[:find ?id ?text ?edited
       :where [?n :f/${SYSTEM_IDS.typeField} ?t]
              [?t :node/id "${tagId}"]
              [?n :node/id ?id]
-             [?n :node/text ?text]]`;
+             [?n :node/text ?text]
+             [?n :node/updated-at ?edited]]`;
 }
 
 /** Nodes that carry `fieldId` as a prop key. */
 export function fieldCarriersQuery(fieldId: string): string {
-  return `[:find ?id ?text
+  return `[:find ?id ?text ?edited
       :where [?n :f/${fieldId} _]
              [?n :node/id ?id]
-             [?n :node/text ?text]]`;
+             [?n :node/text ?text]
+             [?n :node/updated-at ?edited]]`;
 }
 
 /** Everything tagged with this tag node (Tana schema page). */
@@ -58,17 +60,13 @@ export function queryFieldCarriers(run: EdnRunner, fieldId: string): SchemaHit[]
   return rowsToHits(run(fieldCarriersQuery(fieldId))).filter((h) => h.id !== fieldId);
 }
 
+/** The rows as hits, the newest edit first; rows edited together (one write) by id. */
 function rowsToHits(rows: unknown[][]): SchemaHit[] {
-  const hits: SchemaHit[] = [];
-  for (const row of rows) {
-    const id = row[0];
-    const text = row[1];
+  const hits: Array<SchemaHit & { readonly edited: string }> = [];
+  for (const [id, text, edited] of rows) {
     if (typeof id !== "string") continue;
-    hits.push({
-      id,
-      text: typeof text === "string" ? text : id,
-    });
+    hits.push({ id, text: typeof text === "string" ? text : id, edited: String(edited) });
   }
-  hits.sort((a, b) => a.text.localeCompare(b.text) || a.id.localeCompare(b.id));
+  hits.sort((a, b) => b.edited.localeCompare(a.edited) || a.id.localeCompare(b.id));
   return hits;
 }

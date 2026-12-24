@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import type { Person } from "@kb/contracts";
 import type { WsStatus } from "@/api/ws";
-import { QUIET_ACTIVITY, setToastSink, type PageEvents, type ReloadState } from "@kb/ui-sdk";
+import {
+  QUIET_ACTIVITY,
+  setToastSink,
+  type PageEvents,
+  type ReloadState,
+  type ToastAction,
+} from "@kb/ui-sdk";
 
 export interface Toast {
   id: number;
@@ -9,6 +15,8 @@ export interface Toast {
   text: string;
   /** How many times this same message arrived while it was on screen. */
   count: number;
+  /** What it offers to do: the latest arrival's. */
+  action?: ToastAction | undefined;
 }
 
 /** At most this many toasts show at once; the oldest yields. */
@@ -21,10 +29,7 @@ const TOAST_MS = 6000;
  * (and a fresh id, so its timer restarts). The list keeps the newest
  * `TOAST_LIMIT`.
  */
-export function withToast(
-  toasts: readonly Toast[],
-  incoming: { id: number; kind: Toast["kind"]; text: string },
-): Toast[] {
+export function withToast(toasts: readonly Toast[], incoming: Omit<Toast, "count">): Toast[] {
   const same = (t: Toast) => t.kind === incoming.kind && t.text === incoming.text;
   const count = (toasts.find(same)?.count ?? 0) + 1;
   return [...toasts.filter((t) => !same(t)), { ...incoming, count }].slice(-TOAST_LIMIT);
@@ -84,7 +89,7 @@ interface UiState {
   events: PageEvents;
   /** Count one change from elsewhere shown, or one turn the agent finished. */
   noteEvent: (event: "arrivals" | "turns") => void;
-  pushToast: (kind: Toast["kind"], text: string) => void;
+  pushToast: (kind: Toast["kind"], text: string, action?: ToastAction) => void;
   dismissToast: (id: number) => void;
 }
 
@@ -134,10 +139,10 @@ export const useUiStore = create<UiState>((set) => ({
 
   noteEvent: (event) => set((s) => ({ events: { ...s.events, [event]: s.events[event] + 1 } })),
 
-  pushToast: (kind, text) => {
+  pushToast: (kind, text, action) => {
     const id = ++toastSeq;
     set((s) => ({
-      toasts: withToast(s.toasts, { id, kind, text }),
+      toasts: withToast(s.toasts, { id, kind, text, action }),
       events: kind === "error" ? { ...s.events, errors: s.events.errors + 1 } : s.events,
     }));
     setTimeout(() => {
@@ -154,6 +159,6 @@ export const useUiStore = create<UiState>((set) => ({
  * reach a store, and every code path that can render a toast has already
  * imported this module — App renders `<Toasts/>` from it.
  */
-setToastSink((message, kind) => {
-  useUiStore.getState().pushToast(kind, message);
+setToastSink((message, kind, action) => {
+  useUiStore.getState().pushToast(kind, message, action);
 });

@@ -7,7 +7,7 @@
 // and over a table are written beside the run.
 import { FIELD_TYPE_OPTION_IDS } from "@kb/model";
 import type { Locator, Page } from "playwright/test";
-import { expect, settledBox, test } from "./harness-test.ts";
+import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const FRAME = "vs.frame";
@@ -98,7 +98,7 @@ test("a frame's group, fields and page size are set from its view settings", asy
   const gear = page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).first();
   // The zoomed header tucks the toolbar behind a gear until it is opened.
   await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await gear.click();
+  if (await gear.isVisible()) await pressQuiet(gear);
   await toolbar.locator('[data-mode-button="board"]').click();
 
   // A board with no group field lays its rows out as lanes; the popover groups it.
@@ -124,7 +124,7 @@ test("a frame's group, fields and page size are set from its view settings", asy
 
   // A table: its fields and page size.
   await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await gear.click();
+  if (await gear.isVisible()) await pressQuiet(gear);
   await toolbar.locator('[data-mode-button="table"]').click();
   await toolbar.locator('[data-view-settings-button="true"]').click();
   await expect(sections).toBeVisible();
@@ -177,7 +177,7 @@ test.describe("in a narrow pane", () => {
     const toolbar = page.locator(`[data-view-toolbar][data-frame-id="${FRAME}"]`).first();
     const gear = page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).first();
     await expect(toolbar.or(gear)).toBeVisible();
-    if (await gear.isVisible()) await gear.click();
+    if (await gear.isVisible()) await pressQuiet(gear);
     await toolbar.locator('[data-mode-button="table"]').click();
 
     const title = await settledBox(page.locator('[data-zoom-title="true"]').first());

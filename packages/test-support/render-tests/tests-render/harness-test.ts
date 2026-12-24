@@ -37,6 +37,15 @@ export async function settledBox(locator: Locator): Promise<Box> {
   return last.box;
 }
 
+/**
+ * Press an action its box shows only once it is pointed at (`Reveal`), as a
+ * mouse does: over it first, which shows it, then down.
+ */
+export async function pressQuiet(action: Locator): Promise<void> {
+  await action.hover({ force: true });
+  await action.click();
+}
+
 export interface GpuFacts {
   /** Chromium handed out a WebGPU adapter on this machine. */
   readonly webgpu: boolean;

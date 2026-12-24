@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import {
+  asElement,
   emptyValueForType,
   isCompositionKey,
   routePointerClick,
@@ -327,6 +328,10 @@ function useSlotIntents({
   };
 }
 
+/** Whether a press on a toggle's slot is on its box, which flips it: one beside it only lands on the value. */
+const pressesBox = (target: EventTarget): boolean =>
+  (asElement(target)?.closest("button") ?? null) !== null;
+
 /**
  * A slot's gestures: the focus, click, composition and key handlers its
  * element takes, over its editing state. Every gesture on a value is here.
@@ -352,7 +357,7 @@ function useSlotGestures(args: SlotArgs) {
         el.focus({ preventScroll: false });
         quiet.current = false;
       },
-      editAtEnd: () => begin("end"),
+      editAtEnd: () => (spec.editor === "toggle" ? el.focus() : begin("end")),
       // A field that holds many, from a value it holds, adds the next; any
       // other slot is where its value is set.
       add: () => (field.many && !args.isNew ? field.addValue() : begin("end")),
@@ -399,7 +404,10 @@ function useSlotGestures(args: SlotArgs) {
         follow();
         return;
       }
-      if (spec.editor === "toggle") e.stopPropagation();
+      if (spec.editor === "toggle") {
+        e.stopPropagation();
+        if (!pressesBox(e.target)) return element.current?.focus();
+      }
       // The caret lands where the click did, as it does in node text.
       begin(handle.current?.caretAtPoint(e.clientX, e.clientY) ?? "end");
     },

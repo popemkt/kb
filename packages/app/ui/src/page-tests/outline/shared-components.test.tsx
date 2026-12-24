@@ -67,8 +67,8 @@ describe("shared outline components (W8b)", () => {
     );
     expect(html).toContain("data-tag-remove");
     expect(html).toContain("absolute");
-    expect(html).toContain("opacity-0");
-    expect(html).toContain("group-hover/tag:opacity-60");
+    expect(html).toContain("kb-hidden");
+    expect(html).toContain("group-hover/tag:kb-shown");
     expect(html).not.toContain("group-hover/tag:flex");
     // Remove is not a flex sibling that appears on hover — mark slot is fixed.
     expect(html).toContain("data-tag-mark");
@@ -181,7 +181,8 @@ describe("shared outline components (W8b)", () => {
     // renderer is inverted (node-block passes renderNode into query-results).
     expect(readOutlineSource("query-results.tsx")).not.toMatch(/from "\.\/node-block"/);
     expect(readOutlineSource("node-block.tsx")).toMatch(/from "\.\/query-results"/);
-    expect(importsFromKit(readOutlineSource("schema-section.tsx"), "NodeRow")).toBe(true);
+    expect(readOutlineSource("schema-section.tsx")).toMatch(/from "\.\/linked-row"/);
+    expect(importsFromKit(readOutlineSource("linked-row.tsx"), "NodeLinkRow")).toBe(true);
   });
 
   it("tag render path is TagChip only — no inline striped duplicate (i10 item 3)", () => {

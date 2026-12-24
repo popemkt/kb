@@ -209,7 +209,7 @@ describe("W7.1 BoardCardsView + toolbar", () => {
     expect(listHtml).not.toContain('data-view-toolbar="true"');
     expect(listHtml).toContain('data-view-toolbar-gear="true"');
     expect(listHtml).toMatch(/data-view-control="true"/);
-    expect(listHtml).toMatch(/opacity-0[^"]*group-hover\/header:opacity-100/);
+    expect(listHtml).toMatch(/kb-hidden[^"]*group-hover\/header:kb-shown/);
   });
 
   it("board groups by view.group field with No status column", () => {

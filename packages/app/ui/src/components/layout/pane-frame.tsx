@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   cn,
   matchRoute,
@@ -12,6 +12,7 @@ import {
   ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
+import { scrollRegions } from "@/stores/pane-scroll";
 import { RegionScrollbar } from "./region-scrollbar";
 
 const NOT_FOUND = <NotFound what="Page" back={{ label: "Home", path: "/" }} />;
@@ -120,10 +121,21 @@ function RouteBody({ route, subject }: { route: ResolvedRoute; subject: string |
  * a repeat the slot refuses rather than a page drawn forever.
  */
 export function PaneFrame({ path, subject }: { readonly path: string; readonly subject?: string }) {
+  const pane = useRef<HTMLDivElement>(null);
+  // The region outlives the page it scrolled, so a page that follows another
+  // starts at its top; Back and Forward go on from there to where it was left
+  // (`pane-scroll`).
+  const shown = useRef(path);
+  useLayoutEffect(() => {
+    if (pane.current === null || shown.current === path) return;
+    shown.current = path;
+    scrollRegions(pane.current)[0]?.scrollTo({ top: 0, left: 0 });
+  }, [path]);
   const route = matchRoute(useContributions(RoutePoint), path);
   const body = route === null ? NOT_FOUND : <RouteBody route={route} subject={subject} />;
   return (
     <div
+      ref={pane}
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
       data-pane-path={path}
       {...pointMark(RoutePoint, ViewPoint)}

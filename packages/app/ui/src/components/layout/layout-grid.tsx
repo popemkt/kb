@@ -20,7 +20,7 @@ import "dockview-react/dist/styles/dockview.css";
 import "./dockview-theme.css";
 import { XIcon } from "@phosphor-icons/react";
 import { layoutPanes, sameLayout, withPanePath, type LayoutTree } from "@kb/views";
-import { cn, IconButton } from "@kb/ui-sdk";
+import { cn, IconButton, Reveal } from "@kb/ui-sdk";
 import { PANE_COMPONENT, fromDockview, toDockview, type PaneParams } from "./dockview-adapter";
 import { PaneMount } from "./pane-mount";
 import type { ElementOf } from "./use-pane-bodies";
@@ -103,13 +103,14 @@ function PaneTab({ api, params }: IDockviewPanelHeaderProps) {
         <span className="truncate px-1">{title}</span>
       )}
       {movable && onClose !== undefined ? (
-        <IconButton
-          label={`Close ${title}`}
-          icon={XIcon}
-          className="opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => onClose(api.id)}
-        />
+        <Reveal by="tab" touch="rest">
+          <IconButton
+            label={`Close ${title}`}
+            icon={XIcon}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onClose(api.id)}
+          />
+        </Reveal>
       ) : null}
     </div>
   );

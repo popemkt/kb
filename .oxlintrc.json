@@ -132,6 +132,7 @@
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/no-service-constructor-imports": "error",
     "design-tokens/no-raw-design-value": "error",
+    "design-tokens/no-raw-reveal": "error",
     "react/refs": "warn",
     "react/exhaustive-effect-dependencies": "warn",
     "react/set-state-in-effect": "warn",
@@ -161,7 +162,8 @@
         "eslint/max-nested-callbacks": "off",
         "typescript/no-extraneous-class": "off",
         "react/no-children-prop": "off",
-        "design-tokens/no-raw-design-value": "off"
+        "design-tokens/no-raw-design-value": "off",
+        "design-tokens/no-raw-reveal": "off"
       }
     },
     {

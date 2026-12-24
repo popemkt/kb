@@ -184,6 +184,7 @@ export { NoFrame } from "./components/no-frame";
 export { NotFound } from "./components/not-found";
 export { PickerList } from "./components/picker-list";
 export { useTextTriggers } from "./components/use-text-triggers";
+export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { POPOVER_VALUE_CLASS, PopoverShell } from "./components/popover-shell";
 export { OntologyPicker } from "./components/ontology-picker";
@@ -530,9 +531,11 @@ export {
   POINTER_SLOPS,
   type PointerKind,
 } from "./lib/pointer-slop";
+export type { CarryPress } from "./lib/press-gesture";
 
 export {
   canGo,
+  historyEntry,
   getPath,
   go,
   navigate,
@@ -604,10 +607,11 @@ export {
   type Timing,
   TIMING_FALLBACK,
 } from "./lib/timing";
-export { setToastSink, toast } from "./lib/toast";
+export { aboutToWrite, deleteNodes } from "./lib/said-writes";
+export { setToastSink, toast, type ToastAction } from "./lib/toast";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
-export { useNarrowViewport } from "./lib/viewport";
+export { useNarrowViewport, useNothingHovers } from "./lib/viewport";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";
 export { EDGE_FADE_CLASS, type ScrollEdges, scrollEdgesOf, useEdgeFade } from "./lib/edge-fade";
 export { useLoadSeed } from "./lib/load-seed";

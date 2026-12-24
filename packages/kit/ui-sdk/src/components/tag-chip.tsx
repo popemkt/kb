@@ -4,6 +4,7 @@ import { cn } from "../lib/cn";
 import { tagChipColors } from "../lib/tag-color";
 import type { TagBadge } from "../lib/types";
 import { KB_REF_ID_ATTR } from "../lib/md-edit";
+import { Reveal } from "./reveal";
 
 /**
  * A chip's box: the pill that fills the text line box (`.kb-tag`), tinted by
@@ -85,25 +86,25 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
         aria-hidden
       />
       {onRemove ? (
-        <button
-          type="button"
-          className={cn(
-            "absolute inset-0 flex items-center justify-center rounded-sm",
-            "opacity-0 transition-opacity",
-            "group-hover/tag:opacity-60 group-focus-within/tag:opacity-60",
-            "hover:!opacity-100 focus-visible:opacity-100",
-            "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
-          )}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove(e);
-          }}
-          title={`Remove #${tag.name}`}
-          aria-label={`Remove tag ${tag.name}`}
-          data-tag-remove="true"
-        >
-          <XIcon size="1em" weight="bold" />
-        </button>
+        <Reveal by="tag" touch="focus" className="absolute inset-0">
+          <button
+            type="button"
+            className={cn(
+              "flex size-full items-center justify-center rounded-sm",
+              "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
+              "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove(e);
+            }}
+            title={`Remove #${tag.name}`}
+            aria-label={`Remove tag ${tag.name}`}
+            data-tag-remove="true"
+          >
+            <XIcon size="1em" weight="bold" />
+          </button>
+        </Reveal>
       ) : null}
     </span>
   );

@@ -13,6 +13,7 @@ import {
   runKeyCall,
   subscribePath,
   subscribeUiKernel,
+  type ToastAction,
   useRoute,
   ViewErrorBoundary,
   WorkspaceBoundary,
@@ -106,6 +107,25 @@ function ExtensionWatchNote() {
   );
 }
 
+/** What a toast offers, while pressing it would still do that. */
+function ToastOffer({ action, done }: { action: ToastAction; done: () => void }) {
+  const stands = useSyncExternalStore(action.subscribe, action.stands);
+  if (!stands) return null;
+  return (
+    <button
+      type="button"
+      data-toast-action="true"
+      onClick={() => {
+        done();
+        action.run();
+      }}
+      className="shrink-0 border-l border-foreground/10 px-4 font-medium text-primary hover:bg-foreground/5"
+    >
+      {action.label}
+    </button>
+  );
+}
+
 function Toasts() {
   const toasts = useUiStore((s) => s.toasts);
   const dismiss = useUiStore((s) => s.dismissToast);
@@ -113,26 +133,38 @@ function Toasts() {
   return (
     <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2" aria-live="polite">
       {toasts.map((t) => (
-        <button
+        <div
           key={t.id}
-          type="button"
           data-kind={t.kind}
-          onClick={() => dismiss(t.id)}
-          aria-label={`Dismiss notification: ${t.text}`}
           className={cn(
-            "kb-toast flex items-start gap-2 rounded-md border bg-popover px-3 py-2 text-left text-meta shadow-lifted",
+            "kb-toast flex rounded-md border bg-popover text-meta shadow-lifted",
             t.kind === "error"
               ? "kb-alert-enter border-destructive/40 text-destructive"
               : "kb-surface-enter border-foreground/10 text-popover-foreground",
           )}
         >
-          <span className="min-w-0 flex-1">{t.text}</span>
-          {t.count > 1 ? (
-            <span className="shrink-0 tabular-nums" aria-label={`${t.count} times`}>
-              ×{t.count}
+          <button
+            type="button"
+            onClick={() => dismiss(t.id)}
+            aria-label={`Dismiss notification: ${t.text}`}
+            className={cn(
+              "flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-left",
+              t.action !== undefined && "min-h-11 items-center",
+            )}
+          >
+            <span className={cn("min-w-0 flex-1", t.action !== undefined && "line-clamp-2")}>
+              {t.text}
             </span>
-          ) : null}
-        </button>
+            {t.count > 1 ? (
+              <span className="shrink-0 tabular-nums" aria-label={`${t.count} times`}>
+                ×{t.count}
+              </span>
+            ) : null}
+          </button>
+          {t.action === undefined ? null : (
+            <ToastOffer action={t.action} done={() => dismiss(t.id)} />
+          )}
+        </div>
       ))}
     </div>
   );

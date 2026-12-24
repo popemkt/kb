@@ -1,53 +1,62 @@
-import { useOutlineStore, useOutlineNode, useOutlineNodes } from "./outline.store";
+/**
+ * What a definition's page adds under its rows (DESIGN-UI.md → A
+ * definition's instances): a tag's fields, then the nodes it is on, or the
+ * nodes that hold a value of the field.
+ */
 import {
-  usePageGraph,
-  schemaOf,
-  rowTitle,
-  browserHost,
-  Bullet,
-  MdView,
-  NodeRow,
   OutlineLine,
+  projectedRowKey,
   queryFieldCarriers,
   queryTaggedInstances,
+  rowTitle,
   type SchemaHit,
-  schemaZoomKind,
-  TagChipGroup,
+  schemaOf,
+  shownNode,
   useAnswered,
-  useFollow,
-  useOpenNode,
-  useRefLook,
+  usePageGraph,
+  usePane,
 } from "@kb/ui-sdk";
+import { useState } from "react";
+import { LinkedRow, ShowMore } from "./linked-row";
 import { SectionHeading } from "./section-heading";
 import { TagFieldsConfig } from "./tag-fields-config";
 
+/** Instances shown at first, and how many more one "Show more" reveals. */
+const INSTANCES_SHOWN = 50;
+
 /**
- * When zoomed into a tag or field definition, show live schema instances
- * (Tana "Everything tagged #X" / nodes carrying the field).
+ * How many of each definition's instances were asked for since the page
+ * loaded, so coming Back to the list finds it as long as it was left.
  */
-export function SchemaSection({ nodeId }: { nodeId: string }) {
-  const node = useOutlineNode(nodeId);
-  const jumpToNode = useOutlineStore((s) => s.jumpToNode);
-  const zoomTo = useOpenNode();
+const askedFor = new Map<string, number>();
 
-  const kind = schemaZoomKind(node);
-
+export function SchemaSection({
+  nodeId,
+  kind,
+}: {
+  readonly nodeId: string;
+  readonly kind: "tag" | "field";
+}) {
+  const schema = usePageGraph(schemaOf);
+  const parentKey = projectedRowKey(`instances:${usePane()}`, nodeId);
+  const [shown, setShown] = useState(() => askedFor.get(nodeId) ?? INSTANCES_SHOWN);
+  const more = () => {
+    askedFor.set(nodeId, shown + INSTANCES_SHOWN);
+    setShown(shown + INSTANCES_SHOWN);
+  };
   const { value: hits, settled } = useAnswered(
-    (run): SchemaHit[] => {
-      if (!kind) return [];
-      return kind === "tag" ? queryTaggedInstances(run, nodeId) : queryFieldCarriers(run, nodeId);
-    },
+    (run): SchemaHit[] =>
+      kind === "tag" ? queryTaggedInstances(run, nodeId) : queryFieldCarriers(run, nodeId),
     [nodeId, kind],
   );
-
-  if (!kind) return null;
-
-  const title = kind === "tag" ? "Tagged instances" : "Nodes with this field";
+  const hidden = hits.length - shown;
 
   return (
-    <section className="mt-6 border-t border-foreground/[0.06] pt-4">
+    <section className="mt-6 border-t border-foreground/[0.06] pt-4" data-instances-of={nodeId}>
       {kind === "tag" && <TagFieldsConfig tagId={nodeId} />}
-      <SectionHeading count={hits.length}>{title}</SectionHeading>
+      <SectionHeading count={hits.length}>
+        {kind === "tag" ? "Tagged instances" : "Nodes with this field"}
+      </SectionHeading>
       {hits.length === 0 ? (
         <OutlineLine
           depth={0}
@@ -57,87 +66,23 @@ export function SchemaSection({ nodeId }: { nodeId: string }) {
           text={settled ? "None yet" : "Loading…"}
         />
       ) : (
-        hits.map((hit) => (
-          <SchemaInstanceRow
-            key={hit.id}
-            hit={hit}
-            onActivate={() => {
-              browserHost().zoomHome();
-              jumpToNode(hit.id);
-            }}
-            onZoom={() => zoomTo(hit.id)}
-          />
-        ))
-      )}
-    </section>
-  );
-}
-
-function SchemaInstanceRow({
-  hit,
-  onActivate,
-  onZoom,
-}: {
-  hit: SchemaHit;
-  onActivate: () => void;
-  onZoom: () => void;
-}) {
-  const nodes = useOutlineNodes();
-  const follow = useFollow();
-  const refs = useRefLook();
-  const schema = usePageGraph(schemaOf);
-  const node = nodes.get(hit.id);
-  const tags = node?.tags ?? [];
-
-  const bulletNode = node ?? {
-    id: hit.id,
-    text: hit.text,
-    parentId: null,
-    children: [],
-    collapsed: true,
-    props: {},
-    createdAt: "",
-    updatedAt: "",
-    tags,
-  };
-
-  return (
-    <div onDoubleClick={onZoom}>
-      <NodeRow
-        depth={0}
-        nodeId={hit.id}
-        className="w-full cursor-pointer text-left"
-        onRowClick={onActivate}
-        bullet={
-          <Bullet
-            node={bulletNode}
-            isRef
-            onClick={(e) => {
-              e.stopPropagation();
-              onZoom();
-            }}
-          />
-        }
-        content={
-          <>
-            <MdView
-              text={rowTitle(bulletNode, schema) || "(empty)"}
-              className="min-w-0 flex-1 text-foreground/85"
-              onFollow={follow}
-              refs={refs}
+        hits.slice(0, shown).map(({ id, text }) => {
+          const node = schema.get(id);
+          // Every row is an instance: the page's own tag would only say so again on each.
+          const tags = node === undefined ? [] : shownNode(node, schema).tags;
+          return (
+            <LinkedRow
+              key={id}
+              id={id}
+              text={(node === undefined ? text : rowTitle(node, schema)) || "(empty)"}
+              tags={tags.filter((tag) => tag.id !== nodeId)}
+              depth={0}
+              parentKey={parentKey}
             />
-            {tags.length > 0 && (
-              <TagChipGroup
-                tags={tags}
-                onTagClick={(_tag, e) => {
-                  e.stopPropagation();
-                  onZoom();
-                }}
-              />
-            )}
-          </>
-        }
-      />
-    </div>
+          );
+        })
+      )}
+      {hidden > 0 && <ShowMore depth={0} hidden={hidden} step={INSTANCES_SHOWN} onMore={more} />}
+    </section>
   );
 }

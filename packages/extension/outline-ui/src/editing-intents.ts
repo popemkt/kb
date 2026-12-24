@@ -12,6 +12,7 @@
 import { createNodeBefore, mergeWithPrevious, toggleRowChecks } from "./editing-writes";
 import {
   browserHost,
+  deleteNodes,
   runKeyCall,
   refLookOf,
   renderInlineMarkdown,
@@ -62,18 +63,16 @@ function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void
   const store = useOutlineStore.getState();
   const prev = store.getPreviousVisibleInstance(instanceKey);
   const next = store.getNextVisibleInstance(instanceKey);
-  void browserHost()
-    .writes.deleteNode(nodeId)
-    .then((landed) => {
-      if (!landed) return;
-      const pick = prev ?? next;
-      if (!pick) {
-        useOutlineStore.getState().selectNode(null);
-        return;
-      }
-      const at = pick === prev ? rowTextOf(outlineSource(), pick.nodeId).text.length : 0;
-      useOutlineStore.getState().activateNode(pick.nodeId, at, pick.instanceKey);
-    });
+  void deleteNodes(browserHost().writes, [nodeId]).then((landed) => {
+    if (!landed) return;
+    const pick = prev ?? next;
+    if (!pick) {
+      useOutlineStore.getState().selectNode(null);
+      return;
+    }
+    const at = pick === prev ? rowTextOf(outlineSource(), pick.nodeId).text.length : 0;
+    useOutlineStore.getState().activateNode(pick.nodeId, at, pick.instanceKey);
+  });
 }
 
 /**

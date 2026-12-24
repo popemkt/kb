@@ -8,9 +8,7 @@
  */
 import { type ReactNode, useState } from "react";
 import {
-  childInstanceKey,
   NodeLinkRow,
-  OutlineLine,
   projectedRowKey,
   rowTitle,
   schemaOf,
@@ -22,7 +20,7 @@ import {
   usePane,
 } from "@kb/ui-sdk";
 import { backlinkRows, type BacklinkRow } from "./backlinks";
-import { NodeBlock } from "./node-block";
+import { LinkedRow, ShowMore } from "./linked-row";
 import { groupByPlace, type ReferenceGroup } from "./reference-groups";
 import { RowBreadcrumbs } from "./row-breadcrumbs";
 import { SectionHeading } from "./section-heading";
@@ -136,6 +134,7 @@ function PlaceList<Row>({
         <ShowMore
           depth={0}
           hidden={hidden}
+          step={MORE}
           noun="places"
           onMore={() => setShown((n) => n + MORE)}
         />
@@ -183,7 +182,12 @@ function Place<Row>({
         <>
           {rows.slice(0, shown).map((member) => renderRow(member, depth))}
           {hidden > 0 && (
-            <ShowMore depth={depth} hidden={hidden} onMore={() => setShown((n) => n + MORE)} />
+            <ShowMore
+              depth={depth}
+              hidden={hidden}
+              step={MORE}
+              onMore={() => setShown((n) => n + MORE)}
+            />
           )}
         </>
       )}
@@ -191,43 +195,7 @@ function Place<Row>({
   );
 }
 
-/** A line on the text column that reveals the next few of what a list holds back. */
-function ShowMore({
-  depth,
-  hidden,
-  noun,
-  onMore,
-}: {
-  readonly depth: number;
-  readonly hidden: number;
-  readonly noun?: string;
-  readonly onMore: () => void;
-}) {
-  const next = Math.min(hidden, MORE);
-  const label = [`Show ${next} more`, noun].filter(Boolean).join(" ");
-  return (
-    <OutlineLine
-      depth={depth}
-      text={
-        <button
-          type="button"
-          className="-ml-1 rounded-xs px-1 py-0.5 text-caption text-foreground/50 hover:bg-foreground/5 hover:text-foreground transition-colors duration-100 cursor-pointer"
-          data-show-more="true"
-          onClick={onMore}
-        >
-          {label}
-          {hidden > next && <span className="text-foreground/35"> · {hidden} hidden</span>}
-        </button>
-      }
-    />
-  );
-}
-
-/**
- * A referrer: how it relates to the node, then its row, whose bullet opens
- * the shown node's children visible in the outline in place, as ordinary
- * rows.
- */
+/** A referrer: how it relates to the node, then its row. */
 function ReferenceItem({
   row,
   depth,
@@ -237,26 +205,14 @@ function ReferenceItem({
   depth: number;
   parentKey: string;
 }) {
-  const { outline, schema } = useGraphRead();
-  const [expanded, setExpanded] = useState(false);
-  const referrer = outline.get(row.id) ?? schema.get(row.id);
-  const children =
-    referrer === undefined
-      ? []
-      : shownNode(referrer, schema).children.filter((id) => outline.has(id));
-  const instanceKey = childInstanceKey(parentKey, row.id);
   return (
     <div data-backlink-id={row.id}>
-      <NodeLinkRow
+      <LinkedRow
         id={row.id}
         text={row.text}
         tags={row.tags}
         depth={depth}
-        fold={
-          children.length > 0
-            ? { open: expanded, toggle: () => setExpanded((was) => !was) }
-            : undefined
-        }
+        parentKey={parentKey}
         leading={row.relations.map((relation) => (
           <span
             key={relation.field}
@@ -267,15 +223,6 @@ function ReferenceItem({
           </span>
         ))}
       />
-      {expanded &&
-        children.map((id) => (
-          <NodeBlock
-            key={id}
-            nodeId={id}
-            depth={depth + 1}
-            instanceKey={childInstanceKey(instanceKey, id)}
-          />
-        ))}
     </div>
   );
 }

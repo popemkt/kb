@@ -1,5 +1,5 @@
 import { cn } from "../lib/cn";
-import { useMenuGesture } from "../lib/menu-gesture";
+import { type CarryPress, usePressGesture } from "../lib/press-gesture";
 import {
   BULLET_GEOMETRY,
   BULLET_GLYPH,
@@ -20,15 +20,15 @@ interface BulletProps extends OutlineBulletOptions {
   onClick: (e: React.MouseEvent) => void;
   /**
    * Open the node's menu: a right click on the bullet, or a finger held on
-   * it (`useMenuGesture`). A surface with no menu for the node passes none.
+   * it (`usePressGesture`). A surface with no menu for the node passes none.
    */
   onMenu?: (() => void) | undefined;
   /**
-   * A press on the bullet, which its surface may make a drag of (the
-   * outline's rows move by it). A surface that hears one gets the bullet
-   * `touch-action: none`, so a finger drags it rather than scrolling the page.
+   * Take the press its node may be dragged by (the outline's rows move by
+   * it): a mouse's as it goes down, a finger's once it is held, so a swipe
+   * that starts on a bullet scrolls the page.
    */
-  onPress?: ((e: React.PointerEvent<HTMLButtonElement>) => void) | undefined;
+  onCarry?: ((press: CarryPress) => void) | undefined;
   /**
    * The bullet is its row's keyboard way to fold what is under it: a row
    * with no outline keymap (a References row) has no other. It then takes
@@ -155,30 +155,24 @@ const BULLET_SHAPES: Record<BulletShape, (props: { a: BulletAppearance }) => Rea
   dot: Dot,
 };
 
-const noMenu = () => {};
-
-export function Bullet({ node, onClick, onMenu, onPress, focusable, ...options }: BulletProps) {
+export function Bullet({ node, onClick, onMenu, onCarry, focusable, ...options }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
-  const menu = useMenuGesture(onMenu ?? noMenu);
-  // The menu's gesture, on a bullet that has a menu.
-  const heard = onMenu === undefined ? null : menu;
+  const press = usePressGesture({ menu: onMenu, carry: onCarry });
+  // Heard on a bullet with something to offer; the platform keeps the rest.
+  const heard = onMenu === undefined && onCarry === undefined ? null : press;
 
   const bullet = (
     <button
       type="button"
       onClick={onClick}
       {...heard}
-      onPointerDown={(e) => {
-        heard?.onPointerDown(e);
-        onPress?.(e);
-      }}
       className={cn(
         "bullet-container group/bullet relative flex h-6 w-6 shrink-0 items-center justify-center",
         "rounded-sm hover:bg-foreground/5 transition-colors duration-100",
         "cursor-pointer [-webkit-touch-callout:none]",
         focusable === true && "outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-        onPress !== undefined && "touch-none",
+        onCarry !== undefined && "touch-pan-y",
       )}
       style={appearance.isSys ? { opacity: BULLET_SYS_OPACITY } : undefined}
       tabIndex={focusable === true ? 0 : -1}

@@ -36,6 +36,7 @@ import {
   frameRows,
   type FrameSubject,
   IconButton,
+  Reveal,
   NodeRow,
   type OutlineNode,
   type PropValue,
@@ -307,13 +308,16 @@ function MonthCell({
           <DayNumber day={day} today={frame.today} muted={muted} />
         </span>
         {fieldId === null ? null : (
-          <IconButton
-            icon={PlusIcon}
-            label={`Add to ${named}`}
-            data-add-row={frame.frameId}
-            className="opacity-0 group-hover/day:opacity-100 group-focus-within/day:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-            onClick={() => frame.addRow([...params.filters, ...groupWhere(fieldId, column.value)])}
-          />
+          <Reveal by="day" touch="rest">
+            <IconButton
+              icon={PlusIcon}
+              label={`Add to ${named}`}
+              data-add-row={frame.frameId}
+              onClick={() =>
+                frame.addRow([...params.filters, ...groupWhere(fieldId, column.value)])
+              }
+            />
+          </Reveal>
         )}
       </div>
       <Chips calendar={calendar} rows={column.nodes} lines={2} />

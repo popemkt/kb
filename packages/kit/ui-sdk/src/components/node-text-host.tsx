@@ -37,6 +37,7 @@ import type { SchemaIndex } from "../lib/schema";
 import type { NodeMap, TagBadge } from "../lib/types";
 import type { PageWrites } from "../lib/page-writes";
 import { InlineMarkdown } from "./md-view";
+import { Reveal } from "./reveal";
 import { useRevealMarkup } from "./use-reveal-markup";
 import { useTextHistory } from "./use-text-history";
 import { useTextTriggers } from "./use-text-triggers";
@@ -576,13 +577,15 @@ export function NodeTextHost({
         {(showPadlock || tags.length > 0) && (
           <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
             {showPadlock && (
-              <span
-                className="shrink-0 text-foreground/25 opacity-0 transition-opacity duration-150 group-hover/node:opacity-100"
+              <Reveal
+                by="node"
+                touch="focus"
+                className="shrink-0 text-foreground/25"
                 title={readOnlyReason}
                 data-read-only="true"
               >
                 <LockSimpleIcon size={12} weight="bold" />
-              </span>
+              </Reveal>
             )}
             <TagChipGroup
               tags={tags}

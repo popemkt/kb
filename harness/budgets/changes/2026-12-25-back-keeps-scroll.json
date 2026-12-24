@@ -1,0 +1,6 @@
+{
+  "reason": "Back and Forward return to where the page was scrolled (DESIGN-UI.md → Back and Forward): @kb/ui-sdk exports historyEntry, the one name of the history entry on screen, which the scroll of each entry is kept by.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 1 }
+  }
+}

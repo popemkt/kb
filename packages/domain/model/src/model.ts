@@ -167,6 +167,8 @@ export const SYSTEM_IDS = {
   cmdDebugShowFields: "sys.cmd.debug-show-fields",
   cmdExpandAll: "sys.cmd.expand-all",
   cmdCollapseAll: "sys.cmd.collapse-all",
+  cmdUndo: "sys.cmd.undo",
+  cmdRedo: "sys.cmd.redo",
   cmdGoBack: "sys.cmd.go-back",
   cmdGoForward: "sys.cmd.go-forward",
   /**

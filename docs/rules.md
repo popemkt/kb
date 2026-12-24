@@ -40,6 +40,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | UI import matrix | harness/src/constraints.ts | packages/app/ui | Who may import whom inside the UI is one table — UI_ALLOWS in constraints.ts, keyed by the zone a file sits in — and the harness applies it to every intra-package import. ARCHITECTURE.md links to that table; a sanctioned breach carries a GAP marker on its import line. | harness | — |
 | Version authored once | docs/waves/2026-09-03/briefs/w1-workspace.md | workspace | Internal deps are workspace refs and external deps are catalog refs; no literal, floating or latest specifier appears in any manifest. | harness | — |
 | Warn ratchet | docs/waves/2026-09-03/briefs/g2-strict-stack.md | repo | Warn-lane counts are frozen per rule whole-repo and held to the ledger at the fork point with main: a rise against it fails, a drop prompts a re-snapshot, a rule at zero must be promoted. A newly enabled rule cannot arrive pre-forgiven, and a regenerated snapshot cannot raise the ledger. | harness | — |
+| A hidden action takes no press | DESIGN-UI.md#a-quiet-action-shows-and-presses-together | every UI package | An action hidden until hover or a tap draws through the kit's Reveal, so it takes a press only while it can be seen, on a mouse and on a finger alike. | lint | — |
 | Code-unit cohesion (L1/L2/L3) | DESIGN.md#testing-doctrine | repo | Boundaries and branching gate; size uses a backstop and ratcheted sensors; semantic cohesion is a reviewer verdict. | lint | — |
 | Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component. Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
 | Domain typing — parse unknown at the boundary | DESIGN.md#domain-typing--effect-schema | repo | Every boundary parses unknown into the domain type. A cast or a non-null assertion on a domain value means the schema is too loose; tighten the schema instead. | lint | — |
@@ -413,9 +414,9 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: A range of rows cannot be selected by touch
 
 - **expected** — A finger selects a range of outline rows as Shift+arrow and Shift-click do: a long press on a row starts a selection there, and a tap on another row while it lasts moves its head
-- **current** — A range is made with Shift+Up/Down or Shift-click only; the outline rows have no long-press recognizer (the canvas's LONG_PRESS_MS recognizer is the canvas stage's)
+- **current** — A range is made with Shift+Up/Down or Shift-click only. A finger's hold on a bullet is recognised (usePressGesture, packages/kit/ui-sdk/src/lib/press-gesture.ts) and opens the row's menu or drags the row; no touch gesture starts or extends a selection.
 - **impact** — On a phone or tablet the bulk commands (tag, untag, set field, pin, delete, block moves) reach one row at a time
-- **closes** — The outline row touch recognizer the row drag and drop brings (item 2 of the Tana outline-editor line), its long press ending in extendSelection
+- **closes** — A touch gesture for a range that does not take the bullet's hold, which is the menu's and the drag's: a hold on the row's text, or a Select command in the row's menu after which a tap on another row moves the range's head (extendSelection).
 - **node** — `01M7CY02KHSSAAENWJ67EA1EPH`
 
 ### GAP: a ref value's bullet follows instead of expanding the target inline
@@ -699,7 +700,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: an event line's choices overlay its end, and their fade assumes the page's background
 
 - **expected** — Showing a live line's Done, Skip and Move… never moves the line, never takes a click aimed at the line's text, and sits on whatever surface the line is drawn on (page, selected row, card).
-- **current** — The choices overlay the end of the line's last row (about 150px) on hover or focus, over a fade drawn in the page background plus the hover tint (event-line.tsx, Choices).
+- **current** — The choices overlay the end of the line's last row (about 150px) on hover or focus, over a fade drawn in the page background plus the hover tint (event-line.tsx, Choices). They hide themselves with classes of their own instead of drawing through Reveal or RowActions (@kb/ui-sdk).
 - **impact** — A click aimed at the repeat or the calendar name can land on Done instead of opening the box (undo is Not done; the line's start always opens it). On a selected row or a card the fade shows as a lighter box.
 - **closes** — Choices that take a place of their own without a reflow (a reserved slot, or a line laid out so they fit beside the text), or a fade that reads the surface under the line instead of naming the page's background.
 - **node** — `01M7FCAK9J8CW07B0W958HDWYR`
@@ -1029,6 +1030,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — front and side views of a canvas of flat cards look empty
 - **closes** — 3D workspace step 3 (items get depth), or drawn outlines on flat items
 - **node** — `01M41AB7YM5801ZJNM1Q647SYD`
+
+### GAP: focusing another pane returns it to its top
+
+- **expected** — Clicking into a pane focuses it and leaves its scroll where it was (DESIGN-UI.md, Panes and layouts).
+- **current** — When a panel becomes active, dockview takes its content off the page and appends it again (renderPanel, reached from setActivePanel), which drops the scroll. PaneMount puts a pane's scroll back only when React places the pane again, so it does not see this.
+- **impact** — With two panes open, clicking a row far down the other pane jumps that pane to its top.
+- **closes** — Keep the pane's scroll across dockview's own re-append: skip it when the content is already in place, or have PaneMount put the scroll back when the panel becomes active. Prove it with a two-pane render test.
+- **node** — `01MAN3DXMKWN721FXM1DTQN7MB`
 
 ### GAP: four core files have consumers in only one extension family
 
@@ -1939,11 +1948,20 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the tag page draws its Fields and Tagged instances blocks beside ui.node-sections, not through it
 
 - **expected** — A tag page's template field list and its tagged instances are sections contributed to ui.node-sections (DESIGN-UI.md → Node pages), like every other region of a node's page below or beside its outline, so their place, title and order are read the way every section's are.
-- **current** — outline-editor.tsx draws SchemaSection (TagFieldsConfig plus Tagged instances, packages/extension/outline-ui/src/schema-section.tsx) directly between the outline and References, then NodeSections. The point that exists for per-kind page regions is bypassed for the one kind kb itself uses most.
+- **current** — outline-editor.tsx draws SchemaSection (TagFieldsConfig plus the instances as LinkedRow, packages/extension/outline-ui/src/schema-section.tsx) between the outline and References, loaded only on a tag's or a field's page, then NodeSections. The point that exists for per-kind page regions is bypassed for the one kind kb itself uses most.
 - **impact** — Two mechanisms for one concept (a titled region of a node page per kind): a family cannot add to or order around the tag config, and the supertag config sections proposed in docs/research/2026-11-22-supertag-surface.md have nothing to plug into until it is one point.
 - **closes** — WP-1 of docs/research/2026-11-22-supertag-surface.md: contribute the two blocks to ui.node-sections for sys.tag (and sys.field), with section order read from data; outline-editor draws NodeSections only.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M7ZKJGQ06YDE93NSCCP49VR0`
+
+### GAP: the Undo and Redo commands do not step a canvas's own history
+
+- **expected** — Undo and Redo (sys.cmd.undo, sys.cmd.redo) take back the last thing the person did where they are, on a canvas as on any page, from the command palette and any key bound to them.
+- **current** — The commands step the page's writes (stepHistory, packages/app/ui/src/lib/commands.tsx). A canvas keeps a history of its own, which only its own keys step, so on a canvas the commands take back an older page write or say there is nothing to undo.
+- **impact** — On a phone a canvas change has no undo, and a person who runs Undo on a canvas can take back a different write than the one they just made.
+- **closes** — One history the surface in front answers for: the canvas offers its undo ring to the same two commands (for example through the host's PageWrites), and its own keys bind to them.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAN3DV9WBD6J8CVVASNEAVG2`
 
 ### GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form
 
@@ -2009,15 +2027,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An installed extension depends only on keys the host owns; a pair of installed extensions cannot be a provider and a consumer.
 - **closes** — A shared key home for third-party keys (the codependency record's Q1), or a by-name key resolved by the kernel.
 - **node** — `01M68NFCSWZ41EJNBVDJ23RPFJ`
-
-### GAP: two mechanisms lay a row's hover actions over it
-
-- **expected** — One kit component owns actions laid over a row's right end: absolute, no width, shown on hover or focus, always shown where nothing hovers, inert while hidden (DESIGN-UI.md → References, 'Row actions take no width'). NodeLinkRow's Link and the outline row's view toolbar both use it.
-- **current** — NodeLinkRow's RowAction (packages/kit/ui-sdk/src/components/node-link-row.tsx) and NodeBlock's ViewToolbar overlay (packages/extension/outline-ui/src/node-block.tsx) each place, reveal and ground the overlay themselves; the toolbar's group/frame also reveals it while a child row is hovered, and it takes clicks while hidden.
-- **impact** — A third row action would copy one of the two; the two already differ in reveal scope, touch rule and whether a hidden action takes clicks.
-- **closes** — Lift RowAction into the kit as the one overlay (with the toolbar's 'stay while something it opened is open' rule) and draw NodeBlock's toolbar through it.
-- **rule** — Abstraction before addition (Rule 1)
-- **node** — `01M7ZN612X0JRVRG29RARKF1DR`
 
 ### GAP: two tabs editing the same row overwrite each other silently
 
@@ -3935,6 +3944,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — assertCanvasHost reads the one canvas predicate @kb/canvas exports; the user-tag fallback goes.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M5486ZYQCASYPS01PSVTCAH2`
+
+### GAP: two mechanisms lay a row's hover actions over it
+
+- **expected** — One kit component owns actions laid over a row's right end: absolute, no width, shown on hover or focus, always shown where nothing hovers, inert while hidden (DESIGN-UI.md → References, 'Row actions take no width'). NodeLinkRow's Link and the outline row's view toolbar both use it.
+- **current** — NodeLinkRow's RowAction (packages/kit/ui-sdk/src/components/node-link-row.tsx) and NodeBlock's ViewToolbar overlay (packages/extension/outline-ui/src/node-block.tsx) each place, reveal and ground the overlay themselves; the toolbar's group/frame also reveals it while a child row is hovered, and it takes clicks while hidden.
+- **impact** — A third row action would copy one of the two; the two already differ in reveal scope, touch rule and whether a hidden action takes clicks.
+- **closes** — Lift RowAction into the kit as the one overlay (with the toolbar's 'stay while something it opened is open' rule) and draw NodeBlock's toolbar through it.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01M7ZN612X0JRVRG29RARKF1DR`
 
 ### GAP: two outline components run DataScript through ds/ directly
 
