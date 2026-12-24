@@ -43,7 +43,7 @@ import { basename, dirname, join } from "node:path";
 import { Instrumenter } from "@stryker-mutator/instrumenter";
 import Ajv from "ajv";
 import { calculateMetrics } from "mutation-testing-metrics";
-import { schema, type MutationTestResult } from "mutation-testing-report-schema";
+import { schema, type FileResult, type MutationTestResult } from "mutation-testing-report-schema";
 import { WORKSPACE_ROOT, gitWorkspaceFiles, workspacePackages } from "./workspace.ts";
 
 /** The longest a shard's mutants may take, by the plan's estimate: a margin under the job's 120 minutes. */
@@ -166,16 +166,36 @@ function ownFiles({ mutate, report }: ShardReport) {
 }
 
 /**
+ * `file` with no reason on its killed mutants. The command runner's reason
+ * for a kill is everything its test run printed, a line per test, so a
+ * report that keeps them grows by mutants × tests; every shard loads the
+ * merged report as its baseline, and ran out of heap on it.
+ */
+function withoutKillOutput(file: FileResult): FileResult {
+  return {
+    ...file,
+    mutants: file.mutants.map((mutant) => {
+      if (mutant.status !== "Killed") return mutant;
+      const { statusReason: _output, ...kept } = mutant;
+      return kept;
+    }),
+  };
+}
+
+/**
  * One report from the shards' reports. Each file comes from the shard that
  * ran it: a shard's report also carries the baseline's copy of every other
- * shard's files, which this run may have re-tested since.
+ * shard's files, which this run may have re-tested since. What a kill printed
+ * stays in the shard's own report (`withoutKillOutput`).
  */
 export function mergeReports(shards: readonly ShardReport[]): MutationTestResult {
   const [first] = shards;
   if (first === undefined) throw new Error("no shard reports to merge");
   return {
     ...first.report,
-    files: Object.fromEntries(shards.flatMap(ownFiles)),
+    files: Object.fromEntries(
+      shards.flatMap(ownFiles).map(([name, file]) => [name, withoutKillOutput(file)]),
+    ),
     testFiles: Object.assign({}, ...shards.map(({ report }) => report.testFiles ?? {})),
   };
 }
@@ -240,19 +260,35 @@ async function countMutants(
   return counts;
 }
 
+/** How much of a failed timing run's output its error quotes: the failing test and the summary under it. */
+const FAILURE_TAIL_LINES = 40;
+
 /**
  * Seconds `command` takes with every runner busy: `copies` of it at once, as
  * a shard runs them. Timed alone it reads several times faster than a
- * mutant really costs, since the copies share the cores.
+ * mutant really costs, since the copies share the cores. A copy that fails
+ * throws with the end of what it printed.
  */
-async function timeCommand(command: string, copies: number): Promise<number> {
+export async function timeCommand(command: string, copies: number): Promise<number> {
   const started = performance.now();
-  const runs = Array.from({ length: copies }, () =>
-    Bun.spawn(["sh", "-c", command], { cwd: WORKSPACE_ROOT, stdout: "ignore", stderr: "ignore" }),
+  const runs = await Promise.all(
+    Array.from({ length: copies }, async () => {
+      const run = Bun.spawn(["sh", "-c", `exec 2>&1; ${command}`], {
+        cwd: WORKSPACE_ROOT,
+        stdout: "pipe",
+        stderr: "ignore",
+      });
+      const output = await new Response(run.stdout).text();
+      return { code: await run.exited, output };
+    }),
   );
-  const codes = await Promise.all(runs.map((run) => run.exited));
-  if (codes.some((code) => code !== 0)) throw new Error(`the plan's timing run failed: ${command}`);
-  return (performance.now() - started) / 1000;
+  const seconds = (performance.now() - started) / 1000;
+  const failed = runs.find(({ code }) => code !== 0);
+  if (failed !== undefined) {
+    const tail = failed.output.trimEnd().split("\n").slice(-FAILURE_TAIL_LINES).join("\n");
+    throw new Error(`the plan's timing run failed: ${command}\n${tail}`);
+  }
+  return seconds;
 }
 
 /** Every package in the scope, priced: mutants counted by Stryker's instrumenter, tests timed under load. */
