@@ -92,7 +92,7 @@ const helloOf = (extensions: readonly LoadedExtension[]) =>
 
 const registry = () => {
   resetRegistryCache();
-  return Effect.runPromise(registryFor(root).pipe(Effect.provide(bunFileSystemLayer)));
+  return Effect.runPromise(registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)));
 };
 const loads = async () => (await registry()).actions.some((a) => a.def.id === "ext.hello.hello");
 
@@ -163,7 +163,9 @@ describe("a root's repository extensions", () => {
     // No cache dropped between reads: what a long-running server sees.
     const live = async () =>
       (
-        await Effect.runPromise(registryFor(root).pipe(Effect.provide(bunFileSystemLayer)))
+        await Effect.runPromise(
+          registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
+        )
       ).actions.some((a) => a.def.id === "ext.hello.hello");
     await writeExtension(root, "hello.ts", HELLO);
     expect(await live()).toBe(false);

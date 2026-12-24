@@ -10,7 +10,7 @@ import {
   openKb,
   openKbEffect,
   invokeReceiptEffect,
-  manifest,
+  registryFor,
   resetRegistryCache,
   resolveRootEffect,
   RootNotFoundError,
@@ -19,7 +19,7 @@ import {
 } from "@kb/runtime";
 import { runPlanEffect } from "../src/command.ts";
 import { mapAdd, mapGet } from "../src/map.ts";
-import { onWire, type ManifestEntry } from "@kb/contracts";
+import { NO_SWITCHES, onWire, type ManifestEntry } from "@kb/contracts";
 import {
   callToolEffect,
   containToolResult,
@@ -38,7 +38,10 @@ async function tempRoot(): Promise<string> {
 
 /** The tool map `createMcpServer` builds, from the root's registry. */
 async function registryTools(root: string): Promise<McpToolContext> {
-  const actions = await Effect.runPromise(manifest(root).pipe(Effect.provide(bunFileSystemLayer)));
+  const registry = await Effect.runPromise(
+    registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
+  );
+  const actions = registry.manifestEntries();
   return {
     byToolName: new Map(actions.map((entry) => [entry.id.replaceAll(".", "_"), entry])),
   };

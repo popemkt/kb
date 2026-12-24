@@ -17,6 +17,7 @@ import {
   type BackdropHead,
   type BackdropStrength,
 } from "@kb/appearance";
+import { BackdropPoint } from "../lib/appearance-points.ts";
 import { usePointerOver } from "../lib/pointer-over.ts";
 import {
   useAppearance,
@@ -28,6 +29,7 @@ import {
   useReducedMotion,
   readTiming,
   type OutlineNode,
+  pointMark,
 } from "@kb/ui-sdk";
 import {
   useBackdropKnobs,
@@ -492,6 +494,7 @@ function HostLayer({
       ref={setElement}
       className="absolute inset-0"
       data-backdrop-layer={leaving === false ? "shown" : "leaving"}
+      {...pointMark(BackdropPoint)}
     >
       {drawn === null || withdrawn ? null : (
         <HeadBackdropFrame

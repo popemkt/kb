@@ -6,7 +6,7 @@
  * alone.
  */
 import { Effect } from "effect";
-import type { KbContext, ViewText } from "@kb/contracts";
+import { markdownCell, type KbContext, type ViewText } from "@kb/contracts";
 import { queryDefOf, type DomainError } from "@kb/model";
 import type { QueryRecords } from "@kb/query";
 import { chartRecords } from "./records.ts";
@@ -53,7 +53,7 @@ function chartRecordsOf(
   }
 }
 
-/** A value as one table cell: text as it is, anything else as JSON, `|` escaped. */
+/** A value as one table cell (`markdownCell`): text as it is, anything else as JSON, nothing as an empty cell. */
 function cell(value: unknown): string {
   const text =
     value === undefined || value === null
@@ -61,7 +61,7 @@ function cell(value: unknown): string {
       : typeof value === "string"
         ? value
         : JSON.stringify(value);
-  return text.replaceAll("|", "\\|").replaceAll("\n", " ");
+  return markdownCell(text);
 }
 
 /** The rows as a markdown table, the first {@link MAX_TABLE_ROWS} of them. */

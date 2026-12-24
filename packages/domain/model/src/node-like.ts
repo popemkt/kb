@@ -56,6 +56,19 @@ export function typeRefsOf(node: Pick<NodeLike, "props"> | undefined): NodeId[] 
 }
 
 /**
+ * The tags among `nodes` whose text is `name`, by id: how a reader that
+ * knows a tag only by its name (`rule`, `gap`) finds it. Names are not
+ * unique, so there may be several.
+ */
+export function tagIdsNamed(nodes: Iterable<NodeLike>, name: string): Set<NodeId> {
+  const ids = new Set<NodeId>();
+  for (const node of nodes) {
+    if (node.text === name && typeRefsOf(node).includes(SYSTEM_IDS.tag)) ids.add(node.id);
+  }
+  return ids;
+}
+
+/**
  * Whether `node` defines a kind: it is a tag or a field, which other nodes
  * point at (by `sys.f.type`, or as a prop's key), so it is vocabulary they
  * are written in, not one more node to rewrite or merge away.

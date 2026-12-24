@@ -442,14 +442,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Mention extraction asks the block grammar for a document's prose spans (or skips fenced blocks for every multi-line text, if that is decided), with a property test that no fence content yields a mention.
 - **node** — `01M9K1J9V5PWENRKDZ95G07E6X`
 
-### GAP: a registry composed blind to the store's switches replaces the session's
-
-- **expected** — Composing a root's registry never retires one a live session still reads: every caller passes the store's switches, or a session's FamilyKernels and catalog read the root's current registry per call.
-- **current** — manifest(root) and registryFor(root) default to no switches, so in a store with a family switched from its default they compose a second registry and retire the session's; kbRuntimeLayer took FamilyKernels and ActionCatalog from the registry once, when it was built, so the session's next call meets a shut-down kernel. The CLI approval prompt was such a caller until 2026-11-14 (fixed in the visual batch); the surface contract in test-kit still calls manifest(root).
-- **impact** — A process that composes a switch-blind registry mid-session loses its repository families' contributions: their actions and procedures answer not_found.
-- **closes** — registryFor requires the store's switches (no default), or the runtime layer resolves FamilyKernels per call; a contract property that composing the manifest mid-session keeps every action and procedure reachable.
-- **node** — `01M7C87K56AJY519YZ51NPF06F`
-
 ### GAP: a remote root keeps no persisted mirror, so it cannot start or read offline
 
 - **expected** — A remote store persists its last mirror (nodes and tail head) so a restart offline reads it, and a quota stop leaves something to read (docs/research/2026-10-31-online-stores.md §3.4).
@@ -980,14 +972,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — windowing for the outline list that keeps caret, focus, selection, pickers and jump-to-node working
 - **node** — `01M41062Z83M38GYHC276XJ8RF`
 
-### GAP: ext-canvas keeps its own copy of requireNode
-
-- **expected** — One reader of the node an action names, or its not_found refusal, in a package both @kb/operations' actions and an extension's actions may import (beside KbContext in @kb/contracts), which every action that reads one node by id calls.
-- **current** — @kb/operations has requireNode in require-node.ts, reading the session's index; ext-canvas's write.ts keeps a private requireNode that scans ctx.nodes, because an extension may not import @kb/operations.
-- **impact** — Two refusals of the same missing node, kept alike by hand: a change to one (its message, its code, or reading the index rather than scanning) leaves canvas writes answering the other way.
-- **closes** — requireNode moves to a package an extension may import (@kb/contracts beside KbContext), and both @kb/operations and ext-canvas import it; the canvas copy is deleted.
-- **node** — `01M7HXJDTBECGJN4RYGB5JENGF`
-
 ### GAP: ext-sdk declarations are still a hand-kept mirror; generation needs type-first and author-facing contracts
 
 - **expected** — P6, one type, one source: surface.ts and page-surface.ts are export type { … } from lists beside EXTENSION_SDK and PAGE_EXTENSION_SDK, and scripts/generate.ts bundles the declarations into the ambient kb-ext-sdk modules; the ext-sdk-fresh fixture compiles and the emitted text is unchanged.
@@ -1005,6 +989,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Implement L3 in docs/research/2026-10-29-plugin-codependency.md and run the same admission check for bundled and repository extensions.
 - **rule** — Core names no feature
 - **node** — `01M7WXS4712B6AC2Q6TE43T7CA`
+
+### GAP: extension points are read from the kernels, not from the graph
+
+- **expected** — A point, and what each plugin adds to it, is a node kb works out (a virtual node), so it can be searched, linked and seen in the graph, and the atlas is one view of those nodes.
+- **current** — The atlas reads the extension report and the page's kernel (packages/extension/atlas-ui/src/use-atlas.ts); a point has no node.
+- **impact** — Everything is a node stops at extension points: a todo cannot name the point it is about, and the graph does not show which extensions plug into which.
+- **closes** — Virtual nodes for points and contributions, folded from the same report, and the atlas reading them.
+- **node** — `01MAMF2K3HRTV0MBSWH2YYKBJN`
 
 ### GAP: family halves' page tests run in the shell (outline, collections, graph)
 
@@ -1085,14 +1077,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An agent (MCP, the sidebar, WebMCP) or any local program reaching kb ui can delete nodes, switch extensions, write configuration, trust code and set force with no prompt. Governance is not a security boundary here; tailnet grants and Unix accounts are.
 - **closes** — Re-introduce policies: contribute the guards again from governancePlugin, seed the defaults, and derive who calls from the wire inside the family, once the actor model is settled. Write the enforcement tests again with them: who is asked or refused per actor, force as the owner's, configuration and policy writes needing a person, and the surface contract's properties that an approval and a policy decide the same on every surface (git history before this gap's cleanup holds the old ones).
 - **node** — `01M5E2DAVRH5CWKM27BVDYW19T`
-
-### GAP: helpers two families need are copied between them
-
-- **expected** — a helper that two families need has one home in the layer they share
-- **current** — three copied pairs (propText/tagIdsNamed, cell, BUTTON), listed in the sdk plan's section 2 table
-- **impact** — a fix to one copy silently misses the other
-- **closes** — E16 of the extension SDK plan
-- **node** — `01M43ASYY0EC1E4TYFXYXHZEME`
 
 ### GAP: icon-only buttons are hand-rolled outside IconButton
 
@@ -1313,6 +1297,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Special nodes (inboxes, sys nodes) read the same as any other link.
 - **closes** — A seeded sys icon field and refInkOf reading it.
 - **node** — `01M3KA3BHNPNB8VX34HD8P2JCB`
+
+### GAP: nothing checks that a page point is marked where it is drawn
+
+- **expected** — Every point a page component draws contributions of carries pointMark on that box, and a check fails when one does not, so the atlas's map of the page is complete.
+- **current** — Marks are placed by hand. The gallery's composer points, approval reviews, option previews and overlays have none; the atlas lists them under Elsewhere on the page.
+- **impact** — A new or unmarked point is missing from the atlas's map, though still in its list.
+- **closes** — A test that renders each route's sample with a contribution to every page point and names each point no mark was found for, and marks on the ones above.
+- **node** — `01MAMF2JCMYQGV7SQMN8874DSY`
 
 ### GAP: nothing proves a family correct when no host runs
 
@@ -2107,14 +2099,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A CI runner with a GPU adapter (a self-hosted Apple silicon runner, or a hosted runner that exposes Metal to Chromium), after which the skip condition never holds and can be deleted.
 - **node** — `01M3E6QH4WZFJQTQM96NBZ7VVA`
 
-### GAP: what a point's contribution is called, in a word, lives in a UI table beside the points
-
-- **expected** — Each Point declaration names its contribution in a word (Point<T>()(id, { noun: "actions" })), and Settings reads it from the point, so a new point is named where it is declared.
-- **current** — POINT_WORDS in packages/app/ui/src/lib/extension-report.ts maps 19 point ids to words by hand; a point missing from it shows its raw id in an extension's Details.
-- **impact** — A mirror of the point declarations: a new or renamed point drifts silently, and the Details fall back to an id a person does not read.
-- **closes** — Add an optional noun to Point() in the plugin kernel, set it on each declaration, expose it on the footprint rows or the registry, and delete POINT_WORDS.
-- **node** — `01M6X9T7NPWVGP1W29FDPG6TPE`
-
 ### GAP: with no editor family loaded, a field draws nothing
 
 - **expected** — A field reads as its value wherever it is drawn, with or without an editor: core draws a read-only value when no family provides the page's field editor (FieldEditorService).
@@ -2384,6 +2368,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A wrongly picked reference must be deleted and recreated in the UI.
 - **closes** — A "Change reference target..." step in the node's ⌘K menu using the shared picker.
 - **node** — `01M3KA3AZTJVQNADZ12SDPE9X1`
+
+### GAP: a registry composed blind to the store's switches replaces the session's
+
+- **expected** — Composing a root's registry never retires one a live session still reads: every caller passes the store's switches, or a session's FamilyKernels and catalog read the root's current registry per call.
+- **current** — manifest(root) and registryFor(root) default to no switches, so in a store with a family switched from its default they compose a second registry and retire the session's; kbRuntimeLayer took FamilyKernels and ActionCatalog from the registry once, when it was built, so the session's next call meets a shut-down kernel. The CLI approval prompt was such a caller until 2026-11-14 (fixed in the visual batch); the surface contract in test-kit still calls manifest(root).
+- **impact** — A process that composes a switch-blind registry mid-session loses its repository families' contributions: their actions and procedures answer not_found.
+- **closes** — registryFor requires the store's switches (no default), or the runtime layer resolves FamilyKernels per call; a contract property that composing the manifest mid-session keeps every action and procedure reachable.
+- **node** — `01M7C87K56AJY519YZ51NPF06F`
 
 ### GAP: A rejected optimistic mention Link can leave a stale undo step
 
@@ -2790,6 +2782,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An async subtree step that captures its page and host, drops its result if the page has moved by the time it settles, and settles only the queries the requested subtree opens
 - **node** — `01M7XSM8DNSX1HCZW2217PX5M1`
 
+### GAP: ext-canvas keeps its own copy of requireNode
+
+- **expected** — One reader of the node an action names, or its not_found refusal, in a package both @kb/operations' actions and an extension's actions may import (beside KbContext in @kb/contracts), which every action that reads one node by id calls.
+- **current** — @kb/operations has requireNode in require-node.ts, reading the session's index; ext-canvas's write.ts keeps a private requireNode that scans ctx.nodes, because an extension may not import @kb/operations.
+- **impact** — Two refusals of the same missing node, kept alike by hand: a change to one (its message, its code, or reading the index rather than scanning) leaves canvas writes answering the other way.
+- **closes** — requireNode moves to a package an extension may import (@kb/contracts beside KbContext), and both @kb/operations and ext-canvas import it; the canvas copy is deleted.
+- **node** — `01M7HXJDTBECGJN4RYGB5JENGF`
+
 ### GAP: extension SDK mirror is not bidirectionally typed
 
 - **expected** — The dependency-free public SDK contract and runtime contract are generated from one canonical schema or proven exactly assignable in both directions.
@@ -2920,6 +2920,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — No token needs to enter the graph or the ledger.
 - **closes** — Dotenv rotation, file mode and refusal tests.
 - **node** — `01M6EKFSVWFZQTWABBHQJ86CJ8`
+
+### GAP: helpers two families need are copied between them
+
+- **expected** — a helper that two families need has one home in the layer they share
+- **current** — three copied pairs (propText/tagIdsNamed, cell, BUTTON), listed in the sdk plan's section 2 table
+- **impact** — a fix to one copy silently misses the other
+- **closes** — E16 of the extension SDK plan
+- **node** — `01M43ASYY0EC1E4TYFXYXHZEME`
 
 ### GAP: hierarchicalLayout mixes forest construction with placement in 21 branches
 

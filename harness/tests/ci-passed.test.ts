@@ -1,8 +1,8 @@
 /**
  * `bin/ci-passed` (docs/ci.md → Scheduling and selection): the gates a push
- * may skip because a green pull-request Validate run passed them on the same
- * tree. Only such a run counts; anything else, or no answer from GitHub,
- * means every gate runs. GitHub is a stub `gh` that serves fixed runs.
+ * may skip because a green Validate run passed them on the same tree, or on
+ * the same inputs. Only such a run counts; anything else, or no answer from
+ * GitHub, means every gate runs. GitHub is a stub `gh` that serves fixed runs.
  */
 import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -24,9 +24,10 @@ const GREEN = {
 
 /**
  * `bin/ci-passed`'s answer when GitHub has a record of run 9 for TREE, run 9
- * is `run`, and the record holds `gates`; `fail` makes every call fail.
+ * is `run`, and the record holds `gates`; `fail` makes every call fail, and
+ * `names` are what is asked about.
  */
-function passed(run: object, gates = "verify runtime", fail = false): string {
+function passed(run: object, gates = "verify runtime", fail = false, names = [TREE]): string {
   writeFileSync(join(dir, "gates"), `${gates}\n`);
   writeFileSync(join(dir, "run.json"), JSON.stringify(run));
   writeFileSync(
@@ -53,21 +54,28 @@ jq -r "$4" "$body"
 `,
   );
   chmodSync(gh, 0o755);
-  const result = Bun.spawnSync([join(WORKSPACE_ROOT, "bin/ci-passed"), TREE], {
+  const result = Bun.spawnSync([join(WORKSPACE_ROOT, "bin/ci-passed"), ...names], {
     env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/kb" },
   });
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   return result.stdout.toString().trim();
 }
 
-test("a green pull-request Validate run's gates are passed", () => {
+test("a green Validate run's gates are passed", () => {
   expect(passed(GREEN)).toBe("verify runtime");
 });
 
-test("a run that is not a green pull-request Validate run passes nothing", () => {
+test("a push's own green run counts, and each name asked about is answered for", () => {
+  expect(passed({ ...GREEN, event: "push" })).toBe("verify runtime");
+  expect(passed(GREEN, "android", false, ["android-0", TREE])).toBe("android");
+  expect(passed(GREEN, "android", false, [TREE, TREE])).toBe("android android");
+  expect(passed(GREEN, "android", false, ["android-0"])).toBe("");
+});
+
+test("a run that is not a green Validate run of this repository passes nothing", () => {
   expect(passed({ ...GREEN, conclusion: "failure" })).toBe("");
   expect(passed({ ...GREEN, conclusion: null })).toBe("");
-  expect(passed({ ...GREEN, event: "push" })).toBe("");
+  expect(passed({ ...GREEN, event: "schedule" })).toBe("");
   expect(passed({ ...GREEN, path: ".github/workflows/nightly.yml" })).toBe("");
   expect(passed({ ...GREEN, head_repository: { full_name: "fork/kb" } })).toBe("");
 });

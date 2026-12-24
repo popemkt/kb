@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 import { z } from "zod";
-import { ActionPoint, type ExtensionFailure } from "@kb/contracts";
+import { NO_SWITCHES, ActionPoint, type ExtensionFailure } from "@kb/contracts";
 import { definePlugin, makeKernel, type Kernel } from "@kb/plugin";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { registryFor, unloadBrokenActions } from "../src/registry.ts";
@@ -145,7 +145,7 @@ describe("a batch's parts are registered actions that are not batches", () => {
 
   test("core's own batches hold: the registry builds, node.addTree batching node.add", async () => {
     const registry = await Effect.runPromise(
-      registryFor(null).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(null, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     expect(registry.failures).toEqual([]);
     expect(registry.manifestEntries().find((e) => e.id === "node.addTree")?.batchOf).toEqual([

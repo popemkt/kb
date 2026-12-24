@@ -48,6 +48,8 @@ export interface PanelExtension {
   readonly row: ExtensionReport["extensions"][number];
   /** Every runtime contribution, the server's and the page's, grouped under the point it went to. */
   readonly contributions: ReadonlyMap<string, readonly FootprintRow[]>;
+  /** What each point calls its contributions (`PointAbout.noun`). */
+  readonly nouns: ReadonlyMap<string, string>;
   /** The nodes its declaration seeds, each with its type. */
   readonly seeded: readonly FootprintRow[];
 }
@@ -158,6 +160,7 @@ function catalogGroups(rows: ExtensionReport["extensions"]) {
 function joinExtension(
   row: ExtensionReport["extensions"][number],
   footprint: readonly FootprintRow[],
+  nouns: PanelExtension["nouns"],
 ): PanelExtension {
   const onPage = organisationOf(row.name, [PAGE_FAMILY_KERNEL]);
   const own = footprint.filter((entry) => entry.family === row.name);
@@ -175,21 +178,28 @@ function joinExtension(
       ...own.filter((entry) => entry.source !== "seed"),
       ...pageFootprint(row.name),
     ]),
+    nouns,
     seeded: own.filter((entry) => entry.source === "seed"),
   };
 }
 
 /** The server's half joined with the page kernel as it is at `_page`. */
 function joinPage(server: ServerReport, _page: PageKernelAt): PanelReport {
+  const points = [...server.report.points, ...orderedPoints([PAGE_FAMILY_KERNEL])];
+  const nouns = new Map(
+    points.flatMap(({ point, spec: { about } }) =>
+      about === undefined ? [] : [[point, about.noun] as const],
+    ),
+  );
   return {
     groups: catalogGroups(server.report.extensions).map((group) => ({
       ...group,
       effective:
         group.effective === undefined
           ? undefined
-          : joinExtension(group.effective, server.footprint),
+          : joinExtension(group.effective, server.footprint, nouns),
     })),
-    points: [...server.report.points, ...orderedPoints([PAGE_FAMILY_KERNEL])],
+    points,
     roles: [...server.report.roles, ...orderedRoles([PAGE_FAMILY_KERNEL])],
     failures: server.report.failures,
   };
@@ -239,32 +249,6 @@ export function extensionPower(row: PanelExtension["row"]): boolean | null {
   return extensionStatus(row) === "approval" ? null : row.enabled;
 }
 
-/** What a contribution to each point is, in a word, for the points a person meets. */
-// GAP [[01M6X9T7NPWVGP1W29FDPG6TPE]] the word belongs on each Point declaration, not in a table here.
-const POINT_WORDS: Readonly<Record<string, string>> = {
-  "kb.actions": "actions",
-  "kb.views": "views",
-  "ui.views": "views",
-  "ui.routes": "pages",
-  "ui.backdrops": "backdrops",
-  "ui.design-systems": "themes",
-  "ui.commands": "commands",
-  "ui.sidebar": "sidebar sections",
-  "ui.node-sections": "node page sections",
-  "ui.docks": "docks",
-  "ui.overlays": "overlays",
-  "kb.templates": "templates",
-  "kb.context": "context references",
-  "kb.ui.channels": "channels",
-  "ui.action-reviews": "action reviews",
-  "ui.palette-steps": "palette steps",
-  "outline.ingest": "paste and drop handlers",
-  "ui.option-previews": "option previews",
-  "action/guard": "guards",
-  "action/intercept": "interceptors",
-  "identity.providers": "identity providers",
-};
-
 /** One kind of thing an extension adds, and each one's name. */
 export interface ContributionGroup {
   readonly kind: string;
@@ -289,7 +273,7 @@ export function contributionGroups(
   const grouped = new Map<string, Set<string>>();
   for (const [point, rows] of extension.contributions) {
     for (const { id } of rows) {
-      const kind = POINT_WORDS[point] ?? point;
+      const kind = extension.nouns.get(point) ?? point;
       grouped.set(kind, (grouped.get(kind) ?? new Set()).add(short(id)));
     }
   }

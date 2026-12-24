@@ -6,6 +6,11 @@ export const LAB_POINT_DEFINITIONS = {
     declared: true,
     name: "lab.studies",
     spec: {
+      about: {
+        title: "Lab studies",
+        noun: "studies",
+        summary: "Supply the scene of one of the lab's studies.",
+      },
       cardinality: "keyed",
       combine: "lookup by scene",
       kernel: "page",
