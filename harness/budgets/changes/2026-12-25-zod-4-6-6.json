@@ -1,0 +1,12 @@
+{
+  "reason": "zod 4.6.6 is the first version without its high-severity advisory (memory exhaustion while validating oversized constrained collections), and it is larger than 4.4.3: 173 KB in 16 more modules for the CLI and 109 KB of the page's first load. Both validate actions with it before anything else runs.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 172900,
+      "modules": 16
+    },
+    "page-eager": {
+      "bytes": 109200
+    }
+  }
+}
