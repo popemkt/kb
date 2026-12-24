@@ -98,8 +98,7 @@ jobs:
       # it after 7 days unread; each weekly save lands after that run's
       # start, so the next Monday's restore falls inside the 7 days) leaves
       # no baseline, and the shard tests every mutant. The `v2` is the
-      # baseline's form: v1 kept what every killed mutant printed, which no
-      # shard has the heap to load.
+      # baseline's form (`withoutKillOutput`, harness/src/mutation.ts).
       - name: Restore baseline
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:

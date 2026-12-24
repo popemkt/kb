@@ -31,6 +31,11 @@ export function renderText(text: string, ctx: TemplateContext): string {
   return replaceMentions(text, ({ id, label }) => refName(id, label, (ref) => ctx.nodes.get(ref)));
 }
 
+/** `text` as one markdown table cell's: on one line, with each `|`, which would end the cell, escaped. */
+export function markdownCell(text: string): string {
+  return text.replaceAll("|", "\\|").replaceAll(/\s*\n\s*/g, " ");
+}
+
 export interface ExtensionTemplate {
   /** Local id; the registry namespaces it as `ext.<file>.<id>`. */
   id: string;

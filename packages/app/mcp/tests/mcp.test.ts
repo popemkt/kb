@@ -1,4 +1,4 @@
-import { requiresApproval } from "@kb/contracts";
+import { NO_SWITCHES, requiresApproval } from "@kb/contracts";
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { present } from "@kb/model";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ACTION_META_KEY, createMcpServer } from "../src/mcp.ts";
 import { Effect } from "effect";
-import { manifest, bunFileSystemLayer } from "@kb/runtime";
+import { registryFor, bunFileSystemLayer } from "@kb/runtime";
 
 const run = <A, E, R>(effect: Effect.Effect<A, E, R>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(bunFileSystemLayer)) as Effect.Effect<A, E>);
@@ -87,7 +87,7 @@ describe("MCP surface", () => {
     const names = new Set(listed.tools.map((t) => t.name));
     expect(names.has("kb_manifest")).toBe(true);
     // A tool cannot carry a person's approval, and an alias is not listed beside its action.
-    for (const entry of await run(manifest(root))) {
+    for (const entry of (await run(registryFor(root, NO_SWITCHES))).manifestEntries()) {
       const tool = entry.id.replaceAll(".", "_");
       expect({ tool, listed: names.has(tool) }).toEqual({
         tool,

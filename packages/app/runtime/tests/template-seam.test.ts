@@ -1,3 +1,4 @@
+import { NO_SWITCHES } from "@kb/contracts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -99,7 +100,7 @@ describe("extension-contributed render templates", () => {
     Effect.runPromise(
       Effect.gen(function* () {
         const { root } = yield* seedShoutRootEffect();
-        const registry = yield* registryFor(root);
+        const registry = yield* registryFor(root, NO_SWITCHES);
 
         expect(registry.failures).toEqual([]);
         expect([...registry.templates.keys()]).toContain("ext.loud.shout");
@@ -131,7 +132,7 @@ describe("extension-contributed render templates", () => {
     Effect.runPromise(
       Effect.gen(function* () {
         const { root } = yield* seedShoutRootEffect();
-        const registry = yield* registryFor(root);
+        const registry = yield* registryFor(root, NO_SWITCHES);
 
         expect(registry.templates.has("ext.docs.todos")).toBe(true);
         expect(registry.templates.get("todos")).toBe(registry.templates.get("ext.docs.todos"));

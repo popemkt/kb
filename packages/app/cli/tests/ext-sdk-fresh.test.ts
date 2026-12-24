@@ -1,3 +1,4 @@
+import { NO_SWITCHES } from "@kb/contracts";
 import { describe, expect, test, afterEach } from "bun:test";
 import { EXAMPLE_EXTENSION, writeTrustedExtension } from "@kb/test-kit";
 import { Effect } from "effect";
@@ -73,7 +74,7 @@ describe("kb ext sdk", () => {
     // The type files are no extension: the root composes the bundled families alone.
     resetRegistryCache();
     const composed = await Effect.runPromise(
-      registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     expect(composed.families.filter(({ source }) => source !== "bundled")).toEqual([]);
     expect(composed.failures).toEqual([]);
@@ -171,7 +172,7 @@ export default definePlugin({
       expect(receipt.output).toEqual({ message: "hello sdk" });
     }
     const registry = await Effect.runPromise(
-      registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     expect(registry.failures).toEqual([]);
   });

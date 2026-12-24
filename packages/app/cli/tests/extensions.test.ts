@@ -1,3 +1,4 @@
+import { NO_SWITCHES } from "@kb/contracts";
 import type { FootprintRow } from "@kb/contracts";
 import { describe, expect, test, afterEach } from "bun:test";
 import { Effect } from "effect";
@@ -82,7 +83,7 @@ describe("extension loading", () => {
     }
 
     const registry = await Effect.runPromise(
-      registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     const ids = registry.manifestEntries().map((e) => e.id);
     expect(ids).toContain("ext.hello.greet");
@@ -167,7 +168,7 @@ describe("extension loading", () => {
     const ctx = await openKb(root);
 
     const registry = await Effect.runPromise(
-      registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     expect(registry.failures.map((f) => f.file).toSorted()).toEqual(["broken.ts", "shapeless.ts"]);
 
@@ -212,7 +213,7 @@ describe("bundled docs extension", () => {
     expect(materialize.status).toBe("succeeded");
 
     const registry = await Effect.runPromise(
-      registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     const alias = registry.manifestEntries().find((e) => e.id === "docs.check");
     expect(alias?.aliasOf).toBe("ext.docs.check");
