@@ -1,7 +1,6 @@
 import { manifestAuthority } from "./manifest-authority.ts";
 import type { RoleDefinition } from "@kb/model";
 import { bindPluginAuthority, type ServiceSpec, type Plugin } from "@kb/plugin";
-import { ExtensionManifestSchema } from "./extension-manifest.ts";
 import type { ExtensionDeclaration } from "./declaration.ts";
 
 export interface ProviderRole extends RoleDefinition {
@@ -54,14 +53,10 @@ export const DATE_TARGET_ROLE = {
 
 /** Bundled composition grants its declaration's defaults; the provider cannot grant itself a role. */
 export function bundledPlugin(declaration: ExtensionDeclaration, plugin: Plugin): Plugin {
-  const manifest =
-    declaration.manifest === undefined
-      ? undefined
-      : ExtensionManifestSchema.parse(declaration.manifest);
   return bindPluginAuthority(plugin, {
     pointNamespace: declaration.name,
     source: "bundled",
-    ...manifestAuthority(manifest),
+    ...manifestAuthority(declaration.manifest),
     defaults: (declaration.roles ?? []).map(({ role }) => ({ role, provider: declaration.name })),
   });
 }

@@ -47,7 +47,7 @@ test("alternate keys share one row without binding-suffix collisions", () => {
       value: { context: "example.editing", chord: { key: id }, run: { intent: "split" } },
     })),
   };
-  const rows = keyboardNodes("example", definition, at);
+  const { shortcuts: rows } = keyboardNodes("example", definition, at);
   expect(rows).toHaveLength(1);
   expect(rows[0]?.props[SHORTCUT_IDS.keys]).toHaveLength(3);
   expect(new Set(rows.map(({ id }) => id)).size).toBe(rows.length);
@@ -63,19 +63,17 @@ test("intent choices name the complete context vocabulary, independently of defa
       value: { context: "example.editing", chord: { key: "Enter" }, run: { intent: "split" } },
     })),
   };
-  const rows = keyboardNodes("example", definition, at).filter(
-    (row) => row.props[SHORTCUT_IDS.runs] !== undefined,
-  );
+  const { shortcuts, commands } = keyboardNodes("example", definition, at);
   const target = keyTargetNodeId("example", "example.editing", { intent: "split" });
-  expect(rows.map((row) => row.props[SHORTCUT_IDS.runs])).toEqual([[{ t: "ref", v: target }]]);
-  const commands = keyboardNodes("example", definition, at).filter(
-    (row) => row.props[SHORTCUT_IDS.commandIntent] !== undefined,
-  );
+  expect(shortcuts.map((row) => row.props[SHORTCUT_IDS.runs])).toEqual([[{ t: "ref", v: target }]]);
   expect(commands.map(({ id }) => id)).toContain(target);
   expect(commands.map(({ id }) => id)).toContain(
     keyTargetNodeId("example", "example.editing", { intent: "unbound" }),
   );
-  expect(keyboardNodes("example", { ...definition, bindings: [] }, at)).toEqual(commands);
+  expect(keyboardNodes("example", { ...definition, bindings: [] }, at)).toEqual({
+    shortcuts: [],
+    commands,
+  });
   expect(keyTargetNodeId("example", "a:b", { intent: "c" })).not.toBe(
     keyTargetNodeId("example", "a", { intent: "b:c" }),
   );
@@ -96,8 +94,8 @@ test("generated action recipes share semantic identity within their declaration 
       value: { context: "example.editing", chord: { key: "x" }, run },
     })),
   };
-  const rows = keyboardNodes("example", definition, at);
-  const calls = rows.filter(
+  const { commands } = keyboardNodes("example", definition, at);
+  const calls = commands.filter(
     (row) =>
       row.props["sys.f.type"]?.some((v) => v.t === "ref" && v.v === SHORTCUT_IDS.call) === true,
   );
@@ -156,8 +154,8 @@ test("independent families describing the same call retain distinct shortcut own
     ],
   };
   const rows = [
-    ...keyboardNodes("first", definition, at),
-    ...keyboardNodes("second", definition, at),
+    ...keyboardNodes("first", definition, at).shortcuts,
+    ...keyboardNodes("second", definition, at).shortcuts,
   ];
   expect(rows).toHaveLength(2);
   expect(new Set(rows.map(({ id }) => id)).size).toBe(2);

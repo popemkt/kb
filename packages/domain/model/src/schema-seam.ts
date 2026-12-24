@@ -108,6 +108,18 @@ export function schemaToJsonSchema(schema: ActionSchema, side: SchemaSide): unkn
   return { type: "object" };
 }
 
+const RequiredKeysSchema = z.object({ required: z.array(z.string()).optional() });
+
+/** Whether an object schema refuses an input without `key`: read from zod's own shape, else from the JSON Schema. */
+export function requiresKey(schema: ActionSchema, key: string): boolean {
+  if (schema instanceof z.ZodObject) {
+    const part: unknown = schema.shape[key];
+    return isZodType(part) && !part.safeParse(undefined).success;
+  }
+  const published = RequiredKeysSchema.safeParse(schemaToJsonSchema(schema, "input"));
+  return published.data?.required?.includes(key) ?? false;
+}
+
 function isZodType(schema: unknown): schema is z.ZodType {
   return (
     isStandardSchemaV1(schema) && schema["~standard"].vendor === "zod" && isParsableSchema(schema)

@@ -17,6 +17,7 @@
  * indented code blocks, HTML blocks, link reference definitions, footnotes
  * and hard line breaks.
  */
+import { graphemes } from "./graphemes.ts";
 
 /** A table column's alignment, from its delimiter cell (`:--`, `:-:`, `--:`). */
 export type BlockAlign = "left" | "center" | "right" | null;
@@ -461,16 +462,9 @@ function firstTitle(blocks: readonly Block[]): string | null {
   return null;
 }
 
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** `text`'s characters as a reader counts them: an emoji or an accented letter is one. */
-function graphemesOf(text: string): string[] {
-  return Array.from(GRAPHEMES.segment(text), (part) => part.segment);
-}
-
 /** `title` cut to {@link DOCUMENT_TITLE_MAX} characters, at a word where one is near. */
 function clip(title: string): string {
-  const chars = graphemesOf(title);
+  const chars = graphemes(title);
   if (chars.length <= DOCUMENT_TITLE_MAX) return title;
   const cut = chars.slice(0, DOCUMENT_TITLE_MAX - 1).join("");
   const space = cut.lastIndexOf(" ");

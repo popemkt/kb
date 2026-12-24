@@ -214,6 +214,7 @@ export {
   isStandardSchemaV1,
   isZodError,
   parseBySchema,
+  requiresKey,
   schemaToJsonSchema,
 } from "./schema-seam.ts";
 export type { ActionSchema } from "./schema-seam.ts";
@@ -251,7 +252,8 @@ export {
 export { applyTx, changedFields, diffTx, txIntegrityError, writesOf } from "./tx.ts";
 export type { KbTx, StoreTx, NodeWrite } from "./tx.ts";
 export { recordedTx } from "./tx.ts";
-export { WRITE_KINDS, graphemes, partDiff, visibleText, writeChange } from "./write-change.ts";
+export { graphemes } from "./graphemes.ts";
+export { WRITE_KINDS, partDiff, visibleText, writeChange } from "./write-change.ts";
 
 export {
   DOCS_VIEW_OPTION,

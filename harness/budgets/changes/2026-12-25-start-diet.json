@@ -1,0 +1,11 @@
+{
+  "reason": "What a start does not need is computed when it is first asked for. The model reads whether a schema requires a key itself (`requiresKey`), in place of a JSON Schema of the whole input at every start, and cuts text at characters in one module (`graphemes.ts`), where two had a segmenter each.",
+  "raise": {
+    "cli-closure": {
+      "modules": 1
+    },
+    "surface": {
+      "@kb/model": 1
+    }
+  }
+}

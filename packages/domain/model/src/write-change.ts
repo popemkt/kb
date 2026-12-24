@@ -14,6 +14,7 @@
  */
 import { nodeName, refName } from "./display-text.ts";
 import { valueSource } from "./field-value.ts";
+import { graphemes } from "./graphemes.ts";
 import type { KbNode, NodeId, PropValue } from "./model.ts";
 import { changedFields, type NodeWrite } from "./tx.ts";
 
@@ -95,13 +96,6 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
     kind,
     parts: [...text, ...fields, ...children],
   };
-}
-
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** `text`'s characters as a reader sees them, so a cut never splits one (an emoji, an accent). */
-export function graphemes(text: string): string[] {
-  return Array.from(GRAPHEMES.segment(text), (part) => part.segment);
 }
 
 /** A run of a part's text: kept on both sides, or only before (removed) or after (added). */

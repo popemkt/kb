@@ -198,31 +198,22 @@ export function shortcutGroupId(family: string, context: string, target: string)
   );
 }
 
-/** The shared shortcut list contains only shortcuts; executable descriptions stay with their owner. */
-export function keyboardShortcutIds(family: string, definition: KeyboardDefinition): string[] {
-  return keyboardGroups(family, definition).map((group) =>
-    shortcutGroupId(family, group.context, group.target),
-  );
-}
-
-export function keyboardCommandIds(family: string, definition: KeyboardDefinition): string[] {
-  const shortcuts = new Set(keyboardShortcutIds(family, definition));
-  return keyboardNodes(family, definition, "")
-    .filter((row) => !shortcuts.has(row.id))
-    .map(({ id }) => id);
-}
-
 function keyboardLabel(id: string): string {
   const words = id.replaceAll(/[.-]/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Commands are graph identities; native registrations remain the sole default dispatch source. */
+/**
+ * The nodes a family's keyboard seeds, by where they are filed: its shortcuts
+ * under the shared shortcut list, and the commands they run with the family.
+ * Commands are graph identities; native registrations remain the sole default
+ * dispatch source.
+ */
 export function keyboardNodes(
   family: string,
   definition: KeyboardDefinition,
   at: string,
-): KbNode[] {
+): { readonly shortcuts: readonly KbNode[]; readonly commands: readonly KbNode[] } {
   const commands = new Map<string, KbNode>();
   for (const { id: context, value } of keyboardIn(family, definition).contexts) {
     for (const intent of new Set(value.intents)) {
@@ -258,5 +249,5 @@ export function keyboardNodes(
       },
     );
   });
-  return [...shortcuts, ...commands.values()];
+  return { shortcuts, commands: [...commands.values()] };
 }
