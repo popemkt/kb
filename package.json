@@ -118,7 +118,7 @@
     "release": "sh bin/release",
     "release:bundle": "sh bin/release-bundle",
     "release:smoke": "sh bin/release-smoke",
-    "verify": "bun run typecheck && bun run lint && bun run fmt:check && bun run harness && bun run check:store && bun run check:audit && bun run check:ext && bun run check:gaps"
+    "verify": "bun run typecheck && bun run fmt:check && bun run harness && bun run check:store && bun run check:audit && bun run check:ext && bun run check:gaps"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",

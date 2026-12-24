@@ -97,7 +97,7 @@ export function projectDirOf(pkg: Pick<WorkspacePackage, "dir">): string {
 }
 
 /** One `tsc -p` project: the package it belongs to and the config it reads. */
-export interface TypecheckProject {
+interface TypecheckProject {
   /** Workspace-relative project directory, e.g. `packages/domain/model`. */
   owner: string;
   /** Workspace-relative tsconfig path, e.g. `packages/domain/model/tsconfig.json`. */
@@ -119,7 +119,7 @@ export interface TypecheckProject {
  * Discovered from the tree rather than listed, so adding a project is adding
  * a file.
  */
-export function typecheckProjects(): TypecheckProject[] {
+function typecheckProjects(): TypecheckProject[] {
   const projects: TypecheckProject[] = [];
   for (const owner of typecheckProjectDirs()) {
     const abs = join(WORKSPACE_ROOT, owner);

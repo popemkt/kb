@@ -8,7 +8,7 @@ import { collectCliFence } from "./cli-closure.ts";
  *
  * Captures all current warnings from:
  *   1. oxlint (type-aware, over the root `lint` script's own scopes)
- *   2. effect-tsgo diagnostics (across every typecheck project but @kb/ui)
+ *   2. the Effect diagnostics `bun run typecheck` prints for every package
  *
  * Groups warnings into two lanes:
  *   - `blocking`: Tier R rules that fail if counts rise, and must be promoted
@@ -22,16 +22,13 @@ import { collectModuleMeasures, type ModuleMeasures } from "./module-measures.ts
 import { execFileSync, execSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RUNTIME_PRESET_BY_SCOPE } from "./constraints.ts";
-import { projectDirOf, typecheckProjects } from "./scopes.ts";
+import { stripVTControlCharacters } from "node:util";
+import { projectDirOf } from "./scopes.ts";
 import {
   HARNESS_ROOT,
   WORKSPACE_ROOT,
-  axisValues,
   gitEnv,
-  hasEffectDiagnostics,
   rootManifest,
-  tagsOf,
   workspacePackages,
 } from "./workspace.ts";
 
@@ -135,12 +132,22 @@ export type CommandRunner = (
 interface OxlintDiagnostic {
   severity?: string;
   code?: string;
+  message?: string;
+  filename?: string;
+  labels?: ReadonlyArray<{ span?: { line?: number; column?: number } }>;
 }
 
-export interface TsgoDiagnostic {
-  severity?: string;
-  name?: string;
-  file?: string;
+/** What the root `lint` script says: the warnings the ledger counts, and the errors nothing may add. */
+interface LintResult extends CollectorResult {
+  readonly errors: readonly string[];
+}
+
+/** One Effect diagnostic, as the patched `tsc` reports it. */
+export interface EffectDiagnostic {
+  severity: string;
+  name: string;
+  /** Workspace-relative. */
+  file: string;
 }
 
 interface KnipNamedFinding {
@@ -165,28 +172,24 @@ interface KnipIssue {
 const PACKAGE_SRC_FILE = /(?:^|\/)packages\/[^/]+\/[^/]+\/src\//;
 
 /**
- * Which `@effect/tsgo` diagnostics the ratchet counts (DESIGN.md, "Ratchet
- * scope"). Correctness-severity diagnostics count wherever they appear;
- * suggestion-severity ones (Effect-native preferences, emitted as `message`)
- * count only under a package's `src/`, because they describe how production
- * code should be written and a test callback is not that code.
+ * Which Effect diagnostics the ratchet counts (DESIGN.md, "Ratchet scope").
+ * Correctness-severity diagnostics count wherever they appear;
+ * suggestion-severity ones (Effect-native preferences) count only under a
+ * package's `src/`, because they describe how production code should be
+ * written and a test callback is not that code.
  */
-export function countsTowardRatchet(diagnostic: TsgoDiagnostic): boolean {
-  if (diagnostic.name === undefined || diagnostic.name === "") return false;
-  if (diagnostic.severity === "warning") return true;
-  if (diagnostic.severity !== "message") return false;
-  if (diagnostic.file === undefined) return false;
-  return PACKAGE_SRC_FILE.test(diagnostic.file);
+export function countsTowardRatchet({ severity, file }: EffectDiagnostic): boolean {
+  return severity === "warning" || (severity === "suggestion" && PACKAGE_SRC_FILE.test(file));
 }
 
-/** Group one project's tsgo diagnostics into `effect/<name>` ratchet counts. */
-export function tsgoDiagnosticCounts(
-  diagnostics: readonly TsgoDiagnostic[],
+/** Group diagnostics into `effect/<name>` ratchet counts. */
+export function effectDiagnosticCounts(
+  diagnostics: readonly EffectDiagnostic[],
 ): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const d of diagnostics) {
     if (!countsTowardRatchet(d)) continue;
-    const rule = `effect/${String(d.name)}`;
+    const rule = `effect/${d.name}`;
     counts[rule] = (counts[rule] ?? 0) + 1;
   }
   return counts;
@@ -236,15 +239,13 @@ function optionalString(value: unknown): value is string | undefined {
 }
 
 function isOxlintDiagnostic(value: unknown): value is OxlintDiagnostic {
-  return isRecord(value) && optionalString(value.severity) && optionalString(value.code);
-}
-
-function isTsgoDiagnostic(value: unknown): value is TsgoDiagnostic {
   return (
     isRecord(value) &&
     optionalString(value.severity) &&
-    optionalString(value.name) &&
-    optionalString(value.file)
+    optionalString(value.code) &&
+    optionalString(value.message) &&
+    optionalString(value.filename) &&
+    (value.labels === undefined || Array.isArray(value.labels))
   );
 }
 
@@ -275,84 +276,115 @@ function oxlintCommand(): string {
   return `node_modules/.bin/${lint} --format json`;
 }
 
-export function collectOxlintWarnings(
+/** An oxlint error as a person reads it: where, which rule, and what it says. */
+function oxlintError(diagnostic: OxlintDiagnostic): string {
+  const { line, column } = diagnostic.labels?.[0]?.span ?? {};
+  const at = [diagnostic.filename, line, column].filter((part) => part !== undefined).join(":");
+  return `${at} ${diagnostic.code ?? "oxlint"}: ${diagnostic.message ?? ""}`;
+}
+
+export function collectOxlint(
   root: string = WORKSPACE_ROOT,
   run: CommandRunner = defaultRunner,
-): CollectorResult {
+): LintResult {
   const output = commandOutput(oxlintCommand(), root, run, 50 * 1024 * 1024);
   const diagnostics = decodeDiagnostics(output, isOxlintDiagnostic);
-  if (diagnostics === undefined) return { ok: false, findings: {} };
+  if (diagnostics === undefined) return { ok: false, findings: {}, errors: [] };
 
   const findings: Record<string, number> = {};
+  const errors: string[] = [];
   for (const diagnostic of diagnostics) {
-    if (
-      diagnostic.severity === "warning" &&
-      diagnostic.code !== undefined &&
-      diagnostic.code !== ""
-    ) {
+    if (diagnostic.severity !== "warning") {
+      errors.push(oxlintError(diagnostic));
+    } else if (diagnostic.code !== undefined && diagnostic.code !== "") {
       const code = normalizeRuleName(diagnostic.code);
       findings[code] = (findings[code] ?? 0) + 1;
     }
   }
-  return { ok: true, findings };
+  return { ok: true, findings, errors };
+}
+
+/** The line Nx prints above one project's typecheck output, fresh or from its cache. */
+const TYPECHECK_TASK = /^> nx run (\S+):typecheck\b/;
+/** The codes `@effect/tsgo` reports under, in a line of `tsc`'s output. */
+const EFFECT_CODE = / TS377\d{3}: /;
+/** An Effect diagnostic in either form `tsc` prints: plain, or pretty for a terminal. */
+const EFFECT_DIAGNOSTIC =
+  /^((\S+?)(?:\(\d+,\d+\):|:\d+:\d+ -)) (\w+) TS377\d{3}: .* effect\((\w+)\)$/;
+
+/**
+ * The Effect diagnostics in a typecheck's output, each once however many
+ * projects compile its file, or undefined when the output does not answer for
+ * the workspace: a package it never names, or an Effect diagnostic in a form
+ * this cannot read.
+ */
+export function typecheckDiagnostics(
+  output: string,
+  packageDirs: ReadonlyMap<string, string>,
+): readonly EffectDiagnostic[] | undefined {
+  const found = new Map<string, EffectDiagnostic>();
+  const compiled = new Set<string>();
+  // The harness's project is the one outside packages/: its paths start at the root.
+  let dir = "";
+  for (const line of stripVTControlCharacters(output).split("\n")) {
+    const project = TYPECHECK_TASK.exec(line)?.[1];
+    if (project !== undefined) {
+      compiled.add(project);
+      dir = packageDirs.get(project) ?? "";
+    } else if (EFFECT_CODE.test(line)) {
+      const [, at, path, severity, name] = EFFECT_DIAGNOSTIC.exec(line) ?? [];
+      if (at === undefined || path === undefined || severity === undefined || name === undefined)
+        return undefined;
+      found.set(`${join(dir, at)} ${name}`, { severity, name, file: join(dir, path) });
+    }
+  }
+  if ([...packageDirs.keys()].some((name) => !compiled.has(name))) return undefined;
+  return [...found.values()];
 }
 
 /**
- * Typecheck projects `effect-tsgo` has nothing to say about. The
- * `@effect/language-service` block is authored in one preset alone, so a
- * project whose `extends` chain never reaches it emits no Effect diagnostic —
- * asking costs a whole `tsc` run for an empty answer. Walked rather than
- * compared, because the Bun preset inherits the block from the isomorphic one.
+ * What `bun run typecheck` prints of Effect's diagnostics. The typecheck
+ * compiles every project with the patched `tsc` already, and Nx keeps what
+ * each printed, so after one (`verify` runs it first) this reads its answer
+ * and compiles nothing.
  */
-function nonEffectProjectDirs(): Set<string> {
-  return new Set(
-    workspacePackages()
-      .filter((pkg) => {
-        const scope = axisValues(tagsOf(pkg.manifest), "scope")[0];
-        const preset = scope === undefined ? undefined : RUNTIME_PRESET_BY_SCOPE[scope];
-        return preset === undefined || !hasEffectDiagnostics(preset);
-      })
-      .map(projectDirOf),
-  );
-}
-
-export function collectTsgoWarnings(
+export function collectEffectWarnings(
   root: string = WORKSPACE_ROOT,
   run: CommandRunner = defaultRunner,
 ): CollectorResult {
-  const findings: Record<string, number> = {};
-  let ok = true;
-  const skip = nonEffectProjectDirs();
-  for (const project of typecheckProjects()) {
-    if (skip.has(project.owner)) continue;
-    const output = commandOutput(
-      `node_modules/.bin/effect-tsgo diagnostics --project ${project.file} --format json`,
-      root,
-      run,
-    );
-    const diagnostics = decodeDiagnostics(output, isTsgoDiagnostic);
-    if (diagnostics === undefined) {
-      ok = false;
-      continue;
-    }
-    for (const [rule, count] of Object.entries(tsgoDiagnosticCounts(diagnostics))) {
-      findings[rule] = (findings[rule] ?? 0) + count;
-    }
+  const typecheck = rootManifest().scripts?.typecheck;
+  if (typecheck === undefined || typecheck === "") {
+    throw new Error("root package.json has no scripts.typecheck to read Effect diagnostics from");
   }
-  return { ok, findings };
+  let output: string;
+  try {
+    output = run(`node_modules/.bin/${typecheck} --output-style=static`, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 50 * 1024 * 1024,
+    });
+  } catch {
+    return { ok: false, findings: {} };
+  }
+  const diagnostics = typecheckDiagnostics(
+    output,
+    new Map(workspacePackages().map((pkg) => [pkg.name, projectDirOf(pkg)])),
+  );
+  if (diagnostics === undefined) return { ok: false, findings: {} };
+  return { ok: true, findings: effectDiagnosticCounts(diagnostics) };
 }
 
 export function collectLinterWarnings(
   root: string = WORKSPACE_ROOT,
   run: CommandRunner = defaultRunner,
-): CollectorResult {
-  const oxlint = collectOxlintWarnings(root, run);
-  const tsgo = collectTsgoWarnings(root, run);
+): LintResult {
+  const oxlint = collectOxlint(root, run);
+  const effect = collectEffectWarnings(root, run);
   const findings = { ...oxlint.findings };
-  for (const [rule, count] of Object.entries(tsgo.findings)) {
+  for (const [rule, count] of Object.entries(effect.findings)) {
     findings[rule] = (findings[rule] ?? 0) + count;
   }
-  return { ok: oxlint.ok && tsgo.ok, findings };
+  return { ok: oxlint.ok && effect.ok, findings, errors: oxlint.errors };
 }
 
 function knipCommand(): string {
@@ -481,7 +513,7 @@ function buildBaseline(
 }
 
 if (import.meta.main) {
-  console.log("Collecting warnings across oxlint, effect-tsgo, and Knip...");
+  console.log("Collecting warnings across oxlint, the typecheck, and Knip...");
   const lint = collectLinterWarnings();
   const knip = collectKnipFindings();
   if (!lint.ok || !knip.ok) {
