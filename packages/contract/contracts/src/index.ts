@@ -221,6 +221,7 @@ export {
   UI_DEFAULT_PORT,
   WIRE_PROTOCOL,
   WireNodeSchema,
+  wireNode,
 } from "./protocol.ts";
 export type {
   ActionResponse,

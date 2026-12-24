@@ -49,7 +49,7 @@ implementation modules under `packages/app/server/src/` split by concern:
 | `server.ts`        | Bun.serve / Effect runtime boundary, fs-watch, CLI entry, Scope shutdown                        |
 | `http.ts`          | Effect REST/API routing, failure mapping, kb asset GET, SPA static fallback                     |
 | `request-health.ts` | HTTP deadlines, in-flight handler counts and event-loop lag ([Delivery](#delivery))            |
-| `delivery.ts`      | how every answer is sent: `304` revalidation, brotli/gzip ([Delivery](#delivery))               |
+| `delivery.ts`      | how every answer is sent: `304` revalidation and its coding ([Delivery](#delivery))             |
 | `invoke.ts`        | how the server runs an invocation it is handed: reload, then the invoke core; logs each refusal |
 | `session.ts`       | Effect `SubscriptionHub` (clients, message processing, broadcast, cleanup)                      |
 | `assets.ts`        | Effect SPA `ui/dist` static + `.kb/assets` serving (`Bun.file` body at boundary)                |
@@ -356,18 +356,33 @@ be kept, never how it is sent.
     to the person instead of looping, and a reload goes by itself only once
     that record is kept. A page that is not a build (the dev
     server's) follows none (`@kb/ui-sdk` → `lib/stale-build.ts`).
+- **The graph is made only to be sent.** `/api/graph` is JSON at a
+  version: the hub names the state it is of by the index's generation and
+  the log's head, and that name is the strong `ETag` of a `no-cache`
+  answer. A tab that holds the version gets `304` before any text is made.
+  The hub keeps each node's JSON while the node stands, so after an edit it
+  writes out the nodes the edit changed and joins the rest (`session.ts`).
+  It does not check them against the wire's schema, which the page does.
 - **Compressed when it is text.** A `200` whose type is script, style,
-  markup, JSON or SVG and whose body is at least 1 KiB goes out in brotli
-  or gzip, whichever the request's `Accept-Encoding` weighs highest (its
-  q-values, `*` for a coding it leaves unnamed, brotli on a tie). Every
-  answer that could be encoded says `Vary: Accept-Encoding`, its `304`
-  too. Media, which is compressed already, an event stream and any
-  streamed body go as they are. A `POST /api/action` receipt is encoded as
-  a read is (the manifest is the largest JSON the page reads). A body the
-  client may keep (it has an `ETag`, or is `immutable`) is encoded once per
-  process at brotli quality 6 and kept by its SHA-256, within a 64 MiB
-  budget; any other body (`/api/graph` after each change, a receipt) is
-  encoded afresh at quality 4 and not kept.
+  markup, JSON or SVG and whose body is at least 1 KiB goes out in a coding
+  the request's `Accept-Encoding` weighs highest (its q-values, `*` for a
+  coding it leaves unnamed). What the answer is decides which codings it
+  has, and which wins a tie (`delivery.ts`):
+
+  | The answer                                                       | Its codings, best first                               | How long the encoding is kept                       |
+  | ---------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------- |
+  | a file the client may keep (it has an `ETag`, or is `immutable`) | brotli at quality 6, gzip: the smallest               | for the process, by its SHA-256, in a 64 MiB budget |
+  | data a write changes (`/api/graph`, a receipt, any other body)   | zstandard at level 1, brotli at 4, gzip: the quickest | the graph's while its version stands; no other's    |
+
+  The server answers nothing else while it encodes, so data takes the
+  quickest: at 50,000 nodes zstandard needs a quarter of brotli's time, for
+  a body about a fifth larger. Chromium and Firefox take it on a secure or a
+  local page, and Safari from 26.3; a client that does not gets brotli or
+  gzip, as it asks. Every answer that could be encoded says
+  `Vary: Accept-Encoding`, its `304` too. Media, which is compressed
+  already, an event stream and any streamed body go as they are. A
+  `POST /api/action` receipt is encoded as a read is (the manifest is the
+  largest JSON the page reads).
 - **Asked early.** `index.html` preloads `/api/graph`, so the snapshot
   downloads beside the bundle rather than after it, and the boot asks for
   `kb.manifest` beside the graph and follows it once the graph is in
@@ -8296,7 +8311,7 @@ aliases were found and deleted. It also fails when the scale lists in
   packages/app/server/src/
     server.ts                    # Bun.serve boundary + Effect Scope stop + fs-watch
     http.ts                      # Effect REST/API + asset GET + SPA fallback
-    delivery.ts                  # 304 revalidation + brotli/gzip for every answer
+    delivery.ts                  # 304 revalidation + the coding of every answer
     session.ts                   # Effect SubscriptionHub (WS protocol)
     assets.ts                    # Effect ui/dist static + .kb/assets
     saved-queries.ts             # Effect .kb/queries listing / virtual nodes

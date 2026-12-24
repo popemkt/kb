@@ -55,6 +55,36 @@ export const WireNodeSchema = z.object({
 });
 export type WireNode = z.infer<typeof WireNodeSchema>;
 
+type WireValue = z.infer<typeof PropValueSchema>;
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the type and the value of one value; TypeScript cannot correlate the two
+const wireValue = ({ t, v }: WireValue) => ({ t, v }) as WireValue;
+
+/**
+ * `node` as the wire carries it: what {@link WireNodeSchema} names of it and
+ * no more, in that order, since a store keeps the keys a later kb wrote on a
+ * node or a value. It projects a node this process holds, so it checks
+ * nothing; whoever reads the wire checks it.
+ */
+export const wireNode = ({
+  id,
+  text,
+  props,
+  children,
+  order,
+  createdAt,
+  updatedAt,
+}: WireNode): WireNode => ({
+  id,
+  text,
+  props: Object.fromEntries(
+    Object.entries(props).map(([field, values]) => [field, values.map(wireValue)]),
+  ),
+  children,
+  order,
+  createdAt,
+  updatedAt,
+});
+
 /** `rev` is a monotonically increasing counter over the **store's** durable
  * transaction tail, bumped on every observed change of the store (and on a
  * change to the saved-query set, which is a logged transaction too). It

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
-import { KbNodeSchema, PropValueSchema, nodeParseOptions } from "@kb/model";
-import { WireNodeSchema } from "../src/protocol.ts";
+import fc from "fast-check";
+import { decodeStoredNode, KbNodeSchema, PropValueSchema, nodeParseOptions } from "@kb/model";
+import { wireNode, WireNodeSchema } from "../src/protocol.ts";
 
 const at = "2026-01-01T00:00:00.000Z";
 
@@ -69,5 +70,53 @@ describe("PropValueSchema discriminant", () => {
       updatedAt: at,
     };
     expect(() => Schema.decodeUnknownSync(KbNodeSchema, nodeParseOptions)(node)).toThrow();
+  });
+});
+
+describe("a node as the wire carries it", () => {
+  /** A key a later kb wrote, on a node or on one of its values. */
+  const later = fc
+    .option(fc.string(), { nil: undefined })
+    .map((v) => (v === undefined ? {} : { later: v }));
+  const value = fc
+    .tuple(
+      fc.oneof(
+        fc.record({ t: fc.constantFrom("str", "date", "ref"), v: fc.string() }),
+        fc.record({
+          t: fc.constant("num"),
+          v: fc.double({ noNaN: true, noDefaultInfinity: true }),
+        }),
+        fc.record({ t: fc.constant("bool"), v: fc.boolean() }),
+      ),
+      later,
+    )
+    .map(([base, extra]) => ({ ...extra, ...base }));
+  const stored = fc
+    .tuple(
+      fc.record(
+        {
+          updatedAt: fc.string(),
+          children: fc.array(fc.string(), { maxLength: 4 }),
+          props: fc.dictionary(
+            fc.string({ minLength: 1 }).filter((field) => field !== "__proto__"),
+            fc.array(value, { maxLength: 3 }),
+          ),
+          id: fc.string(),
+          order: fc.string({ minLength: 1 }),
+          text: fc.string(),
+          createdAt: fc.string(),
+        },
+        { requiredKeys: ["id", "text", "props", "children", "createdAt", "updatedAt"] },
+      ),
+      later,
+    )
+    .map(([node, extra]) => decodeStoredNode({ ...extra, ...node }));
+
+  test("is what the wire's schema reads of any node a store holds, to the byte", () => {
+    fc.assert(
+      fc.property(stored, (node) => {
+        expect(JSON.stringify(wireNode(node))).toBe(JSON.stringify(WireNodeSchema.parse(node)));
+      }),
+    );
   });
 });

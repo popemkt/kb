@@ -22,7 +22,7 @@ import { kbCommand, thisLaunch } from "@kb/child-process";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { join } from "node:path";
-import { Deferred, Effect, Exit, Option, type Scope } from "effect";
+import { Cause, Deferred, Effect, Exit, Option, type Scope } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { domainError, ensureDomainError, type DomainError } from "@kb/model";
 import { uiAddressOf } from "@kb/contracts";
@@ -184,10 +184,15 @@ type Start = (root: string) => Effect.Effect<string, DomainError>;
  */
 export function oneStartPerRoot(start: Start): Start {
   const starting = new Map<string, Deferred.Deferred<string, DomainError>>();
-  return (root) =>
+  const serve: Start = (root) =>
     Effect.suspend(() => {
       const joined = starting.get(root);
-      if (joined !== undefined) return Deferred.await(joined);
+      if (joined !== undefined) {
+        return Deferred.await(joined).pipe(
+          // The call that started it was given up: no answer to this one, which starts its own.
+          Effect.catchCauseIf(Cause.hasInterruptsOnly, () => serve(root)),
+        );
+      }
       const answer = Deferred.makeUnsafe<string, DomainError>();
       starting.set(root, answer);
       return start(root).pipe(
@@ -198,4 +203,5 @@ export function oneStartPerRoot(start: Start): Start {
         ),
       );
     });
+  return serve;
 }

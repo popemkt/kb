@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Layer } from "effect";
@@ -13,6 +23,7 @@ import { openKb } from "../src/session.ts";
 import { invokeReceiptEffect, admitExtensions, resetRegistryCache } from "../src/registry.ts";
 import { invoke } from "../src/invoke.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
+import { settled } from "./settled.ts";
 
 let root: string;
 let ctx: Awaited<ReturnType<typeof openKb>>;
@@ -146,6 +157,33 @@ test("tampering is refused and source-less install repairs it at the pinned revi
   });
   expect(reads).toBe(2);
   expect(await Bun.file(join(root, "ran")).exists()).toBe(false);
+});
+/** `extension.list`'s receipt when its one failure says `error`. */
+const reporting = (error: string) => ({
+  status: "succeeded",
+  output: { failures: [{ error: expect.stringContaining(error) }] },
+});
+test("a tree changed between two calls of a running session is refused at the next, and answers again once whole", async () => {
+  const [first] = successful(await install({ source: "github:owner/repo@main" })).installed;
+  if (first === undefined) throw new Error("missing installed row");
+  const file = join(data, "extensions", "store", `${first.files.slice(7, 39)}-hello`, "hello.ts");
+  const [bytes, { atime, mtime }] = [await readFile(file), await stat(file)];
+  const listed = () =>
+    settled(
+      invokeReceiptEffect(ctx, { id: "extension.list", input: {}, actor: "agent" }).pipe(
+        Effect.provide(kbRuntimeLayer(ctx)),
+      ),
+    );
+  expect(await listed()).toMatchObject(reporting("not trusted"));
+  expect(await listed()).toMatchObject(reporting("not trusted"));
+  // The same size and the same time as the tree that was checked.
+  await chmod(file, 0o644);
+  await writeFile(file, Buffer.from(bytes).fill(" "));
+  await utimes(file, atime, mtime);
+  expect(await listed()).toMatchObject(reporting("tampered"));
+  expect(await listed()).toMatchObject(reporting("tampered"));
+  await writeFile(file, bytes);
+  expect(await listed()).toMatchObject(reporting("not trusted"));
 });
 test("missing trees are reported and restored without changing the lock", async () => {
   const first = successful(await install({ source: "github:owner/repo@main" })).installed[0];

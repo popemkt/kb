@@ -42,7 +42,7 @@ import {
   releaseFileWriteLock,
   durableReplaceFile,
 } from "@kb/file-write";
-import { watchedFileState } from "./file-state.ts";
+import { filesChanges, filesFingerprint, treeStanding } from "./file-state.ts";
 import { currentData } from "./home.ts";
 
 const emptyLock = (): ExtensionLock => ({
@@ -524,21 +524,17 @@ export const extensionStorageLayer = Layer.effect(
         return stored;
       }),
     };
-    const state = Effect.fn("extensions.state")(
-      function* (root: string) {
-        const paths = [];
-        for (const scope of EXTENSION_SCOPES)
-          paths.push((yield* lockLocation(data, root, scope)).path);
-        return watchedFileState(paths, fs);
-      },
-      Effect.provideService(FileSystem, fs),
-    );
+    const lockFiles = (root: string) =>
+      Effect.forEach(EXTENSION_SCOPES, (scope) => lockLocation(data, root, scope)).pipe(
+        Effect.map((locations) => locations.map(({ path }) => path)),
+      );
     return ExtensionStorage.of({
-      fingerprint: (root) => state(root).pipe(Effect.flatMap((reading) => reading.fingerprint)),
-      changes: (root) => Stream.unwrap(state(root).pipe(Effect.map((reading) => reading.changes))),
+      fingerprint: (root) => Effect.flatMap(lockFiles(root), filesFingerprint),
+      changes: (root) => Stream.unwrap(Effect.map(lockFiles(root), filesChanges)),
       read: (root, scope) =>
         readLock(data, root, scope).pipe(Effect.provideService(FileSystem, fs)),
       tree: readTree.bind(null, data),
+      standing: (key) => treeStanding(address(data, key)),
       cached: cachedSource.bind(null, data),
       mutate(body) {
         return locked(

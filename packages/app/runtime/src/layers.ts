@@ -3,7 +3,7 @@ import { registeredLocationPaths } from "./bundled.ts";
 import { SourceReader } from "@kb/extension-source";
 import { gitSourceReader } from "@kb/source-git";
 import { extensionCompilerLayer } from "./installed-extensions.ts";
-import { Cause, Effect, Layer } from "effect";
+import { Cause, Context, Effect, Layer } from "effect";
 import { bunFileSystemLayer } from "./platform.ts";
 import { engineOf, KbIndexService, QueryEngineService } from "@kb/query";
 import { viewCatalogOf } from "@kb/views";
@@ -39,6 +39,7 @@ import { quickjsEngine } from "@kb/sandbox-quickjs";
 import {
   assetsLayer,
   codeTrustLayer,
+  currentData,
   extensionStorageLayer,
   legacyTrustLayer,
   ignoredRootFilesLayer,
@@ -93,76 +94,95 @@ export function kbRuntimeLayer(
   ),
   hosted?: HostedFamilies,
 ): Layer.Layer<ActionHandlerEnv> {
-  const hostedRows = hosted?.rows ?? Effect.succeed([]);
-  const compose = hostedRows.pipe(
-    Effect.andThen(sessionRegistry(ctx, hosted?.kernel)),
-    Effect.provide(bunFileSystemLayer),
-  );
-  // One registry per runtime: every service below reads the one snapshot, so
-  // the root's families are read and reconciled once, not once per service.
-  return Layer.unwrap(
-    Effect.map(Effect.cached(compose), (registry) =>
-      Layer.mergeAll(
-        bunFileSystemLayer,
-        extensionStorageLayer.pipe(Layer.provide(bunFileSystemLayer)),
-        extensionCompilerLayer,
-        Layer.succeed(SourceReader, gitSourceReader()),
-        Layer.succeed(BundledMarketplaces, BUNDLED_MARKETPLACES),
-        kbStoreLayer(ctx.store),
-        Layer.effect(SessionSeed, registry.pipe(Effect.map(() => sessionSeed(ctx)))),
-        kbCtxLayer(ctx),
-        graphWritesLayer.pipe(Layer.provide(Layer.merge(kbCtxLayer(ctx), kbStoreLayer(ctx.store)))),
-        Layer.succeed(KbIndexService, ctx.index),
-        Layer.succeed(QueryEngineService, engineOf(ctx.index)),
-        savedQueriesLayer(ctx.root).pipe(Layer.provide(bunFileSystemLayer)),
-        assetsLayer(ctx.root).pipe(Layer.provide(bunFileSystemLayer)),
-        codeTrustLayer().pipe(Layer.provide(bunFileSystemLayer)),
-        legacyTrustLayer().pipe(Layer.provide(bunFileSystemLayer)),
-        ignoredRootFilesLayer.pipe(Layer.provide(bunFileSystemLayer)),
-        legacyDocsViewsLayer(ctx.root).pipe(Layer.provide(bunFileSystemLayer)),
-        kbRootsLayer(registeredLocationPaths).pipe(Layer.provide(bunFileSystemLayer)),
-        screens,
-        Layer.effect(TemplateRegistry, registry.pipe(Effect.map(({ templates }) => templates))),
-        Layer.effect(ViewCatalog, registry.pipe(Effect.map((held) => familyViews(held, hosted)))),
-        Layer.effect(
-          CaptureTarget,
-          registry.pipe(Effect.map(({ kernel }) => kernelCaptureTarget(kernel))),
-        ),
-        Layer.effect(
-          ExtensionCatalog,
-          Effect.all([registry, hostedRows]).pipe(
-            Effect.map(([{ families }, rows]) => [...families, ...rows]),
-          ),
-        ),
-        Layer.effect(ExtensionFailures, registry.pipe(Effect.map(({ failures }) => failures))),
-        Layer.effect(
-          FamilyKernels,
-          registry.pipe(Effect.map((held) => familyKernels(held, hosted))),
-        ),
-        Layer.succeed(
-          UntrustedEngine,
-          quickjsEngine(() => import("./quickjs-build.ts").then((own) => own.processQuickJS)),
-        ),
-        Layer.succeed(CoreInvoke, coreInvoke(ctx, screens, hosted)),
-        Layer.succeed(HostSecrets, PROCESS_SECRETS),
-        Layer.effect(
-          ActionCatalog,
-          registry.pipe(
-            Effect.map(
-              (held) => reachableActions(held, familyKernels(held, hosted)).manifestEntries,
-            ),
-          ),
-        ),
-        // The session's guards and interceptors: a commit made under this layer
-        // is put to them whoever planned it.
-        Layer.effect(
-          CurrentInterception,
-          registry.pipe(Effect.map(({ interception }) => interception)),
-        ),
-      ),
-    ),
+  return Layer.mergeAll(
+    Layer.effectContext(sessionServices(ctx)),
+    screens,
+    Layer.succeed(CoreInvoke, coreInvoke(ctx, screens, hosted)),
+    Layer.effectContext(registryServices(ctx, hosted).pipe(Effect.provide(bunFileSystemLayer))),
   );
 }
+
+/**
+ * The services a session's calls share whatever its registry holds: each is
+ * made of the session itself (its root, its store, its graph) and the
+ * person's data directory, reads what it answers from disk when it is asked,
+ * and holds nothing that has to be released. None may keep what is true of
+ * the first call alone: the context it is made in (its scope, its caller, its
+ * clock), or what the machine and its environment say then.
+ */
+const sessionLayer = (ctx: KbContext) =>
+  Layer.mergeAll(
+    bunFileSystemLayer,
+    extensionStorageLayer.pipe(Layer.provide(bunFileSystemLayer)),
+    extensionCompilerLayer,
+    Layer.succeed(SourceReader, gitSourceReader()),
+    Layer.succeed(BundledMarketplaces, BUNDLED_MARKETPLACES),
+    kbStoreLayer(ctx.store),
+    kbCtxLayer(ctx),
+    graphWritesLayer.pipe(Layer.provide(Layer.merge(kbCtxLayer(ctx), kbStoreLayer(ctx.store)))),
+    Layer.succeed(KbIndexService, ctx.index),
+    Layer.succeed(QueryEngineService, engineOf(ctx.index)),
+    savedQueriesLayer(ctx.root).pipe(Layer.provide(bunFileSystemLayer)),
+    assetsLayer(ctx.root).pipe(Layer.provide(bunFileSystemLayer)),
+    codeTrustLayer().pipe(Layer.provide(bunFileSystemLayer)),
+    legacyTrustLayer().pipe(Layer.provide(bunFileSystemLayer)),
+    ignoredRootFilesLayer.pipe(Layer.provide(bunFileSystemLayer)),
+    legacyDocsViewsLayer(ctx.root).pipe(Layer.provide(bunFileSystemLayer)),
+    kbRootsLayer(registeredLocationPaths).pipe(Layer.provide(bunFileSystemLayer)),
+    Layer.succeed(
+      UntrustedEngine,
+      quickjsEngine(() => import("./quickjs-build.ts").then((own) => own.processQuickJS)),
+    ),
+    Layer.succeed(HostSecrets, PROCESS_SECRETS),
+  );
+
+type SessionServices = Context.Context<Layer.Success<ReturnType<typeof sessionLayer>>>;
+
+const made = new WeakMap<
+  KbContext,
+  { readonly data: string; readonly services: SessionServices }
+>();
+
+/** {@link sessionLayer}'s services, made once a session, and again for another data directory. */
+const sessionServices = Effect.fnUntraced(function* (
+  ctx: KbContext,
+): Effect.fn.Return<SessionServices> {
+  const data = yield* currentData;
+  const held = made.get(ctx);
+  if (held?.data === data) return held.services;
+  const services = yield* Effect.scoped(Layer.build(sessionLayer(ctx)));
+  made.set(ctx, { data, services });
+  return services;
+});
+
+/**
+ * The services the session's registry decides, all read from the one
+ * selected here, so they agree with each other: its templates, views,
+ * capture target, guards and actions, what it loaded and what it could not.
+ */
+const registryServices = Effect.fnUntraced(function* (
+  ctx: KbContext,
+  hosted: HostedFamilies | undefined,
+) {
+  const hostedRows = hosted?.rows ?? Effect.succeed([]);
+  // The host converges on its switches first (`rows`), so the registry is composed beside what it holds.
+  yield* hostedRows;
+  const registry = yield* sessionRegistry(ctx, hosted?.kernel);
+  const kernels = familyKernels(registry, hosted);
+  return Context.empty().pipe(
+    Context.add(SessionSeed, sessionSeed(ctx)),
+    Context.add(TemplateRegistry, registry.templates),
+    Context.add(ViewCatalog, familyViews(kernels)),
+    Context.add(CaptureTarget, kernelCaptureTarget(registry.kernel)),
+    Context.add(ExtensionCatalog, [...registry.families, ...(yield* hostedRows)]),
+    Context.add(ExtensionFailures, registry.failures),
+    Context.add(FamilyKernels, kernels),
+    Context.add(ActionCatalog, reachableActions(registry, kernels).manifestEntries),
+    // The session's guards and interceptors: a commit made under this layer
+    // is put to them whoever planned it.
+    Context.add(CurrentInterception, registry.interception),
+  );
+});
 
 /**
  * The process's secret store as code the core runs reads it (`readSecret`):
@@ -190,11 +210,9 @@ function familyKernels(registry: Registry, hosted: HostedFamilies | undefined): 
  * so a view of a family the host composes beside the registry (the events'
  * calendar) is listed, opened and resolved as the registry's are.
  */
-function familyViews(registry: Registry, hosted: HostedFamilies | undefined) {
+function familyViews(kernels: readonly FamilyKernel[]) {
   return viewCatalogOf(
-    familyKernels(registry, hosted).flatMap(({ kernel }) =>
-      kernel.contributions(ViewKeyPoint).map(({ value }) => value),
-    ),
+    kernels.flatMap(({ kernel }) => kernel.contributions(ViewKeyPoint).map(({ value }) => value)),
   );
 }
 

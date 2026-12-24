@@ -9,7 +9,7 @@
  * under this machine's data directory (`backups.ts`).
  */
 import { resolve } from "node:path";
-import { Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { KbRoots, KbStore, uiAddressOf, type KbContext, type RootProbe } from "@kb/contracts";
 import { domainError, ensureDomainError, type DomainError, type KbNode } from "@kb/model";
@@ -79,10 +79,10 @@ export function kbRootsLayer(
   return Layer.effect(
     KbRoots,
     Effect.gen(function* () {
-      const context = yield* Effect.context<FileSystem>();
-      const launch = selfLaunch();
+      // The file system alone, never the scope this is made in: what a caller opens is its scope's.
+      const context = Context.make(FileSystem, yield* FileSystem);
       const serve = oneStartPerRoot((root) =>
-        serveRoot(root, launch).pipe(Effect.provide(context)),
+        serveRoot(root, selfLaunch()).pipe(Effect.provide(context)),
       );
       return KbRoots.of({
         home: currentHome,

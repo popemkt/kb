@@ -9,9 +9,10 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { CodeTrust, ExtensionStorage, STORE_CHANGES_POLL } from "@kb/contracts";
 import { codeTrustLayer, currentData, extensionStorageLayer } from "../src/index.ts";
 
-const layer = Layer.merge(codeTrustLayer("watch-contract"), extensionStorageLayer).pipe(
-  Layer.provide(BunFileSystem.layer),
-);
+const layer = Layer.merge(
+  codeTrustLayer(() => "watch-contract"),
+  extensionStorageLayer,
+).pipe(Layer.provide(BunFileSystem.layer));
 const adapter = new URL("../src/index.ts", import.meta.url).pathname;
 const within = Duration.times(STORE_CHANGES_POLL, 3);
 
@@ -45,7 +46,7 @@ for (const kind of ["trust", "local", "store", "user"] as const)
                 import {CodeTrust,ExtensionStorage} from "@kb/contracts";
                 import {codeTrustLayer,extensionStorageLayer} from ${JSON.stringify(adapter)};
                 await Effect.runPromise(${operation}.pipe(Effect.provide(
-                  Layer.merge(codeTrustLayer("watch-contract"),extensionStorageLayer).pipe(Layer.provide(BunFileSystem.layer))
+                  Layer.merge(codeTrustLayer(() => "watch-contract"),extensionStorageLayer).pipe(Layer.provide(BunFileSystem.layer))
                 )));`;
               yield* Effect.promise(async () => {
                 const child = Bun.spawn(

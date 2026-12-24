@@ -4131,9 +4131,10 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   the three effective locks from any process, including locks created after
   subscription. It shares `STORE_CHANGES_POLL` with the store change contract,
   never creates directories/files, and does not watch linked folders. The
-  shared trust ledger has the same read-only change capability. A running
-  runtime keys root readings by the lock fingerprint on every call, so all
-  surfaces notice another process's selection. A server also follows changes
+  shared trust ledger has the same read-only change capability. Every call,
+  on every surface, runs on what the disk and the store say at that call
+  ("What a call reads again", below), so all of them notice another process's
+  selection. A server also follows changes
   proactively, reconciles its trusted schema and
   registry from one family snapshot, and announces that its manifest changed; old registries retire
   only after their in-flight calls settle. Pages refresh the manifest on
@@ -4143,8 +4144,9 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   Trees live at `<data>/extensions/store/<hash-first-32>-<name>`, copied into
   private temporary directories using exclusive regular-file writes, made
   read-only and renamed into place. A version-1 pin index reuses verified trees without
-  a second download. Every load rechecks the file-set hash; missing/tampered
-  trees are refused and a source-less install repairs them from their pins.
+  a second download. A tree is loaded only whole, checked against its
+  file-set hash; missing/tampered trees are refused and a source-less install
+  repairs them from their pins.
   `extension.install` resolves/fetches, stores, compiles without importing,
   refuses bundled names and escaping/unresolved imports, then writes its lock.
   It never trusts. One root owns its lock-selection snapshot and compiled file
@@ -4152,6 +4154,23 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   Admission imports only own code; it checks lock
   schemas, bundled names, store-relative links and present tree integrity
   without fetching, importing or executing installed/linked code.
+- **What a call reads again.** A call takes the registry its root has at that
+  moment, so a trust withdrawn, a lock changed, an extension switched off or
+  an installed tree edited, by any process, holds from the next call on. A
+  call that is running finishes on the registry it took, and one that was
+  replaced is released once the last such call has settled.
+  - **Asked every time.** The three locks, the trust record and each selected
+    tree are asked after on every call, by where they stand: the inode, the
+    size and the two times of each file (`file-state.ts` in
+    `@kb/workspace-fs`). What was read of a file is used again only while it
+    stands where it did, and never within two seconds of its last change, as
+    a clock too coarse could give the next change the same time. The switches
+    and settings are the session's own nodes.
+  - **Kept for the session.** The services no registry decides (the workspace
+    ports, the store, the graph, the other roots) are made once a session and
+    data directory. They hold nothing that is released: what one opens for a
+    call belongs to the scope that asked for it (`kbRuntimeLayer`).
+  - **Only kept.** Dropping any of it changes no answer.
 - **Watching the root's own extensions.** A lock moves when a selection does,
   so the readings above follow every installed and linked extension. The
   root's own `.kb/extensions/` has no lock: its files are read once per root
