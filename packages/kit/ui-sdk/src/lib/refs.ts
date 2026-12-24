@@ -10,8 +10,10 @@ import {
 } from "@kb/model";
 import { allowedRefsOf } from "./field-type";
 import type { FieldContext, SchemaIndex } from "./schema";
-import type { PickerCandidate } from "./picker";
-import type { OutlineNode } from "./types";
+import { orderCandidates, type PickerCandidate } from "./picker";
+import { recentPicks } from "./picker-recency";
+import { recentNodes } from "./recents";
+import type { NodeMap, OutlineNode } from "./types";
 import { isSysPrefixed, WORKSPACE_ROOT_ID } from "./types";
 
 /**
@@ -95,21 +97,49 @@ export function refCreationOf(context: FieldContext, fieldId: string): RefCreati
   return { kind: "root" };
 }
 
+type Holder = Pick<OutlineNode, "id" | "props">;
+
 /**
- * How many nodes hold each ref value of `fieldId`. A tag is a ref value of
- * the kind field, so the same count serves the tag and field value pickers.
+ * How many of the person's nodes hold each id `heldBy` names of them. kb's
+ * own nodes (`sys.*`) are not counted: what a picker offers first is the
+ * person's vocabulary, not the one kb describes itself with.
  */
-export function refUses(
-  nodes: ReadonlyMap<string, Pick<OutlineNode, "props">>,
-  fieldId: string,
+function usesOf(
+  nodes: Iterable<Holder>,
+  heldBy: (node: Holder) => Iterable<string>,
 ): Map<string, number> {
   const uses = new Map<string, number>();
-  for (const node of nodes.values()) {
-    for (const id of new Set(refValuesOf(node, fieldId))) {
-      uses.set(id, (uses.get(id) ?? 0) + 1);
-    }
+  for (const node of nodes) {
+    if (isSysPrefixed(node.id)) continue;
+    for (const id of new Set(heldBy(node))) uses.set(id, (uses.get(id) ?? 0) + 1);
   }
   return uses;
+}
+
+/**
+ * How many of the person's nodes hold each ref value of `fieldId`. A tag is
+ * a ref value of the kind field, so the same count serves the tag and field
+ * value pickers.
+ */
+export const refUses = (nodes: Iterable<Holder>, fieldId: string): Map<string, number> =>
+  usesOf(nodes, (node) => refValuesOf(node, fieldId));
+
+/** How many of the person's nodes hold a value of each field. */
+export const fieldUses = (nodes: Iterable<Holder>): Map<string, number> =>
+  usesOf(nodes, (node) =>
+    Object.entries(node.props).flatMap(([id, values]) => (values.length > 0 ? [id] : [])),
+  );
+
+/**
+ * Where a node is, in a word or two: the name of the node it is under, else
+ * its first tag's. None for a top-level node with no tag.
+ */
+function placeOf(nodes: ReadonlyMap<string, OutlineNode>, id: string): string | undefined {
+  const node = nodes.get(id);
+  const parentId = node?.parentId ?? WORKSPACE_ROOT_ID;
+  const parent =
+    parentId === WORKSPACE_ROOT_ID ? "" : nodeName(parentId, (other) => nodes.get(other));
+  return parent === "" ? node?.tags[0]?.name : parent;
 }
 
 /**
@@ -127,10 +157,12 @@ function candidatesInLabelOrder(
   // A node is offered by its name, its title read plain (DESIGN.md →
   // Display text), so a pick writes words, not markup, into its label.
   const nodeOf = (id: string) => nodes.get(id);
+  const place = (id: string) => placeOf(nodes, id);
   const all = Array.from(nodes.values(), (n) => ({
     id: n.id,
-    label: nodeName(n.id, nodeOf) || n.id,
+    label: nodeName(n.id, nodeOf),
     hint: descriptionOf(n),
+    place,
   }));
   const sorted = all.toSorted((a, b) => a.label.localeCompare(b.label));
   labelOrdered.set(nodes, sorted);
@@ -139,8 +171,8 @@ function candidatesInLabelOrder(
 
 /**
  * The nodes of `nodes` a node picker may offer, as picker candidates, in
- * label order — the candidate source the field picker, the `[[`
- * autocomplete and the palette's "reference a node" step share. Matching and
+ * label order — the candidate source every node picker shares, the pickers
+ * that make a reference through `referenceCandidates`. Matching and
  * ranking against a query are the engine's (`pickerRows`, lib/picker).
  *
  * The declared constraint is an *input*, applied before the engine ranks and
@@ -157,6 +189,33 @@ export function nodeCandidates(
   return candidatesInLabelOrder(nodes).filter(
     (c) => isOfferable(c.id, allowed) && exclude?.(c.id) !== true,
   );
+}
+
+/** `nodeId` and every node above it in `nodes`, nearest first. */
+export function selfAndAbove(nodes: NodeMap, nodeId: string): Set<string> {
+  const held = new Set<string>();
+  let id: string | null = nodeId;
+  while (id !== null && !held.has(id)) {
+    held.add(id);
+    id = nodes.get(id)?.parentId ?? null;
+  }
+  return held;
+}
+
+/** What the pickers that make a reference remember their picks under (`notePick`). */
+export const REFERENCE_PICKS = "reference";
+
+/**
+ * The nodes a reference made in the node `from` may point at. With nothing
+ * typed the ones referenced lately lead, then those the outline last stood
+ * at (Recent), but neither `from` nor a node it is under: a person writing
+ * in a page does not mean the page.
+ */
+export function referenceCandidates(nodes: NodeMap, from: string | null): PickerCandidate[] {
+  const here = from === null ? new Set<string>() : selfAndAbove(nodes, from);
+  return orderCandidates(nodeCandidates(nodes), {
+    recent: [...recentPicks(REFERENCE_PICKS), ...recentNodes()].filter((id) => !here.has(id)),
+  });
 }
 
 /** The reference token a `[[` pick inserts. */

@@ -110,7 +110,8 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   writeText: (content: string, writes: PageWrites) => Promise<unknown>;
   /**
    * The text as the graph holds it now, read from the node `writeText`
-   * writes (null: none): what the row shows after a page undo or redo.
+   * writes (null: none): what the row shows after a page undo or redo,
+   * and what a pick is laid into.
    */
   readText: () => string | null;
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
@@ -236,9 +237,8 @@ export function NodeTextHost({
    * While one is pending, `content` is behind the DOM, not ahead of it.
    */
   const pendingEcho = useRef<string | null>(null);
-  /** The text as last rendered: what a pick that resolves later is laid into. */
+  /** The text as last rendered: what tells an echo still to come from one that has. */
   const latest = useRef(content);
-  const consuming = useRef(false);
   useLayoutEffect(() => {
     latest.current = content;
   }, [content]);
@@ -270,7 +270,7 @@ export function NodeTextHost({
     textNodeId: node === undefined ? nodeId : shownNodeId(node),
     anchorRef: editorRef,
     // A pick is laid in by `applyPick`, below: it runs on a key or a click, after render.
-    apply: (made, span) => void applyPick(made, span),
+    apply: (made, span) => applyPick(made, span),
   });
   const resumeTriggers = triggers.resume;
 
@@ -368,44 +368,44 @@ export function NodeTextHost({
   useOpenPills(editorRef, openReferences);
 
   /**
-   * Lay a pick into the text as it is now, unless the span has changed
-   * meanwhile. A pick that consumes the row owns the write and focus.
+   * Lay a pick into the text as the graph holds it now, unless the span has
+   * changed or the node gone meanwhile: this host may be drawn no more, and
+   * its own text old. A pick that consumes the row owns the write and focus.
    * Otherwise what it inserts replaces the trigger's span, the caret after
    * it, and the text and the pick's own write are written as one write of
    * the page's (`PageWrites.together`), one undo step, which the row's
    * history holds in its place, tied to the page's undo entry it made
    * (`recordPick`). The text typed before the pick has landed by then, so
    * the undo brings it back. A refused write leaves the text and the caret
-   * as they were.
+   * as they were. A row left while the pick was worked out is drawn at rest
+   * and the caret is elsewhere: it gets the text alone.
    */
   const applyPick = useCallback(
     async (made: TriggerPick | null | Promise<TriggerPick | null>, span: OpenTrigger) => {
       const was = content.slice(span.start, span.end);
       const pick = await made;
-      const text = latest.current;
-      if (text.slice(span.start, span.end) !== was) return;
-      if (pick === null || consuming.current) return;
+      const text = readText();
+      if (pick === null || text?.slice(span.start, span.end) !== was) return;
       if ("consume" in pick) {
-        consuming.current = true;
-        try {
-          await pick.consume();
-        } finally {
-          consuming.current = false;
-        }
+        await pick.consume();
         return;
       }
-      const before = { text, caret: span.end };
+      const editor = () => (wasActive.current ? editorRef.current : null);
+      const left = editor() === null;
+      // Typed on past the trigger while the pick was worked out, the caret stays where it is.
+      const caret = Math.max(span.end, getCaretSerializedOffset(editorRef.current));
+      const before = { text, caret };
       const after = {
         text: text.slice(0, span.start) + pick.insert + text.slice(span.end),
-        caret: span.start + pick.insert.length,
+        caret: caret + pick.insert.length - was.length,
       };
       const lay = (state: typeof after) => {
+        const el = editor();
+        if (el === null) return;
         pendingEcho.current = state.text === latest.current ? null : state.text;
-        if (editorRef.current) {
-          renderInlineMarkdown(editorRef.current, state.text, refs);
-          setCaretSerializedOffset(editorRef.current, state.caret);
-          revealMarkupAtSelection(editorRef.current);
-        }
+        renderInlineMarkdown(el, state.text, refs);
+        setCaretSerializedOffset(el, state.caret);
+        revealMarkupAtSelection(el);
         setCursor(state.caret);
         if (instanceKey !== undefined) placeCaret(instanceKey, state.caret);
       };
@@ -425,9 +425,9 @@ export function NodeTextHost({
       }
       const entry = writes.history().undo.at(-1);
       if (entry !== below) textHistory.recordPick(before, after, entry);
-      pick.landed?.();
+      if (!left) pick.landed?.();
     },
-    [content, instanceKey, placeCaret, refs, textHistory, writeText],
+    [content, instanceKey, placeCaret, readText, refs, textHistory, writeText],
   );
 
   const handleInput = useCallback(() => {

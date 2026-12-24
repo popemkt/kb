@@ -14,7 +14,7 @@ import { daysExtension } from "@kb/days";
 import { definePlugin } from "@kb/plugin";
 import {
   CaptureTargetService,
-  captureTarget,
+  capturePlace,
   getPath,
   land,
   LandingService,
@@ -104,6 +104,6 @@ describe("ui.landing's one deadline", () => {
       vi.useRealTimers();
     }
     // The fault is the landing role's: days still answers where capture goes.
-    await expect(captureTarget()).resolves.toBe(INBOX);
+    await expect(capturePlace()).resolves.toEqual({ parent: INBOX });
   });
 });

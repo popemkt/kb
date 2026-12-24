@@ -184,9 +184,9 @@ describe("a picker step as data", () => {
   it("offers the nodes its query answers, by their text, less the row it is about", async () => {
     expect(step.candidates(graph("n.row"))).toEqual([]);
     await queries.ask(TOPICS_EDN);
-    expect(step.candidates(graph("n.row"))).toEqual([
-      { id: "n.alpha", label: "Alpha" },
-      { id: "n.zeta", label: "Zeta" },
+    expect(step.candidates(graph("n.row")).map(({ id, label }) => [id, label])).toEqual([
+      ["n.alpha", "Alpha"],
+      ["n.zeta", "Zeta"],
     ]);
     expect(step.candidates(graph("n.alpha")).map(({ id }) => id)).toEqual(["n.zeta"]);
     expect(step.createLabel).toBeUndefined();

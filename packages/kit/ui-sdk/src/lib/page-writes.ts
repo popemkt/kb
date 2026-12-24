@@ -65,10 +65,15 @@ export interface PageWrites {
   /**
    * Add a node made with no chosen place (⌘K "Add node" with nothing
    * selected, a picker's new top-level target): it goes under the capture
-   * target (`captureTarget`), the top level when no family provides one.
+   * target (`capturePlace`), the top level when no family provides one.
    */
   readonly captureNode: (text: string, newId?: string) => Promise<boolean>;
-  readonly addChildNode: (parentId: string, text: string, newId?: string) => Promise<boolean>;
+  /** Add a node under `parentId` (null: the top level), after its children. */
+  readonly addChildNode: (
+    parentId: string | null,
+    text: string,
+    newId?: string,
+  ) => Promise<boolean>;
   /**
    * Mint a real empty node at once (root, first child, or after sibling)
    * and activate it at offset 0, through the plan's focus. Returns its id,

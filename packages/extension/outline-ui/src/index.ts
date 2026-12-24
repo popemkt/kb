@@ -34,7 +34,6 @@ export {
   useOutlineNode,
   useOutlineStore,
 } from "./outline.store";
-export { notePick, recentPicks } from "./picker-recency";
 export { QueryResultsSection } from "./query-results";
 export { unlinkedMentionRows } from "./unlinked-mentions-model";
 export { useNodeKeyDown } from "./use-node-keydown";

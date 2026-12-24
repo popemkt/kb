@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePickerKeys } from "../lib/use-picker";
 import type { PickerRow } from "../lib/picker";
 import {
@@ -29,11 +29,11 @@ export interface TextTriggersInput {
   readonly textNodeId: string;
   /** What the list is anchored to: the text's element. */
   readonly anchorRef: React.RefObject<HTMLElement | null>;
-  /** Lay a pick into the text, over the span its trigger covers. */
+  /** Lay a pick into the text, over the span its trigger covers; settles once it is written. */
   readonly apply: (
     made: TriggerPick | null | Promise<TriggerPick | null>,
     span: OpenTrigger,
-  ) => void;
+  ) => Promise<void>;
 }
 
 export interface TextTriggers {
@@ -51,8 +51,8 @@ export interface TextTriggers {
  * The triggers typed in a text (DESIGN-UI.md → Triggers in the text): every
  * text's `[[`, then the surface's own, run with the one picker engine and the
  * one list. Escape dismisses the open one until its query changes or typing
- * resumes (D14), and a trigger with nothing to offer is closed, unless it
- * answers Enter then. What a pick does to the text is the surface's
+ * resumes (D14), and a trigger with nothing to offer is closed, so its keys
+ * are the text's. What a pick does to the text is the surface's
  * (`apply`): a row's text host writes it as a page write, a value's editor
  * lays it into the value it is editing.
  */
@@ -79,14 +79,19 @@ export function useTextTriggers({
     () => (typed === null ? [] : typed.trigger.rows(typed.open.query, nodes, nodeId, textNodeId)),
     [typed, nodes, nodeId, textNodeId],
   );
-  const triggered = typed !== null && (rows.length > 0 || typed.trigger.none !== undefined);
-  const open = triggered ? typed : null;
+  const open = rows.length > 0 ? typed : null;
 
-  /** A row picked, or (Enter with none) what the trigger does then. */
-  const pickRow = (row: PickerRow | null) => {
-    if (open === null) return;
-    const made = row === null ? open.trigger.none?.(open.open) : open.trigger.pick(row, open.open);
-    if (made !== undefined) apply(made, open.open);
+  // One pick at a time: one the server has to answer first leaves the picker
+  // open meanwhile, and Enter again must not make a second node.
+  const picking = useRef(false);
+  const pickRow = async (row: PickerRow | null) => {
+    if (open === null || row === null || picking.current) return;
+    picking.current = true;
+    try {
+      await apply(open.trigger.pick(row, open.open), open.open);
+    } finally {
+      picking.current = false;
+    }
   };
 
   const picker = usePickerKeys({
@@ -94,7 +99,7 @@ export function useTextTriggers({
     query: open?.open.query ?? "",
     scope: open?.trigger.id,
     pickOnTab: true,
-    onPick: pickRow,
+    onPick: (row) => void pickRow(row),
     // D14: Escape dismisses the picker without blurring or leaving edit mode.
     onCancel: () => setDismissed(open?.open.query ?? null),
   });
@@ -113,7 +118,7 @@ export function useTextTriggers({
           rows={rows}
           activeIndex={picker.activeIndex}
           onHover={picker.setActiveIndex}
-          onPick={pickRow}
+          onPick={(row) => void pickRow(row)}
           {...(open.trigger.createLabel === undefined
             ? {}
             : { createLabel: open.trigger.createLabel })}

@@ -1,0 +1,6 @@
+{
+  "reason": "fieldUses: how many of the person's nodes hold each field, counted beside refUses in @kb/ui-sdk instead of in the outline's Add field step.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 1 }
+  }
+}

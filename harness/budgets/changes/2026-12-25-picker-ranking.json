@@ -1,0 +1,11 @@
+{
+  "reason": "The one node picker ranks names by the words typed (@kb/ui-sdk's lib/picker): folding case and accents, the ranks of a word match, the guesses below them, the place that tells two rows of one name apart, and a label that starts near its match. Every row's text host runs the picker's engine, so it is eager: 2,274 bytes, and 18 for counting only the person's nodes in the order it offers. labelRuns and matchCandidate, which only the list and the engine read, leave the surface.",
+  "raise": {
+    "page-eager": {
+      "bytes": 2250
+    },
+    "surface": {
+      "@kb/ui-sdk": -2
+    }
+  }
+}

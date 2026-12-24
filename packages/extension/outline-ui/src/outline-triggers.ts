@@ -3,7 +3,7 @@
  * text), beside the `[[` every text has: `@` a date or a node, `#` a tag,
  * `>` a field, `/` a command. `#` and `>` are the Add tag and Add field
  * steps opened from the text, so they offer and write exactly what those
- * steps do; `@` is `[[`'s nodes with the date its query names first, and
+ * steps do; `@` is `[[`'s rows with the date its query names first, and
  * as a row's whole text it is Turn into reference…'s step; `/` is the node
  * menu (`slashTrigger`).
  */
@@ -14,15 +14,17 @@ import {
   datesLead,
   instanceAncestorIds,
   isProjectedRow,
-  nodeCandidates,
-  type NodeMap,
+  type LinkTarget,
+  linkTargetOf,
+  linkTo,
   type OpenTrigger,
   type PageWrites,
   type PaletteStep,
   type PickerRow,
   pickerRows,
-  refTrigger,
+  referenceCandidates,
   type SchemaIndex,
+  selfAndAbove,
   type TextTrigger,
   textOr,
   type TriggerPick,
@@ -60,6 +62,33 @@ interface StepTarget<Result> {
   };
 }
 
+/** What was picked in a palette step opened from the text: a node, or a new one by `name`. */
+interface StepPicked {
+  readonly id: string;
+  readonly creating: boolean;
+  readonly name: string;
+}
+
+/** The write that commits `picked` in `step`, opened from the text of `row`, to the node `nodeId`. */
+function stepCommit<Result>(
+  step: PaletteStep<Result>,
+  row: { readonly schema: SchemaIndex },
+  nodeId: string,
+  picked: StepPicked,
+): (writes: PageWrites) => Promise<Result> {
+  return (writes) =>
+    step.commit({
+      targetNodeId: nodeId,
+      targetNodeIds: [nodeId],
+      schema: row.schema,
+      pickedId: picked.id,
+      creating: picked.creating,
+      name: picked.name,
+      alternate: false,
+      writes,
+    });
+}
+
 /**
  * The pick of `picked` in `step`, opened from the text of `row`, to the
  * node `at` names. Where the row stays, the trigger goes from the text and
@@ -72,19 +101,9 @@ function stepPick<Result>(
   step: PaletteStep<Result | null>,
   row: { readonly schema: SchemaIndex },
   at: StepTarget<Result>,
-  picked: { readonly id: string; readonly creating: boolean; readonly name: string },
+  picked: StepPicked,
 ): TriggerPick {
-  const commit = (writes: PageWrites) =>
-    step.commit({
-      targetNodeId: at.nodeId,
-      targetNodeIds: [at.nodeId],
-      schema: row.schema,
-      pickedId: picked.id,
-      creating: picked.creating,
-      name: picked.name,
-      alternate: false,
-      writes,
-    });
+  const commit = stepCommit(step, row, at.nodeId, picked);
   const conversion = at.conversion;
   if (conversion === undefined) return { insert: "", write: commit };
   return {
@@ -164,16 +183,12 @@ function dateRow(query: string): PickerRow[] {
 /** Where `@` opens: its query may run to a few words ("next fri"), never past two spaces. */
 const mentionAt = openedAfterSpace("@", "[^\\s@][^\\n@]{0,39}|");
 
-/** `nodeId` and every node above it in `nodes`, nearest first. */
-function selfAndAbove(nodes: NodeMap, nodeId: string): Set<string> {
-  const held = new Set<string>();
-  let id: string | null = nodeId;
-  while (id !== null && !held.has(id)) {
-    held.add(id);
-    id = nodes.get(id)?.parentId ?? null;
-  }
-  return held;
-}
+/**
+ * How many words a new node's name typed after `@` has at most. `@` is typed
+ * in prose too, and Enter there ends the line: a longer query is a sentence
+ * going on, which makes no node. After `[[` a name has as many as it likes.
+ */
+const MENTION_NAME_WORDS = 3;
 
 /** Whether an `@` query reads as one: it runs to a few words, never past two spaces. */
 const mentionQuery = (open: OpenTrigger | null): OpenTrigger | null =>
@@ -181,42 +196,48 @@ const mentionQuery = (open: OpenTrigger | null): OpenTrigger | null =>
 
 /**
  * What `@` offers in the text of node `nodeId`: the date its query names,
- * then the nodes `[[` offers, less the node, whose text holds the query,
+ * then what `[[` offers, a new node by the query's name among it where it is
+ * short (`MENTION_NAME_WORDS`), less the node, whose text holds the query,
  * and every node it sits under.
  */
 function mentionRows(nodeId: string): TextTrigger["rows"] {
   return (query, nodes) => {
     const date = dateRow(query);
     const own = selfAndAbove(nodes, nodeId);
-    const others = nodeCandidates(nodes, { exclude: (id) => own.has(id) });
-    return [...date, ...pickerRows(others, { query, limit: LIMIT - date.length })];
+    const others = pickerRows(referenceCandidates(nodes, nodeId), {
+      query,
+      canCreate: query.trim().split(/\s+/u).length <= MENTION_NAME_WORDS,
+      limit: LIMIT - date.length,
+      leaveOut: (id) => own.has(id),
+    });
+    return [...date, ...others];
   };
 }
 
 /**
- * The node an `@` row names: the node itself, or the date's (its day,
- * made if need be, through `ui.date-target`); null when the date leads
- * nowhere after all.
+ * The node an `@` row links to: what `[[`'s row would, or the date's node
+ * (its day, made if need be, through `ui.date-target`); null when the date
+ * leads nowhere after all.
  */
-async function mentioned(row: PickerRow): Promise<PickerRow | null> {
-  if (!row.id.startsWith(DATE_ROW) || row.kind !== "item") return row;
+async function mentioned(row: PickerRow): Promise<LinkTarget | null> {
+  if (!row.id.startsWith(DATE_ROW) || row.kind !== "item") return linkTargetOf(row);
   const id = await dateTarget(row.id.slice(DATE_ROW.length));
   if (id === null) return null;
-  return { ...row, id, label: textOr(outlineNodes().get(id)?.text.trim(), row.label) };
+  return { id, label: textOr(outlineNodes().get(id)?.text.trim(), row.label) };
 }
 
 /**
  * `@` in the text of node `nodeId`, after other text: a reference to the
- * node or the date picked, as `[[` makes, in the text.
+ * node or the date picked, as `[[` makes, in the text. Where the pick leads
+ * nowhere, the text stays as typed.
  */
 const mentionTrigger = (nodeId: string): TextTrigger => ({
   id: "mention",
   open: (text, cursor) => mentionQuery(mentionAt(text, cursor)),
   rows: mentionRows(nodeId),
-  pick: async (row, typed) => {
+  pick: async (row) => {
     const target = await mentioned(row);
-    // The date leads nowhere: the text stays as typed.
-    return target === null ? { insert: `@${typed.query}` } : refTrigger.pick(target, typed);
+    return target === null ? null : linkTo(target);
   },
 });
 
@@ -248,14 +269,22 @@ function referenceTrigger(
     rows: mentionRows(row.nodeId),
     pick: async (picked, typed) => {
       const target = await mentioned(picked);
-      if (target === null) return { insert: `@${typed.query}` };
-      const pick = stepPick(
-        turnIntoReference,
-        row,
-        { nodeId: row.nodeId },
-        { id: target.id, creating: false, name: typed.query.trim() },
-      );
-      return { ...pick, landed: () => browserHost().selectNode(row.nodeId, instanceKey) };
+      if (target === null) return null;
+      // The text went on meanwhile, so the row is more than what it mentions.
+      if (outlineNodes().get(row.nodeId)?.text !== `@${typed.query}`) return linkTo(target);
+      const reference = stepCommit(turnIntoReference, row, row.nodeId, {
+        id: target.id,
+        creating: false,
+        name: typed.query.trim(),
+      });
+      return {
+        insert: "",
+        write: async (writes) => {
+          await target.make?.(writes);
+          await reference(writes);
+        },
+        landed: () => browserHost().selectNode(row.nodeId, instanceKey),
+      };
     },
   };
 }

@@ -1439,9 +1439,9 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: Recent nodes are one browser's, not a person's
 
 - **expected** — Recent follows the person: the nodes they last stood at on any device, if cross-device recents come to matter
-- **current** — The sidebar's Recent section reads localStorage kb-recent (outline-ui recents.ts), per browser, screen state like the expansion and the zoom; the store, the CLI and MCP never see it
+- **current** — Recent is localStorage kb-recent (@kb/ui-sdk lib/recents.ts), per browser, screen state like the expansion and the zoom. The sidebar's Recent section and the pickers that make a reference ([[, @ and Turn into reference…) read it; the store, the CLI and MCP never see it.
 - **impact** — Another device, browser or profile starts with an empty Recent; clearing site data forgets it
-- **closes** — A per-person screen-state home that syncs (not the graph: viewing must not write the store), read by the section in place of localStorage
+- **closes** — A per-person screen-state home that syncs (not the graph: viewing must not write the store), read by the section and those pickers in place of localStorage.
 - **node** — `01M7D6DPTPPKEY515V7J3FJDM4`
 
 ### GAP: Reconcile capture assets left before a failed graph commit

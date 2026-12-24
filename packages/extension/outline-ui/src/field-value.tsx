@@ -296,25 +296,40 @@ function CaretEditor({
   /** The text as typed and the caret in it: what the triggers read. */
   const [typed, setTyped] = useState({ text: "", caret: 0 });
 
-  /** Lay a pick into the value as it is now, unless its span changed meanwhile. */
+  /**
+   * Lay a pick into the value as it is now, unless its span changed or the
+   * edit ended meanwhile. The value is written when its edit is kept, so
+   * what the pick writes (a new node) is a step of its own, made first:
+   * refused, the text stays as typed.
+   */
   const lay = async (made: TriggerPick | null | Promise<TriggerPick | null>, span: OpenTrigger) => {
     const el = editRef.current;
     if (el === null || refs === null) return;
-    const was = serializeEditable(el).slice(span.start, span.end);
+    const typedNow = () => serializeEditable(el).slice(span.start, span.end);
+    const was = typedNow();
+    const moved = () => editRef.current !== el || typedNow() !== was;
     const pick = await made;
-    const text = serializeEditable(el);
-    if (pick === null || text.slice(span.start, span.end) !== was) return;
+    if (pick === null || moved()) return;
     if ("consume" in pick) {
       await pick.consume();
       return;
     }
+    if (pick.write !== undefined) {
+      const { write } = pick;
+      const landed = await browserHost().writes.together(async (writes) => {
+        await write(writes);
+        return true;
+      });
+      if (landed === null || moved()) return;
+    }
+    const text = serializeEditable(el);
     const next = text.slice(0, span.start) + pick.insert + text.slice(span.end);
-    const caret = span.start + pick.insert.length;
+    const caret =
+      Math.max(span.end, getCaretSerializedOffset(el)) + pick.insert.length - was.length;
     renderInlineMarkdown(el, next, refs);
     setCaretSerializedOffset(el, caret);
     revealMarkupAtSelection(el);
     setTyped({ text: next, caret });
-    await pick.write?.(browserHost().writes);
     pick.landed?.();
   };
 
@@ -326,7 +341,7 @@ function CaretEditor({
     nodeId: holder ?? "",
     textNodeId: holder ?? "",
     anchorRef: editRef,
-    apply: (made, span) => void lay(made, span),
+    apply: lay,
   });
 
   const read = () => {

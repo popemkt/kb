@@ -2,12 +2,19 @@
  * Example content for a fresh store (`kb init`).
  *
  * The point of these nodes is that a new kb is immediately usable, so the test
- * is not "23 nodes exist" — it is that each mechanism they demonstrate actually
+ * is not how many there are — it is that each mechanism they demonstrate actually
  * resolves: supertag field templates, an option list behind a ref field, a
  * `[[ref]]` edge, a runnable query, and ontology union/inheritance/veto.
  */
 import { describe, expect, test } from "bun:test";
-import { present, fieldTypeOf, SYSTEM_IDS, type KbNode, resolveOntology } from "@kb/model";
+import {
+  declaresOptionSet,
+  fieldTypeOf,
+  type KbNode,
+  present,
+  resolveOntology,
+  SYSTEM_IDS,
+} from "@kb/model";
 
 import { EXAMPLE_IDS, exampleSeedNodes, isPristine } from "../src/example.ts";
 
@@ -48,23 +55,25 @@ describe("example content", () => {
     );
     expect(new Set(types)).toEqual(new Set(["ref", "date", "number", "checkbox"]));
 
-    // status is a ref field constrained to the option tag, and the options are
-    // just nodes carrying that tag — the pattern any user list follows.
+    // status is a ref field whose options are its own children, with no tag to
+    // group them — the pattern any user list follows.
     const status = present(
       nodes.get(EXAMPLE_IDS.statusField),
       "expected nodes.get(EXAMPLE_IDS.statusField)",
     );
     expect(fieldTypeOf(status.props, () => undefined)).toBe("ref");
-    expect(refs(status, SYSTEM_IDS.targetTagField)).toEqual([EXAMPLE_IDS.statusOptionTag]);
-    for (const option of [
-      EXAMPLE_IDS.statusTodo,
-      EXAMPLE_IDS.statusDoing,
-      EXAMPLE_IDS.statusDone,
-    ]) {
-      expect(
-        refs(present(nodes.get(option), "expected nodes.get(option)"), SYSTEM_IDS.typeField),
-      ).toEqual([EXAMPLE_IDS.statusOptionTag]);
-    }
+    expect(declaresOptionSet(status)).toBe(true);
+    expect(status.children.map((id) => nodes.get(id)?.text)).toEqual(["todo", "doing", "done"]);
+  });
+
+  test("#task is the tag most nodes wear, so `#` in a new store leads with it", () => {
+    const worn = exampleSeedNodes().flatMap((n) => refs(n, SYSTEM_IDS.typeField));
+    const uses = (id: string) => worn.filter((other) => other === id).length;
+    const others = new Set(worn);
+    others.delete(EXAMPLE_IDS.taskTag);
+    // A tag and a field are kinds: the picker of tags offers neither.
+    for (const kind of [SYSTEM_IDS.tag, SYSTEM_IDS.field]) others.delete(kind);
+    for (const id of others) expect(uses(id), id).toBeLessThan(uses(EXAMPLE_IDS.taskTag));
   });
 
   test("a task carries a value for its templated fields, including a ref", () => {

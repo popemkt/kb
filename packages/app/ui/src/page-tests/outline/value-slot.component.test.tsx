@@ -21,11 +21,22 @@ import {
   type NodeMap,
   type PropValue,
   schemaOfGraph,
+  serializeEditable,
 } from "@kb/ui-sdk";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { WireNode } from "@kb/contracts";
+import { fixtureGraph } from "@/api/fixture-graph";
 import { stubOutlineNode } from "@/catalog/fixtures";
-import { FieldValueStack, formatNumber, numberEditText, ValueSlot } from "@kb/outline-ui";
+import { useGraphStore } from "@/stores/graph.store";
+import { outlineUiPlugin } from "@/test-support/outline-plugin";
+import { syncPagePlugins } from "@/test-support/page-plugins";
+import {
+  FieldValueStack,
+  formatNumber,
+  numberEditText,
+  outlineNodes,
+  ValueSlot,
+} from "@kb/outline-ui";
 
 const noNodes: NodeMap = new Map();
 const context = fieldContextOf({ schema: schemaOfGraph(noNodes), nodes: noNodes, queries: null });
@@ -476,6 +487,28 @@ describe("a text value is node text", () => {
     expect(slot.getAttribute("data-editing")).toBe("true");
     await leave();
     expect(committed).toEqual([{ t: "str", v: "see [[n.target|Target one]]" }]);
+  });
+
+  it("[[ makes a node by the name typed at the pick, and Escape puts back the value alone", async () => {
+    syncPagePlugins([outlineUiPlugin]);
+    useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "fixtures");
+    const slot = await mountText("see ", linkContext);
+    await act(async () => {
+      slot.click();
+    });
+    await typeAtEnd("[[Alice");
+    expect(listbox()?.textContent).toContain("Create “Alice”");
+    await key("Enter");
+    const alice = present(
+      useGraphStore.getState().wireNodes.find((node) => node.text === "Alice"),
+      "Alice",
+    );
+    expect(serializeEditable(editable())).toBe(`see [[${alice.id}|Alice]]`);
+    await key("Escape");
+    await leave();
+    expect(committed).toEqual([]);
+    expect(serializeEditable(editable())).toBe("see ");
+    expect(outlineNodes().has(alice.id)).toBe(true);
   });
 
   it("Escape closes the [[ picker and keeps the edit open", async () => {

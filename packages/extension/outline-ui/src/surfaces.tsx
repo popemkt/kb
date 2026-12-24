@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { ClockCounterClockwiseIcon, PushPinIcon } from "@phosphor-icons/react";
 import { OutlineColumn } from "./outline-column";
 import { useOutlineScreen } from "./use-outline-screen";
@@ -9,17 +9,33 @@ import {
   type MatchedRoute,
   OpenNodeContext,
   paramsOf,
+  recordRecent,
   SidebarRow,
   SidebarSection,
   usePageGraph,
   usePane,
+  useRecent,
   useSchema,
   ViewErrorBoundary,
   type ViewProps,
+  WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { nodeName } from "@kb/model";
 import { useOutlineNodes } from "./outline.store";
-import { useRecent, useRecordRecent } from "./recents";
+
+/**
+ * Record `id` in Recent while an outline stands at it: not at the home
+ * (`homeId`), and not at a node the graph does not hold.
+ */
+function useRecordRecent(id: string, homeId: string): void {
+  const holds = useSchema().has(id);
+  // Once per arrival: the graph moving under the page is no visit.
+  useEffect(() => {
+    if (id === homeId || id === WORKSPACE_ROOT_ID || !holds) return;
+    const schema = browserHost().schema();
+    recordRecent(id, (other) => schema.has(other));
+  }, [id, homeId, holds]);
+}
 
 /**
  * The outline: at its `root` when it has one (a node opened in a pane), else

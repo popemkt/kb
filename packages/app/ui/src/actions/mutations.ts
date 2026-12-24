@@ -42,7 +42,7 @@ import {
   type RefCreation,
   toast,
   WORKSPACE_ROOT_ID,
-  captureTarget,
+  capturePlace,
   failureText,
   personRefusal,
   refusalNames,
@@ -232,7 +232,7 @@ interface WriteScope {
   readonly writes: () => PageWrites;
 }
 
-function textAndCreateWrites({ runPlan, applyPlan }: WriteScope) {
+function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
   return {
     async updateNodeContent(id: string, content: string): Promise<void> {
       const store = useGraphStore.getState();
@@ -264,20 +264,15 @@ function textAndCreateWrites({ runPlan, applyPlan }: WriteScope) {
     },
 
     async captureNode(text: string, newId?: string): Promise<boolean> {
-      const id = newId ?? ulid();
-      const parent = await captureTarget().catch(() => undefined);
-      if (parent === undefined) {
-        toast("Nothing answered where a new node goes, so it was not made");
-        return false;
-      }
-      return applyPlan(
-        parent === null ? planAddRootNode(text, id) : planAddChild(wire(), parent, id, text),
-      );
+      const place = await capturePlace();
+      return place !== null && writes().addChildNode(place.parent, text, newId);
     },
 
-    async addChildNode(parentId: string, text: string, newId?: string): Promise<boolean> {
+    async addChildNode(parentId: string | null, text: string, newId?: string): Promise<boolean> {
       const id = newId ?? ulid();
-      return applyPlan(planAddChild(wire(), parentId, id, text));
+      return applyPlan(
+        parentId === null ? planAddRootNode(text, id) : planAddChild(wire(), parentId, id, text),
+      );
     },
 
     async createEmptyNode(parentId: string, afterSiblingId: string | null): Promise<string | null> {

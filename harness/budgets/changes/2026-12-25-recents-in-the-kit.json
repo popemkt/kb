@@ -1,0 +1,6 @@
+{
+  "reason": "Recent and a picker's recent picks move from the outline family to @kb/ui-sdk, where the text's own `[[` can read them: recordRecent, useRecent, notePick and recentPicks.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 4 }
+  }
+}

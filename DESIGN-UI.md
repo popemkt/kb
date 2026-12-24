@@ -1224,8 +1224,8 @@ So a one-node change re-renders that node's row (and the list frame view
 above it, which renders the same memoized children); an expand re-renders
 the toggled row and mounts its subtree; moving the selection re-renders the
 two rows it moves between. `@kb/ui`'s `page-tests/outline/update-cost.test.tsx` pins
-all three. The `[[` candidates (`nodeCandidates`, label order derived once
-per map) are computed only while a popup is open.
+all three. The `[[` candidates (`referenceCandidates`, label order derived
+once per map) are computed only while a popup is open.
 
 Every expanded row is mounted; the outline is not windowed, because a
 windowed list fights the contentEditable focus and caret model (a row that
@@ -1701,8 +1701,8 @@ target), and a store written before 2026-09-28 holds none.
 **Creation** is a node-⌘K step, next to _Turn into query_: **Turn into
 reference…** opens the picker, which is the same picker `Add tag` and `Add field`
 use — generalized from two kinds to three, with the candidate _source_ as the
-only difference. A reference's candidates come from `nodeCandidates`, the
-source the `[[` autocomplete and the field picker share, over the one picker
+only difference. A reference's candidates come from `referenceCandidates`, as
+the text's `[[` and `@` do, over the one picker
 engine (→ [Field values](#field-values-one-slot-grammar)), so no fourth node
 picker was added. The gesture itself is `mutations.addTag` +
 `mutations.updateProp`, i.e. plain `node.update` — no new registry action, and
@@ -2111,19 +2111,36 @@ text's triggers (`[[`, `@`, `#`, `>`), every node-palette step
 (`PaletteStepPoint`; the outline's add-tag, add-field, reference and move-to
 steps among them),
 the ontology page's include/extends, the canvas's "add existing node" and the
-tag page's add-field. A query ranks exact labels, label prefixes, label
-substrings, id matches, word initials and compact subsequences, in that order.
-Word initials and compact subsequences require at least three characters.
-The list marks matched label letters. An id match takes at least two characters
-and searches the last dot-separated segment of an id other than a ULID. An
-explicit prefix starting with `sys.` searches the full system id.
+tag page's add-field. A name matches a query when every word of the query is in
+it, in any order, with case and accents ignored. The best match comes first: the
+exact name, the same name with other accents, a name that starts with the query,
+the query at a word's start, each of its words at a word's start, then an id
+match. An id match takes at least two characters and searches the last
+dot-separated segment of an id other than a ULID. An explicit prefix starting
+with `sys.` searches the full system id. Guesses rank last, best first: the query
+inside a word (`tom` in "Custom fields"); each of its words, one of them inside
+a word; its words more than a line apart (`WORDS_APART`), as a long note holds
+those of most sentences; then, of three letters or more, the initials of words
+that follow one another (`bav` in "Binary assets & VCS"), and letters close
+together. In a picker that makes nodes, the row that creates the query comes
+between the matches and the guesses, unless a name is the query exactly, so
+Enter on a new name never picks a guess.
+The list marks matched label letters. When a row would cut the match off, it
+shows the name from a word just before the match, after an ellipsis. Two offered
+rows with one name each note where the node is: its parent's name, else its
+first tag. A node with no name is offered for an id match alone.
 With an empty query an option set keeps its declared order. Other fields
-offer the session's recent picks, then the most used. Add tag (`#`) and Add
-field (`>`) do the same, counting nodes using each tag or field and remembering
-picks separately. The remaining tags and fields appear by label match or explicit
+offer the session's recent picks, then the most used. Uses are counted over the
+person's nodes, never kb's own (`sys.*`), so what kb describes itself with does
+not lead. Add tag (`#`) and Add field (`>`) do the same, counting the nodes
+using each tag or field and remembering picks separately. A tag or field no
+node of the person's uses appears by label match or explicit
 system id search. The rows show a tag hash or the field's type glyph and
-the number of nodes using it. Text reference search (`[[`) excludes the
-edited row and the node whose text it shows through a contextual reference.
+that count. The pickers that make a reference (`[[`, `@`, Turn into
+reference…; `referenceCandidates`) offer the nodes referenced this session,
+then Recent, but lead with neither the node being written in nor one it is
+under. A node a picker leaves out (`PickerQuery.leaveOut`) keeps its name:
+the picker does not offer to create another by it.
 The field picker shows what the field holds checked; in a
 many-valued field Enter toggles and it stays open,
 Backspace on an empty query takes back the last value, and in a one-valued
@@ -2134,8 +2151,8 @@ already holds stays checked and can be taken back, however the cycle came to
 be. No picker picks a disabled row, by click or by Enter. A node-palette
 step may name an alternate pick (`PaletteStep.alternate`, its label): Alt+Enter,
 or an Alt-click, picks the row that way, and the picker shows the key and
-the label under its list. Its last row
-creates the query as a node where the field's declaration says a target goes
+the label under its list. A field's create row
+makes the query a node where the field's declaration says a target goes
 (`refCreationOf`: an option under the field, a node with the field's target
 tag, a top-level node) — never for a query-constrained field — and names
 what it makes as the page names it: "Create option “x”", "Create tag “x”"
@@ -2159,23 +2176,32 @@ undo puts the row back as it was before the pick: the typed trigger back,
 the reference or tag gone. ⌘Z in the row reaches it in its place among
 the row's typing (`lib/text-history.ts`, a `page` step tied to the store's
 undo entry), and ⌘⇧Z makes it again. A refused write leaves the text and
-the caret as they were.
+the caret as they were. What the server has to answer first (a date's day,
+where captures go) is asked before anything is written. Meanwhile what is
+typed stays, the picker takes no second pick, and a row the person leaves
+gets the text but not the caret. A pick whose trigger is no longer in the
+text by then, or whose row is gone, makes nothing.
 
-- `[[` opens anywhere and offers every node (`nodeCandidates`). A pick
-  inserts a reference, `[[id|label]]`, and Enter with nothing to pick
-  closes the brackets.
+- `[[` opens anywhere and offers every node but the row being typed in and
+  the node whose text it shows. A pick inserts a reference, `[[id|label]]`.
+  The create row makes a node by the query's name where captures go (today,
+  with days on; `ui.capture-target`) and inserts a reference to it, so a
+  reference never names a node the graph does not hold. When nothing answers
+  where captures go, the text stays as typed and a toast says so.
 - `@` opens at the start of the text or after a space, before a character
   that is not a space. When what follows reads as a date (`parseDateInput`,
   the grammar a date slot reads) and dates lead somewhere, that date is the
-  first row, and the nodes `[[` offers follow, less the row being typed in
-  and every node it sits under. A date leads somewhere when a
-  provider other than core's is elected for `ui.date-target` (DESIGN.md →
+  first row, and what `[[` offers follows, less the row being typed in and
+  every node it sits under. The create row is offered for a name of three
+  words at most: `@` is typed in prose too, where Enter ends the line. A date
+  leads somewhere when a provider other than core's is elected for
+  `ui.date-target` (DESIGN.md →
   [Provider roles](./DESIGN.md#provider-roles)): with days on, the date's
-  day. A pick inserts a reference to the node, or to the date's node, made
-  if need be. As a row's whole text (`@` and the query, the caret at its
-  end), on a row whose text is its own, a pick makes the row a reference
-  row to that node instead, the write Turn into reference… makes
-  (`outline.add-ref`), and the text goes. The row is then selected, not
+  day. A pick inserts a reference as `[[`'s does, or one to the date's node,
+  made if need be. As a row's whole text (`@` and the query, the caret at its
+  end), on a row whose text is its own, a pick makes the row a reference row
+  to that node instead, a new one included: the write Turn into reference…
+  makes (`outline.add-ref`), and the text goes. The row is then selected, not
   edited, since its text is now the node it references.
 - `#` opens at the start of the text or after a space, its query one word.
   It is the Add tag step (`outline.add-tag`): it offers the tags, and a new
@@ -2219,11 +2245,13 @@ the caret as they were.
 
 `[[` is every text host's, and a text value's editor runs it too: a pick
 lays the reference into the value being edited, written when the edit is
-kept (`useTextTriggers`, the one hook both surfaces take). `@`, `#`, `>`
+kept (`useTextTriggers`, the one hook both surfaces take). A node its create
+row makes is an undo step of its own there, made at the pick: Escape puts the
+value back, and the node stays. `@`, `#`, `>`
 and `/` are the outline's: its rows pass them to their text host beside
 `[[`. A trigger with nothing to
-offer is closed, so its keys stay the text's: `@` or `#` in prose and `> ` starting a
-quote are typed as text. Escape closes the picker and keeps the text, until
+offer is closed, so its keys stay the text's: `@` or `#` before a space, a
+sentence that goes on after `@`, and `> ` starting a quote are typed as text. Escape closes the picker and keeps the text, until
 the query changes. The table is the text host's own, not a plugin point;
 when a second family needs a trigger of its own, it becomes one.
 
@@ -3621,6 +3649,7 @@ both are answered from the node ⌘K menu rather than from a device switch.
   `loadIdSet` encoding, in order), never written to the store, so the CLI
   and MCP never read it and viewing a node writes nothing to the graph. An
   id the graph no longer holds is not drawn, and the next visit drops it.
+  The pickers that make a reference lead with it (The one node picker).
   Recents do not follow a person to another device
   (GAP [[01M7D6DPTPPKEY515V7J3FJDM4]]).
 
@@ -6058,8 +6087,9 @@ The days family's browser half (`@kb/days-ui`; the model is DESIGN.md →
 - **The capture target's replacement** answers today's node through
   `ext.days.today`, with the page's local day, unless the family's
   `captures` setting says the top level. ⌘K "Add node" with nothing
-  selected and a picker's "create" row for a new top-level node both go
-  through the role (`captureNode`), so either lands in today. When the
+  selected, a picker's "create" row for a new top-level node, and the one of
+  `[[` and `@` all go through the role (`capturePlace`), so each lands in
+  today. When the
   action refuses, or the node has not reached the page within the capture
   role's budget, the replacement fails rather than answering the top level
   itself: the role demotes it and core's default answers.

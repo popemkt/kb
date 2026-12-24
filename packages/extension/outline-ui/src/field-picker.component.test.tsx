@@ -300,12 +300,12 @@ describe("FieldPicker", () => {
     expect(container.querySelector('[aria-disabled="true"]')).toBeNull();
   });
 
-  it("filters fuzzily, marks what matched, and offers to create the rest", async () => {
+  it("filters by the words typed, marks what matched, and offers to create them before a guess", async () => {
     await open("f.status", handle([], true), "do");
     const marks = [...container.querySelectorAll('[data-picker-match="true"]')].map(
       (m) => m.textContent,
     );
-    expect(rows().map((r) => r.text)).toEqual(["Doing", "Done", "Todo", "Create option “do”"]);
+    expect(rows().map((r) => r.text)).toEqual(["Doing", "Done", "Create option “do”", "Todo"]);
     expect(marks.slice(0, 2)).toEqual(["Do", "Do"]);
   });
 

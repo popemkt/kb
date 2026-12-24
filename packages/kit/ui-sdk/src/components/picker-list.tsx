@@ -160,13 +160,17 @@ function PickerRowButton({
         lead !== null && <span className="flex shrink-0 items-center">{lead}</span>
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">
-          {row.kind === "item" ? <RowLabel row={row} /> : createLabel(row.name)}
-        </span>
-        {row.kind === "item" && <RowHint hint={row.hint} />}
+        {row.kind === "item" ? (
+          <>
+            <RowLabel row={row} />
+            <RowHint hint={row.hint} />
+          </>
+        ) : (
+          <span className="truncate">{createLabel(row.name)}</span>
+        )}
       </span>
       {row.kind === "item" && row.note !== undefined && row.note !== "" && (
-        <span className="shrink-0 text-caption">{row.note}</span>
+        <span className="max-w-2/5 shrink-0 truncate text-caption">{row.note}</span>
       )}
     </button>
   );
@@ -182,12 +186,14 @@ function RowHint({ hint }: { hint: string | undefined }) {
   );
 }
 
-/** A row's label with the runs the query matched made bold. */
+/**
+ * A row's label, one line, with the runs the query matched made bold, from
+ * where the match shows (`labelRuns`); whole in its title.
+ */
 function RowLabel({ row }: { row: Extract<PickerRow, { kind: "item" }> }) {
   const label = row.label || row.id;
-  if (row.matches.length === 0) return <>{label}</>;
   return (
-    <>
+    <span className="truncate" title={label}>
       {labelRuns(label, row.matches).map((run) =>
         run.matched ? (
           <mark
@@ -201,6 +207,6 @@ function RowLabel({ row }: { row: Extract<PickerRow, { kind: "item" }> }) {
           <span key={run.from}>{run.text}</span>
         ),
       )}
-    </>
+    </span>
   );
 }

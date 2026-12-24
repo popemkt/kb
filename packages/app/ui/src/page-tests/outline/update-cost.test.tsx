@@ -19,8 +19,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { isQueryNode, present } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
-  nodeCandidates,
   outlineInstanceKey,
+  referenceCandidates,
   resolveRowChrome,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
@@ -37,8 +37,8 @@ import { outlineUiPlugin } from "@/test-support/outline-plugin";
 // The `[[` popup asks from inside the kit (`NodeTextHost`), so the mock names the
 // module that answers, not the barrel that re-exports it.
 vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
-  const actual = await importOriginal<Pick<typeof UiSdk, "nodeCandidates">>();
-  return { ...actual, nodeCandidates: vi.fn(actual.nodeCandidates) };
+  const actual = await importOriginal<Pick<typeof UiSdk, "referenceCandidates">>();
+  return { ...actual, referenceCandidates: vi.fn(actual.referenceCandidates) };
 });
 
 // A row asks for its chrome through the kit's entry, so the mock names the entry.
@@ -118,7 +118,7 @@ describe("outline update cost", () => {
     await act(async () => {
       root.render(<FrameViewSlot frameId={WORKSPACE_ROOT_ID} depth={0} />);
     });
-    vi.mocked(nodeCandidates).mockClear();
+    vi.mocked(referenceCandidates).mockClear();
     vi.mocked(resolveRowChrome).mockClear();
   });
 
@@ -196,13 +196,13 @@ describe("outline update cost", () => {
       useGraphStore.getState().applyTx([changed], [], { rev: 2 });
     });
     expect(container.textContent).toContain("Kid three");
-    expect(nodeCandidates).not.toHaveBeenCalled();
+    expect(referenceCandidates).not.toHaveBeenCalled();
 
     // The popup opening is what asks: the test is not blind to the call.
     const key = outlineInstanceKey("n.typing", outlineNodes());
     await act(async () => {
       useOutlineStore.getState().activateNode("n.typing", 2, key);
     });
-    expect(nodeCandidates).toHaveBeenCalled();
+    expect(referenceCandidates).toHaveBeenCalled();
   });
 });

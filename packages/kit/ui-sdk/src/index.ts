@@ -272,12 +272,16 @@ export { isPinned, listPinnedNavItems, pinnedRefIds, pinnedRefIdsFor } from "./l
 export { rowsAbout } from "./lib/selection";
 export {
   closesCycleOf,
+  fieldUses,
   formatRefToken,
   nodeCandidates,
   type RefCreation,
+  REFERENCE_PICKS,
+  referenceCandidates,
   refCreationOf,
   refSearchOf,
   refUses,
+  selfAndAbove,
 } from "./lib/refs";
 export {
   fieldCarriersQuery,
@@ -310,8 +314,8 @@ export { frameRows, type FrameRowsInput } from "./lib/frame-rows";
 export { UNDO_DEPTH } from "./lib/undo-depth";
 export {
   type PageCaptureTarget,
+  capturePlace,
   CaptureTargetService,
-  captureTarget,
   pageCapturePlanner,
   topLevelCapture,
 } from "./lib/capture-target";
@@ -331,8 +335,10 @@ export {
   leadsNowhere,
 } from "./lib/date-target";
 export {
+  type LinkTarget,
+  linkTargetOf,
+  linkTo,
   type OpenTrigger,
-  refTrigger,
   type TextTrigger,
   type TriggerPick,
 } from "./lib/text-triggers";
@@ -516,13 +522,13 @@ export {
 } from "./lib/pane-screen";
 export {
   CREATE_ROW_ID,
-  labelRuns,
-  matchCandidate,
   orderCandidates,
   type PickerCandidate,
   type PickerRow,
   pickerRows,
 } from "./lib/picker";
+export { notePick, recentPicks } from "./lib/picker-recency";
+export { recordRecent, useRecent } from "./lib/recents";
 export {
   LONG_PRESS_MS,
   pastSlop,

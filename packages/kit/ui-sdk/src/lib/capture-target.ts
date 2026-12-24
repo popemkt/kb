@@ -10,6 +10,7 @@ import { CAPTURE_TARGET_ROLE, type CapturePlanner } from "@kb/contracts";
 import { domainError } from "@kb/model";
 import { Role, Service } from "@kb/plugin";
 import { callPageRole } from "./plugins.ts";
+import { toast } from "./toast.ts";
 
 /** The parent a capture goes under, or null for the top level. */
 export type PageCaptureTarget = () => Promise<string | null>;
@@ -33,8 +34,22 @@ const CAPTURE_BUDGET_MS = 5_000;
  * top level. Rejects when no candidate answered, which only a missing or
  * failing default can cause.
  */
-export function captureTarget(): Promise<string | null> {
+function captureTarget(): Promise<string | null> {
   return callPageRole(CaptureTargetRole, (target) => target(), CAPTURE_BUDGET_MS);
+}
+
+/**
+ * The place a person's capture goes, as {@link captureTarget} answers it, or
+ * null when nothing answered, which the person is told here: the node they
+ * asked for is not made.
+ */
+export async function capturePlace(): Promise<{ readonly parent: string | null } | null> {
+  try {
+    return { parent: await captureTarget() };
+  } catch {
+    toast("Nothing answered where a new node goes, so it was not made");
+    return null;
+  }
 }
 
 /**

@@ -87,7 +87,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       .filter((n) => isTagNode(n))
       .map((n) => ({
         id: n.id,
-        label: nodeName(n.id, (ref) => byId.get(ref)) || n.id,
+        label: nodeName(n.id, (ref) => byId.get(ref)),
         note: taken.has(n.id) ? "included" : undefined,
         disabled: taken.has(n.id),
       }))
@@ -108,7 +108,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
         );
         return {
           id: n.id,
-          label: nodeName(n.id, (ref) => byId.get(ref)) || n.id,
+          label: nodeName(n.id, (ref) => byId.get(ref)),
           note: taken.has(n.id) ? "extended" : cycles ? "would cycle" : undefined,
           disabled: taken.has(n.id) || cycles,
         };
