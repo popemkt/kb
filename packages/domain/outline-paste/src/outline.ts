@@ -52,6 +52,8 @@ export interface OutlineItem {
   line: number;
   /** The item's text with its `#tag`s taken out, trimmed. */
   text: string;
+  /** Whether the text is a whole markdown document (`isDocumentOf`); no reader says so of an item. */
+  document?: boolean;
   /** Tag names, in order: `#name` and `#[[multi word name]]`. */
   tags: string[];
   fields: OutlineField[];

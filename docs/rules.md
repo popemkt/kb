@@ -1143,14 +1143,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Tried 2026-11-21 (long/desktop-resolve): tsc declaration emit over node_modules/electrobun/dist/api/bun fails with TS4094 (private member of an exported anonymous class) and emits nothing, so a generated slice needs another emitter. Compiling the adapter against the source fails on 7 errors inside Electrobun: self is undeclared (5, native.ts) and noImplicitReturns (2, native.ts and Socket.ts); against the real types the adapter has 2 errors of its own (Tray menu items need type: "normal"), which the slice hid. Closing it needs an owner choice: sanction noImplicitReturns:false plus a declaration of Bun's self global for @kb/desktop in place of the paths delta, or move the Electrobun adapter into its own package with those deltas so the core stays strict. Or Electrobun ships declarations.
 - **node** — `01M7QTTS5YXQGNPZ1XRTVNTK4A`
 
-### GAP: kb export --format md writes a document as an outline bullet
-
-- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
-- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
-- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
-- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
-- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
-
 ### GAP: kb get without a host stops above D3's 100 ms target, inside the gate
 
 - **expected** — kb get, run one-shot with no host, answers in under 100 ms (D3, decided 2026-11-13: about 300 ms after #189 steps 2-6, under 100 ms after 7-8).
@@ -2969,6 +2961,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The app works on the machine it was built on only while that checkout and that Bun exist: a removed worktree or a Nix garbage collection turns both candidates into ones the probe passes over.
 - **closes** — build:mac bundles a kb release (bin/release-bundle) by default, and the checkout candidate is kept for dev builds only.
 - **node** — `01M7WV5DQDNMQMR9QYJN839TNJ`
+
+### GAP: kb export --format md writes a document as an outline bullet
+
+- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
+- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
+- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
+- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
+- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
 
 ### GAP: kb mutation skipped saving its baseline after a report failure
 

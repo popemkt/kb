@@ -95,6 +95,29 @@ describe("node.export", () => {
     );
   });
 
+  test("writes a document exported alone as its text, verbatim", async () => {
+    const ctx = await seeded();
+    const readme = "# Kb\n\n- a list\n\n```\n[[n.ada]] #now\n```\n\nBy [[n.ada|Ada]].";
+    await succeed(invoke(ctx, { id: "tag.define", input: { name: "doc", id: "t.doc" } }));
+    await succeed(
+      invoke(ctx, {
+        id: "node.update",
+        input: {
+          id: "t.doc",
+          setProps: [{ field: SYSTEM_IDS.tagDocumentField, value: { t: "bool", v: true } }],
+        },
+      }),
+    );
+    await succeed(
+      invoke(ctx, {
+        id: "node.add",
+        input: { id: "n.readme", text: readme, parent: null, tags: ["doc"] },
+      }),
+    );
+    expect(await exported(ctx, { ids: ["n.readme"] })).toBe(readme);
+    expect(await exported(ctx, { ids: ["n.readme"], refs: "id" })).toBe(readme);
+  });
+
   test("writes the source with references as ids: every tag and field by id", async () => {
     const ctx = await seeded();
     expect(await exported(ctx, { ids: ["n.top"], format: "tana", refs: "id" })).toBe(
