@@ -240,6 +240,7 @@ export {
   forestRootIds,
   formatPropValue,
   isRowOpen,
+  opensByDefault,
   loadExpansion,
   loadIdSet,
   resolveProps,
@@ -255,6 +256,7 @@ export {
   hostOfInstance,
   instanceAncestorIds,
   isProjectedInstance,
+  isOpenReference,
   isProjectedRow,
   MAIN_OUTLINE_HOST,
   mayBeInHost,
@@ -264,6 +266,7 @@ export {
   pageTitleInstanceKey,
   parentInstanceKey,
   placeOfInstance,
+  openReferenceKey,
   projectedRowKey,
   projectedRowOf,
 } from "./lib/instance-key";

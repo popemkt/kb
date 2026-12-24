@@ -6,7 +6,7 @@ import { nameIn } from "./contextual-ref";
 import { tagColorOf, tagPalette, type TagPalette } from "./tag-color";
 import { resolveVisibleProps, isFieldHidden, type ResolvePropsOptions } from "./field-visibility";
 import { hasText } from "./text";
-import { placeOfInstance } from "./instance-key";
+import { isOpenReference, placeOfInstance } from "./instance-key";
 import {
   EXPANDED_STORAGE_KEY,
   EXPANSION_STORAGE_KEY,
@@ -215,17 +215,27 @@ export function wireToOutlineMap(
 
 /**
  * Which rows the reader opened or closed, each under the place it stands at
- * (`placeOfInstance`): a choice over the row's default collapse (does it show
- * children or fields?). A row with no choice shows its default.
+ * (`placeOfInstance`): a choice over the row's default there
+ * (`opensByDefault`). A row with no choice shows its default.
  */
 export type Expansion = ReadonlyMap<string, boolean>;
 
 /**
+ * Whether the row of `node` at `place` is open where the reader chose
+ * nothing: a reference opened in place shows its target open, and any other
+ * row follows its node (`collapsed`: does it show children or fields?).
+ */
+export function opensByDefault(node: OutlineNode, place: string): boolean {
+  return isOpenReference(place) || !node.collapsed;
+}
+
+/**
  * Whether the row of `node` drawn at `instanceKey` is open: the reader's
- * choice for its place, else its node's default (`collapsed`).
+ * choice for its place, else its default there.
  */
 export function isRowOpen(node: OutlineNode, instanceKey: string, expansion: Expansion): boolean {
-  return expansion.get(placeOfInstance(instanceKey)) ?? !node.collapsed;
+  const place = placeOfInstance(instanceKey);
+  return expansion.get(place) ?? opensByDefault(node, place);
 }
 
 export function resolveProps(

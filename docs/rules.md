@@ -362,6 +362,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — packageShards packs mutants by line range instead of by file, emitting file:start-end entries in a shard's mutate.
 - **node** — `01M558MRWHR92991GYFRC5WWXY`
 
+### GAP: a node whose id holds a slash has no outline row it can be told by
+
+- **expected** — An instance key names each node on its path whatever its id holds: childInstanceKey escapes the separator, and what reads a key (nodeOfInstance, projectedRowOf, instanceAncestorIds) reads the id back whole
+- **current** — instance-key.ts joins ids with / and splits keys on /, and a node id may be any string, so tree/team/project reads as node project under node team
+- **impact** — An outline row of such a node, imported from another tool or named by an extension, is taken for another node: it is not found by its key, and a reference opened in place from it starts closed and is dropped at the next change. Ids kb mints hold no slash
+- **closes** — Escape the separator in the one place that nests a key and read it back in the ones that split it, with a property over ids that hold a slash and a percent sign
+- **node** — `01MAMSZRXNXR5VJ8E483X5H4JP`
+
 ### GAP: a number knob's range is the declaration's, not data on its field node
 
 - **expected** — A knob field carries its own range and step as data, so every surface that writes it (kb set, node.update, the field editor) refuses a value outside them, as it refuses a value of the wrong type.
@@ -425,14 +433,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Reading a referenced node's content from a field means leaving the page; the outline's expand gesture does not apply to values.
 - **closes** — An instance key for a value slot so the target's children can render under it, then the bullet toggles expansion like a row bullet.
 - **node** — `01M3KA38YPZZFKQRZM9ZP6C99F`
-
-### GAP: a reference opened in place shows its target closed when the target is collapsed by default
-
-- **expected** — Opening a reference in place shows its target open one level by default, as screen state of that open reference alone, never stored
-- **current** — Expansion is a choice per place, and an opened reference draws its target at its own place (ref:row:<row>/<target>), whose default is the target's own: a target with children or fields opens closed (visible-instances.ts, isRowOpen)
-- **impact** — To read or edit what the target holds, the reader opens it once more at that place; the tree and storage are untouched, but the second gesture remains
-- **closes** — A default per place: a reference opened in place defaults its target's row open (isRowOpen reads the place's default before the node's), with the undoable rule judging a choice against that default
-- **node** — `01M7D8AP4A4W6S2X5T1DSE9D77`
 
 ### GAP: a reference token inside a markdown document's fenced code is still read as a mention
 
@@ -2352,6 +2352,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The query builder of docs/brainstorms/2026-10-20-query-builder, over the IR in @kb/query.
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYKQAHJNG5SSRVSYE77GN`
+
+### GAP: a reference opened in place shows its target closed when the target is collapsed by default
+
+- **expected** — Opening a reference in place shows its target open one level by default, as screen state of that open reference alone, never stored
+- **current** — Expansion is a choice per place, and an opened reference draws its target at its own place (ref:row:<row>/<target>), whose default is the target's own: a target with children or fields opens closed (visible-instances.ts, isRowOpen)
+- **impact** — To read or edit what the target holds, the reader opens it once more at that place; the tree and storage are untouched, but the second gesture remains
+- **closes** — A default per place: a reference opened in place defaults its target's row open (isRowOpen reads the place's default before the node's), with the undoable rule judging a choice against that default
+- **node** — `01M7D8AP4A4W6S2X5T1DSE9D77`
 
 ### GAP: a reference's target cannot be changed from the UI
 

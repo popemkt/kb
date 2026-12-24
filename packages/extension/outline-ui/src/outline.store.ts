@@ -20,6 +20,7 @@ import {
   type CaretIntent,
   childInstanceKey,
   type EdnRunner,
+  isOpenReference,
   isRowOpen,
   placeOfInstance,
   type Expansion,
@@ -34,6 +35,8 @@ import {
   MAIN_OUTLINE_HOST,
   type NodeMap,
   nodeOfInstance,
+  openReferenceKey,
+  opensByDefault,
   outlineInstanceKey,
   type OutlineNode,
   parentInstanceKey,
@@ -68,7 +71,7 @@ import {
   outlineHostOf,
   outlineHostOfInstance as walkHostOf,
 } from "./outline-hosts";
-import { openReferenceHolds, openReferenceKey } from "./open-references";
+import { openReferenceHolds } from "./open-references";
 import { crumbsTo, type Crumb } from "./crumbs";
 
 export type { VisibleInstance };
@@ -259,8 +262,10 @@ function schemaNow(): SchemaIndex {
  */
 function isUndoable(place: string, open: boolean, schema: SchemaIndex): boolean {
   const node = schema.get(nodeOfInstance(place));
-  // A row's default is `node.collapsed`: a choice to open is one to change it.
-  return node === undefined || (open === node.collapsed && isExpandableOutlineNode(node, schema));
+  return (
+    node === undefined ||
+    (open !== opensByDefault(node, place) && isExpandableOutlineNode(node, schema))
+  );
 }
 
 /**
@@ -289,12 +294,14 @@ function changesOf(before: Expansion, after: Expansion): ExpansionChanges {
 /**
  * Whether storage keeps choice `open` for `id` over `schema`: a row's choice
  * the reader can undo, for a row the graph holds. The references opened in
- * place are this tab's alone, and so is the choice of a row the graph no
- * longer holds: the tab keeps it for an undo, and storage keeps it only once
- * the row is back.
+ * place are this tab's alone, with the choice of the row each draws, and so
+ * is the choice of a row the graph no longer holds: the tab keeps it for an
+ * undo, and storage keeps it only once the row is back.
  */
 function isStored(place: string, open: boolean, schema: SchemaIndex): boolean {
-  return schema.has(nodeOfInstance(place)) && isUndoable(place, open, schema);
+  return (
+    schema.has(nodeOfInstance(place)) && !isOpenReference(place) && isUndoable(place, open, schema)
+  );
 }
 
 /**
@@ -775,7 +782,10 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       const key = openReferenceKey(sourceId, targetId);
       const open = new Set(get().openReferences);
       if (!open.delete(key)) open.add(key);
-      set({ openReferences: open });
+      // Closed and opened again, it shows its target open: the choice made there goes.
+      const expansion = new Map(get().expansion);
+      expansion.delete(key);
+      set({ openReferences: open, expansion });
     },
 
     expandSubtree: async (instanceKey, host) => {
