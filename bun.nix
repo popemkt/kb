@@ -639,6 +639,8 @@
   "@kb/agent-ui" = copyPathToStore ./packages/extension/agent-ui;
   "@kb/appearance" = copyPathToStore ./packages/domain/appearance;
   "@kb/appearance-kit" = copyPathToStore ./packages/kit/appearance-kit;
+  "@kb/atlas" = copyPathToStore ./packages/extension/atlas;
+  "@kb/atlas-ui" = copyPathToStore ./packages/extension/atlas-ui;
   "@kb/backdrops" = copyPathToStore ./packages/extension/backdrops;
   "@kb/backdrops-ui" = copyPathToStore ./packages/extension/backdrops-ui;
   "@kb/bundled" = copyPathToStore ./packages/app/bundled;

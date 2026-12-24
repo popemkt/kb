@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { GraphThemePoint } from "./graph-themes";
 import { Result } from "effect";
 import { WarningIcon } from "@phosphor-icons/react";
 import { saveGraphPerspective, setGraphRenderer } from "./lens-writes";
@@ -17,6 +18,7 @@ import {
   ViewSlot,
   WorkspaceState,
   useLastSettled,
+  pointMark,
 } from "@kb/ui-sdk";
 import {
   extractLensGraph,
@@ -376,7 +378,7 @@ export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPag
         onToggleSys={toggleSys}
         lensGraph={lensGraph}
       />
-      <div className="relative min-h-0 flex-1 kb-workspace-reveal">
+      <div className="relative min-h-0 flex-1 kb-workspace-reveal" {...pointMark(GraphThemePoint)}>
         {!listSettled && !active ? null : !active ? (
           <WorkspaceState
             title="No graph perspectives yet"

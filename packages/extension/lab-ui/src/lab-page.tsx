@@ -15,6 +15,7 @@ import {
   useReducedMotion,
   useContributions,
   WorkspaceState,
+  pointMark,
 } from "@kb/ui-sdk";
 import { knobDefaults, type KnobValue } from "@kb/model";
 import type { LabHover, LabStudy } from "./kit/contract";
@@ -123,7 +124,11 @@ function Study({
   const onOpen = useCallback((id: string) => browserHost().zoomTo(id), []);
   const { Panel } = study;
   return (
-    <div className="absolute inset-0 bg-[var(--lab-ground)]" data-lab-study={scene}>
+    <div
+      className="absolute inset-0 bg-[var(--lab-ground)]"
+      data-lab-study={scene}
+      {...pointMark(LabStudyPoint)}
+    >
       {error === null ? (
         <SceneHost
           study={study}

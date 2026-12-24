@@ -1006,6 +1006,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Core names no feature
 - **node** — `01M7WXS4712B6AC2Q6TE43T7CA`
 
+### GAP: extension points are read from the kernels, not from the graph
+
+- **expected** — A point, and what each plugin adds to it, is a node kb works out (a virtual node), so it can be searched, linked and seen in the graph, and the atlas is one view of those nodes.
+- **current** — The atlas reads the extension report and the page's kernel (packages/extension/atlas-ui/src/use-atlas.ts); a point has no node.
+- **impact** — Everything is a node stops at extension points: a todo cannot name the point it is about, and the graph does not show which extensions plug into which.
+- **closes** — Virtual nodes for points and contributions, folded from the same report, and the atlas reading them.
+- **node** — `01MAMF2K3HRTV0MBSWH2YYKBJN`
+
 ### GAP: family halves' page tests run in the shell (outline, collections, graph)
 
 - **expected** — a family half's tests hold it to BrowserHost through the test host (DESIGN-UI → Extension UI halves)
@@ -1313,6 +1321,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Special nodes (inboxes, sys nodes) read the same as any other link.
 - **closes** — A seeded sys icon field and refInkOf reading it.
 - **node** — `01M3KA3BHNPNB8VX34HD8P2JCB`
+
+### GAP: nothing checks that a page point is marked where it is drawn
+
+- **expected** — Every point a page component draws contributions of carries pointMark on that box, and a check fails when one does not, so the atlas's map of the page is complete.
+- **current** — Marks are placed by hand. The gallery's composer points, approval reviews, option previews and overlays have none; the atlas lists them under Elsewhere on the page.
+- **impact** — A new or unmarked point is missing from the atlas's map, though still in its list.
+- **closes** — A test that renders each route's sample with a contribution to every page point and names each point no mark was found for, and marks on the ones above.
+- **node** — `01MAMF2JCMYQGV7SQMN8874DSY`
 
 ### GAP: nothing proves a family correct when no host runs
 
@@ -2106,14 +2122,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A regression in a WebGPU-only path (storage atomics, compute) is caught only by a local test:render run, not by CI.
 - **closes** — A CI runner with a GPU adapter (a self-hosted Apple silicon runner, or a hosted runner that exposes Metal to Chromium), after which the skip condition never holds and can be deleted.
 - **node** — `01M3E6QH4WZFJQTQM96NBZ7VVA`
-
-### GAP: what a point's contribution is called, in a word, lives in a UI table beside the points
-
-- **expected** — Each Point declaration names its contribution in a word (Point<T>()(id, { noun: "actions" })), and Settings reads it from the point, so a new point is named where it is declared.
-- **current** — POINT_WORDS in packages/app/ui/src/lib/extension-report.ts maps 19 point ids to words by hand; a point missing from it shows its raw id in an extension's Details.
-- **impact** — A mirror of the point declarations: a new or renamed point drifts silently, and the Details fall back to an id a person does not read.
-- **closes** — Add an optional noun to Point() in the plugin kernel, set it on each declaration, expose it on the footprint rows or the registry, and delete POINT_WORDS.
-- **node** — `01M6X9T7NPWVGP1W29FDPG6TPE`
 
 ### GAP: with no editor family loaded, a field draws nothing
 

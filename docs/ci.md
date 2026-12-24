@@ -241,7 +241,9 @@ its survivor list is reproducible. `harness/src/mutation.ts` plans the shards
 and merges the JSON reports Stryker writes for that run. A shard's working
 baseline stays separate from its upload. The merge warns about unreadable
 or invalid shard reports and uses the valid ones. A run with no valid reports
-produces no new baseline.
+produces no new baseline. The merged report drops what each killed mutant's
+run printed: every shard loads it as a baseline, and the output of thousands
+of runs does not fit a shard's heap.
 The survivor report is the artifact.
 
 The weekly mutation report saves its baseline cache whenever the baseline

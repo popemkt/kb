@@ -7741,6 +7741,15 @@ are `CORE_POINT_DEFINITIONS`; a family's are exported by its shared package.
 The page keys and owners read those values, so host metadata can be read
 without importing page implementation code.
 
+A spec may say what the point is for (`about`): its `title`, the `noun` for
+what a plugin contributes to it, a one-sentence `summary`, and, for a point a
+call goes through, the step it acts at (`at`, one of `CALL_STAGES`). It is
+said where the point is defined, so a point an extension declares says it the
+same way kb's own do, and the extension report carries it to Settings and to
+[the atlas](DESIGN-UI.md#the-atlas). Every point kb ships has one
+(`packages/extension/atlas/tests/extension.test.ts`); one that has none is
+shown by its name.
+
 ### Declared point lifecycle
 
 A plugin declares one local identifier (`[\w][\w-]*`), or its typed name reference,
