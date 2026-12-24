@@ -19,9 +19,10 @@ import { collectCliFence } from "./cli-closure.ts";
  * Deterministic: sorted keys, no timestamps.
  */
 import { collectModuleMeasures, type ModuleMeasures } from "./module-measures.ts";
-import { execFileSync, execSync } from "node:child_process";
+import { exec, execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { RUNTIME_PRESET_BY_SCOPE } from "./constraints.ts";
 import { projectDirOf, typecheckProjects } from "./scopes.ts";
 import {
@@ -130,7 +131,7 @@ export interface CollectorResult {
 export type CommandRunner = (
   command: string,
   options: { cwd: string; encoding: "utf8"; maxBuffer?: number },
-) => string;
+) => Promise<string>;
 
 interface OxlintDiagnostic {
   severity?: string;
@@ -208,16 +209,18 @@ function stdoutOf(err: unknown): string {
   return "";
 }
 
-const defaultRunner: CommandRunner = (command, options) => execSync(command, options);
+const execute = promisify(exec);
+const defaultRunner: CommandRunner = async (command, options) =>
+  (await execute(command, options)).stdout;
 
-function commandOutput(
+async function commandOutput(
   command: string,
   root: string,
   run: CommandRunner,
   maxBuffer?: number,
-): string {
+): Promise<string> {
   try {
-    return run(command, {
+    return await run(command, {
       cwd: root,
       encoding: "utf8",
       ...(maxBuffer === undefined ? {} : { maxBuffer }),
@@ -275,11 +278,11 @@ function oxlintCommand(): string {
   return `node_modules/.bin/${lint} --format json`;
 }
 
-export function collectOxlintWarnings(
+export async function collectOxlintWarnings(
   root: string = WORKSPACE_ROOT,
   run: CommandRunner = defaultRunner,
-): CollectorResult {
-  const output = commandOutput(oxlintCommand(), root, run, 50 * 1024 * 1024);
+): Promise<CollectorResult> {
+  const output = await commandOutput(oxlintCommand(), root, run, 50 * 1024 * 1024);
   const diagnostics = decodeDiagnostics(output, isOxlintDiagnostic);
   if (diagnostics === undefined) return { ok: false, findings: {} };
 
@@ -316,38 +319,50 @@ function nonEffectProjectDirs(): Set<string> {
   );
 }
 
-export function collectTsgoWarnings(
+/**
+ * How many `effect-tsgo` runs go at once. Each is one busy thread and about
+ * 300 MB, one per project, so in turn they are most of the gate's time.
+ */
+const COMPILERS_AT_ONCE = 4;
+
+export async function collectTsgoWarnings(
   root: string = WORKSPACE_ROOT,
   run: CommandRunner = defaultRunner,
-): CollectorResult {
+): Promise<CollectorResult> {
   const findings: Record<string, number> = {};
   let ok = true;
   const skip = nonEffectProjectDirs();
-  for (const project of typecheckProjects()) {
-    if (skip.has(project.owner)) continue;
-    const output = commandOutput(
-      `node_modules/.bin/effect-tsgo diagnostics --project ${project.file} --format json`,
-      root,
-      run,
-    );
-    const diagnostics = decodeDiagnostics(output, isTsgoDiagnostic);
-    if (diagnostics === undefined) {
-      ok = false;
-      continue;
+  // One queue: each compiler takes the next project as it finishes one.
+  const queue = typecheckProjects()
+    .filter((project) => !skip.has(project.owner))
+    .values();
+  const compile = async (): Promise<void> => {
+    for (const project of queue) {
+      const output = await commandOutput(
+        `node_modules/.bin/effect-tsgo diagnostics --project ${project.file} --format json`,
+        root,
+        run,
+      );
+      const diagnostics = decodeDiagnostics(output, isTsgoDiagnostic);
+      if (diagnostics === undefined) {
+        ok = false;
+        continue;
+      }
+      for (const [rule, count] of Object.entries(tsgoDiagnosticCounts(diagnostics))) {
+        findings[rule] = (findings[rule] ?? 0) + count;
+      }
     }
-    for (const [rule, count] of Object.entries(tsgoDiagnosticCounts(diagnostics))) {
-      findings[rule] = (findings[rule] ?? 0) + count;
-    }
-  }
+  };
+  await Promise.all(Array.from({ length: COMPILERS_AT_ONCE }, compile));
   return { ok, findings };
 }
 
-export function collectLinterWarnings(
+export async function collectLinterWarnings(
   root: string = WORKSPACE_ROOT,
   run: CommandRunner = defaultRunner,
-): CollectorResult {
-  const oxlint = collectOxlintWarnings(root, run);
-  const tsgo = collectTsgoWarnings(root, run);
+): Promise<CollectorResult> {
+  const oxlint = await collectOxlintWarnings(root, run);
+  const tsgo = await collectTsgoWarnings(root, run);
   const findings = { ...oxlint.findings };
   for (const [rule, count] of Object.entries(tsgo.findings)) {
     findings[rule] = (findings[rule] ?? 0) + count;
@@ -410,11 +425,11 @@ function incrementFinding(findings: Record<string, number>, identity: string): v
   findings[identity] = (findings[identity] ?? 0) + 1;
 }
 
-export function collectKnipFindings(
+export async function collectKnipFindings(
   root: string = WORKSPACE_ROOT,
   run: CommandRunner = defaultRunner,
-): CollectorResult {
-  const output = commandOutput(knipCommand(), root, run, 50 * 1024 * 1024);
+): Promise<CollectorResult> {
+  const output = await commandOutput(knipCommand(), root, run, 50 * 1024 * 1024);
   let parsed: unknown;
   try {
     parsed = JSON.parse(output);
@@ -482,8 +497,8 @@ function buildBaseline(
 
 if (import.meta.main) {
   console.log("Collecting warnings across oxlint, effect-tsgo, and Knip...");
-  const lint = collectLinterWarnings();
-  const knip = collectKnipFindings();
+  const lint = await collectLinterWarnings();
+  const knip = await collectKnipFindings();
   if (!lint.ok || !knip.ok) {
     throw new Error("collector execution or JSON decoding failed; baseline was not written");
   }
