@@ -20,9 +20,9 @@ concurrency:
 
 jobs:
   # Which gates this run runs (bin/ci-scope). A push skips the gates a green
-  # pull-request run already passed on the same tree (bin/ci-passed): a
-  # merge that main did not move under is the tree its pull request tested,
-  # so each gate runs once per tree.
+  # run already passed on the same tree (bin/ci-passed): a merge that main did
+  # not move under is the tree its pull request tested, so each gate runs once
+  # per tree. The Android gate names what it reads, so it runs once per those.
   scope:
     runs-on: ubuntu-24.04
     permissions:
@@ -30,6 +30,7 @@ jobs:
       actions: read
     outputs:
       tree: ${{ steps.scope.outputs.tree }}
+      android-inputs: ${{ steps.scope.outputs.android-inputs }}
       verify: ${{ steps.scope.outputs.verify }}
       runtime: ${{ steps.scope.outputs.runtime }}
       android: ${{ steps.scope.outputs.android }}
@@ -46,11 +47,15 @@ jobs:
         shell: bash
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          inputs=$(bin/ci-scope --inputs)
+          {
+            echo "tree=$tree"
+            echo "android-inputs=$inputs"
+          } >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = pull_request ]; then
             bin/ci-scope "$BASE" "$HEAD" | tee -a "$GITHUB_OUTPUT"
           else
-            PASSED=$(bin/ci-passed "$tree") bin/ci-scope | tee -a "$GITHUB_OUTPUT"
+            PASSED=$(bin/ci-passed "$tree" "$inputs") bin/ci-scope | tee -a "$GITHUB_OUTPUT"
           fi
 
   # The flake's package build (`checks.kb`), on each platform a release ships
@@ -346,4 +351,19 @@ jobs:
         with:
           name: validated-${{ needs.scope.outputs.tree }}
           path: passed/gates
+          retention-days: 14
+
+      # The Android gate again, under what it reads: until one of those files
+      # changes, or 14 days pass, no push need build the app again.
+      - name: Record the Android gate for its inputs
+        if: needs.android.result == 'success'
+        run: |
+          mkdir -p passed-android
+          echo android > passed-android/gates
+      - name: Keep the Android record
+        if: needs.android.result == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: validated-${{ needs.scope.outputs.android-inputs }}
+          path: passed-android/gates
           retention-days: 14

@@ -116,9 +116,13 @@ between that run and the merge, the merge commit's tree is the one the pull
 request tested. The PR run's final job records the gates it passed as the
 artifact `validated-<tree>` (14 days); the push's `scope` job reads it with
 `bin/ci-passed`, which counts only a finished, green, same-repository
-`pull_request` Validate run, and hands the names to `bin/ci-scope` as
-`PASSED`. A gate the PR did not select, such as `android` for most changes,
-still runs on the push; a tree no green run tested runs everything. A push
+Validate run, and hands the names to `bin/ci-scope` as `PASSED`. A gate the
+PR did not select still runs on the push; a tree no green run tested runs
+everything. `android`, which most pull requests do not select, names every
+file it reads, so a run that passes it records it under the hash of those
+files too (`bin/ci-scope --inputs`), and a push that changed none of them
+does not build the app again for 14 days. It was the whole of what a merge
+waited for, about 3 minutes before each nightly. A push
 that skips `nix` saves no Nix store snapshot, so pull requests restore the
 one the last push that ran it saved. A PR's gates are selected
 by the paths its diff touches, in `bin/ci-scope`, which the `scope` job runs
