@@ -1,0 +1,8 @@
+{
+  "reason": "A host brings QuickJS's WebAssembly in the form it can load, so @kb/sandbox-quickjs names that port (`QuickJSBuild`) beside its engine.",
+  "raise": {
+    "surface": {
+      "@kb/sandbox-quickjs": 1
+    }
+  }
+}

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
+    "@jitl/quickjs-wasmfile-release-sync": "catalog:",
     "@kb/atlas": "workspace:*",
     "@kb/backdrops": "workspace:*",
     "@kb/bundled": "workspace:*",
@@ -52,7 +53,8 @@
     "@kb/workspace-fs": "workspace:*",
     "@kb/yorha": "workspace:*",
     "@kb/zzz": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "quickjs-emscripten-core": "catalog:"
   },
   "devDependencies": {
     "@kb/appearance": "workspace:*",

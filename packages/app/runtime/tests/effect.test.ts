@@ -272,7 +272,7 @@ describe("Standard Schema v1 seam", () => {
     };
     expect(isActionSchema(schema)).toBe(true);
     expect(await Effect.runPromise(parseBySchema(schema, { n: 1 }))).toEqual({ n: 1 });
-    expect(Effect.runPromise(parseBySchema(schema, { n: "x" }))).rejects.toThrow(/expected/);
+    await expect(Effect.runPromise(parseBySchema(schema, { n: "x" }))).rejects.toThrow(/expected/);
     // Non-zod vendors emit a permissive JSON Schema for manifests.
     expect(schemaToJsonSchema(schema, "input")).toEqual({ type: "object" });
   });

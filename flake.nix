@@ -25,10 +25,12 @@
         "aarch64-linux"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      kbBun = pkgs: pkgs.callPackage ./nix/bun.nix { };
     in
     {
       packages = forAllSystems (pkgs: {
         kb = pkgs.callPackage ./nix/package.nix {
+          bun = kbBun pkgs;
           bun2nix = bun2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
         };
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.kb;
@@ -71,15 +73,17 @@
           # runs compiles C, so the shell carries no C toolchain: on macOS
           # that is the Apple SDK and clang, most of what a job downloaded.
           default = pkgs.mkShellNoCC {
-            packages = with pkgs; [
+            packages = [
+              (kbBun pkgs)
+            ]
+            ++ (with pkgs; [
               actionlint
-              bun
               curl
               git
               jq
               nixfmt
               shellcheck
-            ];
+            ]);
           };
         }
       );

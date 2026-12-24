@@ -19,7 +19,7 @@
  * literal (one a regular expression stands in front of among them), a
  * `require` of a name it builds, `getBuiltinModule`, `bun:ffi`, a builtin
  * that loads code, a Worker, a timer given a string, an import that does
- * not resolve (a query Bun would read past its hooks among them), in either
+ * not resolve or that has a query, in either
  * half. What the approved code loads by reflection is not caught, by
  * design: approved code is the owner's. What is imported is the closure's
  * bytes, not the files as they are by then.
@@ -360,7 +360,12 @@ export default definePlugin({
       ["a timer given a string", `setTimeout("globalThis.ran = 1", 0);`, /mentions a timer/],
       ["an import that does not resolve", `import "./lib/missing.ts";`, /does not bundle/],
       // Bun's runtime reads such a specifier from disk, past its load hooks.
-      ["an import whose query holds a colon", `import "../../outside.ts?a:b";`, /does not bundle/],
+      ["an import with a query", `import "../../outside.ts?a";`, /does not bundle: .* has a query/],
+      [
+        "an import whose query holds a colon",
+        `import "../../outside.ts?a:b";`,
+        /does not bundle: .* has a query/,
+      ],
     ])("%s refuses the extension before any of it runs", async (_how, prelude, why) => {
       const mark = join(root, "ran");
       await writeFile(join(root, "outside.ts"), helper(mark));

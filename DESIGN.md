@@ -417,29 +417,43 @@ source transport derive their environments from that one mechanism.
 
 ### Runtime launch contract
 
-A repository's files are not authority over kb's runtime or private data. Every
-supported macOS/Linux launcher passes the exact arguments in
-`packages/infrastructure/child-process/src/kb-launch-flags.txt`, shipped verbatim
-as `lib/kb/launch-flags`: Bun does not autoload dotenv files, and uses the explicit
-empty config `/dev/null` instead of a cwd `bunfig.toml`. `bin/kb-bun` is the shared
-adapter for the checkout, release tarball and repository Nix package; it clears
-`BUN_OPTIONS` before starting Bun. Runtime `selfLaunch` is the in-process adapter
-over the same flag file, and its child environment also clears `BUN_OPTIONS`. An external
-wrapper invoking Bun directly must prepend that file's arguments before `cli.js`.
+A repository's files are not authority over kb's runtime or private data: Bun
+reads no dotenv file and no `bunfig.toml` for kb, whatever directory it starts
+in. kb's CLI has one build, `bin/build-cli`, in two forms, and each keeps that
+its own way:
 
-The CLI entry compares `process.execArgv` with the embedded contract (no missing
-or extra arguments) before importing the CLI/runtime. A detectable unprotected
-launch exits 78 with `kb: unsafe Bun launch` and the required arguments. This
-cannot undo code a Bun preload ran before entry JS, or authenticate process state
-that already-executed code forged: the launchers provide prevention. Direct
-unprotected `bun cli.js` is unsupported. This repository ships Bun-target JS,
-not a standalone `--compile` executable.
+- **JavaScript** (`cli.js` and its chunks) runs on any Bun on any supported
+  platform. The checkout and the release archive run it through `bin/kb-bun`,
+  which passes the exact arguments in
+  `packages/infrastructure/child-process/src/kb-launch-flags.txt` (shipped
+  verbatim as `lib/kb/launch-flags`) and clears `BUN_OPTIONS`. An external
+  wrapper that starts Bun itself must do both.
+- **The program** (`kb.aot`) is the same CLI compiled to machine code by
+  `bun compile`. It runs only on the Bun and the platform it was built with,
+  so the Nix package, which pins both, ships it. Its flags are compiled in
+  from the same file, and it runs no preload. It may load code from disk,
+  which is how a root's trusted extensions run.
 
-`KB startup contract` runs the same hostile-cwd property over checkout, release
-and Nix-style launchers; Nix's install check adds its actual built artifact to
-that suite. It also proves that the hostile dotenv/preload fixture really runs
-without protection, and that missing or extra startup flags refuse before a
-store opens.
+`@kb/child-process` holds the contract for both: `thisLaunch` is how this
+process was started, `kbLaunchError` why it may not run so, and `kbCommand`
+the command that starts the same kb again, which is how a surface serves a
+root (`selfLaunch`). A package's launcher names its `lib/kb` in `KB_PKG_ROOT`:
+that is where kb finds the UI it serves, and the program finds itself.
+
+The CLI entry compares `process.execArgv` with the contract (no missing or
+extra arguments) before importing the CLI or its runtime. A detectable
+unprotected launch exits 78 with `kb: unsafe Bun launch` and the required
+arguments. This cannot undo code a Bun preload ran before entry JS, or
+authenticate process state that already-executed code forged: the launchers
+provide prevention.
+
+`KB startup contract` runs the same properties over every launcher (checkout,
+release and program): a hostile directory configures nothing, a kb starts the
+same kb again, and a view's code runs in the sandbox. Nix's install check adds
+its built artifact to that suite.
+It also proves that the hostile dotenv and preload fixture really runs without
+protection, and that missing or extra startup flags refuse before a store
+opens.
 
 ## Spec-first changes
 
@@ -4348,7 +4362,8 @@ where, how rows become markdown, repo-specific output of any kind — lives in
     `eval`, `Function`, `getBuiltinModule`, `createRequire`, `Worker`,
     `import.meta.require` and `import.meta.resolve` (what a `require` the
     bundler does not follow becomes, a builtin's among them, so a builtin
-    needs `import`), `bun:ffi`, `bun:jsc`, and a timer given a string. It
+    needs `import`), `bun:ffi`, `bun:jsc`, and a timer given a string. An
+    import names a file, so one with a query (`./a.ts?x`) is refused too. It
     over-approximates: a match in a string or a comment is refused too,
     which an author fixes by rewording. It is not containment (above).
     `extension-trust.test.ts` pins each route: in the closure, or refused.
@@ -7367,9 +7382,11 @@ sends it more than 400 messages a second.
 
 ### Engines
 
-- **QuickJS-wasm for untrusted code** (quickjs-emscripten 0.32.0, MIT, the
-  `singlefile-browser` variant, which embeds its WebAssembly so a page with
-  no connection still loads it and a bundle needs no asset). Each run gets
+- **QuickJS-wasm for untrusted code** (quickjs-emscripten 0.32.0, MIT). The
+  host brings the WebAssembly in the form it can load: the page's frame has
+  no connection, so its build embeds it (`singlefile-browser`); a kb process
+  reads a `.wasm` file (`wasmfile`), which `bun compile` turns into machine
+  code. Each run gets
   its own WebAssembly instance; the guest's realm holds the language and
   the prelude and nothing of the host. QuickJS enforces the bounds itself:
   an interrupt handler ends a turn past its deadline (and remembers it, so

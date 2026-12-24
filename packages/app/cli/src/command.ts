@@ -4,9 +4,7 @@
  * wire every command invokes actions on. Every command module builds on
  * these, so none of them is a copy.
  */
-import { openSync } from "node:fs";
-import { ReadStream, WriteStream } from "node:tty";
-import { createInterface } from "node:readline/promises";
+import { closeSync, openSync, writeFileSync } from "node:fs";
 import { type Command, CommanderError } from "commander";
 import { Cause, Effect, type Scope, Option } from "effect";
 import type { FileSystem } from "effect/FileSystem";
@@ -203,42 +201,33 @@ export const askTerminal = Effect.fn("askTerminal")(function* <R>(
 ) {
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => {
-      let input: ReadStream | undefined;
-      let output: WriteStream | undefined;
       try {
-        input = new ReadStream(openSync("/dev/tty", "r"));
-        output = new WriteStream(openSync("/dev/tty", "w"));
-        const terminal = createInterface({ input, output });
-        return { terminal, input, output };
+        const screen = openSync("/dev/tty", "w");
+        return { screen, keyboard: Bun.file("/dev/tty").stream().getReader() };
       } catch {
-        input?.destroy();
-        output?.destroy();
         return null;
       }
     }),
     (tty) =>
       Effect.gen(function* () {
         if (tty === null) return false;
-        tty.output.write(yield* preface);
-        const answer = yield* Effect.promise(() =>
-          tty.terminal.question(`${question} [y/N] `),
-        ).pipe(Effect.timeoutOption(120_000));
-        return Option.isSome(answer) && /^(y|yes)$/i.test(answer.value.trim());
+        writeFileSync(tty.screen, `${yield* preface}${question} [y/N] `);
+        // The terminal edits the line itself and hands it over whole, at Enter.
+        const line = yield* Effect.tryPromise(() => tty.keyboard.read()).pipe(
+          Effect.timeout(120_000),
+          Effect.option,
+        );
+        const answer = Option.isSome(line) ? new TextDecoder().decode(line.value.value) : "";
+        return /^(y|yes)$/i.test(answer.trim());
       }),
-    // The terminal's echo of the answer is still queued on its output when
-    // the answer arrives: the output is ended and flushed, never destroyed
-    // under those writes, which would fail the process after a yes.
+    // A read left waiting on the terminal would keep the process alive after
+    // the answer: the reader is cancelled, which ends it.
     (tty) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((resolve) => {
-            if (tty === null) return resolve();
-            tty.terminal.close();
-            tty.input.destroy();
-            tty.output.once("error", () => resolve());
-            tty.output.end(() => resolve());
-          }),
-      ),
+      tty === null
+        ? Effect.void
+        : Effect.promise(() => tty.keyboard.cancel()).pipe(
+            Effect.ensuring(Effect.sync(() => closeSync(tty.screen))),
+          ),
   );
 });
 

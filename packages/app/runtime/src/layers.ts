@@ -139,7 +139,10 @@ export function kbRuntimeLayer(
           FamilyKernels,
           registry.pipe(Effect.map((held) => familyKernels(held, hosted))),
         ),
-        Layer.succeed(UntrustedEngine, quickjsEngine),
+        Layer.succeed(
+          UntrustedEngine,
+          quickjsEngine(() => import("./quickjs-build.ts").then((own) => own.processQuickJS)),
+        ),
         Layer.succeed(CoreInvoke, coreInvoke(ctx, screens, hosted)),
         Layer.succeed(HostSecrets, PROCESS_SECRETS),
         Layer.effect(

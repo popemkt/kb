@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 // Validate startup before importing the CLI and its runtime. Preloads run before any JS;
 // supported launchers must supply the flags, since this check cannot undo executed code.
-import { kbLaunchError, UNSAFE_KB_LAUNCH } from "@kb/child-process";
+import { kbLaunchError, thisLaunch, UNSAFE_KB_LAUNCH } from "@kb/child-process";
 import { KB_SDK_VERSION } from "@kb/ext-sdk";
 import { bareVersionRequest, versionJson } from "./version-option.ts";
-const launchError = kbLaunchError(process.execArgv);
+const launchError = kbLaunchError(thisLaunch());
 const versionRequest = bareVersionRequest(process.argv.slice(2));
 if (launchError !== null) {
   process.stderr.write(`${launchError}\n`);

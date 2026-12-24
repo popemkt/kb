@@ -1,4 +1,4 @@
-import { KB_LAUNCH_FLAGS } from "@kb/child-process";
+import { kbCommand, thisLaunch } from "@kb/child-process";
 /**
  * Starting a `kb ui` over a root (DESIGN.md → Locations): a detached child
  * that runs kb's own command as `kb --root <root> ui --port 0 --no-open`.
@@ -47,18 +47,10 @@ const STOP_GRACE_MS = 2000;
 /** How much of the log a failed start reports. */
 const TAIL_CHARS = 2000;
 
-/**
- * The kb this process runs as: the runtime it runs on and the entry it was
- * started with, which is kb's CLI for every surface that invokes an action
- * (`kb ui`, `kb mcp`, the CLI itself, the packaged wrapper's `cli.js`).
- */
+/** The kb this process runs as, which every surface that invokes an action is (`kb ui`, `kb mcp`, the CLI). */
 export function selfLaunch(): UiLaunch {
-  const [, entry] = process.argv;
   return {
-    command:
-      entry === undefined
-        ? [process.execPath, ...KB_LAUNCH_FLAGS]
-        : [process.execPath, ...KB_LAUNCH_FLAGS, entry],
+    command: kbCommand(thisLaunch()),
     env: childProcessEnv("kb"),
     timeoutMs: START_TIMEOUT_MS,
   };
