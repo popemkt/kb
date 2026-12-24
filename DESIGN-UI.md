@@ -101,7 +101,8 @@ a rev.
   (unknown until the receipt arrives). A held id shows its local image, and
   every other id shows its server image.
 - The **phase** is one of `live`, `catching-up(from)` (a `since(from)` is
-  outstanding) or `awaiting-snapshot(fetching, failures)`.
+  outstanding, asked of a snapshot just installed or not) or
+  `awaiting-snapshot(fetching, failures)`.
 
 **Transitions.** Each row is an event and each column a phase. "fetch" means
 `GET /api/graph`, and "fetch unless fetching" leaves an in-flight fetch alone.
@@ -113,7 +114,7 @@ a rev.
 | `tx`, rev > `rev`+1         | `since(rev)`, → `catching-up(rev)` | `since(rev)` unless `from` = `rev`                           | ignore                                                        |
 | `hello`, head = `rev`       | `since(rev)`, stay                 | `since(rev)` again, → `live`                                 | fetch unless fetching                                         |
 | `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch unless fetching                                         |
-| `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`                                 | fetch unless fetching                                         |
+| `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`; see "One snapshot per answer"  | fetch unless fetching                                         |
 | snapshot fetched            | ignore                             | ignore                                                       | install, `since(snapshot.rev)`, → `catching-up(snapshot.rev)` |
 | snapshot fetch failed       | —                                  | —                                                            | not fetching; retry after 500 ms, doubling to 10 s            |
 | retry due                   | —                                  | —                                                            | fetch unless fetching                                         |
@@ -189,6 +190,11 @@ the server committed.
   the replica's own rev does not say that nothing follows. The `since(rev)`
   asked at every hello is read after `watch-tx`, and brings what committed
   before it. Where nothing did, no answer comes, so none is awaited.
+- One snapshot per answer. A server whose log does not cover its store
+  answers `snapshot-required` for every rev up to its head, until its next
+  commit. When that answers the `since` asked of a snapshot just installed,
+  and names its rev as the head, the snapshot is already that head's: the
+  phase becomes `live` and nothing is fetched.
 - `awaiting-snapshot` is left only by installing a snapshot. A hello at the
   replica's rev does not clear it, and a failed fetch is retried until one
   lands.
@@ -5891,8 +5897,8 @@ The days family's browser half (`@kb/days-ui`; the model is DESIGN.md →
   workspace shows its neutral "Opening your workspace…" state, never the
   root, so a load that opens on today paints today first; a navigation
   while it is asked (a sidebar row, Back) ends the wait where the person
-  went. The move replaces the root's
-  history entry, so Back leaves the page. Days answers once today's node
+  went, and leaves the call it asked under the same deadline. The move
+  replaces the root's history entry, so Back leaves the page. Days answers once today's node
   is in the page's replica, which on a slow machine or connection is when
   the live connection brings it. The wait is bounded by one deadline over
   the whole election, about 4 s: if days fails (the action refused today's node) or has not

@@ -23,8 +23,11 @@ export type SyncEvent =
 
 export type SyncPhase =
   | { readonly tag: "live" }
-  /** A `since(from)` is outstanding; a later gap from the same rev is the same question. */
-  | { readonly tag: "catching-up"; readonly from: number }
+  /**
+   * A `since(from)` is outstanding; a later gap from the same rev is the same
+   * question. `installed`: it was asked of the snapshot just installed at `from`.
+   */
+  | { readonly tag: "catching-up"; readonly from: number; readonly installed: boolean }
   /** The server answered `snapshot-required`; only an installed snapshot leaves this. */
   | { readonly tag: "awaiting-snapshot"; readonly fetching: boolean; readonly failures: number };
 
@@ -122,19 +125,12 @@ export class BrowserReplica {
         if (awaiting === null) this.frame(event);
         return;
       case "hello":
-        if (awaiting !== null) {
-          this.fetch(awaiting);
-          return;
-        }
-        // Asked whatever head it names: a new socket has no question
-        // outstanding, and what commits between the server's hello and its
-        // reading `watch-tx` is sent to nobody.
-        this.ask();
-        // At this rev there may be nothing to answer, so no answer is awaited.
-        if (event.rev === this.rev) this.phase = LIVE;
+        if (awaiting !== null) this.fetch(awaiting);
+        else this.greeted(event.rev);
         return;
       case "snapshot-required":
-        this.fetch(awaiting ?? { tag: "awaiting-snapshot", fetching: false, failures: 0 });
+        if (this.isInstalledHead(event.head)) this.phase = LIVE;
+        else this.fetch(awaiting ?? { tag: "awaiting-snapshot", fetching: false, failures: 0 });
         return;
       case "retry":
         if (awaiting !== null) this.fetch(awaiting);
@@ -153,6 +149,27 @@ export class BrowserReplica {
       // Exhaustive over SyncEvent['op']; switch-exhaustiveness-check guards it
       // no default
     }
+  }
+
+  /**
+   * A new socket, whose server is at `head`. It is asked `since` whatever the
+   * head: it has no question outstanding, and what commits between its hello
+   * and its reading `watch-tx` is sent to nobody. At this rev there may be
+   * nothing to answer, so no answer is awaited.
+   */
+  private greeted(head: number): void {
+    this.ask();
+    if (head === this.rev) this.phase = LIVE;
+  }
+
+  /**
+   * Whether `snapshot-required` at `head` answers the `since` of a snapshot
+   * just installed at that head. A server whose log does not cover its store
+   * answers so for every rev up to its head until the next commit: another
+   * snapshot would be the same one, and asked about again.
+   */
+  private isInstalledHead(head: number): boolean {
+    return this.phase.tag === "catching-up" && this.phase.installed && head === this.rev;
   }
 
   /** Hold what a local write touched until its push settles. `into` is joined while unsettled. */
@@ -215,7 +232,7 @@ export class BrowserReplica {
         else shown.delete(id);
       }
     }
-    this.phase = { tag: "catching-up", from: this.rev };
+    this.phase = { tag: "catching-up", from: this.rev, installed: true };
     // The snapshot is the whole visible replica: nothing taken before it stands.
     this.taken.clear();
     this.shownRev = this.rev;
@@ -252,7 +269,7 @@ export class BrowserReplica {
   }
 
   private ask(): void {
-    this.phase = { tag: "catching-up", from: this.rev };
+    this.phase = { tag: "catching-up", from: this.rev, installed: false };
     this.link()?.since(this.rev);
   }
 

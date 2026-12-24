@@ -159,6 +159,19 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "a server whose log does not cover its store is asked for one snapshot, not one after another",
+    hydrateAt: 3,
+    steps: [
+      { hello: 3 },
+      { snapshotRequired: 3 },
+      { snapshot: 3, images: { [Y]: "written past the log" } },
+      { snapshotRequired: 3 },
+      { expect: { images: { [Y]: "written past the log" }, rev: 3, fetches: 1 } },
+      { frame: 4, images: { [Y]: "the next commit" } },
+      { expect: { images: { [Y]: "the next commit" }, rev: 4, fetches: 1 } },
+    ],
+  },
+  {
     name: "round 4: a failed snapshot fetch is retried when the socket says hello again",
     hydrateAt: 3,
     steps: [
