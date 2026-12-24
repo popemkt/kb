@@ -521,15 +521,16 @@ export function extensionContract(
             yield* kernel.load(entry);
             const views = kernel.contributions(ViewKeyPoint).map(({ value }) => value);
             yield* kernel.shutdown;
-            for (const { key, text } of views) {
-              if (text === undefined) continue;
+            for (const view of views) {
+              if (view.text === undefined) continue;
+              const { key } = view;
               const params = paramsFromProps(key, {}, null, () => {});
               expect(Result.isFailure(params) ? `${key.id}: ${params.failure}` : null).toBeNull();
               if (Result.isFailure(params)) continue;
-              const body = text.body(ctx, params.success, null);
-              expect(body.every((line) => typeof line === "string")).toBe(true);
-              if (text.figure === undefined) continue;
-              const figure = yield* text.figure(ctx, params.success, null);
+              const said = view.text(ctx, params.success, null);
+              expect(said.body.every((line) => typeof line === "string")).toBe(true);
+              if (said.figure === undefined) continue;
+              const figure = yield* said.figure;
               expect(figure === null || typeof figure === "string").toBe(true);
             }
           }),

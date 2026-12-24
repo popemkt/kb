@@ -232,6 +232,54 @@ describe("a repository extension's node", () => {
     }
   });
 
+  test("a view whose text is not one function is refused, by name and with what to write", async () => {
+    resetRegistryCache();
+    const root = await rootWith({
+      "older.ts": extensionModule("older", {
+        declaration:
+          '{ name: "older", label: "Older", views: [{ key: { id: "older.page" }, text: { body: () => ["said"] } }] }',
+      }),
+    });
+    try {
+      const { families, failures } = await Effect.runPromise(
+        rootFamilies(root).pipe(Effect.provide(bunFileSystemLayer)),
+      );
+      expect(families.filter(({ source }) => source !== "bundled")).toEqual([]);
+      expect(failures).toContainEqual({
+        file: "older.ts",
+        error: expect.stringMatching(/its view older\.page must say its text with one function/),
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a view that is not one is refused, and the extension beside it still loads", async () => {
+    resetRegistryCache();
+    const root = await rootWith({
+      "hollow.ts": extensionModule("hollow", {
+        declaration: '{ name: "hollow", label: "Hollow", views: [null] }',
+      }),
+      "whole.ts": extensionModule("whole"),
+    });
+    try {
+      const { families, failures } = await Effect.runPromise(
+        rootFamilies(root).pipe(Effect.provide(bunFileSystemLayer)),
+      );
+      expect(
+        families
+          .filter(({ source }) => source !== "bundled")
+          .map(({ declaration }) => declaration.name),
+      ).toEqual(["whole"]);
+      expect(failures).toContainEqual({
+        file: "hollow.ts",
+        error: expect.stringMatching(/^declaration: .*views/),
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("a module that declares a host part is refused: no host composes it", async () => {
     resetRegistryCache();
     const root = await rootWith({

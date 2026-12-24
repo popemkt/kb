@@ -5,12 +5,48 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { ViewKeyPoint } from "@kb/contracts";
+import { ViewKeyPoint, type KbContext } from "@kb/contracts";
+import { SYSTEM_IDS, type KbNode } from "@kb/model";
 import { makeKernel } from "@kb/plugin";
-import { CHART_IDS, ChartView, chartExtension, chartPlugin, type ChartPainter } from "@kb/chart";
+import { DatascriptIndex, derivedWith } from "@kb/query";
+import {
+  CHART_IDS,
+  ChartView,
+  chartExtension,
+  chartPlugin,
+  type ChartPainter,
+  type ChartParams,
+} from "@kb/chart";
 
 const AT = "2026-01-01T00:00:00.000Z";
-const PAINTER: ChartPainter = { svg: () => Effect.succeed("<svg/>") };
+const PAINTER: ChartPainter = {
+  svg: ({ data }) => Effect.succeed(`<svg>${JSON.stringify(data)}</svg>`),
+};
+const PARAMS: ChartParams = { source: "q", spec: { mark: "bar", encoding: {} } };
+
+/** A session holding one query node, which counts the queries run in it. */
+function counted() {
+  const query: KbNode = {
+    id: "q",
+    text: "Ids",
+    children: [],
+    props: { [SYSTEM_IDS.queryField]: [{ t: "str", v: "[:find ?id :where [?n :node/id ?id]]" }] },
+    order: "a",
+    createdAt: AT,
+    updatedAt: AT,
+  };
+  let runs = 0;
+  class Counting extends DatascriptIndex {
+    override runDatalog(...args: Parameters<DatascriptIndex["runDatalog"]>) {
+      runs += 1;
+      return super.runDatalog(...args);
+    }
+  }
+  const ctx = {
+    index: new Counting([query], { derived: derivedWith({}) }),
+  } as unknown as KbContext;
+  return { ctx, runs: () => runs };
+}
 
 /** The chart view's text as a plugin contributes it. */
 function contributedText(painter?: ChartPainter) {
@@ -41,7 +77,18 @@ describe("chart family", () => {
     const painted = contributedText(PAINTER);
     expect(bare.map((view) => view.id)).toEqual([ChartView.id]);
     expect(painted.map((view) => view.id)).toEqual([ChartView.id]);
-    expect(bare.map((view) => view.value.text?.figure !== undefined)).toEqual([false]);
-    expect(painted.map((view) => view.value.text?.figure !== undefined)).toEqual([true]);
+    const { ctx } = counted();
+    const drawn = (views: ReturnType<typeof contributedText>) =>
+      views.map((view) => view.value.text?.(ctx, PARAMS, null).figure !== undefined);
+    expect(drawn(bare)).toEqual([false]);
+    expect(drawn(painted)).toEqual([true]);
+  });
+
+  test("its body and its figure draw the rows of one run of its query", () => {
+    const { ctx, runs } = counted();
+    const said = contributedText(PAINTER)[0]?.value.text?.(ctx, PARAMS, null);
+    expect(said?.body).toContain("| q |");
+    expect(Effect.runSync(said?.figure ?? Effect.succeed(null))).toContain('"values":[{"id":"q"}]');
+    expect(runs()).toBe(1);
   });
 });

@@ -169,14 +169,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An expected-document precondition on tx.apply (a hash of the doc read), checked inside the commit plan, with the canvas tab re-reading on conflict.
 - **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
 
-### GAP: a chart's page runs its query twice, once for the body and once for the figure
-
-- **expected** — a view's text resolves its data once and hands it to both body and figure
-- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
-- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
-- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
-- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
-
 ### GAP: a chart's spec is edited as JSON, with no builder
 
 - **expected** — a form picks a mark and the query's columns per channel and writes the same Vega-Lite spec through the same check
@@ -2197,6 +2189,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a repository extension cannot own a live channel to its page half: its two halves talk through actions only
 - **closes** — the hub's channel directory reads the session registry's kernel beside its own, with a surface property over kb ui that a registry family's channel answers its frames
 - **node** — `01M579MHGHVT2FNGJJRK81J9GY`
+
+### GAP: a chart's page runs its query twice, once for the body and once for the figure
+
+- **expected** — a view's text resolves its data once and hands it to both body and figure
+- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
+- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
+- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
+- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
 
 ### GAP: a code view cannot be promoted to a view type
 

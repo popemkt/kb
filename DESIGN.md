@@ -5047,9 +5047,11 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   So `view.propose`, `render.view` and the manifest see only what is loaded,
   on both hosts.
 
-- **A view's text is part of its contribution.** `ViewDef.text = {body,
-figure?}`. `viewText` looks the view up in the catalog and falls back to
-  the generic body. `renderViewNodeEffect` stays the one function behind
+- **A view's text is part of its contribution.** `ViewDef.text(ctx, params,
+  host)` answers `{body, figure?}`, so a view reads its data once for both
+  halves; the figure is an effect that runs only when a page draws it.
+  `viewText` looks the view up in the catalog and falls back to the generic
+  body. `renderViewNodeEffect` stays the one function behind
   `render.view` and `ui://kb/view/*`.
 - **A painter belongs to the view that paints with it; an engine belongs to
   the core port it implements.**
