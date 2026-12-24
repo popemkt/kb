@@ -540,9 +540,11 @@ each structural intent, so it holds whatever chord runs it.
 
 **Projected rows.** A projected row is a node drawn under a row because
 that row computes it, not because it is a child: a query's results are
-the projected rows of the query's row. Its instance key names its source
-and the node, `ref:row:<source>/<node>` (`projectedRowKey`,
-`isProjectedRow` in `lib/instance-key.ts`), and is read from the key
+the projected rows of the query's row, and a reference opened in place is
+one too. Its instance key names its source and the node,
+`ref:row:<source>/<node>` (`projectedRowKey`) or, for an open reference,
+`ref:open:<source>/<node>` (`openReferenceKey`; both in
+`lib/instance-key.ts`), and `isProjectedRow` is read from the key
 wherever the answer matters, so what a projected row can do is the same
 on every surface (list row, table row, card):
 
@@ -1637,20 +1639,21 @@ and its own tint).
   one.
 
 Which references are open is the reader's, held in the outline's
-`openReferences` under the projected row's key, apart from the rows'
+`openReferences` under the key of the row it draws, a place of its own
+(`openReferenceKey`): a query whose text names one of its results draws
+that node twice, as a result and as an open reference. Like the rows'
 open or closed choices (Outline editor → Expansion is the reader's, per
-tab): that key is also the place of the target's row, and opening or
-closing that row leaves the reference open. Like those choices, it is
-one tab's and never undone. Unlike them, it is not stored, and it is
-dropped once the row's text no longer names the reference. A reference
+tab), it is one tab's and never undone. Unlike them, it is not stored,
+and it is dropped once the row's text no longer names the reference. A reference
 opens only under a row of the outline's own tree. Under a projected row,
 or a row inside one, Alt-click follows as a plain click does, so two
 references that name each other cannot open into each other forever.
 The same node in two places shares its open references, as a query's
 results do (GAP [[01M411FPC839XBJJ873V1VYYYD]]). An opened reference
-draws its target at its own place, closed when the target is collapsed
-by default, rather than open one level by default
-(GAP [[01M7D8AP4A4W6S2X5T1DSE9D77]]).
+draws its target open (`opensByDefault`): its fields and children show at
+once, and each child follows its own default. The reader may close the
+target's row there, which leaves the reference open. That choice is the
+tab's alone too, and goes when the reference is closed or opened again.
 
 **Remove reference…** (⌘K, the node menu's make group) turns a reference
 in the row's text back into plain text, as `refName` reads it (DESIGN.md
