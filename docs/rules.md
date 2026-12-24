@@ -370,6 +370,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Range fields (min, max, step) on number field nodes, read by the write check (valueFormError) and seeded on knob fields by knobFields.
 - **node** — `01M6RVVZTP0BF2364BF8J1BFQB`
 
+### GAP: a page takes a server at its own rev for the server it knew, whichever store it serves
+
+- **expected** — The hello names the store its rev counts, and a page whose graph is of another store fetches a snapshot
+- **current** — The hello carries rev and protocol only. A rev counts one store's transactions, so a server restarted over another store at the same rev, with a whole log, has nothing to send to since(rev), and the page keeps the graph it had
+- **impact** — A tab left open while another store is served at its address can show the first store's nodes until the next commit, when the revs happen to agree
+- **closes** — A store identity in the hello, compared by BrowserReplica.greeted, with a scenario of two stores at one rev
+- **node** — `01MAMTDBSGFZKFYBA1QNJ4B3SX`
+
 ### GAP: a page-head backdrop hears where the pointer is, never when it presses
 
 - **expected** — A press over a backdrop's frame reaches it as a declared cue (a press BackdropCue Studio can list and act out), from the head that owns the frame, which keeps every press meant for the head's own text and controls

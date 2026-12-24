@@ -246,6 +246,23 @@ const rows: Row[] = [
     fetches: 2,
   },
   {
+    name: "awaiting · a hello during the fetch: the snapshot may be the old server's, so the new one's answer fetches",
+    rev: 4,
+    steps: [
+      required(4),
+      hello(4),
+      snapshot(4, { "n.a": "of the old server" }),
+      required(4),
+      snapshot(4, { "n.a": "of the new server" }),
+      required(4),
+    ],
+    phase: "live",
+    endRev: 4,
+    since: [4, 4],
+    fetches: 2,
+    visible: { "n.a": "of the new server" },
+  },
+  {
     name: "awaiting · a snapshot below rev: installs anyway, the server's rev is the rev",
     rev: 4,
     steps: [hello(0), required(0), snapshot(0, { "n.a": "restarted" })],

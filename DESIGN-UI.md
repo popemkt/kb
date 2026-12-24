@@ -102,7 +102,8 @@ a rev.
   every other id shows its server image.
 - The **phase** is one of `live`, `catching-up(from)` (a `since(from)` is
   outstanding, asked of a snapshot just installed or not) or
-  `awaiting-snapshot(fetching, failures)`.
+  `awaiting-snapshot(fetching, crossed, failures)` (`crossed`: a new socket
+  said hello while the fetch was in flight).
 
 **Transitions.** Each row is an event and each column a phase. "fetch" means
 `GET /api/graph`, and "fetch unless fetching" leaves an in-flight fetch alone.
@@ -112,8 +113,8 @@ a rev.
 | `tx`, rev ≤ `rev`           | ignore                             | ignore                                                       | ignore                                                        |
 | `tx`, rev = `rev`+1         | apply                              | apply, → `live`                                              | ignore: the snapshot and its `since` cover it                 |
 | `tx`, rev > `rev`+1         | `since(rev)`, → `catching-up(rev)` | `since(rev)` unless `from` = `rev`                           | ignore                                                        |
-| `hello`, head = `rev`       | `since(rev)`, stay                 | `since(rev)` again, → `live`                                 | fetch unless fetching                                         |
-| `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch unless fetching                                         |
+| `hello`, head = `rev`       | `since(rev)`, stay                 | `since(rev)` again, → `live`                                 | fetch, or mark the one in flight `crossed`                    |
+| `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch, or mark the one in flight `crossed`                    |
 | `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`; see "One snapshot per answer"  | fetch unless fetching                                         |
 | snapshot fetched            | ignore                             | ignore                                                       | install, `since(snapshot.rev)`, → `catching-up(snapshot.rev)` |
 | snapshot fetch failed       | —                                  | —                                                            | not fetching; retry after 500 ms, doubling to 10 s            |
@@ -194,7 +195,9 @@ the server committed.
   answers `snapshot-required` for every rev up to its head, until its next
   commit. When that answers the `since` asked of a snapshot just installed,
   and names its rev as the head, the snapshot is already that head's: the
-  phase becomes `live` and nothing is fetched.
+  phase becomes `live` and nothing is fetched. A snapshot whose fetch a hello
+  crossed may be the server's before this one, at the same rev with other
+  contents, so the answer to its `since` is fetched for.
 - `awaiting-snapshot` is left only by installing a snapshot. A hello at the
   replica's rev does not clear it, and a failed fetch is retried until one
   lands.
