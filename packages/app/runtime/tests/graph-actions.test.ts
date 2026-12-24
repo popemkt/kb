@@ -1,3 +1,4 @@
+import { NO_SWITCHES } from "@kb/contracts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { bunFileSystemLayer } from "../src/platform.ts";
@@ -8,7 +9,7 @@ import { DatalogError, classifyQueryError } from "@kb/query";
 import { openKb } from "../src/session.ts";
 import { graphRunEffect, graphSearchEffect } from "@kb/operations";
 import { invoke } from "../src/invoke.ts";
-import { manifest } from "../src/registry.ts";
+import { registryFor } from "../src/registry.ts";
 
 /** Under tests/ so fixture extensions resolve zod via the workspace's node_modules. */
 async function tempRoot(): Promise<string> {
@@ -183,7 +184,10 @@ describe("graph.query failure classification", () => {
 
 describe("graph.run / graph.search surface availability", () => {
   test("manifest exposes both as read actions with JSON schemas", async () => {
-    const m = await Effect.runPromise(manifest().pipe(Effect.provide(bunFileSystemLayer)));
+    const registry = await Effect.runPromise(
+      registryFor(null, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
+    );
+    const m = registry.manifestEntries();
     const run = present(
       m.find((a) => a.id === "graph.run"),
       'expected m.find((a) => a.id === "graph.run")',

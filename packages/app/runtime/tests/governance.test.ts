@@ -7,6 +7,7 @@
  * store can switch it off; off, no policy node is in the store it opens.
  * Required approval is enforced; graph policies remain deferred.
  */
+import { NO_SWITCHES } from "@kb/contracts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,7 +45,7 @@ const remove = (id: string) => ({
 describe("governance, required", () => {
   test("its plugin contributes no policy guard while core enforces required approval", async () => {
     const registry = await Effect.runPromise(
-      registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     expect(registry.interception.missing()).toEqual([]);
     const guards = registry.interception.guards({ id: "node.delete", mode: { kind: "write" } });

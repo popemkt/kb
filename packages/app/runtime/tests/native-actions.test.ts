@@ -7,7 +7,7 @@ import { Effect, Exit, Fiber, Scope, Stream } from "effect";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { openKbEffect } from "../src/open.ts";
 import { openKb } from "../src/session.ts";
-import { onWire, type ActionEffectHandler, type EffectStore } from "@kb/contracts";
+import { NO_SWITCHES, onWire, type ActionEffectHandler, type EffectStore } from "@kb/contracts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { IN_PROCESS_WIRE, invoke } from "../src/invoke.ts";
 import {
@@ -41,7 +41,7 @@ async function makeRoot(): Promise<string> {
 describe("Effect-native action registry", () => {
   test("core + bundled actions register effect and no Promise handler", async () => {
     const registry = await Effect.runPromise(
-      registryFor(null).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(null, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     const owned = registry.actions.filter(
       (a) => a.source === "core" || a.source === "ext:docs" || a.source === "ext:canvas",
@@ -187,7 +187,7 @@ describe("Effect-native action registry", () => {
     }
 
     const registry = await Effect.runPromise(
-      registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     const legacy = registry.byId.get("ext.legacy.ok");
     expect(legacy?.effect).toBeUndefined();

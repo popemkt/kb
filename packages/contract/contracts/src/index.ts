@@ -290,7 +290,8 @@ export {
   pageLength,
 } from "./tx-log.ts";
 export type { KbTxLog, TailSpan, TxPage, TxRecord, TxTail } from "./tx-log.ts";
-export { TemplateRegistry, renderText } from "./template.ts";
+export { requireNode } from "./require-node.ts";
+export { TemplateRegistry, markdownCell, renderText } from "./template.ts";
 export type { ExtensionTemplate, TemplateContext, TemplateFn } from "./template.ts";
 export type { KbContext } from "./session.ts";
 export { KeptState, staleCommitError } from "./store.ts";

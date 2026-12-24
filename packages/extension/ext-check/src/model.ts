@@ -1,4 +1,4 @@
-import type { KbNode, NodeId, PropValue } from "@kb/model";
+import { tagIdsNamed, typeRefsOf, type KbNode, type NodeId, type PropValue } from "@kb/model";
 import { z } from "zod";
 
 const checkMissing = z.object({
@@ -118,20 +118,8 @@ function refs(values: readonly PropValue[] | undefined): NodeId[] {
   return (values ?? []).flatMap((value) => (value.t === "ref" ? [value.v] : []));
 }
 
-function typeRefs(node: KbNode): NodeId[] {
-  return refs(node.props["sys.f.type"]);
-}
-
-function tagIdsNamed(nodes: readonly KbNode[], name: string): Set<NodeId> {
-  return new Set(
-    nodes
-      .filter((node) => node.text === name && typeRefs(node).includes("sys.tag"))
-      .map((node) => node.id),
-  );
-}
-
 function tagged(nodes: readonly KbNode[], tagIds: ReadonlySet<NodeId>): KbNode[] {
-  return nodes.filter((node) => typeRefs(node).some((id) => tagIds.has(id)));
+  return nodes.filter((node) => typeRefsOf(node).some((id) => tagIds.has(id)));
 }
 
 /**
@@ -158,7 +146,7 @@ export function buildCheckModel(nodes: readonly KbNode[]): CheckModel {
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const fieldIds = new Map<string, NodeId>();
   for (const node of nodes) {
-    if (typeRefs(node).includes("sys.field") && !fieldIds.has(node.text)) {
+    if (typeRefsOf(node).includes("sys.field") && !fieldIds.has(node.text)) {
       fieldIds.set(node.text, node.id);
     }
   }
@@ -189,7 +177,7 @@ export function buildCheckModel(nodes: readonly KbNode[]): CheckModel {
 
 /** True when the node carries one of the given tags. */
 export function hasTag(node: KbNode, tagIds: ReadonlySet<NodeId>): boolean {
-  return typeRefs(node).some((id) => tagIds.has(id));
+  return typeRefsOf(node).some((id) => tagIds.has(id));
 }
 
 export function propValues(model: CheckModel, node: KbNode, field: string): readonly PropValue[] {
@@ -209,7 +197,7 @@ export function propText(model: CheckModel, node: KbNode, field: string): string
 
 export function isCheck(model: CheckModel, id: NodeId): boolean {
   const node = model.nodesById.get(id);
-  return node !== undefined && typeRefs(node).some((tag) => model.checkTagIds.has(tag));
+  return node !== undefined && typeRefsOf(node).some((tag) => model.checkTagIds.has(tag));
 }
 
 export function derivedEnforcement(
