@@ -325,7 +325,7 @@ function readStoredExpansion(placeOfId: (id: string) => string): Map<string, boo
 
 /**
  * The expansion kept in storage, shared by every tab: `kb-expansion`, or,
- * while no build has written that, the legacy `kb-expanded` open ids. A node
+ * while that is absent or unreadable, the legacy `kb-expanded` open ids. A node
  * id stored by an older build is read as the node's tree place (`placeOfId`).
  * A read writes nothing.
  */

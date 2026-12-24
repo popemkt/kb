@@ -291,6 +291,23 @@ describe("each tab keeps its own expansion while open; storage seeds it at load"
     );
   });
 
+  it("two tabs that change one row's choice: the last save is what storage keeps", () => {
+    // This tab opens the row, and another tab, which had it open too, closes it.
+    outline().toggleCollapse(rowKey("n.root-a"));
+    anotherTabStores([], [placeOf("n.root-a")]);
+    // Its own later choice for another row leaves the other tab's as it is.
+    outline().toggleCollapse(rowKey("n.child-a2"));
+    expect(stored()).toEqual({ open: [placeOf("n.child-a2")], closed: [placeOf("n.root-a")] });
+    expect(collapsed("n.root-a")).toBe(false);
+    // Its own later choice for the same row takes the other tab's place.
+    outline().toggleCollapse(rowKey("n.root-a"));
+    outline().toggleCollapse(rowKey("n.root-a"));
+    expect(stored().open.toSorted()).toEqual(
+      [placeOf("n.child-a2"), placeOf("n.root-a")].toSorted(),
+    );
+    expect(stored().closed).toEqual([]);
+  });
+
   it("a graph move that drops no choice of this tab's writes nothing", () => {
     anotherTabStores(["n.child-a1"]);
     writes();
@@ -326,6 +343,40 @@ describe("the legacy stored forms", () => {
     expect(outline().expansion.has(placeOf("n.child-a1"))).toBe(false);
     expect(localStorage.getItem(EXPANSION_STORAGE_KEY)).toBeNull();
     expect(localStorage.getItem(EXPANDED_STORAGE_KEY)).toBe(legacy);
+  });
+
+  it("the first save writes every legacy choice into the current key, with the change it saves", () => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    const legacy = JSON.stringify(["n.root-a", "n.child-a1"]);
+    localStorage.setItem(EXPANDED_STORAGE_KEY, legacy);
+    reload();
+    outline().toggleCollapse(rowKey("n.child-a2"));
+    expect(stored().open.toSorted()).toEqual(
+      [placeOf("n.root-a"), placeOf("n.child-a1"), placeOf("n.child-a2")].toSorted(),
+    );
+    expect(localStorage.getItem(EXPANDED_STORAGE_KEY)).toBe(legacy);
+    // From then on the legacy key is not read: what an older build writes there is its own.
+    localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify(["n.root-b"]));
+    reload();
+    expect(collapsed("n.root-a")).toBe(false);
+    expect(collapsed("n.root-b")).toBe(true);
+  });
+
+  it("a stored value that is no expansion reads as none, and the next save replaces it", () => {
+    for (const malformed of [
+      "{not json",
+      "[]",
+      '{"open":["n.root-a"]}',
+      '{"open":[1],"closed":[]}',
+    ]) {
+      localStorage.setItem(EXPANSION_STORAGE_KEY, malformed);
+      reload();
+      expect(collapsed("n.root-a")).toBe(true);
+      expect(localStorage.getItem(EXPANSION_STORAGE_KEY)).toBe(malformed);
+      outline().toggleCollapse(rowKey("n.root-a"));
+      expect(stored()).toEqual({ open: [placeOf("n.root-a")], closed: [] });
+      outline().toggleCollapse(rowKey("n.root-a"));
+    }
   });
 
   it("a node's one choice, stored by id, is its row's in the tree, and a save stores it as that place", () => {
