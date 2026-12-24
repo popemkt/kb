@@ -1,11 +1,14 @@
 {
-  "reason": "A canvas tool snaps the points an item is drawn between by the rule every move snaps by, so @kb/canvas serves snapCanvasPoint beside snapCanvasMove. The page loads @kb/canvas with the families' declarations.",
+  "reason": "A canvas tool snaps the points an item is drawn between by the rule every move snaps by, so @kb/canvas serves snapCanvasPoint beside snapCanvasMove. The page loads @kb/canvas with the families' declarations. The CLI loads @kb/canvas with the families' declarations, so its eager graph carries the rule too: 78 bytes over its limit, measured with main.",
   "raise": {
     "surface": {
       "@kb/canvas": 1
     },
     "page-eager": {
       "bytes": 150
+    },
+    "cli-closure": {
+      "bytes": 100
     }
   }
 }
