@@ -180,9 +180,9 @@ describe("lint-warn-ratchet", () => {
       ...ratchetMismatches(baseline.lanes.knip, knip.findings, "knip"),
     ];
     expect(mismatches, mismatches.join("\n")).toEqual([]);
-    // This collector starts a compiler per project. Budget for a nice-15 shared
-    // host with bounded workers; the assertions and diagnostic scope are unchanged.
-  }, 300000);
+    // This collector starts a compiler per project. The limit only ends a hung
+    // run: under two minutes on an idle host, over five at nice 15 on a busy one.
+  }, 900_000);
 });
 
 test("Git-detected moves carry path debt without admitting a new hit", () => {
