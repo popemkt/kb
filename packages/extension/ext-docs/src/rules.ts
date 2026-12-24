@@ -1,6 +1,6 @@
-import type { KbNode, NodeId } from "@kb/model";
+import { tagIdsNamed, type KbNode, type NodeId } from "@kb/model";
 import { renderText, type TemplateContext } from "@kb/contracts";
-import { cell, fieldLines, nodesTagged, propText, rowIds, tagIdsNamed } from "./nodes.ts";
+import { cell, fieldLines, nodesTagged, propText, rowIds } from "./nodes.ts";
 
 /**
  * The `rules` template: the repo's rule and gap index, rendered from the
@@ -76,7 +76,7 @@ export function rules(rows: unknown[][], ctx: TemplateContext): string {
     );
   }
 
-  const allGapNodes = nodesTagged(ctx, tagIdsNamed(ctx, "gap")).toSorted(
+  const allGapNodes = nodesTagged(ctx, tagIdsNamed(ctx.nodes.values(), "gap")).toSorted(
     (a, b) => a.text.localeCompare(b.text) || a.id.localeCompare(b.id),
   );
   const activeGapNodes = allGapNodes.filter((node) => propText(ctx, node, "status") !== "done");

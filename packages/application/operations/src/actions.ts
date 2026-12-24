@@ -12,6 +12,7 @@ import {
   PropInputSchema,
   SavedQueries,
   viaWithin,
+  requireNode,
 } from "@kb/contracts";
 import {
   ResolveError,
@@ -42,7 +43,6 @@ import {
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
 import { placedGraph, placeOf } from "./place.ts";
-import { requireNode } from "./require-node.ts";
 import { datalogRows, type NodeIndex, type QueryEngineService } from "@kb/query";
 
 type KbWriteEnv = KbCtx | KbStore;

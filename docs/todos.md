@@ -84,7 +84,6 @@
 - Cordis-level plugin integration, maybe more: config as fields on sys.extension.<name> with re-apply; a graph-driven loader; a plugin view; hot reload; optional injects and lifecycle events. First a Sonnet survey, then an Opus plan (integration.md)
 - Dependency upgrades (survey: docs/brainstorms/2026-10-04-kb-upgrades/README.md)
 - E14 · close the gaps, flip the extension rule's enforcement to harness, docs.materialize
-- E16 · copied family helpers get one home each
 - E19 · the screen protocol's canvas vocabulary leaves core (at a 3D step boundary)
 - E20 · boundary errors in the editor: an oxlint JS plugin over the harness's matrixViolation (one rule table); after the oxlint upgrade
 - Effect 4.0.0 stable with @effect/tsgo 0.48 (effect-tsgo patch runs in prepare)
@@ -118,6 +117,7 @@
 - E10c · every cleanly extracted family can be switched off through the one extension switch (canvas, chart, code, lab, agent; --no-agent folds into it). Plan: docs/brainstorms/2026-10-04-kb-extension-boundaries/README.md
 - E15b · ext-canvas onto GraphWrites; KbStore and @kb/operations leave ext-canvas (adds planNodeAdd with its caller)
 - E15c · fence: LAYER_ALLOWS.extension drops application; DESIGN.md workspace shape fixed
+- E16 · copied family helpers get one home each
 - E17 · type-check the repository extension surface (kb-ext-sdk) against the contract
 - E18 · the CLI's report bins import no family (a report shape in @kb/contracts, one generic print path)
 - Fix pre-existing test:render failure: projection.e2e "collapse holds the camera; mapped perspectives save…" fails on main (seen at a988d219, reported by the trace builder 2026-10-17); test:render is not in the gate, so nothing else catches it
