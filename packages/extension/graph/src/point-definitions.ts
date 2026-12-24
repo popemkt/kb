@@ -6,6 +6,11 @@ export const GRAPH_POINT_DEFINITIONS = {
     declared: true,
     name: "graph.themes",
     spec: {
+      about: {
+        title: "Graph themes",
+        noun: "graph themes",
+        summary: "Give the graph another look: its ground, its nodes and its links.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",

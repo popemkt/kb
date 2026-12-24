@@ -17,6 +17,12 @@ export const CORE_POINT_DEFINITIONS = {
   colorTokens: {
     name: "ui.color-tokens",
     spec: {
+      about: {
+        title: "Colour tokens",
+        noun: "colour tokens",
+        summary:
+          "Declare a colour your page half draws with, and its fallback where no stylesheet runs.",
+      },
       contract: z.record(z.string().startsWith("--"), z.string()),
       cardinality: "keyed",
       combine: "compose declared fallback maps; conflicting values are refused",
@@ -28,6 +34,11 @@ export const CORE_POINT_DEFINITIONS = {
     declared: true,
     name: "ui.palette-steps",
     spec: {
+      about: {
+        title: "Picker steps",
+        noun: "picker steps",
+        summary: "Add a step to the node palette: a list to pick from, and the write a pick makes.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",
@@ -37,6 +48,12 @@ export const CORE_POINT_DEFINITIONS = {
   txAfter: {
     name: "tx/after",
     spec: {
+      about: {
+        title: "After a commit",
+        noun: "reactions",
+        summary: "React to nodes that were just written, with calls of your own.",
+        at: "react",
+      },
       contract: TxReactionSchema,
       cardinality: "list",
       combine: "all, independently, after the committing invocation settles",
@@ -47,6 +64,12 @@ export const CORE_POINT_DEFINITIONS = {
   viewKey: {
     name: "kb.views",
     spec: {
+      about: {
+        title: "Views as text",
+        noun: "views",
+        summary:
+          "Name a view and say how it reads as text, so the CLI, docs and agents can show it.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: ["registry", "server", "page"],
@@ -56,6 +79,12 @@ export const CORE_POINT_DEFINITIONS = {
   identity: {
     name: "identity.providers",
     spec: {
+      about: {
+        title: "Who is asking",
+        noun: "identity providers",
+        summary: "Say which person a request to the server comes from.",
+        at: "arrive",
+      },
       cardinality: "chain",
       combine: "first non-null answer",
       kernel: "server",
@@ -65,6 +94,12 @@ export const CORE_POINT_DEFINITIONS = {
   actionGuard: {
     name: "action/guard",
     spec: {
+      about: {
+        title: "Guards",
+        noun: "guards",
+        summary: "Allow, ask about or refuse a call, before it runs and again before it commits.",
+        at: "decide",
+      },
       cardinality: "list",
       combine: "strictest verdict",
       kernel: ["registry", "page"],
@@ -74,6 +109,12 @@ export const CORE_POINT_DEFINITIONS = {
   actionInterceptor: {
     name: "action/intercept",
     spec: {
+      about: {
+        title: "Interceptors",
+        noun: "interceptors",
+        summary: "Change what goes into a call before it runs, and what comes out after.",
+        at: "shape",
+      },
       cardinality: "chain",
       combine: "input in order, output in reverse",
       kernel: ["registry", "page"],
@@ -83,6 +124,11 @@ export const CORE_POINT_DEFINITIONS = {
   procedure: {
     name: "kb.procedures",
     spec: {
+      about: {
+        title: "Procedures",
+        noun: "procedures",
+        summary: "Offer a list of steps, each an action, that a person or an agent walks through.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: ["registry", "server"],
@@ -92,6 +138,11 @@ export const CORE_POINT_DEFINITIONS = {
   migration: {
     name: "kb.migrations",
     spec: {
+      about: {
+        title: "Data migrations",
+        noun: "migrations",
+        summary: "Move the data your family owns to a new shape, previewed first and undoable.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: ["registry", "server"],
@@ -101,6 +152,12 @@ export const CORE_POINT_DEFINITIONS = {
   action: {
     name: "kb.actions",
     spec: {
+      about: {
+        title: "Actions",
+        noun: "actions",
+        summary: "Add a verb that every surface can call: the CLI, the page, MCP and agents.",
+        at: "run",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: ["registry", "server", "page"],
@@ -110,6 +167,11 @@ export const CORE_POINT_DEFINITIONS = {
   template: {
     name: "kb.templates",
     spec: {
+      about: {
+        title: "Document templates",
+        noun: "templates",
+        summary: "Turn a query's rows into the text of a generated document.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "registry",
@@ -119,6 +181,13 @@ export const CORE_POINT_DEFINITIONS = {
   contextReference: {
     name: "kb.context",
     spec: {
+      about: {
+        title: "What “this” means",
+        noun: "context references",
+        summary:
+          "Let a call take an input from the open pane, such as the item selected in your view.",
+        at: "arrive",
+      },
       cardinality: "list",
       combine: "all in contribution order",
       kernel: ["registry", "server", "page"],
@@ -128,6 +197,11 @@ export const CORE_POINT_DEFINITIONS = {
   channel: {
     name: "kb.ui.channels",
     spec: {
+      about: {
+        title: "Live channels",
+        noun: "channels",
+        summary: "Hold a conversation of your own with open pages, over kb's one socket.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: ["registry", "server"],
@@ -137,6 +211,11 @@ export const CORE_POINT_DEFINITIONS = {
   keyContext: {
     name: "ui.key-contexts",
     spec: {
+      about: {
+        title: "Key contexts",
+        noun: "key contexts",
+        summary: "Name a place that has keys of its own, such as an open canvas.",
+      },
       cardinality: "keyed",
       combine:
         "one context per id, owned by the plugin that contributes it: the page's are offered every key first, so their chords are held in every context",
@@ -147,6 +226,11 @@ export const CORE_POINT_DEFINITIONS = {
   keybinding: {
     name: "ui.keybindings",
     spec: {
+      about: {
+        title: "Key bindings",
+        noun: "key bindings",
+        summary: "Bind a chord to a command, on the page or in one key context.",
+      },
       cardinality: "keyed",
       combine:
         "one binding per chord per context: the context owner's first, then load order; an overlapping or reserved chord is refused unless the binding replaces its holder",
@@ -157,6 +241,11 @@ export const CORE_POINT_DEFINITIONS = {
   valueKind: {
     name: "ui.value-kinds",
     spec: {
+      about: {
+        title: "Field value kinds",
+        noun: "value kinds",
+        summary: "Draw and edit the values of a field type, wherever a field is shown.",
+      },
       cardinality: "keyed",
       combine: "lookup by field-type option",
       kernel: "page",
@@ -167,6 +256,11 @@ export const CORE_POINT_DEFINITIONS = {
   command: {
     name: "ui.commands",
     spec: {
+      about: {
+        title: "Commands",
+        noun: "commands",
+        summary: "Add a command to ⌘K and to a node's menu.",
+      },
       cardinality: "list",
       combine: "node menu: by group, then order, then contribution order; ⌘K: by sys.command node",
       kernel: "page",
@@ -176,6 +270,11 @@ export const CORE_POINT_DEFINITIONS = {
   actionReview: {
     name: "ui.action-reviews",
     spec: {
+      about: {
+        title: "Approval reviews",
+        noun: "approval reviews",
+        summary: "Show a person the evidence for one action when they are asked to approve it.",
+      },
       cardinality: "list",
       combine: "all in contribution order",
       kernel: "page",
@@ -185,6 +284,11 @@ export const CORE_POINT_DEFINITIONS = {
   optionPreview: {
     name: "ui.option-previews",
     spec: {
+      about: {
+        title: "Option previews",
+        noun: "option previews",
+        summary: "Draw a small sample beside each option of one setting.",
+      },
       cardinality: "keyed",
       combine: "lookup by option field",
       kernel: "page",
@@ -195,6 +299,11 @@ export const CORE_POINT_DEFINITIONS = {
   view: {
     name: "ui.views",
     spec: {
+      about: {
+        title: "Views",
+        noun: "views",
+        summary: "Draw nodes your own way: as a page, in a row, inline or as a preview.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",
@@ -204,6 +313,11 @@ export const CORE_POINT_DEFINITIONS = {
   route: {
     name: "ui.routes",
     spec: {
+      about: {
+        title: "Pages",
+        noun: "pages",
+        summary: "Give a view an address of its own, and say how its page is framed.",
+      },
       cardinality: "chain",
       combine: "first matching route",
       kernel: "page",
@@ -213,6 +327,11 @@ export const CORE_POINT_DEFINITIONS = {
   sidebarSection: {
     name: "ui.sidebar",
     spec: {
+      about: {
+        title: "Sidebar sections",
+        noun: "sidebar sections",
+        summary: "Add a section to the sidebar, your way in to your own pages.",
+      },
       cardinality: "list",
       combine: "ascending order",
       kernel: "page",
@@ -222,6 +341,11 @@ export const CORE_POINT_DEFINITIONS = {
   nodeSection: {
     name: "ui.node-sections",
     spec: {
+      about: {
+        title: "Node page sections",
+        noun: "node page sections",
+        summary: "Add a section under the outline of every node that has one of your tags.",
+      },
       cardinality: "list",
       combine: "those for a tag the node is, through what it extends, in ascending order",
       kernel: "page",
@@ -231,6 +355,12 @@ export const CORE_POINT_DEFINITIONS = {
   dock: {
     name: "ui.docks",
     spec: {
+      about: {
+        title: "Docks",
+        noun: "docks",
+        summary:
+          "Add a tool window at the right edge, beside every page, with its button in the header.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",
@@ -240,6 +370,11 @@ export const CORE_POINT_DEFINITIONS = {
   overlay: {
     name: "ui.overlays",
     spec: {
+      about: {
+        title: "Overlays",
+        noun: "overlays",
+        summary: "Mount something once over the whole page, such as a popover host.",
+      },
       cardinality: "list",
       combine: "mount all",
       kernel: "page",
@@ -249,6 +384,11 @@ export const CORE_POINT_DEFINITIONS = {
   backdrop: {
     name: "ui.backdrops",
     spec: {
+      about: {
+        title: "Page-head backdrops",
+        noun: "page-head backdrops",
+        summary: "Paint a scene behind a page's title.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",
@@ -258,6 +398,11 @@ export const CORE_POINT_DEFINITIONS = {
   backdropAction: {
     name: "ui.backdrop-actions",
     spec: {
+      about: {
+        title: "Backdrop actions",
+        noun: "backdrop actions",
+        summary: "Offer a button where a person double-clicks a page's backdrop.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",
@@ -267,6 +412,11 @@ export const CORE_POINT_DEFINITIONS = {
   designSystem: {
     name: "ui.design-systems",
     spec: {
+      about: {
+        title: "Themes",
+        noun: "design systems",
+        summary: "Restyle the whole app: its colours, type, shape and art.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",

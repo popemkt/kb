@@ -5,7 +5,14 @@
  * and its window with it.
  */
 import { useMemo } from "react";
-import { cn, DockPoint, useContributions, useNarrowViewport, type Dock } from "@kb/ui-sdk";
+import {
+  cn,
+  DockPoint,
+  pointMark,
+  useContributions,
+  useNarrowViewport,
+  type Dock,
+} from "@kb/ui-sdk";
 import { useUiStore } from "@/stores/ui.store";
 
 const DOCK_WIDTH_PX = 380;
@@ -43,6 +50,7 @@ export function DockToggles() {
         title={label}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => setOpen(pressed ? null : id)}
+        {...pointMark(DockPoint)}
       >
         <Glyph size={15} weight={pressed ? "fill" : "regular"} />
       </button>
@@ -66,6 +74,7 @@ export function DockHost() {
   return (
     <aside
       aria-label={label}
+      {...pointMark(DockPoint)}
       className={cn(
         "flex h-full shrink-0 flex-col overflow-hidden border-l border-foreground/[0.06] bg-background",
         narrow && "fixed inset-y-0 right-0 z-40 shadow-overlay",

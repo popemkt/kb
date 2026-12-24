@@ -1314,6 +1314,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A seeded sys icon field and refInkOf reading it.
 - **node** — `01M3KA3BHNPNB8VX34HD8P2JCB`
 
+### GAP: nothing checks that a page point is marked where it is drawn
+
+- **expected** — Every point a page component draws contributions of carries pointMark on that box, and a check fails when one does not, so the atlas's map of the page is complete.
+- **current** — Marks are placed by hand. The gallery's composer points, approval reviews, option previews and overlays have none; the atlas lists them under Elsewhere on the page.
+- **impact** — A new or unmarked point is missing from the atlas's map, though still in its list.
+- **closes** — A test that renders each route's sample with a contribution to every page point and names each point no mark was found for, and marks on the ones above.
+- **node** — `01MAMF2JCMYQGV7SQMN8874DSY`
+
 ### GAP: nothing proves a family correct when no host runs
 
 - **expected** — extensionContract (@kb/test-kit) has a hostless property, and every hosted family runs under it: for a family with a host loop, its catch-up action run one-shot after any sequence of writes, deletions included, reaches the store state and remote effects a host running throughout reaches.
@@ -2106,14 +2114,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A regression in a WebGPU-only path (storage atomics, compute) is caught only by a local test:render run, not by CI.
 - **closes** — A CI runner with a GPU adapter (a self-hosted Apple silicon runner, or a hosted runner that exposes Metal to Chromium), after which the skip condition never holds and can be deleted.
 - **node** — `01M3E6QH4WZFJQTQM96NBZ7VVA`
-
-### GAP: what a point's contribution is called, in a word, lives in a UI table beside the points
-
-- **expected** — Each Point declaration names its contribution in a word (Point<T>()(id, { noun: "actions" })), and Settings reads it from the point, so a new point is named where it is declared.
-- **current** — POINT_WORDS in packages/app/ui/src/lib/extension-report.ts maps 19 point ids to words by hand; a point missing from it shows its raw id in an extension's Details.
-- **impact** — A mirror of the point declarations: a new or renamed point drifts silently, and the Details fall back to an id a person does not read.
-- **closes** — Add an optional noun to Point() in the plugin kernel, set it on each declaration, expose it on the footprint rows or the registry, and delete POINT_WORDS.
-- **node** — `01M6X9T7NPWVGP1W29FDPG6TPE`
 
 ### GAP: with no editor family loaded, a field draws nothing
 

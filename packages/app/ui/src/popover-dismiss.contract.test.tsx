@@ -64,6 +64,7 @@ dismissContract({
             failures: [],
           },
           contributions: new Map(),
+          nouns: new Map(),
           seeded: [],
         }}
         onReview={noop}
