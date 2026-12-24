@@ -2,8 +2,7 @@ import { cn } from "@kb/ui-sdk";
 import { useMemo } from "react";
 import type { AtlasPoint } from "./model";
 import { placeBadges, type Mark } from "./marks";
-
-const BADGE_PX = 20;
+import { POINT_NUMBER_PX, PointNumber } from "./point-number";
 
 /**
  * The numbers over a page: one badge per point on screen, and the outline of
@@ -28,7 +27,7 @@ export function BadgeLayer({
   readonly onHover: (point: string | null) => void;
   readonly onPick: (point: string) => void;
 }) {
-  const badges = useMemo(() => placeBadges(marks, scale, BADGE_PX + 2), [marks, scale]);
+  const badges = useMemo(() => placeBadges(marks, scale, POINT_NUMBER_PX + 2), [marks, scale]);
   const outlined = marks.find(({ point }) => point === active);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" data-atlas-badges="true">
@@ -58,16 +57,14 @@ export function BadgeLayer({
             onFocus={() => onHover(point)}
             onBlur={() => onHover(null)}
             onClick={() => onPick(point)}
-            style={{ left: x + 2, top: y + 2, width: BADGE_PX, height: BADGE_PX }}
+            style={{ left: x + 2, top: y + 2 }}
             className={cn(
-              "pointer-events-auto absolute flex items-center justify-center rounded-full text-caption font-semibold tabular-nums shadow-lifted ring-1 ring-background transition-opacity duration-100",
-              point === active
-                ? "z-10 bg-primary text-primary-foreground"
-                : "bg-foreground text-background",
+              "pointer-events-auto absolute rounded-full shadow-lifted ring-1 ring-background transition-opacity duration-100",
+              point === active && "z-10",
               !shown(point) && "opacity-25",
             )}
           >
-            {number}
+            <PointNumber number={number} active={point === active} />
           </button>
         );
       })}

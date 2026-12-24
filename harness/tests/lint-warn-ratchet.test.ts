@@ -166,7 +166,8 @@ describe("lint-warn-ratchet", () => {
   });
 
   // The gate's one lint: `verify` runs no `bun run lint` beside this, which
-  // would compile the workspace for the type-aware rules twice.
+  // would compile the workspace for the type-aware rules twice. The typecheck
+  // it reads is Nx's kept one, unless this runs alone on a tree it has none of.
   test("the lint has no error, and the blocking lint and Knip lanes exactly match", () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as BaselineLanes;
     const lint = collectLinterWarnings();
@@ -182,8 +183,9 @@ describe("lint-warn-ratchet", () => {
       ...ratchetMismatches(baseline.lanes.knip, knip.findings, "knip"),
     ];
     expect(mismatches, mismatches.join("\n")).toEqual([]);
-    // Run alone, on a tree Nx has no typecheck of, this waits for a whole one.
-  }, 300000);
+    // This collector starts a compiler per project. The limit only ends a hung
+    // run: under two minutes on an idle host, over five at nice 15 on a busy one.
+  }, 900_000);
 });
 
 test("Git-detected moves carry path debt without admitting a new hit", () => {

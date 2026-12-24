@@ -77,6 +77,7 @@ import { governanceExtension, governancePlugin } from "@kb/governance";
 import { graphExtension } from "@kb/graph";
 import { graphUiPlugin } from "@kb/graph-ui";
 import { atlasExtension } from "@kb/atlas";
+import { atlasUiPlugin } from "@kb/atlas-ui";
 import { labExtension } from "@kb/lab";
 import { locationsUiPlugin } from "@kb/locations-ui";
 import { outlineExtension } from "@kb/outline";
@@ -177,7 +178,7 @@ export interface BrowserExtension {
  * The browser entry of each family, keyed by the name its declaration gives
  * it. Whether the page loads one is the server's report, never this table.
  * How it is fetched is: a family on by default (the outline, collections,
- * graph, canvas, code, chart, locations, backdrops, themes and each
+ * graph, canvas, code, chart, locations, backdrops, the atlas, themes and each
  * whole theme: ZZZ, Transistor, YoRHa) loads
  * from the main bundle, and one off by default (the lab, the gallery) or hosted only by
  * `kb ui` (the agent, the routines calendar) is its own chunk, fetched when it is first on. A family with no
@@ -197,9 +198,7 @@ const browserEntries: Readonly<Record<string, BrowserExtension | null>> = {
   [labExtension.name]: {
     load: () => import("@kb/lab-ui").then(({ labUiPlugin }) => labUiPlugin),
   },
-  [atlasExtension.name]: {
-    load: () => import("@kb/atlas-ui").then(({ atlasUiPlugin }) => atlasUiPlugin),
-  },
+  [atlasExtension.name]: { load: () => Promise.resolve(atlasUiPlugin) },
   [checkExtension.name]: null,
   [codeExtension.name]: { load: () => Promise.resolve(codeUiPlugin) },
   [chartExtension.name]: { load: () => Promise.resolve(chartUiPlugin) },

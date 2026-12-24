@@ -91,6 +91,11 @@ describe("Effect diagnostics in the typecheck's output", () => {
     ]);
   });
 
+  test("the log groups Nx opens on GitHub Actions name the same projects", () => {
+    const grouped = output.replaceAll("> nx run", "::group::✅ > nx run");
+    expect(typecheckDiagnostics(grouped, dirs)).toEqual(typecheckDiagnostics(output, dirs));
+  });
+
   test("an answer that is not whole is no answer", () => {
     expect(typecheckDiagnostics("", dirs)).toBeUndefined();
     expect(typecheckDiagnostics(output, new Map([...dirs, ["@kb/cli", "x"]]))).toBeUndefined();

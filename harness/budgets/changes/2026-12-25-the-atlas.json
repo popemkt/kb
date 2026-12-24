@@ -1,8 +1,8 @@
 {
-  "reason": "The atlas family: an optional view, on by default, that shows every extension point on the running app. The CLI's eager graph gains the family's declaration (its extension, view key and barrel); the page's gains the family's entry, whose page loads when it is opened. @kb/contracts adds CALL_STAGES, the steps a call takes that a point's `at` names, and servedHostModule; @kb/ui-sdk adds the two readings of pointMark's marks (POINT_MARK_SELECTOR, pointsMarkedOn).",
+  "reason": "The atlas family: an optional view, on by default, that shows every extension point on the running app. The CLI's eager graph gains the family's declaration (its extension, view key and barrel); the page's gains the family's entry (its route, sidebar row and dock button), as for every family on by default, whose page and dock load when they are opened. @kb/contracts adds CALL_STAGES, the steps a call takes that a point's `at` names, and servedHostModule; @kb/ui-sdk adds the two readings of pointMark's marks (POINT_MARK_SELECTOR, pointsMarkedOn).",
   "raise": {
     "surface": { "@kb/contracts": 2, "@kb/ui-sdk": 2 },
-    "cli-closure": { "bytes": 412, "modules": 3 },
-    "page-eager": { "bytes": 1169 }
+    "cli-closure": { "bytes": 501, "modules": 3 },
+    "page-eager": { "bytes": 4626 }
   }
 }

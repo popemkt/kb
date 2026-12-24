@@ -304,8 +304,11 @@ export function collectOxlint(
   return { ok: true, findings, errors };
 }
 
-/** The line Nx prints above one project's typecheck output, fresh or from its cache. */
-const TYPECHECK_TASK = /^> nx run (\S+):typecheck\b/;
+/**
+ * The line Nx prints above one project's typecheck output, fresh or from its
+ * cache. On GitHub Actions it opens a log group (`::group::✅ > nx run …`).
+ */
+const TYPECHECK_TASK = /^(?:::group::\S+ )?> nx run (\S+):typecheck\b/;
 /** The codes `@effect/tsgo` reports under, in a line of `tsc`'s output. */
 const EFFECT_CODE = / TS377\d{3}: /;
 /** An Effect diagnostic in either form `tsc` prints: plain, or pretty for a terminal. */

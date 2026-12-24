@@ -10,6 +10,7 @@ import {
   type AtlasPoint,
   type PointGroup,
 } from "./model";
+import { PointNumber } from "./point-number";
 import { pluginName, servedModules, type AtlasReading } from "./use-atlas";
 
 /** Where a point's readers run, as a person says it. */
@@ -163,18 +164,7 @@ export function PointList({
                         active === name && "bg-foreground/[0.04]",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-caption font-semibold tabular-nums",
-                          number === undefined
-                            ? "border border-dashed border-foreground/25"
-                            : active === name || opened
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-foreground text-background",
-                        )}
-                      >
-                        {number}
-                      </span>
+                      <PointNumber number={number} active={active === name || opened} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 text-meta font-medium text-foreground/85">
                           <span className="truncate">{point.about.title}</span>
