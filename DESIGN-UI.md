@@ -111,7 +111,7 @@ a rev.
 | `tx`, rev ≤ `rev`           | ignore                             | ignore                                                       | ignore                                                        |
 | `tx`, rev = `rev`+1         | apply                              | apply, → `live`                                              | ignore: the snapshot and its `since` cover it                 |
 | `tx`, rev > `rev`+1         | `since(rev)`, → `catching-up(rev)` | `since(rev)` unless `from` = `rev`                           | ignore                                                        |
-| `hello`, head = `rev`       | stay                               | → `live`                                                     | fetch unless fetching                                         |
+| `hello`, head = `rev`       | `since(rev)`, stay                 | `since(rev)` again, → `live`                                 | fetch unless fetching                                         |
 | `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch unless fetching                                         |
 | `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`                                 | fetch unless fetching                                         |
 | snapshot fetched            | ignore                             | ignore                                                       | install, `since(snapshot.rev)`, → `catching-up(snapshot.rev)` |
@@ -130,9 +130,10 @@ its end, at the rev it ended on: the net change per id, so a burst of frames
 is one outline projection, not one per frame. An installed snapshot replaces
 whatever the burst had taken before it. `api/live.ts`, the one place live
 events enter the machine (socket messages, the fetched snapshot, a retry),
-queues them and hands them over as one burst per animation frame (on a timer
-in a hidden tab), so the live stream costs at most one store update per
-frame. Holding an event for a frame is latency to the machine, which the
+queues them and hands them over as one burst per animation frame, or after
+100 ms where no frame comes, so the live stream costs at most one store
+update per frame. A page nobody sees paints none: a hidden tab, or a page in
+a frame its host hides, which still reads as visible. Holding an event for a frame is latency to the machine, which the
 table already tolerates.
 
 **Install a snapshot.** The snapshot becomes the server image and `rev`
@@ -183,6 +184,11 @@ the server committed.
 - Only the server escalates to a snapshot. The browser fetches `/api/graph`
   only after the server answered `snapshot-required`. Dropping a hold asks
   `since` and nothing more.
+- No commit is lost while a connection opens. The server sends frames only
+  once it has read the socket's `watch-tx`, after its hello, so a hello at
+  the replica's own rev does not say that nothing follows. The `since(rev)`
+  asked at every hello is read after `watch-tx`, and brings what committed
+  before it. Where nothing did, no answer comes, so none is awaited.
 - `awaiting-snapshot` is left only by installing a snapshot. A hello at the
   replica's rev does not clear it, and a failed fetch is retried until one
   lands.

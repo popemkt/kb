@@ -122,10 +122,16 @@ export class BrowserReplica {
         if (awaiting === null) this.frame(event);
         return;
       case "hello":
-        if (awaiting !== null) this.fetch(awaiting);
-        else if (event.rev === this.rev) this.phase = LIVE;
-        // A new socket has no question outstanding, so a mismatch is always asked.
-        else this.ask();
+        if (awaiting !== null) {
+          this.fetch(awaiting);
+          return;
+        }
+        // Asked whatever head it names: a new socket has no question
+        // outstanding, and what commits between the server's hello and its
+        // reading `watch-tx` is sent to nobody.
+        this.ask();
+        // At this rev there may be nothing to answer, so no answer is awaited.
+        if (event.rev === this.rev) this.phase = LIVE;
         return;
       case "snapshot-required":
         this.fetch(awaiting ?? { tag: "awaiting-snapshot", fetching: false, failures: 0 });

@@ -18,6 +18,7 @@ import {
   getPath,
   land,
   LandingService,
+  navigate,
   setToastSink,
   syncUiPlugins,
   type Landing,
@@ -54,20 +55,28 @@ function days(answer: Landing) {
   );
 }
 
-/** A second family that claims the landing behind days (a lower priority wins), the next candidate when days is faulted. */
-const runnerUp = defineExtension({
-  name: "runner-up",
-  label: "Runner-up",
-  manifest: {
-    replaces: [{ role: LANDING_ROLE.role, priority: 90, why: "A second landing to fall back on." }],
-    capabilities: { page: "full" },
-  },
-});
+/** A family of its own that claims the landing behind days (a lower priority wins). */
+function landingFamily(name: string, label: string) {
+  return defineExtension({
+    name,
+    label,
+    manifest: {
+      replaces: [{ role: LANDING_ROLE.role, priority: 90, why: "A landing beside days' own." }],
+      capabilities: { page: "full" },
+    },
+  });
+}
 
-function runnerUpLanding(answer: Landing) {
+/** The next candidate when days is faulted. */
+const runnerUp = landingFamily("runner-up", "Runner-up");
+/** Its call is left behind by a person who moves. */
+const leftBehind = landingFamily("left-behind", "Left behind");
+
+/** `family`'s page half, its landing alone. */
+function landingOf(family: ReturnType<typeof landingFamily>, answer: Landing) {
   return bundledPlugin(
-    runnerUp,
-    definePlugin({ name: "runner-up", apply: (ctx) => ctx.provide(LandingService, answer) }),
+    family,
+    definePlugin({ name: family.name, apply: (ctx) => ctx.provide(LandingService, answer) }),
   );
 }
 
@@ -84,7 +93,7 @@ describe("ui.landing's one deadline", () => {
           asked.push(who);
           return new Promise<string>(() => undefined);
         };
-      syncPagePlugins([days(stall("days")), runnerUpLanding(stall("runner-up"))]);
+      syncPagePlugins([days(stall("days")), landingOf(runnerUp, stall("runner-up"))]);
       let settled = false;
       const landing = land().finally(() => {
         settled = true;
@@ -105,5 +114,31 @@ describe("ui.landing's one deadline", () => {
     }
     // The fault is the landing role's: days still answers where capture goes.
     await expect(captureTarget()).resolves.toBe(INBOX);
+  });
+
+  it("bounds a call the person left behind: its provider is faulted at 4 s all the same", async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = 0;
+      syncPagePlugins([
+        landingOf(leftBehind, () => {
+          asked += 1;
+          return new Promise<string>(() => undefined);
+        }),
+      ]);
+      const landing = land();
+      await vi.advanceTimersByTimeAsync(1_000);
+      navigate("/settings");
+      await landing;
+      expect(asked).toBe(1);
+      await vi.advanceTimersByTimeAsync(3_100);
+      // Faulted, it is not asked by the next page that opens at the root.
+      window.history.replaceState({}, "", "/");
+      await land();
+      expect(asked).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

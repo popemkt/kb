@@ -149,6 +149,16 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "what committed between the hello and the watch arrives by asking since",
+    hydrateAt: 3,
+    steps: [
+      { hello: 3 },
+      { expect: { since: 3, fetches: 0 } },
+      { frame: 4, images: { [Y]: "made while connecting" } },
+      { expect: { images: { [Y]: "made while connecting" }, rev: 4, fetches: 0 } },
+    ],
+  },
+  {
     name: "round 4: a failed snapshot fetch is retried when the socket says hello again",
     hydrateAt: 3,
     steps: [

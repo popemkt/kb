@@ -74,15 +74,28 @@ function fetchSnapshot(deliver: (event: SyncEvent) => void): void {
   );
 }
 
+/** How long live events wait for a frame before they go without one. */
+const FRAME_WAIT_MS = 100;
+
 /**
- * Run `drain` with the next frame. A hidden tab paints none, so it drains on
- * a timer instead (which the browser throttles), and so does a runtime with
- * no frames at all.
+ * Run `drain` with the next frame, or {@link FRAME_WAIT_MS} from now where
+ * none comes. A page nobody sees paints none, and need not know it: framed
+ * by another site that hides the frame, it still reads as visible. A runtime
+ * with no frames at all drains on its next turn.
  */
 function nextFrame(drain: () => void): void {
-  const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-  if (typeof requestAnimationFrame === "function" && !hidden) requestAnimationFrame(drain);
-  else setTimeout(drain, 0);
+  if (typeof requestAnimationFrame !== "function") {
+    setTimeout(drain, 0);
+    return;
+  }
+  const late = setTimeout(() => {
+    cancelAnimationFrame(frame);
+    drain();
+  }, FRAME_WAIT_MS);
+  const frame = requestAnimationFrame(() => {
+    clearTimeout(late);
+    drain();
+  });
 }
 
 /** The replica's inbox: events in arrival order, handed over once per frame. */

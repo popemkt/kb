@@ -114,12 +114,20 @@ const rows: Row[] = [
     visible: { "n.a": "three" },
   },
   {
-    name: "live · hello at rev: asks nothing",
+    name: "live · hello at rev: asks since too, for what committed before the server watched the socket",
     rev: 4,
     steps: [hello(4)],
     phase: "live",
     endRev: 4,
-    since: [],
+    since: [4],
+  },
+  {
+    name: "live · a gap after a hello at rev: asked about, though the hello's own question had no answer",
+    rev: 4,
+    steps: [hello(4), frame(6)],
+    phase: "catching-up",
+    endRev: 4,
+    since: [4, 4],
   },
   {
     name: "live · hello at another rev: asks since from rev",
@@ -138,12 +146,12 @@ const rows: Row[] = [
     since: [4, 4],
   },
   {
-    name: "catching-up · hello at rev: back to live",
+    name: "catching-up · hello at rev: asks again, back to live",
     rev: 4,
     steps: [frame(6), hello(4)],
     phase: "live",
     endRev: 4,
-    since: [4],
+    since: [4, 4],
   },
   {
     name: "live · reconcile: asks since once per rev",
