@@ -55,6 +55,8 @@ export {
   targetTagsOf,
 } from "./field-type.ts";
 export type { Cardinality, FieldType } from "./field-type.ts";
+export { FIELD_SHOW_OPTION_IDS } from "./field-show.ts";
+export type { FieldShow } from "./field-show.ts";
 export {
   conformsToType,
   migrateDateValues,

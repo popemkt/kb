@@ -68,6 +68,9 @@ export interface KbNode {
   updatedAt: string;
 }
 
+/** Where a field is drawn on a node that has it (`sys.f.show`, DESIGN.md → Data model → field display). */
+export type FieldShow = "always" | "filled" | "hidden" | "tucked" | "never";
+
 export type StandardSchemaV1Issue = effect.StandardSchema.StandardSchemaV1.Issue;
 export type StandardSchemaV1Result<Output> = effect.StandardSchema.StandardSchemaV1.Result<Output>;
 export type StandardSchemaV1Like<
@@ -921,6 +924,8 @@ export declare const NoParams: effect.Schema.Decoder<NoParams>;
  * guard of its server entry holds its values to their form.
  */
 export declare const FIELD_TYPE_OPTIONS: DeclaredOptions;
+/** Each show's option node, `sys.show.*`, by its name: what a seed writes on a field's `sys.f.show`. */
+export declare const FIELD_SHOW_OPTION_IDS: Readonly<Record<FieldShow, NodeId>>;
 /** The backdrops' kind: what a declaration lists its backdrops' keys under. */
 export declare const BACKDROP_OPTIONS: DeclaredOptions;
 /** The backdrops' variants' kind (`backdropVariantOptions` names them). */

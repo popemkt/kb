@@ -4466,7 +4466,8 @@ from "kb-ext-sdk"`. Types are generated from
   React's own types), written beside it. `kb-ext-sdk` carries the
   declared-option kinds a declaration names its backdrops and field types
   by (`BACKDROP_OPTIONS`, `BACKDROP_VARIANT_OPTIONS`,
-  `backdropVariantOptions`, `FIELD_TYPE_OPTIONS`) and the knob schema (DESIGN-UI.md → Page-head
+  `backdropVariantOptions`, `FIELD_TYPE_OPTIONS`), the `sys.f.show`
+  option ids a seed writes (`FIELD_SHOW_OPTION_IDS`), and the knob schema (DESIGN-UI.md → Page-head
   backdrops → A plugin's backdrop is a backdrop). Its values are the
   page's `PAGE_EXTENSION_SDK` object (assembled by `@kb/ui`), so
   `page-surface-bridge.test.ts` holds the restatement to them as `surface-bridge.test.ts` holds
@@ -6218,17 +6219,21 @@ remains GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
     (`ext_docs_*`), `graph_edges`, `graph_trace`, `graph_suggest` and
     `graph_relation_type` (`ext_graph_*`). A call by an old name still
     runs, and the CLI's commands are unchanged.
-- **The agent skill** (`skills/kb/SKILL.md`) tells an agent how to work in
-  kb: which store it acts on, the actions and commands grouped by job, and
-  the rules a write keeps. It ships with kb, at
-  `<prefix>/share/kb/skills/kb` beside `bin/` and `lib/`: the Nix package's
-  `$out` and the release bundle's `kb-<version>/` both. That path is a
-  contract, since a host links its agents to the copy in the kb it pins.
-  The skill names actions and commands and leaves their inputs to
-  `tools/list` and `kb.manifest`, never restating a schema.
+- **The agent skills** (`skills/kb/SKILL.md`,
+  `skills/kb-extension-author/SKILL.md`) tell an agent how to work in kb,
+  and how to build an extension for it. They ship with kb, at
+  `<prefix>/share/kb/skills/kb` and
+  `<prefix>/share/kb/skills/kb-extension-author` beside `bin/` and `lib/`:
+  the Nix package's `$out` and the release bundle's `kb-<version>/` both.
+  Each path is a contract, since a host links its agents to the copies in
+  the kb it pins. The kb skill names actions and commands and leaves their
+  inputs to `tools/list` and `kb.manifest`, never restating a schema;
   `packages/app/cli/tests/agent-skill.test.ts` holds every action id it
   names to an action a surface lists, and every `kb <command>` to a
-  command.
+  command. The extension-author skill names the SDK as an author reads it;
+  `packages/app/cli/tests/extension-author-skill.test.ts` holds each SDK
+  name it uses to the generated `kb-ext-sdk` and `kb-ext-sdk/page`
+  declarations, in both directions.
 - **WebMCP** (`@kb/webmcp`, loaded by the kb UI as the built-in `webmcp`
   plugin): the registry as tools of the open page, for an agent that drives
   the browser. It follows the WebMCP draft of 2026-09-29
