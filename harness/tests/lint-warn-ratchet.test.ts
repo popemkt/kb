@@ -6,6 +6,7 @@ import {
   collectKnipFindings,
   collectLinterWarnings,
   collectOxlintWarnings,
+  collectTsgoWarnings,
   type BaselineLanes,
 } from "../src/snapshot.ts";
 import {
@@ -133,17 +134,43 @@ describe("lint-warn-ratchet", () => {
     expect(unpromoted, unpromoted.join("\n")).toEqual([]);
   });
 
-  test("non-JSON collector output is unhealthy, not an empty finding set", () => {
-    expect(collectOxlintWarnings(undefined, () => "not-json")).toEqual({
+  test("non-JSON collector output is unhealthy, not an empty finding set", async () => {
+    expect(await collectOxlintWarnings(undefined, async () => "not-json")).toEqual({
       ok: false,
       findings: {},
     });
   });
 
-  test("blocking lint and Knip lanes exactly match healthy collector output", () => {
+  test("every compiler run is counted once, a few at a time, and one unreadable answer is unhealthy", async () => {
+    const asked: string[] = [];
+    let running = 0;
+    let most = 0;
+    const answering = (unreadable: number) =>
+      collectTsgoWarnings(undefined, async (command) => {
+        const turn = asked.push(command);
+        running += 1;
+        most = Math.max(most, running);
+        await Promise.resolve();
+        running -= 1;
+        return turn === unreadable
+          ? "not-json"
+          : JSON.stringify({ diagnostics: [{ severity: "warning", name: "aRule", file: "a.ts" }] });
+      });
+
+    const whole = await answering(0);
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(whole).toEqual({ ok: true, findings: { "effect/aRule": asked.length } });
+    expect(most).toBe(4);
+
+    const runs = asked.splice(0).length;
+    const partial = await answering(2);
+    expect(partial).toEqual({ ok: false, findings: { "effect/aRule": runs - 1 } });
+  });
+
+  test("blocking lint and Knip lanes exactly match healthy collector output", async () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as BaselineLanes;
-    const lint = collectLinterWarnings();
-    const knip = collectKnipFindings();
+    const lint = await collectLinterWarnings();
+    const knip = await collectKnipFindings();
 
     expect(lint.ok, "oxlint or effect-tsgo failed to execute or decode").toBe(true);
     expect(knip.ok, "Knip failed to execute or decode").toBe(true);
