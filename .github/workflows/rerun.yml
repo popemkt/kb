@@ -1,0 +1,33 @@
+name: Rerun lost jobs
+
+# Validate and Nightly ask GitHub for macOS runners, and GitHub does not
+# always have one: a job no runner takes within 15 minutes is cancelled, and
+# the run fails without having found anything wrong. This starts those jobs
+# again, and only those; bin/ci-rerun decides. It runs from main, whatever
+# branch it is for.
+
+on:
+  workflow_run:
+    workflows: [Validate, Nightly]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Start again the jobs no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: bin/ci-rerun "$RUN"

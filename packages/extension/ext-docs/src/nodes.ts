@@ -1,31 +1,16 @@
-import type { KbNode, NodeId } from "@kb/model";
-import { renderText, type TemplateContext } from "@kb/contracts";
+import { typeRefsOf, type KbNode, type NodeId } from "@kb/model";
+import { markdownCell, renderText, type TemplateContext } from "@kb/contracts";
 
 /**
- * What every docs template reads of the graph, said once: which nodes are
- * tags, which nodes a tag types, a field's value as text, and a node's
- * fields as a list.
+ * What every docs template reads of the graph, said once: which nodes a tag
+ * types, a field's value as text, and a node's fields as a list.
  */
-
-/** The nodes a node is typed by (`sys.f.type`): its tags, or `sys.tag` for a tag. */
-export function typeRefIds(node: KbNode): NodeId[] {
-  return (node.props["sys.f.type"] ?? []).filter((pv) => pv.t === "ref").map((pv) => pv.v);
-}
-
-/** Ids of tag nodes whose text is `name` (a tag is a node typed `sys.tag`). */
-export function tagIdsNamed(ctx: TemplateContext, name: string): Set<NodeId> {
-  const ids = new Set<NodeId>();
-  for (const [id, node] of ctx.nodes) {
-    if (node.text === name && typeRefIds(node).includes("sys.tag")) ids.add(id);
-  }
-  return ids;
-}
 
 /** Every node typed by one of `tagIds`. */
 export function nodesTagged(ctx: TemplateContext, tagIds: Set<NodeId>): KbNode[] {
   const out: KbNode[] = [];
   for (const [, node] of ctx.nodes) {
-    if (typeRefIds(node).some((ref) => tagIds.has(ref))) out.push(node);
+    if (typeRefsOf(node).some((ref) => tagIds.has(ref))) out.push(node);
   }
   return out;
 }
@@ -48,10 +33,9 @@ export function propText(ctx: TemplateContext, node: KbNode, field: string): str
   return value === undefined ? undefined : valueText(ctx, value);
 }
 
-/** Markdown table cells are single-line and `|` terminates one. */
+/** A field's text as a table cell, a dash where the node holds none. */
 export function cell(value: string | undefined): string {
-  if (value === undefined || value === "") return "—";
-  return value.replaceAll("|", "\\|").replaceAll(/\s*\n\s*/g, " ");
+  return value === undefined || value === "" ? "—" : markdownCell(value);
 }
 
 /**

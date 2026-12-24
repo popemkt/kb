@@ -95,12 +95,12 @@ describe("UI datalog on DatascriptIndex", () => {
       // the days family's day view option (+1), retired when a day opened in
       // the node page (-1); the procedure page view option (+1); the
       // routines event view option (+1); the calendar and detail view
-      // options and their View as commands (+4).
-      ["queries.list-all", 103],
+      // options and their View as commands (+4); the atlas's view option (+1).
+      ["queries.list-all", 104],
       ["queries.list-fields", 30],
       ["queries.list-tags", 2],
       ["queries.backlinks-n.root-a", 0],
-      ["query-node.default", 103],
+      ["query-node.default", 104],
       ["schema-zoom.tagged-todo", 2],
       ["schema-zoom.field-status", 2],
       ["graph-lens.todo-via-id", 2],

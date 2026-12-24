@@ -1,0 +1,40 @@
+#!/bin/sh
+# Re-run what GitHub never ran of a failed run (docs/ci.md, Lost jobs):
+#   bin/ci-rerun <run>
+# The runs it is asked about are those of the workflows rerun.yml names.
+# A job GitHub finds no runner for in 15 minutes is cancelled with no runner
+# and no step, and the run fails with nothing in it broken. When that is all
+# that failed, its lost jobs are started again; those that passed keep their
+# results. A run in which any job ran and did not pass is left as it is: that
+# answer is the repository's, and a second try would hide it. So is a run
+# whose branch has moved on, because the newer commit has a run of its own,
+# which a re-run of this one would cancel or hold up, and a run tried four
+# times. Reads GH_TOKEN (actions: write) and GITHUB_REPOSITORY.
+set -eu
+run=${1:?usage: bin/ci-rerun <run>}
+repo=${GITHUB_REPOSITORY:?}
+
+leave() {
+  echo "ci-rerun: run $run is left as it is: $1"
+  exit 0
+}
+
+branch=$(gh api "repos/$repo/actions/runs/$run" --jq '
+  select(.conclusion == "failure" and .run_attempt < 4 and
+    .head_repository.full_name == .repository.full_name) |
+  .head_branch + " " + .head_sha')
+[ -n "$branch" ] || leave "not a failed run of this repository with a try left"
+tip=$(gh api "repos/$repo/git/ref/heads/${branch% *}" --jq .object.sha) || leave "its branch is gone"
+[ "$tip" = "${branch##* }" ] || leave "${branch% *} has moved on"
+
+# Validate's final `validate` job fails whenever another does, so it says nothing here.
+unpassed=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" --jq '
+  .jobs[] | select(.name != "validate" and .conclusion != "success" and .conclusion != "skipped") |
+  (if .conclusion == "cancelled" and .runner_id == 0 then "lost " else "ran " end) + .name')
+[ -n "$unpassed" ] || leave "no job of it is missing"
+if ran=$(printf '%s\n' "$unpassed" | grep '^ran '); then
+  leave "$(printf '%s\n' "$ran" | sed 's/^ran //' | paste -sd, -) ran and did not pass"
+fi
+
+printf '%s\n' "$unpassed" | sed 's/^lost /ci-rerun: starting again: /'
+gh api -X POST "repos/$repo/actions/runs/$run/rerun-failed-jobs" >/dev/null

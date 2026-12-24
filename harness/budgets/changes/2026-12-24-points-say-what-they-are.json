@@ -1,0 +1,8 @@
+{
+  "reason": "A point says what it is for (PointSpec.about: its title, the noun for what is contributed, a one-line summary and the step of a call it acts at), stated on each point definition, which the CLI's eager graph and the page's both carry. It replaces the page's own table of nouns (POINT_WORDS). @kb/plugin adds the PointAbout type its spec names; @kb/ui-sdk adds pointMark, which the component that draws a point's contributions marks its box with.",
+  "raise": {
+    "surface": { "@kb/plugin": 1, "@kb/ui-sdk": 1 },
+    "cli-closure": { "bytes": 5125 },
+    "page-eager": { "bytes": 4685 }
+  }
+}

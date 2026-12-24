@@ -34,8 +34,7 @@ import { cn, hasText } from "@kb/ui-sdk";
 import { readCornerRadii } from "./canvas-card-face";
 import { ItemOutline } from "./canvas-item-outline";
 import { inkStyle, wordsStyle } from "./canvas-dom-paint";
-import { CanvasPorts } from "./canvas-ports";
-import { CanvasResizeHandles } from "./canvas-resize-handles";
+import { CanvasCardHandles } from "./canvas-card-handles";
 import { itemInWindow, type FloorWindow } from "./canvas-visible";
 import { liftShadow } from "./canvas-chrome";
 
@@ -214,12 +213,13 @@ export function CanvasCardFace({
             {card.label}
           </div>
         )}
-        <CanvasResizeHandles
+        <CanvasCardHandles
+          card={card}
           selected={isSelected}
+          onPortDown={portHandler(card.id)}
           onResizeStart={resizeHandler}
           onRotateStart={rotateHandler}
         />
-        <CanvasPorts onPortDown={portHandler(card.id)} />
       </div>
     );
   }
@@ -278,12 +278,13 @@ export function CanvasCardFace({
         }}
       >
         <ItemOutline item={card} paint={itemPaint(card)} selected={isSelected} />
-        <CanvasResizeHandles
+        <CanvasCardHandles
+          card={card}
           selected={isSelected}
+          onPortDown={portHandler(card.id)}
           onResizeStart={resizeHandler}
           onRotateStart={rotateHandler}
         />
-        <CanvasPorts onPortDown={portHandler(card.id)} />
       </div>
     );
   }
@@ -333,12 +334,13 @@ export function CanvasCardFace({
         }}
       >
         {isFileNode(card) ? card.file : card.type}
-        <CanvasResizeHandles
+        <CanvasCardHandles
+          card={card}
           selected={isSelected}
+          onPortDown={portHandler(card.id)}
           onResizeStart={resizeHandler}
           onRotateStart={rotateHandler}
         />
-        <CanvasPorts onPortDown={portHandler(card.id)} />
       </div>
     );
   }

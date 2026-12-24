@@ -9,7 +9,7 @@
  */
 import { Effect } from "effect";
 import type { FileSystem } from "effect/FileSystem";
-import { CurrentCall, GraphWrites, KbCtx, type KbContext } from "@kb/contracts";
+import { CurrentCall, GraphWrites, KbCtx, requireNode, type KbContext } from "@kb/contracts";
 import { KbIndexService, type NodeIndex } from "@kb/query";
 import { readableNodes, readableQuery } from "@kb/sandbox";
 import {
@@ -64,13 +64,6 @@ function cloneNode(n: KbNode): KbNode {
     ),
     children: [...n.children],
   };
-}
-
-// GAP [[01M7HXJDTBECGJN4RYGB5JENGF]]: @kb/operations' requireNode, which an extension may not import.
-function requireNode(ctx: KbContext<NodeIndex>, id: NodeId): KbNode {
-  const n = ctx.nodes.find((x) => x.id === id);
-  if (!n) throw new ResolveError("not_found", `node not found: ${id}`, { id });
-  return n;
 }
 
 function assertUserWritable(id: string): void {

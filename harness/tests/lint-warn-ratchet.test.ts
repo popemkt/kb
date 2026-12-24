@@ -3,10 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   BASELINE_PATH,
   baselineAtRatchetBase,
+  collectEffectWarnings,
   collectKnipFindings,
   collectLinterWarnings,
-  collectOxlintWarnings,
-  collectTsgoWarnings,
+  collectOxlint,
   type BaselineLanes,
 } from "../src/snapshot.ts";
 import {
@@ -134,46 +134,49 @@ describe("lint-warn-ratchet", () => {
     expect(unpromoted, unpromoted.join("\n")).toEqual([]);
   });
 
-  test("non-JSON collector output is unhealthy, not an empty finding set", async () => {
-    expect(await collectOxlintWarnings(undefined, async () => "not-json")).toEqual({
-      ok: false,
-      findings: {},
+  test("a collector whose output it cannot read is unhealthy, not an empty finding set", () => {
+    const unhealthy = { ok: false, findings: {} };
+    expect(collectOxlint(undefined, () => "not-json")).toEqual({ ...unhealthy, errors: [] });
+    expect(collectEffectWarnings(undefined, () => "")).toEqual(unhealthy);
+    expect(
+      collectEffectWarnings(undefined, () => {
+        throw new Error("a project does not typecheck");
+      }),
+    ).toEqual(unhealthy);
+  });
+
+  test("a lint error is reported where it is, and never counted as debt", () => {
+    const output = JSON.stringify({
+      diagnostics: [
+        { severity: "warning", code: "react(refs)", message: "m", filename: "a.tsx", labels: [] },
+        {
+          severity: "error",
+          code: "eslint(no-var)",
+          message: "Unexpected var",
+          filename: "packages/x/y/src/a.ts",
+          labels: [{ span: { line: 3, column: 7 } }],
+        },
+      ],
+    });
+    expect(collectOxlint(undefined, () => output)).toEqual({
+      ok: true,
+      findings: { "react/refs": 1 },
+      errors: ["packages/x/y/src/a.ts:3:7 eslint(no-var): Unexpected var"],
     });
   });
 
-  test("every compiler run is counted once, a few at a time, and one unreadable answer is unhealthy", async () => {
-    const asked: string[] = [];
-    let running = 0;
-    let most = 0;
-    const answering = (unreadable: number) =>
-      collectTsgoWarnings(undefined, async (command) => {
-        const turn = asked.push(command);
-        running += 1;
-        most = Math.max(most, running);
-        await Promise.resolve();
-        running -= 1;
-        return turn === unreadable
-          ? "not-json"
-          : JSON.stringify({ diagnostics: [{ severity: "warning", name: "aRule", file: "a.ts" }] });
-      });
-
-    const whole = await answering(0);
-    expect(new Set(asked).size).toBe(asked.length);
-    expect(whole).toEqual({ ok: true, findings: { "effect/aRule": asked.length } });
-    expect(most).toBe(4);
-
-    const runs = asked.splice(0).length;
-    const partial = await answering(2);
-    expect(partial).toEqual({ ok: false, findings: { "effect/aRule": runs - 1 } });
-  });
-
-  test("blocking lint and Knip lanes exactly match healthy collector output", async () => {
+  // The gate's one lint: `verify` runs no `bun run lint` beside this, which
+  // would compile the workspace for the type-aware rules twice. The typecheck
+  // it reads is Nx's kept one, unless this runs alone on a tree it has none of.
+  test("the lint has no error, and the blocking lint and Knip lanes exactly match", () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as BaselineLanes;
-    const lint = await collectLinterWarnings();
-    const knip = await collectKnipFindings();
+    const lint = collectLinterWarnings();
+    const knip = collectKnipFindings();
 
-    expect(lint.ok, "oxlint or effect-tsgo failed to execute or decode").toBe(true);
+    expect(lint.ok, "oxlint or the typecheck failed to execute or decode").toBe(true);
     expect(knip.ok, "Knip failed to execute or decode").toBe(true);
+
+    expect(lint.errors, lint.errors.join("\n")).toEqual([]);
 
     const mismatches = [
       ...ratchetMismatches(baseline.lanes.blocking, lint.findings, "lint"),

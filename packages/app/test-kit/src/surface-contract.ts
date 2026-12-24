@@ -50,7 +50,7 @@ import {
   invoke,
   invokeReceiptEffect,
   kbRuntimeLayer,
-  manifest,
+  registryFor,
   openKb,
 } from "@kb/runtime";
 import { FAKE_TAB_SCREEN, FakeTab } from "./fake-tab.ts";
@@ -432,7 +432,10 @@ const PROPERTIES: ReadonlyArray<
     (set) =>
       overSurfaces(set, ({ name, surface, root, ui, core, via }) =>
         Effect.gen(function* () {
-          const registry = yield* manifest(root).pipe(Effect.provide(bunFileSystemLayer));
+          const { index } = yield* Effect.promise(() => openKb(root));
+          const registry = (yield* registryFor(root, (id) => index.getNode(id)).pipe(
+            Effect.provide(bunFileSystemLayer),
+          )).manifestEntries();
           expect(registry.some((entry) => entry.id === APPROVAL_ACTION)).toBe(true);
           // What the invoke core reaches for this surface's caller, and what the guards decide.
           const decided = yield* core({ id: "kb.manifest", input: {} });

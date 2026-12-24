@@ -354,6 +354,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — packageShards packs mutants by line range instead of by file, emitting file:start-end entries in a shard's mutate.
 - **node** — `01M558MRWHR92991GYFRC5WWXY`
 
+### GAP: a node whose id holds a slash has no outline row it can be told by
+
+- **expected** — An instance key names each node on its path whatever its id holds: childInstanceKey escapes the separator, and what reads a key (nodeOfInstance, projectedRowOf, instanceAncestorIds) reads the id back whole
+- **current** — instance-key.ts joins ids with / and splits keys on /, and a node id may be any string, so tree/team/project reads as node project under node team
+- **impact** — An outline row of such a node, imported from another tool or named by an extension, is taken for another node: it is not found by its key, and a reference opened in place from it starts closed and is dropped at the next change. Ids kb mints hold no slash
+- **closes** — Escape the separator in the one place that nests a key and read it back in the ones that split it, with a property over ids that hold a slash and a percent sign
+- **node** — `01MAMSZRXNXR5VJ8E483X5H4JP`
+
 ### GAP: a number knob's range is the declaration's, not data on its field node
 
 - **expected** — A knob field carries its own range and step as data, so every surface that writes it (kb set, node.update, the field editor) refuses a value outside them, as it refuses a value of the wrong type.
@@ -418,14 +426,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An instance key for a value slot so the target's children can render under it, then the bullet toggles expansion like a row bullet.
 - **node** — `01M3KA38YPZZFKQRZM9ZP6C99F`
 
-### GAP: a reference opened in place shows its target closed when the target is collapsed by default
-
-- **expected** — Opening a reference in place shows its target open one level by default, as screen state of that open reference alone, never stored
-- **current** — Expansion is a choice per place, and an opened reference draws its target at its own place (ref:row:<row>/<target>), whose default is the target's own: a target with children or fields opens closed (visible-instances.ts, isRowOpen)
-- **impact** — To read or edit what the target holds, the reader opens it once more at that place; the tree and storage are untouched, but the second gesture remains
-- **closes** — A default per place: a reference opened in place defaults its target's row open (isRowOpen reads the place's default before the node's), with the undoable rule judging a choice against that default
-- **node** — `01M7D8AP4A4W6S2X5T1DSE9D77`
-
 ### GAP: a reference token inside a markdown document's fenced code is still read as a mention
 
 - **expected** — A document's :node/mentions are read from its prose only; a token in a fenced code block is code to the mention reader as it is to the page (block.ts).
@@ -433,14 +433,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Backlinks and the reference index gain phantom mentions from code in documents; a fence holding a real-looking reference token links a node the page never shows as a link.
 - **closes** — Mention extraction asks the block grammar for a document's prose spans (or skips fenced blocks for every multi-line text, if that is decided), with a property test that no fence content yields a mention.
 - **node** — `01M9K1J9V5PWENRKDZ95G07E6X`
-
-### GAP: a registry composed blind to the store's switches replaces the session's
-
-- **expected** — Composing a root's registry never retires one a live session still reads: every caller passes the store's switches, or a session's FamilyKernels and catalog read the root's current registry per call.
-- **current** — manifest(root) and registryFor(root) default to no switches, so in a store with a family switched from its default they compose a second registry and retire the session's; kbRuntimeLayer took FamilyKernels and ActionCatalog from the registry once, when it was built, so the session's next call meets a shut-down kernel. The CLI approval prompt was such a caller until 2026-11-14 (fixed in the visual batch); the surface contract in test-kit still calls manifest(root).
-- **impact** — A process that composes a switch-blind registry mid-session loses its repository families' contributions: their actions and procedures answer not_found.
-- **closes** — registryFor requires the store's switches (no default), or the runtime layer resolves FamilyKernels per call; a contract property that composing the manifest mid-session keeps every action and procedure reachable.
-- **node** — `01M7C87K56AJY519YZ51NPF06F`
 
 ### GAP: a remote root keeps no persisted mirror, so it cannot start or read offline
 
@@ -833,14 +825,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the scene gestures tell a right press that did not pan from a right drag, and open useCanvasContextMenu at the release with the item the 3D hit test names
 - **node** — `01M5QQVBJFGF3GKZJVF151CABJ`
 
-### GAP: canvas drafts and tool presses do not snap to items or the grid
-
-- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
-- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
-- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
-- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
-- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
-
 ### GAP: canvas handles and ports keep their mouse size under a finger
 
 - **expected** — The resize and rotate handles and the edge ports reach a coarse pointer's 40px (tldraw's), from the one statement of their size (canvas-chrome.ts), which the scripts' press mask reads too
@@ -972,14 +956,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — windowing for the outline list that keeps caret, focus, selection, pickers and jump-to-node working
 - **node** — `01M41062Z83M38GYHC276XJ8RF`
 
-### GAP: ext-canvas keeps its own copy of requireNode
-
-- **expected** — One reader of the node an action names, or its not_found refusal, in a package both @kb/operations' actions and an extension's actions may import (beside KbContext in @kb/contracts), which every action that reads one node by id calls.
-- **current** — @kb/operations has requireNode in require-node.ts, reading the session's index; ext-canvas's write.ts keeps a private requireNode that scans ctx.nodes, because an extension may not import @kb/operations.
-- **impact** — Two refusals of the same missing node, kept alike by hand: a change to one (its message, its code, or reading the index rather than scanning) leaves canvas writes answering the other way.
-- **closes** — requireNode moves to a package an extension may import (@kb/contracts beside KbContext), and both @kb/operations and ext-canvas import it; the canvas copy is deleted.
-- **node** — `01M7HXJDTBECGJN4RYGB5JENGF`
-
 ### GAP: ext-sdk declarations are still a hand-kept mirror; generation needs type-first and author-facing contracts
 
 - **expected** — P6, one type, one source: surface.ts and page-surface.ts are export type { … } from lists beside EXTENSION_SDK and PAGE_EXTENSION_SDK, and scripts/generate.ts bundles the declarations into the ambient kb-ext-sdk modules; the ext-sdk-fresh fixture compiles and the emitted text is unchanged.
@@ -997,6 +973,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Implement L3 in docs/research/2026-10-29-plugin-codependency.md and run the same admission check for bundled and repository extensions.
 - **rule** — Core names no feature
 - **node** — `01M7WXS4712B6AC2Q6TE43T7CA`
+
+### GAP: extension points are read from the kernels, not from the graph
+
+- **expected** — A point, and what each plugin adds to it, is a node kb works out (a virtual node), so it can be searched, linked and seen in the graph, and the atlas is one view of those nodes.
+- **current** — The atlas reads the extension report and the page's kernel (packages/extension/atlas-ui/src/use-atlas.ts); a point has no node.
+- **impact** — Everything is a node stops at extension points: a todo cannot name the point it is about, and the graph does not show which extensions plug into which.
+- **closes** — Virtual nodes for points and contributions, folded from the same report, and the atlas reading them.
+- **node** — `01MAMF2K3HRTV0MBSWH2YYKBJN`
 
 ### GAP: family halves' page tests run in the shell (outline, collections, graph)
 
@@ -1077,14 +1061,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An agent (MCP, the sidebar, WebMCP) or any local program reaching kb ui can delete nodes, switch extensions, write configuration, trust code and set force with no prompt. Governance is not a security boundary here; tailnet grants and Unix accounts are.
 - **closes** — Re-introduce policies: contribute the guards again from governancePlugin, seed the defaults, and derive who calls from the wire inside the family, once the actor model is settled. Write the enforcement tests again with them: who is asked or refused per actor, force as the owner's, configuration and policy writes needing a person, and the surface contract's properties that an approval and a policy decide the same on every surface (git history before this gap's cleanup holds the old ones).
 - **node** — `01M5E2DAVRH5CWKM27BVDYW19T`
-
-### GAP: helpers two families need are copied between them
-
-- **expected** — a helper that two families need has one home in the layer they share
-- **current** — three copied pairs (propText/tagIdsNamed, cell, BUTTON), listed in the sdk plan's section 2 table
-- **impact** — a fix to one copy silently misses the other
-- **closes** — E16 of the extension SDK plan
-- **node** — `01M43ASYY0EC1E4TYFXYXHZEME`
 
 ### GAP: icon-only buttons are hand-rolled outside IconButton
 
@@ -1297,6 +1273,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Special nodes (inboxes, sys nodes) read the same as any other link.
 - **closes** — A seeded sys icon field and refInkOf reading it.
 - **node** — `01M3KA3BHNPNB8VX34HD8P2JCB`
+
+### GAP: nothing checks that a page point is marked where it is drawn
+
+- **expected** — Every point a page component draws contributions of carries pointMark on that box, and a check fails when one does not, so the atlas's map of the page is complete.
+- **current** — Marks are placed by hand. The gallery's composer points, approval reviews, option previews and overlays have none; the atlas lists them under Elsewhere on the page.
+- **impact** — A new or unmarked point is missing from the atlas's map, though still in its list.
+- **closes** — A test that renders each route's sample with a contribution to every page point and names each point no mark was found for, and marks on the ones above.
+- **node** — `01MAMF2JCMYQGV7SQMN8874DSY`
 
 ### GAP: nothing proves a family correct when no host runs
 
@@ -1607,14 +1591,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Draw colour as a value kind in VALUE_KINDS with a swatch picker opened from the slot.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M3KA39WTMVDWE004ZQA59FQ5`
-
-### GAP: the 3D gizmo shows over a locked selection
-
-- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
-- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
-- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
-- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
-- **node** — `01M53H6ZWR6F960M40021EF9SW`
 
 ### GAP: the action registry is build-once per process though the kernel can unload
 
@@ -2091,14 +2067,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A CI runner with a GPU adapter (a self-hosted Apple silicon runner, or a hosted runner that exposes Metal to Chromium), after which the skip condition never holds and can be deleted.
 - **node** — `01M3E6QH4WZFJQTQM96NBZ7VVA`
 
-### GAP: what a point's contribution is called, in a word, lives in a UI table beside the points
-
-- **expected** — Each Point declaration names its contribution in a word (Point<T>()(id, { noun: "actions" })), and Settings reads it from the point, so a new point is named where it is declared.
-- **current** — POINT_WORDS in packages/app/ui/src/lib/extension-report.ts maps 19 point ids to words by hand; a point missing from it shows its raw id in an extension's Details.
-- **impact** — A mirror of the point declarations: a new or renamed point drifts silently, and the Details fall back to an id a person does not read.
-- **closes** — Add an optional noun to Point() in the plugin kernel, set it on each declaration, expose it on the footprint rows or the registry, and delete POINT_WORDS.
-- **node** — `01M6X9T7NPWVGP1W29FDPG6TPE`
-
 ### GAP: with no editor family loaded, a field draws nothing
 
 - **expected** — A field reads as its value wherever it is drawn, with or without an editor: core draws a read-only value when no family provides the page's field editor (FieldEditorService).
@@ -2369,6 +2337,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYKQAHJNG5SSRVSYE77GN`
 
+### GAP: a reference opened in place shows its target closed when the target is collapsed by default
+
+- **expected** — Opening a reference in place shows its target open one level by default, as screen state of that open reference alone, never stored
+- **current** — Expansion is a choice per place, and an opened reference draws its target at its own place (ref:row:<row>/<target>), whose default is the target's own: a target with children or fields opens closed (visible-instances.ts, isRowOpen)
+- **impact** — To read or edit what the target holds, the reader opens it once more at that place; the tree and storage are untouched, but the second gesture remains
+- **closes** — A default per place: a reference opened in place defaults its target's row open (isRowOpen reads the place's default before the node's), with the undoable rule judging a choice against that default
+- **node** — `01M7D8AP4A4W6S2X5T1DSE9D77`
+
 ### GAP: a reference's target cannot be changed from the UI
 
 - **expected** — A reference row can be repointed from the UI.
@@ -2376,6 +2352,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A wrongly picked reference must be deleted and recreated in the UI.
 - **closes** — A "Change reference target..." step in the node's ⌘K menu using the shared picker.
 - **node** — `01M3KA3AZTJVQNADZ12SDPE9X1`
+
+### GAP: a registry composed blind to the store's switches replaces the session's
+
+- **expected** — Composing a root's registry never retires one a live session still reads: every caller passes the store's switches, or a session's FamilyKernels and catalog read the root's current registry per call.
+- **current** — manifest(root) and registryFor(root) default to no switches, so in a store with a family switched from its default they compose a second registry and retire the session's; kbRuntimeLayer took FamilyKernels and ActionCatalog from the registry once, when it was built, so the session's next call meets a shut-down kernel. The CLI approval prompt was such a caller until 2026-11-14 (fixed in the visual batch); the surface contract in test-kit still calls manifest(root).
+- **impact** — A process that composes a switch-blind registry mid-session loses its repository families' contributions: their actions and procedures answer not_found.
+- **closes** — registryFor requires the store's switches (no default), or the runtime layer resolves FamilyKernels per call; a contract property that composing the manifest mid-session keeps every action and procedure reachable.
+- **node** — `01M7C87K56AJY519YZ51NPF06F`
 
 ### GAP: A rejected optimistic mention Link can leave a stale undo step
 
@@ -2576,6 +2560,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A concurrent edit can be replaced by an older canvas document or parent link.
 - **closes** — Move Canvas document edits, related writes and import planning into the GraphWrites callback and prove concurrent edits survive on both store backends.
 - **node** — `01M7XES1FFV2N8AEZREJN7CQG7`
+
+### GAP: canvas drafts and tool presses do not snap to items or the grid
+
+- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
+- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
+- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
+- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
+- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
 
 ### GAP: canvas move release persists the unsnapped position
 
@@ -2782,6 +2774,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An async subtree step that captures its page and host, drops its result if the page has moved by the time it settles, and settles only the queries the requested subtree opens
 - **node** — `01M7XSM8DNSX1HCZW2217PX5M1`
 
+### GAP: ext-canvas keeps its own copy of requireNode
+
+- **expected** — One reader of the node an action names, or its not_found refusal, in a package both @kb/operations' actions and an extension's actions may import (beside KbContext in @kb/contracts), which every action that reads one node by id calls.
+- **current** — @kb/operations has requireNode in require-node.ts, reading the session's index; ext-canvas's write.ts keeps a private requireNode that scans ctx.nodes, because an extension may not import @kb/operations.
+- **impact** — Two refusals of the same missing node, kept alike by hand: a change to one (its message, its code, or reading the index rather than scanning) leaves canvas writes answering the other way.
+- **closes** — requireNode moves to a package an extension may import (@kb/contracts beside KbContext), and both @kb/operations and ext-canvas import it; the canvas copy is deleted.
+- **node** — `01M7HXJDTBECGJN4RYGB5JENGF`
+
 ### GAP: extension SDK mirror is not bidirectionally typed
 
 - **expected** — The dependency-free public SDK contract and runtime contract are generated from one canonical schema or proven exactly assignable in both directions.
@@ -2912,6 +2912,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — No token needs to enter the graph or the ledger.
 - **closes** — Dotenv rotation, file mode and refusal tests.
 - **node** — `01M6EKFSVWFZQTWABBHQJ86CJ8`
+
+### GAP: helpers two families need are copied between them
+
+- **expected** — a helper that two families need has one home in the layer they share
+- **current** — three copied pairs (propText/tagIdsNamed, cell, BUTTON), listed in the sdk plan's section 2 table
+- **impact** — a fix to one copy silently misses the other
+- **closes** — E16 of the extension SDK plan
+- **node** — `01M43ASYY0EC1E4TYFXYXHZEME`
 
 ### GAP: hierarchicalLayout mixes forest construction with placement in 21 branches
 
@@ -3544,6 +3552,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A graph with more than 400 distinct bullets (many multi-tag colour sets) draws the overflow as the wrong bullet in the bullet theme.
 - **closes** — A second atlas page (a texture array) or painting overflow cells on demand, with a test that a graph past the capacity draws every bullet from its own cell.
 - **node** — `01M3FNF3PFQA9J4XM76G3K7P9A`
+
+### GAP: the 3D gizmo shows over a locked selection
+
+- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
+- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
+- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
+- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
+- **node** — `01M53H6ZWR6F960M40021EF9SW`
 
 ### GAP: the Android capture app is built and tested by no gate
 

@@ -195,9 +195,22 @@ export interface RolePolicy {
 
 export interface ServiceSpec extends KernelSpec, RolePolicy {}
 
+/** What a point is, for a person deciding whether to add to it; the atlas draws it. */
+export interface PointAbout {
+  /** The place, named: "Sidebar sections". */
+  readonly title: string;
+  /** What its contributions are called, in the plural: "sections". */
+  readonly noun: string;
+  /** What a plugin does by adding to it, in one sentence. */
+  readonly summary: string;
+  /** The step of a call it is asked at: "arrive", "shape", "decide", "run" or "react". */
+  readonly at?: string;
+}
+
 export interface PointSpec extends KernelSpec, RolePolicy {
   readonly cardinality: "list" | "keyed" | "single" | "chain";
   readonly combine: string;
+  readonly about?: PointAbout;
   readonly keyBy?: string;
   readonly contract?: effect.StandardSchema.StandardSchemaV1;
 }

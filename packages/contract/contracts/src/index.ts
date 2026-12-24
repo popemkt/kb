@@ -134,6 +134,7 @@ export {
   extensionNamespace,
   extensionPagePath,
   installHostModules,
+  servedHostModule,
   provideAction,
   provideTemplate,
 } from "./extension.ts";
@@ -289,7 +290,8 @@ export {
   pageLength,
 } from "./tx-log.ts";
 export type { KbTxLog, TailSpan, TxPage, TxRecord, TxTail } from "./tx-log.ts";
-export { TemplateRegistry, renderText } from "./template.ts";
+export { requireNode } from "./require-node.ts";
+export { TemplateRegistry, markdownCell, renderText } from "./template.ts";
 export type { ExtensionTemplate, TemplateContext, TemplateFn } from "./template.ts";
 export type { KbContext } from "./session.ts";
 export { KeptState, staleCommitError } from "./store.ts";
@@ -367,7 +369,7 @@ export { orderedRoles } from "./extension-report.ts";
 export { TxAfterPoint, onCommit, CurrentReactions } from "./reactions.ts";
 export type { ReactionFailure, TxChange, ReactionHost, Reactions } from "./reactions.ts";
 
-export { CORE_POINT_DEFINITIONS, type PointDefinition } from "./point-definitions.ts";
+export { CALL_STAGES, CORE_POINT_DEFINITIONS, type PointDefinition } from "./point-definitions.ts";
 
 export { type TxMatch, type TxReaction } from "./tx-match.ts";
 

@@ -67,8 +67,10 @@
         // {
           # `bun` is the one kb runs on everywhere: this shell (so the
           # pre-commit hook), CI, and `packages.kb`'s build. The rest is what
-          # the hook and CI call that node_modules does not carry.
-          default = pkgs.mkShell {
+          # the hook and CI call that node_modules does not carry. Nothing kb
+          # runs compiles C, so the shell carries no C toolchain: on macOS
+          # that is the Apple SDK and clang, most of what a job downloaded.
+          default = pkgs.mkShellNoCC {
             packages = with pkgs; [
               actionlint
               bun

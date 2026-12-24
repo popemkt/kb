@@ -10,6 +10,8 @@ import {
   type PropValue,
   type RejectedInput,
   type ValueKindSpec,
+  pointMark,
+  ValueKindPoint,
 } from "@kb/ui-sdk";
 import type { FieldType, ParsedValue } from "@kb/model";
 import { useSlotKind } from "./slot-kind";
@@ -127,6 +129,7 @@ export function ValueSlot({
       // A value the keyboard is on reads as selected, the way a row does.
       className="min-w-0 rounded-sm outline-none focus:bg-primary/8"
       data-value-slot={name}
+      {...pointMark(ValueKindPoint)}
       data-editing={slot.editing ? "true" : undefined}
       {...slot.props}
     >

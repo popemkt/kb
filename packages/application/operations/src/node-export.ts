@@ -1,9 +1,8 @@
 import { Effect } from "effect";
 import { z } from "zod";
-import { type ActionDefinition, KbCtx } from "@kb/contracts";
+import { type ActionDefinition, KbCtx, requireNode } from "@kb/contracts";
 import { syncDomain, type DomainError, type KbNode, type NodeId } from "@kb/model";
 import { EXPORT_DEFAULTS, OUTLINE_FORMAT_IDS, exportOutline } from "@kb/outline-paste";
-import { requireNode } from "./require-node.ts";
 
 export const nodeExportDef = {
   id: "node.export",

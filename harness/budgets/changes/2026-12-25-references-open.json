@@ -1,0 +1,11 @@
+{
+  "reason": "A reference opened in place draws its target open, at a place of its own (openReferenceKey, isOpenReference, opensByDefault in @kb/ui-sdk), and the outline that draws it is what the page first loads. The outline keys, tests and defaults its rows by those three names.",
+  "raise": {
+    "page-eager": {
+      "bytes": 400
+    },
+    "surface": {
+      "@kb/ui-sdk": 3
+    }
+  }
+}

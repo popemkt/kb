@@ -5,13 +5,18 @@
  * chunk of its own, loads in place.
  */
 import { Suspense } from "react";
-import { useNodeSections } from "@kb/ui-sdk";
+import { NodeSectionPoint, pointMark, useNodeSections } from "@kb/ui-sdk";
 import { SectionHeading } from "./section-heading";
 
 export function NodeSections({ nodeId }: { readonly nodeId: string }) {
   const sections = useNodeSections(nodeId);
   return sections.map(({ id, title, Component }) => (
-    <section key={id} className="node-section" data-node-section={id}>
+    <section
+      key={id}
+      className="node-section"
+      data-node-section={id}
+      {...pointMark(NodeSectionPoint)}
+    >
       <SectionHeading>{title}</SectionHeading>
       <Suspense fallback={null}>
         <Component id={nodeId} />

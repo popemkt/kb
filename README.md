@@ -93,7 +93,7 @@ agents working here.
 Then:
 
 ```bash
-bun run verify      # the gate: typecheck, lint, format, harness, check audit, gap markers
+bun run verify      # the gate: typecheck, format, harness (lint and dead code too), check audit, gap markers
 bun run test        # bun test, every package but the browser ones
 bun run test:ui     # Vitest, the scope:browser packages
 bun run test:dst    # deterministic simulation sweep

@@ -1,0 +1,9 @@
+{
+  "reason": "Helpers that each had two copies get one home: requireNode and markdownCell in @kb/contracts (were in @kb/operations and ext-canvas, and in ext-docs and the chart), and tagIdsNamed in @kb/model (was in ext-docs and ext-check).",
+  "raise": {
+    "surface": {
+      "@kb/contracts": 2,
+      "@kb/model": 1
+    }
+  }
+}

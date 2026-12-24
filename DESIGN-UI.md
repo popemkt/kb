@@ -540,9 +540,11 @@ each structural intent, so it holds whatever chord runs it.
 
 **Projected rows.** A projected row is a node drawn under a row because
 that row computes it, not because it is a child: a query's results are
-the projected rows of the query's row. Its instance key names its source
-and the node, `ref:row:<source>/<node>` (`projectedRowKey`,
-`isProjectedRow` in `lib/instance-key.ts`), and is read from the key
+the projected rows of the query's row, and a reference opened in place is
+one too. Its instance key names its source and the node,
+`ref:row:<source>/<node>` (`projectedRowKey`) or, for an open reference,
+`ref:open:<source>/<node>` (`openReferenceKey`; both in
+`lib/instance-key.ts`), and `isProjectedRow` is read from the key
 wherever the answer matters, so what a projected row can do is the same
 on every surface (list row, table row, card):
 
@@ -1637,20 +1639,21 @@ and its own tint).
   one.
 
 Which references are open is the reader's, held in the outline's
-`openReferences` under the projected row's key, apart from the rows'
+`openReferences` under the key of the row it draws, a place of its own
+(`openReferenceKey`): a query whose text names one of its results draws
+that node twice, as a result and as an open reference. Like the rows'
 open or closed choices (Outline editor → Expansion is the reader's, per
-tab): that key is also the place of the target's row, and opening or
-closing that row leaves the reference open. Like those choices, it is
-one tab's and never undone. Unlike them, it is not stored, and it is
-dropped once the row's text no longer names the reference. A reference
+tab), it is one tab's and never undone. Unlike them, it is not stored,
+and it is dropped once the row's text no longer names the reference. A reference
 opens only under a row of the outline's own tree. Under a projected row,
 or a row inside one, Alt-click follows as a plain click does, so two
 references that name each other cannot open into each other forever.
 The same node in two places shares its open references, as a query's
 results do (GAP [[01M411FPC839XBJJ873V1VYYYD]]). An opened reference
-draws its target at its own place, closed when the target is collapsed
-by default, rather than open one level by default
-(GAP [[01M7D8AP4A4W6S2X5T1DSE9D77]]).
+draws its target open (`opensByDefault`): its fields and children show at
+once, and each child follows its own default. The reader may close the
+target's row there, which leaves the reference open. That choice is the
+tab's alone too, and goes when the reference is closed or opened again.
 
 **Remove reference…** (⌘K, the node menu's make group) turns a reference
 in the row's text back into plain text, as `refName` reads it (DESIGN.md
@@ -2640,7 +2643,13 @@ manipulation feel professional rather than merely functional.
   (`SNAP_TOL`, `@kb/canvas` `snap.ts`, which an agent's placements snap by too), one rule on all three axes: a move
   across the floor snaps on x and y and draws dashed guide lines, and an
   Alt-lift in 3D snaps to the bases and tops of other items (no line is
-  drawn up the z axis). The same module owns **surface snap**: an item
+  drawn up the z axis). An item being drawn out snaps the two points it is
+  drawn between to the edges and centres of other items, with the same
+  guides (`snapCanvasPoint`); `Shift`, which already says where the end goes,
+  takes the place of it; and an arrow drawn from an item starts where that
+  item was pressed. Snapping never decides whether a drag draws or places its
+  preset: one too short to draw is not snapped, and two points that would
+  snap too close to draw stay where the pointer had them. The same module owns **surface snap**: an item
   carried across the floor stands on the top of the highest solid its
   centre comes over (its footprint, not its box), and one taken off a pile
   comes down to the floor; an item raised off every solid keeps its
@@ -3074,7 +3083,9 @@ the view node switches every page showing the canvas through it.
   ⇧L locks the selection, or unlocks it when all of it is locked; the
   inspector's Locked switch is the same field, and while it is on the
   inspector's height and turn rows are read-only. A locked item is pressed and
-  inspected, but no drag, handle, key or marquee takes it (`freeItems`).
+  inspected, but no drag, handle, key or marquee takes it (`freeItems`),
+  so a locked item shows no handles in 2D, and the 3D gizmo stands only on
+  the selected items that are free (`isFreeItem`).
   H arms the hand, with which any press pans, as Space held does
   (`pressPans`). Both reach the camera through `CanvasViewportControls`:
   numpad 7 / 1 / 3 look from the top, front and right (⌃ for back and left;
@@ -3223,11 +3234,11 @@ the view node switches every page showing the canvas through it.
   reads the pointer where it visibly is: on the top of a solid it passes
   over (one it does not carry), so dragging an item onto another stands it
   there through surface snap.
-  **The gizmo** (`canvas-scene-gizmo.ts`) stands on the selection in 3D:
-  three's `TransformControls`, built with no DOM element, fed the camera
-  model's own ray (`screenRay`) by the gestures, which ask it before
-  anything behind it. It sits at the selection's pivot (the centre of the
-  box bounding it) and shows Move, Rotate or Scale, along the canvas's axes
+  **The gizmo** (`canvas-scene-gizmo.ts`) stands on the selection's free
+  items (`isFreeItem`) in 3D: three's `TransformControls`, built with no
+  DOM element, fed the camera model's own ray (`screenRay`) by the gestures, which ask it before
+  anything behind it. It sits at their pivot (the centre of the
+  box bounding them) and shows Move, Rotate or Scale, along the canvas's axes
   or, Local, the first selected item's; the floating selection toolbar
   switches both, and the last mode chosen stays. A drag reads the stand-in
   the controls move back as one `CanvasTransform` (canvas y flipped back,
@@ -5326,6 +5337,41 @@ bounds — the timing mirror and the principle bounds on the timing tokens
 fallback (each study on WebGL2 without WebGPU, or saying why it cannot
 start, in the render suite) — are tests; the lazy three chunk is the
 harness's fence above. Everything else here is prose, and its rule says so.
+
+### The atlas
+
+The atlas (`@kb/atlas-ui`, `/atlas`) shows every place a plugin can add to
+this kb, on the running app, so a person or an agent can see where an
+extension would go before writing one. It is an optional family, on by
+default, and an ordinary one: it contributes a view, a route, a sidebar row
+and a dock, and so appears on its own map. It declares no point and holds no
+list of points. Switched off, it takes nothing else with it.
+
+What it shows is read, never kept beside the thing it describes:
+
+- **What a point is** is the point's own `about`
+  ([DESIGN.md → Point specifications](DESIGN.md#point-specifications)), read
+  from `extension.list` for the server's hosts and from the page's kernel. A
+  point an extension declares is on the map as soon as it loads, and one
+  nobody has added to yet is shown as open.
+- **Where a point is** is a mark on the page. The component that reads a
+  point spreads `pointMark(point)` (`@kb/ui-sdk`, and `kb-ext-sdk/page` for
+  an extension) on the box it draws the contributions in. The atlas measures
+  the marked boxes; it draws no picture of the app. A page point with no box
+  on this screen is listed under "Elsewhere on the page".
+- **How to reach it** is read from the modules this host serves extensions
+  (`servedHostModule`): the key an extension imports, or the point's name for
+  `uses` when a plugin declared it.
+
+It has two maps and a dock. **On the page** draws the marks over a live copy
+of the app: a second page of this kb in a frame, scaled down, which the
+reader sends from route to route. It is looked at rather than worked in until
+the reader asks to use it, and then it is the real kb. **Behind the page**
+puts the points a call goes through on its steps (`CALL_STAGES`, in the order
+`invokeCall` runs them), with the points read outside a call below. The dock
+draws the same marks on the page the reader is on. Opening a point shows
+what it takes, who added to it, and the code that adds to it, which "Copy for
+an agent" copies as a brief.
 
 ### The gallery
 

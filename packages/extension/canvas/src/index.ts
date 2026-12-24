@@ -31,13 +31,13 @@ export {
   withParent,
   withRotation,
 } from "./doc.ts";
+export { freeItems, isFreeItem } from "./free-items.ts";
 export {
   ancestorsOf,
   canvasMembership,
   carriedBy,
   deleteItems,
   carriedPart,
-  freeItems,
   editItem,
   groupItems,
   isWithin,
@@ -218,6 +218,7 @@ export {
   GRID_STEP,
   restingOn,
   snapCanvasMove,
+  snapCanvasPoint,
   snapCarry,
   snapPrecise,
   snapToSurface,
