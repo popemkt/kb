@@ -28,7 +28,7 @@ const NODES: WireNode[] = [
 
 const PERSPECTIVE: LensPerspective = {
   id: GRAPH_IDS.lensAllMentions,
-  label: "All mentions",
+  label: "All connections",
   query: "[:find ?id :where [?n :node/id",
   renderer: "sys.view.graph.force2d",
   colorBy: "tag",

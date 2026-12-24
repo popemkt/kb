@@ -19,7 +19,7 @@ test("collapse holds the camera; mapped perspectives save as node references and
   const branch = tree.locator('[data-node-id="render.fixture.root"]');
   await expect(branch).toBeVisible();
   // Tree moves ease (zoom, collapse, arrival): measure places once they have settled.
-  await page.getByRole("button", { name: "Zoom in (+)", exact: true }).click();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   const before = await settledBox(branch);
   const count = await tree.locator("[data-node-id]").count();
   await branch.getByRole("button", { name: "Collapse Fixture root", exact: true }).click();
@@ -100,7 +100,7 @@ test("collapse holds the camera; mapped perspectives save as node references and
   const savedId = decodeURIComponent(savedPath.split("/").at(-1) ?? "");
   // Reload once the server holds the new perspective. The URL moves on the
   // optimistic write; a reload before the server has it opens a node that is
-  // not there, and `/graph/<missing>` quietly shows All mentions instead.
+  // not there, and `/graph/<missing>` quietly shows All connections instead.
   await expect
     .poll(async () => {
       const response = await request.post("/api/action", {

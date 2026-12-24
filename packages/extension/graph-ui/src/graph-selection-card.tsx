@@ -4,6 +4,8 @@ import type { LensNode } from "./graph-lens";
 interface GraphSelectionCardProps {
   nodeId: string;
   nodes: LensNode[];
+  /** How many connections the store holds of the node; absent, as many as are drawn. */
+  connections?: number;
   onOpen: (id: string) => void;
   onClose: () => void;
   onFocus?: () => void;
@@ -19,6 +21,7 @@ interface GraphSelectionCardProps {
 export function GraphSelectionCard({
   nodeId,
   nodes,
+  connections,
   onOpen,
   onClose,
   onFocus,
@@ -28,6 +31,7 @@ export function GraphSelectionCard({
 }: GraphSelectionCardProps) {
   const meta = nodes.find((n) => n.id === nodeId);
   if (!meta) return null;
+  const held = Math.max(connections ?? 0, meta.degree);
 
   return (
     <div
@@ -58,7 +62,8 @@ export function GraphSelectionCard({
         </div>
       )}
       <span className="text-label text-foreground/40">
-        {meta.degree} connection{meta.degree !== 1 ? "s" : ""}
+        {held} connection{held !== 1 ? "s" : ""}
+        {held > meta.degree ? ` · ${meta.degree} drawn here` : ""}
       </span>
       <div className="flex gap-2 pt-0.5">
         <button
@@ -72,9 +77,10 @@ export function GraphSelectionCard({
           <button
             type="button"
             className="rounded-md px-2.5 py-1 text-label font-medium text-foreground/50 transition-colors hover:bg-foreground/[0.06] hover:text-foreground/70"
+            aria-keyshortcuts="f"
             onClick={onFocus}
           >
-            Focus (f)
+            Focus<span className="pointer-coarse:hidden"> (f)</span>
           </button>
         ) : null}
         {onTrace ? (

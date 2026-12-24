@@ -8,10 +8,12 @@ import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import {
   adjacencyOf,
+  ALL_EDGE_KINDS,
   explainHop,
   hopLabel,
   projectionOf,
   suggest,
+  suggestOf,
   trace,
   traceOf,
   visibleNodes,
@@ -111,7 +113,7 @@ describe("trace", () => {
         const distance = bfsDistance(edges, from, to);
         if (distance === null) {
           expect(result.paths).toEqual([]);
-          expect(result.reason?.code).toBe("unreached");
+          expect(result.reason).toBe("unreached");
         } else {
           expect(result.paths[0]?.hops.length).toBe(distance);
           expect(result.reason).toBeNull();
@@ -185,7 +187,7 @@ describe("trace", () => {
         else expect(full.paths.slice(0, result.paths.length)).toEqual([...result.paths]);
         // Cut short before any path, the walk says so; it never claims there is none.
         if (result.paths.length === 0 && result.warnings.length > 0)
-          expect(result.reason?.code).toBe("capped");
+          expect(result.reason).toBe("capped");
       }),
     );
   });
@@ -197,11 +199,38 @@ describe("trace", () => {
     ];
     const result = trace(over(edges), "a", "b", { visitCap: 1 });
     expect(result.paths).toEqual([]);
-    expect(result.reason?.code).toBe("capped");
+    expect(result.reason).toBe("capped");
+  });
+
+  test("a reason names both ends, and never holds an id", () => {
+    const nodes = [
+      node({ id: "01A", text: "Rule 1", children: ["01M"] }),
+      node({ id: "01M", text: "Between", children: ["01B"] }),
+      node({ id: "01B", text: "Chip remove" }),
+      node({ id: "01C", text: "" }),
+    ];
+    const why = (to: string, options: { maxHops?: number; visitCap?: number } = {}) =>
+      traceOf(nodes, { from: "01A", to, ...options }).reason;
+    expect(why("01C")).toEqual({
+      code: "unreached",
+      message: "Nothing connects Rule 1 and Untitled within 6 steps.",
+    });
+    expect(why("01B", { maxHops: 1 })?.message).toBe(
+      "Nothing connects Rule 1 and Chip remove within 1 step.",
+    );
+    expect(why("01A")).toEqual({
+      code: "same-node",
+      message: "Rule 1 is both ends of the trace.",
+    });
+    expect(why("01B", { visitCap: 1 })).toEqual({
+      code: "capped",
+      message:
+        "Stopped after visiting 1 node, before anything was found to connect Rule 1 and Chip remove.",
+    });
   });
 
   test("one node at both ends is a reason, not a path", () => {
-    expect(trace(over([]), "a", "a").reason?.code).toBe("same-node");
+    expect(trace(over([]), "a", "a").reason).toBe("same-node");
   });
 
   test("where several edges join a pair, the hop names the typed relation", () => {
@@ -293,12 +322,16 @@ describe("suggest", () => {
       }),
       node({ id: "d", text: "D", children: ["c"] }),
     ];
-    const kinds = new Set(["child", "ref-prop"] as const);
+    const kinds = new Set(ALL_EDGE_KINDS);
     const shown = projectionOf(visibleNodes(nodes), kinds);
     const whole = projectionOf(nodes, kinds);
     expect(suggest(shown, "a").map((s) => s.id)).toContain("b");
     expect(trace(shown, "a", "b").paths[0]?.nodes).toEqual(["a", "t", "b"]);
     expect(shown).toEqual(whole);
+    // A read that names no kinds walks the tag too, though no graph draws it unasked.
+    expect(traceOf(nodes, { from: "a", to: "b" }).paths[0]?.nodes).toEqual(["a", "t", "b"]);
+    expect(suggestOf(nodes, { id: "a" }).map((s) => s.id)).toContain("b");
+    expect(traceOf(nodes, { from: "a", to: "b", kinds: ["ref-prop"] }).paths).toEqual([]);
   });
 
   test("a field node is scaffolding: no walk over the visible nodes goes through it", () => {

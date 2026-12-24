@@ -1852,19 +1852,24 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   would be a dead seam.
 - **A neighbourhood is a lens narrowed to a focus and a hop bound.**
   `sys.f.lens.hops` (number, one) bounds it, `lens.focus` roots it, and
-  `lens.edge-kinds` says along what. Its nodes are the union of both
-  directions: `reach` is directed, so the neighbourhood runs
-  `@kb/query`'s `neighbourhoodQuery` once per edge and direction and unions
-  the rows. The union was written that way while `or` ran raw; it is in the
-  IR subset now, so one `or-join` query could carry it (todo
-  [[01M5E21B6ENDME71VJGR2VST4W]]). Even the union misses a path that
-  changes direction (a→b←c); a symmetric edge relation would be the true
-  undirected form.
+  `lens.edge-kinds` says along what. A neighbourhood walks the edges it
+  draws: the edges of those kinds among the visible nodes, outward from the
+  root, each taken either way. So every node in it has a drawn way to the
+  root of at most that many steps, one that changes direction (a→b←c)
+  included. The root is always in it, scaffolding or not.
+- **A graph's node cap keeps a connected picture.** A lens draws at most
+  `lens.max-nodes` nodes. Over that, the nodes kept are grown along the
+  edges the lens draws (`pictureOf` in `@kb/graph-ui`): outward from the focus
+  where the lens has a hop bound, nearest first, and else from the best
+  connected node, each next one the best connected of those joined to one
+  already kept. A hub is kept with nodes it joins, so a store with more
+  tags than the cap still draws edges.
 - **A graph is a view node whose view is a renderer.** Its `sys.f.view`
   names the renderer, and its lens props are that renderer's params; the
   graphs a surface lists are the view nodes whose view is in the renderer
-  family (`familyViewNodesQuery`). The seeded "All mentions" graph
-  (`lens.all-mentions`) is one. `lens.renderer` is kept for the one graph
+  family (`familyViewNodesQuery`). The seeded "All connections" graph
+  (`lens.all-mentions`) is one, and stores no edge kinds, so it draws the
+  default ones (Trace and suggest → The kinds). `lens.renderer` is kept for the one graph
   view that hosts another renderer — a neighbourhood — and targets the
   renderer views (`viewFamilyTargetQuery`).
 - **A view node the UI makes is filed in the Views list** (`views`, seeded,
@@ -3005,6 +3010,15 @@ layer), so neither is computed by the query engine. Plan and prior art:
   non-system targets of its `sys.f.type`, read whatever the kinds). Both
   reads walk its undirected view (`adjacencyOf`) and keep each edge whole,
   so a hop crosses an edge either way and still says which way it points.
+- **The kinds have one default.** Every graph draws text references,
+  containment and every reference field but the tag unless it stores its own
+  kinds (`DEFAULT_EDGE_KINDS`): the graph page, a neighbourhood and the
+  page's trace alike, so a relation one shows is one the others know. A tag
+  is already a node's colour, and as a link it makes a hub of every tag, so
+  it is a kind of its own (`prop:sys.f.type`) that `ref-prop` leaves out and
+  the settings offer beside the reference fields. A read that looks for
+  connections (`graph.trace`, `graph.suggest`, `graph.edges`) and names no
+  kinds takes every one, the tag included (`ALL_EDGE_KINDS`).
 - **The caller picks the nodes.** A read walks the nodes it is given
   (`within`) and the nodes it is anchored at (a trace's ends, a
   suggestion's subject) whatever they are, and its adjacency and every
@@ -3024,7 +3038,9 @@ layer), so neither is computed by the query engine. Plan and prior art:
   bound it; hitting the cap returns the paths found so far with a warning,
   and no path is a reason (`same-node`, `unreached`, or `capped` when the
   cap came before any path, which proves nothing about the rest), never a
-  failure.
+  failure. The read words the reason ("Nothing connects Rule 1 and Chip
+  remove within 6 steps."), as it words a hop: by names, and a node with no
+  name is Untitled, never its id.
   Where several edges join a pair the hop names the most specific: a typed
   relation over a mention over containment, one pointing the walk's way over
   one pointing back.
@@ -3088,9 +3104,9 @@ includeSystem?}` is the projection itself as a host answers it
 - **A saved trace is a graph view node.** Its lens params `lens.trace-from`,
   `lens.trace-to` (refs) and `lens.trace-paths` (a number, the trace's own
   default when absent) are extraction's, like the query, so every renderer
-  draws one: the node set is the union of the paths within the lens's other
-  narrowing. An unsaved trace is transient selection state (DESIGN-UI.md →
-  Graph).
+  draws one: the node set is the union of the paths among the nodes the
+  lens's query names, drawn whole, so no hop bound cuts them. An unsaved
+  trace is transient selection state (DESIGN-UI.md → Graph).
 - **The family's setting** `graph.suggest-relations` (a checkbox field that
   configures `sys.extension.graph`, off when absent, read by
   `suggestsRelations`) decides whether the UI offers relations to type.

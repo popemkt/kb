@@ -3,7 +3,7 @@
  * into a texture in the graph face with a halo of the ground behind it, so it
  * stays legible over links and other nodes. Each frame the labels are placed
  * in screen space in the shared label priority (`byLabelPriority`: focus,
- * then degree) and a label that
+ * then a search's matches, then degree) and a label that
  * would overlap one already placed, fall off the frame, or sit behind the
  * camera is hidden — the same reservation the 2D renderers use. A label's
  * opacity follows its node's eased emphasis.
@@ -138,6 +138,7 @@ export class LabelLayer {
   private readonly right = new Vector3();
   private readonly screen: ScreenPoint = { x: 0, y: 0, depth: 0 };
   private pixelScale = 1;
+  private matches: ReadonlySet<string> | null = null;
   private readonly group: Group;
   private topology: Force3dTopology;
   private palette: ScenePalette;
@@ -155,8 +156,12 @@ export class LabelLayer {
     this.style = style;
   }
 
-  /** Which nodes carry a label now; others' sprites are hidden, not dropped. */
-  want(nodes: ReadonlySet<number>): void {
+  /**
+   * Which nodes carry a label now, and those a search names first (by id);
+   * others' sprites are hidden, not dropped.
+   */
+  want(nodes: ReadonlySet<number>, matches: ReadonlySet<string> | null): void {
+    this.matches = matches;
     const beside = this.style.placement === "right";
     for (const i of nodes) {
       if (this.labels.has(i)) continue;
@@ -223,7 +228,9 @@ export class LabelLayer {
     const away = beside ? this.right : this.up;
     const rank = (label: Label) => {
       const node = this.topology.nodes[label.node];
-      return { id: node?.id ?? "", degree: node?.degree ?? 0, focus: focus[label.node] ?? 0 };
+      const id = node?.id ?? "";
+      const matched = this.matches?.has(id) === true;
+      return { id, degree: node?.degree ?? 0, focus: focus[label.node] ?? 0, matched };
     };
     this.order.sort((a, b) => byLabelPriority(rank(a), rank(b)));
     this.occupied.length = 0;

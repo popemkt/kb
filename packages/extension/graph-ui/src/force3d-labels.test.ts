@@ -96,7 +96,7 @@ describe("a 3D label and its node's arrival", () => {
     );
     const camera = webgpuCamera();
     layer.resize(camera, SIZE.height);
-    layer.want(new Set([0]));
+    layer.want(new Set([0]), null);
     const fades = {
       dim: new EmphasisFade(1, 0.2),
       glow: new EmphasisFade(1, 0.2, 0),

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hierarchy, treemap } from "d3-hierarchy";
 import type { LensNode } from "./graph-lens";
-import { graphNodeAlpha } from "./graph-dim";
+import { graphEmphasisAlpha, type GraphEmphasis } from "./graph-interaction";
 import { selectionFromNode } from "./graph-selection";
 import type { ParamsOf } from "@kb/views";
 import type { TreemapView } from "@kb/graph";
@@ -63,6 +63,12 @@ export function TreemapGraph({
       .paddingTop((d) => (d.depth === 1 ? 26 : 8))
       .round(true)(root);
   }, [lensGraph.nodes, size]);
+  // An area has no links to light, so a selection dims nothing here; it is only never dimmed itself.
+  const emphasis: GraphEmphasis = {
+    selectedNodeId: selection?.nodeId ?? null,
+    highlightIds: searchHighlight ?? undefined,
+    filterIds: filterIds ?? undefined,
+  };
   const omitted = lensGraph.nodes.filter(
     (n) => !(Number.isFinite(n.weight) && (n.weight ?? 0) > 0),
   );
@@ -111,12 +117,7 @@ export function TreemapGraph({
                 height,
                 backgroundColor: `color-mix(in srgb, ${node.color} 22%, var(--background))`,
                 boxShadow: selected ? `inset 0 0 0 2px ${node.color}` : undefined,
-                opacity: graphNodeAlpha({
-                  includedByFilter: !filterIds || filterIds.has(node.id),
-                  includedBySearch: !searchHighlight || searchHighlight.has(node.id),
-                  includedByFocus: true,
-                  includedByTrace: true,
-                }),
+                opacity: graphEmphasisAlpha(node.id, emphasis, null),
               }}
               onClick={(e) => {
                 e.stopPropagation();

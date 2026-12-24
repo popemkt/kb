@@ -7,14 +7,7 @@
  * them.
  */
 import { familyViewNodesQuery, type ViewFamily } from "@kb/model";
-import {
-  backlinksQuery,
-  lowerIr,
-  neighbourhoodQuery,
-  printEdn,
-  type Condition,
-  type EdnRunner,
-} from "@kb/query";
+import { backlinksQuery, lowerIr, printEdn, type Condition, type EdnRunner } from "@kb/query";
 
 export type { EdnRunner, KbIndex, NodeIndex } from "@kb/query";
 // No index is exported here: the engine is the worker's, and the page's
@@ -53,36 +46,9 @@ export function queryBacklinks(
   );
 }
 
-/** The first column of `edn`'s rows, as the node ids they name. */
-function queryIds(run: EdnRunner, edn: string): string[] {
-  return run(edn).flatMap((row: unknown[]) =>
-    Array.isArray(row) && typeof row[0] === "string" ? [row[0]] : [],
-  );
-}
-
-/**
- * `root` and the nodes within `hops` of it along any of `edges` (node-valued
- * attributes), in either direction. The EDN is `@kb/query`'s
- * `neighbourhoodQuery`, run once per edge and direction and unioned here;
- * one `or-join` query could carry the union now (todo
- * [[01M5E21B6ENDME71VJGR2VST4W]]).
- */
-export function queryNeighbourhood(
-  run: EdnRunner,
-  root: string,
-  hops: number,
-  edges: readonly string[],
-): Set<string> {
-  const ids = new Set([root]);
-  for (const edge of edges) {
-    for (const direction of ["out", "in"] as const) {
-      for (const id of queryIds(run, neighbourhoodQuery(root, hops, edge, direction))) ids.add(id);
-    }
-  }
-  return ids;
-}
-
 /** The view nodes whose view is in `family` (`@kb/model`'s `familyViewNodesQuery`). */
 export function queryFamilyViewNodes(run: EdnRunner, family: ViewFamily): string[] {
-  return queryIds(run, familyViewNodesQuery(family));
+  return run(familyViewNodesQuery(family)).flatMap((row: unknown[]) =>
+    Array.isArray(row) && typeof row[0] === "string" ? [row[0]] : [],
+  );
 }

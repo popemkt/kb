@@ -77,7 +77,7 @@ describe("view queries", () => {
   });
 
   test("a family lists the view nodes whose view is in it, and sys.f.views may name any view node", () => {
-    // The graph family's seeded graph, All mentions (`lens.all-mentions`),
+    // The graph family's seeded graph, All connections (`lens.all-mentions`),
     // is one of the graph renderer view nodes.
     expect(ids(familyViewNodesQuery("graph.renderer"))).toEqual(["lens.all-mentions", "v.tree"]);
     expect(ids(familyViewNodesQuery("outline.frame"))).toEqual(["v.table"]);

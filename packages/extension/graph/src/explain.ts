@@ -36,6 +36,17 @@ export function relationOfEdge(edge: LensEdge, labels: HopLabels): Relation {
   return { ...labels.relationOf(edge.kind.slice("prop:".length)), form: "arrow" };
 }
 
+const NOUNS: Record<keyof typeof VERBS, string> = {
+  mention: "a text reference",
+  child: "containment",
+};
+
+/** What joins two nodes by an edge of `kind`, as a sentence names it: a typed relation by its field. */
+export function relationName(kind: LensEdge["kind"], labels: HopLabels): string {
+  if (kind === "mention" || kind === "child") return NOUNS[kind];
+  return labels.relationOf(kind.slice("prop:".length)).label;
+}
+
 /** What a hop is called, read the way the path walks it. */
 export function hopLabel(hop: TraceHop, labels: HopLabels): string {
   const relation = relationOfEdge(hop.edge, labels);

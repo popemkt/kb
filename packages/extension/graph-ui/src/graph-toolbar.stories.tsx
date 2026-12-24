@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { GraphToolbar } from "./graph-toolbar";
 import { Force2dView, TreeView } from "@kb/graph";
 import type { GraphCameraControls } from "./graph-camera-controls";
+import type { GraphSearch } from "./graph-search";
 
 const FORCE2D = Force2dView.renderer.capabilities;
 const TREE = TreeView.renderer.capabilities;
@@ -14,9 +15,22 @@ const noopControls: GraphCameraControls = {
   focusNode: () => {},
 };
 
+const search: GraphSearch = {
+  open: false,
+  query: "",
+  found: 0,
+  count: "",
+  inputRef: { current: null },
+  show: () => {},
+  type: () => {},
+  step: () => {},
+  close: () => {},
+};
+
 const meta = {
   title: "Graph/GraphToolbar",
   component: GraphToolbar,
+  args: { compact: false },
 } satisfies Meta<typeof GraphToolbar>;
 
 export default meta;
@@ -27,11 +41,7 @@ export const Idle: Story = {
     capabilities: FORCE2D,
     controls: noopControls,
     selectedNodeId: null,
-    nodes: [
-      { id: "n.a", label: "Alpha" },
-      { id: "n.b", label: "Beta" },
-      { id: "n.c", label: "Gamma" },
-    ],
+    search,
   },
 };
 
@@ -40,11 +50,23 @@ export const WithSelection: Story = {
     capabilities: FORCE2D,
     controls: noopControls,
     selectedNodeId: "n.a",
-    nodes: [
-      { id: "n.a", label: "Alpha" },
-      { id: "n.b", label: "Beta" },
-    ],
+    search,
   },
+};
+
+/** Searching: the box, and which match the person is at. */
+export const Searching: Story = {
+  args: {
+    capabilities: FORCE2D,
+    controls: noopControls,
+    selectedNodeId: "n.a",
+    search: { ...search, open: true, query: "al", found: 10, count: "3 of 10" },
+  },
+};
+
+/** Searching in a compact frame: the box has the row to itself. */
+export const SearchingCompact: Story = {
+  args: { ...Searching.args, compact: true },
 };
 
 /** Tree renderer: fewer capabilities (no focus, no dim). */
@@ -53,7 +75,7 @@ export const TreePartial: Story = {
     capabilities: TREE,
     controls: noopControls,
     selectedNodeId: null,
-    nodes: [],
+    search,
   },
 };
 
@@ -63,6 +85,6 @@ export const EmptyGraph: Story = {
     capabilities: FORCE2D,
     controls: null,
     selectedNodeId: null,
-    nodes: [],
+    search,
   },
 };

@@ -13,6 +13,7 @@ import {
 } from "./surfaces.tsx";
 import {
   DEFAULT_AUTOROTATE,
+  DEFAULT_EDGE_KINDS,
   DEFAULT_EDGE_LABELS,
   DEFAULT_LABEL_DENSITY,
   DEFAULT_LAYOUT,
@@ -155,7 +156,7 @@ export const graphUiPlugin = definePlugin({
             sample: {
               root: "n.root-a",
               hops: 1,
-              edges: ["mention", "child"],
+              edges: DEFAULT_EDGE_KINDS,
               renderer: Force2dView.option,
               settings: {
                 layout: DEFAULT_LAYOUT,

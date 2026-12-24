@@ -11,12 +11,11 @@ import { CanvasEdgeLayer, GhostEdgePath } from "./canvas-edge-layer";
 import { viewOfPan } from "./canvas-camera";
 import { floorWindow, type FloorWindow } from "./canvas-visible";
 import { useStableActions } from "./use-stable-actions";
-import { useStageSize } from "./use-stage-size";
 import { useSteady } from "./use-steady";
 import type { CanvasSelection } from "./canvas-selection";
 import type { PointerResult, PointerState, ResizeCorner } from "./canvas-pointer";
 import type { ToolState } from "./canvas-tool";
-import { cn, type OutlineNode } from "@kb/ui-sdk";
+import { cn, useStageSize, type OutlineNode } from "@kb/ui-sdk";
 
 interface CanvasStageProps {
   doc: CanvasDoc;

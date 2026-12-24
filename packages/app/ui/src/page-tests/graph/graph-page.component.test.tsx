@@ -144,7 +144,7 @@ describe("GraphPage (smoke)", () => {
     );
 
     expect(container.textContent).toContain("graph");
-    expect(container.textContent).toContain("All mentions");
+    expect(container.textContent).toContain("All connections");
     expect(container.textContent).toMatch(/\d+ nodes/);
     expect(container.querySelector('[data-renderer-switch="true"]')).not.toBeNull();
     const canvas = present(container.querySelector('[data-testid="sigma-graph"]'), "sigma graph");
@@ -166,12 +166,12 @@ describe("GraphPage (smoke)", () => {
       root.render(graphPage(GRAPH_IDS.lensAllMentions));
     });
     await settle(
-      () => /top 2 of \d+ nodes/.test(container.querySelector("header")?.textContent ?? ""),
+      () => /2 of \d+ nodes/.test(container.querySelector("header")?.textContent ?? ""),
       "no capped header",
     );
 
     const header = present(container.querySelector("header"), "graph header");
-    expect(header.textContent).toMatch(/top 2 of \d+ nodes by degree/);
+    expect(header.textContent).toMatch(/2 of \d+ nodes/);
     const edit = [...header.querySelectorAll("button")].find(
       (button) => button.textContent === "edit max-nodes",
     );

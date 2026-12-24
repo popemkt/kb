@@ -19,6 +19,8 @@ import {
   graphEmphasisAlpha,
   graphFocus,
   graphNeighborhood,
+  mayBeNamed,
+  namedMatches,
   showsHoverCard,
   type GraphEmphasis,
 } from "./graph-interaction.ts";
@@ -117,9 +119,13 @@ export function SigmaGraph(props: SigmaGraphProps) {
     const state = live.current;
     const active = graphFocus(state.selectedNodeId, hovered.current);
     const neighborhood = graphNeighborhood(active, state.edges);
+    const matches = namedMatches(state);
     const graph = sigma.getGraph();
     emphasis.current?.retarget({
       active,
+      recede: active !== null && state.traceIds === undefined,
+      named: (id) => mayBeNamed(id, state, matches, neighborhood),
+      matches,
       narrowed:
         active !== null ||
         state.highlightIds !== undefined ||
@@ -161,6 +167,7 @@ export function SigmaGraph(props: SigmaGraphProps) {
     );
     const unwire = wireSigmaInput(sigma, el, {
       target: () => live.current,
+      frame: mounted.frame,
       hulls: mounted.hulls,
       layout: () => layoutRef.current,
       hovered,

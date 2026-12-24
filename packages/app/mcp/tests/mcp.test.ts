@@ -184,7 +184,7 @@ describe("MCP surface", () => {
     expect(content?._meta).toEqual({ ui: { prefersBorder: true } });
     const page = content !== undefined && "text" in content ? content.text : "";
     expect(page).toContain('<main id="kb-view">');
-    expect(page).toContain("<h1>All mentions</h1>");
+    expect(page).toContain("<h1>All connections</h1>");
     expect(page).toMatch(/Snapshot as of <time id="kb-as-of" datetime="\d{4}-/);
     // The refresh asks the host to read this same resource again.
     expect(page).toContain('"ui/initialize"');
@@ -197,7 +197,7 @@ describe("MCP surface", () => {
       id: "lens.all-mentions",
       format: "md",
     });
-    expect((body as { content: string }).content).toContain("# All mentions");
+    expect((body as { content: string }).content).toContain("# All connections");
     await close();
   });
 

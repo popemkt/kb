@@ -32,12 +32,16 @@ type LabelSettings = Parameters<Settings["defaultDrawNodeLabel"]>[2];
  * places them in the shared priority order (`byLabelPriority`), each beside
  * its node, clear of what the frame reserved first (a cluster's title), of
  * every label placed before it, and of every node at least as well connected.
+ * The hover pass draws between the two, so the node in focus takes its place
+ * first, and a node has one label whichever pass drew it.
  */
 interface LabelFrame {
   readonly sample: (out: GraphNodeBox[]) => void;
   nodes: GraphNodeBox[] | null;
   /** The boxes taken so far: reserved titles, then each placed label. */
   readonly placed: GraphLabelBox[];
+  /** Where each node named so far has its label, by id. */
+  readonly named: Map<string, LabelPlace>;
   readonly requests: { ctx: CanvasRenderingContext2D; data: LabelData; settings: LabelSettings }[];
 }
 const frames = new WeakMap<HTMLCanvasElement, LabelFrame>();
@@ -99,7 +103,13 @@ export function resetGraphLabels(
   canvases: Iterable<HTMLCanvasElement>,
   sampleNodes: (out: GraphNodeBox[]) => void,
 ): void {
-  const frame: LabelFrame = { sample: sampleNodes, nodes: null, placed: [], requests: [] };
+  const frame: LabelFrame = {
+    sample: sampleNodes,
+    nodes: null,
+    placed: [],
+    named: new Map(),
+    requests: [],
+  };
   for (const canvas of canvases) frames.set(canvas, frame);
 }
 
@@ -120,7 +130,8 @@ interface LabelPlace {
  * A label's text, fitted and set in its style, and the places it may stand,
  * best first: right of its node, left of it, then centred above and below
  * it — a hub ringed by its neighbours on both sides is still labelled over
- * or under itself. Every place is clamped into the frame.
+ * or under itself. Every place is clamped into the frame, and one the clamp
+ * pushed back over the node itself is left out while another stands clear.
  */
 function measured(ctx: CanvasRenderingContext2D, data: LabelData, settings: LabelSettings) {
   const { style } = labelLook();
@@ -152,7 +163,14 @@ function measured(ctx: CanvasRenderingContext2D, data: LabelData, settings: Labe
     place(clampX(data.x - width / 2), clampY(data.y - data.size - half - 2)),
     place(clampX(data.x - width / 2), clampY(data.y + data.size + half + 2)),
   ];
-  return { text, width: boxWidth, places };
+  const own = {
+    x: data.x - data.size,
+    y: data.y - data.size,
+    width: data.size * 2,
+    height: data.size * 2,
+  };
+  const beside = places.filter((at) => !overlapsGraphLabel(at.box, [own]));
+  return { text, width: boxWidth, places: beside.length > 0 ? beside : places };
 }
 
 function paint(ctx: CanvasRenderingContext2D, text: string, at: LabelPlace, width: number): void {
@@ -172,18 +190,23 @@ export const drawGraphLabel: Settings["defaultDrawNodeLabel"] = (ctx, data, sett
   const { text, width, places } = measured(ctx, data, settings);
   const first = places[0];
   if (first === undefined) return;
-  // The hover pass: always drawn, wherever is clear of other nodes, else beside it.
+  // The hover pass: always drawn, where the frame already named the node, else
+  // wherever is clear of other nodes, else beside it.
   const nodes = frame === undefined ? [] : nodesOf(frame);
-  const at = places.find((p) => !overlapsGraphLabel(p.box, nodes)) ?? first;
+  const at =
+    frame?.named.get(data.key) ?? places.find((p) => !overlapsGraphLabel(p.box, nodes)) ?? first;
+  frame?.placed.push(at.box);
+  frame?.named.set(data.key, at);
   paint(ctx, text, at, width);
 };
 
-/** A label's rank: sigma hands the node's own attributes through, `degree` among them. */
+/** A label's rank: sigma hands the node's own attributes through, `degree` and `matched` among them. */
 function rankOf(data: LabelData) {
   return {
     id: data.key,
     degree: "degree" in data && typeof data.degree === "number" ? data.degree : 0,
     focus: data.highlighted === true ? 1 : 0,
+    matched: "matched" in data && data.matched === true,
   };
 }
 
@@ -199,10 +222,15 @@ export function placeGraphLabels(canvas: HTMLCanvasElement): void {
     .splice(0)
     .toSorted((a, b) => byLabelPriority(rankOf(a.data), rankOf(b.data)));
   for (const { ctx, data, settings } of requests) {
+    if (frame.named.has(data.key)) continue;
     const { text, width, places } = measured(ctx, data, settings);
-    const { degree } = rankOf(data);
-    const free = places.find((p) => reserveFor(frame, p.box, degree));
-    if (free !== undefined) paint(ctx, text, free, width);
+    const { degree, matched } = rankOf(data);
+    // What a search names is asked for by name: it may stand over any node, never over another label.
+    const over = matched ? Infinity : degree;
+    const free = places.find((p) => reserveFor(frame, p.box, over));
+    if (free === undefined) continue;
+    frame.named.set(data.key, free);
+    paint(ctx, text, free, width);
   }
 }
 

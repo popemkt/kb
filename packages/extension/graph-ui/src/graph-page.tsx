@@ -45,6 +45,7 @@ import { paramsFromProps } from "@kb/views";
 import { GraphFrameContext, graphViewKey, type GraphFrame } from "./graph-frame";
 import { useRenderer } from "./use-renderers";
 import { useGraphTrace } from "./graph-trace";
+import { connectionCount } from "./graph-connections";
 import { useRelated } from "./graph-related";
 import { graphPath } from "./routes";
 
@@ -194,6 +195,11 @@ function useGraphPicking(
   const selection = selectedNode ? selectionFromNode(selectedNode) : null;
   const traced = useGraphTrace(active, lensGraph, wireNodes, selectedId);
   const related = useRelated(active, lensGraph, wireNodes, selectedId);
+  const connections = useMemo(() => {
+    if (active === null || selectedId === null) return 0;
+    const drawn = new Set(lensGraph.nodes.map((node) => node.id));
+    return connectionCount(wireNodes, drawn, active, selectedId);
+  }, [active, lensGraph.nodes, wireNodes, selectedId]);
   const { trace, pick: pickTraceEnd, clear: clearTrace } = traced;
   // While a trace waits for its end, the next node selected is that end.
   const setSelection = useCallback(
@@ -203,6 +209,8 @@ function useGraphPicking(
     },
     [pickTraceEnd],
   );
+  // Search going to a node selects it as a click does, but ends no trace: the trace card offers to.
+  const arrive = useCallback((id: string) => setSelectedId(id), []);
   const [savingTrace, setSavingTrace] = useState(false);
   const saveTrace = useCallback(
     async (name: string) => {
@@ -232,7 +240,17 @@ function useGraphPicking(
     clearTrace();
   }, [clearTrace]);
 
-  return { selection, setSelection, clearSelection, traced, related, saveTrace, savingTrace };
+  return {
+    selection,
+    setSelection,
+    arrive,
+    clearSelection,
+    traced,
+    related,
+    connections,
+    saveTrace,
+    savingTrace,
+  };
 }
 
 /** The renderer's settings, read off the perspective node through its key. */
@@ -394,11 +412,13 @@ export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPag
             onClearSelection={picking.clearSelection}
             onOpenNode={onNodeOpen}
             onSearchChange={setSearchHighlight}
+            onArrive={picking.arrive}
             onFilterChange={setFilterIds}
             queryError={lensGraph.queryError}
             perspective={active}
             trace={traced}
             related={picking.related}
+            connections={picking.connections}
             onSaveTrace={(name) => void picking.saveTrace(name)}
             savingTrace={picking.savingTrace}
           >
@@ -496,7 +516,7 @@ function GraphPageHeader({
       </button>
       <span className="text-label text-faint-foreground">
         {lensGraph.dropped > 0
-          ? `top ${lensGraph.nodes.length} of ${lensGraph.nodes.length + lensGraph.dropped} nodes by degree`
+          ? `${lensGraph.nodes.length} of ${lensGraph.nodes.length + lensGraph.dropped} nodes`
           : `${lensGraph.nodes.length} nodes`}{" "}
         · {lensGraph.edges.length} edges
       </span>

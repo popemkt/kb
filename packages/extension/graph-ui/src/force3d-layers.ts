@@ -10,7 +10,13 @@ import { Group, type PerspectiveCamera } from "three/webgpu";
 import type { ScenePalette } from "@kb/scene";
 import { disposeGraph, type SceneStage } from "@kb/scene-gpu";
 import { EmphasisFade } from "./graph-fade";
-import { graphFocus, type GraphEmphasis } from "./graph-interaction";
+import {
+  graphFocus,
+  graphNeighborhood,
+  mayBeNamed,
+  namedMatches,
+  type GraphEmphasis,
+} from "./graph-interaction";
 import { approachRate, type Timing } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 import type { LensEdge, LensLinkStyle } from "@kb/graph";
@@ -430,15 +436,18 @@ export class GraphLayers {
     }
     const active = graphFocus(emphasis.selectedNodeId, hovered);
     this.particles?.setLinks(particleLinks(topology, active, MAX_PARTICLE_LINKS));
+    const matches = namedMatches(emphasis);
+    const neighborhood = graphNeighborhood(active, topology.edges);
     const wanted = new Set<number>();
     if (settings.showLabels) {
-      for (const i of this.byPriority.slice(0, settings.labelTopN)) wanted.add(i);
-      for (const id of [active, ...(emphasis.highlightIds ?? [])]) {
+      for (const i of this.byPriority.slice(0, settings.labelTopN))
+        if (mayBeNamed(topology.nodes[i]?.id ?? "", emphasis, matches, neighborhood)) wanted.add(i);
+      for (const id of [active, ...(matches ?? [])]) {
         const i = id === null ? undefined : topology.index.get(id);
         if (i !== undefined) wanted.add(i);
       }
     }
-    this.labels.want(wanted);
+    this.labels.want(wanted, matches);
     this.moved = true;
     this.stage.invalidate();
   }

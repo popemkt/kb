@@ -1,8 +1,9 @@
 import { useMemo } from "react";
-import { browserHost, useWireNodes } from "@kb/ui-sdk";
+import { useWireNodes } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { graphBindingOptions, type GraphBindingOption } from "./graph-bindings";
 import {
+  isEdgeKind,
   sourceValue,
   type LensPerspective,
   TreeView,
@@ -14,7 +15,7 @@ import {
   type GraphSourceKind,
 } from "@kb/graph";
 import type { WireNode } from "@kb/contracts";
-import { setLensProp } from "./lens-writes";
+import { setLensEdgeKinds, setLensProp } from "./lens-writes";
 import { useRenderer } from "./use-renderers";
 
 /**
@@ -79,11 +80,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
                         const next = e.target.checked
                           ? [...perspective.edgeKinds, option.value]
                           : perspective.edgeKinds.filter((k) => k !== option.value);
-                        void browserHost().writes.replaceField(
-                          perspective.id,
-                          GRAPH_IDS.lensEdgeKindsField,
-                          (next.length ? next : ["none"]).map(sourceValue),
-                        );
+                        void setLensEdgeKinds(perspective.id, next.filter(isEdgeKind));
                       }}
                     />
                     {option.label}

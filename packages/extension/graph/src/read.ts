@@ -12,17 +12,10 @@
 import { nodeName, relationInverseOf } from "@kb/model";
 import { collectEdges, type LensEdge, type LensSource } from "./edges.ts";
 import { explainHop, hopLabel, relationOfEdge, type HopLabels } from "./explain.ts";
-import type { EdgeKind } from "./lens.ts";
+import { ALL_EDGE_KINDS, type EdgeKind } from "./edge-kinds.ts";
 import { projectionOf } from "./projection.ts";
 import { suggest, type SuggestOptions, type SuggestReasons } from "./suggest.ts";
-import { trace, type TraceOptions, type TraceReason } from "./trace.ts";
-
-/**
- * What a trace walks when it names no kinds: every relationship the graph
- * draws, typed relations included, because a trace looks for connections a
- * single lens may not show.
- */
-export const DEFAULT_TRACE_KINDS: readonly EdgeKind[] = ["mention", "child", "ref-prop"];
+import { trace, TRACE_DEFAULTS, type TraceOptions, type TraceReasonCode } from "./trace.ts";
 
 /** A hop as a reader reads it: which way its edge points, what it is called, and the sentence it makes. */
 export interface TracedHop {
@@ -38,6 +31,12 @@ export interface TracedPath {
   readonly nodes: readonly string[];
   readonly hops: readonly TracedHop[];
   readonly hubCost: number;
+}
+
+/** Why a trace found no path, in a sentence that names its ends. */
+interface TraceReason {
+  readonly code: TraceReasonCode;
+  readonly message: string;
 }
 
 export interface TraceAnswer {
@@ -69,7 +68,7 @@ function walked(
 }
 
 export function traceOf(nodes: readonly LensSource[], request: TraceRequest): TraceAnswer {
-  const { from, to, kinds = DEFAULT_TRACE_KINDS, within, ...options } = request;
+  const { from, to, kinds = ALL_EDGE_KINDS, within, ...options } = request;
   const labels = hopLabelsOf(nodes);
   const result = trace(
     projectionOf(walked(nodes, within, [from, to]), new Set(kinds)),
@@ -90,9 +89,25 @@ export function traceOf(nodes: readonly LensSource[], request: TraceRequest): Tr
         sentence: explainHop(hop, labels),
       })),
     })),
-    reason: result.reason,
+    reason: result.reason === null ? null : reasonOf(result.reason, request, labels),
     warnings: result.warnings,
   };
+}
+
+const counted = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+function reasonOf(
+  code: TraceReasonCode,
+  { from, to, visitCap, maxHops }: TraceRequest,
+  { textOf }: HopLabels,
+): TraceReason {
+  const ends = `${textOf(from)} and ${textOf(to)}`;
+  const messages: Record<TraceReasonCode, string> = {
+    "same-node": `${textOf(from)} is both ends of the trace.`,
+    unreached: `Nothing connects ${ends} within ${counted(maxHops ?? TRACE_DEFAULTS.maxHops, "step")}.`,
+    capped: `Stopped after visiting ${counted(visitCap ?? TRACE_DEFAULTS.visitCap, "node")}, before anything was found to connect ${ends}.`,
+  };
+  return { code, message: messages[code] };
 }
 
 /** A suggestion as a reader reads it: the candidate named, its score and its reasons. */
@@ -112,7 +127,7 @@ export function suggestOf(
   nodes: readonly LensSource[],
   request: SuggestRequest,
 ): readonly SuggestedNode[] {
-  const { id, kinds = DEFAULT_TRACE_KINDS, within, ...options } = request;
+  const { id, kinds = ALL_EDGE_KINDS, within, ...options } = request;
   const labels = hopLabelsOf(nodes);
   return suggest(projectionOf(walked(nodes, within, [id]), new Set(kinds)), id, options).map(
     (s) => ({
@@ -144,7 +159,7 @@ export interface EdgesAnswer {
  * each, in the order named, so what the graph elides draws no edge.
  */
 export function edgesAmong(nodes: readonly LensSource[], request: EdgesRequest): EdgesAnswer {
-  const { ids, kinds = DEFAULT_TRACE_KINDS, within } = request;
+  const { ids, kinds = ALL_EDGE_KINDS, within } = request;
   const kept = [...new Set(ids)].filter((id) => within === undefined || within.has(id));
   const labels = hopLabelsOf(nodes);
   const edges = collectEdges(nodes, new Set(kept), new Set(kinds));
@@ -155,17 +170,17 @@ export function edgesAmong(nodes: readonly LensSource[], request: EdgesRequest):
 }
 
 /**
- * The labels a node set gives a hop: a node by its name (`nodeName`, else
- * its id), and a relation by its
- * field node's text, read back by the field's inverse label when it has one.
+ * The labels a node set gives a hop: a node by its name (`nodeName`), and a
+ * relation by its field node's text, read back by the field's inverse label
+ * when it has one. One with no name says so; an id is never a word.
  */
 export function hopLabelsOf(nodes: readonly LensSource[]): HopLabels {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const textOf = (id: string): string => nodeName(id, (ref) => byId.get(ref)) || id;
+  const nameOf = (id: string): string => nodeName(id, (ref) => byId.get(ref));
   return {
-    textOf,
+    textOf: (id) => nameOf(id) || "Untitled",
     relationOf: (fieldId) => ({
-      label: textOf(fieldId),
+      label: nameOf(fieldId) || "Unnamed field",
       inverse: relationInverseOf(byId.get(fieldId)),
     }),
   };

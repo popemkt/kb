@@ -1775,7 +1775,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the graph legend overlays a renderer that cannot pan
 
 - **expected** — A renderer that cannot move its content (treemap: no zoom, no pan) lays out around the legend, so an open legend covers nothing for good
-- **current** — The legend floats over the canvas's top-left corner open by default over every renderer; over the treemap it covers the first tile until folded
+- **current** — The legend floats over the canvas's top-left corner, open at first over every renderer unless the graph's frame is compact (compactStage), where it starts folded; over the treemap the open legend covers the first tile until folded.
 - **impact** — On the treemap the top-left tile is hidden behind an open legend until the user folds it
 - **closes** — The canvas frame hands a non-panning renderer the legend's box as an inset its layout avoids, one rule over capabilitiesFor; folding at first was tried and dropped because the render suite pins the legend open over the treemap
 - **node** — `01M3F6FR67AC4JT3D66G7J0915`
@@ -1796,14 +1796,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A regression in how the 2D host disposes sigma, or re-reads tokens on an appearance change, goes unnoticed by the unit run.
 - **closes** — Run the renderer contract suite in the browser lane (Playwright with WebGL), or give sigma a headless WebGL context in the unit run, and drop the todo rows.
 - **node** — `01M3EGV5616VKVV4J76ABC5XX2`
-
-### GAP: the graph's node cap keeps tag hubs and drops the nodes they join
-
-- **expected** — With many tags and the Type or All reference fields edge kinds on, the graph's max-nodes cap keeps a picture that still shows relations: the nodes and the edges between them, a tag hub only with the nodes it joins.
-- **current** — applyMaxNodesCap (graph-ui/src/graph-lens.ts) keeps the maxNodes (500 by default) highest-degree nodes. Since tags are drawn as nodes (ux/tags-visible), every tagged node gets a tag edge, so the tags are the highest-degree nodes: a stress check found the cap kept only tag hubs and dropped the nodes they join, so the picture had no edges.
-- **impact** — On a large store with many tags, turning on Type or All reference fields shows a cloud of unconnected tag nodes instead of a graph, and the dropped count gives no hint why.
-- **closes** — The cap ranks by something that keeps edges (for example keep a node only with neighbours, or count a tag edge less than a content edge), or tag edges collapse into a tag's colour once the cap applies; a graph-lens test with more tags than the cap pins it.
-- **node** — `01M80WQRH65A6A8JT5JQCMS76K`
 
 ### GAP: the inline markdown parser is a 41-branch hand-rolled scanner
 
@@ -3691,6 +3683,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Replace the three classes with the warning token. That is a visible colour change, so it lands as its own commit outside the no-visual-change token restructure (wave 2026-09-24 f1).
 - **rule** — Design tokens: no bypass
 - **node** — `01M3AD9BRB1C5YMJFDQC1MDAFA`
+
+### GAP: the graph's node cap keeps tag hubs and drops the nodes they join
+
+- **expected** — With many tags and the Type or All reference fields edge kinds on, the graph's max-nodes cap keeps a picture that still shows relations: the nodes and the edges between them, a tag hub only with the nodes it joins.
+- **current** — applyMaxNodesCap (graph-ui/src/graph-lens.ts) keeps the maxNodes (500 by default) highest-degree nodes. Since tags are drawn as nodes (ux/tags-visible), every tagged node gets a tag edge, so the tags are the highest-degree nodes: a stress check found the cap kept only tag hubs and dropped the nodes they join, so the picture had no edges.
+- **impact** — On a large store with many tags, turning on Type or All reference fields shows a cloud of unconnected tag nodes instead of a graph, and the dropped count gives no hint why.
+- **closes** — The cap ranks by something that keeps edges (for example keep a node only with neighbours, or count a tag edge less than a content edge), or tag edges collapse into a tag's colour once the cap applies; a graph-lens test with more tags than the cap pins it.
+- **node** — `01M80WQRH65A6A8JT5JQCMS76K`
 
 ### GAP: the JSONL tx tail is not atomic with the node write
 

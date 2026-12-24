@@ -5,6 +5,8 @@ import type { LensNode } from "./graph-lens";
 
 interface GraphLegendProps {
   nodes: LensNode[];
+  /** The graph's frame is compact (`compactStage`): the legend stands folded until it is opened. */
+  compact: boolean;
   onFilterChange: (ids: Set<string> | null) => void;
 }
 
@@ -15,8 +17,10 @@ interface TagBucket {
   nodeIds: string[];
 }
 
-export function GraphLegend({ nodes, onFilterChange }: GraphLegendProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function GraphLegend({ nodes, compact, onFilterChange }: GraphLegendProps) {
+  // The fold a person chose holds however the frame is sized; one they never touched follows it.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const collapsed = chosen ?? compact;
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
 
   const buckets = useMemo(() => {
@@ -75,11 +79,11 @@ export function GraphLegend({ nodes, onFilterChange }: GraphLegendProps) {
   if (buckets.length <= 1 && activeFilters.size === 0) return null;
 
   return (
-    <div className="absolute left-3 top-3 z-20 flex max-h-[calc(100%-1.5rem)] flex-col rounded-lg border border-foreground/8 bg-popover/90 shadow-floating backdrop-blur-sm">
+    <div className="mr-auto flex max-h-full flex-col rounded-lg border border-foreground/8 bg-popover/90 shadow-floating backdrop-blur-sm">
       <button
         type="button"
         className="flex items-center gap-1.5 px-2.5 py-1.5 text-label font-medium text-muted-foreground hover:text-foreground"
-        onClick={() => setCollapsed((v) => !v)}
+        onClick={() => setChosen(!collapsed)}
         aria-label={collapsed ? "Expand legend" : "Collapse legend"}
       >
         <FunnelIcon size={12} />

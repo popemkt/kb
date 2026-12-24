@@ -41,5 +41,4 @@ export {
   LIST_FIELDS_QUERY,
   LIST_TAGS_QUERY,
   backlinksQuery,
-  neighbourhoodQuery,
 } from "./queries.ts";

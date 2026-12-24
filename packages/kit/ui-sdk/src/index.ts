@@ -409,7 +409,6 @@ export {
   type NodeIndex,
   queryBacklinks,
   queryFamilyViewNodes,
-  queryNeighbourhood,
   queryRecords,
   type QueryRecords,
   RemoteIndex,
@@ -612,6 +611,7 @@ export { setToastSink, toast, type ToastAction } from "./lib/toast";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
 export { useNarrowViewport, useNothingHovers } from "./lib/viewport";
+export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";
 export { EDGE_FADE_CLASS, type ScrollEdges, scrollEdgesOf, useEdgeFade } from "./lib/edge-fade";
 export { useLoadSeed } from "./lib/load-seed";

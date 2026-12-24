@@ -53,7 +53,7 @@ const diagramInput = z
       .array(z.string())
       .optional()
       .describe(
-        'For a query: the relationships drawn, as ext.graph.edges takes them (mention, child, ref-prop, "prop:<field id>"); default mention, child and ref-prop',
+        "For a query: the relationships drawn, as ext.graph.edges takes them; default all of them",
       ),
     includeSystem: z
       .boolean()

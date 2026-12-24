@@ -37,7 +37,7 @@ describe("the Graph section's selector", () => {
       wireNode("other", "nope"),
     ];
     expect(listPerspectiveNavItems(runOver(wire), wire)).toEqual([
-      { id: GRAPH_IDS.lensAllMentions, label: "All mentions" },
+      { id: GRAPH_IDS.lensAllMentions, label: "All connections" },
       { id: "p1", label: "Lens A" },
     ]);
     expect(listPerspectiveNavItems(() => [], wire)).toEqual([]);

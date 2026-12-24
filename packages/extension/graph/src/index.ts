@@ -27,29 +27,31 @@ export {
   type RendererKey,
   type RendererTraits,
 } from "./views.ts";
+export {
+  ALL_EDGE_KINDS,
+  DEFAULT_EDGE_KINDS,
+  drawsEdgeKind,
+  isEdgeKind,
+  TAG_EDGE_KIND,
+  type EdgeKind,
+} from "./edge-kinds.ts";
 export { collectEdges, edgeKey, type LensEdge, type LensSource } from "./edges.ts";
 export { visibleNodes } from "./scaffolding.ts";
 export { suggestsRelations } from "./settings.ts";
-export { adjacencyOf, projectionOf, type Adjacency, type GraphProjection } from "./projection.ts";
 export {
-  TRACE_DEFAULTS,
-  trace,
-  type TraceHop,
-  type TraceOptions,
-  type TracePath,
-  type TraceReason,
-  type TraceResult,
-} from "./trace.ts";
-export {
-  SUGGEST_DEFAULTS,
-  suggest,
-  type SuggestOptions,
-  type SuggestReasons,
-  type Suggestion,
-} from "./suggest.ts";
+  adjacencyOf,
+  degreeOf,
+  projectionOf,
+  type Adjacency,
+  type GraphProjection,
+} from "./projection.ts";
+export { Heap } from "./heap.ts";
+export { TRACE_DEFAULTS, trace, type TraceHop } from "./trace.ts";
+export { SUGGEST_DEFAULTS, suggest, type Suggestion } from "./suggest.ts";
 export {
   explainHop,
   hopLabel,
+  relationName,
   relationOfEdge,
   type HopLabels,
   type Relation,
@@ -62,7 +64,6 @@ export {
   DEFAULT_CLUSTER_BY,
   DEFAULT_COLOR_BY,
   DEFAULT_FIXED_COLOR,
-  DEFAULT_EDGE_KINDS,
   DEFAULT_EDGE_LABELS,
   DEFAULT_LABEL_DENSITY,
   DEFAULT_LAYOUT,
@@ -81,7 +82,6 @@ export {
   decodeLensConfig,
   encodeLensConfig,
   sourceValue,
-  type EdgeKind,
   type LensLabelDensity,
   type LensLayout,
   type LensLinkStyle,
@@ -116,7 +116,6 @@ export {
 } from "./actions.ts";
 export { typedRelation, type RelationRefusal, type RelationTyping } from "./relation.ts";
 export {
-  DEFAULT_TRACE_KINDS,
   edgesAmong,
   hopLabelsOf,
   suggestOf,

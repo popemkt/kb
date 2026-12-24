@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { EdgeKindSchema } from "@kb/contracts";
 import { subjectRootOf, viewKey, type ViewKey } from "@kb/views";
+import { GRAPH_IDS } from "./ids.ts";
 import {
   LENS_SETTINGS,
   LensParams,
@@ -39,8 +40,14 @@ export const NeighbourhoodParams = Schema.Struct({
   edges: Schema.Array(EdgeKindSchema),
   /** The renderer that draws it, by its view's option (`LensRenderer`). */
   renderer: Schema.String,
-  /** What the renderer draws with: the lens settings, each one's schema. */
-  settings: Schema.Struct(LENS_SETTINGS),
+  /**
+   * What the renderer draws with: the lens settings, each one's schema. With
+   * no word on `edgeLabels`, it names its links while they are few.
+   */
+  settings: Schema.Struct({
+    ...LENS_SETTINGS,
+    edgeLabels: Schema.optionalKey(LENS_SETTINGS.edgeLabels),
+  }),
 }).annotate({
   description:
     "A node's neighbourhood: the nodes within hops of root along edges, in either direction, drawn by the renderer view whose option renderer names, with settings. Stored, root is lens.focus, else the node it is shown for.",
@@ -59,12 +66,16 @@ export const NeighbourhoodView = viewKey(
   {
     read: (props, host, report) => {
       const lens = decodeLensConfig(props, report);
+      const { edgeLabels, ...settings } = lens;
       return {
         root: subjectRootOf(props, host),
         hops: lens.hops ?? 1,
         edges: lens.edgeKinds,
         renderer: lens.renderer,
-        settings: lens,
+        settings:
+          props[GRAPH_IDS.lensEdgeLabelsField] === undefined
+            ? settings
+            : { ...settings, edgeLabels },
       };
     },
     write: ({ root, hops, edges, renderer, settings }) =>

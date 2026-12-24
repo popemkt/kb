@@ -192,6 +192,38 @@ describe("2D label placement samples the drawn frame", () => {
     expect(drawn).toHaveLength(0);
   });
 
+  it("keeps a match's label off its own node where the frame's edge pushes it back", () => {
+    const { ctx, canvas, drawn } = fakeContext();
+    const el = canvas as unknown as HTMLCanvasElement;
+    // What a search names may stand over any node, but its own dot is what it names.
+    resetGraphLabels([el], () => {});
+    const at = { ...label(790), key: "match", matched: true };
+    drawGraphLabel(ctx, at, settings);
+    placeGraphLabels(el);
+    const width = "A label".length * 6;
+    expect(drawn).toHaveLength(1);
+    expect((drawn[0]?.x ?? 0) + width).toBeLessThan(790 - at.size);
+  });
+
+  it("names the node in focus once, though both passes ask", () => {
+    const labels = fakeContext("sigma-labels");
+    const hovers = fakeContext("sigma-hovers");
+    const el = labels.canvas as unknown as HTMLCanvasElement;
+    const { sample } = world();
+    resetGraphLabels([labels.canvas, hovers.canvas] as unknown as HTMLCanvasElement[], sample);
+    // A match may stand over the node on its right; the hover pass goes left of it.
+    const focused = { ...label(270), key: "focused", matched: true, highlighted: true };
+    drawGraphLabel(labels.ctx, focused, settings);
+    drawGraphLabel(labels.ctx, { ...label(200), key: "other", degree: 9 }, settings);
+    drawGraphHover(hovers.ctx, focused, settings);
+    placeGraphLabels(el);
+    expect(hovers.drawn).toHaveLength(1);
+    expect(hovers.drawn[0]?.x).toBeLessThan(270);
+    // The other node's label keeps clear of the one the hover pass placed.
+    expect(labels.drawn).toHaveLength(1);
+    expect(labels.drawn[0]?.x).toBeLessThan(200 - 42);
+  });
+
   it("keeps a label off a box the frame reserved first (a cluster title)", () => {
     const { ctx, canvas, drawn } = fakeContext();
     const el = canvas as unknown as HTMLCanvasElement;

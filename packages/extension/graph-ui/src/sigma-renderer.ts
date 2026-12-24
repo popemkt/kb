@@ -19,6 +19,7 @@ import { LINK_STYLES } from "./graph-link-styles";
 import type { FA2Controller } from "./fa2-layout";
 import { NodeDrag } from "./graph-drag";
 import { placedDrag, sigmaDragSurface } from "./sigma-drag";
+import { sigmaFrame, type SigmaFrame } from "./sigma-frame";
 import type { GraphCameraControls } from "./graph-camera-controls";
 import { selectionFromNode, type GraphSelection } from "./graph-selection";
 import {
@@ -83,6 +84,7 @@ export interface SigmaMountOptions {
 
 export interface MountedSigma {
   readonly sigma: Sigma;
+  readonly frame: SigmaFrame;
   /** The cluster hulls drawn under the graph, when it is clustered. */
   readonly hulls: ReturnType<typeof clusterHulls> | null;
   readonly unmount: () => void;
@@ -113,6 +115,7 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
     itemSizesReference: "positions",
     zoomToSizeRatioFunction: (ratio) => ratio,
   });
+  const frame = sigmaFrame(sigma);
   // A glyph painted before the UI face has loaded is painted again once it has.
   let mounted = true;
   if ("fonts" in document)
@@ -152,6 +155,7 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
     (el as HTMLElement & { __kbSigma?: Sigma }).__kbSigma = sigma;
   return {
     sigma,
+    frame,
     hulls,
     unmount: () => {
       mounted = false;
@@ -202,6 +206,7 @@ interface SigmaPickTarget {
 
 export interface SigmaInput {
   readonly target: () => SigmaPickTarget;
+  readonly frame: SigmaFrame;
   readonly hulls: MountedSigma["hulls"];
   /** The force layout while one runs: a drag moves a node in it, else in the placed layout. */
   readonly layout: () => FA2Controller | null;
@@ -226,7 +231,7 @@ export interface SigmaInput {
 export function wireSigmaInput(sigma: Sigma, el: HTMLElement, input: SigmaInput): () => void {
   const { target, hulls, hovered, markCamera, refresh, setTooltip } = input;
   const placed = placedDrag(sigma.getGraph());
-  const drag = new NodeDrag(() => input.layout() ?? placed, sigmaDragSurface(sigma));
+  const drag = new NodeDrag(() => input.layout() ?? placed, sigmaDragSurface(sigma, input.frame));
   let suppressClick = false;
   /** The node the last click landed on, which a double-click must land on again to open. */
   let clicked: string | null = null;

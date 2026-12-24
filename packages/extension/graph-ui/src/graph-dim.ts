@@ -1,25 +1,5 @@
 import { toRenderableColor } from "@kb/ui-sdk";
 
-/** Theme-independent graph emphasis. Keep semantic node colour and only vary
- * alpha, so search, filters and neighbourhood focus compose predictably. */
-export function composeGraphAlpha(...factors: readonly number[]): number {
-  return Math.min(1, ...factors);
-}
-
-export function graphNodeAlpha(input: {
-  includedByFilter: boolean;
-  includedBySearch: boolean;
-  includedByFocus: boolean;
-  includedByTrace: boolean;
-}): number {
-  return composeGraphAlpha(
-    input.includedByFilter ? 1 : 0.2,
-    input.includedBySearch ? 1 : 0.2,
-    input.includedByFocus ? 1 : 0.2,
-    input.includedByTrace ? 1 : 0.2,
-  );
-}
-
 /**
  * The same colour and alpha, premultiplied, for a WebGL renderer that blends
  * `ONE, ONE_MINUS_SRC_ALPHA` (sigma does): it reads a straight-alpha colour

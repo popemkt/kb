@@ -7,7 +7,12 @@ import { type PageWrites, type PropValue, syncUiPlugins, type ViewProposal } fro
 import { SYSTEM_IDS } from "@kb/model";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { decodePerspective, TreeView } from "@kb/graph";
-import { saveGraphPerspective, setGraphRenderer, setLensProp } from "./lens-writes";
+import {
+  saveGraphPerspective,
+  setGraphRenderer,
+  setLensEdgeKinds,
+  setLensProp,
+} from "./lens-writes";
 
 type Call = readonly [string, ...unknown[]];
 
@@ -58,6 +63,19 @@ describe("lens writes", () => {
   it("replaces every lens field whole with its one value", async () => {
     await setLensProp(perspective.id, "lens.field", { t: "num", v: 3 });
     expect(calls).toEqual([["replaceField", perspective.id, "lens.field", [{ t: "num", v: 3 }]]]);
+  });
+
+  it("replaces the relationships whole, and stores none as a choice rather than unset", async () => {
+    await setLensEdgeKinds(perspective.id, ["child", "prop:f.rule"]);
+    await setLensEdgeKinds(perspective.id, []);
+    const stored = calls.map(([, , , values]) => values);
+    expect(stored).toEqual([
+      [
+        { t: "ref", v: "sys.graph.source.containment" },
+        { t: "ref", v: "f.rule" },
+      ],
+      [{ t: "ref", v: "sys.graph.source.none" }],
+    ]);
   });
 
   it("proposes a perspective as a view node of its renderer's params, named or defaulted", async () => {

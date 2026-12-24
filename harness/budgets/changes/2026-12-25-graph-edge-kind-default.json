@@ -1,0 +1,8 @@
+{
+  "reason": "The graph's edge kinds have one default, with the tag as a kind of its own, and a stored neighbourhood says whether it names its links or leaves that to how many there are. Both are read in @kb/graph, which the CLI composes: 373 bytes, 76 more than the neighbourhood's walk along its drawn links saved.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 76
+    }
+  }
+}

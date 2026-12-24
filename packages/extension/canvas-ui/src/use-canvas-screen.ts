@@ -17,8 +17,7 @@ import {
 } from "./canvas-camera.ts";
 import { visibleItemIds } from "./canvas-visible";
 import type { CanvasSelection } from "./canvas-selection";
-import { usePaneScreen, type PaneCommand, type PaneSelection } from "@kb/ui-sdk";
-import { useStageSize } from "./use-stage-size";
+import { usePaneScreen, useStageSize, type PaneCommand, type PaneSelection } from "@kb/ui-sdk";
 import { useAtRest } from "./use-steady";
 
 interface CanvasScreenInput {

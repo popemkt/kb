@@ -46,6 +46,8 @@ import {
   createViewLayout,
   type PointerKind,
   createViewEvents,
+  compactStage,
+  useStageSize,
 } from "@kb/ui-sdk";
 import { useCanvasProjection } from "./use-canvas-projection";
 import { CanvasOverlays } from "./canvas-overlays";
@@ -53,8 +55,6 @@ import { CanvasShortcutsSheet } from "./canvas-shortcuts-sheet";
 import { CanvasStage } from "./canvas-stage";
 import { CanvasViewWidget } from "./canvas-view-widget";
 import { CanvasDock } from "./canvas-dock";
-import { compactStage } from "./canvas-stage-layout";
-import { useStageSize } from "./use-stage-size";
 import { CanvasStylePanel } from "./canvas-style-panel";
 import { CanvasLaserLayer } from "./canvas-laser-layer";
 import { useCanvasCamera } from "./use-canvas-camera";

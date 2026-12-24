@@ -2295,8 +2295,11 @@ The graph is the CodeFlow-parity surface: every renderer is
 rather than by navigation.
 
 - **Select-in-place.** A single click selects: the neighbourhood stays lit,
-  non-neighbours dim to ~15% alpha, and an info card (label, tags, degree,
-  Open/Focus) appears. Background click and `Escape` clear. Double-click,
+  non-neighbours dim to ~15% alpha, and an info card (label, tags,
+  connections, Open/Focus) appears. The card counts the connections the store
+  holds (`connectionCount`: the kinds a graph draws by default and the view's
+  own, among the nodes the graph shows) and says when the view draws fewer:
+  "26 connections · 1 drawn here". Background click and `Escape` clear. Double-click,
   `Enter`, ⌘/Ctrl-click and the card's Open button all navigate to the outline.
   Hover does the same lighting through `nodeReducer`/`edgeReducer` only — hover
   and selection never mutate graph data.
@@ -2339,11 +2342,16 @@ rather than by navigation.
   second node, or a ⇧-click on it, trace from the selection: the page runs
   `@kb/graph`'s `traceOf` over the nodes drawn and the lens's edge kinds
   (DESIGN.md → [Trace and suggest](DESIGN.md#trace-and-suggest)), and the
-  paths light in place through the shared emphasis alpha (`traceIds`, beside
-  search, legend and neighbourhood) while everything else dims. The trace
+  paths light in place (`traceIds`, in "What is lit is one rule" below)
+  while everything else dims. The trace
   card takes the selection card's place and lists each path's hops as
-  sentences, the reason when there is no path, and "Save as perspective",
-  which writes a graph view node whose lens names the trace. The trace is
+  sentences, and "Save as perspective", which writes a graph view node whose
+  lens names the trace. Where the graph draws no path the page looks past it
+  (`traceHere`): along every relationship, through every node the graph
+  shows. A way found there is said to be undrawn, with what the graph leaves
+  out ("Not joined by what this graph draws. Joined by rule:") and "Draw
+  it", which adds those kinds to the view's; "Nothing connects …" is said
+  only of the whole graph. The trace is
   ephemeral, like search, and belongs to the perspective it was begun in;
   `Escape` and the card's ✕ end it. Trace mode is a renderer capability
   (`capabilities.trace`), which the 2D renderers declare; a saved trace
@@ -2357,16 +2365,40 @@ rather than by navigation.
   its link weight).
 - **Related, not connected.** With the graph family's setting
   `graph.suggest-relations` on, the selection card lists the drawn nodes
-  `suggestOf` finds for the selection, each with its evidence and a
+  `suggestOf` finds for the selection, over the kinds the card counts, so a
+  node joined by a kind the view leaves out is not among them, each with its evidence and a
   "Link as…" picker of the ref fields that allow it (`relationFieldsFor`);
   picking one types the relation through `graph.relation.type` as the
   person's own gesture, so it never asks.
-- **Search and filter compose.** The toolbar search (`/` focuses) does
-  case-insensitive substring matching on labels, `Enter` cycles matches with an
-  animated camera move; the collapsible tag legend isolates a colour bucket on
-  click. The two intersect — a node must pass both to stay lit. Both are
-  **ephemeral**: filters, search and selection never persist, while a renderer
-  switch is a persisted prop write (`mutations.setLensRenderer`).
+- **Search goes to a node.** The toolbar search (`/` opens it; `Escape`
+  closes and forgets it) matches a node whose name holds the text, in any
+  case: the name the pickers rank best first, then the best connected
+  (`graph-ui/src/graph-search.ts`). `Enter` goes to the next match and
+  `⇧Enter` to the previous, round the end. Going to one selects it as a
+  click does (ring, name, neighbours, card), moves the camera to it where
+  the renderer can, and leaves the keyboard in the box. The count says where
+  that is: "10 matches", then "3 of 10"; "No match" of none, and nothing of
+  an empty box. The first twelve matches are named in place. While a trace's
+  end is still to be picked, going to a node does not pick it: the trace
+  card names it and offers "Trace to this".
+- **The chrome's top row** (`graph-canvas-frame.tsx`) holds the toolbar at
+  its right end and the legend at its left; what does not fit beside the
+  toolbar stands under it, so neither covers the other. In a compact frame
+  (`compactStage`, see "The compact stage") an open search replaces the
+  toolbar's buttons and takes the row's whole width, and the legend stands
+  folded until a person opens it; the fold they chose holds however the
+  frame is sized. With a coarse pointer the search has buttons to the next
+  and the previous match. A button's key is in its tooltip and its
+  `aria-keyshortcuts`, not in its name, and a coarse pointer is shown no
+  key.
+- **What is lit is one rule**, `graphEmphasisAlpha`, which every renderer
+  asks. The tag legend isolates a colour bucket on click, and what it leaves
+  out stays dimmed whatever else asks for it. Within it a node is lit by a
+  search that matches it, by the selection's (or hover's) neighbourhood, or
+  by a drawn trace's paths, so the node a search goes to brings its
+  neighbours with it. Filters, search and selection are **ephemeral**: they
+  never persist, while a renderer switch is a persisted prop write
+  (`mutations.setLensRenderer`).
 - **Directed, weighted edges.** A 2D edge is an arrow, straight or curved
   as the perspective's link style says (below); a curved pair of opposite
   links bows apart instead of overlapping. The edge projection (`@kb/graph`'s
@@ -2399,12 +2431,15 @@ rather than by navigation.
   every 2D layout, for two and three unequal cluster groups before and
   after separation, and after a size change on a still one: no two discs
   overlap beyond a hair, and the
-  largest radius stays under its stated bound.
+  largest radius stays under its stated bound. The camera frames at least
+  a stated stretch of the layout (`sigma-frame.ts`), so a graph of one node
+  is a dot with its name, not a disc filling the view.
 - **Honest empty and large states.** Zero matches renders guidance rather than
   a blank canvas; invalid EDN surfaces an amber warning chip (`queryError` on
-  the lens); a capped lens reports "top N of M nodes by degree" in the header's
-  node count, beside an "edit max-nodes" jump to the perspective node, so the
-  report stays in flow and never covers canvas chrome. Above
+  the lens); a capped lens reports "N of M nodes" in the
+  header's node count (which ones it keeps: DESIGN.md → Kinds, roles and
+  options → View nodes), beside an "edit max-nodes" jump to the perspective
+  node, so the report stays in flow and never covers canvas chrome. Above
   `LARGE_GRAPH_THRESHOLD` = 1500 nodes the renderer degrades deliberately:
   `hideEdgesOnMove`, label threshold 12 (from 7), label density 0.5 (from 0.8).
 - Cluster renderer: padded hulls with member-count labels, top-15 cluster cap,
@@ -2460,8 +2495,9 @@ looks like itself (P5).
   also falls with the square root of the node count past 400. Labels are
   placed in one priority, stated once in `graph-ui/src/graph-label-layout.ts`
   (`byLabelPriority`) and used by 2D, cluster and 3D alike: the node in
-  focus, then the best-connected, then by id — so a hub is labelled before
-  the leaves around it, whatever order the renderer asks in. A cluster's
+  focus, then the matches a search names, then the best-connected, then by
+  id — so a hub is labelled before the leaves around it, whatever order the
+  renderer asks in. A search's match may be named over any node but itself. A cluster's
   title takes its place in the same layout before any node label, so titles
   never pile on each other or on labels, and labels come in only once the
   nodes they name have arrived — one threshold, `labelArrived` in
@@ -2773,11 +2809,13 @@ manipulation feel professional rather than merely functional.
   touch. A finger carries an item by its words, and a tap on the one item
   selected opens them (Editing a face, below); a scroller inside a closed
   card is `touch-action: none` too, since a scroller starts its own.
-- **The compact stage** (`compactStage`, `canvas-stage-layout.ts`; the
-  design note `docs/research/2026-10-28-canvas-mobile.md`): a stage
+- **The compact stage** (`compactStage`, in `@kb/ui-sdk`; the canvas's
+  places on it, `canvas-stage-layout.ts`; the design note
+  `docs/research/2026-10-28-canvas-mobile.md`): a stage
   narrower than 720px (a phone upright, a side panel) or shorter than 480px
   (a phone on its side) stands its chrome compact, and every piece of
-  chrome reads that one answer. The tools stand in one row along the
+  chrome reads that one answer; a graph's frame reads it too ([Graph
+  (i2)](#graph-i2)). On a canvas, the tools stand in one row along the
   bottom, clear of the safe area, the rest behind More; the dock's panels
   stand folded; the view widget folds its axis gizmo away and keeps the
   view's name, which opens the view menu; the selection toolbar, present
@@ -4337,12 +4375,15 @@ the node it is shown for (`paramsFromProps`). A code caller's params are
 checked by `tsc`; nothing decodes them at the slot.
 
 - _`graph.neighbourhood`_ (graph plugin; `inline`, `page`) draws the
-  neighbourhood of `root` — the nodes within `hops` of it along `edges`,
-  either way — by hosting a renderer view the way the graph page does: it
-  extracts the graph (`extractNeighbourhood`, the page's extraction over
-  that node set), provides the `GraphFrame`, and draws the renderer named by
-  `renderer` with `settings` in a page-placed slot filling its box, for
-  `root`. Stored, its root is `lens.focus`, else the node it is shown for.
+  neighbourhood of `root` — the nodes within `hops` of it along the edges of
+  the kinds `edges`, which it draws — by hosting a renderer view the way the
+  graph page does: it extracts the graph (`extractNeighbourhood`, the page's
+  extraction of a lens focused on `root`), provides the `GraphFrame`, and
+  draws the renderer named by `renderer` with `settings` in a page-placed
+  slot filling its box, for `root`. Unless its lens says (`lens.edge-labels`),
+  it names each link while it draws no more than 60, since what joins the
+  nodes is what it is opened for. Stored, its root is `lens.focus`, else the
+  node it is shown for.
 - _`outline.snippet`_ (outline plugin; `inline`) is a read-only glimpse of
   the outline under `root`: its text, then descendants `depth` levels down,
   at most `maxRows` rows. Stored, its root is `lens.focus`, else the node it

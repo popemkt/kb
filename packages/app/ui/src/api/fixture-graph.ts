@@ -150,15 +150,10 @@ export const fixtureGraph: GraphSnapshot = {
     ...seedTree(SYSTEM_IDS.ontologyTag),
     node({
       id: "lens.all-mentions", // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
-      text: "All mentions",
+      text: "All connections",
       props: {
         "sys.f.view": [{ t: "ref", v: "sys.view.graph.force2d" }], // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
         "sys.f.lens.cluster-by": [{ t: "str", v: "parent" }], // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
-        // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
-        "sys.f.lens.edge-kinds": [
-          { t: "str", v: "mention" },
-          { t: "str", v: "child" },
-        ],
       },
     }),
     node({
