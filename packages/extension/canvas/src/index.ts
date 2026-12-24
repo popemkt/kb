@@ -218,6 +218,7 @@ export {
   GRID_STEP,
   restingOn,
   snapCanvasMove,
+  snapCanvasPoint,
   snapCarry,
   snapPrecise,
   snapToSurface,

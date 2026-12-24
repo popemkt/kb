@@ -13,10 +13,12 @@ import {
   paintOrder,
   placeItems,
   sideTerminal,
+  snapCanvasPoint,
   type CanvasDoc,
   type CanvasNode,
   type CanvasPresetKind,
   type CanvasSide,
+  type SnapGuide,
 } from "@kb/canvas";
 import { pastSlop, type PointerKind } from "@kb/ui-sdk";
 import { hitTest, type CanvasView, type ViewSize } from "./canvas-camera";
@@ -132,21 +134,52 @@ function arrowEnd(
   return item === undefined || isGroupNode(item) ? null : item;
 }
 
+/** Where the pointer has a draft, on the floor, and what is held: `free` is ⌘. */
+interface DraftReach {
+  readonly to: Spot;
+  readonly shiftKey: boolean;
+  readonly free: boolean;
+}
+
+/**
+ * The item `drag` has drawn out to `reach.to`, and the guides it snapped to:
+ * the two points it is drawn between align with the other items
+ * (`snapCanvasPoint`). ⌘ suspends that, as for any snap; ⇧ takes its place,
+ * since a square's side or a line's step already says where the end goes;
+ * and an arrow drawn from an item starts where that item was pressed.
+ */
+export function draftReach(
+  surface: Pick<DrawSurface, "doc" | "view">,
+  drag: DraftDrag,
+  { to, shiftKey, free }: DraftReach,
+): { readonly item: CanvasNode; readonly guides: SnapGuide[] } {
+  if (free || shiftKey)
+    return { item: draftItem(drag.preset, drag.id, drag.from, to, shiftKey), guides: [] };
+  const others = without(surface.doc, drag.id).nodes;
+  const snap = (at: Spot) => snapCanvasPoint(at, others, surface.view.zoom);
+  const from = drag.on === null ? snap(drag.from) : { at: drag.from, guides: [] };
+  const end = snap(to);
+  return {
+    item: draftItem(drag.preset, drag.id, from.at, end.at, false),
+    guides: [...from.guides, ...end.guides],
+  };
+}
+
 /**
  * The release of a draft at floor point `to` (`screen` on screen). It is a
  * click when it is let go within the slop of the press, however the pointer
  * wandered on the way: a click places its preset centred where it was
  * pressed. A drag writes what it drew: an arrow drawn from one item to
  * another as the edge between them, each end leaving its item on the side
- * that faces the other (`edgeDrawn`), and anything else as the item, placed
- * in its frame. Either is one history step, and is selected. An arrow from
+ * that faces the other (`edgeDrawn`), and anything else as the item, snapped
+ * as its preview was (`draftReach`) and placed in its frame. Either is one history step, and is selected. An arrow from
  * an item that is clicked, or let go back on its own item, draws nothing
  * (null): a stub lying on what it came from binds nothing.
  */
 export function draftDrawn(
   surface: DrawSurface,
   drag: DraftDrag,
-  release: { readonly to: Spot; readonly screen: Spot; readonly shiftKey: boolean },
+  release: DraftReach & { readonly screen: Spot },
 ): Drawn | null {
   const doc = without(surface.doc, drag.id);
   const { slop } = drag;
@@ -169,7 +202,9 @@ export function draftDrawn(
     );
   }
   // GAP [[01M5QP271PQ15E7WZ36KEN055N]] an arrow from an item to nothing is drawn free, not bound at its start
-  const item = draftItem(drag.preset, drag.id, drag.from, clicked ? null : to, release.shiftKey);
+  const item = clicked
+    ? draftItem(drag.preset, drag.id, drag.from, null, release.shiftKey)
+    : draftReach(surface, drag, release).item;
   return {
     doc: placeItems(doc, [item]),
     selection: selectNode(item.id),

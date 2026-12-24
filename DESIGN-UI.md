@@ -2640,7 +2640,11 @@ manipulation feel professional rather than merely functional.
   (`SNAP_TOL`, `@kb/canvas` `snap.ts`, which an agent's placements snap by too), one rule on all three axes: a move
   across the floor snaps on x and y and draws dashed guide lines, and an
   Alt-lift in 3D snaps to the bases and tops of other items (no line is
-  drawn up the z axis). The same module owns **surface snap**: an item
+  drawn up the z axis). An item being drawn out snaps the two points it is
+  drawn between to the edges and centres of other items, with the same
+  guides (`snapCanvasPoint`); `Shift`, which already says where the end goes,
+  takes the place of it, and an arrow drawn from an item starts where that
+  item was pressed. The same module owns **surface snap**: an item
   carried across the floor stands on the top of the highest solid its
   centre comes over (its footprint, not its box), and one taken off a pile
   comes down to the floor; an item raised off every solid keeps its

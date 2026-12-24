@@ -841,14 +841,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the scene gestures tell a right press that did not pan from a right drag, and open useCanvasContextMenu at the release with the item the 3D hit test names
 - **node** — `01M5QQVBJFGF3GKZJVF151CABJ`
 
-### GAP: canvas drafts and tool presses do not snap to items or the grid
-
-- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
-- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
-- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
-- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
-- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
-
 ### GAP: canvas handles and ports keep their mouse size under a finger
 
 - **expected** — The resize and rotate handles and the edge ports reach a coarse pointer's 40px (tldraw's), from the one statement of their size (canvas-chrome.ts), which the scripts' press mask reads too
@@ -2576,6 +2568,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A concurrent edit can be replaced by an older canvas document or parent link.
 - **closes** — Move Canvas document edits, related writes and import planning into the GraphWrites callback and prove concurrent edits survive on both store backends.
 - **node** — `01M7XES1FFV2N8AEZREJN7CQG7`
+
+### GAP: canvas drafts and tool presses do not snap to items or the grid
+
+- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
+- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
+- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
+- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
+- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
 
 ### GAP: canvas move release persists the unsnapped position
 
