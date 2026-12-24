@@ -22,7 +22,14 @@ export {
 } from "./keys.ts";
 export { syncPlugins } from "./sync.ts";
 
-export type { PointKey, PointSpec, PointReference, KernelHost, ServiceKey } from "./keys.ts";
+export type {
+  PointAbout,
+  PointKey,
+  PointSpec,
+  PointReference,
+  KernelHost,
+  ServiceKey,
+} from "./keys.ts";
 
 export {
   bindPluginAuthority,

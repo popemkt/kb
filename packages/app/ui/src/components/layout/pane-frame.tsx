@@ -8,6 +8,8 @@ import {
   ViewSlot,
   WorkspaceState,
   type ResolvedRoute,
+  pointMark,
+  ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
 import { RegionScrollbar } from "./region-scrollbar";
@@ -121,7 +123,11 @@ export function PaneFrame({ path, subject }: { readonly path: string; readonly s
   const route = matchRoute(useContributions(RoutePoint), path);
   const body = route === null ? NOT_FOUND : <RouteBody route={route} subject={subject} />;
   return (
-    <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col" data-pane-path={path}>
+    <div
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
+      data-pane-path={path}
+      {...pointMark(RoutePoint, ViewPoint)}
+    >
       {route?.chrome}
       {/* Above the router: the backdrop outlives the page under it, drawn in whichever head declares it. */}
       <PageBackdropHost>

@@ -5327,6 +5327,41 @@ fallback (each study on WebGL2 without WebGPU, or saying why it cannot
 start, in the render suite) — are tests; the lazy three chunk is the
 harness's fence above. Everything else here is prose, and its rule says so.
 
+### The atlas
+
+The atlas (`@kb/atlas-ui`, `/atlas`) shows every place a plugin can add to
+this kb, on the running app, so a person or an agent can see where an
+extension would go before writing one. It is an optional family, on by
+default, and an ordinary one: it contributes a view, a route, a sidebar row
+and a dock, and so appears on its own map. It declares no point and holds no
+list of points. Switched off, it takes nothing else with it.
+
+What it shows is read, never kept beside the thing it describes:
+
+- **What a point is** is the point's own `about`
+  ([DESIGN.md → Point specifications](DESIGN.md#point-specifications)), read
+  from `extension.list` for the server's hosts and from the page's kernel. A
+  point an extension declares is on the map as soon as it loads, and one
+  nobody has added to yet is shown as open.
+- **Where a point is** is a mark on the page. The component that reads a
+  point spreads `pointMark(point)` (`@kb/ui-sdk`, and `kb-ext-sdk/page` for
+  an extension) on the box it draws the contributions in. The atlas measures
+  the marked boxes; it draws no picture of the app. A page point with no box
+  on this screen is listed under "Elsewhere on the page".
+- **How to reach it** is read from the modules this host serves extensions
+  (`servedHostModule`): the key an extension imports, or the point's name for
+  `uses` when a plugin declared it.
+
+It has two maps and a dock. **On the page** draws the marks over a live copy
+of the app: a second page of this kb in a frame, scaled down, which the
+reader sends from route to route. It is looked at rather than worked in until
+the reader asks to use it, and then it is the real kb. **Behind the page**
+puts the points a call goes through on its steps (`CALL_STAGES`, in the order
+`invokeCall` runs them), with the points read outside a call below. The dock
+draws the same marks on the page the reader is on. Opening a point shows
+what it takes, who added to it, and the code that adds to it, which "Copy for
+an agent" copies as a brief.
+
 ### The gallery
 
 The gallery (`@kb/gallery-ui`, `/gallery`) is a visual composer over a

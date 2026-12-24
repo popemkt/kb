@@ -15,7 +15,7 @@
 // - the backdrop alone has almost no sharp edge at the crumbs' glyphs: its
 //   art leaves the crumb row clear.
 //
-// The longest file in the macOS render shards, and so in every Validate run:
+// The longest file in the render suite, and so in every Validate run:
 // todo [[01M9K0M5BF78P546ANFTVP8C50]] is making it cheaper.
 import { BACKDROP_STRENGTH_OPTION_IDS } from "@kb/appearance";
 import { SYSTEM_IDS } from "@kb/model";

@@ -25,6 +25,14 @@ import { FOOTPRINT_SOURCES, type FamilyKernel } from "./footprint.ts";
 const PointSpecSchema = z.object({
   cardinality: z.enum(POINT_CARDINALITIES),
   combine: z.string(),
+  about: z
+    .object({
+      title: z.string(),
+      noun: z.string(),
+      summary: z.string(),
+      at: z.string().optional(),
+    })
+    .optional(),
   kernel: z.union([z.enum(KERNEL_HOSTS), z.array(z.enum(KERNEL_HOSTS)).readonly()]),
   tier: z.enum(POINT_TIERS),
   keyBy: z.string().optional(),
@@ -161,12 +169,13 @@ export function organisationOf(
 }
 
 function describeSpec(point: PointKey<unknown>): z.infer<typeof PointSpecSchema> {
-  const { cardinality, combine, kernel, tier, keyBy, replaceable, rolePrefix } = point.spec;
+  const { cardinality, combine, about, kernel, tier, keyBy, replaceable, rolePrefix } = point.spec;
   return {
     cardinality,
     combine,
     kernel,
     tier,
+    ...(about === undefined ? {} : { about }),
     ...(keyBy === undefined ? {} : { keyBy }),
     ...(replaceable === undefined ? {} : { replaceable }),
     ...(rolePrefix === undefined ? {} : { rolePrefix }),

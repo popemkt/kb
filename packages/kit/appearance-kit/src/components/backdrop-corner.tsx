@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { CORNER_HEIGHT } from "../lib/backdrop-corner-place.ts";
-import { cn, useContributions } from "@kb/ui-sdk";
+import { cn, useContributions, pointMark } from "@kb/ui-sdk";
 import { BackdropActionPoint } from "../lib/appearance-points.ts";
 
 /** How long the corner stays once shown, while nothing holds it. */
@@ -60,6 +60,7 @@ export function BackdropCorner({
       )}
       style={{ top }}
       data-backdrop-corner={backdrop}
+      {...pointMark(BackdropActionPoint)}
       onPointerEnter={() => setPointed(true)}
       onPointerLeave={() => setPointed(false)}
       onFocus={() => setFocused(true)}

@@ -780,6 +780,14 @@ export declare function meterFrames(
   options?: FrameMeterOptions,
 ): FrameMeter;
 
+/**
+ * Mark the box an extension draws its declared points' contributions in:
+ * spread it on that element, and the atlas numbers the box on the page.
+ */
+export declare function pointMark(
+  ...points: readonly { readonly name: string }[]
+): Readonly<Record<string, string>>;
+
 /** Whether the owner asks for reduced motion: a backdrop then draws one still frame. */
 export declare function useReducedMotion(): boolean;
 

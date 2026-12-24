@@ -1,11 +1,12 @@
 # CI
 
-Five workflows: one gates the repository, one grades its tests, and three
-release it.
+Six workflows: one gates the repository, one restarts what GitHub lost of
+that, one grades its tests, and three release it.
 
 | Workflow | Trigger | What it answers |
 |---|---|---|
 | `validate.yml` | PR, push to `main` | Is the repo green? |
+| `rerun.yml` (Rerun lost jobs) | A Validate run failed | Did it fail only for want of a runner? Then start those jobs again |
 | `kb-mutation.yml` | Weekly (Mon 04:00 UTC, incremental), monthly (full), manual | Which mutants does the test suite fail to kill? |
 | `release.yml` (Release) | Manual with a bump, or a hand-pushed `v<major.minor.patch>` tag | Cut a stable release: version, CHANGELOG, commit and tag, then publish |
 | `nightly.yml` (Nightly) | Validate green on a push to `main`, manual; daily 03:00 UTC retries green main and prunes | Publish that commit as a `-nightly.<UTC YYYYMMDDHHMMSS>` prerelease, unless a nightly holds it |
@@ -16,22 +17,25 @@ in parallel because they share nothing but setup, the composite action
 `.github/actions/setup` (Nix, `bun install`, and for the `nix` job the Nix
 store `nix flake check` builds, restored from the Actions cache). Every step
 runs inside `nix develop`, so the tool versions — Bun included, the same one
-the pre-commit hook and `packages.kb` use — are the flake's.
+the pre-commit hook and `packages.kb` use — are the flake's. The `nix` job
+is the exception: it runs only `nix`, so it waits for no dev shell.
 
-- **`nix`** — `shellcheck` over the hook and every `bin/` script, `actionlint`,
-  `nixfmt --check`, and `nix flake check`, which builds `packages.kb`. It runs
-  on `macos-15` and `ubuntu-24.04`, so the package is proven on Darwin and on
+- **`nix`** — `nix flake check`, which builds `packages.kb`. It runs on
+  `macos-15` and `ubuntu-24.04`, so the package is proven on Darwin and on
   Linux.
-- **`verify`** — `bun run verify`, then the generated-docs check.
-- **`core`** — `bun run test`, the Git source contract in its own time-bounded
-  step, and `bun run test:dst`.
-- **`ui (1/2)`, `ui (2/2)`** — `bun run test:ui`, each shard half of every
-  browser package's files.
+- **`verify`** — `bun run verify`, then the lints of what `verify` does not
+  read (`shellcheck` over the hook and every `bin/` script, `actionlint`,
+  `nixfmt --check`) and the generated-docs check.
+- **`core`** — `bun run test`, half of its files on each of two runners. One
+  then runs the Git source contract in its own time-bounded step, the other
+  `bun run test:dst`.
+- **`ui`** — `bun run test:ui`, a third of every browser package's files on
+  each of three runners.
 - **`render`** — `bun run test:render`, as two Playwright projects of the render
-  config, each split into two shards by test count: `macos` (the specs that
-  need a GPU or macOS's fonts and scrollbars) on `macos-15`, and `portable`
-  (every other spec) on `ubuntu-24.04`. `MACOS_SPECS` in the render config
-  names which specs are `macos`, with the reason for each group.
+  config, split into shards by measured duration: `macos` (the specs that
+  need a GPU or macOS's fonts and scrollbars) in two on `macos-15`, and
+  `portable` (every other spec) in six on `ubuntu-24.04`. `MACOS_SPECS` in the
+  render config names which specs are `macos`, with the reason for each group.
 - **`android`** — the Android app (`apps/android`, a Gradle project the Bun
   workspace does not see): `gradle testDebugUnitTest assembleDebug` in the
   flake's `android` dev shell, so its JVM unit tests run and the debug APK
@@ -112,9 +116,13 @@ between that run and the merge, the merge commit's tree is the one the pull
 request tested. The PR run's final job records the gates it passed as the
 artifact `validated-<tree>` (14 days); the push's `scope` job reads it with
 `bin/ci-passed`, which counts only a finished, green, same-repository
-`pull_request` Validate run, and hands the names to `bin/ci-scope` as
-`PASSED`. A gate the PR did not select, such as `android` for most changes,
-still runs on the push; a tree no green run tested runs everything. A push
+Validate run, and hands the names to `bin/ci-scope` as `PASSED`. A gate the
+PR did not select still runs on the push; a tree no green run tested runs
+everything. `android`, which most pull requests do not select, names every
+file it reads, so a run that passes it records it under the hash of those
+files too (`bin/ci-scope --inputs`), and a push that changed none of them
+does not build the app again for 14 days. It was the whole of what a merge
+waited for, about 3 minutes before each nightly. A push
 that skips `nix` saves no Nix store snapshot, so pull requests restore the
 one the last push that ran it saved. A PR's gates are selected
 by the paths its diff touches, in `bin/ci-scope`, which the `scope` job runs
@@ -133,18 +141,24 @@ skipped only by its `if`, which reads the scope's answer for it, so once
 its gate; any other skip fails, as does a job the check maps to no gate.
 `verify` is a gate every change selects.
 
-Core, UI, Android and the portable render specs run on Ubuntu, leaving three macOS
-jobs per run: the two `macos` render shards and the Nix package check. A
-Linux runner has no queue; the account runs five macOS jobs at once, so with
-three per run two runs in flight already queue the third, and macOS wait
-reached 40 minutes at p90 in the week before the split (render 1,000 s of run
-time on each of two runners, 2026-11-15 to 17). The portable specs were 482 s
-of the suite's 1,740 s of tests there; on a GPU-less Ubuntu runner they take
-about 5 to 7 minutes per shard (run 44017124181), beside the macOS shards.
-Three specs that the same probe ran 5 to 8 times slower (`query-builder`,
-`view-settings`) or over a 250 ms frame budget (`query-budget`) stay on
-macOS, as does anything that reads the GPU or the platform's text and
-scrollbars; `--disable-gpu` made no difference to the slow ones. Core passed there in run
+**A macOS job is the expensive one, so a run asks for as few as it can.** The
+account runs five at once, and GitHub does not always have one to give: in
+the week to 2026-12-15 a runner came 5 to 13 minutes late for 15 of the 40
+macOS jobs measured, and of the 60 failed runs to 12-24, 10 had failed only
+because none came at all ([Lost jobs](#lost-jobs)). So a spec runs on macOS only for
+something it reads there, and everything else runs on Ubuntu. The two `macos`
+render shards were also the longest jobs of every run, 15 to 16 minutes
+against 6 to 7 for the next. A probe ran that whole project on GPU-less
+Ubuntu runners (run 51637089147): SwiftShader gives Chromium a WebGPU adapter
+there, and `head-band-contrast`, `backdrop-stacking`, `backdrop-width` and
+`gallery` pass, none of their tests skipped, at about macOS's speed, as do
+the graph's 2D renderers. They were 1,000 s of the project's 1,432 s of
+tests. Specs that ran 5 to 8 times slower (`query-builder`, `view-settings`)
+or over a 250 ms frame budget (`query-budget`) stay on macOS, as does what
+draws a three.js scene or reads the platform's text and scrollbars;
+`--disable-gpu` made no difference to the slow ones. What stays is 430 s of
+tests in two shards. A Linux job is cut until it is shorter than a macOS
+shard, and no further: past that another runner buys nothing. Core passed there in run
 42249947516; UI's first Linux result is recorded in the performance record.
 Each backdrop option is a separate isolated render test. CI assigns whole
 spec files within each project by descending measured duration, placing
@@ -187,13 +201,25 @@ Chromium is cached by OS,
 architecture and lockfile; installation still runs to verify its presence.
 Dev shells continue to use Nix's binary substituter: a previous snapshot
 experiment took 67 seconds versus 45 seconds to substitute, so restoring a
-large store in every job would slow this pipeline. Cache misses never bypass
+large store in every job would slow this pipeline. The dev shell carries no C
+toolchain for the same reason (`flake.nix`): each job downloads the shell. Cache misses never bypass
 an install, build or test. Bun downloads remain uncached: a hit plus install took 16.2s versus
 10.3s for an uncached install (saving the cache added 14s). Chromium cache
 hit plus install took 6.5s versus 11s on a miss, so it remains enabled.
 
 The [dated performance record](research/2026-11-06-ci-baseline.md) holds
 baseline and after-run numbers, cache evidence, and the failure audit.
+
+## Lost jobs
+
+A job GitHub finds no runner for within 15 minutes is cancelled with no
+runner and no step, and the run fails though nothing in it did. `rerun.yml`
+starts after each failed Validate run and asks `bin/ci-rerun`, which starts
+those jobs again, up to three times, and keeps the results of the jobs that
+passed. It re-runs nothing else: a run in which any job ran and did not pass
+is left as it is, since a second try would hide the fault. A run whose branch
+has moved on is left too, because Validate keeps one run per branch and a
+re-run would cancel the newer one.
 
 ## Batches
 

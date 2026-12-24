@@ -6,6 +6,11 @@ export const GALLERY_POINT_DEFINITIONS = {
     declared: true,
     name: "gallery.model",
     spec: {
+      about: {
+        title: "The composer's model",
+        noun: "models",
+        summary: "Give the gallery's composer a model that can rewrite a prompt.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",
@@ -16,6 +21,11 @@ export const GALLERY_POINT_DEFINITIONS = {
     declared: true,
     name: "gallery.moodboard",
     spec: {
+      about: {
+        title: "The look's moodboard",
+        noun: "moodboards",
+        summary: "Give a gallery look a board to pin its pictures on.",
+      },
       cardinality: "keyed",
       combine: "lookup by contribution id",
       kernel: "page",

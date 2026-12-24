@@ -337,11 +337,6 @@ export function tsconfigChain(file: string): string[] {
   return chain;
 }
 
-/** True when a tsconfig inherits the preset that authors the Effect plugin. */
-export function hasEffectDiagnostics(file: string): boolean {
-  return tsconfigChain(file).includes(ISO_PRESET);
-}
-
 export function effectPluginConfig(preset: string = ISO_PRESET): EffectPluginConfig {
   const plugins = readTsconfig(join(WORKSPACE_ROOT, preset)).compilerOptions?.plugins;
   if (!Array.isArray(plugins)) {

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import {
   asInstance,
   cn,
+  pointMark,
   sidebarRegionProps,
   SidebarSectionPoint,
   useContributions,
@@ -61,7 +62,10 @@ export function Sidebar() {
             closeOverlay(false);
         }}
       >
-        <div className="flex h-full w-[220px] flex-col overflow-y-auto px-2 py-3">
+        <div
+          className="flex h-full w-[220px] flex-col overflow-y-auto px-2 py-3"
+          {...pointMark(SidebarSectionPoint)}
+        >
           {sections.map(({ id, value: { Component } }) => (
             <Component key={id} route={route} />
           ))}
