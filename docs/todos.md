@@ -4,18 +4,6 @@
 
 ## kb
 
-### doing
-
-- A outline editor defects -> Tana-grade polish
-- B graph view CodeFlow-parity overhaul
-- C canvas professionalism overhaul (delete nodes!)
-- D backend abstraction hardening + ext SDK type surface
-- E perf/storage research only (reliable as db)
-- F ontology design ambitious + core impl
-- H whole-surface UX audit -> i5 polish wave
-
-- kb-refine wave 2026-08-23: plan at docs/kb/waves/2026-08-23/plan.md
-
 ### todo
 
 - ⌘K with nothing typed leads with ~13 node commands (the 'Open with: …' run is long), pushing recents and navigation down: cap them to a few with 'more…', or rank them under recents while the query is empty
@@ -24,7 +12,6 @@
 - Check out Memgraph optimization: how does it optimize its in-memory virtualization layer (and other deployment modes) similar to our architecture
 - Check out more about zerolang and Lisp data as code code as data, and overall: making state unrepresentable paradigm of zerolang
 - Explore @statelyai/graph for kb graph modeling, traversal algorithms, and visualization pipeline https://github.com/statelyai/graph
-- fix palette.e2e 'Make supertag' and 'Add field': tests look for a button, palette now renders commands as list options (fails on main since afffb39c or earlier)
 - Graph Database Engines Directory & Comparison https://gdb-engines.com/
 - kb ui portless mode: UDS transport for local subscriber apps + port discovery via .kb/runtime.json
 - Look into performant DB as "rebuildable" index syncing to source-control committable JSONL, and how Epic's LORE VCS solves binary versioning performantly
@@ -48,9 +35,18 @@
 - 6 · layout view type (decision 12): mode B dashboards + panes (Tana panels → splits/tabs via dockview adapter), saved workspaces as nodes
 - 8 · canvas 3D: z/3D transforms, perspective camera on the WebGPU scene kit (three r186)
 - 9 · sandbox: one capability API + MCP Apps iframe bridge, QuickJS + Worker engines; #code-view, #script, promotion
+- A outline editor defects -> Tana-grade polish
+- B graph view CodeFlow-parity overhaul
+- C canvas professionalism overhaul (delete nodes!)
 - canvas simplify (Logseq model): edges are drawings only; native bind = one-shot prop write; bound-state computed at render (unbound tint); DELETE reconciler/persist-back/bindingId repair — supersedes broken-edge repair todo
+- D backend abstraction hardening + ext SDK type surface
 - decide which actions require approval (candidates: ext.docs.materialize, ext.check.sync, node.update when it deletes)
+- E perf/storage research only (reliable as db)
+- F ontology design ambitious + core impl
+- fix palette.e2e 'Make supertag' and 'Add field': tests look for a button, palette now renders commands as list options (fails on main since afffb39c or earlier)
 - graph: smart-elide system/editor-only nodes by default + toggle; universal graph button in header
+- H whole-surface UX audit -> i5 polish wave
+
 - kb refine W1: token system + row anatomy (bullet catalog, fields inline, selection keymap) — DESIGN-REFINE.md
 - kb refine W2: markdown render-swap + ref links (micromark, cost budget) — DESIGN-REFINE.md
 - kb refine W3: command palette + schema-as-nodes + sys write-guard — DESIGN-REFINE.md
@@ -59,6 +55,7 @@
 - kb refine W6a: inline media (.kb/assets, md images, asset.upload) — DESIGN-REFINE.md
 - kb reskin W8a: nxus tokens + shell (styles port, dark/light, prefs popover, kill panel+query tab, centered/full modes, References inline) — DESIGN-RESKIN.md
 - kb reskin W8b: unified NodeRow/TagChip/FieldRow + borderless field editors + tag colors + selection states — DESIGN-RESKIN.md
+- kb-refine wave 2026-08-23: plan at docs/kb/waves/2026-08-23/plan.md
 - views: toolbar tucked in hover/settings gear — never always-visible
 
 ### dropped
@@ -77,10 +74,6 @@
 
 ## (other)
 
-### doing
-
-- Projection families · outline and graph leave core; kb = graph wrapper + outline editing mode + viz families. Plan: docs/brainstorms/2026-10-16-kb-projection-families/README.md
-
 ### todo
 
 - 3D step 10 · formats: JSON Canvas export, GLB
@@ -92,8 +85,6 @@
 - Dependency upgrades (survey: docs/brainstorms/2026-10-04-kb-upgrades/README.md)
 - E14 · close the gaps, flip the extension rule's enforcement to harness, docs.materialize
 - E16 · copied family helpers get one home each
-- E17 · type-check the repository extension surface (kb-ext-sdk) against the contract
-- E18 · the CLI's report bins import no family (a report shape in @kb/contracts, one generic print path)
 - E19 · the screen protocol's canvas vocabulary leaves core (at a 3D step boundary)
 - E20 · boundary errors in the editor: an oxlint JS plugin over the harness's matrixViolation (one rule table); after the oxlint upgrade
 - Effect 4.0.0 stable with @effect/tsgo 0.48 (effect-tsgo patch runs in prepare)
@@ -103,7 +94,6 @@
 - Idea (later, owner 2026-11-25): ping other instances on commit. Today another process's commit is noticed through directory events, bounded by STORE_CHANGES_POLL (1 s), because a long-lived sqlite connection's WAL writes raise no event. Cheap improvement: after a commit, the writing kb notifies the other kb processes on the same root (a small per-root unix socket, or a touched marker file the watchers already see), so a change from another process arrives almost at once; the poll stays as the safety net. Context: the public MCP edge runs kb-remote beside app-kb on one store.
 - kb work queue, in order (owner's priority 2026-10-04; resume notes: docs/brainstorms/2026-09-29-kb-genui-canvas-agents/resume.md)
 - MCP over HTTP carries no person: a kb mcp reached through a proxy calls for nobody; give it an identity provider as kb ui has (docs/identity-providers.md → Not covered yet)
-- O1 follow-up · expansion storage tests (two tabs one id, malformed kb-expansion, legacy first save with a change) and DESIGN-UI wording (memory vs storage merge, mixed-build rule, legacy opens equal to default drop on first save)
 - Open: flaky canvas-camera.test.ts timeout; confirm the test:ui per-package total
 - Overnight plans (2026-10-17): canvas tldraw parity first, then locations, agent providers, family footprints, trace and label — start only after O3–O5. Index: docs/brainstorms/2026-10-17-kb-overnight-plans.md
 - oxlint 1.83 → 1.86 with @oxlint/plugins and oxc-parser
@@ -128,12 +118,15 @@
 - E10c · every cleanly extracted family can be switched off through the one extension switch (canvas, chart, code, lab, agent; --no-agent folds into it). Plan: docs/brainstorms/2026-10-04-kb-extension-boundaries/README.md
 - E15b · ext-canvas onto GraphWrites; KbStore and @kb/operations leave ext-canvas (adds planNodeAdd with its caller)
 - E15c · fence: LAYER_ALLOWS.extension drops application; DESIGN.md workspace shape fixed
+- E17 · type-check the repository extension surface (kb-ext-sdk) against the contract
+- E18 · the CLI's report bins import no family (a report shape in @kb/contracts, one generic print path)
 - Fix pre-existing test:render failure: projection.e2e "collapse holds the camera; mapped perspectives save…" fails on main (seen at a988d219, reported by the trace builder 2026-10-17); test:render is not in the gate, so nothing else catches it
 - Flaky test: locations contract 'opening a closed root through the real serve' (locations-contract.test.ts:400) fails ~1 in 3 — order() returns two ids minted in the same instant in swapped order; tie-ordering is not deterministic
 - Investigate the layers DeepSeek Harness adds on top of Cordis (DESIGN.md names it as the kernel's model): what it layers on, what kb lacks, what is worth taking
 - node.addTree · add a whole outline in one transaction (kb add --outline <file>, and the same action for MCP and the agent). Model the format on Tana Paste (%%tana%%, nested '- ' items, #tag, field:: value, ref); also look at Logseq/Roam paste and OPML import as prior art. All-or-nothing, one tx; returns the created ids
 - O0 · plan doc + queue entries
 - O1 · split outline.store by concept: graph replica, write history, navigation → core store; editor state stays the outline's
+- O1 follow-up · expansion storage tests (two tabs one id, malformed kb-expansion, legacy first save with a change) and DESIGN-UI wording (memory vs storage merge, mixed-build rule, legacy opens equal to default drop on first save)
 - O2 · default view becomes data; resolveNodeView names no view
 - O3 · cut out @kb/outline + @kb/outline-ui as a required family
 - O3a · audit @kb/ui-sdk exports by the families that use them
@@ -141,6 +134,7 @@
 - O5 · Table/Board/Cards leave the outline as their own family
 - O5 + graph follow-up review fixes (Sol, 2026-10-17): (A-major) frame view: apply isViewNode once in kit frameViewNodeOf so render and keyboard walk agree; decide names-no-view case explicitly; restore or gap the node-config.policy list-fallback test; (A-minor) findView re-implements kernel lookup; view-contract stand-ins skip namespaced+alias path; kit still names the outline (LIST_OPTION outline.list default, frame-layout/frame-subject docs, OutlineNode); (B-major) delete dead perspectiveProps, move its tests onto rendererParamsOf; (B-major) saved graph copy keeps only renderer's params — carry full lens or state it in the plan; (B-minor) confirm the lab 'waits while graph off' test moved, not dropped; confirm query errors still surface after NodeLinkGraph
 - outline perf: a graph update or expand re-renders every row (63 ms at 1x, ~660 ms at 6x CPU) — fix candidate memo, per-row selectors, coalesce WS updates, content-visibility
+- Projection families · outline and graph leave core; kb = graph wrapper + outline editing mode + viz families. Plan: docs/brainstorms/2026-10-16-kb-projection-families/README.md
 - Render a markdown document node: block GFM on its page, derived title elsewhere, raw source editing
 
 ### later

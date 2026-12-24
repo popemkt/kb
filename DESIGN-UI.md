@@ -1142,9 +1142,14 @@ nothing. The stored form is one key, `kb-expansion`, holding
 `{ open, closed }` and written in one `setItem`. A place has a separator
 and a node id never does, so a bare id an older build stored there is read
 as the node's place in the tree. The next save stores the place. While the
-key is absent, the legacy `kb-expanded` (open ids, read the same way) is read
-in its place. The legacy key is never written or deleted, so a tab on an
-older build still reads it.
+key is absent or holds no such value, the legacy `kb-expanded` (open ids,
+read the same way) is read in its place. The first save then writes every
+legacy choice into `kb-expansion` with the change it saves, and from then
+on the legacy key is not read. In memory a legacy choice that equals its
+row's default is dropped at load, as any choice is; in storage it stays,
+since a save writes only what this tab decided. The legacy key is never
+written or deleted, so a tab on an older build still reads it, and the two
+builds keep separate choices from the first save on.
 
 **A row depends on what it reads, not on the graph.** The page holds the
 graph as whole values — the outline's rows (`outlineNodes`), and the graph
