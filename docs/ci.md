@@ -21,7 +21,7 @@ the pre-commit hook and `packages.kb` use — are the flake's. The `nix` job
 is the exception: it runs only `nix`, so it waits for no dev shell.
 
 - **`nix`** — `nix flake check`, which builds `packages.kb`. It runs on
-  `macos-15` and `ubuntu-24.04`, so the package is proven on Darwin and on
+  `macos-26` and `ubuntu-24.04`, so the package is proven on Darwin and on
   Linux.
 - **`verify`** — `bun run verify`, then the lints of what `verify` does not
   read (`shellcheck` over the hook and every `bin/` script, `actionlint`,
@@ -33,7 +33,7 @@ is the exception: it runs only `nix`, so it waits for no dev shell.
   each of three runners.
 - **`render`** — `bun run test:render`, as two Playwright projects of the render
   config, split into shards by measured duration: `macos` (the specs that
-  need a GPU or macOS's fonts and scrollbars) in two on `macos-15`, and
+  need a GPU or macOS's fonts and scrollbars) in two on `macos-26`, and
   `portable` (every other spec) in six on `ubuntu-24.04`. `MACOS_SPECS` in the
   render config names which specs are `macos`, with the reason for each group.
 - **`android`** — the Android app (`apps/android`, a Gradle project the Bun
@@ -145,7 +145,10 @@ its gate; any other skip fails, as does a job the check maps to no gate.
 account runs five at once, and GitHub does not always have one to give: in
 the week to 2026-12-15 a runner came 5 to 13 minutes late for 15 of the 40
 macOS jobs measured, and of the 60 failed runs to 12-24, 10 had failed only
-because none came at all ([Lost jobs](#lost-jobs)). So a spec runs on macOS only for
+because none came at all ([Lost jobs](#lost-jobs)). Those were all `macos-15`,
+and the wait is the image's: asked for at the same moment, `macos-26` came in
+10 seconds when `macos-15` had not come in 3 minutes (CI probe 51669841420).
+So every macOS job here runs on `macos-26`. And a spec runs on macOS only for
 something it reads there, and everything else runs on Ubuntu. The two `macos`
 render shards were also the longest jobs of every run, 15 to 16 minutes
 against 6 to 7 for the next. A probe ran that whole project on GPU-less
@@ -194,7 +197,7 @@ so the weight includes the wait it caused and excludes the separate
 
 The setup action owns Nix installation and dependency setup, including the
 flake-check store snapshot, which only the Linux `nix` job restores. On
-`macos-15` the snapshot cost as much as it saved (run 44014077446: restore 170
+macOS the snapshot cost as much as it saved (run 44014077446: restore 170
 s then a 52 s check, against 223 s with no snapshot, where cache.nixos.org
 serves most of the ~3,700 bun2nix packages), and it is a 1.5 GB cache entry.
 Chromium is cached by OS,

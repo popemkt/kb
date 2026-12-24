@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, ubuntu-24.04]
+        runner: [macos-26, ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
 
@@ -218,8 +218,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, project: macos, shard: 1/2 }
-          - { runner: macos-15, project: macos, shard: 2/2 }
+          - { runner: macos-26, project: macos, shard: 1/2 }
+          - { runner: macos-26, project: macos, shard: 2/2 }
           - { runner: ubuntu-24.04, project: portable, shard: 1/6 }
           - { runner: ubuntu-24.04, project: portable, shard: 2/6 }
           - { runner: ubuntu-24.04, project: portable, shard: 3/6 }

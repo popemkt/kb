@@ -48,7 +48,7 @@ env:
 jobs:
   plan:
     # The plan times each package's tests, so it runs on the shards' runner.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     defaults:
       run:
@@ -73,7 +73,7 @@ jobs:
 
   shard:
     needs: plan
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -126,7 +126,7 @@ jobs:
   report:
     needs: [plan, shard]
     if: always() && needs.plan.result == 'success'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     defaults:
       run:
