@@ -207,6 +207,30 @@ describe("a draft", () => {
     expect(thin.doc?.nodes.at(-1)).toMatchObject({ x: 500, y: 300, width: 100, height: 8 });
   });
 
+  test("a small item drawn at a corner of another keeps its size: both its points do not snap to that corner", () => {
+    // 4 px either side of a's right and bottom edges, (100, 60).
+    const drawn = draft("rect", [
+      { x: 96, y: 56 },
+      { x: 110, y: 70 },
+      { x: 104, y: 64 },
+      { x: 104, y: 64 },
+    ]);
+    expect(drawn.end.doc?.nodes.at(-1)).toMatchObject({ width: 8, height: 8 });
+    expect(drawn.guides.at(-1)).toEqual([]);
+  });
+
+  test("a drag too short to draw places the preset, though one of its points would snap further from the other", () => {
+    // 7 px long; its start, 4 px off a's right edge, would snap to x = 100 and make it 11.
+    const placed = draft("rect", [
+      { x: 104, y: 150 },
+      { x: 120, y: 150 },
+      { x: 111, y: 150 },
+      { x: 111, y: 150 },
+    ]);
+    expect(placed.end.doc?.nodes.at(-1)).toMatchObject({ x: 24, y: 100, width: 160, height: 100 });
+    expect(placed.guides.at(-1)).toEqual([]);
+  });
+
   test("the points it is drawn between align with other items, with guides, unless ⌘ or ⇧ is held", () => {
     // 3 px off a's right edge and b's bottom one, then off b's left edge and centre line.
     const screens = [

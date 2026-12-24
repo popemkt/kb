@@ -23,7 +23,7 @@ import {
 import { pastSlop, type PointerKind } from "@kb/ui-sdk";
 import { hitTest, type CanvasView, type ViewSize } from "./canvas-camera";
 import { selectEdge, selectNode, type CanvasSelection } from "./canvas-selection";
-import { draftItem } from "./canvas-tool";
+import { draftItem, isShortDraft } from "./canvas-tool";
 
 interface Spot {
   readonly x: number;
@@ -147,18 +147,25 @@ interface DraftReach {
  * (`snapCanvasPoint`). ⌘ suspends that, as for any snap; ⇧ takes its place,
  * since a square's side or a line's step already says where the end goes;
  * and an arrow drawn from an item starts where that item was pressed.
+ * Whether the drag draws or places its preset is the pointer's to say, never
+ * the snap's (`isShortDraft`): a drag too short to draw is not snapped, and
+ * two points that would snap too close to draw stay where the pointer had them.
  */
 export function draftReach(
   surface: Pick<DrawSurface, "doc" | "view">,
   drag: DraftDrag,
   { to, shiftKey, free }: DraftReach,
 ): { readonly item: CanvasNode; readonly guides: SnapGuide[] } {
-  if (free || shiftKey)
-    return { item: draftItem(drag.preset, drag.id, drag.from, to, shiftKey), guides: [] };
+  const unsnapped = {
+    item: draftItem(drag.preset, drag.id, drag.from, to, shiftKey),
+    guides: [],
+  };
+  if (free || shiftKey || isShortDraft(drag.from, to)) return unsnapped;
   const others = without(surface.doc, drag.id).nodes;
   const snap = (at: Spot) => snapCanvasPoint(at, others, surface.view.zoom);
   const from = drag.on === null ? snap(drag.from) : { at: drag.from, guides: [] };
   const end = snap(to);
+  if (isShortDraft(from.at, end.at)) return unsnapped;
   return {
     item: draftItem(drag.preset, drag.id, from.at, end.at, false),
     guides: [...from.guides, ...end.guides],

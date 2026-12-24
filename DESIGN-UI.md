@@ -2643,8 +2643,10 @@ manipulation feel professional rather than merely functional.
   drawn up the z axis). An item being drawn out snaps the two points it is
   drawn between to the edges and centres of other items, with the same
   guides (`snapCanvasPoint`); `Shift`, which already says where the end goes,
-  takes the place of it, and an arrow drawn from an item starts where that
-  item was pressed. The same module owns **surface snap**: an item
+  takes the place of it; and an arrow drawn from an item starts where that
+  item was pressed. Snapping never decides whether a drag draws or places its
+  preset: one too short to draw is not snapped, and two points that would
+  snap too close to draw stay where the pointer had them. The same module owns **surface snap**: an item
   carried across the floor stands on the top of the highest solid its
   centre comes over (its footprint, not its box), and one taken off a pile
   comes down to the floor; an item raised off every solid keeps its
@@ -3229,11 +3231,11 @@ the view node switches every page showing the canvas through it.
   reads the pointer where it visibly is: on the top of a solid it passes
   over (one it does not carry), so dragging an item onto another stands it
   there through surface snap.
-  **The gizmo** (`canvas-scene-gizmo.ts`) stands on the selection in 3D:
-  three's `TransformControls`, built with no DOM element, fed the camera
-  model's own ray (`screenRay`) by the gestures, which ask it before
-  anything behind it. It sits at the selection's pivot (the centre of the
-  box bounding it) and shows Move, Rotate or Scale, along the canvas's axes
+  **The gizmo** (`canvas-scene-gizmo.ts`) stands on the selection's free
+  items (`isFreeItem`) in 3D: three's `TransformControls`, built with no
+  DOM element, fed the camera model's own ray (`screenRay`) by the gestures, which ask it before
+  anything behind it. It sits at their pivot (the centre of the
+  box bounding them) and shows Move, Rotate or Scale, along the canvas's axes
   or, Local, the first selected item's; the floating selection toolbar
   switches both, and the last mode chosen stays. A drag reads the stand-in
   the controls move back as one `CanvasTransform` (canvas y flipped back,
