@@ -1993,8 +1993,10 @@ children: [≥2 layouts], sizes?}`). A split inside a row is a column and
   outline is saved as the node it is zoomed to. The node is filed in the
   Views list and can be pinned. An agent builds a dashboard the same way,
   from the catalog entry: it can name a host, whose default view it then
-  is. The nodes that a layout's panes open live inside that JSON, so the
-  loader derives no mention of them (GAP [[01M411FNY9J46BD71N2C5641NB]]).
+  is. The nodes a layout's panes open live inside that JSON, and are
+  mentions of the layout all the same: core declares the field a carrier of
+  the reference relation (`refCarriers`, `layoutReferences`), so a node's
+  References list every layout that shows it.
 - **A layout that contains itself stops at the first repeat.** Each pane
   of a dashboard draws its page through a slot shown for its location, and
   the node route draws through a slot shown for the view node, so opening

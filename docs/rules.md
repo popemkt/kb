@@ -289,13 +289,13 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Cell claims in the kernel: step 5 declared point slots plus step 7 replaceable cells, with the overlap relation stated in the point spec, read by contributeErased.
 - **node** — `01M6Y9H5FD9GVMK9N9QBT5DNTN`
 
-### GAP: a layout's panes are not mentions of the nodes they show
+### GAP: a layout pane's path is read for ids by position, not by its page's route
 
-- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
-- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
-- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
-- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
-- **node** — `01M411FNY9J46BD71N2C5641NB`
+- **expected** — Each family declares the routes of its pages where the domain can read them, and a layout reads the ids of a pane's path by its route's own parameters.
+- **current** — Routes are declared only in the page (the router and the families' UI halves), so layoutReferences takes every segment after the first as an id. A page's own word in a path, as outline in /o/<id>/outline/<id>, is read as one too.
+- **impact** — Nothing, unless a node's id is such a word (outline, graph): the layout is then listed among that node's References though it does not show it.
+- **closes** — A page's route pattern as part of its family's shared declaration, read by both the router and layoutReferences.
+- **node** — `01MAMNH80QD6CZHCWY84MM8N2B`
 
 ### GAP: a light page fades a GPU backdrop into the paper in linear light, so its deepest ink is a mid-tone
 
@@ -2286,6 +2286,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — On a connection that never delivers today's node the workspace stays in its loading state; before the hold the root was usable meanwhile
 - **closes** — A stay-home gesture the landing hears (Home while asked settles land() at home), with a render spec that holds a landing forever and leaves it by Home
 - **node** — `01M7ZN4675JTGVXVGH49Z0QF90`
+
+### GAP: a layout's panes are not mentions of the nodes they show
+
+- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
+- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
+- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
+- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
+- **node** — `01M411FNY9J46BD71N2C5641NB`
 
 ### GAP: a live preview stands in the one preview height every family starts from (180px), which an event card outgrows
 
