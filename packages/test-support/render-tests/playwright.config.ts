@@ -29,20 +29,25 @@ const chromiumGpuArgs = [
 /**
  * The specs that need the macOS runner (`macos` project); every other spec is
  * `portable` and CI may run it on Linux (docs/ci.md → Scheduling and
- * selection). A spec is listed because of what it reads there:
- * - the GPU: the backdrops and scenes, WebGPU where macOS has Metal and
- *   WebGL2 otherwise (`gpu` in harness-test.ts), a hundred of the suite's
- *   tests and most of its time;
- * - macOS's fonts, scrollbars and colour: `typography`, `region-scrollbar`,
- *   `design-system` and `gallery` measure what the platform lays out;
- * - a Linux runner without a GPU measured 5 to 8 times slower than macOS
- *   (`query-builder`, `view-settings`) or over its frame budget
- *   (`query-budget`), so they stay.
+ * selection), where a runner without a GPU still gives WebGPU through
+ * SwiftShader's Vulkan. A spec is listed because of what it reads there:
+ * - Metal: `backdrop-load` compiles and first paints every GPU backdrop on
+ *   it, so a shader Metal refuses fails there. The other backdrop specs
+ *   measure what the page does with a backdrop that already draws, which is
+ *   the same on any adapter, so only `backdrop-navigation`, whose frames are
+ *   timed, is listed with it;
+ * - a GPU at all: `canvas3d`, `lab`, `render-force3d` and
+ *   `unicorn-cold-start` take SwiftShader's GPU process down, and
+ *   `canvas3d-webgl2` and `query-budget` run past their time limits on it (CI
+ *   probe 51637089147);
+ * - macOS's fonts, scrollbars and colour: `typography`, `region-scrollbar`
+ *   and `design-system` measure what the platform lays out;
+ * - `query-builder` and `view-settings` pass there 5 to 8 times slower.
  * A new spec is portable until it is listed; a portable spec that fails on
  * Linux is listed with the reason, not retried.
  */
 const MACOS_SPECS =
-  /\/(backdrop-[^/]*|canvas3d[^/]*|design-system|gallery|head-band-contrast|lab|query-budget|query-builder|region-scrollbar|render|typography|unicorn-cold-start|view-settings)\.e2e\.ts$/;
+  /\/(backdrop-load|backdrop-navigation|canvas3d[^/]*|design-system|lab|query-budget|query-builder|region-scrollbar|render-force3d|typography|unicorn-cold-start|view-settings)\.e2e\.ts$/;
 
 // The portable project is the complement of macos.
 const PROJECTS = [
