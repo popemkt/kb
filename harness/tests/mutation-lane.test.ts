@@ -14,6 +14,7 @@ import {
   runShard,
   scopeFiles,
   shardConfig,
+  timeCommand,
   type MutationShard,
   type PackageCost,
 } from "../src/mutation.ts";
@@ -26,7 +27,8 @@ import { WORKSPACE_ROOT, gitWorkspaceFiles } from "../src/workspace.ts";
  * from the shard that ran it.
  *
  * Red cases: let `packageShards` return one shard per package; build a
- * shard's command from the base command alone; merge every file each report carries.
+ * shard's command from the base command alone; merge every file each report carries;
+ * drop the command's `--timeout`; merge the files as the shards wrote them.
  */
 
 const cost = (mutants: Record<string, number>, testSeconds: number): PackageCost => ({
@@ -54,6 +56,9 @@ const mutant = (id: string, status: "Killed" | "Survived") => ({
   status,
   location: { start: { line: 1, column: 1 }, end: { line: 1, column: 5 } },
 });
+
+/** The per-test timeout a `bun test` command states. */
+const timeoutOf = (command: string) => /--timeout (\d+)/.exec(command)?.[1];
 
 describe("mutation-lane", () => {
   test("a package that fits the budget is one shard, named for its package", () => {
@@ -221,6 +226,33 @@ await Bun.write(config.jsonReporter.fileName, ${JSON.stringify(JSON.stringify(fr
       warning.mockRestore();
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("a mutant's tests get the time `bun run test` gives them", () => {
+    const { scripts } = JSON.parse(readFileSync(join(WORKSPACE_ROOT, "package.json"), "utf8")) as {
+      scripts: { test: string };
+    };
+    expect(timeoutOf(scripts.test)).toBeDefined();
+    expect(timeoutOf(readBaseConfig().commandRunner.command)).toBe(timeoutOf(scripts.test));
+  });
+
+  test("a timing run that fails says what it printed", async () => {
+    expect(await timeCommand("true", 2)).toBeGreaterThan(0);
+    const failure = await timeCommand("echo '(fail) slow one'; echo 'timed out' >&2; exit 1", 2)
+      .then(() => null)
+      .catch((error: unknown) => String(error));
+    expect(failure).toContain("(fail) slow one\ntimed out");
+  });
+
+  test("the merged report drops what a kill printed, and keeps every other reason", () => {
+    const killed = { ...mutant("1", "Killed"), statusReason: "(pass) one line per test" };
+    const survived = { ...mutant("2", "Survived"), statusReason: "no test failed" };
+    const report = result({
+      "a.ts": { language: "typescript", source: "true;", mutants: [killed, survived] },
+    });
+    const merged = mergeReports([{ mutate: ["a.ts"], report }]);
+    expect(merged.files["a.ts"]?.mutants).toEqual([mutant("1", "Killed"), survived]);
+    expect(mutationScore(merged)).toBe(mutationScore(report));
   });
 
   test("the merged report takes each file from the shard that ran it, and scores them all", () => {
