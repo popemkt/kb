@@ -1,4 +1,5 @@
 import {
+  freeItems,
   canvasTop,
   edgeReach,
   edgeRoute,
@@ -224,8 +225,9 @@ export function pressRegions(
   size: ViewSize,
   { chrome, selected, own }: PressReach,
 ): ScreenRegion[] {
+  const held = freeItems(doc.nodes, selected);
   const items = [...itemScreenRects(doc.nodes, view, size)].map(([id, rect]) => ({
-    box: grown(rect, chrome.item(selected.has(id)) * view.zoom),
+    box: grown(rect, chrome.item(held.has(id)) * view.zoom),
   }));
   const byId = new Map(doc.nodes.map((node) => [node.id, node]));
   const labels = doc.edges.flatMap((edge) => {

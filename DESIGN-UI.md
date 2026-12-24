@@ -3078,7 +3078,9 @@ the view node switches every page showing the canvas through it.
   ⇧L locks the selection, or unlocks it when all of it is locked; the
   inspector's Locked switch is the same field, and while it is on the
   inspector's height and turn rows are read-only. A locked item is pressed and
-  inspected, but no drag, handle, key or marquee takes it (`freeItems`).
+  inspected, but no drag, handle, key or marquee takes it (`freeItems`),
+  so a locked item shows no handles in 2D, and the 3D gizmo stands only on
+  the selected items that are free (`isFreeItem`).
   H arms the hand, with which any press pans, as Space held does
   (`pressPans`). Both reach the camera through `CanvasViewportControls`:
   numpad 7 / 1 / 3 look from the top, front and right (⌃ for back and left;

@@ -62,6 +62,7 @@ export function ImageCard({
         />
       )}
       <CanvasCardHandles
+        card={card}
         selected={selected}
         onPortDown={onPortDown}
         onResizeStart={onResizeStart}

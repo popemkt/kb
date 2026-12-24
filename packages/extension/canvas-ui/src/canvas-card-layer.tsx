@@ -214,6 +214,7 @@ export function CanvasCardFace({
           </div>
         )}
         <CanvasCardHandles
+          card={card}
           selected={isSelected}
           onPortDown={portHandler(card.id)}
           onResizeStart={resizeHandler}
@@ -278,6 +279,7 @@ export function CanvasCardFace({
       >
         <ItemOutline item={card} paint={itemPaint(card)} selected={isSelected} />
         <CanvasCardHandles
+          card={card}
           selected={isSelected}
           onPortDown={portHandler(card.id)}
           onResizeStart={resizeHandler}
@@ -333,6 +335,7 @@ export function CanvasCardFace({
       >
         {isFileNode(card) ? card.file : card.type}
         <CanvasCardHandles
+          card={card}
           selected={isSelected}
           onPortDown={portHandler(card.id)}
           onResizeStart={resizeHandler}

@@ -1,4 +1,4 @@
-import type { CanvasSide } from "@kb/canvas";
+import type { CanvasNode, CanvasSide } from "@kb/canvas";
 import { CanvasPorts } from "./canvas-ports";
 import { CanvasResizeHandles, type CanvasCorner } from "./canvas-resize-handles";
 
@@ -7,11 +7,13 @@ import { CanvasResizeHandles, type CanvasCorner } from "./canvas-resize-handles"
  * starts at, and while it is selected the handles that resize and turn it.
  */
 export function CanvasCardHandles({
+  card,
   selected,
   onPortDown,
   onResizeStart,
   onRotateStart,
 }: {
+  card: CanvasNode;
   selected: boolean;
   onPortDown: (side: CanvasSide, event: React.PointerEvent) => void;
   onResizeStart: (event: React.PointerEvent, corner: CanvasCorner) => void;
@@ -21,6 +23,7 @@ export function CanvasCardHandles({
     <>
       <CanvasPorts onPortDown={onPortDown} />
       <CanvasResizeHandles
+        card={card}
         selected={selected}
         onResizeStart={onResizeStart}
         onRotateStart={onRotateStart}

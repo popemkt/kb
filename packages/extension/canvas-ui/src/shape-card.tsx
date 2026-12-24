@@ -210,6 +210,7 @@ export function ShapeCard({
         )}
       </div>
       <CanvasCardHandles
+        card={card}
         selected={selected}
         onPortDown={onPortDown}
         onResizeStart={onResizeStart}

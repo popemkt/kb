@@ -31,7 +31,7 @@ export {
   withParent,
   withRotation,
 } from "./doc.ts";
-export { freeItems } from "./free-items.ts";
+export { freeItems, isFreeItem } from "./free-items.ts";
 export {
   ancestorsOf,
   canvasMembership,
