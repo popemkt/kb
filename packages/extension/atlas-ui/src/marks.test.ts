@@ -17,6 +17,21 @@ describe("marks", () => {
     ]);
   });
 
+  it("moves a badge once, wherever a fraction of a pixel puts them", () => {
+    for (let step = 1; step < 4000; step++) {
+      const at = [box(step * 0.37, 0)];
+      const [first, second] = placeBadges(
+        [
+          { point: "pane", boxes: at },
+          { point: "view", boxes: at },
+        ],
+        0.61,
+        22,
+      );
+      expect(second?.x).toBe((first?.x ?? 0) + 22);
+    }
+  });
+
   it("answers a press with the smallest box that holds it", () => {
     expect(markAt(marks, 250, 250)).toBe("panel");
     expect(markAt(marks, 20, 20)).toBe("pane");

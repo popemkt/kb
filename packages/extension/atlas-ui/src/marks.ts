@@ -63,7 +63,9 @@ function readMarks(doc: Document): readonly Mark[] {
 
 /**
  * A numbered badge for each mark, at the corner of its first box, in
- * `scale`d pixels; one that would cover another moves right of it.
+ * `scale`d pixels; one that would cover another moves right of it. A badge
+ * covers up to the very `x + size` the next one is moved to, so a fraction's
+ * rounding cannot leave the moved one covering still, to be moved for ever.
  */
 export function placeBadges(marks: readonly Mark[], scale: number, size: number): readonly Badge[] {
   const placed: Badge[] = [];
@@ -73,7 +75,9 @@ export function placeBadges(marks: readonly Mark[], scale: number, size: number)
     const y = box.y * scale;
     let x = box.x * scale;
     const covers = () =>
-      placed.find((other) => Math.abs(other.x - x) < size && Math.abs(other.y - y) < size);
+      placed.find(
+        (other) => x < other.x + size && other.x < x + size && Math.abs(other.y - y) < size,
+      );
     for (let hit = covers(); hit !== undefined; hit = covers()) x = hit.x + size;
     placed.push({ point, number: index + 1, x, y });
   });
