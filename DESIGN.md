@@ -3686,8 +3686,9 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
   cells (`SURFACE_CONTRACT_CELLS`) runs from a test file of its own, so a
   parallel run runs them side by side, and a test holds the files to the
   cells.
-- `registryFor(root)` builds a handler table per kb root (cached for the
-  process); `manifest(root)` + `invoke(ctx, invocation)` / `invokeReceiptEffect` dispatch through it.
+- `registryFor(root, nodeOf)` builds a handler table per kb root, of the
+  families the store `nodeOf` reads has on (cached for the process);
+  `invoke(ctx, invocation)` / `invokeReceiptEffect` dispatch through it.
 - Dispatch prefers `effect` and composes it under `Effect.scoped` (finalizers / interrupt). Legacy Promise `handler`s (third-party `.kb/extensions`) are the only path lifted via `tryPromise`.
 - Skipped from harman (YAGNI): profiles, pagination cursors, idempotency
   replay, A2A surfaces. Contracts leave room; Fiber interrupt covers cancellation for native handlers.

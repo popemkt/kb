@@ -76,7 +76,7 @@ describe("the example extension's server half", () => {
 
   test("its view is the catalog's, and its row names where its page half is served", async () => {
     const registry = await Effect.runPromise(
-      registryFor(ROOT).pipe(Effect.provide(bunFileSystemLayer)),
+      registryFor(ROOT, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );
     expect(registry.views.entries().map(({ id }) => id)).toContain("example.board");
     expect(registry.families.find(({ name }) => name === EXAMPLE)).toMatchObject({

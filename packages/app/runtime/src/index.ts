@@ -17,7 +17,6 @@ export {
   actionDefinitionEffect,
   admitExtensions,
   invokeReceiptEffect,
-  manifest,
   registryFor,
   resetRegistryCache,
   sessionRegistry,
