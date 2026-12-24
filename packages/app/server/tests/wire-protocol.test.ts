@@ -133,9 +133,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // show a secret without the reference a person trusts; it reloads first.
 // `extension.list` says what each point is for (`about`), an optional field an
 // earlier page ignores: no new protocol.
+// zod 4.6 writes the same schemas in other words (`starts_with`, a nullable
+// string as two types), and reads an ISO time only with its seconds, which
+// the one caller that sends one, the phone's capture, always writes: no new
+// protocol.
 const RECORDED = {
   protocol: 14,
-  fingerprint: "fd7451ea286025415efe363349c96a42baa5980308a561ab2925a5d5a5676e7e",
+  fingerprint: "a8cdedfb5f07165c23fccf0b636a1fc623908681bd9862a73f00e015fd1ff37b",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
