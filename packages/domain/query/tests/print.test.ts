@@ -85,6 +85,8 @@ function rewrite(edn: Edn, pick: () => number): string {
       return `[${join(edn.v)}]`;
     case "list":
       return `(${join(edn.v)})`;
+    case "set":
+      return `#{${join(edn.v)}}`;
     case "map":
       return `{${join(edn.v.flat())}}`;
     default: {

@@ -311,9 +311,7 @@ export function labelNumber(label: string): number | undefined {
  */
 function valueBranches(field: string, value: ConditionValue, vars: Vars): Clause[][] {
   const attr = fieldAttr(field);
-  // The node first, then the value: bound the other way, a value that is a
-  // string (a text, a dangling ref) reaches `[?v :node/id …]`'s entity slot,
-  // and DataScript throws.
+  // The node, then the value: the canonical form's order, which `lift` reads.
   const byNode = (nodeAttr: string, text: string): Clause[] => {
     const x = vars.next("v");
     return [pattern(x, nodeAttr, str(text)), pattern(SUBJECT, attr, v(x))];
@@ -464,14 +462,14 @@ function lowerConditions(conditions: readonly Condition[], vars: Vars): Clause[]
  * The query a condition list asks, in its canonical form:
  * `[:find ?id :where [?n :node/id ?id] …]`, `?n` bound first so every
  * negation finds it bound, every `or` and `not` the `-join` form over `[?n]`
- * (DataScript requires a plain `or`'s branches to share their variables) and
+ * (a plain `or`'s branches must share their variables) and
  * every branch its own variables. Total over any tree: it lowers
  * `canonicalConditions(conditions)`, so an empty group is never lowered.
  */
 export function lowerIr(conditions: readonly Condition[]): IrQuery {
   return {
     kind: "query",
-    find: [{ kind: "var", name: ID, type: "node-ref" }],
+    find: [{ kind: "var", name: ID }],
     where: [
       pattern(SUBJECT, ":node/id", v(ID)),
       ...lowerConditions(canonicalConditions(conditions), new Vars()),

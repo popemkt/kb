@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
 import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import {
   buildTreeForest,
   DEFAULT_EDGE_KINDS,
@@ -25,8 +25,8 @@ import {
 } from "./graph-lens.ts";
 
 /** The datalog of `nodes`, read as the page reads its query answers. */
-function runOver(nodes: ConstructorParameters<typeof DatascriptIndex>[0]): EdnRunner {
-  const index = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+function runOver(nodes: ConstructorParameters<typeof GraphIndex>[0]): EdnRunner {
+  const index = new GraphIndex(nodes, { derived: derivedWith({}) });
   return (edn) => index.runDatalog(edn);
 }
 

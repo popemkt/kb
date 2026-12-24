@@ -1,6 +1,6 @@
 # kb ui — browser outliner
 
-Vite+ (`vite-plus@0.2.8`) + React 19 + Tailwind 4 + Zustand + DataScript.
+Vite+ (`vite-plus@0.2.8`) + React 19 + Tailwind 4 + Zustand.
 
 ```bash
 bun install       # what `kb ui` itself runs

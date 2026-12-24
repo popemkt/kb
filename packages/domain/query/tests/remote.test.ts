@@ -1,5 +1,5 @@
 /**
- * One contract, every port: a `RemoteIndex` answers what a `DatascriptIndex`
+ * One contract, every port: a `RemoteIndex` answers what a `GraphIndex`
  * driven by the same mutations answers, whether its engine runs in this
  * thread or in a worker, and a run that overruns its budget answers
  * `over-budget`, never rows. Over a worker the run is also stopped, and the
@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import type { KbNode, StoreTx } from "@kb/model";
 import {
-  DatascriptIndex,
+  GraphIndex,
   derivedWith,
   type EnginePort,
   type FromEngine,
@@ -108,7 +108,7 @@ for (const [name, spawn] of Object.entries(PORTS)) {
         fc.asyncProperty(fc.array(txArb, { maxLength: 5 }), async (txs) => {
           const remote = new RemoteIndex([], derivedWith({}), spawn, timers);
           open.push(remote);
-          const local = new DatascriptIndex([], { derived: derivedWith({}) });
+          const local = new GraphIndex([], { derived: derivedWith({}) });
           for (const tx of txs) {
             remote.applyTx(tx);
             local.applyTx(tx);
@@ -169,7 +169,7 @@ for (const [name, spawn] of Object.entries(PORTS)) {
           };
           const remote = new RemoteIndex([], derivedWith({}), failing, timers);
           open.push(remote);
-          const local = new DatascriptIndex([], { derived: derivedWith({}) });
+          const local = new GraphIndex([], { derived: derivedWith({}) });
           for (const op of ops) {
             if (op.kind === "tx") {
               remote.applyTx(op.tx);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseInlineSource, present, SYSTEM_IDS } from "@kb/model";
 import { derivedWith, queryBacklinks, schemaOf } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 import type { WireNode } from "@kb/contracts";
 import { unlinkedMentionRows } from "@kb/outline-ui";
@@ -19,7 +19,7 @@ describe("queryBacklinks", () => {
   });
 
   it("finds nodes that mention the target via :node/mentions", () => {
-    const db = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+    const db = new GraphIndex(nodes, { derived: derivedWith({}) });
     const hits = queryBacklinks((edn) => db.runDatalog(edn), "n.root-a");
     expect(hits.map((h) => h.id)).toContain("n.root-b");
   });
@@ -44,7 +44,7 @@ describe("unlinkedMentionRows", () => {
       row("n.link", "[write spec](https://example.com)"),
       row("n.mixed", "`write spec`, then WRITE SPEC"),
     ];
-    const db = new DatascriptIndex(wireNodes, { derived: derivedWith({}) });
+    const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
     const matches = unlinkedMentionRows(
       (edn) => db.runDatalog(edn),
       schemaOf({ wireNodes }),
@@ -84,7 +84,7 @@ describe("unlinkedMentionRows", () => {
       row("n.short", "AI"),
       row("n.short-match", "Try AI"),
     ];
-    const db = new DatascriptIndex(wireNodes, { derived: derivedWith({}) });
+    const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
     const run = (edn: string) => db.runDatalog(edn);
     const schema = schemaOf({ wireNodes });
     const matches = unlinkedMentionRows(run, schema, "n.spec");
@@ -102,7 +102,7 @@ describe("unlinkedMentionRows", () => {
     const tag = row("n.tag", "Things to write spec for");
     tag.props[SYSTEM_IDS.typeField] = [{ t: "ref", v: SYSTEM_IDS.tag }];
     const wireNodes = [row("n.spec", "Write spec"), tag];
-    const db = new DatascriptIndex(wireNodes, { derived: derivedWith({}) });
+    const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
     const matches = unlinkedMentionRows(
       (edn: string) => db.runDatalog(edn),
       schemaOf({ wireNodes }),

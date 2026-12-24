@@ -263,7 +263,7 @@ never `--no-verify`. What triggers what, and what CI adds, is
 kb is this repo's graph datastore: todos, gaps, rules, checks and notes live
 as nodes in `.kb/nodes.jsonl` (committed). Everything is a node — fields and
 tags too. Props are keyed by field-node id; tags template fields; values may
-reference other nodes. Query with datalog (DataScript), or through the MCP
+reference other nodes. Query with datalog, or through the MCP
 server (`kb mcp`). `kb ui` serves the outliner UI on 127.0.0.1:4321. From a
 checkout, `bin/kb` runs the CLI from source.
 
@@ -283,7 +283,7 @@ Rules for agents:
 - Props are multi-valued: `set` appends — `unset` the old value when changing
   e.g. `status`.
 - `[[id|label]]` in node text and any `{t:"ref"}` prop value are both the ref
-  form; load extracts `:node/mentions` datoms from either (`DESIGN.md`). Use
+  form; a query reads both as `:node/mentions` (`DESIGN.md`). Use
   `kb backlinks <id>`.
 - `docs/rules.md` and `docs/todos.md` are generated (a header marks them);
   edit data, then materialize. Pre-commit runs `docs.check` and blocks stale

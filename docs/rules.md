@@ -608,8 +608,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a view's narrowing is evaluated in JS by the condition evaluator, not ANDed onto the frame's query at compile
 
 - **expected** — A view's narrowing is lowered (lowerIr) and ANDed onto its frame's rows in datalog: appended to the :where of a query frame that does not aggregate, and run over the children of any other frame, in one budgeted execution with the query's results
-- **current** — frameRows narrows a frame's rows in JS with conditionsMatcher (@kb/query evaluate.ts), a second implementation of the condition model held to compile(lowerIr) by a shared contract property; the page builds its graph over the core derived refs only, so a family's ref carriers do not feed links-to there
-- **impact** — Two implementations of one contract: a comparison across value kinds (a number field against a date string, a ref against a number) answers false in JS where DataScript orders the kinds; the contract property draws fields of one kind for comparisons. No stored narrowing can hold a mentions row today, so the core-only carriers cost nothing yet
+- **current** — frameRows narrows a frame's rows in JS with conditionsMatcher (@kb/query evaluate.ts), a second implementation of the condition model held to the query lowerIr writes by a shared contract property; the page builds its graph over the core derived refs only, so a family's ref carriers do not feed links-to there
+- **impact** — Two implementations of one contract, held to one answer by the contract property. No stored narrowing can hold a mentions row today, so the core-only carriers cost nothing yet
 - **closes** — Once anywhere-contains has a datalog form (GAP GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form), frameRows asks the page's engine for the narrowed rows through the replica answers, one budgeted execution with the query's results (the worker engine, DESIGN-UI.md → Replica queries), and the evaluator is deleted
 - **node** — `01M5E7RM5EQ2TSJZSMM330T5DH`
 
@@ -1160,12 +1160,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The prototype of docs/research/2026-10-31-online-stores.md §7: the port, the mirror store, the DO authority, the two-process sync test.
 - **node** — `01M6950VPS4MH8NWDWB4ZF9CP1`
 
-### GAP: KbIndex is DataScript in memory on both stores; sqlite holds nodes but answers no queries
+### GAP: KbIndex is in memory on both stores; sqlite holds nodes but answers no queries
 
-- **expected** — A KbIndex backed by the sqlite store — queries compiled from the query IR to SQL and answered by the database that already holds the nodes, so a sqlite root does not rebuild a whole DataScript db on every open.
-- **current** — Both adapters load every node and build a DatascriptIndex in memory (app/runtime/src/layers.ts); @kb/client holds one KbIndex of its own, rebuilt from a full snapshot whenever the store's fingerprint moves. SqliteStore is a container, not a query engine; the 50k benchmark's datom-build cost is identical on both.
-- **impact** — Choosing sqlite buys write speed (a set-shaped commit is ~4ms against ~120ms) and buys nothing for read or open. The port's second adapter is proven but under-exploited.
-- **closes** — An IR to SQL compiler behind KbIndex.run(ir), plus a decision about which queries stay in DataScript. Needs its own wave: the IR is not yet the only way queries reach the index.
+- **expected** — A KbIndex backed by the sqlite store: queries compiled to SQL and answered by the database that already holds the nodes, so a sqlite root need not load every node to answer about a few.
+- **current** — Both adapters load every node and give them to a GraphIndex in memory (app/runtime/src/layers.ts). Since 2026-12-25 the index builds nothing on open: it reads the nodes themselves, and a first query at 50k nodes is about 30 ms where building a DataScript database took about 8.5 s. What is left of an open is reading and decoding every node.
+- **impact** — Opening a sqlite root costs time and memory in the number of nodes it holds, whatever the command reads of them.
+- **closes** — A compiler from the query Program to SQL behind KbIndex, or point reads that fetch nodes on demand; either makes the index port asynchronous, or runs SQLite in process synchronously on the server alone. Needs its own wave.
 - **node** — `01M1RYY03MAQPTPRCBHTRJDC39`
 
 ### GAP: KbIndex reads are synchronous
@@ -1427,14 +1427,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — put the host in the query-row instance key
 - **node** — `01M411FPC839XBJJ873V1VYYYD`
 
-### GAP: reach is recognised only inside the query subset parseEdn models
-
-- **expected** — (reach ...) works in any datalog query: parseEdn keeps where-clauses it does not model (predicates, not/or, _ wildcards, 2-element patterns) and sections like :with/:keys/:limit as opaque IR the compiler emits verbatim, so the parser never has to fall a whole query back to raw.
-- **current** — A query that uses a construct outside the subset parses as raw, a well-formed or malformed reach included: a function outside PREDICATES (str, re-find, get-else, ...), a binding form other than one ?out (collection, tuple, relation), _ or a constant as a pattern's entity, a pattern that is not three forms, a source other than $, or a :with/:keys/:limit/:rules section. In raw EDN reach is an ordinary rule call no rules define, and DataScript rejects it (Missing rules var '%' in :in). Closed for the query builder's shapes: the PREDICATES set with the kb/ functions, _ as a value, and or/or-join/not/not-join are in the subset, and reach works inside them.
-- **impact** — Tracing queries must stay inside the subset; a lineage query that also needs a function outside PREDICATES, a binding form or a :with section fails with an error that does not name the cause.
-- **closes** — An opaque clause/section kind in the IR (ir.ts) that parse.ts produces for unmodelled forms and compile.ts emits unchanged; find-type inference then treats vars bound only there as scalar.
-- **node** — `01M39X8RPQBWFVDNG77BB3ZCMH`
-
 ### GAP: Recent nodes are one browser's, not a person's
 
 - **expected** — Recent follows the person: the nodes they last stood at on any device, if cross-device recents come to matter
@@ -1675,16 +1667,16 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the browser holds the whole graph
 
 - **expected** — The UI reads through the protocol: subscriptions plus a scoped, paged snapshot, with ui/src/ds as an optional client cache behind one interface or deleted.
-- **current** — GraphSnapshot is every node on the wire, and the browser keeps its own DataScript fork of the backend datom builder.
-- **impact** — Snapshot size is unbounded in the browser, and the two datom builders already differ (the mention regexes are not the same), so a query can answer differently on each side.
+- **current** — GraphSnapshot is every node on the wire, and the browser keeps every node: a node table on the page and another in its engine worker.
+- **impact** — Snapshot size, and what a tab holds in memory, grow with the graph, whatever the page shows of it.
 - **closes** — briefs/u1-ui-through-protocol.md, written by p1 and executed by the u1 wave.
 - **node** — `01M1M08XEH901FXF4MRKJKCSQA`
 
 ### GAP: the browser session runtime is a second @kb/query entry point
 
 - **expected** — @kb/ui-sdk's query module is the page's one @kb/query seam, the rule UI_SPECIFIER_ALLOWS states, so everything in @kb/ui that needs an index goes through it.
-- **current** — session/runtime.ts imports KbIndexService and KbIndex from @kb/query to build the browser store's index layer, and session/runtime.test.ts imports it to assert on that layer; webmcp.ts imports KbIndex; and two tests that pin the page's queries on its fixture graph, lib/query-seam.test.ts and lib/schema-compat.test.ts, import @kb/query's constants and normalizer. Five import sites.
-- **impact** — There are two places that know how a DataScript index is constructed in the browser, which is the duplicate the query seam was created to remove; a change to the index shape has to be made twice.
+- **current** — session/runtime.ts imports KbIndexService and KbIndex from @kb/query to build the browser store's index layer, and session/runtime.test.ts imports it to assert on that layer; webmcp.ts imports KbIndex; and lib/schema-compat.test.ts, which pins the page's queries on its fixture graph, imports @kb/query's constants. Four import sites.
+- **impact** — There are two places that know how an index is constructed in the browser, which is the duplicate the query seam was created to remove; a change to the index shape has to be made twice.
 - **closes** — Either @kb/ui-sdk's query seam exports the index layer the session runtime builds and the query constants the page runs, or the seam moves to session/ and the kit's query module becomes its caller — one of the two, decided when the browser store's ownership settles.
 - **rule** — UI import matrix
 - **node** — `01M1RXNP3EMV1ES85BVE9CXMYE`
@@ -3290,6 +3282,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — one outline paste with several hundred siblings under one parent slows per item; the counted plan test stops at 350
 - **closes** — a rank allocation in order.ts with bounded growth for repeated appends, proven by the plan test at thousands of siblings
 - **node** — `01M52RMD1V9BW6E27RYYSH2K5X`
+
+### GAP: reach is recognised only inside the query subset parseEdn models
+
+- **expected** — (reach ...) works in any datalog query: parseEdn keeps where-clauses it does not model (predicates, not/or, _ wildcards, 2-element patterns) and sections like :with/:keys/:limit as opaque IR the compiler emits verbatim, so the parser never has to fall a whole query back to raw.
+- **current** — Closed 2026-12-25. kb runs datalog on an engine of its own (DESIGN.md → Query layer), which reads a raw query and the IR into one Program, so (reach …) is the same clause in any query and a malformed one is refused by name. parseEdn still keeps the subset kb stores and edits; what it leaves raw is run, not lost.
+- **impact** — Tracing queries must stay inside the subset; a lineage query that also needs a function outside PREDICATES, a binding form or a :with section fails with an error that does not name the cause.
+- **closes** — An opaque clause/section kind in the IR (ir.ts) that parse.ts produces for unmodelled forms and compile.ts emits unchanged; find-type inference then treats vars bound only there as scalar.
+- **node** — `01M39X8RPQBWFVDNG77BB3ZCMH`
 
 ### GAP: RefEditor mixes candidate search, keyboard handling and rendering in 22 branches
 

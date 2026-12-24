@@ -4,7 +4,7 @@
  * It prints a table and asserts nothing: measured gates belong to Phase 4, and
  * a benchmark that fails the build on a slow laptop teaches people to skip it.
  * Its phases are the ones a session actually pays — first write, cold load,
- * datom build, one query, a `kb set`-shaped commit, an interactive edit — so
+ * index build, one query, a `kb set`-shaped commit, an interactive edit — so
  * two adapters produce two columns of the same table rather than two tables.
  *
  * It lives here for the same reason {@link storeContract} does: what is being
@@ -18,7 +18,7 @@ import { join } from "node:path";
 import type { EffectStore } from "@kb/contracts";
 import { bundledSeed } from "@kb/bundled";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import { writeOut } from "@kb/runtime";
 import { benchmarkEnabled } from "./bench.ts";
 import type { StoreFactory } from "./store-contract.ts";
@@ -65,7 +65,7 @@ function benchmarkNodes(at: string): KbNode[] {
   return nodes;
 }
 
-function timeQuery(index: DatascriptIndex): number {
+function timeQuery(index: GraphIndex): number {
   const started = performance.now();
   index.runDatalog(
     `[:find ?id
@@ -88,8 +88,8 @@ function measure(store: EffectStore): Promise<ReadonlyArray<readonly [string, nu
       const loadMs = elapsedSince(started);
 
       started = performance.now();
-      const index = new DatascriptIndex(loaded, { derived: derivedWith({}) });
-      const datomBuildMs = elapsedSince(started);
+      const index = new GraphIndex(loaded, { derived: derivedWith({}) });
+      const indexBuildMs = elapsedSince(started);
 
       const queryMs = timeQuery(index);
 
@@ -122,7 +122,7 @@ function measure(store: EffectStore): Promise<ReadonlyArray<readonly [string, nu
       return [
         ["initial commit", initialCommitMs],
         ["load", loadMs],
-        ["datom build", datomBuildMs],
+        ["index build", indexBuildMs],
         ["query", queryMs],
         ["kb set-shaped commit", setCommitMs],
         ["interactive edit", interactiveEditMs],

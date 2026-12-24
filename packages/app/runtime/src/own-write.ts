@@ -23,7 +23,7 @@ import {
 } from "@kb/contracts";
 import { clockSampler, type DomainError, type KbNode, type StoreTx } from "@kb/model";
 import { noteStoreSynced, persistEffect, persistPlannedEffect } from "@kb/operations";
-import { DatascriptIndex, type DerivedRef, type TextCandidates } from "@kb/query";
+import { GraphIndex, type DerivedRef, type TextCandidates } from "@kb/query";
 import { StoreTxLog } from "@kb/tx-log";
 
 /**
@@ -53,7 +53,7 @@ export const sessionOver = Effect.fn("kb.sessionOver")(function* (
 ): Effect.fn.Return<KbContext> {
   // GAP [[01M5E2YBN75HF5C8HZPG62CAJH]] a query the server answers for a client reads the server's time zone
   const clock = yield* clockSampler;
-  const index = new DatascriptIndex([...read.nodes], {
+  const index = new GraphIndex([...read.nodes], {
     derived,
     clock,
     ...(textCandidates === undefined ? {} : { textCandidates }),

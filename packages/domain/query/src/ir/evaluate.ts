@@ -3,12 +3,11 @@
  * implementation (`conditions.ts`), until a view's narrowing runs in datalog
  * with its frame's query. GAP [[01M5E7RM5EQ2TSJZSMM330T5DH]]
  *
- * It answers what `compile(lowerIr(conditions))` answers on kb's index, row
- * by row, over the values as the index stores them (`datoms.ts`): a ref to a
- * node that exists is that node, a dangling one is its id as text, a date is
- * its text. The shared contract property (`evaluate.test.ts`) holds the two
- * to one answer. Where DataScript orders values of different kinds against
- * each other (a number field compared with a date), this answers false.
+ * It answers what `lowerIr(conditions)` answers on kb's index, row by row,
+ * over the values as a query reads them: a ref to a node that exists is that
+ * node, a dangling one is its id as text, a date is its text, and values of
+ * different kinds are in no order. The shared contract property
+ * (`evaluate.test.ts`) holds the two to one answer.
  */
 import type { ClockSample, KbNode, NodeId } from "@kb/model";
 import { graphReadsIn, type DerivedRef } from "../index/derived.ts";
@@ -33,7 +32,7 @@ export interface ConditionGraph {
   /**
    * The nodes `node` points at by a derived attribute (`DerivedRef`):
    * `:node/mentions`, the nodes it references; `:node/is`, each tag it is.
-   * Every carrier of the attribute, existing targets only, as its datoms.
+   * Every carrier of the attribute, existing targets only, as its facts.
    */
   readonly related: (node: KbNode, attr: DerivedRef["attr"]) => ReadonlySet<NodeId>;
   /** The run's one clock sample, for the date rows; without one, a date row fails naming its function. */

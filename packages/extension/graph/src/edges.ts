@@ -55,7 +55,7 @@ export function collectEdges(
    * read from its own carrier: text tokens here (the node's text and its
    * text values, `nodeMentions`), the children array below, ref prop values
    * after that. `:node/mentions` is deliberately NOT used — it is
-   * carrier-independent (see ds/datoms), so querying it would double every
+   * carrier-independent, so querying it would double every
    * ref-prop edge as a mention as well. The one place two carriers meet is
    * a typed mention, folded at the end.
    */

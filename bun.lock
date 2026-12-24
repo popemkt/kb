@@ -531,7 +531,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@kb/model": "workspace:*",
-        "datascript": "catalog:",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -1785,7 +1784,6 @@
     "commander": "^13.1.0",
     "d3-force-3d": "^3.0.6",
     "d3-hierarchy": "^3.1.2",
-    "datascript": "^1.8.1",
     "diff": "9.0.0",
     "dockview-react": "^8.4.0",
     "effect": "4.0.0-rc.112",
@@ -2898,8 +2896,6 @@
     "d3-timer": ["d3-timer@3.0.1", "", {}, "sha512-ndfJ/JxxMd3nw31uyKoY2naivF+r29V+Lc0svZxe1JvvIRmi8hUsrMvdOwgS1o6uBHmiz91geQ0ylPP0aj1VUA=="],
 
     "data-uri-to-buffer": ["data-uri-to-buffer@6.0.2", "", {}, "sha512-7hvf7/GW8e86rW0ptuwS3OcBGDjIi6SZva7hCyWC0yYry2cOPmLIjXAUHI6DK2HsnwJd9ifmt57i8eV2n4YNpw=="],
-
-    "datascript": ["datascript@1.8.1", "", {}, "sha512-WIkg5LtD6vI0OrWo3C+/Lo4+8sCf7cGExEb11y67tNuLGjFVlFShN95p8P9Zjidjc642boodXdbBSZH4j2GGXQ=="],
 
     "debug": ["debug@4.4.3", "", { "dependencies": { "ms": "^2.1.3" }, "peerDependencies": { "supports-color": "*" }, "optionalPeers": ["supports-color"] }, "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA=="],
 

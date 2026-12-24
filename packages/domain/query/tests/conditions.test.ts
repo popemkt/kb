@@ -8,7 +8,7 @@
  * (docs/brainstorms/2026-10-20-query-builder → How the round trip is guaranteed).
  */
 import {
-  DatascriptIndex,
+  GraphIndex,
   canonicalConditions,
   derivedWith,
   lift,
@@ -94,7 +94,7 @@ const NODES: KbNode[] = [
 const ALL = NODES.map((n) => n.id).toSorted();
 const except = (...ids: string[]) => ALL.filter((id) => !ids.includes(id));
 
-const index = new DatascriptIndex(NODES, {
+const index = new GraphIndex(NODES, {
   derived: derivedWith({}),
   clock: (): ClockSample => ({ nowMs: NOW, timeZone: "UTC" }),
 });
@@ -372,14 +372,11 @@ describe("the vocabulary's EDN", () => {
     });
   });
 
-  test("a node value is matched from the node: the other way round, a text value fails the query", () => {
-    // `d` holds a dangling ref and `e` a text, both strings; once DataScript joins
-    // through a relation of values, a string reaches `[?v :node/id …]`'s entity slot.
+  test("a node value matched from the value answers as one matched from the node, and does not lift", () => {
+    // `d` holds a dangling ref and `e` a text: both strings, which no node pattern matches.
     const valueFirst =
       '[:find ?id :where [?n :node/id ?id] (not-join [?n] (or-join [?n] (and [?n :f/status ?v1] [?v1 :node/id "s.doing"]) [?n :f/status "Doing"])) [?n :f/status ?v2] [?v2 :node/id "s.done"]]';
-    expect(() => index.runDatalog(valueFirst)).toThrow(
-      "Expected number or lookup ref for entity id",
-    );
+    expect(index.runDatalog(valueFirst)).toEqual([]);
     expect(lift(parseEdn(valueFirst)).lifted).toBe(false);
     expect(
       answer([

@@ -1,11 +1,9 @@
 import { present } from "@kb/model";
 import { DatalogError } from "../datalog-error.ts";
-import { CORE_DERIVED } from "../index/derived.ts";
 import {
   PREDICATES,
   type Clause,
   type FindPos,
-  type FindType,
   type Ir,
   type IrQuery,
   type PatternClause,
@@ -16,7 +14,6 @@ import {
   type ReachClause,
   type Term,
 } from "./ir.ts";
-import { outerClauses } from "./scope.ts";
 import { readEdn, type Edn } from "./edn.ts";
 
 /**
@@ -116,19 +113,19 @@ function inSlot(item: Edn): string | null {
 
 function findPosFromEdn(item: Edn): FindPos | null {
   if (item.k === "sym" && item.v.startsWith("?")) {
-    return { kind: "var", name: item.v.slice(1), type: "scalar" };
+    return { kind: "var", name: item.v.slice(1) };
   }
   if (item.k !== "list" || item.v.length < 2) return null;
   const [op, of, pattern] = item.v;
   if (op?.k !== "sym" || of?.k !== "sym" || !of.v.startsWith("?")) return null;
   const name = of.v.slice(1);
   if (op.v === "count" || op.v === "collect") {
-    return { kind: "aggregate", op: op.v, of: name, type: "aggregate" };
+    return { kind: "aggregate", op: op.v, of: name };
   }
   if (op.v === "pull" && pattern !== undefined) {
     const pull = pullFromEdn(pattern);
     if (pull === null) return null;
-    return { kind: "pull", of: name, pattern: pull, type: "node-ref" };
+    return { kind: "pull", of: name, pattern: pull };
   }
   return null;
 }
@@ -170,13 +167,9 @@ function queryFromEdn(value: Edn): IrQuery | null {
   if (where === null) return null;
   const [misused] = misuses;
   if (misused !== undefined) throw new DatalogError(misused);
-  const typed = inferFindTypes(
-    find.filter((p): p is FindPos => p !== null),
-    where,
-  );
   return {
     kind: "query",
-    find: typed,
+    find: find.filter((p): p is FindPos => p !== null),
     ...(sections.in !== undefined && sections.in.length > 0 ? { in: sections.in } : {}),
     where,
   };
@@ -207,7 +200,7 @@ function conjunctionFromEdn(items: readonly Edn[], misuses: string[]): Clause[] 
   return collapseChildOrder(out);
 }
 
-// GAP [[01M39X8RPQBWFVDNG77BB3ZCMH]] — a clause outside the subset still makes the whole query raw, reach included.
+/** One clause of the subset kb stores and edits; null for any other, which leaves the whole query raw, and the engine runs a raw query as it is. */
 function clauseFromEdn(item: Edn, misuses: string[]): Parsed {
   if (item.k === "vec") {
     return item.v[0]?.k === "list" ? predicateFromEdn(item.v) : patternFromEdn(item.v);
@@ -299,7 +292,7 @@ function predicateArgFromEdn(item: Edn): PredicateArg | null {
  * null; the caller records it (`MISUSED`). Without the keyword the list is an
  * ordinary rule call.
  */
-function reachFromEdn(parts: Edn[]): ReachClause | string | null {
+export function reachFromEdn(parts: readonly Edn[]): ReachClause | string | null {
   const [name, from, edge, to, max, ...rest] = parts;
   if (name?.k !== "sym" || name.v !== "reach" || edge?.k !== "kw") return null;
   const form = "(reach ?from <edge> ?to [max])";
@@ -389,56 +382,4 @@ function collapseChildOrder(where: Clause[]): Clause[] {
     out.push(c);
   }
   return out;
-}
-
-/** The attrs whose value is a node: the stated ones, and every derived ref attribute. */
-const REF_ATTRS = new Set<string>([
-  ":node/id",
-  ":node/child",
-  ":node/children",
-  ...CORE_DERIVED.map(({ attr }) => attr),
-]);
-
-/** `find` typed by `where`: a variable `where` binds as a node is a `node-ref`, any other a `scalar`. */
-export function inferFindTypes(find: readonly FindPos[], where: readonly Clause[]): FindPos[] {
-  const nodeRefs = collectNodeRefVars(where);
-  return find.map((pos) => {
-    if (pos.kind !== "var") return pos;
-    const type: FindType = nodeRefs.has(pos.name) ? "node-ref" : "scalar";
-    return { kind: "var", name: pos.name, type };
-  });
-}
-
-/**
- * The variables of `where`'s own scope (`outerClauses`) bound as nodes. A
- * predicate's `?out` is a scalar; a rule argument is a node unless bound as
- * a scalar.
- */
-function collectNodeRefVars(where: readonly Clause[]): Set<string> {
-  const nodeRefs = new Set<string>();
-  const scalars = new Set<string>();
-  const outer = outerClauses(where);
-  for (const c of outer) {
-    if (c.kind === "predicate" && c.bind !== undefined) scalars.add(c.bind);
-    if (c.kind === "pattern") {
-      nodeRefs.add(c.entity);
-      if (c.value.t === "var") {
-        if (REF_ATTRS.has(c.attr)) nodeRefs.add(c.value.name);
-        else scalars.add(c.value.name);
-      }
-    } else if (c.kind === "children") {
-      nodeRefs.add(c.parent);
-      nodeRefs.add(c.child);
-    } else if (c.kind === "reach") {
-      nodeRefs.add(c.from);
-      nodeRefs.add(c.to);
-    }
-  }
-  for (const c of outer) {
-    if (c.kind !== "rule") continue;
-    for (const a of c.args) {
-      if (a.t === "var" && !scalars.has(a.name)) nodeRefs.add(a.name);
-    }
-  }
-  return nodeRefs;
 }

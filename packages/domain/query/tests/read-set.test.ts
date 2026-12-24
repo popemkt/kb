@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { bundledDerived } from "@kb/bundled";
 import type { ClockSample, KbNode, PropValue, StoreTx } from "@kb/model";
-import { DatascriptIndex, lowerIr, parseEdn, printEdn } from "@kb/query";
+import { GraphIndex, lowerIr, parseEdn, printEdn } from "@kb/query";
 import { treeArb } from "./condition-arb.ts";
 import { ednCorpus } from "./edn-corpus.ts";
 
@@ -112,7 +112,7 @@ const queryArb: fc.Arbitrary<string> = fc.oneof(
 const options = { derived: bundledDerived(), clock: () => CLOCK };
 
 /** What a query answers, order aside, or that it threw. */
-function outcome(index: DatascriptIndex, edn: string): string {
+function outcome(index: GraphIndex, edn: string): string {
   try {
     const { rows, holdsUntilMs } = index.answerDatalog(edn);
     return JSON.stringify([rows.map((r) => JSON.stringify(r)).toSorted(), holdsUntilMs]);
@@ -129,7 +129,7 @@ describe("an answer the index remembers", () => {
         fc.array(queryArb, { minLength: 1, maxLength: 6 }),
         fc.array(txArb, { minLength: 1, maxLength: 8 }),
         (nodes, queries, txs) => {
-          const index = new DatascriptIndex(nodes, options);
+          const index = new GraphIndex(nodes, options);
           for (const edn of queries) outcome(index, edn);
           for (const [step, tx] of txs.entries()) {
             index.applyTx(tx);
@@ -153,7 +153,7 @@ function node(id: string, extra: Partial<KbNode> = {}): KbNode {
 const tagged = (tag: string): KbNode["props"] => ({ "sys.f.type": [{ t: "ref", v: tag }] });
 
 /** How many runs answering `edn` once more costs after `tx`. */
-function rerunsAfter(index: DatascriptIndex, edn: string, tx: StoreTx): number {
+function rerunsAfter(index: GraphIndex, edn: string, tx: StoreTx): number {
   index.answerDatalog(edn);
   const before = index.runs;
   index.applyTx(tx);
@@ -171,7 +171,7 @@ describe("a read set", () => {
   ];
 
   test("an edit to what a query did not read runs nothing", () => {
-    const index = new DatascriptIndex(graph(), options);
+    const index = new GraphIndex(graph(), options);
     expect(
       rerunsAfter(index, todos, { upserts: [node("y", { text: "typed" })], deletes: [] }),
     ).toBe(0);
@@ -190,7 +190,7 @@ describe("a read set", () => {
   });
 
   test("an edit to what it read runs it again", () => {
-    const index = new DatascriptIndex(graph(), options);
+    const index = new GraphIndex(graph(), options);
     expect(
       rerunsAfter(index, todos, {
         upserts: [node("y", { props: tagged("tag.todo") })],
@@ -202,7 +202,7 @@ describe("a read set", () => {
   });
 
   test("a node made that no clause matches runs nothing; one that matches runs it", () => {
-    const index = new DatascriptIndex(graph(), options);
+    const index = new GraphIndex(graph(), options);
     expect(rerunsAfter(index, todos, { upserts: [node("z")], deletes: [] })).toBe(0);
     expect(
       rerunsAfter(index, todos, {
@@ -214,10 +214,7 @@ describe("a read set", () => {
 
   test("a read that found nothing is a read: the node it names, made, runs it", () => {
     const later = printEdn(lowerIr([{ kind: "has-tag", tag: "tag.later" }]));
-    const index = new DatascriptIndex(
-      [...graph(), node("v", { props: tagged("tag.later") })],
-      options,
-    );
+    const index = new GraphIndex([...graph(), node("v", { props: tagged("tag.later") })], options);
     expect(index.answerDatalog(later).rows).toEqual([]);
     expect(rerunsAfter(index, later, { upserts: [node("tag.later")], deletes: [] })).toBe(1);
     expect(index.answerDatalog(later).rows).toEqual([["v"]]);
@@ -225,7 +222,7 @@ describe("a read set", () => {
 
   test("a negation reads what it rules out", () => {
     const untagged = `[:find ?id :where [?n :node/id ?id] (not [?n :f/sys.f.type _])]`;
-    const index = new DatascriptIndex(graph(), options);
+    const index = new GraphIndex(graph(), options);
     expect(
       rerunsAfter(index, untagged, { upserts: [node("y", { text: "typed" })], deletes: [] }),
     ).toBe(0);
@@ -239,7 +236,7 @@ describe("a read set", () => {
 
   test("a value test lets through only the values it could keep", () => {
     const kb = printEdn(lowerIr([{ kind: "text-contains", text: "kb", exactCase: false }]));
-    const index = new DatascriptIndex(graph(), options);
+    const index = new GraphIndex(graph(), options);
     expect(rerunsAfter(index, kb, { upserts: [node("y", { text: "typed" })], deletes: [] })).toBe(
       0,
     );
@@ -250,7 +247,7 @@ describe("a read set", () => {
   });
 
   test("raw datalog, a caller's rules, and an attribute pull read everything", () => {
-    const index = new DatascriptIndex(graph(), options);
+    const index = new GraphIndex(graph(), options);
     const raw = `[:find ?x :where [?n :node/id ?x] [(get-else $ ?n :node/text "") ?t]]`;
     expect(parseEdn(raw).kind).toBe("raw");
     const pull = `[:find (pull ?n [*]) :where [?n :node/id "x"]]`;
@@ -261,18 +258,16 @@ describe("a read set", () => {
   });
 
   test("a rebuild forgets every answer", () => {
-    const index = new DatascriptIndex(graph(), options);
-    expect(
-      rerunsAfter(index, todos, {
-        upserts: [node("y", { props: { fresh: [{ t: "num", v: 1.5 }] } })],
-        deletes: [],
-      }),
-    ).toBe(1);
+    const index = new GraphIndex(graph(), options);
+    index.answerDatalog(todos);
+    index.rebuild(graph());
+    index.answerDatalog(todos);
+    expect(index.runs).toBe(2);
   });
 
   test("a clocked answer is run again once its time is up, without an edit", () => {
     let now = CLOCK.nowMs;
-    const index = new DatascriptIndex(graph(), {
+    const index = new GraphIndex(graph(), {
       derived: bundledDerived(),
       clock: () => ({ ...CLOCK, nowMs: now }),
     });
@@ -286,7 +281,7 @@ describe("a read set", () => {
   });
 
   test("a query with inputs is run every time", () => {
-    const index = new DatascriptIndex(graph(), options);
+    const index = new GraphIndex(graph(), options);
     const edn = `[:find ?id :in $ ?t :where [?n :node/text ?t] [?n :node/id ?id]]`;
     index.answerDatalog(edn, "x");
     index.answerDatalog(edn, "x");

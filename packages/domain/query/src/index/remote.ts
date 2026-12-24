@@ -2,7 +2,7 @@
  * An index whose query engine runs somewhere else — the page's, in a Web
  * Worker (DESIGN-UI.md → Replica queries). The host keeps the node set and
  * its point reads (`NodeTable`) where its writes run, and the engine (a
- * `DatascriptIndex`) behind a port; every mutation goes to both, in order,
+ * `GraphIndex`) behind a port; every mutation goes to both, in order,
  * so a query asked after a write is answered over it.
  *
  * A run is budgeted: the engine cannot be interrupted mid-query, so the host
@@ -15,7 +15,7 @@
  */
 import type { KbNode, StoreTx } from "@kb/model";
 import { answerOf, type QueryAnswer, type QueryRequest, type QueryTransport } from "./answer.ts";
-import { DatascriptIndex } from "./datascript-index.ts";
+import { GraphIndex } from "./graph-index.ts";
 import type { DerivedRef } from "./derived.ts";
 import type { NodeIndex, IndexOptions } from "./index.ts";
 import { NodeTable } from "./node-table.ts";
@@ -48,12 +48,12 @@ export function serveIndex(
   post: (message: FromEngine) => void,
   now: () => number,
 ): (message: ToEngine) => void {
-  let index = new DatascriptIndex([], options);
+  let index = new GraphIndex([], options);
   let generation = 0;
   return (message) => {
     switch (message.op) {
       case "load":
-        index = new DatascriptIndex(message.nodes, options);
+        index = new GraphIndex(message.nodes, options);
         if (message.virtual.length > 0) index.withVirtual(message.virtual);
         generation = message.generation;
         return;

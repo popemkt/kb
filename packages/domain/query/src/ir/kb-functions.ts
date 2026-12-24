@@ -1,10 +1,10 @@
 /**
- * The kb functions (`KB_FUNCTIONS`): what each answers, and the input each is
- * bound to in a compiled query. Pure over one `ClockSample`, so every
- * function in a run agrees on "now" and a test pins it; the executor takes
- * that sample once per run (DESIGN.md → Query layer).
+ * The kb functions (`KB_FUNCTIONS`) and what each answers. Pure over one
+ * `ClockSample`, so every function in a run agrees on "now" and a test pins
+ * it; the engine takes that sample once per run (DESIGN.md → Query layer).
  */
 import { addDays, dayAt, dayNumber, formatDay, isoFromMillis, type ClockSample } from "@kb/model";
+import { DatalogError } from "../datalog-error.ts";
 import { KB_FUNCTIONS, type KbFunctionName } from "./ir.ts";
 
 const DAY_MS = 86_400_000;
@@ -80,17 +80,12 @@ function nextMidnight(sample: ClockSample): number {
   return after;
 }
 
-/** The `:in` variable `compile` binds `name` to (`kb/includes-ci?` → `?__kb_fn_includes-ci_q`), without the `?`. */
-export function kbFunctionInput(name: KbFunctionName): string {
-  return `__kb_fn_${name.slice("kb/".length).replaceAll("?", "_q")}`;
-}
-
 type KbFunction = (...args: unknown[]) => unknown;
 
-/** A whole number of days, or the error DataScript reports as the query's. */
+/** A whole number of days, or the query's error. */
 function days(name: KbFunctionName, n: unknown): number {
   if (typeof n !== "number" || !Number.isSafeInteger(n)) {
-    throw new Error(`${name} takes a whole number of days, got ${String(n)}`);
+    throw new DatalogError(`${name} takes a whole number of days, got ${String(n)}`);
   }
   return n;
 }
@@ -98,7 +93,7 @@ function days(name: KbFunctionName, n: unknown): number {
 /** `sample`'s civil date, `n` days on, in its zone, as `YYYY-MM-DD`. */
 function civilDay(name: KbFunctionName, sample: ClockSample, n: number): string {
   const today = dayAt(sample.nowMs, sample.timeZone);
-  if (today === null) throw new Error(`${name}: ${sample.timeZone} is not a time zone`);
+  if (today === null) throw new DatalogError(`${name}: ${sample.timeZone} is not a time zone`);
   return formatDay(addDays(today, n));
 }
 
@@ -106,7 +101,7 @@ function civilDay(name: KbFunctionName, sample: ClockSample, n: number): string 
  * Every kb function over one clock sample:
  *
  * - `(kb/includes? s sub)`: `s` contains `sub`, case and all; false when
- *   either is not a string, where `clojure.string/includes?` throws.
+ *   either is not a string.
  * - `(kb/includes-ci? s sub)`: `s` contains `sub`, ignoring case; false when
  *   either is not a string.
  * - `(kb/today)`, `(kb/date-in-days n)`: the civil date, `YYYY-MM-DD` in the
@@ -123,7 +118,7 @@ export function kbFunctions(sample: ClockSample | undefined): {
 } {
   const clock = (name: KbFunctionName): ClockSample => {
     if (sample === undefined) {
-      throw new Error(`${name} reads the clock, and this run was given none`);
+      throw new DatalogError(`${name} reads the clock, and this run was given none`);
     }
     return sample;
   };

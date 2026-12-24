@@ -21,7 +21,7 @@
  * human has to remember, and the rule that makes "remove this from my
  * ontology" always work.
  *
- * This module has no Node/Bun API and no datascript import: the EDN runner is
+ * This module has no Node/Bun API and no query-engine import: the EDN runner is
  * injected, which is what lets CLI, MCP, and the browser UI share ONE
  * implementation (`@kb/ontology`) instead of forking it.
  *

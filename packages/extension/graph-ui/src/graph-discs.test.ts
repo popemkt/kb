@@ -14,7 +14,7 @@ import { present } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 import { GRAPH_IDS } from "@kb/graph";
 import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import { extractLensGraph, type GraphLens, parsePerspective, resolveSize } from "./graph-lens";
 import { fa2Settings } from "./fa2-layout";
 import { computeLayoutPositions } from "./graph-layouts";
@@ -29,8 +29,8 @@ import {
 } from "./graph-discs.ts";
 
 /** The datalog of `nodes`, read as the page reads its query answers. */
-function runOver(nodes: ConstructorParameters<typeof DatascriptIndex>[0]): EdnRunner {
-  const index = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+function runOver(nodes: ConstructorParameters<typeof GraphIndex>[0]): EdnRunner {
+  const index = new GraphIndex(nodes, { derived: derivedWith({}) });
   return (edn) => index.runDatalog(edn);
 }
 

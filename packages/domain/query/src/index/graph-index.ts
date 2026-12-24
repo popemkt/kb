@@ -1,0 +1,231 @@
+import type { KbNode, NodeId, StoreTx } from "@kb/model";
+import { Facts, type ChangedFact } from "../datalog/facts.ts";
+import { programOf } from "../datalog/program.ts";
+import { readSetOf, touches, type ReadSet } from "../datalog/read-set.ts";
+import { answerProgram, type ClockSampler, type DatalogAnswer } from "../datalog/run.ts";
+import type { Ir } from "../ir/ir.ts";
+import { parseEdn } from "../ir/parse.ts";
+import type { DerivedRef } from "./derived.ts";
+import type { IndexOptions, KbIndex } from "./index.ts";
+import { NodeTable, type NodeChange } from "./node-table.ts";
+
+/** How many answers an index remembers, least recently asked forgotten first. */
+const KEPT_ANSWERS = 256;
+
+/** An answer with more rows than this is not remembered: the bound on what one remembered answer holds. */
+const KEPT_ROWS = 50_000;
+
+/** An answer the index remembers: its rows, until when they hold, and what the run that made them read. */
+interface Kept {
+  readonly answer: DatalogAnswer;
+  readonly reads: ReadSet;
+}
+
+/**
+ * The one {@link KbIndex} implementation: a {@link NodeTable}, and datalog
+ * over it (`datalog/`).
+ *
+ * The facts a query reads are the table's own nodes, so there is nothing to
+ * build before the first one and nothing to rebuild after a write. What a
+ * run reads of an attribute is kept (`Facts`), and a transaction moves only
+ * that. It also says which facts moved, which is what decides the answers
+ * still standing.
+ */
+export class GraphIndex implements KbIndex {
+  readonly #table: NodeTable;
+  /** The table as relations, from the first run after a rebuild. */
+  #facts: Facts | null = null;
+  /** The derived ref attributes this index builds (`DerivedRef`). */
+  #derived: readonly DerivedRef[];
+  readonly #clock: ClockSampler | undefined;
+  /** Answers by query text, least recently asked first; each held until a transaction touches its read set. */
+  readonly #answers = new Map<string, Kept>();
+  readonly #retained = new Map<string, { readers: number; answer: Kept | undefined }>();
+  #runs = 0;
+  #rebuilds = 0;
+
+  /**
+   * An index over `nodes`, deriving the ref attributes `derived` names. A
+   * host builds its index with what its families declare (`bundledDerived`
+   * in `@kb/bundled`).
+   */
+  constructor(nodes: ReadonlyArray<KbNode>, options: IndexOptions) {
+    this.#derived = options.derived;
+    this.#clock = options.clock;
+    this.#table = new NodeTable(nodes, options.derived, options.textCandidates);
+  }
+
+  get generation(): number {
+    return this.#table.generation;
+  }
+
+  /** How many times the whole node set was replaced since construction, which no transaction does. */
+  get rebuilds(): number {
+    return this.#rebuilds;
+  }
+
+  /**
+   * Query runs since construction: an answer it remembered and gave again
+   * is not one. What the read-set benchmark counts.
+   */
+  get runs(): number {
+    return this.#runs;
+  }
+
+  rebuild(nodes: ReadonlyArray<KbNode>): void {
+    this.#table.rebuild(nodes);
+    this.#replaced();
+  }
+
+  setDerived(derived: readonly DerivedRef[]): void {
+    this.#derived = derived;
+    this.#table.setDerived(derived);
+    this.#replaced();
+  }
+
+  #replaced(): void {
+    this.#rebuilds += 1;
+    this.#facts = null;
+    this.#forgetAnswers(() => true);
+  }
+
+  applyTx(tx: StoreTx): void {
+    this.#follow(this.#table.change(tx));
+  }
+
+  /**
+   * The virtual set's delta is a transaction like any other
+   * (`NodeTable.changeVirtual`): only the answers that read what it moved
+   * are forgotten.
+   */
+  withVirtual(nodes: ReadonlyArray<KbNode>): void {
+    this.#follow(this.#table.changeVirtual(nodes));
+  }
+
+  /** Bring what has been read up to a change the table took, and forget the answers it touches. */
+  #follow(change: NodeChange | null): void {
+    if (change === null || this.#facts === null) return;
+    const changed: ReadonlyMap<string, readonly ChangedFact[]> = this.#facts.follow(change);
+    this.#forgetAnswers((kept) => touches(kept.reads, changed));
+  }
+
+  #forgetAnswers(forget: (answer: Kept) => boolean): void {
+    for (const [edn, kept] of this.#answers) {
+      if (forget(kept)) this.#answers.delete(edn);
+    }
+    for (const entry of this.#retained.values()) {
+      if (entry.answer !== undefined && forget(entry.answer)) entry.answer = undefined;
+    }
+  }
+
+  retainDatalog(edn: string): () => void {
+    let entry = this.#retained.get(edn);
+    if (entry === undefined) {
+      entry = { readers: 0, answer: this.#answers.get(edn) };
+      this.#answers.delete(edn);
+      this.#retained.set(edn, entry);
+    }
+    entry.readers += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      entry.readers -= 1;
+      if (entry.readers === 0) {
+        entry.answer = undefined;
+        this.#retained.delete(edn);
+      }
+    };
+  }
+
+  runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
+    return this.answerDatalog(edn, ...inputs).rows;
+  }
+
+  /**
+   * The answer to `edn`, run again only when a transaction since the last
+   * run touched what that run read (`readSetOf`), or a clocked answer's time
+   * is up. A query with inputs is run every time: its answer depends on
+   * them. The rows of a remembered answer are the same arrays each time it
+   * is given, and no caller may change them.
+   */
+  answerDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): DatalogAnswer {
+    if (inputs.length > 0) return this.#answer(parseEdn(edn), inputs).answer;
+    const retained = this.#retained.get(edn);
+    const kept = retained === undefined ? this.#answers.get(edn) : retained.answer;
+    if (kept !== undefined && this.#holds(kept.answer)) {
+      if (retained === undefined) {
+        this.#answers.delete(edn);
+        this.#answers.set(edn, kept);
+      }
+      return kept.answer;
+    }
+    const made = this.#answer(parseEdn(edn), inputs);
+    if (retained !== undefined) {
+      retained.answer = made;
+      return made.answer;
+    }
+    this.#answers.delete(edn);
+    if (made.answer.rows.length <= KEPT_ROWS) {
+      this.#answers.set(edn, made);
+      for (const oldest of this.#answers.keys()) {
+        if (this.#answers.size <= KEPT_ANSWERS) break;
+        this.#answers.delete(oldest);
+      }
+    }
+    return made.answer;
+  }
+
+  /** Whether a remembered answer still holds now: one that read the clock holds until its time. */
+  #holds(kept: DatalogAnswer): boolean {
+    if (kept.holdsUntilMs === null) return true;
+    return this.#clock !== undefined && this.#clock().nowMs < kept.holdsUntilMs;
+  }
+
+  /** Run `ir`: its answer, and what the run read. */
+  #answer(ir: Ir, inputs: ReadonlyArray<unknown>): Kept {
+    this.#runs += 1;
+    const facts = (this.#facts ??= new Facts(this.#table, this.#derived));
+    const program = programOf(ir);
+    return {
+      answer: answerProgram(program, facts, inputs, this.#clock),
+      reads: readSetOf(program, facts),
+    };
+  }
+
+  run(ir: Ir, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
+    return this.#answer(ir, inputs).answer.rows;
+  }
+
+  referencesOf(node: KbNode): ReadonlySet<NodeId> {
+    return this.#table.referencesOf(node);
+  }
+
+  related(id: NodeId, attr: DerivedRef["attr"]): readonly NodeId[] {
+    return this.#table.related(id, attr);
+  }
+
+  referenceFields(node: KbNode, target: NodeId): ReadonlySet<NodeId> {
+    return this.#table.referenceFields(node, target);
+  }
+
+  getNode(id: NodeId): KbNode | undefined {
+    return this.#table.getNode(id);
+  }
+
+  allNodes(): Iterable<KbNode> {
+    return this.#table.allNodes();
+  }
+
+  storedNodes(): Array<KbNode> {
+    return this.#table.storedNodes();
+  }
+
+  isVirtual(id: NodeId): boolean {
+    return this.#table.isVirtual(id);
+  }
+
+  search(text: string, limit?: number): Array<KbNode> {
+    return this.#table.search(text, limit);
+  }
+}

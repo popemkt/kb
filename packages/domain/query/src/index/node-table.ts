@@ -6,11 +6,13 @@ import {
   type NodeId,
   type StoreTx,
 } from "@kb/model";
-import { derivedTargets, nodeRefs, referenceFields } from "./datoms.ts";
 import {
+  derivedTargets,
   fieldTypesIn,
   keyHolders,
   keysOf,
+  nodeRefs,
+  referenceFields,
   type DerivedRef,
   type FieldTypes,
   type GraphReads,
@@ -54,7 +56,7 @@ export interface NodeChange {
  * The node set an index answers over, and its point reads: the stored nodes
  * plus the virtual ones, who points at whom, and text search. It is the
  * {@link NodeIndex} half of every index, with no query engine: a
- * `DatascriptIndex` keeps its datoms in step with one, and a host whose
+ * `GraphIndex` runs datalog over one, and a host whose
  * engine runs elsewhere reads its node set from one here.
  */
 export class NodeTable implements NodeIndex {
@@ -70,10 +72,12 @@ export class NodeTable implements NodeIndex {
   #refsTo = new Map<NodeId, Set<NodeId>>();
   /**
    * Whether the two maps above are yet to be read from the nodes. Only a
-   * change reads them (its referrers), so a table that is built and only
-   * read never reads every node's references.
+   * change some reader follows needs them (its referrers), so a table that
+   * is read, or changed with nothing read off it, never reads every node's
+   * references.
    */
   #refsStale = true;
+  #followed = false;
   #storedCache: { generation: number; nodes: KbNode[] } | null = null;
   #derived: readonly DerivedRef[];
 
@@ -170,13 +174,22 @@ export class NodeTable implements NodeIndex {
     this.#keyReaders = new Map();
     this.#keysReadBy = new Map();
     this.#refsStale = true;
+    this.#followed = false;
     this.#text.invalidate();
     this.#generation += 1;
   }
 
+  /**
+   * From now until the next rebuild, a change says every node it restates:
+   * what a query engine asks when it starts to remember what it read.
+   */
+  follow(): void {
+    this.#followed = true;
+  }
+
   /** Read every node's references, once after a rebuild, before a change needs its referrers. */
   #readRefs(): void {
-    if (!this.#refsStale) return;
+    if (!this.#followed || !this.#refsStale) return;
     this.#refsStale = false;
     for (const node of this.#nodes.values())
       this.#setRefs(node.id, nodeRefs(node, this.#derived, this.readsOf(node.id)));
@@ -308,6 +321,7 @@ export class NodeTable implements NodeIndex {
 
   /** Read `node`'s references again, its key reads with them. */
   #restate(node: KbNode): void {
+    if (!this.#followed) return;
     this.#forgetKeyReads(node.id);
     this.#setRefs(node.id, nodeRefs(node, this.#derived, this.readsOf(node.id)));
   }

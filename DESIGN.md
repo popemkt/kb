@@ -1,7 +1,7 @@
 # `kb` — repo-native outliner datastore (design doc)
 
 A Bun/TS tool living in this repo that persists an outliner graph as
-git-friendly JSONL, exposes a datalog query layer (DataScript), and
+git-friendly JSONL, exposes a datalog query layer, and
 materializes markdown from queries. One action registry drives CLI and MCP.
 
 **What this actually is** (answering the "graph db?" question): yes — a tiny
@@ -9,7 +9,8 @@ graph database plus application features, which is exactly Tana's and Logseq's
 architecture. Logseq _is_ DataScript in memory (classic parses md → datoms; the
 new DB version persists datoms in SQLite). Tana is a proprietary node graph
 with supertags/fields/views as app features on top. We build the same shape,
-minimal: DataScript = graph engine; our node/field/tag model = app layer.
+minimal: a datalog engine over the nodes = graph engine; our node/field/tag
+model = app layer.
 Reactivity (TanstackDB-style live queries) is how Logseq's UI works —
 `d/listen!` on transactions → re-run affected queries. Irrelevant for a
 per-invocation CLI (fresh db each run); if we later add watch-mode or a server,
@@ -21,7 +22,7 @@ per-invocation CLI (fresh db each run); if we later add watch-mode or a server,
 | --------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Name      | **`kb`**                                            | confirmed                                                                                                                                                 |
 | Storage   | Backend-agnostic `Store`; **JSONL backend v1**      | exact round-trip, line-per-node git diffs. git-lfs rejected (stores blobs, doesn't make them mergeable); dolt-on-branch possible later as another backend |
-| Query     | **DataScript** in-memory, rebuilt per invocation    | real datalog; Cozo persistent backends are binary                                                                                                         |
+| Query     | **Datalog** in memory, on kb's own engine            | the dialect a person can already know (Datomic's, DataScript's), run over the nodes themselves: nothing to build before a question                       |
 | Surfaces  | **CLI + MCP over one action registry**              | action is the abstraction (harman pattern)                                                                                                                |
 | Runtime   | **Bun**, no build step                              | the production `kb` tool (CLI, `kb ui` server, MCP) runs under Bun and may use Bun APIs (`Bun.serve`, `Bun.file`, …) where appropriate                    |
 | Toolchain | **TypeScript 7 + Vite+ (`vp` 0.2.8)**               | vp owns lint/check/fmt/UI test; authoritative typecheck is `tsc --noEmit` — see [Runtime/tooling boundary](#runtimetooling-boundary)                      |
@@ -754,7 +755,7 @@ type PropValue =
   carriers: `sys.f.targetQuery` (general form — parameter-free EDN whose rows
   name node ids), `sys.f.targetTag` (sugar — union of the listed tags'
   instances), or **the field node's own children** (the option-set shape — no
-  field, no prop; the parent–child datom is the declaration). Precedence is
+  field, no prop; the parent–child edge is the declaration). Precedence is
   query → tag → children, and the first present carrier is the only one
   consulted: two declarations would answer one question twice. The children
   carrier is derived into EDN (`childrenTargetQuery`) and run through the same
@@ -1156,15 +1157,15 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   2. a `{t:"ref"}` **prop value** — a typed field pointing at a node.
 
   Each is a **carrier** (`RefCarrier`) of the derived attribute, and the
-  datom build reads them through one table: the derived ref attributes
+  index reads them through one table: the derived ref attributes
   (`DerivedRef`, `CORE_DERIVED` in `@kb/query`'s `index/derived.ts`), each
-  named once with its cardinality and the carriers that feed it. At build
-  time each distinct target any carrier names becomes one `:node/mentions`
-  ref datom on the source (deduplicated per source→target, since the
+  named once with its cardinality and the carriers that feed it. Each
+  distinct target any carrier names is one `:node/mentions` fact of the
+  source (deduplicated per source→target, since the
   attribute is cardinality-many) — same shape as Logseq `:block/refs`
   (parse-at-transact). A new way of pointing at a node is a carrier added to
-  that entry, and a new derived relation is an entry; the build has no
-  second pass beside the table. A family adds a carrier by declaring
+  that entry, and a new derived relation is an entry; there is no second
+  pass beside the table. A family adds a carrier by declaring
   values that carry references (`refCarriers`, `ValueRefCarrier`;
   Extension families), which `derivedWith` adds to the mention entry: one
   field's values (`field`, as canvas reads its document field) or every
@@ -1204,7 +1205,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   through the `@kb/queries` alias rather than keeping a copy.)
 
   **Why both carriers, one attribute.** A ref prop _is_ a relationship. When
-  only text tokens produced the datom, `kb backlinks` and the UI's References
+  only text tokens made the reference, `kb backlinks` and the UI's References
   section silently missed every prop-borne reference — a status value did not
   know its tasks, a tag did not know its instances, and a contextual reference
   did not appear on the node it referenced. The alternative (ask twice and
@@ -1214,7 +1215,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   `mention` / `child` / `ref-prop` edge kinds label provenance, and each is
   therefore read from its own carrier (`collectEdges` in `@kb/graph`,
   `packages/extension/graph/src/edges.ts`, scans text tokens — `nodeMentions`,
-  the same reader the datoms use — children and ref props separately and
+  the same reader the index uses — children and ref props separately and
   never queries `:node/mentions`, which would double every prop edge). The
   field a reference comes through is the other lens: each carrier reads a
   reference with the field whose value holds it (none for the node's own
@@ -1231,7 +1232,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
 - **`:node/owner` (who seeds a node), derived, never stored.** The second
   entry of the derived table: a seeded node's owner is the declaration whose
   seed holds its id (Extension families → the seed's provenance), and the
-  datom points at that declaration's node under `sys.extensions`
+  fact points at that declaration's node under `sys.extensions`
   (`sys.extension.<name>`), cardinality one. Its one carrier closes over
   the owners the host hands the index (`derivedWith({owners})`, fed by
   `bundledDerived()` on every host that builds an index: the runtime's
@@ -1331,9 +1332,10 @@ sys.extension.<name>` answers it.
   A docs template's `renderText` reads every token as `:node/mentions`
   does, which is as the page draws it.
 
-- Datom mapping: `[id :node/text v]`, `[id :node/child child]` (+order),
-  `[id :f/<fieldId> v]` with ref values as entity refs → native datalog joins
-  and graph traversal.
+- As facts, which is how a query reads a node: `[id :node/text v]`,
+  `[id :node/child child]` (+order), `[id :f/<fieldId> v]`, a ref value being
+  the node it points at, so datalog joins and walks the graph
+  ([Query layer](#query-layer-horizontal)).
 
 ### Sibling ranks
 
@@ -2144,7 +2146,7 @@ writer's merges into what it left and settles against it" is a contract
 property every adapter runs, and dropping the kept state costs one read.
 
 `storeBenchmark(name, makeStore)` sits beside it and is measured the same way:
-the 50k-node first write, cold load, datom build, query, `kb set`-shaped commit
+the 50k-node first write, cold load, index build, query, `kb set`-shaped commit
 and interactive edit, printed and never asserted on — measured gates belong to
 Phase 4. Its phases are port-level, so the two adapters produce two columns of
 one table instead of two tables. The JSONL adapter's old read-versus-decode
@@ -2192,8 +2194,7 @@ file is the format git already understands.
 
 - **Performance is a stated requirement**, and what the code does today is:
   read the whole file into one string, split on newlines, decode each line
-  through `Schema`; single-pass datom build; durable whole-file replace
-  (below). A commit reads and hashes the whole file, since its `base` must name
+  through `Schema`; durable whole-file replace (below). A commit reads and hashes the whole file, since its `base` must name
   those bytes, and replaces it whole; when the bytes are the ones this store
   last read or wrote, it merges into its kept state (above) and serialises only
   the nodes it writes, each node's line kept beside that state. What is left
@@ -2679,22 +2680,56 @@ same lane. One path to a client, whatever a node's provenance.
   `conflict` receipt) are designed in
   `docs/waves/2026-08-23/reports/r8-zerolang.md` §1 and **parked** — no
   action input accepts `expect` today.
-- The index is `DatascriptIndex` in memory on both, and the transaction log is
+- The index is `GraphIndex` in memory on both, and the transaction log is
   `StoreTxLog` over the store's own tail on both — durable on both, and the one
   thing sqlite buys there is atomicity with the node write rather than an
-  ordering argument. An SQL-backed `KbIndex` still needs an IR → SQL compiler
-  and is still a gap.
+  ordering argument. An SQL-backed `KbIndex` still needs a compiler from
+  a query to SQL and is still a gap.
 
 ## Query layer (horizontal)
 
-- `datascript` npm. Every load rebuilds a DataScript database from the current
-  nodes, then queries that value.
+- **kb's own datalog engine** (`@kb/query`'s `datalog/`), in the dialect
+  DataScript and Datomic share, so what a person knows of either holds here.
+  It has no database of its own: the facts are the nodes. A relation
+  (`facts.ts`) reads a node's values off the node, and keeps who holds a
+  value only once a query has looked a value up; a transaction moves the
+  relations some query has read and no others. So opening a store builds
+  nothing, the first query pays only for what it reads, and a write costs
+  what it touches.
 - `kb query '<edn datalog>'` for raw power; pull API via `kb get <id> --depth N`.
-- **One parser, one compiler.** Every datalog surface — `kb query`, `kb run`,
+- **One engine, two ways in.** Every datalog surface — `kb query`, `kb run`,
   MCP `graph_query`, `rows` subscriptions over `/ws`, the page's engine
-  worker — hands its EDN to `runDatalog` on a `DatascriptIndex`, which is
-  `compile(parseEdn(edn))` then DataScript. The subset `parseEdn` understands becomes the kb IR
-  (`@kb/query`'s `ir.ts`); anything else passes through as `raw`, unchanged.
+  worker — hands its EDN to `answerDatalog` on a `GraphIndex`. `parseEdn`
+  reads the subset below into the kb IR (`ir.ts`), the part kb stores, edits
+  and prints back; anything else is `raw`, kept as written. `programOf`
+  reads either into the one `Program` the engine runs, so a query is planned
+  and answered the same whichever it is.
+- **What an answer is.** The distinct bindings of what `:find` names that
+  make every clause true, by datalog's definition and whatever order the
+  clauses are written in: the planner (`plan.ts`) runs the clause that
+  narrows most next, asks a clause that binds nothing wanted only whether it
+  holds, and waits to run a call, a `not` or an `or` until what they read is
+  bound. Clauses no order can satisfy are a `DatalogError`. A
+  `children` clause hands on a parent's children in the parent's order; no
+  other order of rows is promised, and a reader that shows rows sorts them.
+- **Values.** A node is a value of its own kind, never equal to a number or
+  a text, and a caller gets it as its id. A ref to no node is its id as
+  text. Texts, numbers and booleans compare within their kind; two values of
+  different kinds are not equal and in no order, so a comparison of them
+  does not hold and is not an error. A function given what it has no answer
+  for (a number where it reads text, a division by zero) gives none, and the
+  clause does not hold; one written wrong (an unknown name, too few
+  arguments) is a `DatalogError`.
+- **Rules** (`%`) are tabled (`rules.ts`): a call keeps the rows found for its
+  arguments and is asked again when a call it reads gains one, so recursion
+  ends on any graph, cycles included, in either order of a rule's clauses. A
+  rule that negates itself has no answer to grow to and is refused.
+- **Proof.** Each quirk of the dialect is a case of `datalog-corpus.ts`, with
+  the reason wherever kb answers otherwise than DataScript, whose answers
+  the cases were recorded from. The law is `datalog.test.ts`'s property: any
+  query over any graph, after any edits, answers what datalog's definition
+  gives (`reference-datalog.ts`: every fact tried against every binding, no
+  index and no plan).
 - The index definition (`IndexOptions`: derived references and clock) belongs
   to the query port. Adapters and hosts read that one type. A full query
   index can replace its derived references with `setDerived`: it preserves
@@ -2728,28 +2763,21 @@ same lane. One path to a client, whatever a node's provenance.
   are arguments of their own), and the kb functions (below); and
   `(or …)`/`(or-join [?v…] …)`, whose branches are conjunctions written
   `(and …)` when they are more than one form, and `(not …)`/`(not-join
-  [?v…] …)`, over the same clauses at any depth. Scope follows DataScript:
+  [?v…] …)`, over the same clauses at any depth. Scope (`ir/scope.ts`):
   a plain `or`'s branches share the variables around them, an `or-join`
   shares its join vector (what a branch says of a join variable reaches the
   scope; its other variables stay private to the branch), a `not` or
-  `not-join` binds and types nothing outside it; a find column's type is
-  read from that scope (`ir/scope.ts`). The find spec is kept as written.
-- **kb functions** are the predicates DataScript lacks, namespaced `kb/` and
+  `not-join` binds nothing outside it. The find spec is kept as written.
+- **kb functions** are the predicates kb adds to datalog, namespaced `kb/` and
   written as ordinary calls, so a stored query reads as datalog:
   `(kb/includes? s sub)` and `(kb/includes-ci? s sub)` (substring, keeping
-  case and ignoring it, false unless both are strings, where
-  `clojure.string/includes?` throws on a value that is not one); `(kb/today)` and `(kb/date-in-days n)`, a civil date
+  case and ignoring it); `(kb/today)` and `(kb/date-in-days n)`, a civil date
   `YYYY-MM-DD` in the run's time zone, as date fields hold them; and
   `(kb/instant-now)` and `(kb/instant-days-ago n)`, an instant in UTC as
-  `currentIso` writes `created`/`edited`. Offsets are whole days. `compile`
-  rewrites each call to a function input, `?__kb_fn_<name>` appended to
-  `:in` after every other slot, and joined into the vector of every
-  `or-join` and `not-join` that calls it (a `-join` sees only the variables
-  it names), and reports which it named; it never builds them, so it stays
-  pure. Only that closed registry (`KB_FUNCTIONS`)
+  `currentIso` writes `created`/`edited`. Offsets are whole days. Only that closed registry (`KB_FUNCTIONS`)
   resolves a `kb/` name, so a stored query cannot call a host function kb
   did not register; an unknown one keeps the query `raw`.
-- **One clock sample per run.** The executor builds the closures
+- **One clock sample per run.** The engine builds the functions
   (`kbFunctions(sample)`) over one `ClockSample` (`nowMs`, `timeZone`)
   taken when the run starts, so every condition in a query agrees on "now".
   The sample comes from the index's `clock` (`IndexOptions`), which the host
@@ -2768,49 +2796,42 @@ same lane. One path to a client, whatever a node's provenance.
   moves. A reader that keeps answers (the page's, `DESIGN-UI.md` → Replica
   queries) asks again then.
 - **A run's read set.** An index remembers each answer it gives
-  (`DatascriptIndex.answerDatalog`, by query text) with what the run that
-  made it read (`readSetOf`, `index/read-set.ts`), and runs the query again
+  (`GraphIndex.answerDatalog`, by query text) with what the run that
+  made it read (`readSetOf`, `datalog/read-set.ts`), and runs the query again
   only when a transaction since then touched that, or a clocked answer's
   time is up. Every host's reader is served by it: the page's engine
   worker, the server's `rows` subscriptions, the CLI.
-  - *What is read.* A read set is datom patterns, not rows: each clause the
-    run evaluated (`[?e :attr v]`, a `children` clause's
-    `:node/children`, a `reach` edge and the node test of its hops, a
-    `missing?` attribute, a pull's attributes), narrowed to the entities and
-    values its conjunction allows. `[?t :node/id "x"]` narrows `?t` to that
-    node; a predicate between a variable and constants (`=`, `not=`, `<` …,
-    the string tests, `kb/includes?`, `kb/includes-ci?`) narrows its values,
-    answering "may match" wherever JS and DataScript could disagree. So a
+  - *What is read.* A read set is patterns of facts, not rows: each clause of
+    the query (`[?e :attr v]`, a `children` clause's
+    `:node/children`, a `reach` edge, a `missing?` attribute, a pull's
+    attributes), narrowed to the nodes and values the rest of its
+    conjunction allows. `[?t :node/id "x"]` narrows `?t` to that node; a
+    test between a variable and constants (`=`, `not=`, `<` …, the string
+    tests, `kb/includes?`, `kb/includes-ci?`) narrows its values. So a
     node's text, a children list, a tag's members (`sys.f.type` valued at the
     tag) and a node's backlinks (`:node/mentions` valued at it) are each a
     narrowed pattern.
   - *Negative reads.* Because the set is the clauses and not what they
     found, "no node has X" (`not`, `missing?`, a constant naming a node
-    that does not exist) is a pattern like any other, and the datom that
+    that does not exist) is a pattern like any other, and the fact that
     would make it true matches it.
-  - *Matching.* A transaction's change set is the datoms it adds and
-    retracts (an entity retracted whole is every datom it had), by
-    attribute; an answer whose read set one of them matches is forgotten.
-    The virtual set's delta (`withVirtual`, a saved-query file added,
-    edited or removed) is matched as a transaction is. A rebuild (a
-    first-seen attribute, `rebuild`) forgets every answer, and so does an attribute that holds a ref for the first
-    time: a run revives that attribute's values as nodes, whichever entity
-    holds them. A run that revives a field's value as a node reads every
-    node's id, since that value names a node only while the node lives.
-  - *Soundness.* DataScript runs a conjunction in written order, and a
-    string that reaches an entity slot makes the run throw, so a narrowing
-    applies only to the clauses after the one that makes it — except a
-    predicate's test, which also narrows the pattern just before it when
-    that pattern binds its variable. `[?n :node/id ?id]` is dropped when
-    another clause of its conjunction already has `?n` as its entity: an
-    entity's id datom comes and goes with all of its others. The law —
-    after any edits, a remembered answer is what a run over the same db
-    answers, errors included — is `read-set.test.ts`'s property, over the
-    builder's conditions, the repository's queries and hand-written edge
-    cases.
-  - *Everything.* A raw query, a caller's rules (`%`), a pull of `*`, of a
-    reverse attribute or of a nested pattern, or more than `MAX_READS` clauses reads everything:
-    any transaction forgets it. A query with inputs is never remembered.
+  - *Matching.* A transaction's change set is the facts it adds and
+    retracts, by attribute, and the index's relations report them as they
+    move; an answer whose read set one of them matches is forgotten. A ref
+    whose target appears or goes is a changed fact of the node that holds
+    it. The virtual set's delta (`withVirtual`, a saved-query file added,
+    edited or removed) is matched as a transaction is. Replacing the node
+    set (`rebuild`, `setDerived`) forgets every answer.
+  - *Soundness.* A narrowing holds wherever it is written, since a
+    conjunction has no order. `[?n :node/id ?id]` is dropped when another
+    clause of its conjunction already has `?n` as its entity: a node's id
+    comes and goes with all of its other facts. The law — after any edits, a
+    remembered answer is what a fresh run answers, errors included — is
+    `read-set.test.ts`'s property, over the builder's conditions, the
+    repository's queries and hand-written edge cases.
+  - *Everything.* A caller's rules (`%`), an attribute that is a variable, a
+    pull of `*`, or more than `MAX_READS` clauses reads everything: any
+    transaction forgets it. A query with inputs is never remembered.
   - *Bounds.* `KEPT_ANSWERS` (256) answers, least recently asked forgotten
     first, none over `KEPT_ROWS` rows; a read set is the size of its query.
     A live reader can retain its answer for the duration of the
@@ -2834,7 +2855,7 @@ same lane. One path to a client, whatever a node's provenance.
   a line of its own in IR order, one space between forms, strings escaped
   as EDN escapes them, numbers as `String(n)` prints them. Its laws are
   `@kb/query`'s print-then-parse and parse-then-print properties. It is for
-  storage and for showing a person a query; `compile` is what runs one, and
+  storage and for showing a person a query; running one never prints it, and
   a `raw` query is never printed.
 - **Conditions** (`ir/conditions.ts`) are what a person can say about which
   nodes a query answers, without writing datalog: one vocabulary over the
@@ -2858,9 +2879,7 @@ same lane. One path to a client, whatever a node's provenance.
   ?id] …]`: `?n` bound first so every negation finds it bound, every `or`
   and `not` the `-join` form over `[?n]` with variables of its own, a
   negated row `not-join` over its positive one, and a node value matched
-  from the node (`[?v :node/id "x"] [?n :f/status ?v]`): bound the other
-  way, a value that is a string — a text, a dangling ref — reaches the
-  entity slot, and DataScript throws. `lift` is all or nothing: it reads a
+  from the node (`[?v :node/id "x"] [?n :f/status ?v]`). `lift` is all or nothing: it reads a
   query by structure, whatever its variables are called, and accepts the
   reading only when lowering it back is alpha-equivalent to the query
   (`alphaEquivalent`: a scope-respecting bijection of variables, the same
@@ -2880,7 +2899,7 @@ same lane. One path to a client, whatever a node's provenance.
   `ConditionGraph` (a node lookup, each derived relation as the index
   derives it — the references, what a node is — and the run's clock
   sample); `evaluate.test.ts` holds it to
-  `compile(lowerIr(…))` on generated graphs, node for node. The design and
+  the query `lowerIr(…)` on generated graphs, node for node. The design and
   its review:
   [`docs/brainstorms/2026-10-20-query-builder`](docs/brainstorms/2026-10-20-query-builder/README.md).
 - **What a match requires** (`ir/requirements.ts`, `requirementsOf`) is
@@ -2904,19 +2923,6 @@ same lane. One path to a client, whatever a node's provenance.
   (DESIGN-UI.md → Adding to a frame). The receipt says how many
   conditions were left unmet; a query that does not lift requires nothing
   and is one unmet condition, so a caller can say the node may not show.
-- **A stored number stays a number.** DataScript still represents a ref
-  as its target's engine entity id. The index allocates entity ids from
-  outside the numbers held by the graph. It relocates a live entity and
-  rebuilds its datoms if a write takes that entity's number. This keeps
-  scalar comparisons and arithmetic in the engine, excludes numbers from
-  field-to-entity joins, and makes both look up the graph's stable node ids.
-  For a query in the IR subset only node-ref find positions are revived into
-  node ids: a variable the IR types as a node, or one bound as the value of
-  a field attr that holds refs somewhere in the data (the index's `refAttrs`).
-  A numeric field literal in the IR matches a scalar, so it also excludes
-  matching entity ids when that number is absent from the graph. An
-  aggregate stays numeric. A raw query still revives numeric results that
-  are live entity ids, which can include integers it computed itself.
 - **Transitive reach** is a `:where` clause in that subset, written as a rule
   call so the EDN stays valid datalog:
 
@@ -2927,45 +2933,31 @@ same lane. One path to a client, whatever a node's provenance.
 
   `<edge>` is any node-valued attribute: `:node/mentions` (the reference
   relation, any carrier), `:node/owner` (who seeds it), `:node/is` (each
-  tag it is), `:node/child`, or
-  `:f/<fieldId>` for a ref field. A find position bound as the value of a
-  derived attribute is a node, as one bound by `:node/child` is.
-  A list headed `reach` with a keyword in the edge slot is this form. If it is
-  malformed (an end that is not a variable, a bound that is not a positive
-  integer, extra arguments) in a query the subset otherwise covers, that is a
-  `DatalogError` naming `reach` (`invalid_input`), not a `raw` fallback. In a
-  query that is `raw` anyway (below), it is raw like the rest. Without the
-  keyword it is an ordinary rule call.
+  tag it is), `:node/child`, or `:f/<fieldId>` for a ref field.
+  A list headed `reach` with a keyword in the edge slot is this form, in any
+  query. Malformed (an end that is not a variable, a bound that is not a
+  positive integer, extra arguments), it is a `DatalogError` naming `reach`
+  (`invalid_input`). Without the keyword it is an ordinary rule call.
   `?from` and `?to` are variables, and either end may be the bound one:
   `(reach ?me :f/parent ?anc)` walks up a lineage, `(reach ?d :f/parent ?me)`
   walks down it. Each step and each result is a node: a dangling ref (kept
   as its id string, see Data model), a string, a bool or a number stored
-  in the field is neither followed nor returned. A cycle terminates, because the unbounded form is a set fixpoint and the
-  bounded form counts hops. The compiler owns the recursive rules it emits
-  (private `__kb_reach_<n>` names, so a caller's own rule cannot collide):
-  `%` is added to `:in` when the query does not declare it, and when it does,
-  the emitted rules are appended to the rules string the caller passes there.
-  The engine is DataScript's recursive-rule evaluation, which is superlinear
-  in path length; a lineage of hundreds of hops is seconds, not milliseconds.
+  in the field is neither followed nor returned. It is a breadth-first walk
+  (`reach.ts`) that visits a node once, so a cycle terminates and a lineage
+  costs its length.
   Path reconstruction and a minimum hop count are not in the form: a path is
   not a datalog relation, and a hop counter on the unbounded form would not
   terminate on a cycle. Paths are the graph family's, over the edge
   projection ([Trace and suggest](#trace-and-suggest)). `reach` works
-  wherever a clause may stand, inside `or` and `not` too: the compiler
-  collects every one and emits its rules. It is recognised only in a query the
-  subset covers whole; one construct outside it (a function outside
-  `PREDICATES`, `_` as an entity, `:with`) makes the query `raw`, well-formed
-  or malformed `reach` included, and there `reach` is an ordinary rule call
-  that no rules define (GAP [[01M39X8RPQBWFVDNG77BB3ZCMH]]).
+  wherever a clause may stand, inside `or` and `not` too.
 
   ```bash
   kb query '[:find ?id :where [?r :node/id "n.root-a"] (reach ?r :node/mentions ?n) [?n :node/id ?id]]'
   ```
 
-- Query failures are typed at the action boundary: errors thrown by the
-  datascript engine on the caller's EDN become `DatalogError`
-  (→ `invalid_input`); defects in our own glue (normalization / result
-  revival) stay plain `Error` (→ `internal`) so internal bugs are never
+- Query failures are typed at the action boundary: a `DatalogError` is the
+  caller's query (→ `invalid_input`); any other error is a defect of the
+  engine's own and stays a plain `Error` (→ `internal`), so a bug is never
   hidden behind "invalid datalog".
 - **Saved queries are data, not code** (portability): `.kb/queries/*.edn`
   files, run via `kb run <name>` or the first-class `graph.run` action.
@@ -2991,7 +2983,7 @@ same lane. One path to a client, whatever a node's provenance.
 
 The graph family's reads of connections (`@kb/graph`), over the edge
 projection rather than the index: a path is not a datalog relation (Query
-layer), so neither is computed by DataScript. Plan and prior art:
+layer), so neither is computed by the query engine. Plan and prior art:
 `docs/brainstorms/2026-10-17-kb-trace-and-label/README.md`.
 
 - **The projection, walked.** `projectionOf(nodes, kinds)` is
@@ -3138,10 +3130,10 @@ a broken definition must never make a page unopenable. Same posture as
 `buildTreeForest` in the graph lens.
 
 **One resolver, three surfaces.** `@kb/model`'s `ontology.ts` is pure and
-isomorphic — no Node/Bun API, no `datascript` import; the EDN runner is
+isomorphic — no Node/Bun API, no query-engine import; the EDN runner is
 _injected_. CLI and MCP pass `@kb/query`, the browser passes its own
 `ds/query`, both reaching the same module through the `@kb/ontology` alias, so
-there is no fork (contrast `ds/datoms.ts`). Resolution is deterministic
+there is no fork. Resolution is deterministic
 (input node order, then prop order) and carries per-member provenance —
 `reasons: MemberReason[]` with `kind: "member" | "tag" | "query" | "extends" |
 "closure"` and an optional `via` — which is what the Members list renders.
@@ -4045,7 +4037,7 @@ only in the backup the restore takes first (`#gap`
 
 ### Core boundary & extensions
 
-Core ships mechanism only: store (JSONL), datalog (DataScript), the action
+Core ships mechanism only: store (JSONL), datalog, the action
 registry, subscription hub, render backbone (docs views, template resolution,
 `renderView`), and the CLI/MCP/UI surfaces. Policy — what markdown to write
 where, how rows become markdown, repo-specific output of any kind — lives in
@@ -7654,7 +7646,7 @@ its result, not in what it costs to run (GAP-SANDBOX-QUERY-COST).
 
 ## Milestones
 
-- **M1 Core**: model, system-node seed, JsonlStore (+50k benchmark), DataScript adapter, contracts, registry, `node.*`, `graph.query`. bun tests.
+- **M1 Core**: model, system-node seed, JsonlStore (+50k benchmark), query index, contracts, registry, `node.*`, `graph.query`. bun tests.
 - **M2 CLI**: commander wiring, name resolver UX, saved queries (`kb run`), shorthands.
 - **M3 MCP**: stdio server, manifest-driven registration.
 - **M4 Materialize**: view specs, todos.md view, `docs.check` + pre-commit hook wiring.

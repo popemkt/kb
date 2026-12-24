@@ -1,11 +1,11 @@
 /**
  * `neighbourhoodQuery`: the nodes within N hops of a root along one edge,
- * one direction at a time, on a real DatascriptIndex. It must stay in the
+ * one direction at a time, on a real GraphIndex. It must stay in the
  * subset `reach` compiles in (never `raw`), and it must bound by hops.
  */
 import { describe, expect, test } from "bun:test";
 import type { KbNode, PropValue } from "@kb/model";
-import { DatascriptIndex, derivedWith, neighbourhoodQuery, parseEdn } from "@kb/query";
+import { GraphIndex, derivedWith, neighbourhoodQuery, parseEdn } from "@kb/query";
 
 const AT = "2026-01-01T00:00:00.000Z";
 
@@ -23,7 +23,7 @@ const CHAIN = [
   node("e", { props: { next: [ref("b")] } }),
 ];
 
-function ids(index: DatascriptIndex, edn: string): string[] {
+function ids(index: GraphIndex, edn: string): string[] {
   return index
     .runDatalog(edn)
     .map((row) => String(row[0]))
@@ -31,7 +31,7 @@ function ids(index: DatascriptIndex, edn: string): string[] {
 }
 
 describe("neighbourhoodQuery", () => {
-  const index = new DatascriptIndex(CHAIN, { derived: derivedWith({}) });
+  const index = new GraphIndex(CHAIN, { derived: derivedWith({}) });
 
   test("compiles as reach, never as raw", () => {
     expect(parseEdn(neighbourhoodQuery("b", 2, ":f/next", "out")).kind).toBe("query");

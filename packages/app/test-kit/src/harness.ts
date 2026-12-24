@@ -52,8 +52,8 @@ const BASE_EPOCH = Date.parse("2026-01-01T00:00:00.000Z");
  * `rm` (cascade delete) removes a node and its descendants. Any OTHER node
  * that still carries an inbound reference to the deleted id — a `{t:"ref"}`
  * prop *value* pointing at it, or a `[[id|label]]` mention in its text — is
- * left dangling: the resolver degrades it to a string sentinel rather than
- * dropping it (query/datascript.ts `propDatomValue`).
+ * left dangling: a query reads it as the id's text rather than losing it
+ * (DESIGN.md → Query layer).
  *
  * DECISION: **intended behaviour, not a violation.** A dangling *inbound
  * content* ref is inert — it is a value/mention, not a structural edge, so

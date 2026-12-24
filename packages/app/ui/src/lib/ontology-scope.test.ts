@@ -1,4 +1,4 @@
-import { answersOver, DatascriptIndex } from "@kb/ui-test-kit";
+import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, resolveOntology, SYSTEM_IDS } from "@kb/model";
@@ -7,7 +7,7 @@ import { excludedRows, memberRows, resolveScope } from "@/lib/ontology-scope";
 
 /** The replica's answers over `wire`, with the ontology's queries already answered. */
 async function answeredOver(wire: WireNode[], ontologyId: string): Promise<QueryAnswers> {
-  const index = new DatascriptIndex(wire, { derived: derivedWith({}) });
+  const index = new GraphIndex(wire, { derived: derivedWith({}) });
   const queries = answersOver(index);
   await queries.settle((run) => resolveOntology(wire, ontologyId, { runQuery: run }));
   return queries;

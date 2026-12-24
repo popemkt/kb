@@ -1,7 +1,7 @@
 /**
  * A `NodeIndex` is one contract with two implementations: the `NodeTable`
  * a host keeps beside a query engine that runs elsewhere, and the
- * `DatascriptIndex` that keeps its datoms over one. Driven by the same
+ * `GraphIndex` that keeps its datoms over one. Driven by the same
  * transactions, every point read answers the same from both, and so does
  * the generation a reader keys its cache on. A derived attribute's point
  * read (`related`) is what its datoms state.
@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
-import { DatascriptIndex, derivedWith, type NodeIndex } from "@kb/query";
+import { GraphIndex, derivedWith, type NodeIndex } from "@kb/query";
 import { NodeTable } from "../src/index/node-table.ts";
 
 const IDS = ["a", "b", "c", "d", "e", "f"] as const;
@@ -99,7 +99,7 @@ function reads(index: NodeIndex) {
 }
 
 /** What `index`'s datalog says `id` points at by `attr`, sorted. */
-const targets = (index: DatascriptIndex, id: string, attr: string) =>
+const targets = (index: GraphIndex, id: string, attr: string) =>
   index
     .runDatalog(
       `[:find ?to :in $ ?id :where [?n :node/id ?id] [?n ${attr} ?t] [?t :node/id ?to]]`,
@@ -109,12 +109,12 @@ const targets = (index: DatascriptIndex, id: string, attr: string) =>
     .toSorted();
 
 describe("NodeIndex contract", () => {
-  test("NodeTable and DatascriptIndex answer every point read alike", () => {
+  test("NodeTable and GraphIndex answer every point read alike", () => {
     fc.assert(
       fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
         const derived = derivedWith({ owners: OWNERS });
         const table = new NodeTable(start, derived);
-        const index = new DatascriptIndex(start, { derived });
+        const index = new GraphIndex(start, { derived });
         expect(reads(table)).toEqual(reads(index));
         for (const step of steps) {
           apply(table, step);
@@ -128,7 +128,7 @@ describe("NodeIndex contract", () => {
   test("a derived attribute's point read is what its datoms state", () => {
     fc.assert(
       fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
-        const index = new DatascriptIndex(start, { derived: derivedWith({ owners: OWNERS }) });
+        const index = new GraphIndex(start, { derived: derivedWith({ owners: OWNERS }) });
         for (const step of steps) apply(index, step);
         for (const id of IDS)
           for (const attr of DERIVED_ATTRS)
@@ -188,7 +188,7 @@ describe("NodeIndex contract", () => {
     const derived = derivedWith({ owners: OWNERS });
     const indexes: NodeIndex[] = [
       new NodeTable(nodes, derived),
-      new DatascriptIndex(nodes, { derived }),
+      new GraphIndex(nodes, { derived }),
     ];
     for (const index of indexes) {
       expect(index.search("SHIP").map((n) => n.id)).toEqual(["t1"]);

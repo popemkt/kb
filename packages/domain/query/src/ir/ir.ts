@@ -1,12 +1,7 @@
 /**
  * kb-owned query IR — JSON-serialisable, covering the stored-query subset
  * (DESIGN.md → Query layer). Anything outside the subset is `{ kind: "raw" }`.
- *
- * Find positions are typed so a DataScript adapter can revive only `node-ref`
- * slots; aggregates that collide with live eids stay numbers.
  */
-
-export type FindType = "node-ref" | "scalar" | "aggregate";
 
 export type Term =
   | { t: "var"; name: string }
@@ -33,7 +28,7 @@ export type PatternClause = {
  * the variable the written form names, kept so the clause prints back as
  * written; the projection does not bind it (in the written form it ranges
  * over every position, not the child's), so a find naming it has no column
- * (`compile`). It collapses in any conjunction: the top level, an `or`
+ * (`programOf`). It collapses in any conjunction: the top level, an `or`
  * branch, a `not`.
  */
 type ChildrenClause = {
@@ -62,9 +57,8 @@ type RuleCallClause = {
 };
 
 /**
- * The predicates DataScript lacks, namespaced `kb/` and written as ordinary
- * calls: `compile` binds each as a function input, and only this registry
- * resolves the names, so a stored query cannot name a host function kb did
+ * The predicates kb adds to datalog, namespaced `kb/` and written as
+ * ordinary calls. Only this registry resolves the names, so a stored query cannot name a host function kb did
  * not register. What each answers: `kbFunctions` (`kb-functions.ts`).
  */
 export const KB_FUNCTIONS = [
@@ -139,13 +133,13 @@ export type Clause =
 export type PullSpec = Array<string | { [attr: string]: PullSpec }>;
 
 export type FindPos =
-  | { kind: "var"; name: string; type: FindType }
-  | { kind: "aggregate"; op: "count" | "collect"; of: string; type: "aggregate" }
-  | { kind: "pull"; of: string; pattern: PullSpec; type: "node-ref" };
+  | { kind: "var"; name: string }
+  | { kind: "aggregate"; op: "count" | "collect"; of: string }
+  | { kind: "pull"; of: string; pattern: PullSpec };
 
 export type IrQuery = {
   kind: "query";
-  /** The `:find` spec as written, in order; what the compiled query returns is `compile`'s `find`. */
+  /** The `:find` spec as written, in order. */
   find: FindPos[];
   /** Extra `:in` slots after `$` (`%` and `?vars`). */
   in?: string[];

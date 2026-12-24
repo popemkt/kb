@@ -1,5 +1,5 @@
 export { DatalogError } from "./datalog-error.ts";
-export { DatascriptIndex } from "./index/datascript-index.ts";
+export { GraphIndex } from "./index/graph-index.ts";
 export { derivedWith, nodeMentions } from "./index/derived.ts";
 export type { DerivedRef, KeyRef, ValueRefCarrier } from "./index/derived.ts";
 export { KbIndexService } from "./index/index.ts";
@@ -18,7 +18,6 @@ export { answerOf } from "./index/answer.ts";
 export type { QueryAnswer, QueryRequest, QueryTransport } from "./index/answer.ts";
 export { inThreadPort, RemoteIndex, serveIndex } from "./index/remote.ts";
 export type { EnginePort, FromEngine, Timers, ToEngine } from "./index/remote.ts";
-export { normalizeEdnQuery } from "./ir/compile.ts";
 export { parseEdn } from "./ir/parse.ts";
 export { readEdn, readsAsEdn, type Edn } from "./ir/edn.ts";
 export { printEdn } from "./ir/print.ts";

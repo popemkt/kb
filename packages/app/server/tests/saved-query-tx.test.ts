@@ -137,7 +137,7 @@ describe("saved queries are a logged transaction", () => {
       await writeFile(join(dir, ".kb", "queries", "done.edn"), "[:find ?d]\n");
       await ingest(dir, ctx, queries);
 
-      // Only the answer that read the edited file's datoms runs again.
+      // Only the answer that read the edited file's node runs again.
       expect(ctx.index.answerDatalog(text("elsewhere"))).toBe(elsewhere);
       expect(ctx.index.answerDatalog(text("sys.query.todos"))).toBe(name);
       expect(ctx.index.answerDatalog(query("sys.query.todos")).rows).toEqual([["[:find ?n]"]]);

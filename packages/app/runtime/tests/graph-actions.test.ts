@@ -44,7 +44,7 @@ describe("graph.search", () => {
     expect(found.status).toBe("succeeded");
     if (found.status !== "succeeded") return;
     const rows = (found.output as { rows: unknown[][] }).rows;
-    // alpha < alphabet (id sort), matching the datascript eid order the CLI used.
+    // alpha < alphabet (id sort).
     expect(rows).toEqual([
       ["n.alpha", "Alpha"],
       ["n.alphabet", "alphabet"],
@@ -157,14 +157,12 @@ describe("graph.run", () => {
 
 describe("graph.query failure classification", () => {
   test("datalog engine errors stay invalid_input, genuine internal errors are internal", () => {
-    // The datascript engine rejecting the user's EDN is a malformed-datalog
-    // input error — invalid_input, never internal.
+    // The engine refusing the user's EDN is an input error, never internal.
     expect(classifyQueryError(new DatalogError("cannot compare"), "[:find ?e]").code).toBe(
       "invalid_input",
     );
 
-    // A plain glue defect (normalization / revive bug) must not be hidden
-    // behind invalid_input.
+    // A defect of the engine's own must not be hidden behind invalid_input.
     expect(classifyQueryError(new TypeError("oops"), "[:find ?e]").code).toBe("internal");
   });
 

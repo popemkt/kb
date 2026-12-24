@@ -1,9 +1,8 @@
 /**
  * The IR's canonical domain: the `IrQuery` values `parseEdn` can produce.
- * A value outside it is a well-typed IR no EDN text reads as (a find typed
- * otherwise than its `:where` types it, a `children` clause beside the
- * patterns it collapses from, a number the reader cannot read back), so no
- * printer could round-trip it. The round-trip properties range over this
+ * A value outside it is a well-typed IR no EDN text reads as (a `children`
+ * clause beside the patterns it collapses from, a number the reader cannot
+ * read back), so no printer could round-trip it. The round-trip properties range over this
  * domain, and their generator produces only values in it.
  */
 import { isKeywordText, isReadableNumber, isSymbolText } from "./edn.ts";
@@ -18,14 +17,12 @@ import {
   type PullSpec,
   type Term,
 } from "./ir.ts";
-import { inferFindTypes } from "./parse.ts";
 
 /** Whether `ir` is a value `parseEdn` produces (above). */
 export function isCanonicalIr(ir: IrQuery): boolean {
   return (
     ir.find.length > 0 &&
     ir.find.every(isCanonicalFindPos) &&
-    sameFind(ir.find, inferFindTypes(ir.find, ir.where)) &&
     (ir.in === undefined || (ir.in.length > 0 && ir.in.every(isInSlot))) &&
     ir.where.length > 0 &&
     isCanonicalConjunction(ir.where)
@@ -55,10 +52,6 @@ function isCanonicalPull(pattern: PullSpec): boolean {
           ([attr, nested]) => isKeywordText(attr) && isCanonicalPull(nested),
         ),
   );
-}
-
-function sameFind(a: readonly FindPos[], b: readonly FindPos[]): boolean {
-  return a.every((pos, i) => pos.type === b[i]?.type);
 }
 
 function isCanonicalTerm(term: Term): boolean {

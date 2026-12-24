@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import { DAYS_IDS, daysExtension, dateDayReferences } from "../src/index.ts";
 
 const AT = "2026-11-11T00:00:00.000Z";
@@ -26,7 +26,7 @@ describe("dateDayReferences", () => {
     // days.2026-11-12 is taken by a node that is not that day, so the day has a fresh id.
     const taken = node("days.2026-11-12");
     const day = node("01FRESHDAY", { [DAYS_IDS.keyField]: str("2026-11-12") });
-    const index = new DatascriptIndex([due, task, taken, day], {
+    const index = new GraphIndex([due, task, taken, day], {
       derived: derivedWith({ carriers: daysExtension.refCarriers }),
     });
     expect([...index.referencesOf(task)]).toContain("01FRESHDAY");

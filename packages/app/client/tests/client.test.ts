@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SYSTEM_IDS, fieldTypeValue, type KbTx, type PropValue } from "@kb/model";
-import { DatascriptIndex } from "@kb/query";
+import { GraphIndex } from "@kb/query";
 import {
   STORE_BACKENDS,
   createStore,
@@ -184,7 +184,7 @@ describe.each([...STORE_BACKENDS])("over a %s store", (backend) => {
     });
     const texts = "[:find ?text :where [?n :node/text ?text]]";
     // Every index build, the constructor's included, goes through rebuild.
-    const rebuilds = spyOn(DatascriptIndex.prototype, "rebuild");
+    const rebuilds = spyOn(GraphIndex.prototype, "rebuild");
     try {
       expect(await client.query(texts)).toEqual({ revision: saved.revision, rows: [["before"]] });
       expect(rebuilds).toHaveBeenCalledTimes(1);

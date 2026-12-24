@@ -2,7 +2,7 @@
  * `renderText`: a docs template's refs rendered as words, each as
  * `@kb/model`'s `refName` reads it. It reads tokens as `@kb/model`'s
  * mention.ts reads them from the inline grammar, so it sees exactly the tokens the
- * `:node/mentions` datoms see — the rendering half of the extraction
+ * `:node/mentions` facts see — the rendering half of the extraction
  * property in model's `mention.property.test.ts`.
  */
 import { describe, expect, test } from "bun:test";

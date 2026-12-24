@@ -9,12 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { present, fieldTypeValue, SYSTEM_IDS } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
 import type { WireNode } from "@kb/contracts";
-import {
-  answersOver,
-  DatascriptIndex,
-  installDomGlobals,
-  type InstalledDom,
-} from "@kb/ui-test-kit";
+import { answersOver, GraphIndex, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import {
   derivedWith,
   fieldContextOf,
@@ -100,7 +95,7 @@ const show = (v: PropValue) => (v.t === "ref" ? v.v : JSON.stringify(v));
 function freshContextOf(graph: WireNode[]): FieldContext {
   const nodes = wireToOutlineMap(graph);
   const schema = schemaOfGraph(nodes);
-  const index = new DatascriptIndex(graph, { derived: derivedWith({}) });
+  const index = new GraphIndex(graph, { derived: derivedWith({}) });
   const queries = answersOver(index);
   return fieldContextOf({ schema, nodes, queries });
 }

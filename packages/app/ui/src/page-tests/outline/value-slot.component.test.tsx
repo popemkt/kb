@@ -8,12 +8,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present, fieldTypeValue, SYSTEM_IDS } from "@kb/model";
-import {
-  answersOver,
-  DatascriptIndex,
-  installDomGlobals,
-  type InstalledDom,
-} from "@kb/ui-test-kit";
+import { answersOver, GraphIndex, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import {
   derivedWith,
   resolveAllowedRefIds,
@@ -866,7 +861,7 @@ describe("an option value is a chip", () => {
   ];
   // The option set is the field's children, a declaration resolved by query.
   const optionNodes = wireToOutlineMap(optionWire);
-  const optionIndex = new DatascriptIndex(optionWire, { derived: derivedWith({}) });
+  const optionIndex = new GraphIndex(optionWire, { derived: derivedWith({}) });
   const optionQueries = answersOver(optionIndex);
   const optionContext = fieldContextOf({
     schema: schemaOfGraph(optionNodes),

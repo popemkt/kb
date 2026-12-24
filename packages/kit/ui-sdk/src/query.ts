@@ -1,6 +1,6 @@
 /**
  * The browser's query seam. The page asks datalog of the replica's engine
- * through its query answers (`QueryAnswers`), never of a DataScript handle:
+ * through its query answers (`QueryAnswers`), never of an index:
  * a reader gets a synchronous runner over the answers (`runner`, or the
  * `run` a `useAnswered` reader is handed), and every helper here takes that
  * runner, so the questions the UI asks are written once whatever answers
@@ -17,7 +17,7 @@ import {
 } from "@kb/query";
 
 export type { EdnRunner, KbIndex, NodeIndex } from "@kb/query";
-// No index is exported here: DataScript is the worker's, and the page's
+// No index is exported here: the engine is the worker's, and the page's
 // bundle carries none (DESIGN-UI.md → Replica queries;
 // `app/server/tests/page-bundle.test.ts` builds the page and holds it to
 // that); a test takes one from `@kb/ui-test-kit`.

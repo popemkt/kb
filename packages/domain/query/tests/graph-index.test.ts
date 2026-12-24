@@ -2,13 +2,11 @@
  * The incremental path must be indistinguishable from a rebuild.
  *
  * Every case here is "do it incrementally, then do the same thing from
- * scratch, and demand the same answers" — plus the two places the incremental
- * path is known to be unable to keep that promise (a new attr, a known attr
- * turning into a ref attr), where it must fall back to a rebuild and say so.
+ * scratch, and demand the same answers".
  */
 import { describe, expect, test } from "bun:test";
 import type { KbNode } from "@kb/model";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import type { IrQuery } from "../src/ir/ir.ts";
 import { BACKLINKS_IR } from "../src/queries.ts";
 
@@ -35,7 +33,7 @@ function rowOrder(a: string[], b: string[]): number {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-function rows(index: DatascriptIndex, edn: string): string[][] {
+function rows(index: GraphIndex, edn: string): string[][] {
   return index
     .runDatalog(edn)
     .map((row) => row.map(String))
@@ -44,21 +42,21 @@ function rows(index: DatascriptIndex, edn: string): string[][] {
 
 /** Same nodes, built from scratch: the answer the incremental path owes. */
 /**
- * The index with its DataScript db built (it is built on first use), so an
- * edit after this meets a db and takes the incremental path.
+ * The index with its attributes read by a query (each is on first use), so
+ * an edit after this moves what was read.
  */
-function built(index: DatascriptIndex): DatascriptIndex {
+function built(index: GraphIndex): GraphIndex {
   index.runDatalog("[:find ?id :where [?n :node/id ?id]]");
   return index;
 }
 
 function fresh(nodes: KbNode[], edn: string): string[][] {
-  return rows(new DatascriptIndex(nodes, { derived: derivedWith({}) }), edn);
+  return rows(new GraphIndex(nodes, { derived: derivedWith({}) }), edn);
 }
 
-describe("DatascriptIndex", () => {
+describe("GraphIndex", () => {
   test("retains a live answer across cache pressure until a matching change", () => {
-    const index = new DatascriptIndex([node("a"), node("b")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a"), node("b")], { derived: derivedWith({}) });
     const query = '[:find ?text :where [?n :node/id "a"] [?n :node/text ?text]]';
     const release = index.retainDatalog(query);
     const answer = index.answerDatalog(query);
@@ -78,7 +76,7 @@ describe("DatascriptIndex", () => {
 
   test("rebuild answers datalog and owns the node lookup", () => {
     const nodes = [node("a", { text: "alpha", children: ["b"] }), node("b", { text: "beta" })];
-    const index = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+    const index = new GraphIndex(nodes, { derived: derivedWith({}) });
 
     expect(rows(index, TEXT_QUERY)).toEqual([
       ["a", "alpha"],
@@ -90,7 +88,7 @@ describe("DatascriptIndex", () => {
 
   test("an edit is incremental and matches a rebuild", () => {
     const before = [node("a", { text: "alpha" }), node("b", { text: "beta" })];
-    const index = built(new DatascriptIndex(before, { derived: derivedWith({}) }));
+    const index = built(new GraphIndex(before, { derived: derivedWith({}) }));
     const builds = index.rebuilds;
     const generation = index.generation;
 
@@ -105,7 +103,7 @@ describe("DatascriptIndex", () => {
   test("a delete takes the node and every reference to it", () => {
     const a = node("a", { text: "sees [[b]]", children: ["b"] });
     const b = node("b");
-    const index = new DatascriptIndex([a, b], { derived: derivedWith({}) });
+    const index = new GraphIndex([a, b], { derived: derivedWith({}) });
     expect(rows(index, MENTIONS_QUERY)).toEqual([["a", "b"]]);
     const builds = index.rebuilds;
 
@@ -120,7 +118,7 @@ describe("DatascriptIndex", () => {
 
   test("a reference heals when its target arrives", () => {
     const a = node("a", { text: "sees [[b]]" });
-    const index = new DatascriptIndex([a], { derived: derivedWith({}) });
+    const index = new GraphIndex([a], { derived: derivedWith({}) });
     expect(rows(index, MENTIONS_QUERY)).toEqual([]);
     const builds = index.rebuilds;
 
@@ -142,7 +140,7 @@ describe("DatascriptIndex", () => {
         ],
       },
     });
-    const index = new DatascriptIndex([node("b")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("b")], { derived: derivedWith({}) });
     index.applyTx({ upserts: [both, viaProp], deletes: [] });
     const expected = [
       ["a", "b"],
@@ -163,7 +161,7 @@ describe("DatascriptIndex", () => {
       ],
     });
     const board = node("a", { props: { "f.doc": [{ t: "str", v: "b,c" }] } });
-    const index = new DatascriptIndex([board, node("b")], { derived });
+    const index = new GraphIndex([board, node("b")], { derived });
     expect(rows(index, MENTIONS_QUERY)).toEqual([["a", "b"]]);
     // c arrives, and the board mentions it then, without a rebuild.
     const builds = index.rebuilds;
@@ -174,7 +172,7 @@ describe("DatascriptIndex", () => {
       ["a", "c"],
     ]);
     expect(
-      rows(new DatascriptIndex([board, node("b"), node("c")], { derived }), MENTIONS_QUERY),
+      rows(new GraphIndex([board, node("b"), node("c")], { derived }), MENTIONS_QUERY),
     ).toEqual(rows(index, MENTIONS_QUERY));
     // An index built without the declaration reads the field as plain text.
     expect(fresh([board, node("b"), node("c")], MENTIONS_QUERY)).toEqual([]);
@@ -188,12 +186,12 @@ describe("DatascriptIndex", () => {
         ["fam", "fam"],
       ]),
     });
-    const index = new DatascriptIndex([node("s.field"), node("fam")], { derived });
+    const index = new GraphIndex([node("s.field"), node("fam")], { derived });
     expect(rows(index, OWNER_QUERY)).toEqual([["s.field", "fam"]]);
     // An owner is a node the seed points at, so the family's References list it.
     expect(rows(index, MENTIONS_QUERY)).toEqual([["s.field", "fam"]]);
     // With no family node there is no owner; when it arrives there is, without a rebuild.
-    const late = new DatascriptIndex([node("s.field")], { derived });
+    const late = new GraphIndex([node("s.field")], { derived });
     expect(rows(late, OWNER_QUERY)).toEqual([]);
     const builds = late.rebuilds;
     late.applyTx({ upserts: [node("fam")], deletes: [] });
@@ -203,17 +201,17 @@ describe("DatascriptIndex", () => {
     expect(fresh([node("s.field"), node("fam")], OWNER_QUERY)).toEqual([]);
   });
 
-  test("eids are never reused, so a revived id is never the wrong node", () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+  test("an id deleted and made again is the new node", () => {
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     index.applyTx({ upserts: [], deletes: ["a"] });
     index.applyTx({ upserts: [node("c", { text: "sees [[a]]" }), node("a")], deletes: [] });
 
     expect(rows(index, MENTIONS_QUERY)).toEqual([["c", "a"]]);
   });
 
-  test("a first-seen field attr falls back to one rebuild", () => {
+  test("a first-seen field stays incremental", () => {
     const a = node("a");
-    const index = built(new DatascriptIndex([a, node("f")], { derived: derivedWith({}) }));
+    const index = built(new GraphIndex([a, node("f")], { derived: derivedWith({}) }));
     const builds = index.rebuilds;
 
     const tagged = node("a", { props: { f: [{ t: "str", v: "x" }] } });
@@ -221,14 +219,14 @@ describe("DatascriptIndex", () => {
 
     const query = `[:find ?id ?v :where [?n :node/id ?id] [?n :f/f ?v]]`;
     expect(rows(index, query)).toEqual([["a", "x"]]);
-    expect(index.rebuilds).toBe(builds + 1);
+    expect(index.rebuilds).toBe(builds);
   });
 
   test("a known attr turning into a ref stays incremental", () => {
     const a = node("a", { props: { f: [{ t: "str", v: "plain" }] } });
     const f = node("f");
     const t = node("t");
-    const index = built(new DatascriptIndex([a, f, t], { derived: derivedWith({}) }));
+    const index = built(new GraphIndex([a, f, t], { derived: derivedWith({}) }));
     const builds = index.rebuilds;
 
     const reffed = node("a", { props: { f: [{ t: "ref", v: "t" }] } });
@@ -243,7 +241,7 @@ describe("DatascriptIndex", () => {
   test("a dangling prop ref keeps its id as the value, and heals in place", () => {
     const f = node("f");
     const a = node("a", { props: { f: [{ t: "ref", v: "later" }] } });
-    const index = new DatascriptIndex([a, f], { derived: derivedWith({}) });
+    const index = new GraphIndex([a, f], { derived: derivedWith({}) });
     const query = `[:find ?v :where [?n :node/id "a"] [?n :f/f ?v]]`;
     expect(rows(index, query)).toEqual([["later"]]);
 
@@ -260,7 +258,7 @@ describe("DatascriptIndex", () => {
   test("a multi-valued prop keeps every value across an incremental edit", () => {
     const f = node("f");
     const a = node("a", { props: { f: [{ t: "str", v: "one" }] } });
-    const index = built(new DatascriptIndex([a, f], { derived: derivedWith({}) }));
+    const index = built(new GraphIndex([a, f], { derived: derivedWith({}) }));
     const builds = index.rebuilds;
 
     const both = node("a", {
@@ -281,7 +279,7 @@ describe("DatascriptIndex", () => {
 
   test("child order survives an incremental reparent", () => {
     const nodes = [node("p", { children: ["a", "b"] }), node("a"), node("b")];
-    const index = built(new DatascriptIndex(nodes, { derived: derivedWith({}) }));
+    const index = built(new GraphIndex(nodes, { derived: derivedWith({}) }));
     const builds = index.rebuilds;
 
     const reordered = node("p", { children: ["b", "a"] });
@@ -298,7 +296,7 @@ describe("DatascriptIndex", () => {
   });
 
   test("search scans text case-insensitively, sorted by id, and honours a limit", () => {
-    const index = new DatascriptIndex(
+    const index = new GraphIndex(
       [
         node("b", { text: "Drift audit" }),
         node("a", { text: "drift marker" }),
@@ -314,7 +312,7 @@ describe("DatascriptIndex", () => {
 
   test("virtual nodes answer queries and stay out of the stored projection", () => {
     const stored = node("a");
-    const index = new DatascriptIndex([stored], { derived: derivedWith({}) });
+    const index = new GraphIndex([stored], { derived: derivedWith({}) });
     index.withVirtual([node("sys.query.v", { text: "saved" })]);
 
     expect(rows(index, TEXT_QUERY)).toEqual([
@@ -326,7 +324,7 @@ describe("DatascriptIndex", () => {
   });
 
   test("a virtual set change keeps the answers that do not read what it moved", () => {
-    const index = built(new DatascriptIndex([node("a")], { derived: derivedWith({}) }));
+    const index = built(new GraphIndex([node("a")], { derived: derivedWith({}) }));
     index.withVirtual([node("sys.query.v", { text: "saved" }), node("sys.query.w")]);
     const stored = index.answerDatalog(textOf("a"));
     const untouched = index.answerDatalog(textOf("sys.query.w"));
@@ -354,7 +352,7 @@ describe("DatascriptIndex", () => {
 
   test("a virtual set change under a stored id moves nothing", () => {
     const index = built(
-      new DatascriptIndex([node("sys.query.v", { text: "persisted" })], {
+      new GraphIndex([node("sys.query.v", { text: "persisted" })], {
         derived: derivedWith({}),
       }),
     );
@@ -367,7 +365,7 @@ describe("DatascriptIndex", () => {
   });
 
   test("a virtual node the store later owns stops being virtual", () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     index.withVirtual([node("sys.query.v", { text: "saved" })]);
 
     const real = node("sys.query.v", { text: "persisted" });
@@ -381,7 +379,7 @@ describe("DatascriptIndex", () => {
   });
 
   test("rebuild keeps the virtual set and the stored order the store gave", () => {
-    const index = new DatascriptIndex([node("b"), node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("b"), node("a")], { derived: derivedWith({}) });
     index.withVirtual([node("sys.query.v")]);
     index.rebuild([node("b"), node("a"), node("c")]);
 
@@ -389,20 +387,9 @@ describe("DatascriptIndex", () => {
     expect(index.getNode("sys.query.v")).toBeDefined();
   });
 
-  test("pull revives node ids", () => {
-    const index = new DatascriptIndex([node("p", { children: ["c"] }), node("c")], {
-      derived: derivedWith({}),
-    });
-    const pulled = index.pull(`[:node/id :node/text {:node/child [:node/id]}]`, "p") as Record<
-      string,
-      unknown
-    >;
-    expect(pulled[":node/id"]).toBe("p");
-  });
-
   test("run keeps aggregate numbers typed and binds backlinks ids as inputs", () => {
     const targetId = 'target"quoted';
-    const index = new DatascriptIndex(
+    const index = new GraphIndex(
       [
         node("a", { text: `sees [[${targetId}]]`, props: { status: [{ t: "str", v: "doing" }] } }),
         node("b", { props: { status: [{ t: "str", v: "doing" }] } }),
@@ -414,8 +401,8 @@ describe("DatascriptIndex", () => {
     const count: IrQuery = {
       kind: "query",
       find: [
-        { kind: "var", name: "v", type: "scalar" },
-        { kind: "aggregate", op: "count", of: "n", type: "aggregate" },
+        { kind: "var", name: "v" },
+        { kind: "aggregate", op: "count", of: "n" },
       ],
       where: [{ kind: "pattern", entity: "n", attr: ":f/status", value: { t: "var", name: "v" } }],
     };

@@ -5,8 +5,8 @@
  * the printer's round trips; the runnable generator over a store is
  * `irArb` in ir.test.ts.
  *
- * Variables come from disjoint pools by role, so their find types are known
- * by construction: `n…` are nodes (entities, reach ends, node-valued
+ * Variables come from disjoint pools by role, so a query means what its
+ * clauses say: `n…` are nodes (entities, reach ends, node-valued
  * attributes, rule arguments), `s…` scalars (values of `:f/…` attributes
  * only), `i…` inputs, `o…` children orders, `p…` children parents.
  */
@@ -192,41 +192,6 @@ const pullSpec: fc.Arbitrary<PullSpec> = fc.letrec<{ spec: PullSpec }>((tie) => 
   ),
 })).spec;
 
-/** The clauses of `where`'s own scope: its own, and every plain `or` branch's, recursively. */
-function outer(where: readonly Clause[]): Clause[] {
-  return where.flatMap((c) =>
-    c.kind === "or" && c.join === undefined ? [c, ...c.branches.flatMap(outer)] : [c],
-  );
-}
-
-/**
- * The variables `where`'s own scope binds as nodes; by construction, only
- * `n…` and `p…` ones. An `or-join` adds those of its join vector that one of
- * its branches binds as nodes, and keeps the rest of the branch to itself.
- */
-function nodeNames(where: readonly Clause[]): Set<string> {
-  const names = new Set<string>();
-  for (const c of outer(where)) {
-    if (c.kind === "pattern") {
-      names.add(c.entity);
-      if (c.value.t === "var" && c.value.name.startsWith("n")) names.add(c.value.name);
-    } else if (c.kind === "children") {
-      names.add(c.parent);
-      names.add(c.child);
-    } else if (c.kind === "reach") {
-      names.add(c.from);
-      names.add(c.to);
-    } else if (c.kind === "rule") {
-      for (const a of c.args) if (a.t === "var") names.add(a.name);
-    } else if (c.kind === "or" && c.join !== undefined) {
-      for (const branch of c.branches) {
-        for (const n of nodeNames(branch)) if (c.join.includes(n)) names.add(n);
-      }
-    }
-  }
-  return names;
-}
-
 /** Every variable `where` names, at any depth. */
 function allNames(where: readonly Clause[]): string[] {
   const names = new Set<string>();
@@ -267,25 +232,22 @@ export const canonicalIrArb: fc.Arbitrary<IrQuery> = fc
   })
   .chain(({ where, inSlots }) => {
     const named = [...allNames(where), ...(inSlots ?? []).filter((s) => s !== "%")];
-    // A where of literal-only calls names nothing; an unbound find variable is a scalar.
+    // A where of literal-only calls names nothing.
     const vars = named.length > 0 ? named : ["u"];
-    const nodes = nodeNames(where);
     const findPos: fc.Arbitrary<FindPos> = fc.oneof(
       fc.constantFrom(...vars).map((n) => ({
         kind: "var" as const,
         name: n,
-        type: nodes.has(n) ? ("node-ref" as const) : ("scalar" as const),
       })),
       fc
         .record({
           op: fc.constantFrom("count" as const, "collect" as const),
           of: fc.constantFrom(...vars),
         })
-        .map((a) => ({ kind: "aggregate" as const, ...a, type: "aggregate" as const })),
+        .map((a) => ({ kind: "aggregate" as const, ...a })),
       fc.record({ of: fc.constantFrom(...vars), pattern: pullSpec }).map((p) => ({
         kind: "pull" as const,
         ...p,
-        type: "node-ref" as const,
       })),
     );
     return fc.array(findPos, { minLength: 1, maxLength: 3 }).map(

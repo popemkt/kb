@@ -13,7 +13,7 @@ import {
 } from "@kb/model";
 import { bundledDerived } from "@kb/bundled";
 import { persistEffect } from "@kb/operations";
-import { DatascriptIndex, type KbIndex } from "@kb/query";
+import { GraphIndex, type KbIndex } from "@kb/query";
 import { selectStore, sessionOver, bunFileSystemLayer } from "@kb/runtime";
 import type { KbClient, QueryResult, Snapshot } from "./api.d.ts";
 
@@ -162,7 +162,7 @@ function run<A>(effect: Effect.Effect<A, DomainError>): Promise<A> {
 function clientOver(root: string, store: EffectStore, clock: () => ClockSample): KbClient {
   const held: HeldIndex = {
     // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]] the page and client derive ownership from the bundled fold only
-    index: new DatascriptIndex([], { derived: bundledDerived(), clock }),
+    index: new GraphIndex([], { derived: bundledDerived(), clock }),
     revision: null,
   };
   const gate = Semaphore.makeUnsafe(1);

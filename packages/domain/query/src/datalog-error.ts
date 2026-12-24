@@ -1,8 +1,8 @@
 /**
- * The caller's datalog is wrong: the datascript engine rejected the EDN, or
- * the EDN misuses a form kb owns (`reach`). Distinguishes "the datalog is
- * wrong" (invalid_input at the action boundary) from internal glue failures
- * (normalization / revive bugs, which stay plain `Error` → internal).
+ * The caller's datalog is wrong: text that is not a query, a form the dialect
+ * does not have, a variable nothing binds. Any other error a run throws is a
+ * defect of the engine's own, so the two never read as one another at the
+ * action boundary (`invalid_input` and `internal`).
  */
 export class DatalogError extends Error {
   constructor(message: string) {

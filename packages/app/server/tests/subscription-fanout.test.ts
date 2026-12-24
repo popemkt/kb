@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { openKb } from "@kb/runtime";
-import { DatascriptIndex, type KbIndex } from "@kb/query";
+import { GraphIndex, type KbIndex } from "@kb/query";
 import { handleHttpRequest } from "../src/http.ts";
 import { SubscriptionHub } from "../src/session.ts";
 import { HTTP_WIRE, PROGRAM } from "../src/guard.ts";
@@ -57,7 +57,7 @@ describe("subscription fan-out", () => {
         hub.handleMessage("c1", JSON.stringify({ op: "subscribe", id: "o", query: OTHER })),
       );
 
-      if (!(ctx.index instanceof DatascriptIndex)) throw new Error("Expected a DataScript index");
+      if (!(ctx.index instanceof GraphIndex)) throw new Error("expected a GraphIndex");
       const reads = countRuns(ctx.index);
       const res = await handleHttpRequest(
         new Request("http://127.0.0.1/api/action", {

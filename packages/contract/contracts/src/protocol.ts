@@ -187,7 +187,7 @@ export const ServerMessageSchema = z.discriminatedUnion("op", [
     embedding: EmbeddingSchema.optional(),
   }),
   /** Node-level delta after a store change (from any surface: UI, CLI,
-   * MCP, agents). Clients transact this into their local DataScript. */
+   * MCP, agents). Clients apply it to their own index. */
   z.object({
     op: z.literal("tx"),
     rev: z.number().int(),

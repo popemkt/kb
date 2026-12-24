@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Stream } from "effect";
 import * as FileSystem from "effect/FileSystem";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import { canonicalJsonl, fieldTypeValue, SYSTEM_IDS, writesOf } from "@kb/model";
 import {
   kbCtxLayer,
@@ -156,7 +156,7 @@ function fixtureContext(initial: readonly KbNode[]) {
         };
       }),
   };
-  const index = new DatascriptIndex(initial, { derived: derivedWith({}) });
+  const index = new GraphIndex(initial, { derived: derivedWith({}) });
   const log = new FixtureLog(tail);
   const ctx: KbContext = {
     root: ROOT,

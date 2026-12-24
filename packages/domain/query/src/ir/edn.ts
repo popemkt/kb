@@ -15,7 +15,8 @@ export type Edn =
   | { k: "bool"; v: boolean }
   | { k: "vec"; v: Edn[] }
   | { k: "list"; v: Edn[] }
-  | { k: "map"; v: [Edn, Edn][] };
+  | { k: "map"; v: [Edn, Edn][] }
+  | { k: "set"; v: Edn[] };
 
 type Src = { readonly s: string; i: number };
 
@@ -94,6 +95,8 @@ export function writeEdn(value: Edn): string {
       return `[${value.v.map(writeEdn).join(" ")}]`;
     case "list":
       return `(${value.v.map(writeEdn).join(" ")})`;
+    case "set":
+      return `#{${value.v.map(writeEdn).join(" ")}}`;
     case "map":
       return `{${value.v.map(([k, v]) => `${writeEdn(k)} ${writeEdn(v)}`).join(" ")}}`;
     default: {
@@ -149,6 +152,10 @@ function readValue(src: Src): Edn {
   if (c === "[") return { k: "vec", v: readSeq(src, "]") };
   if (c === "(") return { k: "list", v: readSeq(src, ")") };
   if (c === "{") return { k: "map", v: readMap(src) };
+  if (c === "#" && src.s[src.i + 1] === "{") {
+    src.i += 1;
+    return { k: "set", v: readSeq(src, "}") };
+  }
   if (startsNumber(src.s, src.i)) return { k: "num", v: readNumber(src) };
   return readSymbolOrBool(src);
 }
@@ -218,7 +225,8 @@ function readNumber(src: Src): number {
   const token = src.s.slice(start, src.i);
   const n = Number(token);
   if (!NUMBER.test(token) || !Number.isFinite(n)) throw new ParseFail("bad number");
-  return n;
+  // `-0` is 0: no value the graph stores tells the two apart.
+  return n === 0 ? 0 : n;
 }
 
 function readSymbolOrBool(src: Src): Edn {
@@ -233,7 +241,7 @@ function readSymbolOrBool(src: Src): Edn {
   return { k: "sym", v };
 }
 
-function readSeq(src: Src, close: "]" | ")"): Edn[] {
+function readSeq(src: Src, close: "]" | ")" | "}"): Edn[] {
   src.i += 1;
   const out: Edn[] = [];
   for (;;) {

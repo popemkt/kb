@@ -265,7 +265,7 @@ describe("browser action runtime", () => {
   it("keeps fifty local node updates incremental", async () => {
     // Each update reaches the engine as one transaction, never as a reload
     // of the graph; the engine's index takes a transaction incrementally
-    // (`DatascriptIndex`, its own suite).
+    // (`GraphIndex`, its own suite).
     const sent: string[] = [];
     provideEngine(() => {
       const port = inThreadPort(

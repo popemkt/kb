@@ -2404,10 +2404,6 @@
     url = "https://registry.npmjs.org/data-uri-to-buffer/-/data-uri-to-buffer-6.0.2.tgz";
     hash = "sha512-7hvf7/GW8e86rW0ptuwS3OcBGDjIi6SZva7hCyWC0yYry2cOPmLIjXAUHI6DK2HsnwJd9ifmt57i8eV2n4YNpw==";
   };
-  "datascript@1.8.1" = fetchurl {
-    url = "https://registry.npmjs.org/datascript/-/datascript-1.8.1.tgz";
-    hash = "sha512-WIkg5LtD6vI0OrWo3C+/Lo4+8sCf7cGExEb11y67tNuLGjFVlFShN95p8P9Zjidjc642boodXdbBSZH4j2GGXQ==";
-  };
   "debug@4.4.3" = fetchurl {
     url = "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz";
     hash = "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==";

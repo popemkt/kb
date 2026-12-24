@@ -9,7 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { KbNode } from "@kb/model";
-import { answerOf, DatascriptIndex, derivedWith } from "@kb/query";
+import { answerOf, GraphIndex, derivedWith } from "@kb/query";
 import { type GraphSource, useGraphReadThrough } from "./graph-read";
 import { ReplicaQueries } from "./replica-queries";
 import { schemaOfGraph } from "./schema";
@@ -59,7 +59,7 @@ describe("a graph view's query reads (component)", () => {
   });
 
   it("asks a query read through the view again when the replica moves, and shows its answer", async () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     let asked = 0;
     const queries = new ReplicaQueries(
       {

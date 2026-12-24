@@ -26,7 +26,7 @@ export interface KbContext<Index extends NodeIndex = KbIndex> {
   /**
    * The stored nodes, derived from {@link index}. Read-only on purpose: the
    * index owns the node set, and a session that could assign here would be a
-   * second owner drifting from the datoms it is supposed to describe.
+   * second owner drifting from what queries answer.
    */
   readonly nodes: KbNode[];
 }

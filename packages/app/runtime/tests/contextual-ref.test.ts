@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { openKb } from "../src/session.ts";
 import { ensureSystemSeed } from "@kb/seed";
 import { fieldTypeOf, present, SYSTEM_IDS, type KbNode } from "@kb/model";
-import { backlinksQuery, DatascriptIndex, derivedWith } from "@kb/query";
+import { backlinksQuery, GraphIndex, derivedWith } from "@kb/query";
 import { invoke } from "../src/invoke.ts";
 import { bundledFold, bundledSeed } from "@kb/bundled";
 
@@ -89,7 +89,7 @@ describe(":node/mentions counts ref props, not only text tokens", () => {
         [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n.target" }],
       }),
     ];
-    const rows = new DatascriptIndex(nodes, { derived: derivedWith({}) }).runDatalog(
+    const rows = new GraphIndex(nodes, { derived: derivedWith({}) }).runDatalog(
       backlinksQuery("n.target"),
     );
     expect(rows.map((r) => r[0])).toEqual(["n.ctx"]);
@@ -102,7 +102,7 @@ describe(":node/mentions counts ref props, not only text tokens", () => {
         [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n.target" }],
       }),
     ];
-    const rows = new DatascriptIndex(nodes, { derived: derivedWith({}) }).runDatalog(
+    const rows = new GraphIndex(nodes, { derived: derivedWith({}) }).runDatalog(
       backlinksQuery("n.target"),
     );
     expect(rows.map((r) => r[0])).toEqual(["n.both"]);
@@ -114,7 +114,7 @@ describe(":node/mentions counts ref props, not only text tokens", () => {
         [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n.missing" }],
       }),
     ];
-    const rows = new DatascriptIndex(nodes, { derived: derivedWith({}) }).runDatalog(
+    const rows = new GraphIndex(nodes, { derived: derivedWith({}) }).runDatalog(
       backlinksQuery("n.missing"),
     );
     expect(rows).toEqual([]);

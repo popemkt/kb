@@ -1,4 +1,4 @@
-import { answersOver, DatascriptIndex } from "@kb/ui-test-kit";
+import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import {
   clearAllowedRefIdsCache,
   derivedWith,
@@ -111,7 +111,7 @@ describe("field types", () => {
       }),
     ];
     const nodes = wireToOutlineMap(wire);
-    const qdb = new DatascriptIndex(wire, { derived: derivedWith({}) });
+    const qdb = new GraphIndex(wire, { derived: derivedWith({}) });
     const allowed = resolveAllowedRefIds(nodes.get("field.pick"), schemaFor(nodes), (query) =>
       qdb.runDatalog(query),
     );
@@ -135,7 +135,7 @@ describe("field types", () => {
       }),
     ];
     const nodes = wireToOutlineMap(wire);
-    const qdb = new DatascriptIndex(wire, { derived: derivedWith({}) });
+    const qdb = new GraphIndex(wire, { derived: derivedWith({}) });
     const allowed = resolveAllowedRefIds(nodes.get("field.both"), schemaFor(nodes), (query) =>
       qdb.runDatalog(query),
     );
@@ -161,7 +161,7 @@ describe("field types", () => {
     const nodes = wireToOutlineMap(wire);
     const field = nodes.get("field.assignee");
     const schema = schemaFor(nodes);
-    const index = new DatascriptIndex(wire, { derived: derivedWith({}) });
+    const index = new GraphIndex(wire, { derived: derivedWith({}) });
     const queries = answersOver(index);
     const a = resolveAllowedRefIdsCached("field.assignee", field, schema, queries);
     const b = resolveAllowedRefIdsCached("field.assignee", field, schema, queries);
@@ -201,7 +201,7 @@ describe("field types", () => {
     const nodes = wireToOutlineMap(wire);
     const field = nodes.get("field.q");
     const schema = schemaFor(nodes);
-    const index = new DatascriptIndex(wire, { derived: derivedWith({}) });
+    const index = new GraphIndex(wire, { derived: derivedWith({}) });
     const queries = answersOver(index);
     const before = resolveAllowedRefIdsCached("field.q", field, schema, queries);
     expect([...present(before, "unanswered")]).toEqual([]);
@@ -403,7 +403,7 @@ describe("allowed ref targets: resolution vs display", () => {
       }),
     ];
     const nodes = wireToOutlineMap(wire);
-    const db = new DatascriptIndex(wire, { derived: derivedWith({}) });
+    const db = new GraphIndex(wire, { derived: derivedWith({}) });
     const allowed = resolveAllowedRefIds(nodes.get("field.onto-ish"), schemaFor(nodes), (query) =>
       db.runDatalog(query),
     );

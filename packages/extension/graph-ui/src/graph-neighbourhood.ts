@@ -10,7 +10,7 @@ import type { EdgeKind, LensPerspective } from "@kb/graph";
 
 /**
  * The node-valued attribute a neighbourhood walks for an edge kind. Text
- * references and reference fields are one relation in the datoms
+ * references and reference fields are one relation to a query
  * (`:node/mentions`), so either reaches the other's neighbours; the edges
  * drawn between them keep their kinds apart (`collectEdges`).
  */

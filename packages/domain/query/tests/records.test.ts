@@ -3,7 +3,7 @@
  * reads its data in.
  */
 import { describe, expect, test } from "bun:test";
-import { DatascriptIndex, derivedWith, queryRecords } from "@kb/query";
+import { GraphIndex, derivedWith, queryRecords } from "@kb/query";
 import { findColumns } from "../src/ir/parse.ts";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
 
@@ -47,7 +47,7 @@ describe("findColumns", () => {
 
 describe("queryRecords", () => {
   test("each row of a real query is a record keyed by its columns", () => {
-    const index = new DatascriptIndex(
+    const index = new GraphIndex(
       [node("t.a", "a", { [SYSTEM_IDS.queryField]: [{ t: "str", v: "x" }] }), node("t.b", "b")],
       { derived: derivedWith({}) },
     );

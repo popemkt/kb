@@ -47,7 +47,7 @@ function hydrate(nodes: WireNode[] = ontologyWire()): void {
 beforeEach(() => resetGraphStore());
 
 describe("the replica", () => {
-  it("builds a DatascriptIndex replica on hydrate", () => {
+  it("builds a GraphIndex replica on hydrate", () => {
     seed();
     const ix = present(graph().index, "index");
     expect(ix.getNode("n.root-a")).toBeDefined();

@@ -1,7 +1,7 @@
 # `kb ui` — browser outliner + subscription backend (design doc)
 
 Tana-style outliner UI for kb, served locally by `kb ui`, opened in the
-browser. Client-side DataScript for instant interaction; a **subscription
+browser. A client-side index for instant interaction; a **subscription
 layer that lives in the backend** so other apps (not just this UI) can
 subscribe to live queries later. MCP Apps generative UI is phase 2.
 
@@ -12,7 +12,7 @@ subscribe to live queries later. MCP Apps generative UI is phase 2.
 | Shell           | Browser app served by `kb ui` (no Electron/Tauri). **Why not Electron for "local ops like materialization":** those ops run in the `kb ui` bun server, which has full fs access — the browser only calls actions. Electron's sole trick is bundling Chromium+Node to get fs in one process; we already have a local server process. Zero gain, +200MB.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Frontend build  | **Vite+ (`vite-plus@0.2.8`, on npm, Evan You et al — confirmed installable)** + React 19 + Tailwind 4 + Zustand — same stack as nxus, so its outliner forks in cleanly. If vp misbehaves anywhere, its config is Vite config; plain-Vite fallback is a dependency swap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Bun's role      | Runtime for the server only (`kb ui` = Bun.serve listen + WS upgrade + `Bun.file` bodies). HTTP routing, asset/static reads, SubscriptionHub message/broadcast/cleanup, and fs-watch reloads are Effect v4 programs (`@effect/platform-bun` FileSystem). **Not** `@effect/platform-bun` `BunHttpServer` as the outer server: on effect@4.0.0-beta.106 its `HttpServerRequest.upgrade` path deadlocks on the request fiber when awaiting the open deferred / forking `socket.runRaw` from that fiber (empirically verified). Protocol-preserving Bun.serve WS + Effect hub is the working single boundary. Bun ≠ bundler here; Vite builds the frontend. No Effect in the browser bundle.                                                                                                                                                                                                                                                                                                                                                                                 |
-| Reactivity      | Client-side DataScript (Logseq architecture) **plus** backend subscription hub designed for third-party consumers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Reactivity      | Client-side datalog index (Logseq architecture) **plus** backend subscription hub designed for third-party consumers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Edit scope v1   | Solid basics (outline CRUD, props/tags panel, [[ref]] autocomplete, query page, backlinks)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | MCP Apps        | **Backbone now, apps later**: shared render layer (query + template → HTML) ships in this wave and kb MCP serves one `ui://` resource through it. Adding an "app" later = adding a template + query, nothing structural.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Editing surface | **The editor is the main human editing surface.** The outline (`@kb/outline`) and its UI (`@kb/outline-ui`) are where a person creates and edits every core concept: nodes, tags, fields and their types and options, references, queries, views and their settings, layouts, and the switches and settings of extension families. A concept that can be written only through the CLI or MCP, or only as a raw `sys.*` value, is a gap, recorded as a `#gap` node (the editor audit: `docs/research/2026-10-20-editor-audit.md`). The CLI and MCP are equal surfaces for agents: they reach the same actions, and neither is the editor's fallback.                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -37,7 +37,7 @@ browser ──HTTP GET /api/graph────────► kb ui server (bun)
    │  ◄──receipt───────────────────────  ├─ fs.watch .kb/nodes.jsonl
    │                                     └─ SubscriptionHub
    │ ◄──WS: tx events / query rows ─────────┘
-DataScript (client) ← re-run open queries on tx
+index (client) ← re-run open queries on tx
 ```
 
 Server ownership lives behind the stable facade `packages/app/server/src/index.ts`, which
@@ -56,11 +56,11 @@ implementation modules under `packages/app/server/src/` split by concern:
 | `saved-queries.ts` | Effect list/materialize `.kb/queries/*.edn`                                                     |
 | `paths.ts`         | `KB_PKG_ROOT`, `UI_DIST`                                                                        |
 
-- **Client DataScript**: browser loads all nodes once, builds the same datom
-  set the CLI builds (shared `foundation/query` code — it's isomorphic TS, no
-  node APIs in the datom builder). Keystrokes never wait on the network.
+- **Client index**: the browser loads all nodes once and asks them the same
+  datalog the CLI does (`@kb/query` is isomorphic TS). Keystrokes never wait
+  on the network.
 - **Mutations**: `session/runtime.ts` invokes isomorphic actions against the
-  browser's `BrowserStore` and existing DataScript index first, then sends the
+  browser's `BrowserStore` and existing index first, then sends the
   same invocation through one ordered `POST /api/action` push lane. The local
   write stays visible until its receipt is confirmed, under the hold rules of
   [Replica sync](#replica-sync). An isomorphic action whose declared mode is
@@ -72,7 +72,7 @@ implementation modules under `packages/app/server/src/` split by concern:
   that key in the local receipt and sends them in the same input key. The
   server therefore commits the identities the page already shows.
 - **Change flow**: server fs-watches `.kb/` (catches CLI/MCP/agent writes
-  too) → reloads nodes → rebuilds a DataScript database → broadcasts node-level
+  too) → reloads nodes → applies what moved to its index → broadcasts node-level
   deltas on WS → the client applies deltas → open queries re-run.
 
 ### Replica sync
@@ -207,18 +207,18 @@ query text, each as of a generation of the replica.
 
 - **The engine lives in a Web Worker.** The page's replica index is a
   `RemoteIndex` (`@kb/query`): the node table and its point reads stay on
-  the main thread, and the derived datalog database lives in a worker
+  the main thread, and the datalog engine lives in a worker
   (`engine/index.worker.ts`, `serveIndex`), fed the same txs. A query is
   a message to it and its answer a message back, so a slow query never
   holds the page. The server and the CLI keep their in-process index; the
   worker is the page's alone. A host without workers (the unit tests)
   serves the same protocol in-thread (`inThreadPort`, which a test takes
-  from `@kb/ui-test-kit`). DataScript is the worker's: the page SDK carries
-  no index (`@kb/ui-sdk` exports neither `DatascriptIndex` nor
+  from `@kb/ui-test-kit`). The engine is the worker's: the page SDK carries
+  no index (`@kb/ui-sdk` exports neither `GraphIndex` nor
   `inThreadPort`) and `@kb/query` declares itself free of side effects, so
-  the page's own bundle carries no DataScript. A build holds it to that:
+  the page's own bundle carries no engine. A build holds it to that:
   `packages/app/server/tests/page-bundle.test.ts` fails when a chunk
-  `index.html` loads carries DataScript, or when those chunks pass their
+  `index.html` loads carries the engine, or when those chunks pass their
   byte budget, `page-eager` (`DESIGN.md` → Budgets).
 - **Every run has a budget.** A query is given `QUERY_BUDGET_MS` from the
   moment the engine starts it. A run that overruns is stopped — the worker
@@ -383,7 +383,7 @@ WS protocol (JSON):
 → {op:"unsubscribe", id:"s1"}
 ← {op:"rows",  id:"s1", rows:[...], rev:N}   // full rows on change (v1)
 ← {op:"delta", id:"s1", ...}                  // future: diffed rows
-← {op:"tx",    datoms:[...], rev:N}           // broadcast to graph subscribers
+← {op:"tx",    upserts:[...], deletes:[...], rev:N}  // broadcast to graph subscribers
 ```
 
 - The hub groups live subscriptions by exact query text. It retains one
@@ -396,7 +396,7 @@ WS protocol (JSON):
   every live answer.
 - The browser UI subscribes to `tx` only and answers every query from its
   own replica (→ Replica queries); `rows` subscriptions are for thin
-  clients, which need no DataScript.
+  clients, which need no engine.
 - Growth path kept open, not built: result diffing, auth token if ever
   exposed beyond localhost. Server binds 127.0.0.1 only.
 
@@ -417,7 +417,7 @@ Taking:
 - `docs/outline-editor-prd.md` — feature checklist to track against.
 
 Not taking: SQLite/Drizzle spine, server-fn sync hook (temp-id swap dance),
-event-bus/dependency-tracker (DataScript tx listener replaces it), TanStack
+event-bus/dependency-tracker (the read sets of its answers replace it), TanStack
 Start/Router (we need one page + panels, not an app framework).
 
 Known nxus gaps we must add ourselves: `[[ref]]` autocomplete, backlinks
@@ -8326,7 +8326,7 @@ Contract first, then two independent tracks, then join:
   against this.
 - **U1 server (cursor)**: `kb ui` command — Bun.serve static+API, fs-watch,
   SubscriptionHub v1, tests via WS client. Depends on U0 only.
-- **U2 frontend shell (cursor)**: Vite app, graph load → client DataScript,
+- **U2 frontend shell (cursor)**: Vite app, graph load → client index,
   read-only outline (fork nxus components), search, collapse/zoom. Talks to
   a mock server built from protocol.ts fixtures. Depends on U0 only. ∥ U1.
 - **U3 editing (cursor)**: mutations pipeline (optimistic tx → action POST),

@@ -11,7 +11,7 @@
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
 import {
-  DatascriptIndex,
+  GraphIndex,
   derivedWith,
   inThreadPort,
   RemoteIndex,
@@ -47,7 +47,7 @@ const sortedRows = (rows: unknown[][]) => rows.map((row) => row.join(" ")).toSor
 
 const INDEXES: Record<string, (nodes: KbNode[], derived: readonly DerivedRef[]) => Subject> = {
   DataScript: (nodes, derived) => {
-    const index = new DatascriptIndex(nodes, { derived });
+    const index = new GraphIndex(nodes, { derived });
     return {
       mentions: () => Promise.resolve(sortedRows(index.runDatalog(MENTIONS))),
       referencesOf: (n) => index.referencesOf(n),

@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { KbNode } from "@kb/model";
-import { DatascriptIndex, derivedWith, nodeMentions } from "@kb/query";
+import { GraphIndex, derivedWith, nodeMentions } from "@kb/query";
 
 function node(id: string, over: Partial<KbNode> = {}): KbNode {
   return {
@@ -22,7 +22,7 @@ function node(id: string, over: Partial<KbNode> = {}): KbNode {
 
 const MENTIONS = `[:find ?from ?to :where [?e :node/mentions ?m] [?e :node/id ?from] [?m :node/id ?to]]`;
 
-function mentions(index: DatascriptIndex): string[][] {
+function mentions(index: GraphIndex): string[][] {
   return index
     .runDatalog(MENTIONS)
     .map((row) => row.map(String))
@@ -43,7 +43,7 @@ describe("mentions in text values", () => {
   });
 
   test("a text value's token is a backlink, once per target", () => {
-    const index = new DatascriptIndex(
+    const index = new GraphIndex(
       [
         node("a", {
           text: "plain",
@@ -57,7 +57,7 @@ describe("mentions in text values", () => {
   });
 
   test("editing the value moves the mention, incrementally", () => {
-    const index = new DatascriptIndex(
+    const index = new GraphIndex(
       [node("a", { props: { f_note: [{ t: "str", v: "[[b]]" }] } }), node("b"), node("c")],
       { derived: derivedWith({}) },
     );
@@ -73,10 +73,9 @@ describe("mentions in text values", () => {
   });
 
   test("a text value's mention heals when its target arrives", () => {
-    const index = new DatascriptIndex(
-      [node("a", { props: { f_note: [{ t: "str", v: "[[b]]" }] } })],
-      { derived: derivedWith({}) },
-    );
+    const index = new GraphIndex([node("a", { props: { f_note: [{ t: "str", v: "[[b]]" }] } })], {
+      derived: derivedWith({}),
+    });
     expect(mentions(index)).toEqual([]);
     index.applyTx({ upserts: [node("b")], deletes: [] });
     expect(mentions(index)).toEqual([["a", "b"]]);
@@ -85,7 +84,7 @@ describe("mentions in text values", () => {
 
 describe("what a node points at", () => {
   test("a planned node is read as a stored one is: children, prop keys, ref values, text tokens", () => {
-    const index = new DatascriptIndex([node("b")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("b")], { derived: derivedWith({}) });
     const planned = node("new", {
       text: "see [[b]]",
       children: ["c"],

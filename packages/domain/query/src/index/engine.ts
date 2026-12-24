@@ -33,10 +33,10 @@ export class QueryEngineService extends Context.Service<QueryEngineService, Quer
 ) {}
 
 /**
- * Map a query-layer failure to a typed domain error. Datalog errors thrown by
- * the datascript engine (parse/eval of the user's EDN) are `invalid_input`;
- * anything else — a genuine defect in our glue (normalization, revive) — stays
- * `internal` so internal bugs are never hidden behind an "invalid query" code.
+ * Map a query-layer failure to a typed domain error. A `DatalogError` is the
+ * caller's query and is `invalid_input`; anything else is a defect of the
+ * engine and stays `internal`, so a bug is never hidden behind an "invalid
+ * query" code.
  */
 export function classifyQueryError(err: unknown, queryString: string): DomainError {
   if (err instanceof DatalogError) {

@@ -1,5 +1,5 @@
 /**
- * Standard DataScript EDN queries shared by CLI / surface mappers.
+ * Standard queries shared by CLI / surface mappers.
  * Keep query syntax here so surface/map.ts stays a flag→action adapter.
  */
 import type { IrQuery } from "./ir/ir.ts";
@@ -8,8 +8,8 @@ import type { IrQuery } from "./ir/ir.ts";
 export const BACKLINKS_IR = {
   kind: "query",
   find: [
-    { kind: "var", name: "from", type: "node-ref" },
-    { kind: "var", name: "text", type: "scalar" },
+    { kind: "var", name: "from" },
+    { kind: "var", name: "text" },
   ],
   in: ["id"],
   where: [

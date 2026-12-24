@@ -1,7 +1,7 @@
 import { Context } from "effect";
 import type { KbNode, NodeId, StoreTx } from "@kb/model";
 import type { DerivedRef } from "./derived.ts";
-import type { ClockSampler } from "../datascript.ts";
+import type { ClockSampler, DatalogAnswer } from "../datalog/run.ts";
 import type { Ir } from "../ir/ir.ts";
 import type { TextCandidates } from "./text-search.ts";
 
@@ -24,12 +24,6 @@ export interface IndexOptions {
    * never falls back to a wall clock of its own.
    */
   readonly clock?: ClockSampler;
-}
-
-/** A datalog query's rows, and until when (epoch ms) they hold; null until the graph moves. */
-export interface DatalogAnswer {
-  readonly rows: Array<Array<unknown>>;
-  readonly holdsUntilMs: number | null;
 }
 
 /**
@@ -65,7 +59,7 @@ export interface NodeIndex {
 
   /**
    * The nodes `id` points at by the derived attribute `attr` (`DerivedRef`),
-   * as its datoms state them: each target of the attribute's carriers that
+   * as its facts state them: each target of the attribute's carriers that
    * the index holds, once, in the order the carriers read them. None for a
    * node the index does not hold or an attribute it does not derive. A
    * cardinality-one attribute answers at most one: `:node/owner`, who seeds
@@ -123,7 +117,7 @@ export interface NodeIndex {
  *
  * A kb session has exactly two collaborators: {@link KbStore}, which owns the
  * committed truth (`.kb/nodes.jsonl`), and this, which owns everything derived
- * from it — the datoms, the id map, the node lookup, text search. Nothing
+ * from it — the relations a query reads, the node lookup, text search. Nothing
  * outside an implementation of this port may hold a query engine handle, and
  * nothing beside it may hold a second copy of the node set: a service standing
  * next to a `qdb` field is the parallel path Rule 1 forbids.
@@ -167,13 +161,10 @@ export interface KbIndex extends NodeIndex {
   retainDatalog(edn: string): () => void;
 
   /**
-   * Engine-neutral query IR. Unlike the raw EDN surface, result positions are
-   * typed, so aggregate numbers are never mistaken for engine entity ids.
+   * {@link runDatalog} of a query already read, for a caller that builds its
+   * query as IR rather than as text.
    */
   run(ir: Ir, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
-
-  /** Engine pull for one node. Engine-specific for the same reason. */
-  pull(pattern: string, id: NodeId): unknown;
 }
 
 export class KbIndexService extends Context.Service<KbIndexService, KbIndex>()("kb/KbIndex") {}

@@ -1,5 +1,5 @@
 /**
- * Query IR: parse/compile round-trip on stored shapes, typed revival, reach.
+ * Query IR: the round trip on stored shapes, rule calls, reach.
  */
 import {
   LIST_ALL_NODES_QUERY,
@@ -7,24 +7,22 @@ import {
   LIST_TAGS_QUERY,
   backlinksQuery,
   DatalogError,
-  DatascriptIndex,
+  GraphIndex,
   derivedWith,
   parseEdn,
   printEdn,
 } from "@kb/query";
 import { isCanonicalIr } from "../src/ir/canonical.ts";
-import { compile } from "../src/ir/compile.ts";
 import type { Ir, IrQuery } from "../src/ir/ir.ts";
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import type { KbNode } from "@kb/model";
-import { bundledSeed } from "@kb/bundled";
 
 /** A pinned clock, so a generated query calling a kb date function answers the same each run. */
 const pinnedClock = () => ({ nowMs: Date.UTC(2026, 0, 5), timeZone: "Europe/Amsterdam" });
 
-function indexFor(nodes: KbNode[]): DatascriptIndex {
-  return new DatascriptIndex(nodes, { derived: derivedWith({}), clock: pinnedClock });
+function indexFor(nodes: KbNode[]): GraphIndex {
+  return new GraphIndex(nodes, { derived: derivedWith({}), clock: pinnedClock });
 }
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -44,10 +42,6 @@ function sortedRows(raw: unknown): unknown[][] {
   if (!Array.isArray(raw)) return [];
   const rows = raw.filter((r): r is unknown[] => Array.isArray(r));
   return [...rows].toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-}
-
-function sameRows(a: unknown, b: unknown): void {
-  expect(sortedRows(a)).toEqual(sortedRows(b));
 }
 
 /** Stored-query shapes enumerated for the migration wave. */
@@ -175,23 +169,6 @@ describe("the reader reads EDN literals as EDN means them", () => {
     ]);
     const edn = String.raw`[:find ?id :where [?n :node/text "one\ntwo"] [?n :node/id ?id]]`;
     expect(index.runDatalog(edn)).toEqual([["two-lines"]]);
-  });
-});
-
-describe("compile(parse(edn)) is query-equivalent", () => {
-  const index = indexFor([
-    ...bundledSeed(AT),
-    node("n.todo", {
-      text: "a todo",
-      props: { "sys.f.type": [{ t: "ref", v: "sys.tag" }] },
-    }),
-  ]);
-
-  test("stored queries: same rows as the original EDN", () => {
-    for (const q of STORED_QUERIES) {
-      const compiled = compile(parseEdn(q.edn));
-      sameRows(index.runDatalog(compiled.query), index.runDatalog(q.edn));
-    }
   });
 });
 
@@ -368,11 +345,7 @@ function clausesFor(shape: QueryShape): GenClause[] {
 function queryFor(where: GenClause[], find: string[]): IrQuery {
   return {
     kind: "query",
-    find: find.map((name) => ({
-      kind: "var",
-      name,
-      type: name.startsWith("text") ? "scalar" : "node-ref",
-    })),
+    find: find.map((name) => ({ kind: "var", name })),
     where,
   };
 }
@@ -403,15 +376,6 @@ describe("the canonical domain is what parseEdn produces", () => {
   const base = parseEdn(
     '[:find ?id ?t :where [?p :node/id "p"] [?p :node/child ?c] [?p :node/child-order ?o] [?c :node/id ?id] [?c :node/text ?t]]',
   );
-
-  test("a find typed otherwise than its :where types it is outside the domain", () => {
-    if (base.kind !== "query") throw new Error("expected IR");
-    expect(isCanonicalIr(base)).toBe(true);
-    const find = base.find.map((p) =>
-      p.kind === "var" && p.name === "t" ? { ...p, type: "node-ref" as const } : p,
-    );
-    expect(isCanonicalIr({ ...base, find })).toBe(false);
-  });
 
   test("children beside a pattern it would collapse is outside the domain", () => {
     if (base.kind !== "query") throw new Error("expected IR");
@@ -511,7 +475,7 @@ describe("property 3: printing keeps the answer", () => {
   });
 
   test("rows of parseEdn(printEdn(ir)) equal the rows of ir, over a generated store", () => {
-    const outcome = (index: DatascriptIndex, ir: Ir) => {
+    const outcome = (index: GraphIndex, ir: Ir) => {
       try {
         return { rows: sortedRows(index.run(ir)) };
       } catch (e) {
@@ -529,7 +493,7 @@ describe("property 3: printing keeps the answer", () => {
   });
 });
 
-describe("runIr revives only node-ref positions", () => {
+describe("a number is never a node", () => {
   const index = indexFor([
     node("a", { props: { "fld.status": [{ t: "str", v: "doing" }] } }),
     node("b", { props: { "fld.status": [{ t: "str", v: "doing" }] } }),
@@ -537,7 +501,7 @@ describe("runIr revives only node-ref positions", () => {
   ]);
   const edn = "[:find ?v (count ?n) :where [?n :f/fld.status ?v]]";
 
-  test("count-revival: a count that collides with an eid stays a count, by IR or by EDN", () => {
+  test("a count is a count, by IR or by EDN", () => {
     const raw = index.runDatalog(edn);
     const ir = parseEdn(edn);
     expect(ir.kind).toBe("query");
@@ -563,7 +527,7 @@ describe("runIr revives only node-ref positions", () => {
   });
 });
 
-describe("reach compiles to a recursive DataScript rule", () => {
+describe("reach is a closure", () => {
   const index = indexFor([
     node("a", { text: "[[b]]" }),
     node("b", { text: "[[c]]" }),
@@ -573,15 +537,13 @@ describe("reach compiles to a recursive DataScript rule", () => {
   test("constructed reach IR returns the closure", () => {
     const ir: IrQuery = {
       kind: "query",
-      find: [{ kind: "var", name: "id", type: "node-ref" }],
+      find: [{ kind: "var", name: "id" }],
       where: [
         { kind: "pattern", entity: "root", attr: ":node/id", value: { t: "str", value: "a" } },
         { kind: "reach", from: "root", to: "n", edge: ":node/mentions" },
         { kind: "pattern", entity: "n", attr: ":node/id", value: { t: "var", name: "id" } },
       ],
     };
-    const compiled = compile(ir);
-    expect(compiled.rules).toContain("reach");
     const rows = index.run(ir);
     expect(
       sortedRows(rows)
@@ -594,7 +556,7 @@ describe("reach compiles to a recursive DataScript rule", () => {
 function reachIr(root: string, edge: string, extra: Partial<IrQuery> = {}): IrQuery {
   return {
     kind: "query",
-    find: [{ kind: "var", name: "id", type: "node-ref" }],
+    find: [{ kind: "var", name: "id" }],
     ...extra,
     where: [
       { kind: "pattern", entity: "root", attr: ":node/id", value: { t: "str", value: root } },
@@ -629,7 +591,7 @@ describe("reach steps through nodes only", () => {
     expect(ids(index.run(reachIr("a", ":f/parent")))).toEqual(["b", "c"]);
     const bare: IrQuery = {
       kind: "query",
-      find: [{ kind: "var", name: "n", type: "node-ref" }],
+      find: [{ kind: "var", name: "n" }],
       where: [
         { kind: "pattern", entity: "root", attr: ":node/id", value: { t: "str", value: "a" } },
         { kind: "reach", from: "root", to: "n", edge: ":f/parent" },
@@ -681,7 +643,7 @@ describe("children clause replaces the cartesian join", () => {
   ]);
   const cartesian = `[:find ?cId ?ord :where [?p :node/id "p"] [?p :node/child ?c] [?p :node/child-order ?ord] [?c :node/id ?cId]]`;
 
-  test("parse collapses child+child-order to children; compile returns N rows", () => {
+  test("parse collapses child+child-order to children, one row per child", () => {
     const ir = parseEdn(cartesian);
     expect(ir.kind).toBe("query");
     if (ir.kind !== "query") return;
@@ -698,8 +660,7 @@ describe("children clause replaces the cartesian join", () => {
     expect(ir.where.some((c) => c.kind === "children")).toBe(true);
     // The find is kept as written; the order variable gets no column.
     expect(ir.find.some((p) => p.kind === "var" && p.name === "i")).toBe(true);
-    expect(compile(ir).find?.some((p) => p.kind === "var" && p.name === "i")).toBe(false);
-    expect(sortedRows(index.runDatalog(lastClause))).toHaveLength(3);
+    expect(index.runDatalog(lastClause)).toEqual([["c1"], ["c2"], ["c3"]]);
   });
 });
 
@@ -710,7 +671,7 @@ const inOr = (extra: string) =>
 describe("a find variable gets a column unless it is a children clause's order", () => {
   const index = indexFor([node("p", { text: "parent", children: ["c1", "c2", "c3"] }), node("c1")]);
 
-  test("a variable bound only by :in is a column, as DataScript answers it", () => {
+  test("a variable bound only by :in is a column", () => {
     const edn = '[:find ?t ?x :in $ ?x :where [?e :node/text ?t] [?e :node/id "p"]]';
     expect(index.runDatalog(edn, 7)).toEqual([["parent", 7]]);
   });
@@ -724,7 +685,6 @@ describe("a find variable gets a column unless it is a children clause's order",
 
   test("the order of a children clause inside a plain or branch has no column", () => {
     const edn = inOr("");
-    expect(compile(parseEdn(edn)).find?.map((p) => p.kind === "var" && p.name)).toEqual(["id"]);
     expect(sortedRows(family.runDatalog(edn))).toEqual([["c1"], ["c2"]]);
   });
 
@@ -757,7 +717,7 @@ const RULES_SUBTAG = `[[(subtag ?child ?parent) [?child :f/sys.f.onto.extends ?p
                        [(has-tag ?n ?tag) [?n :f/sys.f.type ?tag]]
                        [(has-tag ?n ?tag) [?n :f/sys.f.type ?sub] (subtag ?sub ?tag)]]`;
 
-describe("rule-call args are node-ref unless bound as a scalar", () => {
+describe("what a rule binds is answered as what it is", () => {
   const index = indexFor([
     node("tag-root", { text: "root-tag" }),
     node("tag-child", {
@@ -774,20 +734,12 @@ describe("rule-call args are node-ref unless bound as a scalar", () => {
     }),
   ]);
 
-  test("has-tag bound only by the rule revives through runIr", () => {
+  test("a node bound only by the rule is its id", () => {
     const edn = `[:find ?n :in $ % ?tagId :where [?tag :node/id ?tagId] (has-tag ?n ?tag)]`;
     const ir = parseEdn(edn);
     expect(ir.kind).toBe("query");
     if (ir.kind !== "query") return;
-    expect(ir.find).toEqual([{ kind: "var", name: "n", type: "node-ref" }]);
     const rows = index.run(ir, RULES_SUBTAG, "tag-root");
     expect(sortedRows(rows)).toEqual([["n-direct"], ["n-tagged"]]);
-  });
-
-  test("a rule arg bound as :node/text stays scalar", () => {
-    const ir = parseEdn(`[:find ?text :in $ % :where (has-tag ?n ?tag) [?n :node/text ?text]]`);
-    expect(ir.kind).toBe("query");
-    if (ir.kind !== "query") return;
-    expect(ir.find).toEqual([{ kind: "var", name: "text", type: "scalar" }]);
   });
 });

@@ -4,7 +4,7 @@
  * proposed condition tree against (`conditions.ts`, property 6 of
  * docs/brainstorms/2026-10-20-query-builder).
  *
- * Scope follows DataScript, as `scope.ts` states it: an `or-join` branch and a
+ * Scope is `scope.ts`'s: an `or-join` branch and a
  * `not-join` body are scopes of their own, where the join vector's variables
  * are the enclosing scope's and every other variable is local, so two
  * branches may each use a name for a variable of their own; a plain `or` or
@@ -63,7 +63,6 @@ function samePull(a: PullSpec, b: PullSpec): boolean {
 }
 
 function sameFind(a: FindPos, b: FindPos, s: Scope): boolean {
-  if (a.type !== b.type) return false;
   if (a.kind === "var") return b.kind === "var" && sameVar(a.name, b.name, s);
   if (a.kind === "aggregate") {
     return b.kind === "aggregate" && a.op === b.op && sameVar(a.of, b.of, s);
