@@ -1006,6 +1006,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Core names no feature
 - **node** — `01M7WXS4712B6AC2Q6TE43T7CA`
 
+### GAP: extension points are read from the kernels, not from the graph
+
+- **expected** — A point, and what each plugin adds to it, is a node kb works out (a virtual node), so it can be searched, linked and seen in the graph, and the atlas is one view of those nodes.
+- **current** — The atlas reads the extension report and the page's kernel (packages/extension/atlas-ui/src/use-atlas.ts); a point has no node.
+- **impact** — Everything is a node stops at extension points: a todo cannot name the point it is about, and the graph does not show which extensions plug into which.
+- **closes** — Virtual nodes for points and contributions, folded from the same report, and the atlas reading them.
+- **node** — `01MAMF2K3HRTV0MBSWH2YYKBJN`
+
 ### GAP: family halves' page tests run in the shell (outline, collections, graph)
 
 - **expected** — a family half's tests hold it to BrowserHost through the test host (DESIGN-UI → Extension UI halves)

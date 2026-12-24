@@ -25,6 +25,8 @@
     "@kb/agent-ui": "workspace:*",
     "@kb/appearance": "workspace:*",
     "@kb/appearance-kit": "workspace:*",
+    "@kb/atlas": "workspace:*",
+    "@kb/atlas-ui": "workspace:*",
     "@kb/backdrops": "workspace:*",
     "@kb/backdrops-ui": "workspace:*",
     "@kb/bundled": "workspace:*",

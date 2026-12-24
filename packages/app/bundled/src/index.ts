@@ -18,6 +18,7 @@
  */
 import { routinesExtension } from "@kb/routines";
 import { agentExtension } from "@kb/agent";
+import { atlasExtension } from "@kb/atlas";
 import { backdropsExtension } from "@kb/backdrops";
 import { canvasExtension } from "@kb/canvas";
 import { chartExtension } from "@kb/chart";
@@ -66,6 +67,7 @@ const FAMILIES: readonly ExtensionDeclaration[] = [
   yorhaExtension,
   galleryExtension,
   daysExtension,
+  atlasExtension,
   agentExtension,
   routinesExtension,
 ];

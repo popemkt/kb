@@ -10,6 +10,26 @@ export interface PointDefinition {
   readonly declared?: true;
 }
 
+/**
+ * The steps of a call, in the order the invoke core takes them, by which a
+ * point says when it is asked (`PointAbout.at`).
+ */
+export const CALL_STAGES = [
+  { id: "arrive", title: "A call arrives", line: "Who is asking, and what they mean by “this”." },
+  { id: "shape", title: "Its input is shaped", line: "In order going in; in reverse coming out." },
+  {
+    id: "decide",
+    title: "It is allowed, or not",
+    line: "Asked before it runs, and again at the commit.",
+  },
+  { id: "run", title: "The action runs", line: "One transaction, whoever called it." },
+  { id: "react", title: "Others react", line: "After the commit, each on its own." },
+] as const satisfies readonly {
+  readonly id: string;
+  readonly title: string;
+  readonly line: string;
+}[];
+
 /** Native ownership is build policy, independent of point availability or switches. */
 export const CORE_POINT_NAMESPACES = ["kb", "ui", "action", "tx", "identity"] as const;
 

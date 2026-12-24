@@ -76,6 +76,7 @@ import { galleryExtension } from "@kb/gallery";
 import { governanceExtension, governancePlugin } from "@kb/governance";
 import { graphExtension } from "@kb/graph";
 import { graphUiPlugin } from "@kb/graph-ui";
+import { atlasExtension } from "@kb/atlas";
 import { labExtension } from "@kb/lab";
 import { locationsUiPlugin } from "@kb/locations-ui";
 import { outlineExtension } from "@kb/outline";
@@ -195,6 +196,9 @@ const browserEntries: Readonly<Record<string, BrowserExtension | null>> = {
   [canvasExtension.name]: { load: () => Promise.resolve(canvasUiPlugin) },
   [labExtension.name]: {
     load: () => import("@kb/lab-ui").then(({ labUiPlugin }) => labUiPlugin),
+  },
+  [atlasExtension.name]: {
+    load: () => import("@kb/atlas-ui").then(({ atlasUiPlugin }) => atlasUiPlugin),
   },
   [checkExtension.name]: null,
   [codeExtension.name]: { load: () => Promise.resolve(codeUiPlugin) },

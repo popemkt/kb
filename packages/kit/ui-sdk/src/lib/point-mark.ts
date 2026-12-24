@@ -14,3 +14,11 @@ export function pointMark(
 ): Readonly<Record<string, string>> {
   return { [POINT_MARK_ATTR]: points.map(({ name }) => name).join(" ") };
 }
+
+/** Every marked box. */
+export const POINT_MARK_SELECTOR = `[${POINT_MARK_ATTR}]`;
+
+/** The points a marked box draws. */
+export function pointsMarkedOn(element: Element): readonly string[] {
+  return (element.getAttribute(POINT_MARK_ATTR) ?? "").split(" ").filter((name) => name !== "");
+}
