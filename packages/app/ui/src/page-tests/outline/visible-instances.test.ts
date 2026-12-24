@@ -6,6 +6,7 @@ import {
   childInstanceKey,
   MAIN_OUTLINE_HOST,
   MAX_VIEW_DEPTH,
+  openReferenceKey,
   projectedRowKey,
   ReplicaQueries,
   slotLink,
@@ -13,6 +14,7 @@ import {
   type QueryAnswer,
 } from "@kb/ui-sdk";
 import type { WireNode } from "@kb/contracts";
+import { mutations } from "@/actions/mutations";
 import { useGraphStore } from "@/stores/graph.store";
 import { OutlineListView } from "@kb/views";
 import { resetOutlineStore, rowClosed, rowKey } from "@/test-support/outline-store";
@@ -122,6 +124,23 @@ describe("visible instances", () => {
     expect(drawnKeys()).toContain(underResult);
   });
 
+  it("a query that names one of its results draws it twice, each open or closed by itself", async () => {
+    const result = projectedRowKey("n.q1", "n.root-a");
+    const reference = openReferenceKey("n.q1", "n.root-a");
+    await mutations.updateNodeContent("n.q1", "Todos, like [[n.root-a]]");
+    const store = useOutlineStore.getState;
+    store().toggleCollapse(rowKey("n.q1"));
+    await resultsAnswered();
+    store().toggleReference("n.q1", "n.root-a");
+    expect([reference, result].map((key) => store().isOpen(key))).toEqual([true, false]);
+
+    // The reader's choice for the result outlives the reference beside it.
+    store().toggleCollapse(result);
+    store().toggleReference("n.q1", "n.root-a");
+    expect(drawnKeys()).not.toContain(reference);
+    expect(drawnKeys()).toContain(`${result}/n.child-a1`);
+  });
+
   it("arrow neighbors move from tree into query results and across refs", async () => {
     useOutlineStore.getState().toggleCollapse(rowKey("n.q1"));
     await resultsAnswered();
@@ -160,7 +179,6 @@ describe("visible instances", () => {
   });
 
   it("table-mode frame emits only sorted direct children (no grandchildren)", async () => {
-    const { mutations } = await import("@/actions/mutations");
     useGraphStore.getState().zoomTo("n.root-a");
     useOutlineStore.getState().toggleCollapse(rowKey("n.root-a"));
     // Expand would show grandchild in list mode; table must stay flat.
@@ -339,7 +357,6 @@ describe("a row's subtree keys walk the rows the outline draws", () => {
   });
 
   it("leaves the stored children a query's view does not draw as they are", async () => {
-    const { mutations } = await import("@/actions/mutations");
     await mutations.setFrameView("n.q1", CollectionTableView);
     outline().toggleCollapse(rowKey("n.qc"));
     await queryOpen();

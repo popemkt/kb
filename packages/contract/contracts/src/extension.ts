@@ -94,6 +94,8 @@ export type ExtensionHalf = keyof typeof HOST_MODULES;
 /** The global symbol's key a bundle reads its host modules through. */
 export const HOST_MODULES_KEY = "kb.ext.host";
 
+let servedHere: ReadonlyMap<string, unknown> = new Map();
+
 /**
  * Serve `modules` as this host's, for `half`: every module the half's
  * bundle reads from its host, so a host that leaves one out does not
@@ -105,10 +107,20 @@ export function installHostModules<H extends ExtensionHalf>(
   modules: Readonly<Record<(typeof HOST_MODULES)[H][number], unknown>>,
 ): void {
   const served = new Map<string, unknown>(Object.entries(modules));
+  servedHere = served;
   Reflect.set(globalThis, Symbol.for(HOST_MODULES_KEY), (id: string) => {
     if (!served.has(id)) throw new Error(`the ${half} serves no host module ${id}`);
     return served.get(id);
   });
+}
+
+/**
+ * What this host serves extensions under `id`, or undefined where it serves
+ * none: the very objects an extension imports, so what an extension can
+ * reach is read from them rather than listed again.
+ */
+export function servedHostModule(id: string): unknown {
+  return servedHere.get(id);
 }
 
 export interface ExtensionFailure {

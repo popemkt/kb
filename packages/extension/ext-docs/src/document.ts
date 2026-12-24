@@ -1,6 +1,6 @@
-import { isDocumentOf, type KbNode, type NodeId } from "@kb/model";
+import { isDocumentOf, typeRefsOf, type KbNode, type NodeId } from "@kb/model";
 import { renderText, type TemplateContext } from "@kb/contracts";
-import { fieldLines, rowIds, typeRefIds } from "./nodes.ts";
+import { fieldLines, rowIds } from "./nodes.ts";
 
 /**
  * The `document` template: a node and its children read as a document, the
@@ -23,7 +23,7 @@ const DEEPEST = 4;
 /** The fields `node`'s tags template, in each tag's order, each once. */
 function taggedFields(ctx: TemplateContext, node: KbNode): NodeId[] {
   const fields: NodeId[] = [];
-  for (const tagId of typeRefIds(node)) {
+  for (const tagId of typeRefsOf(node)) {
     for (const value of ctx.nodes.get(tagId)?.props["sys.f.fields"] ?? []) {
       if (value.t === "ref" && !fields.includes(value.v)) fields.push(value.v);
     }
@@ -48,7 +48,7 @@ function block(ctx: TemplateContext, node: KbNode, level: number, seen: Set<Node
   if (isDocument(ctx, node)) {
     return [...verbatim(node), ...children.flatMap((child) => block(ctx, child, level, seen))];
   }
-  if (typeRefIds(node).length === 0) {
+  if (typeRefsOf(node).length === 0) {
     const own = text.trim() === "" ? [] : [text, ""];
     return [...own, ...children.flatMap((child) => block(ctx, child, level, seen))];
   }

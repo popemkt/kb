@@ -135,6 +135,7 @@ export {
   RoutePoint,
   useRoute,
 } from "./lib/route-point.ts";
+export { POINT_MARK_SELECTOR, pointMark, pointsMarkedOn } from "./lib/point-mark";
 export { type Dock, DockPoint, OverlayPoint, SidebarSectionPoint } from "./lib/shell-points.ts";
 export { type PageActivity, type PageEvents, QUIET_ACTIVITY } from "./lib/page-activity.ts";
 export { chosenDeclared, provideDeclared } from "./lib/declared.ts";
@@ -239,6 +240,7 @@ export {
   forestRootIds,
   formatPropValue,
   isRowOpen,
+  opensByDefault,
   loadExpansion,
   loadIdSet,
   resolveProps,
@@ -254,6 +256,7 @@ export {
   hostOfInstance,
   instanceAncestorIds,
   isProjectedInstance,
+  isOpenReference,
   isProjectedRow,
   MAIN_OUTLINE_HOST,
   mayBeInHost,
@@ -263,6 +266,7 @@ export {
   pageTitleInstanceKey,
   parentInstanceKey,
   placeOfInstance,
+  openReferenceKey,
   projectedRowKey,
   projectedRowOf,
 } from "./lib/instance-key";

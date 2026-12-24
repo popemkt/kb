@@ -1,3 +1,4 @@
+import { NO_SWITCHES } from "@kb/contracts";
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { Effect } from "effect";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
@@ -16,7 +17,7 @@ import { JsonlStore } from "@kb/store-jsonl";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { openKb } from "../src/session.ts";
 import { invoke } from "../src/invoke.ts";
-import { manifest } from "../src/registry.ts";
+import { registryFor } from "../src/registry.ts";
 import { bundledFold, bundledSeed } from "@kb/bundled";
 
 /** The `at` a test commit records; the tail wants one and none of these assert on it. */
@@ -192,7 +193,10 @@ describe("registry + operations", () => {
   });
 
   test("manifest exposes JSON schemas", async () => {
-    const m = await Effect.runPromise(manifest().pipe(Effect.provide(bunFileSystemLayer)));
+    const registry = await Effect.runPromise(
+      registryFor(null, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
+    );
+    const m = registry.manifestEntries();
     expect(m.some((a) => a.id === "node.add")).toBe(true);
     const add = present(
       m.find((a) => a.id === "graph.query"),

@@ -10,12 +10,13 @@ import { mentionSpans, nodeName, refName, replaceMentions } from "@kb/model";
 import {
   browserHost,
   type NodeMap,
+  openReferenceKey,
   type PaletteStep,
   type PickerCandidate,
   shownNode,
   textOr,
 } from "@kb/ui-sdk";
-import { openReferenceKey, referencesIn } from "./open-references";
+import { referencesIn } from "./open-references";
 import { outlineNodes, useOutlineStore } from "./outline.store";
 
 /** What a step's candidates are drawn from. */

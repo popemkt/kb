@@ -3,15 +3,16 @@
  * reference in the text opens in place"): which of the references a row's
  * text names are open under it, and where that choice is held. It is the
  * reader's, in the outline's open references (`openReferences`), each under
- * the key of the projected row the open reference draws. A row's own open or
- * closed choice is held apart, in its expansion, so the row an open
- * reference draws keeps a choice of its own under the same key.
+ * the key of the row it draws (`openReferenceKey`). Whether that row is open
+ * or closed is its own choice, held in the expansion as any row's is.
  */
 import { extractMentions, type NodeId } from "@kb/model";
-import { isProjectedInstance, projectedRowKey, projectedRowOf, type SchemaIndex } from "@kb/ui-sdk";
-
-/** The key of the reference to `targetId` in the text of `sourceId`: its projected row's. */
-export const openReferenceKey = projectedRowKey;
+import {
+  isProjectedInstance,
+  openReferenceKey,
+  projectedRowOf,
+  type SchemaIndex,
+} from "@kb/ui-sdk";
 
 /** The references `text` names, each once, in the order it first names them. */
 export function referencesIn(text: string): NodeId[] {

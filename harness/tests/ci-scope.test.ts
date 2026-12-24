@@ -93,6 +93,20 @@ test("the Android gate is selected by what the Gradle build reads, and only by t
   expect(touch("docs/y.md").android).toBe(false);
 });
 
+test("the Android gate's inputs keep their name until one of them changes", () => {
+  const inputs = () => {
+    const result = Bun.spawnSync([join(WORKSPACE_ROOT, "bin/ci-scope"), "--inputs"], { cwd });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    return result.stdout.toString().trim();
+  };
+  const before = inputs();
+  expect(before).toMatch(/^android-[0-9a-f]{40}$/);
+  touch("packages/x.ts");
+  expect(inputs()).toBe(before);
+  touch("apps/android/app/src/main/assets/public/shell.js");
+  expect(inputs()).not.toBe(before);
+});
+
 test("every change selects verify, prose alone included", () => {
   expect(touch("docs/z.md").verify).toBe(true);
   expect(touch("packages/z.ts").verify).toBe(true);

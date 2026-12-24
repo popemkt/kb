@@ -10,6 +10,11 @@ export const OUTLINE_POINT_DEFINITIONS = {
     declared: true,
     name: "outline.ingest",
     spec: {
+      about: {
+        title: "Paste and drop",
+        noun: "paste and drop handlers",
+        summary: "Claim what is pasted or dropped on a row, and say what nodes it becomes.",
+      },
       cardinality: "chain",
       combine: "first match by priority claims",
       kernel: "page",

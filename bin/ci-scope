@@ -4,8 +4,25 @@
 # selection). With a range, a PR's base and head, a gate is selected by the
 # paths the diff touches; with none, a push to main, every gate is. Either
 # way a gate named in $PASSED (space-separated) is not: a green run already
-# passed it on this exact tree (bin/ci-passed). Missing history is an error.
+# passed it on this exact tree, or on these exact inputs (bin/ci-passed).
+# Missing history is an error.
+#
+# `--inputs` instead prints `<gate>-<hash>` for the gate that names what it
+# reads, android: the hash of those files at HEAD, which is the same until one
+# of them changes.
 set -eu
+
+# The Android app (apps/android), a Gradle project outside the workspace: its
+# own tree, the dev shell it builds in, the files its build reads from the
+# workspace (`../../` paths in app/build.gradle.kts), and this gate itself.
+android='^(apps/android/|nix/android-shell\.nix$|flake\.(nix|lock)$|packages/app/ui/src/design-system\.css$|bin/ci-scope$|\.github/workflows/validate\.yml$)'
+
+if [ "${1-}" = --inputs ]; then
+  files=$(git ls-tree -r HEAD | INPUTS=$android awk -F '\t' '$2 ~ ENVIRON["INPUTS"]')
+  echo "android-$(printf '%s\n' "$files" | git hash-object --stdin)"
+  exit 0
+fi
+
 passed=" ${PASSED:-} "
 if [ $# -eq 0 ]; then
   changed=
@@ -40,7 +57,4 @@ gate verify always
 # The runtime suites: anything but prose.
 gate runtime strays '^(docs/.*\.md|README\.md)$'
 
-# The Android app (apps/android), a Gradle project outside the workspace: its
-# own tree, the dev shell it builds in, the files its build reads from the
-# workspace (`../../` paths in app/build.gradle.kts), and this gate itself.
-gate android touches '^(apps/android/|nix/android-shell\.nix$|flake\.(nix|lock)$|packages/app/ui/src/design-system\.css$|bin/ci-scope$|\.github/workflows/validate\.yml$)'
+gate android touches "$android"

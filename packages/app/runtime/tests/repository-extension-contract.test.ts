@@ -5,6 +5,7 @@
  * switch and its setting are that store's nodes, seeded from its
  * declaration.
  */
+import { NO_SWITCHES } from "@kb/contracts";
 import { beforeEach, afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -196,7 +197,7 @@ describe("a repository extension's node", () => {
     });
     try {
       const registry = await Effect.runPromise(
-        registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+        registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
       );
       expect(registry.failures).toEqual([
         {
@@ -320,7 +321,7 @@ describe("a repository extension's node", () => {
         );
         await trustExtension(root, "hello.ts");
         const registry = await Effect.runPromise(
-          registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+          registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
         );
         expect(registry.families.find(({ name }) => name === "hello")).toMatchObject({
           enabled: true,

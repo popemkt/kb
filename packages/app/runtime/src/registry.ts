@@ -23,7 +23,6 @@ import {
   extensionPagePath,
   extensionRow,
   familyOn,
-  NO_SWITCHES,
   type NodeLookup,
   type ActionContribution,
   type ActionDefinition,
@@ -552,8 +551,10 @@ const withRoleChoices = Effect.fnUntraced(function* (registry: Registry, nodeOf:
  * Registry for a kb root: core actions + each of its families
  * (`rootFamilies`: the bundled ones, then `.kb/extensions/*.ts`) its store
  * has on. An optional family is on while the store `nodeOf` reads says so,
- * or by its declared default where it says nothing (`familyOn`); with no
- * store, every optional family is as it is by default. A host keeps a
+ * or by its declared default where it says nothing (`familyOn`); a caller
+ * with no store passes `NO_SWITCHES`. Every caller says which, since a
+ * registry composed without a live session's switches would replace the one
+ * that session runs on. A host keeps a
  * root's registry while the families on, their closure digests and its
  * hosted registrations are the same. Switching or changing trust
  * composes a new one, and the one it replaces is retired, so the plugins of
@@ -564,8 +565,7 @@ const withRoleChoices = Effect.fnUntraced(function* (registry: Registry, nodeOf:
  */
 export const registryFor = Effect.fn("kb.registryFor")(function* (
   root: string | null,
-  // GAP [[01M7C87K56AJY519YZ51NPF06F]] blind to the store's switches by default, so it can replace a live session's registry.
-  nodeOf: NodeLookup = NO_SWITCHES,
+  nodeOf: NodeLookup,
 ): Effect.fn.Return<Registry, never, FileSystem> {
   return yield* registryOf(root, yield* rootFamilies(root), nodeOf);
 });
@@ -750,12 +750,6 @@ export function resetRegistryCache(): void {
   hostedRegistries = new WeakMap();
   resetRootFamilies();
 }
-
-export const manifest = Effect.fn("kb.manifest")(function* (
-  root?: string,
-): Effect.fn.Return<readonly ManifestEntry[], never, FileSystem> {
-  return (yield* registryFor(root ?? null)).manifestEntries();
-});
 
 /**
  * The actions a call reaches through `registry` on this host: its own, and

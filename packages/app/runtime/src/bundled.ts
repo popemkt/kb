@@ -27,6 +27,7 @@ import { docsPlugin } from "@kb/ext-docs";
 import { galleryServerPlugin } from "@kb/gallery-net";
 import { governancePlugin } from "@kb/governance";
 import { graphServerPlugin } from "@kb/graph";
+import { atlasPlugin } from "@kb/atlas";
 import { labPlugin } from "@kb/lab";
 import { locationsPlugin } from "@kb/locations-fs";
 import { outlinePlugin } from "@kb/outline";
@@ -69,6 +70,7 @@ export const BUNDLED_EXTENSIONS: readonly ExtensionEntry[] = serverEntriesFor(BU
   docsPlugin,
   canvasServerPlugin,
   labPlugin(),
+  atlasPlugin(),
   checkPlugin,
   codePlugin(),
   chartServerPlugin,

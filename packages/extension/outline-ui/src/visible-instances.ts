@@ -19,6 +19,7 @@ import {
   type GroupSteps,
   MAIN_OUTLINE_HOST,
   type NodeMap,
+  openReferenceKey,
   outlineInstanceKey,
   type OutlineNode,
   projectedRowKey,
@@ -34,7 +35,7 @@ import {
 } from "@kb/ui-sdk";
 import { isQueryNode, queryDefOf } from "@kb/model";
 import { detailRowOf, laysOutLanes, projectsRows, type FrameViewKey } from "@kb/views";
-import { openReferenceKey, openReferencesOf, opensInPlace } from "./open-references";
+import { openReferencesOf, opensInPlace } from "./open-references";
 
 /** A row the walk reaches: which node, and under which instance. */
 export interface InstanceRef {
@@ -255,8 +256,7 @@ function walkVisibleInstances(
   if (showsAncestor(instanceKey, node, ctx.schema)) return;
   const frame = shownNode(node, ctx.schema);
   // The references its text opens in place come first, open or closed the row.
-  // Each draws its target at its own place, closed by default as the target
-  // is, not open. GAP [[01M7D8AP4A4W6S2X5T1DSE9D77]]
+  // Each draws its target at a place of its own, open there (`opensByDefault`).
   if (opensInPlace(instanceKey)) {
     for (const id of openReferencesOf(ctx.references, frame.id, frame.text)) {
       walkVisibleInstances(ctx, id, openReferenceKey(frame.id, id), chain);

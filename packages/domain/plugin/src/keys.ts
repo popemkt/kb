@@ -61,9 +61,30 @@ export interface RolePolicy {
 
 export interface ServiceSpec extends KernelSpec, RolePolicy {}
 
+/**
+ * What a point is, for a person deciding whether to add to it. It is part of
+ * the point's spec, so a point an extension declares says it the same way
+ * kb's own do. The kernel reports it and never reads it.
+ */
+export interface PointAbout {
+  /** The place, named: "Sidebar sections". */
+  readonly title: string;
+  /** What its contributions are called, in the plural: "sections". */
+  readonly noun: string;
+  /** What a plugin does by adding to it, in one sentence. */
+  readonly summary: string;
+  /**
+   * The step of a call it is asked at (the contracts' `CALL_STAGES`), for a
+   * point that has one. A point drawn on the page needs none: whatever reads
+   * it marks where it is.
+   */
+  readonly at?: string;
+}
+
 export interface PointSpec extends KernelSpec, RolePolicy {
   readonly cardinality: (typeof POINT_CARDINALITIES)[number];
   readonly combine: string;
+  readonly about?: PointAbout;
   /** Dot-separated member path; absent means contribution id. */
   readonly keyBy?: string;
   readonly contract?: StandardSchemaV1;

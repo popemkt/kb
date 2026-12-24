@@ -160,6 +160,7 @@ export {
   definesKind,
   refValuesOf,
   strValueOf,
+  tagIdsNamed,
   typeRefsOf,
   type NodeLike,
 } from "./node-like.ts";

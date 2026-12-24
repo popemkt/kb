@@ -13,6 +13,8 @@ import {
   schemaOf,
   textOr,
   useFocusReturn,
+  pointMark,
+  CommandPoint,
 } from "@kb/ui-sdk";
 import { declinedCommands, listNodeCommands, runCommand } from "@/lib/commands";
 import { openQueryFromSearch } from "@/lib/query-node";
@@ -360,6 +362,7 @@ export function PaletteTrigger({ onOpen }: { onOpen: () => void }) {
       onClick={onOpen}
       className="flex w-full min-w-0 max-w-xs items-center gap-2 rounded-md bg-foreground/[0.03] px-2.5 py-1 text-left transition-colors duration-100 hover:bg-foreground/[0.06]"
       aria-label="Open search palette"
+      {...pointMark(CommandPoint)}
     >
       <MagnifyingGlassIcon size={14} className="shrink-0 text-faint-foreground" />
       <span className="min-w-0 flex-1 truncate text-ui text-faint-foreground">

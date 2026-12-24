@@ -22,6 +22,8 @@ import {
   useFocusReturn,
   usePageGraph,
   usePickerKeys,
+  pointMark,
+  CommandPoint,
 } from "@kb/ui-sdk";
 import type { Contribution } from "@kb/plugin";
 import { useOutlineStore, useOutlineNodes } from "./outline.store";
@@ -206,6 +208,7 @@ export function NodeCommandPalette({ open, onClose }: NodeCommandPaletteProps) {
         }}
         role="dialog"
         aria-label={stepLabel ?? "Node commands"}
+        {...pointMark(CommandPoint, PaletteStepPoint)}
         onClick={(e) => e.stopPropagation()}
       >
         {stepLabel !== null && (

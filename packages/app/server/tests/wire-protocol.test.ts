@@ -131,13 +131,15 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // the `ref` its handlers read. The manifest is strict, so a page of protocol
 // 13 cannot decode a review that carries one, and its capability lines would
 // show a secret without the reference a person trusts; it reloads first.
+// `extension.list` says what each point is for (`about`), an optional field an
+// earlier page ignores: no new protocol.
 // zod 4.6 writes the same schemas in other words (`starts_with`, a nullable
 // string as two types), and reads an ISO time only with its seconds, which
 // the one caller that sends one, the phone's capture, always writes: no new
 // protocol.
 const RECORDED = {
   protocol: 14,
-  fingerprint: "bfe498a26166c381e0c40e75046c81daa9d0243e862fc0b699bb5b3f8721ef71",
+  fingerprint: "a8cdedfb5f07165c23fccf0b636a1fc623908681bd9862a73f00e015fd1ff37b",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */
