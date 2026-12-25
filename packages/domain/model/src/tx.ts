@@ -2,8 +2,10 @@ import { canonicalJson } from "./canonical.ts";
 import { cardinalityOf } from "./field-type.ts";
 import { valueConformanceError } from "./field-value.ts";
 import { personRef, type Actor, type PersonRef } from "./actor.ts";
+import { forestError } from "./forest.ts";
 import type { KbNode, NodeId } from "./model.ts";
-import { present } from "./present.ts";
+import type { StoredGraph } from "./store-state.ts";
+import { TxOver } from "./tx-over.ts";
 import { docsViewNameError, docsViewNameOf, isDocsView } from "./view-node.ts";
 
 /**
@@ -76,69 +78,6 @@ export function diffTx(previous: ReadonlyArray<KbNode>, next: ReadonlyArray<KbNo
   return { upserts, deletes };
 }
 
-function parentChildError(next: Map<NodeId, KbNode>): string | null {
-  const parentOf = new Map<NodeId, NodeId>();
-  for (const node of next.values()) {
-    const local = new Set<NodeId>();
-    for (const childId of node.children) {
-      if (childId === node.id) return `node ${node.id} cannot parent itself`;
-      if (!next.has(childId)) return `node ${node.id} references missing child ${childId}`;
-      if (local.has(childId)) return `node ${node.id} references child ${childId} twice`;
-      local.add(childId);
-      const parent = parentOf.get(childId);
-      if (parent !== undefined && parent !== node.id) return `node ${childId} has multiple parents`;
-      parentOf.set(childId, node.id);
-    }
-  }
-  return null;
-}
-
-function parentMap(next: Map<NodeId, KbNode>): Map<NodeId, NodeId> {
-  const parentOf = new Map<NodeId, NodeId>();
-  for (const node of next.values()) {
-    for (const childId of node.children) {
-      parentOf.set(childId, node.id);
-    }
-  }
-  return parentOf;
-}
-
-function orphanError(
-  previous: Map<NodeId, KbNode>,
-  next: Map<NodeId, KbNode>,
-  parentOf: Map<NodeId, NodeId>,
-  deletes: readonly NodeId[],
-): string | null {
-  const deleted = new Set(deletes);
-  const stack = [...deleted];
-  const oldDescendants = new Set<NodeId>();
-  while (stack.length > 0) {
-    const id = present(stack.pop(), "txIntegrityError: pop on non-empty stack");
-    for (const childId of previous.get(id)?.children ?? []) {
-      if (deleted.has(childId) || oldDescendants.has(childId)) continue;
-      oldDescendants.add(childId);
-      stack.push(childId);
-    }
-  }
-  for (const id of oldDescendants) {
-    if (next.has(id) && !parentOf.has(id)) return `delete would orphan descendant ${id}`;
-  }
-  return null;
-}
-
-function cycleError(next: Map<NodeId, KbNode>, parentOf: Map<NodeId, NodeId>): string | null {
-  for (const id of next.keys()) {
-    const seen = new Set<NodeId>();
-    let cursor: NodeId | undefined = id;
-    while (cursor !== undefined) {
-      if (seen.has(cursor)) return `cycle detected at ${cursor}`;
-      seen.add(cursor);
-      cursor = parentOf.get(cursor);
-    }
-  }
-  return null;
-}
-
 /**
  * The first value a transaction writes that its field cannot hold.
  *
@@ -157,13 +96,9 @@ function cycleError(next: Map<NodeId, KbNode>, parentOf: Map<NodeId, NodeId>): s
  * GAP [[01M39YM7VRD0K4H70E48R71VRP]] — values already stored are not
  * rechecked, so a retype or a delete in `tx` can strand them.
  */
-function writtenValueError(
-  before: Map<NodeId, KbNode>,
-  next: Map<NodeId, KbNode>,
-  tx: StoreTx,
-): string | null {
-  for (const node of tx.upserts) {
-    const stored = before.get(node.id)?.props ?? {};
+function writtenValueError(next: TxOver): string | null {
+  for (const node of next.written.values()) {
+    const stored = next.base.get(node.id)?.props ?? {};
     for (const [fieldId, values] of Object.entries(node.props)) {
       const held = new Set((stored[fieldId] ?? []).map((value) => canonicalJson(value)));
       const written = values.filter((value) => !held.has(canonicalJson(value)));
@@ -196,40 +131,29 @@ function writtenValueError(
  * this package, so only `view.propose` runs it.
  * GAP [[01M40X308W34T0PGSN12S9K2K2]]
  */
-function writtenDocsViewNameError(
-  before: Map<NodeId, KbNode>,
-  next: Map<NodeId, KbNode>,
-  tx: StoreTx,
-): string | null {
-  for (const { id } of tx.upserts) {
-    const node = next.get(id);
-    if (node === undefined || !isDocsView(node)) continue;
-    const was = before.get(id);
+function writtenDocsViewNameError(next: TxOver): string | null {
+  for (const node of next.written.values()) {
+    if (!isDocsView(node)) continue;
+    const was = next.base.get(node.id);
     if (was !== undefined && isDocsView(was) && docsViewNameOf(was) === docsViewNameOf(node))
       continue;
     const err = docsViewNameError(node, next.values());
-    if (err !== null) return `node ${id}: ${err}`;
+    if (err !== null) return `node ${node.id}: ${err}`;
   }
   return null;
 }
 
 /**
- * Validate the prospective graph before it can be persisted: the outline is a
- * forest (every child exists, has one parent, no cycles, no orphaned
- * descendants), every value the transaction writes conforms to its field,
- * and every docs view it names or renames has a name of its own.
+ * Validate the graph `tx` would leave over `base` before it can be
+ * persisted: the outline is a forest (every child exists, has one parent, no
+ * cycles, no orphaned descendants), every value the transaction writes
+ * conforms to its field, and every docs view it names or renames has a name
+ * of its own. Over a forest it reads what the transaction reaches, not the
+ * store.
  */
-export function txIntegrityError(previous: KbNode[], tx: StoreTx): string | null {
-  const before = new Map(previous.map((node) => [node.id, node]));
-  const next = applyTx(previous, tx);
-  const childErr = parentChildError(next);
-  if (childErr !== null) return childErr;
-  const parentOf = parentMap(next);
-  const orphan = orphanError(before, next, parentOf, tx.deletes);
-  if (orphan !== null) return orphan;
-  const cycle = cycleError(next, parentOf);
-  if (cycle !== null) return cycle;
-  return writtenValueError(before, next, tx) ?? writtenDocsViewNameError(before, next, tx);
+export function txIntegrityError(base: StoredGraph, tx: StoreTx): string | null {
+  const next = new TxOver(base, tx);
+  return forestError(next) ?? writtenValueError(next) ?? writtenDocsViewNameError(next);
 }
 
 /**

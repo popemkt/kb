@@ -1,6 +1,6 @@
 import { Context, type Effect } from "effect";
 import { z } from "zod";
-import type { DomainError, KbNode, NodeId, StoreTx } from "@kb/model";
+import type { DomainError, KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 
 /** What a plan writes: the nodes to put and the ids to delete, and whatever else its planner answers. */
 export interface GraphWrite {
@@ -10,12 +10,14 @@ export interface GraphWrite {
 
 /**
  * A write as a family plans it: the transaction to make over the graph as it
- * is (`nodes`), null for none, or a refusal (`E`, a `DomainError` unless the
+ * is (`stored`), null for none, or a refusal (`E`, a `DomainError` unless the
  * family refuses in its own words). It may read the services `R` its action
- * runs with, the session among them, which has caught up to `nodes`.
+ * runs with, the session among them, which has caught up to `stored`. That is
+ * the session's own state, not a copy: a plan reads it while it plans and
+ * keeps nothing of it but nodes.
  */
 export type GraphPlan<W extends GraphWrite = StoreTx, E = DomainError, R = never> = (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
 ) => Effect.Effect<W | null, E, R>;
 
 /**

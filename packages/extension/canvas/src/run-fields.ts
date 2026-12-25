@@ -1,7 +1,6 @@
 /** A canvas's script protocol binds field identities; labels are consulted only at adoption. */
 import { Schema } from "effect";
 import {
-  IndexedNodes,
   ResolveError,
   resolveFieldIn,
   seededField,
@@ -10,6 +9,7 @@ import {
   cardinalityOf,
   SYSTEM_IDS,
   type KbNode,
+  type StoredGraph,
   type StoreTx,
   type NodeLike,
   type NodeLookup,
@@ -73,15 +73,14 @@ export function canvasRunBindingsOf(
 
 /** Plan both ports before publishing either, using the conditional commit's authoritative snapshot. */
 export function planCanvasRunFields(
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   canvasId: string,
   fresh: CanvasRunFields,
   at: string,
 ): { readonly fields: CanvasRunFields; readonly tx: StoreTx | null } {
-  const graph = IndexedNodes.of(nodes);
-  const canvas = graph.get(canvasId);
+  const canvas = stored.get(canvasId);
   if (canvas === undefined) throw new ResolveError("not_found", `no canvas ${canvasId}`);
-  const held = canvasRunBindingsOf(canvas, (id) => graph.get(id));
+  const held = canvasRunBindingsOf(canvas, (id) => stored.get(id));
   const created: KbNode[] = [];
   const fields = { input: "", output: "" };
   const props = { ...canvas.props };
@@ -91,7 +90,7 @@ export function planCanvasRunFields(
     let id = held[role];
     if (id === undefined) {
       try {
-        id = resolveFieldIn(graph, definition.legacyName);
+        id = resolveFieldIn(stored, definition.legacyName);
       } catch (error) {
         if (!(error instanceof ResolveError) || error.code !== "not_found")
           throw new ResolveError(
@@ -108,7 +107,7 @@ export function planCanvasRunFields(
   }
   canvasRunBindingsOf(
     { ...canvas, props },
-    (id) => created.find((node) => node.id === id) ?? graph.get(id),
+    (id) => created.find((node) => node.id === id) ?? stored.get(id),
   );
   return {
     fields,

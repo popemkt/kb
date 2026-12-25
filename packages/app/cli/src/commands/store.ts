@@ -81,8 +81,8 @@ export function storeCommands(program: Command): void {
           let examples = 0;
           if (opts.bare !== true) {
             const seed = bundledSeed();
-            const written = yield* persistPlannedEffect(ctx, (nodes) =>
-              isPristine(nodes, seed)
+            const written = yield* persistPlannedEffect(ctx, (stored) =>
+              isPristine([...stored.values()], seed)
                 ? Effect.map(currentIso, (at) => ({ upserts: exampleSeedNodes(at), deletes: [] }))
                 : Effect.succeed(null),
             ).pipe(Effect.provide(kbRuntimeLayer(ctx)));

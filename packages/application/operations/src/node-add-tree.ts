@@ -33,6 +33,7 @@ import {
   type NodeId,
   type NodeGraph,
   type ParsedValue,
+  type StoredGraph,
   planNodeAdd,
   syncDomain,
   type PropEntry,
@@ -534,7 +535,7 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
 /**
  * `node.addTree`: a whole outline as one transaction — its plan at its
  * place (`placeOf`, with what the capture target makes there) over the
- * session's stored graph, indexed once, committed once on the state it was
+ * session's stored graph, committed once on the state it was
  * planned from (`persistPlannedEffect`): one integrity check, one
  * transaction-log entry, one undo step. Any failure, on any line, writes
  * nothing.
@@ -550,9 +551,9 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
   // The last plan made, so a refused commit can name the line it refused.
   let last: { readonly parent: NodeId | null; readonly lines: Record<string, NodeId> } | null =
     null;
-  const plan = Effect.fn("node.addTree.placed")(function* (nodes: readonly KbNode[]) {
-    const place = yield* placeOf(input.parent, nodes);
-    const { graph, upserts } = placedGraph(nodes, place.upserts);
+  const plan = Effect.fn("node.addTree.placed")(function* (stored: StoredGraph) {
+    const place = yield* placeOf(input.parent, stored);
+    const { graph, upserts } = placedGraph(stored, place.upserts);
     const tree = yield* planNodeAddTreeEffect({ ...input, parent: place.parent }, graph);
     last = { parent: place.parent, lines: tree.lines };
     return { ...tree, upserts: upserts(tree.upserts.map(({ id }) => id)), deletes: [] };

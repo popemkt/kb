@@ -15,6 +15,7 @@ import {
   formatSecretRef,
   parseSecretRef,
   parseTypedValue,
+  StoreState,
   txIntegrityError,
   type KbNode,
 } from "../src/index.ts";
@@ -90,7 +91,7 @@ describe("every surface agrees on a value's form", () => {
           if (!parsed.ok) return;
           const base = [node("f", { [SYSTEM_IDS.fieldTypeField]: [fieldTypeValue(type)] })];
           const tx = { upserts: [node("n.a", { f: [parsed.value] })], deletes: [] };
-          expect(txIntegrityError(base, tx)).toBeNull();
+          expect(txIntegrityError(StoreState.of(base), tx)).toBeNull();
         },
       ),
     );
@@ -99,7 +100,10 @@ describe("every surface agrees on a value's form", () => {
   test("a url in no link form is refused by the write check, as by the parser", () => {
     const base = [node("f", { [SYSTEM_IDS.fieldTypeField]: [fieldTypeValue("url")] })];
     const write = (v: string) =>
-      txIntegrityError(base, { upserts: [node("n.a", { f: [{ t: "str", v }] })], deletes: [] });
+      txIntegrityError(StoreState.of(base), {
+        upserts: [node("n.a", { f: [{ t: "str", v }] })],
+        deletes: [],
+      });
     expect(write("javascript:alert(1)")).toContain("is not a link");
     // A bare host is a link, but not in the form the store holds it in.
     expect(write("example.com")).toContain("https://example.com");
@@ -115,7 +119,10 @@ describe("every surface agrees on a value's form", () => {
 describe("a secret is where a key lives, never the key", () => {
   const base = [node("f", { [SYSTEM_IDS.fieldTypeField]: [fieldTypeValue("secret")] })];
   const write = (v: string) =>
-    txIntegrityError(base, { upserts: [node("n.a", { f: [{ t: "str", v }] })], deletes: [] });
+    txIntegrityError(StoreState.of(base), {
+      upserts: [node("n.a", { f: [{ t: "str", v }] })],
+      deletes: [],
+    });
 
   test("a reference is accepted by the parser and the write check, unset included", () => {
     for (const ref of [
@@ -169,7 +176,7 @@ describe("a secret is where a key lives, never the key", () => {
     for (const key of ["sk-proj-abc123", "keychain:a b"]) {
       expect(write(key)).not.toContain(key);
     }
-    const asNumber = txIntegrityError(base, {
+    const asNumber = txIntegrityError(StoreState.of(base), {
       upserts: [node("n.a", { f: [{ t: "num", v: 4242 }] })],
       deletes: [],
     });
@@ -181,7 +188,10 @@ describe("one date carrier", () => {
   test("a date field accepts only the string carrier", () => {
     const base = [node("f", { [SYSTEM_IDS.fieldTypeField]: [fieldTypeValue("date")] })];
     const write = (value: KbNode["props"][string][number]) =>
-      txIntegrityError(base, { upserts: [node("n.a", { f: [value] })], deletes: [] });
+      txIntegrityError(StoreState.of(base), {
+        upserts: [node("n.a", { f: [value] })],
+        deletes: [],
+      });
     expect(write({ t: "str", v: "2026-09-28" })).toBeNull();
     expect(write({ t: "date", v: "2026-09-28" })).toContain("cannot hold");
   });

@@ -4,42 +4,51 @@ import type { ActionGuard } from "@kb/contracts";
 import { canonicalJson, type NodeLike } from "@kb/model";
 import { CANVAS_RUN_FIELDS, canvasRunBindingsOf } from "./run-fields.ts";
 
+const BINDINGS = Object.values(CANVAS_RUN_FIELDS).map(({ field }) => field);
+
+const isBound = (node: NodeLike) => BINDINGS.some((field) => node.props[field] !== undefined);
+
 export const canvasRunFieldGuard: Omit<ActionGuard, "match"> = {
   commit: (call) =>
     Effect.sync(() => {
-      const graph = new Map<string, NodeLike>(call.ctx.nodes.map((node) => [node.id, node]));
-      const changed = new Set<string>();
+      const { stored } = call.ctx.index;
+      const written = new Map<string, NodeLike | undefined>();
       for (const { before, after } of call.writes) {
         const id = (after ?? before)?.id;
-        if (id === undefined) continue;
-        changed.add(id);
-        if (after === undefined) graph.delete(id);
-        else graph.set(id, after);
+        if (id !== undefined) written.set(id, after);
       }
-      for (const node of graph.values()) {
-        if (!Object.values(CANVAS_RUN_FIELDS).some(({ field }) => node.props[field] !== undefined))
-          continue;
-        const before = call.nodeOf(node.id);
-        const bindingChanged = Object.values(CANVAS_RUN_FIELDS).some(
-          ({ field }) =>
+      const nodeOf = (id: string): NodeLike | undefined =>
+        written.has(id) ? written.get(id) : stored.get(id);
+      const bound = new Set(
+        [
+          ...BINDINGS.flatMap((field) => [...stored.holding(field)]),
+          ...[...written.values()].flatMap((after) => after ?? []),
+        ].map(({ id }) => id),
+      );
+      for (const id of bound) {
+        const node = nodeOf(id);
+        if (node === undefined || !isBound(node)) continue;
+        const before = call.nodeOf(id);
+        const bindingChanged = BINDINGS.some(
+          (field) =>
             canonicalJson({ value: before?.props[field] }) !==
             canonicalJson({ value: node.props[field] }),
         );
         const dependencies = new Set<string>();
         if (before !== undefined) {
           try {
-            canvasRunBindingsOf(before, (id) => {
-              dependencies.add(id);
-              return call.nodeOf(id);
+            canvasRunBindingsOf(before, (dependency) => {
+              dependencies.add(dependency);
+              return call.nodeOf(dependency);
             });
           } catch {
             // Imported invalid bindings do not block unrelated edits; repair is
             // checked when a write touches their configuration or dependencies.
           }
         }
-        if (!bindingChanged && ![...dependencies].some((id) => changed.has(id))) continue;
+        if (!bindingChanged && ![...dependencies].some((each) => written.has(each))) continue;
         try {
-          canvasRunBindingsOf(node, (id) => graph.get(id));
+          canvasRunBindingsOf(node, nodeOf);
         } catch (error) {
           return {
             decision: "deny" as const,

@@ -1,4 +1,4 @@
-import type { KbNode, NodeId, StoreTx } from "@kb/model";
+import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 import { Facts, type ChangedFact } from "../datalog/facts.ts";
 import { programOf } from "../datalog/program.ts";
 import { readSetOf, touches, type ReadSet } from "../datalog/read-set.ts";
@@ -215,6 +215,10 @@ export class GraphIndex implements KbIndex {
 
   allNodes(): Iterable<KbNode> {
     return this.#table.allNodes();
+  }
+
+  get stored(): StoredGraph {
+    return this.#table.stored;
   }
 
   storedNodes(): Array<KbNode> {

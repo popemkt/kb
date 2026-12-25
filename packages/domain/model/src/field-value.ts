@@ -212,7 +212,7 @@ export function conformsToType(type: FieldType, value: PropValue): boolean {
 export function valueConformanceError(
   fieldId: NodeId,
   value: PropValue,
-  nodes: ReadonlyMap<NodeId, Pick<NodeLike, "props">>,
+  nodes: Pick<ReadonlyMap<NodeId, Pick<NodeLike, "props">>, "get" | "has">,
 ): string | null {
   const type = fieldTypeOf(nodes.get(fieldId)?.props, (id) => nodes.get(id));
   if (!acceptsValueKind(type, value)) {

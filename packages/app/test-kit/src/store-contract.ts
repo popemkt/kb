@@ -74,6 +74,7 @@ import {
   type WriteLockHolder,
   deletePreservesConcurrentSibling,
   plannedWriteSurvivesContention,
+  unknownKeysSurviveAnotherWriter,
   updatePreservesConcurrentField,
 } from "./writers-contract.ts";
 
@@ -303,6 +304,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   ["a session replans a write through repeated commit conflicts", plannedWriteSurvivesContention],
   ["node.update preserves a concurrent edit to a different field", updatePreservesConcurrentField],
   ["node.delete preserves a concurrently added sibling", deletePreservesConcurrentSibling],
+  [
+    "a node with keys this kb does not know, committed by one writer and edited by a session that caught up, keeps them",
+    unknownKeysSurviveAnotherWriter,
+  ],
   [
     "a commit that cannot be written fails with a DomainError and leaves no store",
     unwritableCommitFails,

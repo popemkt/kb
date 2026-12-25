@@ -1,0 +1,11 @@
+{
+  "reason": "The query engine keeps which ids it looked up, in place of the index's two maps of every node's references.",
+  "raise": {
+    "cli-closure": {
+      "bytes": -63
+    },
+    "page-eager": {
+      "bytes": -549
+    }
+  }
+}

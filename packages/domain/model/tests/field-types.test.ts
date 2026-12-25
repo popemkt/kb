@@ -19,7 +19,8 @@ import {
 } from "../src/field-type.ts";
 import { declaredOptionId } from "../src/declared-option.ts";
 import { valueConformanceError } from "../src/field-value.ts";
-import { resolveFieldId } from "../src/resolve.ts";
+import { resolveFieldIn } from "../src/resolve.ts";
+import { StoreState } from "../src/store-state.ts";
 import { bundledSeed } from "@kb/bundled";
 
 function refs(node: KbNode, field: string): string[] {
@@ -272,12 +273,12 @@ describe("typed field seeds", () => {
     ).toEqual([{ t: "str", v: "colour" }]);
   });
 
-  test("resolveFieldId short aliases for typed-field sys nodes", () => {
-    const nodes = bundledSeed();
-    expect(resolveFieldId(nodes, "fieldType")).toBe(SYSTEM_IDS.fieldTypeField);
-    expect(resolveFieldId(nodes, "targetTag")).toBe(SYSTEM_IDS.targetTagField);
-    expect(resolveFieldId(nodes, "targetQuery")).toBe(SYSTEM_IDS.targetQueryField);
-    expect(resolveFieldId(nodes, SYSTEM_IDS.fieldTypeField)).toBe(SYSTEM_IDS.fieldTypeField);
+  test("short aliases resolve for typed-field sys nodes", () => {
+    const nodes = StoreState.of(bundledSeed());
+    expect(resolveFieldIn(nodes, "fieldType")).toBe(SYSTEM_IDS.fieldTypeField);
+    expect(resolveFieldIn(nodes, "targetTag")).toBe(SYSTEM_IDS.targetTagField);
+    expect(resolveFieldIn(nodes, "targetQuery")).toBe(SYSTEM_IDS.targetQueryField);
+    expect(resolveFieldIn(nodes, SYSTEM_IDS.fieldTypeField)).toBe(SYSTEM_IDS.fieldTypeField);
   });
 });
 

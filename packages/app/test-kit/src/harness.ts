@@ -24,7 +24,6 @@ import {
   present,
   type DomainError,
   KbNodeSchema,
-  nodeParseOptions,
 } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 import { seedRemovalNodes } from "@kb/seed";
@@ -307,10 +306,7 @@ function mintedNodeId(output: unknown): string | undefined {
 }
 
 /** The store's own node schema, applied to a whole JSONL body at once. */
-const decodeNodes = Schema.decodeUnknownSync(
-  Schema.mutable(Schema.Array(KbNodeSchema)),
-  nodeParseOptions,
-);
+const decodeNodes = Schema.decodeUnknownSync(Schema.mutable(Schema.Array(KbNodeSchema)));
 
 /** Read the store back off disk; the JSONL must parse into nodes (sync). */
 function snapshotSync(root: string): StoreSnapshot {
@@ -404,7 +400,7 @@ function invariantViolations(
   seedIds: ReadonlySet<string>,
 ): string[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const txErr = txIntegrityError(nodes, { upserts: [], deletes: [] });
+  const txErr = txIntegrityError(StoreState.of(nodes), { upserts: [], deletes: [] });
   return [
     ...missingChildErrors(nodes, byId),
     ...multipleParentErrors(nodes),

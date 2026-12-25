@@ -91,7 +91,7 @@ const planMove = Effect.fn("ext.canvas.camera.migrate.plan")(function* (
   }
   const planned = yield* planViewProposal(
     (id) => ctx.index.getNode(id),
-    IndexedNodes.of(ctx.nodes),
+    IndexedNodes.over(ctx.index.stored),
     CanvasView,
     {
       params: { id: canvas.id, ...camera },

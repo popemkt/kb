@@ -1194,10 +1194,11 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   read of the graph beyond its node is one object, `GraphReads` (each
   field's type, who holds a key), handed over by the index, so the index
   knows when to read a node again: when it changes, when a target it names
-  starts or stops existing, when a field it holds changes type, and when a
-  key it asked about changes holders, a node taking it, giving it up or
-  being deleted (`NodeTable.change`, which indexes a key field the first
-  time a carrier asks about it). For the type:
+  starts or stops existing (the engine keeps, with what it read, the ids
+  it looked up: `Facts` in `datalog/facts.ts`), when a field it holds
+  changes type, and when a key it asked about changes holders, a node
+  taking it, giving it up or being deleted (`NodeTable.change`, which
+  indexes a key field the first time a carrier asks about it). For the type:
   the node table remembers each field's type with every id its reading
   looked up, the field and the option it chooses (a person's own option
   may name the built-in type), so the option retyped, deleted or arriving
@@ -1394,9 +1395,10 @@ current)` is the one derivation; it keeps a moved node's rank when it still
   from one read never leave two siblings on one rank: the second commit sees
   the first. Untouched groups are left exactly as stored. `storeContract`
   holds all of this for every backend. `rankTx` reads the state it settles
-  against through `RankBase` (a node by id, its parent, the roots in visible
-  order) with the transaction laid over it, so settling costs the groups it
-  touches — and the roots, when it touches them — not the store.
+  against with the transaction laid over it (`TxOver`), and the state knows
+  which groups are well ranked, so a group is settled again only when the
+  transaction moves a member or a rank in it, and an edit of a node's text
+  settles nothing.
 - **A merge settles ranks like a commit.** `mergeNodeSets` ends with the same
   `rankTx`, so two branches that each appended a root from one read never
   merge into a tie ([Merge](#merge)).
@@ -1428,28 +1430,42 @@ write throws rather than answering from a group that has moved. The port has no
 `delete`, because a plan only adds or moves nodes, and `node.delete` hands
 its ids to the commit.
 
-There are two adapters. `ScannedNodes` scans an array, as the array forms
-(`resolveFieldId`, `resolveTagId`, `siblingSlots`) do. `IndexedNodes` keeps
-indexes current as it is written. It holds each node's own working list of
-children, so filing a child appends to that list and the parent is rebuilt
-once, when it is next read, not once per child. That list is the only record
-of a node's children: the node itself is stored without them, and `get` is
-the one place the two are joined, so no read sees children the graph no
-longer holds. It holds the roots in order
-once asked, in a `SortedList` (a treap: a search tree on the visible order
-with each subtree's size), so placing a node at the roots, taking one out and
-reading a root by position each cost O(log R). Appending to one group within
-one plan steps each rank after the last (`rankBetween`'s tail step), whose growth is
-logarithmic ([Sibling ranks](#sibling-ranks)), so a plan of thousands of
-siblings under one parent keeps every rank usable and reads a constant number
-of neighbours per item.
+`IndexedNodes` is that graph, laid over a `StoreState`
+(`IndexedNodes.over`): it holds what the plan wrote, and reads the rest from
+the state, which it never writes. A plan therefore pays for the nodes it
+asks for and writes, not for the size of the store. The state is the
+session's own, not a copy, so a graph is good until that state moves, and
+every question after that throws.
 
-`node-graph.contract.test.ts` runs the same properties over both adapters,
-using random forests with dangling children, and random renames, retags,
-re-ranks, moves and additions by either write. The graph holds stored nodes
-only. The index's virtual nodes are saved queries, never fields or tags, so
-name resolution and a field's cardinality read the same as they would from
-the index.
+It holds each written node's own working list of children, so filing a child
+appends to that list and the parent is rebuilt once, when it is next read,
+not once per child. That list is the only record of a written node's
+children: the node itself is held without them, and `get` is the one place
+the two are joined, so no read sees children the graph no longer holds. The
+roots are the state's until a plan moves one. From then it holds them in a
+`SortedList` (a treap: a search tree on the visible order with each
+subtree's size), so placing a node at the roots, taking one out and reading
+a root by position each cost O(log R). Appending to one group within one
+plan steps each rank after the last (`rankBetween`'s tail step), whose
+growth is logarithmic ([Sibling ranks](#sibling-ranks)), so a plan of
+thousands of siblings under one parent keeps every rank usable and reads a
+constant number of neighbours per item.
+
+A commit's plan (`persistPlannedEffect`, `GraphWrites.commit`, a capture
+target) is handed the session's `StoreState` itself, and a plan that needs
+no graph of its own reads names, parents and nodes from it. When another
+call of the same session commits while a plan waits, that plan has read two
+states: whatever it answered is dropped, a refusal too, and it is made
+again. `node.batch` plans its calls over one working state that takes each
+call's writes, so its calls share one set of indexes.
+
+`node-graph.contract.test.ts` holds the graph to a naive reading of its
+nodes, over a fresh state and over one that was asked and then moved, using
+random forests with dangling children, and random renames, retags, re-ranks,
+moves and additions by either write. The graph holds stored nodes only. The
+index's virtual nodes are saved queries, never fields or tags, so name
+resolution and a field's cardinality read the same as they would from the
+index.
 
 ### Merge
 
@@ -2151,19 +2167,45 @@ That is a port promise, not an adapter habit: each adapter runs `rankTx` inside
 its exclusion and reports the result as `StoreCommit.tx`, which is what the
 tail records and what a session's index applies.
 
-**A commit reads what it lands on, not the whole store.** An adapter keeps the
-state it last read or wrote — a `StoreState` (`@kb/model`): the nodes, each
-node's parent and the roots, moved by the transactions it commits — under the
-fingerprint that names that state. A commit whose base is that fingerprint
-settles its ranks against the kept state instead of decoding every node. A
-commit on any other base brings the kept state forward through the
-transactions other writers committed since, when the adapter can show its tail
-recorded every write between (SQLite, below); a base it cannot explain — a
-hand edit, a compacted tail, an earlier kb's write — is read in full. A commit
-that fails keeps nothing. The kept state is never the truth: the
-fingerprint decides which state a commit lands on, so "a commit after another
-writer's merges into what it left and settles against it" is a contract
-property every adapter runs, and dropping the kept state costs one read.
+**A commit reads what it lands on, not the whole store.** The node set between
+commits is one thing, a `StoreState` (`@kb/model`): the nodes by id, each
+node's parent and the roots, moved by the transactions a store commits. What
+it knows beyond the nodes is read off them when first asked and kept by every
+write after. Only where a hand edit left a child listed twice, or one that is
+no node, are the places read again after each write, until one mends it. An
+index keeps one as the stored half of its nodes (`NodeIndex.stored`), which
+readers get without `apply` (`StoredGraph`), and an adapter keeps one of the
+state it last read or wrote, under the fingerprint that names that state. A
+commit whose base is that fingerprint settles its ranks against the kept state
+instead of decoding every node. A commit on any other base brings the kept
+state forward through the transactions other writers committed since, when the
+adapter can show its tail recorded every write between (SQLite, below); a base
+it cannot explain — a hand edit, a compacted tail, an earlier kb's write — is
+read in full. A commit that fails keeps nothing. The kept state is never the
+truth: the fingerprint decides which state a commit lands on, so "a commit
+after another writer's merges into what it left and settles against it" is a
+contract property every adapter runs, and dropping the kept state costs one
+read.
+
+**A write is checked against what it reaches.** The checks every commit
+passes (`txIntegrityError`) read the state with the transaction laid over it
+(`TxOver`: what applying it would leave, read in place). A `StoreState` knows
+whether its outline is a forest, asked once and kept by every write that keeps
+one, so a transaction is checked by the nodes it writes, the subtrees it
+deletes and the ancestors of what it places. Only a transaction that breaks
+the forest, or a set that was never one (a hand edit), is read whole, to name
+what is wrong. `forest.property.test.ts` holds the answer to the one a
+reading of every node gives.
+
+**A guard asks for the nodes it is about.** A `StoreState` also answers the
+nodes of a type by text (`typedNamed`), the nodes that list a child
+(`parentsOf`) and the nodes that hold a field (`holding`). A commit guard or
+an interceptor asks for these through `ctx.index.stored` and does not walk
+`ctx.nodes`, so it costs an unrelated write next to nothing. A guard runs on
+every commit, so one that walks the store makes every edit cost the store.
+`write-reach.test.ts` counts the nodes each kind of write reads, with every
+bundled family's guards on, and holds the count under one bound in a store
+of thousands.
 
 `storeBenchmark(name, makeStore)` sits beside it and is measured the same way:
 the 50k-node first write, cold load, index build, query, `kb set`-shaped commit
@@ -2299,9 +2341,13 @@ file is the format git already understands.
     lock, against the fingerprint of the bytes it is about to merge into.
 - **Load is all-or-nothing**: a malformed or schema-invalid line fails the load
   with a line-numbered error and returns no nodes; load never rewrites the file
-  (same fail-closed posture as the pre-Schema `JSON.parse` loader). Unknown own
-  JSON properties on otherwise-valid nodes are preserved across decode so a later
-  commit cannot silently drop them.
+  (same fail-closed posture as the pre-Schema `JSON.parse` loader).
+- **A node keeps the keys this kb does not know**, its own and its values',
+  so an older kb that edits a node a newer one wrote writes it back whole.
+  `KbNodeSchema` says so itself, not the caller that decodes with it, so it
+  holds wherever a node is read: a store's rows, a tail's recorded
+  transactions, a client's commit, a migration's plan. `storeContract` holds
+  every backend to it, with the node read from the tail.
 - **Fingerprint is the SHA-256 of the file's bytes** (`content-mark.ts`). The
   question is about content, so the answer is too: a same-length write inside
   one mtime tick — invisible to the size+mtime stat this used to be — moves it,
@@ -2331,12 +2377,17 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   the model does. `id` is the primary key because it is the identity the model
   already has.
 - **Decode is the JSONL decoder.** `decodeStoredNode` lives in `@kb/model`
-  beside `KbNodeSchema` and `nodeParseOptions`, and both adapters call it; the
+  beside `KbNodeSchema`, and both adapters call it; the
   JSONL loader adds line numbers, the sqlite loader adds the row id. "How a
   stored node becomes a `KbNode`" is one function, so unknown-key preservation
   and correlated `PropValue` validation cannot drift between backends. Load is
   all-or-nothing here too: one bad row fails the whole load with an
-  `invalid_input` naming that row's id.
+  `invalid_input` naming that row's id. A node in the form kb writes decodes to
+  itself, so it is taken without being built again. That form is read off
+  `KbNodeSchema` once (`decodedForm`), never written beside it, and a node in
+  any other form goes to the schema's decode, which builds it or refuses it.
+  `node-schema.property.test.ts` holds the two to one answer. The tails decode
+  the nodes of a recorded transaction the same way.
 - `.kb/kb.sqlite` is the committed file, the way `nodes.jsonl` is; `-wal` and
   `-shm` are derived and gitignored. A session opens a read-only handle until
   its first write. Closing that handle leaves a crashed writer's WAL available
@@ -2752,12 +2803,13 @@ same lane. One path to a client, whatever a node's provenance.
   index and no plan).
 - The index definition (`IndexOptions`: derived references and clock) belongs
   to the query port. Adapters and hosts read that one type. A full query
-  index can replace its derived references with `setDerived`: it preserves
-  stored/virtual nodes and ids, rebuilds facts and point reads, advances its
+  index can replace its derived references with `setDerived`: it keeps its
+  stored and virtual nodes, forgets the facts and references it read by the
+  old definition, advances its
   generation and forgets cached answers. Session seed reconciliation belongs
   to the runtime, shared by opening and refreshing a running session.
 - **Two halves, one owner.** An index is its node set and point reads
-  (`NodeIndex`: `getNode`, `referencesOf`, `storedNodes`, text search, the
+  (`NodeIndex`: `getNode`, `referencesOf`, `stored`, text search, the
   generation), and the datalog engine over them (`KbIndex extends
   NodeIndex`). Every session holds the first half where its writes run
   (`KbContext<NodeIndex>`, the `KbCtx` service), so a write reads the nodes it
@@ -5815,9 +5867,9 @@ by its action's own definition planner (`fieldDefinitionInput`,
 `tagDefinitionInput`), so a tag made in a picker and the rows it tags are
 one transaction: a refused tagging leaves no tag behind.
 
-The calls are planned in order over one working copy of the nodes, each by
-its action's own planner, and each call's writes
-are applied to the copy before the next is planned, so a later call sees an
+The calls are planned in order over one working state of the nodes, each by
+its action's own planner, and it takes each call's writes
+before the next is planned, so a later call sees an
 earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
@@ -5859,7 +5911,7 @@ follows holds whatever the text was written in. Each item is planned by
 `node.add`'s own planner (`planNodeAdd`): the same tag and field resolvers, value parser
 (`parseTypedValue`), cardinality, placement and sys.* guard. The plans fold
 over one working graph ([The plan graph](#the-plan-graph): `IndexedNodes`,
-indexed once and kept current as each step puts its upserts in), so each add
+kept current as each step puts its upserts in), so each add
 sees the ones before it. Planning therefore costs the outline's size, not the
 outline times the store, and each top-level item placed at the roots costs a
 binary search. Two things go

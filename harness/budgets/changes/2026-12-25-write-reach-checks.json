@@ -1,0 +1,12 @@
+{
+  "reason": "StoreState knows whether its outline is a forest and which sibling groups are ranked, and TxOver and the forest module check a write against them, so a write no longer proves the whole graph again.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 2921,
+      "modules": 2
+    },
+    "page-eager": {
+      "bytes": 2222
+    }
+  }
+}

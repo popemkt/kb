@@ -116,6 +116,18 @@ describe("GraphIndex", () => {
     expect(rows(index, MENTIONS_QUERY)).toEqual(fresh([a], MENTIONS_QUERY));
   });
 
+  test("a deleted node is gone from every answer, those that read it as holding nothing too", () => {
+    const index = new GraphIndex([node("a", { children: ["b"] }), node("b"), node("c")], {
+      derived: derivedWith({}),
+    });
+    // Reads what `c` holds, which is nothing.
+    expect(rows(index, `[:find ?c :where [?n :node/id "c"] [?n :node/child ?c]]`)).toEqual([]);
+
+    index.applyTx({ upserts: [], deletes: ["c"] });
+
+    expect(rows(index, `[:find (count ?n) :where [?n :node/child _]]`)).toEqual([["1"]]);
+  });
+
   test("a reference heals when its target arrives", () => {
     const a = node("a", { text: "sees [[b]]" });
     const index = new GraphIndex([a], { derived: derivedWith({}) });

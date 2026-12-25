@@ -4,7 +4,13 @@
  * write passes.
  */
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, cardinalityOf, txIntegrityError, type KbNode } from "../src/index.ts";
+import {
+  SYSTEM_IDS,
+  cardinalityOf,
+  StoreState,
+  txIntegrityError,
+  type KbNode,
+} from "../src/index.ts";
 import { bundledSeed } from "@kb/bundled";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -49,33 +55,33 @@ describe("cardinality: one", () => {
         ],
       },
     };
-    expect(txIntegrityError([box, stored], { upserts: [doubled], deletes: [] })).toContain(
-      "holds one value",
-    );
+    expect(
+      txIntegrityError(StoreState.of([box, stored]), { upserts: [doubled], deletes: [] }),
+    ).toContain("holds one value");
   });
 
   test("a second value in a single-valued field is refused, a replacement is not", () => {
     const stored = node("n", { "f.single": [num(95)] });
     const graph = [SINGLE, MULTI, stored];
     const appended = { ...stored, props: { "f.single": [num(95), num(96)] } };
-    expect(txIntegrityError(graph, { upserts: [appended], deletes: [] })).toContain(
+    expect(txIntegrityError(StoreState.of(graph), { upserts: [appended], deletes: [] })).toContain(
       "holds one value",
     );
     const replaced = { ...stored, props: { "f.single": [num(96)] } };
-    expect(txIntegrityError(graph, { upserts: [replaced], deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of(graph), { upserts: [replaced], deletes: [] })).toBeNull();
   });
 
   test("a duplicate of the held value is a second value, and is refused", () => {
     const stored = node("n", { "f.single": [num(95)] });
     const doubled = { ...stored, props: { "f.single": [num(95), num(95)] } };
-    expect(txIntegrityError([SINGLE, stored], { upserts: [doubled], deletes: [] })).toContain(
-      "holds one value",
-    );
+    expect(
+      txIntegrityError(StoreState.of([SINGLE, stored]), { upserts: [doubled], deletes: [] }),
+    ).toContain("holds one value");
   });
 
   test("a many-valued field takes any number of values", () => {
     const n = node("n", { "f.multi": [num(1), num(2), num(3)] });
-    expect(txIntegrityError([MULTI], { upserts: [n], deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of([MULTI]), { upserts: [n], deletes: [] })).toBeNull();
   });
 
   test("a legacy second value is not rechecked until the field is written", () => {
@@ -83,12 +89,14 @@ describe("cardinality: one", () => {
     // link-distance [95, 96] — so an unrelated edit still saves.
     const legacy = node("n", { "f.single": [num(95), num(96)] });
     const renamed = { ...legacy, text: "renamed" };
-    expect(txIntegrityError([SINGLE, legacy], { upserts: [renamed], deletes: [] })).toBeNull();
+    expect(
+      txIntegrityError(StoreState.of([SINGLE, legacy]), { upserts: [renamed], deletes: [] }),
+    ).toBeNull();
   });
 
   test("the seed passes its own check, and declares its settings single", () => {
     const seed = bundledSeed(AT);
-    expect(txIntegrityError([], { upserts: seed, deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of([]), { upserts: seed, deletes: [] })).toBeNull();
     const byId = new Map(seed.map((n) => [n.id, n]));
     for (const id of [
       SYSTEM_IDS.fieldTypeField,

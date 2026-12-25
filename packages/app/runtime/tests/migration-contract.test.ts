@@ -295,6 +295,19 @@ function migrationContract(backend: StoreBackend): void {
         }),
       ));
 
+    test("a migrated node keeps the keys this kb does not know", () =>
+      run(
+        Effect.gen(function* () {
+          const held = { ...note("n.later", "old later"), later: { by: "a newer kb" } };
+          yield* write([held]);
+          yield* applied();
+          expect(ctx().index.getNode("n.later")).toMatchObject({
+            text: "new later",
+            later: held.later,
+          });
+        }),
+      ));
+
     test("a migration with something to do is pending, its procedure at the backup", () =>
       run(
         Effect.gen(function* () {

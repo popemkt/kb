@@ -234,7 +234,7 @@ const captureResponse = Effect.fn("kb.ui.capture")(function* (
   if (denied !== null) return refuse(denied);
   const token = caller.capture?.token;
   const digest = token === undefined ? undefined : yield* captureDeviceDigest(ctx.root, token);
-  if (digest !== undefined && captureCredential(ctx.nodes, digest) === undefined) {
+  if (digest !== undefined && captureCredential(ctx.index.stored, digest) === undefined) {
     return refuse("capture device credential is invalid or revoked");
   }
   const receipt = yield* serverInvoke(ctx, invocation).pipe(

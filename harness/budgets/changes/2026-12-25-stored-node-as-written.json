@@ -1,0 +1,9 @@
+{
+  "reason": "decodedForm (@kb/model) asks a stored node whether it already is what its schema decodes it to, so opening a store no longer builds each node again.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 3718,
+      "modules": 1
+    }
+  }
+}

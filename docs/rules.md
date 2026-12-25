@@ -218,6 +218,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The chips line moves to a shared field-list component (or the detail view draws FieldsSection) so both surfaces take one placement
 - **node** — `01M7EY5YQKG919B47FD255B34B`
 
+### GAP: a commit does not check a node's shape before it is written
+
+- **expected** — Every commit checks the shape of the nodes it writes before the store is touched, and refuses a bad one with a reason, on every backend.
+- **current** — The commit checks integrity and field types, but not that text is a string, nor children or the timestamps: a write planned in code with text: 3 commits on JSONL, and SQLite fails after writing. The action surface's schemas refuse such input, so only a plan built in code reaches it.
+- **impact** — One faulty extension write leaves a store that cannot be opened ("invalid node at …").
+- **closes** — The upserts are checked with the node schema in the commit, and the store contract suite holds that a malformed node is refused and the store still opens.
+- **node** — `01MANC8CAERYQFWM8B9A1KKCRE`
+
 ### GAP: a dashboard's inner panes are not in the screen state
 
 - **expected** — every pane on screen, including those inside a dashboard, is listed in the screen state and can be targeted
@@ -419,6 +427,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A touch gesture for a range that does not take the bullet's hold, which is the menu's and the drag's: a hold on the row's text, or a Select command in the row's menu after which a tap on another row moves the range's head (extendSelection).
 - **node** — `01M7CY02KHSSAAENWJ67EA1EPH`
 
+### GAP: a read of a SQLite store can fail with "database is locked" while another process closes it
+
+- **expected** — A read waits out the moment another process opens or closes the store, as a write already waits through takeWriteLock and as the store port promises for every backend.
+- **current** — Every handle uses busy_timeout = 0 and a read does not retry (packages/infrastructure/store-sqlite/src/connection.ts, peek), so a read that meets an exclusive lock fails at once. The likely holder is the last write connection checkpointing its WAL as it closes; that cause is inferred, not traced.
+- **impact** — location.list fails with "home store unreadable" now and then when a kb ui has just started on a SQLite home store. locations-contract.test.ts ("opening a closed root through the real serve") fails for it on a loaded host.
+- **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
+- **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
+
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
 - **expected** — A ref value's bullet expands the target's children inline under the field, the way a reference row's bullet expands its target.
@@ -450,6 +466,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — No offline start; a DO daily-quota block or a Turso BLOCKED leaves nothing to read after a restart.
 - **closes** — A derived, gitignored mirror file under .kb/cache/, adopted on connect and replaced by a snapshot when the authority has compacted past it.
 - **node** — `01M6950XSKGDE356Q8RK622WKQ`
+
+### GAP: a reorder or an add in a list of thousands of children costs the whole list
+
+- **expected** — Placing one child among its siblings reads its neighbours and writes the ranks it must, whatever the length of the list.
+- **current** — rankTx settles a sibling group by reading every member of it, and the parent's children array is written whole, so a reorder or an add under a parent of 50,000 children takes about 750 ms of CPU.
+- **impact** — Reordering or adding in a very long flat list is slow; the same writes under a short list cost about 20 ms at any store size measured.
+- **closes** — Settle a group from the moved member and its neighbours, using that StoreState already knows the group was well ranked. A test like write-reach.test.ts, over one parent with thousands of children, holds it.
+- **node** — `01MANC86GVYB8NH6HBM76069TX`
 
 ### GAP: a routine day returned to its series' default has no node to say its write waits
 
@@ -2762,7 +2786,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: every one-shot command rebuilds the whole index, derived sets and manifest
 
 - **expected** — A command pays for what it reads: manifest JSON Schemas are built for kb.manifest and MCP tools/list only, the DataScript index on first datalog use, and derived sets on demand, or from a snapshot keyed by the store fingerprint.
-- **current** — Closed 2026-11-21. The DataScript db is built on first datalog use (DatascriptIndex), the node table reads every node's references on its first change (NodeTable), and the action table converts schemas to JSON Schema only when a call lists them (kb.manifest, MCP tools/list), so kb get does none of these. A runtime layer composes one registry for all its services (kbRuntimeLayer), where it had reconciled the session schema and read the root's families once per service, about nine times per command; and the derived refs are read from the fold opening already made (derivedOf), where opening had folded every family's seed twice. What a get still pays at open (the tx tail decoded whole, the schema reconcile, the registry build, module init) is the owner's choice under gap 01M7B2SRJ6NAQB5ZSAJNDWPY5A.
+- **current** — Closed 2026-11-21. The datalog engine reads the nodes themselves when a query first names an attribute, no write reads every node's references, and the action table converts schemas to JSON Schema only when a call lists them (kb.manifest, MCP tools/list), so kb get does none of these. A runtime layer composes one registry for all its services (kbRuntimeLayer), where it had reconciled the session schema and read the root's families once per service, about nine times per command; and the derived refs are read from the fold opening already made (derivedOf), where opening had folded every family's seed twice. What a get still pays at open (the schema reconcile, the registry build, module init) is the owner's choice under gap 01M7B2SRJ6NAQB5ZSAJNDWPY5A.
 - **impact** — kb get and kb search stay above about 200 ms whatever the module split does, and the cost grows with the store.
 - **closes** — docs/research/2026-11-11-cli-host-modes.md step 7.
 - **node** — `01M75MA4HB3NFDXGGKG0RE45H5`

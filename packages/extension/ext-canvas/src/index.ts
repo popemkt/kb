@@ -84,11 +84,11 @@ export const canvasTxApplyEffect = Effect.fn("ext.canvas.tx.apply")(function* (
   }
   const ops = { set: input.setProps, unset: input.unsetProps };
   // GAP [[01M7YE61HDBDA0TRFCYBPRYE4W]] the document is the caller's, written whole.
-  const written = yield* commitCanvasEffect(input.canvasId, (nodes) =>
+  const written = yield* commitCanvasEffect(input.canvasId, (stored) =>
     Effect.succeed({
       doc,
       ...(hasPropOps && target !== undefined
-        ? { also: (at: string) => [withPropOps(nodes, target, ops, at)] }
+        ? { also: (at: string) => [withPropOps(stored, target, ops, at)] }
         : {}),
     }),
   );

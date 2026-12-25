@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import type { KbNode, NodeId } from "../src/model.ts";
+import { SYSTEM_IDS, type KbNode, type NodeId } from "../src/model.ts";
 import { rankTx } from "../src/order.ts";
 import { StoreState } from "../src/store-state.ts";
 import { applyTx, type StoreTx } from "../src/tx.ts";
@@ -26,9 +26,15 @@ function node(id: NodeId, children: NodeId[], order?: string, text = id): KbNode
   };
 }
 
-/** A forest over `n` nodes: node i's parent is an earlier node or none, some ranked, some not. */
+const TEXTS = ["a", "b", "c"] as const;
+const FIELD: KbNode["props"] = { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }] };
+
+/**
+ * A forest over `n` nodes: node i's parent is an earlier node or none, some
+ * ranked, some fields, their texts shared.
+ */
 const forestArb = fc
-  .array(fc.record({ parent: fc.option(fc.nat()), ranked: fc.boolean() }), {
+  .array(fc.record({ parent: fc.option(fc.nat()), ranked: fc.boolean(), field: fc.boolean() }), {
     minLength: 1,
     maxLength: 12,
   })
@@ -41,12 +47,14 @@ const forestArb = fc
     });
     return specs.map((spec, i) => {
       const id = ids[i] ?? "";
-      return node(id, children.get(id) ?? [], spec.ranked ? `a${String(i)}` : undefined);
+      const order = spec.ranked ? `a${String(i)}` : undefined;
+      const made = node(id, children.get(id) ?? [], order, TEXTS[i % TEXTS.length]);
+      return spec.field ? { ...made, props: FIELD } : made;
     });
   });
 
 type Step =
-  | { kind: "edit"; at: number }
+  | { kind: "edit"; at: number; text: string; field: boolean }
   | { kind: "add"; under: number | null; serial: number }
   | { kind: "move"; at: number; to: number | null }
   | { kind: "drop"; at: number; tidy: boolean }
@@ -54,7 +62,12 @@ type Step =
   | { kind: "release"; at: number };
 
 const stepArb: fc.Arbitrary<Step> = fc.oneof(
-  fc.record({ kind: fc.constant("edit" as const), at: fc.nat() }),
+  fc.record({
+    kind: fc.constant("edit" as const),
+    at: fc.nat(),
+    text: fc.constantFrom(...TEXTS),
+    field: fc.boolean(),
+  }),
   fc.record({ kind: fc.constant("add" as const), under: fc.option(fc.nat()), serial: fc.nat() }),
   fc.record({ kind: fc.constant("move" as const), at: fc.nat(), to: fc.option(fc.nat()) }),
   fc.record({ kind: fc.constant("drop" as const), at: fc.nat(), tidy: fc.boolean() }),
@@ -157,7 +170,10 @@ function txOf(nodes: Map<NodeId, KbNode>, step: Step, serial: number): StoreTx {
   if (current === undefined) return NOTHING;
   switch (step.kind) {
     case "edit":
-      return { upserts: [{ ...current, text: `${current.text}!` }], deletes: [] };
+      return {
+        upserts: [{ ...current, text: step.text, props: step.field ? FIELD : {} }],
+        deletes: [],
+      };
     case "move":
       return moveTx(nodes, current, step.to === null ? undefined : nodes.get(pick(step.to)));
     case "drop":
@@ -176,6 +192,8 @@ function rootIds(state: StoreState): (NodeId | undefined)[] {
   return Array.from({ length: roots.length }, (_, i) => roots.at(i)?.id);
 }
 
+const idsOf = (nodes: readonly KbNode[]) => nodes.map((n) => n.id).toSorted();
+
 function sameState(kept: StoreState, fresh: StoreState, ids: Iterable<NodeId>): void {
   expect([...kept.values()].map((n) => n.id).toSorted()).toEqual(
     [...fresh.values()].map((n) => n.id).toSorted(),
@@ -183,8 +201,16 @@ function sameState(kept: StoreState, fresh: StoreState, ids: Iterable<NodeId>): 
   for (const id of ids) {
     expect(kept.get(id)).toEqual(fresh.get(id));
     expect(kept.parentOf(id)).toBe(fresh.parentOf(id));
+    expect(idsOf(kept.parentsOf(id))).toEqual(idsOf(fresh.parentsOf(id)));
   }
   expect(rootIds(kept)).toEqual(rootIds(fresh));
+  for (const text of TEXTS)
+    expect(idsOf(kept.typedNamed(SYSTEM_IDS.field, text))).toEqual(
+      idsOf(fresh.typedNamed(SYSTEM_IDS.field, text)),
+    );
+  expect(idsOf([...kept.holding(SYSTEM_IDS.typeField)])).toEqual(
+    idsOf([...fresh.values()].filter((n) => n.props[SYSTEM_IDS.typeField] !== undefined)),
+  );
 }
 
 describe("StoreState", () => {
@@ -192,6 +218,8 @@ describe("StoreState", () => {
     fc.assert(
       fc.property(forestArb, fc.array(stepArb, { maxLength: 8 }), (forest, steps) => {
         const kept = StoreState.of(forest);
+        /** Moved alike, and asked nothing until the end. */
+        const unasked = StoreState.of(forest);
         let nodes = new Map(forest.map((n) => [n.id, n]));
         steps.forEach((step, serial) => {
           const tx = txOf(nodes, step, serial);
@@ -204,9 +232,61 @@ describe("StoreState", () => {
           nodes = applyTx([...nodes.values()], applied);
           const touched = new Set([...nodes.keys(), ...tx.deletes, ...tx.upserts.map((n) => n.id)]);
           sameState(kept, StoreState.of(nodes.values()), touched);
+          unasked.apply(applied);
         });
+        sameState(unasked, kept, nodes.keys());
       }),
       { numRuns: 400 },
     );
+  });
+
+  test("over any set, sound or edited by hand, it answers as a state built afresh after any write", () => {
+    const idArb = fc.constantFrom("n1", "n2", "n3", "n4", "n5");
+    const anyNode = fc
+      .tuple(idArb, fc.array(idArb, { maxLength: 3 }), fc.constantFrom(undefined, "b", "c", "d"))
+      .map(([id, children, order]) => node(id, children, order));
+    const anyTx = fc.record({
+      upserts: fc.array(anyNode, { maxLength: 3 }),
+      deletes: fc.array(idArb, { maxLength: 2 }),
+    });
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(anyNode, { selector: (n) => n.id }),
+        fc.array(fc.tuple(anyTx, fc.boolean()), { maxLength: 6 }),
+        (start, writes) => {
+          const kept = StoreState.of(start);
+          let nodes = start;
+          for (const [tx, ask] of writes) {
+            kept.apply(tx);
+            nodes = [...applyTx(nodes, tx).values()];
+            if (!ask) continue;
+            const fresh = StoreState.of(nodes);
+            const ids = ["n1", "n2", "n3", "n4", "n5"];
+            expect(kept.isForest).toBe(fresh.isForest);
+            sameState(kept, fresh, ids);
+            for (const parent of [null, ...ids])
+              expect(kept.isRanked(parent)).toBe(fresh.isRanked(parent));
+          }
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  });
+
+  test("parentsOf names every node that lists a child, in a set edited by hand too", () => {
+    const state = StoreState.of([node("p", ["c", "gone"]), node("q", ["c"]), node("c", [])]);
+    expect(idsOf(state.parentsOf("c"))).toEqual(["p", "q"]);
+    expect(idsOf(state.parentsOf("gone"))).toEqual(["p"]);
+    expect(state.parentsOf("p")).toEqual([]);
+    state.apply({ upserts: [node("q", []), node("p", ["c"])], deletes: [] });
+    expect(idsOf(state.parentsOf("c"))).toEqual(["p"]);
+  });
+
+  test("a node one transaction writes twice is what it writes last", () => {
+    const state = StoreState.of([node("p", ["c"]), node("q", []), node("c", [])]);
+    expect(state.parentOf("c")).toBe("p");
+    state.apply({ upserts: [node("q", ["c"]), node("q", [])], deletes: [] });
+    expect(state.parentOf("c")).toBe("p");
+    expect(rootIds(state)).toEqual(["p", "q"]);
   });
 });

@@ -138,13 +138,7 @@ export {
   writeStr,
 } from "./node-config.ts";
 export type { ConfigSlot, ConfigSlots, NodeProps, SlotWrite, Writable } from "./node-config.ts";
-export {
-  KbNodeSchema,
-  PropValueSchema,
-  decodeStoredNode,
-  decodeStoredTx,
-  nodeParseOptions,
-} from "./node-schema.ts";
+export { KbNodeSchema, PropValueSchema, decodeStoredNode, decodeStoredTx } from "./node-schema.ts";
 export {
   DEFAULT_MAX_DEPTH,
   LIST_ONTOLOGIES_QUERY,
@@ -187,7 +181,7 @@ export {
 } from "./tag-kinds.ts";
 export { closesCycle, type NodeLookup } from "./ref-chain.ts";
 export { IndexedNodes } from "./node-graph.ts";
-export { StoreState } from "./store-state.ts";
+export { StoreState, type StoredGraph } from "./store-state.ts";
 export type { NodeGraph } from "./node-graph.ts";
 export {
   compareRootOrder,
@@ -207,13 +201,7 @@ export {
 } from "./node-write.ts";
 export { hasQueryDef, isQueryNode, queryDefOf, queryTextOf } from "./query-node.ts";
 export type { QueryNodeDef } from "./query-node.ts";
-export {
-  ResolveError,
-  resolveFieldId,
-  resolveFieldIn,
-  resolveTagId,
-  resolveTagIn,
-} from "./resolve.ts";
+export { ResolveError, resolveFieldIn, resolveTagIn } from "./resolve.ts";
 
 export {
   ActionSchemaError,

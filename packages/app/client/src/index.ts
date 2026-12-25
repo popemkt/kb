@@ -8,7 +8,6 @@ import {
   domainError,
   isDomainError,
   KbNodeSchema,
-  nodeParseOptions,
   type DomainError,
 } from "@kb/model";
 import { bundledDerived } from "@kb/bundled";
@@ -29,7 +28,6 @@ export class KbClientError extends Error {
   }
 }
 
-/** Unknown node keys are preserved, as they are on every other path into the store. */
 const decodeCommit = Schema.decodeUnknownEffect(
   Schema.Struct({
     expectedRevision: Schema.NonEmptyString,
@@ -37,7 +35,6 @@ const decodeCommit = Schema.decodeUnknownEffect(
     deletes: Schema.mutable(Schema.Array(Schema.String)),
     origin: Schema.optionalKey(Schema.String),
   }),
-  nodeParseOptions,
 );
 
 /** Reads that see a writer land mid-read retry; this many in a row is a busy store. */

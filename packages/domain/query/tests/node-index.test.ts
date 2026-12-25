@@ -8,7 +8,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
+import { applyTx, SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
 import { GraphIndex, derivedWith, type NodeIndex } from "@kb/query";
 import { NodeTable } from "../src/index/node-table.ts";
 
@@ -56,16 +56,10 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
     weight: 4,
     arbitrary: fc.record({
       kind: fc.constant("tx" as const),
-      // Upserting and deleting one id in one transaction is outside what an index defines.
-      tx: fc
-        .record({
-          upserts: uniqueNodes,
-          deletes: fc.uniqueArray(fc.constantFrom(...IDS), { maxLength: 2 }),
-        })
-        .map(({ upserts, deletes }) => ({
-          upserts,
-          deletes: deletes.filter((id) => !upserts.some((n) => n.id === id)),
-        })),
+      tx: fc.record({
+        upserts: uniqueNodes,
+        deletes: fc.uniqueArray(fc.constantFrom(...IDS), { maxLength: 2 }),
+      }),
     }),
   },
   {
@@ -120,6 +114,29 @@ describe("NodeIndex contract", () => {
           apply(table, step);
           apply(index, step);
           expect(reads(table)).toEqual(reads(index));
+        }
+      }),
+    );
+  });
+
+  test("its stored nodes are what the store's transactions leave, and a list of them stays as it was given", () => {
+    fc.assert(
+      fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
+        const derived = derivedWith({ owners: OWNERS });
+        for (const index of [new NodeTable(start, derived), new GraphIndex(start, { derived })]) {
+          let store: KbNode[] = start;
+          for (const step of steps) {
+            const list = index.storedNodes();
+            const was = [...list];
+            apply(index, step);
+            // Deletes first, then upserts: a node deleted and written in one transaction stands.
+            if (step.kind === "tx") store = [...applyTx(store, step.tx).values()];
+            else if (step.kind === "rebuild") store = step.nodes;
+            expect([...index.stored.values()]).toEqual(store);
+            expect(index.storedNodes()).toEqual(store);
+            for (const id of IDS) expect(index.stored.has(id)).toBe(store.some((n) => n.id === id));
+            expect(list).toEqual(was);
+          }
         }
       }),
     );

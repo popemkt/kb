@@ -25,9 +25,8 @@ import {
   rankForInsert,
   type RankSlot,
   IndexedNodes,
-  resolveFieldId,
   resolveFieldIn,
-  resolveTagId,
+  resolveTagIn,
   type DomainError,
   type KbNode,
   type NodeId,
@@ -37,6 +36,7 @@ import {
   planNodeAdd,
   isSysPrefixed,
   type NodeGraph,
+  type StoredGraph,
   projectPropEdits,
   nodeTitleOf,
   PropValueSchema,
@@ -322,36 +322,30 @@ function cloneNode(n: KbNode): KbNode {
 // A field's cardinality is read from the plan graph, which holds stored
 // nodes only. A field is never virtual (the virtual nodes are saved queries),
 // so this reads what the session index would.
-function isInSubtree(nodes: readonly KbNode[], rootId: NodeId, targetId: NodeId): boolean {
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const stack = [rootId];
+function isInSubtree(stored: StoredGraph, rootId: NodeId, targetId: NodeId): boolean {
+  const stack = [targetId];
   const seen = new Set<NodeId>();
   while (stack.length > 0) {
     const id = stack.pop();
     if (id === undefined) break;
-    if (id === targetId) return true;
+    if (id === rootId) return true;
     if (seen.has(id)) continue;
     seen.add(id);
-    const n = byId.get(id);
-    if (n) stack.push(...n.children);
+    stack.push(...stored.parentsOf(id).map((parent) => parent.id));
   }
   return false;
 }
 
-function detachFromParents(nodes: readonly KbNode[], childId: NodeId, at: string): KbNode[] {
-  const touched: KbNode[] = [];
-  for (const n of nodes) {
-    if (!n.children.includes(childId)) continue;
-    const c = cloneNode(n);
+function detachFromParents(stored: StoredGraph, childId: NodeId, at: string): KbNode[] {
+  return stored.parentsOf(childId).map((parent) => {
+    const c = cloneNode(parent);
     c.children = c.children.filter((id) => id !== childId);
     c.updatedAt = at;
-    touched.push(c);
-  }
-  return touched;
+    return c;
+  });
 }
 
-function collectSubtreeIds(nodes: readonly KbNode[], rootId: NodeId): NodeId[] {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+function collectSubtreeIds(stored: StoredGraph, rootId: NodeId): NodeId[] {
   const result: NodeId[] = [];
   const seen = new Set<NodeId>();
   const stack = [rootId];
@@ -361,7 +355,7 @@ function collectSubtreeIds(nodes: readonly KbNode[], rootId: NodeId): NodeId[] {
     if (seen.has(id)) continue;
     seen.add(id);
     result.push(id);
-    stack.push(...(byId.get(id)?.children ?? []));
+    stack.push(...(stored.get(id)?.children ?? []));
   }
   return result;
 }
@@ -404,20 +398,20 @@ type PlacedAddInput = Omit<z.infer<typeof nodeAddDef.inputSchema>, "parent"> & {
 };
 
 /**
- * {@link planNodeAdd} over the session's graph, at a decided place, after
+ * {@link planNodeAdd} over `stored`, at a decided place, after
  * what the place needs `made` (a capture target's day, say), so both land in
  * one transaction. `nodeAddEffect` persists what it plans; a caller whose
  * write must land with another (a canvas card and its node) hands the
  * upserts to that write instead, so the two commit as one transaction.
  */
 const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
+  stored: StoredGraph,
   input: PlacedAddInput,
-  made: readonly KbNode[] = [],
-): Effect.fn.Return<{ id: string; node: KbNode; upserts: KbNode[] }, DomainError, KbCtx> {
-  const ctx = yield* KbCtx;
+  made: readonly KbNode[],
+): Effect.fn.Return<{ id: string; node: KbNode; upserts: KbNode[] }, DomainError> {
   const at = yield* currentIso;
   const id = input.id ?? (yield* freshId);
-  const { graph, upserts } = placedGraph(ctx.nodes, made);
+  const { graph, upserts } = placedGraph(stored, made);
   const defined = yield* planMissingFields(graph, input.createFields, fieldsNamed(input.props), at);
   const { node, written } = yield* syncDomain(() =>
     planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
@@ -426,20 +420,20 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
 });
 
 /**
- * One add at the place `place` answers over the nodes it is planned from,
+ * One add at the place `place` answers over the graph it is planned from,
  * committed on that state (`persistPlannedEffect`): a place made for it, a
  * day say, is planned again over what another writer made meanwhile, never
  * written over it.
  */
 const commitAddEffect = Effect.fn("node.add.commit")(function* <R>(
   input: Omit<z.infer<typeof nodeAddDef.inputSchema>, "parent">,
-  place: (nodes: readonly KbNode[]) => Effect.Effect<CapturePlan, DomainError, R>,
+  place: (stored: StoredGraph) => Effect.Effect<CapturePlan, DomainError, R>,
 ): Effect.fn.Return<{ id: string; node: KbNode }, DomainError, KbWriteEnv | R> {
   const ctx = yield* KbCtx;
   const id = input.id ?? (yield* freshId);
-  const plan = Effect.fn("node.add.placed")(function* (nodes: readonly KbNode[]) {
-    const { parent, upserts: made } = yield* place(nodes);
-    const add = yield* planNodeAddEffect({ ...input, id, parent }, made);
+  const plan = Effect.fn("node.add.placed")(function* (stored: StoredGraph) {
+    const { parent, upserts: made } = yield* place(stored);
+    const add = yield* planNodeAddEffect(stored, { ...input, id, parent }, made);
     return { ...add, deletes: [] };
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input));
@@ -460,7 +454,7 @@ export const nodeAddEffect = Effect.fn("node.add")(function* (
       : yield* Effect.promise(() => import("./node-add-matching.ts")).pipe(
           Effect.flatMap(({ withMatchingEffect }) => withMatchingEffect(asked, matching)),
         );
-  const added = yield* commitAddEffect(input, (nodes) => placeOf(input.parent, nodes));
+  const added = yield* commitAddEffect(input, (stored) => placeOf(input.parent, stored));
   return unmet === undefined ? added : { ...added, unmet };
 });
 
@@ -479,25 +473,24 @@ export interface PlannedNodeWrite {
 }
 
 /**
- * What one `node.delete` writes over `nodes`, stated once for the action and
+ * What one `node.delete` writes over `stored`, stated once for the action and
  * a batch of it (`node.batch`): the node gone, with its subtree unless
  * `descendants: "reparent"`, and detached from every parent.
  */
 export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   input: z.infer<typeof nodeDeleteDef.inputSchema>,
   at: string,
 ): Effect.fn.Return<PlannedNodeWrite, DomainError> {
   const expected = input.requireEmptyLine;
   if (expected !== undefined) {
-    const graph = IndexedNodes.of(nodes);
-    const line = graph.get(input.id);
+    const line = stored.get(input.id);
     if (
       line === undefined ||
       line.text !== expected.text ||
       line.children.length > 0 ||
       Object.keys(line.props).length > 0 ||
-      (graph.parentOf(input.id) ?? null) !== expected.parent
+      (stored.parentOf(input.id) ?? null) !== expected.parent
     ) {
       return yield* domainError("conflict", "The draft line changed before it could be converted", {
         id: input.id,
@@ -505,8 +498,8 @@ export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
     }
   }
   const deletes =
-    input.descendants === "reparent" ? [input.id] : collectSubtreeIds(nodes, input.id);
-  return { upserts: detachFromParents(nodes, input.id, at), deletes };
+    input.descendants === "reparent" ? [input.id] : collectSubtreeIds(stored, input.id);
+  return { upserts: detachFromParents(stored, input.id, at), deletes };
 });
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
@@ -514,19 +507,18 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
 ): Effect.fn.Return<{ id: string; deleted: true }, DomainError, KbWriteEnv> {
   const ctx = yield* KbCtx;
   const at = yield* currentIso;
-  yield* persistPlannedEffect(ctx, (nodes) => planNodeDelete(nodes, input, at), forcedBy(input));
+  yield* persistPlannedEffect(ctx, (stored) => planNodeDelete(stored, input, at), forcedBy(input));
   return { id: input.id, deleted: true };
 });
 
 /**
- * What one `node.update` writes over `nodes`, stated once for the action and
+ * What one `node.update` writes over `stored`, stated once for the action and
  * a batch of it (`node.batch`): the node as it becomes, and every node the
  * write touches. `nodeOf` reads the node edited (the session's index, for
- * the action), and the graph a prop or a placement reads is indexed at most
- * once, only when one needs it: a text edit reads no graph.
+ * the action).
  */
 export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   input: z.infer<typeof nodeUpdateDef.inputSchema>,
   at: string,
   nodeOf: (id: NodeId) => KbNode | undefined,
@@ -544,13 +536,10 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
     );
   }
   const upserts: KbNode[] = [];
-  let built: IndexedNodes | undefined;
-  const graph = (): IndexedNodes => (built ??= IndexedNodes.of(nodes));
+  const graph = IndexedNodes.over(stored);
   if (input.createFields === true) {
-    const defined = yield* planMissingFields(graph(), true, fieldsNamed(input.setProps), at);
-    upserts.push(
-      ...defined.map((id) => present(graph().get(id), "a defined field is in the graph")),
-    );
+    const defined = yield* planMissingFields(graph, true, fieldsNamed(input.setProps), at);
+    upserts.push(...defined.map((id) => present(graph.get(id), "a defined field is in the graph")));
   }
 
   // Whether each field named holds a value, as the edit was planned on.
@@ -559,7 +548,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
     ...(input.requireSet ?? []).map((field) => ({ field, holds: true })),
   ];
   for (const { field, holds } of preconditions) {
-    const id = yield* syncDomain(() => resolveFieldIn(graph(), field));
+    const id = yield* syncDomain(() => resolveFieldIn(graph, field));
     if ((node.props[id]?.length ?? 0) > 0 !== holds) {
       const message = holds
         ? "The field lost its value before it could be kept"
@@ -571,7 +560,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   yield* syncDomain(() => {
     if (input.text !== undefined) node.text = input.text;
     if (input.unsetProps !== undefined || input.setProps !== undefined)
-      node.props = projectPropEdits(graph(), node, input);
+      node.props = projectPropEdits(graph, node, input);
   });
 
   // A placement is a move to `parent` (null: the forest roots), or — with
@@ -582,18 +571,18 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
     input.parent !== undefined
       ? input.parent
       : input.position !== undefined
-        ? (nodes.find((n) => n.children.includes(input.id))?.id ?? null)
+        ? (stored.parentsOf(input.id)[0]?.id ?? null)
         : undefined;
   if (placement !== undefined) {
-    if (placement !== null && isInSubtree(nodes, input.id, placement)) {
+    if (placement !== null && isInSubtree(stored, input.id, placement)) {
       return yield* domainError(
         "invalid_move",
         `cannot move ${input.id} under itself or its own descendant ${placement}`,
         { id: input.id, parent: placement },
       );
     }
-    node.order = placedRank(graph(), placement, node, input.position);
-    upserts.push(...detachFromParents(nodes, input.id, at));
+    node.order = placedRank(graph, placement, node, input.position);
+    upserts.push(...detachFromParents(stored, input.id, at));
     if (placement !== null) {
       const parent = yield* syncDomain(() => {
         const held = upserts.find((n) => n.id === placement) ?? nodeOf(placement);
@@ -621,7 +610,7 @@ export const nodeUpdateEffect = Effect.fn("node.update")(function* (
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (nodes) => planNodeUpdate(nodes, input, at, (id) => nodeById(ctx, id)),
+    (stored) => planNodeUpdate(stored, input, at, (id) => nodeById(ctx, id)),
     forcedBy(input),
   );
   const { node } = present(planned, "an update always writes");
@@ -635,9 +624,9 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (nodes) =>
+    (stored) =>
       Effect.gen(function* () {
-        if (isInSubtree(nodes, input.id, input.into)) {
+        if (isInSubtree(stored, input.id, input.into)) {
           return yield* domainError(
             "invalid_move",
             `cannot merge ${input.id} into itself or its own descendant ${input.into}`,
@@ -645,16 +634,15 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
           );
         }
         const source = yield* syncDomain(() => requireNode(ctx, input.id));
-        const parents = detachFromParents(nodes, input.id, at);
+        const parents = detachFromParents(stored, input.id, at);
         const detachedTarget = parents.find((node) => node.id === input.into);
         const target = yield* syncDomain(() =>
           cloneNode(detachedTarget ?? requireNode(ctx, input.into)),
         );
         // Each child joins the group after the last, ranked as a placement there is.
-        const graph = IndexedNodes.of(nodes);
-        const group: RankSlot[] = target.children.flatMap((id) => graph.get(id) ?? []);
+        const group: RankSlot[] = target.children.flatMap((id) => stored.get(id) ?? []);
         const moved = source.children.flatMap((id) => {
-          const child = graph.get(id);
+          const child = stored.get(id);
           if (child === undefined) return [];
           const placed = {
             ...cloneNode(child),
@@ -699,17 +687,13 @@ function fieldDefinition(name: string, id: NodeId | undefined): PlacedAddInput {
 
 /** The node an explicit field definition adds, shared by standalone and batched definitions. */
 export const fieldDefinitionInput = Effect.fn("field.define.input")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   input: z.infer<typeof fieldDefineDef.inputSchema>,
 ): Effect.fn.Return<PlacedAddInput, DomainError> {
-  const existing = nodes.filter(
-    (n) =>
-      n.text === input.name &&
-      (n.props[SYSTEM_IDS.typeField] ?? []).some((v) => v.t === "ref" && v.v === SYSTEM_IDS.field),
-  );
+  const existing = stored.typedNamed(SYSTEM_IDS.field, input.name);
   if (existing.length > 0 && (input.id === undefined || input.id === "")) {
     return yield* domainError("ambiguous", `field already exists: ${input.name}`, {
-      ids: existing.map((e) => e.id),
+      ids: existing.map((e) => e.id).toSorted(),
     });
   }
   return fieldDefinition(input.name, input.id);
@@ -761,21 +745,21 @@ export const fieldDefineEffect = Effect.fn("field.define")(function* (
   input: z.infer<typeof fieldDefineDef.inputSchema>,
 ): Effect.fn.Return<{ id: string }, DomainError, KbWriteEnv> {
   const ctx = yield* KbCtx;
-  const definition = (nodes: readonly KbNode[]) => fieldDefinitionInput(nodes, input);
-  const result = yield* commitAddEffect(yield* definition(ctx.nodes), (nodes) =>
-    Effect.map(definition(nodes), ({ parent }) => ({ parent, upserts: [] })),
+  const definition = (stored: StoredGraph) => fieldDefinitionInput(stored, input);
+  const result = yield* commitAddEffect(yield* definition(ctx.index.stored), (stored) =>
+    Effect.map(definition(stored), ({ parent }) => ({ parent, upserts: [] })),
   );
   return { id: result.id };
 });
 
 /**
- * The node a tag definition adds, resolved over `nodes`: typed `sys.tag`,
+ * The node a tag definition adds, resolved over `stored`: typed `sys.tag`,
  * templating `fields` and extending `extends`, each by name or id. Shared
  * by the standalone definition and a batched one (`node.batch`), so a tag
  * defined and applied in one gesture is planned as `tag.define` plans it.
  */
 export const tagDefinitionInput = Effect.fn("tag.define.input")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   input: z.infer<typeof tagDefineDef.inputSchema>,
 ): Effect.fn.Return<PlacedAddInput, DomainError> {
   const props: z.infer<typeof PropInputSchema>[] = [
@@ -788,14 +772,14 @@ export const tagDefinitionInput = Effect.fn("tag.define.input")(function* (
     for (const f of input.fields ?? []) {
       props.push({
         field: SYSTEM_IDS.fieldsField,
-        value: { t: "ref", v: resolveFieldId(nodes, f) },
+        value: { t: "ref", v: resolveFieldIn(stored, f) },
       });
     }
     // A tag no node names yet extends what it likes: it closes no cycle.
     for (const parent of input.extends ?? []) {
       props.push({
         field: SYSTEM_IDS.extendsField,
-        value: { t: "ref", v: resolveTagId(nodes, parent) },
+        value: { t: "ref", v: resolveTagIn(stored, parent) },
       });
     }
   });
@@ -811,9 +795,9 @@ export const tagDefineEffect = Effect.fn("tag.define")(function* (
   input: z.infer<typeof tagDefineDef.inputSchema>,
 ): Effect.fn.Return<{ id: string }, DomainError, KbWriteEnv> {
   const ctx = yield* KbCtx;
-  const definition = (nodes: readonly KbNode[]) => tagDefinitionInput(nodes, input);
-  const result = yield* commitAddEffect(yield* definition(ctx.nodes), (nodes) =>
-    Effect.map(definition(nodes), ({ parent }) => ({ parent, upserts: [] })),
+  const definition = (stored: StoredGraph) => tagDefinitionInput(stored, input);
+  const result = yield* commitAddEffect(yield* definition(ctx.index.stored), (stored) =>
+    Effect.map(definition(stored), ({ parent }) => ({ parent, upserts: [] })),
   );
   return { id: result.id };
 });

@@ -39,8 +39,8 @@ export function enforcementSyncs(model: CheckModel, at: string): KbNode[] {
 
 export const checkSyncEffect = Effect.fn("ext.check.sync")(function* (_input: EmptyInput) {
   const at = yield* currentIso;
-  const committed = yield* (yield* GraphWrites).commit((nodes) => {
-    const upserts = enforcementSyncs(buildCheckModel(nodes), at);
+  const committed = yield* (yield* GraphWrites).commit((stored) => {
+    const upserts = enforcementSyncs(buildCheckModel([...stored.values()]), at);
     return Effect.succeed(upserts.length === 0 ? null : { upserts, deletes: [] });
   });
   return syncOutput.parse({ updated: (committed?.upserts ?? []).map((node) => node.id) });

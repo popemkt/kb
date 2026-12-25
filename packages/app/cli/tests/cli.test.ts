@@ -24,7 +24,7 @@ import {
   parsePropArg,
   UsageError,
 } from "../src/map.ts";
-import { SYSTEM_IDS, fieldTypeValue, type FieldType, type KbNode } from "@kb/model";
+import { StoreState, SYSTEM_IDS, fieldTypeValue, type FieldType, type KbNode } from "@kb/model";
 import { main } from "../src/cli.ts";
 import { bundledSeed } from "@kb/bundled";
 import { KB_SOURCE_BIN, writeTrustedExample } from "@kb/test-kit";
@@ -198,7 +198,7 @@ describe("arg → invocation mapping", () => {
       createdAt: "",
       updatedAt: "",
     };
-    const typeOf = declaredTypes([...bundledSeed(), estimate]);
+    const typeOf = declaredTypes(StoreState.of([...bundledSeed(), estimate]));
     expect(typeOf("estimate")).toBe("number");
     expect(typeOf("f.estimate")).toBe("number");
     expect(typeOf("type")).toBe("ref");

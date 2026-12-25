@@ -14,6 +14,7 @@ import { canonicalJsonl } from "../src/canonical.ts";
 import { mergeNodeSets } from "../src/merge.ts";
 import type { KbNode } from "../src/model.ts";
 import { rankForInsert, ranksFor } from "../src/order.ts";
+import { StoreState } from "../src/store-state.ts";
 import { txIntegrityError } from "../src/tx.ts";
 
 function node(id: string, text: string, updatedAt = "2026-01-01T00:00:00.000Z"): KbNode {
@@ -53,7 +54,7 @@ function forest(shape: Record<string, readonly string[]>, all: readonly string[]
 }
 
 const valid = (nodes: readonly KbNode[]) =>
-  txIntegrityError([], { upserts: [...nodes], deletes: [] });
+  txIntegrityError(StoreState.of([]), { upserts: [...nodes], deletes: [] });
 
 describe("mergeNodeSets", () => {
   test("both sides append: the tail collision git cannot resolve", () => {
@@ -167,7 +168,9 @@ describe("mergeNodeSets", () => {
     expect(merged.conflicts).toContainEqual({ id: "a", reason: "deleted-and-modified" });
     expect(merged.nodes.find((n) => n.id === "a")).toBeDefined();
     expect(merged.nodes.find((n) => n.id === "new")?.children).toEqual(["a"]);
-    expect(txIntegrityError(base, { upserts: merged.nodes, deletes: [] })).toBeNull();
+    expect(
+      txIntegrityError(StoreState.of(base), { upserts: merged.nodes, deletes: [] }),
+    ).toBeNull();
   });
 
   test("a kept parent drops its stamp-only child when the subtree is deleted", () => {
@@ -186,7 +189,9 @@ describe("mergeNodeSets", () => {
     expect(merged.conflicts).toContainEqual({ id: "parent", reason: "deleted-and-modified" });
     expect(merged.nodes.find((n) => n.id === "a")).toBeUndefined();
     expect(merged.nodes.find((n) => n.id === "parent")?.children).toEqual([]);
-    expect(txIntegrityError(base, { upserts: merged.nodes, deletes: ["a"] })).toBeNull();
+    expect(
+      txIntegrityError(StoreState.of(base), { upserts: merged.nodes, deletes: ["a"] }),
+    ).toBeNull();
   });
 
   test("a changed ancestor deleted with its subtree has its own conflict", () => {
@@ -214,7 +219,9 @@ describe("mergeNodeSets", () => {
       [{ ...first, children: ["second"] }, second],
     );
 
-    expect(txIntegrityError(base, { upserts: merged.nodes, deletes: [] })).toBeNull();
+    expect(
+      txIntegrityError(StoreState.of(base), { upserts: merged.nodes, deletes: [] }),
+    ).toBeNull();
     // The cycle adopts ours: theirs' move of `second` is the one undone, and named.
     expect(merged.conflicts).toEqual([{ id: "second", reason: "modified-both-position" }]);
     expect(merged.nodes.find((n) => n.id === "second")?.children).toEqual(["first"]);
@@ -228,10 +235,12 @@ describe("mergeNodeSets", () => {
     const ours = [child, { ...other, children: ["a"] }];
     const theirs = [{ ...child, children: ["c"] }, ancestor, other];
 
-    expect(txIntegrityError(base, { upserts: ours, deletes: ["b"] })).toBeNull();
-    expect(txIntegrityError(base, { upserts: theirs, deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of(base), { upserts: ours, deletes: ["b"] })).toBeNull();
+    expect(txIntegrityError(StoreState.of(base), { upserts: theirs, deletes: [] })).toBeNull();
     const merged = mergeNodeSets(base, ours, theirs);
-    expect(txIntegrityError(base, { upserts: merged.nodes, deletes: ["b"] })).toBeNull();
+    expect(
+      txIntegrityError(StoreState.of(base), { upserts: merged.nodes, deletes: ["b"] }),
+    ).toBeNull();
     expect(merged.nodes.find((n) => n.id === "c")?.children).toEqual(["a"]);
   });
 
@@ -247,10 +256,12 @@ describe("mergeNodeSets", () => {
       { ...root, children: [] },
     ];
 
-    expect(txIntegrityError(base, { upserts: ours, deletes: [] })).toBeNull();
-    expect(txIntegrityError(base, { upserts: theirs, deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of(base), { upserts: ours, deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of(base), { upserts: theirs, deletes: [] })).toBeNull();
     const merged = mergeNodeSets(base, ours, theirs);
-    expect(txIntegrityError(base, { upserts: merged.nodes, deletes: [] })).toBeNull();
+    expect(
+      txIntegrityError(StoreState.of(base), { upserts: merged.nodes, deletes: [] }),
+    ).toBeNull();
   });
 
   test("a conflicted child keeps its parent when the deletion removed the subtree", () => {

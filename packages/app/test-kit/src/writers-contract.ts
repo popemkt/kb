@@ -4,6 +4,7 @@
  * adapter.
  */
 import { expect } from "bun:test";
+import fc from "fast-check";
 import { Effect, Fiber } from "effect";
 import { KbStore, onWire, type EffectStore, type KbContext } from "@kb/contracts";
 import { present, rankOf, SYSTEM_IDS, type DomainError, type KbNode } from "@kb/model";
@@ -122,6 +123,68 @@ export function updatePreservesConcurrentField(makeStore: StoreFactory): Promise
   );
 }
 
+/** Keys no `KbNode` has, as a later kb might add them, holding what a store's JSON can. */
+const laterKeys = fc
+  .dictionary(fc.stringMatching(/^later[A-Za-z0-9]{0,6}$/), fc.jsonValue({ maxDepth: 2 }), {
+    maxKeys: 3,
+  })
+  .map((keys): Record<string, unknown> => JSON.parse(JSON.stringify(keys)));
+
+/**
+ * A store holds nodes a later kb wrote, with keys this one does not know, and
+ * keeps them through any path: read whole, or caught up with from the tail
+ * as another writer commits. A session that caught up and edits such a
+ * node writes it back whole, so what it did not know to read is still there.
+ */
+export function unknownKeysSurviveAnotherWriter(makeStore: StoreFactory): Promise<void> {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* backendRoot(makeStore);
+        const ctx = yield* Effect.acquireRelease(
+          openSession(root),
+          (session) => session.store.closeEffect,
+        );
+        const other = yield* Effect.acquireRelease(
+          Effect.sync(() => makeStore(root)),
+          (store) => store.closeEffect,
+        );
+        let made = 0;
+        const survives = Effect.fn("storeContract.unknownKeys")(function* (
+          onNode: Record<string, unknown>,
+          onValue: Record<string, unknown>,
+        ) {
+          const id = `n-later-${(made += 1)}`;
+          const value = { ...onValue, t: "str" as const, v: "kept" };
+          const props = { [SYSTEM_IDS.descriptionField]: [value] };
+          const node: KbNode = { ...onNode, ...plainNode(id, "theirs"), props };
+          const theirs = yield* other.commitEffect({ upserts: [node], deletes: [] }, { at: AT });
+          const receipt = yield* invokeReceiptEffect(
+            ctx,
+            onWire(IN_PROCESS_WIRE, { id: "node.update", input: { id, text: "ours" } }),
+          ).pipe(Effect.provide(kbRuntimeLayer(ctx)));
+          expect(receipt.status).toBe("succeeded");
+          const stored = (yield* other.loadEffect).find((each) => each.id === id);
+          expect(stored).toEqual({
+            ...present(theirs.tx.upserts[0], "the node as the other writer's commit settled it"),
+            text: "ours",
+            updatedAt: present(stored, "the node, stored").updatedAt,
+          });
+        });
+        const run = Effect.runPromiseWith(yield* Effect.context());
+        yield* Effect.promise(() =>
+          fc.assert(
+            fc.asyncProperty(laterKeys, laterKeys, (onNode, onValue) =>
+              run(survives(onNode, onValue)),
+            ),
+            { numRuns: 25 },
+          ),
+        );
+      }),
+    ),
+  );
+}
+
 /** A session keeps replanning a write as other commits land on the same parent. */
 export function plannedWriteSurvivesContention(makeStore: StoreFactory): Promise<void> {
   return Effect.runPromise(
@@ -141,12 +204,9 @@ export function plannedWriteSurvivesContention(makeStore: StoreFactory): Promise
         const contenders = Array.from({ length: 6 }, (_, i) => plainNode(`n-other-${i}`, "other"));
         const own = plainNode("n-own", "own");
         let plans = 0;
-        const committed = yield* persistPlannedEffect(ctx, (nodes) =>
+        const committed = yield* persistPlannedEffect(ctx, (stored) =>
           Effect.gen(function* () {
-            const current = present(
-              nodes.find((node) => node.id === "n-p"),
-              "the parent",
-            );
+            const current = present(stored.get("n-p"), "the parent");
             // Each contender commits after the plan read the parent and before its conditional write.
             const winner = contenders[plans];
             plans += 1;

@@ -14,6 +14,7 @@ import {
   type KbNode,
   type NodeId,
   type PropEntry,
+  type StoredGraph,
 } from "@kb/model";
 import { DAYS_IDS } from "./ids.ts";
 import { planDay } from "./plan.ts";
@@ -30,22 +31,20 @@ export interface TodayWrite {
 }
 
 /**
- * The write that gives `day` its node, planned over `nodes`: nothing when the
+ * The write that gives `day` its node, planned over `stored`: nothing when the
  * day has one, else the missing periods and, when the plan made the journal
  * root, the family's setting naming it.
  */
 export const planToday = Effect.fn("ext.days.today.plan")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   day: string,
 ): Effect.fn.Return<TodayWrite> {
-  const graph = IndexedNodes.of(nodes);
   const ids: NodeId[] = [];
   for (let i = 0; i < MOST_MADE; i++) ids.push(yield* freshId);
-  const plan = planDay(new Map(nodes.map((node) => [node.id, node])), day, () =>
-    present(ids.shift(), "a period id was minted"),
-  );
+  const plan = planDay(stored, day, () => present(ids.shift(), "a period id was minted"));
   if (plan.make.length === 0) return { upserts: [], deletes: [], id: plan.day, made: [] };
   const at = yield* currentIso;
+  const graph = IndexedNodes.over(stored);
   const written = new Set<NodeId>();
   for (const made of plan.make) {
     const props: PropEntry[] = [

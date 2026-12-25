@@ -1,5 +1,5 @@
 import { Context } from "effect";
-import type { KbNode, NodeId, StoreTx } from "@kb/model";
+import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 import type { DerivedRef } from "./derived.ts";
 import type { ClockSampler, DatalogAnswer } from "../datalog/run.ts";
 import type { Ir } from "../ir/ir.ts";
@@ -81,11 +81,15 @@ export interface NodeIndex {
   allNodes(): Iterable<KbNode>;
 
   /**
-   * The stored projection: everything except the virtual set. This is what
-   * persist, transaction integrity and the hub's broadcast diff baseline operate on, and the
-   * reason the rule "a virtual node must never reach the store" is enforced
-   * by the index rather than remembered at three call sites.
+   * The stored nodes: everything except the virtual set. This is what a
+   * write is planned over and checked against, and the reason the rule "a
+   * virtual node must never reach the store" is enforced by the index rather
+   * than remembered at each call site. It is the index's own state, read in
+   * place: after the next change it answers for what that left.
    */
+  readonly stored: StoredGraph;
+
+  /** {@link stored} as a list, which the next change leaves as it is. */
   storedNodes(): Array<KbNode>;
 
   /**

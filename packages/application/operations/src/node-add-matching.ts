@@ -6,14 +6,7 @@
  */
 import { Effect } from "effect";
 import { KbCtx } from "@kb/contracts";
-import {
-  domainError,
-  IndexedNodes,
-  queryTextOf,
-  type DomainError,
-  type NodeId,
-  type PropValue,
-} from "@kb/model";
+import { domainError, queryTextOf, type DomainError, type NodeId, type PropValue } from "@kb/model";
 import { readQuery, requirementsOf } from "@kb/query";
 
 /** The part of `node.add`'s input a matching query adds to. */
@@ -34,15 +27,15 @@ export const withMatchingEffect = Effect.fn("node.add.matching")(function* <I ex
   matching: NodeId,
 ): Effect.fn.Return<{ input: I; unmet: number }, DomainError, KbCtx> {
   const ctx = yield* KbCtx;
-  const graph = IndexedNodes.of(ctx.nodes);
-  const query = graph.get(matching);
+  const { stored } = ctx.index;
+  const query = stored.get(matching);
   const edn = queryTextOf(query);
   if (query === undefined || edn === null) {
     return yield* domainError("not_found", `no query node: ${matching}`, { id: matching });
   }
   const reading = readQuery(edn);
   if (!reading.lifted) return { input, unmet: 1 };
-  const req = requirementsOf(reading.conditions, (id) => graph.get(id));
+  const req = requirementsOf(reading.conditions, (id) => stored.get(id));
   return {
     input: {
       ...input,

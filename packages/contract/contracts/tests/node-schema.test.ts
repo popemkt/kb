@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
 import fc from "fast-check";
-import { decodeStoredNode, KbNodeSchema, PropValueSchema, nodeParseOptions } from "@kb/model";
+import { decodeStoredNode, KbNodeSchema, PropValueSchema } from "@kb/model";
 import { wireNode, WireNodeSchema } from "../src/protocol.ts";
 
 const at = "2026-01-01T00:00:00.000Z";
@@ -56,7 +56,7 @@ describe("PropValueSchema discriminant", () => {
       createdAt: at,
       updatedAt: at,
     };
-    const decoded = Schema.decodeUnknownSync(KbNodeSchema, nodeParseOptions)(node);
+    const decoded = Schema.decodeUnknownSync(KbNodeSchema)(node);
     expect(WireNodeSchema.parse(decoded)).toMatchObject({ id: "n.1" });
   });
 
@@ -69,7 +69,7 @@ describe("PropValueSchema discriminant", () => {
       createdAt: at,
       updatedAt: at,
     };
-    expect(() => Schema.decodeUnknownSync(KbNodeSchema, nodeParseOptions)(node)).toThrow();
+    expect(() => Schema.decodeUnknownSync(KbNodeSchema)(node)).toThrow();
   });
 });
 

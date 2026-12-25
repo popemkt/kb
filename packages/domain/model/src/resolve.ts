@@ -1,6 +1,5 @@
 import type { FailureCode } from "./failure.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
-import { ScannedNodes } from "./node-graph.ts";
+import { SYSTEM_IDS, type NodeId } from "./model.ts";
 
 /** Resolve failures; codes are the FailureCodeSchema subset used by lookup/move. */
 export type ResolveErrorCode = Extract<
@@ -22,8 +21,8 @@ export class ResolveError extends Error {
 
 /**
  * What name resolution asks of a graph: a node by id, and the nodes of one
- * type that carry one text. Every `NodeGraph` answers it; the array forms
- * ({@link resolveFieldId}) read it through `ScannedNodes`.
+ * type that carry one text. A store's state (`StoreState`) and a plan graph
+ * (`NodeGraph`) answer it.
  */
 export interface NamedNodes {
   get(id: NodeId): { readonly id: NodeId } | undefined;
@@ -50,7 +49,7 @@ function resolveNamed(graph: NamedNodes, nameOrId: string, kind: "field" | "tag"
     throw new ResolveError("ambiguous", `${kind} name is ambiguous: ${nameOrId}`, {
       nameOrId,
       kind,
-      ids: matches.map((m) => m.id),
+      ids: matches.map((m) => m.id).toSorted(),
     });
   }
   const match = matches[0];
@@ -87,12 +86,4 @@ export function resolveFieldIn(graph: NamedNodes, nameOrId: string): NodeId {
 /** A tag by name or id, in any graph that answers {@link NamedNodes}. */
 export function resolveTagIn(graph: NamedNodes, nameOrId: string): NodeId {
   return resolveNamed(graph, nameOrId, "tag");
-}
-
-export function resolveFieldId(nodes: readonly KbNode[], nameOrId: string): NodeId {
-  return resolveFieldIn(new ScannedNodes(nodes), nameOrId);
-}
-
-export function resolveTagId(nodes: readonly KbNode[], nameOrId: string): NodeId {
-  return resolveTagIn(new ScannedNodes(nodes), nameOrId);
 }

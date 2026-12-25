@@ -21,7 +21,13 @@ import {
   type KbContext,
   type StoreFingerprint,
 } from "@kb/contracts";
-import { clockSampler, type DomainError, type KbNode, type StoreTx } from "@kb/model";
+import {
+  clockSampler,
+  type DomainError,
+  type KbNode,
+  type StoredGraph,
+  type StoreTx,
+} from "@kb/model";
 import { noteStoreSynced, persistEffect, persistPlannedEffect } from "@kb/operations";
 import { GraphIndex, type DerivedRef, type TextCandidates } from "@kb/query";
 import { StoreTxLog } from "@kb/tx-log";
@@ -90,7 +96,7 @@ function asOwnWrite<A>(
  */
 export function persistOwnWrite(
   ctx: KbContext,
-  plan: (nodes: readonly KbNode[]) => Effect.Effect<StoreTx | null, DomainError>,
+  plan: (stored: StoredGraph) => Effect.Effect<StoreTx | null, DomainError>,
 ): Effect.Effect<StoreTx | null, DomainError> {
   return asOwnWrite(ctx, persistPlannedEffect(ctx, plan, { systemWrites: "system" }));
 }

@@ -28,6 +28,7 @@ import {
   SYSTEM_IDS,
   writesOf,
   type KbNode,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import { persist } from "@kb/test-kit";
@@ -565,18 +566,15 @@ function movingStore(path: string, moves: number) {
 
 /** Append `n.a` to the list as the plan reads it, counting the plans. */
 function appendA(plans: { count: number }) {
-  return (nodes: readonly KbNode[]) => {
+  return (stored: StoredGraph) => {
     plans.count += 1;
-    return Effect.succeed(planAppend(nodes));
+    return Effect.succeed(planAppend(stored));
   };
 }
 
-/** The list with `n.a` appended, as `nodes` hold it. */
-function planAppend(nodes: readonly KbNode[]) {
-  const list = present(
-    nodes.find((n) => n.id === "n.list"),
-    "the list is there",
-  );
+/** The list with `n.a` appended, as `stored` holds it. */
+function planAppend(stored: StoredGraph) {
+  const list = present(stored.get("n.list"), "the list is there");
   return { upserts: [{ ...list, children: [...list.children, "n.a"] }], deletes: [] };
 }
 
@@ -666,7 +664,7 @@ describe("a write planned from what the session read", () => {
     const failure = await Effect.runPromise(
       Effect.gen(function* () {
         const write = yield* Effect.forkChild(
-          Effect.flip(persistPlannedEffect(ctx, (nodes) => Effect.succeed(planAppend(nodes)))),
+          Effect.flip(persistPlannedEffect(ctx, (stored) => Effect.succeed(planAppend(stored)))),
         );
         yield* TestClock.adjust("16 seconds");
         return yield* Fiber.join(write);

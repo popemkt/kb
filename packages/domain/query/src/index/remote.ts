@@ -195,6 +195,10 @@ export class RemoteIndex implements NodeIndex {
     return this.#table.allNodes();
   }
 
+  get stored(): NodeIndex["stored"] {
+    return this.#table.stored;
+  }
+
   storedNodes(): ReturnType<NodeIndex["storedNodes"]> {
     return this.#table.storedNodes();
   }

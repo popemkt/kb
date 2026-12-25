@@ -8,6 +8,7 @@ import {
   canonicalJson,
   present,
   SYSTEM_IDS,
+  StoreState,
   txIntegrityError,
   viewOptionId,
   type KbNode,
@@ -390,7 +391,7 @@ describe("registry + operations", () => {
       updatedAt: "",
     };
     const c: KbNode = { id: "c", text: "c", props: {}, children: [], createdAt: "", updatedAt: "" };
-    expect(txIntegrityError([p, c], { upserts: [], deletes: ["p"] })).toContain(
+    expect(txIntegrityError(StoreState.of([p, c]), { upserts: [], deletes: ["p"] })).toContain(
       "orphan descendant c",
     );
   });

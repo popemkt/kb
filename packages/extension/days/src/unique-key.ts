@@ -15,8 +15,8 @@ function keyOf(node: Pick<NodeLike, "props"> | undefined): string | null {
 }
 
 /**
- * The first key `writes` would leave on two nodes, given every node before
- * the commit, or null when each key stays on one node.
+ * The first key `writes` would leave on two nodes, given the nodes that
+ * held a key before the commit (`held`), or null when each key stays on one node.
  */
 export function duplicateKeyOf(
   writes: readonly NodeWrite[],
@@ -46,7 +46,10 @@ export function duplicateKeyOf(
 export const uniqueKeyGuard: Omit<ActionGuard, "match"> = {
   commit: (call) =>
     Effect.sync(() => {
-      const duplicate = duplicateKeyOf(call.writes, call.ctx.nodes);
+      const duplicate = duplicateKeyOf(
+        call.writes,
+        call.ctx.index.stored.holding(DAYS_IDS.keyField),
+      );
       return duplicate === null
         ? { decision: "allow" as const }
         : {

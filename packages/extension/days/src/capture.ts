@@ -14,7 +14,7 @@
  */
 import { Effect } from "effect";
 import type { CapturePlanner } from "@kb/contracts";
-import { clockSampler, refValuesOf, strValueOf, type KbNode } from "@kb/model";
+import { clockSampler, refValuesOf, strValueOf, type KbNode, type StoredGraph } from "@kb/model";
 import { DAYS_IDS } from "./ids.ts";
 import { dayKeyAt } from "./period.ts";
 import { planToday } from "./today-plan.ts";
@@ -25,19 +25,14 @@ export function capturesToday(family: KbNode | undefined): boolean {
   return choice !== DAYS_IDS.capturesTop;
 }
 
-/** The family's node among `nodes`, which holds its settings. */
-function familyIn(nodes: readonly KbNode[]): KbNode | undefined {
-  return nodes.find((node) => node.id === DAYS_IDS.family);
-}
-
 /**
- * Today's key for the store that holds `nodes`, at the clock's instant: in
+ * Today's key for the store that holds `stored`, at the clock's instant: in
  * the zone its `time zone` setting names, or this process's zone when it
  * names none that is one.
  */
-export const storeToday = Effect.fn("ext.days.storeToday")(function* (nodes: readonly KbNode[]) {
+export const storeToday = Effect.fn("ext.days.storeToday")(function* (stored: StoredGraph) {
   const sample = (yield* clockSampler)();
-  const zone = strValueOf(familyIn(nodes), DAYS_IDS.timeZoneField);
+  const zone = strValueOf(stored.get(DAYS_IDS.family), DAYS_IDS.timeZoneField);
   return (
     (zone === null ? null : dayKeyAt(sample.nowMs, zone)) ??
     dayKeyAt(sample.nowMs, sample.timeZone) ??
@@ -50,10 +45,8 @@ export const storeToday = Effect.fn("ext.days.storeToday")(function* (nodes: rea
  * store's zone, with whatever is missing above it to make, or the top level
  * when the `captures` setting says so.
  */
-export const captureToday: CapturePlanner = Effect.fn("ext.days.capture")(function* (
-  nodes: readonly KbNode[],
-) {
-  if (!capturesToday(familyIn(nodes))) return { parent: null, upserts: [] };
-  const write = yield* planToday(nodes, yield* storeToday(nodes));
+export const captureToday: CapturePlanner = Effect.fn("ext.days.capture")(function* (stored) {
+  if (!capturesToday(stored.get(DAYS_IDS.family))) return { parent: null, upserts: [] };
+  const write = yield* planToday(stored, yield* storeToday(stored));
   return { parent: write.id, upserts: write.upserts };
 });

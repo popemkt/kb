@@ -13,6 +13,7 @@ import {
   writesOf,
   type KbNode,
   type NodeId,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import {
@@ -232,7 +233,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const origin = yield* TxOrigin;
   yield* reloadEffect(ctx);
   const checkedOn = expected ?? seen.get(ctx);
-  const integrityError = txIntegrityError(ctx.nodes, tx);
+  const integrityError = txIntegrityError(ctx.index.stored, tx);
   if (integrityError !== null && integrityError !== "") {
     return yield* domainError("invalid_input", `invalid graph transaction: ${integrityError}`);
   }
@@ -321,15 +322,20 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
 
 /**
  * Commit a write planned from the graph as this session read it: `plan`
- * sees the session's nodes once it has caught up, and what it plans lands
- * only on that same state (the store's conditional commit, `expected`). A
- * plan that replaces a whole node from what it read (a list's children, say)
- * would otherwise merge over a write another process made in between and
- * lose it. When the store moved, the plan is made again over what it now
+ * reads the session's stored nodes once it has caught up, and what it plans
+ * lands only on that same state (the store's conditional commit, `expected`).
+ * A plan that replaces a whole node from what it read (a list's children,
+ * say) would otherwise merge over a write another process made in between
+ * and lose it. When the store moved, the plan is made again over what it now
  * holds under the session retry policy (DESIGN.md → Storage). A plan may
  * refuse (a node it needs is gone, say), and the refusal is the caller's
  * failure. Answers what was committed, or null when `plan` had nothing to
  * write.
+ *
+ * What a plan reads is the session's own state, not a copy of it. When
+ * another call of this session commits while a plan waits (on a file it
+ * reads, say), the plan has read two states, so whatever it answered, a
+ * refusal included, is dropped as a conflict and it is made again.
  */
 export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
   W extends { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
@@ -337,14 +343,21 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
   R = never,
 >(
   ctx: KbContext<NodeIndex>,
-  plan: (nodes: readonly KbNode[]) => Effect.Effect<W | null, E, R>,
+  plan: (stored: StoredGraph) => Effect.Effect<W | null, E, R>,
   options: PersistOptions = {},
 ): Effect.fn.Return<W | null, DomainError | E, KbStore | R> {
   return yield* retryCommit(
     Effect.gen(function* () {
       yield* reloadEffect(ctx);
       const expected = seen.get(ctx);
-      const write = yield* plan(ctx.nodes);
+      const { stored } = ctx.index;
+      const { version } = stored;
+      const planned = yield* Effect.exit(plan(stored));
+      if (ctx.index.stored !== stored || stored.version !== version)
+        return Result.fail(
+          domainError("conflict", "the graph changed while this write was planned from it"),
+        );
+      const write = yield* planned;
       if (write === null || (write.upserts.length === 0 && write.deletes.length === 0))
         return Result.succeed(write);
       const tx: StoreTx = { upserts: [...write.upserts], deletes: [...write.deletes] };

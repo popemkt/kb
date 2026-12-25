@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { DateTime, Effect } from "effect";
 import { TestClock } from "effect/testing";
-import type { KbNode, PropValue } from "@kb/model";
+import { StoreState, type KbNode, type PropValue } from "@kb/model";
 import { capturesToday, storeToday } from "../src/capture";
 import { DAYS_IDS } from "../src/ids";
 
@@ -27,7 +27,7 @@ function todayIn(nodes: readonly KbNode[]): Promise<string> {
   return Effect.runPromise(
     Effect.gen(function* () {
       yield* TestClock.setTime(EVENING_UTC);
-      return yield* storeToday(nodes);
+      return yield* storeToday(StoreState.of(nodes));
     }).pipe(
       Effect.provide(TestClock.layer()),
       Effect.provideService(DateTime.CurrentTimeZone, DateTime.zoneMakeNamedUnsafe("UTC")),

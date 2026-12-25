@@ -197,7 +197,7 @@ export const copyStore = Effect.fn("kb.copyStore")(function* (
   // An empty transaction is normally omitted; a copy must materialize its empty payload.
   if (nodes.length === 0) yield* createOwnStore(into);
   yield* persistOwnWrite(into, (held) =>
-    held.length === 0
+    held.size === 0
       ? Effect.succeed({ upserts: nodes, deletes: [] })
       : domainError(
           "conflict",

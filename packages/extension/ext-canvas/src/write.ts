@@ -24,11 +24,12 @@ import {
   ResolveError,
   domainError,
   domainFromResolve,
-  resolveFieldId,
+  resolveFieldIn,
   type DomainError,
   type KbNode,
   type NodeId,
   type PropValue,
+  type StoredGraph,
 } from "@kb/model";
 import {
   CANVAS_IDS,
@@ -127,22 +128,22 @@ export interface CanvasPropUnset {
  * other node a native edge bind or unbind writes beside the document.
  */
 export function withPropOps(
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   id: NodeId,
   ops: { readonly set?: readonly CanvasPropSet[]; readonly unset?: readonly CanvasPropUnset[] },
   at: string,
 ): KbNode {
   assertUserWritable(id);
-  const found = nodes.find((n) => n.id === id);
+  const found = stored.get(id);
   if (found === undefined) throw new ResolveError("not_found", `node not found: ${id}`, { id });
   const node = cloneNode(found);
   const { props } = node;
   for (const e of ops.set ?? []) {
-    const fieldId = resolveFieldId(nodes, e.field);
+    const fieldId = resolveFieldIn(stored, e.field);
     props[fieldId] = [...(props[fieldId] ?? []), e.value];
   }
   for (const u of ops.unset ?? []) {
-    const fieldId = resolveFieldId(nodes, u.field);
+    const fieldId = resolveFieldIn(stored, u.field);
     const kept =
       u.value === undefined
         ? []
@@ -220,16 +221,16 @@ export const readableQueryEffect = Effect.fn("ext.canvas.readableQuery")(
 export type CanvasWriteEnv = KbCtx | GraphWrites | FileSystem;
 
 /**
- * One node added over `nodes` as `node.add` adds one (`planNodeAdd`), with
+ * One node added over `stored` as `node.add` adds one (`planNodeAdd`), with
  * the id `id`: the node, and its parent with the child filed in, as a write.
  */
 export const planAddEffect = Effect.fn("ext.canvas.planAdd")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   input: NodeAddPlanInput,
   id: NodeId,
 ): Effect.fn.Return<{ upserts: KbNode[]; deletes: NodeId[] }, DomainError> {
   const at = yield* currentIso;
-  const graph = IndexedNodes.of(nodes);
+  const graph = IndexedNodes.over(stored);
   const { written } = yield* syncDomain(() => planNodeAdd(graph, input, id, at));
   const upserts = written.map((w) => present(graph.get(w), "a planned node is in the graph"));
   return { upserts, deletes: [] };
@@ -276,13 +277,13 @@ export interface CanvasWrite {
 
 /**
  * A canvas write as a verb plans it: over the graph a commit attempt reads
- * (`nodes`, and the session, caught up to them), the document it writes and
+ * (`stored`, and the session, caught up to it), the document it writes and
  * the other nodes the same act changes, with whatever else the verb answers
  * from them. Made again on each attempt, as every write core plans is
  * (`GraphWrites.commit`), so a write another process made meanwhile is kept.
  */
 export type CanvasPlan<W extends CanvasWrite, R> = (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
 ) => Effect.Effect<W, CanvasFail, R>;
 
 /** What a canvas write answers: the document as stored, the lints it made and cleared, and its plan. */
@@ -312,10 +313,10 @@ export const commitCanvasEffect = Effect.fn("ext.canvas.commit")(function* <
   const ctx = yield* KbCtx;
   // One stamp per transaction, from the Clock the store's replay overrides.
   const at = yield* currentIso;
-  const committed = yield* (yield* GraphWrites).commit((nodes) =>
+  const committed = yield* (yield* GraphWrites).commit((stored) =>
     Effect.gen(function* () {
       const host = yield* canvasStep(() => assertCanvasHost(ctx, canvasId));
-      const planned = yield* plan(nodes);
+      const planned = yield* plan(stored);
       const doc = stringifyCanvasDoc(planned.doc);
       const canvas = holding(host, doc, at);
       const also = yield* canvasStep(() => planned.also?.(at) ?? []);
@@ -361,6 +362,6 @@ export const createCanvasEffect = Effect.fn("ext.canvas.create")(function* (
     ],
     parent,
   };
-  yield* (yield* GraphWrites).commit((nodes) => planAddEffect(nodes, add, id));
+  yield* (yield* GraphWrites).commit((stored) => planAddEffect(stored, add, id));
   return id;
 });

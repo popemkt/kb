@@ -62,13 +62,19 @@ const graphArb: fc.Arbitrary<KbNode[]> = fc
   .subarray(IDS, { minLength: 2 })
   .chain((ids) => fc.tuple(...ids.map(nodeArb)));
 
-/** One edit: a node written whole (made, if it was not there), or one deleted. */
+/** One edit: a node written whole (made, if it was not there), written twice, or one deleted. */
 const txArb: fc.Arbitrary<StoreTx> = fc.oneof(
   {
     weight: 4,
     arbitrary: pick(IDS)
       .chain(nodeArb)
       .map((n) => ({ upserts: [n], deletes: [] })),
+  },
+  {
+    weight: 1,
+    arbitrary: pick(IDS)
+      .chain((id) => fc.tuple(nodeArb(id), nodeArb(id)))
+      .map((upserts) => ({ upserts, deletes: [] })),
   },
   { weight: 1, arbitrary: pick(IDS).map((id) => ({ upserts: [], deletes: [id] })) },
 );

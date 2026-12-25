@@ -20,7 +20,6 @@
       "domain/model/src/actor.ts": 1,
       "domain/model/src/errors.ts": 8,
       "domain/model/src/local-date.ts": 1,
-      "domain/model/src/node-graph.ts": 3,
       "domain/model/src/resolve.ts": 9,
       "domain/model/src/view-node.ts": 1,
       "domain/query/src/ir/conditions.ts": 7,

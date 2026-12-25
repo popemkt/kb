@@ -62,6 +62,8 @@ export interface Relation {
 
 /** A relation as {@link Facts} keeps it in step with the table. */
 interface KeptRelation extends Relation {
+  /** Of the nodes read so far, those that hold `target`: whom to read again once it is gone. */
+  naming(target: Entity): Iterable<Entity>;
   /** Take `e` as it now stands, having stood as `was`; the facts that came and went go to `changed`. */
   restate(e: Entity, was: KbNode | undefined, changed: ChangedFact[]): void;
 }
@@ -79,6 +81,13 @@ class Holders {
   get(v: Value): Iterable<Entity> {
     const held = this.#of.get(v);
     return held === undefined ? [] : held instanceof Entity ? [held] : held;
+  }
+
+  /** Who holds `v`, and nobody after. */
+  take(v: Value): Iterable<Entity> {
+    const held = this.get(v);
+    this.#of.delete(v);
+    return held;
   }
 
   add(v: Value, e: Entity): void {
@@ -153,6 +162,11 @@ class Column implements KeptRelation {
       : this.#entities.size / Math.max(1, this.#holders.distinct);
   }
 
+  /** None: a node's own text or time is no other node. */
+  naming(): Iterable<Entity> {
+    return [];
+  }
+
   restate(e: Entity, was: KbNode | undefined, changed: ChangedFact[]): void {
     const before = was === undefined ? undefined : this.#read(was);
     const after = e.node === undefined ? undefined : this.#read(e.node);
@@ -187,6 +201,9 @@ class Identity extends Column {
   }
 }
 
+/** What a {@link Values} reads off a node, which is `e`'s. */
+type Reading = (node: KbNode, e: Entity) => readonly Value[];
+
 /**
  * An attribute a node holds any number of values of: its children, a field,
  * a derived reference. The values are remembered as they are first read, one
@@ -197,13 +214,14 @@ class Identity extends Column {
 class Values implements KeptRelation {
   readonly one = null;
   readonly #entities: ReadonlyMap<NodeId, Entity>;
-  readonly #read: (node: KbNode) => readonly Value[];
+  readonly #read: Reading;
   /** What is remembered: every node read so far, or once `#whole`, every node that holds a value. */
   readonly #values = new Map<Entity, readonly Value[]>();
   #whole = false;
+  /** Who holds each value of `#values`, from the first time it is asked. */
   #holders: Holders | null = null;
 
-  constructor(entities: ReadonlyMap<NodeId, Entity>, read: (node: KbNode) => readonly Value[]) {
+  constructor(entities: ReadonlyMap<NodeId, Entity>, read: Reading) {
     this.#entities = entities;
     this.#read = read;
   }
@@ -212,16 +230,20 @@ class Values implements KeptRelation {
     const known = this.#values.get(e);
     if (known !== undefined) return known;
     if (this.#whole || e.node === undefined) return NONE;
-    const values = this.#read(e.node);
-    this.#values.set(e, values);
+    const values = this.#read(e.node, e);
+    this.#remember(e, values);
     return values;
   }
 
   holding(v: Value): Iterable<Entity> {
+    this.#readAll();
     if (!Array.isArray(v)) return this.#held().get(v);
     // A vector is found by what it holds, which no map keyed by value can say.
-    this.#readAll();
     return [...this.#values].flatMap(([e, values]) => (includes(values, v) ? [e] : []));
+  }
+
+  naming(target: Entity): Iterable<Entity> {
+    return this.#held().get(target);
   }
 
   all(): Iterable<Entity> {
@@ -248,39 +270,58 @@ class Values implements KeptRelation {
     const known = this.#values.get(e);
     // Never read: no answer was made from what it held, so what it holds now is all the news.
     const before = known ?? NONE;
-    const after = e.node === undefined ? NONE : this.#read(e.node);
+    const after = e.node === undefined ? NONE : this.#read(e.node, e);
+    // A node that is gone is not remembered, not even as one read to hold nothing.
+    if (after.length > 0 || (!this.#whole && e.node !== undefined)) this.#values.set(e, after);
+    else this.#values.delete(e);
     if (before.length === after.length && before.every((v, i) => sameValue(v, after[i]))) return;
+    const [stood, stands] = [among(before), among(after)];
     for (const v of before) {
-      if (includes(after, v)) continue;
+      if (stands(v)) continue;
       changed.push({ e, v });
       this.#holders?.delete(v, e);
     }
     for (const v of after) {
-      if (includes(before, v)) continue;
+      if (stood(v)) continue;
       changed.push({ e, v });
       this.#holders?.add(v, e);
     }
-    if (after.length > 0 || (!this.#whole && e.node !== undefined)) this.#values.set(e, after);
-    else this.#values.delete(e);
   }
 
   #readAll(): void {
     if (this.#whole) return;
     for (const e of this.#entities.values()) {
-      const values = this.#values.get(e) ?? (e.node === undefined ? NONE : this.#read(e.node));
-      if (values.length > 0) this.#values.set(e, values);
-      else this.#values.delete(e);
+      const known = this.#values.get(e);
+      if (known?.length === 0) this.#values.delete(e);
+      if (known !== undefined || e.node === undefined) continue;
+      const values = this.#read(e.node, e);
+      if (values.length > 0) this.#remember(e, values);
     }
     this.#whole = true;
   }
 
+  #remember(e: Entity, values: readonly Value[]): void {
+    this.#values.set(e, values);
+    if (this.#holders !== null) for (const v of values) this.#holders.add(v, e);
+  }
+
   #held(): Holders {
     if (this.#holders !== null) return this.#holders;
-    this.#readAll();
     const holders = new Holders();
     for (const [e, values] of this.#values) for (const v of values) holders.add(v, e);
     this.#holders = holders;
     return holders;
+  }
+}
+
+/**
+ * What is read off a node's children as a list: `:node/children`, and
+ * `:node/child-order`. A value is a list or a place in one, and does not say
+ * whom it names; {@link Facts} keeps that.
+ */
+class Listing extends Values {
+  override naming(): Iterable<Entity> {
+    return [];
   }
 }
 
@@ -297,6 +338,12 @@ export function sameValue(a: Value, b: Value): boolean {
 
 export function includes(values: readonly Value[], v: Value): boolean {
   return values.some((each) => sameValue(each, v));
+}
+
+/** {@link includes} over `values`, asked of many: only a vector is looked for one by one. */
+function among(values: readonly Value[]): (v: Value) => boolean {
+  const plain = new Set(values);
+  return (v) => plain.has(v) || (Array.isArray(v) && includes(values, v));
 }
 
 function distinct(values: readonly Value[]): readonly Value[] {
@@ -323,12 +370,17 @@ export class Facts {
   readonly #derived: readonly DerivedRef[];
   readonly #entities = new Map<NodeId, Entity>();
   readonly #relations = new Map<string, KeptRelation>();
+  /**
+   * Each id a relation looked up that no value of it names, and the entities
+   * it was read for: an id no node has, and a child in a {@link Listing}.
+   * They are read again when that id appears or vanishes.
+   */
+  readonly #askers = new Holders();
 
   constructor(table: NodeTable, derived: readonly DerivedRef[]) {
     this.#table = table;
     this.#derived = derived;
     for (const node of table.allNodes()) this.#entities.set(node.id, new Entity(node));
-    table.follow();
   }
 
   /** How many nodes there are. */
@@ -379,14 +431,21 @@ export class Facts {
 
   /**
    * Follow a change the table took: the entities it made, moved and dropped,
-   * then every relation a query has read. Answers the facts that came and
-   * went, by attribute; an attribute no query has read is not among them.
+   * then every relation a query has read, at each of those, at each node the
+   * change restates, and at each read to name one it made or dropped.
+   * Answers the facts that came and went, by attribute; an attribute no
+   * query has read is not among them.
    */
   follow(change: NodeChange): ReadonlyMap<string, readonly ChangedFact[]> {
     const was = new Map<Entity, KbNode | undefined>();
+    const reread = (e: Entity): void => {
+      if (!was.has(e)) was.set(e, e.node);
+    };
     for (const id of change.removed) {
       const e = this.#entities.get(id);
       if (e === undefined) continue;
+      for (const relation of this.#relations.values())
+        for (const holder of relation.naming(e)) reread(holder);
       was.set(e, e.node);
       e.node = undefined;
       this.#entities.delete(id);
@@ -404,8 +463,10 @@ export class Facts {
     }
     for (const { id } of change.restated) {
       const e = this.#entities.get(id);
-      if (e !== undefined && !was.has(e)) was.set(e, e.node);
+      if (e !== undefined) reread(e);
     }
+    for (const id of [...change.created, ...change.removed])
+      for (const e of this.#askers.take(id)) reread(e);
     const changed = new Map<string, readonly ChangedFact[]>();
     for (const [attr, relation] of this.#relations) {
       const facts: ChangedFact[] = [];
@@ -427,14 +488,16 @@ export class Facts {
       case ":node/updated-at":
         return new Column(entities, (node) => node.updatedAt);
       case ":node/child":
-        return new Values(entities, (node) => distinct(this.#children(node)));
+        return new Values(entities, (node, e) =>
+          distinct(node.children.flatMap((id) => this.#target(id, e) ?? [])),
+        );
       case ":node/child-order":
-        return new Values(entities, (node) =>
-          node.children.flatMap((id, i) => (entities.has(id) ? [i] : [])),
+        return new Listing(entities, (node, e) =>
+          node.children.flatMap((id, i) => (this.#listed(id, e) === undefined ? [] : [i])),
         );
       case ":node/children":
-        return new Values(entities, (node) => {
-          const children = this.#children(node);
+        return new Listing(entities, (node, e) => {
+          const children = node.children.flatMap((id) => this.#listed(id, e) ?? []);
           return children.length === 0 ? NONE : [children];
         });
       default:
@@ -443,26 +506,35 @@ export class Facts {
   }
 
   /** How a field's or a derived attribute's values are read off a node; an attribute nobody states has none. */
-  #reader(attr: string): (node: KbNode) => readonly Value[] {
+  #reader(attr: string): Reading {
     if (attr.startsWith(FIELD)) {
       const field = attr.slice(FIELD.length);
-      return (node) => {
+      return (node, e) => {
         const values = node.props[field];
         if (values === undefined) return NONE;
         return distinct(
-          values.map((pv) => (pv.t === "ref" ? (this.#entities.get(pv.v) ?? pv.v) : pv.v)),
+          values.map((pv) => (pv.t === "ref" ? (this.#target(pv.v, e) ?? pv.v) : pv.v)),
         );
       };
     }
     const entry = this.#derived.find((each) => each.attr === attr);
     if (entry === undefined) return () => NONE;
-    return (node) => {
+    return (node, e) => {
       const targets = derivedTargets(node, entry, this.#table.readsOf(node.id));
-      return distinct(targets.flatMap(({ id }) => this.#entities.get(id) ?? []));
+      return distinct(targets.flatMap(({ id }) => this.#target(id, e) ?? []));
     };
   }
 
-  #children(node: KbNode): Entity[] {
-    return node.children.flatMap((id) => this.#entities.get(id) ?? []);
+  /** The node `id` names, looked up for `e`, which holds it. */
+  #target(id: NodeId, e: Entity): Entity | undefined {
+    const target = this.#entities.get(id);
+    if (target === undefined) this.#askers.add(id, e);
+    return target;
+  }
+
+  /** The node `id` names, looked up for `e`, which holds only its place in a list. */
+  #listed(id: NodeId, e: Entity): Entity | undefined {
+    this.#askers.add(id, e);
+    return this.#entities.get(id);
   }
 }

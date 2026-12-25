@@ -8,10 +8,10 @@ import {
   fieldTypeValue,
   isFieldType,
   parseTypedValue,
-  resolveFieldId,
+  resolveFieldIn,
+  type StoredGraph,
   SYSTEM_IDS,
   type FieldType,
-  type KbNode,
   type ParseContext,
   type PropValue,
   LIST_ONTOLOGIES_QUERY,
@@ -26,18 +26,18 @@ export interface PlannedAction {
 type DeclaredTypes = (field: string) => FieldType;
 
 /**
- * The declared types of the fields in `nodes`, looked up the way actions
+ * The declared types of the fields in `stored`, looked up the way actions
  * resolve a field name.
  *
  * A field that does not exist yet is text: that is what `--create` mints, and
  * without `--create` the action reports the missing field itself. An ambiguous
  * name is not guessed at — the resolver's error surfaces as it would anywhere.
  */
-export function declaredTypes(nodes: KbNode[]): DeclaredTypes {
+export function declaredTypes(stored: StoredGraph): DeclaredTypes {
   return (field) => {
     try {
-      const id = resolveFieldId(nodes, field);
-      const nodeOf = (nodeId: string) => nodes.find((node) => node.id === nodeId);
+      const id = resolveFieldIn(stored, field);
+      const nodeOf = (nodeId: string) => stored.get(nodeId);
       return fieldTypeOf(nodeOf(id)?.props, nodeOf);
     } catch (err) {
       if (err instanceof ResolveError && err.code === "not_found") return "text";

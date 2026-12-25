@@ -13,7 +13,7 @@
  * transaction.
  */
 import { Context, Effect } from "effect";
-import { DomainError, domainError, type KbNode, type NodeId } from "@kb/model";
+import { DomainError, domainError, type KbNode, type NodeId, type StoredGraph } from "@kb/model";
 import { Role, Service, roleCall, type Kernel } from "@kb/plugin";
 import { CAPTURE_TARGET_ROLE } from "./roles.ts";
 
@@ -24,8 +24,8 @@ export interface CapturePlan {
   readonly upserts: readonly KbNode[];
 }
 
-/** The place for a capture into the store that holds `nodes`. */
-export type CapturePlanner = (nodes: readonly KbNode[]) => Effect.Effect<CapturePlan, DomainError>;
+/** The place for a capture into the store that holds `stored`. */
+export type CapturePlanner = (stored: StoredGraph) => Effect.Effect<CapturePlan, DomainError>;
 
 /** The registry kernel's key of `ui.capture-target`; the page's is `CaptureTargetService` in `@kb/ui-sdk`. */
 export const CapturePlannerService = Service<CapturePlanner>()(CAPTURE_TARGET_ROLE.role, {
@@ -43,8 +43,8 @@ const CAPTURE_BUDGET_MS = 5_000;
 
 /** The capture target as `kernel`'s elected provider answers it, demoted to the next on a fault. */
 export function kernelCaptureTarget(kernel: Kernel): CapturePlanner {
-  return (nodes) =>
-    roleCall(kernel, CapturePlannerRole, (plan) => plan(nodes), CAPTURE_BUDGET_MS).pipe(
+  return (stored) =>
+    roleCall(kernel, CapturePlannerRole, (plan) => plan(stored), CAPTURE_BUDGET_MS).pipe(
       Effect.mapError((error) =>
         error instanceof DomainError
           ? error
