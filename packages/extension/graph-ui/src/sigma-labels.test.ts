@@ -10,6 +10,7 @@ import type { Settings } from "sigma/settings";
 import {
   drawGraphHover,
   drawGraphLabel,
+  graphLinkLabels,
   placeGraphLabels,
   reserveInGraphLabels,
   resetGraphLabels,
@@ -21,7 +22,7 @@ import { contributedTheme } from "./contributed-themes";
 type LabelData = Parameters<Settings["defaultDrawNodeLabel"]>[1];
 
 function fakeContext(pass: "sigma-labels" | "sigma-hovers" = "sigma-labels") {
-  const drawn: { text: string; x: number }[] = [];
+  const drawn: { text: string; x: number; y: number }[] = [];
   const canvas = {
     width: 800,
     height: 600,
@@ -48,7 +49,9 @@ function fakeContext(pass: "sigma-labels" | "sigma-hovers" = "sigma-labels") {
     stroke: () => {},
     restore: () => {},
     strokeText: () => {},
-    fillText: (text: string, x: number) => drawn.push({ text, x }),
+    translate: () => {},
+    rotate: () => {},
+    fillText: (text: string, x: number, y: number) => drawn.push({ text, x, y }),
   };
   return { ctx: ctx as unknown as CanvasRenderingContext2D, canvas, drawn };
 }
@@ -61,7 +64,7 @@ function world() {
   const sample = (out: GraphNodeBox[]) => {
     // Viewport position = layout position shifted by the camera.
     const x = 300 + state.layoutX - state.cameraX;
-    out.push({ x: x - 10, y: 290, width: 20, height: 20, degree: 0 });
+    out.push({ id: "other", x: x - 10, y: 290, width: 20, height: 20, degree: 0 });
   };
   return { state, sample };
 }
@@ -69,13 +72,32 @@ function world() {
 /** One node box covering the whole frame, of `degree`. */
 function around(degree: number) {
   return (out: GraphNodeBox[]) => {
-    out.push({ x: 0, y: 0, width: 800, height: 600, degree });
+    out.push({ id: "wall", x: 0, y: 0, width: 800, height: 600, degree });
   };
 }
 
 function label(x: number): LabelData {
   return { x, y: 300, size: 4, label: "A label", color: "#000" };
 }
+
+/** A hub at the middle of the frame with `count` leaves round it. */
+const star = (count: number, ring: number) => [
+  { x: 400, y: 300, size: 30, label: "The hub", degree: count },
+  ...Array.from({ length: count }, (_, i) => {
+    const turn = (2 * Math.PI * i) / count;
+    const [x, y] = [400 + ring * Math.cos(turn), 300 + ring * Math.sin(turn)];
+    return { x, y, size: 9, label: `Leaf ${i}`, degree: 1 };
+  }),
+];
+
+/** How far a point is from that hub. */
+const fromHub = (at: { x: number; y: number }) => Math.hypot(at.x - 400, at.y - 300);
+
+/** A small node with a name. */
+const leafAt = (x: number, y: number) => ({ x, y, size: 5, label: "A small node", degree: 1 });
+
+/** A node that blocks a leaf's name, and has none itself. */
+const wall = (x: number, y: number) => ({ x, y, size: 20, label: "", degree: 1 });
 
 describe("2D label placement samples the drawn frame", () => {
   const INK = { text: "#111", ground: "#fff" };
@@ -110,7 +132,7 @@ describe("2D label placement samples the drawn frame", () => {
     const { state, sample } = world();
     resetGraphLabels([canvas as unknown as HTMLCanvasElement], sample);
     // The node leaves x = 300 before the labels are drawn.
-    state.layoutX = 200;
+    state.layoutX = -200;
     // A label right of a node at 270 covers 280–330: the old place, now empty.
     drawGraphLabel(ctx, label(270), settings);
     placeGraphLabels(canvas as unknown as HTMLCanvasElement);
@@ -160,7 +182,7 @@ describe("2D label placement samples the drawn frame", () => {
   it("always draws the hover label, even when no side is clear", () => {
     const hovers = fakeContext("sigma-hovers");
     resetGraphLabels([hovers.canvas] as unknown as HTMLCanvasElement[], (out) =>
-      out.push({ x: 0, y: 0, width: 800, height: 600, degree: 0 }),
+      out.push({ id: "wall", x: 0, y: 0, width: 800, height: 600, degree: 0 }),
     );
     drawGraphHover(hovers.ctx, label(330), settings);
     expect(hovers.drawn).toHaveLength(1);
@@ -192,7 +214,7 @@ describe("2D label placement samples the drawn frame", () => {
     expect(drawn).toHaveLength(0);
   });
 
-  it("keeps a match's label off its own node where the frame's edge pushes it back", () => {
+  it("keeps a match's label off its own node at the frame's edge", () => {
     const { ctx, canvas, drawn } = fakeContext();
     const el = canvas as unknown as HTMLCanvasElement;
     // What a search names may stand over any node, but its own dot is what it names.
@@ -200,9 +222,12 @@ describe("2D label placement samples the drawn frame", () => {
     const at = { ...label(790), key: "match", matched: true };
     drawGraphLabel(ctx, at, settings);
     placeGraphLabels(el);
-    const width = "A label".length * 6;
-    expect(drawn).toHaveLength(1);
-    expect((drawn[0]?.x ?? 0) + width).toBeLessThan(790 - at.size);
+    const [name] = drawn;
+    if (name === undefined) throw new Error("the match is not named");
+    const [right, half] = [name.x + name.text.length * 6, settings.labelSize / 2];
+    expect(right).toBeLessThanOrEqual(800);
+    const beside = right < at.x - at.size;
+    expect(beside || Math.abs(name.y - at.y) > at.size + half).toBe(true);
   });
 
   it("names the node in focus once, though both passes ask", () => {
@@ -243,5 +268,143 @@ describe("2D label placement samples the drawn frame", () => {
     placeGraphLabels(el);
     setGraphLabelPaint(INK, contributedTheme("matte").labels);
     expect(drawn.map((d) => d.text)).toEqual(["HUB"]);
+  });
+
+  /** Draw the names of `nodes` in one frame over them, and answer what was drawn where. */
+  function named(
+    nodes: readonly (Pick<LabelData, "x" | "y" | "size" | "label"> & { degree: number })[],
+  ) {
+    const { ctx, canvas, drawn } = fakeContext();
+    const el = canvas as unknown as HTMLCanvasElement;
+    resetGraphLabels([el], (out) => {
+      nodes.forEach(({ x, y, size, degree }, i) =>
+        out.push({
+          id: `n${i}`,
+          x: x - size,
+          y: y - size,
+          width: size * 2,
+          height: size * 2,
+          degree,
+        }),
+      );
+    });
+    nodes.forEach((node, i) =>
+      drawGraphLabel(ctx, { ...node, key: `n${i}`, color: "#000" }, settings),
+    );
+    placeGraphLabels(el);
+    return drawn;
+  }
+
+  it("names a hub and every leaf round it, a leaf at its side on its outer side", () => {
+    const nodes = star(28, 200);
+    const drawn = named(nodes);
+    expect(new Set(drawn.map((d) => d.text))).toEqual(new Set(nodes.map((n) => n.label)));
+    for (const { text, x, y } of drawn) {
+      const node = nodes.find((n) => n.label === text);
+      if (node === undefined || Math.abs(node.x - 400) <= Math.abs(node.y - 300)) continue;
+      const middle = { x: x + (text.length * 6) / 2, y };
+      expect(fromHub(middle)).toBeGreaterThan(fromHub(node));
+    }
+  });
+
+  it("sets a long name shorter where it finds no place whole, rather than not at all", () => {
+    const long = "A name much longer than the room there is";
+    // Its neighbours leave no side of it room for the whole name.
+    const drawn = named([
+      { x: 400, y: 300, size: 5, label: long, degree: 1 },
+      wall(230, 300),
+      wall(570, 300),
+      wall(400, 265),
+      wall(400, 335),
+    ]);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]?.text).toMatch(/^A name.*…$/);
+    expect((drawn[0]?.text.length ?? 0) * 6).toBeLessThanOrEqual(110);
+  });
+
+  it("never sets a leaf's name where its hub's would stand", () => {
+    // The leaf's one free side is its left, where a long name would run over the hub's top.
+    const drawn = named([
+      { x: 400, y: 300, size: 30, label: "", degree: 9 },
+      { x: 500, y: 257, size: 5, label: "A leaf's long name", degree: 1 },
+      { x: 590, y: 257, size: 60, label: "", degree: 9 },
+    ]);
+    for (const { text, x, y } of drawn) {
+      const [right, bottom] = [x + text.length * 6, y + 10];
+      expect(right > 370 && x < 430 && bottom > 262).toBe(false);
+    }
+  });
+
+  it("cuts a name to the room before the frame's edge only where all of it has no place", () => {
+    const [node, away] = [
+      { x: 700, y: 300, size: 5, label: "A name longer than that", degree: 1 },
+      { x: 100, y: 300, size: 5, label: "", degree: 1 },
+    ];
+    const [whole] = named([node, away]);
+    expect(whole?.text).toBe(node.label);
+    // Nodes over it, under it and before it: only the side toward the edge is free.
+    const [cut] = named([node, away, wall(700, 265), wall(700, 335), wall(660, 300)]);
+    expect(cut?.text).toMatch(/^A name.*…$/);
+    expect(cut?.x).toBeGreaterThan(705);
+    expect((cut?.x ?? 0) + (cut?.text.length ?? 0) * 6).toBeLessThanOrEqual(800);
+  });
+
+  it("names no node panned out of the frame, whose name at the edge would read as another's", () => {
+    const past = [leafAt(806, 300), leafAt(-6, 300), leafAt(400, 606), leafAt(400, -6)];
+    expect(named(past)).toEqual([]);
+    expect(named([leafAt(803, 300)])).toHaveLength(1);
+  });
+
+  describe("a link's name", () => {
+    const linkSettings = { ...settings, edgeLabelSize: 10, edgeLabelColor: { color: "#555" } };
+    /** Ask for the names of links from (`from`) to (`to`), each called "contains", in one frame; how many were drawn. */
+    function linkNames(
+      links: readonly (readonly [{ x: number; y: number }, { x: number; y: number }])[],
+      reserved: readonly { x: number; y: number; width: number; height: number }[] = [],
+    ) {
+      const { ctx, canvas, drawn } = fakeContext();
+      const el = canvas as unknown as HTMLCanvasElement;
+      resetGraphLabels([el], () => {});
+      for (const box of reserved) reserveInGraphLabels(el, box);
+      for (const [from, to] of links)
+        graphLinkLabels(0)(
+          ctx,
+          { label: "contains", color: "#000", size: 1 },
+          { ...from, size: 5 },
+          { ...to, size: 5 },
+          linkSettings,
+        );
+      placeGraphLabels(el);
+      return drawn.map((d) => d.text);
+    }
+    const hub = { x: 400, y: 300 };
+
+    it("is drawn along its link, cut to the room between the two nodes, or left out where that says nothing", () => {
+      expect(linkNames([[hub, { x: 600, y: 300 }]])).toEqual(["contains"]);
+      expect(linkNames([[hub, { x: 446, y: 300 }]])).toEqual(["conta…"]);
+      expect(linkNames([[hub, { x: 424, y: 300 }]])).toEqual([]);
+    });
+
+    it("is left out where it would lie on a node's name, or on another link's", () => {
+      const across = { x: 480, y: 290, width: 60, height: 20 };
+      expect(linkNames([[hub, { x: 600, y: 300 }]], [across])).toEqual([]);
+      const [left, right] = [
+        { x: 380, y: 100 },
+        { x: 420, y: 100 },
+      ];
+      expect(linkNames([[hub, left]])).toHaveLength(1);
+      expect(
+        linkNames([
+          [hub, left],
+          [hub, { x: 384, y: 100 }],
+        ]),
+      ).toHaveLength(1);
+      expect(
+        linkNames([
+          [hub, left],
+          [hub, right],
+        ]),
+      ).toHaveLength(2);
+    });
   });
 });

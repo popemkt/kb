@@ -1364,6 +1364,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A seeded sys icon field and refInkOf reading it.
 - **node** — `01M3KA3BHNPNB8VX34HD8P2JCB`
 
+### GAP: nothing checks that a key hint is written by keyHint
+
+- **expected** — UI code that shows a chord calls `keyHint` or `commandKey` from @kb/ui-sdk, and a hand-written ⌘, ⌥, ⇧, ⌃, Cmd, or a modifier's name before "+", "-click" or "-drag" in a drawn string is refused.
+- **current** — DESIGN-UI.md states the rule and every place found follows it, but no lint rule or harness test looks for a new one; a review found two that a search for the symbols alone had missed ("Alt-drag", "shift-click").
+- **impact** — The next hint typed by hand shows a Mac key to a person on Linux or Windows, or the reverse.
+- **closes** — A rule beside harness/lint/design-tokens that refuses those in string literals, templates and JSX text of UI packages, test files and keychord.ts aside, with its rule cases.
+- **node** — `01MAP90NPR3BH8A0DSYNBHD6B4`
+
 ### GAP: nothing checks that a page point is marked where it is drawn
 
 - **expected** — Every point a page component draws contributions of carries pointMark on that box, and a check fails when one does not, so the atlas's map of the page is complete.
@@ -1673,6 +1681,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Draw colour as a value kind in VALUE_KINDS with a swatch picker opened from the slot.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M3KA39WTMVDWE004ZQA59FQ5`
+
+### GAP: the 2D force layout stops by the clock, not when it has settled
+
+- **expected** — A force layout runs until its nodes come to rest, or for a stated number of iterations, so the same graph gives the same picture on a slow machine.
+- **current** — fa2-layout.ts's worker run is stopped 2.5 s after it starts (`SETTLE_TIMEOUT_MS`), whatever it has done by then. On a loaded machine the page took between 12 and 152 layout posts in that time.
+- **impact** — On a slow or busy machine a graph of several hubs can stay a tangle, where the same graph unfolds into separate hubs on a quiet one.
+- **closes** — The run ends on movement below a threshold or a count of iterations, with the time only as an upper bound, and a test that a starved worker still unfolds the graph.
+- **node** — `01MAP90MNZCD92RT6VPVQ67K56`
 
 ### GAP: the action registry is build-once per process though the kernel can unload
 

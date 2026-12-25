@@ -32,6 +32,7 @@ import {
   WORKSPACE_ROOT_ID,
   type OutlineNode,
   type TagBadge,
+  commandKey,
 } from "@kb/ui-sdk";
 import { useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
@@ -321,7 +322,7 @@ describe("reference-row bullet click parity", () => {
 
   it("promises a toggle on a collapsible reference row", async () => {
     const bullet = await renderRefRow();
-    expect(bullet.getAttribute("title")).toBe("Click to toggle, Cmd+click to focus");
+    expect(bullet.getAttribute("title")).toBe(`Click to toggle, ${commandKey("click")} to focus`);
   });
 
   it("a plain click expands the reference row in place, never zooms", async () => {

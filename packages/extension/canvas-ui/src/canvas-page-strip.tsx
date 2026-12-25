@@ -7,6 +7,7 @@
  */
 import { PlusIcon } from "@phosphor-icons/react";
 import { cn } from "@kb/ui-sdk";
+import { withHint } from "./canvas-keymap";
 
 export interface CanvasPageTab {
   readonly id: string;
@@ -27,6 +28,7 @@ export function CanvasPageStrip({
   onOpen: (id: string) => void;
   onNew: () => void;
 }) {
+  const open = withHint("Open this page", { type: "page", step: -1 }, { type: "page", step: 1 });
   return (
     <nav
       aria-label="Pages"
@@ -40,7 +42,7 @@ export function CanvasPageStrip({
           key={page.id}
           type="button"
           aria-current={page.id === current ? "page" : undefined}
-          title={page.id === current ? undefined : "Open this page (⌥← ⌥→)"}
+          title={page.id === current ? undefined : open}
           className={cn(
             "shrink-0 rounded-md px-2 py-0.5 text-label",
             page.id === current

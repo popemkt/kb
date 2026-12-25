@@ -7,6 +7,7 @@ import {
   type CommandContext,
   IconButton,
   isCompositionKey,
+  keyHint,
   menuAnchorOf,
   navigate,
   openAsQuery,
@@ -303,7 +304,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
         />
         {searchText !== "" && (
           <div className="border-t border-foreground/[0.06] px-3 py-1.5 text-caption text-faint-foreground pointer-coarse:hidden">
-            <kbd>Alt+Enter</kbd> to save as a query
+            <kbd>{keyHint({ alt: true }, "Enter")}</kbd> to save as a query
           </div>
         )}
       </div>

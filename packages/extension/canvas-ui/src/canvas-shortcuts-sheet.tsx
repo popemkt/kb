@@ -68,7 +68,7 @@ export function CanvasShortcutsSheet({ open, onClose }: { open: boolean; onClose
               >
                 <span className="truncate text-foreground/75">{row.label}</span>
                 <kbd className="shrink-0 font-mono text-label text-foreground/40">
-                  {chordsOf(row).join(" ")}
+                  {chordsOf(row).join(" · ")}
                 </kbd>
               </div>
             ))}

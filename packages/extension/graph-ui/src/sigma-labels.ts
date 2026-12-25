@@ -13,6 +13,7 @@ import {
   byLabelPriority,
   fitGraphLabel,
   GRAPH_LABEL_WIDTH,
+  graphBoxesOverlap,
   overlapsGraphLabel,
   reserveGraphLabel,
   type GraphLabelBox,
@@ -20,6 +21,7 @@ import {
 
 type LabelData = Parameters<Settings["defaultDrawNodeLabel"]>[1];
 type LabelSettings = Parameters<Settings["defaultDrawNodeLabel"]>[2];
+type DrawLinkLabel = Settings["defaultDrawEdgeLabel"];
 
 /**
  * One frame's label layout, shared by the canvases that draw it (sigma's
@@ -29,46 +31,117 @@ type LabelSettings = Parameters<Settings["defaultDrawNodeLabel"]>[2];
  *
  * Sigma asks for labels cell by cell, not by importance, so the label pass
  * only collects its requests; `placeGraphLabels` (after sigma has drawn)
- * places them in the shared priority order (`byLabelPriority`), each beside
- * its node, clear of what the frame reserved first (a cluster's title), of
- * every label placed before it, and of every node at least as well connected.
+ * places them in the shared priority order (`byLabelPriority`), each at its
+ * node, clear of what the frame reserved first (a cluster's title), of every
+ * label placed before it, and of every node at least as well connected
+ * (`clearest`).
  * The hover pass draws between the two, so the node in focus takes its place
- * first, and a node has one label whichever pass drew it.
+ * first, and a node has one label whichever pass drew it. The links' names
+ * come last, each where it lies clear of every name before it.
  */
 interface LabelFrame {
   readonly sample: (out: GraphNodeBox[]) => void;
-  nodes: GraphNodeBox[] | null;
+  drawn: DrawnNodes | null;
   /** The boxes taken so far: reserved titles, then each placed label. */
   readonly placed: GraphLabelBox[];
   /** Where each node named so far has its label, by id. */
   readonly named: Map<string, LabelPlace>;
-  readonly requests: { ctx: CanvasRenderingContext2D; data: LabelData; settings: LabelSettings }[];
+  readonly requests: LabelRequest[];
+  readonly links: LinkLabelRequest[];
+}
+
+/** A label sigma asked for, and the canvas to draw it on. */
+interface LabelRequest {
+  readonly ctx: CanvasRenderingContext2D;
+  readonly data: LabelData;
+  readonly settings: LabelSettings;
 }
 const frames = new WeakMap<HTMLCanvasElement, LabelFrame>();
 
-/** A drawn node's box, and how connected the node is. */
+/** A link's name sigma asked for, and how far the link's middle stands off a straight line, per its length. */
+interface LinkLabelRequest {
+  readonly ctx: CanvasRenderingContext2D;
+  readonly link: Parameters<DrawLinkLabel>[1];
+  readonly from: Parameters<DrawLinkLabel>[2];
+  readonly to: Parameters<DrawLinkLabel>[3];
+  readonly settings: LabelSettings;
+  readonly bend: number;
+}
+
+/** A drawn node's box, whose it is, and how connected the node is. */
 export interface GraphNodeBox extends GraphLabelBox {
+  readonly id: string;
   readonly degree: number;
 }
 
-function nodesOf(frame: LabelFrame): GraphNodeBox[] {
-  if (frame.nodes === null) {
-    const nodes: GraphNodeBox[] = [];
-    frame.sample(nodes);
-    frame.nodes = nodes;
+/** A frame's drawn nodes, and the middle of them, which labels stand away from. */
+interface DrawnNodes {
+  readonly boxes: readonly GraphNodeBox[];
+  readonly middle: { readonly x: number; readonly y: number };
+}
+
+function drawnIn(frame: LabelFrame): DrawnNodes {
+  if (frame.drawn === null) {
+    const boxes: GraphNodeBox[] = [];
+    frame.sample(boxes);
+    const sum = { x: 0, y: 0 };
+    for (const box of boxes) {
+      sum.x += box.x + box.width / 2;
+      sum.y += box.y + box.height / 2;
+    }
+    const count = Math.max(1, boxes.length);
+    frame.drawn = { boxes, middle: { x: sum.x / count, y: sum.y / count } };
   }
-  return frame.nodes;
+  return frame.drawn;
+}
+
+/** Who a label names: a node, by how well connected it counts as. */
+interface LabelOwner {
+  readonly id: string;
+  readonly degree: number;
 }
 
 /**
- * Whether a label of a node with `degree` may take `box`: clear of every
- * label and title placed before it, and of every drawn node at least as well
- * connected. A label may cover a lesser node: a hub ringed by its leaves is
- * still named, over a leaf rather than not at all.
+ * How many of `nodes` a name of `owner` set at `box` covers: Infinity when
+ * one of them is at least as well connected, for that one it may not cover.
+ * It stays off a better connected one by half a line, so it is never read
+ * as that one's name.
  */
-function reserveFor(frame: LabelFrame, box: GraphLabelBox, degree: number): boolean {
-  const blocking = nodesOf(frame).filter((node) => node.degree >= degree);
-  return !overlapsGraphLabel(box, blocking) && reserveGraphLabel(box, frame.placed);
+function coveredBy(box: GraphLabelBox, owner: LabelOwner, nodes: readonly GraphNodeBox[]): number {
+  const near = { ...box, y: box.y - box.height / 2, height: box.height * 2 };
+  let covered = 0;
+  for (const node of nodes) {
+    if (!graphBoxesOverlap(node.degree > owner.degree ? near : box, node)) continue;
+    if (node.id === owner.id) continue;
+    if (node.degree >= owner.degree) return Infinity;
+    covered += 1;
+  }
+  return covered;
+}
+
+/**
+ * The best of `places` a label may take: clear of every label and title
+ * placed before it, and of every other drawn node at least as well connected
+ * as its own, covering the fewest of the rest; null when there is none. A
+ * hub ringed by its leaves is still named, over a leaf rather than not at
+ * all.
+ */
+function clearest(
+  frame: LabelFrame,
+  places: readonly LabelPlace[],
+  owner: LabelOwner,
+): LabelPlace | null {
+  let best: LabelPlace | null = null;
+  let fewest = Infinity;
+  for (const place of places) {
+    if (fewest === 0) break;
+    if (overlapsGraphLabel(place.box, frame.placed)) continue;
+    const covered = coveredBy(place.box, owner, drawnIn(frame).boxes);
+    if (covered >= fewest) continue;
+    best = place;
+    fewest = covered;
+  }
+  return best;
 }
 
 /**
@@ -105,10 +178,11 @@ export function resetGraphLabels(
 ): void {
   const frame: LabelFrame = {
     sample: sampleNodes,
-    nodes: null,
+    drawn: null,
     placed: [],
     named: new Map(),
     requests: [],
+    links: [],
   };
   for (const canvas of canvases) frames.set(canvas, frame);
 }
@@ -116,88 +190,152 @@ export function resetGraphLabels(
 /** Take `box` for this frame's labels (a cluster's title); false when it is taken. */
 export function reserveInGraphLabels(canvas: HTMLCanvasElement, box: GraphLabelBox): boolean {
   const frame = frames.get(canvas);
-  return frame === undefined || reserveFor(frame, box, Infinity);
+  return frame === undefined || reserveGraphLabel(box, frame.placed);
 }
 
-/** Where a label may stand: its text's start and middle, and the box it covers. */
+/** A name set where it may stand: its text, fitted to the room there, where that starts, and the box it covers. */
 interface LabelPlace {
+  readonly text: string;
   readonly x: number;
   readonly y: number;
   readonly box: GraphLabelBox;
 }
 
-/**
- * A label's text, fitted and set in its style, and the places it may stand,
- * best first: right of its node, left of it, then centred above and below
- * it — a hub ringed by its neighbours on both sides is still labelled over
- * or under itself. Every place is clamped into the frame, and one the clamp
- * pushed back over the node itself is left out while another stands clear.
- */
-function measured(ctx: CanvasRenderingContext2D, data: LabelData, settings: LabelSettings) {
+/** How long a name may be, CSS pixels: one that finds no place is set half as long before it is left out. */
+const LABEL_ROOMS = [GRAPH_LABEL_WIDTH, GRAPH_LABEL_WIDTH / 2];
+/** The shortest a name beside the frame's edge is cut to, CSS pixels: less says nothing. */
+const LEAST_ROOM = GRAPH_LABEL_WIDTH / 4;
+/** The least space between a label's text and the frame's edge. */
+const EDGE = GRAPH_LABEL_PAD + 2;
+
+/** The size of the frame a label is drawn in, CSS pixels. */
+function frameSize({ canvas }: CanvasRenderingContext2D) {
+  const dpr = window.devicePixelRatio || 1;
+  return { width: canvas.width / dpr, height: canvas.height / dpr };
+}
+
+/** Whether any of a node is in the frame its label is drawn in. */
+function inFrame({ ctx, data: { x, y, size } }: LabelRequest): boolean {
+  const { width, height } = frameSize(ctx);
+  return x + size > 0 && x - size < width && y + size > 0 && y - size < height;
+}
+
+/** A node's name in its style, no longer than `room`; leaves the canvas set to its type. */
+function nameIn({ ctx, data, settings }: LabelRequest, room: number): string {
   const { style } = labelLook();
   setGraphLabelType(ctx, style, settings.labelSize);
-  const dpr = window.devicePixelRatio || 1;
-  const viewportWidth = ctx.canvas.width / dpr;
-  const viewportHeight = ctx.canvas.height / dpr;
-  const text = fitGraphLabel(
+  return fitGraphLabel(
     graphLabelText(data.label ?? "", style),
-    (value) => ctx.measureText(value).width,
-    Math.max(60, Math.min(GRAPH_LABEL_WIDTH, viewportWidth - 24)),
+    (text) => ctx.measureText(text).width,
+    Math.max(LEAST_ROOM, Math.min(room, frameSize(ctx).width - 24)),
   );
-  const width = ctx.measureText(text).width;
+}
+
+/**
+ * The places a node's `name` (`nameIn`) may stand, best first: beside its
+ * node on the side away from `middle`, over or under it where the node is
+ * nearly straight above or below, then its other sides. Beside the node the
+ * name is cut to what is left up to the frame's edge, and has no place
+ * where that is too little to read; over and under it, it is moved into the
+ * frame, and has no place where that would put it on its own node while
+ * another stands clear. A place that shows all of the name comes before one
+ * that cuts it.
+ */
+function placesOf(
+  { ctx, data, settings }: LabelRequest,
+  name: string,
+  middle: DrawnNodes["middle"],
+): readonly LabelPlace[] {
+  const { width, height } = frameSize(ctx);
+  const measure = (text: string) => ctx.measureText(text).width;
+  const long = measure(name);
   // The box a label covers: its text and padding, as tall as its halo draws.
-  const boxWidth = width + GRAPH_LABEL_PAD * 2;
   const half = (settings.labelSize + 7) / 2;
-  const clampX = (at: number) =>
-    Math.max(GRAPH_LABEL_PAD + 2, Math.min(at, viewportWidth - width - GRAPH_LABEL_PAD - 2));
-  const clampY = (at: number) => Math.max(half + 2, Math.min(at, viewportHeight - half - 2));
-  const place = (x: number, y: number): LabelPlace => ({
-    x,
-    y,
-    box: { x: x - GRAPH_LABEL_PAD, y: y - half, width: boxWidth, height: half * 2 },
-  });
-  const gap = data.size + GRAPH_LABEL_PAD;
-  const places: LabelPlace[] = [
-    place(clampX(data.x + gap), clampY(data.y)),
-    place(clampX(data.x - gap - width), clampY(data.y)),
-    place(clampX(data.x - width / 2), clampY(data.y - data.size - half - 2)),
-    place(clampX(data.x - width / 2), clampY(data.y + data.size + half + 2)),
-  ];
+  const place = (text: string, length: number, x: number, y: number): LabelPlace => {
+    const at = Math.max(half + 2, Math.min(y, height - half - 2));
+    const wide = length + GRAPH_LABEL_PAD * 2;
+    return {
+      text,
+      x,
+      y: at,
+      box: { x: x - GRAPH_LABEL_PAD, y: at - half, width: wide, height: half * 2 },
+    };
+  };
+  // A pixel off the node, so rounding never puts the box on it.
+  const gap = data.size + GRAPH_LABEL_PAD + 1;
+  /** Beside the node, `space` wide: the name starts or ends where `from` says, for its own length. */
+  const beside = (space: number, from: (length: number) => number) => {
+    if (long <= space) return [place(name, long, from(long), data.y)];
+    if (space < LEAST_ROOM) return [];
+    const text = fitGraphLabel(name, measure, space);
+    const length = measure(text);
+    return [place(text, length, from(length), data.y)];
+  };
+  const [start, end] = [Math.max(EDGE, data.x + gap), Math.min(width - EDGE, data.x - gap)];
+  const centred = Math.max(EDGE, Math.min(data.x - long / 2, width - long - EDGE));
+  // A name is wide and low, so it stands over or under its node only where that is well up or down; the
+  // node in the middle (a hub, within its own size of it) is named over itself, clear of what rings it.
+  const [right, up] = [data.x - middle.x, (middle.y - data.y) / 2];
+  const places = [
+    { outward: up + data.size, at: [place(name, long, centred, data.y - data.size - half - 2)] },
+    { outward: right, at: beside(width - EDGE - start, () => start) },
+    { outward: -right, at: beside(end - EDGE, (length) => end - length) },
+    { outward: -up, at: [place(name, long, centred, data.y + data.size + half + 2)] },
+  ]
+    .toSorted((a, b) => b.outward - a.outward)
+    .flatMap(({ at }) => at)
+    .toSorted((a, b) => Number(a.text !== name) - Number(b.text !== name));
   const own = {
     x: data.x - data.size,
     y: data.y - data.size,
     width: data.size * 2,
     height: data.size * 2,
   };
-  const beside = places.filter((at) => !overlapsGraphLabel(at.box, [own]));
-  return { text, width: boxWidth, places: beside.length > 0 ? beside : places };
+  const clear = places.filter((at) => !graphBoxesOverlap(at.box, own));
+  return clear.length > 0 ? clear : places;
 }
 
-function paint(ctx: CanvasRenderingContext2D, text: string, at: LabelPlace, width: number): void {
+/** Where a node's name stands: at the clearest of its places (`clearest`), or of those it has set half as long; null for none. */
+function placeOf(frame: LabelFrame, request: LabelRequest, owner: LabelOwner): LabelPlace | null {
+  let tried = "";
+  for (const room of LABEL_ROOMS) {
+    const name = nameIn(request, room);
+    // Set as long in both rooms, it has the same places: none.
+    if (name === tried) break;
+    tried = name;
+    const at = clearest(frame, placesOf(request, name, drawnIn(frame).middle), owner);
+    if (at !== null) return at;
+  }
+  return null;
+}
+
+/** Name a node at `at`: draw its label there and take the room for this frame. */
+function setLabel(frame: LabelFrame, { ctx, data }: LabelRequest, at: LabelPlace): void {
+  frame.placed.push(at.box);
+  frame.named.set(data.key, at);
   const { ink, style } = labelLook();
-  paintGraphLabel(ctx, text, { x: at.x, y: at.y, width }, style, ink);
+  paintGraphLabel(ctx, at.text, { x: at.x, y: at.y, width: at.box.width }, style, ink);
 }
 
 /** Sigma's default hover plate is white; own label paint for both 2D views. */
 export const drawGraphLabel: Settings["defaultDrawNodeLabel"] = (ctx, data, settings) => {
   if (data.label === null || data.label.length === 0) return;
   const frame = frames.get(ctx.canvas);
-  if (frame !== undefined && ctx.canvas.classList.contains("sigma-labels")) {
+  const request = { ctx, data, settings };
+  // A node panned out of the frame has no name: at the edge it would read as another's.
+  if (frame === undefined || !inFrame(request)) return;
+  if (ctx.canvas.classList.contains("sigma-labels")) {
     // The label pass: placed later, in priority order.
-    frame.requests.push({ ctx, data, settings });
+    frame.requests.push(request);
     return;
   }
-  const { text, width, places } = measured(ctx, data, settings);
-  const first = places[0];
-  if (first === undefined) return;
   // The hover pass: always drawn, where the frame already named the node, else
-  // wherever is clear of other nodes, else beside it.
-  const nodes = frame === undefined ? [] : nodesOf(frame);
+  // wherever covers the fewest other nodes.
   const at =
-    frame?.named.get(data.key) ?? places.find((p) => !overlapsGraphLabel(p.box, nodes)) ?? first;
-  frame?.placed.push(at.box);
-  frame?.named.set(data.key, at);
-  paint(ctx, text, at, width);
+    frame.named.get(data.key) ??
+    placeOf(frame, request, { id: data.key, degree: Infinity }) ??
+    placesOf(request, nameIn(request, GRAPH_LABEL_WIDTH), drawnIn(frame).middle)[0];
+  if (at !== undefined) setLabel(frame, request, at);
 };
 
 /** A label's rank: sigma hands the node's own attributes through, `degree` and `matched` among them. */
@@ -211,27 +349,84 @@ function rankOf(data: LabelData) {
 }
 
 /**
- * Place and draw this frame's requested labels on `canvas`, in priority
- * order: beside the node, clear of nodes and of what is placed already, or
- * not at all.
+ * Place and draw the labels this frame asked for, once sigma has drawn:
+ * the nodes' in priority order, then the links'. `canvas` is any of the
+ * frame's.
  */
 export function placeGraphLabels(canvas: HTMLCanvasElement): void {
   const frame = frames.get(canvas);
-  if (frame === undefined || frame.requests.length === 0) return;
+  if (frame === undefined) return;
+  placeNodeLabels(frame);
+  for (const request of frame.links.splice(0)) placeLinkLabel(frame, request);
+}
+
+/** Each node's label in its place (`placeOf`), or left out where it has none. */
+function placeNodeLabels(frame: LabelFrame): void {
   const requests = frame.requests
     .splice(0)
     .toSorted((a, b) => byLabelPriority(rankOf(a.data), rankOf(b.data)));
-  for (const { ctx, data, settings } of requests) {
-    if (frame.named.has(data.key)) continue;
-    const { text, width, places } = measured(ctx, data, settings);
-    const { degree, matched } = rankOf(data);
+  for (const request of requests) {
+    const { id, degree, matched } = rankOf(request.data);
+    if (frame.named.has(id)) continue;
     // What a search names is asked for by name: it may stand over any node, never over another label.
-    const over = matched ? Infinity : degree;
-    const free = places.find((p) => reserveFor(frame, p.box, over));
-    if (free === undefined) continue;
-    frame.named.set(data.key, free);
-    paint(ctx, text, free, width);
+    const at = placeOf(frame, request, { id, degree: matched ? Infinity : degree });
+    if (at !== null) setLabel(frame, request, at);
   }
+}
+
+/**
+ * How sigma draws the names of links whose middle stands `bend` of their
+ * length off a straight line: each is asked for here, and placed after the
+ * nodes' (`placeGraphLabels`).
+ */
+export function graphLinkLabels(bend: number): DrawLinkLabel {
+  return (ctx, link, from, to, settings) => {
+    if (typeof link.label !== "string" || link.label.length === 0) return;
+    frames.get(ctx.canvas)?.links.push({ ctx, link, from, to, settings, bend });
+  };
+}
+
+/** The shortest a link's name is cut to: a letter or two of a verb says nothing. */
+const LEAST_LINK_NAME = 4;
+
+/**
+ * Draw a link's name along its middle, under the line and never upside down,
+ * cut to the room between its two discs: when it lies clear of every name
+ * placed before it, a node's or a link's, else not at all. A slanted name
+ * takes the squares it runs through, not the box round them.
+ */
+function placeLinkLabel(frame: LabelFrame, request: LinkLabelRequest): void {
+  const { ctx, link, from, to, settings, bend } = request;
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const length = Math.hypot(dx, dy);
+  const room = length - from.size - to.size;
+  if (room <= 0) return;
+  const size = settings.edgeLabelSize;
+  ctx.font = `${settings.edgeLabelWeight} ${size}px ${settings.edgeLabelFont}`;
+  const name = link.label ?? "";
+  const text = fitGraphLabel(name, (value) => ctx.measureText(value).width, room);
+  if (text !== name && text.length < LEAST_LINK_NAME) return;
+  const width = ctx.measureText(text).width;
+  const middle = (from.size + room / 2) / length;
+  const at = { x: from.x + dx * middle + dy * bend, y: from.y + dy * middle - dx * bend };
+  // The way the name reads, and the way down from it, which is where it hangs.
+  const turn = dx < 0 ? -1 : 1;
+  const along = { x: (dx / length) * turn, y: (dy / length) * turn };
+  const drop = link.size / 2 + size;
+  const squares = Array.from({ length: Math.ceil(width / size) + 1 }, (_, i, half = width / 2) => {
+    const s = Math.min(i * size, width) - half;
+    const down = drop - size / 2;
+    const [x, y] = [at.x + along.x * s - along.y * down, at.y + along.y * s + along.x * down];
+    return { x: x - size / 2, y: y - size / 2, width: size, height: size };
+  });
+  if (squares.some((square) => overlapsGraphLabel(square, frame.placed))) return;
+  frame.placed.push(...squares);
+  ctx.save();
+  ctx.fillStyle = settings.edgeLabelColor.color ?? labelLook().ink.text;
+  ctx.translate(at.x, at.y);
+  ctx.rotate(Math.atan2(along.y, along.x));
+  ctx.fillText(text, -width / 2, drop);
+  ctx.restore();
 }
 
 export const drawGraphHover: Settings["defaultDrawNodeHover"] = (ctx, data, settings) => {

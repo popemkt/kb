@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { Result } from "effect";
 import { ChartView, type ChartSpec } from "@kb/chart";
 import { issueText, paramsIssues } from "@kb/views";
-import { Button, cn } from "@kb/ui-sdk";
+import { Button, cn, commandKey } from "@kb/ui-sdk";
 
 /** The spec as a person reads it: indented JSON. */
 function specText(spec: ChartSpec): string {
@@ -110,7 +110,7 @@ export function SpecEditor({
       <ul className="min-h-7 px-3 py-1.5 text-meta" aria-live="polite">
         {checked.issues === undefined ? (
           <li className="text-muted-foreground">
-            {changed ? "A valid spec. ⌘S saves it." : "The spec this chart draws."}
+            {changed ? `A valid spec. ${commandKey("S")} saves it.` : "The spec this chart draws."}
           </li>
         ) : (
           checked.issues.map((issue) => (

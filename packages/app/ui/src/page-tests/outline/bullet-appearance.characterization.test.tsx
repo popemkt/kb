@@ -18,7 +18,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { stubOutlineNode } from "@/catalog/fixtures";
-import { Bullet, type OutlineNode } from "@kb/ui-sdk";
+import { Bullet, commandKey, type OutlineNode } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 
 function typed(id: string, typeId: string, extra: Partial<OutlineNode> = {}): OutlineNode {
@@ -190,7 +190,7 @@ describe("halo, count and the affordance it promises", () => {
 
   it("a leaf promises only focus, and carries no aria-label", () => {
     const out = html(stubOutlineNode({ id: "n.a", text: "a", collapsed: true }));
-    expect(out).toContain('title="Cmd+click to focus"');
+    expect(out).toContain(`title="${commandKey("click")} to focus"`);
     expect(out).not.toContain("aria-label");
     expect(out).not.toContain("data-bullet-halo");
   });
@@ -207,7 +207,7 @@ describe("halo, count and the affordance it promises", () => {
 
   it("an explicit collapsible=false silences a parent's toggle promise", () => {
     const out = html(parent(true, ["a"]), { collapsible: false });
-    expect(out).toContain('title="Cmd+click to focus"');
+    expect(out).toContain(`title="${commandKey("click")} to focus"`);
     expect(out).not.toContain("data-bullet-halo");
   });
 });

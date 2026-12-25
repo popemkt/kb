@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { withLink, type CanvasItemLink, type CanvasNode, type CanvasWorld } from "@kb/canvas";
+import { withHint } from "./canvas-keymap";
 import { leadsTo, linkOfText, textOfLink } from "./item-link-text";
 import type { CanvasPageTab } from "./canvas-page-strip";
 
@@ -85,7 +86,7 @@ export function LinkRow({
             <button
               type="button"
               className="rounded-md px-1.5 py-0.5 text-label text-foreground/55 hover:bg-foreground/5 hover:text-foreground/85"
-              title="Follow (⌘↵)"
+              title={withHint("Follow", { type: "followLink" })}
               onClick={() => item.link !== undefined && onFollow(item.link)}
             >
               Follow

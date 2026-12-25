@@ -135,6 +135,10 @@ describe("a picture bounded to a focus", () => {
   });
 });
 
+/** How many of what `hub` contains `seen` draws. */
+const drawnFrom = (seen: Picture, hub: string) =>
+  seen.edges.filter((edge) => edge.source === hub).length;
+
 describe("a picture over its node cap", () => {
   test("every node kept is joined to another kept, unless nothing joins it or it stands alone", () => {
     fc.assert(
@@ -152,6 +156,58 @@ describe("a picture over its node cap", () => {
     );
   });
 
+  /** A store of stars that nothing joins to each other: hub `h<i>` contains `sizes[i]` leaves. */
+  const stars = (sizes: readonly number[]) =>
+    sizes.flatMap((size, h) => {
+      const leaves = Array.from({ length: size }, (_, i) => node({ id: `h${h}.${i}` }));
+      return [node({ id: `h${h}`, children: leaves.map((leaf) => leaf.id) }), ...leaves];
+    });
+
+  test("a node with more children than the cap is one hub beside the others", () => {
+    const seen = picture(stars([1000, 40, 30, 20]), ["child"], { maxNodes: 100 });
+    // Each hub's first tenth of the picture, then what room is left, shared evenly.
+    expect([0, 1, 2, 3].map((h) => drawnFrom(seen, `h${h}`))).toEqual([26, 25, 25, 20]);
+    expect(seen.nodes.size).toBe(100);
+  });
+
+  test("a node's second share takes turns with the parts not begun, the best connected first", () => {
+    // `a` contains ten nodes of three leaves each; `b`, which nothing joins to it, two leaves.
+    const a = node({ id: "a", children: Array.from({ length: 10 }, (_, i) => `h${i}`) });
+    const b = [node({ id: "b", children: ["b0", "b1"] }), node({ id: "b0" }), node({ id: "b1" })];
+    const nodes = [a, ...stars(Array.from({ length: 10 }, () => 3)), ...b];
+    const kept = (maxNodes: number) => picture(nodes, ["child"], { maxNodes });
+    // A share is two: `a` brings two, each with two leaves; then its next two, then `b`, and only then its third two.
+    expect(kept(13).nodes.has("b")).toBe(false);
+    expect(drawnFrom(kept(13), "a")).toBe(4);
+    expect(drawnFrom(kept(16), "b")).toBe(2);
+    expect(drawnFrom(kept(16), "a")).toBe(4);
+  });
+
+  test("while there is room, every hub is drawn with a tenth of the picture of its own, or all it has", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 1, max: 60 }), { minLength: 1, maxLength: 8 }),
+        fc.integer({ min: 100, max: 120 }),
+        (sizes, maxNodes) => {
+          const seen = picture(stars(sizes), ["child"], { maxNodes });
+          for (const [h, size] of sizes.entries())
+            expect(drawnFrom(seen, `h${h}`)).toBeGreaterThanOrEqual(Math.min(size, 10));
+        },
+      ),
+    );
+  });
+
+  test("a focus's own neighbours come before what they join, however many it has", () => {
+    const nodes = stars([30]).map((n) => (n.id === "h0.0" ? { ...n, children: ["far"] } : n));
+    const seen = picture([...nodes, node({ id: "far" })], ["child"], {
+      focus: "h0",
+      hops: 2,
+      maxNodes: 31,
+    });
+    expect(seen.nodes.has("far")).toBe(false);
+    expect(drawnFrom(seen, "h0")).toBe(30);
+  });
+
   test("with more tags than the cap, the hubs it keeps are drawn with nodes they join", () => {
     const tags = Array.from({ length: 12 }, (_, i) => `tag${i}`);
     const nodes = tags.flatMap((tag) => [
@@ -161,9 +217,15 @@ describe("a picture over its node cap", () => {
       ),
     ]);
     const seen = picture(nodes, ["prop:sys.f.type"], { maxNodes: 12 });
-    // Two hubs with their five nodes each, not twelve hubs and no line.
-    expect([...seen.nodes].filter((id) => tags.includes(id))).toHaveLength(2);
-    expect(seen.edges).toHaveLength(10);
+    // Four hubs with two of their nodes each, not twelve hubs and no line.
+    expect([...seen.nodes].filter((id) => tags.includes(id))).toHaveLength(4);
+    expect(seen.edges).toHaveLength(8);
     expect(seen.dropped).toBe(60);
+  });
+
+  test("what nothing joins comes after everything something does", () => {
+    const loose = Array.from({ length: 20 }, (_, i) => node({ id: `loose${i}` }));
+    const seen = picture([...loose, ...stars([30])], ["child"], { maxNodes: 25 });
+    expect(drawnFrom(seen, "h0")).toBe(24);
   });
 });

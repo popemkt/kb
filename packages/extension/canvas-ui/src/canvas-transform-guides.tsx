@@ -17,7 +17,7 @@ import {
 import { AXIS_INK } from "./canvas-gizmo";
 import { useShownCamera, type ShownCameraProps } from "./use-shown-camera";
 import { bottomBarClass } from "./canvas-stage-layout";
-import { cn } from "@kb/ui-sdk";
+import { cn, keyHint } from "@kb/ui-sdk";
 
 export interface CanvasTransformGuidesProps extends ShownCameraProps {
   /** The modal transform under way, and the transform its preview shows. */
@@ -87,7 +87,8 @@ export function CanvasTransformGuides({
         )}
         <span className="text-label text-foreground tabular-nums">{readout.value}</span>
         <span className="text-label text-foreground/40">
-          {input.mode === "extrude" ? "" : "X Y Z · ⇧ plane · "}type · ↵ · Esc
+          {input.mode === "extrude" ? "" : `X Y Z · ${keyHint({ shift: true })} plane · `}type · ↵ ·
+          Esc
         </span>
       </div>
     </>

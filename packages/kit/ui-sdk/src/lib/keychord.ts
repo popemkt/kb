@@ -1,8 +1,9 @@
 /**
  * The page's one keyboard boundary: a browser press becomes the shared chord
- * model's event (`@kb/keybindings`) here, once.
+ * model's event (`@kb/keybindings`) here, once, and a chord becomes the
+ * words a person reads it by (`keyHint`).
  */
-import type { KeyChordEvent } from "@kb/keybindings";
+import type { Chord, KeyChordEvent } from "@kb/keybindings";
 
 /** Translate a browser press once at the page/surface keyboard boundary. */
 export function keyChordEvent(
@@ -18,12 +19,33 @@ export function keyChordEvent(
   };
 }
 
+/** The modifiers in the order a hint names them: as Apple's keyboard writes each, and as any other does. */
+const MODIFIERS = [
+  ["ctrl", "⌃", "Ctrl"],
+  ["mod", "⌘", "Ctrl"],
+  ["meta", "⌘", "Meta"],
+  ["alt", "⌥", "Alt"],
+  ["shift", "⇧", "Shift"],
+] as const satisfies readonly (readonly [keyof Chord, string, string])[];
+
+/** The modifiers a hint names, as a chord holds them. */
+type HeldModifiers = Pick<Chord, (typeof MODIFIERS)[number][0]>;
+
 /**
- * `key` held with the command modifier, as this machine's keyboard writes
- * it: `⌘K` on Apple's, `Ctrl K` on any other.
+ * `key` pressed with `held` down, as this machine's keyboard writes it:
+ * `⌘⇧G` on Apple's, `Ctrl Shift G` on any other. With no key, the modifiers
+ * alone. Every chord the page shows a person is written here.
  */
-export const commandKey = (key: string): string =>
-  navigator.userAgent.includes("Mac OS X") ? `⌘${key}` : `Ctrl ${key}`;
+export function keyHint(held: HeldModifiers, key = ""): string {
+  const apple = navigator.userAgent.includes("Mac OS X");
+  const words = MODIFIERS.filter(([modifier]) => held[modifier] === true).map(([, symbol, word]) =>
+    apple ? symbol : word,
+  );
+  return [...new Set(words), key].filter((word) => word !== "").join(apple ? "" : " ");
+}
+
+/** `key` held with the command modifier: `⌘K` on Apple's keyboard, `Ctrl K` on any other. */
+export const commandKey = (key: string): string => keyHint({ mod: true }, key);
 
 /** WebKit's keyCode for a key the IME handled. */
 const IME_KEY_CODE = 229;

@@ -33,18 +33,17 @@ export function byLabelPriority(a: GraphLabelRank, b: GraphLabelRank): number {
   );
 }
 
+/** Whether two boxes overlap (CSS pixels). */
+export function graphBoxesOverlap(a: GraphLabelBox, b: GraphLabelBox): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
 /** Whether `box` overlaps any of `occupied` (CSS pixels). */
 export function overlapsGraphLabel(
   box: GraphLabelBox,
   occupied: readonly GraphLabelBox[],
 ): boolean {
-  return occupied.some(
-    (other) =>
-      box.x < other.x + other.width &&
-      box.x + box.width > other.x &&
-      box.y < other.y + other.height &&
-      box.y + box.height > other.y,
-  );
+  return occupied.some((other) => graphBoxesOverlap(box, other));
 }
 
 /** Reserve labels in priority order in CSS pixels, independently of renderer. */

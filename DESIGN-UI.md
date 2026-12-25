@@ -881,7 +881,10 @@ point's `combine`:
   press is read from the same key domain (`representativeKey`: a place's own
   key, Space's `" "`, a US layout's character where the layout decides), so
   a replacement that names both the place and its character takes the hint
-  with it. Reserved page-owner
+  with it. Every chord the page writes out, in a hint, a tooltip or a
+  sentence, is written by `keyHint` (`@kb/ui-sdk`), as the machine's own
+  keyboard writes it: `⌘⇧G` on Apple's, `Ctrl Shift G` on any other.
+  Reserved page-owner
   bindings remain ahead of conflicting surface-owner claims;
 - a binding over a held chord is refused unless it names the holder in
   `replaces` (the record's §9 default 7: an occupied chord is never taken
@@ -2673,8 +2676,9 @@ rather than by navigation.
   carries its relation's label as sigma's edge label: a typed relation by
   its field node's text, a mention or containment by its verb, read by the
   labels a trace's hops are worded with (`relationOfEdge`); a receding
-  link's label recedes with it. 3D draws none yet (a recorded gap, beside
-  its link weight).
+  link's label recedes with it. Links are named after the nodes, along the
+  link's middle, each only where its name lies on no other. 3D draws none
+  yet (a recorded gap, beside its link weight).
 - **Related, not connected.** With the graph family's setting
   `graph.suggest-relations` on, the selection card lists the drawn nodes
   `suggestOf` finds for the selection, over the kinds the card counts, so a
@@ -2743,15 +2747,19 @@ rather than by navigation.
   every 2D layout, for two and three unequal cluster groups before and
   after separation, and after a size change on a still one: no two discs
   overlap beyond a hair, and the
-  largest radius stays under its stated bound. The camera frames at least
+  largest radius stays under its stated bound. A force layout of fewer than
+  60 nodes is spread wider than its discs ask (`roominess` in
+  `fa2-layout.ts`, at most twice), so a small graph fills its frame with long links and its
+  names have room round it. The camera frames at least
   a stated stretch of the layout (`sigma-frame.ts`), so a graph of one node
   is a dot with its name, not a disc filling the view.
 - **Honest empty and large states.** Zero matches renders guidance rather than
   a blank canvas; invalid EDN surfaces an amber warning chip (`queryError` on
   the lens); a capped lens reports "N of M nodes" in the
-  header's node count (which ones it keeps: DESIGN.md → Kinds, roles and
-  options → View nodes), beside an "edit max-nodes" jump to the perspective
-  node, so the report stays in flow and never covers canvas chrome. Above
+  header's node count, whose tooltip says which ones it keeps (the rule:
+  DESIGN.md → Kinds, roles and options → View nodes), beside an "edit
+  max-nodes" jump to the perspective node, so the report stays in flow and
+  never covers canvas chrome. Above
   `LARGE_GRAPH_THRESHOLD` = 1500 nodes the renderer degrades deliberately:
   `hideEdgesOnMove`, label threshold 12 (from 7), label density 0.5 (from 0.8).
 - Cluster renderer: padded hulls with member-count labels, top-15 cluster cap,
@@ -2800,11 +2808,20 @@ looks like itself (P5).
   bullet theme draws bullets instead, below); labels in the theme's label
   style over a halo of the ground (the default's is soft), their colours
   read once per appearance. A
-  label sits right of its node, else left, else centred above or below it,
-  and never over another label or a drawn node at least as well connected
-  (a hub ringed by its leaves is named over a leaf), so crowded clusters
-  thin their own labels; label density
-  also falls with the square root of the node count past 400. Labels are
+  name stands beside its node on the side away from the middle of the
+  picture, over or under it where the node is well above or below that
+  middle, else on its other sides, wherever it covers the fewest nodes. It
+  never lies on another label, on a node at least as well connected, or
+  close over or under a better connected one, where it would read as that
+  node's name; a hub ringed by its leaves is named over a leaf. Of two places
+  as clear it takes the one that shows all of it, not the one the frame's
+  edge cuts it at, and a name with no place is set half as long before it is
+  left out. A node panned out of the frame has no name. So a neighbourhood
+  small enough to have its links named has most of its nodes named, and
+  crowded clusters thin their own labels. Under 400 nodes, each part of the
+  picture asks for more names the fewer nodes the graph has, and at the
+  `low` label density for one at most; past 400, label density falls with the
+  square root of the node count. Labels are
   placed in one priority, stated once in `graph-ui/src/graph-label-layout.ts`
   (`byLabelPriority`) and used by 2D, cluster and 3D alike: the node in
   focus, then the matches a search names, then the best-connected, then by
@@ -2999,8 +3016,9 @@ looks like itself (P5).
   Switching one redraws only the links (and the particles, which follow the
   curve), in place and carrying their motion.
 - **Reduced motion (M7)** everywhere: fades and flights cut, the 3D layout
-  settles unseen and posts once (and so does each move of a node drag, the
-  layout at rest around where the node now stands), particles and the ambient turn stop, and
+  settles unseen, posts once and is framed where it rests (each move of a
+  node drag posts once too, the layout at rest around where the node now
+  stands), particles and the ambient turn stop, and
   the DOM renderers' transitions are flattened by the global rule.
 
 Not shipped, named: the settings popover (the FA2 live-layout API is wired but

@@ -92,10 +92,10 @@ function seededLens(): GraphLens {
   });
 }
 
-/** Six hubs of eighty leaves each, and a few links between the hubs. */
-function denseLens(): GraphLens {
-  const hubs = Array.from({ length: 6 }, (_, h) => `hub.${h}`);
-  const leaves = hubs.flatMap((hub) => Array.from({ length: 80 }, (_, i) => `${hub}.${i}`));
+/** Hubs of so many leaves each (six of eighty is a dense graph), linked in a row. */
+function denseLens(count = 6, ring = 80): GraphLens {
+  const hubs = Array.from({ length: count }, (_, h) => `hub.${h}`);
+  const leaves = hubs.flatMap((hub) => Array.from({ length: ring }, (_, i) => `${hub}.${i}`));
   const edges = [
     ...leaves.map((leaf) => ({ source: leaf.replace(/\.\d+$/, ""), target: leaf })),
     ...hubs.slice(1).map((hub, i) => ({ source: present(hubs[i], "hub"), target: hub })),
@@ -116,7 +116,7 @@ function denseLens(): GraphLens {
 describe("2D discs after the layout settles", () => {
   for (const [name, lens] of [
     ["the seeded graph", seededLens],
-    ["a dense graph of hubs and leaves", denseLens],
+    ["a dense graph of hubs and leaves", () => denseLens()],
   ] as const) {
     it(`never overlap in ${name}, and the largest stays within its bound`, () => {
       const graph = lens();
@@ -129,6 +129,18 @@ describe("2D discs after the layout settles", () => {
       expect(largest).toBeLessThanOrEqual(1.5 * medianNearest(discs));
     });
   }
+
+  it("spread a hub of a few leaves nearly as wide as one of many, for their names", () => {
+    /** How far a hub's leaves stand from it, by the median. */
+    const linkOf = (ring: number) => {
+      const [hub, ...leaves] = discsOf(settled(denseLens(1, ring)));
+      const { x, y } = present(hub, "the hub");
+      const lengths = leaves.map((leaf) => Math.hypot(leaf.x - x, leaf.y - y));
+      return lengths.toSorted((a, b) => a - b)[ring >> 1] ?? 0;
+    };
+    const many = linkOf(59);
+    for (const few of [8, 14]) expect(linkOf(few)).toBeGreaterThan(0.7 * many);
+  });
 
   it("spaces a hub-and-leaves group by its radii before any separation", () => {
     const { nodes } = denseLens();

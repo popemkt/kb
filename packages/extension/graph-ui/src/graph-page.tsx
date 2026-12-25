@@ -447,6 +447,13 @@ interface GraphPageHeaderProps {
   readonly lensGraph: GraphLens;
 }
 
+/** Which nodes a picture over its cap keeps (`pictureOf`), as its count tells a person. */
+function keptOf({ focus, hops }: Pick<LensPerspective, "focus" | "hops">): string {
+  return focus === null || hops === null
+    ? "The best connected nodes, each with some of what it joins"
+    : "The nodes nearest the focus";
+}
+
 /** The page's header: which perspective, which ontology, which renderer, and what is drawn. */
 function GraphPageHeader({
   ontologyId,
@@ -511,7 +518,10 @@ function GraphPageHeader({
       >
         System nodes
       </button>
-      <span className="text-label text-faint-foreground">
+      <span
+        className="text-label text-faint-foreground"
+        title={lensGraph.dropped > 0 && active ? keptOf(active) : undefined}
+      >
         {lensGraph.dropped > 0
           ? `${lensGraph.nodes.length} of ${lensGraph.nodes.length + lensGraph.dropped} nodes`
           : `${lensGraph.nodes.length} nodes`}{" "}

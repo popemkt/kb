@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 
 import { frameName } from "./canvas-frame-name";
+import { withHint } from "./canvas-keymap";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { NodePicker } from "./node-picker";
 import { type CanvasSelection, selectionEmpty } from "./canvas-selection";
@@ -277,7 +278,7 @@ function SelectionBar({
           compact={compact}
           label="Group"
           mark={<FrameCornersIcon size={18} />}
-          title="Group into a frame (⌘G)"
+          title={withHint("Group into a frame", { type: "group" })}
           onClick={onGroup}
         />
       )}
@@ -286,7 +287,7 @@ function SelectionBar({
           compact={compact}
           label="Ungroup"
           mark={<SelectionSlashIcon size={18} />}
-          title="Ungroup (⌘⇧G)"
+          title={withHint("Ungroup", { type: "ungroup" })}
           onClick={onUngroup}
         />
       )}

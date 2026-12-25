@@ -8,7 +8,7 @@ import {
   WarningIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { IconButton, isCompositionKey } from "@kb/ui-sdk";
+import { IconButton, isCompositionKey, keyHint } from "@kb/ui-sdk";
 import { decideCall, restartChat, sendToAgent, stopAgent, useChat } from "./chat";
 import { Entry } from "./entries";
 import { AgentSettings } from "./settings";
@@ -86,7 +86,8 @@ function Composer() {
         )}
       </div>
       <p className="mt-1.5 px-1 text-caption text-foreground/30">
-        Enter sends, Shift+Enter starts a new line. Your screen goes with each message.
+        Enter sends, {keyHint({ shift: true }, "Enter")} starts a new line. Your screen goes with
+        each message.
       </p>
     </form>
   );

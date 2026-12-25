@@ -1,7 +1,14 @@
 import { useImperativeHandle, useRef, useState } from "react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { addMonths, formatDay, parseDateInput, parseDay, type LocalDate } from "@kb/model";
-import { cn, IconButton, KB_TEXT_CLASS, useAnchoredPosition, type EditHandle } from "@kb/ui-sdk";
+import {
+  cn,
+  IconButton,
+  KB_TEXT_CLASS,
+  keyHint,
+  useAnchoredPosition,
+  type EditHandle,
+} from "@kb/ui-sdk";
 import {
   firstDayOfWeek,
   longDateLabel,
@@ -143,7 +150,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
           onPick={(day) => leave(() => onCommit(formatDay(day)))}
         />
         <p className="mt-1.5 px-1 text-caption text-foreground/25">
-          ↑↓ day · ⇧↑↓ week · PgUp/PgDn month · ↵ set · esc
+          ↑↓ day · {keyHint({ shift: true }, "↑↓")} week · PgUp/PgDn month · ↵ set · esc
         </p>
       </div>
     </div>

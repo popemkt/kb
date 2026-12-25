@@ -1878,8 +1878,14 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   edges the lens draws (`pictureOf` in `@kb/graph-ui`): outward from the focus
   where the lens has a hop bound, nearest first, and else from the best
   connected node, each next one the best connected of those joined to one
-  already kept. A hub is kept with nodes it joins, so a store with more
-  tags than the cap still draws edges.
+  already kept. A node brings what it joins a tenth of the picture at a
+  time. Its second tenth waits until every node drawn has brought its first,
+  and then takes turns with the parts of the graph not begun yet, the best
+  connected first. So a capped graph is an overview: several hubs, each with
+  some of what it joins, and the links between them. A store with more tags
+  than the cap still draws edges, and a list with more children than the
+  cap is one hub of the picture and not all of it. A node nothing joins is
+  kept last.
 - **A graph is a view node whose view is a renderer.** Its `sys.f.view`
   names the renderer, and its lens props are that renderer's params; the
   graphs a surface lists are the view nodes whose view is in the renderer

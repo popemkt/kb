@@ -502,7 +502,7 @@ export { type GraphLabelFace, graphLabelFont, wrapGraphLabel } from "./lib/graph
 export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/indent";
 export { keptLoad } from "./lib/kept-load";
 export { openAsQuery } from "./lib/open-as-query";
-export { commandKey, isCompositionKey, keyChordEvent } from "./lib/keychord";
+export { commandKey, isCompositionKey, keyChordEvent, keyHint } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
   ATTACH_FILE,

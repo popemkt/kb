@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { keyHint } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 
 interface GraphSelectionCardProps {
@@ -87,7 +88,7 @@ export function GraphSelectionCard({
           <button
             type="button"
             className="rounded-md px-2.5 py-1 text-label font-medium text-foreground/50 transition-colors hover:bg-foreground/[0.06] hover:text-foreground/70"
-            title="Trace the paths to another node (or shift-click it)"
+            title={`Trace the paths to another node (or ${keyHint({ shift: true }, "click")} it)`}
             onClick={onTrace}
           >
             Trace to…

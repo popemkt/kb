@@ -1,5 +1,6 @@
 import { textHasAssetRef, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import { isSysPrefixed, type OutlineNode } from "./types";
+import { commandKey } from "./keychord";
 import { nodeTagColors, tagColorFill } from "./tag-color";
 import { hasText } from "./text";
 
@@ -340,7 +341,7 @@ export function bulletAppearance(input: BulletAppearanceInput): BulletAppearance
     tinted: tagColors.length > 0,
     ...resolvePaints(shape, tagColors, input.hasChildren),
     dotSize: input.hasChildren ? BULLET_GEOMETRY.dot.parent : BULLET_GEOMETRY.dot.leaf,
-    title: collapsible ? "Click to toggle, Cmd+click to focus" : "Cmd+click to focus",
+    title: `${collapsible ? "Click to toggle, " : ""}${commandKey("click")} to focus`,
     ariaLabel: resolveAriaLabel(
       kind,
       collapsible,

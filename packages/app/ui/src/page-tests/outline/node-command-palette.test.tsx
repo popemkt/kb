@@ -24,6 +24,7 @@ import {
   frameRows,
   frameViewOf,
   isPinned,
+  keyHint,
   outlinePath,
   MAIN_OUTLINE_HOST,
   outlineHostOfPane,
@@ -436,7 +437,9 @@ describe("node command palette", () => {
     expect(labels()).toContain("Inbox");
     expect(labels()).not.toContain("Plain node");
     expect(labels()).not.toContain("A saved query");
-    expect(dom.document.body.textContent).toContain("⌥↵ leave a reference");
+    expect(dom.document.body.textContent).toContain(
+      `${keyHint({ alt: true }, "↵")} leave a reference`,
+    );
     await pick("Inbox");
     await vi.waitFor(() => expect(childrenOf("n.inbox")).toEqual(["n.plain", "n.query"]));
     expect(useGraphStore.getState().undoStack).toHaveLength(1);
@@ -472,7 +475,7 @@ describe("node command palette", () => {
     await pick("Move and leave reference…");
     expect(labels()).toContain("Inbox");
     expect(labels()).not.toContain("Plain node");
-    expect(dom.document.body.textContent).toContain("⌥↵ move only");
+    expect(dom.document.body.textContent).toContain(`${keyHint({ alt: true }, "↵")} move only`);
     await pick("Inbox");
     await vi.waitFor(() => expect(childrenOf("n.inbox")).toEqual(["n.plain", "n.query"]));
     expect(references("n.plain")).toHaveLength(before.plain + 1);
@@ -1075,7 +1078,7 @@ describe("the global palette on a page", () => {
         await openPalette();
         const text = 'Project "notes"';
         await search(text);
-        expect(container.textContent).toContain("Alt+Enter");
+        expect(container.textContent).toContain(`${keyHint({ alt: true }, "Enter")} to save`);
         await press(dom, paletteInput(), { key: "Enter", altKey: true });
         await vi.waitFor(() => {
           const { rootNodeId: id, wireNodes } = useGraphStore.getState();

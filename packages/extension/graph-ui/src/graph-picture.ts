@@ -70,14 +70,45 @@ function hopsFrom(
   return away;
 }
 
+/** How many hubs a picture over its cap has room for, each with its share of what it joins. */
+const HUBS = 10;
+
+/** A node that may be kept next, and what decides when (`sooner`). */
+interface Candidate {
+  readonly id: string;
+  /** Joined to a node already kept; else it would begin a part of its own. */
+  readonly joined: boolean;
+  /** Its steps from the picture's root; 0 where the picture has none. */
+  readonly away: number;
+  /** Which of its neighbour's shares it is of: 0 for the first. One that would begin a part waits with the second. */
+  readonly turn: number;
+  readonly degree: number;
+  /** Its place among what its neighbour brings, best connected first. */
+  readonly place: number;
+}
+
+function sooner(a: Candidate, b: Candidate): number {
+  return (
+    a.away - b.away ||
+    a.turn - b.turn ||
+    b.degree - a.degree ||
+    a.place - b.place ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
 /**
  * `max` of `ids`, grown outward so the nodes kept are joined to each other:
  * from the root where the picture has one, nearest first (`away`), so every
  * node kept keeps its way back; else from the best connected, each next node
- * the best connected of those joined to one already kept. Where nothing more
- * is joined, the next part starts at its own best connected. A hub is kept
- * with nodes it joins, never as one of a crowd of hubs with nothing between
- * them.
+ * the best connected of those joined to one already kept.
+ *
+ * A node brings its neighbours a share at a time, a tenth of the picture
+ * (`HUBS`). Its second share waits until every first one is drawn, and then
+ * takes turns with the parts not begun yet, best connected first: a node with
+ * more neighbours than the cap is one hub among the others, not the whole
+ * picture. A hub is kept with nodes it joins, never as one of a crowd of hubs
+ * with nothing between them, and what nothing joins comes last.
  */
 function grown(
   ids: ReadonlySet<string>,
@@ -85,21 +116,30 @@ function grown(
   max: number,
   away: ReadonlyMap<string, number> | null,
 ): Set<string> {
-  const order = (a: string, b: string) =>
-    (away?.get(a) ?? 0) - (away?.get(b) ?? 0) ||
-    degreeOf(adjacency, b) - degreeOf(adjacency, a) ||
-    (a < b ? -1 : a > b ? 1 : 0);
+  const share = Math.ceil(max / HUBS);
+  const candidate = (id: string, joined: boolean): Candidate => {
+    const degree = degreeOf(adjacency, id);
+    const turn = degree === 0 ? Number.MAX_SAFE_INTEGER : 1;
+    return { id, joined, away: away?.get(id) ?? 0, turn, degree, place: 0 };
+  };
   const kept = new Set<string>();
-  const joined = new Heap(order);
-  for (const start of [...ids].toSorted(order)) {
-    if (kept.has(start)) continue;
-    joined.push(start);
-    for (let id = joined.pop(); id !== undefined; id = joined.pop()) {
-      if (kept.size >= max) return kept;
-      if (kept.has(id)) continue;
-      kept.add(id);
-      for (const next of adjacency.get(id)?.keys() ?? []) if (!kept.has(next)) joined.push(next);
-    }
+  /** The nodes joined to one kept, each with the best place it waits at. */
+  const reached = new Map<string, number>();
+  const waiting = new Heap(sooner);
+  for (const id of ids) waiting.push(candidate(id, false));
+  for (let next = waiting.pop(); next !== undefined && kept.size < max; next = waiting.pop()) {
+    // Reached since it was set down to begin a part: it comes in its neighbour's turn instead.
+    if (kept.has(next.id) || (!next.joined && reached.has(next.id))) continue;
+    kept.add(next.id);
+    [...(adjacency.get(next.id)?.keys() ?? [])]
+      .filter((id) => !kept.has(id))
+      .map((id) => candidate(id, true))
+      .toSorted(sooner)
+      .forEach((at, place) => {
+        if (place >= (reached.get(at.id) ?? Infinity)) return;
+        reached.set(at.id, place);
+        waiting.push({ ...at, place, turn: Math.floor(place / share) });
+      });
   }
   return kept;
 }

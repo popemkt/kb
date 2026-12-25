@@ -8,6 +8,7 @@ import {
   CREATE_ROW_ID,
   isCompositionKey,
   keyChordEvent,
+  keyHint,
   menuAnchorOf,
   nothingHovers,
   type PaletteStep,
@@ -278,7 +279,11 @@ function PaletteKeys({ step }: { readonly step: PaletteStep | null }) {
     <div className="flex flex-wrap items-center gap-x-3 border-t border-foreground/[0.06] px-3 py-1.5 text-caption text-foreground/20 pointer-coarse:hidden">
       <span>↑↓ navigate</span>
       <span>↵ select</span>
-      {step?.alternate !== undefined && <span>⌥↵ {step.alternate}</span>}
+      {step?.alternate !== undefined && (
+        <span>
+          {keyHint({ alt: true }, "↵")} {step.alternate}
+        </span>
+      )}
       <span>esc {step === null ? "close" : "back"}</span>
     </div>
   );

@@ -69,8 +69,15 @@ export interface SigmaGraphProps extends GraphEmphasis {
   edgeLabel?: (edge: LensEdge) => string;
 }
 
-/** Above this many nodes, label density thins with the square root of the count. */
+/** The node count past which a graph asks for fewer names, by its square root; under it, for more the fewer nodes it has. */
 const LABEL_CROWD = 400;
+
+/** How many names a part of the picture asks for by each density: in a graph of `LABEL_CROWD` nodes, and at `most` in a smaller one. */
+const LABELS_ASKED = {
+  low: { each: 0.25, most: 1 },
+  medium: { each: 0.65, most: Infinity },
+  high: { each: 1, most: Infinity },
+} as const satisfies Record<LensLabelDensity, { each: number; most: number }>;
 
 /** A single Sigma lifecycle owns both force and cluster interaction. */
 export function SigmaGraph(props: SigmaGraphProps) {
@@ -296,12 +303,9 @@ export function SigmaGraph(props: SigmaGraphProps) {
     bullets.current.setPage(ink, ground);
     sigma.setSetting("defaultNodeType", NODE_PROGRAMS[look.form]);
     sigma.setSetting("renderLabels", showLabels);
-    // Density-aware: the busier the graph, the fewer labels per grid cell.
-    const crowd = Math.min(1, Math.sqrt(LABEL_CROWD / Math.max(1, nodes.length)));
-    sigma.setSetting(
-      "labelDensity",
-      (labelDensity === "low" ? 0.25 : labelDensity === "high" ? 1 : 0.65) * crowd,
-    );
+    const share = LABEL_CROWD / Math.max(1, nodes.length);
+    const { each, most } = LABELS_ASKED[labelDensity];
+    sigma.setSetting("labelDensity", Math.min(most, each * Math.max(share, Math.sqrt(share))));
     sigma.setSetting("hideEdgesOnMove", nodes.length > 1500);
     // Link labels are the edges' own attribute, keyed as the topology pass keys them.
     edges.forEach((e) => {

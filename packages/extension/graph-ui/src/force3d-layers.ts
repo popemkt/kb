@@ -115,8 +115,10 @@ export class GraphLayers {
   settings: Force3dSettings;
   emphasis: GraphEmphasis;
   hovered: string | null = null;
-  /** The layout is still moving the nodes. */
-  laying = false;
+  /** The layout has more to post. */
+  private running = false;
+  /** The layout has moved the nodes since they were last drawn. */
+  private posted = false;
   /** Positions or emphasis changed since the layers were last written. */
   moved = true;
   readonly fades: Force3dFades;
@@ -175,6 +177,11 @@ export class GraphLayers {
     this.setGraph(init.nodes, init.edges);
   }
 
+  /** The nodes are not yet drawn where the layout leaves them: at rest once a frame has drawn its last places. */
+  get laying(): boolean {
+    return this.running || this.posted;
+  }
+
   /** How far each node has arrived (1: in place). */
   arrived(): Float32Array {
     return this.arrival.values;
@@ -226,7 +233,7 @@ export class GraphLayers {
 
   private startLayout(): void {
     this.layout?.dispose();
-    this.laying = true;
+    this.running = true;
     const { spread, linkDistance } = this.settings;
     this.layout = startLayout3d(
       {
@@ -238,7 +245,8 @@ export class GraphLayers {
       (next, running) => {
         this.positions.set(next);
         this.placeHeld();
-        this.laying = running;
+        this.running = running;
+        this.posted = true;
         this.moved = true;
         this.stage.invalidate();
       },
@@ -257,7 +265,7 @@ export class GraphLayers {
   dragLayout(): DragLayout {
     const indexOf = (id: string) => this.topology.index.get(id);
     const moving = () => {
-      this.laying = true;
+      this.running = true;
       this.moved = true;
       this.stage.invalidate();
     };
@@ -409,7 +417,7 @@ export class GraphLayers {
       if (curve) this.drawParticles(true);
     }
     if (next.spread !== previous.spread || next.linkDistance !== previous.linkDistance) {
-      this.laying = true;
+      this.running = true;
       this.layout?.reheat({ spread: next.spread, linkDistance: next.linkDistance });
     }
     this.refresh();
@@ -479,6 +487,7 @@ export class GraphLayers {
     const particles = this.particles?.step(dt, this.positions, reduced, this.particleRate) ?? false;
     const flowing = this.links?.step(dt, reduced) ?? false;
     this.labels.frame(this.labelled, camera, viewport, fades);
+    this.posted = false;
     return this.laying || fading || particles || flowing;
   }
 

@@ -9,8 +9,8 @@
  */
 import Graph from "graphology";
 import Sigma from "sigma";
-import { EdgeArrowProgram } from "sigma/rendering";
-import { EdgeCurvedArrowProgram } from "@sigma/edge-curve";
+import { DEFAULT_EDGE_ARROW_HEAD_PROGRAM_OPTIONS, EdgeArrowProgram } from "sigma/rendering";
+import { createEdgeCurveProgram, DEFAULT_EDGE_CURVATURE } from "@sigma/edge-curve";
 import { createNodeBorderProgram } from "@sigma/node-border";
 import type { LensLinkStyle } from "@kb/graph";
 import { asInstance, graphLabelFont, pointerKind, type PointerKind } from "@kb/ui-sdk";
@@ -25,6 +25,7 @@ import { selectionFromNode, type GraphSelection } from "./graph-selection";
 import {
   drawGraphLabel,
   drawGraphHover,
+  graphLinkLabels,
   placeGraphLabels,
   reserveInGraphLabels,
   resetGraphLabels,
@@ -58,8 +59,14 @@ export const NODE_PROGRAMS: Record<NodeForm, "ring" | "bullet"> = {
   bullet: "bullet",
 };
 
-/** The sigma edge program each link shape is drawn with. */
-const EDGE_PROGRAMS = { straight: EdgeArrowProgram, curved: EdgeCurvedArrowProgram } as const;
+/** The sigma edge program each link shape is drawn with; a curve's middle is halfway to its control point. */
+const EDGE_PROGRAMS = {
+  straight: EdgeArrowProgram,
+  curved: createEdgeCurveProgram({
+    arrowHead: DEFAULT_EDGE_ARROW_HEAD_PROGRAM_OPTIONS,
+    drawLabel: graphLinkLabels(DEFAULT_EDGE_CURVATURE / 2),
+  }),
+} as const;
 export const edgeProgram = (style: LensLinkStyle): keyof typeof EDGE_PROGRAMS =>
   LINK_STYLES[style].curved ? "curved" : "straight";
 
@@ -105,6 +112,7 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
     labelDensity: 0.7,
     defaultDrawNodeLabel: drawGraphLabel,
     defaultDrawNodeHover: drawGraphHover,
+    defaultDrawEdgeLabel: graphLinkLabels(0),
     defaultNodeType: NODE_PROGRAMS[options.form],
     nodeProgramClasses: { ring: NodeRingProgram, bullet: createBulletProgram(options.bullets) },
     defaultEdgeType: edgeProgram(options.linkStyle),
@@ -135,12 +143,15 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
       if (r < MIN_BLOCKING_RADIUS) return;
       const at = sigma.framedGraphToViewport(display);
       const degree = typeof attrs.degree === "number" ? attrs.degree : 0;
-      out.push({ x: at.x - r - 1, y: at.y - r - 1, width: 2 * r + 2, height: 2 * r + 2, degree });
+      const side = 2 * r + 2;
+      out.push({ id, degree, x: at.x - r - 1, y: at.y - r - 1, width: side, height: side });
     });
   };
   sigma.on("beforeRender", () => {
     resetGraphLabels(
-      el.querySelectorAll<HTMLCanvasElement>("canvas.sigma-labels, canvas.sigma-hovers"),
+      el.querySelectorAll<HTMLCanvasElement>(
+        "canvas.sigma-labels, canvas.sigma-hovers, canvas.sigma-edgeLabels",
+      ),
       sampleNodes,
     );
   });
