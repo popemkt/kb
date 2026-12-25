@@ -186,9 +186,9 @@ export class GraphIndex implements KbIndex {
   #answer(ir: Ir, inputs: ReadonlyArray<unknown>): Kept {
     this.#runs += 1;
     const facts = (this.#facts ??= new Facts(this.#table, this.#derived));
-    const program = programOf(ir);
+    const program = programOf(ir, inputs);
     return {
-      answer: answerProgram(program, facts, inputs, this.#clock),
+      answer: answerProgram(program, facts, this.#clock),
       reads: readSetOf(program, facts),
     };
   }

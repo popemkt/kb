@@ -89,6 +89,8 @@ const txArb: fc.Arbitrary<StoreTx> = fc.oneof(
 const HAND: readonly string[] = [
   `[:find ?id :where [?n :node/id ?id] (not [?n :f/status _])]`,
   `[:find ?id :where [?n :node/id ?id] [(missing? $ ?n :f/due)]]`,
+  `[:find ?id :where [?n :node/id ?id] [(missing? $ ?n :node/_child)]]`,
+  `[:find ?v :where [?n :node/id "c"] [(get-else $ ?n :f/_owner "none") ?v]]`,
   `[:find ?id :where [?n :f/due ?d] [(< ?d "2026-10-21")] [?n :node/id ?id]]`,
   `[:find ?id :where [?n :f/due ?d] [(>= "2026-10-20" ?d)] [?n :node/id ?id]]`,
   `[:find ?id :where [?n :node/text ?t] [(clojure.string/starts-with? ?t "Do")] [?n :node/id ?id]]`,

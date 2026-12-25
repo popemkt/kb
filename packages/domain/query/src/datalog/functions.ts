@@ -295,7 +295,7 @@ function oneOf(values: readonly Value[]): Value {
 
 /** The values of `attr` that `e` holds; none for what is no node. */
 function valuesOf(facts: Facts, e: Value, attr: Value): readonly Value[] {
-  return e instanceof Entity && typeof attr === "string" ? facts.relation(attr).of(e) : [];
+  return e instanceof Entity && typeof attr === "string" ? facts.held(attr)(e) : [];
 }
 
 /** The functions that read the graph: written with `$` first, then a node, then attributes. */

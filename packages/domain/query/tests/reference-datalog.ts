@@ -6,7 +6,7 @@
  */
 import type { KbNode } from "@kb/model";
 import type { DerivedRef, GraphIndex } from "@kb/query";
-import type { Arg, Program, ProgramClause, RuleBranch, Rules } from "../src/datalog/program.ts";
+import type { Arg, Program, ProgramClause, Rule, Rules } from "../src/datalog/program.ts";
 
 /** A node as a value: one object for each, so no text or number is equal to it. */
 interface Ref {
@@ -128,7 +128,12 @@ function tried(clause: ProgramClause, row: Row, model: Model): Row[] {
       );
       const holds =
         clause.fn === "missing?"
-          ? !facts.some(([e, attr]) => e === b && attr === c)
+          ? !facts.some(
+              // A reference to no node is a text, and no node holds anything of it.
+              ([e, attr, v]) =>
+                (attr === c && e === b) ||
+                (otherEnd(attr) === c && v === b && typeof v === "object"),
+            )
           : TESTS[clause.fn]?.(a, b) === true;
       return holds ? [row] : [];
     }
@@ -163,6 +168,9 @@ function tried(clause: ProgramClause, row: Row, model: Model): Row[] {
   }
 }
 
+/** `:node/_child` for `:node/child`: how a call names an attribute from its other end. */
+const otherEnd = (attr: string): string => attr.replace("/", "/_");
+
 function walked(facts: readonly Fact[], start: Ref, edge: string, hops: number): Set<Ref> {
   const step = (from: ReadonlySet<Ref>): Set<Ref> =>
     new Set(
@@ -196,13 +204,13 @@ function rowsOfRules(facts: readonly Fact[], rules: Rules): Model["rules"] {
 }
 
 function grew(
-  [name, branches]: [string, readonly RuleBranch[]],
+  [name, { branches }]: [string, Rule],
   model: Model,
   rows: Map<string, unknown[][]>,
 ): boolean {
   const before = rows.get(name) ?? [];
-  const made = branches.flatMap(({ params, body }) =>
-    solve(body, {}, model).map((row) => params.map((param) => row[param])),
+  const made = branches.flatMap(({ names, body }) =>
+    solve(body, {}, model).map((row) => names.map((param) => row[param])),
   );
   const all = new Map([...before, ...made].map((args) => [keyOf(args), args]));
   rows.set(name, [...all.values()]);

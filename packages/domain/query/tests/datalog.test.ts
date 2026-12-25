@@ -9,18 +9,13 @@ import fc from "fast-check";
 import { DatalogError, GraphIndex, derivedWith, parseEdn } from "@kb/query";
 import type { KbNode, PropValue, StoreTx } from "@kb/model";
 import { programOf, rulesFrom } from "../src/datalog/program.ts";
-import { CALL_CASES } from "./datalog-calls-corpus.ts";
-import { EDN_CASES } from "./datalog-edn-corpus.ts";
-import { DATALOG_CASES } from "./datalog-corpus.ts";
+import { AREAS } from "./corpora.ts";
 import { CLOCK, FIXTURE } from "./datalog-fixture.ts";
-import { INPUT_CASES } from "./datalog-inputs-corpus.ts";
 import { ReferenceDatalog } from "./reference-datalog.ts";
 
 const derived = derivedWith({});
 
-const CORPORA = [DATALOG_CASES, CALL_CASES, EDN_CASES, INPUT_CASES];
-
-for (const [area, cases] of CORPORA.flatMap((corpus) => Object.entries(corpus))) {
+for (const [area, cases] of AREAS) {
   describe(area, () => {
     test.each([...cases])("$query", ({ query, inputs = [], rows, says = "" }) => {
       const index = new GraphIndex(FIXTURE, { derived, clock: () => CLOCK });
@@ -107,6 +102,7 @@ const AT = "2026-10-20T10:00:00.000Z";
 const NODES = ["n", "m", "o"];
 const VALUES = ["v", "w"];
 const EDGES = [":node/child", ":node/mentions", ":node/is", ":f/rel"];
+const OTHER_ENDS = [":node/_child", ":node/_mentions", ":f/_rel"];
 const SCALARS = [":f/s", ":f/est", ":f/mix", ":node/text", ":node/id"];
 
 const RULES = `[[(up ?a ?b) [?a :node/child ?b]] [(up ?a ?b) [?a :node/child ?c] (up ?c ?b)]
@@ -200,7 +196,7 @@ function testOf(d: Draw, bound: Bound): string {
   const [a, b] = [d.of([...bound]), d.of([...bound])];
   const constant = d.of(['"draft"', '"b"', "2", '""']);
   return d.of([
-    `[(missing? $ ${v(a)} ${d.of([...EDGES, ...SCALARS])})]`,
+    `[(missing? $ ${v(a)} ${d.of([...EDGES, ...SCALARS, ...OTHER_ENDS])})]`,
     `[(${d.of(["=", "not="])} ${v(a)} ${d.chance(2) ? v(b) : constant})]`,
     `[(${d.of(["<", ">=", "kb/includes-ci?"])} ${v(a)} ${constant})]`,
   ]);
@@ -212,6 +208,14 @@ function pairOf(d: Draw, bound: Bound): string {
   bound.add(b);
   if (d.chance(2)) return `(${d.of(["up", "kin", "odd", "even", "lone"])} ${v(a)} ${v(b)})`;
   return `(reach ${v(a)} ${d.of(EDGES)} ${v(b)}${d.chance(3) ? ` ${1 + d.count(2)}` : ""})`;
+}
+
+/** A plain `or` whose branches each tell of one node, one of them of another variable already bound. */
+function eitherOf(d: Draw, bound: Bound): string {
+  const [e, other] = [d.of(NODES), d.of([...bound])];
+  const about = (): string => `[${v(e)} ${d.of([...EDGES, ...SCALARS])}`;
+  bound.add(e);
+  return `(or ${about()} ${v(other)}] ${about()} _])`;
 }
 
 function nestedOf(d: Draw, bound: Bound, depth: number): string {
@@ -238,7 +242,7 @@ function conjunctionOf(d: Draw, bound: Bound, depth: number, more: number): stri
   for (let left = d.count(more); left > 0; left -= 1) {
     const kind = d.count(depth > 0 ? 5 : 4);
     if (kind < 2) clauses.push(patternOf(d, bound));
-    else if (kind === 2) clauses.push(pairOf(d, bound));
+    else if (kind === 2) clauses.push(d.chance(4) ? eitherOf(d, bound) : pairOf(d, bound));
     else if (kind === 5) clauses.push(nestedOf(d, bound, depth));
     else clauses.push(testOf(d, bound));
   }
@@ -270,7 +274,7 @@ describe("any query, over any graph, after any edits", () => {
             const rows = index.runDatalog(query, RULES).map((row) => JSON.stringify(row));
             expect({ query, rows }).toEqual({
               query,
-              rows: reference.rows(programOf(parseEdn(query))),
+              rows: reference.rows(programOf(parseEdn(query), [RULES])),
             });
           }
         }

@@ -258,6 +258,12 @@ export const CALL_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
     { query: "[:find (min 2 ?v) :where [?n :f/est ?v]]", rows: [[[-2.5, 0]]] },
     { query: "[:find (max 2 ?v) :where [?n :f/est ?v]]", rows: [[[3, 5]]] },
     {
+      query: "[:find (min 0 ?v) (max 0 ?v) :where [?n :f/est ?v]]",
+      rows: [[[], []]],
+      datascript: "the greatest none of the values are the greatest one there",
+    },
+    { query: "[:find (max ?v) :where [?n :f/est ?e] [(vector ?e 1) ?v]]", rows: [[[5, 1]]] },
+    {
       query: "[:find (min ?v 2) :where [?n :f/est ?v]]",
       rows: null,
       says: "'min' is written (min [n] ?x), where ?x is a variable and n a whole number",
@@ -286,6 +292,13 @@ export const CALL_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
     },
   ],
   "unknown-names": [
+    {
+      query: "[:find ?n :in $ ?p :where [?n :f/est ?v] [(?p ?v)]]",
+      inputs: ["pos?"],
+      rows: null,
+      says: "a call names its function: [(?p ?v)]",
+      datascript: "a variable may hold a function there, and here none is a value",
+    },
     {
       query: "[:find ?x :where [(rand) ?x]]",
       rows: null,

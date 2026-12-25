@@ -26,16 +26,6 @@ const variance = (values: readonly Value[]): number | undefined => {
   return mean(numbersIn(values).map((n) => (n - middle) ** 2));
 };
 
-/** `(min ?v)`, the least, and `(min 2 ?v)`, the two least, in order. */
-const first =
-  (order: (a: Value, b: Value) => number): Aggregate =>
-  (values, most) => {
-    if (most === undefined) return values.reduce((a, b) => (order(b, a) < 0 ? b : a));
-    return distinct(values).toSorted(order).slice(0, most);
-  };
-
-const largest = first((a, b) => totalOrder(b, a));
-
 export const AGGREGATES: Callables<Aggregate> = {
   count: takes("?x", (values) => values.length),
   "count-distinct": takes("?x", (values) => distinct(values).length),
@@ -55,11 +45,16 @@ export const AGGREGATES: Callables<Aggregate> = {
     const spread = variance(values);
     return spread === undefined ? undefined : Math.sqrt(spread);
   }),
-  min: takes("[n] ?x", first(totalOrder)),
-  // The two largest are answered in ascending order too.
+  // `(min ?x)` is the least, `(min 2 ?x)` the two least, and so `max`: the two in ascending order too.
+  min: takes("[n] ?x", (values, most) =>
+    most === undefined
+      ? values.reduce((a, b) => (totalOrder(b, a) < 0 ? b : a))
+      : ordered(distinct(values)).slice(0, most),
+  ),
   max: takes("[n] ?x", (values, most) => {
-    const found = largest(values, most);
-    return Array.isArray(found) ? found.toReversed() : found;
+    if (most === undefined) return values.reduce((a, b) => (totalOrder(b, a) > 0 ? b : a));
+    const all = ordered(distinct(values));
+    return all.slice(Math.max(0, all.length - most));
   }),
 };
 

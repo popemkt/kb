@@ -11,7 +11,16 @@
 import { byNodeId, own, type KbNode, type NodeId } from "@kb/model";
 import { derivedTargets, type DerivedRef } from "../index/derived.ts";
 import type { NodeChange, NodeTable } from "../index/node-table.ts";
-import { distinct, Entity, idLookedUp, includes, sameValue, sorted, type Value } from "./values.ts";
+import {
+  distinct,
+  Entity,
+  idLookedUp,
+  includes,
+  sameValue,
+  sorted,
+  totalOrder,
+  type Value,
+} from "./values.ts";
 
 /** The numbers left between two neighbours: new ids mostly come one after another, in one place. */
 const ROOM = 2 ** 12;
@@ -363,6 +372,13 @@ function among(values: readonly Value[]): (v: Value) => boolean {
   return (v) => plain.has(v) || (Array.isArray(v) && includes(values, v));
 }
 
+/** `:node/_child` is `:node/child` from its other end; null for an attribute named as it is stated. */
+export function reversed(attr: string): string | null {
+  // A name that starts with two of them is a field's own.
+  const [, space = "", name] = /^(.*\/)_([^_].*)$/.exec(attr) ?? [];
+  return name === undefined ? null : space + name;
+}
+
 /** A field's attribute, `:f/<field id>`. */
 const FIELD = ":f/";
 
@@ -384,6 +400,7 @@ export class Facts {
   readonly #entities = new Map<NodeId, Entity>();
   readonly #standing: Standing;
   readonly #relations = new Map<string, KeptRelation>();
+  readonly #held = new Map<string, (e: Entity) => readonly Value[]>();
   /**
    * Each id a relation looked up that no value of it names, and the entities
    * it was read for: an id no node has, and a child in a {@link Listing}.
@@ -429,6 +446,21 @@ export class Facts {
     return relation;
   }
 
+  /** How the values of `attr` are read off a node; from its other end, those are the nodes that hold it, by id. */
+  held(attr: string): (e: Entity) => readonly Value[] {
+    let held = this.#held.get(attr);
+    if (held === undefined) {
+      const reverse = reversed(attr);
+      const relation = this.relation(reverse ?? attr);
+      held =
+        reverse === null
+          ? (e) => relation.of(e)
+          : (e) => [...relation.holding(e)].toSorted(totalOrder);
+      this.#held.set(attr, held);
+    }
+    return held;
+  }
+
   /** Every attribute the graph may hold a fact of: what a query with a variable attribute ranges over. */
   attributes(): readonly string[] {
     const fields = new Set<string>();
@@ -449,6 +481,7 @@ export class Facts {
   holdsOne(attr: string): boolean {
     if (attr.startsWith(FIELD) || attr === ":node/child" || attr === ":node/child-order")
       return false;
+    if (reversed(attr) !== null) return false;
     return this.#derived.find((each) => each.attr === attr)?.cardinality !== "many";
   }
 

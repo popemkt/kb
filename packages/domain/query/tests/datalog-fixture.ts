@@ -22,6 +22,9 @@ export const CLOCK: ClockSample = {
   timeZone: "Europe/Amsterdam",
 };
 
+/** More values than DataScript pulls of one attribute unasked. */
+export const MANY: readonly number[] = Array.from({ length: 1001 }, (_, i) => i);
+
 export const FIXTURE: readonly KbNode[] = [
   // tags: #task extends #item, so `:node/is` closes over it
   node("t.item", { text: "item" }),
@@ -86,7 +89,7 @@ export const FIXTURE: readonly KbNode[] = [
   node("q2", { props: { up: [ref("q3")] } }),
   node("q3"),
   // small integers, which an engine that numbers its nodes could mistake for one
-  node("n1", { props: { count: [num(1), num(2), num(3)] } }),
+  node("n1", { props: { count: [num(1), num(2), num(3)], many: MANY.map(num) } }),
   // a child listed under two parents, and one listed twice under one
   node("w1", { text: "shared", children: ["a1", "a1"] }),
   // a children list equal to another parent's (a2), as two arrays

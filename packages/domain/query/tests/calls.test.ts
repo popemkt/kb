@@ -1,6 +1,8 @@
 /**
  * What a query may call: DESIGN.md → Query layer lists it, and each callable
  * takes the arguments it is written with, any other count refused by name.
+ * And its table of where kb differs from DataScript, whose every row has a
+ * case that says so.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -9,6 +11,7 @@ import { AGGREGATES, AGGREGATES_LEFT_OUT } from "../src/datalog/aggregates.ts";
 import { LEFT_OUT, PURE, READING } from "../src/datalog/functions.ts";
 import { callForm, type Callables } from "../src/ir/call.ts";
 import { kbFunctions } from "../src/ir/kb-functions.ts";
+import { AREAS } from "./corpora.ts";
 import { CLOCK, FIXTURE } from "./datalog-fixture.ts";
 
 const index = new GraphIndex(FIXTURE, { derived: derivedWith({}), clock: () => CLOCK });
@@ -76,6 +79,10 @@ function said(from: string, to: string): string {
   return found;
 }
 
+/** The first cell of each row of a table in `text`, how a thing is written; the others may write one as an example. */
+const writtenIn = (text: string): string[] =>
+  text.split("\n").flatMap((line) => /^ {2}\| (.*?) \|/.exec(line)?.[1] ?? []);
+
 const codeIn = (text: string): string[] =>
   Array.from(text.matchAll(/`([^`]+)`/g), ([, code = ""]) => code);
 
@@ -87,11 +94,8 @@ const formsOf = (callables: Callables<unknown>): string[] =>
 
 describe("DESIGN.md lists what a query may call", () => {
   const table = said("- **What a query may call**", "- **kb functions**");
-  // The first cell of a row is how it is written; the second may write a call as an example.
-  const rows = table.split("\n").map((line) => /^ {2}\| (.*?) \|/.exec(line)?.[1] ?? "");
-
   test("each function and aggregate, as it is written, once", () => {
-    const listed = rows.flatMap(callsIn);
+    const listed = writtenIn(table).flatMap(callsIn);
     expect(listed.toSorted()).toEqual([PURE, READING, AGGREGATES].flatMap(formsOf).toSorted());
   });
 
@@ -105,4 +109,17 @@ describe("DESIGN.md lists what a query may call", () => {
     const names = [LEFT_OUT, AGGREGATES_LEFT_OUT].flatMap(Object.keys);
     expect(codeIn(leftOut).toSorted()).toEqual([...new Set(names)].toSorted());
   });
+});
+
+describe("DESIGN.md says where kb differs from DataScript", () => {
+  const differing = AREAS.flatMap(([, cases]) => cases).filter(
+    ({ datascript }) => datascript !== undefined,
+  );
+
+  test.each(writtenIn(said("- **The dialect**", "- **Proof.**")).flatMap(codeIn))(
+    "%s is in a case that gives the reason",
+    (code) => {
+      expect(differing.filter(({ query }) => query.includes(code))).not.toBeEmpty();
+    },
+  );
 });

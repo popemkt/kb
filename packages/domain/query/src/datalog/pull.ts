@@ -3,11 +3,11 @@
  * is that value, any other an array in the order the node states it, or
  * read from its other end (`:node/_child`) in the holders' order. A node
  * among the values is followed where the pattern nests, and is its id where
- * it does not. Nothing pulled is null.
+ * it does not, or where a recursion meets it again. Nothing pulled is null.
  */
 import type { Facts } from "./facts.ts";
 import type { PullItem } from "./program.ts";
-import { Entity, totalOrder, type Value } from "./values.ts";
+import { Entity, plain, type Value } from "./values.ts";
 
 type Pulled = Record<string, unknown>;
 
@@ -15,7 +15,7 @@ export function pulled(from: Value, pattern: readonly PullItem[], facts: Facts):
   return from instanceof Entity ? tree(from, pattern, { facts, above: new Set() }) : null;
 }
 
-/** Where a walk stands: the nodes above, so one met again under itself is its id. */
+/** Where a walk stands: `above` are the nodes a recursion has come through, so one met again under itself is its id. */
 interface Walk {
   readonly facts: Facts;
   readonly above: ReadonlySet<Entity>;
@@ -25,32 +25,33 @@ function tree(e: Entity, pattern: readonly PullItem[], walk: Walk): Pulled | nul
   const out: Pulled = {};
   const within = { ...walk, above: new Set([...walk.above, e]) };
   for (const item of pattern) {
-    for (const each of item.attr === "*" ? everythingOf(e, walk.facts) : [item]) {
-      const value = valueOf(e, each, pattern, within) ?? each.otherwise;
-      if (value !== undefined) out[typeof each.as === "string" ? each.as : each.attr] = value;
+    for (const each of item.attr === "*" ? othersOf(e, pattern, walk.facts) : [item]) {
+      const value = valueOf(e, each, pattern, within);
+      const given = value === undefined ? plain(each.otherwise) : value;
+      if (given !== null) out[each.as] = given;
     }
   }
   return Object.keys(out).length === 0 ? null : out;
 }
 
-function everythingOf(e: Entity, facts: Facts): PullItem[] {
-  return e.node === undefined ? [] : facts.attributesOf(e.node).map((attr) => ({ attr }));
+/** What `*` stands for: each attribute of the node the pattern does not name itself. */
+function othersOf(e: Entity, pattern: readonly PullItem[], facts: Facts): PullItem[] {
+  if (e.node === undefined) return [];
+  const named = new Set(pattern.map(({ attr }) => attr));
+  return facts
+    .attributesOf(e.node)
+    .filter((attr) => !named.has(attr))
+    .map((attr) => ({ attr, as: attr }));
 }
 
-/** `:node/_child` reads `:node/child` from its other end. */
-export function reversed(attr: string): string | null {
-  const name = attr.lastIndexOf("/") + 1;
-  return attr[name] === "_" ? attr.slice(0, name) + attr.slice(name + 1) : null;
-}
-
+/** What `item` gives of the node: undefined where there is nothing, and null where there is and a recursion has no hop left for it. */
 function valueOf(e: Entity, item: PullItem, pattern: readonly PullItem[], walk: Walk): unknown {
-  const reverse = reversed(item.attr);
-  const relation = walk.facts.relation(reverse ?? item.attr);
-  const held = reverse === null ? relation.of(e) : [...relation.holding(e)].toSorted(totalOrder);
-  const read = typeof item.limit === "number" ? held.slice(0, item.limit) : held;
+  const held = walk.facts.held(item.attr)(e);
+  if (item.nested === 0 && held.length > 0) return null;
+  const read = item.limit === undefined ? held : held.slice(0, item.limit);
   const values = read.flatMap((v) => shown(v, item, pattern, walk) ?? []);
   if (values.length === 0) return undefined;
-  return reverse === null && walk.facts.holdsOne(item.attr) ? values[0] : values;
+  return walk.facts.holdsOne(item.attr) ? values[0] : values;
 }
 
 function shown(v: Value, item: PullItem, pattern: readonly PullItem[], walk: Walk): unknown {
@@ -58,17 +59,15 @@ function shown(v: Value, item: PullItem, pattern: readonly PullItem[], walk: Wal
   if (Array.isArray(v)) return [v.map((each) => shown(each, item, pattern, walk))];
   if (!(v instanceof Entity)) return item.nested === undefined ? v : undefined;
   const { nested } = item;
-  if (nested === undefined || walk.above.has(v)) return v.id;
+  if (nested === undefined) return v.id;
+  // A pattern written out ends by itself, and a recursion in it is one of its own.
+  if (typeof nested === "object") return tree(v, nested, { ...walk, above: new Set() });
+  if (walk.above.has(v)) return v.id;
   if (nested === "forever") return tree(v, pattern, walk);
-  if (typeof nested !== "number") return tree(v, nested, walk);
+  const deeper = { ...item, nested: nested - 1 };
   return tree(
     v,
-    nested > 1 ? deeper(pattern, item, nested - 1) : pattern.filter((i) => i !== item),
+    pattern.map((each) => (each === item ? deeper : each)),
     walk,
   );
-}
-
-/** `pattern` with `item`'s hops left counted down. */
-function deeper(pattern: readonly PullItem[], item: PullItem, nested: number): PullItem[] {
-  return pattern.map((each) => (each === item ? { ...item, nested } : each));
 }

@@ -18,10 +18,9 @@
 import { DatalogError } from "../datalog-error.ts";
 import type { Callables } from "../ir/call.ts";
 import { kbFunctions, isKbFunction, readsClock } from "../ir/kb-functions.ts";
-import type { ChangedFact, Facts } from "./facts.ts";
+import { reversed, type ChangedFact, type Facts } from "./facts.ts";
 import { holds, pureFunction, readsGraph, type DatalogFunction } from "./functions.ts";
 import type { Arg, Program, ProgramClause, PullItem } from "./program.ts";
-import { reversed } from "./pull.ts";
 import { idLookedUp, includes, type Value } from "./values.ts";
 
 /** Whether a fact's value may be one a clause matches: false only when it certainly is not. */
@@ -74,17 +73,21 @@ function ofNodes(read: FactRead, entities: readonly Value[] | undefined): FactRe
   return entities === undefined ? read : { ...read, entities };
 }
 
+/** What these nodes hold of `attr`, or of one named from its other end, what holds them. */
+function heldRead(attr: string, nodes: readonly Value[] | undefined): FactRead {
+  const reverse = reversed(attr);
+  if (reverse === null) return ofNodes({ attr }, nodes);
+  return { attr: reverse, ...(nodes === undefined ? {} : { values: nodes }) };
+}
+
 /** The facts a pull reads off the nodes it starts from, and off whatever it follows from them. */
 function pullReads(
-  pattern: readonly PullItem[],
+  pattern: readonly Pick<PullItem, "attr" | "nested">[],
   from: readonly Value[] | undefined,
   reads: (FactRead | null)[],
 ): void {
   for (const { attr, nested } of pattern) {
-    const reverse = reversed(attr);
-    if (attr === "*") reads.push(null);
-    else if (reverse === null) reads.push(ofNodes({ attr }, from));
-    else reads.push({ attr: reverse, ...(from === undefined ? {} : { values: from }) });
+    reads.push(attr === "*" ? null : heldRead(attr, from));
     if (nested === undefined) continue;
     // How far a reference leads is not known: what is read there is read of any node.
     pullReads(
@@ -218,7 +221,7 @@ function callReads([, entity, ...rest]: readonly Arg[], scope: Scope): (FactRead
   return rest.flatMap((arg) => {
     const attr = constantOf(arg);
     if (arg.t !== "const") return [null];
-    return typeof attr === "string" && attr.startsWith(":") ? [ofNodes({ attr }, nodes)] : [];
+    return typeof attr === "string" && attr.startsWith(":") ? [heldRead(attr, nodes)] : [];
   });
 }
 

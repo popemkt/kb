@@ -154,7 +154,7 @@ function totalOf(item: Extract<FindItem, { kind: "aggregate" }>): {
   const count = item.args.length > 1 ? item.args[0] : undefined;
   const most = count?.t === "const" && isCount(count.value) ? count.value : undefined;
   if (of?.t !== "var" || (count !== undefined && most === undefined)) {
-    const n = count === undefined ? "" : " and n a whole number";
+    const n = count === undefined ? "" : " and n a whole number, or an input that is one";
     throw new DatalogError(
       `'${item.fn}' is written ${callForm(item.fn, aggregate)}, where ?x is a variable${n}`,
     );

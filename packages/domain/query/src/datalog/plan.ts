@@ -10,10 +10,17 @@
  * a binding once where a variable nothing reads any more would repeat it.
  */
 import { DatalogError } from "../datalog-error.ts";
-import { callForm, checkArguments, type Callables } from "../ir/call.ts";
+import { callForm, checkArguments, type Callable, type Callables } from "../ir/call.ts";
 import type { Facts } from "./facts.ts";
 import { functionNamed, holds, readsGraph, type DatalogFunction } from "./functions.ts";
-import type { Arg, Binding, ProgramClause } from "./program.ts";
+import {
+  bindable,
+  misfit,
+  type Arg,
+  type Binding,
+  type ProgramClause,
+  type Rules,
+} from "./program.ts";
 import { reached, reaching } from "./reach.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
 import { Entity, includes, itemsOf, type Value } from "./values.ts";
@@ -28,6 +35,8 @@ export interface World {
   readonly facts: Facts;
   /** The run's own functions, the `kb/` ones over its clock sample. */
   readonly functions: Callables<DatalogFunction>;
+  /** The caller's rules, as written. */
+  readonly rules: Rules;
   readonly rule: RuleReader;
   /** {@link rule} where only every row will do: what a `not` asks. */
   readonly whole: RuleReader;
@@ -629,10 +638,18 @@ function planRule(clause: Of<"rule">, scope: Scope, world: World): Planned {
   const args = clause.args.map((arg) => placeOf(arg, scope, world.facts));
   const { frame } = scope;
   const slots = slotsIn(args);
+  const rule = world.rules.get(clause.name);
+  const needed = (i: number): boolean => rule?.needs.has(i) === true;
+  const missing = clause.args.findIndex(({ t }, i) => t === "blank" && needed(i));
+  if (missing !== -1) {
+    throw new DatalogError(
+      `the rule '${clause.name}' has to be given its ?${rule?.branches[0]?.names[missing]}`,
+    );
+  }
   return {
     slots,
     binds: slots,
-    needs: NOTHING,
+    needs: slotsIn(args.filter((_, i) => needed(i))),
     settles: [],
     repeats: false,
     cost: (bound) => {
@@ -662,11 +679,17 @@ function bindTo(place: Place): Bind | null {
   return "slot" in place ? { k: "slot", slot: place.slot } : null;
 }
 
-/** A binding with its variables' slots. */
+/** A binding with its variables' slots; a collection has one too, where it stands while its items are taken. */
 type Bind =
   | { readonly k: "slot"; readonly slot: number }
   | { readonly k: "tuple"; readonly items: readonly (Bind | null)[] }
-  | { readonly k: "each"; readonly item: Bind | null };
+  | Each;
+
+interface Each {
+  readonly k: "each";
+  readonly slot: number;
+  readonly item: Bind | null;
+}
 
 function bindIn(binding: Binding, scope: Scope): Bind | null {
   switch (binding.k) {
@@ -677,7 +700,7 @@ function bindIn(binding: Binding, scope: Scope): Bind | null {
     case "tuple":
       return { k: "tuple", items: binding.items.map((item) => bindIn(item, scope)) };
     case "each":
-      return { k: "each", item: bindIn(binding.item, scope) };
+      return { k: "each", slot: scope.unnamed(), item: bindIn(binding.item, scope) };
     default: {
       const _exhaustive: never = binding;
       return _exhaustive;
@@ -685,7 +708,7 @@ function bindIn(binding: Binding, scope: Scope): Bind | null {
   }
 }
 
-/** Takes a row apart into the frame; false when a slot named twice, or bound already, holds another value. */
+/** Takes a row apart into the frame, a collection in it whole; false when a slot named twice, or bound already, holds another value. */
 function taker(
   items: readonly (Bind | null)[],
   frame: Value[],
@@ -694,28 +717,35 @@ function taker(
   const filled = new Set(bound);
   const takes = items.map((item): ((value: Value) => boolean) => {
     if (item === null) return () => true;
-    if (item.k === "slot") {
-      const { slot } = item;
-      if (filled.has(slot)) return (value) => includes([frame[slot]], value);
-      filled.add(slot);
-      return (value) => {
-        frame[slot] = value;
-        return true;
-      };
+    if (item.k === "tuple") {
+      const take = taker(item.items, frame, filled);
+      for (const inner of slotsTakenOf(item)) filled.add(inner);
+      return (value) => Array.isArray(value) && value.length >= item.items.length && take(value);
     }
-    if (item.k === "each")
-      throw new DatalogError("a collection is bound on its own, not inside a tuple");
-    const take = taker(item.items, frame, filled);
-    for (const inner of slotsOfBind(item)) filled.add(inner);
-    return (value) => Array.isArray(value) && take(value);
+    const { slot } = item;
+    if (filled.has(slot)) return (value) => includes([frame[slot]], value);
+    if (item.k === "slot") filled.add(slot);
+    return (value) => {
+      frame[slot] = value;
+      return true;
+    };
   });
   return (row) => takes.every((take, i) => take(row[i]));
 }
 
+/** The slots a binding fills at once, what is in its collections apart. */
+function slotsTakenOf(bind: Bind | null): number[] {
+  if (bind?.k === "tuple") return bind.items.flatMap(slotsTakenOf);
+  return bind?.k === "slot" ? [bind.slot] : [];
+}
+
+function collectionsIn(bind: Bind | null): Each[] {
+  if (bind?.k === "tuple") return bind.items.flatMap(collectionsIn);
+  return bind?.k === "each" ? [bind] : [];
+}
+
 function slotsOfBind(bind: Bind | null): number[] {
-  if (bind === null) return [];
-  if (bind.k === "slot") return [bind.slot];
-  return bind.k === "tuple" ? bind.items.flatMap(slotsOfBind) : slotsOfBind(bind.item);
+  return [...slotsTakenOf(bind), ...collectionsIn(bind).flatMap(({ item }) => slotsOfBind(item))];
 }
 
 /** Hands on once per way `binding` takes a value apart: what a function's answer and an input are bound by. */
@@ -733,12 +763,22 @@ function unpacked(
   bound: Slots,
   next: Step,
 ): (value: Value) => boolean {
-  if (bind?.k !== "each") {
-    const take = taker([bind], frame, bound);
-    return (value) => take([value]) && next();
-  }
-  const each = unpacked(bind.item, frame, bound, next);
-  return (value) => itemsOf(value).some(each);
+  const take = taker([bind], frame, bound);
+  const rest = eachOf(collectionsIn(bind), frame, union(bound, slotsTakenOf(bind)), next);
+  return (value) => take([value]) && rest();
+}
+
+/** Takes the items of `collections`, each standing in its slot, in every way one of each goes with the others. */
+function eachOf(
+  [first, ...others]: readonly Each[],
+  frame: Value[],
+  bound: Slots,
+  next: Step,
+): Step {
+  if (first === undefined) return next;
+  const rest = eachOf(others, frame, union(bound, slotsOfBind(first)), next);
+  const hand = unpacked(first.item, frame, bound, rest);
+  return () => itemsOf(frame[first.slot]).some(hand);
 }
 
 function planCall(clause: Of<"call">, scope: Scope, world: World): Planned {
@@ -746,23 +786,22 @@ function planCall(clause: Of<"call">, scope: Scope, world: World): Planned {
   if (clause.args.some(({ t }) => t === "blank")) {
     throw new DatalogError(`_ is no argument of '${clause.fn}': a call reads values`);
   }
-  if (readsGraph(clause.fn) && !isGraph(clause.args[0])) {
-    throw new DatalogError(`'${clause.fn}' reads the graph: write ${callForm(clause.fn, fn)}`);
-  }
+  if (readsGraph(clause.fn)) checkReading(clause.fn, fn, clause.args);
   checkArguments(clause.fn, fn, clause.args.length);
   const args = clause.args.map((arg) => placeOf(arg, scope, world.facts));
   const needs = slotsIn(args);
   const bind = clause.bind === null ? null : bindIn(clause.bind, scope);
   const binds = new Set(slotsOfBind(bind));
-  const each = bind?.k === "each";
+  const many = collectionsIn(bind).length > 0;
   const call = called(fn.run, args, scope.frame);
+  if (needs.size === 0 && !readsGraph(clause.fn)) refuseMisfit(clause, call());
   return {
     slots: union(needs, binds),
     binds,
     needs,
-    settles: each ? [] : [...binds].map((to) => ({ from: [...needs], to })),
-    repeats: each,
-    cost: (bound) => (each ? 10 : [...binds].every((slot) => bound.has(slot)) ? CHECK : 2 * CHECK),
+    settles: slotsTakenOf(bind).map((to) => ({ from: [...needs], to })),
+    repeats: many,
+    cost: (bound) => (many ? 10 : [...binds].every((slot) => bound.has(slot)) ? CHECK : 2 * CHECK),
     step: ({ bound, next }) => {
       if (clause.bind === null) return () => holds(call()) && next();
       const hand = unpacked(bind, scope.frame, bound, next);
@@ -774,9 +813,26 @@ function planCall(clause: Of<"call">, scope: Scope, world: World): Planned {
   };
 }
 
-/** `$`, the graph a query runs over. */
-function isGraph(arg: Arg | undefined): boolean {
-  return arg?.t === "const" && arg.value === "$";
+/** A call of constants alone whose answer its binding cannot take apart is the query's own mistake. */
+function refuseMisfit({ fn, bind }: Of<"call">, answer: Value): void {
+  const wrong = bind === null || (answer ?? null) === null ? null : misfit(bind, answer);
+  if (wrong !== null) throw new DatalogError(`the answer of '${fn}': ${wrong}`);
+}
+
+/** What reads the graph is given it, `$`, first; and `nil` after it says nothing of a node, an attribute or a value. */
+function checkReading(
+  name: string,
+  fn: Callable<unknown>,
+  [source, ...args]: readonly Arg[],
+): void {
+  if (source?.t !== "const" || source.value !== "$") {
+    throw new DatalogError(`'${name}' reads the graph: write ${callForm(name, fn)}`);
+  }
+  if (args.some((arg) => arg.t === "const" && (arg.value ?? null) === null)) {
+    throw new DatalogError(
+      `'${name}' is given nil, which is no value: write ${callForm(name, fn)}`,
+    );
+  }
 }
 
 /**
@@ -820,17 +876,14 @@ function planOr(clause: Of<"or">, scope: Scope, world: World): Planned {
   const shared = new Set(clause.join.map((name) => scope.slot(name)));
   const branches = clause.branches.map((branch) => {
     const inner = scope.sharing(clause.join);
-    const plans = planned(branch, inner, world);
-    return { inner, plans, binds: new Set(plans.flatMap(({ binds }) => [...binds])) };
+    return { inner, plans: planned(branch, inner, world) };
   });
-  // What one branch leaves open, something outside the `or` has to bind.
-  const needs = new Set(
-    [...shared].filter((slot) => branches.some(({ binds }) => !binds.has(slot))),
-  );
+  const free = new Set(bindable(clause, world.rules).map((name) => scope.slot(name)));
   return {
     slots: shared,
     binds: shared,
-    needs,
+    // What a branch leaves open, or the head says has to be bound, something outside the `or` binds.
+    needs: new Set([...shared].filter((slot) => !free.has(slot))),
     settles: [],
     repeats: true,
     cost: (bound) => {

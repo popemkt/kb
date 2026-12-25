@@ -1,0 +1,8 @@
+{
+  "reason": "A query is read over its inputs, so one may be a pull's pattern or the n of min and max: @kb/query's datalog/program.ts.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1665
+    }
+  }
+}

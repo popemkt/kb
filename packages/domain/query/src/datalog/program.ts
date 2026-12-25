@@ -1,5 +1,5 @@
 /**
- * A query as the engine runs it: DataScript's dialect of datalog, as data.
+ * A query as the engine runs it: datalog as DataScript and Datomic write it, as data.
  *
  * The IR (`ir/ir.ts`) is the part of the dialect kb stores, edits and reads
  * back; a program is all of it, so a query a person writes by hand runs on the
@@ -10,9 +10,10 @@
 import { DatalogError } from "../datalog-error.ts";
 import { ednFault, readEdn, writeEdn, type Edn } from "../ir/edn.ts";
 import type { Clause, FindPos, Ir, IrQuery, PredicateArg, PullSpec, Term } from "../ir/ir.ts";
-import { reachFromEdn } from "../ir/parse.ts";
+import { KEYS, reachFromEdn } from "../ir/parse.ts";
 import { boundVars, ownClauses } from "../ir/scope.ts";
-import { mapOf, setOf, type Value } from "./values.ts";
+import { reversed } from "./facts.ts";
+import { fromJson, isCollection, itemsOf, mapOf, plain, setOf, type Value } from "./values.ts";
 
 /** A variable by name, a constant, or `_`. */
 export type Arg =
@@ -45,10 +46,15 @@ export type ProgramClause =
       readonly args: readonly Arg[];
       readonly bind: Binding | null;
     }
-  /** `join` is every variable it shares with the scope around it, whichever way it was written; the rest are its own. */
+  /**
+   * `join` is every variable it shares with the scope around it, whichever way
+   * it was written; the rest are its own. The first `needed` of an `or`'s have
+   * to be bound outside it.
+   */
   | {
       readonly kind: "or";
       readonly join: readonly string[];
+      readonly needed: number;
       readonly branches: readonly (readonly ProgramClause[])[];
     }
   | {
@@ -61,10 +67,11 @@ export type ProgramClause =
 export interface PullItem {
   readonly attr: string;
   readonly nested?: readonly PullItem[] | "forever" | number;
-  readonly as?: Value;
+  /** What the answer calls it: its alias, or the attribute as written. */
+  readonly as: string;
   readonly otherwise?: Value;
-  /** How many values are read; `null` is all of them. */
-  readonly limit?: number | null;
+  /** How many values are read; all of them where it is not written. */
+  readonly limit?: number | undefined;
 }
 
 export type FindItem =
@@ -72,13 +79,30 @@ export type FindItem =
   | { readonly kind: "aggregate"; readonly fn: string; readonly args: readonly Arg[] }
   | { readonly kind: "pull"; readonly of: string; readonly pattern: readonly PullItem[] };
 
-/** One branch of a rule: its head's variables and its body. */
-export interface RuleBranch {
-  readonly params: readonly string[];
+/** What a rule's head or an `or-join` names, `[?a] ?b`: the first `needed`, in the vector, have to be bound by who asks. */
+interface Head {
+  readonly names: readonly string[];
+  readonly needed: number;
+}
+
+/** One branch of a rule: its head and its body. */
+interface RuleBranch extends Head {
   readonly body: readonly ProgramClause[];
 }
 
-export type Rules = ReadonlyMap<string, readonly RuleBranch[]>;
+/** A rule by its branches, and the arguments, by place, to be known where it is asked: those its head says, and any a branch does not bind. */
+export interface Rule {
+  readonly branches: readonly RuleBranch[];
+  readonly needs: ReadonlySet<number>;
+}
+
+export type Rules = ReadonlyMap<string, Rule>;
+
+/** A value the caller gave, and what `:in` takes it apart into. */
+interface Input {
+  readonly binding: Binding;
+  readonly value: Value;
+}
 
 /** A parent and its child, by name, where a query asks for the children in their order. */
 interface Listed {
@@ -94,15 +118,18 @@ export interface Program {
   readonly keys: readonly string[] | null;
   /** `:with`: variables that keep rows apart and are not answered. */
   readonly apart: readonly string[];
-  /** The inputs after `$`, in order; `%` is the caller's rules. */
-  readonly inputs: readonly ("%" | Binding)[];
+  readonly inputs: readonly Input[];
+  /** The caller's rules, the input `%` stands for. */
+  readonly rules: Rules;
   readonly where: readonly ProgramClause[];
   /** The `children` clauses of `where` itself, as written: rows stand by where these children do first. */
   readonly listed: readonly Listed[];
 }
 
-export function programOf(ir: Ir): Program {
-  return ir.kind === "query" ? fromIr(ir) : fromEdn(ednOf(ir.edn, "the query"));
+/** `ir` over the `inputs` it is asked with, one for each its `:in` names after `$`. */
+export function programOf(ir: Ir, inputs: readonly unknown[] = []): Program {
+  const given = inputs.map(fromJson);
+  return ir.kind === "query" ? fromIr(ir, given) : fromEdn(ednOf(ir.edn, "the query"), given);
 }
 
 /** `text` as the one EDN value it has to be; a refusal says what is wrong in it and where. */
@@ -134,37 +161,41 @@ function conjunctionOf<T>(
   };
 }
 
-/** The variables a clause can bind; the rest of its own it must be given. */
+/** What a clause leaves bound for those written after it. */
 function boundIn(clause: ProgramClause): readonly string[] {
   if (clause.kind === "call") return clause.bind === null ? [] : namesIn(clause.bind);
   return clause.kind === "not" ? [] : variablesOf(clause);
 }
 
-/** Of `names`, those a `-join` lets in; all of them when it is not one. */
-function letIn(names: Names, join: readonly string[] | null): Names {
-  return join === null ? names : new Set(join.filter((name) => names.has(name)));
-}
-
-/** An `or`, or with a `join` an `or-join`: a plain one shares every variable, and each branch must use them all. */
-function orOf(
-  join: readonly string[] | null,
-  branches: readonly Conjunction[],
-  before: Names,
-): ProgramClause {
-  const read = branches.map((branch) => branch(letIn(before, join)));
-  if (join !== null) return { kind: "or", join, branches: read };
+/**
+ * An `or`, or with a `join` an `or-join`. A plain one shares every variable,
+ * and each branch must use all of them that nothing before it binds.
+ */
+function orOf(join: Head | null, branches: readonly Conjunction[], before: Names): ProgramClause {
+  if (join !== null) {
+    const { names, needed } = join;
+    refuseRepeats("a join", names.map(asVariable));
+    const known = new Set(names.filter((name, i) => i < needed || before.has(name)));
+    return { kind: "or", join: names, needed, branches: branches.map((branch) => branch(known)) };
+  }
+  const read = branches.map((branch) => branch(before));
   const used = read.map((branch) => new Set(branch.flatMap(variablesOf)));
   const all = [...new Set(used.flatMap((names) => [...names]))];
-  if (used.some((names) => names.size < all.length)) {
-    throw new DatalogError(`All clauses in 'or' must use same set of free vars: ${written(all)}`);
+  const free = all.filter((name) => !before.has(name));
+  if (used.some((names) => free.some((name) => !names.has(name)))) {
+    throw new DatalogError(`All clauses in 'or' must use same set of free vars: ${written(free)}`);
   }
-  return { kind: "or", join: all, branches: read };
+  return { kind: "or", join: all, needed: 0, branches: read };
 }
 
 /** A `not`, or with a `join` a `not-join`: a plain one shares what is bound where it is written. */
 function notOf(join: readonly string[] | null, body: Conjunction, before: Names): ProgramClause {
-  const clauses = body(letIn(before, join));
-  if (join !== null) return { kind: "not", join, clauses };
+  if (join !== null) {
+    refuseRepeats("a join", join.map(asVariable));
+    const known = new Set(join.filter((name) => before.has(name)));
+    return { kind: "not", join, clauses: body(known) };
+  }
+  const clauses = body(before);
   const names = [...new Set(clauses.flatMap(variablesOf))];
   const shared = names.filter((name) => before.has(name));
   if (shared.length === 0 && names.length > 0) {
@@ -175,18 +206,24 @@ function notOf(join: readonly string[] | null, body: Conjunction, before: Names)
   return { kind: "not", join: shared, clauses };
 }
 
+const asVariable = (name: string): string => `?${name}`;
+
 function written(names: readonly string[]): string {
-  return names.map((name) => `?${name}`).join(", ");
+  return names.map(asVariable).join(", ");
 }
 
-function fromIr(ir: IrQuery): Program {
+function fromIr(ir: IrQuery, given: readonly Value[]): Program {
   const inputs = ir.in ?? [];
   return {
     shape: "rows",
     find: irFind(ir),
     keys: null,
     apart: [],
-    inputs: inputs.map((slot) => (slot === "%" ? "%" : { k: "var", name: slot })),
+    ...inputsOf(
+      inputs.map((slot) => (slot === "%" ? "%" : { k: "var", name: slot })),
+      given,
+      inputs.map((slot) => (slot === "%" ? "%" : asVariable(slot))),
+    ),
     where: conjunctionOf(ir.where, irClause)(new Set(inputs)),
     listed: ir.where.filter((clause) => clause.kind === "children"),
   };
@@ -224,10 +261,12 @@ function irFindItem(pos: FindPos): FindItem {
 }
 
 function irPull(pattern: PullSpec): PullItem[] {
-  return pattern.flatMap((el) =>
-    typeof el === "string"
-      ? [{ attr: el }]
-      : Object.entries(el).map(([attr, nested]) => ({ attr, nested: irPull(nested) })),
+  return lastOfEach(
+    pattern.flatMap((el) =>
+      typeof el === "string"
+        ? [{ attr: el, as: el }]
+        : Object.entries(el).map(([attr, nested]) => ({ attr, as: attr, nested: irPull(nested) })),
+    ),
   );
 }
 
@@ -251,8 +290,15 @@ function irArg(term: Term | PredicateArg): Arg {
   }
 }
 
+/** The clause of one fact, said of the end that states it: `[?c :node/_child ?p]` is `[?p :node/child ?c]`. */
+function factOf(entity: Arg, attr: Arg, value: Arg): ProgramClause {
+  const stated = attr.t === "const" && typeof attr.value === "string" ? reversed(attr.value) : null;
+  if (stated === null) return { kind: "pattern", entity, attr, value };
+  return { kind: "pattern", entity: value, attr: { t: "const", value: stated }, value: entity };
+}
+
 function edgeOf(entity: string, attr: string, value: Arg): ProgramClause {
-  return { kind: "pattern", entity: variable(entity), attr: { t: "const", value: attr }, value };
+  return factOf(variable(entity), { t: "const", value: attr }, value);
 }
 
 function irClause(c: Clause, before: Names): ProgramClause[] {
@@ -261,8 +307,12 @@ function irClause(c: Clause, before: Names): ProgramClause[] {
       return [edgeOf(c.entity, c.attr, irArg(c.value))];
     case "children":
       return [edgeOf(c.parent, ":node/child", variable(c.child))];
-    case "reach":
-      return [{ ...c, maxHops: c.maxHops ?? Infinity }];
+    case "reach": {
+      const { from, to, edge, maxHops = Infinity } = c;
+      const stated = reversed(edge);
+      if (stated === null) return [{ kind: "reach", from, to, edge, maxHops }];
+      return [{ kind: "reach", from: to, to: from, edge: stated, maxHops }];
+    }
     case "rule":
       return [{ kind: "rule", name: c.name, args: c.args.map(irArg) }];
     case "predicate": {
@@ -271,7 +321,8 @@ function irClause(c: Clause, before: Names): ProgramClause[] {
     }
     case "or": {
       const branches = c.branches.map((branch) => conjunctionOf(branch, irClause));
-      return [orOf(c.join ?? null, branches, before)];
+      const join = c.join === undefined ? null : { names: c.join, needed: 0 };
+      return [orOf(join, branches, before)];
     }
     case "not":
       return [notOf(c.join ?? null, conjunctionOf(c.clauses, irClause), before)];
@@ -284,9 +335,6 @@ function irClause(c: Clause, before: Names): ProgramClause[] {
 
 /** A query's sections by keyword, from its vector or its map form. */
 type Sections = ReadonlyMap<string, readonly Edn[]>;
-
-/** The sections that name a row's values, which DataScript reads in three spellings of one name. */
-const KEYS = [":keys", ":strs", ":syms"];
 
 const SECTIONS = new Set([":find", ...KEYS, ":with", ":in", ":where"]);
 
@@ -320,32 +368,117 @@ function sectionsOf(query: Edn): Sections {
   return sections;
 }
 
-function fromEdn(query: Edn): Program {
+function fromEdn(query: Edn, values: readonly Value[]): Program {
   const sections = sectionsOf(query);
-  const { shape, find } = findFrom(sections.get(":find") ?? []);
+  const read = overTheGraph(sections.get(":in") ?? []);
+  const formsOf = (key: string): readonly Edn[] => (sections.get(key) ?? []).map(read);
+  const taken = formsOf(":in").filter((form) => !isSymbol(form, "$"));
+  const asked = new Set(formsOf(":find").flatMap(symbolsIn));
+  const slots = taken.map((form) => {
+    if (isSymbol(form, "%")) return "%";
+    // A pull may take its pattern by a plain name.
+    return form.k === "sym" && asked.has(form.v) && !isVariable(form)
+      ? ({ k: "blank" } as const)
+      : bindingFrom(form);
+  });
+  const given = slots.flatMap((slot) => (slot === "%" ? [] : namesIn(slot)));
+  refuseRepeats(":in", [...given.map(asVariable), ...slots.filter((slot) => slot === "%")]);
+  const { inputs, rules } = inputsOf(slots, values, taken.map(writeEdn), read);
+  const { shape, find } = findFrom(
+    formsOf(":find"),
+    new Map(taken.flatMap((form, i) => (form.k === "sym" ? [[form.v, values[i]]] : []))),
+  );
   if (find.length === 0) throw new DatalogError("a query finds something: [:find ?x :where …]");
-  if ((sections.get(":where") ?? []).length === 0) {
+  if (formsOf(":where").length === 0 && given.length === 0) {
     throw new DatalogError("a query says where it looks: [:find ?x :where …]");
   }
-  const inputs = (sections.get(":in") ?? []).flatMap((slot) =>
-    isSymbol(slot, "$") ? [] : [isSymbol(slot, "%") ? ("%" as const) : bindingFrom(slot)],
-  );
-  const where = conjunctionOf(
-    sections.get(":where") ?? [],
-    clauseFrom,
-  )(new Set(inputs.flatMap((slot) => (slot === "%" ? [] : namesIn(slot)))));
+  const where = conjunctionOf(formsOf(":where"), clauseFrom)(new Set(given));
+  const apart = formsOf(":with").map(variableFrom);
+  refuseRepeats(":with", apart.map(asVariable));
+  const found = new Set(find.flatMap(foundBy));
+  const both = apart.filter((name) => found.has(name));
+  if (both.length > 0) {
+    throw new DatalogError(`:with names what :find does not, and both name ${written(both)}`);
+  }
   return {
     shape,
     find,
-    keys: keysFrom(
-      KEYS.flatMap((key) => sections.get(key) ?? []),
-      find,
-    ),
-    apart: (sections.get(":with") ?? []).map(variableFrom),
+    keys: keysFrom(sections, shape, find.length),
+    apart,
     inputs,
+    rules,
     where,
     listed: listedIn(where),
   };
+}
+
+/**
+ * Reads a form of a query with the graph written `$`, whatever name its
+ * `:in` gives it (`:in $g`). A query reads the one graph, so there is no
+ * second source.
+ */
+function overTheGraph(inputs: readonly Edn[]): (form: Edn) => Edn {
+  const [source, another] = inputs.filter(isSource);
+  if (another !== undefined)
+    throw refused("a query reads one graph, and this is a second", another);
+  const name = source?.v ?? "$";
+  const read = (form: Edn): Edn => {
+    if (isSource(form)) {
+      if (form.v === name) return { k: "sym", v: "$" };
+      throw refused(`the graph is ${name} in this query, which has no other source`, form);
+    }
+    if (form.k === "vec" || form.k === "list" || form.k === "set")
+      return { k: form.k, v: form.v.map(read) };
+    return form.k === "map"
+      ? { k: "map", v: form.v.map(([key, value]) => [read(key), read(value)]) }
+      : form;
+  };
+  return read;
+}
+
+function symbolsIn(form: Edn): string[] {
+  if (form.k === "sym") return [form.v];
+  return form.k === "vec" || form.k === "list" ? form.v.flatMap(symbolsIn) : [];
+}
+
+/** The caller's `values`, one for each slot of `:in`, `taken` as it is written, and each fit for it: its rules apart from the rest. */
+function inputsOf(
+  slots: readonly ("%" | Binding)[],
+  values: readonly Value[],
+  taken: readonly string[],
+  read?: (form: Edn) => Edn,
+): Pick<Program, "inputs" | "rules"> {
+  if (values.length !== slots.length) {
+    throw new DatalogError(
+      `:in takes ${taken.length === 0 ? "no input" : taken.join(" ")}, and the query was given ${values.length}`,
+    );
+  }
+  const at = slots.indexOf("%");
+  return {
+    rules: at === -1 ? new Map() : rulesFrom(values[at], read),
+    inputs: slots.flatMap((binding, i) => {
+      if (binding === "%") return [];
+      const value = values[i];
+      const wrong = misfit(binding, value);
+      if (wrong !== null) throw new DatalogError(`:in ${wrong}`);
+      return [{ binding, value }];
+    }),
+  };
+}
+
+function isSource(form: Edn): form is Extract<Edn, { k: "sym" }> {
+  return form.k === "sym" && form.v.startsWith("$");
+}
+
+function refuseRepeats(section: string, names: readonly string[]): void {
+  const again = names.find((name, i) => names.indexOf(name) < i);
+  if (again !== undefined) throw new DatalogError(`${section} names ${again} twice`);
+}
+
+/** The variables a find position reads. */
+function foundBy(item: FindItem): string[] {
+  if (item.kind === "aggregate") return namesOf(item.args);
+  return [item.kind === "var" ? item.name : item.of];
 }
 
 /** The children `where` asks for in their order: `[?p :node/child ?c]` beside `[?p :node/child-order ?o]`. */
@@ -364,9 +497,26 @@ function listedIn(where: readonly ProgramClause[]): Listed[] {
   return edges(":node/child").filter(({ parent }) => ordered.has(parent));
 }
 
-function keysFrom(forms: readonly Edn[], find: readonly FindItem[]): readonly string[] | null {
-  if (forms.length === 0) return null;
-  if (forms.length !== find.length) throw new DatalogError(":keys names each value :find answers");
+/** What names a row's values, in the one spelling of the three a query may write. */
+function keysFrom(
+  sections: Sections,
+  shape: Program["shape"],
+  found: number,
+): readonly string[] | null {
+  const [key, another] = KEYS.filter((each) => sections.has(each));
+  if (key === undefined) return null;
+  if (another !== undefined) {
+    throw new DatalogError(
+      `${key} and ${another} name the same values: a query writes one of them`,
+    );
+  }
+  if (shape === "column" || shape === "value") {
+    throw new DatalogError(
+      `${key} names the values of a row, which [?x ...] and ?x . do not answer`,
+    );
+  }
+  const forms = sections.get(key) ?? [];
+  if (forms.length !== found) throw new DatalogError(`${key} names each value :find answers`);
   return forms.map((form) => {
     if (form.k !== "sym") throw refused("not a key", form);
     return form.v;
@@ -386,61 +536,113 @@ function variableFrom(form: Edn): string {
   return form.v.slice(1);
 }
 
-function findFrom(forms: readonly Edn[]): Pick<Program, "shape" | "find"> {
+/** The inputs `:in` calls by one name, as written: what a find position may take its constant from. */
+type Given = ReadonlyMap<string, Value>;
+
+function findFrom(forms: readonly Edn[], given: Given): Pick<Program, "shape" | "find"> {
+  const item = (form: Edn): FindItem => findItemFrom(form, given);
   const [first, second] = forms;
   if (forms.length === 2 && first !== undefined && isSymbol(second, ".")) {
-    return { shape: "value", find: [findItemFrom(first)] };
+    return { shape: "value", find: [item(first)] };
   }
   if (forms.length === 1 && first?.k === "vec") {
     const [only, more] = first.v;
     return first.v.length === 2 && only !== undefined && isSymbol(more, "...")
-      ? { shape: "column", find: [findItemFrom(only)] }
-      : { shape: "row", find: first.v.map(findItemFrom) };
+      ? { shape: "column", find: [item(only)] }
+      : { shape: "row", find: first.v.map(item) };
   }
-  return { shape: "rows", find: forms.map(findItemFrom) };
+  return { shape: "rows", find: forms.map(item) };
 }
 
-function findItemFrom(form: Edn): FindItem {
+function findItemFrom(form: Edn, given: Given): FindItem {
   if (isVariable(form)) return { kind: "var", name: form.v.slice(1) };
   if (form.k !== "list") throw refused("cannot find", form);
   const [head, ...args] = form.v;
   if (head?.k !== "sym") throw refused("cannot find", form);
-  if (head.v !== "pull") return { kind: "aggregate", fn: head.v, args: args.map(argFrom) };
+  if (head.v !== "pull") {
+    // The `n` of `(min n ?x)` may be an input; the last is what the aggregate is of.
+    const argOf = (arg: Edn, i: number): Arg =>
+      i < args.length - 1 && isVariable(arg) && given.has(arg.v)
+        ? { t: "const", value: given.get(arg.v) }
+        : argFrom(arg);
+    return { kind: "aggregate", fn: head.v, args: args.map(argOf) };
+  }
   // The source may be written first, as in a clause: `(pull $ ?n [*])`.
   const [of, pattern] = isSymbol(args[0], "$") ? args.slice(1) : args;
   if (of === undefined || pattern === undefined)
     throw refused("a pull takes ?n and a pattern", form);
-  return { kind: "pull", of: variableFrom(of), pattern: pullFrom(pattern) };
+  const isGiven = pattern.k === "sym" && given.has(pattern.v);
+  return {
+    kind: "pull",
+    of: variableFrom(of),
+    pattern: pullFrom(isGiven ? patternOf(given.get(pattern.v)) : pattern),
+  };
+}
+
+/** A pull's pattern as an input gives it: its text, or JSON. */
+function patternOf(value: Value): Edn {
+  return typeof value === "string" ? ednOf(value, "the pull pattern") : patternIn(value);
+}
+
+/** A pattern as JSON: a text is the attribute it says, the `*` where an item stands, or the `...` where a depth does. */
+function patternIn(value: Value): Edn {
+  if (!Array.isArray(value)) return asEdn(value);
+  const nested = (depth: Value): Edn =>
+    depth === "..." ? { k: "sym", v: depth } : patternIn(depth);
+  const items = value.map((item): Edn => {
+    if (item === "*") return { k: "sym", v: item };
+    if (!(item instanceof Map)) return asEdn(item);
+    return { k: "map", v: Array.from(item, ([attr, depth]) => [asEdn(attr), nested(depth)]) };
+  });
+  return { k: "vec", v: items };
+}
+
+function asEdn(value: Value): Edn {
+  if (typeof value === "string") return { k: value.startsWith(":") ? "kw" : "str", v: value };
+  if (typeof value === "number") return { k: "num", v: value };
+  if (typeof value === "boolean") return { k: "bool", v: value };
+  if (Array.isArray(value)) return { k: "vec", v: value.map(asEdn) };
+  if (value instanceof Map)
+    return { k: "map", v: Array.from(value, ([key, item]) => [asEdn(key), asEdn(item)]) };
+  return { k: "sym", v: "nil" };
 }
 
 function pullFrom(form: Edn): PullItem[] {
-  if (form.k !== "vec") throw refused("a pull pattern is a vector", form);
-  return form.v.flatMap((item) => {
-    if (item.k !== "map") return [pullAttr(item)];
-    return item.v.map(([attr, nested]) => ({ ...pullAttr(attr), nested: pullDepth(nested) }));
-  });
+  if (form.k !== "vec")
+    throw refused("a pull's pattern is a vector, or an input that is one", form);
+  return lastOfEach(
+    form.v.flatMap((item) => {
+      if (item.k !== "map") return [pullAttr(item)];
+      return item.v.map(([attr, nested]) => ({ ...pullAttr(attr), nested: pullDepth(nested) }));
+    }),
+  );
+}
+
+/** Of two items of one attribute under one name, the later. */
+function lastOfEach(items: readonly PullItem[]): PullItem[] {
+  return [...new Map(items.map((item) => [`${item.attr} ${item.as}`, item])).values()];
 }
 
 function pullDepth(form: Edn): NonNullable<PullItem["nested"]> {
   if (isSymbol(form, "...")) return "forever";
-  if (form.k === "num") return form.v;
-  return pullFrom(form);
+  if (isWhole(form)) return form.v;
+  if (form.k === "vec") return pullFrom(form);
+  throw refused("a pull follows a node by a pattern, a whole number of times, or ...", form);
 }
 
-/** `:attr`, `*`, or `[:attr :as … :limit … :default …]` and its list spelling. */
+/** A whole number from 1. */
+function isWhole(form: Edn): form is Extract<Edn, { k: "num" }> {
+  return form.k === "num" && Number.isInteger(form.v) && form.v >= 1;
+}
+
+/** `:attr`, `*`, or `[:attr :as … :limit … :default …]`, a list as well. */
 function pullAttr(form: Edn): PullItem {
-  if (form.k === "kw") return { attr: form.v };
-  if (isSymbol(form, "*")) return { attr: "*" };
+  if (form.k === "kw") return { attr: form.v, as: form.v };
+  if (isSymbol(form, "*")) return { attr: "*", as: "*" };
   if (form.k !== "vec" && form.k !== "list") throw refused("cannot pull", form);
-  const legacy = form.v[0]?.k === "sym" ? form.v[0].v : null;
-  const [attr, ...options] = legacy === null ? form.v : form.v.slice(1);
+  const [attr, ...options] = optionLast(form.v);
   if (attr?.k !== "kw") throw refused("cannot pull", form);
-  if (legacy !== null) {
-    const [value] = options;
-    if (value === undefined) throw refused("cannot pull", form);
-    return { attr: attr.v, ...pullOption(`:${legacy}`, value, form) };
-  }
-  const item: PullItem = { attr: attr.v };
+  const item: PullItem = { attr: attr.v, as: attr.v };
   for (let i = 0; i < options.length; i += 2) {
     const [name, value] = [options[i], options[i + 1]];
     if (name?.k !== "kw" || value === undefined) throw refused("cannot pull", form);
@@ -449,11 +651,30 @@ function pullAttr(form: Edn): PullItem {
   return item;
 }
 
+/** `(limit :attr 2)` and `(default :attr 0)`, an option's older spelling, as `(:attr :limit 2)`. */
+function optionLast(parts: readonly Edn[]): readonly Edn[] {
+  const [name, attr, value, ...more] = parts;
+  if (name?.k !== "sym" || attr === undefined || value === undefined || more.length > 0)
+    return parts;
+  return name.v === "limit" || name.v === "default"
+    ? [attr, { k: "kw", v: `:${name.v}` }, value]
+    : parts;
+}
+
 function pullOption(name: string, value: Edn, form: Edn): Partial<PullItem> {
-  if (name === ":as") return { as: constantFrom(value) };
   if (name === ":default") return { otherwise: constantFrom(value) };
-  if (name === ":limit") return { limit: value.k === "num" ? value.v : null };
-  throw refused("unknown pull option", form);
+  if (name === ":as") {
+    if (value.k !== "str" && value.k !== "kw") {
+      throw refused("an alias is a text or a keyword", form);
+    }
+    return { as: value.v };
+  }
+  if (name === ":limit") {
+    if (isWhole(value)) return { limit: value.v };
+    if (isSymbol(value, "nil")) return { limit: undefined };
+    throw refused("a limit is a whole number from 1, or nil for every value", form);
+  }
+  throw refused("a pull's options are :as, :limit and :default", form);
 }
 
 /** An EDN form as the value it stands for: a keyword is its text, a vector an array, `nil` nothing. */
@@ -525,11 +746,11 @@ function clauseFrom(form: Edn, before: Names): ProgramClause[] {
     case "or":
       return [orFrom(null, rest, before, form)];
     case "or-join":
-      return [orFrom(joinFrom(rest[0], form), rest.slice(1), before, form)];
+      return [orFrom(headFrom(joinFrom(rest[0], form)), rest.slice(1), before, form)];
     case "not":
       return [notFrom(null, rest, before, form)];
     case "not-join":
-      return [notFrom(joinFrom(rest[0], form), rest.slice(1), before, form)];
+      return [notFrom(joinFrom(rest[0], form).map(variableFrom), rest.slice(1), before, form)];
     default: {
       const reach = reachFromEdn(parts);
       if (typeof reach === "string") throw new DatalogError(reach);
@@ -544,15 +765,17 @@ function patternFrom(parts: readonly Edn[], form: Edn): ProgramClause {
     throw refused("a pattern is [entity attribute value]", form);
   }
   const [entity, attr, value] = parts;
+  if (parts.some((part) => isSymbol(part, "nil")))
+    throw refused("nil is no value, so no node holds it, and `_` is any value", form);
   const at = (part: Edn | undefined): Arg => (part === undefined ? { t: "blank" } : argFrom(part));
-  return { kind: "pattern", entity: at(entity), attr: at(attr), value: at(value) };
+  return factOf(at(entity), at(attr), at(value));
 }
 
 function callFrom(parts: readonly Edn[], form: Edn): ProgramClause {
   const [call, out, ...more] = parts;
   if (call?.k !== "list" || more.length > 0) throw refused("not a clause", form);
   const [fn, ...args] = call.v;
-  if (fn?.k !== "sym") throw refused("not a call", form);
+  if (fn?.k !== "sym" || fn.v.startsWith("?")) throw refused("a call names its function", form);
   return {
     kind: "call",
     fn: fn.v,
@@ -561,18 +784,19 @@ function callFrom(parts: readonly Edn[], form: Edn): ProgramClause {
   };
 }
 
-/** A `-join`'s variables. Those a caller must bind may be written first in a vector: `[[?a] ?b]`. */
-function joinFrom(form: Edn | undefined, clause: Edn): string[] {
+/** The forms of a `-join`'s vector. */
+function joinFrom(form: Edn | undefined, clause: Edn): readonly Edn[] {
   if (form?.k !== "vec") throw refused("a join names its variables in a vector", clause);
-  return form.v.flatMap((item) => (item.k === "vec" ? item.v : [item])).map(variableFrom);
+  return form.v;
 }
 
-function orFrom(
-  join: string[] | null,
-  forms: readonly Edn[],
-  before: Names,
-  form: Edn,
-): ProgramClause {
+function headFrom(forms: readonly Edn[]): Head {
+  const [first, ...rest] = forms;
+  if (first?.k !== "vec") return { names: forms.map(variableFrom), needed: 0 };
+  return { names: [...first.v, ...rest].map(variableFrom), needed: first.v.length };
+}
+
+function orFrom(join: Head | null, forms: readonly Edn[], before: Names, form: Edn): ProgramClause {
   if (forms.length === 0) throw refused("an or has at least one clause in each branch", form);
   return orOf(
     join,
@@ -591,27 +815,81 @@ function notFrom(
   return notOf(join, conjunctionOf(forms, clauseFrom), before);
 }
 
-/** A caller's rules, `[[(name ?a ?b) clause…] …]`, by name; a rule's branches are its heads written again. */
-export function rulesFrom(edn: string): Rules {
+/** A caller's rules, `[[(name ?a ?b) clause…] …]`, by name; a rule's branches are its heads written again. They call the graph as the query does. */
+export function rulesFrom(edn: Value, read = overTheGraph([])): Rules {
+  if (typeof edn !== "string") {
+    throw new DatalogError("the % input must be an EDN rules vector string");
+  }
   const form = ednOf(edn, "the rules");
   if (form.k !== "vec") throw refused("rules are a vector, [[(name ?a …) clause …] …]", form);
-  const rules = new Map<string, RuleBranch[]>();
-  for (const branch of form.v) {
+  const branches = new Map<string, RuleBranch[]>();
+  for (const branch of form.v.map(read)) {
     const [head, ...body] = branch.k === "vec" ? branch.v : [];
-    const [name, ...params] = head?.k === "list" ? head.v : [];
+    const [name, ...args] = head?.k === "list" ? head.v : [];
     if (name?.k !== "sym" || body.length === 0)
       throw refused("a rule is [(name ?a …) clause …]", branch);
-    const heads = rules.get(name.v) ?? [];
-    const names = params.map(variableFrom);
-    // Its parameters count as bound: what a rule means does not hang on which of them a call knows.
-    heads.push({ params: names, body: conjunctionOf(body, clauseFrom)(new Set(names)) });
-    if (heads.some((each) => each.params.length !== heads[0]?.params.length)) {
-      throw new DatalogError(`the rule '${name.v}' is written with different numbers of arguments`);
+    const heads = branches.get(name.v) ?? [];
+    const { names, needed } = headFrom(args);
+    refuseRepeats(`the rule '${name.v}'`, names.map(asVariable));
+    // Its arguments count as bound: what a rule means does not hang on which of them a call knows.
+    heads.push({ names, needed, body: conjunctionOf(body, clauseFrom)(new Set(names)) });
+    if (heads.some((each) => each.names.length !== names.length || each.needed !== needed)) {
+      throw new DatalogError(`the rule '${name.v}' is written with different arguments`);
     }
-    rules.set(name.v, heads);
+    branches.set(name.v, heads);
   }
-  for (const [name, heads] of rules) refuseItsOwnNegation(name, heads, rules);
+  const rules = withNeeds(branches);
+  for (const name of rules.keys()) refuseItsOwnNegation(name, rules);
   return rules;
+}
+
+/** The rules `given`, each with what it needs. One that reads another needs what that one does, so they are asked until none needs more. */
+function withNeeds(given: ReadonlyMap<string, readonly RuleBranch[]>): Rules {
+  const rules = new Map(
+    Array.from(given, ([name, branches]) => [name, { branches, needs: new Set<number>() }]),
+  );
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const { branches, needs } of rules.values()) {
+      const had = needs.size;
+      for (const { names, needed, body } of branches) {
+        const bound = new Set(body.flatMap((clause) => bindable(clause, rules)));
+        for (const [i, name] of names.entries()) if (i < needed || !bound.has(name)) needs.add(i);
+      }
+      grown ||= needs.size > had;
+    }
+  }
+  return rules;
+}
+
+/** The variables `clause` can bind; any other it speaks about has to be bound before it runs. */
+export function bindable(clause: ProgramClause, rules: Rules): readonly string[] {
+  switch (clause.kind) {
+    case "call": {
+      const read = new Set(namesOf(clause.args));
+      return clause.bind === null ? [] : namesIn(clause.bind).filter((name) => !read.has(name));
+    }
+    case "rule": {
+      const needs = rules.get(clause.name)?.needs;
+      const read = new Set(namesOf(clause.args.filter((_, i) => needs?.has(i) === true)));
+      return namesOf(clause.args).filter((name) => !read.has(name));
+    }
+    case "or": {
+      const bound = clause.branches.map(
+        (branch) => new Set(branch.flatMap((each) => bindable(each, rules))),
+      );
+      return clause.join.filter((name, i) => i >= clause.needed && bound.every((b) => b.has(name)));
+    }
+    case "not":
+      return [];
+    case "pattern":
+    case "reach":
+      return variablesOf(clause);
+    default: {
+      const _exhaustive: never = clause;
+      return _exhaustive;
+    }
+  }
 }
 
 /** The rules `clauses` read: those a `not` asks, or those any other clause does. */
@@ -626,11 +904,12 @@ function rulesRead(clauses: readonly ProgramClause[], negated: boolean, within =
 }
 
 /** A rule that holds where it does not hold has no answer. */
-function refuseItsOwnNegation(name: string, heads: readonly RuleBranch[], rules: Rules): void {
-  const met = new Set(heads.flatMap(({ body }) => rulesRead(body, true)));
+function refuseItsOwnNegation(name: string, rules: Rules): void {
+  const branchesOf = (rule: string): readonly RuleBranch[] => rules.get(rule)?.branches ?? [];
+  const met = new Set(branchesOf(name).flatMap(({ body }) => rulesRead(body, true)));
   for (const each of met) {
     if (each === name) throw new DatalogError(`the rule '${name}' is defined by what it is not`);
-    for (const { body } of rules.get(each) ?? []) {
+    for (const { body } of branchesOf(each)) {
       for (const read of [...rulesRead(body, true), ...rulesRead(body, false)]) met.add(read);
     }
   }
@@ -677,6 +956,43 @@ export function namesIn(binding: Binding): string[] {
       return _exhaustive;
     }
   }
+}
+
+/** Whether a binding takes something apart item by item, and so can bind its variables more than once. */
+export function bindsMany(binding: Binding): boolean {
+  return binding.k === "each" || (binding.k === "tuple" && binding.items.some(bindsMany));
+}
+
+/** `binding` as a query writes it. */
+function bindingText(binding: Binding): string {
+  if (binding.k === "var") return asVariable(binding.name);
+  if (binding.k === "blank") return "_";
+  if (binding.k === "tuple") return `[${binding.items.map(bindingText).join(" ")}]`;
+  const item = bindingText(binding.item);
+  return binding.item.k === "tuple" ? `[${item}]` : `[${item} ...]`;
+}
+
+/**
+ * Why `binding` cannot take `value` apart, or null: `[?a ?b]` takes a list no
+ * shorter than itself, and `[?x ...]` whatever holds values, or nothing.
+ */
+export function misfit(binding: Binding, value: Value): string | null {
+  if (binding.k === "var" || binding.k === "blank") return null;
+  const least = binding.k === "tuple" ? binding.items.length : 0;
+  const fits =
+    binding.k === "tuple"
+      ? Array.isArray(value) && value.length >= least
+      : isCollection(value) || value === undefined || value === null;
+  if (!fits) {
+    const list = binding.k === "tuple" ? `a list of ${least}` : "a list";
+    return `${bindingText(binding)} takes ${list}, and was given ${JSON.stringify(plain(value))}`;
+  }
+  for (const [i, item] of itemsOf(value).entries()) {
+    const inner = binding.k === "tuple" ? binding.items[i] : binding.item;
+    const wrong = inner === undefined ? null : misfit(inner, item);
+    if (wrong !== null) return wrong;
+  }
+  return null;
 }
 
 /** Every function `program` calls, at any depth. */

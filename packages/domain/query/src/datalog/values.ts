@@ -175,8 +175,16 @@ export function written(v: Value, quoted: boolean): string {
   if (v instanceof Map)
     return `{${Array.from(v, ([key, item]) => `${each(key)} ${each(item)}`).join(", ")}}`;
   if (v instanceof RegExp) return v.flags === "" ? v.source : `(?${v.flags})${v.source}`;
-  // Else a number, a boolean, or an object a caller gave as an input.
+  // Else a number or a boolean.
   return JSON.stringify(v);
+}
+
+/** A value as a caller gives it, which is JSON: an object is a map, and null is no value. */
+export function fromJson(v: unknown): Value {
+  if (Array.isArray(v)) return v.map(fromJson);
+  if (v === null) return undefined;
+  if (typeof v !== "object") return v;
+  return mapOf(Object.entries(v).map(([key, item]) => [key, fromJson(item)]));
 }
 
 /** A value as a caller gets it, which is JSON: a node is its id, a set a list of what it holds, a map an object, a pattern its text, and no value null. */

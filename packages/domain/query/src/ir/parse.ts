@@ -29,6 +29,9 @@ export function parseEdn(edn: string): Ir {
   return (value === null ? null : queryFromEdn(value)) ?? { kind: "raw", edn };
 }
 
+/** The sections that name a row's values: three spellings of one thing. */
+export const KEYS = [":keys", ":strs", ":syms"];
+
 /**
  * The names of a query's `:find` columns, in order: `?status` is `status`,
  * an aggregate or a pull is its function and its variable (`(count ?n)` is
@@ -36,13 +39,13 @@ export function parseEdn(edn: string): Ir {
  * {@link parseEdn} this reads the `:find` section only, so a query outside the
  * IR subset (`or`, predicates) is still named. Null when the query is not one
  * EDN vector, or its result is not rows (a scalar `?x .` or a collection
- * `[?x ...]`), or `:keys` already names them.
+ * `[?x ...]`), or `:keys` or its like already names them.
  */
 export function findColumns(edn: string): readonly string[] | null {
   const value = readEdn(edn);
   if (value?.k !== "vec") return null;
   const start = value.v.findIndex((item) => item.k === "kw" && item.v === ":find");
-  if (start < 0 || value.v.some((item) => item.k === "kw" && item.v === ":keys")) return null;
+  if (start < 0 || value.v.some((item) => item.k === "kw" && KEYS.includes(item.v))) return null;
   const end = value.v.findIndex((item, i) => i > start && item.k === "kw");
   const find = value.v.slice(start + 1, end < 0 ? undefined : end);
   const names = find.map(columnName);
@@ -61,7 +64,9 @@ function columnName(item: Edn): string | null {
   if (item.k === "sym") return item.v.startsWith("?") && item.v.length > 1 ? item.v.slice(1) : null;
   if (item.k !== "list") return null;
   const [op, ...args] = item.v;
-  const variable = args.findLast((arg) => arg.k === "sym" && arg.v.startsWith("?"));
+  // A pull is of its first variable, an aggregate of its last; the other of either may be an input.
+  const ordered = op?.k === "sym" && op.v === "pull" ? args : args.toReversed();
+  const variable = ordered.find((arg) => arg.k === "sym" && arg.v.startsWith("?"));
   if (op?.k !== "sym" || variable?.k !== "sym") return null;
   return `${op.v}_${variable.v.slice(1)}`;
 }
@@ -87,20 +92,19 @@ function splitSections(items: Edn[]): Sections | null {
         mode = next;
         continue;
       }
-      if (item.v === ":with" || item.v === ":keys" || item.v === ":limit" || item.v === ":rules") {
-        return null;
-      }
+      return null;
     }
     if (mode === "find") find.push(item);
     else if (mode === "in") {
       const slot = inSlot(item);
-      if (slot === null) return null;
-      if (slot !== "$") inSlots.push(slot);
+      if (slot === null || inSlots.includes(slot)) return null;
+      inSlots.push(slot);
     } else if (mode === "where") where.push(item);
     else return null;
   }
   if (find.length === 0 || where.length === 0) return null;
-  return { find, in: inSlots.length > 0 ? inSlots : undefined, where };
+  const inputs = inSlots.filter((slot) => slot !== "$");
+  return { find, in: inputs.length > 0 ? inputs : undefined, where };
 }
 
 function inSlot(item: Edn): string | null {

@@ -20,6 +20,10 @@ describe("findColumns", () => {
     );
     expect(findColumns("[:find ?s (count ?n) :where [?n :f/status ?s]]")).toEqual(["s", "count_n"]);
     expect(findColumns("[:find (pull ?e [:node/id]) :where [?e :node/id _]]")).toEqual(["pull_e"]);
+    expect(findColumns("[:find (pull ?e ?p) (max ?k ?v) :in $ ?p ?k :where [?e :x ?v]]")).toEqual([
+      "pull_e",
+      "max_v",
+    ]);
   });
 
   test("a query outside the IR subset is still named by its :find section", () => {
@@ -40,6 +44,7 @@ describe("findColumns", () => {
     expect(findColumns("[:find ?a . :where [?e :x ?a]]")).toBeNull();
     expect(findColumns("[:find [?a ...] :where [?e :x ?a]]")).toBeNull();
     expect(findColumns("[:find ?a :keys a :where [?e :x ?a]]")).toBeNull();
+    expect(findColumns("[:find ?a :strs a :where [?e :x ?a]]")).toBeNull();
     expect(findColumns("{:find [?a]}")).toBeNull();
     expect(findColumns("[:find ?a :where")).toBeNull();
   });

@@ -7,9 +7,8 @@
  */
 import { DatalogError } from "../datalog-error.ts";
 import { chainOf, Scope, type RuleReader, type Step, type World } from "./plan.ts";
-import type { Rules } from "./program.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
-import { sameValue, type Value } from "./values.ts";
+import type { Value } from "./values.ts";
 
 /** One call: the arguments it was given, and the rows that agree with them. */
 interface Call {
@@ -35,8 +34,7 @@ interface Form {
 }
 
 export class RuleTables {
-  readonly #rules: Rules;
-  readonly #world: Pick<World, "facts" | "functions">;
+  readonly #world: Pick<World, "facts" | "functions" | "rules">;
   readonly #forms = new Map<string, Form>();
   /** The call whose branches are being run. */
   #at: Call | null = null;
@@ -46,8 +44,7 @@ export class RuleTables {
   /** Where a rule reads what a `not` in it asks: tables of their own, so it never sees half an answer. */
   #below: RuleTables | null = null;
 
-  constructor(rules: Rules, world: Pick<World, "facts" | "functions">) {
-    this.#rules = rules;
+  constructor(world: Pick<World, "facts" | "functions" | "rules">) {
     this.#world = world;
   }
 
@@ -114,8 +111,8 @@ export class RuleTables {
     const key = `${name} ${given.map(Number).join("")}`;
     const known = this.#forms.get(key);
     if (known !== undefined) return known;
-    const branches = this.#rules.get(name);
-    if (branches === undefined) throw new DatalogError(`Unknown rule '${name}'`);
+    const rule = this.#world.rules.get(name);
+    if (rule === undefined) throw new DatalogError(`Unknown rule '${name}'`);
     const form: Form = {
       calls: new TupleMap(),
       given: given.flatMap((is, i) => (is ? [i] : [])),
@@ -123,22 +120,21 @@ export class RuleTables {
     };
     // Known before its branches are, so a rule that calls itself finds it.
     this.#forms.set(key, form);
-    for (const { params, body } of branches) {
-      if (params.length !== given.length) {
+    for (const { names, body } of rule.branches) {
+      if (names.length !== given.length) {
         throw new DatalogError(
-          `Wrong number of arguments for the rule '${name}': ${params.length} expected, ${given.length} given`,
+          `Wrong number of arguments for the rule '${name}': ${names.length} expected, ${given.length} given`,
         );
       }
       const scope = new Scope();
-      const slots = params.map((param) => scope.slot(param));
+      const slots = names.map((param) => scope.slot(param));
       const run = chainOf(
         body,
         scope,
         {
           ...this.#world,
           rule: this.#growing,
-          whole: (...asked) =>
-            (this.#below ??= new RuleTables(this.#rules, this.#world)).whole(...asked),
+          whole: (...asked) => (this.#below ??= new RuleTables(this.#world)).whole(...asked),
         },
         {
           bound: new Set(form.given.flatMap((i) => slots[i] ?? [])),
@@ -163,18 +159,10 @@ export class RuleTables {
 /** Run each branch of `call`'s rule over its arguments. */
 function look({ form, args }: Call): void {
   for (const { scope, slots, run } of form.branches) {
-    const { frame } = scope;
-    const given = new Set<number>();
-    const agrees = form.given.every((i) => {
+    for (const i of form.given) {
       const slot = slots[i];
-      if (slot === undefined) return true;
-      // A parameter named twice, as in `(same ?a ?a)`, holds only where both arguments are one value.
-      if (given.has(slot)) return sameValue(frame[slot], args[i]);
-      given.add(slot);
-      frame[slot] = args[i];
-      return true;
-    });
-    if (!agrees) continue;
+      if (slot !== undefined) scope.frame[slot] = args[i];
+    }
     scope.forget();
     run();
   }

@@ -620,8 +620,51 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
     },
     { query: "[:find ?n :where [?n :f/due ?d] [(kb/today)]]", rows: [["a"], ["b"]] },
     { query: '[:find ?d :where [?n :node/id "a"] [(kb/date-in-days 1.5) ?d]]', rows: null },
+    { query: "[:find ?a ?b :where [(vector 1 2 3) [?a ?b]]]", rows: [[1, 2]] },
+    {
+      query: "[:find ?a ?b :where [(vector 1) [?a ?b]]]",
+      rows: null,
+      says: "the answer of 'vector': [?a ?b] takes a list of 2, and was given [1]",
+    },
+    { query: '[:find ?a :where [(get-else $ [:node/id "a1"] :f/est []) [?a ?b]]]', rows: [] },
+    {
+      query: "[:find ?a :where [(identity 1) [?a ...]]]",
+      rows: null,
+      says: "the answer of 'identity': [?a ...] takes a list, and was given 1",
+    },
+    {
+      query: "[:find ?id ?a ?b :where [?n :node/id ?id] [?n :f/est ?v] [(range 3 ?v) [?a ?b]]]",
+      rows: [["b", 3, 4]],
+      datascript:
+        "a binding that cannot take an answer apart is an error there, though it is one node's value; here the clause does not hold for it",
+    },
   ],
   missing: [
+    {
+      query: "[:find ?n :where [?n :f/est _] [(missing? $ ?n :f/_rel)]]",
+      rows: [["b"], ["c"], ["d"], ["e"]],
+    },
+    {
+      query: "[:find ?n ?v :where [?n :f/est _] [(get-else $ ?n :f/_rel 0) ?v]]",
+      rows: [
+        ["a", "e"],
+        ["b", 0],
+        ["c", 0],
+        ["d", 0],
+        ["e", 0],
+      ],
+      datascript: "only missing? reads an attribute from its other end there",
+    },
+    {
+      query: '[:find ?p :where [?c :node/id "a21"] [?c :node/_child ?p]]',
+      rows: [["a2"], ["w2"]],
+      datascript: "a clause names an attribute only as it is stated there",
+    },
+    {
+      query: '[:find ?c :where [?c :node/_child [:node/id "a2"]]]',
+      rows: [["a21"]],
+      datascript: "a clause names an attribute only as it is stated there",
+    },
     {
       query: "[:find ?n :where [?n :f/est _] [(missing? $ ?n :f/due)]]",
       rows: [["c"], ["d"], ["e"]],
@@ -665,6 +708,22 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
         "without `$` DataScript reads the arguments one off and answers true for every node",
     },
     { query: "[:find ?n :where [?n :f/est _] [(missing? $ ?n)]]", rows: null },
+    {
+      query: "[:find ?n ?d :where [?n :f/est _] [(get-else $ ?n :f/due nil) ?d]]",
+      rows: null,
+      says: "'get-else' is given nil, which is no value: write (get-else $ node attr otherwise)",
+    },
+    {
+      query: "[:find ?n :where [?n :f/est _] [(missing? $ ?n nil)]]",
+      rows: null,
+      says: "'missing?' is given nil",
+    },
+    {
+      query: "[:find ?n :where [?n :f/est nil]]",
+      rows: null,
+      says: "nil is no value, so no node holds it, and `_` is any value: [?n :f/est nil]",
+      datascript: "nil is any value in a clause there",
+    },
     { query: "[:find ?n :where [?n :f/est _] [(missing? $ ?zz :f/est)]]", rows: null },
   ],
   unbound: [
@@ -745,8 +804,36 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       datascript: "a not-join of nothing asks whether its body holds at all",
     },
     { query: "[:find ?n :where [?n :f/est _] (not-join [?n ?z] [?n :node/text ?z])]", rows: null },
+    {
+      query: "[:find ?n :where [?n :f/est _] (not-join [?n ?n] [?n :f/due _])]",
+      rows: null,
+      says: "a join names ?n twice",
+    },
+    {
+      query: "[:find ?n :where [?n :f/est 5] (not [_ :f/est 99])]",
+      rows: [["b"]],
+      datascript:
+        "a rule, an or and a not name a variable there; here one that names none is asked whether it holds",
+    },
   ],
   or: [
+    {
+      query: '[:find ?n :in $ ?v :where (or [?n :f/est ?v] [?n :f/due "2026-10-21"])]',
+      inputs: [5],
+      rows: [["a"], ["b"]],
+    },
+    {
+      query: '[:find ?n ?e :where [?n :f/est ?e] (or [(> ?e 3)] [?n :f/due "2026-10-21"])]',
+      rows: [
+        ["a", 3],
+        ["b", 5],
+      ],
+    },
+    {
+      query: '[:find ?n :where (or [?n :f/est ?v] [?n :f/due "2026-10-21"]) [_ :f/est ?v]]',
+      rows: null,
+      says: "same set of free vars: ?n, ?v",
+    },
     { query: "[:find ?n :where (or [?n :f/est 3] [?n :f/est 5])]", rows: [["a"], ["b"], ["e"]] },
     {
       query: "[:find ?n :where [?n :node/id _] (or [?n :f/est 3] [?n :f/est 5])]",
@@ -859,6 +946,29 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       rows: [["a"], ["b"], ["e"]],
       datascript: "a required join variable may be bound by the or itself",
     },
+    {
+      query: "[:find ?n ?v :where [?n :f/due _] (or-join [[?n] ?v] [?n :f/est ?v])]",
+      rows: [
+        ["a", 3],
+        ["b", 5],
+      ],
+    },
+    {
+      query: "[:find ?n ?v :where (or-join [[?n] ?v] [?n :f/est ?v])]",
+      rows: null,
+      says: "Insufficient bindings: ?n not bound",
+    },
+    {
+      query: "[:find ?n ?v :where (or-join [?n ?v ?v] [?n :f/est ?v])]",
+      rows: null,
+      says: "a join names ?v twice",
+    },
+    {
+      query: "[:find ?n :where [?n :f/est 5] (or [_ :f/est 99] [_ :f/est 5])]",
+      rows: [["b"]],
+      datascript:
+        "a rule, an or and a not name a variable there; here one that names none is asked whether it holds",
+    },
   ],
   reach: [
     {
@@ -884,6 +994,11 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
     {
       query: '[:find ?b :where [?a :node/id "a"] (reach ?a :node/child ?b)]',
       rows: [["a1"], ["a2"], ["a21"], ["a3"]],
+    },
+    {
+      query: '[:find ?b :where [?a :node/id "a21"] (reach ?a :node/_child ?b)]',
+      rows: [["a"], ["a2"], ["w2"]],
+      datascript: "a clause names an attribute only as it is stated there",
     },
     {
       query: '[:find ?b :where [?a :node/id "a21"] (reach ?b :node/child ?a)]',
@@ -1085,6 +1200,77 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       rows: [[false], [true]],
       datascript: "a kb function works in a query and not in its caller's rules",
     },
+    {
+      query: '[:find ?b :in $ % :where [?a :node/id "q0"] (up ?a ?b)]',
+      inputs: ["[[(up [?a] ?b) [?a :f/up ?b]] [(up [?a] ?b) [?a :f/up ?c] (up ?c ?b)]]"],
+      rows: [["q1"], ["q2"], ["q3"]],
+    },
+    {
+      query: "[:find ?a ?b :in $ % :where (up ?a ?b)]",
+      inputs: ["[[(up [?a] ?b) [?a :f/up ?b]] [(up [?a] ?b) [?a :f/up ?c] (up ?c ?b)]]"],
+      rows: null,
+      says: "Insufficient bindings: ?a not bound",
+      datascript: "a rule may be asked there without what its head says has to be bound",
+    },
+    {
+      query: '[:find ?b :in $ % :where [?a :node/id "q0"] (up _ ?b)]',
+      inputs: ["[[(up [?a] ?b) [?a :f/up ?b]] [(up [?a] ?b) [?a :f/up ?c] (up ?c ?b)]]"],
+      rows: null,
+      says: "the rule 'up' has to be given its ?a",
+      datascript: "a rule may be asked there without what its head says has to be bound",
+    },
+    {
+      query: "[:find ?a :in $ % :where [?a :f/est _] (r ?a ?a)]",
+      inputs: ["[[(r ?x ?x) [?x :f/status _]]]"],
+      rows: null,
+      says: "the rule 'r' names ?x twice",
+    },
+    {
+      query: "[:find ?a :in $ % :where [?a :f/est _] (r ?a ?a)]",
+      inputs: ["[[(r [?x] ?y) [?x :f/status ?y]] [(r ?x ?y) [?x :f/rel ?y]]]"],
+      rows: null,
+      says: "the rule 'r' is written with different arguments",
+    },
+    {
+      // More nodes hold a value than the rule is thought to answer, and it still waits for one.
+      query: "[:find ?n ?v :in $ % :where [?n :f/many ?v] (late ?v 998)]",
+      inputs: ["[[(late ?x ?m) (over ?x ?m)] [(over ?x ?m) [(> ?x ?m)]]]"],
+      rows: [
+        ["n1", 999],
+        ["n1", 1000],
+      ],
+    },
+    {
+      query: "[:find ?v :in $ % :where (or-join [?v] (over ?v 998)) [_ :f/many ?v]]",
+      inputs: ["[[(over ?x ?m) [(> ?x ?m)]]]"],
+      rows: [[999], [1000]],
+      datascript: "clauses are placed by what they need, not by where they are written",
+    },
+    {
+      query: "[:find ?v :in $ % :where (over ?v 999)]",
+      inputs: ["[[(over ?x ?m) [(> ?x ?m)]]]"],
+      rows: null,
+      says: "Insufficient bindings: ?v not bound",
+    },
+    {
+      query: "[:find ?n :in $ % :where [?n :f/est _] (over _ 999)]",
+      inputs: ["[[(over ?x ?m) [(> ?x ?m)]]]"],
+      rows: null,
+      says: "the rule 'over' has to be given its ?x",
+    },
+    {
+      // Itself what it works out, so it is needed first.
+      query: "[:find ?v :in $ % :where [_ :f/many ?v] (still ?v 2)]",
+      inputs: ["[[(still ?x ?k) (times ?x ?k ?x)] [(times ?x ?k ?y) [(* ?x ?k) ?y]]]"],
+      rows: [[0]],
+    },
+    {
+      query: "[:find ?n :in $ % :where [?n :f/est 5] (r)]",
+      inputs: ["[[(r) [_ :f/est 99]]]"],
+      rows: [],
+      datascript:
+        "a rule, an or and a not name a variable there; here one that names none is asked whether it holds",
+    },
   ],
   aggregates: [
     { query: "[:find (count ?n) :where [?n :f/est _]]", rows: [[5]] },
@@ -1174,102 +1360,6 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       datascript: "values of two kinds sort by kind",
     },
     { query: "[:find (nope ?v) :where [?n :f/est ?v]]", rows: null },
-  ],
-  pull: [
-    {
-      query: '[:find (pull ?n [:node/id :node/text]) :where [?n :node/id "a"]]',
-      rows: [[{ ":node/id": "a", ":node/text": "Draft plan" }]],
-    },
-    { query: '[:find (pull ?n [:f/none]) :where [?n :node/id "a"]]', rows: [[null]] },
-    {
-      query: "[:find ?id (pull ?n [:f/due]) :where [?n :f/est _] [?n :node/id ?id]]",
-      rows: [
-        ["a", { ":f/due": ["2026-10-21"] }],
-        ["b", { ":f/due": ["2026-11-04"] }],
-        ["c", null],
-        ["d", null],
-        ["e", null],
-      ],
-    },
-    {
-      query: '[:find (pull ?n [:node/id {:node/_child [:node/id]}]) :where [?n :node/id "a21"]]',
-      rows: [[{ ":node/id": "a21", ":node/_child": [{ ":node/id": "a2" }, { ":node/id": "w2" }] }]],
-    },
-    {
-      query: '[:find (pull ?n [:node/id {:node/child [:node/id]}]) :where [?n :node/id "a"]]',
-      rows: [
-        [
-          {
-            ":node/id": "a",
-            ":node/child": [{ ":node/id": "a2" }, { ":node/id": "a1" }, { ":node/id": "a3" }],
-          },
-        ],
-      ],
-      datascript: "children in the order the node lists them",
-    },
-    {
-      query: '[:find (pull ?n [:node/id :node/child]) :where [?n :node/id "a2"]]',
-      rows: [[{ ":node/id": "a2", ":node/child": ["a21"] }]],
-      datascript: "a node not followed is its id",
-    },
-    {
-      query: '[:find (pull ?n [:f/status]) :where [?n :node/id "a"]]',
-      rows: [[{ ":f/status": ["s.doing"] }]],
-      datascript: "a node not followed is its id",
-    },
-    {
-      query: '[:find (pull ?n [:f/est :f/flag :f/due]) :where [?n :node/id "a"]]',
-      rows: [[{ ":f/est": [3], ":f/flag": [true], ":f/due": ["2026-10-21"] }]],
-    },
-    {
-      query: '[:find (pull ?n [{:f/status [:node/id]}]) :where [?n :node/id "a"]]',
-      rows: [[{ ":f/status": [{ ":node/id": "s.doing" }] }]],
-      datascript: "a field that holds nodes is followed",
-    },
-    {
-      query: '[:find (pull ?v [:node/id]) :where [?n :node/id "c"] [?n :f/status ?v]]',
-      rows: [[null], [{ ":node/id": "s.done" }]],
-      datascript: "a value that is no node pulls nothing",
-    },
-    {
-      query: '[:find (pull ?n [*]) :where [?n :node/id "a1"]]',
-      rows: [
-        [
-          {
-            ":node/id": "a1",
-            ":node/text": "step one",
-            ":node/created-at": "2026-01-01T00:00:00.000Z",
-            ":node/updated-at": "2026-01-01T00:00:00.000Z",
-          },
-        ],
-      ],
-      datascript: "a node has no number of its own",
-    },
-    {
-      query: '[:find (pull ?n [(limit :node/child 1)]) :where [?n :node/id "a"]]',
-      rows: [[{ ":node/child": ["a2"] }]],
-      datascript: "a node not followed is its id, and children keep their order",
-    },
-    {
-      query: '[:find (pull ?n [(default :f/none "x")]) :where [?n :node/id "a"]]',
-      rows: [[{ ":f/none": "x" }]],
-    },
-    {
-      query: '[:find (pull ?n [:node/text {:node/child 2}]) :where [?n :node/id "a"]]',
-      rows: [
-        [
-          {
-            ":node/text": "Draft plan",
-            ":node/child": [
-              { ":node/text": "step two", ":node/child": [{ ":node/text": "leaf" }] },
-              { ":node/text": "step one" },
-              { ":node/text": "Step three" },
-            ],
-          },
-        ],
-      ],
-      datascript: "children in the order the node lists them",
-    },
   ],
   "find-specs": [
     {
@@ -1386,5 +1476,17 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       datascript: "an and is its clauses",
     },
     { query: "[:find ?t :where [10 :node/text ?t]]", rows: [], datascript: "a number is no node" },
+    {
+      query: '[:find ?a :where [?n :node/id "a1"] [?n ?a _ _]]',
+      rows: null,
+      says: "a pattern is [entity attribute value]: [?n ?a _ _]",
+      datascript:
+        "a pattern has two more places there, the transaction a fact came with and whether it was added",
+    },
+    {
+      query: '[:find ?t :where [?m :node/id "a"] [[:node/id "zz"] :node/text ?t]]',
+      rows: [],
+      datascript: "a lookup ref that names no node is refused there",
+    },
   ],
 };

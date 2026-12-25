@@ -2784,8 +2784,8 @@ same lane. One path to a client, whatever a node's provenance.
 
 ## Query layer (horizontal)
 
-- **kb's own datalog engine** (`@kb/query`'s `datalog/`), in the dialect
-  DataScript and Datomic share, so what a person knows of either holds here.
+- **kb's own datalog engine** (`@kb/query`'s `datalog/`). A query is written
+  in the dialect DataScript and Datomic share (**The dialect**, below).
   It has no database of its own: the facts are the nodes. A relation
   (`facts.ts`) reads a node's values off the node, and keeps who holds a
   value only once a query has looked a value up; a transaction moves the
@@ -2798,8 +2798,8 @@ same lane. One path to a client, whatever a node's provenance.
   worker — hands its EDN to `answerDatalog` on a `GraphIndex`. `parseEdn`
   reads the subset below into the kb IR (`ir.ts`), the part kb stores, edits
   and prints back; anything else is `raw`, kept as written. `programOf`
-  reads either into the one `Program` the engine runs, so a query is planned
-  and answered the same whichever it is.
+  reads either, over the inputs it is asked with, into the one `Program` the
+  engine runs, so a query is planned and answered the same whichever it is.
 - **What is read** (`ir/edn.ts`) is EDN, with the values a query can hold. A
   `#_` drops the value after it; a character (`\a`, `\newline`) is the text
   of that one character; and a number is one however it is written (`12N`,
@@ -2809,12 +2809,20 @@ same lane. One path to a client, whatever a node's provenance.
   value is told what is wrong and at which line and column, in the same words
   on every surface; the query builder's EDN tab says them while a person
   types.
+- **Beside its clauses**, a query says what it is given and what a row is.
+  `:in` names the inputs, each once, and a query of what they bind needs no
+  `:where`. One of them may be a pull's pattern, `(pull ?n ?p)`, as a list
+  (`[":node/id", {":node/child": 2}]`) or as its text, or the `n` of
+  `(min n ?x)`. `$` is the graph; `:in $g` calls it `$g`, and there is no
+  second one. `:with` names variables `:find` does not, which keep rows apart.
+  `:keys`, `:strs` or `:syms`, one of the three, names the values of a row,
+  which is then an object.
 - **What an answer is.** The distinct bindings of what `:find` names that
   make every clause true, by datalog's definition and whatever order the
   clauses are written in: the planner (`plan.ts`) runs the clause that
   narrows most next, asks a clause that binds nothing wanted only whether it
-  holds, and waits to run a call, a `not` or an `or` until what they read is
-  bound. Clauses no order can satisfy are a `DatalogError`.
+  holds, and waits to run a call, a rule, a `not` or an `or` until what they
+  read is bound. Clauses no order can satisfy are a `DatalogError`.
 - **One order.** An answer's rows stand in one order, which the graph and the
   query decide and nothing else does: not the plan, nor how the graph came to
   be as it is, nor which host answers. So a limit keeps the same rows
@@ -2847,8 +2855,11 @@ same lane. One path to a client, whatever a node's provenance.
   a text, and a caller gets it as its id. A ref to no node is its id as
   text. A lookup ref, `[:node/id "x"]`, is the node it names where a clause
   writes a value, and matches nothing when there is none. An input is read as
-  the same value written in its variable's place, and one that is no list
-  where `:in` takes one is refused.
+  if written in its variable's place, an object as a map, null as nil. What
+  `:in` or a call's answer is taken apart into has to fit it: `[?a ?b]` takes
+  a list no shorter than itself, and `[?x ...]` a list, a set, a map as its
+  pairs, or nothing; either may stand inside the other. An input that does
+  not fit is refused, and so is the answer of a call of constants alone.
   Texts, numbers and booleans compare within their kind; two values of
   different kinds are not equal and in no order, so a comparison of them
   does not hold and is not an error. A keyword is its text, `":node/id"`. A
@@ -2860,7 +2871,69 @@ same lane. One path to a client, whatever a node's provenance.
 - **Rules** (`%`) are tabled (`rules.ts`): a call keeps the rows found for its
   arguments and is asked again when a call it reads gains one, so recursion
   ends on any graph, cycles included, in either order of a rule's clauses. A
-  rule that negates itself has no answer to grow to and is refused.
+  head names its arguments, each once. One a body only reads, as `(> ?a 2)`
+  does, has to be bound where the rule is asked, and `(up [?a] ?b)` says so of
+  `?a`, as `(or-join [[?a] ?b] …)` does. A rule that negates itself has no
+  answer to grow to and is refused.
+- **Pull.** `(pull ?n […])` answers a node as a tree of what the pattern
+  names: an attribute, from either end; `*`, each attribute the pattern does
+  not name itself; `{attr […]}`, the nodes it holds, each by a pattern of its
+  own; and `{attr ...}` or `{attr 2}`, each by the same pattern, as far as
+  they lead or so many times. What a node has one of, as its `:node/text`, is
+  answered as it is, and what it may have more of as a list. A recursion that
+  meets a node again under itself stops at its id. `(attr :as "name" :limit 2
+  :default 0)` says what the answer calls it, how many values are read (every
+  one, unless it says) and what stands where there is none; of two items
+  answered under one name, the later that finds something stands. An option
+  that is written wrong is refused.
+- **The dialect** is datalog as DataScript and Datomic write it: a query a
+  person writes from what they know of either is answered, and a form kb
+  does not take is refused by name. It was checked against DataScript 1.8.1,
+  whose own tests say 441 things of queries, rules, pulls and how each is
+  read that one graph of nodes can be asked. kb answers 361 of them as
+  DataScript does, counting a row of one value, and a field's list of one,
+  as that value; and each of the other 80 as a row here says. That is a
+  record of what was tested and no promise to follow DataScript, which kb
+  does not depend on. What kb promises is its own: a query a released kb
+  answered goes on being answered the same, a function that has shipped
+  stays, and one that has to change is a migration a person previews
+  ([Data-plane freedom](CLAUDE.md#data-plane-freedom)).
+
+  kb adds the attributes of a node (`:node/child`, `:node/mentions`,
+  `:node/is` …), one order of an answer's rows, `collect`, `(reach …)` and the
+  kb functions. Where the two differ, each with a case in the corpus that
+  `calls.test.ts` holds this table to:
+
+  | in a query | here |
+  | --- | --- |
+  | `[(> ?n 0)]` | a node is no number, and an answer gives it as its id |
+  | `(pull ?n [:node/text]) :in $ ?n` | nor is a text a node: `[:node/id "a"]` names one, and as an input `[":node/id", "a"]`, which is answered as its id |
+  | `[[:node/id "zz"] :node/text ?t]` | a lookup ref that names no node matches nothing, and is not refused |
+  | `[(< 1 "a") ?v]` | values of two kinds are not equal and in no order, and `sum` and its like read the numbers alone |
+  | `[?n :f/est nil]` | nil is no value, and a clause that asks for it is refused |
+  | `[?n :f/parent ?n]` | a variable is one value, in one clause as in two |
+  | `[(/ 12 0 3) ?x]` | a function has no answer for some values, and the clause does not hold for them |
+  | `[(quot 7 2 3) ?x]` | a call of too few arguments or too many is refused, and none is dropped |
+  | `[(?p ?v)]` | a call names its function: a variable holds none |
+  | `[?n ?a _ _]` | a pattern has three places: a fact does not say which transaction it came with |
+  | `:in $ $old` | there is one graph, and no second source |
+  | `(or-join [[?n]] [?n :f/est 3] [?n :f/est 5]) [?n :node/id _]` | clauses wait for what they need, in whatever order they are written |
+  | `(not [_ :f/est 99])` | an `or`, a `not` or a rule may name no variable, and is asked whether it holds |
+  | `(up _ ?b)` | a rule is refused without what its head says has to be bound |
+  | `(nope ?a)` | a rule that is not given, or a variable nothing binds, is refused whatever the graph holds |
+  | `:limit 1` | a section the dialect does not have is refused, and not passed over |
+  | `?id .` | an answer is rows: one value is one row, and so is `[?id ?t]` |
+  | `[?c :node/_child ?p]` | a clause names an attribute from its other end too, as `missing?`, `get-else` and a pull do |
+  | `(pull ?n [:f/status])` | a node that is not followed is its id, and no map |
+  | `[:f/_est (:node/text :limit 1)]` | a pull is not held to what a field may hold |
+  | `(pull ?n [:f/many])` | a pull without a limit reads every value, and not the first 1000 |
+  | `{:f/parent ...}` | a recursion stops at a node it meets again under itself |
+  | `[* (:node/id :as "id")]` | an id is an attribute like another, so `*` leaves it out where it has an alias |
+  | `(:node/text :as "title") (:node/text :as "name")` | an attribute is answered under each alias it is given |
+  | `(:node/text :as 1)` | an alias is a text or a keyword |
+  | `((:f/count :limit 2) :default 0)` | a pull's options stand side by side, not around one another |
+  | `(:node/text :xform count)` | a pull has no `:xform`: a clause can compute from what it finds |
+  | `["*"]` | a text is a text, in a pull too: `*`, `...` and `limit` are written bare |
 - **Proof.** Each quirk of the dialect is a case of a `datalog-*corpus.ts`,
   with the reason wherever kb answers otherwise than DataScript, whose
   answers the cases were recorded from. The law is `datalog.test.ts`'s property: any
@@ -2924,7 +2997,7 @@ same lane. One path to a client, whatever a node's provenance.
   | `(str x…)` `(pr-str x…)` `(print-str x…)` `(subs s start [end])` `(clojure.string/blank? s)` `(clojure.string/includes? s sub)` `(clojure.string/starts-with? s sub)` `(clojure.string/ends-with? s sub)` `(clojure.string/lower-case s)` `(clojure.string/upper-case s)` `(clojure.string/trim s)` | texts; `pr-str` writes a value as EDN, `print-str` with its texts bare |
   | `(keyword [ns] name)` `(name s)` `(namespace s)` | a keyword, and its parts: `(name :f/status)` is `"status"` |
   | `(re-pattern pattern)` `(re-find pattern s)` `(re-matches pattern s)` `(re-seq pattern s)` | the first match, the whole text as one, or every match; with groups, a match is a vector. A pattern is a text, its flags in front (`"(?i)step"`) |
-  | `(missing? $ node attr)` `(get-else $ node attr otherwise)` `(get-some $ node attr more…)` | what a node holds; of several values, the least |
+  | `(missing? $ node attr)` `(get-else $ node attr otherwise)` `(get-some $ node attr more…)` | what a node holds, or by `:node/_child` what holds it; of several values, the least |
   | in `:find`: `(count ?x)` `(count-distinct ?x)` `(distinct ?x)` `(collect ?x)` `(sum ?x)` `(avg ?x)` `(median ?x)` `(variance ?x)` `(stddev ?x)` `(min [n] ?x)` `(max [n] ?x)` | one value of each group: the variables found outside an aggregate |
 
   Left out on purpose, and refused with the reason: `rand`, `rand-int` and
