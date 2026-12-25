@@ -90,14 +90,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Rebase the row's text history on what arrives, or end it there, so a step never spans another writer's change.
 - **node** — `01MAQ6JKATFC1Y5Q8MRE8FEGF4`
 
-### GAP: ⌘Z in an open canvas undoes edits made elsewhere
-
-- **expected** — undo history tracks who authored each step, so a person's ⌘Z undoes their own edits, not an agent's or another tab's concurrent edit
-- **current** — canvas-history.ts adoptStored pushes every remote edit into the local history as a step
-- **impact** — after an agent edits, the person's ⌘Z reverts the agent's change, not their own
-- **closes** — authored history steps
-- **node** — `01M42Q9JB86BVSVHSQRZ5HW07X`
-
 ### GAP: 3D canvas card textures have no memory budget or culling
 
 - **expected** — card textures are budgeted and culled or LOD'd by visibility and screen size
@@ -178,14 +170,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A drawn line or arrow cannot be reshaped by hand, only redrawn or rescaled as a box.
 - **closes** — Point handles for path items in both projections, through one shared point-drag gesture.
 - **node** — `01M53H6Z5WQACGQ8ZR14HX5EDT`
-
-### GAP: a canvas tab saves its whole document over a concurrent document edit
-
-- **expected** — ext.canvas.tx.apply carries the document it was edited from, and a save whose stored document moved since is refused or merged, as node.update refuses a stale expectedText.
-- **current** — tx.apply writes the document its caller sends; only its prop target is now planned over the graph each attempt reads.
-- **impact** — Two tabs (or a tab and an agent verb) editing one canvas: the later whole-document save drops the other edit.
-- **closes** — An expected-document precondition on tx.apply (a hash of the doc read), checked inside the commit plan, with the canvas tab re-reading on conflict.
-- **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
 
 ### GAP: a character typed over a selected reference is written into the node referenced
 
@@ -387,6 +371,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — One large file can grow a shard past its budget and, past ~2.5x, past the job's timeout, so that shard is cancelled and its files are retested every run.
 - **closes** — packageShards packs mutants by line range instead of by file, emitting file:start-end entries in a shard's mutate.
 - **node** — `01M558MRWHR92991GYFRC5WWXY`
+
+### GAP: a new day cannot be made while kb is away
+
+- **expected** — The page makes the node of a day itself, as it makes any node, and the write waits on the push lane.
+- **current** — A day the page does not hold is made only by the server, so while kb is away it does not open and a toast says why.
+- **impact** — On a day not opened before the outage, Today and a note taken for it have no day to go to; the note goes to the top level and says so.
+- **closes** — Run the days family's make-a-day action on the page's own store, with the same id for a day everywhere.
+- **node** — `01MAQ6JTZ3Z2MVTGHC3W146GB2`
 
 ### GAP: a node whose id holds a slash has no outline row it can be told by
 
@@ -1097,6 +1089,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Type-first originals for the Effect-Schema-derived types (Actor, Knob, NumberKnob, PluginErrorReason); named author-facing types in @kb/contracts for each narrowed projection (KbContext, ActionInvocation and the rest the bridge test finds), an owner decision since each adds a contract; then the switch with tsdown/rolldown-plugin-dts in tsgo mode (oxc mode needs isolated declarations the workspace does not have), gated on the emitted text being unchanged.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M79MBMJQKDBBGJ2HG8Z6QEG2`
+
+### GAP: ext.canvas.tx.apply writes a whole document over a concurrent edit
+
+- **expected** — A caller of ext.canvas.tx.apply says which document its own was made from, and a save whose stored document has moved since is refused or merged, as the canvas page's own write is.
+- **current** — tx.apply writes the document its caller sends, and nothing asks which one it was made from: a caller that sends no `seen` (DESIGN.md → Action registry → What a call saw) is not judged. The canvas page no longer uses it. It writes through node.update, says with `seen` which document each edit was made from, and makes an edit that meets another writer's again on theirs.
+- **impact** — An agent or a script that read a canvas before a person's edit, and then applies the whole document, drops that edit.
+- **closes** — tx.apply takes the document it was made from, or a digest of it, and the commit judges it as it judges `seen`; or it merges there with rebaseCanvasDoc (packages/extension/canvas-ui/src/canvas-rebase.ts), which would then move to @kb/canvas.
+- **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
 
 ### GAP: extension module initialization can run effects before the plugin loads
 
@@ -2232,6 +2232,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A core read-only field value (the value views of @kb/outline-ui's value-views moved to the kit), drawn by useFieldEditor's fallback and by the read view.
 - **node** — `01M5MWXM43Y12KDBM4JG7X1VRX`
 
+### GAP: writes that wait for kb live only in the tab that made them
+
+- **expected** — What a person wrote while kb was away is saved once kb is back, also when the tab was closed or the browser stopped meanwhile.
+- **current** — The push lane (packages/app/ui/src/session/push-lane.ts) keeps waiting writes in the page's memory. The page asks before it is left while any wait.
+- **impact** — A browser that crashes, or a phone that ends the tab, during an outage loses what was written in it.
+- **closes** — Keep the lane's waiting writes in the browser's own storage, with the call ids they are sent by, and send them when the page opens again; `seen` already lets the server refuse what no longer fits.
+- **node** — `01MAQ6JVFDF106J66VZWKWVFPZ`
+
 
 ## Closed
 
@@ -2258,6 +2266,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A range on a board or calendar moved with ⌘⇧←/→ splits: the head moves and the rest stay, unlike Tab, the moves up and down, and Check
 - **closes** — Decide each-row vs top-rows for the group move; PageWrites.moveToGroup takes ids, as moveNodesUp did, planned as one node.batch; a range test through the keymap
 - **node** — `01M7DNQY8PGW8XKYKMTQT45DEQ`
+
+### GAP: ⌘Z in an open canvas undoes edits made elsewhere
+
+- **expected** — undo history tracks who authored each step, so a person's ⌘Z undoes their own edits, not an agent's or another tab's concurrent edit
+- **current** — Closed: the canvas history holds steps, each undone on the document as it stands, so ⌘Z takes back only the page's own edits (DESIGN-UI.md → Canvas → Undo/redo).
+- **impact** — after an agent edits, the person's ⌘Z reverts the agent's change, not their own
+- **closes** — authored history steps
+- **node** — `01M42Q9JB86BVSVHSQRZ5HW07X`
 
 ### GAP: 23 ui test files hand-copy the outline store reset literal
 

@@ -20,11 +20,11 @@ import {
   edgePaint,
   type EdgePaint,
 } from "@kb/canvas";
-import { memo } from "react";
+import { memo, useRef } from "react";
 import { edgeUnbound } from "./canvas-api";
 import type { CanvasSelection } from "./canvas-selection";
 import type { PointerState } from "./canvas-pointer";
-import { hasText, type OutlineNode } from "@kb/ui-sdk";
+import { hasText, type OutlineNode, useHeldDraft } from "@kb/ui-sdk";
 import { clientToCanvas } from "./canvas-camera";
 import { LABEL_FIELD, labelChip } from "./canvas-chrome";
 import { routeInWindow, type FloorWindow } from "./canvas-visible";
@@ -64,6 +64,11 @@ type EdgeLabelProps = Pick<CanvasEdgeViewProps, "edge" | "editingLabel" | "actio
 /** An edge's label, halfway along its route: a chip, or the field that edits it. */
 function EdgeLabel({ edge, at, editingLabel, actions }: EdgeLabelProps) {
   const { onEdgeLabelCommit, onEditingEdgeLabelChange } = actions;
+  const field = useRef<HTMLInputElement>(null);
+  useHeldDraft(edge.id, "Text", () => {
+    const typed = field.current?.value.trim();
+    return typed === undefined || typed === edge.label ? null : typed;
+  });
   if (editingLabel) {
     return (
       <foreignObject
@@ -73,6 +78,7 @@ function EdgeLabel({ edge, at, editingLabel, actions }: EdgeLabelProps) {
         height={LABEL_FIELD.height}
       >
         <input
+          ref={field}
           autoFocus
           type="text"
           className="h-full w-full rounded-xs border border-primary/40 bg-popover px-1 text-center text-label"

@@ -44,16 +44,18 @@ import {
   pageCapturePlanner,
   type QueryAnswer,
   type QueryAnswers,
+  RUN_PAUSE_MS,
   toast,
   toastHolding,
   toastRowDeleted,
+  wordsOf,
   uiKernelReader,
   failureText,
   isMissing,
 } from "@kb/ui-sdk";
 import { livePageCatalog } from "@/lib/view-catalog";
 import { BrowserStore, type LocalCommitChange } from "./browser-store";
-import { PushLane, type Push } from "./push-lane";
+import { type Again, PushLane, type Push } from "./push-lane";
 import { BrowserReplica, type Hold, type ReplicaLink } from "./replica";
 
 export type { LocalCommitChange } from "./browser-store";
@@ -282,11 +284,11 @@ function requireSession(): BrowserSession {
  * committed them, so it judges each against the graph the person saw when
  * they made it. A receipt that confirms the write settles its hold.
  */
-function send(invocation: ActionRequest, hold?: Hold): Promise<ActionResponse> {
+function send(invocation: ActionRequest, hold?: Hold, again?: Again): Promise<ActionResponse> {
   // GAP [[01MANR3W6CE90Y9A5KABVCQ772]]: a read only the server runs holds up what is behind it.
   return hold === undefined
     ? lane.push(invocation, { waits: false }).answer
-    : confirmed(lane.push(invocation, { waits: true }), hold);
+    : confirmed(lane.push(invocation, { waits: true, again }), hold);
 }
 
 /** `push`'s answer, once its hold is settled by it, or dropped. */
@@ -332,9 +334,6 @@ interface Coalescing {
   readonly settled: Promise<ActionReceipt>;
 }
 
-/** How long a coalescing write waits for the next of its key: a pause in typing. */
-const COALESCE_MS = 280;
-
 let coalescing: Coalescing | null = null;
 
 /** The server is back: what waited for it is sent now (`api/live.ts`). */
@@ -368,13 +367,19 @@ export async function invokeLocal(invocation: ActionRequest): Promise<ActionRece
   return (await runLocal(invocation, pageCapturePlanner)).receipt;
 }
 
+/** What a call is told while the page has no graph to make it in. */
+const NOT_LOADED = "This page has not loaded kb yet. Try again when it has.";
+
 /** {@link invokeLocal}, asking `capture` where a node made with no chosen place goes. */
 function runLocal(
   invocation: ActionRequest,
   capture: CapturePlanner,
 ): Promise<{ readonly receipt: ActionReceipt; readonly commits: LocalCommitChange[] }> {
-  const current = requireSession();
+  const current = session;
   const commits: LocalCommitChange[] = [];
+  if (current === null) {
+    return Promise.resolve({ receipt: failed(invocation.id, "internal", NOT_LOADED), commits });
+  }
   const store = current.store.scoped((change) => commits.push(change));
   const call = invokeReceiptWith(
     localActions,
@@ -431,6 +436,16 @@ type Failure = ReturnType<typeof failed>;
 /** What a write the server refused after the page made it says of itself; null says nothing. */
 export type RefusalWords = (failure: Failure) => string | null;
 
+/** What becomes of a write once it is pushed and the server refuses it. */
+export interface PushHow {
+  /** What to send in its place; without, or when that is nothing, the refusal stands. */
+  readonly again?: Again;
+  /** What a refusal that stands is told as, in place of the usual. */
+  readonly words?: RefusalWords | undefined;
+  /** What it saves when that is a whole document, which the usual words hold as one. */
+  readonly saves?: "Document";
+}
+
 /**
  * What became of a pushed write on the server, as its caller reads it: `made`
  * is the local commit's receipt, `sent` the call as the lane sent it. A
@@ -442,11 +457,11 @@ function settledOf(
   made: Extract<ActionReceipt, { status: "succeeded" }>,
   push: Promise<ActionResponse>,
   sent: () => ActionRequest,
-  words?: RefusalWords,
+  { words, saves }: PushHow,
 ): Promise<ActionReceipt> {
   const { id, context } = made;
   const refused = (failure: Failure): void => {
-    if (words === undefined) return sayUnsaved(failure, sent().input);
+    if (words === undefined) return sayUnsaved(failure, sent().input, saves);
     const said = words(failure);
     if (said !== null) toast(said);
   };
@@ -461,11 +476,7 @@ function settledOf(
       return { ...response, output, ...(context === undefined ? {} : { context }) };
     },
     (error: unknown): ActionReceipt => {
-      const failure = failed(
-        id,
-        "internal",
-        error instanceof Error ? error.message : String(error),
-      );
+      const failure = failed(id, "internal", wordsOf(error));
       refused(failure);
       return failure;
     },
@@ -527,13 +538,15 @@ export function sayRefused(failure: Failure, input: unknown): void {
 /**
  * Say that a write of `input` was refused, and why (`failure`). The words it
  * was to save are nowhere on the page now, so the toast holds them
- * (`heldOf`), and says how a row's text begins. Of an empty row that went
- * with the node it was made under it says nothing: what is written in it is a
- * write of its own.
+ * (`heldOf`), and says how a row's text begins; of one that `saves` a
+ * document, it holds that alone. Of an empty row that went with the node it
+ * was made under it says nothing: what is written in it is a write of its own.
  */
-function sayUnsaved(failure: Failure, input: unknown): void {
+function sayUnsaved(failure: Failure, input: unknown, saves: PushHow["saves"]): void {
   const why = failureText(failure);
-  const held = heldOf(input);
+  const [first] = wordsIn(input);
+  const held =
+    saves === undefined || first === undefined ? heldOf(input) : { ...first, what: saves };
   if (held === null) {
     if (!wentWithItsParent(failure, input)) toast(`Not saved: ${why}`);
     return;
@@ -569,12 +582,12 @@ const done = (receipt: ActionReceipt): Invoked => ({
  * too: its `receipt` is the local commit, its `settled` is the server's
  * answer. Any other action goes to the server. Every lane gets the whole
  * envelope, so what the invocation declares reaches the invoke core that
- * decides it, locally and on the server. `words` says a refusal the server
- * makes after the local commit.
+ * decides it, locally and on the server. `how` says what becomes of it when
+ * the server refuses it after the local commit.
  */
 export async function invokeSettled(
   invocation: ActionRequest,
-  words?: RefusalWords,
+  how: PushHow = {},
 ): Promise<Invoked> {
   const { id } = invocation;
   const local = localActions.get(id);
@@ -590,7 +603,7 @@ export async function invokeSettled(
   const { context } = receipt;
   const filled = asPlaced(asFilled(invocation, context), placed);
   const pushed = asSeen(asMinted(filled, local.def.mints, receipt.output), commits);
-  const settled = settledOf(receipt, send(pushed, hold), () => pushed, words);
+  const settled = settledOf(receipt, send(pushed, hold, how.again), () => pushed, how);
   return { receipt, settled, commits };
 }
 
@@ -603,25 +616,29 @@ function askServer(invocation: ActionRequest): Promise<ActionReceipt> {
 }
 
 /**
- * {@link invokeSettled} for a write that coalesces: typed text, where each
- * keystroke is a local commit and the server needs only the last one of a
- * pause, judged against what the first took the place of (`joined`). It is
- * committed now, and its push lingers at the lane's end until
- * {@link COALESCE_MS} pass with no further write of the same `key`, or any
+ * {@link invokeSettled} for a write that coalesces (typed text, a canvas's
+ * document), where each is a local commit and the server needs only the last
+ * one of a pause, judged against what the first took the place of (`joined`).
+ * It is committed now, and its push lingers at the lane's end until
+ * {@link RUN_PAUSE_MS} pass with no further write of the same `key`, or any
  * other write is pushed or lingers, which sends it first.
  */
-export async function invokeCoalesced(typed: ActionRequest, key: string): Promise<Invoked> {
+export async function invokeCoalesced(
+  typed: ActionRequest,
+  key: string,
+  how: PushHow = {},
+): Promise<Invoked> {
   const { receipt, touched, commits } = await commitLocal(typed);
   if (receipt.status === "failed") return done(receipt);
   const invocation = asSeen(typed, commits);
   const before = coalescing?.key === key && lane.joinable(coalescing.push) ? coalescing : null;
   const hold = requireSession().replica.hold(touched, before?.hold);
   if (before !== null && before.hold === hold) {
-    lane.rejoin(before.push, joined(before.push.invocation, invocation), COALESCE_MS);
+    lane.rejoin(before.push, joined(before.push.invocation, invocation), RUN_PAUSE_MS);
     return { receipt, settled: before.settled };
   }
-  const push = lane.push(invocation, { waits: true, linger: COALESCE_MS });
-  const settled = settledOf(receipt, confirmed(push, hold), () => push.invocation);
+  const push = lane.push(invocation, { waits: true, linger: RUN_PAUSE_MS, again: how.again });
+  const settled = settledOf(receipt, confirmed(push, hold), () => push.invocation, how);
   coalescing = { key, push, hold, settled };
   return { receipt, settled };
 }

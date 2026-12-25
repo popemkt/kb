@@ -9,6 +9,7 @@
 import { DATE_TARGET_ROLE } from "@kb/contracts";
 import { Role, Service } from "@kb/plugin";
 import { callPageRole, defaultElected } from "./plugins.ts";
+import { toast, wordsOf } from "./toast.ts";
 
 /** The node `date` (`YYYY-MM-DD`) opens, or null when it leads nowhere. */
 export type DateTarget = (date: string) => Promise<string | null>;
@@ -36,9 +37,14 @@ export function datesLead(): boolean {
 }
 
 /**
- * The node `date` leads to now, or null. Rejects when no candidate
- * answered, which only a missing or failing default can cause.
+ * The node `date` leads to now, or null: it leads nowhere, or its node could
+ * not be had, which the person who followed it is told here.
  */
-export function dateTarget(date: string): Promise<string | null> {
-  return callPageRole(DateTargetRole, (target) => target(date), DATE_TARGET_BUDGET_MS);
+export async function dateTarget(date: string): Promise<string | null> {
+  try {
+    return await callPageRole(DateTargetRole, (target) => target(date), DATE_TARGET_BUDGET_MS);
+  } catch (cause) {
+    toast(`${date} did not open: ${wordsOf(cause)}`);
+    return null;
+  }
 }

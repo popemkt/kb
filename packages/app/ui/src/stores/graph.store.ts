@@ -36,6 +36,7 @@ import {
   type QueryAnswers,
   ReplicaQueries,
 } from "@kb/ui-sdk";
+import type { GraphLoadSource } from "@/api/graph";
 import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
@@ -126,8 +127,8 @@ interface GraphState extends PageGraphState {
   /** The replica: its node set here, its engine in a worker (`replicaOver`). */
   readonly index: RemoteIndex | null;
   rev: number;
-  loadSource: "api" | "fixtures" | null;
-  loadError: string | null;
+  /** Whose graph this is; null while the page has not loaded. */
+  loadSource: GraphLoadSource | null;
   /** Non-fatal resolution warnings (cycle, bad EDN, unknown ref, cap). */
   ontologyWarnings: string[];
   /** rootNodeId to return to when the scope is left. */
@@ -139,7 +140,7 @@ interface GraphState extends PageGraphState {
   hydrateFromWire: (
     nodes: WireNode[],
     rev: number,
-    source: "api" | "fixtures",
+    source: GraphLoadSource,
     virtual?: readonly string[],
   ) => void;
   /** Apply node-level delta (optimistic edits + WS tx); `virtual` is the virtual set, when it moved. */
@@ -207,7 +208,6 @@ export const initialGraphState: GraphStateData = {
   queries: null,
   rev: 0,
   loadSource: null,
-  loadError: null,
   rootNodeId: WORKSPACE_ROOT_ID,
   homeRootId: WORKSPACE_ROOT_ID,
   ontologyId: null,
@@ -321,7 +321,7 @@ export function replaceGraph(next: GraphStateData): void {
 function hydrateFromWire(
   wireNodes: WireNode[],
   rev: number,
-  source: "api" | "fixtures",
+  source: GraphLoadSource,
   virtual: readonly string[] = [],
 ): void {
   // A fresh load starts unscoped; App re-applies the URL scope after.
@@ -346,7 +346,6 @@ function hydrateFromWire(
     queries,
     rev,
     loadSource: source,
-    loadError: null,
     rootNodeId: WORKSPACE_ROOT_ID,
     homeRootId: WORKSPACE_ROOT_ID,
     ontologyId: null,

@@ -14,9 +14,10 @@
  */
 import { screenRejected, type ScreenAck, type ScreenCommand } from "@kb/contracts";
 import { loadManifest } from "@/lib/manifest";
-import { followServerProtocol } from "@kb/ui-sdk";
+import { followServerProtocol, toast, wordsOf } from "@kb/ui-sdk";
 import { embedWith } from "@/api/embed";
 import { fetchGraphSnapshot } from "@/api/graph";
+import { Unreached } from "@/api/reach";
 import { KbWsClient, type KbWsClientOptions } from "@/api/ws";
 import { useUiStore } from "@/stores/ui.store"; // GAP [[01M1RXMQYDBWX4EWJPEFRDR05H]]
 import { browserReplica, pushes, resumePushes, setBrowserLink } from "@/session/runtime";
@@ -50,25 +51,16 @@ function answerScreenCommand(target: KbWsClient, id: string, command: ScreenComm
   // A view that answers later still answers: one that fails says so rather than going quiet.
   void answer.then(
     (ack) => target.answerScreenCommand(id, ack),
-    (err: unknown) =>
-      target.answerScreenCommand(
-        id,
-        screenRejected(err instanceof Error ? err.message : String(err)),
-      ),
+    (err: unknown) => target.answerScreenCommand(id, screenRejected(wordsOf(err))),
   );
 }
 
-/** The snapshot the machine asked for, strictly from /api/graph (never fixtures). */
+/** The snapshot the machine asked for. A server that is away is asked again, and the header says it is away. */
 function fetchSnapshot(deliver: (event: SyncEvent) => void): void {
   void fetchGraphSnapshot().then(
     (snapshot) => deliver({ op: "snapshot", snapshot }),
     (err: unknown) => {
-      useUiStore
-        .getState()
-        .pushToast(
-          "error",
-          `graph resync failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
+      if (!(err instanceof Unreached)) toast(`graph resync failed: ${wordsOf(err)}`);
       deliver({ op: "snapshot-failed" });
     },
   );
@@ -151,8 +143,14 @@ export function getLiveClient(): KbWsClient {
   return client;
 }
 
-/** Idempotent: called from App mount. No-op when already connected. */
+/**
+ * Have the page follow its server from here on: once its graph has loaded,
+ * and also when it did not, to hear when the server is there. A graph loaded
+ * over a socket that is open already missed that socket's hello, so what was
+ * committed after it is asked for.
+ */
 export function ensureLiveConnection(): void {
   const c = getLiveClient();
-  if (c.status === "idle" || c.status === "closed") c.connect();
+  if (c.status === "open") browserReplica()?.receive({ op: "reconcile" });
+  else c.connect();
 }

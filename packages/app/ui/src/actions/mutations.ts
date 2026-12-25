@@ -8,7 +8,13 @@ import * as kit from "@kb/ui-sdk";
 import * as viewSpecs from "@kb/views";
 import type { FrameViewKey, SortSpec, ViewConfig, ViewFilter } from "@kb/views";
 import type { FieldType, KbNode, StoreTx, Writable } from "@kb/model";
-import { runOptimistic, type RunOptimisticResult, writeHere } from "@/actions/optimistic";
+import {
+  oneWrite,
+  runOptimistic,
+  type RunOptimisticResult,
+  writeHere,
+  type WriteHow,
+} from "@/actions/optimistic";
 import {
   frameSettingEdit,
   frameViewIs,
@@ -64,10 +70,12 @@ import {
   type PlannedMutation,
 } from "@/actions/plan";
 import {
+  type DocumentWrite,
   type PageWrites,
   type PropValue,
   type RefCreation,
   toast,
+  wordsOf,
   WORKSPACE_ROOT_ID,
   capturePlace,
   failureText,
@@ -102,14 +110,8 @@ import {
 } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { pageRows } from "@/stores/page"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { pageEditor, placeNow } from "@/stores/page-editor"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
-import {
-  invoke,
-  invokeCoalesced,
-  type Invoked,
-  invokeLocal,
-  type LocalCommitChange,
-  sayRefused,
-} from "@/session/runtime";
+import { documentUpdate, onTheirs, sawDocument } from "@/session/document-write";
+import { invoke, type Invoked, type LocalCommitChange, sayRefused } from "@/session/runtime";
 
 /** The page's editor's state now: where a write lands the caret. */
 const editor = () => pageEditor().getState();
@@ -364,8 +366,8 @@ interface Made extends Invoked {
 }
 
 /** Make `action` here, or say why it is refused (`sayRefused`). */
-async function madeHere(action: ActionRequest): Promise<Made | null> {
-  const made = await writeHere(action);
+async function madeHere(action: ActionRequest, how: WriteHow = {}): Promise<Made | null> {
+  const made = await writeHere(action, how);
   const { receipt } = made;
   if (receipt.status === "succeeded") return { ...made, receipt };
   sayRefused(receipt, action.input);
@@ -393,14 +395,26 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
       if (action === undefined) return;
       // Each keystroke commits here; the lane pushes the last of a pause, in
       // its place among this tab's writes (`invokeCoalesced`).
-      const receipt =
-        store.loadSource === "api"
-          ? (await invokeCoalesced(action, `text:${id}`)).receipt
-          : await invokeLocal(action);
-      if (receipt.status === "failed") return sayRefused(receipt, action.input);
+      if ((await madeHere(action, { run: `text:${id}` })) === null) return;
       // The history as it was when the key was pressed: Enter's write may have joined it since.
       const mark = standing(store.undoStack).at(-1) ?? null;
       store.recordTyping({ nodeId: id, mark, before: held.text, after: content });
+    },
+
+    async writeDocument({ also, ...write }: DocumentWrite): Promise<boolean> {
+      const own = documentUpdate(write);
+      const node = indexed(write.nodeId);
+      // Made from what its editor last read, which the page may not show any more: judged here too.
+      const seen = node === undefined ? undefined : sawDocument(node, write);
+      const how = { again: onTheirs(write), saves: "Document" } as const;
+      if (also === undefined) {
+        const run = `document:${write.nodeId}:${write.fieldId}`;
+        return (await madeHere({ ...own, seen }, { ...how, run })) !== null;
+      }
+      const { nodeId: id, set: setProps, unset: unsetProps } = also;
+      const beside = { id: "node.update", input: { id, setProps, unsetProps } };
+      const [both = own] = oneWrite([own, beside]);
+      return (await madeHere({ ...both, seen }, how)) !== null;
     },
 
     setNodeText(id: string, text: string, expectedText?: string): Promise<boolean> {
@@ -694,7 +708,7 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
 export async function dropEmptyRow(id: string): Promise<Invoked | null> {
   const row = wire().find((node) => node.id === id);
   if (row === undefined || !isEmptyRow(row)) return null;
-  const gone = await writeHere({ id: "node.delete", input: { id } }, () => null);
+  const gone = await writeHere({ id: "node.delete", input: { id } }, { words: () => null });
   return gone.receipt.status === "failed" ? null : gone;
 }
 
@@ -717,7 +731,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
   return {
     async uploadAsset(file: File): Promise<string | null> {
       const store = useGraphStore.getState();
-      if (store.loadSource === "fixtures" || store.loadSource === null) {
+      if (store.loadSource !== "api") {
         toast("Cannot upload assets without a live kb server");
         return null;
       }
@@ -748,7 +762,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
         }
         return out.data.path;
       } catch (err) {
-        toast(err instanceof Error ? err.message : String(err));
+        toast(wordsOf(err));
         return null;
       }
     },
@@ -803,7 +817,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
         await writes().updateNodeContent(nodeId, next);
         return true;
       } catch (err) {
-        toast(err instanceof Error ? err.message : String(err));
+        toast(wordsOf(err));
         return false;
       }
     },

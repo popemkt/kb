@@ -4,7 +4,8 @@
 // → Replica sync → Push lane, "A server that is away"; → Delivery, "A tab
 // outlives its build"). What is typed stays and is saved once, in order, when
 // the server is back. What the page has not loaded yet waits where it goes,
-// and never takes away what is on screen.
+// and never takes away what is on screen; a page that has loaded nothing says
+// so, and shows nothing that is not kb's.
 import type { APIRequestContext, Page, WebSocketRoute } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 
@@ -28,6 +29,49 @@ async function childTexts(request: APIRequestContext, id: string): Promise<strin
   );
   return node.children.map(({ text }) => text);
 }
+
+interface Board {
+  readonly nodes: readonly { readonly id: string; readonly x: number; readonly y: number }[];
+}
+
+const board = (...ids: string[]) => ({
+  nodes: ids.map((id, at) => {
+    const [x, y, width, height] = [100 + at * 300, 100, 200, 90];
+    return { id, type: "text", text: id, x, y, width, height };
+  }),
+  edges: [],
+});
+
+/** Write the document of canvas `canvasId` whole, as an agent does. */
+const draw = (request: APIRequestContext, canvasId: string, doc: ReturnType<typeof board>) =>
+  invoke(request, "ext.canvas.tx.apply", { canvasId, doc });
+
+async function newCanvas(
+  request: APIRequestContext,
+  text: string,
+  doc: ReturnType<typeof board>,
+): Promise<string> {
+  const added = await invoke<{ id: string }>(request, "node.add", {
+    text,
+    parent: ROOT,
+    tags: ["sys.tag.canvas"],
+  });
+  await draw(request, added.id, doc);
+  return added.id;
+}
+
+/** Where each item of a canvas is, as the server has it. */
+async function places(request: APIRequestContext, id: string): Promise<Record<string, number[]>> {
+  const { node } = await invoke<{ node: { props: Record<string, { v: string }[]> } }>(
+    request,
+    "node.get",
+    { id },
+  );
+  const doc = JSON.parse(node.props["sys.f.canvas"]?.[0]?.v ?? "{}") as Board;
+  return Object.fromEntries(doc.nodes.map((item) => [item.id, [item.x, item.y]]));
+}
+
+const cardOf = (page: Page, id: string) => page.locator(`[data-card-id="${id}"] .group\\/card`);
 
 /** Put the server of `page` out of its reach, and back, without stopping it for `request`. */
 async function reachOf(page: Page): Promise<(reachable: boolean) => Promise<void>> {
@@ -220,4 +264,111 @@ test("gives a row's next letters to no other row once another writer deletes it"
   await expect(row(page, "written in now")).toHaveCount(0);
   await page.keyboard.type("more");
   await expect.poll(() => childTexts(request, parent)).toEqual(["above", "more"]);
+});
+
+test("opens by itself when kb is back, and shows nothing of its own until then", async ({
+  page,
+  request,
+}) => {
+  const parent = await add(request, "outage first load", ROOT);
+  await add(request, "a first row", parent);
+  // The page arrives and its graph does not: kb went away in between.
+  let away = true;
+  await page.route("**/api/graph", (route) =>
+    away ? route.abort("connectionrefused") : route.fallback(),
+  );
+  await page.goto(`/node/${parent}`);
+  const main = page.locator("#kb-main");
+  await expect(main.getByText("kb is not reachable")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(main.locator("[data-node-row]")).toHaveCount(0);
+  await expect(main.getByText("not found")).toHaveCount(0);
+
+  away = false;
+  await expect(row(page, "a first row")).toBeVisible({ timeout: 20_000 });
+  await expect(status(page)).toHaveText("live");
+  await editEnd(page, "a first row");
+  await page.keyboard.type(" is saved");
+  await expect
+    .poll(() => childTexts(request, parent), { timeout: 15_000 })
+    .toEqual(["a first row is saved"]);
+});
+
+test("keeps what is done on a canvas while its server is away, and undoes it across the outage", async ({
+  page,
+  request,
+}) => {
+  const canvas = await newCanvas(request, "outage canvas", board("a", "b"));
+  const reach = await reachOf(page);
+  await page.goto(`/canvas/${canvas}`);
+  await expect(status(page)).toHaveText("live");
+  await cardOf(page, "a").click();
+  await reach(false);
+  for (let nudge = 0; nudge < 4; nudge++) await page.keyboard.press("ArrowRight");
+  await expect(status(page)).toHaveText(/^offline · \d edits? waiting$/);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await places(request, canvas)).toEqual({ a: [100, 100], b: [400, 100] });
+
+  await reach(true);
+  await expect(status(page)).toHaveText("live", { timeout: 20_000 });
+  // Live is the socket's word: what waited may still be on its way.
+  await expect.poll(async () => (await places(request, canvas)).a?.[0]).toBeGreaterThan(100);
+  expect(await places(request, canvas)).toEqual({ a: [expect.any(Number), 100], b: [400, 100] });
+  // Each nudge is still a step of its own.
+  for (let nudge = 0; nudge < 4; nudge++) await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => places(request, canvas)).toEqual({ a: [100, 100], b: [400, 100] });
+
+  // The next canvas opened has a history of its own.
+  const next = await newCanvas(request, "outage canvas, next", board("c"));
+  await page.getByRole("button", { name: "outage canvas, next" }).first().click();
+  await expect(cardOf(page, "c")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(cardOf(page, "a")).toHaveCount(0);
+  expect(await places(request, next)).toEqual({ c: [100, 100] });
+});
+
+test("keeps a canvas edit made while its server is away, and one made elsewhere meanwhile", async ({
+  page,
+  request,
+}) => {
+  const canvas = await newCanvas(request, "shared canvas", board("a", "b"));
+  const reach = await reachOf(page);
+  await page.goto(`/canvas/${canvas}`);
+  await expect(status(page)).toHaveText("live");
+  await cardOf(page, "a").click();
+  await reach(false);
+  await page.keyboard.press("ArrowRight");
+  await expect(status(page)).toHaveText("offline · 1 edit waiting");
+  await draw(request, canvas, board("a", "b", "theirs"));
+
+  await reach(true);
+  const theirs = { b: [400, 100], theirs: [700, 100] };
+  await expect(cardOf(page, "theirs")).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => (await places(request, canvas)).a?.[0]).toBeGreaterThan(100);
+  expect(await places(request, canvas)).toEqual({ a: [expect.any(Number), 100], ...theirs });
+  await expect(page.getByText("Not saved")).toHaveCount(0);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => places(request, canvas)).toEqual({ a: [100, 100], ...theirs });
+});
+
+test("saves a run of nudges as one write", async ({ page, request }) => {
+  const canvas = await newCanvas(request, "nudged canvas", board("a"));
+  const writes: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().endsWith("/api/action") && (sent.postData() ?? "").includes("sys.f.canvas"))
+      writes.push(sent.url());
+  });
+  await page.goto(`/canvas/${canvas}`);
+  await expect(status(page)).toHaveText("live");
+  await cardOf(page, "a").click();
+  for (let nudge = 0; nudge < 12; nudge++) {
+    await page.keyboard.press("Shift+ArrowRight");
+    // A person's pace: the run is longer than the pause that would end it.
+    await page.waitForTimeout(90);
+  }
+  await expect.poll(() => places(request, canvas)).toEqual({ a: [220, 100] });
+  expect(writes).toHaveLength(1);
 });

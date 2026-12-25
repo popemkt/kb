@@ -109,6 +109,7 @@ export {
   currentContributions,
   currentView,
   currentService,
+  Refused,
   pointReader,
   providedFrameViews,
   pageFootprint,
@@ -204,7 +205,7 @@ export { ViewOptionsGlyph } from "./components/view-options-glyph";
 export { anchorAt, useAnchoredPosition } from "./components/use-anchored-position";
 export { useDismiss } from "./components/use-dismiss";
 export { useRevealMarkup } from "./components/use-reveal-markup";
-export { ViewErrorBoundary } from "./components/view-error-boundary";
+export { ServerAway, ViewError, ViewErrorBoundary } from "./components/view-error-boundary";
 export { WorkspaceBoundary } from "./components/workspace-boundary";
 export { WorkspaceState } from "./components/workspace-state";
 export { ViewNotLoaded, ViewUnavailable } from "./components/view-unavailable";
@@ -280,7 +281,7 @@ export {
   projectedRowKey,
   projectedRowOf,
 } from "./lib/instance-key";
-export { isPinned, listPinnedNavItems, pinnedRefIds, pinnedRefIdsFor } from "./lib/pinned";
+export { isPinned, listPinnedNavItems, pinnedRefIdsFor } from "./lib/pinned";
 export { rowsAbout } from "./lib/selection";
 export {
   closesCycleOf,
@@ -315,7 +316,6 @@ export {
 } from "./lib/frame-view";
 export {
   applyViewFilters,
-  EMPTY_GROUP_KEY,
   flattenBoardOrder,
   groupChildrenForBoard,
   resolveTableColumns,
@@ -390,13 +390,14 @@ export {
   type PageProjection,
   PageProjectionService,
 } from "./lib/page-ports";
-export type {
-  MatchingAdd,
-  MovePlace,
-  AddedTree,
-  PageWrites,
-  ProposedView,
-  ViewProposal,
+export {
+  type MatchingAdd,
+  type MovePlace,
+  type AddedTree,
+  type DocumentWrite,
+  type PageWrites,
+  RUN_PAUSE_MS,
+  type ViewProposal,
 } from "./lib/page-writes";
 export { isSpent, type CaretSpot, type PageEntry } from "./lib/text-history";
 export {
@@ -634,7 +635,7 @@ export {
   TIMING_FALLBACK,
 } from "./lib/timing";
 export { aboutToWrite, deleteNodes } from "./lib/said-writes";
-export { setToastSink, toast, type HeldText, type ToastAction } from "./lib/toast";
+export { setToastSink, toast, type HeldText, type ToastAction, wordsOf } from "./lib/toast";
 export { toastHolding, toastRowDeleted, useHeldDraft } from "./lib/lost-text";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
@@ -649,7 +650,7 @@ export {
 export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
 export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";
-export { EDGE_FADE_CLASS, type ScrollEdges, scrollEdgesOf, useEdgeFade } from "./lib/edge-fade";
+export { EDGE_FADE_CLASS, useEdgeFade } from "./lib/edge-fade";
 export { useLoadSeed } from "./lib/load-seed";
 export { tagOpeningOf, tagRowViewOf, type TagOpening } from "./lib/tag-opening";
 

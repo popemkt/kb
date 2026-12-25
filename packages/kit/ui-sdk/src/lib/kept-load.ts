@@ -1,4 +1,5 @@
 import { askForChunk } from "./stale-build";
+import { wordsOf } from "./toast";
 
 /**
  * A failure that knows how to be tried again: what a view's error boundary
@@ -8,7 +9,7 @@ export class RetryableError extends Error {
   readonly retry: () => void;
 
   constructor(cause: unknown, retry: () => void) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    super(wordsOf(cause), { cause });
     this.name = "RetryableError";
     this.retry = retry;
   }

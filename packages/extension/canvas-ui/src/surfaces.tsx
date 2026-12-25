@@ -40,7 +40,8 @@ export function CanvasSurface({ params, host }: ViewProps<CanvasParams>) {
   if (host.placement === "preview") return <CanvasPreview canvasId={id} />;
   return (
     <ViewErrorBoundary title="Canvas crashed" resetKey={id}>
-      <CanvasPage canvasId={id} item={item} viewNode={host.viewNode} />
+      {/* A canvas's document, history and selection are its own: the next one starts afresh. */}
+      <CanvasPage key={id} canvasId={id} item={item} viewNode={host.viewNode} />
     </ViewErrorBoundary>
   );
 }

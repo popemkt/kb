@@ -58,11 +58,11 @@ export interface DraftDrag {
   slop: Spot | null;
 }
 
-/** What a release writes: the document, what it selects, and how it is kept. */
+/** What a release writes: the document, and what it selects. */
 export interface Drawn {
   doc: CanvasDoc;
   selection: CanvasSelection;
-  persist: "history" | "flush";
+  persist: "history";
   /** An item to open for typing once this is written: the text card a draft placed. */
   edit?: string;
 }
@@ -113,7 +113,7 @@ export function edgeDrawn(
     fromSide: from.side,
     ...lands,
   });
-  return { doc: bound.doc, selection: selectEdge(bound.edge.id), persist: "flush" };
+  return { doc: bound.doc, selection: selectEdge(bound.edge.id), persist: "history" };
 }
 
 /**

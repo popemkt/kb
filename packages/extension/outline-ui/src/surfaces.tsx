@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { ClockCounterClockwiseIcon, PushPinIcon } from "@phosphor-icons/react";
 import { OutlineColumn } from "./outline-column";
 import { useOutlineScreen } from "./use-outline-screen";
@@ -72,6 +72,12 @@ export function OutlineSurface({ params }: ViewProps<OutlineParams>) {
   );
 }
 
+/** What a section with no rows says, once the graph has loaded: until then no one knows it has none. */
+function NoRows({ children }: { readonly children: ReactNode }) {
+  const loaded = usePageGraph((s) => s.index !== null);
+  return loaded ? <p className="px-2 py-1 text-label text-foreground/30">{children}</p> : null;
+}
+
 /** Pinned: what the person pinned, in the whole graph, whatever scope the page shows. */
 export function PinnedSection({ route }: { readonly route: MatchedRoute | null }) {
   const schema = useSchema();
@@ -82,7 +88,7 @@ export function PinnedSection({ route }: { readonly route: MatchedRoute | null }
   return (
     <SidebarSection title="Pinned">
       {pinned.length === 0 ? (
-        <p className="px-2 py-1 text-label text-foreground/30">Pin nodes with {commandKey("K")}</p>
+        <NoRows>Pin nodes with {commandKey("K")}</NoRows>
       ) : (
         pinned.map((f) => (
           <SidebarRow
@@ -116,7 +122,7 @@ export function RecentSection({ route }: { readonly route: MatchedRoute | null }
   return (
     <SidebarSection title="Recent">
       {rows.length === 0 ? (
-        <p className="px-2 py-1 text-label text-foreground/30">Nodes you open show here</p>
+        <NoRows>Nodes you open show here</NoRows>
       ) : (
         rows.map((row) => (
           <SidebarRow

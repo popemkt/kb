@@ -138,7 +138,7 @@ describe("a draft", () => {
       ],
       "a",
     );
-    expect(end.persist).toBe("flush");
+    expect(end.persist).toBe("history");
     expect(end.doc?.nodes.map((n) => n.id)).toEqual(["a", "b"]);
     expect(end.doc?.edges).toEqual([
       expect.objectContaining({

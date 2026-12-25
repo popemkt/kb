@@ -8,7 +8,7 @@ import {
 } from "@kb/canvas";
 import { pressCardBody } from "./card-pointer";
 import type { FaceLayout } from "./canvas-face";
-import { hasText, textOr } from "@kb/ui-sdk";
+import { hasText, textOr, useHeldDraft } from "@kb/ui-sdk";
 import { ItemOutline } from "./canvas-item-outline";
 import { inkStyle, outlinePath, wordsStyle } from "./canvas-dom-paint";
 import { CanvasCardHandles } from "./canvas-card-handles";
@@ -90,10 +90,11 @@ function ShapeChrome({
 /**
  * The label's editor: a draft the page opens and closes (`editing`), which
  * starts from the label each time it opens; Enter or a blur commits it,
- * Escape drops it, and either tells the page it closed.
+ * Escape drops it, and either tells the page it closed. The shape deleted
+ * meanwhile, a toast holds it.
  */
 function useLabelEditor(
-  label: string,
+  { id, label = "" }: CanvasShapeNode,
   editing: boolean,
   onEdit: (editing: boolean) => void,
   onLabelChange: (label: string) => void,
@@ -137,6 +138,11 @@ function useLabelEditor(
     onEdit(false);
   }, [onEdit]);
 
+  useHeldDraft(id, "Text", () => {
+    const { draft, baseline } = editRef.current;
+    return editing && endEditRef.current === "idle" && draft !== baseline ? draft : null;
+  });
+
   const type = (draft: string) => setEdit((s) => typeLabelDraft(s, draft));
   return { open: editing && edit.editing, draft: edit.draft, type, commit, cancel };
 }
@@ -155,7 +161,7 @@ export function ShapeCard({
   onPortDown,
 }: ShapeCardProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const editor = useLabelEditor(card.label ?? "", editing, onEdit, onLabelChange, inputRef);
+  const editor = useLabelEditor(card, editing, onEdit, onLabelChange, inputRef);
   const d = outlinePath(card);
   const paint = itemPaint(card);
   return (

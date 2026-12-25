@@ -44,21 +44,24 @@ export function withToast(toasts: readonly Toast[], incoming: Omit<Toast, "count
 
 /**
  * The list after `incoming`, which holds `held`, arrives. It takes the place of
- * the toasts of the same node whose words it has, and when one of them has all
+ * the toasts of the same thing of the node whose words it has, or of the same
+ * document, which holds all the ones before it did. When one of them has all
  * of its words and more, offers those: the page may say a row was deleted from
  * the text it went back to, after the server refused what was typed since.
  */
 function withHeld(
   toasts: readonly Toast[],
   incoming: Omit<Toast, "count">,
-  { of, text }: HeldText,
+  { of, what, text }: HeldText,
 ): Toast[] {
-  const ofNode = (t: Toast) => (t.action?.holds?.of === of ? t.action.holds.text : null);
-  const fuller = toasts.find((t) => ofNode(t)?.includes(text) === true);
+  const heldBy = ({ action }: Toast) =>
+    action?.holds?.of === of && action.holds.what === what ? action.holds.text : null;
+  const whole = what === "Document";
+  const fuller = whole ? undefined : toasts.find((t) => heldBy(t)?.includes(text) === true);
   const words = fuller?.action?.holds?.text ?? text;
   const stay = toasts.filter((t) => {
-    const theirs = ofNode(t);
-    return theirs === null || !words.includes(theirs);
+    const theirs = heldBy(t);
+    return theirs === null || !(whole || words.includes(theirs));
   });
   return [...stay, { ...incoming, action: fuller?.action ?? incoming.action, count: 1 }];
 }

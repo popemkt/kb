@@ -25,7 +25,7 @@ spawns `vp dev` here with `KB_UI_API_PORT` set to the backend port. The Vite
 server port is `KB_UI_DEV_PORT` (default 5173) and the proxy target is
 `KB_UI_API_PORT` (default 4321).
 
-Force fixtures (no server): `VITE_USE_FIXTURES=1 bun run dev`
+The demo graph, with no server: `VITE_USE_FIXTURES=1 bun run dev`
 
 Shape: `src/session/runtime.ts` owns the shared-action browser session and its
 ordered remote push lane; `src/actions/{plan,mutations}.ts` plans mutations and

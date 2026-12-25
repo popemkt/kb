@@ -40,6 +40,17 @@ export function ViewError({
   );
 }
 
+/** What a place says while kb, which has what goes in it, is away. */
+export function ServerAway({ onRetry }: { readonly onRetry: () => void }) {
+  return (
+    <ViewError
+      title="kb is not reachable"
+      message="This page opens when kb is back."
+      onRetry={onRetry}
+    />
+  );
+}
+
 interface ViewErrorBoundaryProps {
   children: ReactNode;
   /** Reset error state when this key changes (e.g. route id). */
@@ -142,11 +153,10 @@ export class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErr
           message="This view opens in the new version once your edits are saved."
         />
       );
-    const said =
-      chunk === "unreachable"
-        ? { title: "kb is not reachable", message: "This page opens when kb is back." }
-        : { title: this.props.title, message: message || undefined };
-    return <ViewError {...said} onRetry={this.retry} />;
+    if (chunk === "unreachable") return <ServerAway onRetry={this.retry} />;
+    return (
+      <ViewError title={this.props.title} message={message || undefined} onRetry={this.retry} />
+    );
   }
 
   override render(): ReactNode {

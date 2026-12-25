@@ -113,6 +113,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   const wireNodes = useGraphStore((s) => s.wireNodes);
   const zoomTo = useGraphStore((s) => s.zoomTo);
   const schema = useGraphStore(schemaOf);
+  const loaded = useGraphStore((s) => s.loadSource !== null);
 
   const { top, right, bottom, left } = useVisibleArea();
   const touched = useNothingHovers();
@@ -295,7 +296,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
           onHover={keys.setActiveIndex}
           onPick={(row, alternate) => void pick(row, alternate)}
           leadOf={leadOf}
-          emptyText={nothingHas(searchText)}
+          emptyText={loaded ? nothingHas(searchText) : "This page has not loaded kb yet"}
           aria-label="Nodes and commands"
         />
         {searchText !== "" && (

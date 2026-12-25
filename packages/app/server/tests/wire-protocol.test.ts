@@ -148,7 +148,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // The page also sends what each write saw itself take the place of (`seen`),
 // in place of a typed text's `expectedText` and `node.delete`'s
 // `requireEmptyLine`, which is gone; a server of an earlier protocol drops it
-// and would write over another writer's words.
+// and would write over another writer's words, or a canvas over theirs.
 const RECORDED = {
   protocol: 15,
   fingerprint: "7796ee22ee6b5f1e02d88fab4ce0adac7dce9b15802d15defe0215968df5cf47",

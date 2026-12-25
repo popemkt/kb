@@ -3,7 +3,7 @@ import { logError } from "./log";
 /** Words only a toast still has: the node they were written in, what of it they were to be, and what they are. */
 export interface HeldText {
   readonly of: string;
-  readonly what: "Text" | "Value";
+  readonly what: "Text" | "Value" | "Document";
   readonly text: string;
 }
 
@@ -13,7 +13,8 @@ export interface ToastAction {
   readonly run: () => void;
   /**
    * Words only this toast still has. It stays until it is pressed, and only a
-   * newer one of the same node takes its place, once no word is lost by that.
+   * newer one of the same thing of the same node takes its place, once no word
+   * is lost by that.
    */
   readonly holds?: HeldText;
   /** Whether pressing it would still do what it says; the toast offers it only while it would. */
@@ -61,4 +62,9 @@ export function toast(
     return;
   }
   sink(message, kind, action);
+}
+
+/** What a rejection says to a person: an error's message, or whatever was thrown, as text. */
+export function wordsOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
 }

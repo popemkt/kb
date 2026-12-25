@@ -49,22 +49,31 @@ function digest(text: string): string {
   return (4294967296 * (b & 0x1fffff) + (a >>> 0)).toString(36);
 }
 
+/** A node as far as it is asked what it holds, and where it stands. */
+type SeenNode = Pick<KbNode, "id" | "text" | "props"> & Partial<Pick<KbNode, "children" | "order">>;
+
 /** What deleting `node` takes: its text and its values. Its children are nodes of their own, and its place is no content. */
-function contentDigest({ text, props }: KbNode): string {
+function contentDigest({ text, props }: SeenNode): string {
   const held = Object.fromEntries(Object.entries(props).filter(([, values]) => values.length > 0));
   return digest(canonicalJson([text, held]));
 }
 
 /** A digest of each value `node` holds in `field`. */
-const valuesIn = ({ props }: KbNode, field: NodeId): string[] =>
+const valuesIn = ({ props }: SeenNode, field: NodeId): string[] =>
   (own(props, field) ?? []).map((value: PropValue) => digest(canonicalJson(value)));
 
 /** Whether a write puts a node, or a row under it, somewhere else. */
-const places = (before: KbNode, after: KbNode): boolean =>
+const places = (before: SeenNode, after: SeenNode): boolean =>
   before.order !== after.order || String(before.children) !== String(after.children);
 
+/** One node a write changes (`NodeWrite`), as far as what it takes the place of is read from it. */
+interface SeenWrite {
+  readonly before: SeenNode | undefined;
+  readonly after: SeenNode | undefined;
+}
+
 /** What `writes` edit and take away of what was there, or undefined when they do neither. */
-export function seenOf(writes: readonly NodeWrite[]): Seen | undefined {
+export function seenOf(writes: readonly SeenWrite[]): Seen | undefined {
   const texts: Record<NodeId, string> = {};
   const values: Record<NodeId, Record<NodeId, string[]>> = {};
   const gone: Record<NodeId, string> = {};

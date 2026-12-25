@@ -245,7 +245,7 @@ export function sortChildrenForTable(
   );
 }
 
-export const EMPTY_GROUP_KEY = "__empty__";
+const EMPTY_GROUP_KEY = "__empty__";
 
 export interface BoardColumn {
   /** The group's key, which a view's `collapsed` names it by (DESIGN-UI.md → Groups). */

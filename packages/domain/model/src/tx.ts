@@ -33,7 +33,10 @@ function sameValues(
 }
 
 /** The fields whose values differ between `before` and `after`. */
-export function changedFields(before: KbNode | undefined, after: KbNode | undefined): string[] {
+export function changedFields(
+  before: Pick<KbNode, "props"> | undefined,
+  after: Pick<KbNode, "props"> | undefined,
+): string[] {
   const fields = new Set([...Object.keys(before?.props ?? {}), ...Object.keys(after?.props ?? {})]);
   return [...fields].filter(
     (field) => !sameValues(own(before?.props, field), own(after?.props, field)),

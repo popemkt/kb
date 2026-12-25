@@ -9,7 +9,8 @@
  * as {@link PushLane.resume} says the server is back. It asks with the same
  * call id each time, so a server that has the call already answers it
  * without committing it twice (DESIGN.md → Action registry → A call that is
- * repeated). A call that does not wait is refused at once.
+ * repeated). A call that does not wait is refused at once. One that says what
+ * to send when it is refused ({@link Again}) keeps its place for that.
  */
 import type { ActionRequest } from "@kb/contracts";
 import type { ActionResponse } from "@/api/action";
@@ -35,8 +36,15 @@ export interface Push {
   readonly answer: Promise<ActionResponse>;
 }
 
+/** What to send in the place of `sent`, which the server refused; null when the refusal stands. */
+export type Again = (
+  sent: ActionRequest,
+  refused: Extract<ActionResponse, { status: "failed" }>,
+) => Promise<ActionRequest | null>;
+
 interface Queued extends Push {
   invocation: ActionRequest;
+  readonly again: Again | undefined;
   readonly settle: PromiseWithResolvers<ActionResponse>;
   sent: boolean;
   /** Runs while the push lingers, for a next write to join it. */
@@ -47,6 +55,7 @@ export interface PushOptions {
   readonly waits: boolean;
   /** How long to hold it back as the lane's last call, for a next write to join it; sent at once without. */
   readonly linger?: number;
+  readonly again?: Again | undefined;
 }
 
 /** How long a parked lane waits before it asks again: at first, and at most. */
@@ -76,11 +85,12 @@ export class PushLane {
   }
 
   /** Put a call at the lane's end. What lingered there is sent first, now. */
-  push(invocation: ActionRequest, { waits, linger }: PushOptions): Push {
+  push(invocation: ActionRequest, { waits, linger, again }: PushOptions): Push {
     const settle = Promise.withResolvers<ActionResponse>();
     const push: Queued = {
       invocation,
       waits,
+      again,
       answer: settle.promise,
       settle,
       sent: false,
@@ -193,7 +203,10 @@ export class PushLane {
     return head?.timer === undefined ? head : undefined;
   }
 
-  /** Ask the server once: its answer takes the push off the lane, and no answer parks it. */
+  /**
+   * Ask the server once: its answer takes the push off the lane, unless there
+   * is something to send in its place, and no answer parks it.
+   */
   private async send(push: Queued): Promise<void> {
     if (push.waits && !push.sent) {
       push.invocation = { ...push.invocation, callId: this.mintCallId() };
@@ -203,6 +216,12 @@ export class PushLane {
     let reached = true;
     try {
       const response = await this.post(push.invocation);
+      const next =
+        response.status === "failed" ? await push.again?.(push.invocation, response) : undefined;
+      if (next) {
+        push.invocation = { ...next, callId: this.mintCallId() };
+        return;
+      }
       settle = () => push.settle.resolve(response);
     } catch (error) {
       reached = !(error instanceof Unreached);

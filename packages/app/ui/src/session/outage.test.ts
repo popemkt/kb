@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { present, seenOf } from "@kb/model";
+import { seenOf } from "@kb/model";
 import { setPostAction, type ActionRequest, type ActionResponse } from "@/api/action";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { mutations } from "@/actions/mutations";
@@ -16,13 +16,14 @@ import { connectionOf, guardWaitingWrites } from "@/stores/connection";
 import { useGraphStore } from "@/stores/graph.store";
 import { idleNow } from "@/stores/reload";
 import { useUiStore } from "@/stores/ui.store";
-import { browserHost } from "@kb/ui-sdk";
+import { browserHost, type DocumentWrite } from "@kb/ui-sdk";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { otherKb } from "@/test-support/other-kb";
 import { rankedFixture } from "@/test-support/ranked-fixture";
 
 const ROW = "n.root-a";
 const OTHER = "n.root-b";
+/** A field rows hold a value in, standing for one that holds a document too. */
 const STATUS = "field.status";
 const held = fixtureGraph.nodes.find((node) => node.id === ROW)?.text ?? "";
 const page = () => useGraphStore.getState().index;
@@ -60,6 +61,20 @@ function kb() {
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(1);
+
+const str = (v: string) => ({ t: "str", v }) as const;
+const draws = (from: string, to: string, also?: DocumentWrite["also"]) =>
+  mutations.writeDocument({
+    nodeId: ROW,
+    fieldId: STATUS,
+    from: [str(from)],
+    to: str(to),
+    also,
+    rebase,
+  });
+/** What an edit added at the end of a document, at the end of theirs. */
+const rebase: DocumentWrite["rebase"] = ([from], to, [theirs]) =>
+  str(`${String(theirs?.v)}${String(to.v).slice(String(from?.v).length)}`);
 
 /** What a write saw that replaced the text `was` of the row `id`. */
 const replaced = (id: string, was: string) => {
@@ -214,6 +229,10 @@ describe("a tab whose server goes away", () => {
 describe("a tab that comes back to what another writer made meanwhile", () => {
   let server: ReturnType<typeof otherKb>;
   let away = false;
+  /** The calls the server took, in order. */
+  let taken: ActionRequest[] = [];
+  /** What the other writer does once this page has read a node. */
+  let raced: (() => Promise<void>) | null = null;
   const said = () => toasts().map((toast) => [toast.text, toast.action?.label]);
   /** The server is back: what waited is sent, and the page is told what it missed. */
   const back = async () => {
@@ -234,7 +253,15 @@ describe("a tab that comes back to what another writer made meanwhile", () => {
     server = otherKb(nodes);
     vi.stubGlobal("fetch", async (_url: string, init: { readonly body: string }) => {
       if (away) throw new TypeError("Failed to fetch");
-      return answer(await server.run(JSON.parse(init.body) as ActionRequest));
+      const call = JSON.parse(init.body) as ActionRequest;
+      const answered = await server.run(call);
+      if (answered.status === "succeeded" && call.id !== "node.get") taken.push(call);
+      if (call.id === "node.get") {
+        const once = raced;
+        raced = null;
+        await once?.();
+      }
+      return answer(answered);
     });
     useGraphStore.getState().hydrateFromWire(nodes, 1, "api");
     await mutations.setNodeText(ROW, "buy milk and eggs");
@@ -242,6 +269,7 @@ describe("a tab that comes back to what another writer made meanwhile", () => {
     await mutations.addChildNode(ROW, "under it", "n.under");
     await vi.advanceTimersByTimeAsync(300);
     server.tell();
+    taken = [];
     away = true;
   });
   afterEach(() => {
@@ -301,15 +329,14 @@ describe("a tab that comes back to what another writer made meanwhile", () => {
   });
 
   it("a field's value does not replace another's, and is held", async () => {
-    const [was, mine, theirs] = ["draft", "mine", "theirs"].map((v) => ({ t: "str" as const, v }));
-    const own = present(mine, "a value");
-    await mutations.replaceField(ROW, STATUS, [present(was, "a value")]);
+    const [mine, theirs] = [str("mine"), str("theirs")];
+    await mutations.replaceField(ROW, STATUS, [str("draft")]);
     await back();
     away = true;
-    await mutations.replaceField(ROW, STATUS, [own]);
+    await mutations.replaceField(ROW, STATUS, [mine]);
     expect(page()?.getNode(ROW)?.props[STATUS]).toEqual([mine]);
     // One nobody else gave a value takes it, whatever became of its row's text.
-    await mutations.replaceField(OTHER, STATUS, [own]);
+    await mutations.replaceField(OTHER, STATUS, [mine]);
     await server.write("node.update", { id: OTHER, text: "renamed" });
     const setProps = [{ field: STATUS, value: theirs }];
     await server.write("node.update", { id: ROW, unsetProps: [{ field: STATUS }], setProps });
@@ -332,6 +359,85 @@ describe("a tab that comes back to what another writer made meanwhile", () => {
     expect(tags(ROW)).toEqual(["tag.todo", STATUS, "sys.tag"]);
     expect(tags(OTHER)).toEqual([STATUS]);
     expect(said()).toEqual([]);
+  });
+
+  describe("a document its editor writes whole", () => {
+    /** Another writer's, or its first. */
+    const draw = (to: string) =>
+      server.write("node.update", {
+        id: ROW,
+        unsetProps: [{ field: STATUS }],
+        setProps: [{ field: STATUS, value: str(to) }],
+      });
+    /** The document as the server and the page hold it, which is the same. */
+    const drawn = () => {
+      expect(page()?.getNode(ROW)?.props[STATUS]).toEqual(server.values(ROW, STATUS));
+      return server.values(ROW, STATUS)?.map(({ v }) => v);
+    };
+    beforeEach(async () => {
+      await draw("doing");
+      server.tell();
+    });
+
+    it("is kept as typing is, and the last of each run is saved", async () => {
+      expect(await draws("doing", "doing+one")).toBe(true);
+      expect(await draws("doing+one", "doing+one+two")).toBe(true);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(words()).toBe("offline · 1 edit waiting");
+      expect(asks()).toBe(false);
+      await draws("doing+one+two", "doing+one+two+three");
+      await back();
+      expect(words()).toBe("live");
+      expect(taken.map(({ input }) => input)).toEqual(
+        ["doing+one+two", "doing+one+two+three"].map((v) => ({
+          id: ROW,
+          unsetProps: [{ field: STATUS }],
+          setProps: [{ field: STATUS, value: str(v) }],
+        })),
+      );
+      expect(drawn()).toEqual(["doing+one+two+three"]);
+      // The page's undo has none of it: a document's editor keeps its own.
+      expect(useGraphStore.getState().undoStack).toHaveLength(3);
+    });
+
+    it("is made again on another writer's, in its place, and nothing is said of it", async () => {
+      await draws("doing", "doing+one");
+      await vi.advanceTimersByTimeAsync(300);
+      await draws("doing+one", "doing+one+two", {
+        nodeId: OTHER,
+        set: [{ field: STATUS, value: str("beside") }],
+      });
+      await draw("theirs");
+      // The other writer is at it again just after this page read it.
+      raced = () => draw("theirs+again");
+      await back();
+      expect(drawn()).toEqual(["theirs+again+one+two"]);
+      expect(server.values(OTHER, STATUS)).toEqual([str("todo"), str("beside")]);
+      expect(taken.map(({ id }) => id)).toEqual(["node.update", "node.batch"]);
+      expect(said()).toEqual([]);
+    });
+
+    it("is not written over one the page came to hold since it was edited", async () => {
+      await back();
+      await draw("theirs");
+      server.tell();
+      expect(await draws("doing", "doing+one")).toBe(false);
+      expect(drawn()).toEqual(["theirs"]);
+    });
+
+    it("is held once the node is gone, the last of it alone, until it is copied", async () => {
+      await draws("doing", "nobody else has this");
+      await vi.advanceTimersByTimeAsync(300);
+      await draws("nobody else has this", "nor this");
+      await server.write("node.delete", { id: ROW });
+      await back();
+      expect(said()).toEqual([["The document you were editing was deleted.", "Copy document"]]);
+      const writeText = vi.fn(async () => undefined);
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      toasts()[0]?.action?.run();
+      await settle();
+      expect(writeText.mock.calls).toEqual([["nor this"]]);
+    });
   });
 
   it("a write refused once it was taken back leaves the history as it found it, and says so once", async () => {

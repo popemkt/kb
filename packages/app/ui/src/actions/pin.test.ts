@@ -11,7 +11,7 @@ import { contextualTargetOf, present, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { REF_SEED_WIRES } from "@/fixtures/contextual-ref";
 import { fixtureGraph } from "@/api/fixture-graph";
-import { isPinned, listPinnedNavItems, pinnedRefIds } from "@kb/ui-sdk";
+import { isPinned, listPinnedNavItems, pinnedRefIdsFor } from "@kb/ui-sdk";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { outlineNodes } from "@kb/outline-ui";
@@ -48,7 +48,7 @@ describe("pin toggle", () => {
 
     await mutations.togglePins(["n.root-a"]);
 
-    const refId = present(pinnedRefIds(nodes())[0], "pin row");
+    const refId = present(pinnedRefIdsFor(nodes(), "n.root-a")[0], "pin row");
     expect(contextualTargetOf(nodes().get(refId))).toBe("n.root-a");
     expect(isPinned(nodes(), "n.root-a")).toBe(true);
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a"]);
@@ -62,7 +62,7 @@ describe("pin toggle", () => {
     await mutations.togglePins(["n.root-b"]);
     expect(isPinned(nodes(), "n.root-b")).toBe(false);
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a"]);
-    expect(pinnedRefIds(nodes()).length).toBe(1);
+    expect(nodes().get(SYSTEM_IDS.pinnedRoot)?.children).toHaveLength(1);
   });
 
   it("writes nothing to the pinned node itself", async () => {

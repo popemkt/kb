@@ -4,8 +4,10 @@ import { toast, failureText } from "@kb/ui-sdk";
 import {
   commitLocal,
   type Invoked,
+  invokeCoalesced,
   invokeSettled,
   type LocalCommitChange,
+  type PushHow,
   type RefusalWords,
   sayRefused,
 } from "@/session/runtime";
@@ -70,9 +72,18 @@ export function oneWrite(actions: readonly ActionRequest[]): ActionRequest[] {
   return out;
 }
 
+export interface WriteHow extends PushHow {
+  /** The run it is one of (typed text, a document's edits), which is sent as its last. */
+  readonly run?: string;
+}
+
 /** Make one write as the page does: here, then on the server, when the page has one. */
-export async function writeHere(action: ActionRequest, words?: RefusalWords): Promise<Invoked> {
-  if (useGraphStore.getState().loadSource === "api") return invokeSettled(action, words);
+export async function writeHere(
+  action: ActionRequest,
+  { run, ...how }: WriteHow = {},
+): Promise<Invoked> {
+  if (useGraphStore.getState().loadSource === "api")
+    return run === undefined ? invokeSettled(action, how) : invokeCoalesced(action, run, how);
   const { receipt, commits } = await commitLocal(action);
   return { receipt, settled: Promise.resolve(receipt), commits };
 }
@@ -89,7 +100,7 @@ export async function runOptimistic(
   const replies: Promise<ActionReceipt>[] = [];
   const commits: LocalCommitChange[] = [];
   const write = async (action: ActionRequest): Promise<ActionReceipt> => {
-    const invoked = await writeHere(action, words);
+    const invoked = await writeHere(action, { words });
     if (invoked.commits !== undefined) commits.push(...invoked.commits);
     replies.push(invoked.settled);
     return invoked.receipt;

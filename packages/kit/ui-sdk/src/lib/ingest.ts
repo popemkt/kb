@@ -23,7 +23,7 @@ import { browserHost } from "../host";
 import { isImageFile } from "./image-files";
 import type { AddedTree } from "./page-writes";
 import { KB_TEXT_TYPE } from "./text-copy";
-import { toast } from "./toast";
+import { toast, wordsOf } from "./toast";
 
 /** How data came into the text. */
 export type IngestGesture = "paste" | "drop";
@@ -173,9 +173,7 @@ export function claimOf(
     try {
       outcome = handler.ingest(ingested, site);
     } catch (error) {
-      toast(
-        `A ${ingested.gesture} handler failed and was skipped: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      toast(`A ${ingested.gesture} handler failed and was skipped: ${wordsOf(error)}`);
       continue;
     }
     if (outcome !== null) return { handler, outcome };
@@ -343,9 +341,7 @@ export function ingestPort(
       const claim = claimOf(handlers(), ingested, at);
       if (claim === null) return false;
       void commitIngest(claim.outcome, at, insertText, retainNode).catch((error: unknown) => {
-        toast(
-          `Nothing was made of that ${ingested.gesture}: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        toast(`Nothing was made of that ${ingested.gesture}: ${wordsOf(error)}`);
       });
       return true;
     },

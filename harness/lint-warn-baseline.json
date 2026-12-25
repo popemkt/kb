@@ -88,10 +88,10 @@
     },
     "blocking": {
       "eslint/max-lines-per-function": 18,
-      "react/exhaustive-effect-dependencies": 6,
+      "react/exhaustive-effect-dependencies": 5,
       "react/globals": 1,
       "react/memo-dependencies": 2,
-      "react/refs": 7,
+      "react/refs": 4,
       "react/set-state-in-effect": 7
     },
     "advisory": {},
@@ -103,7 +103,6 @@
       "nsExports:packages/app/ui/src/stores/prefs.store.ts:PrefsStore.loadPrefs": 1,
       "nsExports:packages/app/ui/src/stores/prefs.store.ts:PrefsStore.PREFS_STORAGE_KEY": 1,
       "types:harness/src/workspace.ts:EffectPluginOverride": 1,
-      "types:packages/app/ui/src/api/graph.ts:GraphLoadSource": 1,
       "types:packages/app/ui/src/lib/ontology-scope.ts:MemberReason": 1,
       "types:packages/contract/contracts/src/actions.ts:ActionHandlerError": 1
     }

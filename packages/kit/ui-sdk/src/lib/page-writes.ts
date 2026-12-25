@@ -36,7 +36,7 @@ export interface ViewProposal {
  * path has told the person already, as it tells every refused write, so a
  * caller does not tell it again.
  */
-export type ProposedView = { readonly id: string } | { readonly refused: string };
+type ProposedView = { readonly id: string } | { readonly refused: string };
 
 /** What `PageWrites.addTree` made: the ids, in tree order, and the words of it that stayed text. */
 export interface AddedTree {
@@ -55,6 +55,36 @@ export interface MatchingAdd {
   readonly props: readonly { readonly field: string; readonly value: PropValue }[];
 }
 
+/**
+ * How long the page waits for the next write of a run (typed text, a
+ * document's edits) before it sends the last one.
+ */
+export const RUN_PAUSE_MS = 280;
+
+/** A document one field of a node holds, as its editor writes it whole (a canvas's): `PageWrites.writeDocument`. */
+export interface DocumentWrite {
+  readonly nodeId: string;
+  readonly fieldId: string;
+  /** What the field held when the edit was made. */
+  readonly from: readonly PropValue[];
+  readonly to: PropValue;
+  /**
+   * `theirs`, what another writer left in the field meanwhile, with the edit
+   * from `from` to `to` made on it.
+   */
+  readonly rebase: (
+    from: readonly PropValue[],
+    to: PropValue,
+    theirs: readonly PropValue[],
+  ) => PropValue;
+  /** What the same act writes on another node: a relation the edit made or removed. */
+  readonly also?: {
+    readonly nodeId: string;
+    readonly set?: readonly { readonly field: string; readonly value: PropValue }[];
+    readonly unset?: readonly { readonly field: string; readonly value?: PropValue }[];
+  };
+}
+
 export interface PageWrites {
   /**
    * A keystroke's text: local text action first; coalesce its ordered remote
@@ -62,6 +92,14 @@ export interface PageWrites {
    * once it is left, what was typed is a step of the page's history.
    */
   readonly updateNodeContent: (id: string, content: string) => Promise<void>;
+  /**
+   * One edit of a document: made here at once, and sent as the last of its
+   * run, as typed text is. It is no step of the page's undo, since the
+   * document's editor keeps its own. When the server's field holds something
+   * other than `from` by then, the edit is made again on that (`rebase`).
+   * Answers whether it was made here.
+   */
+  readonly writeDocument: (write: DocumentWrite) => Promise<boolean>;
   /**
    * A command's text, written whole outside the editor (Remove reference…):
    * one write and one undo step, as every other command's write is. Answers

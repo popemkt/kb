@@ -6,10 +6,10 @@
  */
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { CanvasNode } from "@kb/canvas";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
-import { TIMING_FALLBACK } from "@kb/ui-sdk";
+import { setToastSink, TIMING_FALLBACK } from "@kb/ui-sdk";
 import { CanvasCameraRig } from "./canvas-camera-rig";
 import { useFaceEditing } from "./use-face-editing";
 
@@ -40,12 +40,9 @@ describe("which item's editor is open", () => {
     const rig = new CanvasCameraRig(start, TIMING_FALLBACK, true);
     const seen: { faces?: ReturnType<typeof useFaceEditing> } = {};
     const selected: string[] = [];
-    function Probe({ deep }: { deep: boolean }) {
+    function Probe({ deep, items }: { deep: boolean; items: readonly CanvasNode[] }) {
       const faces = useFaceEditing({
-        byId: new Map([
-          [card.id, card],
-          [frame.id, frame],
-        ]),
+        byId: new Map(items.map((item) => [item.id, item])),
         in3d: deep,
         rig,
         size: () => ({ width: 1000, height: 700 }),
@@ -60,8 +57,9 @@ describe("which item's editor is open", () => {
     }
     const container = document.createElement("div");
     root = createRoot(container);
-    act(() => root.render(<Probe deep={in3d} />));
-    const show = (deep: boolean) => act(() => root.render(<Probe deep={deep} />));
+    const show = (deep: boolean, items: readonly CanvasNode[] = [card, frame]) =>
+      act(() => root.render(<Probe deep={deep} items={items} />));
+    show(in3d);
     return { rig, seen, selected, show };
   }
 
@@ -112,6 +110,34 @@ describe("which item's editor is open", () => {
     const { seen } = mount(false);
     act(() => seen.faces?.onEdit("gone", true));
     expect(seen.faces?.flat).toBeNull();
+    act(() => root.unmount());
+  });
+
+  test("a card deleted elsewhere while it is written in leaves its words with a toast", () => {
+    const told = vi.fn();
+    setToastSink((message, _kind, action) => told(message, action?.holds));
+    const { seen, show } = mount(false);
+    const typed = { ...card, text: "one two" };
+    act(() => seen.faces?.onEdit("c", true));
+    show(false, [typed, frame]);
+    // Closed first, as on a press elsewhere, the card is no longer being written in.
+    act(() => seen.faces?.onEdit("c", false));
+    show(false, [frame]);
+    expect(told).not.toHaveBeenCalled();
+
+    show(false, [typed, frame]);
+    act(() => seen.faces?.onEdit("c", true));
+    show(false, [frame]);
+    expect(told).toHaveBeenCalledExactlyOnceWith("The card you were writing in was deleted.", {
+      of: "c",
+      what: "Text",
+      text: "one two",
+    });
+    // With no words in it there is nothing to hold.
+    show(false, [card, frame]);
+    act(() => seen.faces?.onEdit("c", true));
+    show(false, [frame]);
+    expect(told).toHaveBeenCalledOnce();
     act(() => root.unmount());
   });
 

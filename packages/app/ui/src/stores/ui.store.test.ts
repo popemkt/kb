@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TOAST_LIMIT, useUiStore, withToast, type Toast } from "./ui.store";
+import type { HeldText } from "@kb/ui-sdk";
 
 function push(toasts: readonly Toast[], id: number, text: string, kind: Toast["kind"] = "error") {
   return withToast(toasts, { id, kind, text });
@@ -29,13 +30,18 @@ describe("toast list (closing audit P2-5)", () => {
   });
 });
 
-const holding = (id: number, of: string, text = "words"): Omit<Toast, "count"> => ({
+const holding = (
+  id: number,
+  of: string,
+  text = "words",
+  what: HeldText["what"] = "Text",
+): Omit<Toast, "count"> => ({
   id,
   kind: "error",
   text: "Not saved",
   action: {
     label: "Copy text",
-    holds: { of, what: "Text", text },
+    holds: { of, what, text },
     run: () => {},
     stands: () => true,
     subscribe: () => () => undefined,
@@ -63,6 +69,16 @@ describe("a toast that holds words only it still has", () => {
     expect(words(["typed on", "another"])).toEqual([
       [0, "typed on", 1],
       [1, "another", 1],
+    ]);
+  });
+
+  it("holds a document's last, which has all before it, beside the node's words", () => {
+    let toasts = withToast([], holding(1, "node", "all of it, and more", "Document"));
+    toasts = withToast(toasts, holding(2, "node", "all of it", "Text"));
+    toasts = withToast(toasts, holding(3, "node", "all of it", "Document"));
+    expect(toasts.map(({ id, action }) => [id, action?.holds?.what])).toEqual([
+      [2, "Text"],
+      [3, "Document"],
     ]);
   });
 

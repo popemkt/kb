@@ -9,8 +9,8 @@ import { Effect } from "effect";
 import { CAPTURE_TARGET_ROLE, type CapturePlanner } from "@kb/contracts";
 import { domainError } from "@kb/model";
 import { Role, Service } from "@kb/plugin";
-import { callPageRole } from "./plugins.ts";
-import { toast } from "./toast.ts";
+import { callPageRole, Refused } from "./plugins.ts";
+import { toast, wordsOf } from "./toast.ts";
 
 /** The parent a capture goes under, or null for the top level. */
 export type PageCaptureTarget = () => Promise<string | null>;
@@ -31,11 +31,19 @@ const CAPTURE_BUDGET_MS = 5_000;
 
 /**
  * The parent a node made with no chosen place goes under now; null is the
- * top level. Rejects when no candidate answered, which only a missing or
+ * top level. A refused provider leaves this one capture where core's default
+ * puts it, so nothing written is lost to it, and the person is told where it
+ * went and why. Rejects when no candidate answered, which only a missing or
  * failing default can cause.
  */
-function captureTarget(): Promise<string | null> {
-  return callPageRole(CaptureTargetRole, (target) => target(), CAPTURE_BUDGET_MS);
+async function captureTarget(): Promise<string | null> {
+  try {
+    return await callPageRole(CaptureTargetRole, (target) => target(), CAPTURE_BUDGET_MS);
+  } catch (cause) {
+    if (!(cause instanceof Refused)) throw cause;
+    toast(`Added at the top level, as its usual place did not open: ${cause.message}`);
+    return topLevelCapture();
+  }
 }
 
 /**
@@ -61,9 +69,5 @@ export async function capturePlace(): Promise<{ readonly parent: string | null }
 export const pageCapturePlanner: CapturePlanner = () =>
   Effect.tryPromise({
     try: captureTarget,
-    catch: (cause) =>
-      domainError(
-        "internal",
-        `no capture target answered: ${cause instanceof Error ? cause.message : String(cause)}`,
-      ),
+    catch: (cause) => domainError("internal", `no capture target answered: ${wordsOf(cause)}`),
   }).pipe(Effect.map((parent) => ({ parent, upserts: [] })));

@@ -26,9 +26,12 @@ export function toastHolding(message: string, held: HeldText): void {
   toast(message, "error", copy);
 }
 
-/** Say that the row `held.of` a person was writing in was deleted by someone else, keeping its text. */
+/** Say that the node `held.of` a person was writing in was deleted by someone else, keeping what they wrote. */
 export function toastRowDeleted(held: HeldText): void {
-  const message = "The row you were writing in was deleted.";
+  const message =
+    held.what === "Document"
+      ? "The document you were editing was deleted."
+      : "The row you were writing in was deleted.";
   if (held.text.trim() === "") toast(message);
   else toastHolding(message, held);
 }

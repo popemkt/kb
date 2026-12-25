@@ -1,0 +1,7 @@
+{
+  "reason": "A canvas's document is written on the page's one push lane, and made again there on what another writer left (session/document-write.ts, 1,101 bytes measured, of which what the page's first load no longer carries pays 462). The lane is the page's own and starts with it, so this cannot load later. @kb/ui-sdk shares DocumentWrite and RUN_PAUSE_MS with the canvas, Refused with the page's providers, and ServerAway, ViewError and wordsOf with the page; five exports nothing outside it read went.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 1 },
+    "page-eager": { "bytes": 639 }
+  }
+}

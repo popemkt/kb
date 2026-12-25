@@ -22,6 +22,7 @@
  */
 import type { EdnRunner, QueryAnswer, QueryRequest, QueryTransport, Timers } from "@kb/query";
 import { RetryableError } from "./kept-load";
+import { wordsOf } from "./toast";
 
 export type { QueryAnswer, QueryRequest, QueryTransport } from "@kb/query";
 
@@ -374,7 +375,7 @@ export class ReplicaQueries implements QueryAnswers {
         this.#land(edn, entry, {
           kind: "error",
           name: error instanceof Error ? error.name : "Error",
-          message: error instanceof Error ? error.message : String(error),
+          message: wordsOf(error),
           generation,
         }),
     );

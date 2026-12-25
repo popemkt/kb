@@ -219,7 +219,7 @@ function mount(selection: CanvasSelection, transforming: boolean, around: Surrou
     byId: new Map(start.nodes.map((node) => [node.id, node])),
     docRef,
     selRef,
-    schedulePersist: (next: CanvasDoc) => {
+    editDoc: (next: CanvasDoc) => {
       docs.push(next);
       docRef.current = next;
       log.push("persist");

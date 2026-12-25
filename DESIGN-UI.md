@@ -66,9 +66,9 @@ implementation modules under `packages/app/server/src/` split by concern:
   [Replica sync](#replica-sync). An isomorphic action whose declared mode is
   a read is answered from the replica and never pushed, since it has nothing
   to replicate. Port-only actions remain server-owned.
-  Cold-boot `loadGraph` may fall back to fixtures, which the page loads only
-  then; `hydrateFromWire` is
-  boot-only — live resync uses `refreshFromWire` so `loadSource` stays `api`.
+  `hydrateFromWire` opens the page on the graph it loaded
+  ([a page holds kb's graph, or it has not loaded](#delivery)); live resync
+  uses `refreshFromWire`.
   When an action declares `mints`, the page takes the final id or ids from
   that key in the local receipt and sends them in the same input key. The
   server therefore commits the identities the page already shows.
@@ -177,26 +177,34 @@ committed them, over one lane (`session/runtime.ts`), whichever writes they
 are; the server judges each against the graph the person saw when they made
 it. Typed text coalesces in the lane, not beside it: each keystroke commits
 to the replica at once, and its push lingers as the lane's last write until a
-pause (`COALESCE_MS`) passes with no keystroke for that node, or any other
+pause (`RUN_PAUSE_MS`) passes with no keystroke for that node, or any other
 write is pushed or lingers, which sends it first (`invokeCoalesced`). Only
 the last write lingers, so a keystroke joins only the push right before it,
 never one another write has followed. So no write waits on the network before
 it commits locally — Enter splits the row at once, and the next keystroke
 lands in the new one — and no text is pushed after a write that followed it,
-such as the undo or merge that deletes its node.
+such as the undo or merge that deletes its node. A document an editor writes
+whole, a canvas's, goes the same way (`PageWrites.writeDocument`): each edit
+is in the replica at once, and the last of a run is pushed. A document that
+another writer changed meanwhile is not given up: the lane reads theirs, has
+the document's editor make the edit again on it (`rebase`), and sends that in
+the refused write's place, before whatever is queued behind it
+(`session/document-write.ts`).
 
 A write whose refusal stands is said once, as a change that was not saved,
 whether the server refused its push, whose hold is dropped, or the page
 refused it before (`sayRefused`). When it carried words, which nothing on the
-page shows now, the toast holds them all (`toastHolding`): a row's texts or
-the rows of a paste (_Copy text_), of which it says how the first begins, or a
-field's typed values, a number and a date too (_Copy value_). When the row was
-deleted, it says that, and an empty row whose parent went says nothing. A node
-that is gone is never named by its id. A node has one such toast for the same
-words, and it keeps the fullest of them. The server writes every call it
-refuses to its log, by action, code, tab session and node ids, never the
-refusal's message, which may quote what was written or what the graph holds
-(`server/src/invoke.ts`).
+page shows now, the toast holds them all (`toastHolding`) and does not leave
+by itself: a row's texts or the rows of a paste (_Copy text_), of which it
+says how the first begins, a field's typed values, a number and a date too
+(_Copy value_), or a document (_Copy document_). When the row was deleted, it
+says that, and an empty row whose parent went says nothing. A node that is
+gone is never named by its id. A node has one such toast for the same words,
+which keeps the fullest of them, and one for its document, which keeps the
+last.
+The server writes every call it refuses to its log, by action, code, tab
+session and node ids, never the refusal's message, which may quote what was
+written or what the graph holds (`server/src/invoke.ts`).
 A successful receipt that names different minted IDs also drops the hold
 and asks the server for missed changes. The settled receipt names the IDs
 the server committed.
@@ -210,7 +218,8 @@ surface asks, so none can forget it. The server refuses one that would replace
 words or a value another writer has put there since, or delete a row that
 changed or gained a row since the person saw it. A value added beside theirs,
 a tag for one, replaces nothing. The page goes back to what is there, and says
-so. A run of typing says the text its first keystroke was typed over.
+so. A run of typing says the text its first keystroke was typed over, and a
+run of a document's edits what the first of them was made from.
 
 **A server that is away.** An unreached write parks the lane
 (`session/push-lane.ts`). It stays at the head and what the person does next
@@ -436,6 +445,17 @@ be kept, never how it is sent.
     the grid a second pane opens, a theme's art) keeps what stands there
     while it loads, and leaves the page around it as it is; a part that
     crashes is still its view's crash (`tests-render/server-away.e2e.ts`).
+  - _A page holds kb's graph, or it has not loaded._ Nothing stands in for a
+    person's graph. When the first `GET /api/graph` gets no answer, the
+    workspace's place says what a waiting view says, the header says
+    "offline", and the page opens by itself when the live socket does. An
+    answer that is a failure is given in its words, with "Try again". Until
+    the page has loaded, nothing on it says that a node is missing or that a
+    list is empty, and a write is refused with "This page has not loaded kb
+    yet. Try again when it has." A graph that came over a socket that was
+    open already asks for what was committed after it. The demo graph opens
+    only in a page built to show it (`VITE_USE_FIXTURES`), which asks no
+    server anything and keeps its writes to itself.
 - **The graph is made only to be sent.** `/api/graph` is JSON at a
   version: the hub names the state it is of by the index's generation and
   the log's head, and that name is the strong `ETag` of a `no-cache`
@@ -1758,6 +1778,8 @@ column, so each starts on the text column the page's rows start on:
      focus of the head, and always where nothing hovers.
    - On a projected view or a query page it is the whole toolbar. The view
      is that page's content, and the toolbar holds its filters and query.
+   - The gear opens the bar and its × closes it. The keyboard goes with
+     them: to the bar's first view, and back to the gear.
 
 Its fields follow as depth-0 field rows, and its hidden fields line as
 depth-0 chips. Why: a title squeezed beside the toolbar wrapped to three
@@ -1824,6 +1846,8 @@ hover anywhere else.
 - **A finger's target is wider than the button.** On a coarse pointer an
   icon button in a `Reveal` takes a press 44px wide by its line's height.
   Neighbours stand that far apart, and a value's words stand clear of it.
+  The view toolbar's views scroll, which cuts what stands out of them, so
+  its buttons are drawn that wide.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
 Link on an unlinked mention or an outline row's view toolbar, are laid over
@@ -3168,12 +3192,13 @@ manipulation feel professional rather than merely functional.
   asset says so in both; assets are backup-owned and never committed.
 - **Undo/redo.** `canvas-ui/src/canvas-history.ts` is an immutable ring buffer
   (`UNDO_DEPTH`, the one depth every undo ring shares, 200 steps) with reference-equality skip; `Cmd+Z` /
-  `Cmd+Shift+Z` / `Cmd+Y`. An edit the store brings from elsewhere —
-  another tab's, or an agent's canvas verb, each one canvas write — is one
-  step too, which ⌘Z takes back as it takes back the person's own
-  (`adoptStored`). How the canvas is looked at is its view node's camera,
-  not the document's (DESIGN.md → Canvas documents → Camera), so no step
-  ever holds it.
+  `Cmd+Shift+Z` / `Cmd+Y`. A step holds one edit made on this page, and takes
+  back or makes again that edit alone: what another writer did to the canvas
+  since stays, and is no step (DESIGN.md → Canvas documents → Two writers).
+  A step is written as an edit is: it waits while kb is away, and one kb
+  refuses is told and held as any write is (Replica sync → Push lane). How the
+  canvas is looked at is its view node's camera, not the document's
+  (DESIGN.md → Canvas documents → Camera), so no step ever holds it.
 - **Direct-manipulation invariants.** A pointer slop by the kind of pointer
   that pressed (`POINTER_SLOPS` in `lib/pointer-slop.ts`: 4px for a mouse or
   a pen, 8px for a finger, Android's touch slop; the one table the scene
@@ -3324,7 +3349,7 @@ manipulation feel professional rather than merely functional.
   hold it to the plane across that axis. Digits, `.`, `-` (negates) and
   Backspace type an exact value — a distance along the axis (unconstrained,
   along X), degrees, a factor, or a depth. A plain left press or ↵
-  confirms, as one history step written through `ext.canvas.tx.apply`;
+  confirms, as one history step;
   Esc, any other press (the right or middle button, or a Ctrl-click,
   macOS's right click, its context menu swallowed) cancels and the preview
   goes, and so does focus leaving the canvas — the window losing it, or
@@ -3777,7 +3802,7 @@ the view node switches every page showing the canvas through it.
   reducer, made by a grab (`canvas-transform-input.ts`): held to the floor
   plan, or for Alt held to the Z axis — the axis's travel read along it as
   the screen shows it, and up the screen where Z points at the eye — and
-  both are history steps written through `ext.canvas.tx.apply`. A carry
+  both are history steps. A carry
   reads the pointer where it visibly is: on the top of a solid it passes
   over (one it does not carry), so dragging an item onto another stands it
   there through surface snap.
@@ -4546,9 +4571,9 @@ how the stored name resolves to the key among them.
   while both fit, the title keeping a few words' width (8rem), and on its
   own line under it when they do not. It stays
   one row: in a head narrower than 30rem (its `viewbar` container) each view
-  shows its glyph only, named by its label (`aria-label`, tooltip), and a
-  toolbar that still does not fit scrolls sideways, so its gear stays in a
-  narrow pane. Every one of them, the toolbar's settings
+  shows its glyph only, named by its label (`aria-label`, tooltip), and in a
+  toolbar that still does not fit the views scroll sideways, so its Query,
+  its settings and its × stay in sight. Every one of them, the toolbar's settings
   included, writes the frame's view node (`planEditFrameView`), making it on
   the first edit; none writes the frame's own props. A view node's
   settings are fields its seed hides from field rows (DESIGN.md → Data
@@ -6541,6 +6566,12 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   following a date value opens that day's node, made if need be through
   `ext.days.today`. If days fails, the role's recovery
   demotes it and core's default leads nowhere.
+- **A day the page holds opens from the page.** Only a day it does not hold
+  is asked of the server, so today opens with kb away too, once it has been
+  made. A day that is refused, or that kb is not there to make, does not
+  open, and a toast says why in the refusal's own words ("Today did not
+  open: kb is not reachable. Try again when it is back."), from the Today
+  row, its command, the day steps, a followed date and `@` alike.
 - **The Today row** sits under Home in the sidebar (`order: 5`) and opens
   today's node, making it if need be. It is the active row while today's
   node is open.
@@ -6572,15 +6603,15 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   the whole election, about 4 s: if days fails (the action refused today's node) or has not
   answered by then, the page stays home, drawn at once, and a toast says
   "Stayed home:" and why ("the landing did not answer in time").
-- **The capture target's replacement** answers today's node through
-  `ext.days.today`, with the page's local day, unless the family's
+- **The capture target's replacement** answers today's node, in the
+  page's local day, unless the family's
   `captures` setting says the top level. ⌘K "Add node" with nothing
   selected, a picker's "create" row for a new top-level node, and the one of
   `[[` and `@` all go through the role (`capturePlace`), so each lands in
-  today. When the
-  action refuses, or the node has not reached the page within the capture
-  role's budget, the replacement fails rather than answering the top level
-  itself: the role demotes it and core's default answers.
+  today. The replacement never answers the top level for a day it could not
+  have: it is refused, and the capture goes to the top level with a toast
+  that says so (DESIGN.md → [Days](./DESIGN.md#days)), or it overruns the
+  capture role's budget, and the role demotes it.
 
 ## Design tokens
 

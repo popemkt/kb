@@ -1,11 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
-import type { CanvasDoc } from "@kb/canvas";
+import { CANVAS_IDS, stringifyCanvasDoc, type CanvasDoc } from "@kb/canvas";
 import { CanvasPage } from "./canvas-page";
-import type * as CanvasApi from "./canvas-api";
 import { syncUiPlugins, type OutlineNode } from "@kb/ui-sdk";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { canvasKeysPlugin } from "./test-support/canvas-keys";
@@ -22,21 +21,15 @@ const doc: CanvasDoc = {
   ],
   edges: [],
 };
-vi.mock("./canvas-api", async (original) => ({
-  ...(await original<typeof CanvasApi>()),
-  readCanvasDoc: () => doc,
-  syncDocOnRev: () => {},
-  persistCanvasDoc: vi.fn(async () => {}),
-}));
 
-/** The node the canvas is drawn for; its document is the mocked read above. */
+/** The node the canvas is drawn for. */
 const canvasNode: OutlineNode = {
   id: "canvas",
   text: "Gestures",
   parentId: null,
   children: [],
   collapsed: false,
-  props: {},
+  props: { [CANVAS_IDS.canvasField]: [{ t: "str", v: stringifyCanvasDoc(doc) }] },
   tags: [],
   createdAt: "2026-09-05T00:00:00.000Z",
   updatedAt: "2026-09-05T00:00:00.000Z",

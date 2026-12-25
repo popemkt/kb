@@ -6,7 +6,7 @@
 // node and read back by the view. Screenshots of the popover over a board
 // and over a table are written beside the run.
 import { FIELD_TYPE_OPTION_IDS } from "@kb/model";
-import type { Locator, Page } from "playwright/test";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
@@ -19,6 +19,27 @@ const settled = (page: Page) =>
   page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== "running"),
   );
+
+/** Open the page of `FRAME`, a node made with `props`, and answer its toolbar. */
+async function barOf(page: Page, request: APIRequestContext, props: readonly object[] = []) {
+  await request.post("/api/action", {
+    data: { id: "node.add", input: { id: FRAME, text: "Reading notes", parent: ROOT, props } },
+  });
+  await page.goto(`/node/${FRAME}`);
+  return page.locator(`[data-view-toolbar][data-frame-id="${FRAME}"]`);
+}
+
+/** Each button of `toolbar` takes a finger, and those named are in sight whole. */
+async function inReach(toolbar: Locator, ...names: readonly string[]) {
+  await expect(toolbar).toBeVisible();
+  for (const button of await toolbar.getByRole("button").all()) {
+    expect((await settledBox(button)).width).toBeGreaterThanOrEqual(44);
+  }
+  for (const name of names) {
+    const button = toolbar.getByRole("button", { name, exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+}
 
 /** Open the slot named `name` and take the candidate labelled `label`. */
 async function pick(scope: Locator, page: Page, name: string, label: string) {
@@ -202,5 +223,26 @@ test.describe("in a narrow pane", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
     );
+  });
+
+  test.describe("to a finger", () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test("its buttons are 44px wide, and its settings and × stay in sight", async ({
+      page,
+      request,
+    }) => {
+      const toolbar = await barOf(page, request);
+      await page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).tap();
+      await inReach(toolbar, "View settings", "Collapse view options");
+      await toolbar.getByRole("button", { name: "Collapse view options" }).tap();
+      await expect(toolbar).toHaveCount(0);
+    });
+
+    test("a query's Query button stays in sight beside its settings", async ({ page, request }) => {
+      const edn = '[:find ?id :where [?n :node/id ?id] [?n :node/id "none"]]';
+      const query = { field: "sys.f.query", value: { t: "str", v: edn } };
+      await inReach(await barOf(page, request, [query]), "Query", "View settings");
+    });
   });
 });

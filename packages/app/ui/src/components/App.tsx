@@ -12,11 +12,14 @@ import {
   landOnce,
   menuAnchorOf,
   runKeyCall,
+  ServerAway,
   subscribePath,
   subscribeUiKernel,
   type ToastAction,
   useRoute,
+  ViewError,
   ViewErrorBoundary,
+  wordsOf,
   WorkspaceBoundary,
 } from "@kb/ui-sdk";
 import { HeaderButton } from "@/lib/header-button";
@@ -25,6 +28,7 @@ import { SidebarToggle } from "@/components/sidebar/sidebar-toggle";
 import { ThemeArt } from "@kb/appearance-kit";
 import { fixturesForced, loadGraph } from "@/api/graph";
 import { ensureLiveConnection } from "@/api/live";
+import { Unreached } from "@/api/reach";
 import { ReloadChip } from "@/reload-chip";
 import { CommandPalette, PaletteTrigger } from "@/components/palette/command-palette";
 import { DockHost, DockToggles } from "@/docks";
@@ -39,6 +43,7 @@ import { startOutlineLocation, useGraphStore } from "@/stores/graph.store";
 import { pageCommandTarget, runKeyCommand } from "@/stores/page-commands";
 import { pageEditor } from "@/stores/page-editor";
 import { useSidebarToggle } from "@/stores/prefs.store";
+import { onReachable } from "@/stores/reload";
 import { useUiStore } from "@/stores/ui.store";
 import { useFollowMigrations, useMigrationWords } from "@/stores/migrations.store";
 import { ConnectionNote } from "@/connection-note";
@@ -210,7 +215,7 @@ function HistoryButton({ direction }: { direction: keyof typeof HISTORY_BUTTONS 
 }
 
 /** The workspace header shared by every page. */
-function WorkspaceHeader({ status }: { status: "loading" | "ready" | "error" }) {
+function WorkspaceHeader({ loading }: { loading: boolean }) {
   const setGlobalPaletteOpen = useUiStore((s) => s.setGlobalPaletteOpen);
   const sidebar = useSidebarToggle();
   // The header is on every page, so it keeps the one reading of the migrations current.
@@ -228,9 +233,7 @@ function WorkspaceHeader({ status }: { status: "loading" | "ready" | "error" }) 
         <h1 className="kb-display text-ui font-medium text-muted-foreground narrow-header:sr-only">
           kb
         </h1>
-        {status === "loading" ? (
-          <span className="text-label text-faint-foreground">loading…</span>
-        ) : null}
+        {loading ? <span className="text-label text-faint-foreground">loading…</span> : null}
         <ConnectionNote />
         <ExtensionWatchNote />
         <MigrationsNote />
@@ -245,33 +248,40 @@ function WorkspaceHeader({ status }: { status: "loading" | "ready" | "error" }) 
   );
 }
 
-function LoadError({ error, onRetry }: { error: string | null; onRetry: () => void }) {
+/**
+ * Open the page: on kb's graph, with what its server loaded, or on the demo
+ * graph of a page built to be its own server, which asks no server anything.
+ * The manifest is asked for beside the graph, so the two round trips overlap,
+ * and the page opens only once the plugins it names are in, so a layout never
+ * shows one of their views as unavailable on the way.
+ */
+async function openPage(): Promise<void> {
+  const manifest = fixturesForced() ? null : readManifest();
+  const { snapshot, source } = await loadGraph();
+  useGraphStore.getState().hydrateFromWire(snapshot.nodes, snapshot.rev, source, snapshot.virtual);
+  if (manifest !== null) {
+    await loadManifest(manifest);
+    await extensionsSettled();
+    ensureLiveConnection();
+  }
+  // Where a page that loads at the root opens is the landing role's answer,
+  // asked once per page load, now that the graph and the families' plugins
+  // are in (DESIGN.md → Provider roles). The workspace is drawn only once it
+  // settles, so a page that lands elsewhere never shows the root on the way.
+  await landOnce();
+}
+
+/**
+ * What stands in the workspace's place while the page has no graph, and why.
+ * While kb is away it waits, as a view does whose code has not arrived, and
+ * opens by itself once kb is back.
+ */
+function NotLoaded({ why, onRetry }: { why: unknown; onRetry: () => void }) {
+  const away = why instanceof Unreached;
+  useEffect(() => (away ? onReachable(onRetry) : undefined), [away, onRetry]);
+  if (away) return <ServerAway onRetry={onRetry} />;
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-3 p-6" role="alert">
-      <div>
-        <h2 className="kb-text font-medium text-foreground/80">Couldn’t load your workspace</h2>
-        <p className="mt-1 text-ui text-foreground/50">
-          Check that kb is running, then try again. Your local data has not been changed.
-        </p>
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onRetry}
-          className="rounded-md bg-primary px-3 py-1.5 text-meta font-medium text-primary-foreground hover:opacity-90"
-        >
-          Try again
-        </button>
-        {hasText(error) ? (
-          <details className="text-meta text-foreground/45">
-            <summary className="cursor-pointer">Technical details</summary>
-            <pre className="mt-1 max-w-sm overflow-auto whitespace-pre-wrap text-destructive/80">
-              {error}
-            </pre>
-          </details>
-        ) : null}
-      </div>
-    </div>
+    <ViewError title="Couldn’t load your workspace" message={wordsOf(why)} onRetry={onRetry} />
   );
 }
 
@@ -295,9 +305,7 @@ function answerPaletteKey(): void {
 }
 
 export function App() {
-  const hydrateFromWire = useGraphStore((s) => s.hydrateFromWire);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [error, setError] = useState<string | null>(null);
+  const [load, setLoad] = useState<"loading" | "ready" | { readonly failed: unknown }>("loading");
   const route = useRoute();
 
   // The URL names the focused pane: a navigation moves it.
@@ -306,42 +314,23 @@ export function App() {
   // The node menu is of a row on the page: leaving that page (Back) closes it.
   useEffect(() => subscribePath(() => useUiStore.getState().setNodePaletteOpen(false)), []);
 
-  const reload = useCallback(async () => {
-    setStatus("loading");
-    setError(null);
+  const open = useCallback(async () => {
     try {
-      // The page follows the server: it asks which extensions and views the
-      // server loaded beside the graph, so the two round trips overlap, and
-      // follows the answer only once the graph came from that server. It
-      // opens the workspace only once their plugins are in, so a layout never
-      // shows one of their views as unavailable on the way. Offline, the page
-      // is its own server: its own reading is already in, and the read asked
-      // beside the graph is dropped unheard. A page built on its fixtures
-      // asks no server at all.
-      const manifest = fixturesForced() ? null : readManifest();
-      const { snapshot, source } = await loadGraph();
-      hydrateFromWire(snapshot.nodes, snapshot.rev, source, snapshot.virtual);
-      if (source === "api" && manifest !== null) {
-        await loadManifest(manifest);
-        await extensionsSettled();
-      }
+      await openPage();
+      setLoad("ready");
+    } catch (failed) {
+      // The live socket is how the page hears that kb is back, and which protocol it speaks.
       ensureLiveConnection();
-      // Where a page that loads at the root opens is the landing role's
-      // answer, asked once per page load, now that the graph and the
-      // families' plugins are in (DESIGN.md → Provider roles). The
-      // workspace is drawn only once it settles, so a page that lands
-      // elsewhere never shows the root on the way.
-      await landOnce();
-      setStatus("ready");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setStatus("error");
+      setLoad({ failed });
     }
-  }, [hydrateFromWire]);
-
+  }, []);
+  const openAgain = useCallback(() => {
+    setLoad("loading");
+    void open();
+  }, [open]);
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    void open();
+  }, [open]);
 
   useEffect(() => {
     // The page's own keys (`core.page`): offered every key first, so captured.
@@ -377,13 +366,13 @@ export function App() {
         className="relative flex min-h-0 min-w-0 flex-1 flex-col outline-none"
       >
         {/* The shell's: every page is drawn under it, whatever its frame. */}
-        <WorkspaceHeader status={status} />
+        <WorkspaceHeader loading={load === "loading"} />
         <WorkspaceBoundary
-          pending={status === "loading"}
+          pending={load === "loading"}
           title={route?.pendingTitle ?? "Opening your workspace…"}
         >
-          {status === "error" ? (
-            <LoadError error={error} onRetry={() => void reload()} />
+          {typeof load === "object" ? (
+            <NotLoaded why={load.failed} onRetry={openAgain} />
           ) : (
             <Workspace />
           )}

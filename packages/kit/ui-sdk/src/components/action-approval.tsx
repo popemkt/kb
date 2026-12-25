@@ -9,6 +9,7 @@ import {
 } from "../lib/action-review";
 import { Button } from "./button";
 import { useContributions } from "../lib/plugins.ts";
+import { wordsOf } from "../lib/toast";
 
 interface ActionApprovalProps {
   readonly invocation: ActionInvocation;
@@ -29,7 +30,7 @@ function ApprovalDecision({ answer, approveLabel, disabled = false }: DecisionPr
     setProblem(null);
     return Promise.resolve()
       .then(() => answer(approved))
-      .catch((error: unknown) => setProblem(error instanceof Error ? error.message : String(error)))
+      .catch((error: unknown) => setProblem(wordsOf(error)))
       .finally(() => setPending(false));
   }
   return (
@@ -86,7 +87,7 @@ function ContributedApproval({
           setReading({
             invocation,
             reviews,
-            result: { problem: error instanceof Error ? error.message : String(error) },
+            result: { problem: wordsOf(error) },
           });
       });
     return () => {

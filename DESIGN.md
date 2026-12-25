@@ -5592,8 +5592,11 @@ Today's drift from this contract is marked where it sits:
 ### Canvas documents
 
 A `#canvas` node keeps its layout as one [JSON Canvas 1.0](https://jsoncanvas.org/spec/1.0/)
-document in `sys.f.canvas`, and `ext.canvas.tx.apply` is its one write path:
-the UI, the CLI and an agent all send the whole document after their change.
+document in `sys.f.canvas`, written whole. The canvas page writes it as every
+value on a page is written, with `node.update`
+(DESIGN-UI.md → [Replica sync](./DESIGN-UI.md#replica-sync), Push lane); the
+CLI and an agent send it through `ext.canvas.tx.apply`, or edit it by
+relation with the canvas verbs, and are answered with its lints.
 `@kb/canvas` (`packages/extension/canvas/src/doc.ts`) parses and writes it;
 item types and fields it does not know survive a round trip untouched, and
 so does a known field holding a value it cannot read (a `z` that is not a
@@ -5624,6 +5627,23 @@ a field that carries references (`refCarriers`, `canvasReferences` in
 words, and a node's References and `kb backlinks` list every canvas that
 shows it with no question of their own. A value that is no canvas document
 carries none.
+
+**Two writers.** Each edit on the canvas page says which document it was made
+from, as every write of the page says what it replaces ([Action
+registry](#action-registry) → What a call saw), so it never writes over one it
+has not shown. A document written elsewhere is shown at once, or when
+the gesture that holds the canvas ends. An edit that meets one, during a
+gesture, on its way to the server or after kb was away, is made again on it
+(`rebaseCanvasDoc`): each property of an item or an edge is as the one who
+changed it left it, and one both changed is as the page's edit has it. Words
+both changed (a text item's, a label) keep what each put in them; where both
+rewrote the same words, theirs come first and the page's follow on a line of
+their own. What one removed and the other changed stays. A card or a label
+removed while it is being written in goes, and a toast on the page holds its
+words. The page's undo takes back the page's own edits and leaves the other
+writer's ([DESIGN-UI.md](DESIGN-UI.md) → Canvas → Undo/redo).
+`ext.canvas.tx.apply` says no document it was made from, so it writes over
+what it has not read (GAP [[01M7YE61HDBDA0TRFCYBPRYE4W]]).
 
 **Pages** are nodes (`@kb/canvas` `pages.ts`). A board is a `#canvas` node
 whose parent is no canvas; its pages are itself and the canvases under it
@@ -7679,6 +7699,9 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   (`capture-zones.scenario.test.ts`); from `kb` or MCP it lands in the
   store's day. If
   days fails, the role's recovery demotes it and core's default answers.
+  When today's node is refused, or kb is away and the page does not hold
+  it, that one capture goes to the top level and a toast says why; the next
+  one asks days again.
   With days off, or core chosen on the role's node, a capture goes to the
   top level as before. The family's `captures`
   setting (`sys.f.days.captures`: `today` or `top level`; empty reads as
@@ -8349,6 +8372,10 @@ A render failure reports `kernel.fault(role, provider, cause)`, names the
 extension in a toast, and renders the next candidate. Service calls use
 `roleCall`: a defect or budget overrun faults the candidate and retries once
 with the next one; ordinary typed failures remain the caller's result.
+A page provider makes one by rejecting with `Refused`, whose message is for
+the person: it works, and what it asked for was refused, or kb is away. It
+keeps its place, so it answers again as soon as it can, and the caller says
+the words.
 A fault demotes only replacements. The bundled default is the floor: its
 failure stays in that rendered instance's error UI, or returns from that
 service call, and never hides the role globally. A replacement fault lasts

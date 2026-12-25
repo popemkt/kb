@@ -101,6 +101,33 @@ describe("the push lane over a server that goes away", () => {
     expect(committed.map(({ id }) => id)).toEqual(["a", "c"]);
   });
 
+  it("sends what a refused call is made into in its place, before what is behind it, as a new call", async () => {
+    const { lane, refuse, asked, committed, set } = server();
+    refuse.add("a");
+    let away = true;
+    const again = async (sent: ActionRequest) => {
+      if (away) throw new Unreached("away again");
+      return sent.id === "a" ? write("a, on theirs", sent.input) : null;
+    };
+    const answers = ["a", "b"].map((id) => answerOf(lane.push(write(id), { waits: true, again })));
+    await vi.advanceTimersByTimeAsync(0);
+    // The server went while the call was made again: it waits as any call does.
+    expect(lane.state()).toEqual({ waiting: 2, pace: "parked" });
+    away = false;
+    set("up");
+    lane.resume();
+    expect(await Promise.all(answers)).toEqual(["succeeded", "succeeded"]);
+    expect(asked.map(({ id, callId }) => [id, callId])).toEqual([
+      ["a", "call-1"],
+      ["a", "call-1"],
+      ["a, on theirs", "call-2"],
+      ["b", "call-3"],
+    ]);
+    expect(committed.map(({ id }) => id)).toEqual(["a, on theirs", "b"]);
+    refuse.add("b");
+    expect(await answerOf(lane.push(write("b"), { waits: true, again }))).toBe("failed");
+  });
+
   it("refuses at once what does not wait: asked alone, queued behind a write, or asked while parked", async () => {
     const { lane, set, asked } = server();
     const away = "kb is not reachable. Try again when it is back.";

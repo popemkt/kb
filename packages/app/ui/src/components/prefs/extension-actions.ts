@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import type { ExtensionScope, MarketplaceOrigin } from "@kb/contracts";
+import { wordsOf } from "@kb/ui-sdk";
 import { changeExtensions } from "@/actions/extensions";
 
 /** A button's look: quiet, and the one an extension's state asks for. */
@@ -63,7 +64,7 @@ export function useExtensionAction() {
         return onComplete?.();
       })
       .catch((error: unknown) => {
-        setProblem(error instanceof Error ? error.message : String(error));
+        setProblem(wordsOf(error));
       })
       .finally(() => setPending(false));
   }

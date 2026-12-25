@@ -3,7 +3,8 @@
  * `ui.date-target`, and its default leads nowhere; the days declaration's
  * manifest claims a replacement at 50 that answers the date's day, so a
  * followed date opens its day with days loaded, nothing happens without
- * it, and a days failure falls back to core's nowhere.
+ * it, a days failure falls back to core's nowhere, and a day days was
+ * refused is said, with days still the one that answers.
  */
 import { Effect } from "effect";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -11,7 +12,14 @@ import { bundledPlugin } from "@kb/contracts";
 import { daysExtension } from "@kb/days";
 import { coreExtension } from "@kb/operations";
 import { definePlugin, makeKernel, Role, roleCall, type Kernel } from "@kb/plugin";
-import { DateTargetService, leadsNowhere, syncUiPlugins, type DateTarget } from "@kb/ui-sdk";
+import {
+  DateTargetService,
+  leadsNowhere,
+  Refused,
+  setToastSink,
+  syncUiPlugins,
+  type DateTarget,
+} from "@kb/ui-sdk";
 import { followFrom } from "@/stores/follow";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 
@@ -67,6 +75,19 @@ describe("following a date", () => {
 
   it("opens the day the page's date target answers", async () => {
     syncPagePlugins([days(dayOf)]);
+    expect(await follow("2026-11-12")).toEqual([["days.2026-11-12"]]);
+  });
+
+  it("says why a day did not open, and opens it once kb answers", async () => {
+    const told: string[] = [];
+    setToastSink((message) => told.push(message));
+    let away = true;
+    syncPagePlugins([
+      days((date) => (away ? Promise.reject(new Refused("kb is not reachable.")) : dayOf(date))),
+    ]);
+    expect(await follow("2026-11-12")).toEqual([]);
+    expect(told).toEqual(["2026-11-12 did not open: kb is not reachable."]);
+    away = false;
     expect(await follow("2026-11-12")).toEqual([["days.2026-11-12"]]);
   });
 
