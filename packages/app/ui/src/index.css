@@ -196,6 +196,14 @@
   .dark :is(input, select, textarea) {
     color-scheme: dark;
   }
+  /* A select's list takes its words' colour from the select and, where the
+   * browser draws the list itself (Linux and Windows), stands on white when the
+   * select has no ground of its own: light words on white in dark. */
+  option,
+  optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
 
   /* Keyboard focus: one solid ring in the design system's ring colour, cut
    * to its corner shape (the browser's two-tone ring ignored both). */

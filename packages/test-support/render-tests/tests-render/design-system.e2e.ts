@@ -13,7 +13,7 @@
 // must equal the ones the chosen card's sample resolves, and no two systems
 // may paint the root alike.
 import type { Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, pressQuiet, test } from "./harness-test.ts";
 
 const TOKENS = ["--background", "--primary"] as const;
 const GALLERY = '[data-option-gallery="sys.f.design-system"]';
@@ -102,6 +102,38 @@ for (const scheme of ["light", "dark"] as const) {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.getAttribute("data-theme")))
       .toBe(last);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  // The list is the browser's own, outside the page: what it is told is read, not what it drew.
+  test(`the words of a select's list are read on its own ground (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/node/render.fixture.root");
+    await pressQuiet(page.locator("[data-view-toolbar-gear]").first());
+    await page.locator('[data-view-settings-button="true"]').first().click();
+    const option = page.getByTestId("view-settings-popover").locator("select option").first();
+    const { ground, contrast } = await option.evaluate((el) => {
+      const ink = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      if (ink === null) throw new Error("no 2d canvas");
+      const { backgroundColor, color } = getComputedStyle(el);
+      const drawn = (fill: string) => {
+        ink.fillStyle = fill;
+        ink.fillRect(0, 0, 1, 1);
+        const [r = 0, g = 0, b = 0, a = 0] = ink.getImageData(0, 0, 1, 1).data;
+        const [lr = 0, lg = 0, lb = 0] = [r, g, b].map((byte) => {
+          const c = byte / 255;
+          return c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return { alpha: a, luminance: 0.2126 * lr + 0.7152 * lg + 0.0722 * lb };
+      };
+      const under = drawn(backgroundColor);
+      const words = drawn(color);
+      const [dim = 0, bright = 0] = [under.luminance, words.luminance].toSorted((x, y) => x - y);
+      return { ground: under.alpha, contrast: (bright + 0.05) / (dim + 0.05) };
+    });
+    expect(ground, "the list has a ground of its own").toBe(255);
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
   });
 }
 

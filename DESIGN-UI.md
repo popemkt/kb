@@ -4042,7 +4042,9 @@ The rules that hold everywhere, so no surface re-invents them:
   `<select>`; past that it opens the one picker (`PickerList`) with a search
   box, as a grid of names, or as a list that says what each one is. The
   number of options decides, never the call site, so a set that outgrows a
-  menu needs no change where it is asked for.
+  menu needs no change where it is asked for. The platform's list has the
+  popover's colours (`index.css`), so its words are read in light and dark on
+  every platform.
 - **A screen says each thing once.** No subtitle, explaining sentence or
   helper line, and no words in a search box (`SearchField`): an icon says
   what a control is, with its name in its tooltip and for a screen reader. A
