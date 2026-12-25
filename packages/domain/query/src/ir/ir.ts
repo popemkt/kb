@@ -1,5 +1,5 @@
 /**
- * kb-owned query IR — JSON-serialisable, covering the stored-query subset
+ * A query as data — JSON-serialisable, covering the stored-query subset
  * (DESIGN.md → Query layer). Anything outside the subset is `{ kind: "raw" }`.
  */
 
@@ -22,9 +22,10 @@ export type PatternClause = {
 };
 
 /**
- * The ordered-children idiom, written `[?parent :node/child ?child]
- * [?parent :node/child-order ?order]`: one row per child, projected from
- * `:node/children`, not the cartesian join the two patterns are. `order` is
+ * The ordered-children idiom, written as a pattern over each attribute of
+ * the dialect's `Listing`, `[?parent :node/child ?child] [?parent
+ * :node/child-order ?order]` in kb: one row per child, not the cartesian
+ * join the two patterns are. `order` is
  * the variable the written form names, kept so the clause prints back as
  * written; the projection does not bind it (in the written form it ranges
  * over every position, not the child's), so a find naming it has no column
@@ -57,28 +58,11 @@ type RuleCallClause = {
 };
 
 /**
- * The predicates kb adds to datalog, namespaced `kb/` and written as
- * ordinary calls. Only this registry resolves the names, so a stored query cannot name a host function kb did
- * not register. What each answers: `kbFunctions` (`kb-functions.ts`).
- */
-export const KB_FUNCTIONS = [
-  "kb/includes?",
-  "kb/includes-ci?",
-  "kb/today",
-  "kb/date-in-days",
-  "kb/instant-now",
-  "kb/instant-days-ago",
-] as const;
-
-export type KbFunctionName = (typeof KB_FUNCTIONS)[number];
-
-/**
- * The functions a `[(f arg…)]` clause may call: a closed set, so the IR is a
- * kb-owned language and not any Clojure. A call to anything else keeps the
- * query `raw`.
+ * The engine's functions a `[(f arg…)]` clause may call, beside its host's
+ * (`Dialect`): a closed set, so the IR is a language of its own and not any
+ * Clojure. A call to anything else keeps the query `raw`.
  */
 export const PREDICATES = [
-  ...KB_FUNCTIONS,
   "=",
   "not=",
   "<",
@@ -90,8 +74,6 @@ export const PREDICATES = [
   "clojure.string/ends-with?",
   "missing?",
 ] as const;
-
-export type PredicateName = (typeof PREDICATES)[number];
 
 /**
  * A predicate's argument: a term other than `_`, the default source `$`
@@ -106,7 +88,7 @@ export type PredicateArg =
 /** `[(f arg…)]`, a test, or `[(f arg…) ?out]`, a function whose value binds `?out`. */
 export type PredicateClause = {
   kind: "predicate";
-  fn: PredicateName;
+  fn: string;
   args: PredicateArg[];
   bind?: string;
 };

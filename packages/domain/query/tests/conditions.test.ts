@@ -21,6 +21,7 @@ import { alphaEquivalent } from "../src/ir/alpha.ts";
 import { arranged } from "../src/ir/arrange.ts";
 import { isCanonicalIr } from "../src/ir/canonical.ts";
 import type { Clause, IrQuery, PredicateArg, Term } from "../src/ir/ir.ts";
+import { KB_DIALECT } from "../src/ir/kb-dialect.ts";
 import type { ClockSample, KbNode, PropValue } from "@kb/model";
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
@@ -483,7 +484,7 @@ describe("property 4: lower then lift is the identity on canonical conditions", 
       fc.property(treeArb(3), (tree) => {
         const c = canonicalConditions(tree);
         const ir = lowerIr(c);
-        expect(isCanonicalIr(ir)).toBe(true);
+        expect(isCanonicalIr(ir, KB_DIALECT)).toBe(true);
         expect(lift(ir)).toEqual({ lifted: true, conditions: c });
         expect(lift(parseEdn(printEdn(ir)))).toEqual({ lifted: true, conditions: c });
       }),

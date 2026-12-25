@@ -13,6 +13,7 @@
  */
 import { alphaEquivalent } from "./alpha.ts";
 import { arranged } from "./arrange.ts";
+import type { KbFunctionName } from "./kb-dialect.ts";
 import type {
   Clause,
   Ir,
@@ -20,7 +21,6 @@ import type {
   PatternClause,
   PredicateArg,
   PredicateClause,
-  PredicateName,
   Term,
 } from "./ir.ts";
 
@@ -265,7 +265,10 @@ const pattern = (entity: string, attr: string, value: Term): PatternClause => ({
   value,
 });
 
-const call = (fn: PredicateName, args: PredicateArg[], bind?: string): PredicateClause => ({
+/** The functions the vocabulary's rows call. */
+type Called = KbFunctionName | CompareOp;
+
+const call = (fn: Called, args: PredicateArg[], bind?: string): PredicateClause => ({
   kind: "predicate",
   fn,
   args,
@@ -348,8 +351,8 @@ function valueBranches(field: string, value: ConditionValue, vars: Vars): Clause
 /** A window `[lo, hi]` over `value`: two bound functions and two `<=`. */
 function windowOf(
   value: string,
-  lo: [PredicateName, PredicateArg[]],
-  hi: [PredicateName, PredicateArg[]],
+  lo: [Called, PredicateArg[]],
+  hi: [Called, PredicateArg[]],
   vars: Vars,
 ): Clause[] {
   const s1 = vars.next("s");
@@ -520,7 +523,7 @@ function edgeOf(attr: string): ConditionEdge | undefined {
 
 const asPattern = (c: Clause | undefined): PatternClause | undefined =>
   c?.kind === "pattern" ? c : undefined;
-const asCall = (c: Clause | undefined, fn?: PredicateName): PredicateClause | undefined =>
+const asCall = (c: Clause | undefined, fn?: Called): PredicateClause | undefined =>
   c?.kind === "predicate" && (fn === undefined || c.fn === fn) ? c : undefined;
 
 /** `[(lo…) ?s1] [(hi…) ?s2] [(<= ?s1 ?x)] [(<= ?x ?s2)]` at `at`: the two bound calls. */
@@ -552,7 +555,7 @@ const dayCount = (fn: PredicateClause): number | undefined => {
 function testOf(
   clause: Clause | undefined,
   x: string,
-): { fn: PredicateName; operand: PredicateArg } | undefined {
+): { fn: string; operand: PredicateArg } | undefined {
   const test = asCall(clause);
   const [subject, operand] = test?.args ?? [];
   if (test === undefined || test.bind !== undefined || test.args.length !== 2) return undefined;
@@ -561,7 +564,7 @@ function testOf(
 
 /** A `contains` test: the text and whether case counts. */
 function containsOf(
-  test: { fn: PredicateName; operand: PredicateArg } | undefined,
+  test: { fn: string; operand: PredicateArg } | undefined,
 ): { text: string; exactCase: boolean } | undefined {
   if (test === undefined || test.operand.t !== "str") return undefined;
   if (test.fn !== "kb/includes?" && test.fn !== "kb/includes-ci?") return undefined;
@@ -572,7 +575,7 @@ const COMPARE_OPS: ReadonlySet<string> = new Set(["<", "<=", ">", ">="] satisfie
 const isCompareOp = (fn: string): fn is CompareOp => COMPARE_OPS.has(fn);
 
 function compareOf(
-  test: { fn: PredicateName; operand: PredicateArg } | undefined,
+  test: { fn: string; operand: PredicateArg } | undefined,
 ): { op: CompareOp; value: Extract<ConditionValue, { t: "str" | "num" }> } | undefined {
   if (test === undefined || !isCompareOp(test.fn)) return undefined;
   const { operand } = test;

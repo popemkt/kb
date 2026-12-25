@@ -1,32 +1,31 @@
 import { DatalogError } from "../datalog-error.ts";
-import {
-  PREDICATES,
-  type Clause,
-  type FindPos,
-  type Ir,
-  type IrQuery,
-  type PatternClause,
-  type PredicateArg,
-  type PredicateClause,
-  type PredicateName,
-  type PullSpec,
-  type ReachClause,
-  type Term,
-} from "./ir.ts";
+import { mayCall, type Dialect, type Listing } from "./dialect.ts";
 import { readEdn, type Edn } from "./edn.ts";
+import type {
+  Clause,
+  FindPos,
+  Ir,
+  IrQuery,
+  PatternClause,
+  PredicateArg,
+  PredicateClause,
+  PullSpec,
+  ReachClause,
+  Term,
+} from "./ir.ts";
 
 /**
- * Parse stored-form EDN into the kb IR. The subset is `:find` / `:in` / `:where`
+ * Parse stored-form EDN into the IR. The subset is `:find` / `:in` / `:where`
  * over pattern clauses (`_` as a value), rule calls, `(reach …)`, calls to
- * `PREDICATES`, `or`/`or-join`/`not`/`not-join` over the same clauses,
+ * what `dialect` allows (`mayCall`), `or`/`or-join`/`not`/`not-join` over the same clauses,
  * `count`/`collect`/`pull`, and the child cartesian which collapses to
  * `children` (DESIGN.md → Query layer). Anything else is
  * `{ kind: "raw" }`. A malformed `reach` in a query that is otherwise in the
  * subset throws `DatalogError`.
  */
-export function parseEdn(edn: string): Ir {
+export function parseEdn(edn: string, dialect: Dialect): Ir {
   const value = readEdn(edn);
-  return (value === null ? null : queryFromEdn(value)) ?? { kind: "raw", edn };
+  return (value === null ? null : queryFromEdn(value, dialect)) ?? { kind: "raw", edn };
 }
 
 /** The sections that name a row's values: three spellings of one thing. */
@@ -159,16 +158,16 @@ function pullElem(el: Edn): PullSpec[number] | null {
   return rec;
 }
 
-function queryFromEdn(value: Edn): IrQuery | null {
+function queryFromEdn(value: Edn, dialect: Dialect): IrQuery | null {
   if (value.k !== "vec") return null;
   const sections = splitSections(value.v);
   if (sections === null) return null;
   const find = sections.find.map(findPosFromEdn);
   if (find.some((p) => p === null)) return null;
-  const misuses: string[] = [];
-  const where = conjunctionFromEdn(sections.where, misuses);
+  const reading: Reading = { dialect, misuses: [] };
+  const where = conjunctionFromEdn(sections.where, reading);
   if (where === null) return null;
-  const [misused] = misuses;
+  const [misused] = reading.misuses;
   if (misused !== undefined) throw new DatalogError(misused);
   return {
     kind: "query",
@@ -178,12 +177,18 @@ function queryFromEdn(value: Edn): IrQuery | null {
   };
 }
 
-/**
- * A `reach` form that is kb's but malformed, recorded in the parse's
- * `misuses` and raised as a `DatalogError` only once the rest of the query is
- * known to be in the subset: a query that goes raw anyway is raw, malformed
- * reach included.
- */
+/** What a query's clauses are read by. */
+interface Reading {
+  readonly dialect: Dialect;
+  /**
+   * What is wrong in each `reach` form that is one but malformed, raised as a
+   * `DatalogError` only once the rest of the query is known to be in the
+   * subset: a query that goes raw anyway is raw, malformed reach included.
+   */
+  readonly misuses: string[];
+}
+
+/** A clause recorded in {@link Reading.misuses}. */
 const MISUSED = { kind: "misused" } as const;
 
 type Parsed = Clause | typeof MISUSED | null;
@@ -193,30 +198,32 @@ type Parsed = Clause | typeof MISUSED | null;
  * the child cartesian collapsed to `children` within it; null when they are
  * outside the subset.
  */
-function conjunctionFromEdn(items: readonly Edn[], misuses: string[]): Clause[] | null {
+function conjunctionFromEdn(items: readonly Edn[], reading: Reading): Clause[] | null {
   const out: Clause[] = [];
   for (const item of items) {
-    const clause = clauseFromEdn(item, misuses);
+    const clause = clauseFromEdn(item, reading);
     if (clause === null) return null;
     if (clause.kind !== "misused") out.push(clause);
   }
-  return collapseChildOrder(out);
+  return collapseChildOrder(out, reading.dialect.listing);
 }
 
-/** One clause of the subset kb stores and edits; null for any other, which leaves the whole query raw, and the engine runs a raw query as it is. */
-function clauseFromEdn(item: Edn, misuses: string[]): Parsed {
+/** One clause of the subset; null for any other, which leaves the whole query raw, and the engine runs a raw query as it is. */
+function clauseFromEdn(item: Edn, reading: Reading): Parsed {
   if (item.k === "vec") {
-    return item.v[0]?.k === "list" ? predicateFromEdn(item.v) : patternFromEdn(item.v);
+    return item.v[0]?.k === "list"
+      ? predicateFromEdn(item.v, reading.dialect)
+      : patternFromEdn(item.v);
   }
   if (item.k !== "list") return null;
   const [head, ...rest] = item.v;
   if (head?.k !== "sym") return null;
-  if (head.v === "or" || head.v === "or-join") return orFromEdn(head.v, rest, misuses);
-  if (head.v === "not" || head.v === "not-join") return notFromEdn(head.v, rest, misuses);
+  if (head.v === "or" || head.v === "or-join") return orFromEdn(head.v, rest, reading);
+  if (head.v === "not" || head.v === "not-join") return notFromEdn(head.v, rest, reading);
   if (head.v === "and") return null;
   const reach = reachFromEdn(item.v);
   if (typeof reach === "string") {
-    misuses.push(reach);
+    reading.misuses.push(reach);
     return MISUSED;
   }
   return reach ?? ruleFromEdn(item.v);
@@ -239,7 +246,7 @@ function joined(
   return join === null ? null : { join, forms: rest.slice(1) };
 }
 
-function orFromEdn(head: string, rest: readonly Edn[], misuses: string[]): Clause | null {
+function orFromEdn(head: string, rest: readonly Edn[], reading: Reading): Clause | null {
   const split = joined(head === "or-join", rest);
   if (split === null || split.forms.length === 0) return null;
   const branches: Clause[][] = [];
@@ -247,33 +254,27 @@ function orFromEdn(head: string, rest: readonly Edn[], misuses: string[]): Claus
     const isAnd = form.k === "list" && form.v[0]?.k === "sym" && form.v[0].v === "and";
     const items = isAnd ? form.v.slice(1) : [form];
     if (items.length === 0) return null;
-    const branch = conjunctionFromEdn(items, misuses);
+    const branch = conjunctionFromEdn(items, reading);
     if (branch === null) return null;
     branches.push(branch);
   }
   return { kind: "or", ...(split.join === undefined ? {} : { join: split.join }), branches };
 }
 
-function notFromEdn(head: string, rest: readonly Edn[], misuses: string[]): Clause | null {
+function notFromEdn(head: string, rest: readonly Edn[], reading: Reading): Clause | null {
   const split = joined(head === "not-join", rest);
   if (split === null || split.forms.length === 0) return null;
-  const clauses = conjunctionFromEdn(split.forms, misuses);
+  const clauses = conjunctionFromEdn(split.forms, reading);
   if (clauses === null) return null;
   return { kind: "not", ...(split.join === undefined ? {} : { join: split.join }), clauses };
 }
 
-const PREDICATE_NAMES: ReadonlySet<string> = new Set(PREDICATES);
-
-function isPredicateName(name: string): name is PredicateName {
-  return PREDICATE_NAMES.has(name);
-}
-
-/** `[(f arg…)]` or `[(f arg…) ?out]` over a function of `PREDICATES`; null for any other. */
-function predicateFromEdn(parts: Edn[]): PredicateClause | null {
+/** `[(f arg…)]` or `[(f arg…) ?out]` over a function `dialect` allows; null for any other. */
+function predicateFromEdn(parts: Edn[], dialect: Dialect): PredicateClause | null {
   const [call, out, ...rest] = parts;
   if (call?.k !== "list" || rest.length > 0) return null;
   const [fn, ...argForms] = call.v;
-  if (fn?.k !== "sym" || !isPredicateName(fn.v)) return null;
+  if (fn?.k !== "sym" || !mayCall(fn.v, dialect)) return null;
   const args = argForms.map(predicateArgFromEdn);
   if (!args.every((a) => a !== null)) return null;
   if (out === undefined) return { kind: "predicate", fn: fn.v, args };
@@ -290,7 +291,7 @@ function predicateArgFromEdn(item: Edn): PredicateArg | null {
 
 /**
  * `(reach ?from <edge> ?to)` / `(reach ?from <edge> ?to <max>)` — DESIGN.md →
- * Query layer. A list headed `reach` with a keyword in the edge slot is kb's
+ * Query layer. A list headed `reach` with a keyword in the edge slot is this
  * form, so a malformed one is the message naming what is wrong rather than
  * null; the caller records it (`MISUSED`). Without the keyword the list is an
  * ordinary rule call.
@@ -362,23 +363,22 @@ function readInto(where: readonly Clause[], attr: string): ReadonlyMap<string, r
 }
 
 /**
- * `[?p :node/child ?c]` beside `[?p :node/child-order ?o]` as the one
- * `children` clause they are; null where a parent's children, or its order,
- * go into two variables, which is more than that clause can say.
+ * `[?p <member> ?c]` beside `[?p <place> ?o]` as the one `children` clause
+ * they are; null where a parent's children, or its order, go into two
+ * variables, which is more than that clause can say.
  */
-function collapseChildOrder(where: readonly Clause[]): Clause[] | null {
-  const [CHILD, ORDER] = [":node/child", ":node/child-order"];
-  const children = readInto(where, CHILD);
-  const orders = readInto(where, ORDER);
+function collapseChildOrder(where: readonly Clause[], { member, place }: Listing): Clause[] | null {
+  const children = readInto(where, member);
+  const orders = readInto(where, place);
   const out: Clause[] = [];
   for (const c of where) {
     const read =
-      c.kind === "pattern" && c.value.t === "var" && (c.attr === CHILD || c.attr === ORDER);
+      c.kind === "pattern" && c.value.t === "var" && (c.attr === member || c.attr === place);
     const [child, ...others] = read ? (children.get(c.entity) ?? []) : [];
     const [order, ...more] = read ? (orders.get(c.entity) ?? []) : [];
     if (!read || child === undefined || order === undefined) out.push(c);
     else if (others.length + more.length > 0) return null;
-    else if (c.attr === CHILD) out.push({ kind: "children", parent: c.entity, child, order });
+    else if (c.attr === member) out.push({ kind: "children", parent: c.entity, child, order });
   }
   return out;
 }

@@ -3,25 +3,21 @@
  * whatever they are: whether they are one value, and which stands first.
  * Also a value as a text, and as a caller gets it.
  */
-import type { KbNode, NodeId } from "@kb/model";
 import { writeEdn } from "../ir/edn.ts";
 
 /**
- * A node as a value of the engine. It is an object and not a number or a
- * string, so a scalar a field stores is never equal to a node, whatever it
- * reads as. A reference whose target does not exist is its id, a string
- * (DESIGN.md → Data model).
+ * A node of the graph as a value of the engine. It is an object and not a
+ * number or a string, so a scalar the graph stores is never equal to a node,
+ * whatever it reads as. A host keeps one for each, and may keep what it
+ * knows of the node on it, in a class of its own.
  */
 export class Entity {
-  readonly id: NodeId;
-  /** The node as it stands; undefined once it is deleted. */
-  node: KbNode | undefined;
-  /** Where its id stands among those of all nodes (`facts.ts` numbers them): the less, the sooner. */
+  readonly id: string;
+  /** Where its id stands among those of all entities, in code unit order (`Standing` numbers them): the less, the sooner. */
   standing = 0;
 
-  constructor(node: KbNode) {
-    this.id = node.id;
-    this.node = node;
+  constructor(id: string) {
+    this.id = id;
   }
 
   toString(): string {
@@ -31,13 +27,6 @@ export class Entity {
 
 /** What a variable can be bound to: a node, a scalar, or what a function answered. */
 export type Value = unknown;
-
-/** The id a lookup ref, `[:node/id "x"]`, names its node by; undefined for any other value. */
-export function idLookedUp(value: Value): string | undefined {
-  if (!Array.isArray(value) || value.length !== 2 || value[0] !== ":node/id") return undefined;
-  const id: unknown = value[1];
-  return typeof id === "string" ? id : undefined;
-}
 
 /**
  * A value made of others: a vector, or a set or a map, each kept in the order

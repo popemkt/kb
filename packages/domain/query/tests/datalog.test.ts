@@ -9,6 +9,7 @@ import fc from "fast-check";
 import { DatalogError, GraphIndex, derivedWith, parseEdn } from "@kb/query";
 import type { KbNode, PropValue, StoreTx } from "@kb/model";
 import { programOf, rulesFrom } from "../src/datalog/program.ts";
+import { KB_DIALECT } from "../src/ir/kb-dialect.ts";
 import { AREAS } from "./corpora.ts";
 import { CLOCK, FIXTURE } from "./datalog-fixture.ts";
 import { ReferenceDatalog } from "./reference-datalog.ts";
@@ -274,7 +275,7 @@ describe("any query, over any graph, after any edits", () => {
             const rows = index.runDatalog(query, RULES).map((row) => JSON.stringify(row));
             expect({ query, rows }).toEqual({
               query,
-              rows: reference.rows(programOf(parseEdn(query), [RULES])),
+              rows: reference.rows(programOf(parseEdn(query), KB_DIALECT, [RULES])),
             });
           }
         }

@@ -12,11 +12,14 @@ import {
   parseEdn,
   printEdn,
 } from "@kb/query";
-import { isCanonicalIr } from "../src/ir/canonical.ts";
+import { isCanonicalIr as isCanonical } from "../src/ir/canonical.ts";
 import type { Ir, IrQuery } from "../src/ir/ir.ts";
+import { KB_DIALECT } from "../src/ir/kb-dialect.ts";
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import type { KbNode } from "@kb/model";
+
+const isCanonicalIr = (ir: IrQuery) => isCanonical(ir, KB_DIALECT);
 
 /** A pinned clock, so a generated query calling a kb date function answers the same each run. */
 const pinnedClock = () => ({ nowMs: Date.UTC(2026, 0, 5), timeZone: "Europe/Amsterdam" });

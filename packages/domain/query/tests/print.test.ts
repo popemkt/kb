@@ -6,6 +6,7 @@
 import { ednFault, LIST_TAGS_QUERY, parseEdn, printEdn } from "@kb/query";
 import { isCanonicalIr } from "../src/ir/canonical.ts";
 import type { IrQuery } from "../src/ir/ir.ts";
+import { KB_DIALECT } from "../src/ir/kb-dialect.ts";
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { readEdn, type Edn } from "../src/ir/edn.ts";
@@ -52,7 +53,7 @@ describe("property 1: print then parse is the identity on canonical IR", () => {
   test("parseEdn(printEdn(ir)) deep-equals ir", () => {
     fc.assert(
       fc.property(canonicalIrArb, (ir) => {
-        expect(isCanonicalIr(ir)).toBe(true);
+        expect(isCanonicalIr(ir, KB_DIALECT)).toBe(true);
         expect(parseEdn(printEdn(ir))).toEqual(ir);
       }),
       { numRuns: 500 },
@@ -153,7 +154,10 @@ describe("property 2: parse then print is stable", () => {
     for (const { source, ir } of corpus) {
       const printed = printEdn(ir);
       expect({ source, printed: printEdn(reparsed(printed)) }).toEqual({ source, printed });
-      expect({ source, canonical: isCanonicalIr(ir) }).toEqual({ source, canonical: true });
+      expect({ source, canonical: isCanonicalIr(ir, KB_DIALECT) }).toEqual({
+        source,
+        canonical: true,
+      });
     }
   });
 });

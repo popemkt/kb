@@ -18,6 +18,7 @@ import {
   type PredicateArg,
   type Term,
 } from "../src/ir/ir.ts";
+import { KB_DIALECT } from "../src/ir/kb-dialect.ts";
 
 type FindPos = IrQuery["find"][number];
 type PullSpec = Extract<FindPos, { kind: "pull" }>["pattern"];
@@ -115,7 +116,7 @@ const predicateArg: fc.Arbitrary<PredicateArg> = fc.oneof(
 
 const predicate: fc.Arbitrary<Clause> = fc
   .record({
-    fn: fc.constantFrom(...PREDICATES),
+    fn: fc.constantFrom(...PREDICATES, ...KB_DIALECT.functions),
     args: fc.array(predicateArg, { maxLength: 3 }),
     bind: fc.option(scalarVar, { nil: undefined }),
   })

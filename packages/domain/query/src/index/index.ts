@@ -1,8 +1,9 @@
 import { Context } from "effect";
 import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 import type { DerivedRef } from "./derived.ts";
-import type { ClockSampler, DatalogAnswer } from "../datalog/run.ts";
+import type { DatalogAnswer } from "../datalog/run.ts";
 import type { Ir } from "../ir/ir.ts";
+import type { ClockSampler } from "../ir/kb-functions.ts";
 import type { TextCandidates } from "./text-search.ts";
 
 /** How an index is built beyond its nodes. */
@@ -157,8 +158,8 @@ export interface KbIndex extends NodeIndex {
 
   /**
    * {@link runDatalog}'s rows, and until when they hold: a query that read
-   * the clock (`kb/today`, …) answers for a while only (`holdsUntil`), one
-   * that did not until the graph moves (null).
+   * the clock (`kb/today`, …) answers for a while only
+   * (`HostFunction.until`), one that did not until the graph moves (null).
    */
   answerDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): DatalogAnswer;
 

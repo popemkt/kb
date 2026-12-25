@@ -10,10 +10,10 @@
 import { DatalogError } from "../datalog-error.ts";
 import { callForm, checkArguments } from "../ir/call.ts";
 import { aggregateNamed, readsOrder } from "./aggregates.ts";
-import type { Facts } from "./facts.ts";
+import type { Facts, Relation } from "./facts.ts";
 import type { Scope, Step } from "./plan.ts";
 import type { FindItem, Program, ProgramClause } from "./program.ts";
-import { pulled } from "./pull.ts";
+import { pullOf } from "./pull.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
 import { Entity, plain, sorted, totalOrder, type Value } from "./values.ts";
 
@@ -34,7 +34,7 @@ export function rowsOf(
   repeats: (wanted: ReadonlySet<number>) => boolean,
 ): Rows {
   const { frame } = scope;
-  const nodes = nodesIn(program.where);
+  const nodes = nodesIn(program.where, facts);
   const found = program.find.map((item) => {
     const name = variableOf(item);
     const node = nodes.get(name);
@@ -49,34 +49,35 @@ export function rowsOf(
     ...found.map(({ slot }) => slot),
     ...program.apart.map((name) => scope.slot(name)),
   ];
-  const edges = program.listed.map(
-    ({ parent, child }) => [scope.slot(parent), scope.slot(child)] as const,
-  );
+  const listed = program.listed.map(({ parent, child, member }) => ({
+    parent: scope.slot(parent),
+    child: scope.slot(child),
+    placeOf: placesIn(facts.relation(member)),
+  }));
   const positionsOf = (totalled: boolean, isNode: boolean): number[] =>
     found.flatMap((each, i) => (each.totalled === totalled && each.isNode === isNode ? [i] : []));
   // What a group agrees on comes first, so what it totals stands in order within it.
   const inOrder = byColumns([
-    ...edges.flat().map((_, i) => slots.length + i),
+    ...listed.flatMap((_, i) => [slots.length + 2 * i, slots.length + 2 * i + 1]),
     ...[false, true].flatMap((totalled) => [
       ...positionsOf(totalled, true),
       ...positionsOf(totalled, false),
     ]),
   ]);
-  const placeOf = placesIn(facts);
   const rowsFrom = rowsIn(program, facts, inOrder);
   const bindings: Kept[] = [];
   return {
-    wanted: new Set([...slots, ...edges.flat()]),
+    wanted: new Set([...slots, ...listed.flatMap(({ parent, child }) => [parent, child])]),
     take: () => {
       const kept: Kept = [];
       for (const slot of slots) kept.push(frame[slot]);
-      for (const [parent, child] of edges)
+      for (const { parent, child, placeOf } of listed)
         kept.push(frame[parent], placeOf(frame[parent], frame[child]));
       bindings.push(kept);
       return false;
     },
     rows: () => {
-      if (edges.length === 0) return rowsFrom(bindings);
+      if (listed.length === 0) return rowsFrom(bindings);
       const all = sorted(bindings, inOrder);
       if (!repeats(new Set(slots))) return rowsFrom(all);
       // Two parents may list what is found once: it stands where the first of them has it.
@@ -100,28 +101,28 @@ function byColumns(positions: readonly number[]): Order {
   };
 }
 
-/** The nodes a pattern of `where` itself reads a fact of, by their name, and by the name it gives their `:node/id`. */
-function nodesIn(where: readonly ProgramClause[]): ReadonlyMap<string, string> {
+/** The nodes a pattern of `where` itself reads a fact of, by their name, and by the name it gives their id. */
+function nodesIn(where: readonly ProgramClause[], { id }: Facts): ReadonlyMap<string, string> {
   const nodes = new Map<string, string>();
   for (const c of where) {
     if (c.kind !== "pattern" || c.entity.t !== "var") continue;
     const { name } = c.entity;
     nodes.set(name, name);
-    if (c.attr.t === "const" && c.attr.value === ":node/id" && c.value.t === "var")
+    if (c.attr.t === "const" && c.attr.value === id && c.value.t === "var")
       nodes.set(c.value.name, name);
   }
   return nodes;
 }
 
-/** Where a child stands among its parent's children, as the parent lists them. */
-function placesIn(facts: Facts): (parent: Value, child: Value) => Value {
+/** Where a child stands among its parent's `members`, as the parent lists them. */
+function placesIn(members: Relation): (parent: Value, child: Value) => Value {
   const known = new Map<Value, ReadonlyMap<Value, number>>();
   // A run mostly meets a parent's children as listed: the one after the last is looked at first.
   let [of, children, at]: [Value, readonly Value[], number] = [undefined, [], -1];
   return (parent, child) => {
     if (parent !== of) {
       of = parent;
-      children = parent instanceof Entity ? facts.relation(":node/child").of(parent) : [];
+      children = parent instanceof Entity ? members.of(parent) : [];
       at = -1;
     }
     if (children[at + 1] === child) {
@@ -170,7 +171,7 @@ function rowsIn(
 ): (bindings: Kept[]) => unknown[][] {
   const cells = find.map((item, at) => ({
     at,
-    shown: item.kind === "pull" ? (v: Value) => pulled(v, item.pattern, facts) : plain,
+    shown: item.kind === "pull" ? pullOf(item.pattern, facts) : plain,
   }));
   /** `kept` itself, turned into its row: an answer is most of what a run allocates, so it is made once. */
   const rowOf = (kept: Kept): unknown[] => {

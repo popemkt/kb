@@ -14,6 +14,7 @@ import { kbFunctions } from "../src/ir/kb-functions.ts";
 import { AREAS } from "./corpora.ts";
 import { CLOCK, FIXTURE } from "./datalog-fixture.ts";
 
+const KB_FUNCTIONS = kbFunctions(() => CLOCK, "");
 const index = new GraphIndex(FIXTURE, { derived: derivedWith({}), clock: () => CLOCK });
 
 /** What the engine says of `query`, or nothing when it answers it. */
@@ -51,7 +52,7 @@ describe("a call takes the arguments it is written with", () => {
   test.each([
     ...forms(PURE, call),
     ...forms(READING, call),
-    ...forms(kbFunctions(CLOCK), call),
+    ...forms(KB_FUNCTIONS, call),
     ...forms(AGGREGATES, aggregate),
   ])("$form", ({ form, args, ask }) => {
     const needed = args.filter((arg) => !arg.startsWith("[") && !arg.endsWith("…"));
@@ -101,7 +102,7 @@ describe("DESIGN.md lists what a query may call", () => {
 
   test("each kb function, as it is written", () => {
     const listed = callsIn(said("- **kb functions**", "- **One clock sample"));
-    expect(listed.toSorted()).toEqual(formsOf(kbFunctions(CLOCK)).toSorted());
+    expect(listed.toSorted()).toEqual(formsOf(KB_FUNCTIONS).toSorted());
   });
 
   test("each it leaves out", () => {

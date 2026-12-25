@@ -1,5 +1,5 @@
 /**
- * What the datalog engine keeps of the graph (`Facts`), moved by each
+ * What the datalog engine keeps of the graph (`NodeFacts`), moved by each
  * transaction, is what it would read off the graph as it then stands,
  * whatever was read before and in whatever order: a value, who holds it,
  * which targets exist, and how two nodes stand. The edits reach every way a
@@ -10,7 +10,8 @@ import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type PropValue, type StoreTx } from "@kb/model";
 import { derivedWith, GraphIndex } from "@kb/query";
-import { Facts } from "../src/datalog/facts.ts";
+import { NodeFacts } from "../src/index/node-facts.ts";
+import { entityOf } from "../src/datalog/facts.ts";
 import { Entity, totalOrder, type Value } from "../src/datalog/values.ts";
 import { NodeTable } from "../src/index/node-table.ts";
 
@@ -125,8 +126,8 @@ function plain(value: Value): unknown {
 const ids = (entities: Iterable<Entity>) => [...entities].map((e) => e.id).toSorted();
 
 /** Everything `facts` answers. */
-function everything(facts: Facts) {
-  const stand = IDS.flatMap((id) => facts.entity(id) ?? []);
+function everything(facts: NodeFacts) {
+  const stand = IDS.flatMap((id) => entityOf(id, facts) ?? []);
   const attributes = ATTRS.map((attr) => {
     const relation = facts.relation(attr);
     return {
@@ -144,11 +145,11 @@ describe("what the engine keeps of the graph", () => {
     fc.assert(
       fc.property(nodesArb(6), fc.array(stepArb, { maxLength: 12 }), (start, steps) => {
         const table = new NodeTable(start, DERIVED);
-        const facts = new Facts(table, DERIVED);
+        const facts = new NodeFacts(table, DERIVED);
         for (const step of steps) {
           if (step.kind === "read") {
             const relation = facts.relation(step.attr);
-            const e = facts.entity(step.id);
+            const e = entityOf(step.id, facts);
             if (step.how === "all") relation.all();
             else if (e !== undefined && step.how === "of") relation.of(e);
             else relation.holding(e ?? step.id);
@@ -161,7 +162,7 @@ describe("what the engine keeps of the graph", () => {
         const fresh = new NodeTable([...table.stored.values()], DERIVED);
         fresh.withVirtual(table.virtualNodes());
         const kept = everything(facts);
-        expect(kept).toEqual(everything(new Facts(fresh, DERIVED)));
+        expect(kept).toEqual(everything(new NodeFacts(fresh, DERIVED)));
         expect(kept.inOrder).toEqual(kept.inOrder.toSorted());
       }),
       { numRuns: 2000 },

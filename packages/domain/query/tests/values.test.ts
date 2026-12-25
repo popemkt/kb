@@ -12,7 +12,7 @@ import {
 } from "../src/datalog/values.ts";
 
 const NODES = ["a", "b"].map((id, i) => {
-  const e = new Entity({ id, text: "", props: {}, children: [], createdAt: "", updatedAt: "" });
+  const e = new Entity(id);
   e.standing = i;
   return e;
 });

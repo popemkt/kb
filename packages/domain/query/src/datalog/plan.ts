@@ -10,9 +10,9 @@
  * a binding once where a variable nothing reads any more would repeat it.
  */
 import { DatalogError } from "../datalog-error.ts";
-import { callForm, checkArguments, type Callable, type Callables } from "../ir/call.ts";
-import type { Facts } from "./facts.ts";
-import { functionNamed, holds, readsGraph, type DatalogFunction } from "./functions.ts";
+import { callForm, checkArguments, type Callable } from "../ir/call.ts";
+import { functionNamed, holds, readsGraph, type DatalogFunction, type Host } from "./functions.ts";
+import { resolved, type Facts, type Relation } from "./facts.ts";
 import {
   bindable,
   misfit,
@@ -23,7 +23,7 @@ import {
 } from "./program.ts";
 import { reached, reaching } from "./reach.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
-import { Entity, includes, itemsOf, type Value } from "./values.ts";
+import { Entity, includes, itemsOf, sameValue, type Value } from "./values.ts";
 
 /** Go on from here. True tells every step before it to stop: what was asked is settled. */
 export type Step = () => boolean;
@@ -31,10 +31,7 @@ export type Step = () => boolean;
 type Slots = ReadonlySet<number>;
 
 /** What a run evaluates against. */
-export interface World {
-  readonly facts: Facts;
-  /** The run's own functions, the `kb/` ones over its clock sample. */
-  readonly functions: Callables<DatalogFunction>;
+export interface World extends Host {
   /** The caller's rules, as written. */
   readonly rules: Rules;
   readonly rule: RuleReader;
@@ -347,7 +344,7 @@ function placeOf(arg: Arg, scope: Scope, facts: Facts): Place {
     case "blank":
       return { slot: scope.unnamed() };
     case "const":
-      return { value: facts.resolved(arg.value) };
+      return { value: resolved(arg.value, facts) };
     default: {
       const _exhaustive: never = arg;
       return _exhaustive;
@@ -411,7 +408,7 @@ function planPattern(clause: Of<"pattern">, scope: Scope, { facts }: World): Pla
   const [ofE, ofV] = [slotsOf(entity), value === null ? [] : slotsOf(value)];
   const settles = [
     ...(relation.one === null ? [] : ofV.map((to) => ({ from: ofE, to }))),
-    ...(attr === ":node/id" && value !== null ? ofE.map((to) => ({ from: ofV, to })) : []),
+    ...(attr === facts.id && value !== null ? ofE.map((to) => ({ from: ofV, to })) : []),
   ];
   return {
     slots,
@@ -422,7 +419,7 @@ function planPattern(clause: Of<"pattern">, scope: Scope, { facts }: World): Pla
     cost: (bound) => {
       const [byEntity, byValue] = [isKnown(entity, bound), value !== null && isKnown(value, bound)];
       if (byEntity) return byValue || value === null ? CHECK : relation.one === null ? 1 : LOOKUP;
-      if (byValue) return attr === ":node/id" ? CHECK : 1 + relation.sharing();
+      if (byValue) return attr === facts.id ? CHECK : 1 + relation.sharing();
       return 1 + relation.size();
     },
     step: ({ bound, next }) => patternStep(relation, { entity, value }, scope.frame, bound, next),
@@ -475,7 +472,7 @@ function planAnyAttribute(
 }
 
 function patternStep(
-  relation: ReturnType<Facts["relation"]>,
+  relation: Relation,
   { entity, value }: { entity: Place; value: Place | null },
   frame: Value[],
   bound: Slots,
@@ -503,13 +500,12 @@ function patternStep(
       return false;
     };
   }
-  const { one } = relation;
   const to = value !== null && "slot" in value ? value.slot : null;
-  if (one !== null && to !== at) {
+  if (relation.one !== null && to !== at) {
     return () => {
       for (const e of relation.all()) {
         frame[at] = e;
-        if (to !== null) frame[to] = one(e);
+        if (to !== null) frame[to] = relation.one(e);
         if (next()) return true;
       }
       return false;
@@ -533,27 +529,26 @@ function patternStep(
 
 /** The pattern of one known node: does it hold the value, or each value it holds. */
 function ofEntity(
-  relation: ReturnType<Facts["relation"]>,
+  relation: Relation,
   entity: () => Entity | undefined,
   { value, frame, bound, next }: { value: Place | null; frame: Value[]; bound: Slots; next: Step },
 ): Step {
-  const { one } = relation;
   if (value === null || isKnown(value, bound)) {
     const v = value === null ? null : readerOf(value, frame);
     return () => {
       const e = entity();
       if (e === undefined) return false;
-      if (one !== null) return (v === null || one(e) === v()) && next();
+      if (relation.one !== null) return (v === null || sameValue(relation.one(e), v())) && next();
       const values = relation.of(e);
       return (v === null ? values.length > 0 : includes(values, v())) && next();
     };
   }
   const to = "slot" in value ? value.slot : -1;
-  if (one !== null) {
+  if (relation.one !== null) {
     return () => {
       const e = entity();
       if (e === undefined) return false;
-      frame[to] = one(e);
+      frame[to] = relation.one(e);
       return next();
     };
   }

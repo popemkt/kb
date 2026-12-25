@@ -5,27 +5,27 @@
  * read back), so no printer could round-trip it. The round-trip properties range over this
  * domain, and their generator produces only values in it.
  */
+import { mayCall, type Dialect } from "./dialect.ts";
 import { isKeywordText, isReadableNumber, isSymbolText } from "./edn.ts";
-import {
-  PREDICATES,
-  type Clause,
-  type PredicateClause,
-  type ReachClause,
-  type FindPos,
-  type IrQuery,
-  type PredicateArg,
-  type PullSpec,
-  type Term,
+import type {
+  Clause,
+  PredicateClause,
+  ReachClause,
+  FindPos,
+  IrQuery,
+  PredicateArg,
+  PullSpec,
+  Term,
 } from "./ir.ts";
 
-/** Whether `ir` is a value `parseEdn` produces (above). */
-export function isCanonicalIr(ir: IrQuery): boolean {
+/** Whether `ir` is a value `parseEdn` produces of `dialect` (above). */
+export function isCanonicalIr(ir: IrQuery, dialect: Dialect): boolean {
   return (
     ir.find.length > 0 &&
     ir.find.every(isCanonicalFindPos) &&
     (ir.in === undefined || (ir.in.length > 0 && ir.in.every(isInSlot))) &&
     ir.where.length > 0 &&
-    isCanonicalConjunction(ir.where)
+    isCanonicalConjunction(ir.where, dialect)
   );
 }
 
@@ -85,15 +85,15 @@ function isCanonicalReach(clause: ReachClause): boolean {
   );
 }
 
-function isCanonicalPredicate(clause: PredicateClause): boolean {
+function isCanonicalPredicate(clause: PredicateClause, dialect: Dialect): boolean {
   return (
-    PREDICATES.includes(clause.fn) &&
+    mayCall(clause.fn, dialect) &&
     clause.args.every(isCanonicalArg) &&
     (clause.bind === undefined || isVarName(clause.bind))
   );
 }
 
-function isCanonicalClause(clause: Clause): boolean {
+function isCanonicalClause(clause: Clause, dialect: Dialect): boolean {
   switch (clause.kind) {
     case "pattern":
       return (
@@ -106,16 +106,18 @@ function isCanonicalClause(clause: Clause): boolean {
     case "rule":
       return isRuleName(clause.name) && clause.args.every(isCanonicalTerm);
     case "predicate":
-      return isCanonicalPredicate(clause);
+      return isCanonicalPredicate(clause, dialect);
     case "or":
       return (
         isJoin(clause.join) &&
         clause.branches.length > 0 &&
-        clause.branches.every((b) => b.length > 0 && isCanonicalConjunction(b))
+        clause.branches.every((b) => b.length > 0 && isCanonicalConjunction(b, dialect))
       );
     case "not":
       return (
-        isJoin(clause.join) && clause.clauses.length > 0 && isCanonicalConjunction(clause.clauses)
+        isJoin(clause.join) &&
+        clause.clauses.length > 0 &&
+        isCanonicalConjunction(clause.clauses, dialect)
       );
     default: {
       const _exhaustive: never = clause;
@@ -127,13 +129,12 @@ function isCanonicalClause(clause: Clause): boolean {
 /**
  * One conjunction's clauses. The written form of `children` is two patterns
  * the parser collapses, so a conjunction holding `children` for a parent
- * holds no `:node/child` or `:node/child-order` pattern of that parent over a
- * variable, and at most one `children` per parent; and no entity has both a
- * `:node/child` and a `:node/child-order` pattern over a variable, which
- * would have collapsed.
+ * holds no pattern of that parent over a variable by either attribute of the
+ * dialect's listing, and at most one `children` per parent; and no entity has
+ * a pattern over a variable by both, which would have collapsed.
  */
-function isCanonicalConjunction(clauses: readonly Clause[]): boolean {
-  if (!clauses.every(isCanonicalClause)) return false;
+function isCanonicalConjunction(clauses: readonly Clause[], dialect: Dialect): boolean {
+  if (!clauses.every((clause) => isCanonicalClause(clause, dialect))) return false;
   const parents = clauses.flatMap((c) => (c.kind === "children" ? [c.parent] : []));
   if (new Set(parents).size !== parents.length) return false;
   const over = (attr: string) =>
@@ -142,8 +143,8 @@ function isCanonicalConjunction(clauses: readonly Clause[]): boolean {
         c.kind === "pattern" && c.value.t === "var" && c.attr === attr ? [c.entity] : [],
       ),
     );
-  const child = over(":node/child");
-  const order = over(":node/child-order");
+  const child = over(dialect.listing.member);
+  const order = over(dialect.listing.place);
   return (
     parents.every((p) => !child.has(p) && !order.has(p)) && [...child].every((e) => !order.has(e))
   );

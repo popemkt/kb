@@ -5,19 +5,22 @@
  * among the values is followed where the pattern nests, and is its id where
  * it does not, or where a recursion meets it again. Nothing pulled is null.
  */
-import type { Facts } from "./facts.ts";
+import { endsIn, type Facts } from "./facts.ts";
 import type { PullItem } from "./program.ts";
 import { Entity, plain, type Value } from "./values.ts";
 
 type Pulled = Record<string, unknown>;
 
-export function pulled(from: Value, pattern: readonly PullItem[], facts: Facts): Pulled | null {
-  return from instanceof Entity ? tree(from, pattern, { facts, above: new Set() }) : null;
+/** Pulls `pattern` from a node of `facts`. */
+export function pullOf(pattern: readonly PullItem[], facts: Facts): (from: Value) => Pulled | null {
+  const start: Walk = { facts, ends: endsIn(facts), above: new Set() };
+  return (from) => (from instanceof Entity ? tree(from, pattern, start) : null);
 }
 
 /** Where a walk stands: `above` are the nodes a recursion has come through, so one met again under itself is its id. */
 interface Walk {
   readonly facts: Facts;
+  readonly ends: ReturnType<typeof endsIn>;
   readonly above: ReadonlySet<Entity>;
 }
 
@@ -36,22 +39,22 @@ function tree(e: Entity, pattern: readonly PullItem[], walk: Walk): Pulled | nul
 
 /** What `*` stands for: each attribute of the node the pattern does not name itself. */
 function othersOf(e: Entity, pattern: readonly PullItem[], facts: Facts): PullItem[] {
-  if (e.node === undefined) return [];
   const named = new Set(pattern.map(({ attr }) => attr));
   return facts
-    .attributesOf(e.node)
+    .attributesOf(e)
     .filter((attr) => !named.has(attr))
     .map((attr) => ({ attr, as: attr }));
 }
 
 /** What `item` gives of the node: undefined where there is nothing, and null where there is and a recursion has no hop left for it. */
 function valueOf(e: Entity, item: PullItem, pattern: readonly PullItem[], walk: Walk): unknown {
-  const held = walk.facts.held(item.attr)(e);
+  const end = walk.ends(item.attr);
+  const held = end.of(e);
   if (item.nested === 0 && held.length > 0) return null;
   const read = item.limit === undefined ? held : held.slice(0, item.limit);
   const values = read.flatMap((v) => shown(v, item, pattern, walk) ?? []);
   if (values.length === 0) return undefined;
-  return walk.facts.holdsOne(item.attr) ? values[0] : values;
+  return end.single ? values[0] : values;
 }
 
 function shown(v: Value, item: PullItem, pattern: readonly PullItem[], walk: Walk): unknown {

@@ -1,8 +1,9 @@
 /**
  * The IR as stored EDN: the inverse of `parseEdn` on the canonical domain
  * (`isCanonicalIr`). For storage and for showing a person the query, never
- * for running it; `compile` is what runs.
+ * for running it: `programOf` is what runs.
  */
+import type { Dialect } from "./dialect.ts";
 import { writeEdn, type Edn } from "./edn.ts";
 import type { Clause, FindPos, IrQuery, PredicateArg, PullSpec, Term } from "./ir.ts";
 
@@ -16,11 +17,11 @@ const variable = (name: string): Edn => sym(`?${name}`);
  * in IR order; one space between forms within a line. A raw query has no IR
  * and is never printed: its text is kept as written.
  */
-export function printEdn(ir: IrQuery): string {
+export function printEdn(ir: IrQuery, dialect: Dialect): string {
   const head: Edn[] = [kw(":find"), ...ir.find.map(findEdn)];
   if (ir.in !== undefined) head.push(kw(":in"), sym("$"), ...ir.in.map(inEdn));
   head.push(kw(":where"));
-  const lines = ir.where.map((clause) => clauseEdn(clause).map(writeEdn).join(" "));
+  const lines = ir.where.map((clause) => clauseEdn(clause, dialect).map(writeEdn).join(" "));
   return `[${head.map(writeEdn).join(" ")}\n ${lines.join("\n ")}]`;
 }
 
@@ -71,8 +72,8 @@ function joinHead(op: "or" | "not", join: readonly string[] | undefined): Edn[] 
 }
 
 /** An `or` branch: bare when it writes as one form, `(and …)` when it writes as several. */
-function branchEdn(branch: readonly Clause[]): Edn {
-  const forms = branch.flatMap(clauseEdn);
+function branchEdn(branch: readonly Clause[], dialect: Dialect): Edn {
+  const forms = branch.flatMap((clause) => clauseEdn(clause, dialect));
   const [only] = forms;
   return forms.length === 1 && only !== undefined ? only : { k: "list", v: [sym("and"), ...forms] };
 }
@@ -84,15 +85,17 @@ function argEdn(arg: PredicateArg): Edn {
 }
 
 /** One clause's written forms: one, or the two patterns `children` is written as. */
-function clauseEdn(clause: Clause): Edn[] {
+function clauseEdn(clause: Clause, dialect: Dialect): Edn[] {
   switch (clause.kind) {
     case "pattern":
       return [{ k: "vec", v: [variable(clause.entity), kw(clause.attr), termEdn(clause.value)] }];
-    case "children":
+    case "children": {
+      const { member, place } = dialect.listing;
       return [
-        { k: "vec", v: [variable(clause.parent), kw(":node/child"), variable(clause.child)] },
-        { k: "vec", v: [variable(clause.parent), kw(":node/child-order"), variable(clause.order)] },
+        { k: "vec", v: [variable(clause.parent), kw(member), variable(clause.child)] },
+        { k: "vec", v: [variable(clause.parent), kw(place), variable(clause.order)] },
       ];
+    }
     case "reach": {
       const max: Edn[] = clause.maxHops === undefined ? [] : [{ k: "num", v: clause.maxHops }];
       const parts = [sym("reach"), variable(clause.from), kw(clause.edge), variable(clause.to)];
@@ -104,17 +107,14 @@ function clauseEdn(clause: Clause): Edn[] {
       const call: Edn = { k: "list", v: [sym(clause.fn), ...clause.args.map(argEdn)] };
       return [{ k: "vec", v: clause.bind === undefined ? [call] : [call, variable(clause.bind)] }];
     }
-    case "or":
-      return [
-        { k: "list", v: [...joinHead("or", clause.join), ...clause.branches.map(branchEdn)] },
-      ];
-    case "not":
-      return [
-        {
-          k: "list",
-          v: [...joinHead("not", clause.join), ...clause.clauses.flatMap(clauseEdn)],
-        },
-      ];
+    case "or": {
+      const branches = clause.branches.map((branch) => branchEdn(branch, dialect));
+      return [{ k: "list", v: [...joinHead("or", clause.join), ...branches] }];
+    }
+    case "not": {
+      const clauses = clause.clauses.flatMap((each) => clauseEdn(each, dialect));
+      return [{ k: "list", v: [...joinHead("not", clause.join), ...clauses] }];
+    }
     default: {
       const _exhaustive: never = clause;
       return _exhaustive;

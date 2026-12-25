@@ -23,7 +23,7 @@ import {
   type ConditionValue,
   type NarrowingCondition,
 } from "./conditions.ts";
-import { kbFunctions } from "./kb-functions.ts";
+import { kbFunctions, TEXT_FUNCTIONS } from "./kb-functions.ts";
 
 /** What the evaluator reads of the graph a node is in. */
 export interface ConditionGraph {
@@ -146,7 +146,8 @@ function windowOf(
   row: Extract<ConditionRow, { kind: "instant-within" | "date-within" }>,
   graph: ConditionGraph,
 ): [string, string] {
-  const fns = kbFunctions(graph.clock);
+  const { clock } = graph;
+  const fns = kbFunctions(clock && (() => clock), "this run was given none");
   if (row.kind === "instant-within") {
     return [String(fns["kb/instant-days-ago"].run(row.days)), String(fns["kb/instant-now"].run())];
   }
@@ -180,9 +181,9 @@ const EVALUATIONS: { readonly [K in ConditionRow["kind"]]: Evaluation<K> } = {
   "field-is-not": (row, node, graph) =>
     !matchesRow({ kind: "field-is", field: row.field, values: row.values }, node, graph),
   "field-contains": (row, node, graph) => {
-    const contains = kbFunctions(undefined)[includesFn(row.exactCase)];
+    const contains = TEXT_FUNCTIONS[includesFn(row.exactCase)];
     return datumsOf(node, row.field, graph).some(
-      (d) => d.t === "str" && contains.run(d.v, row.text) === true,
+      (d) => d.t === "str" && contains.run(d.v, row.text),
     );
   },
   "field-compares": (row, node, graph) => {
@@ -194,7 +195,7 @@ const EVALUATIONS: { readonly [K in ConditionRow["kind"]]: Evaluation<K> } = {
     );
   },
   "text-contains": (row, node) =>
-    kbFunctions(undefined)[includesFn(row.exactCase)].run(node.text, row.text) === true,
+    TEXT_FUNCTIONS[includesFn(row.exactCase)].run(node.text, row.text),
   "instant-within": (row, node, graph) =>
     within(row.attr === "created" ? node.createdAt : node.updatedAt, windowOf(row, graph)),
   "date-within": (row, node, graph) => {
@@ -243,10 +244,10 @@ function matchesAnywhere(
   graph: ConditionGraph,
 ): boolean {
   if (text === "") return true;
-  const contains = kbFunctions(undefined)[includesFn(exactCase)];
-  if (contains.run(node.text, text) === true) return true;
+  const contains = TEXT_FUNCTIONS[includesFn(exactCase)];
+  if (contains.run(node.text, text)) return true;
   return Object.values(node.props).some((values) =>
-    values.some((pv) => contains.run(valueLabel(pv, graph), text) === true),
+    values.some((pv) => contains.run(valueLabel(pv, graph), text)),
   );
 }
 

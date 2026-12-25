@@ -1215,7 +1215,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   field's type, who holds a key), handed over by the index, so the index
   knows when to read a node again: when it changes, when a target it names
   starts or stops existing (the engine keeps, with what it read, the ids
-  it looked up: `Facts` in `datalog/facts.ts`), when a field it holds
+  it looked up: `NodeFacts` in `index/node-facts.ts`), when a field it holds
   changes type, and when a key it asked about changes holders, a node
   taking it, giving it up or being deleted (`NodeTable.change`, which
   indexes a key field the first time a carrier asks about it). For the type:
@@ -2857,13 +2857,14 @@ same lane. One path to a client, whatever a node's provenance.
 ## Query layer (horizontal)
 
 - **kb's own datalog engine** (`@kb/query`'s `datalog/`). A query is written
-  in the dialect DataScript and Datomic share (**The dialect**, below).
-  It has no database of its own: the facts are the nodes. A relation
-  (`facts.ts`) reads a node's values off the node, and keeps who holds a
-  value only once a query has looked a value up; a transaction moves the
-  relations some query has read and no others. So opening a store builds
-  nothing, the first query pays only for what it reads, and a write costs
-  what it touches.
+  in the dialect DataScript and Datomic share (**The dialect**, below). It has
+  no database of its own: it asks its host for the facts of a graph, one
+  relation for each attribute (`Facts`, `facts.ts`), and kb's facts are its
+  nodes (`NodeFacts`). A relation reads a node's values off the node, and
+  keeps who holds a value only once a query has looked a value up; a
+  transaction moves the relations some query has read and no others. So
+  opening a store builds nothing, the first query pays only for what it reads,
+  and a write costs what it touches.
 - `kb query '<edn datalog>'` for raw power; pull API via `kb get <id> --depth N`.
 - **One engine, two ways in.** Every datalog surface — `kb query`, `kb run`,
   MCP `graph_query`, `rows` subscriptions over `/ws`, the page's engine
@@ -3040,17 +3041,18 @@ same lane. One path to a client, whatever a node's provenance.
   `[?p :node/child ?c] [?p :node/child-order ?o]`, one `children` clause
   that projects one row per child (its `?o` is not bound, so a find naming
   it has no column); calls `[(f arg…)]` and `[(f arg…) ?out]` to a closed
-  set, `PREDICATES`: `=`, `not=`, `<`, `<=`, `>`, `>=`,
+  set: `PREDICATES`, which is `=`, `not=`, `<`, `<=`, `>`, `>=`,
   `clojure.string/includes?`, `clojure.string/starts-with?`,
-  `clojure.string/ends-with?`, `missing?` (whose `$` and attribute keyword
-  are arguments of their own), and the kb functions (below); and
-  `(or …)`/`(or-join [?v…] …)`, whose branches are conjunctions written
-  `(and …)` when they are more than one form, and `(not …)`/`(not-join
-  [?v…] …)`, over the same clauses at any depth. Scope (`ir/scope.ts`):
-  a plain `or`'s branches share the variables around them, an `or-join`
-  shares its join vector (what a branch says of a join variable reaches the
-  scope; its other variables stay private to the branch), a `not` or
-  `not-join` binds nothing outside it. The find spec is kept as written.
+  `clojure.string/ends-with?` and `missing?` (whose `$` and attribute keyword
+  are arguments of their own), and the functions the host's `Dialect` names,
+  which are the kb functions (below); and `(or …)`/`(or-join [?v…] …)`, whose
+  branches are conjunctions written `(and …)` when they are more than one
+  form, and `(not …)`/`(not-join [?v…] …)`, over the same clauses at any
+  depth. Scope (`ir/scope.ts`): a plain `or`'s branches share the variables
+  around them, an `or-join` shares its join vector (what a branch says of a
+  join variable reaches the scope; its other variables stay private to the
+  branch), a `not` or `not-join` binds nothing outside it. The find spec is
+  kept as written.
 - **What a query may call**: the forms below and the kb functions after them,
   written as here. An `[argument]` may be left out, an `argument…` is any
   number of them, none included, and a `[key value]…` any number of pairs.
@@ -3084,12 +3086,14 @@ same lane. One path to a client, whatever a node's provenance.
   case and ignoring it); `(kb/today)` and `(kb/date-in-days n)`, a civil date
   `YYYY-MM-DD` in the run's time zone, as date fields hold them; and
   `(kb/instant-now)` and `(kb/instant-days-ago n)`, an instant in UTC as
-  `currentIso` writes `created`/`edited`. Offsets are whole days. Only that closed registry (`KB_FUNCTIONS`)
-  resolves a `kb/` name, so a stored query cannot call a host function kb
-  did not register; an unknown one keeps the query `raw`.
-- **One clock sample per run.** The engine builds the functions
-  (`kbFunctions(sample)`) over one `ClockSample` (`nowMs`, `timeZone`)
-  taken when the run starts, so every condition in a query agrees on "now".
+  `currentIso` writes `created`/`edited`. Offsets are whole days. Only that
+  closed registry (`KB_DIALECT`, `ir/kb-dialect.ts`) resolves a `kb/` name,
+  so a stored query cannot call a function kb did not register; an unknown
+  one keeps the query `raw`. The engine knows none of them by name: a run is
+  handed them (`Host` in `datalog/functions.ts`, `kbFunctions`).
+- **One clock sample per run.** The index builds the functions for each run
+  (`kbFunctions`) over one `ClockSample` (`nowMs`, `timeZone`), taken when
+  the first of them asks, so every condition in a query agrees on "now".
   The sample comes from the index's `clock` (`IndexOptions`), which the host
   binds to Effect's `Clock` and `DateTime.CurrentTimeZone` through
   `@kb/model`'s `clockSampler`: the runtime's session (`sessionOver`, so the
@@ -3098,13 +3102,14 @@ same lane. One path to a client, whatever a node's provenance.
   clocked function takes no sample, and an index built without a clock
   refuses a clocked one by name. The server answers a thin client's query
   in its own zone (GAP [[01M5E2YBN75HF5C8HZPG62CAJH]]).
-- **A clocked answer holds for a while.** An answer that read the clock
-  says until when it holds (`answerDatalog`'s `holdsUntilMs`,
-  `holdsUntil`): until the sample's next local midnight when it read a
-  civil date, `INSTANT_REFRESH_MS` (a minute) on when it read an instant,
-  the earlier when both; an answer that read none holds until the graph
-  moves. A reader that keeps answers (the page's, `DESIGN-UI.md` → Replica
-  queries) asks again then.
+- **A clocked answer holds for a while.** A function a host lends the engine
+  may say until when its answer holds (`HostFunction.until`), and an answer
+  holds as long as the least of those it called (`answerDatalog`'s
+  `holdsUntilMs`). For kb's it is until the sample's next local midnight when
+  it read a civil date, `INSTANT_REFRESH_MS` (a minute) on when it read an
+  instant, the earlier when both; an answer that read none holds until the
+  graph moves. A reader that keeps answers (the page's, `DESIGN-UI.md` →
+  Replica queries) asks again then.
 - **A run's read set.** An index remembers each answer it gives
   (`GraphIndex.answerDatalog`, by query text) with what the run that
   made it read (`readSetOf`, `datalog/read-set.ts`), and runs the query again

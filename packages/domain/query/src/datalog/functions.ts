@@ -10,7 +10,7 @@
 import { own } from "@kb/model";
 import { DatalogError } from "../datalog-error.ts";
 import { takes, type Callable, type Callables } from "../ir/call.ts";
-import type { Facts } from "./facts.ts";
+import { endsIn, type Facts } from "./facts.ts";
 import { ONE_ANSWER, unknownName } from "./unknown-name.ts";
 import {
   Entity,
@@ -28,6 +28,24 @@ import {
 
 /** A function's answer; `undefined` or `null` is none. */
 export type DatalogFunction = (...args: Value[]) => Value;
+
+/**
+ * A function a host lends the engine. One whose answer is not for good, as it
+ * reads a clock, says until when (epoch ms) it holds, as answered in this
+ * run: the run's own answer holds no longer.
+ */
+export interface HostFunction extends Callable<DatalogFunction> {
+  readonly until?: () => number;
+}
+
+/** The functions a host lends, by the name a query calls each by: made anew for each run, where they hold what is the run's. */
+type HostFunctions = Readonly<Record<string, HostFunction>>;
+
+/** What a program is run on: a graph's facts, and the functions lent it. */
+export interface Host {
+  readonly facts: Facts;
+  readonly functions: HostFunctions;
+}
 
 /** Only `false` and no answer are false, as in Clojure: `0` and `""` hold. */
 export function holds(v: Value): boolean {
@@ -293,22 +311,25 @@ function oneOf(values: readonly Value[]): Value {
   return values.length < 2 ? values[0] : values.reduce((a, b) => (totalOrder(b, a) < 0 ? b : a));
 }
 
-/** The values of `attr` that `e` holds; none for what is no node. */
-function valuesOf(facts: Facts, e: Value, attr: Value): readonly Value[] {
-  return e instanceof Entity && typeof attr === "string" ? facts.held(attr)(e) : [];
+/** The values an entity holds of an attribute; none for what is no entity. */
+type ValuesOf = (e: Value, attr: Value) => readonly Value[];
+
+function valuesIn(facts: Facts): ValuesOf {
+  const ends = endsIn(facts);
+  return (e, attr) => (e instanceof Entity && typeof attr === "string" ? ends(attr).of(e) : []);
 }
 
 /** The functions that read the graph: written with `$` first, then a node, then attributes. */
-export const READING: Callables<(facts: Facts) => DatalogFunction> = {
-  "missing?": takes("$ node attr", (facts) => (_graph, e, attr) => {
-    return valuesOf(facts, e, attr).length === 0;
+export const READING: Callables<(valuesOf: ValuesOf) => DatalogFunction> = {
+  "missing?": takes("$ node attr", (valuesOf) => (_graph, e, attr) => {
+    return valuesOf(e, attr).length === 0;
   }),
-  "get-else": takes("$ node attr otherwise", (facts) => (_graph, e, attr, otherwise) => {
-    return oneOf(valuesOf(facts, e, attr)) ?? otherwise;
+  "get-else": takes("$ node attr otherwise", (valuesOf) => (_graph, e, attr, otherwise) => {
+    return oneOf(valuesOf(e, attr)) ?? otherwise;
   }),
-  "get-some": takes("$ node attr more…", (facts) => (_graph, e, ...attrs) => {
+  "get-some": takes("$ node attr more…", (valuesOf) => (_graph, e, ...attrs) => {
     for (const attr of attrs) {
-      const value = oneOf(valuesOf(facts, e, attr));
+      const value = oneOf(valuesOf(e, attr));
       if (value !== undefined) return [attr, value];
     }
     return undefined;
@@ -325,13 +346,10 @@ export function pureFunction(name: string): Callable<DatalogFunction> | undefine
   return own(PURE, name);
 }
 
-/** The function a clause calls `name`: of values alone, of the graph over `facts`, or one of the run's own `functions`. */
-export function functionNamed(
-  name: string,
-  { facts, functions }: { readonly facts: Facts; readonly functions: Callables<DatalogFunction> },
-): Callable<DatalogFunction> {
+/** The function a clause calls `name`: of values alone, of what `facts` hold, or one of the host's. */
+export function functionNamed(name: string, { facts, functions }: Host): Callable<DatalogFunction> {
   const reading = own(READING, name);
-  if (reading !== undefined) return takes(reading.args, reading.run(facts));
+  if (reading !== undefined) return takes(reading.args, reading.run(valuesIn(facts)));
   const found = own(functions, name) ?? pureFunction(name);
   if (found !== undefined) return found;
   throw unknownName("function", name, [PURE, READING, functions].flatMap(Object.keys), LEFT_OUT);

@@ -30,7 +30,7 @@ import {
 } from "./conditions.ts";
 import { conditionsMatcher, type ConditionGraph } from "./evaluate.ts";
 import type { Ir } from "./ir.ts";
-import { parseEdn } from "./parse.ts";
+import { parseEdn } from "./kb-dialect.ts";
 
 function readAs(edn: string, read: (ir: Ir) => Lifted): Lifted {
   try {

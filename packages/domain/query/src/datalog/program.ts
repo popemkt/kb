@@ -1,15 +1,25 @@
 /**
  * A query as the engine runs it: datalog as DataScript and Datomic write it, as data.
  *
- * The IR (`ir/ir.ts`) is the part of the dialect kb stores, edits and reads
+ * The IR (`ir/ir.ts`) is the part of the dialect a host stores, edits and reads
  * back; a program is all of it, so a query a person writes by hand runs on the
  * same engine whether or not the IR covers it. {@link programOf} reads either:
  * an IR clause for clause, and raw text through the EDN reader. A form the
  * dialect does not have is a `DatalogError` naming it.
  */
 import { DatalogError } from "../datalog-error.ts";
+import type { Dialect, Listing } from "../ir/dialect.ts";
 import { ednFault, readEdn, writeEdn, type Edn } from "../ir/edn.ts";
-import type { Clause, FindPos, Ir, IrQuery, PredicateArg, PullSpec, Term } from "../ir/ir.ts";
+import type {
+  Clause,
+  FindPos,
+  Ir,
+  IrQuery,
+  PredicateArg,
+  PullSpec,
+  ReachClause,
+  Term,
+} from "../ir/ir.ts";
 import { KEYS, reachFromEdn } from "../ir/parse.ts";
 import { boundVars, ownClauses } from "../ir/scope.ts";
 import { reversed } from "./facts.ts";
@@ -104,10 +114,11 @@ interface Input {
   readonly value: Value;
 }
 
-/** A parent and its child, by name, where a query asks for the children in their order. */
+/** A parent and its child, by name, where a query asks for the children in their order: that of the values of `member`. */
 interface Listed {
   readonly parent: string;
   readonly child: string;
+  readonly member: string;
 }
 
 export interface Program {
@@ -126,10 +137,12 @@ export interface Program {
   readonly listed: readonly Listed[];
 }
 
-/** `ir` over the `inputs` it is asked with, one for each its `:in` names after `$`. */
-export function programOf(ir: Ir, inputs: readonly unknown[] = []): Program {
+/** `ir`, a query of `dialect`, over the `inputs` it is asked with, one for each its `:in` names after `$`. */
+export function programOf(ir: Ir, { listing }: Dialect, inputs: readonly unknown[] = []): Program {
   const given = inputs.map(fromJson);
-  return ir.kind === "query" ? fromIr(ir, given) : fromEdn(ednOf(ir.edn, "the query"), given);
+  return ir.kind === "query"
+    ? fromIr(ir, listing, given)
+    : fromEdn(ednOf(ir.edn, "the query"), listing, given);
 }
 
 /** `text` as the one EDN value it has to be; a refusal says what is wrong in it and where. */
@@ -212,7 +225,7 @@ function written(names: readonly string[]): string {
   return names.map(asVariable).join(", ");
 }
 
-function fromIr(ir: IrQuery, given: readonly Value[]): Program {
+function fromIr(ir: IrQuery, { member }: Listing, given: readonly Value[]): Program {
   const inputs = ir.in ?? [];
   return {
     shape: "rows",
@@ -224,8 +237,10 @@ function fromIr(ir: IrQuery, given: readonly Value[]): Program {
       given,
       inputs.map((slot) => (slot === "%" ? "%" : asVariable(slot))),
     ),
-    where: conjunctionOf(ir.where, irClause)(new Set(inputs)),
-    listed: ir.where.filter((clause) => clause.kind === "children"),
+    where: conjunctionOf(ir.where, irClause(member))(new Set(inputs)),
+    listed: ir.where
+      .filter((c) => c.kind === "children")
+      .map(({ parent, child }) => ({ parent, child, member })),
   };
 }
 
@@ -301,36 +316,44 @@ function edgeOf(entity: string, attr: string, value: Arg): ProgramClause {
   return factOf(variable(entity), { t: "const", value: attr }, value);
 }
 
-function irClause(c: Clause, before: Names): ProgramClause[] {
-  switch (c.kind) {
-    case "pattern":
-      return [edgeOf(c.entity, c.attr, irArg(c.value))];
-    case "children":
-      return [edgeOf(c.parent, ":node/child", variable(c.child))];
-    case "reach": {
-      const { from, to, edge, maxHops = Infinity } = c;
-      const stated = reversed(edge);
-      if (stated === null) return [{ kind: "reach", from, to, edge, maxHops }];
-      return [{ kind: "reach", from: to, to: from, edge: stated, maxHops }];
+/** Reads a clause of the IR, whose entities list their members by `member`. */
+function irClause(member: string): (c: Clause, before: Names) => ProgramClause[] {
+  const read = (c: Clause, before: Names): ProgramClause[] => {
+    switch (c.kind) {
+      case "pattern":
+        return [edgeOf(c.entity, c.attr, irArg(c.value))];
+      case "children":
+        return [edgeOf(c.parent, member, variable(c.child))];
+      case "reach":
+        return [reachOf(c)];
+      case "rule":
+        return [{ kind: "rule", name: c.name, args: c.args.map(irArg) }];
+      case "predicate": {
+        const bind = c.bind === undefined ? null : ({ k: "var", name: c.bind } as const);
+        return [{ kind: "call", fn: c.fn, args: c.args.map(irArg), bind }];
+      }
+      case "or": {
+        const branches = c.branches.map((branch) => conjunctionOf(branch, read));
+        const join = c.join === undefined ? null : { names: c.join, needed: 0 };
+        return [orOf(join, branches, before)];
+      }
+      case "not":
+        return [notOf(c.join ?? null, conjunctionOf(c.clauses, read), before)];
+      default: {
+        const _exhaustive: never = c;
+        return _exhaustive;
+      }
     }
-    case "rule":
-      return [{ kind: "rule", name: c.name, args: c.args.map(irArg) }];
-    case "predicate": {
-      const bind = c.bind === undefined ? null : ({ k: "var", name: c.bind } as const);
-      return [{ kind: "call", fn: c.fn, args: c.args.map(irArg), bind }];
-    }
-    case "or": {
-      const branches = c.branches.map((branch) => conjunctionOf(branch, irClause));
-      const join = c.join === undefined ? null : { names: c.join, needed: 0 };
-      return [orOf(join, branches, before)];
-    }
-    case "not":
-      return [notOf(c.join ?? null, conjunctionOf(c.clauses, irClause), before)];
-    default: {
-      const _exhaustive: never = c;
-      return _exhaustive;
-    }
-  }
+  };
+  return read;
+}
+
+/** A walk along an edge, said of the end that states it, as {@link factOf} says a fact. */
+function reachOf({ from, to, edge, maxHops = Infinity }: ReachClause): ProgramClause {
+  const stated = reversed(edge);
+  return stated === null
+    ? { kind: "reach", from, to, edge, maxHops }
+    : { kind: "reach", from: to, to: from, edge: stated, maxHops };
 }
 
 /** A query's sections by keyword, from its vector or its map form. */
@@ -368,7 +391,7 @@ function sectionsOf(query: Edn): Sections {
   return sections;
 }
 
-function fromEdn(query: Edn, values: readonly Value[]): Program {
+function fromEdn(query: Edn, listing: Listing, values: readonly Value[]): Program {
   const sections = sectionsOf(query);
   const read = overTheGraph(sections.get(":in") ?? []);
   const formsOf = (key: string): readonly Edn[] => (sections.get(key) ?? []).map(read);
@@ -408,7 +431,7 @@ function fromEdn(query: Edn, values: readonly Value[]): Program {
     inputs,
     rules,
     where,
-    listed: listedIn(where),
+    listed: listedIn(where, listing),
   };
 }
 
@@ -481,8 +504,8 @@ function foundBy(item: FindItem): string[] {
   return [item.kind === "var" ? item.name : item.of];
 }
 
-/** The children `where` asks for in their order: `[?p :node/child ?c]` beside `[?p :node/child-order ?o]`. */
-function listedIn(where: readonly ProgramClause[]): Listed[] {
+/** The children `where` asks for in their order: `[?p <member> ?c]` beside `[?p <place> ?o]`. */
+function listedIn(where: readonly ProgramClause[], { member, place }: Listing): Listed[] {
   const edges = (attr: string): Listed[] =>
     where.flatMap((c) =>
       c.kind === "pattern" &&
@@ -490,11 +513,11 @@ function listedIn(where: readonly ProgramClause[]): Listed[] {
       c.attr.value === attr &&
       c.entity.t === "var" &&
       c.value.t === "var"
-        ? [{ parent: c.entity.name, child: c.value.name }]
+        ? [{ parent: c.entity.name, child: c.value.name, member }]
         : [],
     );
-  const ordered = new Set(edges(":node/child-order").map(({ parent }) => parent));
-  return edges(":node/child").filter(({ parent }) => ordered.has(parent));
+  const ordered = new Set(edges(place).map(({ parent }) => parent));
+  return edges(member).filter(({ parent }) => ordered.has(parent));
 }
 
 /** What names a row's values, in the one spelling of the three a query may write. */
@@ -754,7 +777,7 @@ function clauseFrom(form: Edn, before: Names): ProgramClause[] {
     default: {
       const reach = reachFromEdn(parts);
       if (typeof reach === "string") throw new DatalogError(reach);
-      if (reach !== null) return irClause(reach, before);
+      if (reach !== null) return [reachOf(reach)];
       return [{ kind: "rule", name: head.v, args: rest.map(argFrom) }];
     }
   }

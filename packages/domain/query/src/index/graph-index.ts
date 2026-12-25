@@ -1,12 +1,14 @@
 import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
-import { Facts, type ChangedFact } from "../datalog/facts.ts";
+import type { Host } from "../datalog/functions.ts";
 import { programOf } from "../datalog/program.ts";
 import { readSetOf, touches, type ReadSet } from "../datalog/read-set.ts";
-import { answerProgram, type ClockSampler, type DatalogAnswer } from "../datalog/run.ts";
+import { answerProgram, type DatalogAnswer } from "../datalog/run.ts";
 import type { Ir } from "../ir/ir.ts";
-import { parseEdn } from "../ir/parse.ts";
+import { KB_DIALECT, parseEdn } from "../ir/kb-dialect.ts";
+import { kbFunctions, type ClockSampler } from "../ir/kb-functions.ts";
 import type { DerivedRef } from "./derived.ts";
 import type { IndexOptions, KbIndex } from "./index.ts";
+import { NodeFacts } from "./node-facts.ts";
 import { NodeTable, type NodeChange } from "./node-table.ts";
 
 /** How many answers an index remembers, least recently asked forgotten first. */
@@ -27,14 +29,14 @@ interface Kept {
  *
  * The facts a query reads are the table's own nodes, so there is nothing to
  * build before the first one and nothing to rebuild after a write. What a
- * run reads of an attribute is kept (`Facts`), and a transaction moves only
+ * run reads of an attribute is kept (`NodeFacts`), and a transaction moves only
  * that. It also says which facts moved, which is what decides the answers
  * still standing.
  */
 export class GraphIndex implements KbIndex {
   readonly #table: NodeTable;
   /** The table as relations, from the first run after a rebuild. */
-  #facts: Facts | null = null;
+  #facts: NodeFacts | null = null;
   /** The derived ref attributes this index builds (`DerivedRef`). */
   #derived: readonly DerivedRef[];
   readonly #clock: ClockSampler | undefined;
@@ -105,7 +107,7 @@ export class GraphIndex implements KbIndex {
   /** Bring what has been read up to a change the table took, and forget the answers it touches. */
   #follow(change: NodeChange | null): void {
     if (change === null || this.#facts === null) return;
-    const changed: ReadonlyMap<string, readonly ChangedFact[]> = this.#facts.follow(change);
+    const changed = this.#facts.follow(change);
     this.#forgetAnswers((kept) => touches(kept.reads, changed));
   }
 
@@ -185,12 +187,12 @@ export class GraphIndex implements KbIndex {
   /** Run `ir`: its answer, and what the run read. */
   #answer(ir: Ir, inputs: ReadonlyArray<unknown>): Kept {
     this.#runs += 1;
-    const facts = (this.#facts ??= new Facts(this.#table, this.#derived));
-    const program = programOf(ir, inputs);
-    return {
-      answer: answerProgram(program, facts, this.#clock),
-      reads: readSetOf(program, facts),
+    const host: Host = {
+      facts: (this.#facts ??= new NodeFacts(this.#table, this.#derived)),
+      functions: kbFunctions(this.#clock, "this index was built without one"),
     };
+    const program = programOf(ir, KB_DIALECT, inputs);
+    return { answer: answerProgram(program, host), reads: readSetOf(program, host) };
   }
 
   run(ir: Ir, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>> {
