@@ -223,7 +223,7 @@ export {
   shownNodeId,
   showsAncestor,
 } from "./lib/contextual-ref";
-export { failureText, personRefusal, refusalNames } from "./lib/refusal";
+export { failureText, isMissing, personRefusal, refusalNames } from "./lib/refusal";
 export {
   clearAllowedRefIdsCache,
   emptyValueForType,
@@ -502,6 +502,7 @@ export { type GraphLabelFace, graphLabelFont, wrapGraphLabel } from "./lib/graph
 export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/indent";
 export { keptLoad } from "./lib/kept-load";
 export { openAsQuery } from "./lib/open-as-query";
+export { keepTabIn } from "./lib/keep-tab-in";
 export { commandKey, isCompositionKey, keyChordEvent, keyHint } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
@@ -633,7 +634,8 @@ export {
   TIMING_FALLBACK,
 } from "./lib/timing";
 export { aboutToWrite, deleteNodes } from "./lib/said-writes";
-export { setToastSink, toast, type ToastAction } from "./lib/toast";
+export { setToastSink, toast, type HeldText, type ToastAction } from "./lib/toast";
+export { toastHolding, toastRowDeleted, useHeldDraft } from "./lib/lost-text";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
 export {

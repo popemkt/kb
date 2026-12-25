@@ -161,6 +161,7 @@ export {
   chipTagsOf,
   isChipTag,
   definesKind,
+  isEmptyRow,
   refValuesOf,
   strValueOf,
   tagIdsNamed,
@@ -255,9 +256,10 @@ export {
   type SeedOption,
 } from "./declared-option.ts";
 export { applyTx, changedFields, diffTx, txIntegrityError, writesOf } from "./tx.ts";
+export { seenError, seenOf, TEXT_CHANGED, type Seen } from "./seen.ts";
 export type { KbTx, StoreTx, NodeWrite } from "./tx.ts";
 export { recordedTx } from "./tx.ts";
-export { graphemes } from "./graphemes.ts";
+export { excerptOf, graphemes } from "./graphemes.ts";
 export { WRITE_KINDS, partDiff, visibleText, writeChange } from "./write-change.ts";
 
 export {

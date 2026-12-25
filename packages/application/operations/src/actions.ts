@@ -16,6 +16,7 @@ import {
 } from "@kb/contracts";
 import {
   ResolveError,
+  TEXT_CHANGED,
   ActorSchema,
   PersonRefSchema,
   SYSTEM_IDS,
@@ -121,8 +122,6 @@ export const nodeDeleteDef = {
     id: z.string(),
     /** Parent deletion is never implicitly shallow; cascade is the default. */
     descendants: z.enum(["cascade", "reparent"]).optional(),
-    /** Consume a draft line only while it still has this text, parent and no content besides its text. */
-    requireEmptyLine: z.object({ parent: z.string().nullable(), text: z.string() }).optional(),
     /** Bypass sys.* write-guard (browse yes / break no). */
     force: z.boolean().optional(),
   }),
@@ -489,37 +488,26 @@ export interface PlannedNodeWrite {
  * a batch of it (`node.batch`): the node gone, with its subtree unless
  * `descendants: "reparent"`, and detached from every parent.
  */
-export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
+export function planNodeDelete(
   stored: StoredGraph,
   input: z.infer<typeof nodeDeleteDef.inputSchema>,
   at: string,
-): Effect.fn.Return<PlannedNodeWrite, DomainError> {
-  const expected = input.requireEmptyLine;
-  if (expected !== undefined) {
-    const line = stored.get(input.id);
-    if (
-      line === undefined ||
-      line.text !== expected.text ||
-      line.children.length > 0 ||
-      Object.keys(line.props).length > 0 ||
-      (stored.parentOf(input.id) ?? null) !== expected.parent
-    ) {
-      return yield* domainError("conflict", "The draft line changed before it could be converted", {
-        id: input.id,
-      });
-    }
-  }
+): PlannedNodeWrite {
   const deletes =
     input.descendants === "reparent" ? [input.id] : collectSubtreeIds(stored, input.id);
   return { upserts: detachFromParents(stored, input.id, at), deletes };
-});
+}
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   input: z.infer<typeof nodeDeleteDef.inputSchema>,
 ): Effect.fn.Return<{ id: string; deleted: true }, DomainError, KbWriteEnv> {
   const ctx = yield* KbCtx;
   const at = yield* currentIso;
-  yield* persistPlannedEffect(ctx, (stored) => planNodeDelete(stored, input, at), forcedBy(input));
+  yield* persistPlannedEffect(
+    ctx,
+    (stored) => Effect.succeed(planNodeDelete(stored, input, at)),
+    forcedBy(input),
+  );
   return { id: input.id, deleted: true };
 });
 
@@ -541,11 +529,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
     return cloneNode(held);
   });
   if (input.expectedText !== undefined && node.text !== input.expectedText) {
-    return yield* domainError(
-      "conflict",
-      "The node’s text changed. Read the new text before editing it.",
-      { id: input.id },
-    );
+    return yield* domainError("conflict", TEXT_CHANGED, { id: input.id });
   }
   const upserts: KbNode[] = [];
   const graph = IndexedNodes.over(stored);

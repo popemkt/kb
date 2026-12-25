@@ -6,6 +6,7 @@ import {
   setToastSink,
   type PageEvents,
   type ReloadState,
+  type HeldText,
   type ToastAction,
 } from "@kb/ui-sdk";
 
@@ -26,20 +27,40 @@ const TOAST_MS = 6000;
 /**
  * The toast list after `incoming` arrives. A message already on screen is not
  * stacked a second time: it moves to the newest slot with its count raised
- * (and a fresh id, so its timer restarts). A toast that holds something
- * (`ToastAction.holds`) is the same as another by that, not by its message.
- * The list keeps every one of those, and the newest `TOAST_LIMIT` of the rest.
+ * (and a fresh id, so its timer restarts). The list keeps every toast that
+ * holds words (`ToastAction.holds`, `withHeld`), and the newest `TOAST_LIMIT`
+ * of the rest.
  */
 export function withToast(toasts: readonly Toast[], incoming: Omit<Toast, "count">): Toast[] {
   const held = incoming.action?.holds;
+  if (held !== undefined) return withHeld(toasts, incoming, held);
   const same = (t: Toast) =>
-    t.kind === incoming.kind &&
-    t.action?.holds === held &&
-    (held !== undefined || t.text === incoming.text);
+    t.kind === incoming.kind && t.action?.holds === undefined && t.text === incoming.text;
   const count = (toasts.find(same)?.count ?? 0) + 1;
   const all = [...toasts.filter((t) => !same(t)), { ...incoming, count }];
   const passing = new Set(all.filter((t) => t.action?.holds === undefined).slice(-TOAST_LIMIT));
   return all.filter((t) => t.action?.holds !== undefined || passing.has(t));
+}
+
+/**
+ * The list after `incoming`, which holds `held`, arrives. It takes the place of
+ * the toasts of the same node whose words it has, and when one of them has all
+ * of its words and more, offers those: the page may say a row was deleted from
+ * the text it went back to, after the server refused what was typed since.
+ */
+function withHeld(
+  toasts: readonly Toast[],
+  incoming: Omit<Toast, "count">,
+  { of, text }: HeldText,
+): Toast[] {
+  const ofNode = (t: Toast) => (t.action?.holds?.of === of ? t.action.holds.text : null);
+  const fuller = toasts.find((t) => ofNode(t)?.includes(text) === true);
+  const words = fuller?.action?.holds?.text ?? text;
+  const stay = toasts.filter((t) => {
+    const theirs = ofNode(t);
+    return theirs === null || !words.includes(theirs);
+  });
+  return [...stay, { ...incoming, action: fuller?.action ?? incoming.action, count: 1 }];
 }
 
 /** Whether a toast on screen holds what nothing else still has, which a page that goes would lose. */

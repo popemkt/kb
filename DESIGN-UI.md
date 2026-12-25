@@ -100,7 +100,8 @@ a rev.
 - A **hold** is opened by each local write that is pushed. It carries the ids
   that write's local commit touched, and `at`, the rev named by its receipt
   (unknown until the receipt arrives). A held id shows its local image, and
-  every other id shows its server image.
+  every other id its server image, once the two make an outline together
+  (_Apply a frame_).
 - The **phase** is one of `live`, `catching-up(from)` (a `since(from)` is
   outstanding) or `awaiting-snapshot(fetching, failures)`.
 
@@ -124,6 +125,14 @@ a rev.
 The visible replica takes them only for ids that no hold holds. `rev` becomes
 the frame's rev, and every hold whose `at` ≤ `rev` is released.
 
+What the page shows is an outline at every moment: each child there, under
+one parent. A frame may not fit what is held: a row the person moved and
+another writer moved too would be under two parents, and no write over that is
+taken, so the next words typed anywhere would be refused. While what was taken
+does not stand with what is held (`ReplicaView.stands`), the page takes none
+of it. It is tried again, all of it as one change, whenever the machine
+moves, and with nothing held any more it is the server image, which stands.
+
 **One view update per entry point.** The machine is moved through events in
 bursts (`receiveAll`; `receive` is a burst of one), and what a burst — or a
 settle, or a drop — decided the visible replica takes is applied once, at
@@ -140,7 +149,8 @@ table already tolerates.
 becomes its rev, even when that is below the old one. Every hold whose `at` ≤
 `snapshot.rev` is released, because the snapshot contains that write whether
 or not a frame for it was seen. The visible replica becomes the snapshot, with
-each id that is still held keeping its local image.
+each id that is still held keeping its local image, and waits as a frame does
+while the two are no outline together.
 
 **Holds.**
 
@@ -170,22 +180,37 @@ to the replica at once, and its push lingers as the lane's last write until a
 pause (`COALESCE_MS`) passes with no keystroke for that node, or any other
 write is pushed or lingers, which sends it first (`invokeCoalesced`). Only
 the last write lingers, so a keystroke joins only the push right before it,
-never one another write has followed. The coalesced push carries the text
-its run's first keystroke was typed over (`expectedText`), so a concurrent
-edit is refused as a conflict, not overwritten, and a guarded write behind it
-(a line's conversion) sees that refusal. So no write waits
-on the network before it commits locally — Enter splits the row at once, and
-the next keystroke lands in the new one — and no text is pushed after a write
-that followed it, such as the undo or merge that deletes its node. A push the
-server refuses is said once, as a change that was not saved, and its hold is
-dropped. When it carried a row's text, which no row shows now, the toast says
-how the text begins and holds it (_Copy text_). The server writes every call
-it refuses to its log, by action, code, tab session and node ids, never the
+never one another write has followed. So no write waits on the network before
+it commits locally — Enter splits the row at once, and the next keystroke
+lands in the new one — and no text is pushed after a write that followed it,
+such as the undo or merge that deletes its node.
+
+A write whose refusal stands is said once, as a change that was not saved,
+whether the server refused its push, whose hold is dropped, or the page
+refused it before (`sayRefused`). When it carried words, which nothing on the
+page shows now, the toast holds them all (`toastHolding`): a row's texts or
+the rows of a paste (_Copy text_), of which it says how the first begins, or a
+field's typed values, a number and a date too (_Copy value_). When the row was
+deleted, it says that, and an empty row whose parent went says nothing. A node
+that is gone is never named by its id. A node has one such toast for the same
+words, and it keeps the fullest of them. The server writes every call it
+refuses to its log, by action, code, tab session and node ids, never the
 refusal's message, which may quote what was written or what the graph holds
 (`server/src/invoke.ts`).
 A successful receipt that names different minted IDs also drops the hold
 and asks the server for missed changes. The settled receipt names the IDs
 the server committed.
+
+**A write says what it was decided on.** Every write is pushed with the text
+of each row its local commit edited, the values of each field it changed and
+what it deleted, as the page showed them (`asSeen` in `session/runtime.ts`;
+DESIGN.md → Action registry → What a call saw): typing, Enter in a text, a
+merge, a pick, a field's new value, a command, a delete, an undo, whichever
+surface asks, so none can forget it. The server refuses one that would replace
+words or a value another writer has put there since, or delete a row that
+changed or gained a row since the person saw it. A value added beside theirs,
+a tag for one, replaces nothing. The page goes back to what is there, and says
+so. A run of typing says the text its first keystroke was typed over.
 
 **A server that is away.** An unreached write parks the lane
 (`session/push-lane.ts`). It stays at the head and what the person does next
@@ -377,7 +402,8 @@ be kept, never how it is sent.
     Changing the meaning of an action across builds requires a protocol bump,
     even when the action's new input is optional. An older server would drop a
     conditional text edit's precondition
-    ([Conditional text edits](DESIGN.md#conditional-text-edits)).
+    ([Conditional text edits](DESIGN.md#conditional-text-edits)), or what a
+    call saw.
   - _A reload waits, keeps the page, and says so._ A tab reloads when the
     server speaks another protocol, or as a fallback when a chunk it asks
     for is gone even so (Vite's `vite:preloadError`, or a view's error
@@ -525,6 +551,9 @@ Pruning an empty session-transient invokes `node.delete` through the ordered
 write lane after its `node.add`, without adding an undo entry
 (`PageGraphPort.drop`). The deletion detaches it from its parent locally and
 on the server; it is never a local-only removal, on a page change included.
+It takes the row only while it is empty: when another writer has put
+something in it or under it by the time the server has the call, the row
+stays, and nothing is said, since nobody asked for it to go.
 The page's history then says nothing of the node (`forgetNode`): undoing the
 Enter that made it does the rest of what Enter did, if anything, and never
 fails. A redo that would put words or rows in the node again is not made at
@@ -556,16 +585,18 @@ outline store's `transientIds`. The click-to-create affordance is the ghost
 row (`data-create-child-zone`), drawn under a page's rows and under an open
 row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
 
-**A row left empty goes.** Every empty row the session makes is marked,
-however it is made: New node, `o`, `Shift+O`, a view's add row, and Enter at
-either end of a text (`splitNode` answers the empty row it made). When the
-caret or the selection moves to another row, when the selection is cleared,
-or when the page changes, `pruneLeft` takes away every marked row that is
-still empty, whichever row the focus was on. The first Escape keeps the row,
-selected, and so does the keyboard on something drawn for it, such as one of
-its field values. Starting an attachment
-keeps the node when focus moves during the upload. A node that existed before
-this session is never pruned.
+**A row left empty goes.** An empty row has no text but spaces, no children
+and no value but its tags, which a row made in a tag's list has from the
+start (`@kb/model`'s `isEmptyRow`). Every empty row the session makes is
+marked, however it is made: New node, `o`, `Shift+O`, a view's add row, and
+Enter at either end of a text (`splitNode` answers the empty row it made).
+When the caret or the selection moves to another row, when the selection is
+cleared, or when the page changes, `pruneLeft` takes away every marked row
+that is empty then, whichever row the focus was on. The first Escape keeps
+the row, selected, and so does the keyboard on something drawn for it, such
+as one of its field values. Starting an attachment keeps the node when focus
+moves during the upload. A node that existed before this session is never
+pruned.
 
 **Enter keeps the row a person is in.** At the start of a text it opens an
 empty row above, and the row keeps its id, tags, children and the caret. In an
@@ -579,11 +610,16 @@ that would otherwise be on nothing: when a page opens, when Escape lets go of
 the selected row, when the space around, between or under the rows is clicked,
 when its pane is entered, from the pane the person was in, and whenever what
 had the focus is taken away (`holdKeyboard`): a row deleted or moved off the
-page, a tag's x once the tag is gone, a card dropped in another column, a
-condition undone. It keeps what it is given only when no row is in use: a row
-being edited has the caret back where it was, and a selected row the focus. An
-open popover keeps the focus itself, and a key that takes away what the focus
-was in may send it on itself first, as a Tab does. So a page just opened is
+page, the row being written in when somebody else deletes it, a tag's x once
+the tag is gone, a card dropped in another column, a condition undone. It
+takes it at once, so no letter being typed is lost. A press, or a key that is
+no letter, may send the focus on itself, as a Tab does, so what one took away
+is held once it is done, and so is what a press left on nothing: one on the
+empty sidebar, or one that closes a menu, leaves the page its keyboard. A Tab
+past the last control goes on out of the page. It keeps what it is given only
+when no row is in use: a row being edited has the caret back where it was, and
+a selected row the focus. An open popover keeps the focus itself, and text
+marked beside the page stays marked, to be copied. So a page just opened is
 written by typing, and nothing taken away takes the keyboard with it. It draws
 no ring, is no Tab stop and never scrolls; it takes the focus from nothing a
 person is using, and leaves it alone where the main pointer is a finger. A
@@ -692,7 +728,11 @@ keyboard skips, such as the bullet, leaves its keys to the selection. Focus hand
 node at 0; indent/outdent → same offset; merge → the join boundary) and
 tested. A deletion selects the row drawn before the rows it took, else the one
 after (`rowBeside`). The outline does it as it follows the graph, so it is the
-same for a key, the node menu, the slash menu, another tab and an agent. A page
+same for a key, the node menu, the slash menu, another tab and an agent, but
+for the row being written in: when somebody else deletes that one, no row
+takes the caret, so the next letters land in no row they were not meant for.
+The page's column holds the keyboard, and a toast says _The row you were
+writing in was deleted._ and holds its text (_Copy text_). A page
 that goes off screen lets go of its selected row (`leaveOutlinePage`), so no
 key reaches a row that is not drawn. A merge (Backspace at a row's start, Delete at the
 end of the row above) joins two rows that both join (`joins`): each shows
@@ -967,8 +1007,7 @@ row moves the head to it, the anchor staying where the selection was, or on
 the row being edited. Any other move of the selection (an arrow, a click,
 Escape, editing a row) collapses the range to the row it lands on. The
 rows of a range are drawn as one band, the head holding the focus, and the
-node menu anchors on the head; closed, it gives the focus back to the head
-(`useFocusReturn`, as ⌘K gives it back to where it was opened).
+node menu anchors on the head; closed, it gives the focus back to the head.
 
 What a gesture over a range acts on is said once, by the selection:
 
@@ -1226,6 +1265,12 @@ goes on past it to the one before.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families).
+
+A write the server refuses is no step. It is one from when the page shows it,
+and leaves the history once it is refused, wherever it stands there by then,
+since nothing is left of it to take back or make again. What was typed is a step of its own (below), of which the
+server may have taken a part, so what it refused is found when the step is
+asked for.
 
 A step that is refused, here or by the server later, says why in the person's
 words ("Could not undo: what it changed has been changed since.") and keeps
@@ -2140,9 +2185,7 @@ rows with a mention edge are excluded. **Link** replaces the
 first matched span with an inline reference using the matched wording.
 It is one text write and one undo step. The write requires the source text
 the match was read from ([Conditional text edits](DESIGN.md#conditional-text-edits)),
-so the server may refuse what the replica took; its undo step is recorded
-once the server takes it, as every text write on a reading is
-(`planUpdateText`), and a refused Link leaves none.
+which may be older than the page's.
 
 An outline row draws no reference count. A count at the end of a row
 sits in its text's flow, so every referenced row reads as a row with a
@@ -2187,7 +2230,10 @@ it either way. An edit its editor ends itself, by a pick, a day pressed or
 the picker's own Escape, stays on the value, and so does one whose text is
 refused. An edit that ends because focus went elsewhere carries no
 destination, so focus stays where it went. A line break (Shift+Enter) ends
-nothing.
+nothing. A value taken off the page while it is being written, its node
+deleted or its value set by another writer, ends no edit: a toast says so and
+holds what was typed (`useHeldDraft`), but for a secret's, which is never
+shown.
 
 **A type's kind is a contribution.** `ui.value-kinds` is keyed by the
 type's option node, a child of `sys.f.fieldType` (DESIGN.md → Field types).
@@ -2555,8 +2601,8 @@ text by then, or whose row is gone, makes nothing.
   the field if the pick added it. The caret lands on the field's value
   where the parent's fields are drawn: under its row, or in the page head.
   If the conversion is refused, the typed text and caret stay on the line.
-  The write checks the draft line and any field it initializes against the
-  current graph, so a concurrent edit can refuse the conversion.
+  A line another writer changed since refuses it, and so does a field that
+  gained or lost its value.
   The field receives focus and the conversion enters undo history after
   server acceptance.
   To add a field to a node that has text, use Add field on that node
@@ -3888,10 +3934,11 @@ The rules that hold everywhere, so no surface re-invents them:
   extension's removal confirmation and Copy as… are all it.
 - **The palette behaves like a dialog.** `components/palette/command-palette.tsx`
   records `document.activeElement` when it opens and restores focus when it
-  closes, and traps `Tab` inside itself. It and the node menu are mounted only
-  while they are open, and read the graph then, so a closed one costs a write
-  nothing. ⌘K reads the names of the graph's nodes (`PaletteIndex`) once its
-  first rows are shown, ahead of the first query.
+  closes. `Tab` goes round its own controls, and those of the node menu and
+  every modal, never out to the page behind (`keepTabIn`). It and the node
+  menu are mounted only while they are open, and read the graph then, so a
+  closed one costs a write nothing. ⌘K reads the names of the graph's nodes
+  (`PaletteIndex`) once its first rows are shown, ahead of the first query.
 - **Everything that floats stays in view.** What a person can see of the page
   is one answer, `visibleArea` (`lib/viewport.ts`): the visual viewport, which
   an on-screen keyboard and a pinch make smaller than the window. A panel
@@ -4035,16 +4082,19 @@ both are answered from the node ⌘K menu rather than from a device switch.
 
 ### The node menu
 
-The node menu is the node palette (`NodeCommandPalette`), opened on a row
-from its bullet, or by ⌘K on a selected or active row or page title (the
-title shows the page's node). It opens at the place that shows that node:
-a row and a page title both mark themselves as the menu's anchor for their
-instance (`menuAnchor`), and the menu finds the instance it acts on
-(`menuAnchorOf`), so no surface is a row by being one. It opens ready to be
-typed in, but where nothing hovers (a finger) its filter waits for a tap, as
-the keyboard would cover the commands. Leaving its page closes it. It lists the
-commands about that node: the shell's own, the rows the page derives from the graph
-(Open with…, View as…, Make default view…), and every `ui.commands`
+The node menu is the node palette (`NodeCommandPalette`), opened on a row from
+its bullet, or by ⌘K on a selected or active row or page title (the title
+shows the page's node). It opens at the place that shows that node: a row and
+a page title both mark themselves as the menu's anchor for their instance
+(`menuAnchor`), and the menu finds the instance it acts on (`menuAnchorOf`),
+so no surface is a row by being one. It opens ready to be typed in, but where
+nothing hovers (a finger) its filter waits for a tap, as the keyboard would
+cover the commands. A row being edited stays so under it. Closed, it gives the
+focus back to what had it, as the global search does: the row, or the text,
+with the caret or what was selected in it as it was (`useFocusReturn`), so
+what is typed next goes on there. Leaving its page closes it. It lists the
+commands about that node: the shell's own, the rows the page derives from the
+graph (Open with…, View as…, Make default view…), and every `ui.commands`
 contribution (`CommandPoint`). Each says where it is offered (`menu`):
 
 - `{ where: "global" }`: ⌘K, which lists the command's `sys.command` node,
@@ -4205,14 +4255,14 @@ handler takes it as text.
     typed on or gone elsewhere meanwhile: then the caret stays. It
     always names their parent: a top-level row's go to the
     top level (`parent: null`, at its end), never to the capture target
-    an omitted parent would mean. A row that held nothing (no text, fields, tags or children)
-    is where the person meant them to go: they take its place, and it is
-    deleted once the server has taken the tree, if it still holds nothing
-    then, under `node.delete`'s `requireEmptyLine`. A refused tree leaves
-    the row. A paste is one undo step from when its nodes are drawn, so one made
-    while kb is away is taken back in its turn, and a refused one is no step:
-    undo removes the nodes it made, with whatever was put under them since,
-    and gives the empty row back, and redo makes the same nodes again.
+    an omitted parent would mean. An empty row (as "A row left empty goes"
+    has it) is where the person meant them to go: they take its place, and
+    it is deleted once the server has taken the tree, if it is still empty
+    then. A refused tree leaves the row. A paste is one undo step from when
+    its nodes are drawn, so one made while kb is away is taken back in its
+    turn, and a refused one is no step: undo removes the nodes it made, with
+    whatever was put under them since, and gives the empty row back, and redo
+    makes the same nodes again.
 
     **A paste always lands.** The page asks for what is not here to stay
     text (`unresolved: "text"`, DESIGN.md → Outline paste): `#design` stays
@@ -5002,14 +5052,13 @@ until "Save workspace".
   holds focus, so the chip is as wide at rest as under the pointer and the
   row's words never rewrap when it shows ("Row actions take no width",
   Outline layout). It is a button, so Tab reaches it. A click on the bullet stays as resolved.
-- **The bullet's menu.** A right click on a row's bullet, or a finger held
-  on it for `LONG_PRESS_MS` (`usePressGesture`, `@kb/ui-sdk`), selects the
-  row and opens the node menu on it, as ⌘K does on a selected row. A long
-  press opens it under the finger, so the rest of that touch is the
+- **The bullet's menu.** A right click on a row's bullet, or a finger held on
+  it for `LONG_PRESS_MS` (`usePressGesture`, `@kb/ui-sdk`), opens the node
+  menu on it, as ⌘K does. A row that is not being edited is selected first. A
+  long press opens it under the finger, so the rest of that touch is the
   hold's: moving drags the row ("A drag", Outline editor), and the click the
   finger lifts with lands nowhere, on the bullet or on the menu opened over
-  it. It is how a phone reaches the node
-  menu, and so the display toggles.
+  it. It is how a phone reaches the node menu, and so the display toggles.
 - **A row's display options.** After "Open in …", the node menu offers
   "Show …" / "Hide …" for each display option the opening offers: the
   preview, where the page draws the view at placement `preview`, and the

@@ -10,6 +10,7 @@ import {
   writesOf,
   rankTx,
   StoreState,
+  txIntegrityError,
   type DomainError,
   type KbNode,
   type StoreTx,
@@ -126,6 +127,11 @@ export class BrowserStore implements EffectStore {
   apply(tx: StoreTx): void {
     this.state.apply(tx);
     this.generation += 1;
+  }
+
+  /** Whether the nodes would still be an outline with a server tx (`ReplicaView.stands`); its values are the server's to judge. */
+  stands(tx: StoreTx): boolean {
+    return txIntegrityError(this.state, tx, tx.upserts) === null;
   }
 
   /** Replace the snapshot after an authoritative server snapshot. */

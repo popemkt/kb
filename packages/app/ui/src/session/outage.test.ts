@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WireNode } from "@kb/contracts";
+import { present, seenOf } from "@kb/model";
 import { setPostAction, type ActionRequest, type ActionResponse } from "@/api/action";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { mutations } from "@/actions/mutations";
@@ -14,11 +16,17 @@ import { connectionOf, guardWaitingWrites } from "@/stores/connection";
 import { useGraphStore } from "@/stores/graph.store";
 import { idleNow } from "@/stores/reload";
 import { useUiStore } from "@/stores/ui.store";
+import { browserHost } from "@kb/ui-sdk";
+import { syncPagePlugins } from "@/test-support/page-plugins";
+import { otherKb } from "@/test-support/other-kb";
+import { rankedFixture } from "@/test-support/ranked-fixture";
 
 const ROW = "n.root-a";
 const OTHER = "n.root-b";
+const STATUS = "field.status";
 const held = fixtureGraph.nodes.find((node) => node.id === ROW)?.text ?? "";
-const text = () => useGraphStore.getState().index?.getNode(ROW)?.text;
+const page = () => useGraphStore.getState().index;
+const text = () => page()?.getNode(ROW)?.text;
 const toasts = () => useUiStore.getState().toasts;
 const words = () => connectionOf(useUiStore.getState().wsStatus, pushes.state()).words;
 /** Whether a tab closing now would be asked about. */
@@ -52,6 +60,12 @@ function kb() {
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(1);
+
+/** What a write saw that replaced the text `was` of the row `id`. */
+const replaced = (id: string, was: string) => {
+  const before = { id, text: was, props: {}, children: [], createdAt: "", updatedAt: "" };
+  return seenOf([{ before, after: { ...before, text: `${was}, replaced` } }]);
+};
 
 describe("a tab whose server goes away", () => {
   let unguard: () => void;
@@ -92,8 +106,13 @@ describe("a tab whose server goes away", () => {
       expect(words()).toBe("live");
       expect(asks()).toBe(false);
       expect([...server.committed.values()].map(({ input }) => input)).toEqual([
-        { id: ROW, text: "typed on", expectedText: held },
-        { id: ROW, text: "typed on and on", expectedText: "typed on" },
+        { id: ROW, text: "typed on" },
+        { id: ROW, text: "typed on and on" },
+      ]);
+      // Each says the text it was typed over, so another writer's is never replaced.
+      expect([...server.committed.values()].map(({ seen }) => seen)).toEqual([
+        replaced(ROW, held),
+        replaced(ROW, "typed on"),
       ]);
       expect(text()).toBe("typed on and on");
       expect(toasts()).toEqual([]);
@@ -189,5 +208,242 @@ describe("a tab whose server goes away", () => {
     expect(connectionOf("open", idle)).toEqual({ tone: "live", words: "live" });
     expect(connectionOf("connecting", idle)).toEqual({ tone: "busy", words: "connecting" });
     expect(connectionOf("closed", idle)).toEqual({ tone: "away", words: "offline" });
+  });
+});
+
+describe("a tab that comes back to what another writer made meanwhile", () => {
+  let server: ReturnType<typeof otherKb>;
+  let away = false;
+  const said = () => toasts().map((toast) => [toast.text, toast.action?.label]);
+  /** The server is back: what waited is sent, and the page is told what it missed. */
+  const back = async () => {
+    away = false;
+    resumePushes();
+    await vi.advanceTimersByTimeAsync(300);
+    server.tell();
+    await vi.advanceTimersByTimeAsync(300);
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    setPostAction(null);
+    resetPushLaneForTests();
+    syncPagePlugins([]);
+    useUiStore.setState({ wsStatus: "open", toasts: [] });
+    const nodes = rankedFixture();
+    server = otherKb(nodes);
+    vi.stubGlobal("fetch", async (_url: string, init: { readonly body: string }) => {
+      if (away) throw new TypeError("Failed to fetch");
+      return answer(await server.run(JSON.parse(init.body) as ActionRequest));
+    });
+    useGraphStore.getState().hydrateFromWire(nodes, 1, "api");
+    await mutations.setNodeText(ROW, "buy milk and eggs");
+    await mutations.addChildNode(OTHER, "", "n.empty");
+    await mutations.addChildNode(ROW, "under it", "n.under");
+    await vi.advanceTimersByTimeAsync(300);
+    server.tell();
+    away = true;
+  });
+  afterEach(() => {
+    resetPushLaneForTests();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    useUiStore.setState({ wsStatus: "idle", toasts: [] });
+  });
+
+  it("leaves the empty row it cleaned up, without a word, once another wrote in it or under it", async () => {
+    browserHost().graph.drop("n.empty");
+    await settle();
+    expect(page()?.getNode("n.empty")).toBeUndefined();
+    await server.write("node.update", { id: "n.empty", text: "theirs" });
+    await back();
+    expect([server.text("n.empty"), page()?.getNode("n.empty")?.text]).toEqual([
+      "theirs",
+      "theirs",
+    ]);
+    expect(said()).toEqual([]);
+
+    // Not empty any more, so it is not cleaned up at all.
+    browserHost().graph.drop("n.empty");
+    await back();
+    expect(server.text("n.empty")).toBe("theirs");
+  });
+
+  it("takes the empty row it cleaned up when nobody wrote in it", async () => {
+    browserHost().graph.drop("n.empty");
+    await server.write("node.update", { id: OTHER, text: "renamed" });
+    await back();
+    expect(server.text("n.empty")).toBeUndefined();
+    expect([page()?.getNode("n.empty"), said()]).toEqual([undefined, []]);
+  });
+
+  it.each([
+    ["a split", () => mutations.splitNode(ROW, 8), "buy milk\n and eggs"],
+    ["a pick", () => mutations.setNodeText(ROW, "buy milk and #eggs"), "buy milk and #eggs"],
+    ["a merge", () => mutations.mergeNextIntoThis(ROW, "n.under"), null],
+  ])("%s does not replace another's words, and holds its own", async (_, write, own) => {
+    await write();
+    await settle();
+    expect(text()).not.toBe("buy milk and eggs");
+    await server.write("node.update", { id: ROW, text: "buy milk and eggs and bread" });
+    await back();
+    expect([server.text(ROW), text()]).toEqual(Array(2).fill("buy milk and eggs and bread"));
+    expect(server.children(ROW)).toEqual(page()?.getNode(ROW)?.children);
+    expect(server.children(ROW)).toContain("n.under");
+    const why = "The node’s text changed. Read the new text before editing it.";
+    expect(said()).toEqual([
+      own === null
+        ? [`Not saved: ${why}`, undefined]
+        : [`Not saved: “${own}”. ${why}`, "Copy text"],
+    ]);
+    // Refused, it is no step of the page's history.
+    expect(useGraphStore.getState().undoStack).toHaveLength(3);
+  });
+
+  it("a field's value does not replace another's, and is held", async () => {
+    const [was, mine, theirs] = ["draft", "mine", "theirs"].map((v) => ({ t: "str" as const, v }));
+    const own = present(mine, "a value");
+    await mutations.replaceField(ROW, STATUS, [present(was, "a value")]);
+    await back();
+    away = true;
+    await mutations.replaceField(ROW, STATUS, [own]);
+    expect(page()?.getNode(ROW)?.props[STATUS]).toEqual([mine]);
+    // One nobody else gave a value takes it, whatever became of its row's text.
+    await mutations.replaceField(OTHER, STATUS, [own]);
+    await server.write("node.update", { id: OTHER, text: "renamed" });
+    const setProps = [{ field: STATUS, value: theirs }];
+    await server.write("node.update", { id: ROW, unsetProps: [{ field: STATUS }], setProps });
+    await back();
+    expect(server.values(ROW, STATUS)).toEqual([theirs]);
+    expect(page()?.getNode(ROW)?.props[STATUS]).toEqual([theirs]);
+    expect([server.values(OTHER, STATUS), server.text(OTHER)]).toEqual([[mine], "renamed"]);
+    const why = "The value of “status” was changed after you last saw it, so it stays.";
+    expect(said()).toEqual([[`Not saved: ${why}`, "Copy value"]]);
+    expect(toasts().map(({ action }) => action?.holds?.text)).toEqual(["mine"]);
+  });
+
+  it("a value is added beside the ones another added, and taken away from among them", async () => {
+    const setProps = [{ field: "sys.f.type", value: { t: "ref", v: STATUS } }];
+    await mutations.removeTag(OTHER, "tag.todo");
+    await mutations.addTag(ROW, "sys.tag");
+    for (const id of [ROW, OTHER]) await server.write("node.update", { id, setProps });
+    await back();
+    const tags = (id: string) => server.values(id, "sys.f.type")?.map(({ v }) => v);
+    expect(tags(ROW)).toEqual(["tag.todo", STATUS, "sys.tag"]);
+    expect(tags(OTHER)).toEqual([STATUS]);
+    expect(said()).toEqual([]);
+  });
+
+  it("a write refused once it was taken back leaves the history as it found it, and says so once", async () => {
+    const steps = useGraphStore.getState().undoStack;
+    await mutations.setNodeText(ROW, "mine");
+    expect(await mutations.undo()).toBe(true);
+    await server.write("node.update", { id: ROW, text: "theirs" });
+    await back();
+    expect([server.text(ROW), text()]).toEqual(["theirs", "theirs"]);
+    expect(said()).toHaveLength(1);
+    expect(useGraphStore.getState()).toMatchObject({ undoStack: steps, redoStack: [] });
+  });
+
+  it("a text written as it was, as Escape in a name does, does not replace another's words", async () => {
+    await mutations.updateNodeContent(ROW, "buy milk and eggs");
+    await server.write("node.update", { id: ROW, text: "theirs" });
+    await back();
+    expect([server.text(ROW), text()]).toEqual(["theirs", "theirs"]);
+  });
+
+  it.each([
+    ["changed", "“theirs” was changed", { id: "node.update", input: { id: ROW, text: "theirs" } }],
+    [
+      "added under it",
+      "“theirs” was added",
+      { id: "node.add", input: { id: "n.theirs", text: "theirs", parent: "n.under" } },
+    ],
+  ])(
+    "a delete leaves the row, and says so, when something was %s",
+    async (_, why, { id, input }) => {
+      await mutations.deleteNode(ROW);
+      await settle();
+      expect(page()?.getNode(ROW)).toBeUndefined();
+      await server.write(id, input);
+      await back();
+      expect(said()).toEqual([
+        [`Not saved: ${why} after you last saw it, so it was not deleted.`, undefined],
+      ]);
+      expect([server.text(ROW), page()?.getNode(ROW)?.text]).toEqual(Array(2).fill(text()));
+      expect(server.children(ROW)).toContain("n.under");
+      expect(server.text("n.theirs")).toBe(id === "node.add" ? "theirs" : undefined);
+    },
+  );
+
+  it.each([
+    ["a delete", () => mutations.deleteNode(ROW)],
+    ["a text", () => mutations.setNodeText(ROW, "mine")],
+    ["a merge", () => mutations.mergeNextIntoThis(ROW, "n.under")],
+  ])("%s, taken back and made again while away, leaves another's words", async (_, write) => {
+    await write();
+    expect(await mutations.undo()).toBe(true);
+    expect(await mutations.redo()).toBe(true);
+    await server.write("node.update", { id: ROW, text: "theirs" });
+    await back();
+    expect([server.text(ROW), text()]).toEqual(["theirs", "theirs"]);
+    expect([server.text("n.under"), page()?.getNode("n.under")?.text]).toEqual(
+      Array(2).fill("under it"),
+    );
+  });
+
+  it("keeps the words typed in a row that is deleted by then", async () => {
+    await mutations.updateNodeContent(ROW, "buy milk and eggs, and much more");
+    await vi.advanceTimersByTimeAsync(300);
+    await server.write("node.delete", { id: ROW });
+    await back();
+    expect(page()?.getNode(ROW)).toBeUndefined();
+    expect(toasts().map((toast) => [toast.text, toast.action?.holds?.text])).toEqual([
+      ["The row you were writing in was deleted.", "buy milk and eggs, and much more"],
+    ]);
+  });
+
+  it("holds a refused number and a refused text, whoever refused it", async () => {
+    const size = "n.size";
+    const at = "2026-12-25T00:00:00.000Z";
+    const nodeOf = (id: string, props: WireNode["props"]) =>
+      ({ id, text: id, props, children: [], createdAt: at, updatedAt: at }) satisfies WireNode;
+    const nodes = [
+      ...rankedFixture(),
+      nodeOf("sys.ft.number", {}),
+      nodeOf("sys.cardinality.one", {}),
+      nodeOf(size, {
+        "sys.f.type": [{ t: "ref", v: "sys.field" }],
+        "sys.f.fieldType": [{ t: "ref", v: "sys.ft.number" }],
+        "sys.f.cardinality": [{ t: "ref", v: "sys.cardinality.one" }],
+      }),
+    ];
+    server = otherKb(nodes);
+    useGraphStore.getState().hydrateFromWire(nodes, 1, "api");
+    // Another writer sets it first: the server refuses the page's.
+    await mutations.updateProp(ROW, size, { t: "num", v: 4217 });
+    const theirs = { field: size, value: { t: "num", v: 3 } };
+    await server.write("node.update", { id: ROW, setProps: [theirs] });
+    await back();
+    // The page refuses what a field of nodes can't hold.
+    await mutations.updateProp(OTHER, "sys.f.show", { t: "str", v: "a lot" });
+    expect(toasts().map(({ action }) => [action?.label, action?.holds?.text])).toEqual([
+      ["Copy value", "4217"],
+      ["Copy value", "a lot"],
+    ]);
+  });
+
+  it("a delete of what is as it was lands, is undone and made again, while others write elsewhere", async () => {
+    await mutations.deleteNode(ROW);
+    await server.write("node.update", { id: OTHER, text: "theirs" });
+    await server.write("node.update", { id: ROW, position: 0 });
+    await back();
+    expect([server.text(ROW), server.text("n.under")]).toEqual([undefined, undefined]);
+    expect(await mutations.undo()).toBe(true);
+    await back();
+    expect([server.text(ROW), server.text("n.under")]).toEqual(["buy milk and eggs", "under it"]);
+    expect(await mutations.redo()).toBe(true);
+    await back();
+    expect([server.text(ROW), server.text(OTHER), said()]).toEqual([undefined, "theirs", []]);
   });
 });

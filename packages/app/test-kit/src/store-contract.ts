@@ -95,6 +95,8 @@ import {
   updatePreservesConcurrentField,
 } from "./writers-contract.ts";
 
+import { callTakesOnlyWhatItSaw } from "./seen-contract.ts";
+
 export type { StoreFactory } from "./store-session.ts";
 
 const AT = CONTRACT_AT;
@@ -330,6 +332,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   ],
   ["node.update preserves a concurrent edit to a different field", updatePreservesConcurrentField],
   ["node.delete preserves a concurrently added sibling", deletePreservesConcurrentSibling],
+  [
+    "a call that says what it saw replaces and deletes nothing another writer wrote since",
+    callTakesOnlyWhatItSaw,
+  ],
   [
     "a node with keys this kb does not know, committed by one writer and edited by a session that caught up, keeps them",
     unknownKeysSurviveAnotherWriter,

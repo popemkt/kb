@@ -65,8 +65,8 @@ export interface PageWrites {
   /**
    * A command's text, written whole outside the editor (Remove reference…):
    * one write and one undo step, as every other command's write is. Answers
-   * whether it was written. Pass the source text for edits made from a
-   * particular reading of the node.
+   * whether it was written. `expectedText` is the text it was worked out
+   * from, when that was read before the write: another one by then refuses it.
    */
   readonly setNodeText: (id: string, text: string, expectedText?: string) => Promise<boolean>;
   /**
@@ -127,15 +127,16 @@ export interface PageWrites {
   /**
    * Delete the node and its subtree. Answers whether it landed: false when
    * the commit refused it, so a caller that moves the selection past the row
-   * moves it only when the row went. A gesture that consumes an empty draft
-   * supplies its parent and typed text as commit preconditions. `caret` is
-   * where the caret goes once the row is gone.
+   * moves it only when the row went. `caret` is where the caret goes once the
+   * row is gone.
    */
-  readonly deleteNode: (
-    id: string,
-    draft?: { readonly parent: string | null; readonly text: string },
-    caret?: CaretSpot,
-  ) => Promise<boolean>;
+  readonly deleteNode: (id: string, caret?: CaretSpot) => Promise<boolean>;
+  /**
+   * Delete a line whose text was a gesture's draft (`>` and a field's name),
+   * which its undo brings back empty. The write is done, and is a step, once
+   * the server has taken it.
+   */
+  readonly consumeDraft: (id: string) => Promise<boolean>;
   /**
    * Merge the next row into this one (Delete at the end of a row).
    */
@@ -277,10 +278,10 @@ export interface PageWrites {
    * (DESIGN.md → Outline formats), through `node.addTree`, in one
    * transaction: under `parent` (null, the top level) at `position`
    * (omitted, the end). A tag, a field or a reference that is not here stays
-   * text (`unresolved: "text"`). `over` is an empty row, with its text, that
-   * the tree takes the place of: once the tree is taken it goes, unless it
-   * holds something by then. One undo step takes all of it back. A write that
-   * fails rejects with what failed, and is no step.
+   * text (`unresolved: "text"`). `over` is an empty row that the tree
+   * takes the place of: once the tree is taken it goes, unless it holds
+   * something by then. One undo step takes all of it back. Null when it is
+   * refused, here or by the server, which the write has said.
    */
   readonly addTree: (
     tree: string,
@@ -288,9 +289,9 @@ export interface PageWrites {
     place: {
       readonly parent: string | null;
       readonly position?: number;
-      readonly over?: { readonly id: string; readonly text: string };
+      readonly over?: string;
     },
-  ) => Promise<AddedTree>;
+  ) => Promise<AddedTree | null>;
   /** W4: root node tagged #query with a starter sys.f.query definition. */
   readonly newQueryNode: (text?: string) => Promise<string | null>;
   /** Mint an ontology node (#ontology) and return its id. */

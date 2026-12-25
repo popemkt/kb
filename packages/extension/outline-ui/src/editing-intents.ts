@@ -57,7 +57,7 @@ function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void
 function deleteEmptyRow({ nodeId, instanceKey }: IntentOf<"deleteEmptyRow">): void {
   const prev = useOutlineStore.getState().getPreviousVisibleInstance(instanceKey);
   const caret = prev === null ? undefined : caretIn(prev, "end");
-  void browserHost().writes.deleteNode(nodeId, undefined, caret);
+  void browserHost().writes.deleteNode(nodeId, caret);
 }
 
 function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"mergeNextIn">): void {

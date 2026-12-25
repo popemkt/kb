@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seenOf } from "@kb/model";
 import { setPostAction, type ActionRequest, type ActionResponse } from "@/api/action";
 import { tabSession } from "@/api/tab-session";
 import { fixtureGraph } from "@/api/fixture-graph";
@@ -17,6 +18,13 @@ async function added(act: () => Promise<unknown>): Promise<string> {
 
 /** A node's text as the fixture graph holds it: what the server holds before any write. */
 const textOf = (id: string) => fixtureGraph.nodes.find((node) => node.id === id)?.text;
+
+/** What a write saw that replaced the text the fixture graph holds of `id`. */
+const sawTexts = (id: string) => {
+  const before = fixtureGraph.nodes.find((node) => node.id === id);
+  const after = before && { ...before, text: "another" };
+  return seenOf([{ before, after }]);
+};
 
 const succeeded = (invocation: ActionRequest): ActionResponse => ({
   status: "succeeded",
@@ -52,9 +60,10 @@ describe("debounced text invocation", () => {
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith({
       id: "node.update",
-      input: { id: "n.root-a", text: "two", expectedText: textOf("n.root-a") },
+      input: { id: "n.root-a", text: "two" },
       session: tabSession(),
       callId: expect.any(String),
+      seen: sawTexts("n.root-a"),
     });
   });
 
@@ -65,9 +74,12 @@ describe("debounced text invocation", () => {
     await mutations.updateNodeContent("n.root-a", "draft::");
     await mutations.setNodeText("n.root-b", "next write", textOf("n.root-b"));
     await waitForBrowserPushes();
-    expect(post.mock.calls.map(([call]) => call.input)).toEqual([
-      { id: "n.root-a", text: "draft::", expectedText: textOf("n.root-a") },
-      { id: "n.root-b", text: "next write", expectedText: textOf("n.root-b") },
+    expect(post.mock.calls.map(([{ input, seen }]) => ({ input, seen }))).toEqual([
+      { input: { id: "n.root-a", text: "draft::" }, seen: sawTexts("n.root-a") },
+      {
+        input: { id: "n.root-b", text: "next write", expectedText: textOf("n.root-b") },
+        seen: sawTexts("n.root-b"),
+      },
     ]);
   });
 });

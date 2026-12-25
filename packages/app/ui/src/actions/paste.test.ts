@@ -27,12 +27,8 @@ const drawn = (ids: readonly string[] = children()): unknown[] =>
       : [node.text, drawn(node.children)];
   });
 const steps = () => mutations.history().undo.length;
-const paste = () =>
-  mutations.addTree("- one\n  - two\n- three", "md", {
-    parent: PARENT,
-    position: 0,
-    over: { id: EMPTY, text: "" },
-  });
+const place = { parent: PARENT, position: 0, over: EMPTY };
+const paste = () => mutations.addTree("- one\n  - two\n- three", "md", place);
 const write = async (id: string, input: Record<string, unknown>) =>
   expect((await invokeLocal({ id, input })).status).toBe("succeeded");
 
@@ -47,7 +43,7 @@ describe("a paste into an empty row", () => {
   afterEach(() => setPostAction(null));
 
   it("is one step: undo gives the empty row back, redo makes the same nodes again", async () => {
-    const { ids } = await paste();
+    const { ids } = present(await paste(), "the pasted rows");
     expect(drawn()).toEqual([["one", ["two"]], "three", "after"]);
     expect(steps()).toBe(1);
 
@@ -61,7 +57,7 @@ describe("a paste into an empty row", () => {
   });
 
   it("takes a row put under a pasted one since back with it, and gives it back", async () => {
-    const { ids } = await paste();
+    const { ids } = present(await paste(), "the pasted rows");
     await write("node.add", { id: "n.mine", text: "mine", parent: present(ids[1], "two") });
     await mutations.undo();
     expect(outlineNodes().has("n.mine")).toBe(false);
@@ -95,7 +91,7 @@ describe("a paste into an empty row", () => {
       const output = id === "node.addTree" ? { ids: (input as { ids: string[] }).ids } : {};
       return { status: "succeeded", id, output, rev: 2 };
     });
-    const { ids } = await paste();
+    const { ids } = present(await paste(), "the pasted rows");
     await expect.poll(() => outlineNodes().has(EMPTY)).toBe(true);
     setPostAction(async ({ id }) => ({ status: "succeeded", id, output: {}, rev: 3 }));
     expect(await mutations.undo()).toBe(true);
@@ -130,7 +126,7 @@ describe("a paste into an empty row", () => {
   it("the server refuses makes nothing, leaves the row and is no step", async () => {
     useGraphStore.getState().hydrateFromWire(useGraphStore.getState().wireNodes, 1, "api");
     setPostAction(async ({ id }) => failed(id, "invalid_input", "no"));
-    await expect(paste()).rejects.toThrow("no");
+    expect(await paste()).toBeNull();
     await expect.poll(children).toEqual([EMPTY, "n.after"]);
     expect(steps()).toBe(0);
   });

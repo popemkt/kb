@@ -111,10 +111,11 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   onChange: (content: string) => void;
   /**
    * The text written whole, as a command writes it (`PageWrites.setNodeText`):
-   * what a pick leaves in the text, written with the pick's own write as one,
-   * through the writes of that one write (`writes`).
+   * what a pick leaves in the text it was laid into (`over`), written with
+   * the pick's own write as one, through the writes of that one write
+   * (`writes`).
    */
-  writeText: (content: string, writes: PageWrites) => Promise<unknown>;
+  writeText: (content: string, over: string, writes: PageWrites) => Promise<unknown>;
   /**
    * The text as the graph holds it now, read from the node `writeText`
    * writes (null: none): what the row shows after a page undo or redo,
@@ -262,7 +263,6 @@ export function NodeTextHost({
   const emit = useCallback(
     (text: string) => {
       if (text !== content) pendingEcho.current = text;
-      // GAP [[01M6HA0JJJDSFSJ3FPW8M8QC5K]] the write has no base for the server to detect concurrent text edits.
       onChange(text);
     },
     [content, onChange],
@@ -431,7 +431,7 @@ export function NodeTextHost({
       lay(after);
       textHistory.shown(after);
       const landed = await writes.together(async (pickWrites) => {
-        await writeText(after.text, pickWrites);
+        await writeText(after.text, text, pickWrites);
         await pick.write?.(pickWrites);
         return true;
       });

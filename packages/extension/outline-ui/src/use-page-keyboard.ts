@@ -7,8 +7,10 @@
 import { useEffect, useRef } from "react";
 import {
   asElement,
+  asInstance,
   currentKeymap,
   focusPage,
+  getCaretSerializedOffset,
   holdKeyboard,
   ingestedOf,
   isCompositionKey,
@@ -39,16 +41,26 @@ function writeIn(id: string, host: string, text: string): void {
   useOutlineStore.getState().activateNode(id, "end", key, text);
 }
 
+/** A text the focus left while it was edited, and where its caret was. */
+interface LeftText {
+  readonly text: HTMLElement;
+  readonly caret: number;
+}
+
 /**
- * What takes the keyboard for `row`: the row, or, `edited`, its text while
- * the caret is still in it. A text drawn anew has no caret until whoever
- * drew it puts it there (`keepEditing`).
+ * Give the row drawn at `key` in `column` the keyboard back: the row, or,
+ * `edited`, its text, the caret where it was. A press elsewhere takes the
+ * caret with it, so `left` says where that was; a text drawn anew has none
+ * until whoever drew it puts it there (`keepEditing`).
  */
-function keyboardOf(row: HTMLElement | null, edited: boolean): HTMLElement | null {
-  if (row === null || !edited) return row;
-  const text = row.querySelector<HTMLElement>("[contenteditable='true']");
-  const caret = row.ownerDocument.getSelection()?.anchorNode ?? null;
-  return text?.contains(caret) === true ? text : null;
+function giveBack(key: string, edited: boolean, column: HTMLElement, left: LeftText | null): void {
+  const row = drawnAt(key, column);
+  if (!edited) return row?.focus({ preventScroll: true });
+  const text = row?.querySelector<HTMLElement>("[contenteditable='true']") ?? null;
+  if (text === null) return;
+  const caret = column.ownerDocument.getSelection()?.anchorNode ?? null;
+  if (text.contains(caret)) text.focus({ preventScroll: true });
+  else if (left?.text === text) useOutlineStore.getState().placeCaret(key, left.caret);
 }
 
 /** What the column of the outline rooted at `root` (absent: at the zoom) takes to hold its page's keyboard. */
@@ -63,6 +75,7 @@ export function usePageKeyboard(root: string | undefined) {
   const ingestAt = useIngestAt();
   /** What is typed for the row being made, which is no editor yet; null while none is. */
   const typed = useRef<string | null>(null);
+  const leftText = useRef<LeftText | null>(null);
 
   // A row has it: the selected one, or the one being edited.
   const held = useOutlineStore(
@@ -111,10 +124,13 @@ export function usePageKeyboard(root: string | undefined) {
     // back from elsewhere (a palette that closed), or from what was taken
     // away, is the row's.
     if (left || outlineHostOfInstance(key) !== host) selectNode(null);
-    else
-      keyboardOf(drawnAt(key, e.currentTarget), activeInstanceKey === key)?.focus({
-        preventScroll: true,
-      });
+    else giveBack(key, activeInstanceKey === key, e.currentTarget, leftText.current);
+  };
+
+  const onBlur = (e: React.FocusEvent<HTMLDivElement>): void => {
+    const text = asInstance(e.target, HTMLElement);
+    leftText.current =
+      text?.isContentEditable === true ? { text, caret: getCaretSerializedOffset(text) } : null;
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -148,6 +164,7 @@ export function usePageKeyboard(root: string | undefined) {
     ...PAGE_KEYBOARD,
     ref: column,
     onFocus,
+    onBlur,
     onKeyDown,
     onPaste: (e: React.ClipboardEvent<HTMLDivElement>) => void onPaste(e),
   };

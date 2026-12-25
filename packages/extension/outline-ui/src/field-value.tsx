@@ -236,6 +236,11 @@ function useCaretHandle({
       softBreak: () => {
         if (editRef.current !== null && shownAs === "markdown") insertLineBreak(editRef.current);
       },
+      draft: () => {
+        if (editRef.current === null || shownAs === "reference") return null;
+        const typed = serializeEditable(editRef.current);
+        return typed === stored ? null : typed;
+      },
       caret: () => {
         const el = editRef.current;
         if (el === null) return null;

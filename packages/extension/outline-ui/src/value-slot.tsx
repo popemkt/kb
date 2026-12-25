@@ -13,6 +13,7 @@ import {
   type ValueKindSpec,
   pointMark,
   ValueKindPoint,
+  useHeldDraft,
   useRowTab,
 } from "@kb/ui-sdk";
 import type { FieldType, ParsedValue } from "@kb/model";
@@ -225,6 +226,12 @@ function useSlotEditing(
   const then = useRef<AfterEdit | null>(null);
   /** The edit is ending: the focus that its end moves leaves the editor, and that is no second end. */
   const ending = useRef(false);
+  /** The edit ended, so what its editor still shows is no draft. */
+  const over = useRef(false);
+
+  useHeldDraft(field.holder, "Value", () =>
+    over.current ? null : (handle.current?.draft() ?? null),
+  );
 
   /**
    * Activate the slot: open its editor — with the caret at `at`, for a caret
@@ -240,7 +247,10 @@ function useSlotEditing(
     // A many-valued field is picked as a whole: its stack draws one picker
     // over every value, so toggling this value off cannot close it.
     else if (spec.editor === "picker" && field.many) field.openPicker(seed);
-    else if (spec.editor !== "swatch") setEntry(seed === undefined ? { at } : { at, seed });
+    else if (spec.editor !== "swatch") {
+      over.current = false;
+      setEntry(seed === undefined ? { at } : { at, seed });
+    }
   };
 
   /** What an edit's end does to the value, and the keyboard's landing once it is done. */
@@ -276,6 +286,7 @@ function useSlotEditing(
   const end = (parsed?: ParsedValue, text = "") => {
     if (ending.current) return;
     ending.current = true;
+    over.current = true;
     const slot = element.current;
     const held = slot?.contains(slot.ownerDocument.activeElement) === true;
     const next = then.current ?? (held ? landingsOf(slot, field).stay() : null);

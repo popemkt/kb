@@ -57,6 +57,8 @@ function openedAfterSpace(opener: string, query: string) {
 interface StepTarget<Result> {
   readonly nodeId: string;
   readonly conversion?: {
+    /** The row is still the line that was picked from: another writer may have changed it since. */
+    readonly stands: () => boolean;
     readonly remove: (writes: PageWrites) => Promise<boolean>;
     readonly land: (result: Result) => void;
     readonly refused: () => void;
@@ -110,6 +112,7 @@ function stepPick<Result>(
   return {
     consume: async () => {
       const landed = await browserHost().writes.together(async (writes) => {
+        if (!conversion.stands()) return null;
         const result = await commit(writes);
         return result === null || !(await conversion.remove(writes)) ? null : result;
       });
@@ -342,7 +345,10 @@ function fieldTrigger(
     return {
       nodeId: parent,
       conversion: {
-        remove: (writes) => writes.deleteNode(row.nodeId, { parent, text }),
+        stands: () =>
+          emptyLineOf(row.nodeId, instanceKey) === parent &&
+          outlineNodes().get(row.nodeId)?.text === text,
+        remove: (writes) => writes.consumeDraft(row.nodeId),
         land: (fieldId) => {
           if (mayLand()) land(fieldId);
         },

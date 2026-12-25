@@ -278,7 +278,8 @@ function LoadError({ error, onRetry }: { error: string | null; onRetry: () => vo
 /**
  * ⌘K pressed (DESIGN-UI.md → Keybindings), offered here before any surface:
  * the node palette of the row it is anchored to, a selected or an edited one
- * the page shows, else the global search, which it closes when that is open.
+ * the page shows, which stays so under it, else the global search, which it
+ * closes when that is open.
  */
 function answerPaletteKey(): void {
   const ui = useUiStore.getState();
@@ -289,10 +290,6 @@ function answerPaletteKey(): void {
   if (ui.globalPaletteOpen || at === null || menuAnchorOf(at) === null) {
     ui.setGlobalPaletteOpen(!ui.globalPaletteOpen);
     return;
-  }
-  // An edited row is demoted to selected, so the palette anchors on it.
-  if (o.activeNodeId !== null && o.activeInstanceKey !== null) {
-    o.selectNode(o.activeNodeId, o.activeInstanceKey);
   }
   ui.setNodePaletteOpen(true);
 }

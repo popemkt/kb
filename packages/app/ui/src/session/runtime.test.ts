@@ -21,7 +21,12 @@ import {
   waitForBrowserPushes,
 } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
 import { mutations } from "@/actions/mutations";
+
+/** What the toasts say, and the words each holds. */
+const said = () =>
+  useUiStore.getState().toasts.map(({ text, action }) => [text, action?.holds?.text]);
 
 /** The page's index as the graph store holds it now. */
 const index = () => useGraphStore.getState().index;
@@ -76,6 +81,7 @@ describe("browser action runtime", () => {
       input: { text: "renamed here", id: "n.root-a" },
       session: tabSession(),
       callId: expect.any(String),
+      seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
     });
     expect(await invoked.settled).toMatchObject({ status: "succeeded", context: filled });
   });
@@ -102,6 +108,7 @@ describe("browser action runtime", () => {
       input: { id: "n.root-a", text: "local first" },
       session: tabSession(),
       callId: expect.any(String),
+      seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
     });
   });
 
@@ -147,13 +154,24 @@ describe("browser action runtime", () => {
     });
   });
 
-  it("answers a paste's ids once the server took the tree, and rejects when it refused", async () => {
+  it("answers a paste the server refused with none, and says so once, holding what was pasted", async () => {
     useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
     setBrowserLink({ since: vi.fn(), fetchSnapshot: vi.fn(), retryAfter: vi.fn() });
     setPostAction(async (invocation) => failed(invocation.id, "conflict", "refused by the server"));
-    await expect(mutations.addTree("- Pasted row", "md", { parent: null })).rejects.toThrow(
-      "refused by the server",
-    );
+    useUiStore.setState({ toasts: [] });
+    expect(await mutations.addTree("- Pasted row", "md", { parent: "n.root-a" })).toBeNull();
+    const gone = { id: "n.root-a" };
+    setPostAction(async ({ id }) => failed(id, "not_found", "node not found: n.root-a", gone));
+    expect(await mutations.addTree("- Another", "md", { parent: "n.root-a" })).toBeNull();
+    // The empty row a list is pasted in says nothing of its own.
+    const empty = { id: "n.empty", text: "", parent: "n.root-a" };
+    await (
+      await invokeSettled({ id: "node.add", input: empty })
+    ).settled;
+    expect(said()).toEqual([
+      ["Not saved: “- Pasted row”. refused by the server", "- Pasted row"],
+      ["The row you were writing in was deleted.", "- Another"],
+    ]);
   });
 
   it("pushes the ids a batch's local commit minted for adds that named none", async () => {
@@ -185,6 +203,7 @@ describe("browser action runtime", () => {
       input: { ...input, ids },
       session: tabSession(),
       callId: expect.any(String),
+      seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
     });
   });
 

@@ -23,6 +23,7 @@ import {
   browserHost,
   frameRows,
   frameViewOf,
+  getCaretSerializedOffset,
   isPinned,
   keyHint,
   outlinePath,
@@ -30,6 +31,8 @@ import {
   outlineHostOfPane,
   pageTitleInstanceKey,
   providedFrameViews,
+  renderInlineMarkdown,
+  setCaretSerializedOffset,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
@@ -747,6 +750,69 @@ describe("node command palette", () => {
       root.render(<NodeCommandPalette onClose={() => {}} />);
     });
     expect(labels()).toContain("Make your own tag that extends this");
+  });
+
+  it("gives the caret back to the text it was opened from, or what was selected there", async () => {
+    const editor = dom.document.createElement("div") as unknown as HTMLElement;
+    editor.contentEditable = "true";
+    editor.tabIndex = -1;
+    dom.document.body.appendChild(editor as unknown as never);
+    const draw = (text: string) =>
+      renderInlineMarkdown(editor, text, { ink: () => null, name: (id, label) => label ?? id });
+    draw("Plain **node** here");
+    const range = () => dom.document.getSelection().getRangeAt(0);
+    const held = async (before: () => void, while_: () => void = () => {}) => {
+      editor.focus();
+      before();
+      await open("n.plain");
+      dom.document.getSelection().removeAllRanges();
+      expect(dom.document.activeElement).not.toBe(editor);
+      while_();
+      await act(async () => root.render(null));
+      expect(dom.document.activeElement).toBe(editor);
+    };
+
+    await held(() => setCaretSerializedOffset(editor, 9));
+    expect(getCaretSerializedOffset(editor)).toBe(9);
+    // Drawn again meanwhile, as when a command wrote the row.
+    await held(
+      () => setCaretSerializedOffset(editor, 3),
+      () => draw("Plain **node**, tagged"),
+    );
+    expect(getCaretSerializedOffset(editor)).toBe(3);
+    const text = editor.firstChild as unknown as Text;
+    await held(() =>
+      dom.document.getSelection().setBaseAndExtent(text as never, 1, text as never, 4),
+    );
+    expect(range().toString()).toBe("lai");
+  });
+
+  it("keeps Tab going round its own controls, never out to the page", async () => {
+    await open("n.plain");
+    const focused = () => present(dom.document.activeElement, "the focus");
+    /** Press Tab at the focus; whether the menu moved it on, which the browser does not here. */
+    const tab = (shiftKey = false) => {
+      const pressed = new dom.KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => void focused().dispatchEvent(pressed));
+      return pressed.defaultPrevented;
+    };
+    // The commands: the filter is the one control, and keeps the keys.
+    const filter = focused();
+    expect(filter.tagName).toBe("INPUT");
+    expect([tab(), tab(true)]).toEqual([true, true]);
+    expect(focused()).toBe(filter);
+    // A step: from the filter round to the way back to the commands, and back.
+    await pick("Add tag");
+    expect(focused().tagName).toBe("INPUT");
+    expect(tab()).toBe(true);
+    expect(focused().textContent).toBe("Commands");
+    expect(tab(true)).toBe(true);
+    expect(focused().tagName).toBe("INPUT");
   });
 
   it("opens at the step it was opened at", async () => {

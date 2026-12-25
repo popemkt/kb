@@ -7,6 +7,7 @@ import {
   type CommandContext,
   IconButton,
   isCompositionKey,
+  keepTabIn,
   keyHint,
   menuAnchorOf,
   navigate,
@@ -212,13 +213,8 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   });
   const active = rows[keys.activeIndex];
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (isCompositionKey(e.nativeEvent) || keys.handleKeyDown(e) || e.key !== "Tab") return;
-    // Tab goes round the panel's own controls.
-    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button")];
-    const at = stops.findIndex((stop) => stop === document.activeElement);
-    e.preventDefault();
-    stops.at((at + (e.shiftKey ? -1 : 1)) % stops.length)?.focus();
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!isCompositionKey(e.nativeEvent) && !keys.handleKeyDown(e)) keepTabIn(e);
   };
 
   /** A press beside the search field leaves the keys with it. */

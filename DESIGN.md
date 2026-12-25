@@ -3908,6 +3908,40 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
 
     The page sends every write this way (DESIGN-UI.md → Replica sync → Push
     lane).
+  - **What a call saw.** A write may be decided on a graph that has moved on
+    by the time it lands: a tab's, made while kb was away. A call may say
+    what its write takes the place of, as its caller saw it (`seen`, made
+    by `seenOf` in `@kb/model`):
+    - `texts`: each node it edits, with a digest of the text that had. A
+      text written as the caller read it is an edit too.
+    - `values`: each field it changes on a node that stays, with a digest of
+      every value that held, none where it was empty. A node written again
+      as it was says every field it has.
+    - `gone`: each node it deletes, with a digest of its text and its
+      values.
+
+    The commit is refused whole, as a `conflict` that names the node, and
+    the field when it is about one, when it would replace a text that is
+    another one now, take away a value its field did not hold then, or
+    delete a node that changed since or that the caller never saw, such as a
+    row another writer added under a deleted one. It is judged on the state
+    the write lands on (`persistPlannedEffect`), so a write racing it is
+    judged too.
+    - What the write does not take away does not count: a node's place, its
+      children (each is a node of its own), a text it leaves, a value it
+      leaves beside the one it adds or takes away, a row it would have
+      deleted that is gone or was moved out.
+    - A field the caller's own write did not change, and the action changes
+      as it lands (an interceptor's doing), is not judged.
+    - It is about the call's own write. A call made inside it is decided on
+      the graph as it finds it, and carries none.
+    - A call that says nothing is not judged: a command or an agent decides
+      on the graph it reads as it runs. A text read before the call was made
+      is said in the action's input
+      ([Conditional text edits](#conditional-text-edits)).
+
+    The page says it for every write it makes, from what its own commit
+    edited and deleted (DESIGN-UI.md → Replica sync → Push lane).
   - **What a session fills.** A call made in a tab session may leave out
     an input that means "this": the node the person is focused on, the
     canvas they have open. The action says which, on its definition:
@@ -6114,6 +6148,11 @@ edit was based on. The shared planner refuses the whole edit with a
 the same condition again each time the store moves and the edit is
 planned again. A call in a batch reads the text left by its earlier calls.
 
+It is for a text read before the call was made: an agent's that read a node
+and then writes it, an undo step's, a command's that worked on the text for
+a while. What a call finds and replaces as it commits is not said here but
+in its `seen` ([Action registry](#action-registry) → What a call saw).
+
 ### Putting a node back — `node.restore`
 
 `node.restore` takes a delete back. It takes `{nodes, parent, position?,
@@ -6165,17 +6204,17 @@ earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
 `node.delete` does. A failure names its call (`call N:` in the message,
-`details.call`, 0-based), and any failure writes nothing. The result is
-committed once (`persistPlannedEffect`): one integrity check, one approval
-and guard decision over all of it, one transaction-tail record, one undo
-step. Over a store that moved while it was planned, the whole batch is
-planned again, as `node.addTree` is.
+`details.call`, 0-based), with the call's own message beside it
+(`details.reason`), which is what a page shows a person. Any failure writes
+nothing. The result is committed once (`persistPlannedEffect`): one integrity
+check, one approval and guard decision over all of it, one transaction-tail
+record, one undo step. Over a store that moved while it was planned, the
+whole batch is planned again, as `node.addTree` is.
 
 A `node.update` can name fields in `requireUnset` to require that they
-currently hold no values, or in `requireSet` to require that they hold one. A `node.delete` can specify `requireEmptyLine`
-with the draft's parent (null for a top-level row) and exact text. Its node must still have that
-parent and text, with no children or props. A failed precondition is a
-conflict, checked again over the current graph whenever the batch replans.
+currently hold no values, or in `requireSet` to require that they hold one.
+A failed precondition is a conflict, checked again over the current graph
+whenever the batch replans.
 
 The output is `{ ids }`, each call's node in call order. `ids` in the input
 is the same list, one id per call: a `node.add` that names no id of its own

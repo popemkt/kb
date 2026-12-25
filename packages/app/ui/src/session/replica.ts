@@ -34,6 +34,8 @@ export type SyncPhase =
  * comes with an apply that moved it and with every install.
  */
 export interface ReplicaView {
+  /** Whether what the page shows would still be an outline with `tx`, stored nodes all: every child there, under one parent. */
+  stands(tx: StoreTx): boolean;
   apply(tx: StoreTx, rev: number, virtual?: readonly KbNode[]): void;
   install(nodes: KbNode[], rev: number, virtual: readonly KbNode[]): void;
   /** The node as the replica shows it now, which for a held id is its local image. */
@@ -56,6 +58,7 @@ export class Hold {
 }
 
 const LIVE: SyncPhase = { tag: "live" };
+const NOTHING: StoreTx = { upserts: [], deletes: [] };
 const RETRY_INITIAL_MS = 500;
 const RETRY_MAX_MS = 10_000;
 
@@ -67,8 +70,9 @@ export class BrowserReplica {
   private readonly view: ReplicaView;
   private readonly link: () => ReplicaLink | null;
   /**
-   * What the visible replica takes from the events in hand, by id (`null`: it
-   * is gone), not yet applied. Each entry point applies it once, at its end.
+   * What the visible replica takes of the server image, by id (`null`: it is
+   * gone), not yet applied. Each entry point applies it once, at its end, all
+   * of it or, while it does not stand with what is held, none (`standing`).
    */
   private readonly taken = new Map<string, KbNode | null>();
   /** The rev the view was last given; a frame that changes nothing still moves it. */
@@ -194,13 +198,21 @@ export class BrowserReplica {
   }
 
   private install(snapshot: GraphSnapshot): void {
+    const known = [...this.server.keys(), ...this.taken.keys()];
     this.server.clear();
     for (const node of snapshot.nodes) this.server.set(node.id, node);
     this.virtual.clear();
     for (const id of snapshot.virtual ?? []) this.virtual.add(id);
-    this.virtualMoved = false;
+    this.virtualMoved = true;
     this.rev = snapshot.rev;
-    for (const hold of this.confirmedBy(this.rev)) this.holds.delete(hold);
+    this.phase = { tag: "catching-up", from: this.rev };
+    // Frames were ignored while the snapshot was awaited; ask for any after it.
+    this.link()?.since(this.rev);
+    // The snapshot is all there is to take: nothing taken before it stands.
+    this.taken.clear();
+    this.show(this.release(this.confirmedBy(this.rev)));
+    this.show({ upserts: snapshot.nodes, deletes: known.filter((id) => !this.server.has(id)) });
+    if (this.standing() === null) return;
     const shown = new Map(this.server);
     for (const hold of this.holds) {
       for (const id of hold.ids) {
@@ -209,13 +221,10 @@ export class BrowserReplica {
         else shown.delete(id);
       }
     }
-    this.phase = { tag: "catching-up", from: this.rev };
-    // The snapshot is the whole visible replica: nothing taken before it stands.
     this.taken.clear();
     this.shownRev = this.rev;
+    this.virtualMoved = false;
     this.view.install(sortWireNodes([...shown.values()]), this.rev, this.virtualNodes());
-    // Frames were ignored while the snapshot was awaited; ask for any after it.
-    this.link()?.since(this.rev);
   }
 
   /** What `tx` does to the virtual set: a virtual frame is the set's; any other write takes its ids out. */
@@ -280,19 +289,36 @@ export class BrowserReplica {
     for (const node of tx.upserts) this.taken.set(node.id, node);
   }
 
-  /** Apply what was taken, once; a later take of an id replaces an earlier one. */
-  private flush(): void {
-    if (this.taken.size === 0 && this.shownRev === this.rev) return;
+  /**
+   * What was taken, as one change to the page, but for what a write holds by
+   * now, whose release takes it again. Null while it does not stand with what
+   * is held: a row the person moved, and another writer moved too, would be
+   * under two parents, and no write over such an outline is taken. With
+   * nothing held the page becomes the server image, which stands.
+   */
+  private standing(): StoreTx | null {
     const upserts: KbNode[] = [];
     const deletes: string[] = [];
     for (const [id, node] of this.taken) {
+      if (this.isHeld(id)) continue;
       if (node === null) deletes.push(id);
       else upserts.push(node);
     }
-    this.taken.clear();
+    if (this.holds.size === 0) return { upserts, deletes };
+    const stored = upserts.filter((node) => !this.virtual.has(node.id));
+    return this.view.stands({ upserts: stored, deletes }) ? { upserts, deletes } : null;
+  }
+
+  /** Apply what was taken, once, if it stands; a later take of an id replaces an earlier one. */
+  private flush(): void {
+    const tx = this.taken.size === 0 ? NOTHING : this.standing();
+    if (tx !== null) this.taken.clear();
+    const change = tx ?? NOTHING;
+    const moved = this.shownRev !== this.rev || this.virtualMoved;
+    if (!moved && change.upserts.length + change.deletes.length === 0) return;
     this.shownRev = this.rev;
     const virtual = this.virtualMoved ? this.virtualNodes() : undefined;
     this.virtualMoved = false;
-    this.view.apply({ upserts, deletes }, this.rev, virtual);
+    this.view.apply(change, this.rev, virtual);
   }
 }

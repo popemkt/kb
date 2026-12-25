@@ -7,7 +7,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { present, fieldTypeValue, SYSTEM_IDS } from "@kb/model";
+import { present, type FieldType, fieldTypeValue, SYSTEM_IDS } from "@kb/model";
 import { answersOver, GraphIndex, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import {
   derivedWith,
@@ -28,6 +28,7 @@ import type { WireNode } from "@kb/contracts";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { stubOutlineNode } from "@/catalog/fixtures";
 import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import {
@@ -1204,5 +1205,119 @@ describe("a date value keeps the slot's keys", () => {
     expect(committed).toEqual([]);
     expect(container.querySelector('input[aria-label="Date"]')).toBeNull();
     expect(leaked).toBe(0);
+  });
+});
+
+/** The words the toasts shown hold. */
+const held = () => useUiStore.getState().toasts.map((toast) => toast.action?.holds);
+
+describe("a value taken off the page while it is written", () => {
+  let dom: InstalledDom;
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeAll(() => {
+    dom = installDomGlobals();
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(() => {
+    delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+    dom.restore();
+  });
+
+  beforeEach(() => {
+    useUiStore.setState({ toasts: [] });
+    container = dom.window.document.createElement("div") as unknown as HTMLDivElement;
+    dom.window.document.body.appendChild(container as unknown as never);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const field: FieldHandle = {
+    holder: "n.task",
+    values: [],
+    many: false,
+    add: () => undefined,
+    remove: () => undefined,
+    create: () => Promise.resolve(null),
+    openPicker: () => undefined,
+    addSlot: () => undefined,
+    addValue: () => undefined,
+    leave: () => undefined,
+    claimKeyboard: () => undefined,
+    focusSlot: () => undefined,
+  };
+
+  /** Take the slot off the page, as its node deleted, or its value set, by somebody else does. */
+  const takeAway = () => act(async () => root.render(null));
+
+  /** Open the value `value` of a `fieldType` field. */
+  async function open(fieldType: FieldType, value: PropValue) {
+    await act(async () => {
+      root.render(
+        createElement(ValueSlot, {
+          value,
+          fieldType,
+          fieldId: "f.value",
+          context,
+          field,
+          onCommit: () => root.render(null),
+          onFollow: () => undefined,
+        }),
+      );
+    });
+    const slot = present(container.querySelector<HTMLElement>("[data-value-slot]"), "slot");
+    await act(async () => slot.click());
+  }
+
+  /** Type `text` over the value `value` of a `fieldType` field, and leave it open. */
+  async function write(fieldType: FieldType, text: string, value: PropValue = { t: "str", v: "" }) {
+    await open(fieldType, value);
+    const editor = present(container.querySelector<HTMLElement>(".editable"), "editor");
+    editor.textContent = text;
+    return editor;
+  }
+
+  it.each([
+    ["text", "a long note"],
+    ["url", "https://example.com/a"],
+    ["number", "41"],
+  ] as const)("leaves the words typed in a %s with a toast", async (fieldType, words) => {
+    await write(fieldType, words, fieldType === "number" ? { t: "num", v: 4 } : undefined);
+    await takeAway();
+    expect(held()).toEqual([{ of: "n.task", what: "Value", text: words }]);
+  });
+
+  it("leaves a date being picked with one too", async () => {
+    await open("date", { t: "str", v: "2026-10-01" });
+    const input = present(container.querySelector('input[aria-label="Date"]'), "input");
+    const down = new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true });
+    await act(async () => void input.dispatchEvent(down as unknown as Event));
+    await takeAway();
+    expect(held()).toEqual([{ of: "n.task", what: "Value", text: "2026-10-02" }]);
+  });
+
+  it("never holds what was typed in a secret, nor an edit with nothing in it", async () => {
+    await write("secret", "sk-live-0123456789");
+    await takeAway();
+    await write("text", "");
+    await takeAway();
+    expect(held()).toEqual([]);
+  });
+
+  it("holds nothing once the edit was kept, though keeping it draws the value anew", async () => {
+    const editor = await write("text", "kept");
+    await act(async () => {
+      editor.dispatchEvent(
+        new dom.window.FocusEvent("focusout", { bubbles: true }) as unknown as Event,
+      );
+    });
+    expect(container.querySelector("[data-value-slot]")).toBeNull();
+    expect(held()).toEqual([]);
   });
 });

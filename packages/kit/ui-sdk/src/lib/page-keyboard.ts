@@ -6,6 +6,7 @@
  * focus from anything a person is using.
  */
 import type { MouseEvent as ReactMouseEvent } from "react";
+import { isPrintableKey } from "@kb/keybindings";
 import { popoverOpen } from "../components/use-dismiss";
 import { asInstance } from "./dom";
 import { nothingHovers } from "./viewport";
@@ -16,6 +17,15 @@ const ROW = "[data-node-row='true']";
 
 /** What marks the element that holds its page's keyboard. */
 export const PAGE_KEYBOARD = { [MARK]: "true", tabIndex: -1 } as const;
+
+/** What a person does that may move the focus: a key, and a press from its start to its end. */
+const INPUTS = ["keydown", "pointerdown", "pointerup", "pointercancel"] as const;
+
+/** One of them being answered: whether it left the focus to be held, and the end of it. */
+interface Answer {
+  held: boolean;
+  done?: number;
+}
 
 /** Whether `el` holds its page's keyboard. */
 function holdsPageKeyboard(el: Element | null): boolean {
@@ -49,10 +59,12 @@ export function focusPageIn(region: Element | null): boolean {
 /**
  * Hold the keyboard for `page` while a person is in its pane: it takes the
  * focus as they enter the pane, from nothing or from the pane they left, and
- * again whenever what had the focus is taken away, which no event tells. It
- * waits for the key or press that took it away to be done, since one may
- * send the focus on itself, as a Tab does. An open popover keeps its own.
- * Returns how to let go.
+ * again whenever what had the focus is taken away, which no event tells: at
+ * once, so no letter being typed falls on nothing. A press, or a key that is
+ * no letter, may send the focus on itself, as a Tab does, so what one took
+ * away, or a press left on nothing, is held once it is done; a Tab past the
+ * last control goes on out of the page. An open popover keeps its own, and so does text a person has
+ * marked, to be copied. Returns how to let go.
  */
 export function holdKeyboard(page: HTMLElement): () => void {
   const { ownerDocument: doc } = page;
@@ -62,18 +74,31 @@ export function holdKeyboard(page: HTMLElement): () => void {
   const otherPane =
     (from?.closest(PANE) ?? null) !== null && page.closest(PANE)?.contains(from) === false;
   if (otherPane || focusIsFree(from)) focusPage(page);
-  let waiting: number | null = null;
+  let answering: Answer | null = null;
   const hold = () => {
-    waiting = null;
-    if (focusIsLost(doc.activeElement) && !popoverOpen()) focusPage(page);
+    if (!focusIsLost(doc.activeElement) || popoverOpen()) return;
+    if (answering !== null) answering.held = true;
+    else if (doc.getSelection()?.isCollapsed !== false) focusPage(page);
   };
-  const taken = new view.MutationObserver(() => {
-    if (waiting === null && focusIsLost(doc.activeElement)) waiting = view.setTimeout(hold);
-  });
+  const answer = (e: Event) => {
+    if (e instanceof view.KeyboardEvent && isPrintableKey(e.key) && !e.ctrlKey && !e.metaKey)
+      return;
+    view.clearTimeout(answering?.done);
+    const now: Answer = { held: e.type !== "keydown" || answering?.held === true };
+    answering = now;
+    if (e.type === "pointerdown") return;
+    now.done = view.setTimeout(() => {
+      answering = null;
+      if (now.held) hold();
+    });
+  };
+  for (const input of INPUTS) view.addEventListener(input, answer, true);
+  const taken = new view.MutationObserver(hold);
   taken.observe(doc.body, { childList: true, subtree: true });
   return () => {
     taken.disconnect();
-    if (waiting !== null) view.clearTimeout(waiting);
+    view.clearTimeout(answering?.done);
+    for (const input of INPUTS) view.removeEventListener(input, answer, true);
   };
 }
 

@@ -1,15 +1,21 @@
 import { logError } from "./log";
 
+/** Words only a toast still has: the node they were written in, what of it they were to be, and what they are. */
+export interface HeldText {
+  readonly of: string;
+  readonly what: "Text" | "Value";
+  readonly text: string;
+}
+
 /** The one thing a toast may offer to do about what it says. */
 export interface ToastAction {
   readonly label: string;
   readonly run: () => void;
   /**
-   * What only this toast still has, by name: a row's words that were not
-   * saved. It stays until it is pressed, and only a newer one that holds the
-   * same takes its place.
+   * Words only this toast still has. It stays until it is pressed, and only a
+   * newer one of the same node takes its place, once no word is lost by that.
    */
-  readonly holds?: string;
+  readonly holds?: HeldText;
   /** Whether pressing it would still do what it says; the toast offers it only while it would. */
   readonly stands: () => boolean;
   /** Hear when `stands` may answer otherwise. */

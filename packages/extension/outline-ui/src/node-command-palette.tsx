@@ -8,6 +8,7 @@ import {
   CREATE_ROW_ID,
   isCompositionKey,
   keyChordEvent,
+  keepTabIn,
   keyHint,
   menuAnchorOf,
   nothingHovers,
@@ -179,8 +180,9 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
   /** ⌘K again: the words typed are searched for in everything, from any step. */
   const searchTyped = () => void commands.find((c) => c.takesQuery)?.run();
 
-  /** The filter's keys, wherever in the menu the focus rests but on a control of its own. */
-  const onKeyDown = (e: React.KeyboardEvent) => {
+  /** The filter's keys, wherever in the menu the focus rests but on a control of its own; Tab goes between them. */
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (keepTabIn(e)) return;
     if (e.target === panelRef.current) inputRef.current?.focus();
     else if (e.target !== inputRef.current) return;
     if (isCompositionKey(e.nativeEvent)) return;

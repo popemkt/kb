@@ -145,9 +145,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // `node.restore`, an action and a call of `node.batch`, puts a deleted node
 // back; an earlier page undoes a delete with `node.add`s, as it did: no new
 // protocol.
+// The page also sends what each write saw itself take the place of (`seen`),
+// in place of a typed text's `expectedText` and `node.delete`'s
+// `requireEmptyLine`, which is gone; a server of an earlier protocol drops it
+// and would write over another writer's words.
 const RECORDED = {
   protocol: 15,
-  fingerprint: "cba252f77fffbf37393e628a21ed15cd8006152df534f6d8f22dbcfa422f7dc5",
+  fingerprint: "7796ee22ee6b5f1e02d88fab4ce0adac7dce9b15802d15defe0215968df5cf47",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

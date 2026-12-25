@@ -17,6 +17,7 @@
  * canvas card's port handles attachments and text paste.
  */
 import type { ContributionEntry } from "@kb/plugin";
+import { excerptOf, isEmptyRow } from "@kb/model";
 import type { OutlineFormatId } from "@kb/outline-paste";
 import { browserHost } from "../host";
 import { isImageFile } from "./image-files";
@@ -195,17 +196,12 @@ function placeOf(id: string): { readonly parent: string | null; readonly positio
   return { parent: null };
 }
 
-/** A row that holds nothing: no text, no fields or tags, no children. */
-function holdsNothing(id: string, text: string): boolean {
+/** Whether the row at `site` is empty (`isEmptyRow`) with the text its editor shows, which the graph may not hold yet. */
+function isEmptyAt(site: IngestSite): boolean {
   const node = browserHost()
     .wireNodes()
-    .find((n) => n.id === id);
-  return (
-    text.trim() === "" &&
-    node !== undefined &&
-    node.children.length === 0 &&
-    Object.keys(node.props).length === 0
-  );
+    .find((n) => n.id === site.nodeId);
+  return node !== undefined && isEmptyRow({ ...node, text: site.text });
 }
 
 /** The row `id`'s text as the page holds it now, or undefined when it is gone. */
@@ -233,10 +229,7 @@ function reached(id: string): Promise<void> {
 
 /** `words` as a sentence lists them, each once and clipped, the rest of a long list counted. */
 function listed(words: readonly string[], most = 3): string {
-  const once = [...new Set(words)].map((word) => {
-    const line = word.replaceAll(/\s+/gu, " ");
-    return line.length > 40 ? `${line.slice(0, 40)}…` : line;
-  });
+  const once = [...new Set(words)].map((word) => excerptOf(word.replaceAll(/\s+/gu, " ")));
   const over = once.length - most;
   const shown = over > 1 ? [...once.slice(0, most), `${over} more`] : once;
   return shown.length < 2 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
@@ -282,7 +275,7 @@ async function whileThere<A>(work: (there: () => boolean) => Promise<A>): Promis
  * Add `tree` after the row `site` names, in one transaction, and put the
  * caret at the end of the last node it made, every row above it that the tree
  * made open. A tag, a field or a reference the tree names that is not here
- * stays text, and the person is told which. A row that held nothing was
+ * stays text, and the person is told which. An empty row was
  * where the person meant the tree to go: the tree takes its place (`addTree`'s
  * `over`). The caret goes to the last row the server answered when that row
  * reaches the page, unless the person has gone on meanwhile: a server that is
@@ -296,13 +289,15 @@ async function addTreeAt(
   there: () => boolean,
 ): Promise<void> {
   const host = browserHost();
-  const empty = holdsNothing(site.nodeId, site.text);
+  const empty = isEmptyAt(site);
   const { parent, position } = placeOf(site.nodeId);
-  const { ids, text } = await host.writes.addTree(tree, format, {
+  const added = await host.writes.addTree(tree, format, {
     parent,
     ...(position === undefined ? {} : { position: empty ? position : position + 1 }),
-    ...(empty ? { over: { id: site.nodeId, text: site.text } } : {}),
+    ...(empty ? { over: site.nodeId } : {}),
   });
+  if (added === null) return;
+  const { ids, text } = added;
   if (text.length > 0) toast(pastedNotice(ids.length, text), "info");
   const last = ids.at(-1);
   if (last === undefined) return;

@@ -5,7 +5,7 @@
 // behind, the next key does something. What has the focus goes with what is
 // removed, and only a real page tells: a mouse gives a pressed button the
 // focus, and the browser says nothing when it takes the button away.
-import { FIELD_TYPE_OPTION_IDS } from "@kb/model";
+import { FIELD_TYPE_OPTION_IDS, seenOf } from "@kb/model";
 import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 
@@ -246,14 +246,21 @@ test("a pane opened beside the others takes the keyboard, from whichever pane it
   await expect(third.locator('[contenteditable="true"]')).toHaveText("written here");
 });
 
+/** The page's write of row `ok.a`'s text, over the text `from`. */
+function written(from: string, text: string) {
+  const node = { id: "ok.a", props: {}, children: [], createdAt: "", updatedAt: "" };
+  const seen = seenOf([{ before: { ...node, text: from }, after: { ...node, text } }]);
+  return { input: { id: "ok.a", text }, seen };
+}
+
 test("a line break is one write, and says nothing of it", async ({ page, request }) => {
   await page.goto(`/node/${PAGE}`);
   await edit(page, "ok.a");
-  const writes: { readonly id: string; readonly input: unknown }[] = [];
+  const writes: { readonly input: unknown; readonly seen: unknown }[] = [];
   page.on("request", (sent) => {
     if (!sent.url().endsWith("/api/action")) return;
-    const call = sent.postDataJSON() as { id: string; input: unknown };
-    if (call.id === "node.update") writes.push(call);
+    const { id, input, seen } = sent.postDataJSON() as Record<"id" | "input" | "seen", unknown>;
+    if (id === "node.update") writes.push({ input, seen });
   });
   await page.keyboard.press("Shift+Enter");
   await expect.poll(async () => (await held(request, "ok.a")).text).toBe("alpha\n");
@@ -261,10 +268,7 @@ test("a line break is one write, and says nothing of it", async ({ page, request
   await expect.poll(async () => (await held(request, "ok.a")).text).toBe("alpha\ntwo");
   await expect(page.locator('[data-kind="error"]')).toHaveCount(0);
   // The break and the word, each written over the text before it.
-  expect(writes.map((sent) => sent.input)).toEqual([
-    { id: "ok.a", text: "alpha\n", expectedText: "alpha" },
-    { id: "ok.a", text: "alpha\ntwo", expectedText: "alpha\n" },
-  ]);
+  expect(writes).toEqual([written("alpha", "alpha\n"), written("alpha\n", "alpha\ntwo")]);
 });
 
 test("Enter after a reference picked goes on to the next row, and F2 edits the words", async ({

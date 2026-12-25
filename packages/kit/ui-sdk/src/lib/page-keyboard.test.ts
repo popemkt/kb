@@ -57,8 +57,16 @@ function press(control: HTMLElement): boolean {
 }
 
 const focused = () => document.activeElement;
-/** What was removed, heard. */
-const heard = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** What was removed, heard, before anything else a person does is. */
+const heard = () => Promise.resolve();
+/** A key or a press, heard and done. */
+const done = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Hear an `input` of a person at the focus. */
+const input = (type: string, event: Event = new window.Event(type)) =>
+  (document.activeElement ?? document.body).dispatchEvent(event);
+/** Hear `key` pressed at the focus. */
+const pressKey = (key: string, held: KeyboardEventInit = {}) =>
+  input("keydown", new window.KeyboardEvent("keydown", { ...held, key }));
 
 describe("holding the keyboard for a page", () => {
   it("takes it as its pane is entered, from nothing or from the pane left", () => {
@@ -83,7 +91,7 @@ describe("holding the keyboard for a page", () => {
     expect(focused()).toBe(search);
   });
 
-  it("takes it back whenever what had it is taken away, until it is let go of", async () => {
+  it("takes it back at once whenever what had it is taken away, until it is let go of", async () => {
     const { page, row } = pane("first");
     const letGo = holdKeyboard(page);
     for (const at of [row, page, document.body]) {
@@ -110,13 +118,95 @@ describe("holding the keyboard for a page", () => {
     const letGo = holdKeyboard(page);
     const gone = box(row);
     gone.focus();
+    pressKey("Tab");
     gone.remove();
     // The browser moves the focus on from what is gone once the key is heard.
-    await Promise.resolve();
+    await heard();
     expect(focused()).toBe(document.body);
     next.focus();
-    await heard();
+    await done();
     expect(focused()).toBe(next);
+    letGo();
+  });
+
+  it("takes it at once from what goes as a letter is typed, for the next one", async () => {
+    const { page, row } = pane("first");
+    const letGo = holdKeyboard(page);
+    const typeAsItGoes = async (key: string, held?: KeyboardEventInit) => {
+      const gone = box(row);
+      gone.focus();
+      pressKey(key, held);
+      gone.remove();
+      await heard();
+      return focused();
+    };
+    expect(await typeAsItGoes("a")).toBe(page);
+    // A shortcut is a key that may send it on.
+    for (const held of [{ metaKey: true }, { ctrlKey: true }]) {
+      expect(await typeAsItGoes("k", held)).toBe(document.body);
+      await done();
+      expect(focused()).toBe(page);
+    }
+    letGo();
+  });
+
+  it("has it once a key that took it away is done, and lets a Tab past the last control go", async () => {
+    const { page, row } = pane("first");
+    const letGo = holdKeyboard(page);
+    row.focus();
+    pressKey("Tab");
+    row.blur();
+    await done();
+    expect(focused()).toBe(document.body);
+    const gone = box(row);
+    gone.focus();
+    pressKey("Backspace");
+    gone.remove();
+    await heard();
+    expect(focused()).toBe(document.body);
+    await done();
+    expect(focused()).toBe(page);
+    letGo();
+  });
+
+  it("takes it once a press that left it on nothing is over", async () => {
+    const { page, row } = pane("first");
+    const letGo = holdKeyboard(page);
+    for (const end of ["pointerup", "pointercancel"]) {
+      row.focus();
+      input("pointerdown");
+      // The browser takes the focus from the row: what is pressed takes none.
+      row.blur();
+      box(row).remove();
+      await done();
+      expect(focused()).toBe(document.body);
+      input(end);
+      await done();
+      expect(focused()).toBe(page);
+    }
+    letGo();
+    row.focus();
+    row.blur();
+    input("pointerup");
+    await done();
+    expect(focused()).toBe(document.body);
+  });
+
+  it("leaves text a person marked beside the page to be copied", async () => {
+    const { page, row } = pane("first");
+    const beside = box(document.body);
+    beside.textContent = "words to copy";
+    const letGo = holdKeyboard(page);
+    row.focus();
+    row.blur();
+    document.getSelection()?.selectAllChildren(beside);
+    input("pointerup");
+    await done();
+    expect(focused()).toBe(document.body);
+    document.getSelection()?.collapse(beside, 0);
+    input("pointerup");
+    await done();
+    expect(focused()).toBe(page);
     letGo();
   });
 

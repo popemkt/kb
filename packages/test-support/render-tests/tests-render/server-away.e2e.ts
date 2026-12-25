@@ -141,3 +141,83 @@ test("draws what it holds while its server is away, and opens the rest by itself
   await expect(row(page, "a row")).toBeVisible();
   await expect(status(page)).toHaveText("live");
 });
+
+test("keeps what another writer made meanwhile, and says which of its own writes that refused", async ({
+  page,
+  request,
+}) => {
+  const parent = await add(request, "two writers", ROOT);
+  const list = await add(request, "buy milk and eggs", parent);
+  const old = await add(request, "an old row", parent);
+  const first = await add(request, "a first row", parent);
+  const reach = await reachOf(page);
+  await page.goto(`/node/${parent}`);
+  await expect(status(page)).toHaveText("live");
+
+  // An empty row, there on the server too, that the page cleans up when it is left.
+  await editEnd(page, "a first row");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => childTexts(request, parent)).toHaveLength(4);
+  const { node } = await invoke<{ node: { children: Array<{ id: string; text: string }> } }>(
+    request,
+    "node.get",
+    { id: parent, depth: 1 },
+  );
+  const empty = node.children.find(({ text }) => text === "")?.id;
+
+  await reach(false);
+  await row(page, "buy milk and eggs").click();
+  await page.keyboard.press("Home");
+  for (const _ of "buy milk") await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await row(page, "an old row").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Delete");
+  await expect(row(page, "an old row")).toHaveCount(0);
+
+  await invoke(request, "node.update", { id: empty, text: "theirs, in the empty row" });
+  await invoke(request, "node.update", { id: list, text: "buy milk and eggs and bread" });
+  await add(request, "theirs, under the old row", old);
+  await invoke(request, "node.update", { id: first, text: "a first row, theirs" });
+  await reach(true);
+  await expect(status(page)).toHaveText("live", { timeout: 30_000 });
+
+  const told = (text: string) => page.locator(".kb-toast", { hasText: text });
+  await expect(told("“theirs, under the old row” was added after you last saw it")).toBeVisible();
+  const words = told("“buy milk");
+  await expect(words).toContainText("The node’s text changed.");
+  await expect(words.getByRole("button", { name: "Copy text" })).toBeVisible();
+  // The empty row stays without a word: nobody asked for it to go.
+  await expect(page.locator(".kb-toast")).toHaveCount(2);
+
+  const kept = [
+    "buy milk and eggs and bread",
+    "an old row",
+    "a first row, theirs",
+    "theirs, in the empty row",
+  ];
+  await expect.poll(() => childTexts(request, parent)).toEqual(kept);
+  expect(await childTexts(request, old)).toEqual(["theirs, under the old row"]);
+  for (const text of kept) await expect(row(page, text)).toBeVisible();
+});
+
+test("gives a row's next letters to no other row once another writer deletes it", async ({
+  page,
+  request,
+}) => {
+  const parent = await add(request, "a row taken away", ROOT);
+  await add(request, "above", parent);
+  const taken = await add(request, "written in", parent);
+  await page.goto(`/node/${parent}`);
+  await expect(status(page)).toHaveText("live");
+  await editEnd(page, "written in");
+  await page.keyboard.type(" now");
+  await expect.poll(() => childTexts(request, parent)).toEqual(["above", "written in now"]);
+
+  await invoke(request, "node.delete", { id: taken });
+  const told = page.locator(".kb-toast", { hasText: "The row you were writing in was deleted." });
+  await expect(told.getByRole("button", { name: "Copy text" })).toBeVisible();
+  await expect(row(page, "written in now")).toHaveCount(0);
+  await page.keyboard.type("more");
+  await expect.poll(() => childTexts(request, parent)).toEqual(["above", "more"]);
+});

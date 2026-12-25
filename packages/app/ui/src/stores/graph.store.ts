@@ -694,6 +694,8 @@ function typedLast(edited: string | null): boolean {
 }
 
 function dropUndo(entry: UndoEntry): void {
+  // A press may have taken it already: with nothing to write, it goes back nowhere (`takeStep`).
+  entry.inverse = [];
   useGraphStore.setState((s) => ({
     undoStack: s.undoStack.filter((held) => held !== entry),
     redoStack: s.redoStack.filter((held) => held !== entry),

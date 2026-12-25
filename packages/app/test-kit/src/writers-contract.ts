@@ -6,7 +6,13 @@
 import { expect } from "bun:test";
 import fc from "fast-check";
 import { Effect, Fiber } from "effect";
-import { KbStore, onWire, type EffectStore, type KbContext } from "@kb/contracts";
+import {
+  KbStore,
+  onWire,
+  type ActionRequest,
+  type EffectStore,
+  type KbContext,
+} from "@kb/contracts";
 import { present, rankOf, SYSTEM_IDS, type DomainError, type KbNode } from "@kb/model";
 import { persistPlannedEffect } from "@kb/operations";
 import { IN_PROCESS_WIRE, invokeReceiptEffect, kbRuntimeLayer } from "@kb/runtime";
@@ -20,9 +26,9 @@ import {
 } from "./store-session.ts";
 
 /** Land a competing write after the action's plan and before its first commit. */
-const raceAction = Effect.fn("storeContract.raceAction")(function* (
+export const raceAction = Effect.fn("storeContract.raceAction")(function* (
   ctx: KbContext,
-  action: { id: string; input: unknown },
+  action: ActionRequest,
   competing: Effect.Effect<unknown, DomainError>,
 ) {
   let attempts = 0;

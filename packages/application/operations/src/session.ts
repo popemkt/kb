@@ -8,6 +8,7 @@ import {
   SYSTEM_IDS,
   type DomainError,
   domainError,
+  seenError,
   txIntegrityError,
   writeRefusalMessage,
   writesOf,
@@ -372,6 +373,11 @@ export interface PlannedWrite {
  * failure. Answers what was committed, or null when `plan` had nothing to
  * write.
  *
+ * A call that says what it saw (`ActionRequest.seen`, DESIGN.md → What a call
+ * saw) is refused here when what the write planned takes the place of is
+ * something else now. That is judged on the state the write lands
+ * on, and is the plan's refusal: planned again, it would be refused again.
+ *
  * What a plan reads is the session's own state, not a copy of it. When
  * another call of this session commits while a plan waits (on a file it
  * reads, say), the plan has read two states, so whatever it answered, a
@@ -401,6 +407,13 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
       if (write === null || (write.upserts.length === 0 && write.deletes.length === 0))
         return Result.succeed(write);
       const tx: StoreTx = { upserts: [...write.upserts], deletes: [...write.deletes] };
+      const saw = (yield* CurrentCall)?.invocation.seen;
+      const nodeOf = (id: NodeId) => stored.get(id);
+      const other = saw === undefined ? null : seenError(saw, writesOf(tx, nodeOf), nodeOf);
+      if (other !== null) {
+        const { message, ...where } = other;
+        return yield* domainError("conflict", message, where);
+      }
       const restores = write.restored ?? options.restores;
       return yield* Effect.result(
         Effect.as(

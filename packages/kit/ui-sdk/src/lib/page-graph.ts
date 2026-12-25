@@ -66,7 +66,7 @@ export interface PageGraphPort {
    * moving.
    */
   readonly reached: (id: string) => PageGraphState | null;
-  /** Delete a transient through the ordered write lane, without an undo entry. */
+  /** Delete the row `id` while it is empty (`isEmptyRow`), here and on the server, without an undo step. */
   readonly drop: (id: string) => void;
 }
 

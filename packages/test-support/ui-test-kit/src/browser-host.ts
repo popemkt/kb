@@ -106,6 +106,7 @@ const INERT_WRITES: PageWrites = {
   setFieldTargetQuery: done,
   splitNode: none,
   deleteNode: refused,
+  consumeDraft: refused,
   mergeNextIntoThis: done,
   mergeWithPrevious: done,
   indentNodes: done,

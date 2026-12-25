@@ -58,6 +58,22 @@ export function typeRefsOf(node: Pick<NodeLike, "props"> | undefined): NodeId[] 
 }
 
 /**
+ * Whether a row is empty: it has no text but spaces, no children, and no
+ * value but its tags, which a row made in a tag's list has before anything is
+ * written in it. The one meaning of it, for a row that goes when it is left
+ * empty and for one a paste takes the place of.
+ */
+export function isEmptyRow(node: Pick<NodeLike, "text" | "props" | "children">): boolean {
+  return (
+    node.text.trim() === "" &&
+    node.children.length === 0 &&
+    Object.entries(node.props).every(
+      ([field, values]) => values.length === 0 || field === SYSTEM_IDS.typeField,
+    )
+  );
+}
+
+/**
  * The tags among `nodes` whose text is `name`, by id: how a reader that
  * knows a tag only by its name (`rule`, `gap`) finds it. Names are not
  * unique, so there may be several.

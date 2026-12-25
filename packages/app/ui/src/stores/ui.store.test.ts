@@ -29,26 +29,41 @@ describe("toast list (closing audit P2-5)", () => {
   });
 });
 
-const holding = (id: number, holds: string): Omit<Toast, "count"> => ({
+const holding = (id: number, of: string, text = "words"): Omit<Toast, "count"> => ({
   id,
   kind: "error",
   text: "Not saved",
   action: {
     label: "Copy text",
-    holds,
+    holds: { of, what: "Text", text },
     run: () => {},
     stands: () => true,
     subscribe: () => () => undefined,
   },
 });
 
-describe("a toast that holds something only it still has", () => {
-  it("gives way only to a newer one that holds the same", () => {
+describe("a toast that holds words only it still has", () => {
+  it("gives way only to a newer one of the same row", () => {
     let toasts: Toast[] = [];
     for (let i = 1; i <= TOAST_LIMIT + 2; i++) toasts = withToast(toasts, holding(i, `row ${i}`));
     for (let i = 10; i < 20; i++) toasts = push(toasts, i, `message ${i}`);
     toasts = withToast(toasts, holding(20, "row 2"));
     expect(toasts.map((t) => t.id)).toEqual([1, 3, 4, 5, 17, 18, 19, 20]);
+  });
+
+  it("never takes a word with it: the fuller words go on, and others stay beside them", () => {
+    const words = (texts: readonly string[]) =>
+      texts
+        .reduce<Toast[]>((toasts, text, i) => withToast(toasts, holding(i, "row", text)), [])
+        .map(({ id, action, count }) => [id, action?.holds?.text, count]);
+    expect(words(["typed", "typed on"])).toEqual([[1, "typed on", 1]]);
+    // The page went back to an older text of the row, and says that of it.
+    expect(words(["typed on", "typed"])).toEqual([[1, "typed on", 1]]);
+    expect(words(["typed on", "typed", "typed on"])).toEqual([[2, "typed on", 1]]);
+    expect(words(["typed on", "another"])).toEqual([
+      [0, "typed on", 1],
+      [1, "another", 1],
+    ]);
   });
 
   it("stays until it is dismissed, while the rest leave", () => {

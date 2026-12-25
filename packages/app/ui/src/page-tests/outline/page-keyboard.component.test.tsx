@@ -8,7 +8,12 @@ import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
-import { outlineInstanceKey, syncUiPlugins } from "@kb/ui-sdk";
+import {
+  asInstance,
+  getCaretSerializedOffset,
+  outlineInstanceKey,
+  syncUiPlugins,
+} from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { OutlineColumn, outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { mutations } from "@/actions/mutations";
@@ -36,6 +41,9 @@ async function press(key: string, mods: KeyboardEventInit = {}): Promise<void> {
   });
   await settle();
 }
+
+/** What the toasts say, and the words each holds. */
+const said = () => useUiStore.getState().toasts.map(({ text, action }) => [text, action?.holds]);
 
 describe("the page's keyboard", () => {
   let dom: Window;
@@ -225,6 +233,39 @@ describe("the page's keyboard", () => {
     expect(document.activeElement).toBe(column());
   });
 
+  it("goes back to the row, its caret where it was, after a press on nothing beside the page", async () => {
+    await open();
+    const first = present(rowsOf(PAGE)[0], "the first row");
+    const beside = document.createElement("p");
+    beside.textContent = "beside the page";
+    document.body.append(beside);
+    /** Press `beside`, which takes no focus, so the browser takes the focus and the caret away. */
+    const pressBeside = async () => {
+      beside.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      const from = asInstance(document.activeElement, HTMLElement);
+      // happy-dom's blur() tells nobody of a contenteditable's.
+      if (from?.isContentEditable === true)
+        from.dispatchEvent(new MouseEvent("focusout", { bubbles: true }));
+      from?.blur();
+      document.getSelection()?.collapse(beside.firstChild, 2);
+      expect(document.activeElement).toBe(document.body);
+      beside.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      await settle();
+    };
+    await act(async () => store().selectNode(first, keyOf(first)));
+    await settle();
+    await pressBeside();
+    expect(document.activeElement?.getAttribute("data-instance-key")).toBe(keyOf(first));
+    await act(async () => store().activateNode(first, 3, keyOf(first)));
+    await settle();
+    const text = present(asInstance(document.activeElement, HTMLElement), "the text");
+    expect(getCaretSerializedOffset(text)).toBe(3);
+    await pressBeside();
+    expect(document.activeElement).toBe(text);
+    expect(getCaretSerializedOffset(text)).toBe(3);
+    beside.remove();
+  });
+
   it("stays with the text edited when a bullet is pressed", async () => {
     await open();
     const [first, second] = rowsOf(PAGE).map((id) => present(id, "a row"));
@@ -268,5 +309,44 @@ describe("the page's keyboard", () => {
     expect(document.activeElement).toBe(column());
     await press("x");
     expect(document.activeElement?.textContent).toBe("x");
+  });
+
+  describe("once another writer deletes a row", () => {
+    const [id = "", beside] = fixtureGraph.nodes.find((node) => node.id === PAGE)?.children ?? [];
+    const deletedElsewhere = async (change: "tx" | "resync"): Promise<void> => {
+      const left = fixtureGraph.nodes
+        .filter((node) => node.id !== id)
+        .map((node) => ({ ...node, children: node.children.filter((child) => child !== id) }));
+      await act(async () => {
+        const graph = useGraphStore.getState();
+        if (change === "tx") {
+          const parent = left.filter((node) => node.id === PAGE);
+          graph.applyTx(parent, [id], { rev: 2 });
+        } else graph.refreshFromWire(left, 2);
+      });
+      await settle();
+    };
+    it.each(["tx", "resync"] as const)(
+      "is the page's when that row was being written in, whose words stay in reach (%s)",
+      async (change) => {
+        await open();
+        await act(async () => store().activateNode(id, "end"));
+        await settle();
+        const text = present(document.activeElement, "the row edited").textContent;
+        await deletedElsewhere(change);
+        expect([store().activeNodeId, store().selectedNodeId]).toEqual([null, null]);
+        expect(document.activeElement).toBe(column());
+        const why = "The row you were writing in was deleted.";
+        expect(said()).toEqual([[why, { of: id, what: "Text", text }]]);
+      },
+    );
+
+    it("stays with the row beside it when it was only selected, without a word", async () => {
+      await open();
+      await press("ArrowDown");
+      expect(store().selectedNodeId).toBe(id);
+      await deletedElsewhere("tx");
+      expect([store().selectedNodeId, said()]).toEqual([beside, []]);
+    });
   });
 });

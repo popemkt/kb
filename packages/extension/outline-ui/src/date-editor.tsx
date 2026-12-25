@@ -78,6 +78,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
     commit: finish,
     cancel,
     softBreak: () => undefined,
+    draft: () => (text === initialText ? null : text),
     atEnd: () => {
       const at = inputRef.current?.selectionStart ?? text.length;
       return text.trim() !== "" && at >= text.length;

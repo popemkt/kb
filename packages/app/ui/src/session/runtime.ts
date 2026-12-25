@@ -20,7 +20,7 @@ import {
   kbStoreLayer,
   onWire,
 } from "@kb/contracts";
-import type { KbNode, StoreTx } from "@kb/model";
+import { excerptOf, seenOf, writesOf, type KbNode, type StoreTx } from "@kb/model";
 import {
   DatalogError,
   type NodeIndex,
@@ -40,14 +40,16 @@ import { Unreached } from "@/api/reach";
 import { inTabSession, mint } from "@/api/tab-session";
 import {
   answerMessage,
-  copyText,
+  type HeldText,
   pageCapturePlanner,
   type QueryAnswer,
   type QueryAnswers,
   toast,
-  type ToastAction,
+  toastHolding,
+  toastRowDeleted,
   uiKernelReader,
   failureText,
+  isMissing,
 } from "@kb/ui-sdk";
 import { livePageCatalog } from "@/lib/view-catalog";
 import { BrowserStore, type LocalCommitChange } from "./browser-store";
@@ -199,6 +201,7 @@ export function replaceBrowserSession(
       nodes,
       rev,
       {
+        stands: (tx) => store.stands(tx),
         apply: view.applyServerTx,
         install: view.installServerSnapshot,
         local: (id) => index.getNode(id),
@@ -425,10 +428,7 @@ export async function commitLocal(invocation: ActionRequest): Promise<{
 
 type Failure = ReturnType<typeof failed>;
 
-/**
- * What a write the server refused after the page made it says of itself;
- * null when nothing is said here.
- */
+/** What a write the server refused after the page made it says of itself; null says nothing. */
 export type RefusalWords = (failure: Failure) => string | null;
 
 /**
@@ -446,7 +446,7 @@ function settledOf(
 ): Promise<ActionReceipt> {
   const { id, context } = made;
   const refused = (failure: Failure): void => {
-    if (words === undefined) return sayUnsaved(failureText(failure), sent().input);
+    if (words === undefined) return sayUnsaved(failure, sent().input);
     const said = words(failure);
     if (said !== null) toast(said);
   };
@@ -472,32 +472,75 @@ function settledOf(
   );
 }
 
-/** How much of a text that was not saved its toast says, to tell it from another's. */
-const SAID = 40;
+/** The words a value a field was given is written with: a text's, or a number's; none for a node or a box. */
+function writtenAs(value: unknown): string | null {
+  if (!Predicate.isObject(value)) return null;
+  const { t, v } = value;
+  return (t === "str" && typeof v === "string") || (t === "num" && typeof v === "number")
+    ? String(v)
+    : null;
+}
 
 /**
- * Say that a write of `input` was refused, and why. The text it was to save is
- * in no row now, so the toast holds it and offers it to be copied; where the
- * browser allows no copy, the toast shows it whole.
+ * The words a write of `input` was to save, in order: a row's text, a
+ * field's values as they are written, a tree's text, which is of the node it
+ * goes under; a batch's are its calls'.
  */
-function sayUnsaved(why: string, input: unknown): void {
-  const { id, text } = Predicate.isObject(input) ? input : {};
-  if (typeof id !== "string" || typeof text !== "string" || text === "") {
-    toast(`Not saved: ${why}`);
+function wordsIn(input: unknown): HeldText[] {
+  if (!Predicate.isObject(input)) return [];
+  const { id, parent, text, outline, calls, setProps } = input;
+  if (Array.isArray(calls))
+    return calls.flatMap((call) => (Predicate.isObject(call) ? wordsIn(call["input"]) : []));
+  if (typeof outline === "string")
+    return [{ of: typeof parent === "string" ? parent : "", what: "Text", text: outline }];
+  if (typeof id !== "string") return [];
+  const held = (what: HeldText["what"], words: unknown): HeldText[] =>
+    typeof words === "string" && words !== "" ? [{ of: id, what, text: words }] : [];
+  const values = (Array.isArray(setProps) ? setProps : []).flatMap((entry: unknown) =>
+    Predicate.isObject(entry) ? held("Value", writtenAs(entry["value"])) : [],
+  );
+  return [...held("Text", text), ...values];
+}
+
+/** The words of a write of `input` as one toast holds them, a line each; null when it has none. */
+function heldOf(input: unknown): HeldText | null {
+  const words = wordsIn(input);
+  const [first] = words;
+  if (first === undefined) return null;
+  return { ...first, text: words.map(({ text }) => text).join("\n") };
+}
+
+/** Whether `input` was to make an empty row under a node that is not there any more (`failure`): no word is lost with it. */
+const wentWithItsParent = (failure: Failure, input: unknown): boolean =>
+  Predicate.isObject(input) &&
+  input["text"] === "" &&
+  typeof input["parent"] === "string" &&
+  isMissing(failure, input["parent"]);
+
+/** Say why a write of `input` is refused before the page makes it, holding its words, which are in no node. */
+export function sayRefused(failure: Failure, input: unknown): void {
+  const held = heldOf(input);
+  if (held === null) toast(failureText(failure));
+  else toastHolding(failureText(failure), held);
+}
+
+/**
+ * Say that a write of `input` was refused, and why (`failure`). The words it
+ * was to save are nowhere on the page now, so the toast holds them
+ * (`heldOf`), and says how a row's text begins. Of an empty row that went
+ * with the node it was made under it says nothing: what is written in it is a
+ * write of its own.
+ */
+function sayUnsaved(failure: Failure, input: unknown): void {
+  const why = failureText(failure);
+  const held = heldOf(input);
+  if (held === null) {
+    if (!wentWithItsParent(failure, input)) toast(`Not saved: ${why}`);
     return;
   }
-  const copy: ToastAction = {
-    label: "Copy text",
-    holds: `text:${id}`,
-    run: () =>
-      void copyText(text, "Text").then((copied) => {
-        if (!copied) toast(`Not saved: ${text}`, "error", copy);
-      }),
-    stands: () => true,
-    subscribe: () => () => undefined,
-  };
-  const said = text.length > SAID ? `${text.slice(0, SAID)}…` : text;
-  toast(`Not saved: “${said}”. ${why}`, "error", copy);
+  if (isMissing(failure, held.of)) return toastRowDeleted(held);
+  const begins = held.what === "Text" ? `“${excerptOf(held.text)}”. ` : "";
+  return toastHolding(`Not saved: ${begins}${why}`, held);
 }
 
 /** An action's outcome: what the caller can act on now, and what became of it on the server. */
@@ -542,10 +585,11 @@ export async function invokeSettled(
   const hold = requireSession().replica.hold(touched);
   // What the local commit decided from this tab is pushed as given: what it
   // filled from the tab's screen, where it put nodes made with no chosen
-  // place, and the ids it created them with.
+  // place, the ids it created them with, and what it saw itself take the
+  // place of.
   const { context } = receipt;
   const filled = asPlaced(asFilled(invocation, context), placed);
-  const pushed = asMinted(filled, local.def.mints, receipt.output);
+  const pushed = asSeen(asMinted(filled, local.def.mints, receipt.output), commits);
   const settled = settledOf(receipt, send(pushed, hold), () => pushed, words);
   return { receipt, settled, commits };
 }
@@ -561,13 +605,15 @@ function askServer(invocation: ActionRequest): Promise<ActionReceipt> {
 /**
  * {@link invokeSettled} for a write that coalesces: typed text, where each
  * keystroke is a local commit and the server needs only the last one of a
- * pause, judged against the text the first was typed over (`joined`). It is committed now, and its push lingers at the lane's end until
+ * pause, judged against what the first took the place of (`joined`). It is
+ * committed now, and its push lingers at the lane's end until
  * {@link COALESCE_MS} pass with no further write of the same `key`, or any
  * other write is pushed or lingers, which sends it first.
  */
-export async function invokeCoalesced(invocation: ActionRequest, key: string): Promise<Invoked> {
-  const { receipt, touched } = await commitLocal(invocation);
+export async function invokeCoalesced(typed: ActionRequest, key: string): Promise<Invoked> {
+  const { receipt, touched, commits } = await commitLocal(typed);
   if (receipt.status === "failed") return done(receipt);
+  const invocation = asSeen(typed, commits);
   const before = coalescing?.key === key && lane.joinable(coalescing.push) ? coalescing : null;
   const hold = requireSession().replica.hold(touched, before?.hold);
   if (before !== null && before.hold === hold) {
@@ -581,14 +627,29 @@ export async function invokeCoalesced(invocation: ActionRequest, key: string): P
 }
 
 /**
- * What a run of coalesced writes sends: its last write, judged against the
- * text its first was typed over (`expectedText`). The server never saw the
- * keystrokes between, so it holds the first one's text or another writer's.
+ * What a run of coalesced writes sends: its last write, judged against what
+ * its first took the place of. The server never saw the writes between, so it
+ * holds what the first found or another writer's.
  */
 function joined(first: ActionRequest, last: ActionRequest): ActionRequest {
-  const base = Predicate.isObject(first.input) ? first.input["expectedText"] : undefined;
-  if (base === undefined || !Predicate.isObject(last.input)) return last;
-  return { ...last, input: { ...last.input, expectedText: base } };
+  return { ...last, seen: first.seen ?? last.seen };
+}
+
+/**
+ * `invocation` with what its local commit took the place of (`seenOf`): the
+ * text of each node it edited, the values of each field it changed and each
+ * node it deleted, as the person saw them. This is the one place it is said,
+ * for every write the page makes, whoever asks: the server refuses it when it
+ * would replace or delete what another writer has changed since.
+ */
+function asSeen(invocation: ActionRequest, commits: readonly LocalCommitChange[]): ActionRequest {
+  const seen = seenOf(
+    commits.flatMap(({ before, tx }) => {
+      const was = new Map(before.map((node) => [node.id, node]));
+      return writesOf(tx, (id) => was.get(id));
+    }),
+  );
+  return seen === undefined ? invocation : { ...invocation, seen };
 }
 
 /** Where the page's capture target put a call's node, or null when it was not asked. */

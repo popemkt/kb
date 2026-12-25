@@ -138,6 +138,42 @@ test("⌘K on an open node, a name typed and Enter twice opens the other node", 
   await expect(page).toHaveURL(new RegExp(`/node/${to}$`, "u"));
 });
 
+test("the node menu and ⌘K's search give the caret back where it was", async ({
+  page,
+  request,
+}) => {
+  const from = await add(request, "Where the person writes", ROOT);
+  const id = await add(request, "written here", from);
+  await page.goto(`/node/${from}`);
+  const row = page.locator(`#kb-main [data-node-id="${id}"]`);
+  const menu = page.getByRole("dialog", { name: "Node commands" });
+  const search = page.getByRole("dialog", { name: "Search and open" });
+  const palette = () => page.keyboard.press("ControlOrMeta+k");
+  const opened = [
+    { by: palette, shows: menu },
+    { by: () => row.locator(".bullet-container").click({ button: "right" }), shows: menu },
+    {
+      by: async () => {
+        await palette();
+        await expect(menu).toBeVisible();
+        await palette();
+      },
+      shows: search,
+    },
+  ];
+  await row.locator(".kb-text").click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  for (const { by, shows } of opened) {
+    await by();
+    await expect(shows).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(shows).toHaveCount(0);
+    await page.keyboard.type("+");
+  }
+  await expect(row.locator(".kb-text")).toHaveText("w+++ritten here");
+});
+
 test("⌘K searches from a page that does not show the row last selected", async ({ page }) => {
   await page.goto("/");
   await page.locator(`[data-node-id="${ROOT}"] .node-content`).first().click();

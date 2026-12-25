@@ -60,7 +60,7 @@ export async function deleteNodes(
   const name = textOr(nameIn(browserHost().schema(), first), "an empty node");
   const say = aboutToWrite();
   const landed = await asOneWrite(writes, ids, (each) =>
-    Promise.all(ids.map((id) => each.deleteNode(id, undefined, caret))),
+    Promise.all(ids.map((id) => each.deleteNode(id, caret))),
   );
   if (landed === null || landed.includes(false)) return false;
   say(rest.length === 0 ? `Deleted ${name}` : `Deleted ${ids.length} nodes`, true);

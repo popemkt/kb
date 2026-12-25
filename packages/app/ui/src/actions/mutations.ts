@@ -18,6 +18,7 @@ import {
   planAddRootNode,
   planAddTag,
   planAddTagField,
+  planConsumeDraft,
   planDefineField,
   planDefineOntology,
   planDefineTag,
@@ -70,6 +71,7 @@ import {
   WORKSPACE_ROOT_ID,
   capturePlace,
   failureText,
+  isSpent,
   personRefusal,
   refusalNames,
 } from "@kb/ui-sdk";
@@ -88,8 +90,8 @@ const AddedSchema = z.object({ unmet: z.number().optional() });
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 import { restoreInvocations } from "@/actions/restore";
-import type { ActionRequest, WireNode } from "@kb/contracts";
-import { contextualTargetOf, typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
+import { contextualTargetOf, isEmptyRow, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
   type HistoryDirection,
   type HistoryStep,
@@ -100,7 +102,14 @@ import {
 } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { pageRows } from "@/stores/page"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { pageEditor, placeNow } from "@/stores/page-editor"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
-import { invoke, invokeCoalesced, invokeLocal, type LocalCommitChange } from "@/session/runtime";
+import {
+  invoke,
+  invokeCoalesced,
+  type Invoked,
+  invokeLocal,
+  type LocalCommitChange,
+  sayRefused,
+} from "@/session/runtime";
 
 /** The page's editor's state now: where a write lands the caret. */
 const editor = () => pageEditor().getState();
@@ -228,9 +237,11 @@ function stepHistory(direction: HistoryDirection): Promise<boolean> {
 async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promise<boolean> {
   const { beginStep, stepOver, stepBack } = useGraphStore.getState();
   const { entry, again, found } = asked;
-  // A press before this one settled a step this one was to try first, and gave
-  // its own back to the history: what this one is to take is looked for again.
-  if (again.some((step) => step.refused !== "now")) {
+  // Since the press, one before it settled a step this one was to try first and
+  // gave its own back to the history, or the server refused the write this one
+  // was to take back: what it is to take is looked for again.
+  const settled = again.some((step) => step.refused !== "now" || isSpent(step));
+  if (settled || (entry !== null && isSpent(entry))) {
     if (entry !== null) stepBack(direction, entry, found);
     const left = beginStep(direction);
     return left === null ? false : takeStep(direction, left);
@@ -240,9 +251,13 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     // The press whose way back this is came to nothing while this one waited.
     if (step === entry && step.refused !== undefined) continue;
     const { inverse } = step;
+    let back = inverse;
+    /** Taken again or back since, or its write refused: that write says what became of it. */
+    const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
     const result = await runOptimistic({ actions: [...inverse] }, (failure) => {
       const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
+      if (passed()) return null;
       if (step.refused === undefined) return said;
       unsaid.push(said);
       return null;
@@ -252,7 +267,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       if (step === entry) stepBack(direction, step, found);
       continue;
     }
-    const back = inverseOf(result.commits ?? []);
+    back = inverseOf(result.commits ?? []);
     step.inverse = back;
     step.refused = undefined;
     if (step !== entry) {
@@ -260,8 +275,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       if (entry !== null) stepBack(direction, entry, found);
     }
     void result.confirmed?.then((taken) => {
-      // Taken again, or back, since: that write says what became of it.
-      if (taken || step.inverse !== back) return;
+      if (taken || passed()) return;
       step.inverse = inverse;
       step.refused = "later";
       stepBack(direction, step, found);
@@ -301,7 +315,15 @@ async function runPlanIn(
     focusId === undefined
       ? undefined
       : { nodeId: focusId, instanceKey: focusInstanceKey, at: focusCursor };
-  if (inverse.length > 0) useGraphStore.getState().recordUndo({ inverse, from, to });
+  if (inverse.length > 0) {
+    const { recordUndo, dropUndo } = useGraphStore.getState();
+    const entry: UndoEntry = { inverse, from, to };
+    recordUndo(entry);
+    // A write the server refuses, now or once it is back, is no step.
+    void result.confirmed?.then((taken) => {
+      if (!taken) dropUndo(entry);
+    });
+  }
   return result;
 }
 
@@ -336,6 +358,20 @@ function frameConfig(frameId: string): ViewConfig {
   return kit.frameConfigOf(shownNodes().get(frameId), kit.schemaOf(useGraphStore.getState()));
 }
 
+/** A write the page has made. */
+interface Made extends Invoked {
+  readonly receipt: Extract<ActionReceipt, { status: "succeeded" }>;
+}
+
+/** Make `action` here, or say why it is refused (`sayRefused`). */
+async function madeHere(action: ActionRequest): Promise<Made | null> {
+  const made = await writeHere(action);
+  const { receipt } = made;
+  if (receipt.status === "succeeded") return { ...made, receipt };
+  sayRefused(receipt, action.input);
+  return null;
+}
+
 interface WriteScope {
   readonly inGesture: () => boolean;
   readonly runPlan: (plan: PlannedMutation) => Promise<RunOptimisticResult>;
@@ -352,7 +388,7 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
       if (held === undefined) return;
 
       // GAP [[01M7Z8689FDT3YBPAQ74RB9VQ2]] The replica may hold newer text than the focused editor shows.
-      const plan = planUpdateText(id, content, held.text);
+      const plan = planUpdateText(id, content);
       const action = plan.actions[0];
       if (action === undefined) return;
       // Each keystroke commits here; the lane pushes the last of a pause, in
@@ -361,10 +397,7 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
         store.loadSource === "api"
           ? (await invokeCoalesced(action, `text:${id}`)).receipt
           : await invokeLocal(action);
-      if (receipt.status === "failed") {
-        toast(failureText(receipt));
-        return;
-      }
+      if (receipt.status === "failed") return sayRefused(receipt, action.input);
       // The history as it was when the key was pressed: Enter's write may have joined it since.
       const mark = standing(store.undoStack).at(-1) ?? null;
       store.recordTyping({ nodeId: id, mark, before: held.text, after: content });
@@ -499,16 +532,17 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
 
     async deleteNode(
       id: Parameters<PageWrites["deleteNode"]>[0],
-      draft?: Parameters<PageWrites["deleteNode"]>[1],
-      caret?: Parameters<PageWrites["deleteNode"]>[2],
+      caret?: Parameters<PageWrites["deleteNode"]>[1],
     ): Promise<boolean> {
       return applyPlan({
-        ...planDelete(wire(), id, draft),
+        ...planDelete(id),
         focusId: caret?.nodeId,
         focusCursor: caret?.at,
         focusInstanceKey: caret?.instanceKey,
       });
     },
+
+    consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(id)),
 
     async mergeNextIntoThis(thisId: string, nextId: string): Promise<void> {
       const plan = planMergeInto(wire(), nextId, thisId);
@@ -652,18 +686,27 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
 }
 
 /**
- * Delete the empty row the tree of `step` was pasted in, as part of that
- * step: once the server has taken the tree, so a refused one leaves the row.
- * A row that holds something now is refused, and stays; so does the row of a
- * paste taken back meanwhile.
+ * Delete the row `id` while it is an empty one, with no undo step of its own;
+ * null when it is not, or is refused here. Nobody asked for it to go, so it
+ * stays without a word when the server refuses: another writer has put
+ * something in it, or under it, by then.
  */
-async function replaced(
-  step: UndoEntry,
-  over: { readonly id: string; readonly text: string; readonly parent: string | null },
-): Promise<void> {
+export async function dropEmptyRow(id: string): Promise<Invoked | null> {
+  const row = wire().find((node) => node.id === id);
+  if (row === undefined || !isEmptyRow(row)) return null;
+  const gone = await writeHere({ id: "node.delete", input: { id } }, () => null);
+  return gone.receipt.status === "failed" ? null : gone;
+}
+
+/**
+ * Delete the empty row `over` the tree of `step` was pasted in, as part of
+ * that step: once the server has taken the tree, so a refused one leaves the
+ * row. The row of a paste taken back meanwhile stays.
+ */
+async function replaced(step: UndoEntry, over: string): Promise<void> {
   if (!useGraphStore.getState().undoStack.includes(step)) return;
-  const { id, ...requireEmptyLine } = over;
-  const gone = await writeHere({ id: "node.delete", input: { id, requireEmptyLine } });
+  const gone = await dropEmptyRow(over);
+  if (gone === null) return;
   const restore = inverseOf(gone.commits ?? []);
   step.inverse = [...restore, ...step.inverse];
   if ((await gone.settled).status === "failed")
@@ -716,11 +759,11 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
       { over, ...place }: Parameters<PageWrites["addTree"]>[2],
     ): ReturnType<PageWrites["addTree"]> {
       const from = placeNow();
-      const added = await writeHere({
+      const added = await madeHere({
         id: "node.addTree",
         input: { outline: tree, format, unresolved: "text", ...place },
       });
-      if (added.receipt.status === "failed") throw new Error(added.receipt.message);
+      if (added === null) return null;
       const last = AddedTreeSchema.parse(added.receipt.output).ids.at(-1);
       const to =
         last === undefined ? undefined : { nodeId: last, at: indexed(last)?.text.length ?? 0 };
@@ -733,9 +776,9 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
       const receipt = await added.settled;
       if (receipt.status === "failed") {
         dropUndo(step);
-        throw new Error(receipt.message);
+        return null;
       }
-      if (over !== undefined) await replaced(step, { ...over, parent: place.parent });
+      if (over !== undefined) await replaced(step, over);
       return AddedTreeSchema.parse(receipt.output);
     },
 

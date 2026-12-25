@@ -107,16 +107,12 @@ export const planReplaceField = (
 ) => replaceProps(nodes, id, [{ field, values }]);
 
 /**
- * Write `id`'s text. Written on the text it was read from (`expectedText`,
- * DESIGN.md → Conditional text edits), the write can be refused by the
- * server after the replica took it, so its undo step waits for the server
- * (`completion`): an undo of a refused write would put back text it never
- * replaced there.
+ * Write `id`'s text, `expectedText` being the reading of it the text was
+ * worked out from, when that was not made just now (DESIGN.md → Conditional
+ * text edits).
  */
 export const planUpdateText = (id: string, text: string, expectedText?: string): PlannedMutation =>
-  expectedText === undefined
-    ? update(id, { text })
-    : { ...update(id, { text, expectedText }), completion: "confirmed" };
+  update(id, { text, ...(expectedText === undefined ? {} : { expectedText }) });
 /**
  * Split a row's text at `cursor` into itself and a new row after it (or the
  * first child of the node it shows when it is an expanded parent: a
@@ -193,19 +189,15 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
     },
   });
 }
-export function planDelete(
-  _nodes: WireNode[],
-  id: string,
-  draft?: { readonly parent: string | null; readonly text: string },
-): PlannedMutation {
-  const deletion = { id: "node.delete", input: { id, descendants: "cascade" } };
-  if (draft === undefined) return plan(deletion);
-  return {
-    actions: [{ ...deletion, input: { ...deletion.input, requireEmptyLine: draft } }],
-    undoText: new Map([[id, ""]]),
-    completion: "confirmed",
-  };
-}
+export const planDelete = (id: string): PlannedMutation =>
+  plan({ id: "node.delete", input: { id, descendants: "cascade" } });
+
+/** Delete a line whose text was a gesture's draft: undone, it comes back empty. */
+export const planConsumeDraft = (id: string): PlannedMutation => ({
+  ...planDelete(id),
+  undoText: new Map([[id, ""]]),
+  completion: "confirmed",
+});
 export function planMergeInto(
   nodes: WireNode[],
   id: string,
@@ -551,7 +543,7 @@ export function planTogglePins(
   const pinsOf = (id: string) => pinnedRefIdsFor(byId, id);
   const unpinned = targetIds.filter((id) => pinsOf(id).length === 0);
   if (unpinned.length === 0) {
-    return plan(...targetIds.flatMap(pinsOf).flatMap((pin) => planDelete(nodes, pin).actions));
+    return plan(...targetIds.flatMap(pinsOf).flatMap((pin) => planDelete(pin).actions));
   }
   return plan(
     ...listMadeAgain(nodes, SYSTEM_IDS.pinnedRoot),

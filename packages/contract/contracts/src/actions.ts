@@ -13,6 +13,7 @@ import {
   type FailureCode,
   schemaToJsonSchema,
   present,
+  type Seen,
 } from "@kb/model";
 import type { KbIndexService, QueryEngineService } from "@kb/query";
 import type { Screens } from "./screen.ts";
@@ -378,6 +379,13 @@ export interface ActionDefinition<
  * repeated). A call whose id the store's tail holds committed already, and is
  * answered as succeeded without running. Every wire carries it.
  *
+ * `seen` is what the call's write takes the place of, as its caller saw it,
+ * and the commit is refused when that is something else by then (DESIGN.md →
+ * Action registry → What a call saw, which says what is compared). Like
+ * `callId` it only narrows what the call does, so every wire carries it. It is
+ * about the call's own write: a call made inside it decides on the graph as
+ * that finds it, and carries none.
+ *
  * `script` is a script's reach. A request never says who makes it: the
  * surface it arrives on does (`onWire`), so the envelope has no actor, and a
  * caller that sends one anyway has it dropped, never refused. A script's
@@ -425,6 +433,12 @@ export function viaOn(env: Readonly<Record<string, string | undefined>>): {
   return via === undefined ? {} : { via };
 }
 
+const SeenSchema = z.object({
+  texts: z.record(z.string(), z.string()),
+  values: z.record(z.string(), z.record(z.string(), z.array(z.string()).readonly())),
+  gone: z.record(z.string(), z.string()),
+}) satisfies z.ZodType<Seen>;
+
 export const ActionRequestSchema = z.object({
   id: z.string().min(1),
   input: z
@@ -436,6 +450,7 @@ export const ActionRequestSchema = z.object({
   session: z.string().min(1).optional(),
   via: z.string().min(1).max(VIA_MAX).optional(),
   callId: z.string().min(1).max(CALL_ID_MAX).optional(),
+  seen: SeenSchema.optional(),
   /**
    * A script's call: what its run may reach — the node it runs for and its
    * grant — stamped by the host that answers the guest (`answerToolCall`)
@@ -466,7 +481,7 @@ export function requestOf(
  * and can carry a restriction to program callers or a decline.
  */
 export function envelopeOf(call: ActionRequest): ActionRequest {
-  const { id, input, approved, caller, session, via, callId, script } = call;
+  const { id, input, approved, caller, session, via, callId, seen, script } = call;
   return {
     id,
     input,
@@ -475,6 +490,7 @@ export function envelopeOf(call: ActionRequest): ActionRequest {
     ...(session === undefined ? {} : { session }),
     ...(via === undefined ? {} : { via }),
     ...(callId === undefined ? {} : { callId }),
+    ...(seen === undefined ? {} : { seen }),
     ...(script === undefined ? {} : { script }),
   };
 }

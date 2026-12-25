@@ -9,6 +9,7 @@
  */
 import { useLayoutEffect, useState } from "react";
 import { lookupChord, type Chord, type KeyChordEvent } from "@kb/keybindings";
+import { heldSelection } from "./md-edit.ts";
 import type { PickerRow } from "./picker";
 
 export interface PickerKeysInput {
@@ -127,13 +128,19 @@ export function usePickerKeys({
 
 /**
  * A picker that opens over the page is mounted while it is open. It takes
- * the focus then and gives it back where it was when it closes: the row, or
- * the editor, it was opened from. Call it before the effect that focuses the
+ * the focus then and gives it back where it was when it closes: the row it was
+ * opened from, or the editor, its caret where it stood (`heldSelection`), so
+ * what is typed next goes on there. Call it before the effect that focuses the
  * picker's input, so the origin is read first.
  */
 export function useFocusReturn(): void {
   useLayoutEffect(() => {
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => origin?.focus({ preventScroll: true });
+    const putBack = origin?.isContentEditable === true ? heldSelection(origin) : null;
+    return () => {
+      origin?.focus({ preventScroll: true });
+      // Gone from the page, or no editor any more, it holds no caret.
+      if (origin?.isContentEditable === true) putBack?.();
+    };
   }, []);
 }

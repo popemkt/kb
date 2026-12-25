@@ -245,8 +245,7 @@ describe("a pasted outline's source row", () => {
 
   it("is given to the tree as the row it takes the place of", () => {
     expect(paste()).toBe(true);
-    const over = { id: "n.source", text: "" };
-    expect(places).toEqual([{ parent: "n.parent", position: 0, over }]);
+    expect(places).toEqual([{ parent: "n.parent", position: 0, over: "n.source" }]);
   });
 
   it("gives the caret to the server's last row once that row reaches the page", async () => {

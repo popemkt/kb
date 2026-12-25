@@ -44,7 +44,6 @@ import {
   type PageGraphState,
   type PageProjection,
   providedFrameViews,
-  resolveVisibleProps,
   rowTextReadOnlyReason,
   saveExpansionChanges,
   type SchemaIndex,
@@ -55,9 +54,10 @@ import {
   shownNodesOf,
   showsAncestor,
   toast,
+  toastRowDeleted,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { SYSTEM_IDS } from "@kb/model";
+import { isEmptyRow } from "@kb/model";
 import {
   collectVisibleInstances,
   neighborVisibleInstance,
@@ -543,27 +543,6 @@ function resolveActivateKey(
   );
 }
 
-/**
- * Whether row `id` is one this session made that is still empty (r1 §3.3): no
- * text, no children, no value. Pre-existing nodes never are (data compat).
- */
-function isPrunableTransient(
-  node: OutlineNode | undefined,
-  id: string,
-  transientIds: Set<string>,
-  schema: SchemaIndex,
-): boolean {
-  if (!node || !transientIds.has(id)) return false;
-  if (isSysPrefixed(id)) return false;
-  if (node.text !== "") return false;
-  if (node.children.length > 0) return false;
-  // Content is a value the node holds — hidden or not, since pruning deletes
-  // it — never an empty slot a supertag templates. Tags alone are not content.
-  return !resolveVisibleProps(node, schema, { showDebugFields: true }).some(
-    (prop) => prop.empty !== true && prop.fieldId !== SYSTEM_IDS.typeField,
-  );
-}
-
 export const useOutlineStore = create<OutlineState>()((set, get) => {
   /**
    * FocusRegistry's mounted half. Visibility is checked synchronously during
@@ -1016,7 +995,8 @@ function keptIds(
  * Where the selection goes when its rows `held`, among the rows that `were`
  * drawn, are drawn no more: the row before them that is `now`, else the one
  * after, else nowhere. Every deletion lands here, the page's own, an agent's
- * and another tab's, and so does a row closed over them.
+ * and another tab's, but one that takes the row being written in from elsewhere
+ * (`writtenIn`), and so does a row closed over them.
  */
 function rowBeside(
   held: ReadonlySet<string>,
@@ -1029,6 +1009,22 @@ function rowBeside(
   const first = were.findIndex(gone);
   if (first < 0) return null;
   return were.slice(0, first).findLast(stays) ?? were.slice(first).find(stays) ?? null;
+}
+
+/**
+ * The row being written in that a move from `prev` takes away, when somebody
+ * else made it: null when it stays, or when this page deleted it. The person's
+ * next letters are for that row, so they are given to no other one.
+ */
+function writtenIn(
+  change: GraphChange,
+  { activeNodeId: id }: OutlineStateData,
+  prev: PageGraphState,
+  next: PageGraphState,
+): OutlineNode | null {
+  if ((change !== "tx" && change !== "resync") || id === null) return null;
+  // Out of the scope the page shows, it is not deleted.
+  return next.index?.getNode(id) === undefined ? (shownNodesOf(prev).get(id) ?? null) : null;
 }
 
 /** The focus that survives a graph move to `nodes`: what still has a row there. */
@@ -1090,7 +1086,8 @@ const KEPT_FOCUS: Record<
  * focus its kind keeps (`KEPT_FOCUS`). Either way the expansion is made
  * `undoable` against `next`. What it keeps is valid against both states: the
  * focus kept is on rows `next` still shows and `prev` showed, and the rows it
- * keeps open already showed open in `prev`.
+ * keeps open already showed open in `prev`. The row being written in deleted
+ * from elsewhere leaves no focus, and the page says so.
  */
 function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState): void {
   const outline = useOutlineStore.getState();
@@ -1112,8 +1109,11 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
   const expansion = keptExpansion(outline.expansion, schemaOf(prev), open, schema);
   const kept = KEPT_FOCUS[change](outline, to);
   const focus = { ...outline, ...kept };
+  const taken = writtenIn(change, outline, prev, next);
   const left =
-    change !== "scope" && focus.selectedNodeId === null ? outline.selectedInstanceKey : null;
+    change !== "scope" && taken === null && focus.selectedNodeId === null
+      ? outline.selectedInstanceKey
+      : null;
   const beside =
     left === null
       ? null
@@ -1135,12 +1135,15 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
         : visibleInstancesOf(walkHostOf(focus.selectedInstanceKey), next, expansion),
     ),
   });
+  // The page's column takes the keyboard (`usePageKeyboard`), and the words stay in reach.
+  if (taken !== null) toastRowDeleted({ of: taken.id, what: "Text", text: taken.text });
 }
 
 /**
  * As the caret or the selection moves to the rows `to` (none: it goes),
- * prune the rows this session made and left empty (`isPrunableTransient`),
- * however they were made and wherever the focus was since. The focus staying
+ * prune the rows this session made that are empty now (`isEmptyRow`; r1
+ * §3.3), however they were made and wherever the focus was since. A row that
+ * was there before the session is never one of them. The focus staying
  * on its row prunes nothing: the first Escape keeps an empty row, selected.
  * The removal is a graph write like any other, so the outline follows it as
  * it follows every write.
@@ -1150,11 +1153,10 @@ function pruneLeft(to: readonly string[]): void {
   const at = activeNodeId ?? selectedNodeId;
   if (transientIds.size === 0 || (at !== null && to.includes(at))) return;
   const rows = outlineNodes();
-  const schema = schemaNow();
   for (const id of transientIds) {
-    if (!to.includes(id) && isPrunableTransient(rows.get(id), id, transientIds, schema)) {
-      browserHost().graph.drop(id);
-    }
+    const row = rows.get(id);
+    if (row === undefined || to.includes(id) || isSysPrefixed(id)) continue;
+    if (isEmptyRow(row)) browserHost().graph.drop(id);
   }
 }
 

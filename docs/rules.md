@@ -82,6 +82,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M53VP7RKJG53B305MM26AYVG`
 
+### GAP: ⌘Z in a row being edited takes back another writer's words
+
+- **expected** — Undo inside a row takes back only what this person typed there.
+- **current** — The row's own text history records every text the row shows, another writer's included, so a step back restores the text from before theirs.
+- **impact** — A person who presses ⌘Z after another tab or an agent wrote in the same row removes those words, and neither is told.
+- **closes** — Rebase the row's text history on what arrives, or end it there, so a step never spans another writer's change.
+- **node** — `01MAQ6JKATFC1Y5Q8MRE8FEGF4`
+
 ### GAP: ⌘Z in an open canvas undoes edits made elsewhere
 
 - **expected** — undo history tracks who authored each step, so a person's ⌘Z undoes their own edits, not an agent's or another tab's concurrent edit
@@ -533,6 +541,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Signed or stored connect state (docs/research/2026-11-11-cli-host-modes.md step 9).
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M75MA0QYHNYGSNMJAGTZKZQ1`
+
+### GAP: a row moved away by another writer while it is written in splits the sentence
+
+- **expected** — The page follows the row, or says it moved, as it does for a row that was deleted.
+- **current** — The outline lets go of a row it no longer draws. No letter is lost, but the ones typed after it start a new row at the end of the page, and nothing says so.
+- **impact** — A sentence ends up in two rows.
+- **closes** — Treat a row moved out of the page while it is written in as `writtenIn` in packages/extension/outline-ui/src/outline.store.ts treats one deleted.
+- **node** — `01MAQ6JM16G4YJ564AED768F5N`
 
 ### GAP: a running host does not follow its root's store when it is converted or replaced
 
@@ -2143,14 +2159,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An installed extension depends only on keys the host owns; a pair of installed extensions cannot be a provider and a consumer.
 - **closes** — A shared key home for third-party keys (the codependency record's Q1), or a by-name key resolved by the kernel.
 - **node** — `01M68NFCSWZ41EJNBVDJ23RPFJ`
-
-### GAP: two tabs editing the same row overwrite each other silently
-
-- **expected** — a node.update carries the text it was edited from (its base), and the server refuses one whose node changed since; the tab then shows the row as changed elsewhere, takes the server's text, and the person's unsaved words are offered back, never lost silently
-- **current** — node.update is last-writer-wins. A focused row takes incoming text when it has no pending local echo. When edits overlap, the server has no base to detect a conflict and accepts the later write.
-- **impact** — Words typed in one tab can be lost when another tab submits an overlapping edit from older text. Neither writer is told which words were lost. A row deleted elsewhere is different because its push is refused and shown as Not saved.
-- **closes** — the node.update contract change: a base (text or revision) on the input, a conflict failure from the server when it moved, and the page taking the server's text into a focused row with a visible conflict; then a two-tab browser test that types in the same focused row from both
-- **node** — `01M6HA0JJJDSFSJ3FPW8M8QC5K`
 
 ### GAP: Typing preconditions use the editor's actual base text
 
@@ -4150,6 +4158,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An extra unsupervised kb ui can be left running over the root; neither data nor security is affected (both serve the same root on loopback, the guard applies to both).
 - **closes** — A generic pidfile lock with a home both store-jsonl (its nodes write lock) and runtime may import (not infrastructure: infra cannot import infra), e.g. a backend contract-layer package; KbRoots.serve holds it around the re-check and the spawn.
 - **node** — `01M545PFJ3285JNXYHKVCM50Z7`
+
+### GAP: two tabs editing the same row overwrite each other silently
+
+- **expected** — a node.update carries the text it was edited from (its base), and the server refuses one whose node changed since; the tab then shows the row as changed elsewhere, takes the server's text, and the person's unsaved words are offered back, never lost silently
+- **current** — Closed by what a call saw (DESIGN.md → Action registry → What a call saw). Every write the page makes says a digest of the text of each node it edits, of each value the fields it changes held, and of each node it deletes (`asSeen` in packages/app/ui/src/session/runtime.ts), and the commit refuses one that would take another text, value or node (`persistPlannedEffect`). The tab shows the server's text or value, and a toast says the write was not saved and holds the words to be copied. The store contract proves it over both backends (packages/app/test-kit/src/seen-contract.ts), and tests-render/server-away.e2e.ts in two writers' browser.
+- **impact** — Words typed in one tab can be lost when another tab submits an overlapping edit from older text. Neither writer is told which words were lost. A row deleted elsewhere is different because its push is refused and shown as Not saved.
+- **closes** — the node.update contract change: a base (text or revision) on the input, a conflict failure from the server when it moved, and the page taking the server's text into a focused row with a visible conflict; then a two-tab browser test that types in the same focused row from both
+- **node** — `01M6HA0JJJDSFSJ3FPW8M8QC5K`
 
 ### GAP: TxTail allocates a rev outside the store's exclusion for virtual transactions
 

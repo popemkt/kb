@@ -119,12 +119,17 @@ export const nodeBatchDef = {
 
 type NodeBatchInput = z.infer<typeof nodeBatchDef.inputSchema>;
 
-/** Prefix a failure with the call it belongs to. */
+/**
+ * A failure that says which call it belongs to: in its message, for the
+ * agent that wrote the batch, and as data beside the call's own `reason`,
+ * which is what a person reads (`failureText`), who wrote no calls.
+ */
 const atCall =
   (index: number) =>
   (err: DomainError): DomainError =>
     domainError(err.code, `call ${index}: ${err.message}`, {
       call: index,
+      reason: err.message,
       ...(Predicate.isObject(err.details) ? err.details : {}),
     });
 
@@ -151,7 +156,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
   }
   if (call.action === "node.delete") {
     // A node already gone is deleted already: nothing to write, as `node.delete`.
-    return { id: call.input.id, write: yield* planNodeDelete(stored, call.input, at) };
+    return { id: call.input.id, write: planNodeDelete(stored, call.input, at) };
   }
   if (call.action === "node.restore") {
     const [top] = call.input.nodes;

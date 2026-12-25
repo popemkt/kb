@@ -7,8 +7,7 @@
 import { coreExtension } from "@kb/operations";
 import { familyTags, replacesWithoutApproval } from "@kb/contracts";
 import { definePlugin, rootPluginName } from "@kb/plugin";
-import { mutations } from "@/actions/mutations";
-import { writeHere } from "@/actions/optimistic";
+import { dropEmptyRow, mutations } from "@/actions/mutations";
 import { listNodeCommands } from "@/lib/commands";
 import { servedManifest, subscribeManifest } from "@/lib/manifest";
 import { pageCatalog } from "@/lib/view-catalog";
@@ -88,9 +87,8 @@ const host: BrowserHost = {
     reach: (id) => useGraphStore.getState().reach(id),
     reached: reachedState,
     drop: (id) => {
-      void writeHere({ id: "node.delete", input: { id } }).then(({ receipt }) => {
-        if (receipt.status === "failed") useUiStore.getState().pushToast("error", receipt.message);
-        else useGraphStore.getState().forgetNode(id);
+      void dropEmptyRow(id).then((gone) => {
+        if (gone !== null) useGraphStore.getState().forgetNode(id);
       });
     },
   },

@@ -51,7 +51,7 @@ describe("outline action input builders", () => {
   });
 
   it("delete delegates cascade semantics to node.update", () => {
-    expect(planDelete(fixtureGraph.nodes, "n.root-a").actions).toEqual([
+    expect(planDelete("n.root-a").actions).toEqual([
       { id: "node.delete", input: { id: "n.root-a", descendants: "cascade" } },
     ]);
   });

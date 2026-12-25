@@ -7,6 +7,7 @@ import {
   invokeSettled,
   type LocalCommitChange,
   type RefusalWords,
+  sayRefused,
 } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 
@@ -99,8 +100,9 @@ export async function runOptimistic(
     // oxlint-disable-next-line eslint/no-await-in-loop -- plans are deliberately ordered (split and merge depend on prior writes)
     const receipt = await write(action);
     if (receipt.status === "failed") {
-      const said = (words ?? failureText)(receipt);
-      if (said !== null) toast(said);
+      const said = words?.(receipt) ?? null;
+      if (words === undefined) sayRefused(receipt, action.input);
+      else if (said !== null) toast(said);
       return { ok: false, refused: said ?? failureText(receipt) };
     }
     outputs.push(receipt.output);

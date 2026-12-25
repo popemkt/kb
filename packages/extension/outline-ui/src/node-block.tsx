@@ -128,11 +128,11 @@ export const NodeBlock = memo(function NodeBlock({
   );
 
   // The bullet's menu gesture (a right click, a held finger) opens the node
-  // menu on this row, as ⌘K does on a selected one.
+  // menu on this row, as ⌘K does on a selected or an edited one.
   const handleBulletMenu = useCallback(() => {
-    selectNode(nodeId, instanceKey);
+    if (!isActive) selectNode(nodeId, instanceKey);
     browserHost().setNodePaletteOpen(true);
-  }, [selectNode, nodeId, instanceKey]);
+  }, [isActive, selectNode, nodeId, instanceKey]);
 
   // The bullet carries its row (`row-drag`); a projected row has no place of its own to leave.
   const handleBulletCarry = useCallback(

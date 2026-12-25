@@ -466,6 +466,26 @@ export function selectedSpan(el: HTMLElement): { start: number; end: number } | 
     : { start: Math.min(start, end), end: Math.max(start, end) };
 }
 
+/**
+ * What puts the selection inside `el` back where it is now, a caret or a span.
+ * It is held as offsets into the source, so it stands when `el` draws the text
+ * again meanwhile; in a text that is shorter by then, it goes to the end.
+ */
+export function heldSelection(el: HTMLElement): () => void {
+  const end = getCaretSerializedOffset(el);
+  const start = selectedSpan(el)?.start ?? end;
+  return () => {
+    setCaretSerializedOffset(el, start);
+    const selection = el.ownerDocument.getSelection();
+    if (start === end || selection === null) return;
+    const { anchorNode, anchorOffset } = selection;
+    setCaretSerializedOffset(el, end);
+    const { focusNode, focusOffset } = selection;
+    if (anchorNode === null || focusNode === null) return;
+    selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+  };
+}
+
 function inMark(node: Text): boolean {
   return node.parentElement?.classList.contains(INLINE_TEXT_CLASSES.mark) === true;
 }

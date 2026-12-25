@@ -39,6 +39,8 @@ describe("local action plans", () => {
         },
         session: tabSession(),
         callId: expect.any(String),
+        // What it takes the place of: the row's text, as the page showed it.
+        seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
       },
     ]);
   });
