@@ -430,6 +430,9 @@ function pixelRatio(): number {
   return Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
 }
 
+/** Why a renderer cannot start: three found neither WebGPU nor WebGL to draw with. */
+const NO_GPU = "3D needs a GPU, and this browser offers none.";
+
 /** The renderer, its canvas in the host, hidden until the reveal (P2). */
 async function mountRenderer(
   host: HTMLElement,
@@ -442,7 +445,9 @@ async function mountRenderer(
   // Sized before its context is: the first frame is drawn at the host's size, never the canvas's default.
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
-  await renderer.init();
+  await renderer.init().catch((cause: unknown) => {
+    throw new Error(NO_GPU, { cause });
+  });
   renderer.toneMapping = TONE_MAPPINGS[options.toneMapping ?? "aces"];
   if (shadows) {
     renderer.shadowMap.enabled = true;

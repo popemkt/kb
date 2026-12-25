@@ -151,14 +151,24 @@ export interface NodeFragment<V, S> {
 }
 
 /**
+ * How far a ground is a light one, 0 or 1: whether it is lighter than the ink
+ * drawn on it, eased between so a page changing scheme passes over smoothly.
+ */
+const lightGround = <V, S>(o: ShadeOps<V, S>, f: NodeFragment<V, S>): S =>
+  o.smoothstep(-0.2, 0.2, o.add(o.luminance(f.ground), o.mul(o.luminance(f.ink), o.num(-1))));
+
+/**
  * The node light, stated once over `ShadeOps`: the node material runs it as
  * TSL nodes, and `peakChannel` runs it as numbers, so what the test proves is
  * what the shader draws. The surface light is capped at white (a resting
- * node never blooms, whatever its colour or surface), a `glow` is added on
+ * node never blooms, whatever its colour or surface), and emphasis moves it
+ * away from the ground. On a dark ground that is light: a `glow` is added on
  * top and may pass white, and a `lift` is capped at the fragment's own
  * headroom under white, channel by channel, so it never does. Where the
  * theme does not bloom (`glows` false) the glow is taken as lift: it still
- * brightens, and never passes white.
+ * brightens, and never passes white. On a light ground, where more light
+ * would sink the node into the page, the same amount deepens it toward the
+ * ink instead, so nothing there blooms.
  */
 export function shadeNode<V, S>(
   o: ShadeOps<V, S>,
@@ -173,7 +183,9 @@ export function shadeNode<V, S>(
   const glowing = glows ? o.addColor(rest, o.scale(light, f.glow)) : rest;
   const lift = glows ? f.lift : o.add(f.lift, f.glow);
   const room = o.divColor(o.maxColor(o.subColor(o.white, glowing), o.black), light);
-  return o.addColor(glowing, o.scale(light, o.min(lift, o.minChannel(room))));
+  const lifted = o.addColor(glowing, o.scale(light, o.min(lift, o.minChannel(room))));
+  const deepened = o.mix(rest, f.ink, o.min(o.add(f.glow, f.lift), o.num(1)));
+  return o.mix(lifted, deepened, lightGround(o, f));
 }
 
 /**

@@ -9,7 +9,8 @@
  * opacity follows its node's eased emphasis.
  *
  * Textures are made when a label is first needed and kept until the palette
- * or the graph changes; a hover never repaints one.
+ * or the graph changes, or the face they were painted in has loaded; a hover
+ * never repaints one.
  */
 import {
   CanvasTexture,
@@ -143,17 +144,36 @@ export class LabelLayer {
   private topology: Force3dTopology;
   private palette: ScenePalette;
   private style: GraphLabelStyle;
+  private readonly onFaceLoaded: () => void;
+  /** Labels were painted while a face was loading, so its arrival is waited for. */
+  private awaitingFace = false;
+  private disposed = false;
 
+  /** `onFaceLoaded`: labels painted before their face had loaded were let go, and are to be wanted again. */
   constructor(
     group: Group,
     topology: Force3dTopology,
     palette: ScenePalette,
     style: GraphLabelStyle,
+    onFaceLoaded: () => void,
   ) {
     this.group = group;
     this.topology = topology;
     this.palette = palette;
     this.style = style;
+    this.onFaceLoaded = onFaceLoaded;
+  }
+
+  /** Painting in a face the page has not loaded asks for it: once it is here, the labels are painted again in it. */
+  private awaitFace(): void {
+    if (this.awaitingFace || !("fonts" in document) || document.fonts.status !== "loading") return;
+    this.awaitingFace = true;
+    void document.fonts.ready.then(() => {
+      this.awaitingFace = false;
+      if (this.disposed) return;
+      this.clear();
+      this.onFaceLoaded();
+    });
   }
 
   /**
@@ -168,6 +188,7 @@ export class LabelLayer {
       const node = this.topology.nodes[i];
       if (node === undefined) continue;
       const { map, width } = paint(node.label, this.palette, this.style);
+      this.awaitFace();
       const opacity = uniform(1);
       const material = new SpriteNodeMaterial({
         transparent: true,
@@ -270,13 +291,18 @@ export class LabelLayer {
     palette: ScenePalette,
     style: GraphLabelStyle = this.style,
   ): void {
-    this.dispose();
+    this.clear();
     this.topology = topology;
     this.palette = palette;
     this.style = style;
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.clear();
+  }
+
+  private clear(): void {
     for (const label of this.labels.values()) {
       this.group.remove(label.sprite);
       label.dispose();

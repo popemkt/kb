@@ -34,6 +34,7 @@ import { setGraphLabelPaint } from "./sigma-labels.ts";
 import { SigmaBullets } from "./sigma-bullets";
 import { DEFAULT_GRAPH_THEME, restingLink, type GraphTheme } from "./graph-themes";
 import { withGraphAlpha } from "./graph-dim";
+import type { GraphHover } from "./graph-hover";
 import { GraphTooltip } from "./graph-tooltip";
 import { sigmaEmphasis, type SigmaEmphasis } from "./sigma-emphasis";
 import {
@@ -117,7 +118,7 @@ export function SigmaGraph(props: SigmaGraphProps) {
     live.current = props;
     isolatedRef.current = isolated;
   });
-  const [tooltip, setTooltip] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<GraphHover | null>(null);
 
   const emphasis = useRef<SigmaEmphasis | null>(null);
   const refresh = useCallback(() => {
@@ -180,7 +181,7 @@ export function SigmaGraph(props: SigmaGraphProps) {
       hovered,
       markCamera,
       refresh,
-      setTooltip,
+      setHover,
       isolate: (key) => setIsolated((previous) => (previous === key ? null : key)),
     });
     return () => {
@@ -338,7 +339,7 @@ export function SigmaGraph(props: SigmaGraphProps) {
   useEffect(() => {
     refresh();
   }, [selectedNodeId, highlightIds, filterIds, traceIds, isolated, refresh]);
-  const meta = tooltip ? nodes.find((n) => n.id === tooltip.id) : null;
+  const meta = hover ? nodes.find((n) => n.id === hover.id) : null;
   return (
     <div
       className="relative h-full w-full min-h-0 kb-workspace-reveal"
@@ -358,8 +359,8 @@ export function SigmaGraph(props: SigmaGraphProps) {
           {nodes.find((n) => n.clusterKey === isolated)?.clusterLabel ?? "Selected group"} ×
         </button>
       ) : null}
-      {tooltip && meta && showsHoverCard(selectedNodeId) ? (
-        <GraphTooltip node={meta} x={tooltip.x} y={tooltip.y} />
+      {hover && meta && showsHoverCard(selectedNodeId) ? (
+        <GraphTooltip node={meta} at={hover} />
       ) : null}
     </div>
   );

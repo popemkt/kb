@@ -1,14 +1,12 @@
 import { useState } from "react";
-import type { SuggestedNode } from "@kb/graph";
+import { counted, type SuggestedNode } from "@kb/graph";
 import type { Related } from "./graph-related";
 
 /** What a suggestion's evidence comes to, in a few words. */
 function evidence({ reasons }: SuggestedNode): string {
   return [
     reasons.shared.length > 0 ? `${reasons.shared.length} shared` : "",
-    reasons.tags.length > 0
-      ? `${reasons.tags.length} tag${reasons.tags.length === 1 ? "" : "s"}`
-      : "",
+    reasons.tags.length > 0 ? counted(reasons.tags.length, "tag") : "",
     reasons.citedBy.length > 0 ? `cited together ×${reasons.citedBy.length}` : "",
   ]
     .filter((part) => part !== "")

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** Decorative node character. Its motion finishes; it never holds up readiness. */
 function NodeCompanion() {
   return (
@@ -18,15 +20,20 @@ function NodeCompanion() {
   );
 }
 
-/** One presentation for a workspace waiting for data or its first content. */
+/**
+ * One presentation for a workspace waiting for data or its first content, or
+ * one that cannot draw. `children` is what a person can do about it there.
+ */
 export function WorkspaceState({
   title,
   description,
   loading = false,
+  children,
 }: {
   title: string;
   description?: string;
   loading?: boolean;
+  children?: ReactNode;
 }) {
   return (
     <div className="kb-workspace-state">
@@ -39,6 +46,7 @@ export function WorkspaceState({
           </p>
         ) : null}
       </div>
+      {children}
     </div>
   );
 }

@@ -22,6 +22,7 @@ import { placedDrag, sigmaDragSurface } from "./sigma-drag";
 import { sigmaFrame, type SigmaFrame } from "./sigma-frame";
 import type { GraphCameraControls } from "./graph-camera-controls";
 import { selectionFromNode, type GraphSelection } from "./graph-selection";
+import { hoverReport, type GraphHover } from "./graph-hover";
 import {
   drawGraphLabel,
   drawGraphHover,
@@ -225,7 +226,7 @@ export interface SigmaInput {
   readonly hovered: { current: string | null };
   readonly markCamera: () => void;
   readonly refresh: () => void;
-  readonly setTooltip: (tooltip: { id: string; x: number; y: number } | null) => void;
+  readonly setHover: (hover: GraphHover | null) => void;
   /**
    * A click on the stage of a clustered graph: on a cluster's hull it isolates
    * that cluster, or lets it go when it is isolated; off every hull (null) it
@@ -240,25 +241,38 @@ export interface SigmaInput {
  * press that drags a node. Returns what takes it all back off.
  */
 export function wireSigmaInput(sigma: Sigma, el: HTMLElement, input: SigmaInput): () => void {
-  const { target, hulls, hovered, markCamera, refresh, setTooltip } = input;
+  const { target, hulls, hovered, markCamera, refresh } = input;
   const placed = placedDrag(sigma.getGraph());
   const drag = new NodeDrag(() => input.layout() ?? placed, sigmaDragSurface(sigma, input.frame));
   let suppressClick = false;
   /** The node the last click landed on, which a double-click must land on again to open. */
   let clicked: string | null = null;
+  const report = hoverReport(input.setHover);
+  /** Where the hovered node is drawn now. */
+  const hover = () => {
+    const node = hovered.current;
+    const display = node === null ? undefined : sigma.getNodeDisplayData(node);
+    if (node === null || display === undefined) {
+      report(null);
+      return;
+    }
+    const { x, y } = sigma.framedGraphToViewport(display);
+    const host = sigma.getDimensions();
+    report({ id: node, x, y, radius: sigma.scaleSize(display.size), host });
+  };
+  sigma.on("afterRender", hover);
   el.addEventListener("pointerdown", markCamera);
   el.addEventListener("wheel", markCamera, { passive: true });
   sigma.on("enterNode", ({ node }) => {
     hovered.current = node;
     el.style.cursor = "pointer";
-    const display = sigma.getNodeDisplayData(node);
-    if (display) setTooltip({ id: node, ...sigma.framedGraphToViewport(display) });
+    hover();
     refresh();
   });
   sigma.on("leaveNode", () => {
     hovered.current = null;
     el.style.cursor = "default";
-    setTooltip(null);
+    hover();
     refresh();
   });
   const clickNode = (node: string, original: unknown) => {
@@ -313,7 +327,6 @@ export function wireSigmaInput(sigma: Sigma, el: HTMLElement, input: SigmaInput)
     const rect = el.getBoundingClientRect();
     const x = e.clientX - rect.left,
       y = e.clientY - rect.top;
-    if (hovered.current !== null) setTooltip({ id: hovered.current, x, y });
     if (e.target instanceof Node && el.contains(e.target)) hulls?.hover(x, y);
     drag.move(x, y);
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LensTreeNode } from "@kb/graph";
-import { OPEN_DEPTH, initiallyCollapsed, layoutForest } from "./tree-layout";
+import { OPEN_DEPTH, initiallyCollapsed, layoutForest, treeLink } from "./tree-layout";
 
 const node = (id: string, children: LensTreeNode[] = []): LensTreeNode => ({
   id,
@@ -62,5 +62,16 @@ describe("tree layout", () => {
           a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         expect(overlap).toBe(false);
       }
+  });
+
+  it("leaves a parent at the end of its name, so no link runs through a word", () => {
+    const name = "Raised beds along the wall";
+    const laid = layoutForest([node(name, [node("a"), node("b")])], new Set(), label, 1.6);
+    expect(laid.links).toHaveLength(2);
+    for (const { source, target } of laid.links) {
+      const from = Number(/^M([\d.]+),/.exec(treeLink(source, target))?.[1]);
+      expect(from).toBeGreaterThanOrEqual(source.y + 12 + label.measure(name));
+      expect(from).toBeLessThan(target.y);
+    }
   });
 });

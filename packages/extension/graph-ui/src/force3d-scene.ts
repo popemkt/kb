@@ -33,16 +33,10 @@ import { GraphLayers, type Force3dSettings } from "./force3d-layers";
 import { GraphPick } from "./force3d-pick";
 import { NodeDrag } from "./graph-drag";
 import { sceneDragSurface } from "./force3d-drag";
+import type { GraphHover } from "./graph-hover";
 import { variant, type SceneDress } from "./graph-themes";
 
 export type { Force3dSettings };
-
-export interface Force3dHover {
-  readonly id: string;
-  /** Host-relative CSS pixels. */
-  readonly x: number;
-  readonly y: number;
-}
 
 export interface Force3dSceneInit {
   readonly nodes: readonly LensNode[];
@@ -58,7 +52,7 @@ export interface Force3dSceneInit {
   readonly timing: Timing;
   readonly onSelect: (id: string | null) => void;
   readonly onOpen: (id: string) => void;
-  readonly onHover: (hover: Force3dHover | null) => void;
+  readonly onHover: (hover: GraphHover | null) => void;
 }
 
 /** What a render spec may read (test-render builds only hand it out). */

@@ -17,6 +17,7 @@
  */
 import type { PerspectiveCamera } from "three/webgpu";
 import type { NodeDrag } from "./graph-drag";
+import { hoverReport, type GraphHover } from "./graph-hover";
 import { pixelsPerUnit, PointerField, toScreen, type ScreenPoint } from "@kb/scene-gpu";
 import { pointerKind } from "@kb/ui-sdk";
 
@@ -38,24 +39,40 @@ export interface PickField {
 const world = { x: 0, y: 0, z: 0 };
 const onScreen: ScreenPoint = { x: 0, y: 0, depth: 0 };
 
+interface CanvasSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The radius of node `i`'s drawn disc in CSS px, its middle left in `onScreen`; null behind the eye. */
+function discOf(
+  field: PickField,
+  camera: PerspectiveCamera,
+  size: CanvasSize,
+  i: number,
+): number | null {
+  const positions = field.positions();
+  world.x = positions[i * 3] ?? 0;
+  world.y = positions[i * 3 + 1] ?? 0;
+  world.z = positions[i * 3 + 2] ?? 0;
+  if (!toScreen(world, camera, size, onScreen)) return null;
+  return field.radius(i) * pixelsPerUnit(camera, size.height, onScreen.depth);
+}
+
 /** The index of the nearest picked node at canvas point (x, y), or -1. */
 export function pickNode(
   field: PickField,
   camera: PerspectiveCamera,
-  size: { readonly width: number; readonly height: number },
+  size: CanvasSize,
   x: number,
   y: number,
 ): number {
-  const positions = field.positions();
   let best = -1;
   let bestDepth = Infinity;
   for (let i = 0; i < field.count(); i++) {
     if (!field.present(i)) continue;
-    world.x = positions[i * 3] ?? 0;
-    world.y = positions[i * 3 + 1] ?? 0;
-    world.z = positions[i * 3 + 2] ?? 0;
-    if (!toScreen(world, camera, size, onScreen)) continue;
-    const disc = field.radius(i) * pixelsPerUnit(camera, size.height, onScreen.depth);
+    const disc = discOf(field, camera, size, i);
+    if (disc === null) continue;
     const reach = Math.max(MIN_REACH, disc) + SLACK;
     if (Math.hypot(onScreen.x - x, onScreen.y - y) <= reach && onScreen.depth < bestDepth) {
       best = i;
@@ -68,7 +85,7 @@ export function pickNode(
 export interface GraphPickEvents {
   readonly onSelect: (id: string | null) => void;
   readonly onOpen: (id: string) => void;
-  readonly onHover: (hover: { readonly id: string; x: number; y: number } | null) => void;
+  readonly onHover: (hover: GraphHover | null) => void;
   /** The hovered node changed: its emphasis must follow. */
   readonly onHoverChange: (id: string | null) => void;
   /** The pointer moved: a frame must re-pick. */
@@ -78,6 +95,8 @@ export interface GraphPickEvents {
 /** The pointer over the 3D graph's canvas: hover, select, open and drag. */
 export class GraphPick {
   hovered: string | null = null;
+  /** The hovered node's index, as the last pick found it. */
+  private index = -1;
   private stale = true;
   private lastTap = { id: "", at: 0 };
   /** The last press was a drag: the tap its release may still report is not one. */
@@ -89,6 +108,7 @@ export class GraphPick {
   private readonly camera: PerspectiveCamera;
   private readonly events: GraphPickEvents;
   private readonly drag: NodeDrag;
+  private readonly report: (hover: GraphHover | null) => void;
 
   constructor(
     view: { readonly canvas: HTMLCanvasElement; readonly camera: PerspectiveCamera },
@@ -101,6 +121,7 @@ export class GraphPick {
     this.camera = view.camera;
     this.field = field;
     this.events = events;
+    this.report = hoverReport(events.onHover);
     this.drag = drag;
     this.pointer = new PointerField(canvas, {
       onChange: () => {
@@ -129,7 +150,8 @@ export class GraphPick {
     this.dragged = false;
     if (event.button !== 0) return;
     const { x, y } = this.local(event);
-    const id = this.field.idOf(this.at(x, y));
+    this.index = this.at(x, y);
+    const id = this.field.idOf(this.index);
     if (id === undefined) return;
     this.drag.down(id, x, y, pointerKind(event.pointerType));
     // The drag keeps the pointer when it leaves the canvas.
@@ -177,18 +199,29 @@ export class GraphPick {
     this.events.onSelect(id);
   }
 
-  /** Re-pick the hover if the pointer moved since the last frame. */
+  /** Re-pick the hover if the pointer moved since the last frame, and say where the hovered node is drawn now. */
   frame(): void {
-    if (!this.stale) return;
+    if (this.stale) this.repick();
+    const { hovered, index, field, camera, size } = this;
+    // A new graph may hold another node at the index until the pointer moves again.
+    const drawn = hovered !== null && field.idOf(index) === hovered;
+    const radius = drawn ? discOf(field, camera, size, index) : null;
+    this.report(
+      hovered === null || radius === null
+        ? null
+        : { id: hovered, x: onScreen.x, y: onScreen.y, radius, host: { ...size } },
+    );
+  }
+
+  private repick(): void {
     this.stale = false;
     const { pointer, drag } = this;
-    const i = pointer.inside && !pointer.pressed ? this.at(pointer.x, pointer.y) : -1;
-    const id = drag.pressed ?? this.field.idOf(i) ?? null;
+    if (drag.pressed === null)
+      this.index = pointer.inside && !pointer.pressed ? this.at(pointer.x, pointer.y) : -1;
+    const id = drag.pressed ?? this.field.idOf(this.index) ?? null;
     this.canvas.style.cursor = drag.dragging !== null ? "grabbing" : id === null ? "" : "pointer";
-    if (id !== null) this.events.onHover({ id, x: pointer.x, y: pointer.y });
     if (id === this.hovered) return;
     this.hovered = id;
-    if (id === null) this.events.onHover(null);
     this.events.onHoverChange(id);
   }
 

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hierarchy, treemap } from "d3-hierarchy";
+import { cn } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 import { graphEmphasisAlpha, type GraphEmphasis } from "./graph-interaction";
 import { selectionFromNode } from "./graph-selection";
 import type { ParamsOf } from "@kb/views";
 import type { TreemapView } from "@kb/graph";
 import type { RendererProps } from "./graph-adapters";
+import { CLEAR_OF_CHROME } from "./graph-room";
 
 interface AreaNode {
   label: string;
@@ -74,7 +76,11 @@ export function TreemapGraph({
   );
 
   return (
-    <div className="absolute inset-0 flex flex-col px-3 pb-16 pt-16" data-testid="treemap-graph">
+    <div
+      className="absolute inset-0 flex flex-col pr-3 pb-16"
+      style={CLEAR_OF_CHROME}
+      data-testid="treemap-graph"
+    >
       <div ref={rootRef} className="relative min-h-0 flex-1" onClick={() => setSelection(null)}>
         {layout.children?.map((group) => (
           <div
@@ -109,7 +115,12 @@ export function TreemapGraph({
               aria-label={node.label}
               aria-pressed={selected}
               title={`${node.label} · ${node.weight}`}
-              className="kb-graph-move absolute overflow-hidden rounded-md border border-border p-2 text-left text-foreground hover:border-foreground/40 hover:shadow-raised focus-visible:outline-2 focus-visible:outline-ring"
+              className={cn(
+                "kb-graph-move absolute overflow-hidden text-left text-foreground hover:shadow-raised focus-visible:outline-2 focus-visible:outline-ring",
+                // A tile no wider than its two edges is drawn without them, or it would be drawn larger than its share.
+                Math.min(width, height) > 2 &&
+                  "rounded-md border border-border hover:border-foreground/40",
+              )}
               style={{
                 left: cell.x0,
                 top: cell.y0,
@@ -125,12 +136,18 @@ export function TreemapGraph({
               }}
               onDoubleClick={() => onNodeOpen(node.id)}
             >
-              {settings.showLabels && width > 54 && height > 34 ? (
-                <span className="block truncate text-meta leading-4 font-medium">{node.label}</span>
-              ) : null}
-              {width > 70 && height > 60 ? (
-                <span className="block text-label tabular-nums text-foreground/50">
-                  {node.weight}
+              {width > 54 && height > 34 ? (
+                <span className="block p-2">
+                  {settings.showLabels ? (
+                    <span className="block truncate text-meta leading-4 font-medium">
+                      {node.label}
+                    </span>
+                  ) : null}
+                  {width > 70 && height > 60 ? (
+                    <span className="block text-label tabular-nums text-foreground/50">
+                      {node.weight}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
             </button>

@@ -173,6 +173,7 @@ export class GraphLayers {
       this.topology,
       this.palette,
       this.settings.theme.labels,
+      () => this.refresh(),
     );
     this.setGraph(init.nodes, init.edges);
   }

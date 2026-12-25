@@ -12,6 +12,7 @@ import type { GraphTraceState } from "./graph-trace";
 import type { Related } from "./graph-related";
 import { RelatedList } from "./graph-related-list";
 import { capabilitiesFor } from "./graph-capabilities";
+import { useGraphRoom } from "./graph-room";
 import type { GraphCameraControls } from "./graph-camera-controls";
 import type { GraphSelection } from "./graph-selection";
 import type { LensPerspective, RendererKey } from "@kb/graph";
@@ -78,6 +79,8 @@ export function GraphCanvasFrame({
   const clear = useEffectEvent(() => onClearSelection());
   const stage = useRef<HTMLDivElement>(null);
   const compact = compactStage(useStageSize(stage));
+  const chrome = useRef<HTMLDivElement>(null);
+  useGraphRoom(stage, chrome);
 
   useEffect(() => {
     if (!capabilities.selection) return undefined;
@@ -98,7 +101,10 @@ export function GraphCanvasFrame({
         children
       )}
       {/* One row across the top: the toolbar at its right end, the legend at its left. What does not fit beside the toolbar stands under it. */}
-      <div className="pointer-events-none absolute inset-3 z-20 flex flex-row-reverse flex-wrap content-start items-start gap-2 *:pointer-events-auto">
+      <div
+        ref={chrome}
+        className="pointer-events-none absolute inset-3 z-20 flex flex-row-reverse flex-wrap content-start items-start gap-2 *:pointer-events-auto"
+      >
         <GraphToolbar
           capabilities={capabilities}
           controls={controls}
@@ -107,7 +113,6 @@ export function GraphCanvasFrame({
           compact={compact}
           perspective={perspective}
         />
-        {/* GAP [[01M3F6FR67AC4JT3D66G7J0915]]: over a renderer that cannot pan, the open legend covers what sits beneath it. */}
         <GraphLegend nodes={nodes} compact={compact} onFilterChange={onFilterChange} />
       </div>
       {controls?.expandAll && controls.collapseAll ? (

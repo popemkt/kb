@@ -21,7 +21,7 @@ import {
   type TreeViewHandle,
 } from "./graph-camera-controls.ts";
 import type { GraphSelection } from "./graph-selection";
-import { layoutForest, resolveFold, sameFold, type TreeFold } from "./tree-layout";
+import { layoutForest, resolveFold, sameFold, treeLink, type TreeFold } from "./tree-layout";
 
 interface TreeGraphProps extends GraphEmphasis {
   forest: LensTreeNode[];
@@ -34,14 +34,6 @@ interface TreeGraphProps extends GraphEmphasis {
   onControlsReady?: (controls: GraphCameraControls | null) => void;
 }
 const EMPTY_EDGES: LensEdge[] = [];
-
-type Laid = { x: number; y: number };
-
-/** A tree link: a horizontal S from parent to child. */
-function treeLink(source: Laid, target: Laid): string {
-  const mid = (source.y + target.y) / 2;
-  return `M${source.y},${source.x}C${mid},${source.x} ${mid},${target.x} ${target.y},${target.x}`;
-}
 
 function forestFind(forest: LensTreeNode[], id: string): LensTreeNode | null {
   for (const node of forest) {

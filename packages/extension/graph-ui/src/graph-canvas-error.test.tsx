@@ -55,6 +55,8 @@ describe("GraphCanvasErrorBoundary", () => {
     expect(alert).toBeTruthy();
     expect(alert?.textContent).toContain("simulated renderer failure");
     expect(container.querySelector('[data-testid="ok"]')).toBeNull();
+    // Where its picture would be, centred, as an empty graph says it is empty.
+    expect(alert?.querySelector(".kb-workspace-state")?.textContent).toContain("Try again");
   });
 
   it("recovers when resetKey changes", () => {

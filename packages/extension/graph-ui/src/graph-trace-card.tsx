@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { counted } from "@kb/graph";
 import type { LensNode } from "./graph-lens";
 import type { GraphTrace, GraphTraceAnswer } from "./graph-trace";
 
@@ -107,7 +108,7 @@ function TracedPaths({ answer }: { answer: GraphTraceAnswer }) {
         {answer.paths.map((path, i) => (
           <li key={path.nodes.join(" ")} className="flex flex-col gap-0.5">
             <span className="text-caption font-medium text-foreground/40">
-              Path {i + 1} · {path.hops.length} hop{path.hops.length === 1 ? "" : "s"}
+              Path {i + 1} · {counted(path.hops.length, "hop")}
             </span>
             {path.hops.map((hop) => (
               <span key={`${hop.from}>${hop.to}`} className="text-label text-foreground/70">

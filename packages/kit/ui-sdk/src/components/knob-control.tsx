@@ -65,7 +65,7 @@ function typedSeed(input: HTMLInputElement): KnobValue | undefined {
 function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <label htmlFor={id} className="min-w-0 flex-1 truncate text-foreground/55">
+      <label htmlFor={id} title={label} className="min-w-0 flex-1 truncate text-foreground/55">
         {label}
       </label>
       {children}

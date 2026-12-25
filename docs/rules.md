@@ -1913,14 +1913,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The gallery family ships a declared migration that moves sys.f.gallery.description values onto sys.f.description and retires its field with an alias, and the core field takes the label 'description'.
 - **node** — `01M7ZP9E60FSJZGBMZEBEFSNGQ`
 
-### GAP: the graph legend overlays a renderer that cannot pan
-
-- **expected** — A renderer that cannot move its content (treemap: no zoom, no pan) lays out around the legend, so an open legend covers nothing for good
-- **current** — The legend floats over the canvas's top-left corner, open at first over every renderer unless the graph's frame is compact (compactStage), where it starts folded; over the treemap the open legend covers the first tile until folded.
-- **impact** — On the treemap the top-left tile is hidden behind an open legend until the user folds it
-- **closes** — The canvas frame hands a non-panning renderer the legend's box as an inset its layout avoids, one rule over capabilitiesFor; folding at first was tried and dropped because the render suite pins the legend open over the treemap
-- **node** — `01M3F6FR67AC4JT3D66G7J0915`
-
 ### GAP: the graph page keeps its sys-nodes switch in localStorage itself
 
 - **expected** — The graph's include-system-nodes switch is a device preference like the others: a field of the prefs store (stores/prefs.store.ts), read and written through it, so no component touches localStorage.
@@ -3895,6 +3887,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Depth reads by haze alone, short of the brief's real 3D finish (DOF, bloom, grain, vignette); a per-scene blur would be a second mechanism beside the stage's passes.
 - **closes** — The stage's depth of field (StageOptions.focus, @kb/scene-gpu focus.ts): a circle of confusion from view depth through the stage's projection, a two-stroke gather drawn before the bloom; opt-in per backdrop, Astral's compositions naming their focus (Mechanism.focus).
 - **node** — `01M69H80QY694GT75AM2PWPSZX`
+
+### GAP: the graph legend overlays a renderer that cannot pan
+
+- **expected** — A renderer that cannot move its content (treemap: no zoom, no pan) lays out around the legend, so an open legend covers nothing for good
+- **current** — Fixed: the graph's frame publishes the room its toolbar and legend leave (graph-room.ts), and the treemap, which cannot be panned, lays out in it.
+- **impact** — On the treemap the top-left tile is hidden behind an open legend until the user folds it
+- **closes** — The canvas frame hands a non-panning renderer the legend's box as an inset its layout avoids, one rule over capabilitiesFor; folding at first was tried and dropped because the render suite pins the legend open over the treemap
+- **node** — `01M3F6FR67AC4JT3D66G7J0915`
 
 ### GAP: the graph query-error chip colours itself with Tailwind amber instead of the warning token
 

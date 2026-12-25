@@ -53,6 +53,10 @@ describe("kb tokens", () => {
     expect(tokens).toMatch(/--kb-field-label:\s*120px/);
   });
 
+  it("lets a group of controls truncate: a fieldset is no wider than its panel", () => {
+    expect(stripComments(index)).toMatch(/\bfieldset\s*\{\s*min-width:\s*0;/);
+  });
+
   it("tag typography is one token on .kb-tag/.kb-chip (i10 item 3)", () => {
     expect(tokens).toMatch(/\.kb-chip,\s*\n\s*\.kb-tag\s*\{/);
     expect(tokens).toMatch(/font-size:\s*var\(--type-tag\)/);

@@ -156,6 +156,11 @@ function disposalPromises(mount: SceneMount, host: StageHost): void {
     await expect(mount(host(), false)).rejects.toThrow("shader compile failed");
     expect(gpu.live.size).toBe(before);
   });
+
+  it("says 3D needs a GPU where there is none", async () => {
+    gpu.none = true;
+    await expect(mount(host(), false)).rejects.toThrow(/needs a GPU/);
+  });
 }
 
 /** A running scene draws only while shown, holds still under reduced motion, and caps its pixel ratio. */
@@ -229,6 +234,7 @@ export function sceneContract(scenes: readonly (readonly [string, SceneMount])[]
     afterAll(() => installed?.restore());
     afterEach(() => {
       gpu.failRender = false;
+      gpu.none = false;
       frameQueue = [];
       for (const el of hosts.splice(0)) el.remove();
     });

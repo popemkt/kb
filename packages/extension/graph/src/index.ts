@@ -116,6 +116,7 @@ export {
 } from "./actions.ts";
 export { typedRelation, type RelationRefusal, type RelationTyping } from "./relation.ts";
 export {
+  counted,
   edgesAmong,
   hopLabelsOf,
   suggestOf,

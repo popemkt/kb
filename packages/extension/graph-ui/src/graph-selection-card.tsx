@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { counted } from "@kb/graph";
 import { keyHint } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 
@@ -63,7 +64,7 @@ export function GraphSelectionCard({
         </div>
       )}
       <span className="text-label text-foreground/40">
-        {held} connection{held !== 1 ? "s" : ""}
+        {counted(held, "connection")}
         {held > meta.degree ? ` · ${meta.degree} drawn here` : ""}
       </span>
       <div className="flex gap-2 pt-0.5">

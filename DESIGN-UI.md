@@ -2853,12 +2853,15 @@ rather than by navigation.
   card names it and offers "Trace to this".
 - **The chrome's top row** (`graph-canvas-frame.tsx`) holds the toolbar at
   its right end and the legend at its left; what does not fit beside the
-  toolbar stands under it, so neither covers the other. In a compact frame
-  (`compactStage`, see "The compact stage") an open search replaces the
-  toolbar's buttons and takes the row's whole width, and the legend stands
-  folded until a person opens it; the fold they chose holds however the
-  frame is sized. With a coarse pointer the search has buttons to the next
-  and the previous match. A button's key is in its tooltip and its
+  toolbar stands under it, so neither covers the other. A renderer that
+  pans draws under both; one that cannot (the treemap) starts its drawing in
+  the room they leave, below the legend or beside it, whichever is more
+  (`graph-room.ts`), and takes the rest back when the legend is folded. In a
+  compact frame (`compactStage`, see "The compact stage") an open search
+  replaces the toolbar's buttons and takes the row's whole width, and the
+  legend stands folded until a person opens it; the fold they chose holds
+  however the frame is sized. With a coarse pointer the search has buttons to
+  the next and the previous match. A button's key is in its tooltip and its
   `aria-keyshortcuts`, not in its name, and a coarse pointer is shown no
   key.
 - **What is lit is one rule**, `graphEmphasisAlpha`, which every renderer
@@ -2996,6 +2999,15 @@ looks like itself (P5).
   the quick duration; an arriving element fades in. One class,
   `.kb-graph-move` in `motion.css`, and a tree link's path (`d`) moves with
   its nodes. A tree hover lights its neighbourhood like a selection does.
+  A tree's link leaves its parent at the end of the name, so no link runs
+  through a word. A treemap's tile is drawn exactly as large as its share.
+- **Hover.** A hovered node's name and connections stand in a card beside
+  its disc, clear of it, on the side with more room (`hoverCardPlace`), in 2D
+  and in 3D; the card moves with the node, not with the pointer.
+- **A graph that cannot draw** says so where its picture would be, as an
+  empty one does (`GraphCanvasError`, drawn by `WorkspaceState`), and offers
+  to try again. Where the browser gives no GPU, the scene kit says that, for
+  every 3D scene.
 - **3D** is drawn on the scene kit (`@kb/scene`, see [The lab](#the-lab)):
   the same WebGPU + TSL stage, post chain, palette uniforms, frame loop and
   reveal as the studies (T1, P4) — `force3d-scene.ts` owns no renderer.
@@ -3009,7 +3021,10 @@ looks like itself (P5).
   hex), so its rest is capped at white, and the rising tier's and a focus's
   neighbours' light is a _lift_ the shader caps at each fragment's own
   headroom under white; only a _glow_ (focus, hover, a search match, a hub)
-  may pass it. the light is written once (`shadeNode` in
+  may pass it. That is on a dark ground. Emphasis always moves a node away
+  from the ground it stands on, so on a light one, where more light would
+  sink it into the page, the same amount deepens it toward the ink, and
+  nothing blooms. The light is written once (`shadeNode` in
   `force3d-light.ts`) over the scene kit's shading arithmetic, run as TSL
   nodes by the material and as numbers by `force3d-light.test.ts`, which checks
   it over the unit cube's corners, every pure channel and a seeded spread of
@@ -3073,10 +3088,11 @@ looks like itself (P5).
   bloom is zero. `force3d-light.test.ts` proves the bloom rule over every
   theme, every storable colour and every design system in both variants,
   on the ground that theme stands on: at rest and under any lift nothing
-  passes white, a blooming theme's hubs do, and a theme without bloom
-  never does. A surface must grow with the key and depend on the view only
-  through the rim — what lets that proof find each sphere's brightest
-  fragment ring by ring. Each form states where its fragments stand in
+  passes white, a blooming theme's hubs do on a dark ground, and a theme
+  without bloom, or any theme on a light one, never does; and an emphasised
+  node of any tag colour stands further off its ground than at rest. A
+  surface must grow with the key and depend on the view only through the rim —
+  what lets that proof find each sphere's brightest fragment ring by ring. Each form states where its fragments stand in
   (key, rim) — a sphere's rings, a cube's whole square (a face may meet
   the key squarely while its edge line is drawn), a bullet's one flat
   fragment — so the proof runs over what that theme's nodes can show. The scene contract and the renderer contract run
@@ -8855,11 +8871,14 @@ it as kb's own are, and a family switched off takes its backdrops out.
     writes core's backdrop setting as Settings does.
   - The **knob panel** draws the backdrop's knobs and the shown variant's
     with the one knob control (`KnobControl`), each labelled and reached by
-    keyboard, each with a reset to its default, and a reset for all. A
-    value is a setting on its holder's node (Knobs, above), written
-    through the page's writes (`knobPropValue`, the inverse of reading it
-    back): it reaches every head that shows it, and a control that moves
-    continuously settles first, so a drag is one write and one undo.
+    keyboard, each with a reset to its default, and a reset for all. The
+    controls share one column whatever a name's length: a name with no room
+    is cut short, whole in its tooltip (a `fieldset`, in any panel, is no
+    wider than the panel). A value is a setting on its holder's node
+    (Knobs, above), written through the page's writes (`knobPropValue`, the
+    inverse of reading it back): it reaches every head that shows it, and a
+    control that moves continuously settles first, so a drag is one write
+    and one undo.
     Leaving the studio writes what is still settling.
   - The **perf readout** is what the scene's own frame meter reported on
     its canvas (`readFrameMeter`: `data-gpu-ms`, else `data-frame-ms`;
@@ -9217,9 +9236,9 @@ diff. Instead, two install shapes:
 
 ## Workspace motion and exploration
 
-`WorkspaceState` owns loading and empty-state presentation across the app. Its
-decorative node companion uses CSS shading and vector curves, stays sharp at any
-pixel ratio, and performs one finite arrival and glance. Readiness never waits
+`WorkspaceState` owns loading, empty and cannot-draw presentation across the
+app. Its decorative node companion uses CSS shading and vector curves, stays
+sharp at any pixel ratio, and performs one finite arrival and glance. Readiness never waits
 for animation. Loading copy is a live status; decorative shapes are hidden from
 assistive technology. `motion.css` owns these gestures and the shared palette /
 toast entrance; the global reduced-motion rule applies to all of them. Editing

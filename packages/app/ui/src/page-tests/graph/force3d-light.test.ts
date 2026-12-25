@@ -8,8 +8,9 @@
  * of every contributed design system in both variants (read from their sheets), on
  * the ground each theme stands on, and for every contributed graph theme: the themes are the
  * implementations, and the bloom rule is their one contract. A theme that
- * blooms lets its hubs pass white; a theme that does not never does. The shader caps a lift at each fragment's own
- * headroom; this checks the cap.
+ * blooms lets its hubs pass white on a dark ground; a theme that does not, and any theme on a light one, never does.
+ * The shader caps a lift at each fragment's own headroom; this checks the cap. And emphasis is seen on every ground:
+ * it moves a node away from the ground it stands on, never into it.
  */
 import { describe, expect, it } from "vitest";
 import { Effect } from "effect";
@@ -54,11 +55,21 @@ function tokenRgb(id: string, variant: "light" | "dark", token: string): Rgb {
   return [linear(srgb.r / 255), linear(srgb.g / 255), linear(srgb.b / 255)];
 }
 
+const luminance = NUMBER_OPS.luminance;
+/** WCAG contrast of two linear colours, each as a screen shows it (capped at white). */
+function contrast(a: Rgb, b: Rgb): number {
+  const [low, high] = [a, b]
+    .map((c) => luminance(NUMBER_OPS.minColor(c, NUMBER_OPS.white)) + 0.05)
+    .toSorted((x, y) => x - y);
+  return (high ?? 1) / (low ?? 1);
+}
+
 /** Each appearance's ink (`--foreground`) and the ground a theme stands on in it. */
 const appearances = (theme: GraphTheme) =>
   CONTRIBUTED_IDS.flatMap((id) =>
     (["light", "dark"] as const).map((variant) => ({
       name: `${id} ${variant}`,
+      variant,
       ink: tokenRgb(id, variant, "--foreground"),
       ground: tokenRgb(id, variant, theme.scene.ground[variant]),
     })),
@@ -78,13 +89,35 @@ const COLOURS: Rgb[] = [...CORNERS, ...NAMED, ...SPREAD, ...TAG_PALETTE.map(hexR
 /** Lifts to try: the two roles', and far past them (the cap must hold whatever the value). */
 const LIFTS = [GLOW.rising, GLOW.neighbour, 0.5, 1, 4];
 
-const lightings = (theme: GraphTheme): (NodeLighting & { name: string })[] =>
+const lightings = (theme: GraphTheme): (NodeLighting & { name: string; light: boolean })[] =>
   appearances(theme).map((a) => ({
     ...a,
     form: theme.form,
     surface: theme.scene.surface,
     glows: theme.scene.bloom !== null,
+    light: a.variant === "light",
   }));
+
+/** The fragments that show a solid's body: from its shaded side to its key, off the silhouette. */
+const BODY = [0.15, 0.35, 0.55, 0.75];
+/** A node's body as it is drawn, averaged: what the eye takes for its colour. */
+function body(hue: Rgb, lighting: NodeLighting, glow: number, lift = 0): Rgb {
+  const { ground, ink, surface, glows } = lighting;
+  return BODY.map((key) =>
+    NUMBER_OPS.minColor(
+      shadeNode(
+        NUMBER_OPS,
+        { hue, ground, ink, key, rim: 0, presence: 1, glow, lift },
+        surface,
+        glows,
+      ),
+      NUMBER_OPS.white,
+    ),
+  ).reduce(
+    (sum, c) => NUMBER_OPS.addColor(sum, NUMBER_OPS.scale(c, 1 / BODY.length)),
+    NUMBER_OPS.black,
+  );
+}
 
 describe.each(THEMES.map((theme) => [theme.key.id, theme] as const))(
   "3D light over every storable colour, %s theme",
@@ -106,41 +139,41 @@ describe.each(THEMES.map((theme) => [theme.key.id, theme] as const))(
       });
     }
 
-    it("still lifts a colour with headroom: a lift is visible, not zeroed", () => {
-      // Where the node faces the viewer, half lit: a fragment with headroom in every look.
-      const grey: Rgb = [0.2, 0.2, 0.2];
-      const facing = (lighting: NodeLighting, lift: number) =>
-        shadeNode(
-          NUMBER_OPS,
-          {
-            hue: grey,
-            ground: lighting.ground,
-            ink: lighting.ink,
-            key: 0.5,
-            rim: 0,
-            presence: 1,
-            glow: 0,
-            lift,
-          },
-          lighting.surface,
-          lighting.glows,
-        )[0];
-      for (const lighting of lightings(theme))
-        expect(facing(lighting, GLOW.rising)).toBeGreaterThan(facing(lighting, 0));
+    it("moves an emphasised node away from the ground, the more the stronger", () => {
+      for (const lighting of lightings(theme)) {
+        for (const hex of TAG_PALETTE) {
+          const off = (glow: number, lift = 0) =>
+            contrast(body(hexRgb(hex), lighting, glow, lift), lighting.ground);
+          const said = `${hex} in ${lighting.name}`;
+          const steps = [
+            off(0),
+            off(0, GLOW.rising),
+            off(GLOW.hub),
+            off(GLOW.hover),
+            off(GLOW.focus),
+          ];
+          // On dark a channel already at white has no headroom, so a step there may stand still.
+          expect(steps, said).toEqual(steps.toSorted((x, y) => x - y));
+          if (lighting.light) expect(off(GLOW.hub), `hub ${said}`).toBeGreaterThan(off(0) * 1.1);
+          // A bullet is never emphasised by its light (`force3d-bullets`), so it owes no contrast here.
+          if (theme.form !== "bullet")
+            expect(off(GLOW.hover), `hover ${said}`).toBeGreaterThanOrEqual(3);
+        }
+      }
     });
 
     it(
       blooms
-        ? "lets every hub of a tag colour bloom"
+        ? "lets every hub of a tag colour bloom on a dark ground, and none on a light one"
         : "never blooms: no glow, however strong, passes white",
       () => {
         for (const lighting of lightings(theme)) {
           for (const hex of TAG_PALETTE) {
             const hub = peakChannel(hexRgb(hex), lighting, GLOW.hub);
-            if (blooms) expect(hub).toBeGreaterThan(BLOOM_THRESHOLD);
+            if (blooms && !lighting.light) expect(hub).toBeGreaterThan(BLOOM_THRESHOLD);
             else expect(hub).toBeLessThanOrEqual(BLOOM_THRESHOLD + 1e-9);
           }
-          if (blooms) continue;
+          if (blooms && !lighting.light) continue;
           for (const colour of COLOURS)
             for (const glow of [1, 4])
               expect(peakChannel(colour, lighting, glow, 1)).toBeLessThanOrEqual(

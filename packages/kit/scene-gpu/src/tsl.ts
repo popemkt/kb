@@ -6,6 +6,7 @@
 import {
   float,
   int,
+  luminance,
   max,
   min,
   mix,
@@ -121,6 +122,7 @@ export const NODE_OPS: ShadeOps<TslNode<"vec3">, TslNode<"float">> = {
   minColor: (a, b) => min(a, b),
   maxColor: (a, b) => max(a, b),
   minChannel: (v) => v.x.min(v.y).min(v.z),
+  luminance: (v) => luminance(v),
   white: vec3(1, 1, 1),
   black: vec3(0, 0, 0),
 };

@@ -51,6 +51,8 @@ class FakeRenderer {
     gpu.last = this;
   }
   init() {
+    // As three fails where the browser gives it neither WebGPU nor WebGL.
+    if (gpu.none) return Promise.reject(new TypeError("Cannot read properties of null"));
     this._animation.start();
     return Promise.resolve(this);
   }
@@ -87,11 +89,12 @@ class FakeRenderer {
 
 export type { FakeRenderer };
 
-/** What the stand-ins saw: the live renderers, the last one made, and a switch to fail the first frame. */
+/** What the stand-ins saw: the live renderers, the last one made, and switches to fail the first frame and to give no GPU at all. */
 export const gpu = {
   live: new Set<FakeRenderer>(),
   last: null as FakeRenderer | null,
   failRender: false,
+  none: false,
 };
 
 /** The `three/webgpu` exports a suite replaces. */

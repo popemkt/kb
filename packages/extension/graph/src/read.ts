@@ -93,7 +93,8 @@ export function traceOf(nodes: readonly LensSource[], request: TraceRequest): Tr
   };
 }
 
-const counted = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+/** A count of something, as a sentence says it: "1 connection", "3 connections". */
+export const counted = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 /** Whether a read that walked `over` left out any of the store's scaffolding. */
 function leftOut(nodes: readonly LensSource[], over: readonly LensSource[]): boolean {

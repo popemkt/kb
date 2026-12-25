@@ -184,6 +184,12 @@
     font: inherit;
   }
 
+  /* The browser makes a fieldset at least as wide as its longest line, so a
+   * group of controls would push past its panel instead of truncating. */
+  fieldset {
+    min-width: 0;
+  }
+
   /* Native controls in the design system's colours: a checkbox, a radio, a
    * range and a progress bar fill with the accent, and in dark a select's
    * list, a number's spinner and a date picker are drawn dark. The scheme is
