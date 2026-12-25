@@ -7,6 +7,7 @@
 import { useMemo } from "react";
 import {
   cn,
+  contributionMark,
   DockPoint,
   pointMark,
   useContributions,
@@ -51,6 +52,7 @@ export function DockToggles() {
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => setOpen(pressed ? null : id)}
         {...pointMark(DockPoint)}
+        {...contributionMark([DockPoint, id])}
       >
         <Glyph size={15} weight={pressed ? "fill" : "regular"} />
       </button>
@@ -75,6 +77,7 @@ export function DockHost() {
     <aside
       aria-label={label}
       {...pointMark(DockPoint)}
+      {...contributionMark([DockPoint, shown.id])}
       className={cn(
         "flex h-full shrink-0 flex-col overflow-hidden border-l border-foreground/[0.06] bg-background",
         narrow && "fixed inset-y-0 right-0 z-40 shadow-overlay",

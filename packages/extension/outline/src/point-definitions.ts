@@ -14,6 +14,7 @@ export const OUTLINE_POINT_DEFINITIONS = {
         title: "Paste and drop",
         noun: "paste and drop handlers",
         summary: "Claim what is pasted or dropped on a row, and say what nodes it becomes.",
+        seen: { on: "/" },
       },
       cardinality: "chain",
       combine: "first match by priority claims",

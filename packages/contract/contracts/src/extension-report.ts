@@ -13,6 +13,7 @@ import { Context } from "effect";
 import { z } from "zod";
 import {
   KERNEL_HOSTS,
+  memberAt,
   POINT_CARDINALITIES,
   POINT_TIERS,
   ROLE_KINDS,
@@ -31,11 +32,13 @@ const PointSpecSchema = z.object({
       noun: z.string(),
       summary: z.string(),
       at: z.string().optional(),
+      seen: z.object({ on: z.string().optional(), how: z.string().optional() }).optional(),
     })
     .optional(),
   kernel: z.union([z.enum(KERNEL_HOSTS), z.array(z.enum(KERNEL_HOSTS)).readonly()]),
   tier: z.enum(POINT_TIERS),
   keyBy: z.string().optional(),
+  nameBy: z.string().optional(),
   replaceable: z.boolean().optional(),
   rolePrefix: z.string().optional(),
 });
@@ -60,8 +63,19 @@ const OrderedPointSchema = z.object({
   owner: z.string().nullable(),
   spec: PointSpecSchema,
   source: z.enum(FOOTPRINT_SOURCES).exclude(["seed"]),
-  /** In the order the host asks them; `match` is the calls a listener is asked about, where it names them. */
-  listeners: z.array(z.object({ owner: z.string(), id: z.string(), match: z.string().optional() })),
+  /**
+   * In the order the host asks them; `match` is the calls a listener is asked
+   * about, where it names them, and `name` what a person calls it, where the
+   * point's `nameBy` finds one: its label, or a node's id.
+   */
+  listeners: z.array(
+    z.object({
+      owner: z.string(),
+      id: z.string(),
+      match: z.string().optional(),
+      name: z.string().optional(),
+    }),
+  ),
 });
 
 const OrderedRoleSchema = z.object({
@@ -169,7 +183,8 @@ export function organisationOf(
 }
 
 function describeSpec(point: PointKey<unknown>): z.infer<typeof PointSpecSchema> {
-  const { cardinality, combine, about, kernel, tier, keyBy, replaceable, rolePrefix } = point.spec;
+  const { cardinality, combine, about, kernel, tier, keyBy, nameBy, replaceable, rolePrefix } =
+    point.spec;
   return {
     cardinality,
     combine,
@@ -177,6 +192,7 @@ function describeSpec(point: PointKey<unknown>): z.infer<typeof PointSpecSchema>
     tier,
     ...(about === undefined ? {} : { about }),
     ...(keyBy === undefined ? {} : { keyBy }),
+    ...(nameBy === undefined ? {} : { nameBy }),
     ...(replaceable === undefined ? {} : { replaceable }),
     ...(rolePrefix === undefined ? {} : { rolePrefix }),
   };
@@ -186,10 +202,16 @@ function listenersAt(
   kernel: FamilyKernel["kernel"],
   point: PointKey<unknown>,
 ): OrderedPoint["listeners"] {
+  const { nameBy } = point.spec;
   return kernel.contributions(point).map(({ owner, id, value }) => {
-    const match =
-      typeof value === "object" && value !== null && "match" in value ? value.match : undefined;
-    return typeof match === "string" ? { owner, id, match } : { owner, id };
+    const match = memberAt(value, "match");
+    const name = nameBy === undefined ? undefined : memberAt(value, nameBy);
+    return {
+      owner,
+      id,
+      ...(typeof match === "string" ? { match } : {}),
+      ...(typeof name === "string" ? { name } : {}),
+    };
   });
 }
 

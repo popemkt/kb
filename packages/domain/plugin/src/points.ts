@@ -65,7 +65,8 @@ const contributionValue = Effect.fnUntraced(function* (
   return value;
 });
 
-function memberAt(value: unknown, path: string): unknown {
+/** The member of `value` at the dot-separated `path`, as `keyBy` and `nameBy` name one. */
+export function memberAt(value: unknown, path: string): unknown {
   return path
     .split(".")
     .reduce<unknown>(

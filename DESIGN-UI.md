@@ -5377,22 +5377,46 @@ What it shows is read, never kept beside the thing it describes:
   nobody has added to yet is shown as open.
 - **Where a point is** is a mark on the page. The component that reads a
   point spreads `pointMark(point)` (`@kb/ui-sdk`, and `kb-ext-sdk/page` for
-  an extension) on the box it draws the contributions in. The atlas measures
-  the marked boxes; it draws no picture of the app. A page point with no box
-  on this screen is listed under "Elsewhere on the page".
+  an extension) on the box it draws the contributions in, and
+  `contributionMark([point, id])` on what each contribution draws there. The
+  atlas measures the marked boxes; it draws no picture of the app. A page
+  point with no box on this screen is listed after those that have one, and
+  its card says how to see it (`seen`) and takes the copy there ("Show me").
+- **What a contribution is called** is what the point's `nameBy` finds: a
+  label, or a node's text. Failing both, its id is said as words.
 - **How to reach it** is read from the modules this host serves extensions
   (`servedHostModule`): the key an extension imports, or the point's name for
-  `uses` when a plugin declared it.
+  `uses` when a plugin declared it. **What it takes** is read from the SDK's
+  own declarations (`@kb/ext-sdk`), the text an author's editor reads.
 
-It has two maps and a dock. **On the page** draws the marks over a live copy
-of the app: a second page of this kb in a frame, scaled down, which the
-reader sends from route to route. It is looked at rather than worked in until
-the reader asks to use it, and then it is the real kb. **Behind the page**
-puts the points a call goes through on its steps (`CALL_STAGES`, in the order
-`invokeCall` runs them), with the points read outside a call below. The dock
-draws the same marks on the page the reader is on. Opening a point shows
-what it takes, who added to it, and the code that adds to it, which "Copy for
-an agent" copies as a brief.
+It has two maps and a dock.
+
+- **On the page** draws the marks over a live copy of the app: a second page
+  of this kb in a frame, the shape of a window whatever room it has, which
+  the reader sends from page to page. Pointing at anything in it names what
+  it is and the plugin that added it, and a press opens its place. A press
+  works in the copy itself only once the reader asks for that, and then it is
+  the real kb.
+- **Behind the page** is a drawing with its words: the points a call goes
+  through on its steps (`CALL_STAGES`, in the order `invokeCall` runs them),
+  the points read outside a call, and the parts of kb a plugin may stand in
+  for (roles), with who holds each now.
+- **The dock** draws the same marks on the page the reader is on, with the
+  cards of what is on that screen.
+
+Beside either map is the list of its places, each opening in place to its
+card: what it is for, who added what to it by name, and one line that copies
+a brief for an agent, with what the reader typed that they want there. The
+code that adds to it, and what a developer asks of it, are behind one button.
+A place only kb's own extensions can add to says so in that line. A search
+looks in both maps, by a place's words and by the names of what is added to
+it. "Added by" shows one plugin's additions: they are lit on the copy, its
+places alone are listed, and the count beside a place is its own; or the
+places nobody has added to yet.
+
+What the atlas is opened at is its address, `/atlas[/by/<plugin>][/at/<point>]`
+(`AtlasParams`), so a place or a plugin's additions can be linked to, and a
+place that only one map shows opens on that map.
 
 ### The gallery
 
