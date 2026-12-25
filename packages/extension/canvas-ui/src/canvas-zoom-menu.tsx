@@ -50,7 +50,7 @@ export function CanvasZoomMenu({
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <div className="relative">
+    <div className="relative flex">
       <button
         ref={trigger}
         type="button"

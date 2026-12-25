@@ -19,7 +19,7 @@ import {
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { cn } from "@kb/ui-sdk";
 import { DOCK_PANEL_WIDTH } from "./canvas-dock-size";
-import { dockBottomClass } from "./canvas-stage-layout";
+import { dockBottomClass, STAGE_CHROME } from "./canvas-stage-layout";
 
 /**
  * What the dock remembers while it is up, by name: which panels are folded
@@ -73,7 +73,16 @@ export function CanvasDock({
         )}
         data-testid="canvas-dock"
       >
-        <div className="pointer-events-auto flex items-start gap-2">{head}</div>
+        <div
+          {...STAGE_CHROME}
+          className={cn(
+            "pointer-events-auto flex gap-2",
+            // Folded to its name the view widget changes width, so it stands inside and the switch at the edge.
+            compact ? "flex-row-reverse items-center" : "items-start",
+          )}
+        >
+          {head}
+        </div>
         {children}
       </div>
     </DockFlags.Provider>
@@ -114,6 +123,7 @@ export function DockPanel({
   };
   return (
     <section
+      {...STAGE_CHROME}
       aria-label={name}
       data-testid={testId}
       style={{ width: DOCK_PANEL_WIDTH }}

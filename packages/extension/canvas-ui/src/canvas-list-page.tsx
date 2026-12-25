@@ -59,6 +59,8 @@ export function CanvasListPage() {
               <NodeRow
                 depth={0}
                 nodeId={n.id}
+                // The name's line is the glyph column's height, so it is level with the mark before it.
+                className="leading-6"
                 bullet={
                   <Bullet
                     node={n}

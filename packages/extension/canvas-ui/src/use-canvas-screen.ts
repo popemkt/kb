@@ -13,7 +13,7 @@ import {
   viewOfTarget,
   type CanvasView,
   type CanvasViewportControls,
-  type ViewSize,
+  type ViewStage,
 } from "./canvas-camera.ts";
 import { visibleItemIds } from "./canvas-visible";
 import type { CanvasSelection } from "./canvas-selection";
@@ -31,8 +31,8 @@ interface CanvasScreenInput {
   readonly stage: RefObject<HTMLElement | null>;
   readonly selection: CanvasSelection;
   readonly setSelection: (selection: CanvasSelection) => void;
-  /** The showing camera and its viewport, and how it is pointed: what a camera target moves. */
-  readonly camera: () => { readonly view: CanvasView; readonly size: ViewSize };
+  /** The showing camera and its stage, and how it is pointed: what a camera target moves. */
+  readonly camera: () => { readonly view: CanvasView; readonly size: ViewStage };
   readonly viewport: CanvasViewportControls;
   /** Draw what a view sees, as a picture, the camera left where it is. */
   readonly capture: (view: CanvasView) => Promise<ScreenAck>;
@@ -103,11 +103,11 @@ export function useCanvasScreen({
     });
     return SCREEN_APPLIED;
   };
-  /** The view a camera target names, from the showing camera; or why there is none. */
-  const viewOf = (target: CanvasViewTarget | undefined): CanvasView | ScreenAck => {
-    const now = camera();
-    if (target === undefined) return now.view;
-    const goal = viewOfTarget(target, doc.nodes, now.size, now.view);
+  /** The view a camera target names on a stage, from the showing camera; or why there is none. */
+  const viewOf = (target: CanvasViewTarget | undefined, on: ViewStage): CanvasView | ScreenAck => {
+    const { view: now } = camera();
+    if (target === undefined) return now;
+    const goal = viewOfTarget(target, doc.nodes, on, now);
     if (goal !== null) return goal;
     const missing = (target.items ?? []).filter((id) => !doc.nodes.some((n) => n.id === id));
     return screenRejected(
@@ -116,10 +116,15 @@ export function useCanvasScreen({
   };
   const carryOut = (command: PaneCommand): ScreenAck | Promise<ScreenAck> => {
     if (command.kind === "select") return select(command);
-    const goal = viewOf(command.kind === "look" ? command.target : command.view);
+    const on = camera().size;
+    if (command.kind === "capture") {
+      // A capture leaves the camera, and nothing stands over its picture.
+      const seen = viewOf(command.view, { width: on.width, height: on.height });
+      return "outcome" in seen ? seen : capture(seen);
+    }
+    // A look points the showing camera, as the view menu and present mode do.
+    const goal = viewOf(command.target, on);
     if ("outcome" in goal) return goal;
-    // A look points the showing camera, as the view menu and present mode do; a capture leaves it.
-    if (command.kind === "capture") return capture(goal);
     viewport.show(goal);
     return SCREEN_APPLIED;
   };

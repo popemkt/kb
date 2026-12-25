@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   type CanvasDoc,
   type CanvasItemLink,
@@ -496,7 +497,8 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
     const at =
       act === "start" ? 0 : Math.max(0, Math.min(frames.length - 1, (presenting ?? 0) + step));
     const frame = act === "stop" ? undefined : frames[at];
-    setPresentId(frame?.id ?? null);
+    // Its bar stands, and the selection's are gone, before the slide is framed clear of them.
+    flushSync(() => setPresentId(frame?.id ?? null));
     if (frame !== undefined) viewport.faceOn(frame);
   };
   const applyIntent = useCanvasKeyboard({

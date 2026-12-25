@@ -50,7 +50,8 @@ export function CanvasHeader({
                   {nodeName(canvasNode.id, (id) => schema.get(id))}
                 </span>
               }
-              className="min-w-0 flex-1"
+              // The name's line is the glyph column's height, so it is level with the mark before it.
+              className="min-w-0 flex-1 leading-6"
             />
             <button
               type="button"

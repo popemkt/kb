@@ -9,6 +9,28 @@
  * button; the view widget folds its axis gizmo away; and the selection
  * toolbar shows marks rather than words, above the tools.
  */
+import type { ScreenRect } from "./canvas-camera";
+
+/**
+ * Marks what stands over the stage: the tools, the dock's head and panels,
+ * the bars. A frame keeps the items it shows clear of them (`coveredBy`).
+ */
+export const STAGE_CHROME = { "data-stage-chrome": "" } as const;
+
+/** The boxes of what stands over `stage` now ({@link STAGE_CHROME}), in its own pixels. */
+export function coveredBy(stage: HTMLElement): readonly ScreenRect[] {
+  const at = stage.getBoundingClientRect();
+  return [...stage.querySelectorAll("[data-stage-chrome]")].map((part) => {
+    const box = part.getBoundingClientRect();
+    return {
+      left: box.left - at.left,
+      top: box.top - at.top,
+      right: box.right - at.left,
+      bottom: box.bottom - at.top,
+    };
+  });
+}
+
 /** Where the tools stand on a compact stage: a step above its bottom edge, clear of the safe area (a phone's home bar). */
 export const STRIP_BOTTOM = "bottom-[max(0.5rem,env(safe-area-inset-bottom))]";
 

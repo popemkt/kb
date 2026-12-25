@@ -23,6 +23,7 @@ import {
   HexagonIcon,
   HighlighterIcon,
   PencilSimpleIcon,
+  PerspectiveIcon,
   ImageIcon,
   LineSegmentIcon,
   PlusIcon,
@@ -33,6 +34,7 @@ import {
   StarIcon,
   TagIcon,
   TextTIcon,
+  TrafficConeIcon,
   TriangleIcon,
   WallIcon,
 } from "@phosphor-icons/react";
@@ -74,7 +76,7 @@ export const TOOL_LOOKS: {
   box: { label: "Box", icon: <CubeIcon size={16} /> },
   pillar: { label: "Pillar", icon: <CylinderIcon size={16} /> },
   sphere: { label: "Sphere", icon: <SphereIcon size={16} /> },
-  cone: { label: "Cone", icon: <TriangleIcon size={16} /> },
+  cone: { label: "Cone", icon: <TrafficConeIcon size={16} /> },
   slab: { label: "Shelf", icon: <RowsIcon size={16} /> },
   wall: { label: "Wall", icon: <WallIcon size={16} /> },
 };
@@ -106,10 +108,10 @@ export const STRIP: readonly StripEntry[] = [
   { family: "solid", more: true },
 ];
 
-/** Each projection's mark on the toggle. */
+/** Each projection's mark on the toggle: the page flat, and the page seen in depth. */
 export const PROJECTION_ICONS: Record<CanvasProjectionKind, ReactNode> = {
   "2d": <SquareHalfIcon size={16} />,
-  "3d": <CubeIcon size={16} />,
+  "3d": <PerspectiveIcon size={16} />,
 };
 
 /** A tool's button: a finger's 40px on a compact stage (tldraw's), a pointer's 32px otherwise. */

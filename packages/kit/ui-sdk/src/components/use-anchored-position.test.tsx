@@ -25,9 +25,14 @@ const seen = Object.assign(new EventTarget(), {
 
 const PANEL = { width: 300, height: 320 };
 
-/** Holds `panel` by `anchor`, and says where. */
-function Placed({ anchor, panel }: Record<"anchor" | "panel", { current: HTMLElement }>) {
-  const style = useAnchoredPosition(anchor, panel, true);
+/** Holds `panel` by `anchor`, beside it or under it, and says where. */
+function Placed({
+  anchor,
+  panel,
+  beside,
+}: Record<"anchor" | "panel", { current: HTMLElement }> & { beside: boolean }) {
+  const standing = beside ? ({ side: "beside", gap: 8 } as const) : {};
+  const style = useAnchoredPosition(anchor, panel, true, standing);
   return createElement("output", null, JSON.stringify(style ?? null));
 }
 
@@ -63,10 +68,11 @@ describe("useAnchoredPosition", () => {
     for (const [key, value] of before) g[key] = value;
   });
 
-  /** A panel `height` tall by a row 28px high at `top`, and how what happens next places it. */
-  function open(top: number, height = PANEL.height) {
+  /** A panel `height` tall by a row 28px high at `top`, and how what happens next places it; `tool`, beside a button at that left edge. */
+  function open(top: number, height = PANEL.height, tool: number | null = null) {
     const [host, row, panel] = [part(), part(), part()];
-    row.getBoundingClientRect = () => rect(24, top, 340, 28);
+    row.getBoundingClientRect = () =>
+      tool === null ? rect(24, top, 340, 28) : rect(tool, top, 32, 32);
     const size = { height };
     Object.defineProperty(panel, "offsetWidth", { value: PANEL.width });
     // As a browser lays it out: what it holds, cut to the height it was given.
@@ -76,7 +82,13 @@ describe("useAnchoredPosition", () => {
     const root = createRoot(host);
     const style = (): { top: number; maxHeight: number } | null => JSON.parse(host.textContent);
     act(() =>
-      root.render(createElement(Placed, { anchor: { current: row }, panel: { current: panel } })),
+      root.render(
+        createElement(Placed, {
+          anchor: { current: row },
+          panel: { current: panel },
+          beside: tool !== null,
+        }),
+      ),
     );
     return {
       row,
@@ -176,6 +188,23 @@ describe("useAnchoredPosition", () => {
     one.holds(PANEL.height);
     expect(one.holds(PANEL.height)).toMatchObject({ top: 376 });
     one.close();
+  });
+
+  it("stands beside a tool of a column, level with it, moved up only as far as shows all of it", () => {
+    const beside = (top: number, height: number, tool = 13) => {
+      const one = open(top, height, tool);
+      const style = one.style();
+      one.close();
+      return style;
+    };
+    const maxHeight = WINDOW.height - 16;
+    expect(beside(100, 320)).toEqual({ position: "fixed", top: 100, left: 53, maxHeight });
+    // Low in the column, it moves up until its last row shows.
+    expect(beside(700, 320)).toEqual({ position: "fixed", top: 516, left: 53, maxHeight });
+    // Taller than the page, it takes all the height there is and scrolls.
+    expect(beside(700, 2000)).toMatchObject({ top: 8, maxHeight });
+    // With no room on the right it stands on the left.
+    expect(beside(100, 320, 340)).toMatchObject({ left: 32 });
   });
 
   it("stays in what a pinch shows of the page", () => {

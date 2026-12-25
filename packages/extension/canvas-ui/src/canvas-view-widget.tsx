@@ -26,7 +26,15 @@ import type { CanvasViewPresetName } from "@kb/contracts";
 import { lensOf, presetOf, screenAxes, type CanvasView } from "./canvas-camera";
 
 import { hintOf } from "./canvas-keymap";
-import { cn, MENU_ROW, MENU_SURFACE, MenuSeparator, useDismiss, useMenuKeys } from "@kb/ui-sdk";
+import {
+  cn,
+  MENU_ROW,
+  MENU_SURFACE,
+  MenuSeparator,
+  useAnchoredPosition,
+  useDismiss,
+  useMenuKeys,
+} from "@kb/ui-sdk";
 import { axisInk, type CanvasAxis } from "./canvas-gizmo";
 import { frameName } from "./canvas-frame-name";
 import { fullscreenAvailable, inFullscreen } from "./canvas-fullscreen";
@@ -210,13 +218,15 @@ function ViewMenu({
   const { ref: menu, onKeyDown } = useMenuKeys();
   // The anchor is its trigger: its click toggles the menu.
   useDismiss(true, { inside: [menu], trigger: anchor }, onClose);
+  const place = useAnchoredPosition(anchor, menu, true);
   return (
     <div
       ref={menu}
       role="menu"
       aria-label="View"
       data-testid="canvas-view-menu"
-      className={cn(MENU_SURFACE, "absolute right-0 top-full mt-1")}
+      className={cn(MENU_SURFACE, "fixed overflow-y-auto")}
+      style={place}
       onKeyDown={onKeyDown}
     >
       {CANVAS_VIEW_COMMANDS.map((command, index) => {
@@ -320,11 +330,16 @@ export function CanvasViewWidget({
   const { in3d } = camera;
   const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <div className="flex flex-col items-end gap-1" data-testid="canvas-view-widget">
+    <div
+      className="flex flex-col items-end gap-1"
+      // As wide as its gizmo: a longer name runs out to the left under it, and moves nothing beside it.
+      style={compact ? undefined : { width: GIZMO }}
+      data-testid="canvas-view-widget"
+    >
       {!compact && (
         <AxisGizmo view={view} onLook={(preset) => onIntent({ type: "look", preset })} />
       )}
-      <div className="relative">
+      <div className="relative flex whitespace-nowrap">
         <button
           ref={trigger}
           type="button"

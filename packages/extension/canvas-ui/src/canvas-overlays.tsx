@@ -21,7 +21,7 @@ import type { ToolState } from "./canvas-tool";
 
 import { GIZMO_MODES, type GizmoChoice } from "./canvas-gizmo";
 import { cn } from "@kb/ui-sdk";
-import { bottomBarClass } from "./canvas-stage-layout";
+import { bottomBarClass, STAGE_CHROME } from "./canvas-stage-layout";
 
 /** Where present mode stands: the frame shown, by its place among how many. */
 interface PresentingAt {
@@ -120,6 +120,7 @@ function ScopeChip({ scope, onLeave }: { scope: CanvasNode; onLeave: () => void 
   return (
     <div
       className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-md border border-primary/25 bg-popover/95 py-0.5 pr-0.5 pl-2 text-label text-foreground/70 shadow-floating backdrop-blur-sm"
+      {...STAGE_CHROME}
       data-testid="canvas-scope"
     >
       <span className="text-foreground/40">Inside</span>
@@ -154,6 +155,7 @@ function PresentBar({
         "absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover/95 px-2 py-1.5 shadow-floating backdrop-blur-sm",
         bottomBarClass(compact),
       )}
+      {...STAGE_CHROME}
       data-testid="canvas-present-bar"
     >
       <button
@@ -267,6 +269,7 @@ function SelectionBar({
         "absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover/95 px-2 py-1.5 shadow-floating backdrop-blur-sm",
         bottomBarClass(compact),
       )}
+      {...STAGE_CHROME}
       data-testid="canvas-selection-bar"
     >
       <span className="mr-1 text-label text-foreground/40">

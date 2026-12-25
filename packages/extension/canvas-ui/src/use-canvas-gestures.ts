@@ -42,12 +42,10 @@ import {
   clampZoom,
   clientToCanvas,
   wheelZoomFactor,
-  fitView,
   hitTest,
   panOfView,
   viewOfPan,
   zoomViewAt,
-  type CanvasHitItem,
   type FlatViewportControls,
 } from "./canvas-camera.ts";
 
@@ -168,20 +166,6 @@ function useViewportControls({
   CanvasGestureContext,
   "docRef" | "dispatchPointer" | "pan" | "pointerRef" | "setZoom" | "zoom"
 >) {
-  const frame = useCallback(
-    (items: readonly CanvasHitItem[]) => {
-      const stageEl = document.querySelector("[data-canvas-viewport]");
-      if (!stageEl) return;
-      const rect = stageEl.getBoundingClientRect();
-      const fitted = fitView(items, rect, viewOfPan(pan, zoom, rect));
-      if (fitted === null) return;
-      const framed = panOfView(fitted, rect);
-      dispatchPointer({ type: "pan/set", pan: framed.pan });
-      setZoom(framed.zoom);
-    },
-    [dispatchPointer, pan, setZoom, zoom],
-  );
-
   const screenToWorld = useCallback(
     (clientX: number, clientY: number, el: HTMLElement) => {
       const rect = el.getBoundingClientRect();
@@ -227,7 +211,6 @@ function useViewportControls({
     },
     // The top view's pan and zoom are the page's alone: nothing to save.
     settle: () => {},
-    frame,
   };
   const onWheel = (e: WheelEvent, element: HTMLElement) => {
     if (e.ctrlKey || e.metaKey) {

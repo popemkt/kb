@@ -3271,8 +3271,7 @@ manipulation feel professional rather than merely functional.
   the lead item's depth on one. Steps round halves away from zero, either
   way. Holding ⌘ or Ctrl suspends every
   snap, and a typed value is never snapped.
-  `Shift+1` zoom-to-fit frames the
-  bounding box with 40px padding. Zoom range is 0.1–3.0 (`MIN_ZOOM`/`MAX_ZOOM`).
+  Zoom range is 0.1–3.0 (`MIN_ZOOM`/`MAX_ZOOM`).
   A pinch, or the wheel with ⌘ or Ctrl, zooms about the cursor in either
   projection by as much as the event says (`wheelZoomFactor`: a percent a
   pixel, at most a tenth an event), as tldraw's does, so a trackpad's stream
@@ -3280,6 +3279,17 @@ manipulation feel professional rather than merely functional.
   from the camera the one before left, not from the last frame drawn.
   Both stages hear the wheel themselves, not passively, so the zoom is the
   canvas's alone and the page around it (bb's) does not zoom too.
+- **A frame is clear of the chrome.** `Shift+1` frames everything, and every
+  other framing (the selection, a frame gone to or presented, a link's item,
+  a face being edited, an agent's look) is the same `fitView`: the items as
+  large as they can be, never past 1:1, 40px from the stage's edges and 16px
+  from what stands over it, as near the stage's middle as that leaves. What
+  stands over it is what is marked so (`STAGE_CHROME`: the tools, the dock's
+  head and panels, the bars), measured when the frame is asked for. Where
+  that leaves room for less than half the size, the whole stage is used. A
+  picture an agent takes has nothing over it, and is framed in all of it. A
+  canvas opens at 1:1 with its corner 40px in from the stage's, or on a wide
+  stage beside the tools (`openingCorner`).
 - **Touch** (`canvas-touch.ts`, `use-canvas-touch.ts`; the design note
   `docs/research/2026-10-28-canvas-mobile.md`), as tldraw's, Excalidraw's
   and Miro's on a phone. Both projection layers are `touch-action: none`,
@@ -3331,7 +3341,10 @@ manipulation feel professional rather than merely functional.
   stage it is one row of 40px buttons (tldraw's), the first tools of the
   table and More, a sheet (`canvas-tool-sheet.tsx`) with every tool behind
   it, each family's tools by themselves, and the 2D/3D toggle; a family's
-  picker opens above the row as a grid of marks.
+  picker opens above the row as a grid of marks. A picker is in view whole
+  wherever its button is ([Everything that floats stays in
+  view](#cross-surface-polish-i5)). Each tool and each projection has a mark
+  no other has.
 - **Sticky tools.** `canvas-ui/src/canvas-tool.ts` is a pure reducer: picking a tool is
   one-shot (it returns to `select` after placing), double-clicking the tool icon
   makes it **sticky** for repeated placement, `Escape` always returns to select.
@@ -3506,8 +3519,9 @@ manipulation feel professional rather than merely functional.
   document (`paintOrder`, DESIGN.md → Canvas documents).
 - **The dock** (`canvas-dock.tsx`) is the column down the stage's right
   edge, always in the same place, as tldraw's style panel is: the view
-  widget heads it, and under it stand the style panel of what is selected
-  and the comments list. A panel there is never anchored to what it is
+  widget heads it, beside the comments switch, which stands still whatever
+  the view is called; under it stand the style panel of what is selected and
+  the comments list. A panel there is never anchored to what it is
   about, so it never opens over the selection it edits; it is as tall as
   its rows, scrolls inside itself once the column is full (which ends above
   the selection toolbar), and folds to its title. On a compact stage
@@ -4024,13 +4038,15 @@ The rules that hold everywhere, so no surface re-invents them:
   below its anchor, above it when it does not fit below and there is more
   room above, over it when neither side has room to speak of, and never
   taller than the room it has, so its list scrolls inside it to its last row.
-  It is placed again as that area, its anchor or its own size changes, but
-  what the person types in stays put and in sight: a menu above its row keeps
-  its filter where it is as the list gets shorter, and no list covers the text
-  it completes. The page also asks the browser to shrink it when a keyboard
-  opens (`interactive-widget=resizes-content`). ⌘K stands in the same area:
-  15vh down on a wide screen, 8px from the edges of a narrow one, which it may
-  fill.
+  Where the anchor is one of a column of buttons, the panel stands beside it
+  instead, level with it or as much higher as it takes to be whole (a tool
+  family's picker). It is placed again as that area, its anchor or its own
+  size changes, but what the person types in stays put and in sight: a menu
+  above its row keeps its filter where it is as the list gets shorter, and no
+  list covers the text it completes. The page also asks the browser to shrink
+  it when a keyboard opens (`interactive-widget=resizes-content`). ⌘K stands
+  in the same area: 15vh down on a wide screen, 8px from the edges of a narrow
+  one, which it may fill.
 - **Popovers dismiss one way.** Every popover, menu and picker that floats
   over the page — the canvas's comment thread, solid picker,
   view menu, shortcuts sheet and node picker; the graph's settings and
