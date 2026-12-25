@@ -1,0 +1,8 @@
+{
+  "reason": "Words and marks take one of four named inks: the token contract lists the fourth, and the canvas's painter asks for an ink by name where it faded the foreground (DESIGN-UI.md → Inks).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 78
+    }
+  }
+}

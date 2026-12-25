@@ -424,6 +424,25 @@ describe("shapes and presets", () => {
     expect(tick?.path.some(([op]) => op === "Z")).toBe(false);
   });
 
+  test("words are set in a whole ink, never a share of one; on a solid fill in the page's ground", () => {
+    const at = { x: 0, y: 0 };
+    const kinds: CanvasNode[] = [
+      { ...itemAt("words"), type: "text", text: "Read" },
+      { ...itemAt("named"), type: "group", label: "Group" },
+      { ...itemAt("held"), type: "file", file: "a.txt" },
+      presetItem("rect", at, "shape"),
+    ];
+    for (const item of kinds) {
+      for (const fill of ["none", "semi", "solid"] as const) {
+        const { ink } = itemPaint({ ...item, color: "1", style: { fill } });
+        for (const tone of [ink.words, ink.hint]) {
+          expect([item.id, fill, tone.amount]).toEqual([item.id, fill, 1]);
+          expect(tone.of === "ground").toBe(fill === "solid");
+        }
+      }
+    }
+  });
+
   test("each flat shape is a preset of its own, in the table's order", () => {
     expect(CANVAS_SHAPE_PRESETS).toEqual([
       "rect",

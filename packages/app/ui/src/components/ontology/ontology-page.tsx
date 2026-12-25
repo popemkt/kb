@@ -130,7 +130,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       <section className="flex flex-col gap-2">
         <DefinitionRow label="include">
           {includeTags.length === 0 ? (
-            <EmptyHint>no tags yet — every instance of a tag joins</EmptyHint>
+            <EmptyHint>no tags yet</EmptyHint>
           ) : (
             includeTags.map((tagId) => (
               <Chip
@@ -153,7 +153,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
 
         <DefinitionRow label="extends">
           {extendsIds.length === 0 ? (
-            <EmptyHint>no parents — extending an ontology inherits its members</EmptyHint>
+            <EmptyHint>no parents</EmptyHint>
           ) : (
             extendsIds.map((parentId) => (
               <Chip
@@ -196,7 +196,6 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             value={closure}
             onChange={(v) => void browserHost().writes.ontologySetClosure(ontologyId, v)}
           />
-          <span className="text-label text-foreground/30">pull whole subtrees of members in</span>
         </DefinitionRow>
       </section>
 
@@ -253,9 +252,6 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
               />
             ))}
           </div>
-          <p className="mt-1 px-1.5 text-label text-foreground/30">
-            Excluded nodes keep their tags — they are hidden from this ontology only.
-          </p>
         </section>
       ) : null}
     </div>

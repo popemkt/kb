@@ -7,6 +7,8 @@ import type { FacePicture } from "./canvas-face-pictures";
 const look: CardLook = {
   face: "rgb(255, 255, 255)",
   ink: "rgb(0, 0, 0)",
+  muted: "rgb(80, 80, 80)",
+  faint: "rgb(105, 105, 105)",
   primary: "rgb(200, 100, 0)",
   danger: "rgb(200, 0, 0)",
   axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },

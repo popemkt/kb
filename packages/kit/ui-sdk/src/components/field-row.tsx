@@ -86,8 +86,7 @@ function FieldName({
       className={cn(
         "flex min-h-6 shrink-0 items-start self-start overflow-hidden",
         // Same type scale as node text — only the tint differs (Tana).
-        "kb-text",
-        debug ? "text-foreground/25" : "text-faint-foreground",
+        "kb-text text-faint-foreground",
       )}
       style={FIELD_LABEL}
       data-field-name=""
@@ -97,7 +96,7 @@ function FieldName({
         {label}
       </span>
       {debug && fieldId !== undefined && (
-        <span className="ml-1 truncate font-mono text-caption text-foreground/25">{fieldId}</span>
+        <span className="ml-1 truncate font-mono text-caption">{fieldId}</span>
       )}
     </span>
   );

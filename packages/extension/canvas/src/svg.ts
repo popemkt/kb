@@ -375,7 +375,7 @@ function edgeElement(edge: CanvasEdge, byId: ReadonlyMap<string, CanvasNode>, so
               style: style({
                 "font-family": `var(${FONT_FACES.sans})`,
                 "font-size": `var(${TYPE_STEPS.s})`,
-                fill: toneCss({ of: "ink", amount: 0.7 }),
+                fill: toneCss({ of: "muted", amount: 1 }),
                 stroke: toneCss({ of: "ground", amount: 1 }),
                 "stroke-width": "4",
                 "paint-order": "stroke",

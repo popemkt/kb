@@ -143,7 +143,10 @@ export function cardFaceOf(
 /** The tokens the 3D canvas is painted with, resolved to colours and pixels: its faces, and all else it draws. */
 export interface CardLook {
   readonly face: string;
+  /** The inks words are set in (`TONE_TOKENS`), loudest first. */
   readonly ink: string;
+  readonly muted: string;
+  readonly faint: string;
   readonly primary: string;
   readonly danger: string;
   /** The three axes' colours (`AXIS_TOKENS`): the gizmo's handles. */
@@ -229,6 +232,8 @@ export function readCardLook(): CardLook {
   return {
     face: readTokenColor(TONE_TOKENS.ground),
     ink: readTokenColor(TONE_TOKENS.ink),
+    muted: readTokenColor(TONE_TOKENS.muted),
+    faint: readTokenColor(TONE_TOKENS.faint),
     primary: readTokenColor(TONE_TOKENS.primary),
     danger: readTokenColor("--destructive"),
     axes: {
@@ -284,7 +289,9 @@ export function over(look: CardLook, color: string, amount: number): string {
 function sourceColor(look: CardLook, of: ToneSource): string {
   switch (of) {
     case "ink":
-      return look.ink;
+    case "muted":
+    case "faint":
+      return look[of];
     case "ground":
       return look.face;
     case "primary":

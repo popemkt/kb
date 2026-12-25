@@ -379,7 +379,7 @@
 
 .kb-md-seg[data-md-reveal] > .kb-md-mark {
   display: inline;
-  opacity: 0.4;
+  color: var(--faint-foreground);
 }
 
 /* W2 inline md — inherit .kb-text line-height; tint code; primary refs */
@@ -526,7 +526,7 @@
 .kb-md-doc blockquote {
   padding-inline-start: 0.85em;
   border-inline-start: 3px solid color-mix(in oklch, var(--foreground) 18%, transparent);
-  color: color-mix(in oklch, var(--foreground) 70%, transparent);
+  color: var(--muted-foreground);
 }
 
 .kb-md-doc hr {
@@ -555,7 +555,7 @@
   top: 0.3em;
   right: 0.6em;
   font-size: var(--type-caption);
-  color: color-mix(in oklch, var(--foreground) 40%, transparent);
+  color: var(--faint-foreground);
 }
 
 .kb-text-clamp .kb-md-pre {
@@ -599,7 +599,7 @@
 
 .kb-md-front {
   font-size: var(--type-meta);
-  color: color-mix(in oklch, var(--foreground) 50%, transparent);
+  color: var(--faint-foreground);
 }
 
 .kb-md-front > summary {

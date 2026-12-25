@@ -111,7 +111,6 @@ describe("OntologyPage (component)", () => {
     expect(html).toContain("Excluded");
     expect(html).toContain("old vpn doc");
     expect(html).toContain("Restore old vpn doc");
-    expect(html).toContain("keep their tags");
   });
 
   it("teaches the empty state instead of rendering a blank page", async () => {

@@ -7,7 +7,14 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CircleHalfIcon } from "@phosphor-icons/react";
-import { FieldRow, hashTagColor, TagChip, tagChipColors, TagChipGroup } from "@kb/ui-sdk";
+import {
+  FieldRow,
+  hashTagColor,
+  OptionChip,
+  TagChip,
+  tagChipColors,
+  TagChipGroup,
+} from "@kb/ui-sdk";
 import { browserSource } from "@/test-support/browser-packages";
 import { fieldGlyphOf } from "@kb/outline-ui";
 
@@ -43,6 +50,23 @@ describe("shared outline components (W8b)", () => {
     // Height comes from --tag-h on .kb-tag, so the chip must not restate one.
     expect(html).not.toMatch(/h-\[\d+px\]/);
     expect(html).toContain("data-tag-chip");
+  });
+
+  it("a chip keeps its ink whole, at rest and pointed at: it draws an edge, and never fades", () => {
+    const chips = [
+      createElement(TagChip, {
+        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        onClick: () => undefined,
+        onRemove: () => undefined,
+      }),
+      createElement(OptionChip, { id: "o.doing", label: "Doing", color: "#112233" }),
+    ].map((chip) => renderToStaticMarkup(chip));
+    for (const html of chips) {
+      const classes = /<span[^>]*class="([^"]*\bkb-tag\b[^"]*)"/.exec(html)?.[1] ?? "";
+      expect(classes).toContain("hover:inset-ring-current");
+      expect(classes).not.toMatch(/(?:^|\s)hover:opacity/);
+      expect(html).not.toMatch(/[\s"]opacity-[1-9]/);
+    }
   });
 
   it("TagChip exposes navigation and remove as keyboard-reachable buttons", () => {

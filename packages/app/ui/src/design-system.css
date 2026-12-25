@@ -39,18 +39,21 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.525 0.125 58);
+  --primary: oklch(0.523 0.125 58);
   --header-sun: oklch(0.84 0.15 82);
   --primary-foreground: oklch(0.99 0.02 95);
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  /* Secondary text that is still read: a placeholder, a hint, a count, a
-   * field's label, a faded row. Lighter than --muted-foreground, held to
-   * AA (4.5:1) on the background, popover and sidebar by the contrast guard
-   * — the solid ink that replaces a translucent foreground. */
+  /* The inks under --foreground, each solid and a step quieter than the one
+   * before (DESIGN-UI.md → Design tokens → Inks). Words take the first two,
+   * held to 4.5:1: --muted-foreground is second words (a value, an option not
+   * chosen, a line under a title), --faint-foreground is a label, a hint, a
+   * count or a placeholder. --mark-foreground is what is seen and not read
+   * (an icon at rest, a separator), held to 3:1. */
+  --muted-foreground: oklch(0.423 0 0);
   --faint-foreground: oklch(0.51 0 0);
+  --mark-foreground: oklch(0.595 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.54 0.21 27);
@@ -81,7 +84,7 @@
    * the least that puts every palette entry at AA on its own chip tint, with
    * a margin. lib/design-systems.test.ts measures it through tagChipColors. */
   --tag-ink-mix: 44%;
-  --success: oklch(0.7 0.15 140);
+  --success: oklch(0.59 0.15 140);
   --info: oklch(0.6 0.15 250);
   /* Theme-independent: the dimming layer behind a modal, and the knob of a
    * toggle, are the same in light and dark. */
@@ -244,8 +247,9 @@
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted-foreground: oklch(0.765 0 0);
   --faint-foreground: oklch(0.664 0 0);
+  --mark-foreground: oklch(0.574 0 0);
   --accent: oklch(0.371 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);

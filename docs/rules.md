@@ -862,6 +862,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
 
+### GAP: an untagged bullet is drawn in a share of the ink
+
+- **expected** — A bullet's dot and glyph are in a named ink that keeps 3:1 on the surface they are drawn on; the halo and the ring may stay shares.
+- **current** — INK in @kb/ui-sdk's bullet-mode.ts sets the dot at 40 to 55% of the foreground and the glyph at 45 to 55%, and the ring round a reference at 20%; the graph's BulletTable and BulletPage (bullet-gpu.ts) resolve one ink and carry the strength to the shader. The graph's themes have a ground of their own, so a page token cannot simply take the place of the share. At 45%: kb light 3.16:1, YoRHa light 2.34, Paper light 2.73.
+- **impact** — In the light looks an untagged node's bullet is under 3:1, and in YoRHa light at every strength.
+- **closes** — BulletPaint names an ink for each surface, BulletPage gives the shader those inks for its own ground, and bullet-mode's test holds dot and glyph to 3:1 over every contributed design system.
+- **node** — `01MAQRH5R7A6W4P8JB690ASFKR`
+
 ### GAP: api/live.ts writes straight into the outline and ui stores
 
 - **expected** — api/ speaks to the server and hands results back. Applying a delta to a store is the caller's job — the session runtime or an action.
@@ -2224,6 +2232,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — With the outline switched off, the Settings page's rows and the agent dock's settings draw no rows and cannot be edited in the page (the CLI and MCP still write them), and a read node shows no fields or tags.
 - **closes** — A core read-only field value (the value views of @kb/outline-ui's value-views moved to the kit), drawn by useFieldEditor's fallback and by the read view.
 - **node** — `01M5MWXM43Y12KDBM4JG7X1VRX`
+
+### GAP: words and icons faded by an opacity are outside the contrast guard
+
+- **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's alone.
+- **current** — These fade what they hold: a chip's action (tag-chip.tsx), a picker row's shortcut (picker-list.tsx), the carets of enum-select.tsx and pane-switcher.tsx, the node palette's glyph (node-command-palette.tsx), a routine's done and skipped entries (entry-chip.tsx, agenda-view.tsx), resolved comment threads (canvas-comments.tsx, canvas-comment-list.tsx), an empty facet (facet-rail.tsx) and count (count-chip.tsx), the call map (call-map.tsx), the Atlas's badges (badge-layer.tsx), and an unreachable setup step (setup-wizard.tsx), at 35 to 75%. The guard reads the ink's class and does not see the opacity over it.
+- **impact** — Such words can fall under AA in any look and nothing goes red.
+- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity into its ink except under disabled:.
+- **node** — `01MAQRH52Y86DMW6Y7Z5T7X46H`
 
 ### GAP: writes that wait for kb live only in the tab that made them
 

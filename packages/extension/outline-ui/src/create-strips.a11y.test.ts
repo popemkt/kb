@@ -27,6 +27,13 @@ describe("outline create strips a11y (i10 item 5)", () => {
     expect(ghost).toMatch(/e\.key !== "Enter" && e\.key !== " "/);
   });
 
+  it("the ghost row hides what it says by Reveal, or draws it at rest", () => {
+    const ghost = readFileSync(path.join(kitDir, "add-row.tsx"), "utf8");
+    expect(ghost).toContain('const by = atRest ? null : "ghost";');
+    expect(ghost.match(/<Reveal by=\{by\} touch="focus"/g) ?? []).toHaveLength(2);
+    expect(ghost).not.toMatch(/text-[a-z-]+\/0/);
+  });
+
   it("every add row is the ghost row, with a label", () => {
     for (const file of ["frame-view-slot.tsx", "outline-editor.tsx", "query-results.tsx"]) {
       expect(read(file), file).toMatch(/<GhostRow[^>]*label="[^"]+"/);

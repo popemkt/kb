@@ -54,13 +54,7 @@ export function MemberRow({
       data-member-id={row.id}
       data-member-excluded={excluded ? "true" : undefined}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "shrink-0 text-caption leading-none",
-          excluded ? "text-foreground/20" : "text-foreground/35",
-        )}
-      >
+      <span aria-hidden className="shrink-0 text-caption leading-none text-mark-foreground">
         {excluded ? "◌" : "⬤"}
       </span>
 
@@ -87,10 +81,7 @@ export function MemberRow({
       </button>
 
       <span
-        className={cn(
-          "shrink-0 truncate text-label",
-          excluded ? "text-foreground/25" : "text-foreground/35",
-        )}
+        className="shrink-0 truncate text-label text-faint-foreground"
         data-member-provenance="true"
       >
         {provenance}

@@ -54,24 +54,43 @@ function contrast(a: Rgb, b: Rgb): number {
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 }
 
+/** The least contrast of words (WCAG AA, body text), and of a mark: an icon, a separator, the focus ring (1.4.11). */
+const BODY = 4.5;
+const MARK = 3;
+
+/**
+ * The inks a page is written in, loudest first (DESIGN-UI.md → Design tokens
+ * → Inks), and the least one stands from the next: the contrast between
+ * them, which is what tells a title from its second line and that from its
+ * hint.
+ */
+const INKS = [
+  "--foreground",
+  "--muted-foreground",
+  "--faint-foreground",
+  "--mark-foreground",
+] as const;
+const STEP = 1.2;
+
+/** The page's own surfaces, each of which may carry any ink. */
+const SURFACES = ["--background", "--card", "--popover", "--sidebar"] as const;
+
 /**
  * Text and the ground it is set on, each held to WCAG AA for body text,
  * 4.5:1. Every pair here is body-sized text somewhere — the accent colours
  * reference links (`.kb-md-ref`), the warning colour inline notices
  * (`text-warning`) — so none is graded at the 3:1 large-text/UI floor.
  */
-const BODY = 4.5;
 const PAIRS: readonly (readonly [text: string, ground: string])[] = [
   ["--foreground", "--background"],
   ["--card-foreground", "--card"],
   ["--popover-foreground", "--popover"],
   ["--secondary-foreground", "--secondary"],
   ["--accent-foreground", "--accent"],
-  ["--muted-foreground", "--background"],
   ["--muted-foreground", "--muted"],
-  ["--faint-foreground", "--background"],
-  ["--faint-foreground", "--popover"],
-  ["--faint-foreground", "--sidebar"],
+  ...["--muted-foreground", "--faint-foreground"].flatMap((ink) =>
+    SURFACES.map((ground) => [ink, ground] as const),
+  ),
   ["--primary-foreground", "--primary"],
   ["--primary", "--background"],
   ["--destructive", "--background"],
@@ -96,8 +115,6 @@ const RING_GROUNDS = [
   "--secondary",
   "--accent",
 ] as const;
-/** What a mark a person must find is held to, WCAG's floor for a control's own parts. */
-const MARK = 3;
 
 describe("design systems: contrast (WCAG AA)", () => {
   // The measure itself, from the rejecting side: a luminance or oklch
@@ -136,6 +153,28 @@ describe("design systems: contrast (WCAG AA)", () => {
       .map(({ ground, ratio }) => `--ring on ${ground}: ${ratio.toFixed(2)}`);
     expect(failures).toEqual([]);
   });
+
+  it.each(cases)("$id/$variant a mark's ink meets 3:1 on every surface", ({ id, variant }) => {
+    const value = (token: string) => rgbOf(SHEETS.resolve(id, variant, token));
+    const ratios = SURFACES.map((ground) => contrast(value("--mark-foreground"), value(ground)));
+    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(MARK);
+  });
+
+  it.each(cases)("$id/$variant each ink stands a step from the next", ({ id, variant }) => {
+    const inks = INKS.map((token) => rgbOf(SHEETS.resolve(id, variant, token)));
+    const ground = rgbOf(SHEETS.resolve(id, variant, "--background"));
+    const loudness = inks.map((ink) => contrast(ink, ground));
+    expect(loudness).toEqual(loudness.toSorted((a, b) => b - a));
+    const near = inks
+      .slice(1)
+      .map((ink, i) => ({
+        name: `${INKS[i]} and ${INKS[i + 1]}`,
+        step: contrast(inks[i] ?? ink, ink),
+      }))
+      .filter(({ step }) => step < STEP)
+      .map(({ name, step }) => `${name}: ${step.toFixed(2)}`);
+    expect(near).toEqual([]);
+  });
 });
 
 /*
@@ -150,16 +189,19 @@ describe("design systems: contrast (WCAG AA)", () => {
  * A colour class that paints no design-system token fails: it cannot be
  * measured, and no design system re-colours it.
  *
- * An element that holds text is a site. Its ground is its ancestors' and its
- * own `bg-*` layers, composited in sRGB — the way the browser paints them —
- * over each page surface. Classes under a condition (`a && "…"`, a ternary, a
- * `hover:` variant) are alternatives, each measured on its own; unconditional
- * ones always paint. Its text colour is its own `text-*` or the nearest
- * ancestor's, `--foreground` at a component's root.
+ * An element that holds words is a site, held to 4.5:1, and so is one that
+ * holds a mark (an icon, a bare `×`), held to 3:1. It is measured as each of
+ * its looks: an element paints one `bg-*` and sets one `text-*`, which
+ * classes under a condition (`a && "…"`, a ternary, a `hover:` variant)
+ * change together while the condition holds. A ground is composited in sRGB,
+ * the way the browser paints it, over its ancestors' and the page surface
+ * under them; an ink is the element's own or the nearest ancestor's,
+ * `--foreground` at a component's root.
  *
- * Out of reach of the walk, and so declared: a component's content mounted
- * into another component's element (MOUNTS). Out of the guard's scope:
- * translucent text (`text-foreground/40`), which is faint on purpose.
+ * Out of reach of the walk: a component's content mounted into another
+ * component's element, which is declared (MOUNTS), and what stands on a
+ * ground an element's `style` paints, whose colour is data. Out of the guard's scope:
+ * translucent text (`text-foreground/40`).
  * GAP [[01M3BEJDX4YP2DPHSCFS66NZK1]]
  */
 
@@ -186,39 +228,42 @@ const ROLE_TEXT: ReadonlyMap<string, string> = new Map(
   ),
 );
 
-/** The surfaces a tinted element can sit on. */
-const SURFACES = ["--background", "--card", "--popover", "--sidebar"] as const;
-
-/** A colour one class paints: a token and its alpha, and whether it always applies. */
+/** A colour one class paints: a token and its alpha. */
 interface Paint {
   readonly token: string;
   readonly alpha: number;
-  readonly always: boolean;
 }
 
-/** What one element's classes paint, and its colour classes that name no token. */
+/** What one look of an element paints: its ground and its ink, each left out where it sets none. */
+interface Look {
+  readonly ground?: Paint;
+  readonly ink?: Paint;
+}
+
+/** What one element's classes paint, look by look, and its colour classes that name no token. */
 interface Layer {
-  readonly grounds: readonly Paint[];
-  readonly texts: readonly Paint[];
+  readonly looks: readonly Look[];
+  /** Whether its `style` paints its ground: a colour that is data, which no class says. */
+  readonly byStyle: boolean;
   readonly unresolved: readonly string[];
 }
 
-/** A place text is set: where, the text colours it may take, the layers under it. */
+/** A place ink is set: where, the least contrast it keeps, the elements it stands in, outermost first. */
 interface Site {
   readonly at: string;
-  readonly texts: readonly Paint[];
+  readonly least: number;
   readonly chain: readonly Layer[];
 }
 
 /**
  * What a utility paints, as Tailwind compiles it: a layer-1 token at some
- * alpha, as ground (`background-color`) or text (`color`); nothing (not a
+ * alpha, as ground (`background-color`) or ink (`color`); nothing (not a
  * colour, or `transparent` / `currentcolor` / `inherit`); or a colour that is
  * no layer-1 token — a palette value such as `text-amber-600`, which no
  * design system re-colours and this guard cannot measure, so it fails.
  */
 type Resolved =
-  | { readonly kind: "ground" | "text"; readonly token: string; readonly alpha: number }
+  | { readonly kind: "ground" | "ink"; readonly token: string; readonly alpha: number }
   | { readonly kind: "none" }
   | { readonly kind: "unresolved"; readonly value: string };
 
@@ -226,7 +271,7 @@ const RESOLVED = new Map<string, Resolved>();
 
 function compileUtility(utility: string): Resolved {
   const role = ROLE_TEXT.get(utility);
-  if (role !== undefined) return { kind: "text", token: role, alpha: 1 };
+  if (role !== undefined) return { kind: "ink", token: role, alpha: 1 };
   const css = TAILWIND.candidatesToCss([utility])[0] ?? "";
   const decl = /(?<![\w-])(background-color|color):\s*([^;]+);/.exec(css);
   if (decl === null) return { kind: "none" };
@@ -239,7 +284,7 @@ function compileUtility(utility: string): Resolved {
   const token = ref?.[1];
   if (token === undefined || !SHEETS.layer1.base.has(token)) return { kind: "unresolved", value };
   const alpha = ref?.[2] === undefined ? 1 : Number(ref[2]) / 100;
-  return { kind: decl[1] === "background-color" ? "ground" : "text", token, alpha };
+  return { kind: decl[1] === "background-color" ? "ground" : "ink", token, alpha };
 }
 
 function resolveUtility(utility: string): Resolved {
@@ -248,8 +293,8 @@ function resolveUtility(utility: string): Resolved {
   return hit;
 }
 
-/** A class's utility (after its variants) and whether it has any, split at `:` outside brackets. */
-function splitVariants(candidate: string): { utility: string; varied: boolean } {
+/** A class's variants (`hover:`) and its utility, split at the last `:` outside brackets. */
+function splitVariants(candidate: string): { utility: string; variants: string } {
   let depth = 0;
   let last = -1;
   for (let i = 0; i < candidate.length; i++) {
@@ -258,7 +303,7 @@ function splitVariants(candidate: string): { utility: string; varied: boolean } 
     else if (ch === "]" || ch === ")") depth--;
     else if (ch === ":" && depth === 0) last = i;
   }
-  return { utility: candidate.slice(last + 1), varied: last >= 0 };
+  return { utility: candidate.slice(last + 1), variants: candidate.slice(0, last + 1) };
 }
 
 type AstNode = { readonly type: string; readonly start: number } & Record<string, unknown>;
@@ -269,25 +314,75 @@ const childrenOf = (node: AstNode): AstNode[] =>
     key === "parent" ? [] : (Array.isArray(v) ? v : [v]).filter(isNode),
   );
 
-/** The string literals under a `className` value, each with whether a condition guards it. */
+/** Where a condition was taken: the ternary or `&&`, and which side of it. */
+interface Turn {
+  readonly at: number;
+  readonly side: string;
+}
+
+/** The string literals under a `className` value, each with the turns that lead to it. */
 function classLiterals(
   node: AstNode,
-  conditional = false,
-): { text: string; conditional: boolean }[] {
+  turns: readonly Turn[] = [],
+): { text: string; turns: readonly Turn[] }[] {
   if (node.type === "Literal" && typeof node["value"] === "string") {
-    return [{ text: node["value"], conditional }];
+    return [{ text: node["value"], turns }];
   }
   if (node.type === "TemplateElement") {
     const cooked = (node["value"] as { cooked?: string } | undefined)?.cooked ?? "";
-    return [{ text: cooked, conditional }];
+    return [{ text: cooked, turns }];
   }
   const guards = node.type === "ConditionalExpression" || node.type === "LogicalExpression";
-  return childrenOf(node).flatMap((child) =>
-    classLiterals(
-      child,
-      conditional || (guards && child !== node["test"] && child !== node["left"]),
-    ),
+  return Object.entries(node).flatMap(([key, value]) => {
+    if (key === "parent") return [];
+    const taken = guards && !["test", "left"].includes(key);
+    const under = taken ? [...turns, { at: node.start, side: key }] : turns;
+    return (Array.isArray(value) ? value : [value])
+      .filter(isNode)
+      .flatMap((child) => classLiterals(child, under));
+  });
+}
+
+/** What an element's classes paint under one condition: the turns taken and the variants met. */
+interface Rule extends Look {
+  readonly turns: readonly Turn[];
+  readonly variants: string;
+}
+
+/** Whether both can hold at once: no ternary is taken both ways. */
+const together = (a: Rule, b: Rule): boolean =>
+  a.turns.every((t) => b.turns.every((u) => t.at !== u.at || t.side === u.side));
+
+/** Whether `a` holds whenever `b` does: the same turns or fewer, met by the same variants or none. */
+const holdsWith = (a: Rule, b: Rule): boolean =>
+  (a.variants === "" || a.variants === b.variants) &&
+  a.turns.every((t) => b.turns.some((u) => t.at === u.at && t.side === u.side));
+
+/**
+ * An element's looks: at rest, and with every condition its classes name,
+ * alone and beside each other one it can meet. Of the rules that hold in a
+ * look, one with a variant beats one without, as Tailwind orders them, and
+ * the later written beats the earlier, as `cn` merges them.
+ */
+function looksOf(rules: readonly Rule[]): readonly Look[] {
+  const rest: Rule = { turns: [], variants: "" };
+  const states = [rest, ...rules.filter((r) => r.turns.length > 0 || r.variants !== "")];
+  const looks = states.flatMap((a, i) =>
+    states
+      .slice(i)
+      .filter((b) => together(a, b))
+      .map((b): Look => {
+        const held = rules.filter((r) => holdsWith(r, a) || holdsWith(r, b));
+        const ranked = [
+          ...held.filter((r) => r.variants === ""),
+          ...held.filter((r) => r.variants !== ""),
+        ];
+        const ground = ranked.findLast((r) => r.ground !== undefined)?.ground;
+        const ink = ranked.findLast((r) => r.ink !== undefined)?.ink;
+        return { ...(ground && { ground }), ...(ink && { ink }) };
+      }),
   );
+  return [...new Map(looks.map((look) => [JSON.stringify(look), look])).values()];
 }
 
 /** An element's JSX attribute called `name`, if it has one. */
@@ -308,54 +403,89 @@ function layerOf(
   name: "className" | "textClassName" = "className",
 ): { layer: Layer; classes: readonly string[] } {
   const value = attributeOf(element, name)?.["value"];
-  const grounds: Paint[] = [];
-  const texts: Paint[] = [];
+  const rules: Rule[] = [];
   const unresolved: string[] = [];
   const classes: string[] = [];
-  for (const literal of isNode(value) ? classLiterals(value) : []) {
-    const hits = new Scanner({}).getCandidatesWithPositions({
-      content: literal.text,
-      extension: "html",
-    });
+  for (const { text, turns } of isNode(value) ? classLiterals(value) : []) {
+    const hits = new Scanner({}).getCandidatesWithPositions({ content: text, extension: "html" });
     for (const { candidate } of hits) {
       classes.push(candidate);
-      const { utility, varied } = splitVariants(candidate);
+      const { utility, variants } = splitVariants(candidate);
       const paint = resolveUtility(utility);
-      const always = !literal.conditional && !varied;
-      if (paint.kind === "ground") grounds.push({ token: paint.token, alpha: paint.alpha, always });
-      else if (paint.kind === "text")
-        texts.push({ token: paint.token, alpha: paint.alpha, always });
-      else if (paint.kind === "unresolved") unresolved.push(`${candidate} (${paint.value})`);
+      if (paint.kind === "unresolved") unresolved.push(`${candidate} (${paint.value})`);
+      if (paint.kind !== "ground" && paint.kind !== "ink") continue;
+      const { kind, token, alpha } = paint;
+      rules.push({ turns, variants, [kind]: { token, alpha } });
     }
   }
-  return { layer: { grounds, texts, unresolved }, classes };
+  const byStyle = name === "className" && paintsByStyle(element);
+  return { layer: { looks: looksOf(rules), byStyle, unresolved }, classes };
 }
 
-/** Whether an element holds text of its own (not only child elements). */
-const holdsText = (element: AstNode): boolean =>
-  (element["children"] as unknown[])
+/** The least contrast a string keeps where it is drawn: a bare symbol is a mark, anything else is words. */
+function leastOfText(text: string): number | undefined {
+  if (text === "") return undefined;
+  return /[\p{L}\p{N}]/u.test(text) ? BODY : MARK;
+}
+
+/** The most any of `values` asks, where one is drawn as text. */
+function leastAmong(values: readonly unknown[]): number | undefined {
+  const asked = values
     .filter(isNode)
-    .some(
-      (c) =>
-        (c.type === "JSXText" && String(c["value"]).trim() !== "") ||
-        (c.type === "JSXExpressionContainer" &&
-          isNode(c["expression"]) &&
-          !["JSXEmptyExpression", "JSXElement", "JSXFragment"].includes(c["expression"].type)),
-    );
-
-/**
- * The text colours an element may take: the last one it always sets, else
- * the inherited ones, plus each one it sets under a condition.
- */
-function textsOf(own: readonly Paint[], inherited: readonly Paint[]): readonly Paint[] {
-  const fixed = own.findLast((p) => p.always);
-  return [...(fixed === undefined ? inherited : [fixed]), ...own.filter((p) => !p.always)];
+    .map(leastOf)
+    .filter((n) => n !== undefined);
+  return asked.length === 0 ? undefined : Math.max(...asked);
 }
 
-const ROOT_TEXT: readonly Paint[] = [{ token: "--foreground", alpha: 1, always: true }];
+/** The least contrast a value drawn as text keeps; none for one that draws no text of its own. */
+function leastOf(value: AstNode): number | undefined {
+  switch (value.type) {
+    case "JSXExpressionContainer":
+      return leastAmong([value["expression"]]);
+    case "JSXEmptyExpression":
+    case "JSXElement":
+    case "JSXFragment":
+      return undefined;
+    case "ConditionalExpression":
+      return leastAmong([value["consequent"], value["alternate"]]);
+    case "JSXText":
+    case "Literal":
+      return leastOfText(typeof value["value"] === "string" ? value["value"].trim() : "");
+    default:
+      return BODY;
+  }
+}
+
+/** The least contrast of the text an element holds of its own (not only its child elements), if it holds any. */
+function leastHeld(element: AstNode): number | undefined {
+  const { name = "" } = (element["openingElement"] as AstNode)["name"] as { name?: string };
+  if (name === "input" || name === "textarea") return BODY;
+  return leastAmong(element["children"] as unknown[]);
+}
+
+/** Whether an element's `style` paints its ground: a colour that is data, which no class says. */
+function paintsByStyle(element: AstNode): boolean {
+  const value = attributeOf(element, "style")?.["value"];
+  const paints = (node: AstNode): boolean =>
+    node.type === "Property"
+      ? /^background(?:Color)?$/.test((node["key"] as { name?: string }).name ?? "")
+      : childrenOf(node).some(paints);
+  return isNode(value) && paints(value);
+}
+
+/** An icon: a component that closes itself, named as one or told how big its glyph is. */
+function isIcon(element: AstNode): boolean {
+  const opening = element["openingElement"] as AstNode;
+  const { name = "" } = opening["name"] as { name?: string };
+  return (
+    opening["selfClosing"] === true &&
+    /^[A-Z]/.test(name) &&
+    (/(?:Icon|Glyph)$/.test(name) || attributeOf(element, "weight") !== undefined)
+  );
+}
 
 /**
- * One module's text sites, every element's chain by class (for MOUNTS), and
+ * One module's sites, every element's chain by class (for MOUNTS), and
  * every colour class that names no token, as `file:line: class (value)`.
  */
 function scanModule(file: string, source: string) {
@@ -363,40 +493,33 @@ function scanModule(file: string, source: string) {
   const unresolved: string[] = [];
   const hosts = new Map<string, readonly Layer[]>();
   const lineOf = (at: number) => source.slice(0, at).split("\n").length;
-  const walk = (node: AstNode, chain: readonly Layer[], inherited: readonly Paint[]): void => {
+  const walk = (node: AstNode, chain: readonly Layer[]): void => {
     if (node.type !== "JSXElement") {
-      for (const child of childrenOf(node)) walk(child, chain, inherited);
+      for (const child of childrenOf(node)) walk(child, chain);
       return;
     }
-    const { layer, classes } = layerOf(node);
-    const own = [...chain, layer];
-    const texts = textsOf(layer.texts, inherited);
     const at = `${file}:${lineOf(node.start)}`;
-    for (const c of classes) if (!hosts.has(c)) hosts.set(c, own);
-    for (const u of layer.unresolved) unresolved.push(`${at}: ${u}`);
-    if (holdsText(node)) sites.push({ at, texts, chain: own });
+    const enter = (name: "className" | "textClassName", under: readonly Layer[]) => {
+      const { layer, classes } = layerOf(node, name);
+      const within = [...under, layer];
+      for (const c of classes) if (!hosts.has(c)) hosts.set(c, within);
+      for (const u of layer.unresolved) unresolved.push(`${at}: ${u}`);
+      return within;
+    };
+    const own = enter("className", chain);
+    const least = leastHeld(node) ?? (isIcon(node) ? MARK : undefined);
+    if (least !== undefined) sites.push({ at, least, chain: own });
     // A line's text column is a layer inside the line, and its `text` is
     // drawn there: walked under that layer, everything else under the line.
-    const column =
-      attributeOf(node, "textClassName") === undefined ? null : layerOf(node, "textClassName");
-    const textValue = attributeOf(node, "text");
-    if (column === null || textValue === undefined) {
-      for (const child of childrenOf(node)) walk(child, own, texts);
-      return;
-    }
-    const inColumn = [...own, column.layer];
-    for (const c of column.classes) if (!hosts.has(c)) hosts.set(c, inColumn);
-    for (const u of column.layer.unresolved) unresolved.push(`${at}: ${u}`);
-    walk(textValue, inColumn, textsOf(column.layer.texts, texts));
-    for (const child of childrenOf(node)) {
-      if (child.type !== "JSXOpeningElement") {
-        walk(child, own, texts);
-        continue;
-      }
-      for (const part of childrenOf(child)) if (part !== textValue) walk(part, own, texts);
-    }
+    const text = attributeOf(node, "text");
+    const column = text !== undefined && attributeOf(node, "textClassName") !== undefined;
+    if (column) walk(text, enter("textClassName", own));
+    const parts = childrenOf(node).flatMap((c) =>
+      c === node["openingElement"] ? childrenOf(c) : [c],
+    );
+    for (const part of parts) if (!column || part !== text) walk(part, own);
   };
-  walk(parseSync(file, source).program as unknown as AstNode, [], ROOT_TEXT);
+  walk(parseSync(file, source).program as unknown as AstNode, []);
   return { sites, hosts, unresolved };
 }
 
@@ -483,25 +606,42 @@ const over = (top: Rgb, alpha: number, under: Rgb): Rgb => [
   top[2] * alpha + under[2] * (1 - alpha),
 ];
 
-/** Every ground a site's chain can paint over one surface, each with how it was made. */
-function groundsOf(chain: readonly Layer[], surface: string, rgb: (t: string) => Rgb) {
-  let grounds = [{ rgb: rgb(surface), how: surface }];
-  for (const layer of chain) {
-    const paint = (g: { rgb: Rgb; how: string }, p: Paint) => ({
-      rgb: over(rgb(p.token), p.alpha, g.rgb),
-      how: `${g.how} + ${p.token}${p.alpha < 1 ? `/${Math.round(p.alpha * 1000) / 10}%` : ""}`,
-    });
-    const based = grounds.map((g) => layer.grounds.filter((p) => p.always).reduce(paint, g));
-    const next = [
-      ...based,
-      ...based.flatMap((g) => layer.grounds.filter((p) => !p.always).map((p) => paint(g, p))),
-    ];
-    grounds = [...new Map(next.map((g) => [g.rgb.map(Math.round).join(","), g])).values()];
-  }
-  return grounds;
+/** An ink on the ground it lands on, and how that ground was made. */
+interface Setting {
+  readonly ink: Paint;
+  readonly ground: Rgb;
+  readonly how: string;
 }
 
-/** Every opaque text on every ground it can land on, below AA, as `site: text on ground: ratio`. */
+/** A paint by name, with its share where it is see-through: `--primary/10%`. */
+const paintName = ({ token, alpha }: Paint): string =>
+  alpha < 1 ? `${token}/${Math.round(alpha * 1000) / 10}%` : token;
+
+const ROOT_INK: Paint = { token: "--foreground", alpha: 1 };
+
+/** Every ink a site can be set in on every ground it can land on over one surface: its elements' looks, joined. */
+function setsOf(chain: readonly Layer[], surface: string, rgb: (t: string) => Rgb): Setting[] {
+  let sets: Setting[] = [{ ink: ROOT_INK, ground: rgb(surface), how: surface }];
+  for (const { looks } of chain) {
+    const next = sets.flatMap((under) =>
+      looks.map(({ ground, ink = under.ink }): Setting => {
+        if (ground === undefined) return { ...under, ink };
+        return {
+          ink,
+          ground: over(rgb(ground.token), ground.alpha, under.ground),
+          how: `${under.how} + ${paintName(ground)}`,
+        };
+      }),
+    );
+    const seen = new Map(
+      next.map((s) => [`${s.ink.token}/${s.ink.alpha} ${s.ground.map(Math.round).join(",")}`, s]),
+    );
+    sets = [...seen.values()];
+  }
+  return sets;
+}
+
+/** Every opaque ink on every ground it can land on, below what its site keeps, as `site: ink on ground: ratio`. */
 function tintFailures(sites: readonly Site[], value: (token: string) => string): string[] {
   const cache = new Map<string, Rgb>();
   const rgb = (token: string) => {
@@ -510,16 +650,13 @@ function tintFailures(sites: readonly Site[], value: (token: string) => string):
     return hit;
   };
   const failures = new Set<string>();
-  for (const site of sites) {
-    const texts = site.texts.filter((t) => t.alpha === 1);
-    if (texts.length === 0 || site.chain.every((l) => l.grounds.length === 0)) continue;
+  for (const { at, least, chain } of sites) {
+    if (chain.some((l) => l.byStyle)) continue;
     for (const surface of SURFACES) {
-      for (const ground of groundsOf(site.chain, surface, rgb)) {
-        for (const text of texts) {
-          const ratio = contrast(rgb(text.token), ground.rgb);
-          if (ratio < BODY)
-            failures.add(`${site.at}: ${text.token} on ${ground.how}: ${ratio.toFixed(2)}`);
-        }
+      for (const { ink, ground, how } of setsOf(chain, surface, rgb)) {
+        if (ink.alpha < 1) continue;
+        const ratio = contrast(rgb(ink.token), ground);
+        if (ratio < least) failures.add(`${at}: ${ink.token} on ${how}: ${ratio.toFixed(2)}`);
       }
     }
   }
@@ -554,7 +691,9 @@ describe("design systems: contrast on composited grounds (WCAG AA)", () => {
   });
 
   it("finds the UI's tinted text sites", () => {
-    const tinted = sites.filter((s) => s.chain.some((l) => l.grounds.some((p) => p.alpha < 1)));
+    const tinted = sites.filter((s) =>
+      s.chain.some((l) => l.looks.some((k) => (k.ground?.alpha ?? 1) < 1)),
+    );
     expect(tinted.length).toBeGreaterThan(20);
   });
 
@@ -578,6 +717,41 @@ describe("design systems: contrast on composited grounds (WCAG AA)", () => {
     expect(
       found.every((f) => f.startsWith("chip.tsx:2: --warning on --") && f.includes("/60%")),
     ).toBe(true);
+  });
+
+  it("the red case: an ink is measured on the grounds it meets, and only on those", () => {
+    const failing = (className: string, held = "Label") =>
+      tintFailures(
+        scanUi(new Map([["tab.tsx", `<b className={${className}}>${held}</b>;`]]), []).sites,
+        KB_LIGHT,
+      ).map((f) => f.replace(/^tab\.tsx:1: | on --background| on --card|: [\d.]+$/g, ""));
+    // The choice turns the ink with its ground, so the resting ink never meets it.
+    const turned = 'on ? "bg-foreground/40 text-foreground" : "text-faint-foreground"';
+    expect(failing(`cn(${turned})`)).toEqual([]);
+    // One that turns the ground alone leaves the ink on it.
+    const left = 'cn("text-faint-foreground", on && "bg-foreground/40")';
+    expect(failing(left)).toContain("--faint-foreground + --foreground/40%");
+    // Two conditions meet: the pointer's ground under the chosen ink.
+    const met = 'cn("hover:bg-foreground/40", on && "text-faint-foreground")';
+    expect(failing(met)).toContain("--faint-foreground + --foreground/40%");
+  });
+
+  it("the red case: words keep 4.5:1, and a mark, an icon or a bare symbol, 3:1", () => {
+    const failing = (jsx: string) =>
+      new Set(
+        tintFailures(scanUi(new Map([["row.tsx", `${jsx};`]]), []).sites, KB_LIGHT).map((f) =>
+          f.replace(/ on .*$/, ""),
+        ),
+      );
+    const words = new Set(["row.tsx:1: --mark-foreground"]);
+    expect(failing('<i className="text-mark-foreground">3 rows</i>')).toEqual(words);
+    expect(failing('<i className="text-mark-foreground">{count}</i>')).toEqual(words);
+    expect(failing('<input className="text-mark-foreground" />')).toEqual(words);
+    expect(failing('<i className="text-mark-foreground">×</i>')).toEqual(new Set());
+    expect(failing('<XIcon size={12} className="text-mark-foreground" />')).toEqual(new Set());
+    expect(failing('<XIcon size={12} className="text-border" />')).toEqual(
+      new Set(["row.tsx:1: --border"]),
+    );
   });
 
   it("the red case: a selected row's two guarded tints combine under a mounted link", () => {

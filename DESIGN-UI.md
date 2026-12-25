@@ -1849,10 +1849,10 @@ view is what the page is.
 #### A ghost row is an add row
 
 The ghost row is the one way a list, a view or a page offers to add the next
-one: a faint "+" in the glyph column and its words on the text column. The
-two are always drawn together, and the row is one row tall. One component
-draws it (`AddRow` in `@kb/ui-sdk`), so it stands on the columns of the rows
-above it wherever it is:
+one: a "+" in the glyph column and its words on the text column, in the faint
+ink. The two are always drawn together, and the row is one row tall. One
+component draws it (`AddRow` in `@kb/ui-sdk`), so it stands on the columns of
+the rows above it wherever it is:
 
 - under a page's rows, a query's results and an open row that has no rows yet
   (`GhostRow`);
@@ -1866,11 +1866,11 @@ It says "New node" wherever it adds a node, and its tooltip says where that
 node goes ("Add to Doing").
 
 In an outline it never stands under rows that are already there: Enter at the
-end of the last one adds the next. A page's own is always drawn, in the faint
-ink (`--faint-foreground`), so where to write next is never a secret. Any
-other is drawn at rest only where it is the first row of a query's empty
-results; elsewhere it shows on hover or focus. It holds its line either way,
-so showing it moves nothing.
+end of the last one adds the next. A page's own is always drawn, so where to
+write next is never a secret. Any other is drawn at rest only where it is the
+first row of a query's empty results; elsewhere its "+" and its words are quiet
+(`Reveal`), shown while the line is pointed at or holds focus. The line is the
+button and holds its place either way, so showing them moves nothing.
 
 For a finger the page's own is at least 44px tall to hit. The target reaches
 down past the drawn line, in space of its own, so the line stays one row tall
@@ -1887,8 +1887,8 @@ Enter.
 A quiet action is a control its box offers but does not draw at rest: a
 value's remove and add, a tag chip's remove, a page head's View options, a
 row's view toolbar, a pane tab's close, an ontology member's Pin and
-Exclude, a day's "+", a table column's Calculate, a canvas card's ports.
-`Reveal` (`@kb/ui-sdk`) is the
+Exclude, a day's "+", a table column's Calculate, what a ghost row says, a
+canvas card's ports. `Reveal` (`@kb/ui-sdk`) is the
 one way to hide one, but for an event line's choices, which still hide
 themselves (GAP [[01M7FCAK9J8CW07B0W958HDWYR]]). The
 `design-tokens/no-raw-reveal` lint refuses `opacity-0` shown by a group's
@@ -2075,7 +2075,7 @@ schema)` is the one answer to "which node does this row show" — the target
   identities, exactly like a query result. The keymap's `ownsText` is the one
   place the text difference shows: Enter on a reference, edited or selected,
   opens the next row instead of cutting the original's text (`planSplit(…,
-  "end")`) or opening it, and the text-joining chords (Backspace at offset 0
+"end")`) or opening it, and the text-joining chords (Backspace at offset 0
   merging up, Delete at the end merging the next row in) are claimed inert
   when either string is not its row's own, because there is no string of the
   row's to join. A reference a query draws is not in its place, so it has no
@@ -3871,10 +3871,12 @@ the view node switches every page showing the canvas through it.
   in canvas units, the type step and face (as tokens) its words are set in,
   where they sit, its fill and its opacity, and every colour it is drawn
   in as a **tone** (`Tone`): an amount of the ink, the ground, the primary
-  or its own paint laid over the ground (or over another tone: words on a
-  solid fill), composited in sRGB. Every amount lives once, in
-  `paint.ts` — a semi fill's wash, each kind's outline, words and
-  placeholder ink (`KIND_INKS`), an edge's ink at rest and while its field
+  or its own paint laid over the ground (or over another tone), composited
+  in sRGB. Words and placeholders are set whole in one of the inks
+  ([Inks](#inks)), or in the page's ground on a solid fill, never in an
+  amount of one. Every amount lives once, in
+  `paint.ts` — a semi fill's wash, each kind's outline and the inks it sets
+  its words in (`KIND_INKS`), an edge's ink at rest and while its field
   is gone, the selection's stroke and halo — and the heads a line or an
   edge wears take its line's tone, drawn or not. The DOM says a tone as
   `color-mix(in srgb, …)` of the tokens (`toneCss`, `paint-css.ts`, beside
@@ -7075,24 +7077,28 @@ kb ships six; the last three are whole themes (Themes, below):
   system is checked with no list to update):
   - _contrast_ (`lib/design-systems.test.ts`): for every system and
     variant, each text/ground pair (foreground on background, card,
-    popover, secondary, accent, muted and sidebar surfaces; muted text; the
-    accent as link text and as a fill; destructive and warning text; lab
-    ink on lab ground) meets WCAG AA for body text, 4.5:1, computed from
-    the oklch values in the sheets. There is no exception list: a pair
+    popover, secondary, accent, muted and sidebar surfaces; muted and faint
+    text on every page surface; the accent as link text and as a fill;
+    destructive and warning text; lab ink on lab ground) meets WCAG AA for
+    body text, 4.5:1, computed from the oklch values in the sheets. There is no exception list: a pair
     below AA fails. The same bound holds on the grounds the UI composes:
     every element holding text is read from the JSX (classes split by
     Tailwind's scanner), its ancestors' and its own `bg-*` tints are
-    composited in sRGB over each page surface, and its opaque text colour
-    is measured on each result — `text-primary` on `bg-primary/10`, a link
-    in a selected row's stacked tints. What a class paints is what Tailwind
-    compiles it to, and a colour class that paints no design-system token
-    (a palette value such as `text-amber-600`) fails. Content one component
-    mounts into another's element is declared in the guard's `MOUNTS`.
-    Secondary text is solid: `--muted-foreground`, and the lighter
-    `--faint-foreground` (a placeholder, a hint, a count, a field's label, a
-    faded row), both held to AA on the background, popover, sidebar and
-    their tints. Text still set in translucent foreground is not yet checked
-    (gap `01M3BEJDX4YP2DPHSCFS66NZK1`).
+    composited in sRGB over each page surface, and its ink is measured
+    on each result: `text-primary` on `bg-primary/10`, a link in a
+    selected row's stacked tints. An element is measured look by look,
+    at rest and under each condition its classes name, so an ink that
+    turns with its ground is measured on that ground and not on
+    another's. What a class paints is what Tailwind compiles it to, and
+    a colour class that paints no design-system token (a palette value
+    such as `text-amber-600`) fails. Content one component mounts into
+    another's element is declared in the guard's `MOUNTS`. An icon is a
+    site too, held to 3:1 as `--mark-foreground` is on every page
+    surface, and the four inks ([Inks](#inks)) are held in their order,
+    each 1.2:1 or more from the next. A ground an element's `style`
+    paints is data (a treemap's node), and out of the walk's reach. Text
+    still set in translucent foreground is not yet checked (gap
+    `01M3BEJDX4YP2DPHSCFS66NZK1`).
   - _tag chips_: a tag colour is data, so a chip paints inline styles that
     no class walk sees. The guard evaluates what `tagChipColors` returns
     (`color-mix()` in oklab, `var()` resolved per system and variant) for
@@ -8994,6 +9000,29 @@ it as kb's own are, and a family switched off takes its backdrops out.
   _Open in Studio_ (Its actions, above), which opens the backdrop shown.
 - **Lazy.** The page's module and everything under it load only when the
   studio is opened, and a scene's own code only when it is shown.
+
+### Inks
+
+Words and marks are drawn in one of four inks. Each is solid, and each is a
+step quieter than the one before it:
+
+| ink                  | for                                                                                                          | least contrast |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ | -------------- |
+| `--foreground`       | what is read first: a row's words, a title, a name, the option chosen                                        | 4.5:1          |
+| `--muted-foreground` | second words: a field's value, an option not chosen, a line under a title                                    | 4.5:1          |
+| `--faint-foreground` | a label, a heading over a group, a hint, a count, a placeholder, "Empty", an option that cannot be taken now | 4.5:1          |
+| `--mark-foreground`  | what is seen and not read: an icon at rest, a separator, a padlock                                           | 3:1            |
+
+- **The role picks the ink.** A design system says how loud each ink is, so
+  a page keeps its order in every look: the least contrast is held on every
+  ground the ink is drawn on, and two neighbours are at least 1.2:1 apart
+  (_contrast_, under Design systems).
+- **An icon that stands with its words takes their ink**: the caret beside a
+  section's heading is as faint as the heading. An icon that stands alone,
+  or leads words louder than itself, is a mark.
+- **Pointing at a thing takes its ink up**, by one step at least: a mark and
+  a hint to the muted ink, second words to the foreground. Nothing fades to
+  answer the pointer: a chip, whose ink is its tag's, draws an edge in it.
 
 ### Type scale
 

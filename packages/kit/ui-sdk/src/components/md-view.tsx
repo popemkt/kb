@@ -78,12 +78,7 @@ export const MdView = memo(function MdView({
   if (!text) {
     return (
       <div
-        className={cn(
-          KB_TEXT_CLASS,
-          clamp === true ? "kb-text-clamp" : "kb-text-row",
-          className,
-          "text-foreground/25",
-        )}
+        className={cn(KB_TEXT_CLASS, clamp === true ? "kb-text-clamp" : "kb-text-row", className)}
         role="presentation"
       >
         {"​"}

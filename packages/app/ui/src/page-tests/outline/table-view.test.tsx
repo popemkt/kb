@@ -458,6 +458,13 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     expect(quiet.exec(html)?.[1]).toContain("[@media(hover:none)]:kb-shown");
   });
 
+  it("hides Calculate as every quiet action is hidden, so a press on blank space is not its", () => {
+    useGraphStore.getState().hydrateFromWire(calcGraph({}), 1, "fixtures");
+    expect(tableHtml()).toMatch(
+      /<td[^>]*group\/column[^>]*data-calc-cell[^>]*><span[^>]*data-reveal="column"[^>]*><button[^>]*aria-label="Calculate status"/,
+    );
+  });
+
   it("calculates over every row the filter leaves, past the page drawn", () => {
     useGraphStore.getState().hydrateFromWire(
       calcGraph({

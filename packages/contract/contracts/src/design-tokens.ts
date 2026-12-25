@@ -14,7 +14,8 @@ const TOKEN_FALLBACK = {
   "--background": "#fff",
   "--card": "#fff",
   "--muted": "#f5f5f5",
-  "--muted-foreground": "#737373",
+  "--muted-foreground": "#4e4e4e",
+  "--faint-foreground": "#666",
   "--primary": "#c27c0e",
   // The warm light of a sun on a light page (a backdrop's day light).
   "--header-sun": "#f7c948",

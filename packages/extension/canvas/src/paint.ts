@@ -20,12 +20,17 @@ import type {
   CanvasVAlign,
 } from "./style-fields.ts";
 
-/** Where a tone's colour comes from: the page's ink or ground, the selection's primary, a paint. */
-export type ToneSource = "ink" | "ground" | "primary" | CanvasPaint;
+/** An ink words are set in: the page's own, or one of the two under it (DESIGN-UI.md → Design tokens → Inks). */
+type WordsInk = "ink" | "muted" | "faint";
+
+/** Where a tone's colour comes from: one of the page's inks or its ground, the selection's primary, a paint. */
+export type ToneSource = WordsInk | "ground" | "primary" | CanvasPaint;
 
 /** The design token each of the page's own tone sources is (a paint names its own). */
 export const TONE_TOKENS = {
   ink: "--foreground",
+  muted: "--muted-foreground",
+  faint: "--faint-foreground",
   ground: "--background",
   primary: "--primary",
 } as const satisfies { readonly [S in Extract<ToneSource, string>]: `--${string}` };
@@ -47,28 +52,29 @@ const tone = (of: ToneSource, amount = 1, over?: Tone): Tone =>
   over === undefined ? { of, amount } : { of, amount, over };
 
 /**
- * How much of the ink a kind takes where its paint names no colour, 0–1:
- * its outline (and the heads a line wears), the words it sets, and the
- * placeholder standing in for words it has not got.
+ * What a kind is drawn in where its paint names no colour: how much of the
+ * ink its outline takes (and the heads a line wears), 0–1, and the inks of
+ * the words it sets and of the placeholder standing in for words it has not
+ * got.
  */
 interface KindInks {
   readonly outline: number;
-  readonly words: number;
-  readonly hint: number;
+  readonly words: WordsInk;
+  readonly hint: WordsInk;
 }
 
 /** Each kind's inks (`KindInks`); a file, and a kind kb passes through unread, take `OTHER_INKS`. */
 const KIND_INKS: Readonly<Partial<Record<CanvasNode["type"], KindInks>>> = {
-  "kb-node": { outline: 0.12, words: 1, hint: 0.3 },
-  link: { outline: 0.12, words: 1, hint: 0.3 },
-  text: { outline: 0.12, words: 1, hint: 0.3 },
-  shape: { outline: 0.18, words: 0.85, hint: 0.25 },
+  "kb-node": { outline: 0.12, words: "ink", hint: "faint" },
+  link: { outline: 0.12, words: "ink", hint: "faint" },
+  text: { outline: 0.12, words: "ink", hint: "faint" },
+  shape: { outline: 0.18, words: "ink", hint: "faint" },
   // A frame's hairline stays firm enough to read when seen at a slant.
-  group: { outline: 0.24, words: 0.4, hint: 0.4 },
-  path: { outline: 0.6, words: 1, hint: 1 },
+  group: { outline: 0.24, words: "faint", hint: "faint" },
+  path: { outline: 0.6, words: "ink", hint: "faint" },
 };
 
-const OTHER_INKS: KindInks = { outline: 0.12, words: 0.4, hint: 0.4 };
+const OTHER_INKS: KindInks = { outline: 0.12, words: "faint", hint: "faint" };
 
 /** How much of its colour a semi fill washes over the ground. */
 const WASH = 0.14;
@@ -237,9 +243,9 @@ function groundTone(fill: CanvasFill, color: CanvasPaint | undefined): Tone | nu
   }
 }
 
-/** The ink words are set in at `amount`: the fill's ground on a solid one, the ink otherwise. */
-function wordsTone(ground: Tone | null, fill: CanvasFill, amount: number): Tone {
-  return fill === "solid" && ground !== null ? tone("ground", amount, ground) : tone("ink", amount);
+/** The colour words are set in: the page's ground on a solid fill, their ink otherwise. */
+function wordsTone(fill: CanvasFill, ink: WordsInk): Tone {
+  return tone(fill === "solid" ? "ground" : ink);
 }
 
 /** How heavy `item`'s outline is at each size: a highlighter's stroke, a line's, or a shape's outline. */
@@ -295,7 +301,7 @@ export function itemPaint(item: CanvasNode): ItemPaint {
       : null,
     heads: open ? { length: HEAD_LENGTHS[style.size] } : null,
     opacity: style.opacity * (highlight ? HIGHLIGHT_OPACITY : 1),
-    ink: { words: wordsTone(ground, fill, inks.words), hint: wordsTone(ground, fill, inks.hint) },
+    ink: { words: wordsTone(fill, inks.words), hint: wordsTone(fill, inks.hint) },
   };
 }
 

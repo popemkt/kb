@@ -161,8 +161,7 @@ function EditableTitle({
       }}
       className={cn(
         TITLE_CLASS,
-        "cursor-text text-foreground/90",
-        "rounded-sm transition-colors duration-100 hover:text-foreground",
+        "cursor-text rounded-sm text-foreground",
         !title && 'empty:before:content-["Untitled"]',
       )}
       data-zoom-title="true"

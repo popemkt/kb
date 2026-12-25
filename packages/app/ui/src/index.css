@@ -91,6 +91,7 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-faint-foreground: var(--faint-foreground);
+  --color-mark-foreground: var(--mark-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
@@ -352,7 +353,7 @@
   .editable[contenteditable="true"][data-placeholder]:empty::before {
     content: attr(data-placeholder);
     font-style: italic;
-    opacity: 0.35;
+    color: var(--faint-foreground);
   }
 
   .editable[contenteditable="true"]:focus {
