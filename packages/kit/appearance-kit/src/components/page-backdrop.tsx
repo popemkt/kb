@@ -29,6 +29,7 @@ import {
   useReducedMotion,
   readTiming,
   type OutlineNode,
+  contributionMark,
   pointMark,
 } from "@kb/ui-sdk";
 import {
@@ -495,6 +496,7 @@ function HostLayer({
       className="absolute inset-0"
       data-backdrop-layer={leaving === false ? "shown" : "leaving"}
       {...pointMark(BackdropPoint)}
+      {...(withdrawn ? {} : contributionMark([BackdropPoint, chosen.id]))}
     >
       {drawn === null || withdrawn ? null : (
         <HeadBackdropFrame

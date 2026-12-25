@@ -20,10 +20,12 @@ export {
   POINT_CARDINALITIES,
   POINT_TIERS,
 } from "./keys.ts";
+export { memberAt } from "./points.ts";
 
 export type {
   PointAbout,
   PointKey,
+  PointSeen,
   PointSpec,
   PointReference,
   KernelHost,

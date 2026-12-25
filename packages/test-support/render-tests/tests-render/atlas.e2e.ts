@@ -5,7 +5,16 @@
 // draws, and answers a press on a number with that place's card in the list.
 // It is opened at several window sizes, because the copy is scaled to the
 // room it has and the numbers are placed in fractions of its pixels.
+import type { Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
+
+const badges = (page: Page) => page.locator("[data-atlas-badge]");
+const card = (page: Page, point: string) => page.locator(`[data-atlas-point="${point}"]`);
+const opened = (page: Page, point: string) =>
+  expect(card(page, point).locator("[aria-expanded]").first()).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 
 test("the atlas numbers the live copy's places, and a number opens its place", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -13,22 +22,52 @@ test("the atlas numbers the live copy's places, and a number opens its place", a
   await page.getByRole("button", { name: "Atlas", exact: true }).click();
   await expect(page).toHaveURL(/\/atlas$/u);
 
-  const badges = page.locator("[data-atlas-badge]");
   // The copy is the whole app again, loaded after the page.
-  await expect(badges.first()).toBeVisible({ timeout: 30_000 });
-  for (const width of [1440, 1311, 1187, 1093]) {
+  await expect(badges(page).first()).toBeVisible({ timeout: 30_000 });
+  for (const width of [1093, 1187, 1311, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     // Two frames on, the page has fitted the copy again and is still alive.
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     );
-    await expect(badges.first()).toBeVisible();
+    await expect(badges(page).first()).toBeVisible();
   }
 
   const badge = page.locator('[data-atlas-badge="ui.sidebar"]');
-  const name = await badge.getAttribute("title");
+  const said = /^\d+: (?<title>.+)$/u.exec((await badge.getAttribute("aria-label")) ?? "");
   await badge.click();
-  const row = page.locator('[data-atlas-point="ui.sidebar"]');
-  await expect(row.locator("[aria-expanded]").first()).toHaveAttribute("aria-expanded", "true");
-  await expect(row).toContainText(name ?? "no name");
+  await opened(page, "ui.sidebar");
+  await expect(card(page, "ui.sidebar")).toContainText(said?.groups?.title ?? "no title");
+  await expect(page).toHaveURL(/\/atlas\/at\/ui\.sidebar$/u);
+});
+
+test("one plugin's additions are lit on the copy and listed alone, at an address", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/atlas");
+  await expect(badges(page).first()).toBeVisible({ timeout: 30_000 });
+  const places = page.locator("[data-atlas-point]");
+  const all = await places.count();
+  await page.getByRole("combobox", { name: "Added by" }).click();
+  await page.getByRole("option", { name: /^Atlas\b/u }).click();
+  await expect(page).toHaveURL(/\/atlas\/by\/atlas$/u);
+  await expect(page.locator('[data-atlas-mine="ui.sidebar"]').first()).toBeVisible();
+  await expect(card(page, "ui.sidebar")).toBeVisible();
+  expect(await places.count()).toBeLessThan(all);
+});
+
+test("a search finds a place on either map, and a link opens it on its own", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/atlas");
+  await page.getByRole("searchbox", { name: "Find a place, or something added" }).fill("guard");
+  await card(page, "action/guard").locator("[aria-expanded]").first().click();
+  await expect(page).toHaveURL(/\/atlas\/at\/action%2Fguard$/u);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Behind the page" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await opened(page, "action/guard");
+  await expect(page.locator('[data-atlas-socket="action/guard"]')).toBeVisible();
 });

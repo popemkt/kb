@@ -4,7 +4,13 @@
  * outline). Each is titled as References is, and its body, which may be a
  * chunk of its own, loads in place.
  */
-import { LazyPart, NodeSectionPoint, pointMark, useNodeSections } from "@kb/ui-sdk";
+import {
+  contributionMark,
+  LazyPart,
+  NodeSectionPoint,
+  pointMark,
+  useNodeSections,
+} from "@kb/ui-sdk";
 import { SectionHeading } from "./section-heading";
 
 export function NodeSections({ nodeId }: { readonly nodeId: string }) {
@@ -15,6 +21,7 @@ export function NodeSections({ nodeId }: { readonly nodeId: string }) {
       className="node-section"
       data-node-section={id}
       {...pointMark(NodeSectionPoint)}
+      {...contributionMark([NodeSectionPoint, id])}
     >
       <SectionHeading>{title}</SectionHeading>
       <LazyPart>

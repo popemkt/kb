@@ -59,6 +59,10 @@ export interface PickerListProps {
   /** A mouse moved over a row moves the highlight to it. One at rest, under a list that opens or scrolls, does not. */
   onHover?: (index: number) => void;
   placement: PickerPlacement;
+  /** How many rows stand side by side, as tiles of a name each (`usePickerKeys`). */
+  columns?: number;
+  /** Its height, where the panel it is in sets one. */
+  className?: string;
   anchorRef?: RefObject<HTMLElement | null>;
   /** What the create row says for a name (`Create tag "x"`). */
   createLabel?: (name: string) => string;
@@ -91,6 +95,8 @@ export function PickerList({
   onPick,
   onHover,
   placement,
+  columns = 1,
+  className,
   anchorRef,
   createLabel = defaultCreateLabel,
   leadOf,
@@ -131,8 +137,14 @@ export function PickerList({
         "text-ui",
         PLACED[placement].list,
         placement === "popover" && place === undefined && "absolute left-1 top-full mt-1 max-h-60",
+        columns > 1 && rows.length > 0 && "grid content-start gap-1",
+        className,
       )}
-      style={place}
+      style={
+        columns > 1
+          ? { ...place, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+          : place
+      }
       data-picker-list={placement}
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -147,6 +159,7 @@ export function PickerList({
             placement={placement}
             active={i === activeIndex}
             checks={checks}
+            tile={columns > 1}
             lead={(row.kind === "item" ? row.glyph : undefined) ?? leadOf?.(row)}
             createLabel={createLabel}
             onHover={() => onHover?.(i)}
@@ -172,6 +185,7 @@ function PickerRowButton({
   placement,
   active,
   checks,
+  tile,
   lead,
   createLabel,
   onHover,
@@ -182,6 +196,8 @@ function PickerRowButton({
   placement: PickerPlacement;
   active: boolean;
   checks: boolean;
+  /** One of several side by side: its name, and its hint for a tooltip. */
+  tile: boolean;
   lead: ReactNode;
   createLabel: (name: string) => string;
   onHover: () => void;
@@ -194,6 +210,7 @@ function PickerRowButton({
       type="button"
       role="option"
       tabIndex={-1}
+      title={tile && row.kind === "item" ? row.hint : undefined}
       aria-selected={active}
       aria-checked={row.kind === "item" && checks ? row.selected : undefined}
       aria-disabled={disabled || undefined}
@@ -215,42 +232,47 @@ function PickerRowButton({
         if (!disabled) onPick(e.altKey);
       }}
     >
-      {checks && row.kind === "item" && (
+      {checks && !tile && row.kind === "item" && (
         <span className="flex w-3 shrink-0 justify-center" aria-hidden>
-          {row.selected && <CheckIcon size={11} weight="bold" />}
+          <Picked row={row} />
         </span>
       )}
-      {row.kind === "create" ? (
-        <span className="shrink-0 opacity-60">
-          <PlusIcon size={12} weight="bold" />
-        </span>
-      ) : (
-        lead !== undefined &&
-        lead !== null && <span className="flex shrink-0 items-center">{lead}</span>
-      )}
+      <RowLead row={row} lead={lead} />
       <span className={cn("flex min-w-0 flex-1 items-center gap-2", PLACED[placement].words)}>
         <span className="flex min-w-0 flex-1 flex-col">
           {row.kind === "item" ? (
             <>
               <RowLabel row={row} placement={placement} />
-              <RowHint row={row} placement={placement} />
+              {!tile && <RowHint row={row} placement={placement} />}
             </>
           ) : (
             <span className="truncate">{createLabel(row.name)}</span>
           )}
         </span>
-        {row.kind === "item" && row.note !== undefined && row.note !== "" && (
-          <span
-            className={cn("shrink-0 truncate text-caption", PLACED[placement].note)}
-            title={row.note}
-            data-picker-note="true"
-          >
-            {row.note}
-          </span>
-        )}
+        {row.kind === "item" && <RowNote row={row} placement={placement} />}
       </span>
+      {tile && row.kind === "item" && <Picked row={row} />}
     </button>
   );
+}
+
+/** What stands before a row's label: the create row's plus, or what the picker leads it with. */
+function RowLead({ row, lead }: { row: PickerRow; lead: ReactNode }) {
+  if (row.kind === "create")
+    return (
+      <span className="shrink-0 opacity-60">
+        <PlusIcon size={12} weight="bold" />
+      </span>
+    );
+  if (lead === undefined || lead === null) return null;
+  return <span className="flex shrink-0 items-center">{lead}</span>;
+}
+
+/** The check a row already picked carries. */
+function Picked({ row }: Pick<RowPart, "row">) {
+  return row.selected ? (
+    <CheckIcon size={11} weight="bold" className="shrink-0" aria-hidden />
+  ) : null;
 }
 
 interface RowPart {
@@ -259,6 +281,20 @@ interface RowPart {
 }
 
 const NO_MATCHES: readonly MatchRange[] = [];
+
+/** The few muted words after a row's label, if it has any. */
+function RowNote({ row: { note }, placement }: RowPart) {
+  if (note === undefined || note === "") return null;
+  return (
+    <span
+      className={cn("shrink-0 truncate text-caption", PLACED[placement].note)}
+      title={note}
+      data-picker-note="true"
+    >
+      {note}
+    </span>
+  );
+}
 
 /**
  * What the row says under its label: the node's description, or the line of

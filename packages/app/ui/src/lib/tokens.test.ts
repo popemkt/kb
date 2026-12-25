@@ -101,7 +101,7 @@ describe("kb tokens", () => {
     expect(designSystem).toMatch(/--primary: oklch\([\d.]+ [\d.]+ 58\)/);
     expect(designSystem).toMatch(/--primary: oklch\([\d.]+ [\d.]+ 70\)/);
     expect(index).toMatch(/@custom-variant dark/);
-    expect(index).toMatch(/data-scrolling/);
+    expect(index).toMatch(/\.kb-scroll-thumb/);
   });
 
   // The default only: Paper (@kb/themes-ui) chooses a serif on purpose.

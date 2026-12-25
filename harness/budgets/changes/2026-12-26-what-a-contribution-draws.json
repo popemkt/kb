@@ -1,0 +1,6 @@
+{
+  "reason": "@kb/ui-sdk adds the mark of what each contribution draws, beside the mark of a point: contributionMark, which a component spreads, and what a reader of the page finds them by (CONTRIBUTION_MARK_SELECTOR, contributionsMarkedOn, MarkedContribution).",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 4 }
+  }
+}

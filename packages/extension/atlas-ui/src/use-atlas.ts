@@ -11,28 +11,25 @@ import {
 import {
   browserHost,
   invokeAction,
+  nameIn,
   PAGE_FAMILY_KERNEL,
   subscribeUiKernel,
   uiKernelReader,
+  useSchema,
 } from "@kb/ui-sdk";
-import { atlasPoints, type AtlasPoint } from "./model";
-
-interface AtlasPlugin {
-  readonly name: string;
-  readonly label: string;
-  /** Whether it is the person's own: a repository, linked or installed extension. */
-  readonly added: boolean;
-}
-
-/** What a plugin is called: its extension's label, or kb where it is part of the shell. */
-export function pluginName(plugins: AtlasReading["plugins"]): (plugin: string) => string {
-  return (plugin) => (plugin === "core" ? "kb" : (plugins.get(plugin)?.label ?? "kb"));
-}
+import { atlasPoints, fillName, SHELL, type AtlasPoint, type Fill } from "./model";
 
 export interface AtlasReading {
   readonly points: readonly AtlasPoint[];
   readonly roles: ExtensionReport["roles"];
-  readonly plugins: ReadonlyMap<string, AtlasPlugin>;
+  /** What a plugin is called: its extension's label, or kb where it is part of the shell. */
+  readonly labelOf: (plugin: string) => string;
+  /** What a plugin is for, as its declaration says it. */
+  readonly aboutOf: (plugin: string) => string | undefined;
+  /** What a person calls a contribution. */
+  readonly nameOf: (fill: Fill) => string;
+  /** Whether a plugin is the person's own: a repository, linked or installed extension. */
+  readonly isAdded: (plugin: string | null) => boolean;
   /** Why the server's half is missing, when it is. */
   readonly problem: string | null;
 }
@@ -82,17 +79,30 @@ export function useAtlas(): AtlasReading {
     };
   }, []);
   const page = useSyncExternalStore(subscribeUiKernel, pageHalf, pageHalf);
+  const schema = useSchema();
   return useMemo(() => {
     const report = server !== null && "report" in server ? server.report : null;
+    const extensions = new Map(
+      (report?.extensions ?? [])
+        .filter(({ name, shadowed }) => shadowed === undefined && name !== SHELL)
+        .map((row) => [row.name, row]),
+    );
     return {
-      points: atlasPoints([...(report?.points ?? []), ...page.points]),
-      roles: [...(report?.roles ?? []), ...page.roles],
-      plugins: new Map(
-        (report?.extensions ?? [])
-          .filter((row) => row.shadowed === undefined)
-          .map(({ name, label, origin }) => [name, { name, label, added: !isKbOrigin(origin) }]),
+      points: atlasPoints([...(report?.points ?? []), ...page.points], (name) =>
+        extensions.has(name),
       ),
+      roles: [...(report?.roles ?? []), ...page.roles],
+      labelOf: (plugin) => extensions.get(plugin)?.label ?? "kb",
+      aboutOf: (plugin) =>
+        plugin === SHELL
+          ? "The app itself: the page, its shell and its own actions."
+          : extensions.get(plugin)?.manifest?.description,
+      nameOf: (fill) => fillName(fill, (id) => (schema.has(id) ? nameIn(schema, id) : undefined)),
+      isAdded: (plugin) => {
+        const row = extensions.get(plugin ?? SHELL);
+        return row !== undefined && !isKbOrigin(row.origin);
+      },
       problem: server !== null && "problem" in server ? server.problem : null,
     };
-  }, [server, page]);
+  }, [server, page, schema]);
 }

@@ -144,7 +144,15 @@ export {
   RoutePoint,
   useRoute,
 } from "./lib/route-point.ts";
-export { POINT_MARK_SELECTOR, pointMark, pointsMarkedOn } from "./lib/point-mark";
+export {
+  CONTRIBUTION_MARK_SELECTOR,
+  contributionMark,
+  contributionsMarkedOn,
+  type MarkedContribution,
+  POINT_MARK_SELECTOR,
+  pointMark,
+  pointsMarkedOn,
+} from "./lib/point-mark";
 export { type Dock, DockPoint, OverlayPoint, SidebarSectionPoint } from "./lib/shell-points.ts";
 export { type PageActivity, type PageEvents, QUIET_ACTIVITY } from "./lib/page-activity.ts";
 export { chosenDeclared, provideDeclared } from "./lib/declared.ts";
@@ -194,6 +202,7 @@ export { type NodeTextPort } from "./components/node-text-port";
 export { NoFrame } from "./components/no-frame";
 export { NotFound } from "./components/not-found";
 export { PickerList } from "./components/picker-list";
+export { SearchField } from "./components/search-field";
 export { useTextTriggers } from "./components/use-text-triggers";
 export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";

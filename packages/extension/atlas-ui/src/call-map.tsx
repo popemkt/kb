@@ -1,43 +1,65 @@
 import { CALL_STAGES } from "@kb/contracts";
+import { rootPluginName } from "@kb/plugin";
 import { cn } from "@kb/ui-sdk";
 import type { ReactNode } from "react";
-import { fillsByPlugin, type AtlasPoint } from "./model";
-import { pluginName, type AtlasReading } from "./use-atlas";
-
-interface CallMapProps {
-  readonly reading: AtlasReading;
-  readonly shown: (point: string) => boolean;
-  readonly active: string | null;
-  readonly onHover: (point: string | null) => void;
-  readonly onPick: (point: string) => void;
-}
+import type { Looking } from "./badge-layer";
+import type { AtlasReading } from "./use-atlas";
+import { fillsByPlugin, pointsAtStage, type AtlasPoint } from "./model";
 
 /** Plugins a socket names before it counts the rest. */
 const NAMED = 4;
+
+const CHIP = "rounded-sm px-1.5 py-0.5 text-caption";
+
+/** A plugin in a socket, and how many things it added; lit where it is the one asked about. */
+function Plugged({
+  label,
+  count,
+  asked,
+}: {
+  readonly label: string;
+  readonly count: number;
+  readonly asked: boolean;
+}) {
+  const many = count > 1 ? <span className="opacity-70"> {count}</span> : null;
+  // Each state is an element of its own, so its text is measured on its own ground alone.
+  return asked ? (
+    <span className={cn(CHIP, "bg-primary text-primary-foreground")}>
+      {label}
+      {many}
+    </span>
+  ) : (
+    <span className={cn(CHIP, "bg-foreground/[0.06] text-foreground/70")}>
+      {label}
+      {many}
+    </span>
+  );
+}
 
 /** A point as a socket: what is plugged into it, or that it is open. */
 function Socket({
   point,
   reading,
   shown,
+  by,
   active,
   onHover,
   onPick,
-}: CallMapProps & { readonly point: AtlasPoint }) {
+}: Looking & { readonly point: AtlasPoint }) {
   const { name, about, fills } = point;
-  const plugins = [...fillsByPlugin(point, pluginName(reading.plugins))];
+  const plugins = [...fillsByPlugin(point, by)];
   return (
     <button
       type="button"
       data-atlas-socket={name}
-      onMouseEnter={() => onHover(name)}
+      onMouseEnter={() => onHover({ point: name })}
       onMouseLeave={() => onHover(null)}
       onClick={() => onPick(name)}
       className={cn(
         "flex w-full flex-col gap-1.5 rounded-lg border bg-background px-3 py-2.5 text-left transition duration-100",
         fills.length === 0 ? "border-dashed border-foreground/25" : "border-foreground/15",
-        active === name && "border-primary bg-primary/5",
-        !shown(name) && "opacity-35",
+        active?.point === name && "border-primary bg-primary/5",
+        !shown(point) && "opacity-35",
       )}
     >
       <span className="flex items-baseline justify-between gap-2">
@@ -49,14 +71,13 @@ function Socket({
       <span className="text-label text-muted-foreground">{about.summary}</span>
       {plugins.length === 0 ? null : (
         <span className="flex flex-wrap gap-1 pt-0.5">
-          {plugins.slice(0, NAMED).map(([plugin, ids]) => (
-            <span
+          {plugins.slice(0, NAMED).map(([plugin, { length }]) => (
+            <Plugged
               key={plugin}
-              className="rounded-sm bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-foreground/70"
-            >
-              {plugin}
-              {ids.length > 1 ? <span className="text-faint-foreground"> {ids.length}</span> : null}
-            </span>
+              label={reading.labelOf(plugin)}
+              count={length}
+              asked={plugin === by}
+            />
           ))}
           {plugins.length > NAMED ? (
             <span className="px-1 py-0.5 text-caption text-faint-foreground">
@@ -89,6 +110,15 @@ function Band({
   );
 }
 
+/** Who holds a part now, in each host that has it, and how many others offer to. */
+function heldBy(held: AtlasReading["roles"], { labelOf }: AtlasReading): string {
+  const said = held.map(({ elected, candidates }) => {
+    const holder = elected === null ? "nobody" : labelOf(rootPluginName(elected));
+    return `${holder} now${candidates.length > 1 ? `, ${candidates.length} on offer` : ""}`;
+  });
+  return [...new Set(said)].join("; ");
+}
+
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2.5";
 
 /**
@@ -96,10 +126,8 @@ const GRID = "grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2.5";
  * point at the step it is asked; then the points every host reads; then the
  * parts of kb a plugin may stand in for.
  */
-export function CallMap(props: CallMapProps) {
+export function CallMap(props: Looking) {
   const { reading } = props;
-  const at = (stage: string) =>
-    reading.points.filter(({ place }) => place.on === "call" && place.stage === stage);
   const socket = (point: AtlasPoint) => <Socket key={point.name} point={point} {...props} />;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-10">
@@ -123,7 +151,9 @@ export function CallMap(props: CallMapProps) {
                   <h4 className="text-meta font-medium text-foreground/85">{title}</h4>
                   <p className="text-label text-muted-foreground">{line}</p>
                 </div>
-                <div className={cn("min-w-56 flex-1", GRID)}>{at(id).map(socket)}</div>
+                <div className={cn("min-w-56 flex-1", GRID)}>
+                  {pointsAtStage(reading.points, id).map(socket)}
+                </div>
               </div>
             </li>
           ))}
@@ -142,18 +172,10 @@ export function CallMap(props: CallMapProps) {
         line="One provider at a time: a plugin you approve can take over from kb's own."
       >
         <ul className="flex flex-col divide-y divide-foreground/[0.06]">
-          {reading.roles.map(({ role, source, elected, candidates }) => (
-            <li
-              key={`${source}:${role}`}
-              className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 text-meta"
-            >
+          {[...Map.groupBy(reading.roles, ({ role }) => role)].map(([role, held]) => (
+            <li key={role} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 text-meta">
               <span className="min-w-56 font-mono text-label text-foreground/80">{role}</span>
-              <span className="text-muted-foreground">
-                {elected === null
-                  ? "nobody now"
-                  : `${pluginName(reading.plugins)(elected.split("/")[0] ?? elected)} now`}
-                {candidates.length > 1 ? `, ${candidates.length} on offer` : ""}
-              </span>
+              <span className="text-muted-foreground">{heldBy(held, reading)}</span>
             </li>
           ))}
         </ul>

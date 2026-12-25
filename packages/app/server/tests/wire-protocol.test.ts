@@ -132,7 +132,8 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // 13 cannot decode a review that carries one, and its capability lines would
 // show a secret without the reference a person trusts; it reloads first.
 // `extension.list` says what each point is for (`about`), an optional field an
-// earlier page ignores: no new protocol.
+// earlier page ignores: no new protocol. So are where to see one (`seen`) and
+// what a person calls each contribution at it (`nameBy`, `name`).
 // `node.addTree` takes an optional `unresolved` and may answer `text`. An
 // earlier page sends and reads neither; a server that lacks it drops the
 // input and refuses a paste that names what is not here, as it did: no new
@@ -154,7 +155,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // shows the refusal, and reads a missing `unmet` as none: no new protocol.
 const RECORDED = {
   protocol: 15,
-  fingerprint: "981336e485282e6f5c0d574ccd31381918e692eda1564fe55fdd86ed8b0113ea",
+  fingerprint: "f94652aa45c794e7117e26e5183dc4c3f76c7615517af6c0f5228cac063b3822",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

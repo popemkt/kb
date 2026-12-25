@@ -17,6 +17,7 @@ import { createElement, type ComponentType, type ReactNode } from "react";
 import { declaredIdOf, type DeclaredOptions, type NodeId } from "@kb/model";
 import { Point } from "@kb/plugin";
 import { useContributions } from "./plugins.ts";
+import { contributionMark, pointMark } from "./point-mark";
 
 /** How large an option's preview is drawn. */
 export type PreviewSize = "chip" | "card";
@@ -49,11 +50,18 @@ export function useOptionPreview(
 ): ((optionId: NodeId) => ReactNode) | null {
   const preview = useContributions(OptionPreviewPoint).find(
     ({ value }) => value.kind.field === fieldId,
-  )?.value;
-  if (preview === undefined || !preview.sizes.includes(size)) return null;
-  const { kind, Preview } = preview;
+  );
+  if (preview === undefined || !preview.value.sizes.includes(size)) return null;
+  const { kind, Preview } = preview.value;
+  const mark = {
+    className: "contents",
+    ...pointMark(OptionPreviewPoint),
+    ...contributionMark([OptionPreviewPoint, preview.id]),
+  };
   return (optionId) => {
     const id = declaredIdOf(kind, optionId);
-    return id === undefined ? null : createElement(Preview, { id, size });
+    return id === undefined
+      ? null
+      : createElement("span", mark, createElement(Preview, { id, size }));
   };
 }

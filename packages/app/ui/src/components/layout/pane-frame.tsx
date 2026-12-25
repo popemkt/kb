@@ -9,29 +9,23 @@ import {
   ViewSlot,
   WorkspaceState,
   type ResolvedRoute,
+  contributionMark,
   pointMark,
   ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
 import { pageEditor } from "@/stores/page-editor";
 import { scrollRegions } from "@/stores/pane-scroll";
-import { RegionScrollbar } from "./region-scrollbar";
 
 const NOT_FOUND = <NotFound what="Page" back={{ label: "Home", path: "/" }} />;
 
 /**
  * A pane's scroll region.
  *
- * It keeps no scrollbar gutter (index.css): its scrollbar is kb's own thumb
- * over its right edge (`RegionScrollbar`). So its content box is the pane's
- * whole width whether or not this view overflows and whatever scrollbars
- * the platform shows: a long view and a short one resolve to the same width
- * (a width that changed between them once shifted the centered column, the
- * breadcrumb with it, ~3px), and a breakout (a region-spanning backdrop, a
- * table) runs to the pane's edge, where a classic scrollbar's track would
- * have left it short (nothing inside a scroller paints under its own
- * scrollbar). Fixing it here is what keeps every downstream element free of
- * compensating offsets.
+ * Its scrollbar takes no room, as every scroller's here (`lib/scrollbars.ts`),
+ * so its content box is the pane's whole width whether or not this view
+ * overflows: a long view and a short one resolve to the same width, and a
+ * breakout (a region-spanning backdrop, a table) runs to the pane's edge.
  *
  * A scrolling region leaves room after the page's end, so whatever the page
  * ends with (an outline's References, a section below them) can be
@@ -52,32 +46,27 @@ function ScrollRegion({
   readonly scroll: boolean;
   readonly children: ReactNode;
 }) {
-  const region = useRef<HTMLElement>(null);
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <main
-        ref={region}
-        className={cn(
-          "isolate min-h-0 flex-1",
-          scroll ? "overflow-x-auto overflow-y-auto" : "overflow-hidden",
-          // The room after the page's end is the region's (above).
-          scroll && "pb-40",
-        )}
-        data-main-region={scroll ? "scroll" : "fixed"}
-        onClick={(e) => {
-          // The region's own space, beside the page and after its end, is the
-          // page's to a person: a click there lets go of the row they were in.
-          // A drag that selected text and ended there is no click on it.
-          if (e.target !== e.currentTarget) return;
-          if (document.getSelection()?.isCollapsed === false) return;
-          pageEditor().getState().selectNode(null);
-          focusPageIn(e.currentTarget);
-        }}
-      >
-        {children}
-      </main>
-      {scroll && <RegionScrollbar region={region} />}
-    </div>
+    <main
+      className={cn(
+        "isolate min-h-0 flex-1",
+        scroll ? "overflow-x-auto overflow-y-auto" : "overflow-hidden",
+        // The room after the page's end is the region's (above).
+        scroll && "pb-40",
+      )}
+      data-main-region={scroll ? "scroll" : "fixed"}
+      onClick={(e) => {
+        // The region's own space, beside the page and after its end, is the
+        // page's to a person: a click there lets go of the row they were in.
+        // A drag that selected text and ended there is no click on it.
+        if (e.target !== e.currentTarget) return;
+        if (document.getSelection()?.isCollapsed === false) return;
+        pageEditor().getState().selectNode(null);
+        focusPageIn(e.currentTarget);
+      }}
+    >
+      {children}
+    </main>
   );
 }
 
@@ -150,6 +139,9 @@ export function PaneFrame({ path, subject }: { readonly path: string; readonly s
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
       data-pane-path={path}
       {...pointMark(RoutePoint, ViewPoint)}
+      {...(route === null
+        ? {}
+        : contributionMark([RoutePoint, route.view.id], [ViewPoint, route.view.id]))}
     >
       {route?.chrome}
       {/* Above the router: the backdrop outlives the page under it, drawn in whichever head declares it. */}

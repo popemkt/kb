@@ -4028,6 +4028,27 @@ The rules that hold everywhere, so no surface re-invents them:
   trigger, so a press and click on it is held to closing it exactly once; the harness's
   `popover-dismiss-coverage` check fails when a file calls `useDismiss` and
   no suite names it.
+- **A scrollbar takes no room.** The browser's own are hidden (`index.css`),
+  so a panel is exactly as wide when its content overflows as when it does
+  not, on every platform, and nothing moves as a list grows. kb draws one
+  thumb per axis over the edge of the scroller in use (`lib/scrollbars.ts`):
+  while it scrolls, while the pointer is at its edge, and while the thumb is
+  dragged. It follows whatever scrolls, so no component, and no extension,
+  declares a scrollbar or reserves space for one. A press on the thumb is the
+  thumb's alone: dragging the scrollbar of an open popover neither dismisses
+  it nor takes its focus. A finger scrolls the content, never the thumb.
+- **A choice out of many is searched.** `EnumSelect` (`@kb/ui-sdk`) is every
+  choice from a closed set. Up to ten options are the platform's own
+  `<select>`; past that it opens the one picker (`PickerList`) with a search
+  box, as a grid of names, or as a list that says what each one is. The
+  number of options decides, never the call site, so a set that outgrows a
+  menu needs no change where it is asked for.
+- **A screen says each thing once.** No subtitle, explaining sentence or
+  helper line, and no words in a search box (`SearchField`): an icon says
+  what a control is, with its name in its tooltip and for a screen reader. A
+  thing's description shows where a person opens that thing. A drawing made
+  to explain, such as the atlas's way of a call, keeps the words it explains
+  with.
 - **IME composition is never interrupted.** A key that belongs to a
   composition is the IME's, never a command. That covers every key while one is open
   (`compositionstart`/`compositionend`, or `isComposing`), and also the
@@ -6058,22 +6079,46 @@ What it shows is read, never kept beside the thing it describes:
   nobody has added to yet is shown as open.
 - **Where a point is** is a mark on the page. The component that reads a
   point spreads `pointMark(point)` (`@kb/ui-sdk`, and `kb-ext-sdk/page` for
-  an extension) on the box it draws the contributions in. The atlas measures
-  the marked boxes; it draws no picture of the app. A page point with no box
-  on this screen is listed under "Elsewhere on the page".
+  an extension) on the box it draws the contributions in, and
+  `contributionMark([point, id])` on what each contribution draws there. The
+  atlas measures the marked boxes; it draws no picture of the app. A page
+  point with no box on this screen is listed after those that have one, and
+  its card says how to see it (`seen`) and takes the copy there ("Show me").
+- **What a contribution is called** is what the point's `nameBy` finds: a
+  label, or a node's text. Failing both, its id is said as words.
 - **How to reach it** is read from the modules this host serves extensions
   (`servedHostModule`): the key an extension imports, or the point's name for
-  `uses` when a plugin declared it.
+  `uses` when a plugin declared it. **What it takes** is read from the SDK's
+  own declarations (`@kb/ext-sdk`), the text an author's editor reads.
 
-It has two maps and a dock. **On the page** draws the marks over a live copy
-of the app: a second page of this kb in a frame, scaled down, which the
-reader sends from route to route. It is looked at rather than worked in until
-the reader asks to use it, and then it is the real kb. **Behind the page**
-puts the points a call goes through on its steps (`CALL_STAGES`, in the order
-`invokeCall` runs them), with the points read outside a call below. The dock
-draws the same marks on the page the reader is on. Opening a point shows
-what it takes, who added to it, and the code that adds to it, which "Copy for
-an agent" copies as a brief.
+It has two maps and a dock.
+
+- **On the page** draws the marks over a live copy of the app: a second page
+  of this kb in a frame, the shape of a window whatever room it has, which
+  the reader sends from page to page. Pointing at anything in it names what
+  it is and the plugin that added it, and a press opens its place. A press
+  works in the copy itself only once the reader asks for that, and then it is
+  the real kb.
+- **Behind the page** is a drawing with its words: the points a call goes
+  through on its steps (`CALL_STAGES`, in the order `invokeCall` runs them),
+  the points read outside a call, and the parts of kb a plugin may stand in
+  for (roles), with who holds each now.
+- **The dock** draws the same marks on the page the reader is on, with the
+  cards of what is on that screen.
+
+Beside either map is the list of its places, each opening in place to its
+card: what it is for, who added what to it by name, and one line that copies
+a brief for an agent, with what the reader typed that they want there. The
+code that adds to it, and what a developer asks of it, are behind one button.
+A place only kb's own extensions can add to says so in that line. A search
+looks in both maps, by a place's words and by the names of what is added to
+it. "Added by" shows one plugin's additions: they are lit on the copy, its
+places alone are listed, and the count beside a place is its own; or the
+places nobody has added to yet.
+
+What the atlas is opened at is its address, `/atlas[/by/<plugin>][/at/<point>]`
+(`AtlasParams`), so a place or a plugin's additions can be linked to, and a
+place that only one map shows opens on that map.
 
 ### The gallery
 
@@ -7942,16 +7987,12 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   scroll region whatever the content width, and the hero is still placed
   from the content (`ContentBox`), so both content widths at one window
   width draw the same hero, and a wider window adds field at the sides.
-  The region keeps no scrollbar gutter, since nothing inside a scroller
-  can paint under its own classic scrollbar: its scrollbar is kb's thumb
-  (`RegionScrollbar`), a thin bar over its right edge, shown while it
-  scrolls, under the pointer and while dragged, and taking only drags and
-  wheels over it. So the frame fills the layer under the thumb, while the
-  content never sits there: every column the region shows keeps a right
-  inset of at least 1rem, wider than the thumb's 12px track.
-  `region-scrollbar.e2e.ts` holds both with classic scrollbars on, at both
-  content widths and on a phone: the region has no gutter, no text or
-  control meets the track, and the thumb drags.
+  A scrollbar takes no room ([Cross-surface
+  polish](#cross-surface-polish-i5)), so the frame fills the layer under the
+  thumb, while the content never sits there: every column the region shows
+  keeps a right inset of at least 1rem, wider than the 12px the thumb is
+  drawn in, which `scrollbars.e2e.ts` holds at both content widths and on a
+  phone.
   `backdrop-width.e2e.ts` proves it under reduced motion (one piece per
   load): through both content widths and windows from 1280 to 2560px
   wide, resized while it runs, the reported hero holds within a rounding,
