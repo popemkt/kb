@@ -143,7 +143,7 @@ function SwitcherMenu({
     >
       {sections.map((section) => (
         <div key={section.title} className="py-0.5">
-          <p className="truncate px-2 pb-0.5 pt-1 text-label kb-label text-foreground/35">
+          <p className="truncate px-2 pb-0.5 pt-1 text-label kb-label text-faint-foreground">
             {section.title}
           </p>
           {section.choices.map((choice) => (
@@ -155,7 +155,7 @@ function SwitcherMenu({
               className={cn(
                 "flex w-full items-center rounded-sm px-2 py-1 text-left",
                 "hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06]",
-                choice.path === path ? "text-foreground" : "text-foreground/65",
+                choice.path === path ? "text-foreground" : "text-muted-foreground",
               )}
               onClick={() => onChoose(choice.path)}
             >

@@ -106,7 +106,7 @@ export function TagFieldsConfigView({
       <SectionHeading count={template.length}>Fields</SectionHeading>
 
       {template.length === 0 && (
-        <p className="px-1 pb-1 text-ui text-foreground/50" role="status">
+        <p className="px-1 pb-1 text-ui text-faint-foreground" role="status">
           No fields yet — anything tagged with this gets the fields you add here.
         </p>
       )}
@@ -250,7 +250,7 @@ function TemplateFieldRow({
             </Reveal>
           ) : (
             <span
-              className="text-meta text-foreground/30"
+              className="text-meta text-faint-foreground"
               title="Its owner ships this field with the tag, so it stays in its place"
               data-field-shipped="true"
             >

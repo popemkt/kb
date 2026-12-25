@@ -2396,11 +2396,11 @@ one column.
 
 **Three verbs, the same on every kind.**
 
-| Verb                                               | Mouse                                                                                                                                                                  | Keyboard                                                                                                                                   |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Follow** (a ref's node, an option's page, a url) | plain click on a _pointer segment_ — a ref label, an option chip, a url's link, a `[[ref]]` pill in text — exactly as in node text; ⌘/Ctrl-click anywhere on the value | ⌘Enter, at rest or editing                                                                                                                 |
-| **Edit**                                           | plain click anywhere else in the slot; a caret lands where the click did                                                                                               | Enter or F2; a printable key opens it, typed over the value (a picker starts its query with it); Enter or Space alone flips a checkbox     |
-| **Add** (many-valued fields only)                  | the "+" after the last value, on hover or focus of the field                                                                                                           | Enter at the end of a typed value; the picker, which stays open; from anywhere on the row, Add value… in its ⌘K menu                       |
+| Verb                                               | Mouse                                                                                                                                                                  | Keyboard                                                                                                                               |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Follow** (a ref's node, an option's page, a url) | plain click on a _pointer segment_ — a ref label, an option chip, a url's link, a `[[ref]]` pill in text — exactly as in node text; ⌘/Ctrl-click anywhere on the value | ⌘Enter, at rest or editing                                                                                                             |
+| **Edit**                                           | plain click anywhere else in the slot; a caret lands where the click did                                                                                               | Enter or F2; a printable key opens it, typed over the value (a picker starts its query with it); Enter or Space alone flips a checkbox |
+| **Add** (many-valued fields only)                  | the "+" after the last value, on hover or focus of the field                                                                                                           | Enter at the end of a typed value; the picker, which stays open; from anywhere on the row, Add value… in its ⌘K menu                   |
 
 A press on the blank space beside a value is on that value: a typed one
 opens with the caret at its end, a picked one opens its picker, and a checkbox
@@ -7096,9 +7096,9 @@ kb ships six; the last three are whole themes (Themes, below):
     site too, held to 3:1 as `--mark-foreground` is on every page
     surface, and the four inks ([Inks](#inks)) are held in their order,
     each 1.2:1 or more from the next. A ground an element's `style`
-    paints is data (a treemap's node), and out of the walk's reach. Text
-    still set in translucent foreground is not yet checked (gap
-    `01M3BEJDX4YP2DPHSCFS66NZK1`).
+    paints is data (a treemap's node), and out of the walk's reach. A
+    share of an ink would be measured as it is painted; the lint leaves
+    none ([Enforcement](#enforcement)), and no style sheet sets one.
   - _tag chips_: a tag colour is data, so a chip paints inline styles that
     no class walk sees. The guard evaluates what `tagChipColors` returns
     (`color-mix()` in oklab, `var()` resolved per system and variant) for
@@ -9004,7 +9004,8 @@ it as kb's own are, and a family switched off takes its backdrops out.
 ### Inks
 
 Words and marks are drawn in one of four inks. Each is solid, and each is a
-step quieter than the one before it:
+step quieter than the one before it. None is ever taken by the share
+(`text-foreground/40`): how loud a share is depends on what lies under it.
 
 | ink                  | for                                                                                                          | least contrast |
 | -------------------- | ------------------------------------------------------------------------------------------------------------ | -------------- |
@@ -9056,7 +9057,7 @@ with the element (`leading-*`, or the `.kb-text` role's `--kb-text-leading`).
   `--type-tag`.
 - **tailwind-merge learns the names** (`lib/cn.ts`, `TYPE_STEPS`). Without
   that it reads an unknown `text-<name>` as a colour, and
-  `cn("text-label", "text-foreground/50")` would drop the size.
+  `cn("text-label", "text-muted-foreground")` would drop the size.
   `lib/tokens.test.ts` fails if `TYPE_STEPS`, the bridge and the layer-1
   values ever list different names.
 
@@ -9258,6 +9259,10 @@ system:
 - a focus ring of a component's own (`focus-visible:ring-2`,
   `focus:outline-primary`);
 - a see-through panel (`bg-popover/95`);
+- a see-through ink: words or a mark in a share of a colour
+  (`text-foreground/40`, `text-primary/80`, `fill-foreground/70`) or in none
+  of it (`text-transparent`). A ground, a hairline, an underline and a caret
+  may be a share of one;
 - in `components/`, and in a `.tsx` module of a family's browser half, a hex
   colour literal.
 

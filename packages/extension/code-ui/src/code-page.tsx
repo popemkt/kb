@@ -83,8 +83,8 @@ interface HeaderProps {
 function CodeHeader({ title, engine, status, trust, showCode, ...on }: HeaderProps) {
   return (
     <header className="flex h-9 shrink-0 items-center gap-2 px-3">
-      <CodeIcon size={14} className="shrink-0 text-foreground/40" aria-hidden />
-      <h2 className="min-w-0 truncate text-ui font-medium text-foreground/80">{title}</h2>
+      <CodeIcon size={14} className="shrink-0 text-mark-foreground" aria-hidden />
+      <h2 className="min-w-0 truncate text-ui font-medium text-foreground">{title}</h2>
       <span
         className="flex shrink-0 items-center gap-1 text-label text-muted-foreground"
         data-sandbox-engine={engine}

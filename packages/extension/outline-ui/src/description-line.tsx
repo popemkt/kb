@@ -148,5 +148,5 @@ export function DescriptionLine({
 
 /** A description no one here may write (a system node's), drawn as words. */
 function ReadOnlyDescription({ text }: { readonly text: string }) {
-  return <div className="kb-text kb-text-row px-1 text-foreground/70">{text}</div>;
+  return <div className="kb-text kb-text-row px-1 text-muted-foreground">{text}</div>;
 }

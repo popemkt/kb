@@ -20,7 +20,7 @@ export function LinkCard({ card, box, hold }: LinkCardProps) {
       <div data-card-words className="relative flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-ui font-medium text-foreground">{title}</span>
         {host !== "" && (
-          <span className="flex min-w-0 items-center gap-1 text-label text-foreground/45">
+          <span className="flex min-w-0 items-center gap-1 text-label text-faint-foreground">
             <LinkSimpleIcon size={12} className="shrink-0" aria-hidden />
             <span className="truncate">{host}</span>
           </span>

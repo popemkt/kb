@@ -200,9 +200,9 @@ describe("design systems: contrast (WCAG AA)", () => {
  *
  * Out of reach of the walk: a component's content mounted into another
  * component's element, which is declared (MOUNTS), and what stands on a
- * ground an element's `style` paints, whose colour is data. Out of the guard's scope:
- * translucent text (`text-foreground/40`).
- * GAP [[01M3BEJDX4YP2DPHSCFS66NZK1]]
+ * ground an element's `style` paints, whose colour is data. A
+ * see-through ink is measured as it is painted, over its ground; the lint
+ * refuses the class (`design-tokens/no-raw-design-value`), so none is left.
  */
 
 const TOKENS_CSS = readFileSync(path.join(src, "tokens.css"), "utf8");
@@ -641,7 +641,7 @@ function setsOf(chain: readonly Layer[], surface: string, rgb: (t: string) => Rg
   return sets;
 }
 
-/** Every opaque ink on every ground it can land on, below what its site keeps, as `site: ink on ground: ratio`. */
+/** Every ink on every ground it can land on, below what its site keeps, as `site: ink on ground: ratio`. */
 function tintFailures(sites: readonly Site[], value: (token: string) => string): string[] {
   const cache = new Map<string, Rgb>();
   const rgb = (token: string) => {
@@ -654,9 +654,8 @@ function tintFailures(sites: readonly Site[], value: (token: string) => string):
     if (chain.some((l) => l.byStyle)) continue;
     for (const surface of SURFACES) {
       for (const { ink, ground, how } of setsOf(chain, surface, rgb)) {
-        if (ink.alpha < 1) continue;
-        const ratio = contrast(rgb(ink.token), ground);
-        if (ratio < least) failures.add(`${at}: ${ink.token} on ${how}: ${ratio.toFixed(2)}`);
+        const ratio = contrast(over(rgb(ink.token), ink.alpha, ground), ground);
+        if (ratio < least) failures.add(`${at}: ${paintName(ink)} on ${how}: ${ratio.toFixed(2)}`);
       }
     }
   }
@@ -752,6 +751,31 @@ describe("design systems: contrast on composited grounds (WCAG AA)", () => {
     expect(failing('<XIcon size={12} className="text-border" />')).toEqual(
       new Set(["row.tsx:1: --border"]),
     );
+  });
+
+  it("the red case: a see-through ink is measured as it is painted over its ground", () => {
+    const fixture = new Map([["row.tsx", '<i className="text-foreground/40">Empty</i>;']]);
+    expect(tintFailures(scanUi(fixture, []).sites, KB_LIGHT)).toContain(
+      "row.tsx:1: --foreground/40% on --background: 2.71",
+    );
+  });
+
+  it("no style sheet sets words in a see-through ink", () => {
+    const setsSeeThrough =
+      /(?<![\w-])color:\s*(?:color-mix\([^;]*\btransparent\b|[^;]*\/\s*[\d.]+%?\s*\))/;
+    const sheets = browserSources().flatMap(({ name, src: root }) =>
+      readdirSync(root, { recursive: true })
+        .map(String)
+        // An art sheet draws ornaments, which say nothing.
+        .filter((file) => file.endsWith(".css") && !file.includes("art/"))
+        .map((file) => ({
+          name: `${name}/${file}`,
+          css: readFileSync(path.join(root, file), "utf8"),
+        })),
+    );
+    expect(sheets.length).toBeGreaterThan(5);
+    expect(sheets.filter(({ css }) => setsSeeThrough.test(css)).map((s) => s.name)).toEqual([]);
+    expect(setsSeeThrough.test("color: color-mix(in oklch, var(--x) 40%, transparent)")).toBe(true);
   });
 
   it("the red case: a selected row's two guarded tints combine under a mounted link", () => {

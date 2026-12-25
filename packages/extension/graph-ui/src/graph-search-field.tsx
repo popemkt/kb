@@ -32,9 +32,9 @@ export function GraphSearchField({ search }: { search: GraphSearch }) {
         }}
         aria-label="Search nodes"
         placeholder="Search nodes…"
-        className="h-6 w-36 min-w-0 grow rounded-xs bg-transparent px-1.5 text-meta text-foreground/80 placeholder:text-faint-foreground"
+        className="h-6 w-36 min-w-0 grow rounded-xs bg-transparent px-1.5 text-meta text-foreground placeholder:text-faint-foreground"
       />
-      <span aria-live="polite" className="text-caption whitespace-nowrap text-foreground/50">
+      <span aria-live="polite" className="text-caption whitespace-nowrap text-faint-foreground">
         {search.count}
       </span>
       <div className="hidden pointer-coarse:flex">

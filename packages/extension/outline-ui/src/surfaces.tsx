@@ -75,7 +75,7 @@ export function OutlineSurface({ params }: ViewProps<OutlineParams>) {
 /** What a section with no rows says, once the graph has loaded: until then no one knows it has none. */
 function NoRows({ children }: { readonly children: ReactNode }) {
   const loaded = usePageGraph((s) => s.index !== null);
-  return loaded ? <p className="px-2 py-1 text-label text-foreground/30">{children}</p> : null;
+  return loaded ? <p className="px-2 py-1 text-label text-faint-foreground">{children}</p> : null;
 }
 
 /** Pinned: what the person pinned, in the whole graph, whatever scope the page shows. */

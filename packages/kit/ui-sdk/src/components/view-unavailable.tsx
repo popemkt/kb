@@ -17,7 +17,7 @@ export function ViewUnavailable({
 }) {
   if (placement === "inline")
     return (
-      <p className="px-1 py-0.5 text-meta text-foreground/50" data-view-unavailable="true">
+      <p className="px-1 py-0.5 text-meta text-faint-foreground" data-view-unavailable="true">
         {`${TITLE}. ${why}`}
       </p>
     );

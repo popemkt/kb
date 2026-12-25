@@ -26,7 +26,7 @@ export function Pill({
       // The word in the text colour, the status's colour on a dot and a tint: a status colour
       // as text on its own tint falls below AA in the light themes.
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-px text-label font-medium text-foreground/80",
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-px text-label font-medium text-foreground",
         face.tone,
       )}
     >

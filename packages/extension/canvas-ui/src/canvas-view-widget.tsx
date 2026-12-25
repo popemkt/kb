@@ -254,7 +254,10 @@ function ViewMenu({
               disabled={disabled}
               // The menu opens with its first command focused, for the arrow keys.
               autoFocus={command === CANVAS_VIEW_COMMANDS[0]}
-              className={cn(MENU_ROW, checked === true ? "text-foreground" : "text-foreground/70")}
+              className={cn(
+                MENU_ROW,
+                checked === true ? "text-foreground" : "text-muted-foreground",
+              )}
               onClick={() => {
                 onIntent(intent);
                 onClose();
@@ -301,7 +304,7 @@ function FrameItems({
           key={frame.id}
           type="button"
           role="menuitem"
-          className={cn(MENU_ROW, "text-foreground/70")}
+          className={cn(MENU_ROW, "text-muted-foreground")}
           onClick={() => {
             onGo(frame.id);
             onClose(false);
@@ -345,7 +348,7 @@ export function CanvasViewWidget({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           title="View menu (`)"
-          className="rounded-md px-1.5 py-0.5 text-label text-foreground/45 hover:bg-foreground/5 hover:text-foreground/75"
+          className="rounded-md px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5 hover:text-muted-foreground"
           onClick={() => onMenuOpenChange(!menuOpen)}
         >
           {viewName(view, in3d)}

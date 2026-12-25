@@ -79,7 +79,7 @@ function SceneField({ frame }: { readonly frame: ComposerFrame }) {
         rows={2}
         aria-label="The scene"
         placeholder="Describe the scene: who or what, where, when. Type # to take a style."
-        className="w-full resize-none rounded-md bg-transparent px-2 py-1 text-ui text-foreground/85 outline-none"
+        className="w-full resize-none rounded-md bg-transparent px-2 py-1 text-ui text-foreground outline-none"
         onChange={(e) => {
           updateDraft((d) => ({ ...d, description: e.target.value }));
           setCaret(e.target.selectionStart);
@@ -112,19 +112,21 @@ function SceneField({ frame }: { readonly frame: ComposerFrame }) {
                 "rounded-md border px-2 py-0.5 text-meta",
                 i === active
                   ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border text-foreground/70",
+                  : "border-border text-muted-foreground",
               )}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => take(s)}
             >
-              {s.text} <span className="text-label text-foreground/40">{facetText(s)}</span>
+              {s.text} <span className="text-label text-faint-foreground">{facetText(s)}</span>
             </button>
           ))}
           {browsing && hits.length > 0 && (
-            <span className="text-label text-foreground/45">or type to find a style by name</span>
+            <span className="text-label text-faint-foreground">
+              or type to find a style by name
+            </span>
           )}
           {hits.length === 0 && (
-            <span className="text-label text-foreground/50">{emptyOffer(frame, browsing)}</span>
+            <span className="text-label text-faint-foreground">{emptyOffer(frame, browsing)}</span>
           )}
         </div>
       )}
@@ -155,7 +157,7 @@ function PartCard({
       className={cn(CARD, filled.length > 0 ? "border-primary/40" : "border-border")}
       onClick={onOpen}
     >
-      <span className="text-label text-foreground/45">{axis.label}</span>
+      <span className="text-label text-faint-foreground">{axis.label}</span>
       <span className="flex min-h-12 items-center gap-2">
         {first !== undefined && (
           <Thumb frame={frame} visual={examples.get(first.id)} size="size-12" />
@@ -163,7 +165,7 @@ function PartCard({
         <span
           className={cn(
             "line-clamp-2 text-meta",
-            filled.length > 0 ? "text-foreground/85" : "text-foreground/40",
+            filled.length > 0 ? "text-foreground" : "text-faint-foreground",
           )}
         >
           {filled.length === 0 ? "Auto" : filled.map((s) => s.text).join(", ")}
@@ -190,12 +192,12 @@ function ReferencesCard({
       className={cn(CARD, pins > 0 ? "border-primary/40" : "border-border")}
       onClick={onOpen}
     >
-      <span className="text-label text-foreground/45">References</span>
+      <span className="text-label text-faint-foreground">References</span>
       <span className="flex min-h-12 items-center gap-2">
         {draft.pins[0] !== undefined && (
           <Thumb frame={frame} visual={draft.pins[0].visual} size="size-12" />
         )}
-        <span className={cn("text-meta", pins > 0 ? "text-foreground/85" : "text-foreground/40")}>
+        <span className={cn("text-meta", pins > 0 ? "text-foreground" : "text-faint-foreground")}>
           {pins === 0 ? "None" : `${pins} pinned`}
         </span>
       </span>
@@ -231,12 +233,12 @@ function Sheet({
         className="absolute inset-2 z-20 flex min-h-0 flex-col rounded-lg border border-border bg-popover shadow-lifted"
       >
         <header className="flex items-center gap-3 border-b border-border px-3 py-2">
-          <strong className="text-ui font-medium text-foreground/85">{label}</strong>
-          <span className="text-label text-foreground/45">{count}</span>
+          <strong className="text-ui font-medium text-foreground">{label}</strong>
+          <span className="text-label text-faint-foreground">{count}</span>
           <div className="flex-1" />
           <button
             type="button"
-            className="rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5"
+            className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5"
             onClick={onClose}
           >
             Done
@@ -264,12 +266,12 @@ function NewStyleTile({
         type="button"
         data-gallery-new-style
         title="A new style under this facet: it joins the library like any other"
-        className="flex min-h-40 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-meta text-foreground/55 hover:bg-foreground/5"
+        className="flex min-h-40 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-meta text-faint-foreground hover:bg-foreground/5"
         onClick={() => setNaming(true)}
       >
         <span className="text-title">+</span>
         New style
-        <span className="text-label text-foreground/40">{facetText}</span>
+        <span className="text-label text-faint-foreground">{facetText}</span>
       </button>
     );
   const add = () => {
@@ -286,7 +288,7 @@ function NewStyleTile({
         value={name}
         aria-label={`A new style under ${facetText}`}
         placeholder={`Name it (${facetText})`}
-        className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85"
+        className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground"
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") add();
@@ -330,17 +332,17 @@ function StyleCard({
     >
       <span className="flex h-28 w-full items-center justify-center overflow-hidden rounded-md bg-foreground/5">
         {example === undefined ? (
-          <span className="px-2 text-center text-label text-foreground/35">No picture yet</span>
+          <span className="px-2 text-center text-label text-muted-foreground">No picture yet</span>
         ) : (
           <Thumb frame={frame} visual={example} size="h-28 w-full" />
         )}
       </span>
-      <span className="text-label text-foreground/40">{facetText}</span>
-      <span className={cn("text-meta", chosen ? "text-primary" : "text-foreground/85")}>
+      <span className="text-label text-faint-foreground">{facetText}</span>
+      <span className={cn("text-meta", chosen ? "text-primary" : "text-foreground")}>
         {style.text}
       </span>
       {style.description !== "" && (
-        <span className="line-clamp-2 text-label text-foreground/50">{style.description}</span>
+        <span className="line-clamp-2 text-label text-faint-foreground">{style.description}</span>
       )}
     </button>
   );
@@ -388,8 +390,8 @@ function PartPicker({
             className={cn(
               "rounded-md px-2 py-0.5 text-meta",
               tab === f.id
-                ? "bg-foreground/10 text-foreground/85"
-                : "text-foreground/55 hover:text-foreground/80",
+                ? "bg-foreground/10 text-foreground"
+                : "text-faint-foreground hover:text-muted-foreground",
             )}
             onClick={() => setTab(f.id)}
           >
@@ -400,7 +402,7 @@ function PartPicker({
           value={term}
           aria-label={`Search ${axis.label}`}
           placeholder="Search…"
-          className="ml-auto w-48 rounded-md border border-border bg-transparent px-2 py-0.5 text-meta text-foreground/85"
+          className="ml-auto w-48 rounded-md border border-border bg-transparent px-2 py-0.5 text-meta text-foreground"
           onChange={(e) => setTerm(e.target.value)}
         />
       </div>
@@ -461,7 +463,7 @@ function ReferencesPicker({
               <span className="flex h-28 w-full items-center justify-center overflow-hidden rounded-md bg-foreground/5">
                 <Thumb frame={frame} visual={id} size="h-28 w-full" />
               </span>
-              <span className="line-clamp-2 text-meta text-foreground/80">{visual.text}</span>
+              <span className="line-clamp-2 text-meta text-muted-foreground">{visual.text}</span>
               {!on && like.has(id) && (
                 <span className="text-label text-primary">More like this</span>
               )}
@@ -485,7 +487,7 @@ function Board({
   const styles = orderedStyles(frame.library, new Set(draft.styles));
   if (styles.length === 0 && draft.pins.length === 0)
     return (
-      <p className="flex min-h-24 flex-1 items-center justify-center rounded-lg border border-dashed border-border p-6 text-center text-meta text-foreground/45">
+      <p className="flex min-h-24 flex-1 items-center justify-center rounded-lg border border-dashed border-border p-6 text-center text-meta text-faint-foreground">
         Describe the scene, then fill its parts below. A part left on Auto is the model&apos;s to
         choose.
       </p>
@@ -499,7 +501,7 @@ function Board({
       {draft.pins.map((pin) => (
         <figure key={pin.visual} className={tile}>
           <Thumb frame={frame} visual={pin.visual} size="h-32 w-32" />
-          <figcaption className="line-clamp-1 text-label text-foreground/55">
+          <figcaption className="line-clamp-1 text-label text-faint-foreground">
             {frame.node(pin.visual)?.text ?? ""} · reference
           </figcaption>
         </figure>
@@ -507,13 +509,13 @@ function Board({
       {styles.map((style) => (
         <figure key={style.id} className={tile}>
           {examples.get(style.id) === undefined ? (
-            <span className="flex h-32 w-32 items-center justify-center rounded-md bg-foreground/5 px-2 text-center text-label text-foreground/40">
+            <span className="flex h-32 w-32 items-center justify-center rounded-md bg-foreground/5 px-2 text-center text-label text-muted-foreground">
               {style.text}
             </span>
           ) : (
             <Thumb frame={frame} visual={examples.get(style.id)} size="h-32 w-32" />
           )}
-          <figcaption className="line-clamp-1 text-label text-foreground/55">
+          <figcaption className="line-clamp-1 text-label text-faint-foreground">
             {style.text}
           </figcaption>
         </figure>

@@ -90,7 +90,9 @@ function BarButton({ chosen, glyph, text, textClassName, ...rest }: BarButtonPro
       tabIndex={tab}
       className={cn(
         "flex shrink-0 items-center justify-center gap-1 rounded-xs px-2 py-0.5 text-label font-medium transition-colors cursor-pointer",
-        chosen ? CHOSEN : "text-foreground/50 hover:bg-foreground/[0.04] hover:text-foreground/80",
+        chosen
+          ? CHOSEN
+          : "text-faint-foreground hover:bg-foreground/[0.04] hover:text-muted-foreground",
         FINGER_WIDE,
       )}
       {...rest}

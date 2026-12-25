@@ -19,9 +19,9 @@ const COMPOSER_MAX_PX = 160;
 function EmptyState() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
-      <ChatCircleDotsIcon size={24} className="text-foreground/20" />
-      <p className="text-note text-foreground/55">Ask about what is on your screen.</p>
-      <p className="text-meta text-foreground/35">
+      <ChatCircleDotsIcon size={24} className="text-mark-foreground" />
+      <p className="text-note text-muted-foreground">Ask about what is on your screen.</p>
+      <p className="text-meta text-faint-foreground">
         The agent sees the open view, the focus and the selection, and works through kb’s own
         actions. A change that needs your approval waits for it here.
       </p>
@@ -79,13 +79,13 @@ function Composer() {
             aria-label="Send"
             title="Send"
             disabled={!canSend}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity duration-100 hover:opacity-90 disabled:bg-foreground/10 disabled:text-foreground/30"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity duration-100 hover:opacity-90 disabled:bg-foreground/10 disabled:text-mark-foreground"
           >
             <ArrowUpIcon size={13} weight="bold" aria-hidden />
           </button>
         )}
       </div>
-      <p className="mt-1.5 px-1 text-caption text-foreground/30">
+      <p className="mt-1.5 px-1 text-caption text-faint-foreground">
         Enter sends, {keyHint({ shift: true }, "Enter")} starts a new line. Your screen goes with
         each message.
       </p>
@@ -123,7 +123,7 @@ function Conversation() {
         <Entry key={entry.id} entry={entry} decide={decideCall} />
       ))}
       {working ? (
-        <p className="flex items-center gap-1.5 text-label text-foreground/35">
+        <p className="flex items-center gap-1.5 text-label text-faint-foreground">
           <CircleNotchIcon size={12} className="motion-safe:animate-spin" aria-hidden />
           Working…
         </p>
@@ -136,7 +136,7 @@ function Unreachable() {
   const unreachable = useChat((s) => s.unreachable);
   if (unreachable === null) return null;
   return (
-    <p className="mx-3 flex items-start gap-1.5 rounded-md bg-foreground/[0.04] px-2.5 py-1.5 text-label text-foreground/60">
+    <p className="mx-3 flex items-start gap-1.5 rounded-md bg-foreground/[0.04] px-2.5 py-1.5 text-label text-faint-foreground">
       <WarningIcon size={12} className="mt-0.5 shrink-0 text-warning" aria-hidden />
       {unreachable}
     </p>
@@ -150,8 +150,8 @@ export function AgentDock({ onClose }: { readonly onClose: () => void }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-foreground/[0.06] pl-4 pr-2">
-        <h2 className="text-ui font-medium text-foreground/60">Agent</h2>
-        {running ? <span className="text-label text-foreground/35">working</span> : null}
+        <h2 className="text-ui font-medium text-faint-foreground">Agent</h2>
+        {running ? <span className="text-label text-faint-foreground">working</span> : null}
         <span className="flex-1" />
         <IconButton
           label="New conversation"

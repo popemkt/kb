@@ -225,13 +225,13 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
         <div className="flex items-center gap-1 px-3 pt-2 pb-0.5">
           <button
             type="button"
-            className="text-caption text-foreground/30 transition-colors hover:text-foreground/50"
+            className="text-caption text-faint-foreground transition-colors hover:text-muted-foreground"
             onClick={() => goToStep(null)}
           >
             Commands
           </button>
-          <span className="text-caption text-foreground/20">›</span>
-          <span className="text-caption font-medium text-foreground/50">{stepLabel}</span>
+          <span className="text-caption text-mark-foreground">›</span>
+          <span className="text-caption font-medium text-faint-foreground">{stepLabel}</span>
         </div>
       )}
 
@@ -242,7 +242,7 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={picker?.placeholder ?? COMMANDS_PLACEHOLDER}
-          className="flex-1 bg-transparent text-ui text-foreground/85 outline-none placeholder:text-faint-foreground"
+          className="flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-faint-foreground"
         />
       </div>
 
@@ -273,7 +273,7 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
 /** The keys the menu answers, under its list: a step's alternate pick among them. */
 function PaletteKeys({ step }: { readonly step: PaletteStep | null }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 border-t border-foreground/[0.06] px-3 py-1.5 text-caption text-foreground/20 pointer-coarse:hidden">
+    <div className="flex flex-wrap items-center gap-x-3 border-t border-foreground/[0.06] px-3 py-1.5 text-caption text-faint-foreground pointer-coarse:hidden">
       <span>↑↓ navigate</span>
       <span>↵ select</span>
       {step?.alternate !== undefined && (

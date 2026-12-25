@@ -126,7 +126,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   if (!root) {
     return (
       <div
-        className="px-2 py-8 text-ui text-foreground/50"
+        className="px-2 py-8 text-ui text-faint-foreground"
         role="status"
         aria-live="polite"
         aria-busy="true"

@@ -40,7 +40,7 @@ export function DockToggles() {
     return (
       <HeaderButton
         key={id}
-        className={cn(pressed && "bg-foreground/[0.07] text-foreground/75")}
+        className={cn(pressed && "bg-foreground/[0.07] text-foreground")}
         label={pressed ? `Close ${label}` : `Open ${label}`}
         aria-pressed={pressed}
         title={label}

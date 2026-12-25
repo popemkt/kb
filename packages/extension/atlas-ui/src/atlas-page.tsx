@@ -46,7 +46,7 @@ function Tab({
       className={cn(
         "rounded-md px-2.5 py-1 text-meta transition-colors duration-100",
         pressed
-          ? "bg-foreground/[0.08] font-medium text-foreground/85"
+          ? "bg-foreground/[0.08] font-medium text-foreground"
           : "text-muted-foreground hover:bg-foreground/[0.04]",
       )}
     >
@@ -158,7 +158,7 @@ function Header({
   return (
     <header className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="kb-display text-title font-semibold text-foreground/90">Atlas</h1>
+        <h1 className="kb-display text-title font-semibold text-foreground">Atlas</h1>
         <div className="flex gap-1">
           {MAPS.map(({ id, label }) => (
             <Tab key={id} pressed={map === id} onClick={() => onMap(id)}>

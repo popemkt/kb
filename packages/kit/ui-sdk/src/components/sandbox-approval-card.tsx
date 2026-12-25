@@ -16,7 +16,7 @@ export function SandboxApprovalCard({ asking }: { readonly asking: Asking }) {
       className="mx-3 mb-3 shrink-0 rounded-sm border border-foreground/10 bg-card p-3"
       data-sandbox-approval="true"
     >
-      <p className="text-ui text-foreground/80">
+      <p className="text-ui text-foreground">
         This code asks to run <code className="font-mono">{invocation.id}</code>, which needs your
         approval.
       </p>

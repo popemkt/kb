@@ -66,7 +66,7 @@ function RowButton({
   return (
     <button
       type="button"
-      className="shrink-0 rounded-sm px-1.5 py-0.5 text-label text-foreground/55 hover:bg-foreground/5"
+      className="shrink-0 rounded-sm px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5"
       title={title}
       onClick={onClick}
       {...rest}
@@ -131,8 +131,8 @@ function ScriptRow({
       data-script-trust={trust === null ? "checking" : trust.trusted ? "trusted" : "untrusted"}
     >
       <div className="flex items-center gap-2">
-        <CodeIcon size={12} className="shrink-0 text-foreground/40" aria-hidden />
-        <span className="min-w-0 truncate text-label text-foreground/80">{script.label}</span>
+        <CodeIcon size={12} className="shrink-0 text-mark-foreground" aria-hidden />
+        <span className="min-w-0 truncate text-label text-muted-foreground">{script.label}</span>
         <span
           className={cn(
             "min-w-0 flex-1 truncate text-label",

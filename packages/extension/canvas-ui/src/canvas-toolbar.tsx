@@ -78,7 +78,7 @@ function FamilyTool({
       <CaretRightIcon
         size={7}
         weight="bold"
-        className="absolute right-0 bottom-0.5 text-foreground/35"
+        className="absolute right-0 bottom-0.5 text-mark-foreground"
       />
     </ToolButton>
   );
@@ -136,10 +136,10 @@ function FamilyPicker({
           aria-label={TOOL_LOOKS[preset].label}
           data-tool={preset}
           className={cn(
-            "flex shrink-0 items-center gap-2 rounded-md text-ui text-foreground/65 transition-colors",
-            "hover:bg-foreground/5 hover:text-foreground/90",
+            "flex shrink-0 items-center gap-2 rounded-md text-ui text-muted-foreground transition-colors",
+            "hover:bg-foreground/5 hover:text-foreground",
             compact ? "h-10 w-10 justify-center" : "h-8 pr-3 pl-2",
-            preset === last && "bg-foreground/8 text-foreground/90",
+            preset === last && "bg-foreground/8 text-foreground",
           )}
           onClick={() => {
             onToolChange(preset);
@@ -151,7 +151,7 @@ function FamilyPicker({
         </button>
       ))}
       {hint !== "" && !compact && (
-        <div className="px-2 pt-1 pb-0.5 text-label text-foreground/35">
+        <div className="px-2 pt-1 pb-0.5 text-label text-faint-foreground">
           {hint} picks the last one
         </div>
       )}

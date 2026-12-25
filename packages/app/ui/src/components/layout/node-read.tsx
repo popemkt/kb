@@ -59,19 +59,19 @@ export function NodeReadSurface({ params }: ViewProps<NodeReadParams>) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6" data-node-read={rootId}>
       {params.insteadOf === undefined ? null : (
-        <p className="mb-4 text-meta text-foreground/45" data-read-instead-of={params.insteadOf}>
+        <p className="mb-4 text-meta text-faint-foreground" data-read-instead-of={params.insteadOf}>
           {params.insteadOf} is not loaded here, so this is shown read-only.
         </p>
       )}
       {rootId === WORKSPACE_ROOT_ID ? null : rowIsDocument(root, schema) ? (
-        <MdDocument text={root.text} onFollow={follow} refs={refs} className="text-foreground/85" />
+        <MdDocument text={root.text} onFollow={follow} refs={refs} className="text-foreground" />
       ) : (
-        <h1 className="kb-display text-title font-medium text-foreground/85">
+        <h1 className="kb-display text-title font-medium text-foreground">
           <MdView text={textOr(rowTitle(root, schema), "Untitled")} onFollow={follow} refs={refs} />
         </h1>
       )}
       {rows.length === 0 ? (
-        <p className="mt-2 text-meta text-foreground/40">Nothing under this node.</p>
+        <p className="mt-2 text-meta text-faint-foreground">Nothing under this node.</p>
       ) : (
         <ul className="mt-3 space-y-0.5 text-ui">
           {rows.map((row) => (
@@ -80,23 +80,23 @@ export function NodeReadSurface({ params }: ViewProps<NodeReadParams>) {
               data-read-row={row.id}
               className={cn("flex items-baseline gap-2", INDENT[row.depth - 1] ?? INDENT[2])}
             >
-              <span aria-hidden className="text-caption text-foreground/30">
+              <span aria-hidden className="text-caption text-mark-foreground">
                 •
               </span>
               <button
                 type="button"
-                className="min-w-0 text-left text-foreground/80 hover:text-foreground"
+                className="min-w-0 text-left text-muted-foreground hover:text-foreground"
                 onClick={() => open(row.opens)}
               >
                 <MdView text={textOr(row.text, "Untitled")} onFollow={follow} refs={refs} />
               </button>
               {row.hidden === 0 ? null : (
-                <span className="text-label text-foreground/30">+{row.hidden}</span>
+                <span className="text-label text-faint-foreground">+{row.hidden}</span>
               )}
             </li>
           ))}
           {more === 0 ? null : (
-            <li className="ps-5 text-meta text-foreground/40" data-read-more={more}>
+            <li className="ps-5 text-meta text-faint-foreground" data-read-more={more}>
               {more} more
             </li>
           )}

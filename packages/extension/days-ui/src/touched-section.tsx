@@ -18,7 +18,7 @@ export function TouchedSection({ id }: NodeSectionProps) {
   const schema = useSchema();
   const key = keyOf(nodes.get(id));
   const ids = useMemo(() => (key === null ? [] : touchedIn(nodes, key, pageZone())), [nodes, key]);
-  if (ids.length === 0) return <p className="px-2 text-meta text-foreground/30">Nothing yet.</p>;
+  if (ids.length === 0) return <p className="px-2 text-meta text-faint-foreground">Nothing yet.</p>;
   return ids.flatMap((touched) => {
     const node = nodes.get(touched);
     if (node === undefined) return [];

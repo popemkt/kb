@@ -102,7 +102,7 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
             <MdView
               text={text}
               aside={aside}
-              className="text-foreground/85"
+              className="text-foreground"
               onFollow={follow}
               refs={refs}
             />

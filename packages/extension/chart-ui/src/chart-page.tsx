@@ -111,8 +111,8 @@ export function ChartPage({ params, host }: ViewProps<ChartParams>) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col" data-chart-view="true">
       <header className="flex h-9 shrink-0 items-center gap-2 px-3">
-        <ChartBarIcon size={14} className="shrink-0 text-foreground/40" aria-hidden />
-        <h2 className="min-w-0 truncate text-ui font-medium text-foreground/80">{title}</h2>
+        <ChartBarIcon size={14} className="shrink-0 text-mark-foreground" aria-hidden />
+        <h2 className="min-w-0 truncate text-ui font-medium text-foreground">{title}</h2>
         {data.kind === "rows" ? (
           <span className="shrink-0 text-label text-muted-foreground tabular-nums">
             {data.records.length} {data.records.length === 1 ? "row" : "rows"}

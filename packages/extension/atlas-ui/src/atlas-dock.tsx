@@ -22,7 +22,7 @@ export default function AtlasDock({ onClose }: { readonly onClose: () => void })
   return (
     <>
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-foreground/[0.06] px-3">
-        <h2 className="flex-1 text-meta font-medium text-foreground/80">Atlas</h2>
+        <h2 className="flex-1 text-meta font-medium text-foreground">Atlas</h2>
         <IconButton
           label="Open the atlas"
           icon={ArrowsOutIcon}

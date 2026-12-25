@@ -57,7 +57,7 @@ export function CanvasZoomMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Zoom"
-        className="rounded-md px-1.5 py-0.5 text-label tabular-nums text-foreground/45 hover:bg-foreground/5 hover:text-foreground/75"
+        className="rounded-md px-1.5 py-0.5 text-label tabular-nums text-faint-foreground hover:bg-foreground/5 hover:text-muted-foreground"
         onClick={() => setOpen(!open)}
       >
         {Math.round(zoom * 100)}%

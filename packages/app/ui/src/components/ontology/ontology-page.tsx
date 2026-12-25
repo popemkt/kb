@@ -215,7 +215,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       <section>
         <SectionTitle count={members.length}>Members</SectionTitle>
         {members.length === 0 ? (
-          <p className="px-1.5 py-1 text-meta text-foreground/35">
+          <p className="px-1.5 py-1 text-meta text-faint-foreground">
             Nothing here yet. Include a tag, extend another ontology, or pin nodes from the outline.
           </p>
         ) : (
@@ -274,7 +274,7 @@ function OntologyTitle({ id, text }: { id: string; text: string }) {
 
   return (
     <div className="flex items-center gap-2">
-      <span aria-hidden className="text-ui text-foreground/35">
+      <span aria-hidden className="text-ui text-mark-foreground">
         ⬡
       </span>
       <input
@@ -282,7 +282,7 @@ function OntologyTitle({ id, text }: { id: string; text: string }) {
         aria-label="Ontology name"
         placeholder="Untitled ontology"
         spellCheck={false}
-        className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-title font-medium text-foreground/85 outline-none placeholder:text-faint-foreground hover:bg-foreground/[0.03] focus:bg-foreground/[0.04]"
+        className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-title font-medium text-foreground outline-none placeholder:text-faint-foreground hover:bg-foreground/[0.03] focus:bg-foreground/[0.04]"
         onFocus={() => setEditing(true)}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -324,7 +324,7 @@ function DefinitionRow({
     <div className={cn("flex gap-3", align === "center" ? "items-center" : "items-start")}>
       <span
         className={cn(
-          "w-16 shrink-0 text-label kb-label text-foreground/30",
+          "w-16 shrink-0 text-label kb-label text-faint-foreground",
           align === "start" && "pt-1",
         )}
       >
@@ -336,7 +336,7 @@ function DefinitionRow({
 }
 
 function EmptyHint({ children }: { children: React.ReactNode }) {
-  return <span className="text-label text-foreground/25">{children}</span>;
+  return <span className="text-label text-faint-foreground">{children}</span>;
 }
 
 function Chip({
@@ -377,9 +377,9 @@ function Chip({
 
 function SectionTitle({ children, count }: { children: React.ReactNode; count: number }) {
   return (
-    <h2 className="mb-1 flex items-center gap-1.5 px-1.5 text-label font-medium kb-label text-foreground/30">
+    <h2 className="mb-1 flex items-center gap-1.5 px-1.5 text-label font-medium kb-label text-faint-foreground">
       {children}
-      <span className="font-normal normal-case tracking-normal text-foreground/25">{count}</span>
+      <span className="font-normal normal-case tracking-normal text-faint-foreground">{count}</span>
     </h2>
   );
 }
@@ -403,8 +403,8 @@ function Segmented<T extends string>({
           className={cn(
             "rounded-sm px-2 py-0.5 text-label font-medium transition-colors duration-100",
             o.key === value
-              ? "bg-background text-foreground/75 shadow-raised"
-              : "text-foreground/35 hover:text-foreground/60",
+              ? "bg-background text-foreground shadow-raised"
+              : "text-faint-foreground hover:text-muted-foreground",
           )}
           onClick={() => onChange(o.key)}
         >

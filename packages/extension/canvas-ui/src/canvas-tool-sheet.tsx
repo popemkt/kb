@@ -48,7 +48,7 @@ export function CanvasToolSheet({
         aria-label="More tools"
         aria-haspopup="menu"
         aria-expanded={open}
-        className={cn(toolButtonClass(true), behind && "bg-foreground/8 text-foreground/90")}
+        className={cn(toolButtonClass(true), behind && "bg-foreground/8 text-foreground")}
         onClick={() => setOpen((was) => !was)}
       >
         <DotsThreeIcon size={18} weight="bold" />

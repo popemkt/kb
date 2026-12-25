@@ -55,7 +55,7 @@ function ApprovalDecision({ answer, approveLabel, disabled = false }: DecisionPr
 function DefaultActionApproval({ invocation, answer }: ActionApprovalProps) {
   return (
     <>
-      <pre className="mt-2 max-h-32 overflow-auto rounded-sm bg-background p-2 font-mono text-label text-foreground/70">
+      <pre className="mt-2 max-h-32 overflow-auto rounded-sm bg-background p-2 font-mono text-label text-muted-foreground">
         {JSON.stringify(invocation.input, null, 2)}
       </pre>
       <ApprovalDecision answer={answer} approveLabel="Approve once" />
@@ -103,7 +103,7 @@ function ContributedApproval({
     <>
       {view?.content}
       {result === undefined && (
-        <p role="status" className="mt-2 text-label text-foreground/60">
+        <p role="status" className="mt-2 text-label text-faint-foreground">
           Reading the review…
         </p>
       )}

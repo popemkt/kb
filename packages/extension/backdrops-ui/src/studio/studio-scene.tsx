@@ -40,7 +40,7 @@ function UseAsPageBackdrop({ id }: { readonly id: string }) {
   const mine = page.backdrop?.value.key.id === id;
   if (mine)
     return (
-      <span className="flex items-center gap-1 text-meta text-foreground/55">
+      <span className="flex items-center gap-1 text-meta text-faint-foreground">
         <CheckIcon size={12} aria-hidden="true" />
         Your page backdrop
       </span>
@@ -93,19 +93,19 @@ function StudioHeader({
     <header className="relative z-10 flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5">
       <button
         type="button"
-        className="flex items-center gap-1 rounded-md px-1.5 text-meta text-foreground/50 hover:text-foreground/80"
+        className="flex items-center gap-1 rounded-md px-1.5 text-meta text-faint-foreground hover:text-muted-foreground"
         onClick={() => navigate(studioPath())}
       >
         <ArrowLeftIcon size={12} aria-hidden="true" />
         All backdrops
       </button>
-      <h1 className="flex items-baseline gap-2 text-ui font-medium text-foreground/80">
+      <h1 className="flex items-baseline gap-2 text-ui font-medium text-foreground">
         {key.label}
         {key.credit === undefined ? null : (
-          <span className="text-label font-normal text-foreground/40">{key.credit}</span>
+          <span className="text-label font-normal text-faint-foreground">{key.credit}</span>
         )}
         {from === null ? null : (
-          <span className="text-label font-normal text-foreground/40" data-studio-from={from}>
+          <span className="text-label font-normal text-faint-foreground" data-studio-from={from}>
             from {from}
           </span>
         )}

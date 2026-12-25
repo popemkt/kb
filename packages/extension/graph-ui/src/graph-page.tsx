@@ -530,7 +530,7 @@ function GraphPageHeader({
       {lensGraph.dropped > 0 && active ? (
         <button
           type="button"
-          className="rounded-md bg-foreground/[0.06] px-2 py-0.5 text-caption font-medium text-foreground/60 transition-colors hover:bg-foreground/[0.1] hover:text-foreground/80"
+          className="rounded-md bg-foreground/[0.06] px-2 py-0.5 text-caption font-medium text-faint-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground"
           onClick={() => zoomTo(active.id)}
         >
           edit max-nodes

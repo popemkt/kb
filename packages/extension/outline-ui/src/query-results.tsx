@@ -201,7 +201,7 @@ export function QueryResultsSection({
     return (
       <div className="query-results" data-query-results-for={nodeId} aria-busy="true">
         {panel}
-        <StatusLine depth={depth + 1} className="text-foreground/50" aria-live="polite">
+        <StatusLine depth={depth + 1} className="text-faint-foreground" aria-live="polite">
           Loading results…
         </StatusLine>
       </div>
@@ -227,7 +227,7 @@ export function QueryResultsSection({
         {panel}
         {ids.length === 0 ? (
           <>
-            <StatusLine depth={depth + 1} className="text-foreground/50">
+            <StatusLine depth={depth + 1} className="text-faint-foreground">
               No results yet
             </StatusLine>
             <AddResult queryId={nodeId} depth={depth + 1} atRest />
@@ -251,7 +251,7 @@ export function QueryResultsSection({
     <div className="query-results" data-query-results-for={nodeId}>
       {panel}
       {ids.length === 0 ? (
-        <StatusLine depth={depth + 1} className="text-foreground/50">
+        <StatusLine depth={depth + 1} className="text-faint-foreground">
           No results
         </StatusLine>
       ) : (

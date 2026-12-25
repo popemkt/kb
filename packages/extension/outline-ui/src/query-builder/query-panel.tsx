@@ -102,7 +102,7 @@ function Tab({
         "rounded-sm border px-2 py-px text-label",
         selected
           ? "border-border bg-foreground/[0.05] text-foreground"
-          : "border-transparent text-foreground/45 hover:text-foreground/70",
+          : "border-transparent text-faint-foreground hover:text-muted-foreground",
       )}
       onClick={() => onSelect(tab)}
     >

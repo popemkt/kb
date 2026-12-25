@@ -136,9 +136,9 @@ export function ViewSettingsPopoverHost() {
     >
       <div className="kb-view-settings" data-view-settings-popover="true" data-frame-id={frameId}>
         <ViewSettingsSections frameId={frameId} />
-        <h3 className="px-1.5 pt-0.5 pb-0.5 text-meta text-foreground/40">Filters</h3>
+        <h3 className="px-1.5 pt-0.5 pb-0.5 text-meta text-faint-foreground">Filters</h3>
         {config.filters.length === 0 ? (
-          <p className="px-1.5 py-1 text-meta text-foreground/40">No filters</p>
+          <p className="px-1.5 py-1 text-meta text-faint-foreground">No filters</p>
         ) : (
           <ul className="mb-1 flex flex-col gap-0.5">
             {config.filters.map((f) => {
@@ -146,7 +146,7 @@ export function ViewSettingsPopoverHost() {
               return (
                 <li
                   key={key}
-                  className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-meta text-foreground/70 hover:bg-foreground/[0.04] kb-finger-targets"
+                  className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-meta text-muted-foreground hover:bg-foreground/[0.04] kb-finger-targets"
                 >
                   <span className="min-w-0 flex-1 truncate">{filterLabel(f)}</span>
                   <IconButton
@@ -201,7 +201,7 @@ export function ViewSettingsPopoverHost() {
 
         <button
           type="button"
-          className="mt-1 flex w-full items-center justify-center gap-1 rounded-md bg-foreground/[0.04] px-2 py-1 text-label font-medium text-foreground/60 hover:bg-foreground/[0.08] hover:text-foreground/80"
+          className="mt-1 flex w-full items-center justify-center gap-1 rounded-md bg-foreground/[0.04] px-2 py-1 text-label font-medium text-faint-foreground hover:bg-foreground/[0.08] hover:text-foreground"
           onClick={add}
         >
           <PlusIcon size={12} weight="bold" />

@@ -29,9 +29,9 @@ import { addVisual, picturesOf, uploadPicture } from "../upload";
 import { Axes } from "./articulate-parts";
 import { NoComposer } from "./no-composer";
 
-const HEADING = "text-label font-medium tracking-wide text-foreground/50 uppercase";
+const HEADING = "text-label font-medium tracking-wide text-faint-foreground uppercase";
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50";
 
 function Pick({ frame }: { readonly frame: ComposerFrame }) {
   const [text, setText] = useState("");
@@ -67,7 +67,7 @@ function Pick({ frame }: { readonly frame: ComposerFrame }) {
           value={text}
           placeholder="Search titles and prompts"
           aria-label="Search the library"
-          className="w-72 min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85"
+          className="w-72 min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground"
           onChange={(e) => setText(e.target.value)}
         />
         <label className={cn(BUTTON, "cursor-pointer")}>
@@ -129,7 +129,7 @@ function Called({ frame, visual }: { readonly frame: ComposerFrame; readonly vis
     <section aria-label="What is this called" className="flex flex-col gap-2">
       <h2 className={HEADING}>What is this called?</h2>
       {own.length === 0 ? (
-        <p className="text-label text-foreground/45">The library files it under no style yet.</p>
+        <p className="text-label text-faint-foreground">The library files it under no style yet.</p>
       ) : (
         <div className="flex flex-wrap gap-1">
           {own.map((id) => (
@@ -141,7 +141,7 @@ function Called({ frame, visual }: { readonly frame: ComposerFrame; readonly vis
                 "rounded-md px-1.5 py-0.5 text-meta",
                 draft.styles.includes(id)
                   ? "bg-primary/10 text-primary"
-                  : "bg-foreground/5 text-foreground/70 hover:text-foreground",
+                  : "bg-foreground/5 text-muted-foreground hover:text-foreground",
               )}
               onClick={() => toggleDraftStyle(id)}
             >
@@ -176,7 +176,7 @@ function Called({ frame, visual }: { readonly frame: ComposerFrame; readonly vis
               ? `Reading the picture ${MODEL_NEEDS}`
               : "Have your model name what it sees"
           }
-          className={cn(BUTTON, frame.model === null && "text-foreground/35")}
+          className={cn(BUTTON, frame.model === null && "text-faint-foreground")}
           onClick={() => void ask()}
         >
           {busy ? "Reading…" : reflected === null ? "Ask your model" : "Ask again"}
@@ -185,7 +185,7 @@ function Called({ frame, visual }: { readonly frame: ComposerFrame; readonly vis
       {reflected !== null && (
         <>
           {reflected.reflection.description !== "" && (
-            <p className="text-meta text-foreground/70">{reflected.reflection.description}</p>
+            <p className="text-meta text-muted-foreground">{reflected.reflection.description}</p>
           )}
           <Axes frame={frame} reflection={reflected.reflection} />
         </>
@@ -205,7 +205,7 @@ function Kin({ frame, visual }: { readonly frame: ComposerFrame; readonly visual
       <section aria-label="More like this" className="flex flex-col gap-2">
         <h2 className={HEADING}>More like this</h2>
         {like.length === 0 ? (
-          <p className="text-label text-foreground/45">Nothing else shares its styles yet.</p>
+          <p className="text-label text-faint-foreground">Nothing else shares its styles yet.</p>
         ) : (
           <div className="flex gap-2 overflow-x-auto pb-2">
             {like.map((id) => {
@@ -249,7 +249,7 @@ function Kin({ frame, visual }: { readonly frame: ComposerFrame; readonly visual
                   pinToDraft(visual.id, `varied: ${v.to.text} for ${v.from.text}`);
                 }}
               >
-                {v.from.text} → <span className="text-foreground/90">{v.to.text}</span>
+                {v.from.text} → <span className="text-foreground">{v.to.text}</span>
               </button>
             ))}
           </div>
@@ -281,7 +281,7 @@ function Reference({
           />
         )}
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-ui font-medium text-foreground/85">{visual.text}</h1>
+          <h1 className="text-ui font-medium text-foreground">{visual.text}</h1>
           <button type="button" className={BUTTON} onClick={() => frame.open("reference")}>
             Another
           </button>

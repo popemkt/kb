@@ -237,7 +237,7 @@ export function TableView({
         <div className="p-2 border-t border-foreground/[0.06] text-center">
           <button
             type="button"
-            className="text-label text-foreground/50 hover:text-foreground/80 font-medium px-3 py-1 rounded-xs bg-foreground/[0.04] hover:bg-foreground/[0.08] cursor-pointer"
+            className="text-label text-faint-foreground hover:text-foreground font-medium px-3 py-1 rounded-xs bg-foreground/[0.04] hover:bg-foreground/[0.08] cursor-pointer"
             onClick={revealMorePages}
           >
             Show more ({rows.ordered.length - displayedChildren.length} remaining)
@@ -440,7 +440,7 @@ function CalcCell({
       <span className="inline-flex items-baseline gap-1">
         <button
           type="button"
-          className="rounded-xs px-1 text-foreground/35 hover:text-foreground/60"
+          className="rounded-xs px-1 text-faint-foreground hover:text-muted-foreground"
           aria-label={`${CALCULATION_LABELS[calc]} of ${column.label}: change`}
           onClick={choose}
         >
@@ -448,7 +448,7 @@ function CalcCell({
         </button>
         <button
           type="button"
-          className="rounded-xs px-0.5 font-medium text-foreground/75 tabular-nums hover:bg-foreground/[0.06] disabled:cursor-default disabled:hover:bg-transparent"
+          className="rounded-xs px-0.5 font-medium text-foreground tabular-nums hover:bg-foreground/[0.06] disabled:cursor-default disabled:hover:bg-transparent"
           aria-label={`${CALCULATION_LABELS[calc]} of ${column.label}: ${shown}, copy`}
           title="Copy"
           data-calc-result="true"
@@ -466,7 +466,7 @@ function SortIndicator({ sort, fieldId }: { sort: readonly SortSpec[]; fieldId: 
   const spec = sort.find((s) => s.fieldId === fieldId);
   if (!spec) return null;
   return (
-    <span className="text-micro font-bold text-foreground/70">
+    <span className="text-micro font-bold text-muted-foreground">
       {spec.dir === "asc" ? "▲" : "▼"}
     </span>
   );

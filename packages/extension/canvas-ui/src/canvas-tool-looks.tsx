@@ -117,7 +117,7 @@ export const PROJECTION_ICONS: Record<CanvasProjectionKind, ReactNode> = {
 /** A tool's button: a finger's 40px on a compact stage (tldraw's), a pointer's 32px otherwise. */
 export const toolButtonClass = (compact: boolean) =>
   cn(
-    "relative flex items-center justify-center rounded-md text-foreground/55 transition-colors",
-    "hover:bg-foreground/5 hover:text-foreground/80",
+    "relative flex items-center justify-center rounded-md text-faint-foreground transition-colors",
+    "hover:bg-foreground/5 hover:text-muted-foreground",
     compact ? "h-10 w-10" : "h-8 w-8",
   );

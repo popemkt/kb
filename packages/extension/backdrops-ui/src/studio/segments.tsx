@@ -11,8 +11,8 @@ const segment = (on: boolean) =>
   cn(
     SEGMENT,
     on
-      ? "bg-foreground/[0.08] text-foreground/80"
-      : "text-foreground/45 hover:bg-foreground/[0.05] hover:text-foreground/70",
+      ? "bg-foreground/[0.08] text-foreground"
+      : "text-faint-foreground hover:bg-foreground/[0.05] hover:text-muted-foreground",
   );
 
 export function Segments<T extends string>({

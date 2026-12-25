@@ -63,8 +63,8 @@ export function MemberRow({
         className={cn(
           "flex min-w-0 flex-1 text-left",
           excluded
-            ? "text-foreground/35 line-through decoration-foreground/20"
-            : "text-foreground/80 hover:text-foreground",
+            ? "text-faint-foreground line-through decoration-foreground/20"
+            : "text-muted-foreground hover:text-foreground",
         )}
         title={row.id}
         onClick={() => onOpen?.(row.id)}
@@ -128,7 +128,7 @@ export function MemberRow({
       {row.pinned && !excluded ? (
         <span
           aria-hidden
-          className="shrink-0 text-caption text-foreground/25 group-hover/member:hidden [@media(hover:none)]:hidden"
+          className="shrink-0 text-caption text-mark-foreground group-hover/member:hidden [@media(hover:none)]:hidden"
           title="Pinned"
         >
           <PushPinIcon size={11} weight="fill" />

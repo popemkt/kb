@@ -86,7 +86,7 @@ function schemaCandidates(
       scope === "tag" ? HashIcon : fieldGlyphOf(fieldTypeOf(nodeOf(id)?.props, nodeOf), id);
     return {
       ...candidate,
-      glyph: <Glyph size={12} className="text-foreground/50" aria-hidden />,
+      glyph: <Glyph size={12} className="text-mark-foreground" aria-hidden />,
       note: count === 1 ? "1 node" : `${count} nodes`,
     };
   });

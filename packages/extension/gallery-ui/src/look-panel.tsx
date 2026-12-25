@@ -34,11 +34,11 @@ import { paletteOfPictures } from "./palette-canvas";
 import { saveLook } from "./save-look";
 
 const LINK =
-  "text-label text-foreground/55 hover:text-foreground/85 disabled:opacity-40 disabled:hover:text-foreground/55";
+  "text-label text-faint-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-faint-foreground";
 const FIELD =
-  "w-full rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85";
+  "w-full rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground";
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50";
 
 function Head({
   label,
@@ -51,7 +51,7 @@ function Head({
 }) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-label text-foreground/45">{label}</span>
+      <span className="text-label text-faint-foreground">{label}</span>
       <div className="flex items-center gap-3">
         {children}
         <button
@@ -83,9 +83,9 @@ function Output({
       </Head>
       <p
         data-gallery-output={label}
-        className="min-h-12 rounded-md border border-border bg-foreground/[0.03] px-2 py-1.5 text-meta break-words whitespace-pre-wrap text-foreground/80 select-text"
+        className="min-h-12 rounded-md border border-border bg-foreground/[0.03] px-2 py-1.5 text-meta break-words whitespace-pre-wrap text-foreground select-text"
       >
-        {text === "" ? <span className="text-foreground/35">—</span> : text}
+        {text === "" ? <span className="text-mark-foreground">—</span> : text}
       </p>
     </div>
   );
@@ -115,7 +115,7 @@ function Picker<T extends string>({
             "rounded-md border px-2 py-0.5 text-label",
             option.id === value
               ? "border-primary/40 bg-primary/10 text-primary"
-              : "border-border text-foreground/60 hover:bg-foreground/5",
+              : "border-border text-faint-foreground hover:bg-foreground/5",
           )}
           onClick={() => onPick(option.id)}
         >
@@ -137,9 +137,9 @@ function ChosenStyles({
   const styles = orderedStyles(library, new Set(draft.styles));
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-label text-foreground/45">Styles, in facet order</span>
+      <span className="text-label text-faint-foreground">Styles, in facet order</span>
       {styles.length === 0 ? (
-        <p className="text-label leading-snug text-foreground/40">
+        <p className="text-label leading-snug text-faint-foreground">
           Choose styles in the workflow: each one adds its template to the prompt.
         </p>
       ) : (
@@ -203,7 +203,7 @@ function EnhanceButton({
           ? "Have your agent's model rewrite the prompt for this model family"
           : `Enhance ${MODEL_NEEDS}`
       }
-      className={cn(LINK, !offered && "text-foreground/35")}
+      className={cn(LINK, !offered && "text-faint-foreground")}
       onClick={onEnhance}
     >
       {enhancing ? "Enhancing…" : "Enhance"}
@@ -291,7 +291,7 @@ function Palette({ draft, frame }: { readonly draft: LookDraft; readonly frame: 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between">
-        <span className="text-label text-foreground/45">Palette</span>
+        <span className="text-label text-faint-foreground">Palette</span>
         <button
           type="button"
           disabled={covers.length === 0 || busy}
@@ -302,7 +302,7 @@ function Palette({ draft, frame }: { readonly draft: LookDraft; readonly frame: 
         </button>
       </div>
       {draft.palette.length === 0 ? (
-        <p className="text-label text-foreground/40">Pin references, then take their colours.</p>
+        <p className="text-label text-faint-foreground">Pin references, then take their colours.</p>
       ) : (
         <div className="flex flex-wrap gap-1" data-testid="look-palette">
           {draft.palette.map((hex) => (
@@ -333,14 +333,14 @@ const unpin = (visual: string) =>
 function Pins({ draft, frame }: { readonly draft: LookDraft; readonly frame: ComposerFrame }) {
   if (draft.pins.length === 0) {
     return (
-      <p className="text-label text-foreground/40">
+      <p className="text-label text-faint-foreground">
         No pins yet: pin the references this look takes something from.
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-2" data-testid="look-pins">
-      <span className="text-label text-foreground/45">Pins</span>
+      <span className="text-label text-faint-foreground">Pins</span>
       {draft.pins.map((pin) => {
         const visual = frame.node(pin.visual);
         const cover = visual === undefined ? null : coverOf(visual);
@@ -432,7 +432,7 @@ function LookActions({
         type="button"
         aria-disabled={board === null}
         title={board === null ? MOODBOARD_NEEDS : "Open the look's pins on a canvas"}
-        className={cn(BUTTON, board === null && "text-foreground/35")}
+        className={cn(BUTTON, board === null && "text-faint-foreground")}
         onClick={() => void moodboard()}
       >
         Moodboard
@@ -472,15 +472,15 @@ function Exports({ draft, frame }: { readonly draft: LookDraft; readonly frame: 
       </Head>
       <Picker label="Export" options={LOOK_EXPORTS} value={target.id} onPick={setChosen} />
       <details className="group">
-        <summary className="cursor-pointer text-label text-foreground/45 hover:text-foreground/70">
+        <summary className="cursor-pointer text-label text-faint-foreground hover:text-muted-foreground">
           Preview
         </summary>
         <pre
           data-gallery-export={target.id}
-          className="mt-1 max-h-72 overflow-auto rounded-md border border-border bg-foreground/[0.03] px-2 py-1.5 text-meta break-words whitespace-pre-wrap text-foreground/80 select-text"
+          className="mt-1 max-h-72 overflow-auto rounded-md border border-border bg-foreground/[0.03] px-2 py-1.5 text-meta break-words whitespace-pre-wrap text-foreground select-text"
         >
           {text === "" ? (
-            <span className="text-foreground/40">Choose the look's styles first.</span>
+            <span className="text-faint-foreground">Choose the look's styles first.</span>
           ) : (
             text
           )}
@@ -502,8 +502,8 @@ function Brief({ draft, frame }: { readonly draft: LookDraft; readonly frame: Co
         onChange={(e) => updateDraft((d) => ({ ...d, name: e.target.value }))}
       />
       {forNode !== undefined && (
-        <p className="text-label text-foreground/55">
-          For <span className="text-foreground/80">{forNode.text}</span>{" "}
+        <p className="text-label text-faint-foreground">
+          For <span className="text-muted-foreground">{forNode.text}</span>{" "}
           <button
             type="button"
             className={LINK}
@@ -514,7 +514,7 @@ function Brief({ draft, frame }: { readonly draft: LookDraft; readonly frame: Co
         </p>
       )}
       <label className="flex flex-col gap-1">
-        <span className="text-label text-foreground/45">Brief</span>
+        <span className="text-label text-faint-foreground">Brief</span>
         <textarea
           rows={3}
           value={draft.description}
@@ -525,7 +525,7 @@ function Brief({ draft, frame }: { readonly draft: LookDraft; readonly frame: Co
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-label text-foreground/45">Avoid</span>
+        <span className="text-label text-faint-foreground">Avoid</span>
         <input
           value={draft.negative}
           aria-label="Avoid"

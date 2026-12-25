@@ -290,7 +290,7 @@ function Lanes({
     >
       <div className="flex items-start gap-3 min-w-max pb-2">
         {rows.length === 0 && (
-          <p className="w-64 rounded-md border border-dashed border-foreground/15 px-3 py-4 text-ui text-foreground/45">
+          <p className="w-64 rounded-md border border-dashed border-foreground/15 px-3 py-4 text-ui text-faint-foreground">
             Each child of this node gets a lane here.
           </p>
         )}
@@ -391,8 +391,8 @@ function GroupHeader({
     <button
       type="button"
       className={cn(
-        "flex w-full items-center gap-1 px-2 py-1.5 text-left text-label font-medium text-foreground/35",
-        "rounded-t-md -outline-offset-2 hover:text-foreground/60",
+        "flex w-full items-center gap-1 px-2 py-1.5 text-left text-label font-medium text-faint-foreground",
+        "rounded-t-md -outline-offset-2 hover:text-muted-foreground",
         !collapsed && "border-b border-foreground/[0.06]",
       )}
       aria-expanded={!collapsed}
@@ -406,7 +406,7 @@ function GroupHeader({
     >
       <Caret size={10} weight="bold" aria-hidden="true" />
       <span className="truncate">{label}</span>
-      <span className="text-foreground/25" data-group-count="true">
+      <span className="text-faint-foreground" data-group-count="true">
         {count}
       </span>
     </button>

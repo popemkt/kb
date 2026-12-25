@@ -67,7 +67,7 @@ export function DetailView({
       <div className="grid items-start gap-3 @min-[480px]:grid-cols-[minmax(10rem,18rem)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col" data-detail-list="true">
           {rows.length === 0 && (
-            <p className="px-2 py-1 text-ui text-foreground/45">No rows yet.</p>
+            <p className="px-2 py-1 text-ui text-faint-foreground">No rows yet.</p>
           )}
           {rows.map((row) => (
             <DetailListRow

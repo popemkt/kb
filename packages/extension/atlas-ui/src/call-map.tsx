@@ -29,7 +29,7 @@ function Plugged({
       {many}
     </span>
   ) : (
-    <span className={cn(CHIP, "bg-foreground/[0.06] text-foreground/70")}>
+    <span className={cn(CHIP, "bg-foreground/[0.06] text-muted-foreground")}>
       {label}
       {many}
     </span>
@@ -63,7 +63,7 @@ function Socket({
       )}
     >
       <span className="flex items-baseline justify-between gap-2">
-        <span className="text-meta font-medium text-foreground/85">{about.title}</span>
+        <span className="text-meta font-medium text-foreground">{about.title}</span>
         <span className="text-label tabular-nums text-faint-foreground">
           {fills.length === 0 ? "open" : fills.length}
         </span>
@@ -102,7 +102,7 @@ function Band({
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <h3 className="text-ui font-semibold text-foreground/85">{title}</h3>
+        <h3 className="text-ui font-semibold text-foreground">{title}</h3>
         <p className="text-meta text-muted-foreground">{line}</p>
       </div>
       {children}
@@ -148,7 +148,7 @@ export function CallMap(props: Looking) {
               </div>
               <div className="flex min-w-0 flex-1 flex-wrap gap-x-6 gap-y-2 pb-6">
                 <div className="w-44 shrink-0">
-                  <h4 className="text-meta font-medium text-foreground/85">{title}</h4>
+                  <h4 className="text-meta font-medium text-foreground">{title}</h4>
                   <p className="text-label text-muted-foreground">{line}</p>
                 </div>
                 <div className={cn("min-w-56 flex-1", GRID)}>
@@ -174,7 +174,7 @@ export function CallMap(props: Looking) {
         <ul className="flex flex-col divide-y divide-foreground/[0.06]">
           {[...Map.groupBy(reading.roles, ({ role }) => role)].map(([role, held]) => (
             <li key={role} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 text-meta">
-              <span className="min-w-56 font-mono text-label text-foreground/80">{role}</span>
+              <span className="min-w-56 font-mono text-label text-muted-foreground">{role}</span>
               <span className="text-muted-foreground">{heldBy(held, reading)}</span>
             </li>
           ))}

@@ -50,8 +50,8 @@ export function CanvasPageStrip({
             className={cn(
               "shrink-0 rounded-md px-2 py-0.5 text-label",
               page.id === current
-                ? "bg-foreground/[0.07] text-foreground/85"
-                : "text-foreground/50 hover:bg-foreground/5 hover:text-foreground/80",
+                ? "bg-foreground/[0.07] text-foreground"
+                : "text-faint-foreground hover:bg-foreground/5 hover:text-muted-foreground",
             )}
             onClick={() => onOpen(page.id)}
           >
@@ -64,7 +64,7 @@ export function CanvasPageStrip({
       ) : (
         <button
           type="button"
-          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-label text-foreground/40 hover:bg-foreground/5 hover:text-foreground/75"
+          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-label text-faint-foreground hover:bg-foreground/5 hover:text-muted-foreground"
           onClick={onNew}
         >
           <PlusIcon size={12} aria-hidden />

@@ -15,7 +15,14 @@ const at = (messageId: string) => ({ messageId });
 
 tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
   valid: [
-    { code: `const c = "text-label font-medium text-foreground/50";`, filename: COMPONENT },
+    { code: `const c = "text-label font-medium text-faint-foreground";`, filename: COMPONENT },
+    // A share of a colour is a ground's, a hairline's, an underline's or a caret's.
+    {
+      code: `const c = "bg-foreground/5 border-primary/40 stroke-foreground/10 fill-popover/70 decoration-foreground/40 caret-foreground/70";`,
+      filename: COMPONENT,
+    },
+    // A type step's `/N` is its line height.
+    { code: `const c = "text-label/5 text-meta/[1.4]";`, filename: COMPONENT },
     {
       code: `const c = <div className="text-meta leading-4 shadow-overlay rounded-xs" />;`,
       filename: COMPONENT,
@@ -119,6 +126,18 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       code: `const c = "bg-black/30";`,
       filename: LIB,
       errors: [at("paletteColor")],
+    },
+    {
+      name: "words and marks in a share of an ink, of an accent, of whatever is inherited, or of nothing",
+      code: `const c = "text-foreground/40 text-muted-foreground/80 text-primary/80 fill-foreground/70 text-current/60 text-transparent text-foreground/0";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 7 }, () => at("seeThroughInk")),
+    },
+    {
+      name: "a see-through ink behind variants, with an arbitrary share, and outside a component",
+      code: `const c = "hover:text-foreground/70 group-hover/x:text-foreground/[0.35]! placeholder:text-foreground/50";`,
+      filename: LIB,
+      errors: Array.from({ length: 3 }, () => at("seeThroughInk")),
     },
     {
       name: "hex colour literal and arbitrary hex class in a component",

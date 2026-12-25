@@ -64,7 +64,7 @@ export function SchemaSection({
           depth={0}
           role="status"
           aria-busy={!settled}
-          textClassName="text-ui text-foreground/50"
+          textClassName="text-ui text-faint-foreground"
           text={settled ? "None yet" : "Loading…"}
         />
       ) : (

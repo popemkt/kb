@@ -44,7 +44,7 @@ export function FailedLine({
 
 /** The look of the button a {@link FailedLine} offers. */
 export const FAILED_ACTION =
-  "rounded-xs text-foreground/60 underline underline-offset-2 hover:text-foreground";
+  "rounded-xs text-muted-foreground underline underline-offset-2 hover:text-foreground";
 
 /**
  * A section's query that did not finish, where the section's rows would be:

@@ -115,7 +115,7 @@ function EditableTitle({
         tags={[]}
         initialCaret="end"
         textClassName={
-          isDocument ? DOCUMENT_SOURCE_CLASS : cn(TITLE_CLASS, "rounded-sm text-foreground/90")
+          isDocument ? DOCUMENT_SOURCE_CLASS : cn(TITLE_CLASS, "rounded-sm text-foreground")
         }
         onActivate={() => undefined}
         onBlur={commit}
@@ -179,7 +179,7 @@ function ReadOnlyTitle({ title, reason }: { title: string; reason: string }) {
   return (
     <h1
       title={reason}
-      className={cn(TITLE_CLASS, "text-foreground/60")}
+      className={cn(TITLE_CLASS, "text-muted-foreground")}
       data-zoom-title-readonly="true"
       onClick={(e) => routePointerClick(e, follow)}
     >
@@ -216,7 +216,7 @@ function RestingDocument({
       role="article"
       aria-label={name || "Untitled"}
       tabIndex={0}
-      className="min-w-0 cursor-text py-1 text-foreground/85 outline-none"
+      className="min-w-0 cursor-text py-1 text-foreground outline-none"
       data-zoom-title="true"
       data-instance-key={instanceKey}
       data-zoom-document="true"
@@ -261,7 +261,7 @@ const TITLE_CLASS = cn(
  * file, at the UI step rather than the title's.
  */
 const DOCUMENT_SOURCE_CLASS =
-  "kb-text-row min-h-9 min-w-0 rounded-sm py-1 font-mono text-ui text-foreground/90";
+  "kb-text-row min-h-9 min-w-0 rounded-sm py-1 font-mono text-ui text-foreground";
 
 /**
  * A key in a document's source: Enter is a line break, as in any text

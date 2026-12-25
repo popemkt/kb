@@ -54,16 +54,18 @@ function LinkRows({
   return (
     <div className="flex flex-col gap-1.5 px-2.5 pb-1.5">
       <IconRow label="Mode" value={mode} choices={LINK_MODES} onChange={onModeChange} />
-      <p className="text-label leading-snug text-foreground/45">
+      <p className="text-label leading-snug text-faint-foreground">
         {mode === "layout"
           ? "This connection appears on this canvas only."
           : "This connection uses a reference field between the underlying nodes."}
       </p>
       {mode === "native" && (
         <div role="radiogroup" aria-label="Ref field" className="flex flex-col gap-0.5">
-          <span className="text-label text-foreground/50">Ref field</span>
+          <span className="text-label text-faint-foreground">Ref field</span>
           {refFields.length === 0 && (
-            <span className="text-label text-foreground/35">No ref field joins these nodes.</span>
+            <span className="text-label text-faint-foreground">
+              No ref field joins these nodes.
+            </span>
           )}
           {refFields.map((f) => (
             <DockPick
@@ -74,7 +76,7 @@ function LinkRows({
                 "truncate rounded-md px-1.5 py-0.5 text-left text-label",
                 f.id === fieldId
                   ? "bg-foreground/[0.08] text-foreground"
-                  : "text-foreground/65 hover:bg-foreground/5",
+                  : "text-muted-foreground hover:bg-foreground/5",
               )}
               onClick={() => onFieldChange(f.id)}
             >

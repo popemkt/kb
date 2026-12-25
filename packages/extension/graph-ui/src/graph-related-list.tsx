@@ -23,7 +23,7 @@ export function RelatedList({ related }: { related: Related }) {
       className="flex flex-col gap-1 border-t border-foreground/[0.06] pt-1.5"
       data-testid="graph-related"
     >
-      <span className="text-caption font-medium kb-label text-foreground/40">
+      <span className="text-caption font-medium kb-label text-faint-foreground">
         Related, not connected
       </span>
       {related.suggestions.map((s) => {
@@ -31,11 +31,11 @@ export function RelatedList({ related }: { related: Related }) {
         return (
           <div key={s.id} className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-label text-foreground/75">{s.text}</span>
-              <span className="text-caption text-foreground/40">{evidence(s)}</span>
+              <span className="truncate text-label text-muted-foreground">{s.text}</span>
+              <span className="text-caption text-faint-foreground">{evidence(s)}</span>
             </span>
             <EnumSelect
-              className="max-w-28 shrink-0 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-foreground/70"
+              className="max-w-28 shrink-0 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-muted-foreground"
               label={`Link ${s.text} as`}
               disabled={fields.length === 0}
               title={fields.length === 0 ? "No ref field allows this node" : undefined}

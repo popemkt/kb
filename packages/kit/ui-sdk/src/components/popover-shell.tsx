@@ -3,7 +3,7 @@ import { cn } from "../lib/cn";
 
 /** A setting's value, chosen or typed: bare words until it is pointed at (DESIGN-RESKIN §0). */
 export const POPOVER_VALUE_CLASS =
-  "kb-text min-w-0 flex-1 cursor-pointer rounded-sm border-none bg-transparent px-1 text-foreground/70 hover:text-foreground/85";
+  "kb-text min-w-0 flex-1 cursor-pointer rounded-sm border-none bg-transparent px-1 text-muted-foreground hover:text-foreground";
 
 export interface PopoverShellProps {
   title: string;

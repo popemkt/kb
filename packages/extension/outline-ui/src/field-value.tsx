@@ -132,10 +132,10 @@ function CaretValue({
   // typed over it is in the value's tone; the empty tone is the slot at rest.
   const tone =
     showEmpty && !editing
-      ? "text-foreground/25 italic"
+      ? "text-faint-foreground italic"
       : rejected !== null
         ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
-        : "text-foreground/70";
+        : "text-muted-foreground";
   const textClass = cn(
     editableClass,
     "kb-md-view kb-text-row min-w-0 cursor-text",
@@ -449,7 +449,7 @@ function CaretRest({
             tabIndex={-1}
             aria-expanded={!long.clamped}
             data-long-value-toggle="true"
-            className="self-start px-1 text-meta text-foreground/40 hover:text-foreground/70"
+            className="self-start px-1 text-meta text-faint-foreground hover:text-muted-foreground"
             onClick={(e) => {
               // Reading it whole is not editing it.
               e.stopPropagation();
@@ -616,10 +616,10 @@ export function DateSurface({
           editableClass,
           "cursor-text tabular-nums",
           shown === ""
-            ? "empty-placeholder text-foreground/25 italic"
+            ? "empty-placeholder text-faint-foreground italic"
             : rejected !== null
               ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
-              : "text-foreground/70",
+              : "text-muted-foreground",
         )}
         data-empty-placeholder={shown === "" ? "true" : undefined}
         data-rejected={rejected !== null ? "true" : undefined}
@@ -710,7 +710,7 @@ export function ColorSwatchEditor({
         aria-label="Custom color hex"
         className={cn(
           "ml-1 h-5 w-[5.5rem] rounded-sm border border-border bg-transparent px-1",
-          "font-mono text-label text-foreground/60",
+          "font-mono text-label text-muted-foreground",
           "placeholder:text-faint-foreground",
         )}
         onChange={(e) => setCustom(e.target.value)}
@@ -778,7 +778,7 @@ function ResolvedRefRow({
             <span
               className={cn(
                 KB_TEXT_CLASS,
-                "max-w-full cursor-pointer truncate text-foreground/70 hover:underline",
+                "max-w-full cursor-pointer truncate text-muted-foreground hover:underline",
                 "decoration-foreground/25 underline-offset-2",
               )}
               {...{ [KB_REF_ID_ATTR]: refId }}
@@ -814,7 +814,7 @@ function UnresolvedRefChip({ refId, display }: { refId: string; display: string 
     <span
       className={cn(
         "inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-px",
-        "kb-text text-foreground/70",
+        "kb-text text-muted-foreground",
         hasDisplay ? "bg-primary/8 hover:bg-primary/12" : "bg-warning/10 hover:bg-warning/15",
         "transition-colors duration-100",
       )}
@@ -875,7 +875,10 @@ export function RefSurface({
   if (refId) return <UnresolvedRefChip refId={refId} display={display} />;
   return (
     <span
-      className={cn(editableClass, "block cursor-text italic empty-placeholder text-foreground/25")}
+      className={cn(
+        editableClass,
+        "block cursor-text italic empty-placeholder text-faint-foreground",
+      )}
       data-empty-placeholder="true"
       data-ref-slot="closed"
     />
@@ -929,7 +932,10 @@ export function OptionSurface({
   if (optionId) return <UnresolvedRefChip refId={optionId} display={display} />;
   return (
     <span
-      className={cn(editableClass, "block cursor-text italic empty-placeholder text-foreground/25")}
+      className={cn(
+        editableClass,
+        "block cursor-text italic empty-placeholder text-faint-foreground",
+      )}
       data-empty-placeholder="true"
       data-ref-slot="closed"
     />

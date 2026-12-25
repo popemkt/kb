@@ -19,18 +19,18 @@ export function RowBreadcrumbs({ crumbs }: { readonly crumbs: readonly Crumb[] }
       className="mt-2"
       text={
         <div
-          className="flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap text-caption text-foreground/50"
+          className="flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap text-caption text-faint-foreground"
           data-backlink-breadcrumbs="true"
         >
           {crumbs.map((crumb, index) => (
             <Fragment key={crumb.id}>
               {index > 0 && (
-                <CaretRightIcon size={9} weight="bold" className="shrink-0 text-foreground/25" />
+                <CaretRightIcon size={9} weight="bold" className="shrink-0 text-mark-foreground" />
               )}
               <button
                 type="button"
                 title={crumb.text}
-                className="min-w-0 max-w-[12rem] truncate rounded-xs px-1 py-0.5 first:-ml-1 hover:bg-foreground/5 hover:text-foreground/75 transition-colors duration-100 cursor-pointer"
+                className="min-w-0 max-w-[12rem] truncate rounded-xs px-1 py-0.5 first:-ml-1 hover:bg-foreground/5 hover:text-muted-foreground transition-colors duration-100 cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
                   open(crumb.id);

@@ -39,8 +39,8 @@ function StudySwitch({ scene }: { scene: LabSceneId }) {
           className={cn(
             "flex h-6 items-center rounded-md px-2 text-meta transition-colors duration-100",
             id === scene
-              ? "bg-foreground/[0.08] text-foreground/80"
-              : "text-foreground/45 hover:bg-foreground/[0.05] hover:text-foreground/70",
+              ? "bg-foreground/[0.08] text-foreground"
+              : "text-faint-foreground hover:bg-foreground/[0.05] hover:text-muted-foreground",
           )}
           onClick={() => navigate(labPath(id))}
         >
@@ -54,9 +54,11 @@ function StudySwitch({ scene }: { scene: LabSceneId }) {
 function LabHeader({ scene, backend }: { scene: LabSceneId; backend: SceneBackend | null }) {
   return (
     <header className="relative z-10 flex h-11 shrink-0 items-center gap-3 px-4">
-      <span className="text-ui font-medium text-foreground/50">lab</span>
+      <span className="text-ui font-medium text-faint-foreground">lab</span>
       <StudySwitch scene={scene} />
-      {backend === null ? null : <span className="text-label text-foreground/35">{backend}</span>}
+      {backend === null ? null : (
+        <span className="text-label text-faint-foreground">{backend}</span>
+      )}
     </header>
   );
 }
@@ -64,7 +66,7 @@ function LabHeader({ scene, backend }: { scene: LabSceneId; backend: SceneBacken
 function HoverLabel({ hover }: { hover: LabHover }) {
   return (
     <div
-      className="pointer-events-none absolute z-10 max-w-64 -translate-x-1/2 truncate rounded-md border border-foreground/10 bg-popover px-2 py-1 text-meta text-foreground/80 shadow-lifted"
+      className="pointer-events-none absolute z-10 max-w-64 -translate-x-1/2 truncate rounded-md border border-foreground/10 bg-popover px-2 py-1 text-meta text-foreground shadow-lifted"
       style={{ left: hover.x, top: hover.y + 14 }}
     >
       {hover.label}

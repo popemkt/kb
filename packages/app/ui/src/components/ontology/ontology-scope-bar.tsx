@@ -73,8 +73,8 @@ export function OntologyScopeBar({
             className={cn(
               "rounded-md px-2 py-0.5 text-label font-medium transition-colors duration-100",
               v.key === view
-                ? "bg-foreground/[0.08] text-foreground/75"
-                : "text-foreground/35 hover:bg-foreground/[0.04] hover:text-foreground/60",
+                ? "bg-foreground/[0.08] text-foreground"
+                : "text-faint-foreground hover:bg-foreground/[0.04] hover:text-muted-foreground",
             )}
             onClick={() => navigate(ontologyPath(ontologyId, v.key))}
           >
@@ -85,7 +85,7 @@ export function OntologyScopeBar({
 
       <button
         type="button"
-        className="ml-1 shrink-0 rounded-md px-2 py-0.5 text-label text-foreground/40 transition-colors duration-100 hover:bg-foreground/[0.04] hover:text-foreground/70"
+        className="ml-1 shrink-0 rounded-md px-2 py-0.5 text-label text-faint-foreground transition-colors duration-100 hover:bg-foreground/[0.04] hover:text-muted-foreground"
         onClick={onExit}
       >
         Exit

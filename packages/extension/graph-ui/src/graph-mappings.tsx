@@ -62,14 +62,14 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
   const channels = useRenderer(perspective.renderer)?.renderer.channels ?? [];
   return (
     <div className="mb-3 space-y-3 border-b border-border pb-3">
-      <p className="text-label text-foreground/45">
+      <p className="text-label text-faint-foreground">
         Map the same graph through different relationships and fields.
       </p>
       {channels.map((channel) => {
         if (channel === "relationships")
           return (
             <fieldset key={channel} className="space-y-1">
-              <legend className="mb-1 text-label text-foreground/55">Relationships</legend>
+              <legend className="mb-1 text-label text-faint-foreground">Relationships</legend>
               <div className="max-h-32 space-y-1 overflow-y-auto">
                 {optionsFor(GRAPH_IDS.lensEdgeKindsField).map((option) => (
                   <label key={option.value} className="flex items-center gap-2 text-meta leading-4">
@@ -87,7 +87,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
                 ))}
               </div>
               {perspective.renderer === TreeView.option ? (
-                <p className="text-caption text-foreground/45">
+                <p className="text-caption text-faint-foreground">
                   A spanning tree shows each node once, including cyclic relationships.
                 </p>
               ) : null}
@@ -101,7 +101,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
             ? "Area by"
             : config.label;
         return (
-          <label key={channel} className="block text-label text-foreground/55">
+          <label key={channel} className="block text-label text-faint-foreground">
             {label}
             <EnumSelect
               label={label}
@@ -119,7 +119,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
           </label>
         );
       })}
-      <label className="block text-label text-foreground/55">
+      <label className="block text-label text-faint-foreground">
         Node query (Datalog)
         <textarea
           key={perspective.id + perspective.query}
@@ -136,7 +136,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
           }}
         />
       </label>
-      <label className="flex items-center justify-between text-label text-foreground/55">
+      <label className="flex items-center justify-between text-label text-faint-foreground">
         Node limit
         <input
           key={perspective.id + perspective.maxNodes}

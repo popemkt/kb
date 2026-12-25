@@ -580,7 +580,7 @@ export function NodeTextHost({
   const showPadlock = readOnly && !isActive;
   const textClass = cn(
     KB_TEXT_CLASS,
-    "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground/85",
+    "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
     textClassName,
   );
 
@@ -604,7 +604,7 @@ export function NodeTextHost({
               <Reveal
                 by="node"
                 touch="focus"
-                className="shrink-0 text-foreground/25"
+                className="shrink-0 text-mark-foreground"
                 title={readOnlyReason}
                 data-read-only="true"
               >

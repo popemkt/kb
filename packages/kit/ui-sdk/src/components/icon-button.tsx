@@ -58,9 +58,9 @@ export function IconButton({
       title={title ?? label}
       className={cn(
         "flex shrink-0 cursor-pointer items-center justify-center rounded-sm",
-        "text-foreground/40 transition duration-100",
-        "hover:bg-foreground/[0.06] hover:text-foreground/70",
-        "aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground/80",
+        "text-mark-foreground transition duration-100",
+        "hover:bg-foreground/[0.06] hover:text-muted-foreground",
+        "aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground",
         box,
         className,
       )}

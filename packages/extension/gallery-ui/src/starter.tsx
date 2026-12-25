@@ -17,7 +17,7 @@ export function Starter() {
         type="button"
         disabled={busy}
         data-testid="gallery-starter"
-        className="rounded-md border border-border px-3 py-1.5 text-meta text-foreground/75 hover:bg-foreground/5 disabled:opacity-50"
+        className="rounded-md border border-border px-3 py-1.5 text-meta text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
         onClick={() => {
           setBusy(true);
           void addStarter().then(() => setBusy(false));

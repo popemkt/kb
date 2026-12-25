@@ -35,7 +35,7 @@ export function ReloadChip() {
               ? "Reload into the new version now. Where you are is kept."
               : "kb is not reachable"
           }
-          className="rounded-full px-1.5 text-label text-foreground/75 transition-colors enabled:hover:bg-foreground/[0.08] enabled:hover:text-foreground/90 disabled:opacity-40"
+          className="rounded-full px-1.5 text-label text-muted-foreground transition-colors enabled:hover:bg-foreground/[0.08] enabled:hover:text-foreground disabled:opacity-40"
         >
           Reload now
         </button>

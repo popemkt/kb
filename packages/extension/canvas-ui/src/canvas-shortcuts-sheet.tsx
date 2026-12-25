@@ -48,10 +48,10 @@ export function CanvasShortcutsSheet({ open, onClose }: { open: boolean; onClose
       className="kb-surface-enter absolute top-1/2 left-1/2 z-40 max-h-[80%] w-[min(40rem,90%)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-popover p-4 text-ui text-popover-foreground shadow-overlay"
     >
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-meta font-medium text-foreground/70">Canvas shortcuts</span>
+        <span className="text-meta font-medium text-muted-foreground">Canvas shortcuts</span>
         <button
           type="button"
-          className="rounded-md px-1.5 py-0.5 text-label text-foreground/55 hover:bg-foreground/5"
+          className="rounded-md px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5"
           onClick={onClose}
         >
           Close
@@ -60,14 +60,14 @@ export function CanvasShortcutsSheet({ open, onClose }: { open: boolean; onClose
       <div className="columns-2 gap-6">
         {SECTIONS.map((section) => (
           <section key={section} className="mb-3 break-inside-avoid">
-            <h3 className="mb-1 text-label font-medium text-foreground/45">{section}</h3>
+            <h3 className="mb-1 text-label font-medium text-faint-foreground">{section}</h3>
             {rowsOf(section).map((row) => (
               <div
                 key={`${section}:${row.label}`}
                 className="flex items-baseline justify-between gap-3 py-0.5"
               >
-                <span className="truncate text-foreground/75">{row.label}</span>
-                <kbd className="shrink-0 font-mono text-label text-foreground/40">
+                <span className="truncate text-muted-foreground">{row.label}</span>
+                <kbd className="shrink-0 font-mono text-label text-faint-foreground">
                   {chordsOf(row).join(" · ")}
                 </kbd>
               </div>

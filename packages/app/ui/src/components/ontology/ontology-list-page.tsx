@@ -27,7 +27,7 @@ export function OntologyListPage() {
         <div>
           <button
             type="button"
-            className="mb-1 text-meta text-foreground/40 hover:text-foreground/70"
+            className="mb-1 text-meta text-faint-foreground hover:text-muted-foreground"
             onClick={() => navigate("/")}
           >
             ← outline
@@ -37,7 +37,7 @@ export function OntologyListPage() {
         <button
           type="button"
           disabled={busy}
-          className="shrink-0 rounded-md border border-foreground/10 px-3 py-1.5 text-meta text-foreground/70 hover:bg-foreground/5 disabled:opacity-50"
+          className="shrink-0 rounded-md border border-foreground/10 px-3 py-1.5 text-meta text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
           onClick={() => void onNew()}
         >
           New ontology
@@ -45,7 +45,7 @@ export function OntologyListPage() {
       </div>
 
       {items.length === 0 ? (
-        <p className="text-ui text-foreground/40">No ontologies yet.</p>
+        <p className="text-ui text-faint-foreground">No ontologies yet.</p>
       ) : (
         <div className="flex flex-col gap-0.5">
           {items.map((o) => (
@@ -55,11 +55,11 @@ export function OntologyListPage() {
               className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left transition-colors duration-100 hover:bg-foreground/[0.03]"
               onClick={() => navigate(ontologyPath(o.id))}
             >
-              <span aria-hidden className="shrink-0 text-label text-foreground/35">
+              <span aria-hidden className="shrink-0 text-label text-mark-foreground">
                 ⬡
               </span>
-              <span className="min-w-0 flex-1 truncate text-ui text-foreground/80">{o.label}</span>
-              <span className="shrink-0 font-mono text-caption text-foreground/25">{o.id}</span>
+              <span className="min-w-0 flex-1 truncate text-ui text-foreground">{o.label}</span>
+              <span className="shrink-0 font-mono text-caption text-faint-foreground">{o.id}</span>
             </button>
           ))}
         </div>

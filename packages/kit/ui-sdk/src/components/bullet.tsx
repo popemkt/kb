@@ -51,7 +51,7 @@ function SupertagGlyph({ a }: { a: BulletAppearance }) {
     <span
       className={cn(
         "relative z-[1] block select-none leading-none",
-        a.hasChildren && !a.collapsed && !a.tinted && "group-hover/bullet:text-foreground/70!",
+        a.hasChildren && !a.collapsed && !a.tinted && "group-hover/bullet:text-muted-foreground!",
       )}
       style={{ ...GLYPH_TYPE, color: bulletPaintCss(a.ink) }}
       aria-hidden

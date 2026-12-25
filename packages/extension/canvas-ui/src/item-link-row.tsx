@@ -42,12 +42,12 @@ export function LinkRow({
         className="flex flex-col gap-0.5"
         title="A web address, [[a node]], [[a canvas]]#item, or #item here"
       >
-        <span className="text-meta text-foreground/50">Link</span>
+        <span className="text-meta text-faint-foreground">Link</span>
         <input
           aria-label="Link"
           placeholder="https://…, [[node]] or #item"
           aria-invalid={unread}
-          className="h-7 w-full rounded-md border border-border bg-background px-2 text-ui text-foreground/85 aria-[invalid=true]:border-destructive/60"
+          className="h-7 w-full rounded-md border border-border bg-background px-2 text-ui text-foreground aria-[invalid=true]:border-destructive/60"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
@@ -64,7 +64,7 @@ export function LinkRow({
       {pages.length > 0 && (
         <EnumSelect
           label="Link to a page"
-          className="h-7 rounded-md border border-border bg-background px-1.5 text-label text-foreground/70"
+          className="h-7 rounded-md border border-border bg-background px-1.5 text-label text-muted-foreground"
           value=""
           options={[
             { value: "", label: "Link to a page…" },
@@ -77,13 +77,13 @@ export function LinkRow({
       )}
       {item.link !== undefined && (
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-label text-foreground/45">
+          <span className="truncate text-label text-faint-foreground">
             {leadsTo(item.link, world)}
           </span>
           <span className="flex shrink-0 gap-1">
             <button
               type="button"
-              className="rounded-md px-1.5 py-0.5 text-label text-foreground/55 hover:bg-foreground/5 hover:text-foreground/85"
+              className="rounded-md px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5 hover:text-foreground"
               title={withHint("Follow", { type: "followLink" })}
               onClick={() => item.link !== undefined && onFollow(item.link)}
             >
@@ -91,7 +91,7 @@ export function LinkRow({
             </button>
             <button
               type="button"
-              className="rounded-md px-1.5 py-0.5 text-label text-foreground/55 hover:bg-foreground/5 hover:text-foreground/85"
+              className="rounded-md px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5 hover:text-foreground"
               onClick={() => onChange(withLink(item, undefined))}
             >
               Clear

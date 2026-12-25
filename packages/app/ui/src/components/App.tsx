@@ -204,7 +204,7 @@ function HistoryButton({ direction }: { direction: keyof typeof HISTORY_BUTTONS 
       title={hasText(keys) ? `${label} (${keys})` : label}
       disabled={!enabled}
       className={cn(
-        "text-foreground/60 enabled:hover:text-foreground/80",
+        "text-faint-foreground enabled:hover:text-foreground",
         direction === "forward" && "narrow-header:disabled:hidden",
       )}
       onClick={() => void runKeyCommand(command, null)}

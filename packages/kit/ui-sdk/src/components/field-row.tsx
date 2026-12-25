@@ -112,7 +112,7 @@ const FIELD_NAME_SPACE = {
 /** The glyph of a row with no field node behind it: the icon button's box, drawn still. */
 function InertGlyph({ icon: Glyph }: { icon: Icon }) {
   return (
-    <span className="flex h-6 w-6 items-center justify-center text-foreground/25">
+    <span className="flex h-6 w-6 items-center justify-center text-mark-foreground">
       <Glyph size={13} aria-hidden />
     </span>
   );

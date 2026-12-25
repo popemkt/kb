@@ -71,7 +71,7 @@ export function RefAddPopover({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="flex h-[18px] items-center gap-0.5 rounded-sm border border-dashed border-foreground/15 px-1.5 text-label text-foreground/40 transition-colors duration-100 hover:border-foreground/30 hover:text-foreground/70"
+        className="flex h-[18px] items-center gap-0.5 rounded-sm border border-dashed border-foreground/15 px-1.5 text-label text-faint-foreground transition-colors duration-100 hover:border-foreground/30 hover:text-muted-foreground"
         onClick={() => setOpen((v) => !v)}
       >
         <PlusIcon size={9} weight="bold" />
@@ -88,7 +88,7 @@ export function RefAddPopover({
             value={filter}
             placeholder={title}
             aria-label={title}
-            className="mb-1 w-full rounded-md bg-foreground/[0.04] px-2 py-1 text-meta text-foreground/85 outline-none placeholder:text-faint-foreground"
+            className="mb-1 w-full rounded-md bg-foreground/[0.04] px-2 py-1 text-meta text-foreground outline-none placeholder:text-faint-foreground"
             onChange={(e) => setFilter(e.target.value)}
             onKeyDown={(e) => {
               keys.handleKeyDown(e);

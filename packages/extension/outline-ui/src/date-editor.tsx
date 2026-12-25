@@ -99,7 +99,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
         className={cn(
           "w-full rounded-sm border-none bg-transparent px-1 outline-none",
           KB_TEXT_CLASS,
-          "text-foreground/70 placeholder:text-faint-foreground",
+          "text-muted-foreground placeholder:text-faint-foreground",
         )}
         autoFocus
         onChange={(e) => {
@@ -133,7 +133,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
         <p
           className={cn(
             "mb-1.5 truncate px-1 text-meta",
-            preview === null && text.trim() !== "" ? "text-warning" : "text-foreground/50",
+            preview === null && text.trim() !== "" ? "text-warning" : "text-faint-foreground",
           )}
           data-date-preview="true"
         >
@@ -150,7 +150,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
           onPage={(n) => setShownMonth(addMonths(month, n))}
           onPick={(day) => leave(() => onCommit(formatDay(day)))}
         />
-        <p className="mt-1.5 px-1 text-caption text-foreground/25">
+        <p className="mt-1.5 px-1 text-caption text-faint-foreground">
           ↑↓ day · {keyHint({ shift: true }, "↑↓")} week · PgUp/PgDn month · ↵ set · esc
         </p>
       </div>
@@ -176,7 +176,7 @@ function CalendarMonth({
   return (
     <>
       <div className="mb-1 flex items-center justify-between px-1">
-        <span className="text-ui font-medium text-foreground/75">{monthLabel(month)}</span>
+        <span className="text-ui font-medium text-foreground">{monthLabel(month)}</span>
         <span className="flex gap-0.5 kb-finger-targets">
           <IconButton
             label="Previous month"
@@ -195,7 +195,7 @@ function CalendarMonth({
       <div role="grid" aria-label={monthLabel(month)} className="grid grid-cols-7 gap-px">
         {weekdayInitials(firstDay).map((initial, i) => (
           // oxlint-disable-next-line react/no-array-index-key -- a weekday's column is its identity
-          <span key={i} className="py-0.5 text-center text-caption text-foreground/30">
+          <span key={i} className="py-0.5 text-center text-caption text-faint-foreground">
             {initial}
           </span>
         ))}
@@ -218,8 +218,8 @@ function CalendarMonth({
                   isPicked
                     ? "bg-accent text-accent-foreground font-medium"
                     : inMonth
-                      ? "text-foreground/75 hover:bg-foreground/[0.06]"
-                      : "text-foreground/25 hover:bg-foreground/[0.04]",
+                      ? "text-foreground hover:bg-foreground/[0.06]"
+                      : "text-faint-foreground hover:bg-foreground/[0.04]",
                   sameDay(day, today) && !isPicked && "ring-1 ring-primary/40",
                 )}
                 onClick={() => onPick(day)}

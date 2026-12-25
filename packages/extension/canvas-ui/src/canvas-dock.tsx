@@ -133,7 +133,7 @@ export function DockPanel({
       )}
     >
       <header className="flex h-7 shrink-0 items-center gap-1 pr-1 pl-2.5 kb-finger-targets">
-        <h2 className="min-w-0 flex-1 truncate text-label tracking-wide text-foreground/40 uppercase">
+        <h2 className="min-w-0 flex-1 truncate text-label tracking-wide text-faint-foreground uppercase">
           {title}
         </h2>
         {aside}
@@ -141,7 +141,7 @@ export function DockPanel({
           aria-expanded={!folded}
           aria-label={folded ? `Show ${name}` : `Fold ${name}`}
           title={folded ? "Show" : "Fold"}
-          className="flex h-5 w-5 items-center justify-center rounded-sm text-foreground/40 hover:bg-foreground/5 hover:text-foreground/75"
+          className="flex h-5 w-5 items-center justify-center rounded-sm text-mark-foreground hover:bg-foreground/5 hover:text-foreground"
           data-icon-button="sm"
           onClick={() => setFolded(!folded)}
         >
@@ -178,7 +178,7 @@ export function DockMore({ children }: { readonly children: ReactNode }) {
       className="group border-t border-foreground/[0.06]"
     >
       <summary
-        className="flex h-7 cursor-default list-none items-center justify-between px-2.5 text-label text-foreground/45 hover:text-foreground/75"
+        className="flex h-7 cursor-default list-none items-center justify-between px-2.5 text-label text-faint-foreground hover:text-muted-foreground"
         // The disclosure keeps the keyboard where it was, as a pick does.
         onPointerDown={(e) => e.preventDefault()}
       >
@@ -242,10 +242,10 @@ export function IconRow<T extends string>({
           aria-label={`${label}: ${choice.label}`}
           title={`${label}: ${choice.label}`}
           className={cn(
-            "flex h-7 items-center justify-center rounded-md text-foreground/60",
+            "flex h-7 items-center justify-center rounded-md text-faint-foreground",
             choice.value === value
               ? "bg-foreground/[0.08] text-foreground"
-              : "hover:bg-foreground/5 hover:text-foreground/85",
+              : "hover:bg-foreground/5 hover:text-foreground",
           )}
           onClick={() => onChange(choice.value)}
         >

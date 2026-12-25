@@ -30,17 +30,17 @@ export function InfoCard({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
           {study.technique}
         </span>
         {open ? <CaretDownIcon size={12} /> : <CaretUpIcon size={12} />}
       </button>
       {open ? (
         <div className="flex flex-col gap-2.5 px-3 pb-3">
-          <p className="leading-relaxed text-foreground/60">{study.teaches}</p>
+          <p className="leading-relaxed text-faint-foreground">{study.teaches}</p>
           <ul className="flex flex-col gap-1">
             {study.rules.map((rule) => (
-              <li key={rule.id} className="flex gap-2 leading-snug text-foreground/55">
+              <li key={rule.id} className="flex gap-2 leading-snug text-faint-foreground">
                 <span className="w-6 shrink-0 font-mono text-label text-primary">{rule.id}</span>
                 <span>{rule.how}</span>
               </li>
@@ -58,7 +58,9 @@ export function InfoCard({
               ))}
             </div>
           ) : null}
-          <p className="text-label text-foreground/35">Principles: DESIGN-UI.md → Lab principles</p>
+          <p className="text-label text-faint-foreground">
+            Principles: DESIGN-UI.md → Lab principles
+          </p>
         </div>
       ) : null}
     </section>

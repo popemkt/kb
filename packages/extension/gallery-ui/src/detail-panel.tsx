@@ -21,16 +21,16 @@ function CopyLine({ label, text }: { readonly label: string; readonly text: stri
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between">
-        <span className="text-label text-foreground/45">{label}</span>
+        <span className="text-label text-faint-foreground">{label}</span>
         <button
           type="button"
-          className="text-label text-foreground/55 hover:text-foreground/85"
+          className="text-label text-faint-foreground hover:text-foreground"
           onClick={() => void copyText(text, label)}
         >
           Copy
         </button>
       </div>
-      <p className="text-meta break-words whitespace-pre-wrap text-foreground/75 select-text">
+      <p className="text-meta break-words whitespace-pre-wrap text-muted-foreground select-text">
         {text}
       </p>
     </div>
@@ -68,7 +68,7 @@ function DetailActions({
       {onStartFrom !== undefined && (
         <button
           type="button"
-          className="rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5"
+          className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5"
           onClick={onStartFrom}
         >
           Start from this
@@ -76,7 +76,7 @@ function DetailActions({
       )}
       <button
         type="button"
-        className="rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5"
+        className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5"
         onClick={() => navigate(nodePath(visual.id))}
       >
         Open node
@@ -84,7 +84,7 @@ function DetailActions({
       {hasStyles && (
         <button
           type="button"
-          className="rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5"
+          className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5"
           onClick={onUseStyles}
         >
           Add its styles
@@ -95,7 +95,7 @@ function DetailActions({
           href={source}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5"
+          className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5"
         >
           Source ↗
         </a>
@@ -133,10 +133,10 @@ export function DetailPanel({
   return (
     <div data-testid="gallery-detail" className="flex flex-col gap-3 p-3">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-ui font-medium break-words text-foreground/85">{visual.text}</h2>
+        <h2 className="text-ui font-medium break-words text-foreground">{visual.text}</h2>
         <button
           type="button"
-          className="shrink-0 text-label text-foreground/45 hover:text-foreground/75"
+          className="shrink-0 text-label text-faint-foreground hover:text-muted-foreground"
           onClick={onClose}
         >
           Close
@@ -161,7 +161,7 @@ export function DetailPanel({
         {...(onStartFrom === undefined ? {} : { onStartFrom })}
       />
       {creditOf(visual) !== "" && (
-        <p className="text-label text-foreground/50">{creditOf(visual)}</p>
+        <p className="text-label text-faint-foreground">{creditOf(visual)}</p>
       )}
       {styles.length > 0 && (
         <div className="flex flex-wrap gap-1">
@@ -174,7 +174,7 @@ export function DetailPanel({
                 "rounded-md px-1.5 py-0.5 text-label",
                 chosen.has(id)
                   ? "bg-primary/10 text-primary"
-                  : "bg-foreground/5 text-foreground/65 hover:text-foreground",
+                  : "bg-foreground/5 text-muted-foreground hover:text-foreground",
               )}
               onClick={() => onToggle(id)}
             >

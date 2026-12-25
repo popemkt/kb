@@ -36,7 +36,7 @@ function useInside(at: Spot | undefined, ref: RefObject<HTMLDivElement | null>) 
 /** A row's key, right-aligned, in words (`CanvasShortcut.hint`); nothing for none. */
 export function MenuHint({ hint }: { hint: string }) {
   if (hint === "") return null;
-  return <kbd className="ml-auto font-mono text-label text-foreground/35">{hint}</kbd>;
+  return <kbd className="ml-auto font-mono text-label text-faint-foreground">{hint}</kbd>;
 }
 
 /** An open command menu: `rows` of commands, a rule between rows, the first focused. */
@@ -86,7 +86,7 @@ export function CommandMenu({
               role="menuitem"
               // The menu opens with its first row focused, for the arrow keys.
               autoFocus={r === 0 && c === 0}
-              className={cn(MENU_ROW, "text-foreground/80")}
+              className={cn(MENU_ROW, "text-foreground")}
               onClick={() => {
                 onClose();
                 onIntent(command.intent);

@@ -186,8 +186,8 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
     <button
       type="button"
       className={cn(
-        "flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-foreground/25",
-        "hover:text-foreground/60",
+        "flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-mark-foreground",
+        "hover:text-muted-foreground",
       )}
       aria-label={label}
       title={label}
@@ -331,7 +331,7 @@ function TextSlots({
         className={cn(
           slotClass("operator"),
           "font-mono",
-          row.exactCase && "border-primary/40 bg-primary/10 text-foreground/80",
+          row.exactCase && "border-primary/40 bg-primary/10 text-foreground",
         )}
         aria-label="exact case"
         aria-pressed={row.exactCase}
@@ -378,7 +378,7 @@ function DaysSlot({
       >
         {row.days} {row.days === 1 ? "day" : "days"}
       </ValuesSlot>
-      <span className="text-caption text-foreground/35" title={reading}>
+      <span className="text-caption text-faint-foreground" title={reading}>
         {civil ? timeZone() : "UTC"}
       </span>
     </>
@@ -434,7 +434,7 @@ function NodeSlots({
         />
       )}
       {(row.kind === "under" || row.kind === "above") && row.maxHops !== undefined && (
-        <span className="text-meta text-foreground/50">
+        <span className="text-meta text-faint-foreground">
           within {row.maxHops} {row.maxHops === 1 ? "level" : "levels"}
         </span>
       )}
@@ -499,14 +499,14 @@ function RowSlots(at: RowAt) {
     case "text-contains":
       return (
         <>
-          <span className="text-meta text-foreground/50">contains</span>
+          <span className="text-meta text-faint-foreground">contains</span>
           <TextSlots {...at} row={row} />
         </>
       );
     case "instant-within":
       return (
         <>
-          <span className="text-meta text-foreground/50">in the last</span>
+          <span className="text-meta text-faint-foreground">in the last</span>
           <DaysSlot {...at} row={row} fieldId="" civil={false} />
         </>
       );
@@ -572,7 +572,10 @@ function AddButtons({ builder, list, size }: { builder: Builder; list: Path; siz
     builder.edit(insertAt(builder.tree, at, condition));
     builder.open(open);
   };
-  const button = cn("rounded-sm px-1 text-meta text-foreground/40", "hover:text-foreground/70");
+  const button = cn(
+    "rounded-sm px-1 text-meta text-faint-foreground",
+    "hover:text-muted-foreground",
+  );
   return (
     <div className="mt-1 flex gap-3.5">
       <button
@@ -677,7 +680,7 @@ export function ConditionsEditor({
   return (
     <div data-qb-conditions="true">
       {tree.length === 0 && (
-        <p className="py-0.5 text-meta text-foreground/40">No conditions: every node matches.</p>
+        <p className="py-0.5 text-meta text-faint-foreground">No conditions: every node matches.</p>
       )}
       <ConditionList builder={builder} list={tree} path={[]} />
       <AddButtons builder={builder} list={[]} size={tree.length} />

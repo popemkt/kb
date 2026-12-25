@@ -54,7 +54,7 @@ export function CanvasHeader({
               nodeId={canvasNode.id}
               bullet={<Bullet node={canvasNode} onClick={() => {}} />}
               content={
-                <span className="kb-display truncate text-ui text-foreground/70">
+                <span className="kb-display truncate text-ui text-muted-foreground">
                   {nodeName(canvasNode.id, (id) => schema.get(id))}
                 </span>
               }

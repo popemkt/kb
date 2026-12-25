@@ -13,7 +13,7 @@ import { cn } from "@kb/ui-sdk";
 import { saveResult, searchSource, type SearchPage } from "./gallery-api";
 
 const FIELD =
-  "w-full rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85";
+  "w-full rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground";
 
 function ResultCard({
   result,
@@ -40,9 +40,9 @@ function ResultCard({
         />
       </a>
       <figcaption className="flex flex-col gap-0.5">
-        <span className="truncate text-label text-foreground/75">{result.title}</span>
+        <span className="truncate text-label text-muted-foreground">{result.title}</span>
         {(result.creator !== undefined || result.licence !== undefined) && (
-          <span className="line-clamp-2 text-label text-foreground/40">
+          <span className="line-clamp-2 text-label text-faint-foreground">
             {[result.creator === undefined ? "" : `by ${result.creator}`, result.licence ?? ""]
               .filter((part) => part !== "")
               .join(" · ")}
@@ -51,7 +51,7 @@ function ResultCard({
         <button
           type="button"
           disabled={saving !== "idle"}
-          className="self-start rounded-md border border-border px-1.5 py-0.5 text-label text-foreground/65 hover:bg-foreground/5 disabled:opacity-50"
+          className="self-start rounded-md border border-border px-1.5 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
           onClick={save}
         >
           {saving === "saved" ? "Saved" : saving === "saving" ? "Saving…" : "Save"}
@@ -90,18 +90,18 @@ function ApiSource({
   return (
     <section data-gallery-source={source.text} className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-meta text-foreground/80">{source.text}</span>
+        <span className="text-meta text-muted-foreground">{source.text}</span>
         <button
           type="button"
           disabled={busy || query.trim() === ""}
-          className="rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5 disabled:opacity-50"
+          className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
           onClick={() => search(query)}
         >
           {busy ? "Searching…" : "Search"}
         </button>
       </div>
       {page !== null && page.results.length === 0 && (
-        <p className="text-label text-foreground/40">Nothing for “{asked}”.</p>
+        <p className="text-label text-faint-foreground">Nothing for “{asked}”.</p>
       )}
       {page !== null && page.results.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">
@@ -123,7 +123,7 @@ function ApiSource({
         <button
           type="button"
           disabled={busy}
-          className="text-label text-foreground/50 hover:text-foreground/80"
+          className="text-label text-faint-foreground hover:text-muted-foreground"
           onClick={() => search(asked, page.next)}
         >
           More from {source.text} for “{asked}”
@@ -151,7 +151,7 @@ export function SourcesPanel({
   return (
     <div data-testid="gallery-sources" className="flex flex-col gap-3 p-3">
       <label className="flex flex-col gap-1">
-        <span className="text-label text-foreground/45">Look for</span>
+        <span className="text-label text-faint-foreground">Look for</span>
         <input
           value={query}
           placeholder="dolly zoom, golden hour, toon shader…"
@@ -169,7 +169,7 @@ export function SourcesPanel({
               rel="noopener noreferrer"
               aria-disabled={query.trim() === ""}
               className={cn(
-                "rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5",
+                "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5",
                 query.trim() === "" && "pointer-events-none opacity-50",
               )}
             >
@@ -187,7 +187,7 @@ export function SourcesPanel({
         />
       ))}
       {sources.length === 0 && (
-        <p className="text-label leading-snug text-foreground/40">
+        <p className="text-label leading-snug text-faint-foreground">
           No image sources: tag a node #image source with a search url to add one.
         </p>
       )}

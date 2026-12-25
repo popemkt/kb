@@ -50,14 +50,14 @@ export function NumberField({
   };
   return (
     <label className="flex min-w-0 flex-1 flex-col gap-0.5" title={hint}>
-      <span className="text-label text-foreground/45">{label}</span>
+      <span className="text-label text-faint-foreground">{label}</span>
       <input
         type="number"
         inputMode="decimal"
         step={step}
         min={min}
         aria-label={label}
-        className="h-7 w-full rounded-md border border-border bg-background px-2 text-ui text-foreground/85 tabular-nums"
+        className="h-7 w-full rounded-md border border-border bg-background px-2 text-ui text-foreground tabular-nums"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}

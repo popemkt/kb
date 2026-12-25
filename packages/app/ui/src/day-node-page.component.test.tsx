@@ -179,8 +179,8 @@ describe("day page (component)", () => {
       );
       act(() => root.render(createElement(Fragment, null, rows)));
       const isOpen = () =>
-        present(container.querySelector("button[title=Today]"), "the Today row").className.includes(
-          "text-foreground/85",
+        present(container.querySelector("button[title=Today]"), "the Today row").classList.contains(
+          "text-foreground",
         );
       expect(isOpen()).toBe(true);
       vi.setSystemTime(new Date(2026, 10, 13, 0, 1));

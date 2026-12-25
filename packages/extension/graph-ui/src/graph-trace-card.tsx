@@ -48,10 +48,10 @@ export function GraphTraceCard({
       data-testid="graph-trace-card"
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-ui font-semibold leading-tight text-foreground/90">{title}</span>
+        <span className="text-ui font-semibold leading-tight text-foreground">{title}</span>
         <button
           type="button"
-          className="shrink-0 text-label text-foreground/40 hover:text-foreground/70"
+          className="shrink-0 text-label text-mark-foreground hover:text-muted-foreground"
           onClick={onClose}
           aria-label="Close trace"
         >
@@ -61,17 +61,17 @@ export function GraphTraceCard({
       {trace.to === null ? (
         landed !== null && landed !== trace.from && onTraceTo ? (
           <>
-            <span className="text-label text-foreground/70">{labelOf(nodes, landed)}</span>
+            <span className="text-label text-muted-foreground">{labelOf(nodes, landed)}</span>
             <CardAction onClick={() => onTraceTo(landed)}>Trace to this</CardAction>
           </>
         ) : (
-          <span className="text-label text-foreground/50">
+          <span className="text-label text-faint-foreground">
             Pick the node to trace to.
             <span className="pointer-coarse:hidden"> Esc cancels.</span>
           </span>
         )
       ) : answer === null ? null : answer.paths.length === 0 ? (
-        <span className="text-label text-foreground/50">{answer.reason?.message}</span>
+        <span className="text-label text-faint-foreground">{answer.reason?.message}</span>
       ) : (
         <TracedPaths answer={answer} />
       )}
@@ -97,7 +97,7 @@ function TracedPaths({ answer }: { answer: GraphTraceAnswer }) {
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
       {answer.undrawn === null ? null : (
-        <span className="text-label text-foreground/70">
+        <span className="text-label text-muted-foreground">
           Not joined by what this graph draws.{" "}
           {answer.undrawn.by.length === 0
             ? "Joined through nodes it leaves out:"
@@ -107,11 +107,11 @@ function TracedPaths({ answer }: { answer: GraphTraceAnswer }) {
       <ol className="flex flex-col gap-1.5" aria-label="Paths">
         {answer.paths.map((path, i) => (
           <li key={path.nodes.join(" ")} className="flex flex-col gap-0.5">
-            <span className="text-caption font-medium text-foreground/40">
+            <span className="text-caption font-medium text-faint-foreground">
               Path {i + 1} · {counted(path.hops.length, "hop")}
             </span>
             {path.hops.map((hop) => (
-              <span key={`${hop.from}>${hop.to}`} className="text-label text-foreground/70">
+              <span key={`${hop.from}>${hop.to}`} className="text-label text-muted-foreground">
                 {hop.sentence}
               </span>
             ))}
@@ -140,7 +140,7 @@ function CardAction({
     <div className="flex gap-2 pt-0.5">
       <button
         type="button"
-        className="rounded-md bg-foreground/[0.06] px-2.5 py-1 text-label font-medium text-foreground/70 transition-colors hover:bg-foreground/[0.1] hover:text-foreground/90 disabled:opacity-50"
+        className="rounded-md bg-foreground/[0.06] px-2.5 py-1 text-label font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground disabled:opacity-50"
         disabled={disabled}
         onClick={onClick}
       >

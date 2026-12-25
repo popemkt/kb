@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { defineRule, type ESTree } from "@oxlint/plugins";
 
 /**
@@ -20,6 +22,11 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
  * - a focus ring of its own (`focus-visible:ring-2`,
  *   `focus:outline-primary`): the page's one rule draws it;
  * - a see-through panel (`bg-popover/95`): its words are read on its ground;
+ * - a see-through ink: words or a mark set in a share of a colour
+ *   (`text-foreground/40`, `fill-foreground/70`) or in none of it
+ *   (`text-transparent`), whose contrast is whatever lies under it. A
+ *   ground, a hairline and an underline may be a share of one
+ *   (`bg-foreground/5`, `stroke-foreground/10`, `decoration-primary/40`);
  * - a hex colour literal (`#fff`, `bg-[#123456]`), in component modules only —
  *   `lib/` legitimately holds colour data such as the tag-colour hash.
  *
@@ -42,6 +49,8 @@ const MESSAGES = {
     "`{{cls}}` draws a focus ring of its own. Leave it to the one on `:focus-visible` (`index.css`); a box that draws the focus of what it holds takes `kb-ring` — DESIGN-UI.md → Design tokens → Focus.",
   seeThroughPanel:
     "`{{cls}}` lets what is behind a panel show through its words. Use `bg-popover` — DESIGN-UI.md → Design tokens → Elevation.",
+  seeThroughInk:
+    "`{{cls}}` is a see-through ink. Use the ink of its role: `text-foreground`, `text-muted-foreground`, `text-faint-foreground`, or `text-mark-foreground` for an icon; to hide a control, `Reveal` — DESIGN-UI.md → Design tokens → Inks.",
   hexColor:
     "`{{hex}}` is a raw colour. Components read colour from the design system: a palette utility, or `readTokenColor` on canvas.",
 } as const;
@@ -75,6 +84,12 @@ const PALETTE_COLOR = new RegExp(
 const FOCUS_RING =
   /(?:^|[:-])focus(?:-visible|-within)?\]?(?:\/[\w-]+)?:(?:[^:]+:)*(?:ring|outline)(?:-|$)/;
 const SEE_THROUGH_PANEL = /^bg-popover\//;
+/** The colours the bridge exposes to `text-*`, by name; a type step's `/N` is its line height, and no ink. */
+const COLORS: ReadonlySet<string | undefined> = new Set(
+  readFileSync(new URL("../../../../packages/app/ui/src/index.css", import.meta.url), "utf8")
+    .matchAll(/^\s*--color-([\w-]+):/gm)
+    .map((m) => m[1]),
+);
 const HEX = /(?:^|[\s[(,:"'])(#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4}))(?=$|[\s\]),;"'])/gi;
 
 /** The utility a class names, without its variants (`dark:hover:`) or `!`. */
@@ -90,12 +105,21 @@ function utilityOf(token: string): string {
   return token.slice(start).replace(/^!|!$/g, "");
 }
 
+/** Words, or a mark drawn as one, in a share of a colour. What `fill-*` paints is an ink only where its colour is one. */
+function isSeeThroughInk(utility: string): boolean {
+  if (utility === "text-transparent") return true;
+  const [, paints, name = ""] = /^(text|fill)-([\w-]+)\//.exec(utility) ?? [];
+  if (paints === "fill") return name === "current" || name.endsWith("foreground");
+  return paints === "text" && (name === "current" || COLORS.has(name));
+}
+
 function classProblem(utility: string): MessageId | null {
   if (ARBITRARY_TEXT_SIZE.test(utility)) return "arbitraryTextSize";
   if (RAW_SHADOW.test(utility)) return "rawShadow";
   if (RAW_RADIUS.test(utility)) return "rawRadius";
   if (PALETTE_COLOR.test(utility)) return "paletteColor";
   if (SEE_THROUGH_PANEL.test(utility)) return "seeThroughPanel";
+  if (isSeeThroughInk(utility)) return "seeThroughInk";
   return null;
 }
 

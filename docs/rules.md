@@ -42,7 +42,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Warn ratchet | docs/waves/2026-09-03/briefs/g2-strict-stack.md | repo | Warn-lane counts are frozen per rule whole-repo and held to the ledger at the fork point with main: a rise against it fails, a drop prompts a re-snapshot, a rule at zero must be promoted. A newly enabled rule cannot arrive pre-forgiven, and a regenerated snapshot cannot raise the ledger. | harness | — |
 | A hidden action takes no press | DESIGN-UI.md#a-quiet-action-shows-and-presses-together | every UI package | An action hidden until hover or a tap draws through the kit's Reveal, so it takes a press only while it can be seen, on a mouse and on a finger alike. | lint | — |
 | Code-unit cohesion (L1/L2/L3) | DESIGN.md#testing-doctrine | repo | Boundaries and branching gate; size uses a backstop and ratcheted sensors; semantic cohesion is a reviewer verdict. | lint | — |
-| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component, no focus ring of a component's own, no see-through ground under a floating panel. Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
+| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component, no focus ring of a component's own, no see-through ground under a floating panel, no see-through ink. Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
 | Domain typing — parse unknown at the boundary | DESIGN.md#domain-typing--effect-schema | repo | Every boundary parses unknown into the domain type. A cast or a non-null assertion on a domain value means the schema is too loose; tighten the schema instead. | lint | — |
 | Abstraction before addition (Rule 1) | AGENTS.md#rule-1--abstraction-before-addition | repo | Every change lands in the shape it would have had if the requirement had always existed; when the model does not fit, the model gets fixed, not special-cased. | prose | — |
 | Admission gate | AGENTS.md#gate-run-first | repo | Every commit is admitted through the one pre-commit gate; a missing tool is restored, never worked around. | prose | — |
@@ -2145,14 +2145,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — per-point ordering, or no DOM renderer for canvases holding such solids
 - **node** — `01M41GAYYABEV7H197ZPAVD260`
 
-### GAP: translucent text (text-foreground/N) is outside the contrast guard
-
-- **expected** — Every text colour the UI paints, translucent ones included, is either held to AA on its composited ground by the contrast guard (tools/kb/packages/app/ui/src/lib/design-systems.test.ts) or declared as decorative (placeholder, disabled, ornament) with the 3:1 non-text floor where it is UI.
-- **current** — Two solid secondary inks now carry the roles: --muted-foreground and --faint-foreground (layer 1 and every system, held to AA on the background, popover, sidebar and their tints by the guard). Placeholders, the palette's and header's hints, the connection word, the sidebar's rows and section titles, a field's label, the Settings page's headings, breadcrumbs and the graph and canvas bars' secondary text use them. The rest of the translucent text (text-foreground/20 through /90, about 370 sites in 96 files, 315 of them at /20 to /75) is still skipped by the guard and unclassified.
-- **impact** — Secondary labels, hints and counts set in translucent foreground can sit below AA in any design system without anything going red.
-- **closes** — Classify the translucent text roles (a small set of named text tokens, e.g. subtle and faint, in place of ad-hoc /N steps), hold each to its threshold in the guard, and retire the raw /N text utilities.
-- **node** — `01M3BEJDX4YP2DPHSCFS66NZK1`
-
 ### GAP: two installed extensions cannot share a service key
 
 - **expected** — An installed extension can inject a service another installed extension provides; the key has one home both can import (docs/research/2026-10-31-plugin-sources.md §7, and Q1 of 2026-10-29-plugin-codependency.md).
@@ -4172,6 +4164,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Map each onto a step (xs 4px or sm 6px, a 1-2px visible change), or add a step if the size is a real role. That is a visible change, so it lands outside the no-visual-change token restructure (wave 2026-09-24 f1).
 - **rule** — Design tokens: no bypass
 - **node** — `01M3AF8G4N9JHJB8YYEWF8F5SZ`
+
+### GAP: translucent text (text-foreground/N) is outside the contrast guard
+
+- **expected** — Every text colour the UI paints, translucent ones included, is either held to AA on its composited ground by the contrast guard (tools/kb/packages/app/ui/src/lib/design-systems.test.ts) or declared as decorative (placeholder, disabled, ornament) with the 3:1 non-text floor where it is UI.
+- **current** — Fixed: four named inks (--foreground, --muted-foreground, --faint-foreground, --mark-foreground) stand in every design system's sheet and in DESIGN-UI.md (Inks); the contrast guard measures every ink as it is painted on its ground, words at 4.5:1 and marks at 3:1; and design-tokens/no-raw-design-value refuses text-<colour>/N.
+- **impact** — Secondary labels, hints and counts set in translucent foreground can sit below AA in any design system without anything going red.
+- **closes** — Classify the translucent text roles (a small set of named text tokens, e.g. subtle and faint, in place of ad-hoc /N steps), hold each to its threshold in the guard, and retire the raw /N text utilities.
+- **node** — `01M3BEJDX4YP2DPHSCFS66NZK1`
 
 ### GAP: turning a node into a query matches every node in the store
 

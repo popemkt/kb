@@ -70,7 +70,7 @@ export function SectionHeading({
       <OutlineLine
         depth={0}
         className="group/node mt-3 mb-1"
-        text={withAction(<h2 className="text-meta kb-label text-foreground/30">{title}</h2>)}
+        text={withAction(<h2 className="text-meta kb-label text-faint-foreground">{title}</h2>)}
       />
     );
   }
@@ -86,7 +86,7 @@ export function SectionHeading({
           weight="bold"
           aria-hidden
           className={cn(
-            "text-foreground/30 transition-transform duration-100 group-hover/heading:text-foreground/60",
+            "text-faint-foreground transition-transform duration-100 group-hover/heading:text-muted-foreground",
             open && "rotate-90",
           )}
         />
@@ -94,7 +94,7 @@ export function SectionHeading({
       text={withAction(
         // As tall as the glyph column, so the caret centres on the words.
         <h2
-          className="flex items-center text-meta kb-label text-foreground/30 group-hover/heading:text-foreground/60 transition-colors duration-100"
+          className="flex items-center text-meta kb-label text-faint-foreground group-hover/heading:text-muted-foreground transition-colors duration-100"
           style={{ minHeight: GLYPH_COLUMN.height }}
         >
           {/* The click reaches the line, so caret, words and button are one target. */}

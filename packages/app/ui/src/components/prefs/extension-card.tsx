@@ -144,7 +144,7 @@ function Pin({ repo, path, rev }: { repo: string; path: string; rev: string }) {
       target="_blank"
       rel="noreferrer"
       title={rev}
-      className="inline-flex items-center gap-0.5 font-mono text-foreground/80 underline-offset-2 hover:underline"
+      className="inline-flex items-center gap-0.5 font-mono text-muted-foreground underline-offset-2 hover:underline"
     >
       {rev.slice(0, 7)}
       <ArrowSquareOutIcon size={10} aria-hidden />

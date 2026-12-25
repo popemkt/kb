@@ -69,15 +69,15 @@ function GalleryCard({
       >
         <BackdropCard id={key.id} strength="vivid" />
         <span className="flex items-baseline gap-2 px-0.5">
-          <span className="text-ui font-medium text-foreground/80">{key.label}</span>
+          <span className="text-ui font-medium text-foreground">{key.label}</span>
           {yours ? <span className="text-label text-primary">your pages</span> : null}
           <span className="flex-1" />
           {(key.knobs?.length ?? 0) > 0 ? (
-            <span className="text-label text-foreground/40">{key.knobs?.length} knobs</span>
+            <span className="text-label text-faint-foreground">{key.knobs?.length} knobs</span>
           ) : null}
         </span>
         {key.credit === undefined && from === null ? null : (
-          <span className="px-0.5 text-label text-foreground/40">
+          <span className="px-0.5 text-label text-faint-foreground">
             {[key.credit, from === null ? undefined : `from ${from}`]
               .filter((part) => part !== undefined)
               .join(" · ")}
@@ -106,13 +106,11 @@ function RefusedCard({
       className="flex flex-col gap-2 rounded-lg border border-dashed border-warning/40 p-3"
     >
       <span className="flex items-baseline gap-2">
-        <span className="text-ui font-medium text-foreground/80">
-          {refused.label ?? refused.id}
-        </span>
+        <span className="text-ui font-medium text-foreground">{refused.label ?? refused.id}</span>
         <span className="text-label text-warning">can't be shown</span>
       </span>
-      {from === null ? null : <span className="text-label text-foreground/50">from {from}</span>}
-      <span className="text-label text-foreground/55">
+      {from === null ? null : <span className="text-label text-faint-foreground">from {from}</span>}
+      <span className="text-label text-faint-foreground">
         kb refused what it contributes: {refused.why}. Its other backdrops are unaffected; an update
         to its extension may fix it.
       </span>
@@ -132,18 +130,18 @@ function AwaitingCard({ row }: { readonly row: ExtensionReportRow }) {
       className="flex flex-col gap-2 rounded-lg border border-dashed border-foreground/15 p-3"
     >
       <span className="flex items-baseline gap-2">
-        <span className="text-ui font-medium text-foreground/80">{row.name}</span>
+        <span className="text-ui font-medium text-foreground">{row.name}</span>
         <span className="text-label text-warning">needs approval</span>
       </span>
-      <span className="text-label text-foreground/50">{sourceOf(row)}</span>
-      <span className="text-label text-foreground/55">
+      <span className="text-label text-faint-foreground">{sourceOf(row)}</span>
+      <span className="text-label text-faint-foreground">
         Not trusted on this machine, so kb runs none of its code and cannot show the backdrops it
         may bring. Review it and trust it to see them.
       </span>
-      <span className="text-label text-foreground/55">
+      <span className="text-label text-faint-foreground">
         Trust it in a terminal with{" "}
-        <code className="text-foreground/70">kb ext trust {row.name}</code>; Settings → Extensions
-        lists it.
+        <code className="text-muted-foreground">kb ext trust {row.name}</code>; Settings →
+        Extensions lists it.
       </span>
     </li>
   );
@@ -176,8 +174,8 @@ export function StudioGallery({ plugins }: { readonly plugins: PluginExtensions 
       <GalleryExposure />
       <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
         <header className="flex flex-col gap-1">
-          <h1 className="text-title font-medium text-foreground/85">Backdrops</h1>
-          <p className="text-ui text-foreground/55">
+          <h1 className="text-title font-medium text-foreground">Backdrops</h1>
+          <p className="text-ui text-muted-foreground">
             Every backdrop a page head can show. Open one to see it as a scene of its own and tune
             its knobs.
           </p>
@@ -190,7 +188,7 @@ export function StudioGallery({ plugins }: { readonly plugins: PluginExtensions 
         pluggedRefused.length === 0 &&
         plugins.awaiting.length === 0 ? null : (
           <section className="flex flex-col gap-3" data-studio-plugins="">
-            <h2 className="text-ui font-medium text-foreground/70">From plugins</h2>
+            <h2 className="text-ui font-medium text-muted-foreground">From plugins</h2>
             <ul className={GRID}>
               {plugged.map(card)}
               {pluggedRefused.map(refusedCard)}

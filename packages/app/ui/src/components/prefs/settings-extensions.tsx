@@ -120,7 +120,9 @@ export function ExtensionLede({
   if (description === undefined && required === undefined && row === undefined) return null;
   return (
     <div className="space-y-0.5" data-extension-lede>
-      {description !== undefined && <p className="text-meta text-foreground/80">{description}</p>}
+      {description !== undefined && (
+        <p className="text-meta text-muted-foreground">{description}</p>
+      )}
       {[
         ...new Set(row?.uses.filter(({ from }) => from === null).map(({ point }) => point) ?? []),
       ].map((point) => (

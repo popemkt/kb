@@ -39,7 +39,7 @@ export function ToolButton({
       aria-label={label}
       aria-pressed={active}
       data-tool={tool}
-      className={cn(toolButtonClass(compact), active && "bg-foreground/8 text-foreground/90")}
+      className={cn(toolButtonClass(compact), active && "bg-foreground/8 text-foreground")}
       onClick={onClick}
       onDoubleClick={(e) => {
         e.preventDefault();

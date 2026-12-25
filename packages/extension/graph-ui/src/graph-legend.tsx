@@ -99,7 +99,7 @@ export function GraphLegend({ nodes, compact, onFilterChange }: GraphLegendProps
           {activeFilters.size > 0 && (
             <button
               type="button"
-              className="flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-caption text-foreground/50 hover:bg-foreground/5"
+              className="flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-caption text-faint-foreground hover:bg-foreground/5"
               onClick={clearFilters}
             >
               <XIcon size={10} /> Clear filters

@@ -54,9 +54,9 @@ export function slotClass(tone: SlotTone): string {
     "inline-flex min-h-5 max-w-full items-center gap-1 rounded-sm text-meta",
     "whitespace-nowrap transition-colors",
     tone !== "chips" && "border border-border px-1.5",
-    tone === "operator" && "bg-transparent text-foreground/50 hover:text-foreground/75",
+    tone === "operator" && "bg-transparent text-faint-foreground hover:text-foreground",
     (tone === "subject" || tone === "value") &&
-      "bg-foreground/[0.04] text-foreground/80 hover:bg-foreground/[0.07]",
+      "bg-foreground/[0.04] text-foreground hover:bg-foreground/[0.07]",
     tone === "subject" && "font-semibold",
   );
 }

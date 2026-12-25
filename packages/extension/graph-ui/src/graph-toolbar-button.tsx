@@ -30,7 +30,7 @@ export function ToolbarButton({
       className={cn(
         "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
         disabled
-          ? "cursor-not-allowed text-foreground/20"
+          ? "cursor-not-allowed text-faint-foreground"
           : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
       )}
       title={key === undefined ? name : `${name} (${key})`}

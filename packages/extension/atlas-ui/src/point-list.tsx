@@ -76,7 +76,7 @@ export function PointList({
                       {number === undefined ? null : (
                         <PointNumber number={number} active={looked || opened} />
                       )}
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-medium text-foreground/85">
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-medium text-foreground">
                         <span className="truncate">{point.about.title}</span>
                         {reading.isAdded(point.declaredBy) ? (
                           <PuzzlePieceIcon

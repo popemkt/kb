@@ -102,7 +102,7 @@ export const MdView = memo(function MdView({
       <InlineMarkdown text={text} refs={refs} />
       {aside === undefined ? null : (
         <span
-          className="ml-2 inline-block max-w-[24ch] truncate align-bottom text-foreground/40"
+          className="ml-2 inline-block max-w-[24ch] truncate align-bottom text-faint-foreground"
           title={aside}
           data-aside="true"
         >

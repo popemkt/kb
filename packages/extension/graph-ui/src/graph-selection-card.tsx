@@ -41,10 +41,10 @@ export function GraphSelectionCard({
       data-testid="graph-selection-card"
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-ui font-semibold leading-tight text-foreground/90">{meta.label}</span>
+        <span className="text-ui font-semibold leading-tight text-foreground">{meta.label}</span>
         <button
           type="button"
-          className="shrink-0 text-label text-foreground/40 hover:text-foreground/70"
+          className="shrink-0 text-label text-mark-foreground hover:text-muted-foreground"
           onClick={onClose}
           aria-label="Close"
         >
@@ -56,21 +56,21 @@ export function GraphSelectionCard({
           {meta.tags.slice(0, 5).map((t) => (
             <span
               key={t}
-              className="rounded-xs bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-foreground/60"
+              className="rounded-xs bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-faint-foreground"
             >
               {t}
             </span>
           ))}
         </div>
       )}
-      <span className="text-label text-foreground/40">
+      <span className="text-label text-faint-foreground">
         {counted(held, "connection")}
         {held > meta.degree ? ` · ${meta.degree} drawn here` : ""}
       </span>
       <div className="flex gap-2 pt-0.5">
         <button
           type="button"
-          className="rounded-md bg-foreground/[0.06] px-2.5 py-1 text-label font-medium text-foreground/70 transition-colors hover:bg-foreground/[0.1] hover:text-foreground/90"
+          className="rounded-md bg-foreground/[0.06] px-2.5 py-1 text-label font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground"
           onClick={() => onOpen(nodeId)}
         >
           Open
@@ -78,7 +78,7 @@ export function GraphSelectionCard({
         {canFocus && onFocus ? (
           <button
             type="button"
-            className="rounded-md px-2.5 py-1 text-label font-medium text-foreground/50 transition-colors hover:bg-foreground/[0.06] hover:text-foreground/70"
+            className="rounded-md px-2.5 py-1 text-label font-medium text-faint-foreground transition-colors hover:bg-foreground/[0.06] hover:text-muted-foreground"
             aria-keyshortcuts="f"
             onClick={onFocus}
           >
@@ -88,7 +88,7 @@ export function GraphSelectionCard({
         {onTrace ? (
           <button
             type="button"
-            className="rounded-md px-2.5 py-1 text-label font-medium text-foreground/50 transition-colors hover:bg-foreground/[0.06] hover:text-foreground/70"
+            className="rounded-md px-2.5 py-1 text-label font-medium text-faint-foreground transition-colors hover:bg-foreground/[0.06] hover:text-muted-foreground"
             title={`Trace the paths to another node (or ${keyHint({ shift: true }, "click")} it)`}
             onClick={onTrace}
           >

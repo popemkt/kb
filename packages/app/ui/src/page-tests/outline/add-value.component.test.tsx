@@ -175,7 +175,7 @@ describe("adding a value", () => {
     // The placeholder is the editor's own `:empty::before`; the text typed
     // over it is in the value's tone from the first key.
     expect(editor().classList.contains("italic")).toBe(false);
-    expect(editor().classList.contains("text-foreground/70")).toBe(true);
+    expect(editor().classList.contains("text-muted-foreground")).toBe(true);
   });
 
   it("a typed value emptied is taken out, not kept blank", async () => {

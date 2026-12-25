@@ -24,7 +24,7 @@ import { fieldTargetsOf } from "./field-targets";
 const inputClass = cn(
   "w-full flex-1 rounded-sm border-none bg-transparent px-1 outline-none",
   KB_TEXT_CLASS,
-  "text-foreground/70 placeholder:text-faint-foreground",
+  "text-muted-foreground placeholder:text-faint-foreground",
 );
 
 /**

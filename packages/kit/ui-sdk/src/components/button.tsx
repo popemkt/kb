@@ -5,7 +5,7 @@ const VARIANTS = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90",
   secondary: "border border-border bg-background text-foreground hover:bg-foreground/[0.06]",
   destructive: "border border-destructive/40 text-destructive hover:bg-destructive/10",
-  ghost: "text-foreground/60 hover:bg-foreground/[0.06]",
+  ghost: "text-muted-foreground hover:bg-foreground/[0.06]",
 } as const;
 
 /** Shared text actions, including approval decisions. */

@@ -94,7 +94,7 @@ export function TreemapGraph({
             }}
           >
             <p
-              className="truncate px-2 pt-1 text-label font-medium text-foreground/55"
+              className="truncate px-2 pt-1 text-label font-medium text-faint-foreground"
               title={group.data.label}
             >
               {group.data.label}
@@ -144,7 +144,7 @@ export function TreemapGraph({
                     </span>
                   ) : null}
                   {width > 70 && height > 60 ? (
-                    <span className="block text-label tabular-nums text-foreground/50">
+                    <span className="block text-label tabular-nums text-muted-foreground">
                       {node.weight}
                     </span>
                   ) : null}
@@ -154,13 +154,13 @@ export function TreemapGraph({
           );
         })}
         {(layout.value ?? 0) <= 0 ? (
-          <p className="absolute inset-0 flex items-center justify-center text-note leading-5 text-foreground/50">
+          <p className="absolute inset-0 flex items-center justify-center text-note leading-5 text-faint-foreground">
             No positive values to map. Choose Uniform or another area source in Graph options.
           </p>
         ) : null}
       </div>
       {omitted.length ? (
-        <p className="px-2 text-label text-foreground/45">
+        <p className="px-2 text-label text-faint-foreground">
           {omitted.length} nodes have zero or missing area. Choose Uniform to show every node.
         </p>
       ) : null}

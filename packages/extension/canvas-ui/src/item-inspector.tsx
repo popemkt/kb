@@ -54,10 +54,10 @@ function HeightRow({ item, onChange }: Pick<ItemInspectorProps, "item" | "onChan
   return (
     <div className="flex flex-col gap-1.5 px-2.5 pb-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-meta text-foreground/50">Height</span>
+        <span className="text-meta text-faint-foreground">Height</span>
         <button
           type="button"
-          className="rounded-md px-1.5 py-0.5 text-label text-foreground/55 hover:bg-foreground/5 hover:text-foreground/85"
+          className="rounded-md px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5 hover:text-foreground"
           onClick={() => onChange(withDepth(item, depth > 0 ? 0 : EXTRUDE_DEPTH))}
         >
           {depth > 0 ? "Flatten" : "Extrude"}
@@ -114,7 +114,7 @@ function FlagRow({
       className="flex items-center justify-between px-2.5 pb-1.5"
       title={withHint(hint, ...asks)}
     >
-      <span className="text-meta text-foreground/50">{label}</span>
+      <span className="text-meta text-faint-foreground">{label}</span>
       <Checkbox
         checked={item[flag] === true}
         onChange={(on) => onChange(withFlag(item, flag, on))}
@@ -144,7 +144,7 @@ function RotationRow({
   const axes = in3d ? (["x", "y", "z"] as const) : (["z"] as const);
   return (
     <div className="flex flex-col gap-1.5 px-2.5 pb-1.5">
-      <span className="text-meta text-foreground/50">Rotation</span>
+      <span className="text-meta text-faint-foreground">Rotation</span>
       <div className="flex gap-2">
         {axes.map((axis) => (
           <NumberField

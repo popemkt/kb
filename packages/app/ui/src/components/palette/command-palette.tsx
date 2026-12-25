@@ -259,7 +259,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
       >
         <div className="flex items-center gap-2 border-b border-foreground/[0.06] px-3 py-2.5">
           <span className="flex shrink-0 items-center" aria-hidden="true">
-            <MagnifyingGlassIcon size={16} className="text-foreground/25" />
+            <MagnifyingGlassIcon size={16} className="text-mark-foreground" />
             <span className="kb-palette-mark kb-label text-label text-primary" />
           </span>
           <input
@@ -268,7 +268,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search and open…"
-            className="kb-text w-full bg-transparent text-foreground/85 outline-none placeholder:text-faint-foreground"
+            className="kb-text w-full bg-transparent text-foreground outline-none placeholder:text-faint-foreground"
             role="combobox"
             aria-label="Search and open"
             aria-expanded="true"

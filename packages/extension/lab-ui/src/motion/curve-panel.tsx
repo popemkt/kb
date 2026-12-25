@@ -95,7 +95,7 @@ export function CurvePanel({ values, timing }: { values: KnobValues; timing: Tim
   return (
     <figure className="pointer-events-auto w-[284px] rounded-lg border border-foreground/10 bg-popover p-3 text-label shadow-floating">
       <canvas ref={canvas} style={{ width: WIDTH, height: HEIGHT }} aria-hidden="true" />
-      <figcaption className="mt-1.5 flex gap-3 text-foreground/55">
+      <figcaption className="mt-1.5 flex gap-3 text-faint-foreground">
         <span>
           <span className="mr-1 inline-block h-2 w-2 rounded-full bg-[var(--lab-hue)]" />
           ease (--motion-settle)

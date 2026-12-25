@@ -57,13 +57,13 @@ export function RowsInSteps<Row>({
           text={
             <button
               type="button"
-              className="-ml-1 rounded-xs px-1 py-0.5 text-caption text-foreground/50 hover:bg-foreground/5 hover:text-foreground transition-colors duration-100 cursor-pointer"
+              className="-ml-1 rounded-xs px-1 py-0.5 text-caption text-faint-foreground hover:bg-foreground/5 hover:text-foreground transition-colors duration-100 cursor-pointer"
               data-show-more="true"
               {...SECTION_BUTTON}
               onClick={showMore}
             >
               {[`Show ${next} more`, noun].filter(Boolean).join(" ")}
-              {hidden > next && <span className="text-foreground/35"> · {hidden} hidden</span>}
+              {hidden > next && <span className="text-faint-foreground"> · {hidden} hidden</span>}
             </button>
           }
         />

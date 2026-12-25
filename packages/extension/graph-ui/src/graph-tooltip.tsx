@@ -11,7 +11,7 @@ export function GraphTooltip({ node, at }: { readonly node: LensNode; readonly a
       data-testid="graph-hover-card"
     >
       {node.label}
-      <div className="mt-1 text-foreground/50">{counted(node.degree, "connection")}</div>
+      <div className="mt-1 text-faint-foreground">{counted(node.degree, "connection")}</div>
     </div>
   );
 }

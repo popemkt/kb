@@ -128,7 +128,7 @@ describe("every declared type routes to one editor (display)", () => {
   it("text shows the string plainly, url underlines it", () => {
     const text = editorHtml("text", { t: "str", v: "hello" });
     expect(text).toContain("hello");
-    expect(text).toContain("text-foreground/70");
+    expect(text).toContain("text-muted-foreground");
     expect(text).not.toContain("underline");
 
     const url = editorHtml("url", { t: "str", v: "https://example.com" });

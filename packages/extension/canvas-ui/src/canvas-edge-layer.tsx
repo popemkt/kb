@@ -117,7 +117,7 @@ function EdgeLabel({ edge, at, editingLabel, actions }: EdgeLabelProps) {
       <text
         textAnchor="middle"
         dominantBaseline="central"
-        className="fill-foreground/70 text-label font-medium"
+        className="fill-muted-foreground text-label font-medium"
         style={{ pointerEvents: "none" }}
       >
         {edge.label}

@@ -170,7 +170,7 @@ export function ChoiceSlot<Id extends string = string>({
       type="button"
       className={cn(
         slotClass(empty && tone === "chips" ? "value" : tone),
-        empty && "italic text-foreground/35",
+        empty && "italic text-faint-foreground",
       )}
       aria-label={`${name}: ${empty ? "none" : label}`}
       aria-haspopup="listbox"
@@ -307,7 +307,7 @@ export function ValuesSlot({
     <button
       ref={button}
       type="button"
-      className={cn(slotClass(empty ? "value" : tone), empty && "italic text-foreground/35")}
+      className={cn(slotClass(empty ? "value" : tone), empty && "italic text-faint-foreground")}
       aria-label={`${name}: ${empty ? "none" : label}`}
       aria-pressed={editing.t === "toggle" ? values[0]?.v === true : undefined}
       data-qb-slot={name}

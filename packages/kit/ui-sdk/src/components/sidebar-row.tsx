@@ -39,7 +39,7 @@ export function SidebarRow({
         indented === true && "pl-7",
         active === true
           ? // GAP [[01M5SNSR9AC5V1NA31QY8DNEX6]] a theme cannot invert the selected row
-            "bg-foreground/[0.08] text-foreground/85"
+            "bg-foreground/[0.08] text-foreground"
           : muted === true
             ? "text-faint-foreground hover:bg-foreground/[0.03] hover:text-muted-foreground"
             : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",

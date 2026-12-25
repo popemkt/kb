@@ -81,12 +81,12 @@ export function CanvasTransformGuides({
           bottomBarClass(compact),
         )}
       >
-        <span className="text-label font-medium text-foreground/80">{readout.verb}</span>
+        <span className="text-label font-medium text-foreground">{readout.verb}</span>
         {readout.held !== null && (
-          <span className="text-label text-foreground/50">{readout.held}</span>
+          <span className="text-label text-faint-foreground">{readout.held}</span>
         )}
         <span className="text-label text-foreground tabular-nums">{readout.value}</span>
-        <span className="text-label text-foreground/40">
+        <span className="text-label text-faint-foreground">
           {input.mode === "extrude" ? "" : `X Y Z · ${keyHint({ shift: true })} plane · `}type · ↵ ·
           Esc
         </span>
