@@ -1,12 +1,19 @@
 /**
- * Where the points are on a page, measured from the marks its components
- * carry (`pointMark`): the page is the picture, so a point that moves, or
- * one an extension just declared, is found where it is.
+ * Where the points are on a page, and what each contribution draws there,
+ * measured from the marks its components carry (`pointMark`,
+ * `contributionMark`): the page is the picture, so a point that moves, or one
+ * an extension just declared, is found where it is.
  */
-import { useEffect, useState } from "react";
-import { POINT_MARK_SELECTOR, pointsMarkedOn } from "@kb/ui-sdk";
+import { useEffect, useMemo, useState } from "react";
+import {
+  CONTRIBUTION_MARK_SELECTOR,
+  contributionsMarkedOn,
+  POINT_MARK_SELECTOR,
+  pointsMarkedOn,
+  type MarkedContribution,
+} from "@kb/ui-sdk";
 
-interface Box {
+export interface Box {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -19,12 +26,31 @@ export interface Mark {
   readonly boxes: readonly Box[];
 }
 
+/** One contribution, and a box on screen it draws. */
+interface Piece extends MarkedContribution {
+  readonly box: Box;
+}
+
+/** What a page draws of the points now: where each is, and what is added there. */
+export interface Drawing {
+  readonly marks: readonly Mark[];
+  readonly pieces: readonly Piece[];
+}
+
+/** A point looked at, or one contribution at it. */
+export interface Place {
+  readonly point: string;
+  readonly id?: string;
+}
+
 export interface Badge {
   readonly point: string;
   readonly number: number;
   readonly x: number;
   readonly y: number;
 }
+
+const NOTHING_DRAWN: Drawing = { marks: [], pieces: [] };
 
 /** A box as much of it as the window shows, or null when none of it does. */
 function shown(box: Box, width: number, height: number): Box | null {
@@ -35,70 +61,99 @@ function shown(box: Box, width: number, height: number): Box | null {
   return right - x < 4 || bottom - y < 4 ? null : { x, y, width: right - x, height: bottom - y };
 }
 
+/** An element's box, or, for one that is laid out as nothing (`display: contents`), its content's. */
+function boxOf(element: Element): Box {
+  const own = element.getBoundingClientRect();
+  if (own.width > 0 || own.height > 0) return own;
+  const held = element.ownerDocument.createRange();
+  held.selectNodeContents(element);
+  return held.getBoundingClientRect();
+}
+
 /** Rows this close count as one line, so marks beside each other number left to right. */
 const LINE = 24;
 
 const byPlace = (a: Box, b: Box) =>
   Math.floor(a.y / LINE) - Math.floor(b.y / LINE) || a.x - b.x || a.y - b.y;
 
-/** The marks on screen in `doc`, in reading order. */
-function readMarks(doc: Document): readonly Mark[] {
+/** What `doc` draws of the points on its screen, the marks in reading order. */
+function readDrawing(doc: Document): Drawing {
   const view = doc.defaultView;
-  if (view === null) return [];
+  if (view === null) return NOTHING_DRAWN;
+  const onScreen = (selector: string) =>
+    [...doc.querySelectorAll(selector)].flatMap((element) => {
+      if (element.closest("[inert]") !== null) return [];
+      const box = shown(boxOf(element), view.innerWidth, view.innerHeight);
+      return box === null ? [] : [{ element, box }];
+    });
   const found = new Map<string, Box[]>();
-  for (const element of doc.querySelectorAll(POINT_MARK_SELECTOR)) {
-    if (element.closest("[inert]") !== null) continue;
-    const box = shown(element.getBoundingClientRect(), view.innerWidth, view.innerHeight);
-    if (box === null) continue;
+  for (const { element, box } of onScreen(POINT_MARK_SELECTOR))
     for (const point of pointsMarkedOn(element))
       found.set(point, [...(found.get(point) ?? []), box]);
-  }
-  return [...found]
-    .map(([point, boxes]) => ({ point, boxes: boxes.toSorted(byPlace) }))
-    .toSorted((a, b) => {
-      const [first, second] = [a.boxes[0], b.boxes[0]];
-      return first === undefined || second === undefined ? 0 : byPlace(first, second);
-    });
+  return {
+    marks: [...found]
+      .map(([point, boxes]) => ({ point, boxes: boxes.toSorted(byPlace) }))
+      .toSorted((a, b) => {
+        const [first, second] = [a.boxes[0], b.boxes[0]];
+        return first === undefined || second === undefined ? 0 : byPlace(first, second);
+      }),
+    pieces: onScreen(CONTRIBUTION_MARK_SELECTOR).flatMap(({ element, box }) =>
+      contributionsMarkedOn(element).map((shownThere) => ({ ...shownThere, box })),
+    ),
+  };
 }
 
 /**
- * A numbered badge for each mark, at the corner of its first box, in
- * `scale`d pixels; one that would cover another moves right of it. A badge
- * covers up to the very `x + size` the next one is moved to, so a fraction's
- * rounding cannot leave the moved one covering still, to be moved for ever.
+ * A numbered badge for each mark, on the top right corner of its first box,
+ * where a box's own text seldom is, in `scale`d pixels; one that would cover
+ * another moves left of it. A badge covers only past the very `x - size` the
+ * next one is moved to, so a fraction's rounding cannot leave the moved one
+ * covering still, to be moved for ever.
  */
 export function placeBadges(marks: readonly Mark[], scale: number, size: number): readonly Badge[] {
   const placed: Badge[] = [];
   marks.forEach(({ point, boxes }, index) => {
     const box = boxes[0];
     if (box === undefined) return;
-    const y = box.y * scale;
-    let x = box.x * scale;
+    // On a corner of a small box, inside one with room for it.
+    const over = box.height * scale > size * 4 ? -2 : size / 2;
+    const y = Math.max(0, box.y * scale - over);
+    let x = (box.x + box.width) * scale - size;
     const covers = () =>
       placed.find(
-        (other) => x < other.x + size && other.x < x + size && Math.abs(other.y - y) < size,
+        (other) => x > other.x - size && x < other.x + size && Math.abs(other.y - y) < size,
       );
-    for (let hit = covers(); hit !== undefined; hit = covers()) x = hit.x + size;
+    for (let hit = covers(); hit !== undefined; hit = covers()) x = hit.x - size;
     placed.push({ point, number: index + 1, x, y });
   });
   return placed;
 }
 
-/** The point whose smallest box holds (`x`, `y`): what a press there is about. */
-export function markAt(marks: readonly Mark[], x: number, y: number): string | null {
-  const held = marks.flatMap(({ point, boxes }) =>
-    boxes
+/** The smallest thing drawn at (`x`, `y`): a contribution before the point that holds it. */
+export function placeAt({ marks, pieces }: Drawing, x: number, y: number): Place | null {
+  const drawn: readonly { readonly place: Place; readonly box: Box }[] = [
+    ...pieces.map(({ point, id, box }) => ({ place: { point, id }, box })),
+    ...marks.flatMap(({ point, boxes }) => boxes.map((box) => ({ place: { point }, box }))),
+  ];
+  return (
+    drawn
       .filter(
-        (box) => x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height,
+        ({ box }) => x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height,
       )
-      .map((box) => ({ point, area: box.width * box.height })),
+      .toSorted((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)[0]?.place ?? null
   );
-  return held.toSorted((a, b) => a.area - b.area)[0]?.point ?? null;
 }
 
-/** The marks on screen in `doc`, measured again whenever it changes, scrolls or is resized. */
-export function useMarks(doc: Document | null): readonly Mark[] {
-  const [marks, setMarks] = useState<readonly Mark[]>([]);
+/** Where `place` is drawn: a contribution's own boxes, or every box of its point. */
+export function boxesOf({ marks, pieces }: Drawing, { point, id }: Place): readonly Box[] {
+  return id === undefined
+    ? (marks.find((mark) => mark.point === point)?.boxes ?? [])
+    : pieces.filter((piece) => piece.point === point && piece.id === id).map(({ box }) => box);
+}
+
+/** What `doc` draws of the points, measured again whenever it changes, scrolls or is resized. */
+function useDrawing(doc: Document | null): Drawing {
+  const [drawing, setDrawing] = useState(NOTHING_DRAWN);
   useEffect(() => {
     const view = doc?.defaultView;
     if (doc === null || view === null || view === undefined) return undefined;
@@ -106,11 +161,11 @@ export function useMarks(doc: Document | null): readonly Mark[] {
     let last = "";
     const measure = () => {
       frame = 0;
-      const next = readMarks(doc);
+      const next = readDrawing(doc);
       const read = JSON.stringify(next);
       if (read === last) return;
       last = read;
-      setMarks(next);
+      setDrawing(next);
     };
     const ask = () => {
       if (frame === 0) frame = view.requestAnimationFrame(measure);
@@ -131,8 +186,21 @@ export function useMarks(doc: Document | null): readonly Mark[] {
       observer.disconnect();
       for (const move of moves) doc.removeEventListener(move, ask, true);
       view.removeEventListener("resize", ask);
-      setMarks([]);
+      setDrawing(NOTHING_DRAWN);
     };
   }, [doc]);
-  return marks;
+  return drawing;
+}
+
+/** What `doc` draws, with the points on its screen in reading order and the number each is given. */
+export function useNumbered(doc: Document | null): {
+  readonly drawing: Drawing;
+  readonly marked: readonly string[];
+  readonly numbers: ReadonlyMap<string, number>;
+} {
+  const drawing = useDrawing(doc);
+  return useMemo(() => {
+    const marked = drawing.marks.map(({ point }) => point);
+    return { drawing, marked, numbers: new Map(marked.map((point, i) => [point, i + 1])) };
+  }, [drawing]);
 }

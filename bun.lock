@@ -640,6 +640,7 @@
         "@kb/contracts": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/views": "workspace:*",
+        "effect": "catalog:",
       },
       "devDependencies": {
         "@kb/bundled": "workspace:*",
@@ -652,6 +653,7 @@
       "dependencies": {
         "@kb/atlas": "workspace:*",
         "@kb/contracts": "workspace:*",
+        "@kb/ext-sdk": "workspace:*",
         "@kb/plugin": "workspace:*",
         "@kb/ui-sdk": "workspace:*",
         "@phosphor-icons/react": "catalog:",
