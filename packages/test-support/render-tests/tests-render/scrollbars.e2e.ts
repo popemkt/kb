@@ -1,12 +1,11 @@
 // Deliberately .e2e.ts: Bun's recursive unit-test discovery must not load it.
 //
-// The scroll region keeps no scrollbar gutter: its scrollbar is kb's own
-// thumb over its right edge (`RegionScrollbar`, `index.css`), so a
-// region-spanning backdrop fills the layer under it. With classic scrollbars
-// on (`playwright.config.ts`), at both content widths and on a phone: the
-// region's content box is its whole width, dragging the thumb and a wheel over
-// it scroll the region, and no text or control the region shows sits under
-// the thumb's track — the content keeps its right inset.
+// No scroller keeps room for a scrollbar: kb's own thumb is drawn over the
+// edge of the one in use (`lib/scrollbars.ts`), so a panel is as wide full as
+// it is empty, and a region-spanning backdrop fills the layer under it. With
+// classic scrollbars on (`playwright.config.ts`), at both content widths and
+// on a phone: the region's content box is its whole width, no text or control
+// it shows sits under the thumb, and the thumb and a wheel over it scroll it.
 import type { APIRequestContext, Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 
@@ -21,8 +20,9 @@ const WINDOWS = [
 ] as const;
 
 const REGION = '[data-main-region="scroll"]';
-const TRACK = ".kb-region-scrollbar";
-const THUMB = ".kb-region-thumb";
+const THUMB = ".kb-scroll-thumb[data-shown]";
+/** How far in from the region's right edge its thumb can sit (px). */
+const TRACK = 12;
 
 async function addRows(request: APIRequestContext) {
   for (let i = 0; i < ROWS; i++) {
@@ -54,22 +54,21 @@ function gutterOf(page: Page) {
 
 /**
  * Every text run and control in the region whose box, within the region's
- * visible height, meets the track: each as its tag and the text it starts with.
+ * visible height, meets the strip its thumb is drawn over: each as its tag and the text it starts with.
  */
 function underTrack(page: Page) {
   return page.evaluate(
-    ({ regionSelector, trackSelector }) => {
+    ({ regionSelector, track }) => {
       const region = document.querySelector<HTMLElement>(regionSelector);
-      const track = document.querySelector(trackSelector)?.getBoundingClientRect();
-      if (!region || !track) return ["no region or no track"];
+      if (!region) return ["no region"];
       const view = region.getBoundingClientRect();
       const meets = (box: DOMRect) =>
         box.width > 0 &&
         box.height > 0 &&
-        box.right > track.left &&
-        box.left < track.right &&
-        box.bottom > Math.max(track.top, view.top) &&
-        box.top < Math.min(track.bottom, view.bottom);
+        box.right > view.right - track &&
+        box.left < view.right &&
+        box.bottom > view.top &&
+        box.top < view.bottom;
       const seen = { opacityProperty: true, visibilityProperty: true };
       const found: string[] = [];
       const walker = document.createTreeWalker(region, NodeFilter.SHOW_TEXT);
@@ -91,7 +90,7 @@ function underTrack(page: Page) {
       }
       return found;
     },
-    { regionSelector: REGION, trackSelector: TRACK },
+    { regionSelector: REGION, track: TRACK },
   );
 }
 
@@ -137,8 +136,11 @@ test("dragging the region's thumb, or a wheel over it, scrolls the region", asyn
   const scrollTop = () => region.evaluate((element) => element.scrollTop);
 
   const thumb = page.locator(THUMB);
-  await thumb.hover();
-  await expect(thumb, "the thumb shows under the pointer").toHaveCSS("opacity", "1");
+  await expect(thumb, "nothing is drawn at rest").toHaveCount(0);
+  const edge = await region.boundingBox();
+  if (edge === null) throw new Error("the region has no box");
+  await page.mouse.move(edge.x + edge.width - 4, edge.y + 8);
+  await expect(thumb, "the thumb shows with the pointer at the edge").toHaveCSS("opacity", "1");
   const box = await thumb.boundingBox();
   if (box === null) throw new Error("the thumb has no box");
   const x = box.x + box.width / 2;
@@ -149,7 +151,6 @@ test("dragging the region's thumb, or a wheel over it, scrolls the region", asyn
   await page.mouse.up();
   await expect.poll(scrollTop, { message: "the drag scrolls the region" }).toBeGreaterThan(0);
   const dragged = await scrollTop();
-  await expect(thumb, "the thumb follows the scroll").not.toHaveCSS("transform", "none");
 
   const moved = await thumb.boundingBox();
   if (moved === null) throw new Error("the thumb has no box");
@@ -158,4 +159,21 @@ test("dragging the region's thumb, or a wheel over it, scrolls the region", asyn
   await expect
     .poll(scrollTop, { message: "a wheel over the thumb scrolls the region" })
     .toBeGreaterThan(dragged);
+});
+
+test("a panel is as wide when it overflows as when it does not", async ({ page }) => {
+  await page.goto("/");
+  const row = page.locator("nav").getByText("Home", { exact: true });
+  await expect(row).toBeVisible();
+  const sidebar = row.locator('xpath=ancestor::*[contains(@class, "overflow-y-auto")][1]');
+  const box = () =>
+    sidebar.evaluate((panel) => ({
+      inner: panel.clientWidth,
+      overflows: panel.scrollHeight > panel.clientHeight,
+    }));
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  await expect.poll(box).toMatchObject({ overflows: false });
+  const { inner } = await box();
+  await page.setViewportSize({ width: 1280, height: 200 });
+  await expect.poll(box).toEqual({ inner, overflows: true });
 });

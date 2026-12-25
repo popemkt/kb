@@ -3420,6 +3420,15 @@ The rules that hold everywhere, so no surface re-invents them:
   trigger, so a press and click on it is held to closing it exactly once; the harness's
   `popover-dismiss-coverage` check fails when a file calls `useDismiss` and
   no suite names it.
+- **A scrollbar takes no room.** The browser's own are hidden (`index.css`),
+  so a panel is exactly as wide when its content overflows as when it does
+  not, on every platform, and nothing moves as a list grows. kb draws one
+  thumb per axis over the edge of the scroller in use (`lib/scrollbars.ts`):
+  while it scrolls, while the pointer is at its edge, and while the thumb is
+  dragged. It follows whatever scrolls, so no component, and no extension,
+  declares a scrollbar or reserves space for one. A press on the thumb is the
+  thumb's alone: dragging the scrollbar of an open popover neither dismisses
+  it nor takes its focus. A finger scrolls the content, never the thumb.
 - **IME composition is never interrupted.** A key that belongs to a
   composition is the IME's, never a command. That covers every key while one is open
   (`compositionstart`/`compositionend`, or `isComposing`), and also the
@@ -7229,16 +7238,12 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   scroll region whatever the content width, and the hero is still placed
   from the content (`ContentBox`), so both content widths at one window
   width draw the same hero, and a wider window adds field at the sides.
-  The region keeps no scrollbar gutter, since nothing inside a scroller
-  can paint under its own classic scrollbar: its scrollbar is kb's thumb
-  (`RegionScrollbar`), a thin bar over its right edge, shown while it
-  scrolls, under the pointer and while dragged, and taking only drags and
-  wheels over it. So the frame fills the layer under the thumb, while the
-  content never sits there: every column the region shows keeps a right
-  inset of at least 1rem, wider than the thumb's 12px track.
-  `region-scrollbar.e2e.ts` holds both with classic scrollbars on, at both
-  content widths and on a phone: the region has no gutter, no text or
-  control meets the track, and the thumb drags.
+  A scrollbar takes no room ([Cross-surface
+  polish](#cross-surface-polish-i5)), so the frame fills the layer under the
+  thumb, while the content never sits there: every column the region shows
+  keeps a right inset of at least 1rem, wider than the 12px the thumb is
+  drawn in, which `scrollbars.e2e.ts` holds at both content widths and on a
+  phone.
   `backdrop-width.e2e.ts` proves it under reduced motion (one piece per
   load): through both content widths and windows from 1280 to 2560px
   wide, resized while it runs, the reported hero holds within a rounding,

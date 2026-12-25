@@ -8,7 +8,7 @@
     "lab.e2e.ts": 90946,
     "query-budget.e2e.ts": 6633,
     "query-builder.e2e.ts": 13345,
-    "region-scrollbar.e2e.ts": 14276,
+    "scrollbars.e2e.ts": 14276,
     "render-force3d.e2e.ts": 97400,
     "typography.e2e.ts": 5053,
     "unicorn-cold-start.e2e.ts": 7094,

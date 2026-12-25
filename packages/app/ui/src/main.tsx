@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/components/App";
-import { initScrollbarManager } from "@/lib/scrollbar-manager";
+import { startScrollbars } from "@/lib/scrollbars";
 import { startDesignSystems } from "@/stores/design-system.store";
 import { initPrefs } from "@/stores/prefs.store";
 import { followPageBuild, restoreCarried } from "@/stores/reload";
@@ -34,7 +34,7 @@ startDesignSystems();
 // The motion painter paints once the graph has arrived, so it loads with
 // it rather than with the page (DESIGN-UI.md → Motion options).
 void import("@/stores/motion.store").then(({ startMotion }) => startMotion());
-initScrollbarManager();
+startScrollbars();
 
 const el = document.getElementById("root");
 if (!el) throw new Error("#root missing");

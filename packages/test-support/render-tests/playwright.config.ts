@@ -40,14 +40,14 @@ const chromiumGpuArgs = [
  *   `unicorn-cold-start` take SwiftShader's GPU process down, and
  *   `canvas3d-webgl2` and `query-budget` run past their time limits on it (CI
  *   probe 51637089147);
- * - macOS's fonts, scrollbars and colour: `typography`, `region-scrollbar`
+ * - macOS's fonts, scrollbars and colour: `typography`, `scrollbars`
  *   and `design-system` measure what the platform lays out;
  * - `query-builder` and `view-settings` pass there 5 to 8 times slower.
  * A new spec is portable until it is listed; a portable spec that fails on
  * Linux is listed with the reason, not retried.
  */
 const MACOS_SPECS =
-  /\/(backdrop-load|backdrop-navigation|canvas3d[^/]*|design-system|lab|query-budget|query-builder|region-scrollbar|render-force3d|typography|unicorn-cold-start|view-settings)\.e2e\.ts$/;
+  /\/(backdrop-load|backdrop-navigation|canvas3d[^/]*|design-system|lab|query-budget|query-builder|scrollbars|render-force3d|typography|unicorn-cold-start|view-settings)\.e2e\.ts$/;
 
 // The portable project is the complement of macos.
 const PROJECTS = [
