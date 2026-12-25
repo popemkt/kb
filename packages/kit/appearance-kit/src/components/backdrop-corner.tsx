@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { CORNER_HEIGHT } from "../lib/backdrop-corner-place.ts";
-import { cn, useContributions, pointMark } from "@kb/ui-sdk";
+import { cn, contributionMark, useContributions, pointMark } from "@kb/ui-sdk";
 import { BackdropActionPoint } from "../lib/appearance-points.ts";
 
 /** How long the corner stays once shown, while nothing holds it. */
@@ -70,6 +70,7 @@ export function BackdropCorner({
         <button
           key={id}
           type="button"
+          {...contributionMark([BackdropActionPoint, id])}
           style={{ height: CORNER_HEIGHT }}
           className="flex items-center gap-1.5 rounded-md border border-foreground/10 bg-popover/85 px-2.5 text-meta text-foreground/75 shadow-lifted backdrop-blur-md hover:text-foreground focus-visible:outline focus-visible:outline-primary"
           onClick={() => {

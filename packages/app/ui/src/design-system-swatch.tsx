@@ -1,13 +1,13 @@
 import { lazy, Suspense } from "react";
 import { DesignSystemPoint } from "@kb/appearance-kit";
-import { type PreviewSize, useContributions } from "@kb/ui-sdk";
+import { contributionMark, pointMark, type PreviewSize, useContributions } from "@kb/ui-sdk";
 
 /** A theme's card: loaded where a gallery first draws one, not with the page. */
 const DesignSystemCard = lazy(() => import("./design-system-card"));
 
-/** Whether a system `id` is contributed now: a preview draws nothing for one that is not. */
-function useContributed(id: string): boolean {
-  return useContributions(DesignSystemPoint).some(({ value }) => value.key.id === id);
+/** The system `id` as it is contributed now, or undefined: a preview draws nothing for one that is not. */
+function useContributed(id: string) {
+  return useContributions(DesignSystemPoint).find(({ value }) => value.key.id === id);
 }
 
 /**
@@ -17,7 +17,7 @@ function useContributed(id: string): boolean {
  * in the page's light or dark. Nothing for a system nobody contributes now.
  */
 export function DesignSystemSwatch({ id }: { readonly id: string }) {
-  if (!useContributed(id)) return null;
+  if (useContributed(id) === undefined) return null;
   return (
     <span
       data-theme={id}
@@ -39,11 +39,20 @@ export function DesignSystemPreview({
   readonly size: PreviewSize;
 }) {
   const contributed = useContributed(id);
-  if (size === "chip") return <DesignSystemSwatch id={id} />;
-  if (!contributed) return null;
+  if (contributed === undefined) return null;
   return (
-    <Suspense fallback={null}>
-      <DesignSystemCard id={id} />
-    </Suspense>
+    <span
+      className="contents"
+      {...pointMark(DesignSystemPoint)}
+      {...contributionMark([DesignSystemPoint, contributed.id])}
+    >
+      {size === "chip" ? (
+        <DesignSystemSwatch id={id} />
+      ) : (
+        <Suspense fallback={null}>
+          <DesignSystemCard id={id} />
+        </Suspense>
+      )}
+    </span>
   );
 }

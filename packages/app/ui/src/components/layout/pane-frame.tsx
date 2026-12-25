@@ -8,6 +8,7 @@ import {
   ViewSlot,
   WorkspaceState,
   type ResolvedRoute,
+  contributionMark,
   pointMark,
   ViewPoint,
 } from "@kb/ui-sdk";
@@ -115,6 +116,9 @@ export function PaneFrame({ path, subject }: { readonly path: string; readonly s
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
       data-pane-path={path}
       {...pointMark(RoutePoint, ViewPoint)}
+      {...(route === null
+        ? {}
+        : contributionMark([RoutePoint, route.view.id], [ViewPoint, route.view.id]))}
     >
       {route?.chrome}
       {/* Above the router: the backdrop outlives the page under it, drawn in whichever head declares it. */}

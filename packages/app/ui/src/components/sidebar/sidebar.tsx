@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import {
   asInstance,
   cn,
+  contributionMark,
   pointMark,
   sidebarRegionProps,
   SidebarSectionPoint,
@@ -67,7 +68,9 @@ export function Sidebar() {
           {...pointMark(SidebarSectionPoint)}
         >
           {sections.map(({ id, value: { Component } }) => (
-            <Component key={id} route={route} />
+            <div key={id} className="contents" {...contributionMark([SidebarSectionPoint, id])}>
+              <Component route={route} />
+            </div>
           ))}
         </div>
       </aside>

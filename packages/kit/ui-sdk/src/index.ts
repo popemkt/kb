@@ -135,7 +135,15 @@ export {
   RoutePoint,
   useRoute,
 } from "./lib/route-point.ts";
-export { POINT_MARK_SELECTOR, pointMark, pointsMarkedOn } from "./lib/point-mark";
+export {
+  CONTRIBUTION_MARK_SELECTOR,
+  contributionMark,
+  contributionsMarkedOn,
+  type MarkedContribution,
+  POINT_MARK_SELECTOR,
+  pointMark,
+  pointsMarkedOn,
+} from "./lib/point-mark";
 export { type Dock, DockPoint, OverlayPoint, SidebarSectionPoint } from "./lib/shell-points.ts";
 export { type PageActivity, type PageEvents, QUIET_ACTIVITY } from "./lib/page-activity.ts";
 export { chosenDeclared, provideDeclared } from "./lib/declared.ts";
