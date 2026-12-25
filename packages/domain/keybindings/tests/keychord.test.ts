@@ -87,6 +87,20 @@ describe("chordsOverlap", () => {
   });
 });
 
+describe("chordIncludes", () => {
+  it("is whether every key event the part matches is matched by the whole", () => {
+    fc.assert(
+      fc.property(chordArb, chordArb, (whole, part) => {
+        const presses = events.filter((ev) => matchesChord(ev, part));
+        const covered = presses.every((ev) => matchesChord(ev, whole));
+        if (chordIncludes(whole, part)) expect(covered).toBe(true);
+        // A part that names no key is included by no chord that names one.
+        else if (part.key !== undefined && presses.length > 0) expect(covered).toBe(false);
+      }),
+    );
+  });
+});
+
 describe("a chord by place", () => {
   const numpad7 = at("Numpad7", { mod: false });
   const seven: Chord = { key: "7", mod: false };

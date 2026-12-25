@@ -16,19 +16,13 @@ import {
   usePageGraph,
   usePane,
 } from "@kb/ui-sdk";
-import { useState } from "react";
-import { LinkedRow, ShowMore } from "./linked-row";
+import { LinkedRow } from "./linked-row";
+import { RowsInSteps } from "./rows-in-steps";
 import { SectionHeading } from "./section-heading";
 import { TagFieldsConfig } from "./tag-fields-config";
 
-/** Instances shown at first, and how many more one "Show more" reveals. */
+/** Instances shown at first, and how many more each "Show more" shows. */
 const INSTANCES_SHOWN = 50;
-
-/**
- * How many of each definition's instances were asked for since the page
- * loaded, so coming Back to the list finds it as long as it was left.
- */
-const askedFor = new Map<string, number>();
 
 export function SchemaSection({
   nodeId,
@@ -39,17 +33,11 @@ export function SchemaSection({
 }) {
   const schema = usePageGraph(schemaOf);
   const parentKey = projectedRowKey(`instances:${usePane()}`, nodeId);
-  const [shown, setShown] = useState(() => askedFor.get(nodeId) ?? INSTANCES_SHOWN);
-  const more = () => {
-    askedFor.set(nodeId, shown + INSTANCES_SHOWN);
-    setShown(shown + INSTANCES_SHOWN);
-  };
   const { value: hits, settled } = useAnswered(
     (run): SchemaHit[] =>
       kind === "tag" ? queryTaggedInstances(run, nodeId) : queryFieldCarriers(run, nodeId),
     [nodeId, kind],
   );
-  const hidden = hits.length - shown;
 
   return (
     <section className="mt-6 border-t border-foreground/[0.06] pt-4" data-instances-of={nodeId}>
@@ -66,23 +54,29 @@ export function SchemaSection({
           text={settled ? "None yet" : "Loading…"}
         />
       ) : (
-        hits.slice(0, shown).map(({ id, text }) => {
-          const node = schema.get(id);
-          // Every row is an instance: the page's own tag would only say so again on each.
-          const tags = node === undefined ? [] : shownNode(node, schema).tags;
-          return (
-            <LinkedRow
-              key={id}
-              id={id}
-              text={(node === undefined ? text : rowTitle(node, schema)) || "(empty)"}
-              tags={tags.filter((tag) => tag.id !== nodeId)}
-              depth={0}
-              parentKey={parentKey}
-            />
-          );
-        })
+        <RowsInSteps
+          key={nodeId}
+          rows={hits}
+          first={INSTANCES_SHOWN}
+          more={INSTANCES_SHOWN}
+          kept={parentKey}
+          renderRow={({ id, text }) => {
+            const node = schema.get(id);
+            // Every row is an instance: the page's own tag would only say so again on each.
+            const tags = node === undefined ? [] : shownNode(node, schema).tags;
+            return (
+              <LinkedRow
+                key={id}
+                id={id}
+                text={(node === undefined ? text : rowTitle(node, schema)) || "(empty)"}
+                tags={tags.filter((tag) => tag.id !== nodeId)}
+                depth={0}
+                parentKey={parentKey}
+              />
+            );
+          }}
+        />
       )}
-      {hidden > 0 && <ShowMore depth={0} hidden={hidden} step={INSTANCES_SHOWN} onMore={more} />}
     </section>
   );
 }

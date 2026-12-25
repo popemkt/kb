@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Effect } from "effect";
-import { makeKernel, syncPlugins } from "@kb/plugin";
+import { makeKernel } from "@kb/plugin";
 import { BLOOM_THRESHOLD, NUMBER_OPS } from "@kb/scene";
 import { oklchToRgb, TAG_PALETTE } from "@kb/ui-sdk";
 import { PAGE_SHEETS as SHEETS } from "@/test-support/design-systems";
@@ -33,7 +33,7 @@ const CONTRIBUTED_IDS = [...SHEETS.systems.keys()];
 /** The graph themes the page holds, read from a kernel of their own. */
 const THEMES: readonly GraphTheme[] = (() => {
   const kernel = makeKernel({ host: "page" });
-  Effect.runSync(syncPlugins(kernel, [graphThemesPlugin]));
+  Effect.runSync(kernel.sync([graphThemesPlugin]));
   return kernel.contributions(GraphThemePoint).map(({ value }) => value);
 })();
 

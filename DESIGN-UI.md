@@ -66,7 +66,8 @@ implementation modules under `packages/app/server/src/` split by concern:
   [Replica sync](#replica-sync). An isomorphic action whose declared mode is
   a read is answered from the replica and never pushed, since it has nothing
   to replicate. Port-only actions remain server-owned.
-  Cold-boot `loadGraph` may fall back to fixtures; `hydrateFromWire` is
+  Cold-boot `loadGraph` may fall back to fixtures, which the page loads only
+  then; `hydrateFromWire` is
   boot-only — live resync uses `refreshFromWire` so `loadSource` stays `api`.
   When an action declares `mints`, the page takes the final id or ids from
   that key in the local receipt and sends them in the same input key. The
@@ -1623,9 +1624,8 @@ References.
   (`LinkedRow`, [References](#references)): a click or Enter on its words
   opens the node in this pane, and its bullet folds its children open in
   place. The newest edit is first. The page's own tag is not on the rows,
-  since it is on all of them. The first 50 are shown, then "Show 50 more ·
-  431 hidden", and a list left longer is as long on coming Back. The section
-  loads when a definition is open.
+  since it is on all of them. They are a [list in steps](#lists-in-steps).
+  The section loads when a definition is open.
 - **Sections below the outline, contributed per tag.** A family that
   shows something on the page of a node that is one of its tags
   contributes a section to the core point `ui.node-sections` (page
@@ -1800,6 +1800,24 @@ opens a sibling, where an expanded ordinary row opens its first child, because
 reference needs both a host row and a target, and the global palette has no
 two-step for that.
 
+### Lists in steps
+
+A list a page adds below a node's outline shows itself in steps, so opening
+the page costs what it shows and not what the list holds (`RowsInSteps`,
+`rows-in-steps.tsx`): its first rows, then "Show N more", which shows the
+next ones and says how many stay hidden. The section's heading keeps the full
+count. How far a list is shown is the reader's, held for as long as the page
+shows the node, and never stored. A long list (a definition's instances) is
+as long on coming Back as it was left, until the page is loaded again
+(`kept`). A query's results are rows of the outline itself, and are not held
+back.
+
+| List | First | Each "Show more" |
+| --- | --- | --- |
+| Places in References | 5 | 10 |
+| References in one place | 3 | 10 |
+| A tag's instances, the nodes with a field | 50 | 50 |
+
 ### References
 
 On a zoomed node, **References** lists the other nodes with a
@@ -1823,12 +1841,12 @@ hundreds of places costs one line until the reader asks for more
   at depth 0. The compact path above a place is drawn once, on one line
   that shortens its crumbs rather than wrap, and only where it differs
   from the path of the place before. Each crumb opens its node.
-- **A few at a time.** The first 5 places are shown, then "Show 10 more
-  places"; each place shows its first 3 references, then "Show N more",
-  which reveals more of that place only. A place's bullet folds it as an
-  outline row's bullet folds its children (`bulletClickIntent`: a click
-  toggles, ⌘/Ctrl-click opens, Shift-click opens beside), and a folded
-  place carries the halo. A click on a place's or a reference's words
+- **A few at a time.** The places are a [list in steps](#lists-in-steps),
+  and so are the references in each place, whose "Show more" shows more of
+  that place only. A place's bullet folds it as an outline row's bullet
+  folds its children (`bulletClickIntent`: a click toggles, ⌘/Ctrl-click
+  opens, Shift-click opens beside), and a folded place carries the halo. A
+  click on a place's or a reference's words
   opens that node. These rows have no outline keymap, so a bullet that
   folds is their keyboard way to do it: it takes Tab, says whether it is
   open (`aria-expanded`), and Enter or Space toggles it (`Bullet`'s

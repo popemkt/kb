@@ -37,7 +37,7 @@ import {
   type KbNode,
 } from "@kb/model";
 import { ensureSystemSeed, foldSeed } from "@kb/seed";
-import { definePlugin, makeKernel, syncPlugins, type Plugin } from "@kb/plugin";
+import { definePlugin, makeKernel, type Plugin } from "@kb/plugin";
 import { BACKDROP_BUDGETS } from "@kb/ui-sdk";
 import {
   BackdropPoint,
@@ -132,7 +132,7 @@ const byId = (a: string, b: string) => a.localeCompare(b);
 /** The design systems' and the heads' ids `plugins` contribute. */
 function contributedBy(plugins: readonly Plugin[]) {
   const kernel = makeKernel({ host: "page" });
-  Effect.runSync(syncPlugins(kernel, plugins));
+  Effect.runSync(kernel.sync(plugins));
   return {
     systems: kernel.contributions(DesignSystemPoint).map(({ value }) => value.key.id),
     heads: kernel.contributions(BackdropPoint).map(({ value }) => value.key.id),

@@ -400,6 +400,12 @@ export function storedKeybindings(
   nodes: readonly NodeLike[],
   registrations: KeyboardRegistrations,
 ): StoredKeybindings {
+  // A row that does not say it is on is off: a graph where none does is read no further.
+  const saying = nodes.filter(
+    ({ id, props }) =>
+      props[SHORTCUT_IDS.enabled] !== undefined && !id.startsWith(shortcutNodeId("")),
+  );
+  if (saying.length === 0) return { candidates: [], refused: [] };
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const kinds = tagChains((id) => nodesById.get(id));
   const contexts = new Map(registrations.contexts.map((context) => [context.id, context]));
@@ -413,8 +419,8 @@ export function storedKeybindings(
   const defaults = new Map(registrations.bindings.map((binding) => [binding.id, binding]));
   const enabled = new Map<string, NodeLike>();
   const refused: RefusedBinding[] = [];
-  for (const row of nodes) {
-    if (row.id.startsWith(shortcutNodeId("")) || !kinds.isA(row, SHORTCUT_IDS.tag)) continue;
+  for (const row of saying) {
+    if (!kinds.isA(row, SHORTCUT_IDS.tag)) continue;
     try {
       if (readEnabled(row.props[SHORTCUT_IDS.enabled] ?? [])[0]?.v === true)
         enabled.set(row.id, row);

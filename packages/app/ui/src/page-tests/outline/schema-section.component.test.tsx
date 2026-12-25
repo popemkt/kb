@@ -149,6 +149,14 @@ describe("a definition's instances", () => {
     expect(rows()).toHaveLength(100);
     expect(more()?.textContent).toBe("Show 50 more · 381 hidden");
 
+    // Another definition's list starts at its own first step.
+    await act(async () => useGraphStore.getState().zoomTo(FIELD));
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(list()?.textContent).toContain("Nodes with this field(481)");
+    });
+    expect(rows()).toHaveLength(50);
+
     await act(async () => useGraphStore.getState().zoomTo("n.task-1"));
     expect(list()).toBeNull();
     await act(async () => useGraphStore.getState().zoomTo(TAG));

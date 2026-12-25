@@ -1,5 +1,5 @@
 import { BUNDLED_DECLARATIONS } from "@kb/bundled";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { present } from "@kb/model";
 import { COLOR_TOKEN_FALLBACKS } from "@kb/contracts";
 import { readTokenColor, oklchToRgb, toRenderableColor } from "@kb/ui-sdk";
@@ -54,6 +54,27 @@ describe("oklchToRgb", () => {
 });
 
 describe("toRenderableColor", () => {
+  it("parses a colour once, however many nodes and links ask for it, at any alpha", () => {
+    const colours = ["oklch(0.61 0.12 201)", "rgb(12, 34, 56)", "#1b2c3d", "not a colour"];
+    const first = colours.map((colour) => toRenderableColor(colour, 0.5));
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    try {
+      for (let i = 0; i < 50; i += 1) {
+        expect(colours.map((colour) => toRenderableColor(colour, 0.5))).toEqual(first);
+        expect(toRenderableColor("rgb(12, 34, 56)")).toBe("rgb(12, 34, 56)");
+      }
+      expect(exec).not.toHaveBeenCalled();
+    } finally {
+      exec.mockRestore();
+    }
+    expect(first).toEqual([
+      toRenderableColor("oklch(0.61 0.12 201 / 0.5)"),
+      "rgba(12, 34, 56, 0.5)",
+      "rgba(27, 44, 61, 0.5)",
+      null,
+    ]);
+  });
+
   it("emits only shapes polished can parse", () => {
     for (const input of [
       "oklch(0.98 0 0)",

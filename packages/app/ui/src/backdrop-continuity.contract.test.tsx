@@ -193,13 +193,20 @@ class NeverResized {
   disconnect() {}
 }
 
+/** What of a page head is not there yet: a lazy chunk, or a GPU scene. */
+const ON_ITS_WAY = "[data-deferred-pending], [data-scene-state='loading']";
+/** How long it may take, on a machine with much else to do; the hooks that wait for it are given longer. */
+const SETTLE_MS = 30_000;
+vi.setConfig({ hookTimeout: 2 * SETTLE_MS, testTimeout: 2 * SETTLE_MS });
+
 /** Let the lazy chunks load and a GPU scene mount, frames running meanwhile. */
 async function settle(container: HTMLElement): Promise<void> {
-  for (let i = 0; i < 200; i++) {
+  const until = performance.now() + SETTLE_MS;
+  for (let quiet = 0; quiet < 10;) {
     await act(() => new Promise((done) => setTimeout(done, 5)));
     frames(1);
-    const state = container.querySelector<HTMLElement>(".kb-gpu-backdrop")?.dataset.sceneState;
-    if (i >= 10 && state !== "loading") return;
+    quiet = container.querySelector(ON_ITS_WAY) === null ? quiet + 1 : 0;
+    if (performance.now() > until) throw new Error(`still loading after ${SETTLE_MS} ms`);
   }
 }
 

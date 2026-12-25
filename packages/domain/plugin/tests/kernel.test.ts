@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Cause, Effect, Exit } from "effect";
 import {
   Point,
@@ -8,6 +8,7 @@ import {
   makeKernel,
   type Kernel,
   type Plugin,
+  type PluginContext,
   PluginError,
 } from "../src/index.ts";
 
@@ -90,15 +91,104 @@ function statusOf(kernel: Kernel, name: string): string | undefined {
   return kernel.plugins().find((p) => p.name === name)?.status;
 }
 
+describe("a move", () => {
+  /** What a subscriber sees at each telling: every greeting then. */
+  function watched(): { readonly kernel: Kernel; readonly told: string[][] } {
+    const kernel = makeKernel({ host: "registry" });
+    const told: string[][] = [];
+    kernel.subscribe(() => told.push(ids(kernel)));
+    return { kernel, told };
+  }
+
+  test("a load, its children included, is told once, when it is done", () => {
+    const { kernel, told } = watched();
+    const handle = run(
+      kernel.load(
+        definePlugin({
+          name: "parent",
+          apply: (ctx) =>
+            Effect.gen(function* () {
+              yield* ctx.contribute(Greetings, { id: "own", value: "" });
+              yield* ctx.plugin(greeter("child", "a", "b"));
+            }),
+        }),
+      ),
+    );
+    expect(told).toEqual([["parent.own", "parent.a", "parent.b"]]);
+    run(handle.unload);
+    expect(told.slice(1)).toEqual([[]]);
+  });
+
+  test("a load that fails is told, and one that changes nothing is not", () => {
+    const { kernel, told } = watched();
+    run(kernel.load(greeter("hello", "a")));
+    expect(failure(kernel.load(greeter("hello", "b")))?.reason).toBe("name-taken");
+    run(kernel.configureRoles(new Map()));
+    expect(told).toEqual([["hello.a"]]);
+    failure(kernel.load(definePlugin({ name: "bad", apply: () => Effect.die("boom") })));
+    expect(told).toHaveLength(2);
+    expect(statusOf(kernel, "bad")).toBe("failed");
+  });
+
+  test("what an active plugin adds later is told each time", () => {
+    const { kernel, told } = watched();
+    let late: PluginContext | undefined;
+    run(
+      kernel.load(
+        definePlugin({ name: "late", apply: (ctx) => Effect.sync(() => void (late = ctx)) }),
+      ),
+    );
+    if (late === undefined) throw new Error("the plugin did not apply");
+    run(late.contribute(Greetings, { id: "a", value: "" }));
+    run(late.provide(Counter, { next: () => 1 }));
+    run(late.plugin(greeter("child", "b", "c")));
+    expect(told).toEqual([[], ["late.a"], ["late.a"], ["late.a", "late.b", "late.c"]]);
+    // One that is refused changes nothing, and tells nobody.
+    failure(late.contribute(Greetings, { id: "a", value: "" }));
+    expect(told).toHaveLength(4);
+  });
+
+  test("a subscriber that throws fails no move, and the others still hear it", () => {
+    const kernel = makeKernel({ host: "registry" });
+    const stop = kernel.subscribe(() => {
+      throw new Error("a broken reader");
+    });
+    const told: string[][] = [];
+    kernel.subscribe(() => told.push(ids(kernel)));
+    const logged = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(run(kernel.sync([greeter("first", "a"), greeter("second", "b")]))).toEqual([]);
+      expect(told).toEqual([["first.a", "second.b"]]);
+      expect(String(logged.mock.calls[0])).toContain("a broken reader");
+    } finally {
+      logged.mockRestore();
+    }
+    stop();
+    run(kernel.unload("first"));
+    expect(told).toHaveLength(2);
+  });
+
+  test("a subscriber may move the kernel, and every subscriber hears where it ended", () => {
+    const kernel = makeKernel({ host: "registry" });
+    const told: string[][] = [];
+    kernel.subscribe(() => {
+      if (statusOf(kernel, "second") === undefined) run(kernel.load(greeter("second", "b")));
+    });
+    kernel.subscribe(() => told.push(ids(kernel)));
+    run(kernel.load(greeter("first", "a")));
+    expect(told).toEqual([
+      ["first.a", "second.b"],
+      ["first.a", "second.b"],
+    ]);
+  });
+});
+
 describe("loading and unloading", () => {
   test("a plugin's contributions exist exactly while it is loaded, namespaced by it", () => {
     const kernel = makeKernel({ host: "registry" });
-    let notified = 0;
-    kernel.subscribe(() => notified++);
     const handle = run(kernel.load(greeter("hello", "a", "b")));
     expect(ids(kernel)).toEqual(["hello.a", "hello.b"]);
     expect(kernel.lookup(Greetings, "hello.b")?.owner).toBe("hello");
-    expect(notified).toBeGreaterThan(0);
 
     const before = kernel.version();
     run(handle.unload);

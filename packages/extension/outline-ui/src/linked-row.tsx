@@ -6,14 +6,7 @@
  * (DESIGN-UI.md → References).
  */
 import { type ReactNode, useState } from "react";
-import {
-  childInstanceKey,
-  NodeLinkRow,
-  OutlineLine,
-  shownNode,
-  type TagBadge,
-  useGraphRead,
-} from "@kb/ui-sdk";
+import { childInstanceKey, NodeLinkRow, shownNode, type TagBadge, useGraphRead } from "@kb/ui-sdk";
 import { NodeBlock } from "./node-block";
 
 interface LinkedRowProps {
@@ -60,39 +53,5 @@ export function LinkedRow({ id, text, tags, depth, parentKey, leading }: LinkedR
           />
         ))}
     </>
-  );
-}
-
-/** A line on the text column that reveals the next few (`step`) of what a list holds back. */
-export function ShowMore({
-  depth,
-  hidden,
-  step,
-  noun,
-  onMore,
-}: {
-  readonly depth: number;
-  readonly hidden: number;
-  readonly step: number;
-  readonly noun?: string;
-  readonly onMore: () => void;
-}) {
-  const next = Math.min(hidden, step);
-  const label = [`Show ${next} more`, noun].filter(Boolean).join(" ");
-  return (
-    <OutlineLine
-      depth={depth}
-      text={
-        <button
-          type="button"
-          className="-ml-1 rounded-xs px-1 py-0.5 text-caption text-foreground/50 hover:bg-foreground/5 hover:text-foreground transition-colors duration-100 cursor-pointer"
-          data-show-more="true"
-          onClick={onMore}
-        >
-          {label}
-          {hidden > next && <span className="text-foreground/35"> · {hidden} hidden</span>}
-        </button>
-      }
-    />
   );
 }

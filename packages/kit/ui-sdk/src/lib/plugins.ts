@@ -17,7 +17,6 @@ import { Cause, Effect } from "effect";
 import { runtimeFootprint, type FamilyKernel, type FootprintRow } from "@kb/contracts";
 import {
   makeKernel,
-  syncPlugins,
   type Contribution,
   type Kernel,
   type Plugin,
@@ -37,14 +36,14 @@ import { familyViews, findView, ViewPoint, type View } from "./view-point.ts";
 const uiKernel = makeKernel({ host: "page" });
 
 /**
- * Converge the UI kernel on exactly `plugins` (`syncPlugins`, the one
+ * Converge the UI kernel on exactly `plugins` (`Kernel.sync`, the one
  * convergence every host uses): a top-level plugin no longer listed unloads,
  * and its routes, views and sidebar section go with it, live. A plugin that
  * fails is reported and leaves nothing behind; the rest of the UI still
  * loads.
  */
 export function syncUiPlugins(plugins: readonly Plugin[]): void {
-  for (const { name, verb, cause } of Effect.runSync(syncPlugins(uiKernel, plugins))) {
+  for (const { name, verb, cause } of Effect.runSync(uiKernel.sync(plugins))) {
     const failure = Cause.squash(cause);
     toast(
       `UI plugin ${name} failed to ${verb}: ${failure instanceof Error ? failure.message : String(failure)}`,

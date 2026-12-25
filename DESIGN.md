@@ -4487,6 +4487,11 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   caller outside the kernel's own tests, so it was deleted rather than kept
   as a second notification path. A typed event key comes back with its
   first consumer, emitted by the kernel, not added beside `subscribe`.
+  Each call that changes the kernel is one move, however many plugins it
+  loads: subscribers are told once, when it ends, and see the kernel as it
+  settled. So converging on a set of plugins (`Kernel.sync`) reads the page
+  once and not once per plugin. What a subscriber throws is logged, and
+  fails neither the move nor another subscriber.
 - Actions and templates are two points of that kernel, `ActionPoint` and
   `TemplatePoint` in `@kb/contracts`. Core's actions are a plugin in the root
   namespace (bare ids like `node.add`); each extension is a plugin in
@@ -4850,7 +4855,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     (Core boundary & extensions → A switch does not stop module code).
     The `kb ui` server composes the extensions it hosts (the agent) the
     same way: `composeHosted` converges its kernel on the ones `familyOn`
-    admits (`syncPlugins`, `@kb/plugin`, the convergence the page uses
+    admits (`Kernel.sync`, `@kb/plugin`, the convergence the page uses
     too), whenever its log carries a write to their switch and before each
     report, so switching the agent takes effect live and switching it back
     restores it. There is no flag: `kb ui` always hands the agent over,
@@ -4909,7 +4914,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
       this class.
     - _Read at apply._ A value a plugin reads only in `apply` holds until it
       is applied again. The one such value today is the switch, which every
-      host re-applies by unloading and loading the family (`syncPlugins`,
+      host re-applies by unloading and loading the family (`Kernel.sync`,
       the registry composed again per set of families on); `composeHosted`
       already converges on any write to an extension's node. A kernel
       `reconfigure(name)` for any other setting of this class, re-applying

@@ -20,9 +20,10 @@ import {
   usePane,
 } from "@kb/ui-sdk";
 import { backlinkRows, type BacklinkRow } from "./backlinks";
-import { LinkedRow, ShowMore } from "./linked-row";
+import { LinkedRow } from "./linked-row";
 import { groupByPlace, type ReferenceGroup } from "./reference-groups";
 import { RowBreadcrumbs } from "./row-breadcrumbs";
+import { RowsInSteps } from "./rows-in-steps";
 import { SectionHeading } from "./section-heading";
 import { MentionRow } from "./unlinked-mentions";
 import { unlinkedMentionRows, type UnlinkedMentionRow } from "./unlinked-mentions-model";
@@ -116,11 +117,13 @@ function PlaceList<Row>({
   readonly groups: readonly ReferenceGroup<Row>[];
   readonly renderRow: (row: Row, depth: number) => ReactNode;
 }) {
-  const [shown, setShown] = useState(PLACES_SHOWN);
-  const hidden = groups.length - shown;
   return (
-    <>
-      {groups.slice(0, shown).map((group, at) => (
+    <RowsInSteps
+      rows={groups}
+      first={PLACES_SHOWN}
+      more={MORE}
+      noun="places"
+      renderRow={(group, at) => (
         <Place
           key={group.place ?? ""}
           group={group}
@@ -129,17 +132,8 @@ function PlaceList<Row>({
           pathShown={at === 0 || pathOf(group) !== pathOf(groups[at - 1])}
           renderRow={renderRow}
         />
-      ))}
-      {hidden > 0 && (
-        <ShowMore
-          depth={0}
-          hidden={hidden}
-          step={MORE}
-          noun="places"
-          onMore={() => setShown((n) => n + MORE)}
-        />
       )}
-    </>
+    />
   );
 }
 
@@ -160,11 +154,9 @@ function Place<Row>({
 }) {
   const { outline, schema } = useGraphRead();
   const [open, setOpen] = useState(true);
-  const [shown, setShown] = useState(ROWS_SHOWN);
   const { place, rows } = group;
   const placeNode = place === null ? undefined : (outline.get(place) ?? schema.get(place));
   const depth = placeNode === undefined ? 0 : 1;
-  const hidden = rows.length - shown;
   return (
     <div data-reference-place={place ?? ""}>
       {placeNode !== undefined && (
@@ -178,24 +170,23 @@ function Place<Row>({
           />
         </>
       )}
-      {(open || placeNode === undefined) && (
-        <>
-          {rows.slice(0, shown).map((member) => renderRow(member, depth))}
-          {hidden > 0 && (
-            <ShowMore
-              depth={depth}
-              hidden={hidden}
-              step={MORE}
-              onMore={() => setShown((n) => n + MORE)}
-            />
-          )}
-        </>
-      )}
+      {/* A folded place holds its list, so it opens again as far as it was shown. */}
+      <RowsInSteps
+        rows={open || placeNode === undefined ? rows : []}
+        first={ROWS_SHOWN}
+        more={MORE}
+        depth={depth}
+        renderRow={(member) => renderRow(member, depth)}
+      />
     </div>
   );
 }
 
-/** A referrer: how it relates to the node, then its row. */
+/**
+ * A referrer: how it relates to the node, then its row, whose bullet opens
+ * the shown node's children visible in the outline in place, as ordinary
+ * rows.
+ */
 function ReferenceItem({
   row,
   depth,

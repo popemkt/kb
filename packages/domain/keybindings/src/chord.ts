@@ -58,25 +58,31 @@ function keyMatches(match: KeyMatch | undefined, key: string): boolean {
   return match.includes(key);
 }
 
-function flagMatches(required: boolean | undefined, actual: boolean): boolean {
-  return required === undefined || required === actual;
+/**
+ * The 16 states of the four modifiers, as sets in one number: bit `n` stands
+ * for state `n`, whose own bits say whether it holds meta, ctrl, shift and
+ * alt. These are the states that meet each constraint asking for its modifier.
+ */
+const HOLDING = { mod: 0xeeee, meta: 0xaaaa, ctrl: 0xcccc, shift: 0xf0f0, alt: 0xff00 };
+const EVERY_STATE = 0xffff;
+
+/** The states a constraint leaves: all of them, those holding its modifier, or the rest. */
+function statesUnder(constraint: boolean | undefined, holding: number): number {
+  if (constraint === undefined) return EVERY_STATE;
+  return constraint ? holding : EVERY_STATE & ~holding;
 }
 
-/** The four modifiers a chord constrains, as an event holds them. */
-interface Modifiers {
-  readonly meta: boolean;
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-  readonly alt: boolean;
-}
-
-function modifiersMatch(chord: Chord, mods: Modifiers): boolean {
+/**
+ * The states `chord` admits. What a press matches, what two chords share and
+ * what one chord covers of another are each one operation on them.
+ */
+function modifierStates(chord: Pick<Chord, keyof typeof HOLDING>): number {
   return (
-    flagMatches(chord.mod, mods.meta || mods.ctrl) &&
-    flagMatches(chord.meta, mods.meta) &&
-    flagMatches(chord.ctrl, mods.ctrl) &&
-    flagMatches(chord.shift, mods.shift) &&
-    flagMatches(chord.alt, mods.alt)
+    statesUnder(chord.mod, HOLDING.mod) &
+    statesUnder(chord.meta, HOLDING.meta) &
+    statesUnder(chord.ctrl, HOLDING.ctrl) &
+    statesUnder(chord.shift, HOLDING.shift) &
+    statesUnder(chord.alt, HOLDING.alt)
   );
 }
 
@@ -90,22 +96,16 @@ export function matchesChord(ev: KeyChordEvent, chord: Chord): boolean {
   return (
     (chord.physicalKey === undefined || chord.physicalKey === ev.physicalKey) &&
     keyMatches(chord.key, ev.key) &&
-    modifiersMatch(chord, {
-      meta: ev.metaKey === true,
-      ctrl: ev.ctrlKey === true,
-      shift: ev.shiftKey === true,
-      alt: ev.altKey === true,
-    })
+    (modifierStates(chord) &
+      modifierStates({
+        meta: ev.metaKey === true,
+        ctrl: ev.ctrlKey === true,
+        shift: ev.shiftKey === true,
+        alt: ev.altKey === true,
+      })) !==
+      0
   );
 }
-
-/** Every state the four modifiers can be in: 16, so overlap is decided exactly. */
-const MODIFIER_STATES: readonly Modifiers[] = Array.from({ length: 16 }, (_, bits) => ({
-  meta: (bits & 1) !== 0,
-  ctrl: (bits & 2) !== 0,
-  shift: (bits & 4) !== 0,
-  alt: (bits & 8) !== 0,
-}));
 
 /** The key names a match lists, or null for one that lists none (any key, a predicate). */
 function listedKeys(match: KeyMatch | undefined): readonly string[] | null {
@@ -222,10 +222,7 @@ export function representativeKey(chord: Chord): string {
 export function chordsOverlap(a: Chord, b: Chord): boolean {
   if (a.physicalKey !== undefined && b.physicalKey !== undefined && a.physicalKey !== b.physicalKey)
     return false;
-  return (
-    keysOverlap(keyDomain(a), keyDomain(b)) &&
-    MODIFIER_STATES.some((mods) => modifiersMatch(a, mods) && modifiersMatch(b, mods))
-  );
+  return (modifierStates(a) & modifierStates(b)) !== 0 && keysOverlap(keyDomain(a), keyDomain(b));
 }
 
 /** Whether every press of `part` is also claimed by `whole`; unknown predicates stay conservative. */
@@ -238,7 +235,7 @@ export function chordIncludes(whole: Chord, part: Chord): boolean {
   return (
     (whole.physicalKey === undefined || whole.physicalKey === part.physicalKey) &&
     includesKeys &&
-    MODIFIER_STATES.every((mods) => !modifiersMatch(part, mods) || modifiersMatch(whole, mods))
+    (modifierStates(part) & ~modifierStates(whole)) === 0
   );
 }
 

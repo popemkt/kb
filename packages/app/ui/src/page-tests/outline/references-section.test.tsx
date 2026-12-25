@@ -258,6 +258,15 @@ describe("node page references", () => {
     expect(count("[data-backlink-id]")).toBe(before + 2);
     // The other places keep what they showed.
     expect(fives.slice(1).map(shownIn)).toEqual(fives.slice(1).map(() => 3));
+    // Folded and opened again, it shows as far as it did.
+    const bullet = present(
+      fives[0]?.querySelector<HTMLElement>("[data-bullet-kind]"),
+      "the place's bullet",
+    );
+    await act(async () => bullet.click());
+    expect(shownIn(present(fives[0], "place"))).toBe(0);
+    await act(async () => bullet.click());
+    expect(shownIn(present(fives[0], "place"))).toBe(5);
 
     await act(async () => showMore("Show 8 more places").click());
     expect(count("[data-reference-place]")).toBe(13);

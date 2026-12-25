@@ -20,7 +20,6 @@ export {
   POINT_CARDINALITIES,
   POINT_TIERS,
 } from "./keys.ts";
-export { syncPlugins } from "./sync.ts";
 
 export type {
   PointAbout,

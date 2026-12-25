@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
 import { BUNDLED_FAMILIES } from "@kb/bundled";
 import { NO_SWITCHES, familyOn } from "@kb/contracts";
-import { makeKernel, syncPlugins, type Plugin } from "@kb/plugin";
+import { makeKernel, type Plugin } from "@kb/plugin";
 import { DesignSystemPoint, type DesignSystem } from "@kb/appearance-kit";
 import { designSystemsUiPlugin } from "@/design-systems";
 import { readDesignSystemSheets, type DesignSystemSheets } from "@/lib/design-system-sheets";
@@ -35,7 +35,7 @@ export const PAGE_FAMILIES: readonly Plugin[] = await Promise.all(
 /** The design systems `plugins` contribute, in contribution order, read from a kernel of their own. */
 function designSystemsOf(plugins: readonly Plugin[]): readonly DesignSystem[] {
   const kernel = makeKernel({ host: "page" });
-  Effect.runSync(syncPlugins(kernel, plugins));
+  Effect.runSync(kernel.sync(plugins));
   return kernel.contributions(DesignSystemPoint).map(({ value }) => value);
 }
 

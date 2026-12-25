@@ -1,0 +1,65 @@
+/**
+ * A list a page adds below a node's outline (the references to it, a tag's
+ * instances), shown a step at a time: its first rows, then a line that shows
+ * the next few, so a page costs what it shows, however long the list is
+ * (DESIGN-UI.md → Lists in steps). The list's heading says how many it
+ * holds in all.
+ */
+import { type ReactNode, useState } from "react";
+import { OutlineLine } from "@kb/ui-sdk";
+
+/** How far each `kept` list was last shown since the page loaded, by its name. */
+const lastShown = new Map<string, number>();
+
+export function RowsInSteps<Row>({
+  rows,
+  first,
+  more,
+  noun,
+  depth = 0,
+  kept,
+  renderRow,
+}: {
+  readonly rows: readonly Row[];
+  /** How many rows are shown at first. */
+  readonly first: number;
+  /** How many more each "Show more" shows. */
+  readonly more: number;
+  /** What the rows are, where "Show 10 more" alone would not say. */
+  readonly noun?: string;
+  readonly depth?: number;
+  /** The list's name, where coming Back to it finds it as long as it was left. */
+  readonly kept?: string;
+  readonly renderRow: (row: Row, at: number) => ReactNode;
+}) {
+  const [shown, setShown] = useState(
+    () => (kept === undefined ? undefined : lastShown.get(kept)) ?? first,
+  );
+  const showMore = () => {
+    if (kept !== undefined) lastShown.set(kept, shown + more);
+    setShown(shown + more);
+  };
+  const hidden = rows.length - shown;
+  const next = Math.min(hidden, more);
+  return (
+    <>
+      {rows.slice(0, shown).map(renderRow)}
+      {hidden > 0 && (
+        <OutlineLine
+          depth={depth}
+          text={
+            <button
+              type="button"
+              className="-ml-1 rounded-xs px-1 py-0.5 text-caption text-foreground/50 hover:bg-foreground/5 hover:text-foreground transition-colors duration-100 cursor-pointer"
+              data-show-more="true"
+              onClick={showMore}
+            >
+              {[`Show ${next} more`, noun].filter(Boolean).join(" ")}
+              {hidden > next && <span className="text-foreground/35"> · {hidden} hidden</span>}
+            </button>
+          }
+        />
+      )}
+    </>
+  );
+}

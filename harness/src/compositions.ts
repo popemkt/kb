@@ -172,7 +172,7 @@ hub.dispose();
   browser: {
     cwd: "app/ui",
     code: `${REPORT}
-const { makeKernel, syncPlugins } = await import("@kb/plugin");
+const { makeKernel } = await import("@kb/plugin");
 const { BUNDLED_DECLARATIONS } = await import("@kb/bundled");
 const { extensionRow } = await import("@kb/contracts");
 const { BROWSER_EXTENSIONS, CORE_UI_PLUGINS, familiesToLoad } = await import(process.cwd() + "/src/ui-plugins.ts");
@@ -185,7 +185,7 @@ const enabled = new Set(entries.keys());
 await runMatrix(optional, async () => {
   const rows = BUNDLED_DECLARATIONS.map((declaration) =>
     extensionRow(declaration, "bundled", enabled.has(declaration.name)));
-  await Effect.runPromise(syncPlugins(kernel, [...CORE_UI_PLUGINS, ...familiesToLoad(rows).map((name) => entries.get(name))]));
+  await Effect.runPromise(kernel.sync([...CORE_UI_PLUGINS, ...familiesToLoad(rows).map((name) => entries.get(name))]));
   return kernel;
 }, (name, on) => on ? enabled.add(name) : enabled.delete(name));
 await Effect.runPromise(kernel.shutdown);

@@ -387,6 +387,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A press cue in BackdropCue and presses on PointerSource (or the frame tracker), filtered by the head and held by the backdrop contract suite
 - **node** — `01M7PBBD84QWMRDM498KG025Y1`
 
+### GAP: a page's boot asks the server for the same answers more than once
+
+- **expected** — A page reads the manifest and the pending migrations once per boot, and again only when the server says they moved.
+- **current** — kb.manifest is read at boot and again on the socket's first hello (ws.ts), and migration.list on mount and after each manifest read (stores/migrations.store.ts), three times in all.
+- **impact** — About 50 to 95 ms of server CPU for each page opened.
+- **closes** — A stamp of the manifest in the socket's hello, so a page that already holds that manifest does not ask again.
+- **node** — `01MANE08YW0YGS4C18D2Z30DBE`
+
 ### GAP: a page's own backdrop has no gesture
 
 - **expected** — A page chooses its own backdrop with the ordinary field gesture.
@@ -1708,7 +1716,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the browser holds the whole graph
 
 - **expected** — The UI reads through the protocol: subscriptions plus a scoped, paged snapshot, with ui/src/ds as an optional client cache behind one interface or deleted.
-- **current** — GraphSnapshot is every node on the wire, and the browser keeps every node: a node table on the page and another in its engine worker.
+- **current** — GraphSnapshot is every node on the wire, and the browser keeps every node: a node table on the page and another in its engine worker. Measured in Chrome (CPU, best of 5) at 1.8k / 11.5k / 51.5k nodes: JSON.parse 7 / 64 / 314 ms, validating the snapshot 15 / 191 / 890 ms, cloning it to the worker 20 / 255 / 1286 ms.
 - **impact** — Snapshot size, and what a tab holds in memory, grow with the graph, whatever the page shows of it.
 - **closes** — briefs/u1-ui-through-protocol.md, written by p1 and executed by the u1 wave.
 - **node** — `01M1M08XEH901FXF4MRKJKCSQA`

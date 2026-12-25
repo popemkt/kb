@@ -369,7 +369,7 @@ function unloadable(key: string, name: string, why: string): Plugin {
  * Each family's browser entry that resolved, once per place it is served
  * from: the same row answers the same plugin value, so a converged kernel
  * is left as it is, and a page half served from new bytes (a new path)
- * resolves anew and replaces it (`syncPlugins`). A failure is not kept:
+ * resolves anew and replaces it (`Kernel.sync`). A failure is not kept:
  * it is tried again at the next convergence, so one that was passing (a
  * chunk the network dropped) recovers without a reload.
  */

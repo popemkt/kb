@@ -15,7 +15,7 @@ import { declarationPlugin, defineExtension } from "@kb/contracts";
 import { decodeLensConfig, GRAPH_THEME_OPTIONS, type LensTheme } from "@kb/graph";
 import { declaredOptionId, type SeedOption } from "@kb/model";
 import { foldSeed } from "@kb/seed";
-import { definePlugin, makeKernel, syncPlugins, type Plugin } from "@kb/plugin";
+import { definePlugin, makeKernel, type Plugin } from "@kb/plugin";
 import { provideDeclared } from "@kb/ui-sdk";
 import { CONTRIBUTED_GRAPH_THEMES, contributedTheme } from "./contributed-themes";
 import {
@@ -53,7 +53,7 @@ const plainPlugin = definePlugin({
 /** The themes `plugins` contribute, read from a kernel of their own. */
 function contributedBy(plugins: readonly Plugin[]) {
   const kernel = makeKernel({ host: "page" });
-  Effect.runSync(syncPlugins(kernel, plugins));
+  Effect.runSync(kernel.sync(plugins));
   return kernel.contributions(GraphThemePoint);
 }
 
