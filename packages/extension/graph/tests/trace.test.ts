@@ -21,6 +21,7 @@ import {
   type HopLabels,
   type LensEdge,
   type TraceHop,
+  type TraceRequest,
 } from "../src/index.ts";
 import { node } from "./fixtures.ts";
 
@@ -226,6 +227,40 @@ describe("trace", () => {
       code: "capped",
       message:
         "Stopped after visiting 1 node, before anything was found to connect Rule 1 and Chip remove.",
+    });
+  });
+
+  test("a reason names the limits a walk was held to, so it never reads as a fact about the store", () => {
+    const nodes = [
+      node({ id: "a", text: "A", props: { "f.rule": [{ t: "ref", v: "b" }] } }),
+      node({ id: "b", text: "B" }),
+      node({ id: "f.rule", text: "rule", props: { "sys.f.type": [{ t: "ref", v: "sys.field" }] } }),
+    ];
+    const within = new Set(visibleNodes(nodes).map((n) => n.id));
+    const why = (options: Partial<TraceRequest>) =>
+      traceOf(nodes, { from: "a", to: "b", ...options }).reason?.message;
+    expect(why({})).toBeUndefined();
+    expect(why({ kinds: ["mention"] })).toBe(
+      "Nothing connects A and B by a text reference within 6 steps.",
+    );
+    expect(why({ kinds: ["mention", "child", "prop:sys.f.type"], within })).toBe(
+      "Nothing connects A and B by a text reference, containment or Unnamed field within 6 steps, not counting system nodes.",
+    );
+    expect(why({ kinds: [] })).toBe(
+      "Nothing connects A and B by any kind, as none was asked for, within 6 steps.",
+    );
+    // Every kind asked for by name is no limit, and one field beside all of them adds none.
+    const all = [...ALL_EDGE_KINDS, "prop:f.rule"] as const;
+    expect(traceOf(nodes, { from: "b", to: "f.rule", kinds: all }).reason?.message).toBe(
+      "Nothing connects B and rule within 6 steps.",
+    );
+    const lone = [...nodes, node({ id: "c", text: "C" })];
+    expect(
+      traceOf(lone, { from: "a", to: "c", kinds: ["ref-prop"], within, visitCap: 1 }).reason,
+    ).toEqual({
+      code: "capped",
+      message:
+        "Stopped after visiting 1 node, before anything was found to connect A and C by a reference field, not counting system nodes.",
     });
   });
 

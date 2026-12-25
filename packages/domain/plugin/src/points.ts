@@ -33,14 +33,28 @@ import {
   type Cell,
   type Registration,
 } from "./cells.ts";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
+import type { PluginError } from "./errors.ts";
 import { checkPointSpec } from "./specs.ts";
 import type { Contribution, ContributionEntry } from "./kernel.ts";
+
+/** What is wrong with `item` as a contribution to any point, or null: what the types say of one, for code no compiler read. */
+function itemIssue(item: unknown): string | null {
+  if (!Predicate.isObject(item)) return "a contribution is { id, value }";
+  if (!Predicate.isString(item.id) || item.id === "") return "a contribution needs an id";
+  if (item.value === undefined)
+    return `contribution ${item.id} has no value; a contribution is { id, value }`;
+  const { aliases } = item;
+  return aliases === undefined || (Array.isArray(aliases) && aliases.every(Predicate.isString))
+    ? null
+    : `contribution ${item.id}: its aliases must be a list of ids`;
+}
 
 const contributionValue = Effect.fnUntraced(function* (
   entry: Entry,
   host: KernelHost,
   point: PointKey<unknown>,
-  input: unknown,
+  item: ContributionEntry<unknown>,
 ) {
   const owner = entry.name;
   if (!isPointKey(point))
@@ -54,14 +68,19 @@ const contributionValue = Effect.fnUntraced(function* (
     return yield* refusal(owner, "invalid-point", `${point.name} requires a PointSpec`);
   }
   yield* checkPointSpec(owner, point.spec, host);
+  const issue = itemIssue(item);
+  if (issue !== null)
+    return yield* refusal(owner, "invalid-contribution", `${point.name}: ${issue}`);
   const contracts = [
     ...(point.spec.contract === undefined ? [] : [point.spec.contract]),
     ...(entry.authority.pointContracts ?? [])
       .filter((constraint) => constraint.point === point)
       .map(({ contract }) => contract),
   ];
-  let value = input;
-  for (const contract of contracts) value = yield* decodeContribution(owner, contract, value);
+  const refuse = (why: string) =>
+    refusal(owner, "invalid-contribution", `${point.name}: contribution ${item.id}: ${why}`);
+  let { value } = item;
+  for (const contract of contracts) value = yield* decodeContribution(contract, value, refuse);
   return value;
 });
 
@@ -234,7 +253,7 @@ export const contributeErased = Effect.fnUntraced(function* (
 ) {
   const scope = yield* scopeOf(active);
   const { entry } = active;
-  const value = yield* contributionValue(entry, state.host, point, item.value);
+  const value = yield* contributionValue(entry, state.host, point, item);
   const held = yield* Scope.provide(scope)(
     Effect.acquireRelease(
       Effect.try({
@@ -275,12 +294,18 @@ export function contributionsAt<C>(
   });
 }
 
+/** One thing a contract found wrong, after the member it is wrong with. */
+function issueText({ message, path = [] }: StandardSchemaV1.Issue): string {
+  const at = path.map((key) => String(Predicate.isObject(key) ? key.key : key)).join(".");
+  return at === "" ? message : `${at}: ${message}`;
+}
+
 const decodeContribution = Effect.fn("plugin.decodeContribution")(function* (
-  owner: string,
   contract: NonNullable<PointSpec["contract"]>,
   value: unknown,
+  refuse: (why: string) => PluginError,
 ) {
-  const invalid = (cause: unknown) => refusal(owner, "invalid-contribution", String(cause));
+  const invalid = (cause: unknown) => refuse(String(cause));
   const decode = yield* Effect.try({
     try: () => {
       const checked = contract["~standard"].validate(value);
@@ -291,7 +316,6 @@ const decodeContribution = Effect.fn("plugin.decodeContribution")(function* (
     catch: invalid,
   });
   const result = yield* decode;
-  if (result.issues !== undefined)
-    return yield* invalid(result.issues.map((issue) => issue.message).join("; "));
+  if (result.issues !== undefined) return yield* refuse(result.issues.map(issueText).join("; "));
   return result.value;
 });

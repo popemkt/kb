@@ -1,0 +1,8 @@
+{
+  "reason": "The UI server's archive of page builds opens and removes its read-only copies through openTree and removeTree, which @kb/workspace-fs now exports.",
+  "raise": {
+    "surface": {
+      "@kb/workspace-fs": 2
+    }
+  }
+}

@@ -608,8 +608,9 @@ export interface LazyFence {
 
 /**
  * The launcher every `kb` process runs first (`main.ts`), and the only
- * modules loading it may parse: the launch check and the version it
- * answers itself. Everything else (the command table, the runtime, any
+ * modules loading it may parse: the launch check, the version it answers
+ * itself, and how the process ends when its output cannot be written, which
+ * has to hold for that answer too. Everything else (the command table, the runtime, any
  * host) sits behind its `import()` of the CLI fence's entry, and the wire
  * protocol `kb --version --json` names behind its `import()` of
  * `@kb/contracts`.
@@ -617,7 +618,9 @@ export interface LazyFence {
 export const CLI_LAUNCHER = {
   entry: "packages/app/cli/src/main.ts",
   eager: [
+    "packages/app/cli/src/exit.ts",
     "packages/app/cli/src/main.ts",
+    "packages/app/cli/src/output-end.ts",
     "packages/app/cli/src/version-option.ts",
     "packages/contract/ext-sdk/src/index.ts",
     "packages/contract/ext-sdk/src/sdk-dts.text.ts",

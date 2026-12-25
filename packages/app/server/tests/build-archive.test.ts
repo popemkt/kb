@@ -2,8 +2,8 @@
  * A tab of an earlier build keeps being served its chunks after a release
  * (DESIGN-UI.md → Delivery, "A tab outlives its build"; `build-archive.ts`).
  */
-import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { describe, expect, spyOn, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -39,6 +39,28 @@ async function serve(dist: string, builds: string | null, path: string) {
 
 async function record(builds: string, dist: string, keep?: number): Promise<void> {
   await run(recordBuild(builds, dist, keep).pipe(Effect.provide(bunFileSystemLayer)));
+}
+
+/** Every folder of `dir` read-only, as a package manager installs one. */
+async function seal(dir: string): Promise<void> {
+  for (const entry of await readdir(dir, { withFileTypes: true }))
+    if (entry.isDirectory()) await seal(join(dir, entry.name));
+  await chmod(dir, 0o555);
+}
+
+/** The lines `run` says on stderr. */
+async function stderrOf(body: () => Promise<void>): Promise<string[]> {
+  const said: string[] = [];
+  const stderr = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+    said.push(String(chunk).trimEnd());
+    return true;
+  });
+  try {
+    await body();
+  } finally {
+    stderr.mockRestore();
+  }
+  return said;
 }
 
 describe("the builds kept for open tabs", () => {
@@ -81,6 +103,59 @@ describe("the builds kept for open tabs", () => {
     expect((await readdir(builds)).toSorted()).toEqual(["index-b.js", "index-c.js"]);
     expect((await serve(dist, builds, "/static/only-a.js")).status).toBe(404);
     expect((await serve(dist, builds, "/static/only-b.js")).body).toBe("b");
+  });
+
+  test("are removed in their turn when kb is installed read-only", async () => {
+    const at = await mkdtemp(join(tmpdir(), "kb-builds-"));
+    const builds = join(at, "builds");
+    const said = await stderrOf(async () => {
+      for (const name of ["a", "b", "c"]) {
+        const dist = join(at, name);
+        await build(dist, name, { [`only-${name}.js`]: name });
+        await seal(dist);
+        await record(builds, dist, 2);
+      }
+    });
+    expect(said).toEqual([]);
+    expect((await readdir(builds)).toSorted()).toEqual(["index-b.js", "index-c.js"]);
+    // What is kept is its owner's to delete.
+    await rm(builds, { recursive: true });
+    expect(await readdir(at)).not.toContain("builds");
+  });
+
+  test("are removed though an earlier kb kept them read-only", async () => {
+    const at = await mkdtemp(join(tmpdir(), "kb-builds-"));
+    const dist = join(at, "dist");
+    const builds = join(at, "builds");
+    await build(dist, "a", {});
+    await record(builds, dist, 1);
+    await chmod(join(builds, "index-a.js", "static"), 0o555);
+    await build(dist, "b", {});
+    expect(await stderrOf(() => record(builds, dist, 1))).toEqual([]);
+    expect(await readdir(builds)).toEqual(["index-b.js"]);
+  });
+
+  test("say which old build was not removed, and go on to the next", async () => {
+    const at = await mkdtemp(join(tmpdir(), "kb-builds-"));
+    const dist = join(at, "dist");
+    const builds = join(at, "builds");
+    for (const name of ["a", "b", "c"]) {
+      await build(dist, name, {});
+      await record(builds, dist);
+    }
+    // Nothing leaves a folder its owner may not write to, though what is kept can still be noted.
+    await chmod(builds, 0o555);
+    const said = await stderrOf(() => record(builds, dist, 1));
+    await chmod(builds, 0o755);
+    expect(said).toHaveLength(2);
+    for (const [line, name] of [
+      [said[0], "b"],
+      [said[1], "a"],
+    ]) {
+      expect(line).toStartWith("kb ui: an old build of the page was not removed: ");
+      expect(line).toContain(join(builds, `index-${name}.js`));
+    }
+    expect((await serve(dist, builds, "/static/index-c.js")).body).toBe("entry c");
   });
 
   test("count a build a server starts on again as new, without copying it again", async () => {

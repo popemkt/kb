@@ -3,7 +3,9 @@
 // supported launchers must supply the flags, since this check cannot undo executed code.
 import { kbLaunchError, thisLaunch, UNSAFE_KB_LAUNCH } from "@kb/child-process";
 import { KB_SDK_VERSION } from "@kb/ext-sdk";
+import { endWithOutput } from "./output-end.ts";
 import { bareVersionRequest, versionJson } from "./version-option.ts";
+endWithOutput();
 const launchError = kbLaunchError(thisLaunch());
 const versionRequest = bareVersionRequest(process.argv.slice(2));
 if (launchError !== null) {

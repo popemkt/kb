@@ -1,7 +1,7 @@
 import { roleSession as newRoleSession, type RoleSession } from "./role-session.ts";
 import { checkHost, checkPointSpec } from "./specs.ts";
 import { contributeErased, contributionsAt, matchesPoint, pointValue } from "./points.ts";
-import { type Cause, Effect, Exit, Scope } from "effect";
+import { type Cause, Effect, Exit, Predicate, Scope } from "effect";
 import type { PluginError } from "./errors.ts";
 import {
   authorityOf,
@@ -54,6 +54,7 @@ import {
   rootPluginName,
   roleKeyAt,
   asPointKey,
+  isPointKey,
   pointKey,
   type RoleKey,
   type AnyServiceKey,
@@ -377,6 +378,30 @@ const invalidateDependents = Effect.fnUntraced(function* (state: State) {
   }
 });
 
+/**
+ * What `entry`'s `apply` does, as one Effect. No compiler read the code of
+ * a repository extension, so an `apply` that throws, or returns no Effect
+ * (a promise, or nothing because its `return` was left out), is a plugin
+ * that failed, as one whose Effect fails is.
+ */
+const applied = (entry: Entry, context: PluginContext) =>
+  Effect.suspend(() => {
+    const { apply } = entry;
+    const effect = apply(context);
+    const returned: unknown = effect;
+    if (Effect.isEffect(returned)) return effect;
+    const promised = Predicate.isPromise(returned);
+    // Refused as it stands, so a rejection is nobody's to hear.
+    if (promised) returned.catch(() => undefined);
+    return Effect.fail(
+      refusal(
+        entry.name,
+        "apply-failed",
+        `apply must return an Effect, and returned ${promised ? "a promise" : typeof returned}`,
+      ),
+    );
+  });
+
 const activate = Effect.fnUntraced(function* (state: State, entry: Entry) {
   const scope = yield* Scope.make();
   const active: Activation = {
@@ -389,8 +414,7 @@ const activate = Effect.fnUntraced(function* (state: State, entry: Entry) {
   entry.status = "active";
   entry.error = null;
   changed(state);
-  const apply = entry.apply;
-  const exit = yield* Effect.exit(Scope.provide(scope)(apply(contextFor(state, active))));
+  const exit = yield* Effect.exit(Scope.provide(scope)(applied(entry, contextFor(state, active))));
   if (entry.activation !== active || active.phase === "closing") return;
   if (Exit.isSuccess(exit)) {
     active.phase = "active";
@@ -437,8 +461,34 @@ const unloadEntry = Effect.fnUntraced(function* (state: State, target: string | 
 const unloadNamed = (state: State, name: string) =>
   unloadEntry(state, name).pipe(Effect.andThen(() => reconcile(state)));
 
+/** Whether `key` is one a plugin may inject: a service's, or a contribution's to a point the host made. */
+function isInjectKey(key: unknown): boolean {
+  if (!Predicate.isObject(key) || !Predicate.isString(key.name)) return false;
+  return key.kind === "service" || (key.kind === "contribution" && isPointKey(key.point));
+}
+
+/**
+ * What is wrong with what a plugin says of itself, or null, for code no
+ * compiler read: the kernel reads the keys it injects, and a host lists its
+ * tags, for as long as it is loaded.
+ */
+function metadataIssue({
+  inject = [],
+  tags = [],
+}: {
+  readonly inject?: unknown;
+  readonly tags?: unknown;
+}): string | null {
+  if (!Array.isArray(inject) || !inject.every(isInjectKey))
+    return "inject must be a list of keys, each a service's or one contributionKey(…) makes";
+  if (!Array.isArray(tags) || !tags.every(Predicate.isString)) return "tags must be a list of text";
+  return null;
+}
+
 /** Resolve one immutable load's metadata before activation starts. */
 function pluginEntry(plugin: Plugin, parent: Entry | null, name: string, host: KernelHost): Entry {
+  const issue = metadataIssue(plugin);
+  if (issue !== null) throw refusal(name, "apply-failed", issue);
   const authority: PluginAuthority = parent?.authority ??
     authorityOf(plugin) ?? {
       pointNamespace: plugin.namespace ?? plugin.name,

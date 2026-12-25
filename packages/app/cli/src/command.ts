@@ -30,11 +30,8 @@ import {
 } from "@kb/runtime";
 import { type FailureCode, ResolveError, isDomainError, receiptCodeOf } from "@kb/model";
 import { UsageError, type PlannedAction } from "./map.ts";
-import { EXIT_USAGE } from "./arguments.ts";
+import { EXIT_FAILED, EXIT_OK, EXIT_USAGE } from "./exit.ts";
 import { filledLines, formatReceipt } from "./format.ts";
-
-export const EXIT_OK = 0;
-export const EXIT_FAILED = 1;
 
 export interface GlobalOpts {
   json?: boolean;

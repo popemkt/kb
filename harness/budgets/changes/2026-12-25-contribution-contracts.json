@@ -1,0 +1,15 @@
+{
+  "reason": "What a repository extension contributes is held to the members its readers use (DESIGN.md → Point specifications). @kb/contracts exports extensionContracts, one module of a contract for each point such an extension reaches, which the CLI and the page bind where they decode one: 3,190 bytes measured in the CLI's eager graph, 2,195 in the page's, with the words the kernel refuses a contribution in.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 3300,
+      "modules": 1
+    },
+    "page-eager": {
+      "bytes": 2200
+    },
+    "surface": {
+      "@kb/contracts": 1
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "reason": "Opening a sealed tree to its owner and removing it is one module of @kb/workspace-fs, which the installed extensions' store, in the CLI's graph, removes a tree through.",
+  "raise": {
+    "cli-closure": {
+      "modules": 1
+    }
+  }
+}

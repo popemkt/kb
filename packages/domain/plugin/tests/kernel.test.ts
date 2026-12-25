@@ -6,6 +6,7 @@ import {
   Service,
   definePlugin,
   makeKernel,
+  type ContributionEntry,
   type Kernel,
   type Plugin,
   type PluginContext,
@@ -289,6 +290,78 @@ describe("failure is atomic", () => {
     });
     expect(failure(kernel.load(broken))?.reason).toBe("apply-failed");
     expect(ids(kernel)).toEqual([]);
+    run(kernel.load(greeter("next", "ok")));
+    expect(ids(kernel)).toEqual(["next.ok"]);
+  });
+
+  test.each<[string, unknown, string]>([
+    ["nothing", undefined, "a contribution is { id, value }"],
+    ["one with no id", { value: "" }, "a contribution needs an id"],
+    ["one with no value", { id: "x", text: "" }, "contribution x has no value"],
+    [
+      "aliases that are no list",
+      { id: "x", aliases: "y", value: "" },
+      "its aliases must be a list",
+    ],
+  ])("contributing %s is refused, with its point", (_what, item, message) => {
+    const kernel = makeKernel({ host: "registry" });
+    const broken = definePlugin({
+      name: "broken",
+      apply: (ctx) => Effect.asVoid(ctx.contribute(Greetings, item as ContributionEntry<string>)),
+    });
+    const error = failure(kernel.load(broken));
+    expect(error?.reason).toBe("invalid-contribution");
+    expect(error?.message).toStartWith(`${Greetings.name}: `);
+    expect(error?.message).toContain(message);
+    expect(ids(kernel)).toEqual([]);
+  });
+
+  test.each<[string, () => unknown, string]>([
+    [
+      "throws",
+      () => {
+        throw new Error("boom");
+      },
+      "boom",
+    ],
+    ["returns nothing", () => undefined, "apply must return an Effect, and returned undefined"],
+    [
+      "returns a function",
+      () => () => Effect.void,
+      "apply must return an Effect, and returned function",
+    ],
+    [
+      "returns a promise",
+      () => Promise.reject(new Error("unheard")),
+      "apply must return an Effect, and returned a promise",
+    ],
+  ])("an apply that %s is a failed plugin, not a crashed kernel", (_what, returns, message) => {
+    const kernel = makeKernel({ host: "registry" });
+    // As JavaScript no compiler checked.
+    const broken = definePlugin({ name: "broken", apply: () => Effect.void });
+    Reflect.set(broken, "apply", returns);
+    const error = failure(kernel.load(broken));
+    expect([error?.plugin, error?.reason, error?.message]).toEqual([
+      "broken",
+      "apply-failed",
+      message,
+    ]);
+    expect(statusOf(kernel, "broken")).toBe("failed");
+    run(kernel.load(greeter("next", "ok")));
+    expect(ids(kernel)).toEqual(["next.ok"]);
+  });
+
+  test.each<[string, object, string]>([
+    ["injects a key that is not there", { inject: [undefined] }, "inject must be a list of keys"],
+    ["injects a point", { inject: [Greetings] }, "inject must be a list of keys"],
+    ["injects a name", { inject: "clock" }, "inject must be a list of keys"],
+    ["has tags that are no text", { tags: [1] }, "tags must be a list of text"],
+  ])("a plugin that %s is not loaded, and the next one is", (_what, says, message) => {
+    const kernel = makeKernel({ host: "registry" });
+    // As JavaScript no compiler checked.
+    const broken = Object.assign(definePlugin({ name: "broken", apply: () => Effect.void }), says);
+    expect(failure(kernel.load(broken))?.message).toStartWith(message);
+    expect(statusOf(kernel, "broken")).toBeUndefined();
     run(kernel.load(greeter("next", "ok")));
     expect(ids(kernel)).toEqual(["next.ok"]);
   });

@@ -25,7 +25,7 @@ import { basename, join, normalize } from "node:path";
 import { Clock, Effect, Option, Schema } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { writeErr } from "@kb/runtime";
-import { containedFile } from "@kb/workspace-fs";
+import { containedFile, openTree, removeTree } from "@kb/workspace-fs";
 
 /**
  * Where the bundler writes its output inside `ui/dist` (the UI's Vite
@@ -89,7 +89,9 @@ const writeWhole = Effect.fn("kb.ui.builds.writeWhole")(function* (path: string,
 /**
  * Write the build's files and record under a staging name, then publish them
  * as `dir` by one rename. Another server of the same build may publish it
- * first; its copy is the same.
+ * first; its copy is the same. The files are copied with the modes a package
+ * gave them, which may be read-only, so the copy's folders are opened: the
+ * archive's own, for kb and its owner to remove.
  */
 const publish = Effect.fn("kb.ui.builds.publish")(function* (
   archive: string,
@@ -102,6 +104,7 @@ const publish = Effect.fn("kb.ui.builds.publish")(function* (
   yield* Effect.gen(function* () {
     yield* fs.makeDirectory(staging, { recursive: true });
     yield* fs.copy(digestNamed, join(staging, DIGEST_NAMED_DIR));
+    yield* openTree(join(staging, DIGEST_NAMED_DIR));
     yield* fs.writeFileString(join(staging, RECORD), record);
     yield* fs
       .rename(staging, dir)
@@ -112,8 +115,18 @@ const publish = Effect.fn("kb.ui.builds.publish")(function* (
           ),
         ),
       );
-  }).pipe(Effect.ensuring(Effect.ignore(fs.remove(staging, { recursive: true, force: true }))));
+  }).pipe(Effect.ensuring(Effect.ignore(removeTree(staging))));
 });
+
+/** The archive never stops the server that keeps it: a failure is said, as `what` it costs and why. */
+const orSay = (what: string) =>
+  Effect.catch((error: { readonly message: string }) =>
+    Effect.sync(() => writeErr(`kb ui: ${what}: ${error.message}`)),
+  );
+
+/** Remove one directory of the archive. One that will not go keeps no other from going. */
+const discard = (path: string) =>
+  removeTree(path).pipe(orSay("an old build of the page was not removed"));
 
 /**
  * Remove every build beyond the newest `keep` this listing finds, each whole,
@@ -131,41 +144,36 @@ const prune = Effect.fn("kb.ui.builds.prune")(function* (archive: string, keep: 
       const info = yield* fs.stat(path).pipe(Effect.option);
       const changed = Option.flatMap(info, ({ mtime }) => mtime);
       if (Option.isSome(changed) && now - changed.value.getTime() > ABANDONED_MS)
-        yield* fs.remove(path, { recursive: true, force: true });
+        yield* discard(path);
       continue;
     }
     const text = yield* fs.readFileString(join(path, RECORD)).pipe(Effect.orElseSucceed(() => ""));
     builds.push({ path, at: Option.getOrUndefined(decodeRecord(text))?.at ?? 0 });
   }
-  for (const { path } of builds.toSorted((a, b) => b.at - a.at).slice(keep)) {
-    yield* fs.remove(path, { recursive: true, force: true });
-  }
-});
+  for (const { path } of builds.toSorted((a, b) => b.at - a.at).slice(keep)) yield* discard(path);
+}, orSay("old builds of the page were not removed"));
 
 /**
  * Keep the build `distDir` serves in `archive`, or note that a server started
  * on it again, then remove all but the newest `keep`. Never fails: a server
  * that cannot keep its build still serves it, and says why.
  */
-export const recordBuild = Effect.fn("kb.ui.recordBuild")(
-  function* (archive: string, distDir: string, keep: number = KEEP_BUILDS) {
-    const fs = yield* FileSystem;
-    const build = yield* buildIn(distDir);
-    const digestNamed = join(distDir, DIGEST_NAMED_DIR);
-    if (build === null || !(yield* fs.exists(digestNamed))) return;
-    const dir = join(archive, directoryOf(build));
-    const record = yield* encodeRecord({ build, at: yield* Clock.currentTimeMillis });
-    yield* fs.makeDirectory(archive, { recursive: true });
-    if (yield* fs.exists(dir)) yield* writeWhole(join(dir, RECORD), record);
-    else yield* publish(archive, dir, digestNamed, record);
-    yield* prune(archive, keep);
-  },
-  Effect.catch((error) =>
-    Effect.sync(() =>
-      writeErr(`kb ui: tabs of this build will reload after the next release: ${error.message}`),
-    ),
-  ),
-);
+export const recordBuild = Effect.fn("kb.ui.recordBuild")(function* (
+  archive: string,
+  distDir: string,
+  keep: number = KEEP_BUILDS,
+) {
+  const fs = yield* FileSystem;
+  const build = yield* buildIn(distDir);
+  const digestNamed = join(distDir, DIGEST_NAMED_DIR);
+  if (build === null || !(yield* fs.exists(digestNamed))) return;
+  const dir = join(archive, directoryOf(build));
+  const record = yield* encodeRecord({ build, at: yield* Clock.currentTimeMillis });
+  yield* fs.makeDirectory(archive, { recursive: true });
+  if (yield* fs.exists(dir)) yield* writeWhole(join(dir, RECORD), record);
+  else yield* publish(archive, dir, digestNamed, record);
+  yield* prune(archive, keep);
+}, orSay("tabs of this build will reload after the next release"));
 
 /**
  * The kept copy of `rel`, a path under {@link DIGEST_NAMED_DIR}, from

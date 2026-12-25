@@ -1,3 +1,9 @@
+/**
+ * What a command prints is written whole, however slowly it is read, and a
+ * command whose output can no longer be written says so and ends (DESIGN.md
+ * → Surfaces → CLI): quietly, as SIGPIPE ends a program, when its reader
+ * closed, and with one line and exit 1 for anything else.
+ */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -63,3 +69,60 @@ for (const [name, args, code] of [
     expect(slow.err).toBe(fast.err);
   }, 30_000);
 }
+
+/** Run `line` in bash with `$KB` a kb over the root, and `$1…` the arguments. */
+async function shell(line: string, ...args: string[]) {
+  const child = Bun.spawn(
+    ["bash", "-c", `KB="${KB_SOURCE_BIN} --root ${root} --governance off"; ${line}`, "-", ...args],
+    {
+      env: { ...process.env, KB_HOME: join(root, "home"), KB_DATA: join(root, "data") },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { out, err, code };
+}
+
+const RECEIPT = '{"id":"ext.output.receipt","input":{}}';
+
+test("a reader that has enough ends the command quietly, as SIGPIPE does", async () => {
+  const some = await shell(
+    '$KB --json action-invoke "$1" | head -n 1; exit "${PIPESTATUS[0]}"',
+    RECEIPT,
+  );
+  expect(some).toEqual({ out: "{\n", err: "", code: 141 });
+  // Asked before the command table loads, and by commander itself.
+  for (const flag of ["--version", "--help"]) {
+    const none = await shell('$KB "$1" | true; exit "${PIPESTATUS[0]}"', flag);
+    expect({ flag, ...none }).toEqual({ flag, out: "", err: "", code: 141 });
+  }
+});
+
+test("output that cannot be written is one line, and exit 1", async () => {
+  // A descriptor open for reading alone refuses every write, as a full disk does.
+  for (const args of [["--json", "action-invoke", RECEIPT], ["--version"], ["--help"]]) {
+    const { err, code } = await shell('$KB "$@" 1</dev/null', ...args);
+    expect({ args, code }).toEqual({ args, code: 1 });
+    expect(err).toMatch(/^kb: cannot write its output: [^\n]+\n$/);
+  }
+  // Nowhere to say why either: it still ends, with 1.
+  expect(await shell("$KB --version 1</dev/null 2</dev/null")).toEqual({
+    out: "",
+    err: "",
+    code: 1,
+  });
+});
+
+test("a command goes on when what read its errors is gone", async () => {
+  const { err, code } = await shell("$KB no-such-command");
+  expect(err).not.toBe("");
+  expect(
+    await shell('$KB no-such-command 2>&1 >/dev/null | true; exit "${PIPESTATUS[0]}"'),
+  ).toEqual({ out: "", err: "", code });
+});

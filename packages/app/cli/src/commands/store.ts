@@ -24,16 +24,15 @@ import {
   storeBackupsDef,
   storeRestoreDef,
 } from "@kb/operations";
-import { EXIT_USAGE } from "../arguments.ts";
 import {
   ACTION_INVOKE_WIRE,
-  EXIT_OK,
   cliAction,
   invokeCliEffect,
   kbAction,
   outputLines,
   report,
 } from "../command.ts";
+import { EXIT_OK, EXIT_USAGE } from "../exit.ts";
 import { exampleSeedNodes, isPristine } from "../example.ts";
 
 /** `--store` / `--to`: one of {@link STORE_BACKENDS}, or a usage failure. */

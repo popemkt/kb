@@ -54,8 +54,8 @@ import type { KbRoots } from "./roots.ts";
  * The type is written out first, in the form the extension SDK declares
  * it in, and its schema is held to it both ways: `satisfies` refuses a mode
  * the type does not allow, and `tests/type-first.test.ts` one the schema
- * does not read. The extension loader decodes a contribution's mode through
- * {@link isActionMode}.
+ * does not read. The contract an extension's action is held to
+ * (`extensionContracts`) reads its mode through it.
  */
 export type ActionMode =
   | { readonly kind: "read"; readonly outsideRoot?: true }
@@ -74,10 +74,6 @@ export const ActionModeSchema = z.discriminatedUnion("kind", [
     outsideRoot: z.literal(true).optional(),
   }),
 ]) satisfies z.ZodType<ActionMode>;
-
-export function isActionMode(value: unknown): value is ActionMode {
-  return ActionModeSchema.safeParse(value).success;
-}
 
 /** True when an action with this mode declares that each call needs a person's approval. */
 export function requiresApproval(mode: ActionMode): boolean {

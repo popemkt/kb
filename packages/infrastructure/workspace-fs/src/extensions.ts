@@ -14,6 +14,7 @@ import { dirname, isAbsolute, join, resolve, relative } from "node:path";
 import { Effect, Layer, Schema, Option, Stream } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { containedPath } from "./contained.ts";
+import { disk } from "./errors.ts";
 import { canonicalRoot } from "./ui-presence.ts";
 import {
   SOURCE_LIMITS,
@@ -44,6 +45,7 @@ import {
 } from "@kb/file-write";
 import { filesChanges, filesFingerprint, treeStanding } from "./file-state.ts";
 import { currentData } from "./home.ts";
+import { removeTree } from "./tree.ts";
 
 const emptyLock = (): ExtensionLock => ({
   version: 1,
@@ -51,9 +53,6 @@ const emptyLock = (): ExtensionLock => ({
   marketplaces: {},
   links: [],
 });
-const disk = Effect.fn("extensions.disk")(<A>(run: () => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: ensureDomainError }),
-);
 class MissingExtensionPath extends Schema.TaggedError<MissingExtensionPath>()(
   "Kb/MissingExtensionPath",
   { path: Schema.String },
@@ -103,14 +102,6 @@ const treeFiles = Effect.fn("extensions.treeFiles")(function* (
       return yield* domainError("invalid_input", "extension tree exceeds limits");
   }
   return files;
-});
-const writable = Effect.fn("extensions.writable")(function* (
-  dir: string,
-): Effect.fn.Return<void, ReturnType<typeof domainError>> {
-  const stat = yield* fileInfo(dir);
-  if (stat === null || !stat.isDirectory() || stat.isSymbolicLink()) return;
-  yield* disk(() => chmod(dir, 0o700));
-  for (const name of yield* disk(() => readdir(dir))) yield* writable(join(dir, name));
 });
 const sorted = (value: unknown): string =>
   JSON.stringify(
@@ -355,20 +346,13 @@ const publishTree = Effect.fn("extensions.publish")(function* (
           .filter((path) => path !== stage)
           .toSorted((a, b) => b.length - a.length))
           yield* disk(() => chmod(folder, 0o555));
-        yield* writable(dir);
-        yield* disk(() => rm(dir, { recursive: true, force: true }));
+        yield* removeTree(dir);
         // Cross-directory rename needs a writable directory root; seal it before publishing the pin.
         yield* disk(() => rename(stage, dir));
         yield* disk(() => chmod(dir, 0o555));
         return undefined;
       }),
-    (stage) =>
-      Effect.gen(function* () {
-        yield* writable(stage).pipe(Effect.orElseSucceed(() => undefined));
-        yield* disk(() => rm(stage, { recursive: true, force: true })).pipe(
-          Effect.orElseSucceed(() => undefined),
-        );
-      }),
+    (stage) => Effect.ignore(removeTree(stage)),
   );
 });
 const storeSource = Effect.fn("extensions.store")(function* (
@@ -461,8 +445,7 @@ const collection = Effect.fn("extensions.collection")(function* (
     for (const name of yield* directoryNames(join(data, "store"))) {
       const path = join(data, "store", name);
       if (retained.has(path)) continue;
-      yield* writable(path);
-      yield* disk(() => rm(path, { recursive: true, force: true }));
+      yield* removeTree(path);
       trees.push(name);
     }
     for (const name of yield* directoryNames(join(data, "refs"))) {
@@ -485,8 +468,7 @@ const collection = Effect.fn("extensions.collection")(function* (
     for (const name of yield* directoryNames(join(data, "tmp"))) {
       if (!name.startsWith("tree-")) continue;
       const path = join(data, "tmp", name);
-      yield* writable(path);
-      yield* disk(() => rm(path, { recursive: true, force: true }));
+      yield* removeTree(path);
       stages.push(name);
     }
     return { trees, stages, orphanedLocalLocks };

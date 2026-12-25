@@ -138,6 +138,7 @@ export {
   provideAction,
   provideTemplate,
 } from "./extension.ts";
+export { extensionContracts } from "./extension-contracts.ts";
 export { isLoopbackHost } from "./loopback.ts";
 export { uiAddressOf, uiListenerName } from "./ui-listener.ts";
 export type { ServerListener, UiListener } from "./ui-listener.ts";

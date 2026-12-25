@@ -228,6 +228,11 @@ describe("ActionSchemaError override", () => {
   });
 });
 
+/** A schema library's converter for a schema it has no JSON Schema for. */
+const refuses = () => {
+  throw new Error("no JSON Schema for this");
+};
+
 describe("Standard Schema v1 seam", () => {
   test("zod schemas satisfy Standard Schema v1 and parseBySchema", async () => {
     const schema = z.object({ name: z.string() });
@@ -251,6 +256,27 @@ describe("Standard Schema v1 seam", () => {
     const schema = z.object({ name: z.string(), format: z.enum(["html", "md"]).default("html") });
     expect(schemaToJsonSchema(schema, "input")).toMatchObject({ required: ["name"] });
     expect(schemaToJsonSchema(schema, "output")).toMatchObject({ required: ["name", "format"] });
+  });
+
+  test("a schema JSON Schema cannot say whole is published as far as it can", () => {
+    const schema = z.object({
+      name: z.string(),
+      due: z.date(),
+      long: z.string().transform(Boolean),
+    });
+    expect(schemaToJsonSchema(schema, "output")).toMatchObject({
+      type: "object",
+      properties: { name: { type: "string" }, due: {}, long: {} },
+      required: ["name", "due", "long"],
+    });
+    const converted = {
+      "~standard": {
+        ...schema["~standard"],
+        vendor: "test",
+        jsonSchema: { input: refuses, output: refuses },
+      },
+    };
+    expect(schemaToJsonSchema(converted, "input")).toEqual({ type: "object" });
   });
 
   test("pure Standard Schema v1 (no zod) is accepted", async () => {

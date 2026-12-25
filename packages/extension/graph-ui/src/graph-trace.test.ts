@@ -79,7 +79,9 @@ describe("traceHere", () => {
   it("two nodes nothing joins: says so, by their names", () => {
     const found = answer("01RULE", "01ALONE", ["child"]);
     expect(found.paths).toEqual([]);
-    expect(found.reason?.message).toBe("Nothing connects Rule 1 and Untitled within 6 steps.");
+    expect(found.reason?.message).toBe(
+      "Nothing connects Rule 1 and Untitled within 6 steps, not counting system nodes.",
+    );
   });
 });
 

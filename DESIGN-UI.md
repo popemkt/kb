@@ -348,6 +348,9 @@ be kept, never how it is sent.
     a build another has just published, since a build is removed only whole
     and only by a server that listed it; one a server restarts on while
     another prunes it can still go (GAP [[01M6H0QPT8K2YPY6XV6SM5WRYH]]).
+    A kept build's folders are the archive's own to remove, whatever modes
+    the package it was copied from had, and one that cannot be removed is
+    said and keeps no other from going.
     Every file under `static/` is named by
     its digest, so one the current build lacks is served from whichever kept
     build has it, and never from outside that build's own files; one no kept

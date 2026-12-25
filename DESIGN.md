@@ -3141,9 +3141,12 @@ layer), so neither is computed by the query engine. Plan and prior art:
   bound it; hitting the cap returns the paths found so far with a warning,
   and no path is a reason (`same-node`, `unreached`, or `capped` when the
   cap came before any path, which proves nothing about the rest), never a
-  failure. The read words the reason ("Nothing connects Rule 1 and Chip
-  remove within 6 steps."), as it words a hop: by names, and a node with no
-  name is Untitled, never its id.
+  failure. The read words the reason as it words a hop: by names, and a node
+  with no name is Untitled, never its id. The sentence names every limit the
+  walk was held to, so it is true as it stands: the steps, the kinds unless
+  all were walked, and that system nodes were left out when some were
+  ("Nothing connects Rule 1 and Chip remove by a reference field within 6
+  steps, not counting system nodes.").
   Where several edges join a pair the hop names the most specific: a typed
   relation over a mention over containment, one pointing the walk's way over
   one pointing back.
@@ -3306,7 +3309,7 @@ scope.
 
 Harman-lite (zod) + Effect-native handlers for owned actions:
 
-- `ActionDefinition { id, title, description, mode, callers?, callerOutput?, requestEnvelope?, inputSchema, outputSchema, effect? }` — JSON Schemas from each schema's Standard JSON Schema converter or `z.toJSONSchema`, never hand-written; the inputSchema is published as the side a caller sends, the outputSchema as the side the action returns. Optional `effect` is the Effect-native handler seam for built-ins / bundled extensions.
+- `ActionDefinition { id, title, description, mode, callers?, callerOutput?, requestEnvelope?, inputSchema, outputSchema, effect? }` — JSON Schemas from each schema's Standard JSON Schema converter or `z.toJSONSchema`, never hand-written; the inputSchema is published as the side a caller sends, the outputSchema as the side the action returns. A part JSON Schema has no word for (a date, what a transform returns) is published as any value, so one action's schema never keeps the others from being listed. Optional `effect` is the Effect-native handler seam for built-ins / bundled extensions.
 - **Callers.** An action's `callers` declaration lists the caller kinds that
   may invoke it. Every invocation has a caller, stamped by its surface.
   Nested calls inherit their outer caller. The core checks admission before a
@@ -4550,7 +4553,9 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   and loads children. Everything it registers hangs off its Effect `Scope`,
   so unload closes the scope; a plugin waits as `pending` until what it
   requires exists, and returns to pending when a provider or declarer leaves. A failing
-  `apply` is atomic: nothing it registered survives.
+  `apply` is atomic: nothing it registered survives. One that throws, or
+  returns something other than an Effect, has failed too, and a plugin that
+  injects something other than keys is not loaded; neither stops the host.
 - **The kernel has no events.** A change to its plugins, services or
   contributions is observed one way: `subscribe` and `version`, read
   against `plugins()` and the points, which is how the page renders and how
@@ -6328,9 +6333,21 @@ remains GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
 ## Surfaces
 
 - **CLI** (`commander`, `#!/usr/bin/env bun`): human commands + `kb action-invoke <json>`; `--json` everywhere. `kb --version --json` says which kb this is (`KbVersionSchema` in `@kb/contracts`: its version and the [wire protocol](DESIGN-UI.md#delivery) it serves), and the launcher answers it without loading the command table. Internal command orchestration is Effect (`resolveRootEffect` → `openKbEffect` → `runPlanEffect` / `invokeReceiptEffect`) with an `Effect.runPromise` + exit-code boundary at each Commander surface action (not a claim that the whole process has a single runPromise). Commander itself stays the argv contract.
+  - **When its output cannot be written, the command ends.** A reader that
+    closes stdout early (`kb … | head`) ends it quietly with exit 141, which
+    is what a shell reports of any program SIGPIPE ended. Any other failure,
+    such as a full disk, is one line on stderr and exit 1. The process's
+    entry answers this once (`endWithOutput`), so it holds for commander's
+    help and `kb mcp` too. A slow reader is waited for, and gets all of it.
+    When it is stderr that cannot be written, the command goes on and exits
+    as it would have, so `kb ui` outlives what read its log.
 - **MCP** (`kb mcp`, `@modelcontextprotocol/sdk` stdio): `kb.manifest` as an
   agent, read at each `tools/list` → one tool per action it may call → Effect
   handler (`callToolEffect` / resource Effects via `reloadEffect` + `invokeReceiptEffect`); tool hints from the mode ([Action registry](#action-registry)). SDK request handlers remain Promise-returning; CallTool maps Fail/Die to `isError`, resource Fail/Die to JSON-RPC `-32603`.
+  - **It ends with its client.** A client on stdio is done when it closes
+    stdin. `kb mcp` then answers every request it had read (one the client
+    cancelled gets no answer), closes the store and exits 0. A message larger
+    than the transport takes (10 MB) ends it with why, and exit 1.
   - **Over Streamable HTTP** (`kb mcp --listen <address>`, `app/mcp/src/http.ts`).
     It serves the same server over a second transport. One `McpSession`,
     the root opened once with its tools, answers every transport. stdio
@@ -7952,6 +7969,18 @@ are `CORE_POINT_DEFINITIONS`; a family's are exported by its shared package.
 The page keys and owners read those values, so host metadata can be read
 without importing page implementation code.
 
+A contribution is checked before it is taken, and one that is refused refuses
+its plugin whole. At every point the kernel asks that it is a contribution:
+an id, a value, and aliases that are ids. A point's `contract`, a Standard
+Schema, then decodes the value. The compiler holds what kb ships to its
+point's type. A repository extension is code no compiler read, and a host
+reads what it contributed on every call, so its authority also carries a
+contract for each `kb.*`, `action/*` and `tx/*` point it reaches
+(`extensionContracts` in `@kb/contracts`): the members that point's readers
+use. The extension is reported by its file, with the point, the contribution
+and the member that is wrong. Of the `ui.*` points, only colour tokens and
+value kinds have a contract (GAP [[01MAP57GS7JYRPC9187KXGKAY0]]).
+
 A spec may say what the point is for (`about`): its `title`, the `noun` for
 what a plugin contributes to it, a one-sentence `summary`, and, for a point a
 call goes through, the step it acts at (`at`, one of `CALL_STAGES`). It is
@@ -7985,10 +8014,9 @@ origin inspection, not proof that a particular target is registered and not a
 replacement grant. A native source without an implementation digest does not
 by itself authenticate an implementation for a persistent grant.
 
-Typed point-name references resolve through that same reader. A declaration's
-Standard Schema contract decodes contributions before admission; a failure
-refuses the plugin atomically. The extension report shows declarations, their
-specs, contributors, and waiting point requirements.
+Typed point-name references resolve through that same reader. The extension
+report shows declarations, their specs, contributors, and waiting point
+requirements.
 
 
 ### Capability admission

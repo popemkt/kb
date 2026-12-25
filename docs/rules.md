@@ -106,6 +106,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Draw links as screen-space quads (three's Line2NodeMaterial / LineSegments2 with a per-instance width updated in place, or a TSL quad strip), sized by the square root of weight, keeping the one-draw batch and no per-frame allocation.
 - **node** — `01M3AZSFJ9A8K8FYGHF5ADEAPT`
 
+### GAP: a `ui.*` point states no contract but colour tokens' and value kinds', so a malformed contribution to one is found where it is used
+
+- **expected** — Every point a repository extension can contribute to is held to a contract of the members its readers use, so a malformed contribution refuses its own plugin by file.
+- **current** — The kernel refuses an item with no id or value at every point, and `extensionContracts` covers the `kb.*`, `action/*` and `tx/*` points. The other `ui.*` points (views, routes, sidebar, node-sections, docks, overlays, commands, palette-steps, action-reviews, option-previews, key-contexts, keybindings, backdrops, backdrop-actions, design-systems) and the points families declare for the page take any value.
+- **impact** — An extension with a wrong member loads, then fails or does nothing where it is drawn, with no message naming its file. A key context that is a number and a `keyboard` that is text are accepted silently.
+- **closes** — A contract for each `ui.*` point where its type is, added to what the page binds to an extension's page half, loaded lazily or paid for in page-eager, and a page test like refused-contributions.test.ts.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAP57GS7JYRPC9187KXGKAY0`
+
 ### GAP: a 3D capture briefly shows two frames
 
 - **expected** — no visible flash

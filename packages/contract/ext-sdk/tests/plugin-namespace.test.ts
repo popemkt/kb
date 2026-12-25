@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Effect, Exit, Result } from "effect";
 import { makeKernel, PointName, type PluginContext } from "@kb/plugin";
 import { EXTENSION_SDK, TxAfterPoint, onCommit } from "@kb/contracts";
-import { decodeExtensionPlugin } from "../src/module.ts";
+import { decodeExtensionModule, decodeExtensionPlugin } from "../src/module.ts";
 
 test("the host refuses a stranger's namespace before it can run", () => {
   const decoded = decodeExtensionPlugin(
@@ -40,6 +40,19 @@ test("the host binds declaration authority while preserving contribution ids", (
     Effect.runSync(kernel.shutdown);
   }
 });
+test.each<[object, string]>([
+  [{ tags: "ui" }, '["tags"]'],
+  [{ tags: [1] }, '["tags"][0]'],
+  [{ refCarriers: [{ field: "sample.f" }] }, '["refCarriers"][0]["refsOf"]'],
+  [{ refCarriers: [{ refsOf: "none" }] }, '["refCarriers"][0]["refsOf"]'],
+])("a declaration with %j is refused by its member", (says, member) => {
+  const decoded = decodeExtensionModule(
+    { declaration: { name: "sample", label: "Sample", ...says } },
+    "sample",
+  );
+  expect(Result.isFailure(decoded) ? decoded.failure : "taken").toContain(`at ${member}`);
+});
+
 test("the extension SDK does not serve a point constructor", () => {
   expect(Object.hasOwn(EXTENSION_SDK, "Point")).toBe(false);
 });

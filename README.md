@@ -123,13 +123,62 @@ working notes for agents and people alike.
 kb ext sdk --write   # writes .kb/sdk.d.ts matching this kb binary
 ```
 
+An extension is one module, such as `.kb/extensions/greet.ts`. It exports a
+`declaration` and default-exports the plugin that contributes what it adds:
+
 ```ts
 /// <reference path="../sdk.d.ts" />
-import type { ExtensionAction } from "kb-ext-sdk";
+import {
+  ActionPoint,
+  Effect,
+  defineExtension,
+  definePlugin,
+  extensionNamespace,
+  provideAction,
+} from "kb-ext-sdk";
 
-const actions: ExtensionAction[] = [/* … */];
-export default actions;
+// A schema is anything with a `parse` that throws on what it will not take.
+const inputSchema = {
+  parse(input: unknown) {
+    const { name } = input as { readonly name?: unknown };
+    if (typeof name !== "string") throw new Error("name must be text");
+    return { name };
+  },
+};
+const outputSchema = { parse: (output: unknown) => output };
+
+export const declaration = defineExtension({ name: "greet", label: "Greet" });
+
+export default definePlugin({
+  name: declaration.name,
+  namespace: extensionNamespace(declaration.name),
+  apply: (ctx) =>
+    ctx.contribute(
+      ActionPoint,
+      provideAction({
+        id: "greet",
+        title: "Greet",
+        description: "Says hello to a name",
+        mode: { kind: "read" },
+        inputSchema,
+        outputSchema,
+        effect: ({ name }: { readonly name: string }) =>
+          Effect.succeed({ message: `hello ${name}` }),
+      }),
+    ),
+});
 ```
+
+It runs once you trust its code on this machine, in a terminal:
+
+```bash
+kb ext trust greet
+kb action-invoke '{"id":"ext.greet.greet","input":{"name":"kb"}}'
+```
+
+[DESIGN.md → Core boundary & extensions](DESIGN.md#core-boundary--extensions)
+says what else an extension can add, and
+[docs/extensions](docs/extensions/README.md) how one is packaged and shared.
 
 No repo-relative imports, no npm install of kb. Regenerate the embedded
 string after changing `packages/contract/ext-sdk/src/surface.ts`: `bun run gen:ext-sdk`.
