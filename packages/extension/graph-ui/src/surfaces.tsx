@@ -1,4 +1,4 @@
-import { lazy, use } from "react";
+import { use } from "react";
 import { GraphIcon } from "@phosphor-icons/react";
 import type { ParamsOf } from "@kb/views";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@kb/graph";
 import {
   keptLoad,
+  lazy,
   navigate,
   NotFound,
   paramsOf,

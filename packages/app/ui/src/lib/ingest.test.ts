@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /**
  * A text host's paste and drop port (DESIGN-UI.md → Paste and drop): what a
  * claim makes is written at the row through the page's writes; what every
@@ -280,4 +281,22 @@ describe("a pasted outline's source row", () => {
       ["Pasted 2 nodes. #123 and #design are not tags here, so they stayed as text.", "info"],
     ]);
   });
+
+  it.each(["typed on in the same row", "gone to another row"])(
+    "leaves the caret with a person who has %s before the server answered",
+    async (went) => {
+      const rows = [document.createElement("button"), document.createElement("button")] as const;
+      document.body.append(...rows);
+      const [source, other] = rows;
+      source.focus();
+      expect(paste()).toBe(true);
+      if (went.startsWith("typed")) source.append("words");
+      else other.focus();
+      accept.resolve({ ids: ["n.made"], text: [] });
+      show(wire("n.parent", "parent", ["n.made"]), wire("n.made", "one"));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(carets).toEqual([]);
+      for (const row of rows) row.remove();
+    },
+  );
 });

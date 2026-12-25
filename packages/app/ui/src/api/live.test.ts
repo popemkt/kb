@@ -91,6 +91,9 @@ describe("live wiring: a gap is caught up, a snapshot is the fallback", () => {
       },
       announce: (state) => announced.push(state),
       idle: () => idle.promise,
+      away: () => false,
+      reachable: () => Promise.resolve(true),
+      onReachable: () => () => {},
       carry: () => {},
       reload: () => reloaded.resolve(),
     });

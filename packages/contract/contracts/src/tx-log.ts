@@ -104,6 +104,8 @@ export interface TxRecord {
   readonly session?: string;
   /** The caller's label for the work that call belonged to, when it stated one (`KbTx.via`). */
   readonly via?: string;
+  /** That call's own id, when its caller may send it again (`KbTx.callId`). */
+  readonly callId?: string;
 }
 
 /**
@@ -149,6 +151,14 @@ export interface TxTail {
    * current state without reading it; the rule is {@link committedSpan}.
    */
   committedSince(from: StoreFingerprint): TailSpan | null;
+
+  /**
+   * Whether a record here was committed by the call `callId` names: what
+   * tells a call sent again from a new one (DESIGN.md → Action registry → A
+   * call that is repeated). As far back as the tail reaches, whichever
+   * session or process committed it.
+   */
+  holdsCall(callId: string): boolean;
 
   /**
    * Replace the tail's contents with `txs`, revs and all.

@@ -29,7 +29,7 @@ import {
   type StoreFingerprint,
   type TxRecord,
 } from "@kb/contracts";
-import { CurrentCommitFrame } from "./commit-frame.ts";
+import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import { holdsFor, lockControlRefusal, personWriteRefusal } from "./write-refusal.ts";
@@ -206,17 +206,19 @@ const retryCommit = Effect.fnUntraced(function* <A, E, R>(
 
 /**
  * Who made a call, as what it commits records them (`TxRecord`): its actor,
- * the person it was made for, its tab session and its via, each only when
- * said. Recorded with what it wrote; nothing decides by it.
+ * the person it was made for, its tab session, its via and its id, each only
+ * when said. Recorded with what it wrote; nothing decides by it but its id,
+ * which tells the same call sent again (`isRepeat`).
  */
 function callRecord(invocation: ActionInvocation | undefined): Omit<TxRecord, "at" | "origin"> {
   if (invocation === undefined) return {};
-  const { actor, person, session, via } = invocation;
+  const { actor, person, session, via, callId } = invocation;
   return {
     actor,
     ...(person === undefined ? {} : { person }),
     ...(session === undefined ? {} : { session }),
     ...(via === undefined ? {} : { via }),
+    ...(callId === undefined ? {} : { callId }),
   };
 }
 
@@ -238,6 +240,10 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     return yield* domainError("invalid_input", `invalid graph transaction: ${integrityError}`);
   }
   const call = yield* CurrentCall;
+  const frame = yield* CurrentCommitFrame;
+  if (call !== null && isRepeat(call.invocation, frame, store)) {
+    return yield* domainError("internal", `${call.invocation.id} was committed already`);
+  }
   if (systemWrites !== "system") {
     const holds = holdsFor(call);
     const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
@@ -313,7 +319,6 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
         yield* reloadEffect(ctx);
       }
       ctx.log.refresh();
-      const frame = yield* CurrentCommitFrame;
       if (frame !== null) yield* frame.capture(commit);
     }),
   );

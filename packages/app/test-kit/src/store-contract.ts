@@ -65,7 +65,11 @@ import {
   unfoldedSeedNodesSurviveOpening,
   viewTypeOrderSurvivesOpening,
 } from "./seed-opening-contract.ts";
-import { commitReceiptNamesItsWrite, tailRecordsWhoCommitted } from "./commit-record-contract.ts";
+import {
+  aRepeatedCallCommitsOnce,
+  commitReceiptNamesItsWrite,
+  tailRecordsWhoCommitted,
+} from "./commit-record-contract.ts";
 import { viewsMigrateRewritesLegacyShapes } from "./view-migration-contract.ts";
 import {
   commitAfterAnotherWriterMergesIntoIt,
@@ -282,6 +286,10 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   [
     "the tail records who made each commit, in which tab session and via what, and a reopened store reads them back",
     tailRecordsWhoCommitted,
+  ],
+  [
+    "a call sent again under its id commits once: later, from another session, or at the same time",
+    aRepeatedCallCommitsOnce,
   ],
   ["a commit merges into what is there: upserts overwrite, deletes remove", commitMerges],
   ["the fingerprint is stable across loads and moves when the content does", fingerprintTracks],

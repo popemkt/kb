@@ -18,7 +18,7 @@ import { takeWriteLock } from "@kb/contracts";
 import { domainError, isDomainError, type DomainError } from "@kb/model";
 
 /** Bumped when the table shape changes; stored in `meta` so a file can say. */
-const SCHEMA_VERSION = "8";
+const SCHEMA_VERSION = "9";
 
 /**
  * `meta.rev` is the store's commit mark, and the database keeps it: a trigger
@@ -93,18 +93,20 @@ function migrate(db: Database): void {
        person TEXT,
        session TEXT,
        via TEXT,
+       callId TEXT,
        ops TEXT NOT NULL,
        mark TEXT NOT NULL,
        base TEXT
      )`,
   );
-  // Schemas 4–8 each added one optional column to the tail.
+  // Schemas 4–9 each added one optional column to the tail.
   const columns = tailColumns(db);
-  for (const name of ["actor", "session", "via", "base", "person"]) {
+  for (const name of ["actor", "session", "via", "base", "person", "callId"]) {
     if (!columns.includes(name)) {
       db.run(`ALTER TABLE tx ADD COLUMN ${name} TEXT`);
     }
   }
+  db.run("CREATE INDEX IF NOT EXISTS tx_call ON tx (callId) WHERE callId IS NOT NULL");
   db.run(
     `INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}'), ('rev', '0')
      ON CONFLICT(key) DO NOTHING`,

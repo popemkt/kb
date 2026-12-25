@@ -1,8 +1,8 @@
-import { lazy } from "react";
 import { FlaskIcon } from "@phosphor-icons/react";
 import { labPath } from "./routes";
 import { LAB_SCENE_IDS, LabView, type LabParams } from "@kb/lab";
 import {
+  lazy,
   navigate,
   paramsOf,
   SidebarRow,

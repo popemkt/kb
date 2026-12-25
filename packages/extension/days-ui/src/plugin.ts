@@ -1,10 +1,10 @@
-import { lazy } from "react";
 import { Effect } from "effect";
 import { familyTags } from "@kb/contracts";
 import { capturesToday, DAYS_IDS, daysExtension, daysPlugin, showsTouched } from "@kb/days";
 import { refValuesOf } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
 import {
+  lazy,
   BrowserHostService,
   browserHost,
   CaptureTargetService,

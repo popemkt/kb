@@ -1,7 +1,7 @@
-import { lazy } from "react";
 import { ImagesSquareIcon } from "@phosphor-icons/react";
 import { GalleryView, type ComposerParams } from "@kb/gallery";
 import {
+  lazy,
   navigate,
   paramsOf,
   SidebarRow,

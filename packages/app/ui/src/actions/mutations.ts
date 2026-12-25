@@ -4,28 +4,55 @@
 import { ASSET_MAX_BYTES, personWriteRefusal } from "@kb/operations";
 import { ulid } from "ulid";
 import { z } from "zod";
+import * as kit from "@kb/ui-sdk";
+import * as viewSpecs from "@kb/views";
 import type { FrameViewKey, SortSpec, ViewConfig, ViewFilter } from "@kb/views";
 import type { FieldType, KbNode, StoreTx, Writable } from "@kb/model";
 import { runOptimistic, type RunOptimisticResult, writeHere } from "@/actions/optimistic";
 import {
+  frameSettingEdit,
+  frameViewIs,
   planAddChild,
+  planAddFieldTargetTag,
   planAddMatching,
   planAddRootNode,
   planAddTag,
+  planAddTagField,
   planDefineField,
+  planDefineOntology,
   planDefineTag,
   planDelete,
+  planEditFrameView,
   planIndent,
   planInitializeProp,
   planInsertSibling,
+  planMakeDefaultView,
   planMergeInto,
   planMergeWithPrevious,
   planMove,
   planMoveNodes,
+  planMoveToGroup,
   planNewQueryNode,
+  planOntologyAddExtends,
+  planOntologyAddInclude,
+  planOntologyAddMember,
+  planOntologyExclude,
+  planOntologyRemoveExtends,
+  planOntologyRemoveInclude,
+  planOntologyRemoveMember,
+  planOntologySetClosure,
+  planOntologySetQuery,
+  planOntologyUnexclude,
   planOutdent,
+  planProposeView,
+  planRemoveFieldTargetTag,
   planRemoveTag,
+  planRemoveTagField,
+  planReplaceField,
+  planSetFieldTargetQuery,
+  planSetFieldType,
   planSetProp,
+  planSetTagColor,
   planSplit,
   planToggleChecks,
   planTogglePins,
@@ -246,7 +273,6 @@ async function editFrameViewIn(
   frameId: string,
   edit: FrameViewEdit,
 ): Promise<void> {
-  const { planEditFrameView } = await import("@/actions/plan");
   const newViewId = ulid();
   const plan = planEditFrameView(wire(), frameId, edit, newViewId);
   if (plan === null) return;
@@ -264,9 +290,9 @@ async function editFrameViewIn(
 }
 
 /** The frame settings a frame's view node holds now. */
-async function frameConfig(frameId: string): Promise<ViewConfig> {
-  const { frameConfigOf, schemaOf } = await import("@kb/ui-sdk");
-  return frameConfigOf(shownNodes().get(frameId), schemaOf(useGraphStore.getState()));
+// GAP [[01MANJR4CVWBVVKNJYVWN033F3]] `kit` and `viewSpecs` are imported whole: by name, the cohesion ledger counts groups it may not add
+function frameConfig(frameId: string): ViewConfig {
+  return kit.frameConfigOf(shownNodes().get(frameId), kit.schemaOf(useGraphStore.getState()));
 }
 
 interface WriteScope {
@@ -363,37 +389,30 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
 function schemaWrites({ applyPlan }: WriteScope) {
   return {
     async addTagField(tagId: string, fieldId: string): Promise<void> {
-      const { planAddTagField } = await import("@/actions/plan");
       await applyPlan(planAddTagField(wire(), tagId, fieldId));
     },
 
     async removeTagField(tagId: string, fieldId: string): Promise<void> {
-      const { planRemoveTagField } = await import("@/actions/plan");
       await applyPlan(planRemoveTagField(wire(), tagId, fieldId));
     },
 
     async setTagColor(tagId: string, color: string | null): Promise<void> {
-      const { planSetTagColor } = await import("@/actions/plan");
       await applyPlan(planSetTagColor(wire(), tagId, color));
     },
 
     async setFieldType(fieldId: string, fieldType: FieldType): Promise<void> {
-      const { planSetFieldType } = await import("@/actions/plan");
       await applyPlan(planSetFieldType(wire(), fieldId, fieldType));
     },
 
     async addFieldTargetTag(fieldId: string, tagId: string): Promise<void> {
-      const { planAddFieldTargetTag } = await import("@/actions/plan");
       await applyPlan(planAddFieldTargetTag(wire(), fieldId, tagId));
     },
 
     async removeFieldTargetTag(fieldId: string, tagId: string): Promise<void> {
-      const { planRemoveFieldTargetTag } = await import("@/actions/plan");
       await applyPlan(planRemoveFieldTargetTag(wire(), fieldId, tagId));
     },
 
     async setFieldTargetQuery(fieldId: string, edn: string | null): Promise<void> {
-      const { planSetFieldTargetQuery } = await import("@/actions/plan");
       await applyPlan(planSetFieldTargetQuery(wire(), fieldId, edn));
     },
 
@@ -532,7 +551,6 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
     async proposeView(
       proposal: Parameters<PageWrites["proposeView"]>[0],
     ): ReturnType<PageWrites["proposeView"]> {
-      const { planProposeView } = await import("@/actions/plan");
       const id = ulid();
       const written = await runPlan(planProposeView(proposal, id));
       return written.ok ? { id } : { refused: written.refused ?? "view.propose was refused" };
@@ -703,43 +721,35 @@ function ontologyWrites({ applyPlan }: WriteScope) {
 
     async defineOntology(name = "New ontology"): Promise<string | null> {
       const newId = ulid();
-      const { planDefineOntology } = await import("@/actions/plan");
       const ok = await applyPlan(planDefineOntology(name, newId));
       return ok ? newId : null;
     },
 
     async ontologyAddInclude(ontoId: string, tagId: string): Promise<void> {
-      const { planOntologyAddInclude } = await import("@/actions/plan");
       await applyPlan(planOntologyAddInclude(wire(), ontoId, tagId));
     },
 
     async ontologyRemoveInclude(ontoId: string, tagId: string): Promise<void> {
-      const { planOntologyRemoveInclude } = await import("@/actions/plan");
       await applyPlan(planOntologyRemoveInclude(wire(), ontoId, tagId));
     },
 
     async ontologyAddMember(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyAddMember } = await import("@/actions/plan");
       await applyPlan(planOntologyAddMember(wire(), ontoId, nodeId));
     },
 
     async ontologyRemoveMember(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyRemoveMember } = await import("@/actions/plan");
       await applyPlan(planOntologyRemoveMember(wire(), ontoId, nodeId));
     },
 
     async ontologyExclude(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyExclude } = await import("@/actions/plan");
       await applyPlan(planOntologyExclude(wire(), ontoId, nodeId));
     },
 
     async ontologyUnexclude(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyUnexclude } = await import("@/actions/plan");
       await applyPlan(planOntologyUnexclude(wire(), ontoId, nodeId));
     },
 
     async ontologyAddExtends(ontoId: string, parentId: string): Promise<boolean> {
-      const { planOntologyAddExtends } = await import("@/actions/plan");
       const plan = planOntologyAddExtends(wire(), ontoId, parentId);
       if (!plan) {
         toast("That would make an ontology extend itself");
@@ -749,17 +759,14 @@ function ontologyWrites({ applyPlan }: WriteScope) {
     },
 
     async ontologyRemoveExtends(ontoId: string, parentId: string): Promise<void> {
-      const { planOntologyRemoveExtends } = await import("@/actions/plan");
       await applyPlan(planOntologyRemoveExtends(wire(), ontoId, parentId));
     },
 
     async ontologySetQuery(ontoId: string, edn: string): Promise<void> {
-      const { planOntologySetQuery } = await import("@/actions/plan");
       await applyPlan(planOntologySetQuery(wire(), ontoId, edn));
     },
 
     async ontologySetClosure(ontoId: string, mode: "none" | "descendants"): Promise<void> {
-      const { planOntologySetClosure } = await import("@/actions/plan");
       await applyPlan(planOntologySetClosure(wire(), ontoId, mode));
     },
   };
@@ -768,17 +775,14 @@ function ontologyWrites({ applyPlan }: WriteScope) {
 function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
   return {
     async makeDefaultView(hostId: string, viewId: string): Promise<void> {
-      const { planMakeDefaultView } = await import("@/actions/plan");
       await applyPlan(planMakeDefaultView(wire(), hostId, viewId));
     },
 
     async setFrameView(frameId: string, view: FrameViewKey): Promise<void> {
-      const { frameViewIs } = await import("@/actions/plan");
       await editFrameView(frameId, frameViewIs(view.option));
     },
 
     async replaceField(nodeId: string, fieldId: string, values: PropValue[]): Promise<void> {
-      const { planReplaceField } = await import("@/actions/plan");
       await applyPlan(planReplaceField(wire(), nodeId, fieldId, values));
     },
 
@@ -790,12 +794,11 @@ function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
       key: K,
       value: Writable<ViewConfig[K]>,
     ): Promise<void> {
-      const { frameSettingEdit } = await import("@/actions/plan");
       await editFrameView(frameId, frameSettingEdit(key, value));
     },
 
     async toggleViewSort(frameId: string, fieldId: string): Promise<void> {
-      const current = (await frameConfig(frameId)).sort;
+      const current = frameConfig(frameId).sort;
       const existingIndex = current.findIndex((s) => s.fieldId === fieldId);
 
       let nextSort: SortSpec[];
@@ -812,26 +815,24 @@ function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
     },
 
     async setColumnWidth(frameId: string, fieldId: string, widthPx: number): Promise<void> {
-      const nextColwidth = { ...(await frameConfig(frameId)).colwidth, [fieldId]: widthPx };
+      const nextColwidth = { ...frameConfig(frameId).colwidth, [fieldId]: widthPx };
       await writes().setFrameSetting(frameId, "colwidth", nextColwidth);
     },
 
     async addViewFilter(frameId: string, filter: ViewFilter): Promise<void> {
-      const next = [...(await frameConfig(frameId)).filters, filter];
+      const next = [...frameConfig(frameId).filters, filter];
       await writes().setFrameSetting(frameId, "filters", next);
     },
 
     async removeViewFilter(frameId: string, filter: ViewFilter): Promise<void> {
-      const { serializeViewFilter } = await import("@kb/views");
-      const gone = serializeViewFilter(filter);
-      const next = (await frameConfig(frameId)).filters.filter(
-        (f) => serializeViewFilter(f) !== gone,
+      const gone = viewSpecs.serializeViewFilter(filter);
+      const next = frameConfig(frameId).filters.filter(
+        (f) => viewSpecs.serializeViewFilter(f) !== gone,
       );
       await writes().setFrameSetting(frameId, "filters", next);
     },
 
     async moveToGroup(nodeId: string, fieldId: string, value: PropValue | null): Promise<void> {
-      const { planMoveToGroup } = await import("@/actions/plan");
       await applyPlan(planMoveToGroup(wire(), nodeId, fieldId, value));
     },
   };

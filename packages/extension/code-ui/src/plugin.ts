@@ -1,9 +1,8 @@
-import { lazy } from "react";
 import { familyTags } from "@kb/contracts";
 import { Effect } from "effect";
 import { CodeView, DEFAULT_GRANT, codeExtension, codePlugin } from "@kb/code";
 import { definePlugin } from "@kb/plugin";
-import { BrowserHostService, provideView, ScriptHostService, ViewPoint } from "@kb/ui-sdk";
+import { lazy, BrowserHostService, provideView, ScriptHostService, ViewPoint } from "@kb/ui-sdk";
 
 /** The code view's page, in a chunk of its own. */
 const CodePage = lazy(() => import("./code-page").then((m) => ({ default: m.CodePage })));

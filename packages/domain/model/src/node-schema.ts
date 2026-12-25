@@ -111,6 +111,7 @@ const KbTxSchema = Schema.Struct({
   person: Schema.optionalKey(PersonRefSchema),
   session: Schema.optionalKey(Schema.String),
   via: Schema.optionalKey(Schema.String),
+  callId: Schema.optionalKey(Schema.String),
   ops: Schema.Struct({
     upserts: Schema.Array(Schema.Unknown),
     deletes: Schema.mutable(Schema.Array(Schema.String)),

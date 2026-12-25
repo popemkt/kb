@@ -152,7 +152,8 @@ export { useSlotChain } from "./components/slot-chain";
 export { ViewSlot } from "./components/view-slot";
 
 export { HoldStill } from "./components/hold-still";
-export { deferred } from "./components/deferred";
+export { deferred, lazy } from "./components/deferred";
+export { LazyPart } from "./components/lazy-part";
 
 // The primitives.
 export { Bullet } from "./components/bullet";

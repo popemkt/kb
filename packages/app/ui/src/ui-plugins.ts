@@ -44,6 +44,7 @@ import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES, BUNDLED_CAPABILITIES } from "@k
 import { daysExtension } from "@kb/days";
 import { daysUiPlugin } from "@kb/days-ui";
 import { decodeExtensionPlugin } from "@kb/ext-sdk";
+// oxlint-disable-next-line no-restricted-imports -- the page's one React, handed whole to a page half
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as zod from "zod";

@@ -1,16 +1,9 @@
-import {
-  Suspense,
-  createContext,
-  lazy,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
+  lazy,
+  LazyPart,
   fieldsSectionProps,
   fieldInkOn,
   browserHost,
@@ -624,7 +617,7 @@ export function NodeField({
       onFollow={follow}
     >
       {gallery ? (
-        <Suspense fallback={stack}>
+        <LazyPart fallback={stack}>
           <OptionGallery
             nodeId={nodeId}
             fieldId={fieldId}
@@ -634,7 +627,7 @@ export function NodeField({
             readOnly={readOnly}
             card={card}
           />
-        </Suspense>
+        </LazyPart>
       ) : (
         stack
       )}

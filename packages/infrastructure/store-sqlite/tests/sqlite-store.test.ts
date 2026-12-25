@@ -212,8 +212,8 @@ describe("SqliteStore", () => {
             const version = db
               .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'schema_version'")
               .get();
-            // 8 since the tail records the person behind each commit; see `connection.ts`.
-            expect(present(version, "expected schema_version").value).toBe("8");
+            // 9 since the tail records each commit's call id; see `connection.ts`.
+            expect(present(version, "expected schema_version").value).toBe("9");
           });
         }),
       ),
@@ -413,8 +413,45 @@ describe("SqliteStore", () => {
           expect(made?.person).toEqual(ana);
           withRawConnection(store.path, (db) => {
             expect(db.query("SELECT value FROM meta WHERE key = 'schema_version'").get()).toEqual({
-              value: "8",
+              value: "9",
             });
+          });
+        }),
+      ),
+    ));
+
+  test("a schema-8 tail holds no call, and gains its column and index with the next commit", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* scratchStore;
+          yield* store.commitEffect({ upserts: [node("n-a", "a")], deletes: [] }, { at: AT });
+          yield* store.closeEffect;
+          // Back to schema 8: the tail as it was before the call was recorded.
+          withRawConnection(store.path, (db) => {
+            db.run("DROP INDEX tx_call");
+            db.run("ALTER TABLE tx DROP COLUMN callId");
+            db.run("UPDATE meta SET value = '8' WHERE key = 'schema_version'");
+          });
+          const reopened = new SqliteStore(dirname(dirname(store.path)));
+          yield* Effect.addFinalizer(() => reopened.closeEffect);
+          expect(reopened.txTail.holdsCall("call-b")).toBe(false);
+          yield* reopened.commitEffect(
+            { upserts: [node("n-b", "b")], deletes: [] },
+            { at: AT, callId: "call-b" },
+          );
+          expect(reopened.txTail.entries().map(({ callId }) => callId)).toEqual([
+            undefined,
+            "call-b",
+          ]);
+          expect(reopened.txTail.holdsCall("call-b")).toBe(true);
+          withRawConnection(store.path, (db) => {
+            const plan = db
+              .query<{ detail: string }, []>(
+                "EXPLAIN QUERY PLAN SELECT rev FROM tx WHERE callId = 'call-b' LIMIT 1",
+              )
+              .all();
+            expect(plan.map(({ detail }) => detail).join(" ")).toContain("tx_call");
           });
         }),
       ),

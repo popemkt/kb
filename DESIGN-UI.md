@@ -150,7 +150,12 @@ each id that is still held keeping its local image.
   released when `rev` reaches it, at once if `rev` already has. While the
   replica awaits a snapshot, the snapshot's install decides instead. A write
   the server commits as a no-op causes no frame, and is released the same way.
-- A failed receipt or a thrown push drops its hold at once, then reconciles.
+- A push has two bad outcomes. _Refused_: the server answered with a failed
+  receipt. The hold is dropped at once and the replica reconciles.
+  _Unreached_: no answer came (`api/reach.ts`: the request failed, a gateway
+  answered 502, 503 or 504, or the answer was cut short). The server may
+  have the write or not, so the write keeps its hold, and its row keeps what
+  the person sees, until the lane has an answer.
 - Releasing a hold shows the server image, including an absence, for each of
   its ids that no other hold still holds.
 - Typed text is a write too. The node's first keystroke opens a hold, later
@@ -172,12 +177,29 @@ on the network before it commits locally — Enter splits the row at once, and
 the next keystroke lands in the new one — and no text is pushed after a write
 that followed it, such as the undo or merge that deletes its node. A push the
 server refuses is said once, as a change that was not saved, and its hold is
-dropped. The server writes every call it refuses to its log, by action,
-code, tab session and node ids, never the refusal's message, which may quote
-what was written or what the graph holds (`server/src/invoke.ts`).
+dropped. When it carried a row's text, which no row shows now, the toast says
+how the text begins and holds it (_Copy text_). The server writes every call
+it refuses to its log, by action, code, tab session and node ids, never the
+refusal's message, which may quote what was written or what the graph holds
+(`server/src/invoke.ts`).
 A successful receipt that names different minted IDs also drops the hold
 and asks the server for missed changes. The settled receipt names the IDs
 the server committed.
+
+**A server that is away.** An unreached write parks the lane
+(`session/push-lane.ts`). It stays at the head and what the person does next
+queues behind it in order, with no toast. The lane sends again when the live
+socket opens, or by itself after 500 ms, doubling to 10 s. Every sending of a
+write carries the same call id, so one the server had already is not
+committed twice (DESIGN.md → Action registry → A call that is repeated); its
+answer has no output, and the settled receipt keeps the tab's own. A write
+that was ever sent is never joined by a later keystroke, since the server may
+have it. One that was not still is, so a run of typing waits as one write. An
+action only the server can run does not wait: it fails at once with _kb is
+not reachable. Try again when it is back._ The writes that wait are in this
+tab's memory and nowhere else, as a refused text a toast holds is, so while
+there are any, closing or reloading the tab asks first (the browser's own
+question, `stores/connection.ts`).
 
 **What the table guarantees.**
 
@@ -354,17 +376,34 @@ be kept, never how it is sent.
     server speaks another protocol, or as a fallback when a chunk it asks
     for is gone even so (Vite's `vite:preloadError`, or a view's error
     boundary, which says "kb was updated" meanwhile). It waits until the page
-    is idle: no write the server has not confirmed, no draft open in a field,
-    and a pause in typing and clicking. Before it goes, it writes down where
-    each pane is scrolled and where the caret is; the route and the panes
-    survive a reload already, and the next page puts the rest back
-    (`stores/reload.ts`). Meanwhile a small chip says "kb was updated ·
-    reloads when you pause", with "Reload now". Both causes go through one
+    is idle: no write the server has not confirmed, no refused text that only
+    a toast still has, no draft open in a field, a pause in typing and
+    clicking, and a server that has just answered for the page. Before it
+    goes, it writes down where each pane is scrolled and where the caret is;
+    the route and the panes survive a reload already, and the next page puts
+    the rest back (`stores/reload.ts`). Meanwhile a small chip says "kb was
+    updated · reloads when you pause", with "Reload now", which is off while
+    kb is not reachable. Both causes go through one
     guard, once per build: the tab's session storage records the build it
     reloaded for, so a reload that lands on the same build leaves the chip
     to the person instead of looping, and a reload goes by itself only once
     that record is kept. A page that is not a build (the dev
     server's) follows none (`@kb/ui-sdk` → `lib/stale-build.ts`).
+  - _A view waits for a server that is away._ A chunk that does not arrive is
+    of an older build only when the server answers (a `HEAD` of the page,
+    within 3 s). While it does not, nothing is announced and nothing
+    reloads: the view's place says "kb is not reachable · This page opens
+    when kb is back", with "Try again", and the view opens by itself when
+    the live socket does. A chunk is not asked for at all while the socket
+    is closed and the server does not answer, because Chromium keeps a
+    module that failed to arrive as failed until the page reloads
+    (`askForChunk`). So every lazily loaded component is `@kb/ui-sdk`'s
+    `lazy`, which asks again after a failure; lint refuses `React.lazy`,
+    which does not. Only a view has the place to say what is missing. A part
+    of a page (`LazyPart`, or `deferred`: a dialog, a section under a row,
+    the grid a second pane opens, a theme's art) keeps what stands there
+    while it loads, and leaves the page around it as it is; a part that
+    crashes is still its view's crash (`tests-render/server-away.e2e.ts`).
 - **The graph is made only to be sent.** `/api/graph` is JSON at a
   version: the hub names the state it is of by the index's generation and
   the log's head, and that name is the strong `ETag` of a `no-cache`
@@ -1020,7 +1059,10 @@ what was done, such as a count, a copy or where a move put rows, and
 as a failure and counted as one (`PageEvents.errors`). It may offer one
 action (`ToastAction`: a label and what it runs), drawn as a button beside
 its words only while pressing it would still do what it says (`stands`). A
-toast leaves after 6 seconds, or when it is pressed.
+toast leaves after 6 seconds, or when it is pressed, and at most three show
+at once. One that holds what nothing else still has (`holds`) counts towards
+no limit and stays until it is pressed; only a newer one that holds the same
+takes its place.
 
 **Caret geometry is measured, not guessed.** `lib/caret.ts`
 exposes `readCaretGeometry` (range rects → real line detection),
@@ -3914,7 +3956,8 @@ handler takes it as text.
     adds them after the row through `node.addTree`, in one transaction,
     under the guards every call meets, and puts the caret at the end of
     the last the server answered, once that row reaches the outline, with
-    every row it made that has rows under it open. It
+    every row it made that has rows under it open, unless the person has
+    typed on or gone elsewhere meanwhile: then the caret stays. It
     always names their parent: a top-level row's go to the
     top level (`parent: null`, at its end), never to the capture target
     an omitted parent would mean. A row that held nothing (no text, fields, tags or children)
@@ -4620,13 +4663,30 @@ until "Save workspace".
   is drawn under it, whatever its frame. A route's `frame` says only how its
   page fills its pane (`full`: the page frames itself), never whether the
   shell is drawn, so no contribution can hide or replace the shell's chrome.
-- **The header says what the server is doing.** Its connection word (_live_,
-  _connecting_, _offline_, _idle_) is followed by one quiet note while the
+- **The header says what the server is doing.** Its connection words come
+  from the live socket and the push lane read as one (`connectionOf`,
+  `stores/connection.ts`): _connecting_, _live_, _offline_, _offline · 3 edits
+  waiting_ while writes wait for the server, and _saving…_ while it is given
+  them. A socket that closed reads _offline_ until one opens, however often
+  the tab tries. The words are one status region that is always there, so a
+  change is announced; the toasts' region is always there for the same
+  reason. They are followed by one quiet note while the
   server watches the root's own extensions: _watching .kb/extensions_, the
   folder as the server names it, with a title that says a save there must
   be trusted again (DESIGN.md → Watching the root's own extensions). The
   page holds only what the server last told it (`extensionWatch` in the ui
   store), so a reconnect to a server that does not watch drops the note.
+- **The header fits every width.** It gives up words before targets, by its
+  own width and not the window's, so a side panel's header and a phone's are
+  one. From 640px it shows everything, and search gives up its room before a
+  line is cut. Narrower (`narrow-header`, `index.css`), it keeps its buttons:
+  the sidebar, Back, search, the docks and Settings. Search is its glyph
+  alone, and Forward shows only when there is somewhere to go. The name
+  _kb_, the note about watched extensions and the line about migrations go.
+  The connection words show only when the connection is not _live_, in the
+  room the buttons leave, on up to two lines. Every button is one component
+  (`HeaderButton`): it never narrows, and on a touch screen it is 44px each
+  way with the glyph as it was (`tests-render/header-fits.e2e.ts`).
 - **A pane's body outlives its place on screen** (`pane-bodies.tsx`). Each
   body is drawn once, into an element of its own, under its pane id
   (`PaneContext`, `lib/pane`). The layout only places that element, so
@@ -5152,8 +5212,8 @@ the settings. The record of why is
     unread list as an empty one. The group's address is `#migrations`.
 - **Migrations ready to review.** While any migration is pending, the
   header carries one quiet line beside the connection dot: _1 migration
-  ready to review_ (or _N migrations_). It stays on one line: a narrow
-  header shows only the count, and the link's name still says it whole.
+  ready to review_ (or _N migrations_). A narrow header marks Settings with
+  a dot instead. Settings' own name says the line at every width.
   The line is a link to Settings → Extensions → Migrations, and beside it
   is a button that dismisses it.
   A dismissal holds for this session, never in `kb-prefs` or the graph.

@@ -68,6 +68,12 @@ export function useMigrationsToReview(): readonly MigrationRow[] {
   );
 }
 
+/** How many migrations wait for the person, in words; null when none does. */
+export function useMigrationWords(): string | null {
+  const n = useMigrationsToReview().length;
+  return n === 0 ? null : `${n} ${n === 1 ? "migration" : "migrations"} ready to review`;
+}
+
 /**
  * Keep the reading current: read on mount and whenever the manifest is read
  * again (the families changed). While any family declares a migration, read

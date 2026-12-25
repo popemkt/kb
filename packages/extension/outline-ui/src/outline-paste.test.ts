@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /**
  * What the outline claims of a paste (DESIGN-UI.md → Paste and drop): kb's
  * own rows from this store, and a list, read by the Markdown codec; never

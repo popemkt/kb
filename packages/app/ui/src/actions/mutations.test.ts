@@ -41,6 +41,7 @@ describe("mutations invoke shared actions", () => {
       id: "node.update",
       input: { id: "n.child-a2", parent: "n.child-a1", position: 0 },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 

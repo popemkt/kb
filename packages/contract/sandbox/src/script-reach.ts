@@ -37,7 +37,8 @@ const decodeGrant = Schema.decodeUnknownOption(CodeGrant);
  * whatever it says, as it is made with the outer one's approval: a script
  * a person's page runs acts for that person, under its own grant. A call made inside another is made in the outer call's tab
  * session, and for its `via`: a script's always, any other's unless it names
- * its own.
+ * its own. What it commits is the outer call's work, so it carries the outer
+ * call's `callId`, whatever it says.
  */
 function inheritedCaller(
   outer: ActionInvocation | undefined,
@@ -63,7 +64,13 @@ export function callWithin(
 ): ActionInvocation | null {
   const caller = outer?.invocation;
   const callerCeiling = caller?.callerCeiling;
-  const request = callerCeiling === undefined ? asked : { ...asked, callerCeiling };
+  const { callId: stated, ...rest } = asked;
+  const callId = caller === undefined ? stated : caller.callId;
+  const request = {
+    ...rest,
+    ...(callerCeiling === undefined ? {} : { callerCeiling }),
+    ...(callId === undefined ? {} : { callId }),
+  };
   if (caller !== undefined && (madeByScript(caller) || madeBy(request) === "script")) {
     return scriptWithin(caller, request);
   }

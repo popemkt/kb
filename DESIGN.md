@@ -2652,6 +2652,12 @@ the same way. The tail is read past a rev by `graph.changes`, which a caller
 uses to find the writes made for its via; compaction bounds how far back it
 reaches, so a reader that wants every one keeps up.
 
+And `callId`: the call's own id, when its caller gave it one (Action registry
+→ A call that is repeated), in a column schema 9 added the same way, with an
+index over it. `TxTail.holdsCall(callId)` answers whether a record here was
+committed by that call, and it is the one field the invoke core decides by.
+The tail contract holds both tails and the memory tail to it.
+
 **Reading past a rev in pages.** `TxTail.since(rev, page?)` reads the records
 after a rev, oldest first, and a `TxPage` bounds one read: at most `limit`
 records and `maxBytes` of their recorded ops, but never fewer than one, so a
@@ -3653,6 +3659,27 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     the caller's claim about whose work a write was, never as proof. It is
     not `session` — a tab is where a call acts, a via is whose work it is —
     and not `origin`, which names the producing client.
+  - **A call that is repeated.** A caller that gets no answer cannot know
+    whether its call ran. It may give a call an id of its own (`callId`, at
+    most 64 characters) and send it again under that id. kb records the id
+    on what the call commits, and on what the calls inside it commit,
+    which carry it whatever id they name. A call whose id the store's tail
+    already holds succeeded: it is answered so, with no output, and nothing
+    runs (`isRepeat`, in the invoke core). The same is asked at the commit,
+    on the state the commit lands on, so two sendings that run at the same
+    time commit once. This holds across sessions and processes, since the
+    tail is the store's: a server started since the first sending knows it
+    too.
+    - It reaches as far back as the tail does, which is a caller waiting
+      for a server to come back, not an archive.
+    - A call that committed nothing is run again, whether it failed or had
+      nothing to write.
+    - A call that commits more than once is known by its first commit. When
+      the server dies between two of them, the repeat does not make the
+      second.
+
+    The page sends every write this way (DESIGN-UI.md → Replica sync → Push
+    lane).
   - **What a session fills.** A call made in a tab session may leave out
     an input that means "this": the node the person is focused on, the
     canvas they have open. The action says which, on its definition:

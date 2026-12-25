@@ -5,10 +5,14 @@
  * ```sql
  * CREATE TABLE tx (rev INTEGER PRIMARY KEY, at TEXT NOT NULL,
  *                  origin TEXT, actor TEXT, person TEXT, session TEXT, via TEXT,
+ *                  callId TEXT,
  *                  ops TEXT NOT NULL, mark TEXT NOT NULL, base TEXT);
  * ```
  *
  * `person` is the `canonicalJson` of the recorded `{id, name}` (`KbTx.person`).
+ *
+ * `callId` is indexed, since every call that names one is looked up by it
+ * before it runs ({@link SqliteTxTail.holdsCall}).
  *
  * `ops` is the `canonicalJson` of the `StoreTx` — the nodes' own bytes again,
  * for the same reason the `nodes` table stores a body rather than a column per
@@ -64,6 +68,7 @@ interface TxRow {
   person?: string | null;
   session?: string | null;
   via?: string | null;
+  callId?: string | null;
   ops: string;
 }
 
@@ -74,7 +79,7 @@ function tailOf(db: Database | null): Database | null {
 
 function toKbTx(row: TxRow): KbTx {
   // Older tails omit columns that a later write will add.
-  const { actor = null, person = null, session = null, via = null } = row;
+  const { actor = null, person = null, session = null, via = null, callId = null } = row;
   return decodeStoredTx({
     rev: row.rev,
     at: row.at,
@@ -84,6 +89,7 @@ function toKbTx(row: TxRow): KbTx {
     ...(person === null ? {} : { person: JSON.parse(person) }),
     ...(session === null ? {} : { session }),
     ...(via === null ? {} : { via }),
+    ...(callId === null ? {} : { callId }),
   });
 }
 
@@ -179,6 +185,17 @@ export class SqliteTxTail implements TxTail {
     })();
   }
 
+  holdsCall(callId: string): boolean {
+    const db = tailOf(this.connection.peek());
+    // A tail no write of this kb has moved to its schema yet records no call.
+    if (db === null || !tailColumns(db).includes("callId")) return false;
+    return (
+      db
+        .query<{ rev: number }, [string]>("SELECT rev FROM tx WHERE callId = ? LIMIT 1")
+        .get(callId) !== null
+    );
+  }
+
   /**
    * {@link committedSince} to the state marked `to`, read inside a
    * transaction the caller opened — how a commit brings its kept state
@@ -214,11 +231,12 @@ export class SqliteTxTail implements TxTail {
           string | null,
           string | null,
           string | null,
+          string | null,
           string,
           string,
         ]
       >(
-        "INSERT INTO tx (rev, at, origin, actor, person, session, via, ops, mark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tx (rev, at, origin, actor, person, session, via, callId, ops, mark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       );
       for (const tx of kept) {
         insert.run(
@@ -229,6 +247,7 @@ export class SqliteTxTail implements TxTail {
           sqlPerson(tx.person),
           tx.session ?? null,
           tx.via ?? null,
+          tx.callId ?? null,
           canonicalJson(tx.ops),
           mark,
         );
@@ -255,12 +274,13 @@ export class SqliteTxTail implements TxTail {
         string | null,
         string | null,
         string | null,
+        string | null,
         string,
         string,
         string | null,
       ]
     >(
-      "INSERT INTO tx (rev, at, origin, actor, person, session, via, ops, mark, base) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tx (rev, at, origin, actor, person, session, via, callId, ops, mark, base) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).run(
       rev,
       record.at,
@@ -269,6 +289,7 @@ export class SqliteTxTail implements TxTail {
       sqlPerson(record.person),
       record.session ?? null,
       record.via ?? null,
+      record.callId ?? null,
       canonicalJson(ops),
       commitMark(db) ?? "",
       base,

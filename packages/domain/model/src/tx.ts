@@ -172,7 +172,8 @@ export function txIntegrityError(base: StoredGraph, tx: StoreTx): string | null 
  * session that call was made in, when it named one: what a person's tab, or
  * an agent working in it, wrote there. `via` is the caller's own label for the
  * work that call belonged to, when it stated one (an agent session, a job):
- * kb records it and never reads it.
+ * kb records it and never reads it. `callId` is the call's own id, when its
+ * caller gave it one to be able to send it again.
  */
 export interface KbTx {
   rev: number;
@@ -183,6 +184,7 @@ export interface KbTx {
   person?: PersonRef;
   session?: string;
   via?: string;
+  callId?: string;
 }
 
 /**
@@ -199,6 +201,7 @@ export function recordedTx(
     readonly person?: PersonRef;
     readonly session?: string;
     readonly via?: string;
+    readonly callId?: string;
   },
 ): KbTx {
   return {
@@ -210,5 +213,6 @@ export function recordedTx(
     ...(record.person === undefined ? {} : { person: personRef(record.person) }),
     ...(record.session === undefined ? {} : { session: record.session }),
     ...(record.via === undefined ? {} : { via: record.via }),
+    ...(record.callId === undefined ? {} : { callId: record.callId }),
   };
 }

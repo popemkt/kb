@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { HexagonIcon, PlusIcon } from "@phosphor-icons/react";
 import { OntologyScopeBar } from "@/components/ontology/ontology-scope-bar";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@kb/views";
 import { isOntologyNode } from "@kb/model";
 import {
+  lazy,
   useSchema,
   nameIn,
   browserHost,

@@ -7,6 +7,7 @@ import {
   type ActionRequest,
   type ActionResponse,
 } from "@kb/contracts";
+import { reach, Unreached } from "@/api/reach";
 import { inTabSession } from "@/api/tab-session";
 
 export type { ActionRequest, ActionResponse };
@@ -15,13 +16,20 @@ export type PostActionFn = (invocation: ActionRequest) => Promise<ActionResponse
 
 let postActionImpl: PostActionFn = defaultPostAction;
 
+/**
+ * A receipt cut short on its way is no answer ({@link Unreached}), as none
+ * at all is: the server ran the call, and what became of it did not arrive.
+ */
 async function defaultPostAction(invocation: ActionRequest): Promise<ActionResponse> {
-  const res = await fetch("/api/action", {
+  const res = await reach("/api/action", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(envelopeOf(invocation)),
   });
-  const json: unknown = await res.json().catch(() => null);
+  const json: unknown = await res.json().catch((cause: unknown) => {
+    if (res.ok) throw new Unreached(cause);
+    return null;
+  });
   const parsed = ActionResponseSchema.safeParse(json);
   if (parsed.success) return parsed.data;
   return {

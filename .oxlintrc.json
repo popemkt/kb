@@ -99,6 +99,11 @@
             "name": "@phosphor-icons/react",
             "importNames": ["GearIcon", "GearSixIcon", "GearFineIcon"],
             "message": "The gear is Settings' alone and SettingsTrigger is its one way in (DESIGN-UI.md → Settings → One way in); a view's own options wear ViewOptionsGlyph."
+          },
+          {
+            "name": "react",
+            "importNames": ["lazy"],
+            "message": "React.lazy keeps a failed load for good; @kb/ui-sdk's lazy asks again once the server is back (DESIGN-UI.md → Delivery → A tab outlives its build)."
           }
         ]
       }

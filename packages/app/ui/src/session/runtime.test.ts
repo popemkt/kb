@@ -75,6 +75,7 @@ describe("browser action runtime", () => {
       id: "node.update",
       input: { text: "renamed here", id: "n.root-a" },
       session: tabSession(),
+      callId: expect.any(String),
     });
     expect(await invoked.settled).toMatchObject({ status: "succeeded", context: filled });
   });
@@ -100,6 +101,7 @@ describe("browser action runtime", () => {
       id: "node.update",
       input: { id: "n.root-a", text: "local first" },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 
@@ -141,6 +143,7 @@ describe("browser action runtime", () => {
       id: "node.addTree",
       input: { ...input, ids },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 
@@ -181,6 +184,7 @@ describe("browser action runtime", () => {
       id: "node.batch",
       input: { ...input, ids },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 
@@ -240,6 +244,7 @@ describe("browser action runtime", () => {
       id,
       input: { ...input, id: minted },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 

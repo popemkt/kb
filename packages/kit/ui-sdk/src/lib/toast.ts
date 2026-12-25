@@ -4,6 +4,12 @@ import { logError } from "./log";
 export interface ToastAction {
   readonly label: string;
   readonly run: () => void;
+  /**
+   * What only this toast still has, by name: a row's words that were not
+   * saved. It stays until it is pressed, and only a newer one that holds the
+   * same takes its place.
+   */
+  readonly holds?: string;
   /** Whether pressing it would still do what it says; the toast offers it only while it would. */
   readonly stands: () => boolean;
   /** Hear when `stands` may answer otherwise. */

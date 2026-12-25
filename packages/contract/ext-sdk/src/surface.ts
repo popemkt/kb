@@ -761,6 +761,7 @@ export interface KbTx {
   person?: PersonRef;
   session?: string;
   via?: string;
+  callId?: string;
 }
 export interface TxMatch {
   readonly tagged?: readonly NodeId[];

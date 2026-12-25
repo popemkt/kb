@@ -2,12 +2,15 @@
  * How this page reloads into a newer build when it must (DESIGN-UI.md →
  * Delivery, "A tab outlives its build"). `@kb/ui-sdk` → `lib/stale-build`
  * decides that a reload is needed and orders it; this module says what the
- * page means by its three steps:
+ * page means by its steps:
  *
  * - **idle**: no write the server has not confirmed (`BrowserReplica`'s
- *   holds, typed text included), no draft open in a field that keeps its
- *   text until it is committed, and a pause in the person's typing and
- *   clicking. An outline row is no draft: each keystroke is a write.
+ *   holds, typed text included), no refused text only a toast still has, no
+ *   draft open in a field that keeps its text until it is committed, a pause
+ *   in the person's typing and clicking, and a server there to load the page
+ *   again. An outline row is no draft: each keystroke is a write.
+ * - **reachable**: the server answers for the page (`api/reach`). It is
+ *   away once the live socket closed, and back when the socket opens.
  * - **carry**: what the page comes back to. The route is the URL and the
  *   panes are the workspace's, which a reload keeps already; this writes
  *   down where each pane is scrolled and where the caret is.
@@ -16,10 +19,11 @@
 import { z } from "zod";
 import { browserBuildEnv, watchForNewBuild, type ReloadState } from "@kb/ui-sdk";
 import { layoutPanes } from "@kb/views";
+import { serverAnswers } from "@/api/reach";
 import { browserReplica } from "@/session/runtime";
 import { caretNow, pageEditor } from "@/stores/page-editor";
 import { putBack, type Putting, scrollBack, scrollRegions } from "@/stores/pane-scroll";
-import { useUiStore } from "@/stores/ui.store";
+import { toastHolds, useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 
 /** Where the carried state waits in the tab's session storage, read once by the next page. */
@@ -49,23 +53,47 @@ function drafting(active: Element | null): boolean {
   return active instanceof HTMLElement && active.isContentEditable && !active.closest(".kb-text");
 }
 
-/** Whether a reload now would lose nothing the page holds. */
+/** Whether a reload now would lose nothing the page holds, as far as the page knows. */
 export function idleNow(now: number = performance.now()): boolean {
   return (
+    connected() &&
     (browserReplica()?.state.holds ?? 0) === 0 &&
+    !toastHolds() &&
     !drafting(document.activeElement) &&
     now - lastInput >= QUIET_MS
   );
 }
 
-function whenIdle(): Promise<void> {
+/** Resolves while the page is idle and the server has just answered that it is there. */
+export async function whenIdle(): Promise<void> {
+  // The server's answer takes a moment, in which the person may have gone on typing.
+  // oxlint-disable-next-line no-await-in-loop -- each look follows the one before
+  while (!(idleNow() && (await serverAnswers()) && idleNow())) await pause(POLL_MS);
+}
+
+function pause(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const look = (): void => {
-      if (idleNow()) resolve();
-      else setTimeout(look, POLL_MS);
-    };
-    look();
+    setTimeout(resolve, ms);
   });
+}
+
+/** How long a view waits before it asks again of a server the page is already connected to. */
+const AGAIN_MS = 1000;
+
+function connected(): boolean {
+  return useUiStore.getState().wsStatus === "open";
+}
+
+/** Hear each time the live socket opens, or a moment from now when it is open already; returns the unsubscribe. */
+export function onReachable(back: () => void): () => void {
+  const again = connected() ? setTimeout(back, AGAIN_MS) : undefined;
+  const stop = useUiStore.subscribe((state, before) => {
+    if (state.wsStatus === "open" && before.wsStatus !== "open") back();
+  });
+  return () => {
+    clearTimeout(again);
+    stop();
+  };
 }
 
 // off-graph: fine — where panes are scrolled and where the caret is, carried across one reload, read once and removed
@@ -156,6 +184,9 @@ export function followPageBuild(target: Window = window): () => void {
   const stop = watchForNewBuild(target, {
     ...browserBuildEnv(),
     idle: whenIdle,
+    away: () => useUiStore.getState().wsStatus === "closed",
+    reachable: serverAnswers,
+    onReachable,
     carry: () => carryPage(),
     announce: (state: ReloadState) => useUiStore.getState().setReload(state),
   });

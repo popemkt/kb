@@ -1,8 +1,8 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { RetryableError } from "../lib/kept-load";
 import { logError } from "../lib/log";
-import { isMissingChunk, reloadForNewBuild } from "../lib/stale-build";
+import { isMissingChunk, type MissingChunk, missingChunk, onServerBack } from "../lib/stale-build";
 
 export interface ViewErrorProps {
   title?: string;
@@ -45,6 +45,10 @@ interface ViewErrorBoundaryProps {
   /** Reset error state when this key changes (e.g. route id). */
   resetKey?: string;
   title?: string;
+  /**
+   * What stands in the view's place while it cannot be drawn, whatever the
+   * reason; `null` is nothing. Without it, the place says why.
+   */
   fallback?: ReactNode;
   /** A provider failure is reported by its role consumer. */
   onError?: (error: Error) => void;
@@ -52,10 +56,25 @@ interface ViewErrorBoundaryProps {
 
 interface ViewErrorBoundaryState {
   error: Error | null;
-  /** The error is a chunk of an older build, and the page is reloading for the new one. */
-  updating: boolean;
+  /** What the error says, when it is a chunk that did not arrive (`asking` until that is known). */
+  chunk: MissingChunk | "asking";
   /** Last `resetKey` folded into state, so a change to it clears the error. */
   resetKey: string | undefined;
+}
+
+/** What stands in a view's place while whether its chunk can still arrive is asked. */
+const ASKING = <div aria-busy="true" data-view-pending="true" className="h-full min-h-6" />;
+
+/** What stands in for a view whose chunk the server was not there to send; the view is drawn again once it is back. */
+function UntilServerBack({
+  onBack,
+  children,
+}: {
+  readonly onBack: () => void;
+  readonly children: ReactNode;
+}) {
+  useEffect(() => onServerBack(onBack), [onBack]);
+  return children;
 }
 
 function renderError(cause: unknown): Error {
@@ -67,13 +86,11 @@ function renderError(cause: unknown): Error {
  * Shell chrome (sidebar, header, palette) stays outside this tree.
  */
 export class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErrorBoundaryState> {
-  override state: ViewErrorBoundaryState = { error: null, updating: false, resetKey: undefined };
+  override state: ViewErrorBoundaryState = { error: null, chunk: "failed", resetKey: undefined };
 
-  static getDerivedStateFromError(
-    cause: unknown,
-  ): Pick<ViewErrorBoundaryState, "error" | "updating"> {
+  static getDerivedStateFromError(cause: unknown): Pick<ViewErrorBoundaryState, "error" | "chunk"> {
     const error = renderError(cause);
-    return { error, updating: isMissingChunk(error) };
+    return { error, chunk: isMissingChunk(error) ? "asking" : "failed" };
   }
 
   static getDerivedStateFromProps(
@@ -81,18 +98,30 @@ export class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErr
     state: ViewErrorBoundaryState,
   ): ViewErrorBoundaryState | null {
     if (props.resetKey === state.resetKey) return null;
-    return { error: null, updating: false, resetKey: props.resetKey };
+    return { error: null, chunk: "failed", resetKey: props.resetKey };
   }
 
   override componentDidCatch(cause: unknown, info: ErrorInfo): void {
     const error = renderError(cause);
-    // A view of a build the server no longer keeps is not a crash: the page
-    // reloads into the new one once it is idle (`lib/stale-build`). When
-    // this build was reloaded for already, the failure is shown as one.
-    if (reloadForNewBuild(error)) return;
-    if (this.state.updating) this.setState({ updating: false });
-    logError("ViewErrorBoundary caught", error, info.componentStack);
-    this.props.onError?.(error);
+    const report = (): void => {
+      logError("ViewErrorBoundary caught", error, info.componentStack);
+      this.props.onError?.(error);
+    };
+    if (!isMissingChunk(error)) {
+      report();
+      return;
+    }
+    // A chunk that did not arrive is not a crash while the server is away
+    // (the view waits for it), nor when it is of a build the server no longer
+    // keeps (the page reloads into the new one, `lib/stale-build`). When this
+    // build was reloaded for already, the failure is shown as one.
+    void missingChunk(error).then((chunk) => {
+      // The server was away, not the chunk: whoever draws the view next asks for it again.
+      if (chunk === "unreachable" && error instanceof RetryableError) error.retry();
+      if (this.state.error !== error) return;
+      this.setState({ chunk });
+      if (chunk === "failed") report();
+    });
   }
 
   private retry = (): void => {
@@ -100,28 +129,31 @@ export class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErr
     // arrive) is told first, so the render below asks again.
     const { error } = this.state;
     if (error instanceof RetryableError) error.retry();
-    this.setState({ error: null });
+    this.setState({ error: null, chunk: "failed" });
   };
 
-  override render(): ReactNode {
-    if (this.state.error && this.state.updating)
+  /** The place's own words for why the view is not in it. */
+  private why({ message }: Error, chunk: ViewErrorBoundaryState["chunk"]): ReactNode {
+    if (chunk === "asking") return ASKING;
+    if (chunk === "updating")
       return (
         <ViewError
           title="kb was updated"
           message="This view opens in the new version once your edits are saved."
         />
       );
-    if (this.state.error) {
-      const { fallback } = this.props;
-      if (fallback !== undefined) return fallback;
-      return (
-        <ViewError
-          title={this.props.title}
-          message={this.state.error.message || undefined}
-          onRetry={this.retry}
-        />
-      );
-    }
-    return this.props.children;
+    const said =
+      chunk === "unreachable"
+        ? { title: "kb is not reachable", message: "This page opens when kb is back." }
+        : { title: this.props.title, message: message || undefined };
+    return <ViewError {...said} onRetry={this.retry} />;
+  }
+
+  override render(): ReactNode {
+    const { error, chunk } = this.state;
+    if (error === null) return this.props.children;
+    const { fallback = this.why(error, chunk) } = this.props;
+    if (chunk !== "unreachable") return fallback;
+    return <UntilServerBack onBack={this.retry}>{fallback}</UntilServerBack>;
   }
 }

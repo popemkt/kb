@@ -19,20 +19,32 @@ export interface Toast {
   action?: ToastAction | undefined;
 }
 
-/** At most this many toasts show at once; the oldest yields. */
+/** At most this many toasts that leave by themselves show at once; the oldest yields. */
 export const TOAST_LIMIT = 3;
 const TOAST_MS = 6000;
 
 /**
  * The toast list after `incoming` arrives. A message already on screen is not
  * stacked a second time: it moves to the newest slot with its count raised
- * (and a fresh id, so its timer restarts). The list keeps the newest
- * `TOAST_LIMIT`.
+ * (and a fresh id, so its timer restarts). A toast that holds something
+ * (`ToastAction.holds`) is the same as another by that, not by its message.
+ * The list keeps every one of those, and the newest `TOAST_LIMIT` of the rest.
  */
 export function withToast(toasts: readonly Toast[], incoming: Omit<Toast, "count">): Toast[] {
-  const same = (t: Toast) => t.kind === incoming.kind && t.text === incoming.text;
+  const held = incoming.action?.holds;
+  const same = (t: Toast) =>
+    t.kind === incoming.kind &&
+    t.action?.holds === held &&
+    (held !== undefined || t.text === incoming.text);
   const count = (toasts.find(same)?.count ?? 0) + 1;
-  return [...toasts.filter((t) => !same(t)), { ...incoming, count }].slice(-TOAST_LIMIT);
+  const all = [...toasts.filter((t) => !same(t)), { ...incoming, count }];
+  const passing = new Set(all.filter((t) => t.action?.holds === undefined).slice(-TOAST_LIMIT));
+  return all.filter((t) => t.action?.holds !== undefined || passing.has(t));
+}
+
+/** Whether a toast on screen holds what nothing else still has, which a page that goes would lose. */
+export function toastHolds(): boolean {
+  return useUiStore.getState().toasts.some((t) => t.action?.holds !== undefined);
 }
 
 interface UiState {
@@ -145,6 +157,7 @@ export const useUiStore = create<UiState>((set) => ({
       toasts: withToast(s.toasts, { id, kind, text, action }),
       events: kind === "error" ? { ...s.events, errors: s.events.errors + 1 } : s.events,
     }));
+    if (action?.holds !== undefined) return;
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
     }, TOAST_MS);

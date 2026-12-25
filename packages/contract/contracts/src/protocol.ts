@@ -24,7 +24,7 @@ import { ScreenAckSchema, ScreenCommandSchema, ScreenStateSchema } from "./scree
  * The wire's fingerprint is recorded with it in
  * `packages/app/server/tests/wire-protocol.test.ts`.
  */
-export const WIRE_PROTOCOL = 14;
+export const WIRE_PROTOCOL = 15;
 
 /**
  * Which kb this is, as `kb --version --json` prints it: its version, and the

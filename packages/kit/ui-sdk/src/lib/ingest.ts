@@ -261,18 +261,34 @@ export function pastedNotice(made: number, text: AddedTree["text"]): string {
 }
 
 /**
+ * Asked as a gesture is made, answers later whether the person is still
+ * where they made it: nothing else has the focus, and what they edit reads
+ * as it did.
+ */
+function stillThere(): () => boolean {
+  const { activeElement: at } = document;
+  const text = at?.textContent;
+  return () => {
+    const { activeElement: now } = document;
+    return now === null || now === document.body || (now === at && now.textContent === text);
+  };
+}
+
+/**
  * Add `tree` after the row `site` names, in one transaction, and put the
  * caret at the end of the last node it made, every row above it that the tree
  * made open. A tag, a field or a reference the tree names that is not here
  * stays text, and the person is told which. A row that held nothing was
  * where the person meant the tree to go: the tree takes its place (`addTree`'s
  * `over`). The caret goes to the last row the server answered when that row
- * reaches the page. A top-level row's tree goes to the top level, at its end,
- * never to the capture target.
+ * reaches the page, unless the person has gone on meanwhile: a server that is
+ * away answers when it is back. A top-level row's tree goes to the top level,
+ * at its end, never to the capture target.
  */
 async function addTreeAt(tree: string, format: OutlineFormatId, site: IngestSite): Promise<void> {
   const host = browserHost();
   const empty = holdsNothing(site.nodeId, site.text);
+  const there = stillThere();
   const { parent, position } = placeOf(site.nodeId);
   const { ids, text } = await host.writes.addTree(tree, format, {
     parent,
@@ -284,7 +300,7 @@ async function addTreeAt(tree: string, format: OutlineFormatId, site: IngestSite
   if (last === undefined) return;
   await reached(last);
   host.expandAncestors(...ids);
-  host.activateNode(last, textNow(last)?.length);
+  if (there()) host.activateNode(last, textNow(last)?.length);
 }
 
 /**

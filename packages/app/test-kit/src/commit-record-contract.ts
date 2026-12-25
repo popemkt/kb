@@ -1,7 +1,7 @@
 /** Commit receipts and their durable attribution, shared by every store contract. */
 import { expect } from "bun:test";
 import { Effect } from "effect";
-import { onWire } from "@kb/contracts";
+import { onWire, type ActionRequest, type KbContext } from "@kb/contracts";
 import { present } from "@kb/model";
 import { invokeReceiptEffect, IN_PROCESS_WIRE, kbRuntimeLayer } from "@kb/runtime";
 import {
@@ -113,6 +113,79 @@ export function tailRecordsWhoCommitted(makeStore: StoreFactory): Promise<void> 
           session: "tab.b",
           via: "job:b",
         });
+      }),
+    ),
+  );
+}
+
+/** Make `request` in `ctx`'s session, as a call that reached it in this process. */
+function send(ctx: KbContext, request: ActionRequest) {
+  return invokeReceiptEffect(ctx, onWire(IN_PROCESS_WIRE, request)).pipe(
+    Effect.provide(kbRuntimeLayer(ctx)),
+  );
+}
+
+/**
+ * A call sent again under its own id commits once. The second is answered
+ * as succeeded and changes nothing, whether it comes later, from a session
+ * that never saw the first (a server started since), or while the first
+ * still runs. A call under another id, or under none, runs as it is.
+ */
+export function aRepeatedCallCommitsOnce(makeStore: StoreFactory): Promise<void> {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* backendRoot(makeStore);
+        const tail = () => makeStore(root).txTail;
+        const textsUnder = Effect.fnUntraced(function* (parent: string) {
+          const nodes = yield* makeStore(root).loadEffect;
+          const children = nodes.find(({ id }) => id === parent)?.children ?? [];
+          return children.map((id) => nodes.find((node) => node.id === id)?.text);
+        });
+
+        const first = yield* openSession(root);
+        yield* send(first, { id: "node.add", input: { id: "n-home", text: "home", parent: null } });
+        // No id of its own in the input: run twice, it would add a second node.
+        const add = {
+          id: "node.add",
+          input: { text: "once", parent: "n-home" },
+          callId: "call-add",
+        };
+        const made = yield* send(first, add);
+        expect(made).toMatchObject({ status: "succeeded", output: { node: { text: "once" } } });
+        const head = tail().head();
+
+        expect(yield* send(first, add)).toEqual({
+          status: "succeeded",
+          id: "node.add",
+          output: null,
+        });
+        const later = yield* openSession(root);
+        expect(yield* send(later, add)).toMatchObject({ status: "succeeded", output: null });
+        expect(tail().head()).toBe(head);
+        expect(yield* textsUnder("n-home")).toEqual(["once"]);
+
+        const crossed = { ...add, input: { ...add.input, text: "crossed" }, callId: "call-cross" };
+        const both = yield* Effect.all([send(first, crossed), send(later, crossed)], {
+          concurrency: "unbounded",
+        });
+        expect(both.map(({ status }) => status)).toEqual(["succeeded", "succeeded"]);
+        expect(tail().head()).toBe(head + 1);
+        expect(yield* textsUnder("n-home")).toEqual(["once", "crossed"]);
+
+        // A call that failed committed nothing, so sent again it is judged again.
+        const orphan = {
+          id: "node.add",
+          input: { text: "late", parent: "n-late" },
+          callId: "call-late",
+        };
+        expect((yield* send(first, orphan)).status).toBe("failed");
+        yield* send(first, { id: "node.add", input: { id: "n-late", text: "late", parent: null } });
+        expect((yield* send(first, orphan)).status).toBe("succeeded");
+        expect(yield* textsUnder("n-late")).toEqual(["late"]);
+
+        yield* send(first, { ...add, callId: "call-other" });
+        expect(yield* textsUnder("n-home")).toEqual(["once", "crossed", "once"]);
       }),
     ),
   );

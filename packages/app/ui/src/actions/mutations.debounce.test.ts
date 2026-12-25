@@ -54,6 +54,7 @@ describe("debounced text invocation", () => {
       id: "node.update",
       input: { id: "n.root-a", text: "two", expectedText: textOf("n.root-a") },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 

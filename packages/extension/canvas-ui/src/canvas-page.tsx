@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -32,6 +31,7 @@ import {
 } from "@kb/canvas";
 
 import {
+  lazy,
   browserHost,
   cn,
   navigate,

@@ -26,6 +26,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The shell's header where it has no room for words (DESIGN-UI.md → Shell →
+ * The header fits every width): a side panel's or a phone's, whatever the
+ * window's own width. */
+@custom-variant narrow-header {
+  @container header (width < 40rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --font-sans: var(--app-font);
   --font-mono: var(--app-font-mono);

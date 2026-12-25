@@ -1,4 +1,3 @@
-import { lazy } from "react";
 import { CalendarDotsIcon } from "@phosphor-icons/react";
 import {
   RoutinesCalendarView,
@@ -8,6 +7,7 @@ import {
   type SyncParams,
 } from "@kb/routines";
 import {
+  lazy,
   navigate,
   paramsOf,
   SidebarRow,

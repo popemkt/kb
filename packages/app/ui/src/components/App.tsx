@@ -18,6 +18,7 @@ import {
   ViewErrorBoundary,
   WorkspaceBoundary,
 } from "@kb/ui-sdk";
+import { HeaderButton } from "@/lib/header-button";
 import { SettingsTrigger } from "@/lib/settings-trigger";
 import { SidebarToggle } from "@/components/sidebar/sidebar-toggle";
 import { ThemeArt } from "@kb/appearance-kit";
@@ -38,56 +39,15 @@ import { startOutlineLocation, useGraphStore } from "@/stores/graph.store";
 import { pageCommandTarget, runKeyCommand } from "@/stores/page-commands";
 import { pageEditor } from "@/stores/page-editor";
 import { useSidebarToggle } from "@/stores/prefs.store";
-import type { WsStatus } from "@/api/ws";
 import { useUiStore } from "@/stores/ui.store";
-import { useFollowMigrations } from "@/stores/migrations.store";
+import { useFollowMigrations, useMigrationWords } from "@/stores/migrations.store";
+import { ConnectionNote } from "@/connection-note";
 import { MigrationsNote } from "@/components/prefs/migrations-note";
 
 // Every page is a route to a plugin's view, and the sidebar section that
 // leads to it is a contribution too; the shell only frames whichever route
 // owns the path.
 startUiPlugins();
-
-/** Total over `WsStatus`: every status has a dot, so the lookup cannot miss. */
-const WS_DOT: Record<WsStatus, { className: string; label: string }> = {
-  open: { className: "bg-success", label: "live" },
-  connecting: { className: "bg-warning", label: "connecting" },
-  closed: { className: "bg-destructive", label: "offline" },
-  idle: { className: "bg-foreground/25", label: "idle" },
-};
-
-/** Where the loaded graph came from, in words: the kb server, or the bundled fixtures. */
-const LOAD_SOURCE: Record<"api" | "fixtures", string> = {
-  api: "the kb server",
-  fixtures: "sample data",
-};
-
-/**
- * Connection state in one plain word. The revision, the load source and the
- * person the tab is verified as are diagnostics, not status: they live in
- * the tooltip, not in the header.
- */
-function ConnectionDot() {
-  const wsStatus = useUiStore((s) => s.wsStatus);
-  const person = useUiStore((s) => s.person);
-  const rev = useGraphStore((s) => s.rev);
-  const loadSource = useGraphStore((s) => s.loadSource);
-  const dot = WS_DOT[wsStatus];
-  const source = loadSource === null ? "not loaded" : `from ${LOAD_SOURCE[loadSource]}`;
-  const who = person ? ` · verified as ${person.name}` : "";
-  return (
-    <span
-      className="flex items-center gap-1.5 text-label text-faint-foreground"
-      title={`Connection: ${dot.label} · revision ${rev}, ${source}${who}`}
-    >
-      <span
-        className={cn("kb-status-dot h-2 w-2 rounded-full", dot.className)}
-        data-status={wsStatus}
-      />
-      {dot.label}
-    </span>
-  );
-}
 
 /**
  * A quiet note while the server watches the root's own extensions, so a
@@ -98,7 +58,7 @@ function ExtensionWatchNote() {
   if (folder === null) return null;
   return (
     <span
-      className="text-label text-faint-foreground"
+      className="min-w-0 truncate text-label text-faint-foreground narrow-header:hidden"
       title={`kb follows edits under ${folder}; each save is a new digest to trust again`}
       data-extension-watch={folder}
     >
@@ -129,9 +89,12 @@ function ToastOffer({ action, done }: { action: ToastAction; done: () => void })
 function Toasts() {
   const toasts = useUiStore((s) => s.toasts);
   const dismiss = useUiStore((s) => s.dismissToast);
-  if (toasts.length === 0) return null;
+  // Always there, empty or not: a region added with its first message announces nothing.
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2" aria-live="polite">
+    <div
+      className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-h-[calc(100dvh-2rem)] w-80 flex-col gap-2 overflow-y-auto *:pointer-events-auto *:shrink-0"
+      aria-live="polite"
+    >
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -152,7 +115,12 @@ function Toasts() {
               t.action !== undefined && "min-h-11 items-center",
             )}
           >
-            <span className={cn("min-w-0 flex-1", t.action !== undefined && "line-clamp-2")}>
+            <span
+              className={cn(
+                "min-w-0 flex-1 break-words",
+                t.action !== undefined && t.action.holds === undefined && "line-clamp-2",
+              )}
+            >
               {t.text}
             </span>
             {t.count > 1 ? (
@@ -226,16 +194,18 @@ function HistoryButton({ direction }: { direction: keyof typeof HISTORY_BUTTONS 
     () => "",
   );
   return (
-    <button
-      type="button"
-      aria-label={label}
+    <HeaderButton
+      label={label}
       title={hasText(keys) ? `${label} (${keys})` : label}
       disabled={!enabled}
-      className="flex h-6 w-6 items-center justify-center rounded-md text-foreground/60 enabled:hover:bg-foreground/5 enabled:hover:text-foreground/80 disabled:opacity-40"
+      className={cn(
+        "text-foreground/60 enabled:hover:text-foreground/80",
+        direction === "forward" && "narrow-header:disabled:hidden",
+      )}
       onClick={() => void runKeyCommand(command, null)}
     >
       <Icon size={15} />
-    </button>
+    </HeaderButton>
   );
 }
 
@@ -245,25 +215,32 @@ function WorkspaceHeader({ status }: { status: "loading" | "ready" | "error" }) 
   const sidebar = useSidebarToggle();
   // The header is on every page, so it keeps the one reading of the migrations current.
   useFollowMigrations();
+  const migrations = useMigrationWords();
 
   return (
-    <header className="kb-chrome flex h-11 shrink-0 items-center gap-3 border-b border-foreground/[0.06] px-4">
-      <div className="flex items-center gap-1">
-        <SidebarToggle {...sidebar} />
-        <HistoryButton direction="back" />
-        <HistoryButton direction="forward" />
+    <header className="kb-chrome @container/header shrink-0 border-b border-foreground/[0.06]">
+      <div className="flex h-11 items-center gap-3 px-4 narrow-header:gap-1 narrow-header:px-2 narrow-header:pointer-coarse:gap-0 narrow-header:pointer-coarse:px-1">
+        <div className="flex shrink-0 items-center gap-1 pointer-coarse:gap-0">
+          <SidebarToggle {...sidebar} />
+          <HistoryButton direction="back" />
+          <HistoryButton direction="forward" />
+        </div>
+        <h1 className="kb-display text-ui font-medium text-muted-foreground narrow-header:sr-only">
+          kb
+        </h1>
+        {status === "loading" ? (
+          <span className="text-label text-faint-foreground">loading…</span>
+        ) : null}
+        <ConnectionNote />
+        <ExtensionWatchNote />
+        <MigrationsNote />
+        {/* Search has the room that is left, down to 8rem, before a line's words are cut. */}
+        <div className="flex shrink-0 grow basis-32 justify-end narrow-header:basis-auto">
+          <PaletteTrigger onOpen={() => setGlobalPaletteOpen(true)} />
+        </div>
+        <DockToggles />
+        <SettingsTrigger waiting={migrations} />
       </div>
-      <h1 className="kb-display text-ui font-medium text-muted-foreground">kb</h1>
-      {status === "loading" ? (
-        <span className="text-label text-faint-foreground">loading…</span>
-      ) : null}
-      <ConnectionDot />
-      <ExtensionWatchNote />
-      <MigrationsNote />
-      <div className="flex-1" />
-      <PaletteTrigger onOpen={() => setGlobalPaletteOpen(true)} />
-      <DockToggles />
-      <SettingsTrigger />
     </header>
   );
 }

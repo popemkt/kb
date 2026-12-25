@@ -377,6 +377,11 @@ export interface ActionDefinition<
  * grants nothing, and every wire carries it; a wire whose process states one
  * gives it to every call that names none (`SurfaceWire.via`, `viaOn`).
  *
+ * `callId` is the call's own id, minted by a caller that sends the call again
+ * when no answer came (DESIGN.md → Action registry → A call that is
+ * repeated). A call whose id the store's tail holds committed already, and is
+ * answered as succeeded without running. Every wire carries it.
+ *
  * `script` is a script's reach. A request never says who makes it: the
  * surface it arrives on does (`onWire`), so the envelope has no actor, and a
  * caller that sends one anyway has it dropped, never refused. A script's
@@ -387,6 +392,8 @@ export interface ActionDefinition<
  */
 /** The longest `via` a call may state: a label, not a payload. */
 const VIA_MAX = 256;
+/** The longest `callId` a call may state. */
+const CALL_ID_MAX = 64;
 
 /**
  * The `via` a process was started with: `KB_VIA` from its environment, when
@@ -432,6 +439,7 @@ export const ActionRequestSchema = z.object({
   caller: CallerKindSchema.optional(),
   session: z.string().min(1).optional(),
   via: z.string().min(1).max(VIA_MAX).optional(),
+  callId: z.string().min(1).max(CALL_ID_MAX).optional(),
   /**
    * A script's call: what its run may reach — the node it runs for and its
    * grant — stamped by the host that answers the guest (`answerToolCall`)
@@ -462,7 +470,7 @@ export function requestOf(
  * and can carry a restriction to program callers or a decline.
  */
 export function envelopeOf(call: ActionRequest): ActionRequest {
-  const { id, input, approved, caller, session, via, script } = call;
+  const { id, input, approved, caller, session, via, callId, script } = call;
   return {
     id,
     input,
@@ -470,6 +478,7 @@ export function envelopeOf(call: ActionRequest): ActionRequest {
     ...(caller === "program" ? { caller } : {}),
     ...(session === undefined ? {} : { session }),
     ...(via === undefined ? {} : { via }),
+    ...(callId === undefined ? {} : { callId }),
     ...(script === undefined ? {} : { script }),
   };
 }

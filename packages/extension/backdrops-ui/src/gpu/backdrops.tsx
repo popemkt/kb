@@ -6,7 +6,7 @@
  * that the GPU host draws it. Nothing is painted meanwhile: the wash is only
  * the fallback of a machine that cannot start the scene.
  */
-import { Suspense, lazy } from "react";
+import { lazy, LazyPart } from "@kb/ui-sdk";
 import type { BackdropProps } from "@kb/appearance-kit";
 import type { GpuSceneId } from "./gpu-backdrop";
 import { GpuHostElement } from "./host-element";
@@ -15,9 +15,9 @@ const GpuBackdrop = lazy(() => import("./gpu-backdrop"));
 
 function GpuBackdropHost({ scene, backdrop }: { scene: GpuSceneId; backdrop: BackdropProps }) {
   return (
-    <Suspense fallback={<GpuHostElement state="loading" />}>
+    <LazyPart fallback={<GpuHostElement state="loading" />}>
       <GpuBackdrop scene={scene} backdrop={backdrop} />
-    </Suspense>
+    </LazyPart>
   );
 }
 

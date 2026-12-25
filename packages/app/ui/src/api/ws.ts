@@ -221,7 +221,8 @@ export class KbWsClient {
   private open(): void {
     const make = this.opts.makeSocket ?? defaultMakeSocket;
     const url = this.opts.url ?? defaultUrl();
-    this.setStatus("connecting");
+    // A socket that closed stays closed until one opens, however often it is tried.
+    if (this.attempts === 0) this.setStatus("connecting");
     let socket: WsLike;
     try {
       socket = make(url);

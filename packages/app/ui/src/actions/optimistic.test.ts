@@ -38,6 +38,7 @@ describe("local action plans", () => {
           ids: ["n.root-a", "n.split"],
         },
         session: tabSession(),
+        callId: expect.any(String),
       },
     ]);
   });

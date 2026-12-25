@@ -153,6 +153,10 @@ export class JsonlTxTail implements TxTail {
     );
   }
 
+  holdsCall(callId: string): boolean {
+    return this.published().records.some((record) => record.tx.callId === callId);
+  }
+
   since(rev: number, page?: TxPage): KbTx[] {
     const after = this.published().records.filter((record) => record.tx.rev > rev);
     if (page === undefined) return after.map((record) => record.tx);

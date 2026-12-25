@@ -1995,6 +1995,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An IR form for text-anywhere (an attribute-variable pattern, or a derived searchable-text attribute the index builds), then storing the narrowing as printed EDN with the legacy maps read on the way in
 - **node** — `01M5E7S398F4GM2490R3RZ3ZPP`
 
+### GAP: the write actions import two barrels whole, so the module ledgers do not see what they use
+
+- **expected** — mutations.ts imports frameConfigOf, schemaOf and serializeViewFilter by name.
+- **current** — It imports @kb/ui-sdk and @kb/views whole, because the cohesion and single-family ledgers count a whole import as using every name. The on-demand imports it replaced did the same.
+- **impact** — Separate groups in views/src/frame.ts, views/src/node-view.ts and ui-sdk/src/lib/frame-layout.ts, and eight files only one family uses, stay hidden from the ledgers.
+- **closes** — Split those files along their groups, then import by name.
+- **node** — `01MANJR4CVWBVVKNJYVWN033F3`
+
 ### GAP: the write check covers written values only, so a retype or a delete can strand stored ones
 
 - **expected** — Every stored value conforms to its field's declared type and every ref names a stored node, whatever order the writes came in.

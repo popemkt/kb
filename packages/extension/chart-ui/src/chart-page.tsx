@@ -5,12 +5,13 @@
  * spec to the view node the chart is drawn from (`ViewHost.viewNode`), or,
  * drawn from the view type alone, proposes a view node for its source.
  */
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Result } from "effect";
 import { BracketsCurlyIcon, ChartBarIcon } from "@phosphor-icons/react";
 import { CHART_IDS, ChartView, type ChartParams, type ChartSpec } from "@kb/chart";
 import { viewNodeFor, nodePath } from "@kb/views";
 import {
+  lazy,
   useSchema,
   browserHost,
   IconButton,

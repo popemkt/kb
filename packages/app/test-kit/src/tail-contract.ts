@@ -34,12 +34,29 @@ const PROPERTIES: ReadonlyArray<
           actor: "agent",
           session: "tab.a",
           via: "job:a",
+          callId: "call-a",
         });
         yield* tail.append(upsert("n-b", "b"), { at: AT });
         const [full, bare] = tail.entries();
         expect(full).toMatchObject({ rev: 1, at: AT, origin: "client-a", actor: "agent" });
-        expect(full).toMatchObject({ session: "tab.a", via: "job:a" });
+        expect(full).toMatchObject({ session: "tab.a", via: "job:a", callId: "call-a" });
         expect(Object.keys(bare ?? {}).toSorted()).toEqual(["at", "ops", "rev"]);
+      }),
+  ],
+  [
+    "it holds the calls its records name, and no other, through a replacement",
+    (tail) =>
+      Effect.gen(function* () {
+        expect(tail.holdsCall("call-a")).toBe(false);
+        yield* tail.append(upsert("n-a", "a"), { at: AT, callId: "call-a" });
+        yield* tail.append(upsert("n-b", "b"), { at: AT });
+        expect(tail.entries()[0]?.callId).toBe("call-a");
+        expect(tail.holdsCall("call-a")).toBe(true);
+        expect(tail.holdsCall("call-b")).toBe(false);
+        yield* tail.adopt(tail.entries());
+        expect(tail.holdsCall("call-a")).toBe(true);
+        yield* tail.adopt([]);
+        expect(tail.holdsCall("call-a")).toBe(false);
       }),
   ],
   [

@@ -5,7 +5,7 @@
  * drawn once, here, and only placed by whichever of the two is showing, so
  * opening or closing a pane never remounts another.
  */
-import { lazy, Suspense } from "react";
+import { lazy, LazyPart } from "@kb/ui-sdk";
 import { layoutPanes, type LayoutPane } from "@kb/views";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { PaneFrame } from "./pane-frame";
@@ -34,7 +34,7 @@ export function Workspace() {
       {only !== undefined && panes.length === 1 ? (
         <PaneMount element={elementOf(only.id)} />
       ) : (
-        <Suspense fallback={<PaneMount element={elementOf(focused)} />}>
+        <LazyPart fallback={<PaneMount element={elementOf(focused)} />}>
           <LayoutGrid
             tree={layout}
             focused={focused}
@@ -45,7 +45,7 @@ export function Workspace() {
             onClose={close}
             onNavigate={navigatePane}
           />
-        </Suspense>
+        </LazyPart>
       )}
     </>
   );

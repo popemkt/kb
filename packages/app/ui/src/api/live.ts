@@ -19,7 +19,7 @@ import { embedWith } from "@/api/embed";
 import { fetchGraphSnapshot } from "@/api/graph";
 import { KbWsClient, type KbWsClientOptions } from "@/api/ws";
 import { useUiStore } from "@/stores/ui.store"; // GAP [[01M1RXMQYDBWX4EWJPEFRDR05H]]
-import { browserReplica, setBrowserLink } from "@/session/runtime";
+import { browserReplica, pushes, resumePushes, setBrowserLink } from "@/session/runtime";
 import type { SyncEvent } from "@/session/replica";
 
 let client: KbWsClient | null = null;
@@ -103,12 +103,25 @@ function frameInbox(): (event: SyncEvent) => void {
   };
 }
 
+/** A write may find the server back before the socket does: the socket then tries at once, not after its pause. */
+function followPushes(target: KbWsClient): void {
+  let parked = false;
+  pushes.subscribe(() => {
+    const was = parked;
+    parked = pushes.state().pace === "parked";
+    if (was && !parked) target.connect();
+  });
+}
+
 /** Store-wired client; overrides let tests inject a fake socket. */
 export function createLiveClient(overrides: Partial<KbWsClientOptions> = {}): KbWsClient {
   const deliver = frameInbox();
   const next = new KbWsClient({
     onGraph: deliver,
-    onStatus: (status) => useUiStore.getState().setWsStatus(status),
+    onStatus: (status) => {
+      useUiStore.getState().setWsStatus(status);
+      if (status === "open") resumePushes();
+    },
     onPerson: (person, embedding) => {
       useUiStore.getState().setPerson(person);
       embedWith(embedding);
@@ -131,7 +144,10 @@ export function createLiveClient(overrides: Partial<KbWsClientOptions> = {}): Kb
 }
 
 export function getLiveClient(): KbWsClient {
-  if (!client) client = createLiveClient();
+  if (!client) {
+    client = createLiveClient();
+    followPushes(client);
+  }
   return client;
 }
 

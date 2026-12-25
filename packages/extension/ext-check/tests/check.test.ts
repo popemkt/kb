@@ -74,6 +74,10 @@ class FixtureTail implements TxTail {
     return null;
   }
 
+  holdsCall(callId: string): boolean {
+    return this.recorded.some((tx) => tx.callId === callId);
+  }
+
   append(ops: StoreTx, record: TxRecord): Effect.Effect<KbTx> {
     return Effect.sync(() => this.record(ops, record));
   }

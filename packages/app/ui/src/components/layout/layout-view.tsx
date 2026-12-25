@@ -6,10 +6,10 @@
  * for the outline hosts and the slot chain), drawn through a slot shown for
  * its location, so a layout that contains itself stops at the first repeat.
  */
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { ArrowsOutSimpleIcon } from "@phosphor-icons/react";
 import { layoutPanes, type LayoutPane, type LayoutParams, type LayoutTree } from "@kb/views";
-import { IconButton, usePane, type ViewProps } from "@kb/ui-sdk";
+import { lazy, IconButton, usePane, type ViewProps } from "@kb/ui-sdk";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { PaneFrame } from "./pane-frame";
 import { PaneMount } from "./pane-mount";

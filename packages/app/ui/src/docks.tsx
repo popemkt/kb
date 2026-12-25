@@ -13,6 +13,7 @@ import {
   useNarrowViewport,
   type Dock,
 } from "@kb/ui-sdk";
+import { HeaderButton } from "@/lib/header-button";
 import { useUiStore } from "@/stores/ui.store";
 
 const DOCK_WIDTH_PX = 380;
@@ -36,16 +37,10 @@ export function DockToggles() {
   return docks.map(({ id, dock: { label, icon: Glyph } }) => {
     const pressed = open === id;
     return (
-      <button
+      <HeaderButton
         key={id}
-        type="button"
-        className={cn(
-          "flex h-6 w-6 items-center justify-center rounded-md transition-colors duration-100",
-          pressed
-            ? "bg-foreground/[0.07] text-foreground/75"
-            : "text-foreground/40 hover:bg-foreground/5 hover:text-foreground/70",
-        )}
-        aria-label={pressed ? `Close ${label}` : `Open ${label}`}
+        className={cn(pressed && "bg-foreground/[0.07] text-foreground/75")}
+        label={pressed ? `Close ${label}` : `Open ${label}`}
         aria-pressed={pressed}
         title={label}
         onPointerDown={(e) => e.stopPropagation()}
@@ -53,7 +48,7 @@ export function DockToggles() {
         {...pointMark(DockPoint)}
       >
         <Glyph size={15} weight={pressed ? "fill" : "regular"} />
-      </button>
+      </HeaderButton>
     );
   });
 }

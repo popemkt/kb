@@ -137,9 +137,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // earlier page sends and reads neither; a server that lacks it drops the
 // input and refuses a paste that names what is not here, as it did: no new
 // protocol.
+// Protocol 15: the page sends each write with a `callId`, and sends it again
+// under that id when no answer came; a server of an earlier protocol drops
+// the id and would commit the write twice.
 const RECORDED = {
-  protocol: 14,
-  fingerprint: "07eb9861650295cf95a56109cd2d505e9e60d896c9c5ffaec971ca0a29c38d41",
+  protocol: 15,
+  fingerprint: "9db86b2da2a9e44e982ab0ffd0ca7ca8333ea4939cdb70e65b839c5adfd5081d",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

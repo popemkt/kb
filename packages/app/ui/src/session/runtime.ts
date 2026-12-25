@@ -36,18 +36,22 @@ import {
   noteStoreSynced,
 } from "@kb/operations";
 import { reportLocalFailure, postAction, type ActionResponse } from "@/api/action";
-import { inTabSession } from "@/api/tab-session";
+import { Unreached } from "@/api/reach";
+import { inTabSession, mint } from "@/api/tab-session";
 import {
   answerMessage,
+  copyText,
   pageCapturePlanner,
   type QueryAnswer,
   type QueryAnswers,
   toast,
+  type ToastAction,
   uiKernelReader,
   failureText,
 } from "@kb/ui-sdk";
 import { livePageCatalog } from "@/lib/view-catalog";
 import { BrowserStore, type LocalCommitChange } from "./browser-store";
+import { PushLane, type Push } from "./push-lane";
 import { BrowserReplica, type Hold, type ReplicaLink } from "./replica";
 
 export type { LocalCommitChange } from "./browser-store";
@@ -76,7 +80,7 @@ interface BrowserSession {
 
 let session: BrowserSession | null = null;
 let link: ReplicaLink | null = null;
-let pushTail = Promise.resolve();
+let lane = new PushLane(postAction, mint);
 
 /**
  * Where an action can run is decided by what its handler needs, not by its
@@ -276,16 +280,17 @@ function requireSession(): BrowserSession {
  * they made it. A receipt that confirms the write settles its hold.
  */
 function send(invocation: ActionRequest, hold?: Hold): Promise<ActionResponse> {
-  const result = pushTail.catch(() => undefined).then(() => postAction(invocation));
-  pushTail = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  if (hold === undefined) return result;
+  return hold === undefined
+    ? lane.push(invocation, { waits: false }).answer
+    : confirmed(lane.push(invocation, { waits: true }), hold);
+}
+
+/** `push`'s answer, once its hold is settled by it, or dropped. */
+function confirmed(push: Push, hold: Hold): Promise<ActionResponse> {
   const { replica } = requireSession();
-  return result.then(
+  return push.answer.then(
     (response) => {
-      if (response.status === "succeeded" && confirmsMint(invocation, response.output))
+      if (response.status === "succeeded" && confirmsMint(push.invocation, response.output))
         replica.settle(hold, response.rev);
       else replica.drop(hold);
       return response;
@@ -311,17 +316,14 @@ function confirmsMint(invocation: ActionRequest, output: unknown): boolean {
 }
 
 /**
- * The lane's last write, when it coalesces and is not sent yet: the next
- * write of its key replaces what it sends, and its hold takes that write's
- * ids too. Only the last write lingers, so joining it never moves a write
- * past one the tab committed after it.
+ * The last write that coalesces: while it is the lane's last and is not
+ * sent, the next write of its key takes its place there, and its hold takes
+ * that write's ids too (`PushLane.rejoin`).
  */
-interface Lingering {
+interface Coalescing {
   readonly key: string;
-  invocation: ActionRequest;
+  readonly push: Push;
   readonly hold: Hold;
-  timer: ReturnType<typeof setTimeout>;
-  readonly response: PromiseWithResolvers<ActionResponse>;
   /** Its server answer, read once, whichever of the writes it carries asks. */
   readonly settled: Promise<ActionReceipt>;
 }
@@ -329,33 +331,29 @@ interface Lingering {
 /** How long a coalescing write waits for the next of its key: a pause in typing. */
 const COALESCE_MS = 280;
 
-let lingering: Lingering | null = null;
+let coalescing: Coalescing | null = null;
 
-/** Send the lingering write now, in its place in the lane, ahead of whatever is pushed next. */
-function release(): void {
-  const entry = lingering;
-  if (entry === null) return;
-  lingering = null;
-  clearTimeout(entry.timer);
-  entry.response.resolve(send(entry.invocation, entry.hold));
+/** The server is back: what waited for it is sent now (`api/live.ts`). */
+export function resumePushes(): void {
+  lane.resume();
 }
 
-/** Push a write: everything committed before it is sent first, then it. */
-function pushInvocation(invocation: ActionRequest, hold?: Hold): Promise<ActionResponse> {
-  release();
-  return send(invocation, hold);
-}
+/** What the lane holds and does, for the header and a tab about to close (`stores/connection.ts`). */
+export const pushes = {
+  state: () => lane.state(),
+  subscribe: (listener: () => void) => lane.subscribe(listener),
+};
 
 /** Wait until the ordered push lane drains. Test-only observation seam. */
 export function waitForBrowserPushes(): Promise<void> {
-  return pushTail;
+  return lane.drained();
 }
 
-/** @internal Forget lingering writes and the lane's tail between tests. */
+/** @internal Forget what is on the push lane between tests. */
 export function resetPushLaneForTests(): void {
-  if (lingering !== null) clearTimeout(lingering.timer);
-  lingering = null;
-  pushTail = Promise.resolve();
+  coalescing = null;
+  lane.clear();
+  lane = new PushLane(postAction, mint);
 }
 
 /**
@@ -424,28 +422,36 @@ export async function commitLocal(invocation: ActionRequest): Promise<{
   return { receipt, touched, placed, commits };
 }
 
+type Failure = ReturnType<typeof failed>;
+
 /** What a write the server refused after the page made it says of itself. */
-export type RefusalWords = (failure: ReturnType<typeof failed>) => string;
-const notSaved: RefusalWords = (failure) => `Not saved: ${failureText(failure)}`;
+export type RefusalWords = (failure: Failure) => string;
 
 /**
- * What became of a pushed write on the server, as its caller reads it. A
+ * What became of a pushed write on the server, as its caller reads it: `made`
+ * is the local commit's receipt, `sent` the call as the lane sent it. A
  * refusal is said once, here, as a change that was not saved unless the caller
  * words it: the replica has already gone back to the server's image
  * (`BrowserReplica.drop`).
  */
 function settledOf(
-  id: string,
+  made: Extract<ActionReceipt, { status: "succeeded" }>,
   push: Promise<ActionResponse>,
-  context: Readonly<Record<string, FilledInput>> | undefined,
-  words: RefusalWords = notSaved,
+  sent: () => ActionRequest,
+  words?: RefusalWords,
 ): Promise<ActionReceipt> {
+  const { id, context } = made;
+  const refused: (failure: Failure) => void = (failure) =>
+    words === undefined ? sayUnsaved(failureText(failure), sent().input) : toast(words(failure));
   return push.then(
     (response): ActionReceipt => {
-      if (response.status === "failed") toast(words(response));
-      return response.status === "succeeded" && context !== undefined
-        ? { ...response, context }
-        : response;
+      if (response.status === "failed") {
+        refused(response);
+        return response;
+      }
+      // A write the server had already is answered with no output: it is the one the tab read.
+      const output = response.output ?? made.output;
+      return { ...response, output, ...(context === undefined ? {} : { context }) };
     },
     (error: unknown): ActionReceipt => {
       const failure = failed(
@@ -453,10 +459,38 @@ function settledOf(
         "internal",
         error instanceof Error ? error.message : String(error),
       );
-      toast(words(failure));
+      refused(failure);
       return failure;
     },
   );
+}
+
+/** How much of a text that was not saved its toast says, to tell it from another's. */
+const SAID = 40;
+
+/**
+ * Say that a write of `input` was refused, and why. The text it was to save is
+ * in no row now, so the toast holds it and offers it to be copied; where the
+ * browser allows no copy, the toast shows it whole.
+ */
+function sayUnsaved(why: string, input: unknown): void {
+  const { id, text } = Predicate.isObject(input) ? input : {};
+  if (typeof id !== "string" || typeof text !== "string" || text === "") {
+    toast(`Not saved: ${why}`);
+    return;
+  }
+  const copy: ToastAction = {
+    label: "Copy text",
+    holds: `text:${id}`,
+    run: () =>
+      void copyText(text, "Text").then((copied) => {
+        if (!copied) toast(`Not saved: ${text}`, "error", copy);
+      }),
+    stands: () => true,
+    subscribe: () => () => undefined,
+  };
+  const said = text.length > SAID ? `${text.slice(0, SAID)}…` : text;
+  toast(`Not saved: “${said}”. ${why}`, "error", copy);
 }
 
 /** An action's outcome: what the caller can act on now, and what became of it on the server. */
@@ -494,7 +528,7 @@ export async function invokeSettled(
 ): Promise<Invoked> {
   const { id } = invocation;
   const local = localActions.get(id);
-  if (local === undefined) return done(await pushInvocation(invocation));
+  if (local === undefined) return done(await askServer(invocation));
   if (local.def.mode.kind === "read") return done(await invokeLocal(invocation));
   const { receipt, touched, placed, commits } = await commitLocal(invocation);
   if (receipt.status === "failed") return done(receipt);
@@ -505,7 +539,16 @@ export async function invokeSettled(
   const { context } = receipt;
   const filled = asPlaced(asFilled(invocation, context), placed);
   const pushed = asMinted(filled, local.def.mints, receipt.output);
-  return { receipt, settled: settledOf(id, pushInvocation(pushed, hold), context, words), commits };
+  const settled = settledOf(receipt, send(pushed, hold), () => pushed, words);
+  return { receipt, settled, commits };
+}
+
+/** Run an action only the server can: it fails at once while the server is away. */
+function askServer(invocation: ActionRequest): Promise<ActionReceipt> {
+  return send(invocation).catch((error: unknown): ActionReceipt => {
+    if (error instanceof Unreached) return failed(invocation.id, "internal", error.message);
+    throw error;
+  });
 }
 
 /**
@@ -518,27 +561,15 @@ export async function invokeSettled(
 export async function invokeCoalesced(invocation: ActionRequest, key: string): Promise<Invoked> {
   const { receipt, touched } = await commitLocal(invocation);
   if (receipt.status === "failed") return done(receipt);
-  const waiting = lingering?.key === key ? lingering : null;
-  const hold = requireSession().replica.hold(touched, waiting?.hold);
-  if (waiting !== null && waiting.hold === hold) {
-    clearTimeout(waiting.timer);
-    waiting.invocation = joined(waiting.invocation, invocation);
-    waiting.timer = setTimeout(release, COALESCE_MS);
-    return { receipt, settled: waiting.settled };
+  const before = coalescing?.key === key && lane.joinable(coalescing.push) ? coalescing : null;
+  const hold = requireSession().replica.hold(touched, before?.hold);
+  if (before !== null && before.hold === hold) {
+    lane.rejoin(before.push, joined(before.push.invocation, invocation), COALESCE_MS);
+    return { receipt, settled: before.settled };
   }
-  // Whatever lingers was committed before this write, so it goes out first:
-  // another key's text, or this key's under a hold the replica no longer has.
-  release();
-  const response = Promise.withResolvers<ActionResponse>();
-  const settled = settledOf(invocation.id, response.promise, undefined);
-  lingering = {
-    key,
-    invocation,
-    hold,
-    timer: setTimeout(release, COALESCE_MS),
-    response,
-    settled,
-  };
+  const push = lane.push(invocation, { waits: true, linger: COALESCE_MS });
+  const settled = settledOf(receipt, confirmed(push, hold), () => push.invocation);
+  coalescing = { key, push, hold, settled };
   return { receipt, settled };
 }
 

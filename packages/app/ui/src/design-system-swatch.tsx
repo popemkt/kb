@@ -1,9 +1,8 @@
-import { lazy, Suspense } from "react";
 import { DesignSystemPoint } from "@kb/appearance-kit";
-import { type PreviewSize, useContributions } from "@kb/ui-sdk";
+import { deferred, type PreviewSize, useContributions } from "@kb/ui-sdk";
 
 /** A theme's card: loaded where a gallery first draws one, not with the page. */
-const DesignSystemCard = lazy(() => import("./design-system-card"));
+const DesignSystemCard = deferred(() => import("./design-system-card").then((m) => m.default));
 
 /** Whether a system `id` is contributed now: a preview draws nothing for one that is not. */
 function useContributed(id: string): boolean {
@@ -41,9 +40,5 @@ export function DesignSystemPreview({
   const contributed = useContributed(id);
   if (size === "chip") return <DesignSystemSwatch id={id} />;
   if (!contributed) return null;
-  return (
-    <Suspense fallback={null}>
-      <DesignSystemCard id={id} />
-    </Suspense>
-  );
+  return <DesignSystemCard id={id} />;
 }

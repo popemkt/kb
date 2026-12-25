@@ -16,7 +16,8 @@ const STORAGE_KEY = "kb.tab-session";
 /** The id this load holds, once it is minted or read back. */
 let held: string | null = null;
 
-function mint(): string {
+/** An id no other tab, and no other call, holds. */
+export function mint(): string {
   return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `kb-${Math.random().toString(36).slice(2)}`;

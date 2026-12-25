@@ -1,7 +1,9 @@
-import { lazy, Suspense, useCallback, useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect } from "react";
 import {
   browserHost,
   isTextEntry,
+  lazy,
+  LazyPart,
   nodeTagColors,
   OpenNodeContext,
   type OutlineNode,
@@ -139,11 +141,11 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
 
         {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
         {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
-        <Suspense key={rootNodeId} fallback={null}>
+        <LazyPart key={rootNodeId}>
           {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
           {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
           <ReferencesSection nodeId={rootNodeId} />
-        </Suspense>
+        </LazyPart>
         <NodeSections nodeId={rootNodeId} />
         {leads ? <OutlinePageKeys /> : null}
       </div>

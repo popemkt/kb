@@ -1,0 +1,6 @@
+{
+  "reason": "A view whose chunk could not arrive waits for the server instead of reloading the tab, and a part of a page keeps its fallback meanwhile (DESIGN-UI.md → Delivery): @kb/ui-sdk exports lazy, the one way a component's code is asked for on demand, which every view and panel uses in place of React's, and LazyPart, the place such a part stands in.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 2 }
+  }
+}
