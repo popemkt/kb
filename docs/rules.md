@@ -2311,9 +2311,9 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a board wider than its pane cuts its last columns off with no sign that it scrolls
 
 - **expected** — a board whose columns run past the pane shows that more lie beyond it: an edge fade or a scroll hint on the side that scrolls, gone at the end
-- **current** — Fixed: one kit mechanism, EDGE_FADE_CLASS with useEdgeFade (scrollEdgesOf), marks the edges of a horizontal scroller past which more lies, and tokens.css fades them; the board and the lanes read it. Cards are a wrapping grid and never scroll sideways; the table is left as it was.
+- **current** — Fixed: one kit mechanism, EDGE_FADE_CLASS with useEdgeFade (scrollEdgesOf), marks the edges of a scroller past which more lies, across and down, and tokens.css fades them, by at most a fifth of the box. The table, the board and the lanes read it through ViewBreakout.scroller, and a day of the calendar view's month reads it itself. Cards are a wrapping grid and never scroll sideways.
 - **impact** — at 1280px the Blocked and No Status columns of a four-option board are cut off and look missing
-- **closes** — one edge-fade mechanism for horizontal scrollers in the kit, read by the board (and lanes and cards)
+- **closes** — One edge-fade mechanism for scrollers in the kit, read by the table, the board, the lanes and a month's day.
 - **node** — `01M7DAJSTW3PP7375FECAA2DHS`
 
 ### GAP: a canvas item with a link shows no mark on the canvas

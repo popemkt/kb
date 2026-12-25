@@ -1,54 +1,57 @@
 import { useLayoutEffect, useState } from "react";
 
 /**
- * The class that fades the edge of a horizontal scroller past which more of
- * its content lies, so a board whose columns run past the pane shows they
- * go on; `index.css` states the rule. Which edges hide more is measured by
- * `useEdgeFade` and published as `data-more-start` and `data-more-end`.
+ * The class that fades the edges of a scroller past which more of its
+ * content lies, so what is cut there is seen to go on; `tokens.css` states
+ * the rule. Which edges hide more is measured by `useEdgeFade` and published
+ * as `data-more-start`, `data-more-end`, `data-more-above` and
+ * `data-more-below`.
  */
 export const EDGE_FADE_CLASS = "kb-edge-fade";
 
-/** Which ends of a horizontal scroller hide more of its content. */
+/** Which edges of a scroller hide more of its content. */
 export interface ScrollEdges {
   readonly start: boolean;
   readonly end: boolean;
+  readonly above: boolean;
+  readonly below: boolean;
 }
 
-/** What `scrollEdgesOf` reads of a scroller: how far it is scrolled, and how wide it and its content are. */
-interface HorizontalScroll {
-  readonly scrollLeft: number;
-  readonly scrollWidth: number;
-  readonly clientWidth: number;
-}
+/** What `scrollEdgesOf` reads of a scroller: how far it is scrolled, and how large it and its content are. */
+type Scroll = Pick<
+  HTMLElement,
+  "scrollLeft" | "scrollWidth" | "clientWidth" | "scrollTop" | "scrollHeight" | "clientHeight"
+>;
 
 /**
  * The edges past which `scroller` hides more of its content. A pixel's
  * slack is no more: a scroller at its end may stop a fraction short of it.
  */
-export function scrollEdgesOf({
-  scrollLeft,
-  scrollWidth,
-  clientWidth,
-}: HorizontalScroll): ScrollEdges {
-  return { start: scrollLeft > 1, end: scrollLeft + clientWidth < scrollWidth - 1 };
+export function scrollEdgesOf(scroller: Scroll): ScrollEdges {
+  return {
+    start: scroller.scrollLeft > 1,
+    end: scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1,
+    above: scroller.scrollTop > 1,
+    below: scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1,
+  };
 }
 
 /**
- * Measure which edges of a horizontal scroller hide more of its content, as
- * it scrolls and as it or its content changes size, and mark them on it for
- * `EDGE_FADE_CLASS`. The marks are written straight to the element: a
- * scroll moves many times a frame, and nothing renders again while it does.
- * The ref it returns is a callback, so an element that mounts later, or
- * another in its place, is measured too.
+ * Measure which edges of a scroller hide more of its content, as it scrolls
+ * and as it or its content changes size, and mark them on it for
+ * `EDGE_FADE_CLASS`. The marks are written straight to the element: a scroll
+ * moves many times a frame, and nothing renders again while it does. Its
+ * children are the content measured, so a scroller of a fixed size holds its
+ * rows in one box, which grows with them. The ref it returns is a callback,
+ * so an element that mounts later, or another in its place, is measured too.
  */
 export function useEdgeFade(): (element: HTMLElement | null) => void {
   const [element, setElement] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (element === null) return undefined;
     const mark = (): void => {
-      const edges = scrollEdgesOf(element);
-      element.toggleAttribute("data-more-start", edges.start);
-      element.toggleAttribute("data-more-end", edges.end);
+      for (const [edge, more] of Object.entries(scrollEdgesOf(element)))
+        element.toggleAttribute(`data-more-${edge}`, more);
     };
     mark();
     element.addEventListener("scroll", mark, { passive: true });
@@ -58,8 +61,6 @@ export function useEdgeFade(): (element: HTMLElement | null) => void {
     return () => {
       element.removeEventListener("scroll", mark);
       observer.disconnect();
-      element.removeAttribute("data-more-start");
-      element.removeAttribute("data-more-end");
     };
   }, [element]);
   return setElement;

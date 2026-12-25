@@ -20,6 +20,17 @@ const settled = (page: Page) =>
     document.getAnimations().every((animation) => animation.playState !== "running"),
   );
 
+/** Where the first words inside `box` start, in px from the window's left edge. */
+const wordsAt = (box: Locator) =>
+  box.evaluate((element) => {
+    const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
+      /\S/u.test(node.textContent ?? "") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    );
+    const range = document.createRange();
+    range.selectNodeContents(words.nextNode() ?? element);
+    return range.getBoundingClientRect().left;
+  });
+
 /** Open the page of `FRAME`, a node made with `props`, and answer its toolbar. */
 async function barOf(page: Page, request: APIRequestContext, props: readonly object[] = []) {
   await request.post("/api/action", {
@@ -164,6 +175,16 @@ test("a frame's group, fields and page size are set from its view settings", asy
   await expect(
     page.locator("th, [role='columnheader']").filter({ hasText: "owner" }).first(),
   ).toBeVisible();
+  // A head's name starts where the words of its column's cells start.
+  const table = page.locator(`[data-table-view][data-frame-id="${FRAME}"]`);
+  const row = table.locator('tr[data-node-id="vs.n.a"]');
+  for (const [head, cell] of [
+    ["Name", row.locator(".kb-text-row").first()],
+    ["owner", row.locator('[data-field="vs.f.owner"]')],
+  ] as const) {
+    const named = await wordsAt(table.locator("th").filter({ hasText: head }));
+    expect(Math.abs(named - (await wordsAt(cell))), head).toBeLessThan(1);
+  }
   await columns.getByRole("button", { name: "Remove field status" }).click();
   await expect(columns.locator("[data-view-column]")).toHaveCount(1);
   await expect(columns.locator('[data-view-column="vs.f.owner"]')).toBeVisible();
@@ -177,6 +198,13 @@ test("a frame's group, fields and page size are set from its view settings", asy
   await settled(page);
   await page.screenshot({ path: testInfo.outputPath("view-settings-table.png") });
   await popover.screenshot({ path: testInfo.outputPath("view-settings-popover.png") });
+
+  // A table wider than its window fades where it goes on, and one that fits does not.
+  await page.keyboard.press("Escape");
+  await expect(table).not.toHaveAttribute("data-more-end", "");
+  await page.setViewportSize({ width: 320, height: 780 });
+  await expect(table).toHaveAttribute("data-more-end", "");
+  expect(await table.evaluate((el) => getComputedStyle(el).maskImage)).toContain("gradient");
 
   // Each choice is the frame's view node's: read back from the store.
   const response = await request.post("/api/action", {

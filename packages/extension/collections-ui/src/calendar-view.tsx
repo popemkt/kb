@@ -33,6 +33,7 @@ import {
   browserHost,
   Button,
   cn,
+  EDGE_FADE_CLASS,
   frameRows,
   type FrameSubject,
   groupWhere,
@@ -41,6 +42,7 @@ import {
   NodeRow,
   type OutlineNode,
   type PropValue,
+  useEdgeFade,
   useGraphRead,
   useIsActive,
   useIsSelected,
@@ -278,7 +280,8 @@ function AddToDay({
 /**
  * A day of a month: its number, "+" while the pointer or focus is in it,
  * and a chip per row, two lines each. Every cell is one height, so a busy
- * day never grows its week; its chips scroll in it, every one still drawn.
+ * day never grows its week; its chips scroll under its number, every one
+ * still drawn, and the edge that hides more of them fades.
  */
 function MonthCell({
   calendar,
@@ -291,13 +294,14 @@ function MonthCell({
   const day = dayIn(column, frame);
   const muted = !sameMonth(day, frame.day);
   const { over, handlers } = useDropTarget(calendar, column.value);
+  const fade = useEdgeFade();
   const named = longDay(day);
   return (
     <div
       data-calendar-day={day}
       className={cn(
         monthCellClass,
-        "group/day h-28 overflow-y-auto",
+        "group/day h-28",
         muted && "bg-muted/40",
         over && "bg-accent/60",
       )}
@@ -320,7 +324,15 @@ function MonthCell({
           </Reveal>
         )}
       </div>
-      <Chips calendar={calendar} rows={column.nodes} lines={2} />
+      {/* The cell's padding, inside the scroller, so it does not cut a chip's focus ring. */}
+      <div
+        ref={fade}
+        className={cn("-m-0.5 min-h-0 flex-1 overflow-y-auto p-0.5", EDGE_FADE_CLASS)}
+      >
+        <div className="flex flex-col gap-px">
+          <Chips calendar={calendar} rows={column.nodes} lines={2} />
+        </div>
+      </div>
     </div>
   );
 }

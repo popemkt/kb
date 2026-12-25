@@ -2,7 +2,6 @@ import { memo, useCallback, useMemo, useState, type ComponentType } from "react"
 import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
 import {
   EDGE_FADE_CLASS,
-  useEdgeFade,
   fieldsSectionProps,
   browserHost,
   Bullet,
@@ -140,16 +139,7 @@ export function BoardCardsView({
     widthPref: widthPrefProp,
     mounted: frameNode !== undefined || rowIds !== undefined,
   });
-  const { attach, className: breakoutClass, data: breakoutData } = breakout;
-  // The board's and the lanes' scroller: measured to break out, and to fade an edge that hides more.
-  const fade = useEdgeFade();
-  const scroller = useCallback(
-    (element: HTMLElement | null) => {
-      attach(element);
-      fade(element);
-    },
-    [attach, fade],
-  );
+  const { attach, scroller, className: breakoutClass, data: breakoutData } = breakout;
 
   if (!frameNode && !rowIds) return null;
 
@@ -161,7 +151,6 @@ export function BoardCardsView({
         frame={frame}
         filters={view.params.filters}
         context={context}
-        scroller={scroller}
         breakout={breakout}
       />
     );
@@ -275,16 +264,13 @@ function Lanes({
   frame,
   filters,
   context,
-  scroller,
-  breakout: { className, data },
+  breakout: { scroller, className, data },
 }: {
   rows: readonly OutlineNode[];
   keyFor: (nodeId: string) => string;
   frame: FrameSubject;
   filters: readonly ViewFilter[];
   context: FieldContext;
-  /** The lanes' scroller ref: measured to break out, and to fade an edge that hides more. */
-  scroller: (element: HTMLElement | null) => void;
   breakout: ViewBreakout;
 }) {
   return (

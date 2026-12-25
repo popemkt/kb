@@ -71,3 +71,20 @@ test("a search finds a place on either map, and a link opens it on its own", asy
   await opened(page, "action/guard");
   await expect(page.locator('[data-atlas-socket="action/guard"]')).toBeVisible();
 });
+
+test("in a narrow window the map behind the page scrolls, its list of places in sight under it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto("/atlas");
+  await page.getByRole("button", { name: "Behind the page" }).click();
+  const last = page.getByRole("heading", { name: "Parts a plugin may stand in for" });
+  await expect(last).not.toBeInViewport();
+  await page.mouse.move(450, 300);
+  await page.mouse.wheel(0, 5000);
+  await expect(last).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Atlas", exact: true })).toBeInViewport();
+  await expect(
+    page.getByRole("searchbox", { name: "Find a place, or something added" }),
+  ).toBeInViewport();
+});

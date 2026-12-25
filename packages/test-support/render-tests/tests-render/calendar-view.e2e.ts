@@ -4,8 +4,8 @@
 // takes the room a board does, its chips are drawn at the routines
 // calendar's density, two lines of label type at most in a month's cell so a
 // busy day never grows its week, and a week's columns list their rows whole.
-// A chip's words have its whole width, and an event on the routines calendar's
-// week never shows part of a time.
+// A chip's words have its whole width, a day with more rows than it shows says
+// so, and an event on the routines calendar's week never shows part of a time.
 // The browser's clock is pinned, so the month shown is the same on every run.
 import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
@@ -116,6 +116,31 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
   const whole = view.locator('[data-calendar-chip="cal.n.1"] .kb-text-row');
   expect(await whole.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   expect(await whole.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe("none");
+});
+
+test("a day with more rows than it shows fades where they go on, under its number", async ({
+  page,
+  request,
+}) => {
+  const view = await calendarOf(
+    page,
+    request,
+    Array.from({ length: 12 }, (_, i) => [`cal.n.${i}`, `Row ${i}`, "2026-11-11"] as const),
+  );
+  const full = view.locator('[data-calendar-day="2026-11-11"]');
+  const rows = full.locator(".kb-edge-fade");
+  await expect(full.locator("[data-calendar-chip]")).toHaveCount(12);
+  await expect(rows).toHaveAttribute("data-more-below", "");
+  await expect(rows).not.toHaveAttribute("data-more-above", "");
+  expect(await rows.evaluate((el) => getComputedStyle(el).maskImage)).toContain("gradient");
+  // Scrolled to its last row, the day still says which day it is.
+  await full.locator("[data-calendar-chip]").last().scrollIntoViewIfNeeded();
+  await expect(rows).toHaveAttribute("data-more-above", "");
+  await expect(rows).not.toHaveAttribute("data-more-below", "");
+  await expect(full.getByText("11", { exact: true })).toBeInViewport();
+  // A day that shows all its rows has nothing to say.
+  const quiet = view.locator('[data-calendar-day="2026-11-12"] .kb-edge-fade');
+  expect(await quiet.evaluate((el) => getComputedStyle(el).maskImage)).toBe("none");
 });
 
 test.describe("the routines calendar", () => {

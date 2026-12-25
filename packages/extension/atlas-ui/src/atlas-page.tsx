@@ -249,7 +249,7 @@ function Atlas({ by, at }: AtlasParams) {
 
   return (
     <div className="flex h-full min-h-0 bg-background max-lg:flex-col" data-atlas="true">
-      <div className="flex min-w-0 flex-1 flex-col gap-3 px-6 pt-5 max-lg:px-3 max-lg:pt-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-6 pt-5 max-lg:px-3 max-lg:pt-3">
         <Header map={map} onMap={setMap} by={by} onBy={showBy} reading={reading} />
         <div className="relative flex min-h-0 flex-1 flex-col">
           {/* Out of sight behind the other map the copy stays as it is, so coming back loads nothing. */}

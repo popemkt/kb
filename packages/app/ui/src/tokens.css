@@ -42,7 +42,7 @@
   --kb-field-label: 120px;
   /* A card's label column: a card is narrow, so its values get the room. */
   --kb-card-label: 92px;
-  /* How far into a horizontal scroller an edge that hides more fades. */
+  /* How far into a scroller an edge that hides more fades. */
   --kb-edge-fade: calc(48px * var(--density));
   /* Settings' label column: a setting's name is a sentence, drawn whole. */
   --kb-setting-label: 200px;
@@ -153,29 +153,48 @@
     font-variation-settings: var(--display-variation);
   }
 
-  /* A horizontal scroller fades the edges past which more of its content
-   * lies, so a board's columns are seen to go on. `useEdgeFade`
-   * (`@kb/ui-sdk`, which names this class as `EDGE_FADE_CLASS`) measures
-   * which edges hide more and marks them; an edge with nothing past it has
-   * no fade. The mask reads only alpha, so the ink is any opaque one. */
+  /* A scroller fades the edges past which more of its content lies, so what
+   * is cut there is seen to go on. `useEdgeFade` (`@kb/ui-sdk`, which names
+   * this class as `EDGE_FADE_CLASS`) measures which edges hide more and marks
+   * them; an edge with nothing past it has no fade. A fade takes at most a
+   * fifth of the box, so a small one, a day of a month, keeps its words. The
+   * mask reads only alpha, so the ink is any opaque one. */
   .kb-edge-fade {
+    --edge-fade: min(var(--kb-edge-fade), 20%);
     --edge-fade-start: 0px;
     --edge-fade-end: 0px;
+    --edge-fade-above: 0px;
+    --edge-fade-below: 0px;
   }
   .kb-edge-fade[data-more-start] {
-    --edge-fade-start: var(--kb-edge-fade);
+    --edge-fade-start: var(--edge-fade);
   }
   .kb-edge-fade[data-more-end] {
-    --edge-fade-end: var(--kb-edge-fade);
+    --edge-fade-end: var(--edge-fade);
   }
-  .kb-edge-fade:is([data-more-start], [data-more-end]) {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      var(--foreground) var(--edge-fade-start),
-      var(--foreground) calc(100% - var(--edge-fade-end)),
-      transparent
-    );
+  .kb-edge-fade[data-more-above] {
+    --edge-fade-above: var(--edge-fade);
+  }
+  .kb-edge-fade[data-more-below] {
+    --edge-fade-below: var(--edge-fade);
+  }
+  .kb-edge-fade:is([data-more-start], [data-more-end], [data-more-above], [data-more-below]) {
+    mask-image:
+      linear-gradient(
+        to right,
+        transparent,
+        var(--foreground) var(--edge-fade-start),
+        var(--foreground) calc(100% - var(--edge-fade-end)),
+        transparent
+      ),
+      linear-gradient(
+        to bottom,
+        transparent,
+        var(--foreground) var(--edge-fade-above),
+        var(--foreground) calc(100% - var(--edge-fade-below)),
+        transparent
+      );
+    mask-composite: intersect;
   }
 
   /* A section label: small capitals over a group (References, Pinned, a

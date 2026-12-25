@@ -1787,6 +1787,9 @@ A block, such as a table, a board or a still preview's box, starts where a
 child row's box does, on the child's glyph column. Its rows, if it draws
 any, take that depth's columns.
 
+- **A table's head stands in its cells' columns.** The Name column's rows
+  are lines, so its head is one too (`OutlineLine`), after an empty glyph
+  column. Every other head starts where its column's values start.
 - **A calendar's chip has no columns.** Its inked edge is its mark, so its
   line sets both widths to nothing and its words have the chip's whole width.
 
@@ -1851,7 +1854,8 @@ Enter.
 A quiet action is a control its box offers but does not draw at rest: a
 value's remove and add, a tag chip's remove, a page head's View options, a
 row's view toolbar, a pane tab's close, an ontology member's Pin and
-Exclude, a day's "+", a canvas card's ports. `Reveal` (`@kb/ui-sdk`) is the
+Exclude, a day's "+", a table column's Calculate, a canvas card's ports.
+`Reveal` (`@kb/ui-sdk`) is the
 one way to hide one, but for an event line's choices, which still hide
 themselves (GAP [[01M7FCAK9J8CW07B0W958HDWYR]]). The
 `design-tokens/no-raw-reveal` lint refuses `opacity-0` shown by a group's
@@ -1866,7 +1870,7 @@ hover anywhere else.
   show its actions.
 - **Where nothing hovers (`hover: none`), each says how it shows**
   (`touch`). `rest` is always: View options, Link, Open as query, an
-  ontology's actions, a tab's close. `focus` is while its box holds focus,
+  ontology's actions, a tab's close, a table's Calculate. `focus` is while its box holds focus,
   for the ones a page would otherwise draw one of per value, tag or row: a
   tap on a value shows its remove and add. Pressing one keeps the focus that
   shows it. A tap on a tag goes to it, so a finger removes one from the
@@ -4654,11 +4658,14 @@ how the stored name resolves to the key among them.
   side; a view under a row (`FrameSubject.depth` above 0) keeps its left
   edge on its box and reaches only to the region's right edge
   (`trailing`), so a list's rows, a cards grid, a table and a board under
-  the same row start at one left edge. A board or lanes wider than that
-  scroll sideways, and an edge past which more columns lie fades
-  (`EDGE_FADE_CLASS`, measured by `useEdgeFade`, the kit's one mechanism
-  for a horizontal scroller), so the columns cut off at the pane's edge are
-  seen to go on; an edge with nothing past it does not fade.
+  the same row start at one left edge. A table, a board or lanes wider than
+  that scroll sideways (`ViewBreakout.scroller`), and the edge past which
+  more columns lie fades.
+  _A cut edge fades._ Where a view cuts its content off in a scroller, the
+  edge past which more of it lies fades, across or down (`EDGE_FADE_CLASS`,
+  measured by `useEdgeFade`, the kit's one mechanism for it), so what is cut
+  is seen to go on. An edge with nothing past it does not fade, and a fade
+  takes at most a fifth of the box, so a small one keeps its words.
   The store's row walk (`visible-instances`) and the command registry read
   the same enumeration from the UI kernel (`@kb/ui-sdk`'s
   `providedFrameViews`, the frame views `ViewPoint` holds now), so a frame
@@ -4765,8 +4772,9 @@ how the stored name resolves to the key among them.
   and `max` are offered under a number column (the field's type is
   number), over each row's first number value, as sorting and display read
   the first value. A calculation counts every row the view's filter
-  leaves, on every page, not only the page drawn. A cell with none shows a
-  quiet "Calculate" button. A cell with one shows the calculation's name,
+  leaves, on every page, not only the page drawn. A cell with none offers
+  "Calculate", a [quiet action](#a-quiet-action-shows-and-presses-together).
+  A cell with one shows the calculation's name,
   the button that changes it, and its result, the button that copies the
   number as shown (`copyText`). Choosing is a view setting, so both
   buttons open the frame's view settings popover, whose calculations
@@ -4886,8 +4894,9 @@ how the stored name resolves to the key among them.
   A month lays its days in a grid of weeks, the routines calendar's month
   grid (`MonthGrid`). Every cell is one height, so a busy day never grows
   its week: a chip's text takes two lines at most, cut unless it is being
-  edited, and a cell with more rows than it shows scrolls, every row still
-  drawn, so the rows the walk reaches are the rows drawn.
+  edited, and a cell with more rows than it shows scrolls them under its
+  number, every row still drawn, so the rows the walk reaches are the rows
+  drawn. The edge that hides more of them fades (_A cut edge fades_).
   A week lays its days as seven tall columns side by side, and a day as one
   column the calendar's width; a column lists its rows whole, wrapping, and
   ends in "+ Add". In a frame narrower than 480px a week stacks its days.
@@ -6117,7 +6126,8 @@ It has two maps and a dock.
 - **The dock** draws the same marks on the page the reader is on, with the
   cards of what is on that screen.
 
-Beside either map is the list of its places, each opening in place to its
+Beside either map is the list of its places (under it in a window narrower
+than 1024px, each scrolling on its own), each opening in place to its
 card: what it is for, who added what to it by name, and one line that copies
 a brief for an agent, with what the reader typed that they want there. The
 code that adds to it, and what a developer asks of it, are behind one button.

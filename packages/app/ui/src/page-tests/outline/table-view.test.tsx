@@ -451,6 +451,11 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     expect(html).toContain('data-calc-row="true"');
     expect(html).toContain('aria-label="Calculate status"');
     expect(html).toContain('aria-label="Calculate score"');
+    // A quiet action: hidden it takes no press, and where nothing hovers it is drawn (`Reveal`).
+    const quiet =
+      /<span class="([^"]*)" data-reveal="column"><button[^>]*aria-label="Calculate status"/;
+    expect(quiet.exec(html)?.[1]).toContain("kb-hidden");
+    expect(quiet.exec(html)?.[1]).toContain("[@media(hover:none)]:kb-shown");
   });
 
   it("calculates over every row the filter leaves, past the page drawn", () => {
@@ -495,9 +500,16 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     const { useUiStore } = await import("@/stores/ui.store");
     const win = new Window({ url: "https://kb.test/" });
     const g = globalThis as typeof globalThis & { window: Window; document: Document };
-    const prev = { window: g.window, document: g.document, clipboard: navigator.clipboard };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      ResizeObserver: g.ResizeObserver,
+      clipboard: navigator.clipboard,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    // The table measures its scroller's edges (`useEdgeFade`).
+    g.ResizeObserver = win.ResizeObserver;
     const writes: string[] = [];
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -536,6 +548,7 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: prev.clipboard });
       g.window = prev.window;
       g.document = prev.document;
+      g.ResizeObserver = prev.ResizeObserver;
     }
   });
 

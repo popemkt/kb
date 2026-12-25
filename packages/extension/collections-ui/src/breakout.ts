@@ -8,12 +8,14 @@
  * line runs beside it, never through it. A view passes `widthPref` only to
  * override the device's preference.
  */
+import { useCallback } from "react";
 import {
   BREAKOUT_CLASS,
   type BreakoutReach,
   type FrameSubject,
   type Prefs,
   useBreakoutShift,
+  useEdgeFade,
   usePrefs,
 } from "@kb/ui-sdk";
 
@@ -22,6 +24,11 @@ export interface ViewBreakout {
   readonly on: boolean;
   /** The element that breaks out, measured while it does. */
   readonly attach: (element: HTMLElement | null) => void;
+  /**
+   * `attach`, for an element that also scrolls sideways (a table, a board,
+   * lanes): its edges are measured too, for `EDGE_FADE_CLASS`.
+   */
+  readonly scroller: (element: HTMLElement | null) => void;
   /** The element's classes while it breaks out. */
   readonly className: string | undefined;
   /** Its `data-breakout`: how far it reaches, while it breaks out. */
@@ -45,10 +52,19 @@ export function useViewBreakout({
   const stored = usePrefs((prefs) => prefs.width);
   const on = wants && (widthPref ?? stored) === "centered";
   const attach = useBreakoutShift(on && mounted);
+  const fade = useEdgeFade();
+  const scroller = useCallback(
+    (element: HTMLElement | null) => {
+      attach(element);
+      fade(element);
+    },
+    [attach, fade],
+  );
   const reach: BreakoutReach = frame.depth > 0 ? "trailing" : "region";
   return {
     on,
     attach,
+    scroller,
     // A gutter only on a side the view reaches past the column on.
     className: on ? `${BREAKOUT_CLASS} ${reach === "region" ? "px-4" : "pr-4"}` : undefined,
     data: on ? reach : undefined,
