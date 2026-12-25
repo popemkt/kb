@@ -344,15 +344,20 @@
 }
 
 .kb-bunker .kb-yorha-bracket {
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-color: color-mix(in oklab, var(--foreground) 55%, transparent);
 }
 
-/* Below the head's crumb row (its top 44px), which the art leaves clear. */
+/* The brackets, the label and the reticle stand below the head's crumb row
+ * (its top 44px, the frame's 10 to 54px), which a long path fills. */
+.kb-bunker .kb-yorha-bracket[data-at^="t"] {
+  top: 54px;
+}
+
 .kb-bunker-label {
   position: absolute;
-  top: 46px;
+  top: 48px;
   left: 30px;
   display: flex;
   flex-direction: column;
@@ -428,12 +433,13 @@
   mask-image: linear-gradient(90deg, var(--foreground) 50%, transparent);
 }
 
+/* Its cross reaches 10px past it. */
 .kb-bunker-reticle {
   position: absolute;
-  top: 18px;
+  top: 64px;
   right: 46px;
-  width: 116px;
-  height: 116px;
+  width: 86px;
+  height: 86px;
 }
 
 .kb-bunker-ring {
@@ -516,10 +522,10 @@
 
 @container (max-width: 640px) {
   .kb-bunker-reticle {
-    top: 14px;
-    right: 22px;
-    width: 76px;
-    height: 76px;
+    top: 64px;
+    right: 26px;
+    width: 62px;
+    height: 62px;
   }
   .kb-bunker-staff,
   .kb-bunker-ruler {

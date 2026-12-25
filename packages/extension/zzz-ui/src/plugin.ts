@@ -33,6 +33,7 @@ const broadcast: Omit<Backdrop, "key"> = {
   budget: BACKDROP_BUDGETS.dom,
   presentation: {
     space: 160,
+    minSpace: 132,
     directions: [],
     height: 168,
     span: { reach: "content", maxWidth: 1040 },

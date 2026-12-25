@@ -28,6 +28,11 @@ interface GhostRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" 
   readonly label: string;
 }
 
+const AT_REST = "text-faint-foreground group-hover/ghost:text-foreground/70";
+const ON_HOVER =
+  // oxlint-disable-next-line design-tokens/no-raw-reveal -- the press is the row's, which takes it with its words hidden or shown
+  "text-foreground/30 opacity-0 group-hover/ghost:opacity-100 group-focus-visible/ghost:opacity-100";
+
 export function GhostRow({
   depth,
   onAdd,
@@ -37,9 +42,7 @@ export function GhostRow({
   ...rest
 }: GhostRowProps) {
   const tab = useRowTab();
-  const ink = atRest
-    ? "text-faint-foreground group-hover/ghost:text-foreground/70"
-    : "text-foreground/0 group-hover/ghost:text-foreground/30 group-focus-visible/ghost:text-foreground/30";
+  const ink = atRest ? AT_REST : ON_HOVER;
   return (
     <OutlineLine
       {...rest}
@@ -62,11 +65,9 @@ export function GhostRow({
         e.preventDefault();
         onAdd();
       }}
-      glyph={
-        <PlusIcon size={12} weight="bold" className={cn("transition-colors", ink)} aria-hidden />
-      }
+      glyph={<PlusIcon size={12} weight="bold" className={cn("transition", ink)} aria-hidden />}
       text={
-        <span className={cn("kb-text block min-h-6 transition-colors duration-150", ink)}>
+        <span className={cn("kb-text block min-h-6 transition duration-150", ink)}>
           {PLACEHOLDER}
         </span>
       }

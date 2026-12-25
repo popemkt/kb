@@ -1,35 +1,40 @@
 // Deliberately .e2e.ts: Bun's recursive unit-test discovery must not load it.
 //
-// The head's top row reads over any backdrop (DESIGN-UI.md → Page-head
-// backdrops → "The head's top row reads over a backdrop"). For every
-// contributed backdrop at its strongest, under each head (`shadow`, `fade`),
-// on the outline's home and on a node's page, in light and in dark, the band
-// is photographed in four looks: as drawn with its ink all but transparent
+// The words over a backdrop read (DESIGN-UI.md → Page-head backdrops →
+// "The words over a backdrop read"). For every contributed backdrop at its
+// strongest, under each head (`shadow`, `fade`), on the outline's home and
+// on the page of a node a long path down, in light and in dark, the head is
+// photographed in four looks: as drawn with its ink all but transparent
 // (its ground, the halo or the fade included), with black ink and with
 // white ink and no shadow (where its glyphs are), and with the band hidden
 // (the backdrop alone). Then:
 // - each crumb's ink, mixed at its alpha over the ground at its glyphs,
-//   keeps AA contrast;
+//   keeps AA contrast, and so does every word after the head's space the
+//   backdrop reaches: a title, a tag, a field's name, a row. Those wear the
+//   one halo under either head, so they are read under `shadow` alone;
 // - the band mixes no more of the page's ground into the backdrop just
 //   around the rows than far from them at the same height: no backing;
 // - the backdrop alone has almost no sharp edge at the crumbs' glyphs: its
 //   art leaves the crumb row clear.
 //
+// It reads a head 1280px wide; nothing reads a phone's. GAP [[01MAQNCQ391T86NPFM1PX4FC30]]
+//
 // The longest file in the render suite, and so in every Validate run:
 // todo [[01M9K0M5BF78P546ANFTVP8C50]] is making it cheaper.
-// It runs on macOS alone, and fails on Linux for two backdrops. GAP [[01MAMS0FZQ6D4M5ENESWK9W31K]]
-import { BACKDROP_STRENGTH_OPTION_IDS } from "@kb/appearance";
-import { SYSTEM_IDS } from "@kb/model";
+import { BACKDROP_HEAD_OPTION_IDS, BACKDROP_STRENGTH_OPTION_IDS } from "@kb/appearance";
+import { fieldTypeValue, SYSTEM_IDS } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 import type { APIRequestContext, Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 import { backdropOptions } from "./backdrop-options.ts";
 
 const CORE = "sys.extension.core";
-// Home and one level: a long path's row is not held yet. GAP [[01M7FAKNVRP32XMNHK3D98SAW8]]
+/** The page a long path leads to, whose crumbs fill the row; its first crumbs stand where a short path's do. */
+const DEEP = "render.head.deep";
+const FIELD = "render.head.field";
 const PAGES = [
   { name: "home", path: "/" },
-  { name: "node", path: "/node/render.fixture.root" },
+  { name: "deep", path: `/node/${DEEP}` },
 ] as const;
 const SCHEMES = ["light", "dark"] as const;
 const FRAME = ".kb-header-backdrop-space .kb-header-backdrop";
@@ -71,6 +76,32 @@ async function action(request: APIRequestContext, id: string, input: Record<stri
   expect(receipt.status, JSON.stringify(receipt)).toBe("succeeded");
 }
 
+/** The deep page under the fixture's root: a tag, a field and rows, so every kind of word a head shows stands on it. */
+async function plantDeepPage(request: APIRequestContext) {
+  await action(request, "node.add", {
+    id: FIELD,
+    text: "Best hour",
+    tags: ["sys.field"],
+    props: [{ field: "sys.f.fieldType", value: fieldTypeValue("text") }],
+  });
+  const path = ["Raised beds along the south wall", "Compost and leaf mould", "Beans in rotation"];
+  let parent = "render.fixture.root";
+  for (const [level, text] of path.entries()) {
+    const id = `render.head.${level}`;
+    await action(request, "node.add", { id, text, parent });
+    parent = id;
+  }
+  await action(request, "node.add", {
+    id: DEEP,
+    text: "Where the light falls in the evening",
+    parent,
+    tags: ["render.fixture.tag"],
+    props: [{ field: FIELD, value: { t: "str", v: "Six in the evening" } }],
+  });
+  for (const [row, text] of ["Measure the shade at six", "Move the bench"].entries())
+    await action(request, "node.add", { id: `${DEEP}.${row}`, text, parent: DEEP });
+}
+
 /** Switches the scheme as another tab would, through the prefs' storage event. */
 async function setScheme(page: Page, scheme: (typeof SCHEMES)[number]) {
   await page.evaluate((theme) => {
@@ -84,7 +115,8 @@ async function setScheme(page: Page, scheme: (typeof SCHEMES)[number]) {
     .toBe(scheme === "dark");
 }
 
-interface Crumb {
+/** A run of text on the page. */
+interface Word {
   readonly text: string;
   /** Its colour in sRGB 0–255, and its alpha 0–1: the ink as the page mixes it over the ground. */
   readonly color: readonly number[];
@@ -95,8 +127,12 @@ interface Crumb {
   readonly height: number;
 }
 
-/** Each crumb that shows text: its words, its colour as painted, and its box. */
-function crumbsShown(): Crumb[] {
+/** What the crumb row holds, and what follows the head's space: all that stands over the backdrop. */
+const CRUMBS = "nav.breadcrumbs";
+const AFTER = ".kb-over-backdrop ~ *";
+
+/** Each run of text `within` shows above `foot`: its words, its ink as painted, and its box. */
+function wordsShown({ within, foot }: { within: string; foot: number }): Word[] {
   const paint = document.createElement("canvas");
   paint.width = 1;
   paint.height = 1;
@@ -108,25 +144,26 @@ function crumbsShown(): Crumb[] {
     pen.fillRect(0, 0, 1, 1);
     return Array.from(pen.getImageData(0, 0, 1, 1).data);
   };
-  return [...document.querySelectorAll<HTMLElement>("nav.breadcrumbs *")]
-    .filter((element) =>
-      [...element.childNodes].some(
-        (child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? "").trim() !== "",
-      ),
-    )
-    .map((element) => {
-      const box = element.getBoundingClientRect();
+  const words: Word[] = [];
+  for (const root of document.querySelectorAll(within)) {
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const { currentNode } = texts;
+      const element = currentNode.parentElement;
+      const text = (currentNode.textContent ?? "").trim();
+      if (text === "" || element === null || !element.checkVisibility()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(currentNode);
+      const { x, y, width, height } = range.getBoundingClientRect();
       const [r = 0, g = 0, b = 0, a = 255] = rgba(getComputedStyle(element).color);
-      return {
-        text: element.textContent.trim().slice(0, 40),
-        color: [r, g, b],
-        alpha: a / 255,
-        x: box.x,
-        y: box.y,
-        width: box.width,
-        height: box.height,
-      };
-    });
+      let alpha = a / 255;
+      for (let at: Element | null = element; at !== null; at = at.parentElement)
+        alpha *= Number(getComputedStyle(at).opacity);
+      if (alpha === 0 || width === 0 || y + height > foot) continue;
+      words.push({ text: text.slice(0, 40), color: [r, g, b], alpha, x, y, width, height });
+    }
+  }
+  return words;
 }
 
 /** A shot's pixels: RGBA, row by row. */
@@ -144,9 +181,10 @@ interface Box {
   readonly height: number;
 }
 
-/** The band in its four looks, over one clip at the page's top left. */
+/** The head in its four looks, over one clip at the page's top left. */
 interface Band {
-  readonly crumbs: readonly Crumb[];
+  /** The crumbs, and the words after the head's space where the backdrop reaches them. */
+  readonly words: readonly Word[];
   /** The crumb row: the breadcrumbs' own box. */
   readonly row: Box;
   /** The page's ground in sRGB 0–255: what a scrim, a halo or a fade mixes in. */
@@ -243,46 +281,43 @@ function distanceTo(glyph: Uint8Array, width: number): Float32Array {
   return distance;
 }
 
-/** The least contrast between crumb `crumb`'s ink, mixed at its alpha over the ground at its glyphs, and that ground. */
-function inkContrast(band: Band, glyph: Uint8Array, crumb: Crumb): number {
+/** The contrast between `word`'s ink, mixed at its alpha over `ground` (sRGB 0–255), and that ground. */
+function contrastOn({ color, alpha }: Word, ground: ArrayLike<number>): number {
+  const [r = 0, g = 0, b = 0] = [ground[0], ground[1], ground[2]];
+  const [ir = 0, ig = 0, ib = 0] = color;
+  const mix = (ink: number, under: number) => alpha * ink + (1 - alpha) * under;
+  const under = luminance(r, g, b);
+  const ink = luminance(mix(ir, r), mix(ig, g), mix(ib, b));
+  return (Math.max(ink, under) + 0.05) / (Math.min(ink, under) + 0.05);
+}
+
+/** The least contrast between `word`'s ink and the ground at its glyphs. */
+function inkContrast(band: Band, glyph: Uint8Array, word: Word): number {
   const { ground } = band;
-  const [ir = 0, ig = 0, ib = 0] = crumb.color;
-  const mix = (ink: number, under: number) => crumb.alpha * ink + (1 - crumb.alpha) * under;
-  const { left, top, right, bottom } = cellsOf(ground, crumb);
+  const { left, top, right, bottom } = cellsOf(ground, word);
   let least = Number.POSITIVE_INFINITY;
   for (let y = top; y < bottom; y += 1)
     for (let x = left; x < right; x += 1) {
       const p = y * ground.width + x;
       if (glyph[p] !== 1) continue;
-      const [r = 0, g = 0, b = 0] = ground.rgba.subarray(p * 4, p * 4 + 3);
-      const under = luminance(r, g, b);
-      const ink = luminance(mix(ir, r), mix(ig, g), mix(ib, b));
-      least = Math.min(least, (Math.max(ink, under) + 0.05) / (Math.min(ink, under) + 0.05));
+      least = Math.min(least, contrastOn(word, ground.rgba.subarray(p * 4, p * 4 + 3)));
     }
   return Math.round(least * 100) / 100;
 }
 
-/** The mean of a running sum, to two places; 0 for none. */
-const meanOf = ({ sum, count }: { sum: number; count: number }): number =>
-  count === 0 ? 0 : Math.round((sum / count) * 100) / 100;
-
-/** How much of the page's ground the band mixes in, 0–1: just around the row, and far from it at the same height. */
-interface Backing {
-  readonly near: number;
-  readonly far: number;
-}
-
 /**
- * How much of the page's ground the band mixes into the backdrop at the
- * row's height, just around the row (beyond its glyphs' halo) and far from
- * it: ground = bare + veil · (page − bare), read where the backdrop differs
- * enough from the page to tell.
+ * How much more of the page's ground (0–1) the band mixes into the backdrop
+ * just around the row, beyond its glyphs' halo, than far from it at the same
+ * height: ground = bare + veil · (page − bare), read where the backdrop
+ * differs enough from the page to tell. A row that fills the width leaves
+ * nothing far to compare with, and reads 0.
  */
-function backingOf(band: Band, distance: Float32Array): Backing {
+function backingOf(band: Band, distance: Float32Array): number {
   const { ground, bare, row } = band;
   const [pr = 0, pg = 0, pb = 0] = band.page;
   const pageLuma = 0.299 * pr + 0.587 * pg + 0.114 * pb;
-  const sides = { near: { sum: 0, count: 0 }, far: { sum: 0, count: 0 } };
+  const near = { sum: 0, count: 0 };
+  const far = { sum: 0, count: 0 };
   const { top, bottom } = cellsOf(bare, row);
   const nearFrom = row.x - REACH;
   const nearTo = row.x + row.width + REACH;
@@ -290,18 +325,19 @@ function backingOf(band: Band, distance: Float32Array): Backing {
     for (let x = 0; x < bare.width; x += 1) {
       const p = y * bare.width + x;
       const from = luma(bare, p) - pageLuma;
-      const near = x >= nearFrom && x < nearTo;
+      const beside = x >= nearFrom && x < nearTo;
       if (
         Math.abs(from) < SIGNAL ||
-        (near && (distance[p] ?? 0) < HALO) ||
-        (!near && x < nearTo + REACH)
+        (beside && (distance[p] ?? 0) < HALO) ||
+        (!beside && x < nearTo + REACH)
       )
         continue;
-      const side = near ? sides.near : sides.far;
+      const side = beside ? near : far;
       side.sum += Math.min(1, Math.max(0, (luma(bare, p) - luma(ground, p)) / from));
       side.count += 1;
     }
-  return { near: meanOf(sides.near), far: meanOf(sides.far) };
+  if (near.count === 0 || far.count === 0) return 0;
+  return Math.round((near.sum / near.count - far.sum / far.count) * 100) / 100;
 }
 
 /** The share of the row's pixels within `NEAR` of a glyph that sit on a sharp edge of the backdrop's art. */
@@ -325,9 +361,9 @@ function clutterOf(band: Band, distance: Float32Array): number {
   return Math.round((edges / Math.max(1, cells)) * 10_000) / 10_000;
 }
 
-/** Rules every look holds still under: a crumb's colour transition would photograph between two colours. */
+/** Rules every look holds still under: a word's colour transition would photograph between two colours. */
 const still = (rules: string) =>
-  `nav.breadcrumbs, nav.breadcrumbs * { transition: none !important; ${rules} }`;
+  `:is(${CRUMBS}, ${AFTER}), :is(${CRUMBS}, ${AFTER}) * { transition: none !important; ${rules} }`;
 /** Ink of one colour and no shadow: where the glyphs are. */
 const inked = (color: string) =>
   still(`color: ${color} !important; text-shadow: none !important; filter: none !important;`);
@@ -397,22 +433,38 @@ function pageGround(): number[] {
   return Array.from(pen.getImageData(0, 0, 1, 1).data.slice(0, 3));
 }
 
-/** The band on this page as drawn now, in its four looks. */
-async function bandOf(page: Page): Promise<Band> {
-  const crumbs = await page.evaluate(crumbsShown);
-  expect(crumbs.length, "no breadcrumbs").toBeGreaterThan(0);
-  const row = await page.locator("nav.breadcrumbs").evaluate((nav) => {
+/** The head on this page as drawn now, in its four looks: the crumb row, and with `after` the words after its space too. */
+async function bandOf(page: Page, after: boolean): Promise<Band> {
+  const row = await page.locator(CRUMBS).evaluate((nav) => {
     const { x, y, width, height } = nav.getBoundingClientRect();
     return { x, y, width, height };
   });
-  const bottom = Math.max(row.y + row.height, ...crumbs.map(({ y, height }) => y + height));
-  const clip = { x: 0, y: 0, width: 1280, height: bottom + 8 };
+  const foot = await page.locator(FRAME).evaluate((frame) => {
+    return Math.min(window.innerHeight, frame.getBoundingClientRect().bottom);
+  });
+  const crumbs = await page.evaluate(wordsShown, { within: CRUMBS, foot: 900 });
+  expect(crumbs.length, "no breadcrumbs").toBeGreaterThan(0);
+  const below = after ? await page.evaluate(wordsShown, { within: AFTER, foot }) : [];
+  const words = [...crumbs, ...below];
+  const clipTo = (shown: readonly Word[]) => ({
+    x: 0,
+    y: 0,
+    width: 1280,
+    height: Math.max(row.y + row.height, ...shown.map(({ y, height }) => y + height)) + 8,
+  });
+  const clip = clipTo(words);
   const pngs = [
-    // A transparent text paints no shadow: the ink is all but transparent, so the halo stays.
+    // The ink is all but transparent, and the halo, which takes nothing from the ink, stays.
     await shotUnder(page, clip, still("color: rgb(128 128 128 / 0.005) !important;"), MARKS[0]),
     await shotUnder(page, clip, inked("#000"), MARKS[1]),
     await shotUnder(page, clip, inked("#fff"), MARKS[2]),
-    await shotUnder(page, clip, "[data-head-band] { visibility: hidden !important; }", MARKS[3]),
+    // The backdrop alone is read at the row only.
+    await shotUnder(
+      page,
+      clipTo(crumbs),
+      "[data-head-band] { visibility: hidden !important; }",
+      MARKS[3],
+    ),
   ];
   const [ground, black, white, bare] = (await page.evaluate(decodedInPage, pngs)).map(
     ({ width, height, rgba }) => ({
@@ -423,22 +475,24 @@ async function bandOf(page: Page): Promise<Band> {
   );
   if (ground === undefined || black === undefined || white === undefined || bare === undefined)
     throw new Error("a shot did not decode");
-  return { crumbs, row, page: await page.evaluate(pageGround), ground, black, white, bare };
+  return { words, row, page: await page.evaluate(pageGround), ground, black, white, bare };
 }
 
-/** What the band on this page breaks as drawn now, one line each. */
-async function unreadable(page: Page, label: string): Promise<string[]> {
-  const band = await bandOf(page);
+/** What the head on this page breaks as drawn now, one line each. */
+async function unreadable(page: Page, label: string, after: boolean): Promise<string[]> {
+  const band = await bandOf(page, after);
   const glyph = glyphsOf(band);
   const distance = distanceTo(glyph, band.ground.width);
-  const failures = band.crumbs
-    .map((crumb) => ({ text: crumb.text, ratio: inkContrast(band, glyph, crumb) }))
+  const failures = band.words
+    // An ink too faint for the plain page is no backdrop's doing.
+    .filter((word) => contrastOn(word, band.page) >= AA)
+    .map((word) => ({ text: word.text, ratio: inkContrast(band, glyph, word) }))
     .filter(({ ratio }) => ratio < AA)
     .map(({ text, ratio }) => `${label}: "${text}" at ${ratio}:1`);
   const backing = backingOf(band, distance);
-  if (backing.near - backing.far > BACKING)
+  if (backing > BACKING)
     failures.push(
-      `${label}: a backing behind the breadcrumbs (${backing.near} near, ${backing.far} far)`,
+      `${label}: a backing behind the breadcrumbs (${backing} more than far from them)`,
     );
   const clutter = clutterOf(band, distance);
   if (clutter > CLEAR)
@@ -454,12 +508,13 @@ const heads =
 expect(heads).toHaveLength(2);
 for (const head of heads) {
   for (const option of backdropOptions) {
-    test(`head band ${head} ${option}: the breadcrumbs keep AA contrast over the backdrop`, async ({
+    test(`head band ${head} ${option}: the words keep AA contrast over the backdrop`, async ({
       browser,
       request,
       harness,
     }) => {
       test.setTimeout(300_000);
+      await plantDeepPage(request);
       await action(request, "node.update", {
         id: CORE,
         setProps: [
@@ -490,13 +545,19 @@ for (const head of heads) {
             await page.waitForFunction(() =>
               document.getAnimations().every((animation) => animation.playState !== "running"),
             );
-            failures.push(...(await unreadable(page, `${option} ${name} ${scheme}`)));
+            failures.push(
+              ...(await unreadable(
+                page,
+                `${option} ${name} ${scheme}`,
+                head === BACKDROP_HEAD_OPTION_IDS.shadow,
+              )),
+            );
           }
         }
       } finally {
         await context.close();
       }
-      expect(failures, "breadcrumbs under AA contrast").toEqual([]);
+      expect(failures, "words under AA contrast").toEqual([]);
     });
   }
 }

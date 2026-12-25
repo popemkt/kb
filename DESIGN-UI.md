@@ -7359,9 +7359,10 @@ A PR for a backdrop reports a score against each criterion.
     followed from the moment it attaches.
 - **One slot.** `PageBackdrop` (`@kb/ui-sdk`) is the one page-head slot:
   the head's space, at the top of the page, as tall as the chosen
-  backdrop's presentation asks (`space`, at most 24vw) and never less than
-  what it holds. It holds the head's first row, the breadcrumbs, so the
-  backdrop reaches up behind them and the title stands under the space,
+  backdrop's presentation asks (`space`, at most 24vw, at least its
+  `minSpace` where it names one) and never less than what it holds. It
+  holds the head's first row, the breadcrumbs, so the backdrop reaches up
+  behind them and the title stands under the space,
   where the backdrop's composition expects it (the title sits `space` below
   the space's top whether or not the breadcrumbs are there). Any page head
   renders it with its colour and its node, and names no backdrop. It draws
@@ -7379,21 +7380,36 @@ A PR for a backdrop reports a score against each criterion.
   outline's home head and its zoomed head are the heads that render it
   today; canvas and graph pages have no head yet, so nothing renders it
   there (gap 01M54CEKJJXNDPYNT55AR6KEV8).
-- **The head's top row reads over a backdrop.** `backdrop.head` chooses
-  `shadow` (default), a glyph-local text and icon halo, or `fade`, a
-  region-wide gradient of the page's ground (`HeadBand`). Neither puts a
-  shape of its own behind the rows. Like strength, this is a node option,
-  resolved from the page's node, then core's. The halo reaches every
-  glyph of the rows, a control's text included (a browser's own stylesheet
-  gives a button no text shadow). A backdrop's art leaves the crumb row
-  clear: under the breadcrumbs (their own box, the 44px at the space's
-  top), it draws no stroke the letters would cross, and art that a head
-  would show there stands below it. `head-band-contrast.e2e.ts` holds the
-  row for every contributed backdrop, under both heads, in both schemes,
-  on the outline's home and a node's page:
-  - each crumb's ink, mixed at its alpha over the ground at its glyphs
-    (the band's halo or fade included), keeps 4.5:1;
-  - the band mixes no more of the page's ground in just around the rows
+- **The words over a backdrop read.** One halo makes them: the page's
+  ground hugging each glyph and icon (`.kb-over-backdrop` in `tokens.css`),
+  tight enough that a letter's edge always stands on the page's own colour
+  and gone a few pixels on, so nothing is laid over the backdrop and it
+  stays as alive as it was. While a backdrop is drawn, everything that
+  follows the head's space wears it: a title, its tags, its fields, the
+  rows. It inherits, so a new thing on a page has it without asking, a
+  control's text included (a browser's own stylesheet gives a button no text
+  shadow). It ends where the backdrop does not reach: on a ground of its own
+  (a card, a table, the choice that is on) and past an outline's twentieth
+  row, which lies below the tallest backdrop's foot
+  (`backdrop-point.contract.test.tsx`), so a long page scrolls at the cost
+  it had. A halo is painted for ink of no opacity too, so words that wait
+  for a hover are hidden with `opacity`, never with a see-through ink.
+- **The head's top row** wears the same halo. `backdrop.head` chooses what
+  else stands behind it: `shadow` (default), nothing, or `fade`, a
+  region-wide gradient of the page's ground (`HeadBand`), which alone would
+  not hold a long path's words. Neither puts a shape of its own behind the
+  row. Like strength, this is a node option, resolved from the page's node,
+  then core's. A backdrop's art leaves the whole row clear, however long the
+  path: under the breadcrumbs (their own box, the 44px at the space's top)
+  it draws no stroke the letters would cross, and art that a head would show
+  there stands below it, on a narrow page too, where a head of set pieces
+  keeps the room for them (`minSpace`).
+- `head-band-contrast.e2e.ts` holds both for every contributed backdrop,
+  under both heads, in both schemes, on the outline's home and on a page a
+  long path down:
+  - each word's ink, mixed at its alpha over the ground at its glyphs (the
+    halo or fade included), keeps 4.5:1;
+  - the band mixes no more of the page's ground in just around the crumbs
     than far from them at the same height (no backing);
   - the art under the crumbs' glyphs has no sharp edge.
 - **One backdrop across pages.** A pane's backdrop host

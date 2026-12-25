@@ -17,6 +17,7 @@ export function band(
     interactions,
     presentation: {
       space: 160,
+      minSpace: 132,
       directions: [],
       height: 180,
       span: { reach: "content", maxWidth: 1080 },

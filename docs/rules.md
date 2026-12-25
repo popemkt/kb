@@ -324,14 +324,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYNGRHH8HHBHV2KQ3MNAV`
 
-### GAP: a long breadcrumb path runs over the Broadcast's ON AIR tab
-
-- **expected** — Every backdrop's art leaves the whole 44px crumb row clear, as wide as the breadcrumbs can run, so a deep path reads as clearly as Home (DESIGN-UI.md → Page-head backdrops)
-- **current** — Bunker and Broadcast keep the row clear where a short path stands (home, one level). Broadcast's ON AIR tab (top 6px) and striped back slab (top 12px) still sit in the row's right half, under the later crumbs of a long path (Home › Daily notes › 2026 › Week 46 › day › node). head-band-contrast.e2e.ts checks home and one level only.
-- **impact** — On a deep page over Broadcast, the last crumbs cross black-outlined art; nothing goes red
-- **closes** — Recompose Broadcast's top band below the row (and any other family art found there), and add a deep-path page to head-band-contrast.e2e.ts so the clear-row check covers the row's full width
-- **node** — `01M7FAKNVRP32XMNHK3D98SAW8`
-
 ### GAP: a merge's conflicts are returned to a git driver and have no place in the graph
 
 - **expected** — A conflict the merge reports (modified-both-position, deleted-and-modified, modified-both-same-stamp) becomes a node a person reads, naming the node, the reason and the side kept (docs/research/2026-10-31-offline-first.md §3.3).
@@ -1432,6 +1424,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A seeded sys icon field and refInkOf reading it.
 - **node** — `01M3KA3BHNPNB8VX34HD8P2JCB`
 
+### GAP: nothing checks a page head's contrast on a phone
+
+- **expected** — head-band-contrast.e2e.ts holds every backdrop's words and crumb row in a narrow head as it does in a wide one, since a narrow head has art of its own (DESIGN-UI.md → Page-head backdrops).
+- **current** — The spec photographs a head 1280px wide. The narrow heads of Broadcast, Hollow, OVC and Bunker were recomposed and measured by hand at 390px on 2026-12-26.
+- **impact** — Art that a narrow head moves back under the breadcrumbs, or a new backdrop that does so only when narrow, reaches a phone and no check goes red.
+- **closes** — A 390px page in the spec, for the backdrops whose art changes with width at least, once the spec is cheaper (todo 01M9K0M5BF78P546ANFTVP8C50).
+- **node** — `01MAQNCQ391T86NPFM1PX4FC30`
+
 ### GAP: nothing checks that a key hint is written by keyHint
 
 - **expected** — UI code that shows a chord calls `keyHint` or `commandKey` from @kb/ui-sdk, and a hand-written ⌘, ⌥, ⇧, ⌃, Cmd, or a modifier's name before "+", "-click" or "-drag" in a drawn string is refused.
@@ -1806,14 +1806,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Listen at the document (passive, filtered to the frame's cached box), or name the overlay as part of the cover.
 - **node** — `01M55AE121XVJTAV0WG25AZB8N`
 
-### GAP: the breadcrumbs over the Gliding backdrops miss AA contrast on Linux, in dark under the shadow head
-
-- **expected** — Each crumb keeps 4.5:1 over every backdrop at its strongest, on every system kb runs on (DESIGN-UI.md → The head's top row reads over a backdrop).
-- **current** — On a node's page in dark, under the shadow head, "Home" reads at 3.57:1 over Gliding and 3.98:1 over Gliding Paint, the same on every run, where head-band-contrast.e2e.ts runs on Linux. It passes on macOS, the only system CI runs it on: the system font puts the letters over other pixels of the art.
-- **impact** — A person on Linux with one of the two backdrops at Vivid reads a faint Home crumb in dark, and no check says so.
-- **closes** — A halo or art that keeps 4.5:1 whatever the font, and the spec run on Linux too (or with one bundled font on both).
-- **node** — `01MAMS0FZQ6D4M5ENESWK9W31K`
-
 ### GAP: the browser holds the whole graph
 
 - **expected** — The UI reads through the protocol: subscriptions plus a scoped, paged snapshot, with ui/src/ds as an optional client cache behind one interface or deleted.
@@ -2137,14 +2129,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Data-plane freedom: constrain before you lock
 - **node** — `01M39YM7FQ9S231XW8JBA5MG0E`
 
-### GAP: theme head art meets the breadcrumbs in a narrow head
-
-- **expected** — Theme art drawn in a page head (Transistor OVC terminal, ZZZ broadcast sign) is composed for the head with its breadcrumbs inside the space, so in a narrow head it keeps the head band clear as it does in a wide one
-- **current** — The head space now holds the breadcrumbs over the backdrop; art that a narrow head placed at the top of the frame (OVC terminal at top 26px, the broadcast sign) reaches under the breadcrumbs and their scrim, which covers part of it
-- **impact** — In a side panel or on a phone, the top of that art is hidden behind the breadcrumbs scrim; the breadcrumbs stay readable
-- **closes** — Recompose those themes narrow-head art below the head band (or let a backdrop presentation reserve the band), checked by a narrow-width screenshot per theme
-- **node** — `01M7355M039ESNZV6N85EV8BQ2`
-
 ### GAP: three philosophy checks wait on their prerequisites (Phase 5)
 
 - **expected** — Families migrate their own data has a migration-runner contract (P6); one contract, every implementation has a check over one registry form every port declares (P8); and weakening a philosophy rule (deleting its check, editing its principle) passes a governance door (docs/research/2026-11-13-philosophy-as-checks.md, Phase 5).
@@ -2452,6 +2436,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A first look at an event preview shows its last line cut; the controls stay reachable by scrolling and by Tab, and one setting fixes it per store
 - **closes** — A view key or declaration states its preview default height and displaySettingValues seeds it; or the live preview box sizes to its content within the held bounds
 - **node** — `01M7CHAFY5WMRYR4QKXGN26TS3`
+
+### GAP: a long breadcrumb path runs over the Broadcast's ON AIR tab
+
+- **expected** — Every backdrop's art leaves the whole 44px crumb row clear, as wide as the breadcrumbs can run, so a deep path reads as clearly as Home (DESIGN-UI.md → Page-head backdrops)
+- **current** — Fixed: Broadcast, Hollow and OVC stand below the whole crumb row, wide and narrow, and head-band-contrast.e2e.ts reads a long path over them.
+- **impact** — On a deep page over Broadcast, the last crumbs cross black-outlined art; nothing goes red
+- **closes** — Recompose Broadcast's top band below the row (and any other family art found there), and add a deep-path page to head-band-contrast.e2e.ts so the clear-row check covers the row's full width
+- **node** — `01M7FAKNVRP32XMNHK3D98SAW8`
 
 ### GAP: a node can be moved only one step at a time
 
@@ -3775,6 +3767,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A CI job (Linux, no macOS runner needed) running the two Gradle tasks in the android dev shell, and a docs/ci.md row for apps/android.
 - **node** — `01M7QTAHN8YW57M1R1XYGRBSZ8`
 
+### GAP: the breadcrumbs over the Gliding backdrops miss AA contrast on Linux, in dark under the shadow head
+
+- **expected** — Each crumb keeps 4.5:1 over every backdrop at its strongest, on every system kb runs on (DESIGN-UI.md → The head's top row reads over a backdrop).
+- **current** — Fixed: one halo of the page's own ground (--halo in tokens.css) stands behind every word over a backdrop, breadcrumbs included; all 48 cases of head-band-contrast.e2e.ts pass on Linux.
+- **impact** — A person on Linux with one of the two backdrops at Vivid reads a faint Home crumb in dark, and no check says so.
+- **closes** — A halo or art that keeps 4.5:1 whatever the font, and the spec run on Linux too (or with one bundled font on both).
+- **node** — `01MAMS0FZQ6D4M5ENESWK9W31K`
+
 ### GAP: the browser UI cannot carry approval for an action
 
 - **expected** — the UI asks the user and invokes with approved: true
@@ -4139,6 +4139,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Four pinpoint disables, and a port shaped so only one listener per event can ever exist. Today that is true by construction (the client owns the socket), which is why this is deferred rather than wrong.
 - **closes** — Widen WsLike to {addEventListener, removeEventListener, send, close} and update every injected fake (api/live.test.ts and the ws tests). That is a test-double contract change across the package, not a mechanical edit, so it needs its own commit.
 - **node** — `01M1MHKS8EV3DD378TZSX44EJG`
+
+### GAP: theme head art meets the breadcrumbs in a narrow head
+
+- **expected** — Theme art drawn in a page head (Transistor OVC terminal, ZZZ broadcast sign) is composed for the head with its breadcrumbs inside the space, so in a narrow head it keeps the head band clear as it does in a wide one
+- **current** — Fixed: the narrow heads of Broadcast, Hollow, OVC and Bunker are composed below the crumb row (minSpace), measured in pictures at 390px.
+- **impact** — In a side panel or on a phone, the top of that art is hidden behind the breadcrumbs scrim; the breadcrumbs stay readable
+- **closes** — Recompose those themes narrow-head art below the head band (or let a backdrop presentation reserve the band), checked by a narrow-width screenshot per theme
+- **node** — `01M7355M039ESNZV6N85EV8BQ2`
 
 ### GAP: three corner radii (2px, 3px, 5px) sit off the radius scale
 

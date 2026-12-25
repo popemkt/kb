@@ -146,8 +146,9 @@ function placementOf({ span, offset }: BackdropPresentation): {
  * when the page under it changes.
  *
  * The space is as tall as the backdrop's presentation asks, and never less
- * than what it holds; the rows it holds stand on a soft scrim of the page's
- * ground (`HeadBand`), so they read over any backdrop. Canvas and graph
+ * than what it holds. While a backdrop is drawn, the rows it holds
+ * (`HeadBand`) and all that follows the space (`.kb-over-backdrop`) wear a
+ * halo of the page's ground, so they read over any backdrop. Canvas and graph
  * pages have no head yet, so nothing declares a backdrop there. GAP [[01M54CEKJJXNDPYNT55AR6KEV8]]
  */
 export function PageBackdrop({
@@ -178,7 +179,11 @@ export function PageBackdrop({
   return (
     <div
       ref={space}
-      className={cn("kb-page-head-space relative", className)}
+      className={cn(
+        "kb-page-head-space relative",
+        presentation !== undefined && "kb-over-backdrop",
+        className,
+      )}
       data-page-head-space="true"
       style={
         presentation === undefined
@@ -200,7 +205,7 @@ export function PageBackdrop({
   );
 }
 
-/** The head's chosen contrast treatment, over its backdrop. */
+/** The head's first row over its backdrop: its words wear the halo, and the `fade` head draws a fade under them too. */
 function HeadBand({
   scrim,
   head,
@@ -213,7 +218,7 @@ function HeadBand({
   const breakout = useBreakoutShift(scrim && head === "fade");
   return (
     <div
-      className={cn("relative w-fit max-w-full", scrim && head === "shadow" && "kb-head-halo")}
+      className={cn("relative w-fit max-w-full", scrim && "kb-head-halo")}
       data-head-band="true"
       data-head-style={head}
     >

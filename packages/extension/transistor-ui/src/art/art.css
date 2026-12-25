@@ -413,14 +413,16 @@
   }
 }
 
-/* The terminal: a dark screen in a gold Deco frame with notched corners. */
+/* The terminal: a dark screen in a gold Deco frame with notched corners. It
+ * and its crown stand below the head's crumb row (its top 44px, the frame's
+ * 10 to 54px), which a long path fills. */
 .kb-ovc-terminal {
   position: absolute;
-  top: 36px;
+  top: 72px;
   right: 8%;
   width: min(48%, 470px);
-  height: 116px;
-  padding: 6px;
+  height: 97px;
+  padding: 5px;
   border: 2px solid var(--kb-amber);
   border-radius: 14px;
   corner-shape: notch;
@@ -445,13 +447,13 @@
 .kb-ovc-crown {
   position: absolute;
   left: 50%;
-  top: -20px;
-  width: 64px;
-  height: 32px;
+  top: -18px;
+  width: 52px;
+  height: 26px;
   translate: -50% 0;
   border: 2px solid var(--kb-amber);
   border-bottom: 0;
-  border-radius: 32px 32px 0 0;
+  border-radius: 26px 26px 0 0;
   corner-shape: round;
   background:
     radial-gradient(
@@ -490,7 +492,7 @@
   position: relative;
   height: 100%;
   overflow: hidden;
-  padding: 7px 14px;
+  padding: 4px 14px;
   border-radius: 8px;
   corner-shape: notch;
   background:
@@ -507,7 +509,7 @@
   color: var(--kb-amber);
   font-family: var(--app-font-label);
   font-size: var(--type-label);
-  line-height: 1.45;
+  line-height: 1.28;
   letter-spacing: 0.06em;
   text-shadow: 0 0 6px color-mix(in oklab, var(--kb-amber) 55%, transparent);
   filter: brightness(0.92);
@@ -635,30 +637,29 @@
   }
 }
 
-/* A narrow head: the terminal takes the width and its lines tighten, so it
- * stays above the title. The breadcrumbs now stand over the head's top, and
- * the terminal's top reaches under them. GAP [[01M7355M039ESNZV6N85EV8BQ2]] */
+/* A narrow head: the terminal takes the width and its lines tighten, so all
+ * of it stands between the crumb row and the title. */
 @container (max-width: 640px) {
   .kb-ovc-terminal {
-    top: 26px;
+    top: 67px;
     right: 4%;
     width: 72%;
-    height: 82px;
+    height: 71px;
     padding: 4px;
   }
   .kb-ovc-crown {
-    top: -15px;
-    width: 46px;
-    height: 23px;
+    top: -14px;
+    width: 40px;
+    height: 20px;
   }
   .kb-ovc-crown::before,
   .kb-ovc-crown::after {
     width: 40px;
   }
   .kb-ovc-screen {
-    padding: 4px 10px;
+    padding: 3px 10px;
     font-size: var(--type-micro);
-    line-height: 1.35;
+    line-height: 1.28;
   }
   .kb-ovc-dim {
     display: none;
