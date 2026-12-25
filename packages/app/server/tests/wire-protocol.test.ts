@@ -132,10 +132,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // 13 cannot decode a review that carries one, and its capability lines would
 // show a secret without the reference a person trusts; it reloads first.
 // `extension.list` says what each point is for (`about`), an optional field an
-// earlier page ignores: no new protocol.
+// earlier page ignores: no new protocol. So are where to see one (`seen`) and
+// what a person calls each contribution at it (`nameBy`, `name`).
 const RECORDED = {
   protocol: 14,
-  fingerprint: "fd7451ea286025415efe363349c96a42baa5980308a561ab2925a5d5a5676e7e",
+  fingerprint: "808fe899a034ad5912dadc2e806e3071fa3a7a0ee8e38a23613e3949fe82b042",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

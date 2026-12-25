@@ -1,0 +1,6 @@
+{
+  "reason": "@kb/plugin adds memberAt, the reading of a spec's dot-separated member path that keyBy has always had and the extension report now takes nameBy by, and PointSeen, how a person gets a point on their screen.",
+  "raise": {
+    "surface": { "@kb/plugin": 2 }
+  }
+}

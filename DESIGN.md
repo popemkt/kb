@@ -7757,12 +7757,21 @@ without importing page implementation code.
 
 A spec may say what the point is for (`about`): its `title`, the `noun` for
 what a plugin contributes to it, a one-sentence `summary`, and, for a point a
-call goes through, the step it acts at (`at`, one of `CALL_STAGES`). It is
-said where the point is defined, so a point an extension declares says it the
+call goes through, the step it acts at (`at`, one of `CALL_STAGES`). A point
+that is not drawn on every page says how a person gets to see it (`seen`): the
+path of a page that draws it (`on`), what to do there first (`how`), or both.
+It is said where the point is defined, so a point an extension declares says it the
 same way kb's own do, and the extension report carries it to Settings and to
 [the atlas](DESIGN-UI.md#the-atlas). Every point kb ships has one
 (`packages/extension/atlas/tests/extension.test.ts`); one that has none is
 shown by its name.
+
+A spec may also say what a person calls one contribution: `nameBy` is a
+member path into its value, as `keyBy` is, to its label or to the id of the
+node that names it. The extension report carries what it finds with each
+contribution (`name`), so whoever lists contributions reads a name and knows
+no point's value type. A contribution a point's `nameBy` finds nothing in, or
+a point without one, is shown by its id.
 
 ### Declared point lifecycle
 

@@ -10,6 +10,7 @@ export const LAB_POINT_DEFINITIONS = {
         title: "Lab studies",
         noun: "studies",
         summary: "Supply the scene of one of the lab's studies.",
+        seen: { on: "/lab" },
       },
       cardinality: "keyed",
       combine: "lookup by scene",

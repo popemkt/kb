@@ -205,6 +205,16 @@ export interface PointAbout {
   readonly summary: string;
   /** The step of a call it is asked at: "arrive", "shape", "decide", "run" or "react". */
   readonly at?: string;
+  /** Where on the page to see it, for a point that is not on every page. */
+  readonly seen?: PointSeen;
+}
+
+/** How a person gets a point on their screen; one of the two at least. */
+export interface PointSeen {
+  /** The path of a page that draws it. */
+  readonly on?: string;
+  /** What to do there before it shows, or why it shows by itself; absent where the page alone shows it. */
+  readonly how?: string;
 }
 
 export interface PointSpec extends KernelSpec, RolePolicy {
@@ -212,6 +222,8 @@ export interface PointSpec extends KernelSpec, RolePolicy {
   readonly combine: string;
   readonly about?: PointAbout;
   readonly keyBy?: string;
+  /** Dot-separated member path to what a person calls a contribution: its label, or a node's id. */
+  readonly nameBy?: string;
   readonly contract?: effect.StandardSchema.StandardSchemaV1;
 }
 
