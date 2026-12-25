@@ -5,11 +5,13 @@
  * → Outline layout). Every section of a page is titled with it.
  *
  * A section that folds (References) puts its caret in that glyph column,
- * where a row's bullet is, and the whole line opens or closes it.
+ * where a row's bullet is, and the whole line opens or closes it. What can
+ * be done with the whole list stands at the line's end, in a width of its
+ * own, so the words wrap before it.
  */
 import type { ReactNode } from "react";
 import { CaretRightIcon } from "@phosphor-icons/react";
-import { cn, GLYPH_COLUMN, OutlineLine } from "@kb/ui-sdk";
+import { cn, GLYPH_COLUMN, OutlineLine, Reveal, type TagBadge, TagChip } from "@kb/ui-sdk";
 
 /** Whether the section's body is shown, and how to switch it. */
 interface SectionDisclosure {
@@ -19,29 +21,55 @@ interface SectionDisclosure {
 
 export function SectionHeading({
   children,
+  tags,
   count,
   disclosure,
+  action,
 }: {
   readonly children: ReactNode;
+  /** The tags every row of the section carries, said here once. */
+  readonly tags?: readonly TagBadge[];
   /** How many the section holds, after its name: a number, or a short summary. */
   readonly count?: number | string;
   /** The section folds, by this line; closed, its heading is all it draws. */
   readonly disclosure?: SectionDisclosure;
+  /** What can be done with the section's list (Open as query). */
+  readonly action?: ReactNode;
 }) {
   const title = (
     <>
       {children}
+      {tags?.map((tag) => (
+        <TagChip key={tag.id} tag={tag} className="ml-1.5 normal-case tracking-normal" />
+      ))}
       {count === undefined ? null : (
         <span className="ml-1.5 font-normal normal-case tracking-normal">({count})</span>
       )}
     </>
   );
+  /** `heading` with the action beside it, which adds nothing to the line's height. */
+  const withAction = (heading: ReactNode) =>
+    action === undefined ? (
+      heading
+    ) : (
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">{heading}</div>
+        <Reveal
+          by="node"
+          touch="rest"
+          className="-my-1 shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {action}
+        </Reveal>
+      </div>
+    );
   if (disclosure === undefined) {
     return (
       <OutlineLine
         depth={0}
-        className="mt-3 mb-1"
-        text={<h2 className="text-meta kb-label text-foreground/30">{title}</h2>}
+        className="group/node mt-3 mb-1"
+        text={withAction(<h2 className="text-meta kb-label text-foreground/30">{title}</h2>)}
       />
     );
   }
@@ -49,7 +77,7 @@ export function SectionHeading({
   return (
     <OutlineLine
       depth={0}
-      className="group/heading mt-3 mb-1 cursor-pointer"
+      className="group/heading group/node mt-3 mb-1 cursor-pointer"
       onClick={toggle}
       glyph={
         <CaretRightIcon
@@ -62,7 +90,7 @@ export function SectionHeading({
           )}
         />
       }
-      text={
+      text={withAction(
         // As tall as the glyph column, so the caret centres on the words.
         <h2
           className="flex items-center text-meta kb-label text-foreground/30 group-hover/heading:text-foreground/60 transition-colors duration-100"
@@ -71,13 +99,13 @@ export function SectionHeading({
           {/* The click reaches the line, so caret, words and button are one target. */}
           <button
             type="button"
-            className="cursor-pointer rounded-xs uppercase outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="cursor-pointer rounded-xs text-left uppercase outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             aria-expanded={open}
           >
             {title}
           </button>
-        </h2>
-      }
+        </h2>,
+      )}
     />
   );
 }

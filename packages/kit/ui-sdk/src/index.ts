@@ -25,6 +25,7 @@ export {
   useGeneration,
   useGraphRead,
   useAnswered,
+  useAnsweredPart,
   useAnswers,
   useReplicaQueries,
   useIsActive,
@@ -427,6 +428,7 @@ export {
   type AnswerClock,
   type QueryAnswer,
   type QueryAnswers,
+  type QueryFailure,
   ReplicaQueries,
 } from "./lib/replica-queries";
 export { useAnswersOf, useLastSettled } from "./lib/use-replica-queries";
@@ -487,6 +489,7 @@ export {
 export { type GraphLabelFace, graphLabelFont, wrapGraphLabel } from "./lib/graph-label";
 export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/indent";
 export { keptLoad } from "./lib/kept-load";
+export { openAsQuery } from "./lib/open-as-query";
 export { isCompositionKey, keyChordEvent } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {

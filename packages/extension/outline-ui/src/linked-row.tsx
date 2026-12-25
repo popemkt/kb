@@ -5,7 +5,7 @@
  * definition's instances are lists of these, a few at a time
  * (DESIGN-UI.md → References).
  */
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { childInstanceKey, NodeLinkRow, shownNode, type TagBadge, useGraphRead } from "@kb/ui-sdk";
 import { NodeBlock } from "./node-block";
 
@@ -16,11 +16,11 @@ interface LinkedRowProps {
   readonly depth: number;
   /** The key of the list the row stands in, which its own is under. */
   readonly parentKey: string;
-  /** What comes before its text: how it relates to the page's node, say. */
-  readonly leading?: ReactNode;
+  /** Said after its text, muted: where it is filed, say. */
+  readonly aside?: string | undefined;
 }
 
-export function LinkedRow({ id, text, tags, depth, parentKey, leading }: LinkedRowProps) {
+export function LinkedRow({ id, text, tags, depth, parentKey, aside }: LinkedRowProps) {
   const { outline, schema } = useGraphRead();
   const [expanded, setExpanded] = useState(false);
   const node = outline.get(id) ?? schema.get(id);
@@ -41,7 +41,7 @@ export function LinkedRow({ id, text, tags, depth, parentKey, leading }: LinkedR
             ? { open: expanded, toggle: () => setExpanded((was) => !was) }
             : undefined
         }
-        leading={leading}
+        aside={aside}
       />
       {expanded &&
         children.map((childId) => (

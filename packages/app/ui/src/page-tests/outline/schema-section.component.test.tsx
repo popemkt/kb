@@ -54,6 +54,13 @@ function graph(count: number): WireNode[] {
   ];
 }
 
+/** Wait until what the page draws satisfies `assertion`. */
+const drawn = (assertion: () => void) =>
+  vi.waitFor(async () => {
+    await act(async () => {});
+    assertion();
+  });
+
 describe("a definition's instances", () => {
   let dom: InstalledDom;
   let container: HTMLDivElement;
@@ -137,6 +144,26 @@ describe("a definition's instances", () => {
     await act(async () => bullet.click());
     expect(ids()).toEqual(["n.task-2", "n.task-1", "n.task-0", "n.step"]);
     expect(getPath()).toBe(`/outline/${TAG}`);
+  });
+
+  it("say a query that did not finish in their place, and are back when it is asked again", async () => {
+    await draw(TAG, 3);
+    const index = present(useGraphStore.getState().index, "the replica");
+    const run = vi
+      .spyOn(index.transport, "run")
+      .mockImplementation(() =>
+        Promise.resolve({ kind: "over-budget", budgetMs: 3000, generation: index.generation }),
+      );
+    await act(async () => {
+      const task = wire("n.task-3", { props: typed(TAG) });
+      useGraphStore.getState().applyTx([task], [], { rev: 2 });
+    });
+    await drawn(() => expect(list()?.textContent).toContain("took longer than 3 s to run"));
+    expect(rows()).toHaveLength(0);
+
+    run.mockRestore();
+    await act(async () => list()?.querySelector<HTMLElement>("[data-ask-again]")?.click());
+    await drawn(() => expect(rows()).toHaveLength(4));
   });
 
   it("are drawn 50 at a time, and as many again on coming back", async () => {

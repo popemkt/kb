@@ -13,12 +13,10 @@
  * builder can be opened on every query node, one whose EDN is empty (a
  * query being written) included; only a definition (`queryDefOf`) runs.
  */
-import type { HTMLAttributes, ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
-  cn,
   hasText,
   indentStyle,
-  OutlineLine,
   projectedRowKey,
   resultNodeIds,
   useGraphRead,
@@ -30,6 +28,7 @@ import { addFrameRow } from "./editing-writes";
 import { useOutlineNode, useOutlineNodes } from "./outline.store";
 import { FrameViewSlot } from "./frame-view-slot";
 import { GhostRow } from "./ghost-row";
+import { FAILED_ACTION, FailedLine, StatusLine } from "./status-line";
 import { QueryPanel } from "./query-builder/query-panel";
 import { setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
 import type { QueryCount } from "./query-builder/count-chip";
@@ -89,23 +88,6 @@ function AddResult({
   );
 }
 
-/** A line that says where the results are, on the results' text column. */
-function StatusLine({
-  depth,
-  children,
-  className,
-  ...rest
-}: { depth: number; children: ReactNode; className?: string } & HTMLAttributes<HTMLDivElement>) {
-  return (
-    <OutlineLine
-      {...rest}
-      depth={depth}
-      textClassName={cn("py-0.5 text-meta", className)}
-      text={children}
-    />
-  );
-}
-
 /**
  * Why a query has no results to show. A query that fails is the one most in
  * need of its editor, so while the builder is tucked away the error is the
@@ -123,22 +105,25 @@ function QueryError({
   open: boolean;
 }) {
   return (
-    <StatusLine depth={depth} className="text-destructive">
-      {error}
-      {!open && (
-        <button
-          type="button"
-          className="ml-2 rounded-xs text-foreground/60 underline underline-offset-2 hover:text-foreground"
-          data-query-edit-from-error={nodeId}
-          onClick={(e) => {
-            e.stopPropagation();
-            setQueryBuilderOpen(nodeId, true);
-          }}
-        >
-          Edit query
-        </button>
-      )}
-    </StatusLine>
+    <FailedLine
+      depth={depth}
+      message={error}
+      action={
+        !open && (
+          <button
+            type="button"
+            className={FAILED_ACTION}
+            data-query-edit-from-error={nodeId}
+            onClick={(e) => {
+              e.stopPropagation();
+              setQueryBuilderOpen(nodeId, true);
+            }}
+          >
+            Edit query
+          </button>
+        )
+      }
+    />
   );
 }
 

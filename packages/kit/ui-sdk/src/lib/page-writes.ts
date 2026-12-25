@@ -49,6 +49,8 @@ export interface MatchingAdd {
   readonly parent?: string;
   /** A query node whose requirements it takes (`node.add`'s `matching`). */
   readonly matching?: string;
+  /** Its text; empty when left out, for the person to write. */
+  readonly text?: string;
   readonly tags: readonly string[];
   readonly props: readonly { readonly field: string; readonly value: PropValue }[];
 }
@@ -94,7 +96,7 @@ export interface PageWrites {
   /** Mint an empty sibling directly ABOVE the anchor and activate it ('O' key). */
   readonly createEmptyNodeBefore: (beforeId: string) => Promise<string | null>;
   /**
-   * Mint a real empty node that carries what it was asked for, as one
+   * Mint a node, empty unless named, that carries what it was asked for, as one
    * `node.add` (one undo step): under `parent`, else where
    * `matching`'s query places it, else where captures go (DESIGN-UI.md →
    * Adding to a frame). Its id and how many of the query's conditions it

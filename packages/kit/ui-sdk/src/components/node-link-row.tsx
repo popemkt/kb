@@ -26,8 +26,8 @@ interface NodeLinkRowProps {
   /** The text it reads, as its row would draw it. */
   readonly text: string;
   readonly tags: readonly TagBadge[];
-  /** What comes before its text: how the page's node relates to it, say. */
-  readonly leading?: ReactNode;
+  /** Said after its text, muted: where it is filed, say. */
+  readonly aside?: string | undefined;
   /** Indent steps before the row, as an outline row's depth. */
   readonly depth?: number;
   /**
@@ -44,15 +44,7 @@ interface NodeLinkRowProps {
   readonly action?: ReactNode;
 }
 
-export function NodeLinkRow({
-  id,
-  text,
-  tags,
-  leading,
-  depth = 0,
-  fold,
-  action,
-}: NodeLinkRowProps) {
+export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: NodeLinkRowProps) {
   const open = useOpenNode();
   const follow = useFollow();
   const refs = useRefLook();
@@ -94,11 +86,16 @@ export function NodeLinkRow({
       }
       content={
         <>
-          {leading}
           {/* The words' own column, which an action is laid over: the
               tags after it stay uncovered and tappable. */}
           <div className="relative min-w-0 flex-1" data-row-words="true">
-            <MdView text={text} className="text-foreground/85" onFollow={follow} refs={refs} />
+            <MdView
+              text={text}
+              aside={aside}
+              className="text-foreground/85"
+              onFollow={follow}
+              refs={refs}
+            />
             {action !== undefined && <RowActions touch="rest">{action}</RowActions>}
           </div>
           {tags.length > 0 && (

@@ -86,9 +86,6 @@ describe("stable outline ordering", () => {
     if (typeof localStorage === "undefined") return;
     const key = rowKey("n.root-a");
     useOutlineStore.getState().toggleCollapse(key);
-    const places = [...loadExpansion((id) => id)]
-      .filter(([, open]) => open)
-      .map(([place]) => place);
-    expect(places).toContain(placeOfInstance(key));
+    expect([...loadExpansion((id) => id)]).toContain(placeOfInstance(key));
   });
 });

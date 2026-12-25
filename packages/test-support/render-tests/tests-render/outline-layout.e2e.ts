@@ -3,6 +3,7 @@
 // Layout the unit suite cannot see: whether something painted outside its box
 // makes the page scroll sideways, and whether an absolutely placed badge is
 // clipped. Only a real engine measuring real boxes can answer either.
+import { present } from "@kb/model";
 import type { APIRequestContext, Page } from "playwright/test";
 import { expect, pressQuiet, test } from "./harness-test.ts";
 
@@ -255,9 +256,23 @@ test.describe("the outline grid", () => {
       }
       await expect(page.locator("[data-event-line]")).toBeVisible();
       await expect(page.locator("[data-references-for]")).toBeVisible();
-      // References open from their one closed line; their places and rows are lines too.
-      await page.locator("[data-references-for] h2 button").first().click();
-      await expect(page.locator("[data-references-for] [data-node-row]").first()).toBeVisible();
+      // References open from their one closed line, their first list with them; the
+      // headings, places and rows in them are lines too.
+      const references = page.locator("[data-references-for]");
+      await references.getByRole("button", { name: /^References/ }).click();
+      await references.getByRole("button", { name: /^Mentioned in/ }).click();
+      await expect(
+        references.locator("[data-reference-relation] [data-backlink-id]"),
+      ).toBeVisible();
+      await expect(references.locator("[data-reference-place] [data-backlink-id]")).toBeVisible();
+      // However narrow the page, a heading's action stands beside its words.
+      const heading = references.getByRole("button", { name: /^is what these chores/ });
+      const words = present(await heading.boundingBox(), "the heading's words");
+      const action = present(
+        await references.locator("[data-open-as-query]").boundingBox(),
+        "its action",
+      );
+      expect(words.x + words.width).toBeLessThanOrEqual(action.x);
       await page.mouse.move(0, 0);
       const drift = await gridDrift(page);
       expect(drift.checked, "the walk found the line kinds").toBeGreaterThan(60);
@@ -383,6 +398,11 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
     "sys.f.routines.rrule": [str("FREQ=DAILY")],
   });
   await add(`See [[${grid}|the grid]]`, ROOT);
+  await invokeGrid(request, "node.update", {
+    id: f.ref,
+    setProps: [{ field: "sys.f.relation.inverse", value: str("is what these chores are about") }],
+  });
+  await add("A chore about the grid", ROOT, { [TYPE]: [ref(chore)], [f.ref]: [ref(grid)] });
   return grid;
 }
 

@@ -683,8 +683,8 @@ export const planAddChild = (n: WireNode[], parent: string, id: string, text = "
   addNode(id, text, { parent, position: requireNode(n, parent).children.length });
 
 /**
- * An empty node that carries what `add` asks (DESIGN-UI.md → Adding to a
- * frame), as one `node.add`, its caret in its text. A place it does not
+ * A node, empty unless `add` names it, that carries what `add` asks
+ * (DESIGN-UI.md → Adding to a frame), as one `node.add`. A place it does not
  * name is `node.add`'s to choose: where `matching` puts it, else where
  * captures go.
  */
@@ -695,7 +695,7 @@ export function planAddMatching(id: string, add: MatchingAdd): PlannedMutation {
         id: "node.add",
         input: {
           id,
-          text: "",
+          text: add.text ?? "",
           ...(add.parent !== undefined ? { parent: add.parent } : {}),
           ...(add.matching !== undefined ? { matching: add.matching } : {}),
           ...(add.tags.length > 0 ? { tags: add.tags } : {}),

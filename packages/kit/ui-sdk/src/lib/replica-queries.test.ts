@@ -4,6 +4,7 @@ import { answerOf, GraphIndex, derivedWith } from "@kb/query";
 import {
   type AnswerClock,
   type QueryAnswer,
+  QueryFailure,
   type QueryRequest,
   type QueryTransport,
   ReplicaQueries,
@@ -179,6 +180,49 @@ describe("the page's query answers", () => {
     const bad = "[:find ?x :where [?y :node/id ?z]]";
     await queries.ask(bad);
     expect(() => queries.runner()(bad)).toThrow(expect.objectContaining({ name: "DatalogError" }));
+  });
+
+  it("a failure asks its query again, and only while it stands", async () => {
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
+    let asked = 0;
+    const queries = new ReplicaQueries(
+      {
+        run: async (request) => {
+          asked += 1;
+          if (asked > 2) return answerOf(index, request, clock);
+          return { kind: "over-budget", budgetMs: 3000, generation: index.generation };
+        },
+      },
+      () => index.generation,
+      wall,
+    );
+    const failed = (): QueryFailure => {
+      try {
+        queries.runner()(IDS);
+      } catch (error) {
+        if (error instanceof QueryFailure) return error;
+      }
+      throw new Error("the query did not fail");
+    };
+    await queries.ask(IDS);
+    // As of now it stays failed however often it is read.
+    expect(failed().name).toBe("QueryOverBudget");
+    await turn();
+    expect(asked).toBe(1);
+
+    const first = failed();
+    first.retry();
+    // Until it is answered it reads as never answered.
+    expect(queries.runner()(IDS)).toEqual([]);
+    await turn();
+    expect(asked).toBe(2);
+    failed().retry();
+    await turn();
+    expect(queries.runner()(IDS)).toEqual([["a"]]);
+    // It has been answered since: an old failure asks nothing.
+    first.retry();
+    await turn();
+    expect([asked, queries.runner()(IDS)]).toEqual([3, [["a"]]]);
   });
 
   it("settles a reader that chains its queries, as an in-process runner reads it", async () => {

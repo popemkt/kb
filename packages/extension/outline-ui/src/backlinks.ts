@@ -1,4 +1,11 @@
-import { isSysPrefixed, relationInverseOf, type KbNode } from "@kb/model";
+import {
+  contextualTargetOf,
+  extractMentions,
+  isSysPrefixed,
+  relationInverseOf,
+  type KbNode,
+  SYSTEM_IDS,
+} from "@kb/model";
 import {
   nameIn,
   type EdnRunner,
@@ -15,27 +22,33 @@ import { crumbsTo, type Crumb } from "./crumbs";
 /**
  * A typed relation the referrer holds to the node, worded from the node's
  * side: the field's inverse label when it names one ("influenced by"),
- * else its own label read toward the node ("influences →").
+ * else "as" and the field's name ("as rule").
  */
 interface BacklinkRelation {
-  field: string;
-  label: string;
+  readonly field: string;
+  readonly label: string;
 }
 
 export interface BacklinkRow {
-  id: string;
-  text: string;
-  tags: TagBadge[];
+  readonly id: string;
+  readonly text: string;
+  readonly tags: readonly TagBadge[];
   /**
    * The fields the referrer points here through, whichever carrier reads
    * them: a ref value, a `[[id]]` token in a text value, a date for its
-   * day. None when it only mentions the node in its own text.
+   * day.
    */
-  relations: BacklinkRelation[];
+  readonly relations: readonly BacklinkRelation[];
+  /**
+   * Whether the referrer points here in a way no relation names: its own
+   * text does, it holds a reference to the node as a row, or only a system
+   * field of it does (a canvas that places the node, a tag that has the field).
+   */
+  readonly mentions: boolean;
 }
 
 /** Where a referrer's references are read, field by field (`NodeIndex.referenceFields`). */
-type ReferenceReader = Pick<NodeIndex, "getNode" | "referenceFields">;
+export type ReferenceReader = Pick<NodeIndex, "getNode" | "referenceFields">;
 
 /**
  * Other nodes that reference `nodeId`, excluding self-references.
@@ -67,8 +80,11 @@ export function rowBreadcrumbs(schema: SchemaIndex, nodeId: string): Crumb[] {
  *
  * Text comes from the referring node, read from the schema so a referrer
  * outside the current scope is still named, under the same display rule as an
- * outline row: a referrer whose own text is empty is a contextual reference,
- * and would otherwise render as a blank line.
+ * outline row, by its title (DESIGN.md → Display text). A contextual
+ * reference to the node reads as the node itself, which its page already
+ * says, so the row is the place that holds it: the row it is written under,
+ * or Home. One the node holds itself is in the page's own rows, and a node
+ * tagged with this one is among the instances a tag's page lists.
  */
 export function backlinkRows(
   run: EdnRunner,
@@ -76,22 +92,43 @@ export function backlinkRows(
   references: ReferenceReader | null,
   nodeId: string,
 ): BacklinkRow[] {
-  return otherBacklinks(run, nodeId).map((b) => {
-    // The referrer's own text is schema-level too: a referrer outside the
-    // scope is still a node, and a contextual one shows its target's. It is
-    // drawn as its row draws it at rest, by its title (DESIGN.md → Display text).
-    const node = schema.get(b.id);
-    const referrer = references?.getNode(b.id);
-    return {
-      id: b.id,
-      text: node ? rowTitle(node, schema) : b.text,
+  const rows = new Map<string, BacklinkRow>();
+  // A row that holds a reference to the node may point here itself too: it is one row.
+  const add = (
+    id: string,
+    relations: readonly BacklinkRelation[],
+    mentions: boolean,
+    text = "",
+  ) => {
+    const had = rows.get(id);
+    const node = schema.get(id);
+    rows.set(id, {
+      id,
+      text: node === undefined ? text : rowTitle(node, schema),
       tags: node === undefined ? [] : shownNode(node, schema).tags,
-      relations:
-        referrer === undefined || references === null
-          ? []
-          : relationsThrough(referrer, references.referenceFields(referrer, nodeId), schema),
-    };
-  });
+      relations: [...(had?.relations ?? []), ...relations],
+      mentions: mentions || had?.mentions === true,
+    });
+  };
+  for (const { id, text } of otherBacklinks(run, nodeId)) {
+    const referrer = references?.getNode(id);
+    if (references === null || referrer === undefined) {
+      add(id, [], true, text);
+      continue;
+    }
+    const fields = references.referenceFields(referrer, nodeId);
+    const relations = relationsThrough(referrer, fields, schema);
+    if (contextualTargetOf(referrer) === nodeId) {
+      const holder = schema.get(id)?.parentId ?? WORKSPACE_ROOT_ID;
+      if (holder !== nodeId) add(holder, [], true);
+      if (relations.length > 0) add(id, relations, false, text);
+      continue;
+    }
+    const named = extractMentions(referrer.text).includes(nodeId);
+    const onlyTagged = fields.size === 1 && fields.has(SYSTEM_IDS.typeField);
+    if (named || !onlyTagged) add(id, relations, named || relations.length === 0, text);
+  }
+  return [...rows.values()];
 }
 
 /**
@@ -106,8 +143,7 @@ function relationsThrough(
 ): BacklinkRelation[] {
   return Object.keys(referrer.props).flatMap((field) => {
     if (isSysPrefixed(field) || !fields.has(field)) return [];
-    const fieldNode = schema.get(field);
-    const inverse = relationInverseOf(fieldNode);
-    return [{ field, label: inverse ?? `${nameIn(schema, field) || field} →` }];
+    const inverse = relationInverseOf(schema.get(field));
+    return [{ field, label: inverse ?? `as ${nameIn(schema, field) || field}` }];
   });
 }

@@ -89,7 +89,7 @@ interface WalkContext {
   /** The slots around the outline's root frame, as its host renders it (`useSlotChain`). */
   chain: SlotChain;
   pages: FramePagesMap;
-  /** The reader's expansion: each row's open or closed choice, by place (`isRowOpen`). */
+  /** The rows the reader opened, by place (`isRowOpen`). */
   expansion: Expansion;
   /** The references opened in place (`open-references`). */
   references: ReadonlySet<string>;

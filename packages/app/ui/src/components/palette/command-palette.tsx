@@ -7,6 +7,7 @@ import {
   isCompositionKey,
   menuAnchorOf,
   navigate,
+  openAsQuery,
   outlineHostOfPane,
   pageTitleInstanceKey,
   rowName,
@@ -17,7 +18,6 @@ import {
   CommandPoint,
 } from "@kb/ui-sdk";
 import { declinedCommands, listNodeCommands, runCommand } from "@/lib/commands";
-import { openQueryFromSearch } from "@/lib/query-node";
 import {
   buildPaletteIndex,
   searchPalette,
@@ -214,7 +214,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           if (searchText === "") return;
           const { paneSubjectId } = pageCommandApi();
           onClose();
-          void openQueryFromSearch(searchText, paneSubjectId, zoomTo);
+          const conditions = [
+            { kind: "text-contains", text: searchText, exactCase: false },
+          ] as const;
+          void openAsQuery({ conditions, parent: paneSubjectId }, zoomTo);
           return;
         }
         const hit = hits[active];

@@ -39,8 +39,8 @@ describe("isRowOpen", () => {
     if (found === undefined) throw new Error(id);
     return found;
   };
-  const open = (id: string, expansion: ReadonlyMap<string, boolean> = new Map()) =>
-    isRowOpen(node(id), `tree/${id}`, expansion);
+  const open = (id: string, opened: readonly string[] = []) =>
+    isRowOpen(node(id), `tree/${id}`, new Set(opened.map(placeOfInstance)));
 
   it("defaults: children, visible fields and a query collapse; a hidden value does not", () => {
     expect(["n.a", "n.fields", "n.query", "n.hidden", "n.b"].map((id) => open(id))).toEqual([
@@ -52,9 +52,9 @@ describe("isRowOpen", () => {
     ]);
   });
 
-  it("reads the reader's choice for the row's place over its default, either way", () => {
-    expect(open("n.a", new Map([[placeOfInstance("tree/n.a"), true]]))).toBe(true);
-    expect(open("n.hidden", new Map([[placeOfInstance("tree/n.hidden"), false]]))).toBe(false);
+  it("is open where the reader opened it, and nowhere else", () => {
+    expect(open("n.a", ["tree/n.a"])).toBe(true);
+    expect(open("n.a", ["ref:row:n.query/n.a"])).toBe(false);
   });
 
   it("builds nothing: the schema's rows are the projection at default collapse", () => {

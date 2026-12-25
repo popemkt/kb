@@ -331,7 +331,7 @@ describe("W7.1 BoardCardsView + toolbar", () => {
       views: frameViewKeys(),
       chain: [],
       pages: {},
-      expansion: new Map(),
+      expansion: new Set(),
       references: new Set(),
       details: {},
       days: {},

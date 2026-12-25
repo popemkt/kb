@@ -43,6 +43,8 @@ export const InlineMarkdown = memo(function InlineMarkdown({
 
 interface MdViewProps {
   text: string;
+  /** Plain words after the text, on its last line and muted: they are the surface's, not the node's. */
+  aside?: string | undefined;
   className?: string;
   clamp?: boolean;
   /**
@@ -58,6 +60,7 @@ interface MdViewProps {
 /** Read-only inline markdown: inked refs, marked links, tinted code, media. */
 export const MdView = memo(function MdView({
   text,
+  aside,
   className,
   clamp,
   onFollow,
@@ -93,6 +96,15 @@ export const MdView = memo(function MdView({
       }}
     >
       <InlineMarkdown text={text} refs={refs} />
+      {aside === undefined ? null : (
+        <span
+          className="ml-2 inline-block max-w-[24ch] truncate align-bottom text-foreground/40"
+          title={aside}
+          data-aside="true"
+        >
+          {aside}
+        </span>
+      )}
     </div>
   );
 });

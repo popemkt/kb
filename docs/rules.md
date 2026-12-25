@@ -1075,8 +1075,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 
 - **expected** — Clicking into a pane focuses it and leaves its scroll where it was (DESIGN-UI.md, Panes and layouts).
 - **current** — When a panel becomes active, dockview takes its content off the page and appends it again (renderPanel, reached from setActivePanel), which drops the scroll. PaneMount puts a pane's scroll back only when React places the pane again, so it does not see this.
-- **impact** — With two panes open, clicking a row far down the other pane jumps that pane to its top.
-- **closes** — Keep the pane's scroll across dockview's own re-append: skip it when the content is already in place, or have PaneMount put the scroll back when the panel becomes active. Prove it with a two-pane render test.
+- **impact** — With two panes open, clicking a row far down the other pane jumps that pane to its top. The first click on any button in the pane without focus is also lost (Show more, Open as query): the pane's content is taken off the page between the pointer going down and coming up, so the browser raises no click.
+- **closes** — Keep the pane's scroll and its press across dockview's own re-append: skip it when the content is already in place, for example by focusing only the group when its panel is already the active one. Putting the scroll back afterwards would not bring back the lost click. Prove it with a two-pane render test that scrolls the other pane and presses a button in it once.
 - **node** — `01MAN3DXMKWN721FXM1DTQN7MB`
 
 ### GAP: four core files have consumers in only one extension family

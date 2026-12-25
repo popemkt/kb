@@ -84,7 +84,7 @@ function walk() {
     views: providedFrameViews().map((view) => view.key),
     chain: [],
     pages: {},
-    expansion: new Map(),
+    expansion: new Set(),
     references: new Set(),
     details: {},
     days: {},

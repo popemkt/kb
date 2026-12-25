@@ -21,6 +21,7 @@
  * the new day without a write.
  */
 import type { EdnRunner, QueryAnswer, QueryRequest, QueryTransport, Timers } from "@kb/query";
+import { RetryableError } from "./kept-load";
 
 export type { QueryAnswer, QueryRequest, QueryTransport } from "@kb/query";
 
@@ -72,10 +73,13 @@ export function answerMessage(answer: Exclude<QueryAnswer, { kind: "rows" }>): s
   return `the query took longer than ${answer.budgetMs / 1000} s to run, so it was stopped`;
 }
 
-/** An answer that is not rows, thrown as an in-process runner would throw it. */
-class AnsweredError extends Error {
-  constructor(answer: Exclude<QueryAnswer, { kind: "rows" }>) {
-    super(answerMessage(answer));
+/**
+ * An answer that is not rows, thrown as an in-process runner would throw it.
+ * `retry` asks the query again, which nothing else does until the graph moves.
+ */
+export class QueryFailure extends RetryableError {
+  constructor(answer: Exclude<QueryAnswer, { kind: "rows" }>, askAgain: () => void) {
+    super(answerMessage(answer), askAgain);
     this.name = answer.kind === "error" ? answer.name : "QueryOverBudget";
   }
 }
@@ -239,8 +243,8 @@ export class ReplicaQueries implements QueryAnswers {
 
   /**
    * A synchronous runner over the answers the page has: a query's last rows,
-   * a thrown error for a refused one or one that ran too long, no rows for
-   * one never answered. Each
+   * a thrown {@link QueryFailure} for a refused one or one that ran too long,
+   * no rows for one never answered. Each
    * query it reads is asked for when not current, and named in `reads` when
    * given, so a caller can watch what it read.
    */
@@ -254,7 +258,7 @@ export class ReplicaQueries implements QueryAnswers {
       reads?.set(edn, read);
       const { answer } = read;
       if (answer === null) return [];
-      if (answer.kind !== "rows") throw new AnsweredError(answer);
+      if (answer.kind !== "rows") throw new QueryFailure(answer, () => this.#askAgain(edn));
       return answer.rows;
     };
   }
@@ -337,6 +341,22 @@ export class ReplicaQueries implements QueryAnswers {
     }
   }
 
+  /** Forget the failed answer to `edn` and ask it again: until it is answered it reads as never answered. */
+  #askAgain(edn: string): void {
+    const entry = this.#entry(edn);
+    if (entry.answer === null || entry.answer.kind === "rows") return;
+    entry.answer = null;
+    this.#announce(entry);
+    this.#askNow(edn, entry);
+  }
+
+  /** Tell `entry`'s readers, and the readers of any answer, that what it answers moved. */
+  #announce(entry: Entry): void {
+    this.#version += 1;
+    for (const listener of entry.listeners) listener();
+    for (const listener of this.#listeners) listener();
+  }
+
   /** Ask after the caller's turn: a read during a render starts nothing until it is over. */
   #askLater(edn: string, entry: Entry): void {
     if (entry.asking === this.#generation()) return;
@@ -372,9 +392,7 @@ export class ReplicaQueries implements QueryAnswers {
       () => {
         entry.lapse = null;
         if (entry.watchers > 0) this.#askLater(edn, entry);
-        this.#version += 1;
-        for (const listener of entry.listeners) listener();
-        for (const listener of this.#listeners) listener();
+        this.#announce(entry);
       },
       Math.max(0, answer.holdsUntilMs - this.#clock.now()),
     );
@@ -389,8 +407,6 @@ export class ReplicaQueries implements QueryAnswers {
     const ready = entry.waiting.filter((w) => w.generation <= landed.generation);
     entry.waiting = entry.waiting.filter((w) => w.generation > landed.generation);
     for (const waiter of ready) waiter.settle(landed);
-    this.#version += 1;
-    for (const listener of entry.listeners) listener();
-    for (const listener of this.#listeners) listener();
+    this.#announce(entry);
   }
 }

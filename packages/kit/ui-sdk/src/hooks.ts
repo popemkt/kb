@@ -13,6 +13,8 @@ import type { EdnRunner } from "./query";
 import { answerMessage, type QueryRead, type QueryAnswers } from "./lib/replica-queries";
 import {
   type Answered,
+  type AnsweredPart,
+  useAnsweredPartThrough,
   useAnsweredThrough,
   useAnswersOf,
   useQueryReadThrough,
@@ -128,6 +130,16 @@ function useQueryAnswer(edn: string | null): QueryRead {
 export function useAnswered<T>(read: (run: EdnRunner) => T, deps: DependencyList): Answered<T> {
   const host = browserHost();
   return useAnsweredThrough(useReplicaQueries(), host.subscribe, read, deps);
+}
+
+/** `useAnswered` for one part of a page, which says itself that a query failed (`useAnsweredPartThrough`). */
+export function useAnsweredPart<T>(
+  key: string,
+  read: (run: EdnRunner) => T,
+  deps: DependencyList,
+): AnsweredPart<T> {
+  const host = browserHost();
+  return useAnsweredPartThrough(useReplicaQueries(), host.subscribe, key, read, deps);
 }
 
 /** The graph's nodes as they came over the wire. */

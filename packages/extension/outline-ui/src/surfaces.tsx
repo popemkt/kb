@@ -21,7 +21,6 @@ import {
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { nodeName } from "@kb/model";
-import { useOutlineNodes } from "./outline.store";
 
 /**
  * Record `id` in Recent while an outline stands at it: not at the home
@@ -65,11 +64,12 @@ export function OutlineSurface({ params }: ViewProps<OutlineParams>) {
   );
 }
 
+/** Pinned: what the person pinned, in the whole graph, whatever scope the page shows. */
 export function PinnedSection({ route }: { readonly route: MatchedRoute | null }) {
-  const nodes = useOutlineNodes();
+  const schema = useSchema();
   const zoomTo = browserHost().zoomTo;
   const rootNodeId = usePageGraph((s) => s.rootNodeId);
-  const pinned = useMemo(() => listPinnedNavItems(nodes), [nodes]);
+  const pinned = useMemo(() => listPinnedNavItems(schema), [schema]);
   // The pinned are zoom targets: one is active while the page stands at it.
   const onOutline = paramsOf(route, HomeView) !== null;
   return (

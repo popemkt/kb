@@ -1,10 +1,23 @@
 import { Option, Schema } from "effect";
 import type { SchemaIndex } from "./schema";
 import type { WireNode } from "@kb/contracts";
-import { chipTagsOf, compareRootOrder, hasQueryDef, isScaffolding, nodeName } from "@kb/model";
+import {
+  chipTagsOf,
+  compareRootOrder,
+  hasQueryDef,
+  isScaffolding,
+  nodeName,
+  type NodeLike,
+  shownNodeOf,
+} from "@kb/model";
 import { nameIn } from "./contextual-ref";
 import { tagColorOf, tagPalette, type TagPalette } from "./tag-color";
-import { resolveVisibleProps, isFieldHidden, type ResolvePropsOptions } from "./field-visibility";
+import {
+  drawsFields,
+  resolveVisibleProps,
+  type ResolvePropsOptions,
+  type StoredNodes,
+} from "./field-visibility";
 import { hasText } from "./text";
 import { placeOfInstance } from "./instance-key";
 import {
@@ -47,20 +60,15 @@ export function forestRootIds(nodes: WireNode[]): string[] {
     .map((n) => n.id);
 }
 
-function wireHasVisibleFields(wire: WireNode, byId: Map<string, WireNode>): boolean {
-  for (const [fieldId, values] of Object.entries(wire.props)) {
-    if (values.length === 0) continue;
-    if (isFieldHidden(fieldId, byId)) continue;
-    return true;
-  }
-  return false;
-}
-
-function nodeDefaultsCollapsed(wire: WireNode, byId: Map<string, WireNode>): boolean {
-  if (hasQueryDef(wire.props)) return true;
-  if (wire.children.length > 0) return true;
-  if (wireHasVisibleFields(wire, byId)) return true;
-  return false;
+/**
+ * Whether opening a row of `node` shows anything: the node the row shows (a
+ * contextual reference's target) has children, a query or a field to draw,
+ * set or not. A row that can open rests closed, so this is its default too
+ * (`OutlineNode.collapsed`).
+ */
+function canOpen(node: NodeLike, nodes: StoredNodes): boolean {
+  const shown = shownNodeOf(node, (id) => nodes.get(id));
+  return shown.children.length > 0 || hasQueryDef(shown.props) || drawsFields(shown, nodes);
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -139,8 +147,8 @@ export function isPartialProjection(map: ReadonlyMap<string, OutlineNode>): bool
 
 /**
  * The outline view model for `nodes`. Each node's tag chips — names and
- * colours — and its default collapse (does it show fields?; whether a row is
- * open is the reader's, per place: `isRowOpen`) are resolved against
+ * colours — and whether it can open (`canOpen`; whether a row is open is the
+ * reader's, per place: `isRowOpen`) are resolved against
  * `graph`: the whole graph, which is `nodes` itself unless `nodes` is a
  * projection of it (an ontology scope). The outline's structure comes from
  * `nodes`; what the schema means, and the tag palette (`tagPalette`, one
@@ -182,7 +190,7 @@ export function wireToOutlineMap(
 
   keep({
     id: WORKSPACE_ROOT_ID,
-    text: "kb",
+    text: "Home",
     parentId: null,
     children: roots,
     collapsed: false,
@@ -201,7 +209,7 @@ export function wireToOutlineMap(
       text: wire.text,
       parentId,
       children: [...wire.children],
-      collapsed: nodeDefaultsCollapsed(wire, byId),
+      collapsed: canOpen(wire, byId),
       props: wire.props,
       createdAt: wire.createdAt,
       updatedAt: wire.updatedAt,
@@ -214,18 +222,18 @@ export function wireToOutlineMap(
 }
 
 /**
- * Which rows the reader opened or closed, each under the place it stands at
- * (`placeOfInstance`): a choice over the row's default collapse (does it show
- * children or fields?). A row with no choice shows its default.
+ * The rows the reader opened, each by the place it stands at
+ * (`placeOfInstance`). A row that can open rests closed, so what the reader
+ * opened is all there is to keep.
  */
-export type Expansion = ReadonlyMap<string, boolean>;
+export type Expansion = ReadonlySet<string>;
 
 /**
- * Whether the row of `node` drawn at `instanceKey` is open: the reader's
- * choice for its place, else its node's default (`collapsed`).
+ * Whether the row of `node` drawn at `instanceKey` is open: the reader opened
+ * it at its place, or nothing is under it to close (`collapsed`).
  */
 export function isRowOpen(node: OutlineNode, instanceKey: string, expansion: Expansion): boolean {
-  return expansion.get(placeOfInstance(instanceKey)) ?? !node.collapsed;
+  return !node.collapsed || expansion.has(placeOfInstance(instanceKey));
 }
 
 export function resolveProps(
@@ -289,25 +297,22 @@ export function saveIdSet(key: string, ids: Set<string>): void {
   }
 }
 
-/** The stored form of an expansion: the places opened and the places closed. */
-const StoredExpansion = Schema.Struct({
-  open: Schema.Array(Schema.String),
-  closed: Schema.Array(Schema.String),
-});
+/** The stored form of an expansion: the places opened. */
+const StoredExpansion = Schema.Struct({ open: Schema.Array(Schema.String) });
 
 const decodeStoredExpansion = Schema.decodeUnknownOption(Schema.fromJsonString(StoredExpansion));
 
 /**
- * Where a stored choice stands: a place as it is stored, or, for a bare node
- * id an older build kept a node's one choice under, that node's place in the
- * outline's tree (`placeOfId`). A place always has a separator; an id never.
+ * Where a stored row stands: a place as it is stored, or, for a bare node id,
+ * as an older build stored an open node, that node's place in the outline's
+ * tree (`placeOfId`). A place always has a separator; an id never.
  */
 function storedPlace(key: string, placeOfId: (id: string) => string): string {
   return key.includes("/") ? key : placeOfId(key);
 }
 
-/** The `{ open, closed }` stored under `kb-expansion`, or null when it is absent or unreadable. */
-function readStoredExpansion(placeOfId: (id: string) => string): Map<string, boolean> | null {
+/** The expansion stored under `kb-expansion`, or null when it is absent or unreadable. */
+function readStoredExpansion(placeOfId: (id: string) => string): Expansion | null {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(EXPANSION_STORAGE_KEY);
@@ -316,11 +321,7 @@ function readStoredExpansion(placeOfId: (id: string) => string): Map<string, boo
   }
   if (!hasText(raw)) return null;
   const stored = Option.getOrNull(decodeStoredExpansion(raw));
-  if (stored === null) return null;
-  const expansion = new Map<string, boolean>();
-  for (const key of stored.open) expansion.set(storedPlace(key, placeOfId), true);
-  for (const key of stored.closed) expansion.set(storedPlace(key, placeOfId), false);
-  return expansion;
+  return stored === null ? null : new Set(stored.open.map((key) => storedPlace(key, placeOfId)));
 }
 
 /**
@@ -331,36 +332,29 @@ function readStoredExpansion(placeOfId: (id: string) => string): Map<string, boo
  */
 export function loadExpansion(placeOfId: (id: string) => string): Expansion {
   return (
-    readStoredExpansion(placeOfId) ??
-    new Map([...loadIdSet(EXPANDED_STORAGE_KEY)].map((id) => [placeOfId(id), true] as const))
+    readStoredExpansion(placeOfId) ?? new Set([...loadIdSet(EXPANDED_STORAGE_KEY)].map(placeOfId))
   );
 }
 
-/**
- * A tab's changes to its expansion, by place: the choice it now holds, or
- * null where it holds none.
- */
-export type ExpansionChanges = ReadonlyMap<string, boolean | null>;
+/** A tab's changes to its expansion: whether each place it changed is open now. */
+export type ExpansionChanges = ReadonlyMap<string, boolean>;
 
 /**
  * Apply `changes` onto the expansion storage holds now, never a snapshot of
- * this tab's: another tab's choices for other rows survive as they are. One
+ * this tab's: the other rows another tab opened survive as they are. One
  * write, so the stored form is never half-written.
  */
 export function saveExpansionChanges(
   changes: ExpansionChanges,
   placeOfId: (id: string) => string,
 ): void {
-  const stored = new Map(loadExpansion(placeOfId));
-  for (const [place, open] of changes) {
-    if (open === null) stored.delete(place);
-    else stored.set(place, open);
+  const open = new Set(loadExpansion(placeOfId));
+  for (const [place, isOpen] of changes) {
+    if (isOpen) open.add(place);
+    else open.delete(place);
   }
-  const open: string[] = [];
-  const closed: string[] = [];
-  for (const [id, isOpen] of stored) (isOpen ? open : closed).push(id);
   try {
-    localStorage.setItem(EXPANSION_STORAGE_KEY, JSON.stringify({ open, closed }));
+    localStorage.setItem(EXPANSION_STORAGE_KEY, JSON.stringify({ open: [...open] }));
   } catch {
     // ignore quota / private mode
   }

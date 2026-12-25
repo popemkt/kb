@@ -12,13 +12,16 @@ import {
   type SchemaHit,
   schemaOf,
   shownNode,
-  useAnswered,
+  useAnsweredPart,
   usePageGraph,
   usePane,
 } from "@kb/ui-sdk";
 import { LinkedRow } from "./linked-row";
+import { instancesQuery } from "./listed-query";
+import { OpenAsQuery } from "./row-action-button";
 import { RowsInSteps } from "./rows-in-steps";
 import { SectionHeading } from "./section-heading";
+import { FailedQuery } from "./status-line";
 import { TagFieldsConfig } from "./tag-fields-config";
 
 /** Instances shown at first, and how many more each "Show more" shows. */
@@ -33,19 +36,30 @@ export function SchemaSection({
 }) {
   const schema = usePageGraph(schemaOf);
   const parentKey = projectedRowKey(`instances:${usePane()}`, nodeId);
-  const { value: hits, settled } = useAnswered(
+  const { value, settled, failure } = useAnsweredPart(
+    nodeId,
     (run): SchemaHit[] =>
       kind === "tag" ? queryTaggedInstances(run, nodeId) : queryFieldCarriers(run, nodeId),
     [nodeId, kind],
   );
+  const hits = value ?? [];
 
   return (
     <section className="mt-6 border-t border-foreground/[0.06] pt-4" data-instances-of={nodeId}>
       {kind === "tag" && <TagFieldsConfig tagId={nodeId} />}
-      <SectionHeading count={hits.length}>
+      <SectionHeading
+        count={failure === null ? hits.length : undefined}
+        action={
+          hits.length === 0 ? undefined : (
+            <OpenAsQuery parent={nodeId} query={() => instancesQuery(schema, nodeId, kind)} />
+          )
+        }
+      >
         {kind === "tag" ? "Tagged instances" : "Nodes with this field"}
       </SectionHeading>
-      {hits.length === 0 ? (
+      {failure !== null ? (
+        <FailedQuery failure={failure} asking={!settled} />
+      ) : hits.length === 0 ? (
         <OutlineLine
           depth={0}
           role="status"

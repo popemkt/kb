@@ -63,14 +63,14 @@ const wireOf = (id: string): WireNode =>
   );
 const collapsed = (id: string) => rowClosed(id);
 
-/** The expansion storage holds, as `kb-expansion` keeps it. */
-function stored(): { open: string[]; closed: string[] } {
-  return JSON.parse(localStorage.getItem(EXPANSION_STORAGE_KEY) ?? '{"open":[],"closed":[]}');
+/** The rows storage holds open, as `kb-expansion` keeps them. */
+function stored(): { open: string[] } {
+  return JSON.parse(localStorage.getItem(EXPANSION_STORAGE_KEY) ?? '{"open":[]}');
 }
 
 /** Another tab's write: its whole stored expansion. */
-function anotherTabStores(open: string[], closed: string[] = []): void {
-  localStorage.setItem(EXPANSION_STORAGE_KEY, JSON.stringify({ open, closed }));
+function anotherTabStores(open: string[]): void {
+  localStorage.setItem(EXPANSION_STORAGE_KEY, JSON.stringify({ open }));
 }
 
 /** A fresh load of the graph the page holds now, as a reload reads it. */
@@ -188,28 +188,30 @@ describe("expansion keeps only choices the reader can undo", () => {
     expect(collapsed("n.child-a2")).toBe(false);
   });
 
-  it("a row closed against an open default reopens once it cannot expand; storage keeps the reader's choice", () => {
-    // A tagged row with no value yet: its tag's field slot makes it expandable, open by default.
+  it("a row with only an unset field rests closed, and opened it holds no choice once it cannot open", () => {
+    // Tagged while the page draws it: it stays open as its tag's fields arrive.
     const tagged = {
       ...wireOf("n.root-c"),
       props: { "sys.f.type": [{ t: "ref" as const, v: "tag.todo" }] },
     };
     graph().applyTx([tagged], [], { rev: 2 });
     expect(collapsed("n.root-c")).toBe(false);
+    // Closed, it is as it rests, and no choice is held for it.
     outline().toggleCollapse(rowKey("n.root-c"));
     expect(collapsed("n.root-c")).toBe(true);
-    expect(outline().expansion.get(placeOf("n.root-c"))).toBe(false);
-    // Storage keeps the closed choice, so a reload shows it closed too.
-    expect(stored().closed).toContain(placeOf("n.root-c"));
+    expect(outline().expansion.has(placeOf("n.root-c"))).toBe(false);
+    reload();
+    expect(collapsed("n.root-c")).toBe(true);
+    outline().toggleCollapse(rowKey("n.root-c"));
+    expect(collapsed("n.root-c")).toBe(false);
+    expect(stored().open).toContain(placeOf("n.root-c"));
 
-    // The tag goes: the row cannot expand, so no choice can hold it closed.
+    // The tag goes: the row cannot open, so there is nothing to choose.
     graph().applyTx([{ ...tagged, props: {} }], [], { rev: 3 });
     expect(collapsed("n.root-c")).toBe(false);
     expect(outline().expansion.has(placeOf("n.root-c"))).toBe(false);
     // The drop is the graph's doing, not a gesture: storage is not written.
-    expect(stored().closed).toContain(placeOf("n.root-c"));
-    reload();
-    expect(collapsed("n.root-c")).toBe(false);
+    expect(stored().open).toContain(placeOf("n.root-c"));
   });
 
   it("a row deleted and restored by an undo comes back as the reader left it", () => {
@@ -219,7 +221,7 @@ describe("expansion keeps only choices the reader can undo", () => {
     const parent = wireOf("n.root-a");
     const row = wireOf("n.child-a2");
     graph().applyTx([{ ...parent, children: ["n.child-a1"] }], ["n.child-a2"], { rev: 2 });
-    expect(outline().expansion.get(place)).toBe(true);
+    expect(outline().expansion.has(place)).toBe(true);
     graph().applyTx([parent, row], [], { rev: 3 });
     expect(collapsed("n.child-a2")).toBe(false);
     expect(stored().open).toContain(place);
@@ -248,15 +250,12 @@ describe("expansion keeps only choices the reader can undo", () => {
     );
   });
 
-  it("storage holds exactly the outline's choices", () => {
+  it("storage holds exactly the rows the outline holds open", () => {
     outline().toggleCollapse(rowKey("n.root-a"));
     outline().toggleCollapse(rowKey("n.child-a2"));
     outline().toggleCollapse(rowKey("n.child-a2"));
-    const { open: opened, closed } = stored();
-    const held = [...outline().expansion];
-    expect(new Set(opened)).toEqual(new Set(held.filter(([, open]) => open).map(([id]) => id)));
-    expect(new Set(closed)).toEqual(new Set(held.filter(([, open]) => !open).map(([id]) => id)));
-    expect(opened).toEqual([placeOf("n.root-a")]);
+    expect(new Set(stored().open)).toEqual(outline().expansion);
+    expect(stored()).toEqual({ open: [placeOf("n.root-a")] });
   });
 });
 
@@ -294,10 +293,10 @@ describe("each tab keeps its own expansion while open; storage seeds it at load"
   it("two tabs that change one row's choice: the last save is what storage keeps", () => {
     // This tab opens the row, and another tab, which had it open too, closes it.
     outline().toggleCollapse(rowKey("n.root-a"));
-    anotherTabStores([], [placeOf("n.root-a")]);
+    anotherTabStores([]);
     // Its own later choice for another row leaves the other tab's as it is.
     outline().toggleCollapse(rowKey("n.child-a2"));
-    expect(stored()).toEqual({ open: [placeOf("n.child-a2")], closed: [placeOf("n.root-a")] });
+    expect(stored()).toEqual({ open: [placeOf("n.child-a2")] });
     expect(collapsed("n.root-a")).toBe(false);
     // Its own later choice for the same row takes the other tab's place.
     outline().toggleCollapse(rowKey("n.root-a"));
@@ -305,7 +304,6 @@ describe("each tab keeps its own expansion while open; storage seeds it at load"
     expect(stored().open.toSorted()).toEqual(
       [placeOf("n.child-a2"), placeOf("n.root-a")].toSorted(),
     );
-    expect(stored().closed).toEqual([]);
   });
 
   it("a graph move that drops no choice of this tab's writes nothing", () => {
@@ -363,27 +361,26 @@ describe("the legacy stored forms", () => {
   });
 
   it("a stored value that is no expansion reads as none, and the next save replaces it", () => {
-    for (const malformed of [
-      "{not json",
-      "[]",
-      '{"open":["n.root-a"]}',
-      '{"open":[1],"closed":[]}',
-    ]) {
+    for (const malformed of ["{not json", "[]", '{"closed":["n.root-a"]}', '{"open":[1]}']) {
       localStorage.setItem(EXPANSION_STORAGE_KEY, malformed);
       reload();
       expect(collapsed("n.root-a")).toBe(true);
       expect(localStorage.getItem(EXPANSION_STORAGE_KEY)).toBe(malformed);
       outline().toggleCollapse(rowKey("n.root-a"));
-      expect(stored()).toEqual({ open: [placeOf("n.root-a")], closed: [] });
+      expect(stored()).toEqual({ open: [placeOf("n.root-a")] });
       outline().toggleCollapse(rowKey("n.root-a"));
     }
   });
 
-  it("a node's one choice, stored by id, is its row's in the tree, and a save stores it as that place", () => {
-    anotherTabStores(["n.root-a"], ["n.child-a2"]);
+  it("a row stored open by its node's id is that node's row in the tree, and a save stores its place", () => {
+    // An older build kept the rows it closed beside them, which rest closed now.
+    localStorage.setItem(
+      EXPANSION_STORAGE_KEY,
+      JSON.stringify({ open: ["n.root-a"], closed: ["n.child-a2"] }),
+    );
     reload();
     expect(collapsed("n.root-a")).toBe(false);
-    expect(outline().expansion.get(placeOf("n.root-a"))).toBe(true);
+    expect(outline().expansion).toEqual(new Set([placeOf("n.root-a")]));
     outline().toggleCollapse(rowKey("n.child-a2"));
     expect(stored().open.toSorted()).toEqual(
       [placeOf("n.child-a2"), placeOf("n.root-a")].toSorted(),

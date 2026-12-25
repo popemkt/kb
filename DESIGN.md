@@ -1235,8 +1235,8 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   field a reference comes through is the other lens: each carrier reads a
   reference with the field whose value holds it (none for the node's own
   text or its owner), and `NodeIndex.referenceFields(node, target)` answers
-  it from those same carriers, so the References row says "due →" for a
-  date as it says "owner →" for a ref, and no surface scans props for a
+  it from those same carriers, so References lists a node "as due" for a
+  date as it lists one "as owner" for a ref, and no surface scans props for a
   second copy of what a carrier reads. The
   one place two carriers meet is a **typed mention**: a source that both
   mentions a target and holds it in a ref field has said what the mention
@@ -7347,8 +7347,8 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
 - **Date fields link to days.** The family declares a carrier over every
   field (`refCarriers`; [Refs](#data-model--everything-is-a-node)): a date
   value mentions its day's node, so the day's References and `kb backlinks
-  <day>` list every node dated it, with no stored link, and a References
-  row names the field that dates it ("due →"), as it names any field a
+  <day>` list every node dated it, with no stored link, and References
+  lists it under the field that dates it ("as due"), as under any field a
   reference comes through. A value dated before its day exists is
   mentioned once the day is made. The carrier names the day by its key
   (a `KeyRef` on `sys.f.days.key`), not by an id, so a day is mentioned

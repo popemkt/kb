@@ -21,7 +21,7 @@ export function isSysPrefixed(id: string): boolean {
   return id.startsWith("sys.");
 }
 
-/** The reader's expansion, `{ open, closed }` places (`loadExpansion`). */
+/** The reader's expansion, `{ open }`: the places they opened (`loadExpansion`). */
 export const EXPANSION_STORAGE_KEY = "kb-expansion";
 /**
  * The legacy form: node ids the reader opened. Read when `kb-expansion` is
@@ -40,7 +40,7 @@ export interface OutlineNode {
   text: string;
   parentId: string | null;
   children: string[];
-  /** Whether its rows are closed until the reader opens one: their default (`isRowOpen`). */
+  /** Whether its rows can open (`canOpen`), and so rest closed until the reader opens one (`isRowOpen`). */
   collapsed: boolean;
   props: WireNode["props"];
   createdAt: string;

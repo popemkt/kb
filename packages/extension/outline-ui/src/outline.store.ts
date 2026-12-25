@@ -40,7 +40,6 @@ import {
   type PageGraphState,
   type PageProjection,
   providedFrameViews,
-  resolveProps,
   resolveVisibleProps,
   rowTextReadOnlyReason,
   saveExpansionChanges,
@@ -53,7 +52,7 @@ import {
   toast,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { isQueryNode, SYSTEM_IDS } from "@kb/model";
+import { SYSTEM_IDS } from "@kb/model";
 import {
   collectVisibleInstances,
   neighborVisibleInstance,
@@ -87,7 +86,7 @@ interface QueryBuilderScreen {
 }
 
 interface OutlineState {
-  /** Which rows the reader opened or closed; the rows themselves are `outlineNodes()`. */
+  /** The rows the reader opened, by place; the rows themselves are `outlineNodes()`. */
   expansion: Expansion;
   /** The references opened in place, each under its projected row's key (`open-references`): this tab's, never stored. */
   openReferences: ReadonlySet<string>;
@@ -142,7 +141,7 @@ interface OutlineState {
   selectedRows: () => VisibleInstance[];
   /** Whether the row drawn at `instanceKey` is open (`isRowOpen`). */
   isOpen: (instanceKey: string) => boolean;
-  /** Open or close the row drawn at `instanceKey`: a choice for its place. */
+  /** Open or close the row drawn at `instanceKey`, at its place. */
   toggleCollapse: (instanceKey: string) => void;
   /** Open the reference to `targetId` in the text of `sourceId` under its row, or close it. */
   toggleReference: (sourceId: string, targetId: string) => void;
@@ -199,7 +198,7 @@ export type OutlineStateData = {
 };
 
 export const initialOutlineState: OutlineStateData = {
-  expansion: new Map(),
+  expansion: new Set(),
   openReferences: new Set(),
   framePages: {},
   frameDetails: {},
@@ -242,63 +241,56 @@ function schemaNow(): SchemaIndex {
 }
 
 /**
- * Whether the reader can still undo choosing `open` for the row at `place`:
- * the row can expand and `open` is not its default. A row the graph does not
- * hold now keeps its choice, so a row deleted and restored (an undo) comes
- * back as the reader left it. Storage keeps choices only for live nodes.
+ * Whether the reader can still close the row opened at `place`: the row can
+ * open (`OutlineNode.collapsed`). A row the graph does not hold now stays
+ * opened, so a row deleted and restored (an undo) comes back as the reader
+ * left it. Storage keeps only live rows.
  */
-function isUndoable(place: string, open: boolean, schema: SchemaIndex): boolean {
+function isUndoable(place: string, schema: SchemaIndex): boolean {
   const node = schema.get(nodeOfInstance(place));
-  // A row's default is `node.collapsed`: a choice to open is one to change it.
-  return node === undefined || (open === node.collapsed && isExpandableOutlineNode(node, schema));
+  return node === undefined || node.collapsed;
 }
 
 /**
- * `expansion` with only the choices the reader can still undo
- * (`isUndoable`), so no row is held collapsed with no gesture to open it.
- * Every expansion the outline holds goes through it.
+ * `expansion` with only the rows the reader can still close (`isUndoable`),
+ * so a row that opens again later rests closed. Every expansion the outline
+ * holds goes through it.
  */
 function undoable(expansion: Expansion, schema: SchemaIndex): Expansion {
-  let kept: Map<string, boolean> | null = null;
-  for (const [id, open] of expansion) {
-    if (isUndoable(id, open, schema)) continue;
-    kept ??= new Map(expansion);
-    kept.delete(id);
-  }
-  return kept ?? expansion;
+  const kept = [...expansion].filter((place) => isUndoable(place, schema));
+  return kept.length === expansion.size ? expansion : new Set(kept);
 }
 
-/** What this tab changed from `before` to `after`: each id's choice now, or null where it has none. */
+/** What this tab changed from `before` to `after`: whether each place that differs is open now. */
 function changesOf(before: Expansion, after: Expansion): ExpansionChanges {
-  const changes = new Map<string, boolean | null>();
-  for (const [id, open] of after) if (before.get(id) !== open) changes.set(id, open);
-  for (const id of before.keys()) if (!after.has(id)) changes.set(id, null);
+  const changes = new Map<string, boolean>();
+  for (const place of after) if (!before.has(place)) changes.set(place, true);
+  for (const place of before) if (!after.has(place)) changes.set(place, false);
   return changes;
 }
 
 /**
- * Whether storage keeps choice `open` for `id` over `schema`: a row's choice
- * the reader can undo, for a row the graph holds. The references opened in
- * place are this tab's alone, and so is the choice of a row the graph no
- * longer holds: the tab keeps it for an undo, and storage keeps it only once
- * the row is back.
+ * Whether storage keeps `place` open over `schema`: the graph holds its row,
+ * and the reader can close it. The references opened in place are this tab's
+ * alone, and so is a row the graph no longer holds: the tab keeps it for an
+ * undo, and storage keeps it only once the row is back.
  */
-function isStored(place: string, open: boolean, schema: SchemaIndex): boolean {
-  return schema.has(nodeOfInstance(place)) && isUndoable(place, open, schema);
+function isStored(place: string, schema: SchemaIndex): boolean {
+  return schema.has(nodeOfInstance(place)) && isUndoable(place, schema);
 }
 
 /**
  * `next` made `undoable` over `after`, the schema of the graph it is held
  * against; `current` was held against `before`. A save writes only what
  * this tab decided, each row as storage keeps it of the result
- * (`isStored`): the rows `next` chose differently from `current` (the
+ * (`isStored`): the rows `next` opened or closed from `current` (the
  * reader's gestures, and the rows a graph move keeps open), and the rows
- * whose choice goes out of storage and back with the row, written with
- * every save. A choice `undoable` drops because the graph moved is not
- * written: another tab may see that row differently, and a load drops it
- * again while it still cannot be undone. The changes are applied onto
- * storage's current expansion, never a snapshot of this tab's, so another
- * tab's choices survive.
+ * that go out of storage and come back with their node, written with every
+ * save. A place `undoable` drops because the graph moved is not written:
+ * another tab may see that row differently, and a load drops it again while
+ * its row still cannot open. The changes are applied onto storage's current
+ * expansion, never a snapshot of this tab's, so the rows another tab opened
+ * survive.
  */
 function keptExpansion(
   current: Expansion,
@@ -309,7 +301,7 @@ function keptExpansion(
   const kept = undoable(next, after);
   const decided = new Set(changesOf(current, next).keys());
   const gone: string[] = [];
-  for (const place of kept.keys()) {
+  for (const place of kept) {
     const id = nodeOfInstance(place);
     if (!after.has(id)) gone.push(place);
     else if (!before.has(id)) decided.add(place);
@@ -320,18 +312,13 @@ function keptExpansion(
   const placeOfId = placeOfIdIn(after);
   const previousPlaceOfId = placeOfIdIn(before);
   saveExpansionChanges(
-    new Map(
-      places.map((place) => {
-        const open = kept.get(place);
-        return [place, open !== undefined && isStored(place, open, after) ? open : null] as const;
-      }),
-    ),
+    new Map(places.map((place) => [place, kept.has(place) && isStored(place, after)])),
     (id) => (after.has(id) ? placeOfId(id) : previousPlaceOfId(id)),
   );
   return kept;
 }
 
-/** A node's place in the outline's tree over `nodes`: where a choice an older build stored by id stands. */
+/** A node's place in the outline's tree over `nodes`: where a row an older build stored by id stands. */
 function placeOfIdIn(nodes: NodeMap): (id: string) => string {
   return (id) => placeOfInstance(outlineInstanceKey(id, nodes));
 }
@@ -344,7 +331,7 @@ function heldReferences(open: ReadonlySet<string>, schema: SchemaIndex): Readonl
 
 /**
  * The rows above `id` in the outline's tree that `expansion` shows closed,
- * each as a choice to open its place.
+ * each with the choice to open it (`choose`).
  */
 function ancestorsToOpen(
   rows: NodeMap,
@@ -363,25 +350,19 @@ function ancestorsToOpen(
   return open;
 }
 
-/** `expansion` with `choices` recorded in it (as given; `undoable` decides what stays). */
+/** `expansion` with each place of `choices` opened (true) or closed (false) in it; `undoable` decides what stays. */
 function withChoices(
   expansion: Expansion,
   choices: Iterable<readonly [string, boolean]>,
 ): Expansion {
-  let next: Map<string, boolean> | null = null;
-  for (const [id, open] of choices) {
-    if (expansion.get(id) === open) continue;
-    next ??= new Map(expansion);
-    next.set(id, open);
+  let next: Set<string> | null = null;
+  for (const [place, open] of choices) {
+    if ((next ?? expansion).has(place) === open) continue;
+    next ??= new Set(expansion);
+    if (open) next.add(place);
+    else next.delete(place);
   }
   return next ?? expansion;
-}
-
-/** `schema` is the map field definitions are read from (`lib/schema.ts`). */
-function isExpandableOutlineNode(node: OutlineNode, schema: SchemaIndex): boolean {
-  if (node.children.length > 0) return true;
-  if (isQueryNode(node)) return true;
-  return resolveProps(node, schema).length > 0;
 }
 
 /**
@@ -568,7 +549,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
     });
   }
 
-  /** Record the reader's open (true) or closed (false) choice for each row named. */
+  /** Open (true) or close (false) each place named, as the reader chose. */
   function choose(choices: Iterable<readonly [string, boolean]>): void {
     const current = get().expansion;
     const next = withChoices(current, choices);
@@ -580,15 +561,14 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
   /** Open (true) or close (false) each of `rows` that can expand and is not so already. */
   function openRows(rows: Iterable<InstanceRef>, open: boolean): void {
     const nodes = outlineNodes();
-    const schema = schemaNow();
     const { expansion } = get();
     const choices: Array<readonly [string, boolean]> = [];
     for (const { nodeId, instanceKey } of rows) {
       const node = nodes.get(nodeId);
       if (
         node !== undefined &&
-        isRowOpen(node, instanceKey, expansion) !== open &&
-        isExpandableOutlineNode(node, schema)
+        node.collapsed &&
+        isRowOpen(node, instanceKey, expansion) !== open
       ) {
         choices.push([placeOfInstance(instanceKey), open]);
       }
@@ -754,7 +734,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
 
     toggleCollapse: (instanceKey) => {
       const node = outlineNodes().get(nodeOfInstance(instanceKey));
-      if (!node || !isExpandableOutlineNode(node, schemaNow())) return;
+      if (node?.collapsed !== true) return;
       choose([[placeOfInstance(instanceKey), !isRowOpen(node, instanceKey, get().expansion)]]);
     },
 
@@ -938,8 +918,8 @@ function keptFocus(prev: OutlineStateData, nodes: NodeMap): Partial<OutlineState
 /**
  * The expansion kept across a move from `prev` to `next`: a row shown open
  * stays open when the move makes its node's default collapsed — it gained
- * children or fields while the reader looked at it. The choice is set at
- * each place an outline on screen draws the node without one.
+ * children or fields while the reader looked at it. It is opened at each
+ * place an outline on screen draws the node.
  */
 function keptOpen(expansion: Expansion, prev: PageGraphState, next: PageGraphState): Expansion {
   const from = shownNodesOf(prev);
@@ -948,13 +928,13 @@ function keptOpen(expansion: Expansion, prev: PageGraphState, next: PageGraphSta
     if (node.collapsed && from.get(id)?.collapsed === false) flipped.add(id);
   }
   if (flipped.size === 0) return expansion;
-  let kept: Map<string, boolean> | null = null;
+  let kept: Set<string> | null = null;
   for (const host of outlineHostIds()) {
     for (const row of visibleInstancesOf(host, next, expansion)) {
       const place = placeOfInstance(row.instanceKey);
       if (!flipped.has(row.nodeId) || expansion.has(place)) continue;
-      kept ??= new Map(expansion);
-      kept.set(place, true);
+      kept ??= new Set(expansion);
+      kept.add(place);
     }
   }
   return kept ?? expansion;
@@ -1137,9 +1117,7 @@ function drawnOpen(
     const closed = picked.rows.flatMap(
       ({ nodeId, instanceKey }): Array<readonly [string, boolean]> => {
         const node = nodes.get(nodeId);
-        return node !== undefined &&
-          !isRowOpen(node, instanceKey, expansion) &&
-          isExpandableOutlineNode(node, schema)
+        return node !== undefined && node.collapsed && !isRowOpen(node, instanceKey, expansion)
           ? [[placeOfInstance(instanceKey), true]]
           : [];
       },

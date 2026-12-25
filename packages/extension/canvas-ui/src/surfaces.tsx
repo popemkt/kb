@@ -6,7 +6,7 @@ import {
   paramsOf,
   SidebarRow,
   SidebarSection,
-  useNodes,
+  useSchema,
   ViewErrorBoundary,
   type MatchedRoute,
   type ViewProps,
@@ -44,10 +44,11 @@ export function CanvasSurface({ params, host }: ViewProps<CanvasParams>) {
   );
 }
 
+/** The canvases of the whole graph, whatever scope the page shows. */
 export function CanvasSection({ route }: { readonly route: MatchedRoute | null }) {
   const open = paramsOf(route, CanvasView);
-  const nodes = useNodes();
-  const canvases = useMemo(() => listCanvasNavItems(nodes), [nodes]);
+  const schema = useSchema();
+  const canvases = useMemo(() => listCanvasNavItems(schema), [schema]);
   const [creating, setCreating] = useState(false);
   const onNew = async () => {
     if (creating) return;

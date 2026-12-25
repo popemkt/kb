@@ -169,10 +169,11 @@ describe("a contextual reference under a scope", () => {
 });
 
 describe("a member's backlinks under a scope", () => {
-  it("name a non-member contextual referrer by its target's text", async () => {
+  it("name a non-member that holds a reference to it", async () => {
     const graph = [
       ...wire(),
-      // Not tagged, so not a member: a reference to the member n.a.
+      // Not tagged, so not members: a row, and in it a reference to the member n.a.
+      node("n.holder", "Reading list", {}, ["n.pointer"]),
       node("n.pointer", "", { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n.a" }] }),
     ];
     useGraphStore.getState().hydrateFromWire(graph, 1, "fixtures");
@@ -180,7 +181,14 @@ describe("a member's backlinks under a scope", () => {
     const g = useGraphStore.getState();
     expect(outlineNodes().has("n.pointer")).toBe(false);
     const rows = await answered(g, (run) => backlinkRows(run, schemaOf(g), g.index, "n.a"));
-    expect(rows.find((r) => r.id === "n.pointer")?.text).toBe("alpha");
+    expect(rows).toContainEqual({
+      id: "n.holder",
+      text: "Reading list",
+      tags: [],
+      relations: [],
+      mentions: true,
+    });
+    expect(rows.find((r) => r.id === "n.pointer")).toBeUndefined();
   });
 });
 
@@ -207,13 +215,14 @@ describe("a backlink's typed relations", () => {
     const rows = await answered(g, (run) => backlinkRows(run, schemaOf(g), g.index, "n.a"));
     expect(rows.find((r) => r.id === "n.source")?.relations).toEqual([
       { field: "f.influences", label: "influenced by" },
-      { field: "f.owner", label: "owner →" },
+      { field: "f.owner", label: "as owner" },
     ]);
-    // A token in the node's own text is in no field; one in a text value is in that field.
-    expect(rows.find((r) => r.id === "n.mention")?.relations).toEqual([]);
-    expect(rows.find((r) => r.id === "n.noted")?.relations).toEqual([
-      { field: "f.notes", label: "notes →" },
-    ]);
+    // A token in the node's own text is a mention, in no field; one in a text value is in that field.
+    expect(rows.find((r) => r.id === "n.mention")).toMatchObject({ relations: [], mentions: true });
+    expect(rows.find((r) => r.id === "n.noted")).toMatchObject({
+      relations: [{ field: "f.notes", label: "as notes" }],
+      mentions: false,
+    });
   });
 });
 
@@ -233,7 +242,7 @@ describe("a backlink's relation through a date", () => {
     const g = useGraphStore.getState();
     const rows = await answered(g, (run) => backlinkRows(run, schemaOf(g), g.index, "n.day"));
     expect(rows.find((r) => r.id === "n.task")?.relations).toEqual([
-      { field: "f.due", label: "due →" },
+      { field: "f.due", label: "as due" },
     ]);
   });
 });

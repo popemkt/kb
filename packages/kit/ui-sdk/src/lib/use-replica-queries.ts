@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { EdnRunner } from "@kb/query";
-import type { QueryRead, QueryAnswers } from "./replica-queries";
+import { QueryFailure, type QueryRead, type QueryAnswers } from "./replica-queries";
 
 const NONE: QueryRead = { answer: null, current: false };
 
@@ -142,6 +142,45 @@ export function useLastSettled<T>({ value, settled }: Answered<T>, key: string):
   }
   if (settled) return value;
   return held !== null && held.key === key ? held.value : null;
+}
+
+/** What a part of a page made of the answers it read, or the query that failed it. */
+export interface AnsweredPart<T> {
+  /** Null while `failure` says why there is none. */
+  readonly value: T | null;
+  readonly settled: boolean;
+  /** The failed query, whose `retry` asks it again; held until it is answered. */
+  readonly failure: QueryFailure | null;
+}
+
+/** `read`'s value, or the query it could not read past. */
+function attempt<T>(read: () => T): Omit<AnsweredPart<T>, "settled"> {
+  try {
+    return { value: read(), failure: null };
+  } catch (error) {
+    if (error instanceof QueryFailure) return { value: null, failure: error };
+    throw error;
+  }
+}
+
+/**
+ * `useAnsweredThrough` for one part of a page (a section), whose rest stays
+ * when a query fails: the part says so in its place. A whole view has no
+ * rest to keep, and leaves the failure to its error boundary. `key` names
+ * what the part is of, as `useLastSettled`'s does.
+ */
+export function useAnsweredPartThrough<T>(
+  queries: QueryAnswers | null,
+  moves: (listener: () => void) => () => void,
+  key: string,
+  read: (run: EdnRunner) => T,
+  deps: DependencyList,
+): AnsweredPart<T> {
+  const answered = useAnsweredThrough(queries, moves, (run) => attempt(() => read(run)), deps);
+  const { value, settled } = answered;
+  const held = useLastSettled({ value: value.failure, settled }, key);
+  const failure = held ?? value.failure;
+  return { value: failure === null ? value.value : null, settled, failure };
 }
 
 /**

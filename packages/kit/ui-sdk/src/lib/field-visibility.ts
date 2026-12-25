@@ -1,4 +1,4 @@
-import { fieldShowOf, pinnedFirst, templateFieldsOf, typeRefsOf } from "@kb/model";
+import { fieldShowOf, type NodeLike, pinnedFirst, templateFieldsOf, typeRefsOf } from "@kb/model";
 import { nameIn } from "./contextual-ref";
 import type { SchemaIndex } from "./schema";
 import type { OutlineNode, PropValue, ResolvedProp } from "./types";
@@ -9,7 +9,7 @@ export interface FieldNodes {
 }
 
 /** What visibility reads of a field node: its props. */
-type FieldNode = { readonly props: OutlineNode["props"] };
+type FieldNode = Pick<NodeLike, "props">;
 
 /**
  * Whether a field's rows are left out unless a node asks for its debug
@@ -72,6 +72,40 @@ type FieldPlacement = "row" | "chip" | "tucked";
  */
 function templatedFieldIds(node: OutlineNode, schema: SchemaIndex): string[] {
   return templateFieldsOf(typeRefsOf(node), (id) => schema.get(id));
+}
+
+/** A store's nodes by id, as one value: never written in place. */
+export interface StoredNodes {
+  get(id: string): NodeLike | undefined;
+}
+
+/** What `tagDrawsField` answered for each tag, held with the nodes it read. */
+const tagsAnswered = new WeakMap<StoredNodes, Map<string, boolean>>();
+
+/** Whether the template of `tag` brings a field its nodes draw, worked out once per tag of `nodes`. */
+function tagDrawsField(tag: string, nodes: StoredNodes): boolean {
+  let answers = tagsAnswered.get(nodes);
+  if (answers === undefined) tagsAnswered.set(nodes, (answers = new Map()));
+  let draws = answers.get(tag);
+  if (draws === undefined) {
+    draws = templateFieldsOf([tag], (id) => nodes.get(id)).some(
+      (field) => !isFieldHidden(field, nodes),
+    );
+    answers.set(tag, draws);
+  }
+  return draws;
+}
+
+/**
+ * Whether `node` draws any field: one it holds, or one its tags bring, set
+ * or not. It is whether {@link resolveVisibleProps} answers any with no
+ * option set, without resolving them, so every node of a store can be asked.
+ */
+export function drawsFields(node: Pick<NodeLike, "props">, nodes: StoredNodes): boolean {
+  return (
+    Object.keys(node.props).some((field) => !isFieldHidden(field, nodes)) ||
+    typeRefsOf(node).some((tag) => tagDrawsField(tag, nodes))
+  );
 }
 
 const NONE: ReadonlySet<string> = new Set();

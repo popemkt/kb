@@ -149,13 +149,14 @@ describe("day page (component)", () => {
     syncPagePlugins([outlineUiPlugin, days]);
     await show();
     expect(headings()).toEqual(["Made or edited this day"]);
-    // What is dated the day is a reference, naming the field that dates it.
+    // What is dated the day is a reference, listed under the field that dates it.
     // References open from their one closed line.
     const references = await vi.waitFor(() =>
       present(container.querySelector(`[data-references-for="${DAY.id}"]`), "References"),
     );
     await act(async () => references.querySelector<HTMLButtonElement>("h2 button")?.click());
-    expect(references.textContent).toContain("due →Call the plumber");
+    expect(references.textContent).toContain("as due(1)");
+    expect(references.textContent).toContain("Call the plumber");
     expect(references.textContent).not.toContain("File taxes");
     expect(section("days.touched-day")).not.toContain("Call the plumber");
     // Every fixture node was made and edited on another day.

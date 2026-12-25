@@ -265,6 +265,14 @@ query text, each as of a generation of the replica.
   reads more queries than the cache would otherwise keep.
 - **A value that must not be drawn half-built** (a graph) is held at its
   last settled value for the same subject (`useLastSettled`).
+- **A failed query is said in its place.** A section whose rows a query
+  names (References, a definition's instances) reads it with
+  `useAnsweredPart`. When the engine refuses the query, or stops it at the
+  time limit, the section says so where its rows would be and offers **Ask
+  again** (`FailedQuery`), and the rest of the page stays as it is. A write
+  asks again too. A reader with no such place throws the same
+  `QueryFailure` to the error boundary around it, whose **Try again** asks
+  the query again.
 - **Actions.** An isomorphic action that runs on the page asks datalog of
   `QueryEngineService`, which the page binds to the same engine, one query
   at a time, outside the shared answers (its query may carry inputs).
@@ -1190,42 +1198,46 @@ The outline's row asks with the setting's value, and every other view
 that draws a bullet (a card, a table cell, a link row) never asks, because
 its rows do not open in place.
 
-**Expansion is the reader's, per tab.** `expansion` holds a choice per
-place, open or closed. A place is where a row stands in the graph: a row of
-the outline's tree is its path from the workspace root, whichever pane
-draws it, so the main outline and an outline in another pane share it; a
-projected row (a query's result, a reference opened in place) is its own
-key (`placeOfInstance`). A node drawn at several places is open or closed
-at each one on its own: opening a row in the tree leaves the same node
-closed where a query draws it, and Expand subtree opens the places it
-walks, not the node. A choice stays only while the reader can undo it: a
-choice that equals the row's default, or names a row that can no longer
-expand, is dropped (`undoable`), so no row is held collapsed with no
-gesture to open it. A row the graph does not hold now keeps its choice, so
-a row restored by an undo comes back as the reader left it. Deleting a
-node removes its choices from storage. Restoring it by undo writes them
-back. A saved choice for a node already gone at load leaves with the next
-save. A row shown open stays open when the graph gives it children or fields, at each place
-an outline on screen draws it. Each tab keeps its own expansion while it is
-open, and storage seeds it at load: another tab's choices are read at the
-next load, never merged in by a graph move. Storage is shared, so a save
-applies this tab's decisions to what storage holds at that moment
-(`saveExpansionChanges`). The tab writes the reader's gestures and the
-choices that a graph move keeps open. A graph move can also make a choice
-irrelevant in the current tab. The tab drops it locally, leaving the saved
-choice available to another tab that can still use it. A load writes
-nothing. The stored form is one key, `kb-expansion`, holding
-`{ open, closed }` and written in one `setItem`. A place has a separator
-and a node id never does, so a bare id an older build stored there is read
-as the node's place in the tree. The next save stores the place. While the
-key is absent or holds no such value, the legacy `kb-expanded` (open ids,
-read the same way) is read in its place. The first save then writes every
-legacy choice into `kb-expansion` with the change it saves, and from then
-on the legacy key is not read. In memory a legacy choice that equals its
-row's default is dropped at load, as any choice is; in storage it stays,
-since a save writes only what this tab decided. The legacy key is never
-written or deleted, so a tab on an older build still reads it, and the two
-builds keep separate choices from the first save on.
+**A row that can open rests closed.** A row can open when that would show
+something: the node it shows has children, a query, or a field to draw, set
+or not (`canOpen`, `graph-view.ts`; a tag's fields are drawn on every node
+it is on). So a tag with no settings and a task with no values rest closed
+with a halo, as a parent does, and only a row with nothing under it has
+none. A contextual reference rests as the node it shows does. The page's own
+node always shows its fields. The projection answers it once per row
+(`OutlineNode.collapsed`), and the store and the keyboard read that answer.
+
+**Expansion is the reader's, per tab.** `expansion` holds the rows the
+reader opened, each by its place. A place is where a row stands in the
+graph: a row of the outline's tree is its path from the workspace root,
+whichever pane draws it, so the main outline and an outline in another pane
+share it; a projected row (a query's result, a reference opened in place) is
+its own key (`placeOfInstance`). A node drawn at several places is open or
+closed at each one on its own: opening a row in the tree leaves the same
+node closed where a query draws it, and Expand subtree opens the places it
+walks, not the node. A place stays only while its row can open: one whose
+row has nothing left under it is dropped (`undoable`), so the row rests
+closed when it can open again. A row the graph does not hold now keeps its
+place, so a row restored by an undo comes back as the reader left it.
+Deleting a node removes its places from storage. Restoring it by undo writes
+them back. A saved place of a node already gone at load leaves with the next
+save. A row shown open stays open when the graph gives it children or
+fields, at each place an outline on screen draws it. Each tab keeps its own
+expansion while it is open, and storage seeds it at load: what another tab
+opened is read at the next load, never merged in by a graph move. Storage is
+shared, so a save applies this tab's changes to what storage holds at that
+moment (`saveExpansionChanges`). The tab writes the reader's gestures and
+the rows a graph move keeps open. A place that a graph move drops leaves
+this tab only, since another tab may still use it. A load writes nothing.
+The stored form is one key, `kb-expansion`, holding `{ open }` and written
+in one `setItem`. A place has a separator and a node id never does, so a
+bare id an older build stored there is read as the node's place in the tree.
+The next save stores the place. While the key is absent or holds no such
+value, the legacy `kb-expanded` (open ids, read the same way) is read in its
+place. The first save then writes every legacy row into `kb-expansion` with
+the change it saves, and from then on the legacy key is not read. The legacy
+key is never written or deleted, so a tab on an older build still reads it,
+and the two builds keep separate rows from the first save on.
 
 **A row depends on what it reads, not on the graph.** The page holds the
 graph as whole values — the outline's rows (`outlineNodes`), and the graph
@@ -1547,12 +1559,12 @@ hover anywhere else.
   onto it shows it. A row's box is its own line: a row under it does not
   show its actions.
 - **Where nothing hovers (`hover: none`), each says how it shows**
-  (`touch`). `rest` is always: View options, Link, an ontology's actions, a
-  tab's close. `focus` is while its box holds focus, for the ones a page
-  would otherwise draw one of per value, tag or row: a tap on a value shows
-  its remove and add. Pressing one keeps the focus that shows it. A tap on a
-  tag goes to it, so a finger removes one from the row's menu (_Remove
-  tag…_).
+  (`touch`). `rest` is always: View options, Link, Open as query, an
+  ontology's actions, a tab's close. `focus` is while its box holds focus,
+  for the ones a page would otherwise draw one of per value, tag or row: a
+  tap on a value shows its remove and add. Pressing one keeps the focus that
+  shows it. A tap on a tag goes to it, so a finger removes one from the
+  row's menu (_Remove tag…_).
 - **A finger's target is wider than the button.** On a coarse pointer an
   icon button in a `Reveal` takes a press 44px wide by its line's height.
   Neighbours stand that far apart, and a value's words stand clear of it.
@@ -1624,7 +1636,8 @@ References.
   (`LinkedRow`, [References](#references)): a click or Enter on its words
   opens the node in this pane, and its bullet folds its children open in
   place. The newest edit is first. The page's own tag is not on the rows,
-  since it is on all of them. They are a [list in steps](#lists-in-steps).
+  since it is on all of them. They are a [list in steps](#lists-in-steps),
+  and open [as a query](#references).
   The section loads when a definition is open.
 - **Sections below the outline, contributed per tag.** A family that
   shows something on the page of a node that is one of its tags
@@ -1814,56 +1827,94 @@ back.
 
 | List | First | Each "Show more" |
 | --- | --- | --- |
-| Places in References | 5 | 10 |
+| References through one field | 5 | 20 |
+| Places that mention the node | 5 | 10 |
 | References in one place | 3 | 10 |
 | A tag's instances, the nodes with a field | 50 | 50 |
 
 ### References
 
-On a zoomed node, **References** lists the other nodes with a
-`:node/mentions` edge to it, then its **Unlinked mentions**. It is drawn
-as the page's outline is drawn, with the same lines, bullets, rhythm and
-type, and it discloses a step at a time, so a node referenced from
-hundreds of places costs one line until the reader asks for more
-(`references-section.tsx`).
+On a zoomed node, **References** answers what the node is connected to and
+why: the other nodes with a `:node/mentions` edge to it, by the field that
+points here, then those no field names, by place, then its **Unlinked
+mentions**. It is drawn as the page's outline is drawn, with the same
+lines, bullets, rhythm and type, and it discloses a step at a time, so a
+node referenced from hundreds of places costs one line until the reader
+asks for more (`references-section.tsx`).
 
 - **Closed by default, one line.** Its heading is a section heading
   whose caret sits in the glyph column, where a row's bullet is, and says
-  how many: "References (44 · 15 unlinked)". The whole line opens and
-  closes it. Which parts are open is the reader's, held by the section for
-  as long as the page shows the node, and never stored.
-- **Grouped by place.** A reference's place is its parent: the node whose
-  page shows it in context (`groupByPlace`, `reference-groups.ts`). Each
-  place is drawn as its own row, and its references are drawn under it one
-  level in, so References reads as that place's outline does. The place
-  written in most recently comes first, and its references keep the
-  place's own order. A reference at the top level has no place and stands
-  at depth 0. The compact path above a place is drawn once, on one line
-  that shortens its crumbs rather than wrap, and only where it differs
-  from the path of the place before. Each crumb opens its node.
-- **A few at a time.** The places are a [list in steps](#lists-in-steps),
-  and so are the references in each place, whose "Show more" shows more of
-  that place only. A place's bullet folds it as an outline row's bullet
-  folds its children (`bulletClickIntent`: a click toggles, ⌘/Ctrl-click
-  opens, Shift-click opens beside), and a folded place carries the halo. A
-  click on a place's or a reference's words
-  opens that node. These rows have no outline keymap, so a bullet that
-  folds is their keyboard way to do it: it takes Tab, says whether it is
-  open (`aria-expanded`), and Enter or Space toggles it (`Bullet`'s
-  `focusable`). An outline row's bullet folds by the outline's keys and
-  stays out of the tab order.
+  how many and by what: "References (26 · 25 as rule · 1 mention · 15
+  unlinked)". It names the two relations with the most referrers and says
+  how many others there are ("+2 more"). A referrer counts once in the
+  total, however many parts it is in, and one part alone is the total. The
+  whole line opens and closes it. Which parts are open is the reader's,
+  held by the section for as long as the page shows the node, and never
+  stored.
+- **A line for each relation.** The nodes that point here through a field
+  are one list, under a heading worded from this node's side: the field's
+  inverse label when it names one ("influenced by"), else "as" and the
+  field's name ("as rule", "as due"). The field is the one its carrier
+  reads (`NodeIndex.referenceFields`: a ref value, a `[[id]]` token in a
+  text value, a date for its day); a system field is scaffolding and names
+  none. The relation with the most referrers is first
+  (`groupByRelation`, `reference-groups.ts`). A referrer through two
+  fields is in both lists. A tag that every row of a list carries is said
+  once, as a chip in the heading, and the rows keep the tags they do not
+  share. The newest edit is first, and a row filed under another node says
+  which after its words ("in Gaps").
+- **Mentioned in, by place.** Every other reference is under **Mentioned
+  in**: a node whose own text names this one, and one that points here
+  through a system field only (a canvas that places it, a tag that has the
+  field). They are grouped by place: the parent, the node whose page shows
+  the reference in context (`groupByPlace`). Each place is drawn as its own
+  row, and its references are drawn under it one level in, so the list reads
+  as that place's outline does. The place written in most recently comes
+  first, and its references keep the place's own order. A reference at the
+  top level has no place and stands at depth 0. The compact path above a
+  place is drawn once, on one line that shortens its crumbs rather than
+  wrap, and only where it differs from the path of the place before. Each
+  crumb opens its node.
+- **Not said twice.** A [contextual reference](#contextual-references-2026-08-27)
+  to this node would read as the node itself, so the row that holds it is
+  listed instead: its parent, or Home. One this node holds is among the
+  page's own rows, and a node tagged with this one is among the page's
+  tagged instances, so neither is listed here.
+- **The first list is open** when the section opens: the first relation,
+  else the mentions. The others are closed lines.
+- **A few at a time.** A relation's rows are a [list in
+  steps](#lists-in-steps), and so are the places, and the references in
+  each place, whose "Show more" shows more of that place only. A place's
+  bullet folds it as an outline row's bullet folds its children
+  (`bulletClickIntent`: a click toggles, ⌘/Ctrl-click opens, Shift-click
+  opens beside), and a folded place carries the halo. A click on a place's
+  or a reference's words opens that node. These rows have no outline keymap,
+  so a bullet that folds is their keyboard way to do it: it takes Tab, says
+  whether it is open (`aria-expanded`), and Enter or Space toggles it
+  (`Bullet`'s `focusable`). An outline row's bullet folds by the outline's
+  keys and stays out of the tab order.
 - **A reference's own children** fold by its bullet in the same way. Open,
   they are the shown node's children that are visible in the current
   outline, drawn as ordinary rows one level further in; for a contextual
   reference, they are its target's children. The referrer stays in place.
-- **Unlinked mentions wait behind their own line**, a second disclosure
-  heading inside the open section, closed by default and grouped and
-  paged as references are.
+- **Unlinked mentions wait behind their own line**, the last heading of
+  the open section, always closed at first, and grouped and paged as the
+  mentions are.
+- **Open as query.** A relation's heading, and the heading of a
+  definition's instances, offer **Open as query**: it saves the list as a
+  query node under this node and opens it, so a table, a board, filters
+  and sorting are every query's (`openAsQuery`). The query names its tag,
+  field and node by id, answers the rows the list holds, and is named by
+  what it asks: "#gap · rule is Abstraction before addition"
+  (`listed-query.ts`).
 
 A row's action, such as Link on an unlinked mention, is laid over the right
 end of the row's words, before its tags, so it never covers a tag chip
 (`NodeLinkRow`'s `action`; [A quiet action shows and presses
-together](#a-quiet-action-shows-and-presses-together)).
+together](#a-quiet-action-shows-and-presses-together)). A heading's, such as
+Open as query, stands at the right end of its line in a width of its own, so
+a long heading wraps before it and none of its words are under it
+(`SectionHeading`'s `action`).
 
 **Unlinked mentions** finds a case-insensitive whole-word or phrase match
 for the displayed title in plain-text segments.
@@ -1885,13 +1936,7 @@ references a node has is said once, on its own page, in the References
 heading. The outline family's former **hide reference counts** setting is
 retired (`retires`), since there is no count to hide.
 
-A References row names each field its referrer points here through
-(`NodeIndex.referenceFields`, read by the carriers that made the
-reference: a ref value, a `[[id]]` token in a text value, a date for its
-day), leaving out system fields, worded from the node's side: the field's
-inverse label when it names one ("influenced by"), else its label read
-toward the node ("influences →", "due →"); a referrer that only mentions
-the node in its own text shows none. A mention is typed where it is read: with the graph
+A mention is typed where it is read: with the graph
 family's setting `graph.suggest-relations` on, a row that mentions a node
 offers "Type this reference…" in its node menu. The graph contributes the
 command and the palette step it opens (`PaletteStepPoint`, `graph-ui`
@@ -2354,6 +2399,12 @@ shown. The ref editor decides both itself, from its field id and one
 `refSearchOf` (`lib/refs.ts`), so no surface computes an allowed set or can
 forget to. The projection itself stays
 members only, and resolves its rows' tag chips against the full snapshot.
+
+**The sidebar is not in the scope.** Its sections list the whole graph:
+Pinned, Canvases and Recent hold inside a scope what they hold outside it,
+and the hint to pin a node shows only when nothing is pinned anywhere. A pin
+that is no member leaves the scope as any navigation to a non-member does,
+and a canvas is a page of its own, outside every scope.
 
 **Scope never dead-ends.** Navigating to a non-member leaves the scope with a
 toast rather than silently doing nothing, and the scope chip
@@ -6103,7 +6154,7 @@ The days family's browser half (`@kb/days-ui`; the model is DESIGN.md →
   children in the view a person chooses, then its References. Nothing about
   the page is the family's: the first row, the keyboard, the title, the
   chips and the view switcher are every node's. What is dated the day is
-  its References, each row naming the date field that dates it ("due →";
+  its References, listed under the date field that dates it ("as due";
   DESIGN.md → [Days](./DESIGN.md#days)). The family's old day page, a
   default view for `#day` (`sys.view.days.day`), is retired in the seed,
   so a store that held it opens without it.
