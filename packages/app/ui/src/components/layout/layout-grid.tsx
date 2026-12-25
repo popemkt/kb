@@ -13,6 +13,7 @@ import {
   type DockviewApi,
   type DockviewReadyEvent,
   type DockviewTheme,
+  type IDockviewPanel,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
 } from "dockview-react";
@@ -126,6 +127,17 @@ function boxOf(element: HTMLElement | null) {
   return { width: width > 0 ? width : 1280, height: height > 0 ? height : 720 };
 }
 
+/**
+ * Make `panel` the active one. A panel its group already shows is activated
+ * through the group: dockview's own `setActive` takes the panel's content off
+ * the page and puts it back, which drops its scroll and the click of a press
+ * under way.
+ */
+function activate({ api, group }: IDockviewPanel): void {
+  if (group.activePanel?.id === api.id) group.api.setActive();
+  else api.setActive();
+}
+
 export default function LayoutGrid({
   tree,
   focused,
@@ -187,7 +199,7 @@ export default function LayoutGrid({
   useEffect(() => {
     show(tree);
     const panel = focused === null ? undefined : api.current?.getPanel(focused);
-    if (panel !== undefined && !panel.api.isActive) panel.api.setActive();
+    if (panel !== undefined && !panel.api.isActive) activate(panel);
   });
 
   const parts = useMemo(

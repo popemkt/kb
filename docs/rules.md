@@ -1071,14 +1071,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — 3D workspace step 3 (items get depth), or drawn outlines on flat items
 - **node** — `01M41AB7YM5801ZJNM1Q647SYD`
 
-### GAP: focusing another pane returns it to its top
-
-- **expected** — Clicking into a pane focuses it and leaves its scroll where it was (DESIGN-UI.md, Panes and layouts).
-- **current** — When a panel becomes active, dockview takes its content off the page and appends it again (renderPanel, reached from setActivePanel), which drops the scroll. PaneMount puts a pane's scroll back only when React places the pane again, so it does not see this.
-- **impact** — With two panes open, clicking a row far down the other pane jumps that pane to its top. The first click on any button in the pane without focus is also lost (Show more, Open as query): the pane's content is taken off the page between the pointer going down and coming up, so the browser raises no click.
-- **closes** — Keep the pane's scroll and its press across dockview's own re-append: skip it when the content is already in place, for example by focusing only the group when its panel is already the active one. Putting the scroll back afterwards would not bring back the lost click. Prove it with a two-pane render test that scrolls the other pane and presses a button in it once.
-- **node** — `01MAN3DXMKWN721FXM1DTQN7MB`
-
 ### GAP: four core files have consumers in only one extension family
 
 - **expected** — Every file in SINGLE_FAMILY_LAYERS serves core or more than one extension family.
@@ -2871,6 +2863,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The typing write can overwrite a concurrent draft edit before the conversion precondition reads the line.
 - **closes** — Give the coalesced draft text write a concurrency precondition and keep the conversion ordered after it.
 - **node** — `01M7XMMFAMVHBRBHC9X8P68FJ9`
+
+### GAP: focusing another pane returns it to its top
+
+- **expected** — Clicking into a pane focuses it and leaves its scroll where it was (DESIGN-UI.md, Panes and layouts).
+- **current** — When a panel becomes active, dockview takes its content off the page and appends it again (renderPanel, reached from setActivePanel), which drops the scroll. PaneMount puts a pane's scroll back only when React places the pane again, so it does not see this.
+- **impact** — With two panes open, clicking a row far down the other pane jumps that pane to its top. The first click on any button in the pane without focus is also lost (Show more, Open as query): the pane's content is taken off the page between the pointer going down and coming up, so the browser raises no click.
+- **closes** — Keep the pane's scroll and its press across dockview's own re-append: skip it when the content is already in place, for example by focusing only the group when its panel is already the active one. Putting the scroll back afterwards would not bring back the lost click. Prove it with a two-pane render test that scrolls the other pane and presses a button in it once.
+- **node** — `01MAN3DXMKWN721FXM1DTQN7MB`
 
 ### GAP: getViewConfig decodes view props with 45 branches
 

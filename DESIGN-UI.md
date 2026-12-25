@@ -4632,7 +4632,9 @@ until "Save workspace".
   (`PaneContext`, `lib/pane`). The layout only places that element, so
   opening a pane, closing one, moving a tab or resizing never remounts
   another pane's view. A pane's scroll offset is put back after a move. A
-  pointer or the keyboard entering a pane focuses it.
+  pointer or the keyboard entering a pane focuses it, and moves nothing in
+  it: the pane keeps its scroll, and the press that entered it does what it
+  does in a focused pane.
 - **dockview draws the grid, behind an adapter.** `dockview-adapter.ts`
   projects kb's tree to dockview's serialized form and reads every change
   that dockview reports back into a kb tree. The kb tree is canonical, and
