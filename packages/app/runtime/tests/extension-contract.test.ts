@@ -74,10 +74,11 @@ describe("the contract's seed, view and text promises have a subject", () => {
         if (chart !== undefined) yield* kernel.load(chart.entry);
         const views = kernel.contributions(ViewKeyPoint).map(({ value }) => value);
         yield* kernel.shutdown;
-        return yield* Effect.forEach(views, (view) =>
-          view.text?.figure === undefined
-            ? Effect.succeed(null)
-            : view.text.figure(ctx, { source: "q.views", spec: COUNT_ROWS }, null),
+        return yield* Effect.forEach(
+          views,
+          (view) =>
+            view.text?.(ctx, { source: "q.views", spec: COUNT_ROWS }, null).figure ??
+            Effect.succeed(null),
         );
       }),
     );
@@ -110,9 +111,10 @@ describe("the contract's seed, view and text promises have a subject", () => {
         yield* kernel.shutdown;
         return yield* Effect.forEach(views, (view) =>
           Effect.gen(function* () {
-            const figure = view.text?.figure?.(ctx, params, null) ?? Effect.succeed(null);
+            const said = view.text?.(ctx, params, null);
+            const figure = said?.figure ?? Effect.succeed(null);
             return {
-              body: view.text?.body(ctx, params, null).join("\n") ?? "",
+              body: said?.body.join("\n") ?? "",
               // The page binds no engine: the same figure draws nothing there.
               bare: yield* figure,
               snapshot: yield* figure.pipe(Effect.provide(kbRuntimeLayer(ctx))),
@@ -132,7 +134,7 @@ describe("the contract's seed, view and text promises have a subject", () => {
     const lab = BUNDLED_EXTENSIONS.find(({ declaration }) => declaration.name === "lab");
     expect(lab?.declaration.seed).toBeUndefined();
     expect(lab?.declaration.views?.map((view) => view.key.id)).toEqual(["lab.page"]);
-    expect(lab?.declaration.views?.map((view) => view.text)).toEqual([undefined]);
+    expect(lab?.declaration.views?.map((view) => "text" in view)).toEqual([false]);
     const ctx = await openKb(root);
     // The option the fold derives from the family's key, where E4b froze it.
     const options = ctx.index.getNode(SYSTEM_IDS.viewsRoot)?.children ?? [];
@@ -189,7 +191,7 @@ describe("the contract's seed, view and text promises have a subject", () => {
       "canvas.list",
       "canvas.page",
     ]);
-    expect(canvas?.declaration.views?.map((view) => view.text)).toEqual([undefined, undefined]);
+    expect(canvas?.declaration.views?.map((view) => "text" in view)).toEqual([false, false]);
     // The server's entry is the family's actions with its shared plugin as a child.
     const held = await Effect.runPromise(
       Effect.gen(function* () {

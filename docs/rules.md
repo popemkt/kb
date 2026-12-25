@@ -169,14 +169,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An expected-document precondition on tx.apply (a hash of the doc read), checked inside the commit plan, with the canvas tab re-reading on conflict.
 - **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
 
-### GAP: a chart's page runs its query twice, once for the body and once for the figure
-
-- **expected** — a view's text resolves its data once and hands it to both body and figure
-- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
-- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
-- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
-- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
-
 ### GAP: a chart's spec is edited as JSON, with no builder
 
 - **expected** — a form picks a mark and the query's columns per channel and writes the same Vega-Lite spec through the same check
@@ -289,13 +281,13 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Cell claims in the kernel: step 5 declared point slots plus step 7 replaceable cells, with the overlap relation stated in the point spec, read by contributeErased.
 - **node** — `01M6Y9H5FD9GVMK9N9QBT5DNTN`
 
-### GAP: a layout's panes are not mentions of the nodes they show
+### GAP: a layout pane's path is read for ids by position, not by its page's route
 
-- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
-- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
-- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
-- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
-- **node** — `01M411FNY9J46BD71N2C5641NB`
+- **expected** — Each family declares the routes of its pages where the domain can read them, and a layout reads the ids of a pane's path by its route's own parameters.
+- **current** — Routes are declared only in the page (the router and the families' UI halves), so layoutReferences takes every segment after the first as an id. A page's own word in a path, as outline in /o/<id>/outline/<id>, is read as one too.
+- **impact** — Nothing, unless a node's id is such a word (outline, graph): the layout is then listed among that node's References though it does not show it.
+- **closes** — A page's route pattern as part of its family's shared declaration, read by both the router and layoutReferences.
+- **node** — `01MAMNH80QD6CZHCWY84MM8N2B`
 
 ### GAP: a light page fades a GPU backdrop into the paper in linear light, so its deepest ink is a mid-tone
 
@@ -1126,14 +1118,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An Electrobun upgrade can change a signature the slice still declares; tsc stays green and the app fails at run time.
 - **closes** — Tried 2026-11-21 (long/desktop-resolve): tsc declaration emit over node_modules/electrobun/dist/api/bun fails with TS4094 (private member of an exported anonymous class) and emits nothing, so a generated slice needs another emitter. Compiling the adapter against the source fails on 7 errors inside Electrobun: self is undeclared (5, native.ts) and noImplicitReturns (2, native.ts and Socket.ts); against the real types the adapter has 2 errors of its own (Tray menu items need type: "normal"), which the slice hid. Closing it needs an owner choice: sanction noImplicitReturns:false plus a declaration of Bun's self global for @kb/desktop in place of the paths delta, or move the Electrobun adapter into its own package with those deltas so the core stays strict. Or Electrobun ships declarations.
 - **node** — `01M7QTTS5YXQGNPZ1XRTVNTK4A`
-
-### GAP: kb export --format md writes a document as an outline bullet
-
-- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
-- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
-- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
-- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
-- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
 
 ### GAP: kb get without a host stops above D3's 100 ms target, inside the gate
 
@@ -2166,6 +2150,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the hub's channel directory reads the session registry's kernel beside its own, with a surface property over kb ui that a registry family's channel answers its frames
 - **node** — `01M579MHGHVT2FNGJJRK81J9GY`
 
+### GAP: a chart's page runs its query twice, once for the body and once for the figure
+
+- **expected** — a view's text resolves its data once and hands it to both body and figure
+- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
+- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
+- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
+- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
+
 ### GAP: a code view cannot be promoted to a view type
 
 - **expected** — the trust gesture can also promote a proven code view to an extension ViewPoint type, so mode A can use it
@@ -2254,6 +2246,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — On a connection that never delivers today's node the workspace stays in its loading state; before the hold the root was usable meanwhile
 - **closes** — A stay-home gesture the landing hears (Home while asked settles land() at home), with a render spec that holds a landing forever and leaves it by Home
 - **node** — `01M7ZN4675JTGVXVGH49Z0QF90`
+
+### GAP: a layout's panes are not mentions of the nodes they show
+
+- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
+- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
+- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
+- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
+- **node** — `01M411FNY9J46BD71N2C5641NB`
 
 ### GAP: a live preview stands in the one preview height every family starts from (180px), which an event card outgrows
 
@@ -2969,6 +2969,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The app works on the machine it was built on only while that checkout and that Bun exist: a removed worktree or a Nix garbage collection turns both candidates into ones the probe passes over.
 - **closes** — build:mac bundles a kb release (bin/release-bundle) by default, and the checkout candidate is kept for dev builds only.
 - **node** — `01M7WV5DQDNMQMR9QYJN839TNJ`
+
+### GAP: kb export --format md writes a document as an outline bullet
+
+- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
+- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
+- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
+- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
+- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
 
 ### GAP: kb mutation skipped saving its baseline after a report failure
 

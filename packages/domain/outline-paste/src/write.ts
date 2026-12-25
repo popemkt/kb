@@ -32,11 +32,13 @@ function tagToken(name: string): string {
 /**
  * How a format built on the outline grammar writes the tree: a header line,
  * where a field goes (a `- name:: value` child item, or a property line
- * under the item's first line), and whether a line break in a text is a
- * further line of the item or must be a space.
+ * under the item's first line), whether a line break in a text is a
+ * further line of the item or must be a space, and how a document at the
+ * top level is written: an item, or its text as it stands.
  */
 export interface GrammarStyle {
   readonly header?: string;
+  readonly documents: "items" | "verbatim";
   readonly fields: "items" | "properties";
   readonly breaks: "lines" | "space";
 }
@@ -44,7 +46,10 @@ export interface GrammarStyle {
 /**
  * The tree in the outline grammar: `- ` items nested by indent, the text's
  * markup kept and each reference written in its form, the tags after the
- * text's first line, and the fields where `style` puts them.
+ * text's first line, and the fields where `style` puts them. A document
+ * written verbatim is its text as stored, references included, set apart
+ * by a blank line from what is beside it and from its children, which are
+ * items of their own; markdown has nowhere to say its tags and fields.
  */
 export function writeGrammar(
   items: readonly OutlineItem[],
@@ -83,7 +88,19 @@ export function writeGrammar(
     }
     for (const child of item.children) writeItem(child, indent + unit);
   };
-  for (const item of items) writeItem(item, "");
+  const apart = () => {
+    if (lines.length > 0 && lines.at(-1) !== "") lines.push("");
+  };
+  for (const item of items) {
+    if (style.documents === "items" || item.document !== true) {
+      writeItem(item, "");
+      continue;
+    }
+    apart();
+    lines.push(item.text);
+    if (item.children.length > 0 || item !== items.at(-1)) lines.push("");
+    for (const child of item.children) writeItem(child, "");
+  }
   return lines.join("\n");
 }
 

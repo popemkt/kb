@@ -65,7 +65,7 @@ describe("code family", () => {
     expect(codePlugin().name).toBe(codeExtension.name);
     const views = contributed();
     expect(views.map((view) => view.id)).toEqual([CodeView.id]);
-    expect(views.map((view) => view.value.text?.figure !== undefined)).toEqual([true]);
+    expect(views.map((view) => view.value.text !== undefined)).toEqual([true]);
   });
 
   test("on a host that binds no engine, its figure draws nothing", async () => {
@@ -73,7 +73,7 @@ describe("code family", () => {
     // The figure reads only its references before it gives up, so no session is opened.
     const ctx = {} as KbContext;
     const params = { code: 'kb.draw("drawn");', grant: DEFAULT_GRANT };
-    const figure = view?.value.text?.figure?.(ctx, params, null);
+    const figure = view?.value.text?.(ctx, params, null).figure;
     expect(figure === undefined ? "no figure" : await Effect.runPromise(figure)).toBeNull();
   });
 });

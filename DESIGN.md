@@ -1998,8 +1998,10 @@ children: [≥2 layouts], sizes?}`). A split inside a row is a column and
   outline is saved as the node it is zoomed to. The node is filed in the
   Views list and can be pinned. An agent builds a dashboard the same way,
   from the catalog entry: it can name a host, whose default view it then
-  is. The nodes that a layout's panes open live inside that JSON, so the
-  loader derives no mention of them (GAP [[01M411FNY9J46BD71N2C5641NB]]).
+  is. The nodes a layout's panes open live inside that JSON, and are
+  mentions of the layout all the same: core declares the field a carrier of
+  the reference relation (`refCarriers`, `layoutReferences`), so a node's
+  References list every layout that shows it.
 - **A layout that contains itself stops at the first repeat.** Each pane
   of a dashboard draws its page through a slot shown for its location, and
   the node route draws through a slot shown for the view node, so opening
@@ -5051,9 +5053,11 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   So `view.propose`, `render.view` and the manifest see only what is loaded,
   on both hosts.
 
-- **A view's text is part of its contribution.** `ViewDef.text = {body,
-figure?}`. `viewText` looks the view up in the catalog and falls back to
-  the generic body. `renderViewNodeEffect` stays the one function behind
+- **A view's text is part of its contribution.** `ViewDef.text(ctx, params,
+  host)` answers `{body, figure?}`, so a view reads its data once for both
+  halves; the figure is an effect that runs only when a page draws it.
+  `viewText` looks the view up in the catalog and falls back to the generic
+  body. `renderViewNodeEffect` stays the one function behind
   `render.view` and `ui://kb/view/*`.
 - **A painter belongs to the view that paints with it; an engine belongs to
   the core port it implements.**
@@ -5924,7 +5928,7 @@ refused by name. No parser stands beside a codec, and no writer.
 | `id`     | Label      | Media type         | Reads                                                                                         | Writes                                                                                                                                   |
 | -------- | ---------- | ------------------ | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `tana`   | Tana Paste | `text/plain`       | the grammar above, strictly                                                                   | `%%tana%%`, then `- ` items; a field is a `- name:: value` child, several values nested under `- name::`                                 |
-| `md`     | Markdown   | `text/markdown`    | the grammar loosened (below): all Tana Paste reads, and more                                  | `- ` items; fields as Tana Paste writes them                                                                                             |
+| `md`     | Markdown   | `text/markdown`    | the grammar loosened (below): all Tana Paste reads, and more                                  | `- ` items; fields as Tana Paste writes them; a document at the top level as its text (below)                                            |
 | `logseq` | Logseq     | `text/markdown`    | as Markdown                                                                                   | `- ` blocks; a field is a property line `name:: value` under the block's first line, without a bullet, several values comma-separated   |
 | `plain`  | Plain text | `text/plain`       | every non-blank line an item, nested by indent as in the grammar; nothing in it is a tag or a field | indented text, no bullets, no tags or fields                                                                                             |
 | `html`   | Rich text  | `text/html`        | nothing: no HTML reader runs in the isomorphic domain                                         | a nested `<ul>`; a field is an item `name: value` before the children, tags follow the text                                             |
@@ -5961,7 +5965,16 @@ refused by name. No parser stands beside a codec, and no writer.
   in a text is a further line of its item in Markdown and Logseq, kept in
   JSON, a `<br>` in rich text, and a space in Tana Paste and plain text,
   which cannot say one.
-- **What reads back.** For Markdown, Logseq, Tana Paste and JSON, reading
+- **A document is written as itself in Markdown.** A markdown document
+  (`sys.f.tag.document`) among the rows exported is its text as stored,
+  references included, as the `document` docs template writes one, and not
+  an item: exporting a README gives the README, ended with a line break
+  where its text has none, as all the command prints is. Its children follow
+  it as items, set apart by a blank line. Its tags and fields are not written, since
+  the text has nowhere to say them; JSON says them. A document under another
+  item stays an item, as in every other format.
+- **What reads back.** A document written as itself is no outline, so nothing
+  below reads it back. For Markdown, Logseq, Tana Paste and JSON, reading
   what was written gives the tree written, when it was written with refs as
   `id`, and plain text gives its texts and their nesting. The grammar has no
   escape, so the formats built on it lose what it cannot say: a text with a

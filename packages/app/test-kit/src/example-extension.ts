@@ -100,8 +100,8 @@ export const declaration = defineExtension({
     }),
   ],
   views: [
-    viewDef(BoardView, { body: () => ["An example board."] }),
-    viewDef(NoteView, { body: () => ["An example note."] }),
+    viewDef(BoardView, () => ({ body: ["An example board."] })),
+    viewDef(NoteView, () => ({ body: ["An example note."] })),
   ],
   // Its query nodes are filed under its own node, out of the outline's home.
   files: { "sys.extension.example": [NOTES, UNNOTED] },
