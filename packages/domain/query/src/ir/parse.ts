@@ -1,4 +1,3 @@
-import { present } from "@kb/model";
 import { DatalogError } from "../datalog-error.ts";
 import {
   PREDICATES,
@@ -187,8 +186,8 @@ type Parsed = Clause | typeof MISUSED | null;
 
 /**
  * One conjunction's clauses (the top level, an `or` branch, a `not`), with
- * the child cartesian collapsed to `children` within it; null when one of
- * them is outside the subset.
+ * the child cartesian collapsed to `children` within it; null when they are
+ * outside the subset.
  */
 function conjunctionFromEdn(items: readonly Edn[], misuses: string[]): Clause[] | null {
   const out: Clause[] = [];
@@ -348,38 +347,34 @@ function termFromEdn(item: Edn | undefined): Term | null {
   return null;
 }
 
-function collapseChildOrder(where: Clause[]): Clause[] {
-  const childByParent = new Map<string, string>();
-  const orderByParent = new Map<string, string>();
+/** The variables `where` reads `attr` of each node into, by the node's. */
+function readInto(where: readonly Clause[], attr: string): ReadonlyMap<string, readonly string[]> {
+  const found = new Map<string, readonly string[]>();
   for (const c of where) {
-    if (c.kind !== "pattern" || c.value.t !== "var") continue;
-    if (c.attr === ":node/child") childByParent.set(c.entity, c.value.name);
-    if (c.attr === ":node/child-order" && !orderByParent.has(c.entity)) {
-      orderByParent.set(c.entity, c.value.name);
-    }
+    if (c.kind !== "pattern" || c.attr !== attr || c.value.t !== "var") continue;
+    found.set(c.entity, [...(found.get(c.entity) ?? []), c.value.name]);
   }
-  for (const parent of orderByParent.keys()) {
-    if (!childByParent.has(parent)) orderByParent.delete(parent);
-  }
+  return found;
+}
+
+/**
+ * `[?p :node/child ?c]` beside `[?p :node/child-order ?o]` as the one
+ * `children` clause they are; null where a parent's children, or its order,
+ * go into two variables, which is more than that clause can say.
+ */
+function collapseChildOrder(where: readonly Clause[]): Clause[] | null {
+  const [CHILD, ORDER] = [":node/child", ":node/child-order"];
+  const children = readInto(where, CHILD);
+  const orders = readInto(where, ORDER);
   const out: Clause[] = [];
-  const emitted = new Set<string>();
   for (const c of where) {
-    if (c.kind === "pattern" && c.value.t === "var" && orderByParent.has(c.entity)) {
-      if (c.attr === ":node/child-order") continue;
-      if (c.attr === ":node/child") {
-        if (!emitted.has(c.entity)) {
-          out.push({
-            kind: "children",
-            parent: c.entity,
-            child: present(childByParent.get(c.entity), "child var"),
-            order: present(orderByParent.get(c.entity), "order var"),
-          });
-          emitted.add(c.entity);
-        }
-        continue;
-      }
-    }
-    out.push(c);
+    const read =
+      c.kind === "pattern" && c.value.t === "var" && (c.attr === CHILD || c.attr === ORDER);
+    const [child, ...others] = read ? (children.get(c.entity) ?? []) : [];
+    const [order, ...more] = read ? (orders.get(c.entity) ?? []) : [];
+    if (!read || child === undefined || order === undefined) out.push(c);
+    else if (others.length + more.length > 0) return null;
+    else if (c.attr === CHILD) out.push({ kind: "children", parent: c.entity, child, order });
   }
   return out;
 }

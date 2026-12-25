@@ -18,10 +18,11 @@
 import { DatalogError } from "../datalog-error.ts";
 import type { Callables } from "../ir/call.ts";
 import { kbFunctions, isKbFunction, readsClock } from "../ir/kb-functions.ts";
-import { idLookedUp, includes, type ChangedFact, type Facts, type Value } from "./facts.ts";
+import type { ChangedFact, Facts } from "./facts.ts";
 import { holds, pureFunction, readsGraph, type DatalogFunction } from "./functions.ts";
 import type { Arg, Program, ProgramClause, PullItem } from "./program.ts";
 import { reversed } from "./pull.ts";
+import { idLookedUp, includes, type Value } from "./values.ts";
 
 /** Whether a fact's value may be one a clause matches: false only when it certainly is not. */
 type ValueTest = (value: Value) => boolean;

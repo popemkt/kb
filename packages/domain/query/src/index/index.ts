@@ -147,6 +147,11 @@ export interface KbIndex extends NodeIndex {
    * Raw datalog in the engine's own dialect, as rows. Engine-specific by
    * construction: this is the surface `graph.query` / `kb query` / the WS
    * `subscribe` frame expose to users, EDN and all.
+   *
+   * The rows stand in the one order the graph and the query decide
+   * (DESIGN.md → Query layer → One order), whatever edits brought the index
+   * to this graph: an index kept in step and one built fresh give the same
+   * rows in the same places.
    */
   runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
 

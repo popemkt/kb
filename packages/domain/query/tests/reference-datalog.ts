@@ -35,6 +35,9 @@ function factsOf(index: GraphIndex, derived: readonly DerivedRef["attr"][]): Fac
     [":node/created-at", node.createdAt],
     [":node/updated-at", node.updatedAt],
     ...node.children.flatMap(live).map((c): [string, unknown] => [":node/child", c]),
+    ...node.children.flatMap((c, i): [string, unknown][] =>
+      live(c).map(() => [":node/child-order", i]),
+    ),
     ...Object.entries(node.props).flatMap(([field, values]) =>
       values.map((pv): [string, unknown] => [
         `:f/${field}`,
@@ -209,19 +212,65 @@ function grew(
 /** What datalog's definition answers over `index`'s nodes as they are now. */
 export class ReferenceDatalog {
   readonly #model: Model;
+  readonly #index: GraphIndex;
 
   constructor(index: GraphIndex, derived: readonly DerivedRef["attr"][], rules: Rules) {
     const facts = factsOf(index, derived);
     this.#model = { facts, rules: rowsOfRules(facts, rules) };
+    this.#index = index;
   }
 
-  /** The distinct rows `program` answers, a node as its id, each as JSON, sorted. */
+  /** The distinct rows `program` answers, a node as its id, each as JSON, in the order DESIGN.md gives them. */
   rows(program: Program): string[] {
     const names = program.find.flatMap((item) => (item.kind === "var" ? [item.name] : []));
-    const rows = solve(program.where, {}, this.#model).map((row) => names.map((name) => row[name]));
-    const distinct = new Map(rows.map((row) => [keyOf(row), row]));
-    return [...distinct.values()].map((row) => keyOf(row.map(idOf))).toSorted();
+    const nodes = names.filter((name) => namesNode(name, program.where));
+    const by = [...nodes, ...names.filter((name) => !nodes.includes(name))];
+    const found = solve(program.where, {}, this.#model)
+      .map((row) => ({
+        row,
+        stands: [
+          ...program.listed.flatMap(({ parent, child }) => this.#place(row[parent], row[child])),
+          ...by.map((name) => row[name]),
+        ],
+      }))
+      .toSorted((a, b) => standing(a.stands, b.stands));
+    return [...new Set(found.map(({ row }) => keyOf(names.map((name) => row[name]))))].map((key) =>
+      keyOf((JSON.parse(key) as unknown[]).map(idOf)),
+    );
   }
+
+  /** The parent, and where it lists the child. */
+  #place(parent: unknown, child: unknown): unknown[] {
+    const listed = this.#index.getNode(String(idOf(parent)))?.children ?? [];
+    return [parent, listed.indexOf(String(idOf(child)))];
+  }
+}
+
+/** Whether a pattern of `where` itself reads a fact of `name`, or of the node whose id it is. */
+function namesNode(name: string, where: readonly ProgramClause[]): boolean {
+  const is = (arg: Arg): boolean => arg.t === "var" && arg.name === name;
+  return where.some(
+    (c) =>
+      c.kind === "pattern" &&
+      (is(c.entity) ||
+        (c.entity.t === "var" &&
+          is(c.value) &&
+          c.attr.t === "const" &&
+          c.attr.value === ":node/id")),
+  );
+}
+
+/** The values two rows stand by, compared left to right: kind by kind, then within it. */
+function standing(a: readonly unknown[], b: readonly unknown[]): number {
+  const KINDS = ["boolean", "number", "string", "object"];
+  for (const [i, each] of a.entries()) {
+    const kinds = KINDS.indexOf(typeof each) - KINDS.indexOf(typeof b[i]);
+    if (kinds !== 0) return kinds;
+    const [x, y] = [idOf(each), idOf(b[i])];
+    const stands = typeof x === "boolean" ? Number(x) - Number(y) : (order(x, y) ?? 0);
+    if (stands !== 0) return stands;
+  }
+  return 0;
 }
 
 function idOf(value: unknown): unknown {

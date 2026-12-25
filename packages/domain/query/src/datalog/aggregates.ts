@@ -1,9 +1,8 @@
-/** What `(count ?n)` and its like answer: one value of each group's values, in the order they were found. */
+/** What `(count ?n)` and its like answer: one value of each group's values, in the order of the answer's rows. */
 import { own } from "@kb/model";
 import { takes, type Callable, type Callables } from "../ir/call.ts";
-import { distinct, type Value } from "./facts.ts";
-import { totalOrder } from "./functions.ts";
 import { ONE_ANSWER, unknownName } from "./unknown-name.ts";
+import { distinct, totalOrder, type Value } from "./values.ts";
 
 /** Of `values`, one or more; `most` is the `n` of `(min n ?x)`, when one is written. */
 type Aggregate = (values: readonly Value[], most?: number) => Value;
@@ -69,6 +68,13 @@ export const AGGREGATES_LEFT_OUT: Readonly<Record<string, string>> = {
   rand: ONE_ANSWER,
   sample: `${ONE_ANSWER}. (min n ?x) answers n of the values`,
 };
+
+/** The aggregates whose answer hangs on the order of the values: they list them, or add them up one by one. */
+const IN_ORDER = new Set(["collect", "distinct", "sum", "avg", "variance", "stddev"]);
+
+export function readsOrder(name: string): boolean {
+  return IN_ORDER.has(name);
+}
 
 export function aggregateNamed(name: string): Callable<Aggregate> {
   const found = own(AGGREGATES, name);

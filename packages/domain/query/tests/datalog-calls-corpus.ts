@@ -9,7 +9,7 @@ export const CALL_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
     },
     {
       query: "[:find ?s :where [?n :f/est ?v] [(* ?v 2) ?s]]",
-      rows: [[6], [10], [-5], [0]],
+      rows: [[-5], [0], [6], [10]],
       datascript: "a computed number is a number",
     },
     {
@@ -140,7 +140,7 @@ export const CALL_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
   ],
   collections: [
     { query: "[:find ?x :where [(set [1 1 2]) ?x]]", rows: [[[1, 2]]] },
-    { query: '[:find ?x :where [(set "hello") [?x ...]]]', rows: [["h"], ["e"], ["l"], ["o"]] },
+    { query: '[:find ?x :where [(set "hello") [?x ...]]]', rows: [["e"], ["h"], ["l"], ["o"]] },
     { query: "[:find ?x :where [(set nil) ?x]]", rows: [[[]]] },
     { query: "[:find ?x :where [(set 3) ?x]]", rows: [], datascript: "refused there" },
     { query: "[:find ?x :where [(set [[1 2] [1 2]]) ?s] [(count ?s) ?x]]", rows: [[1]] },
@@ -243,8 +243,8 @@ export const CALL_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       query:
         '[:find ?x ?y :where [(re-pattern "(t)(e|r)") ?p] [(re-seq ?p "retro notes") [[?x _ ?y]]]]',
       rows: [
-        ["tr", "r"],
         ["te", "e"],
+        ["tr", "r"],
       ],
     },
     { query: '[:find ?x :where [(re-pattern "z") ?p] [(re-seq ?p "retro notes") ?x]]', rows: [] },

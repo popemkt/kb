@@ -1,16 +1,17 @@
 /**
  * What the datalog engine keeps of the graph (`Facts`), moved by each
  * transaction, is what it would read off the graph as it then stands,
- * whatever was read before and in whatever order: a value, who holds it, and
- * which targets exist. The edits reach every way a node's facts depend on
- * another node: a target made or deleted, a child, a field's type, a tag's
- * `extends`, who holds a key, and a virtual node.
+ * whatever was read before and in whatever order: a value, who holds it,
+ * which targets exist, and how two nodes stand. The edits reach every way a
+ * node's facts depend on another node: a target made or deleted, a child, a
+ * field's type, a tag's `extends`, who holds a key, and a virtual node.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type PropValue, type StoreTx } from "@kb/model";
 import { derivedWith, GraphIndex } from "@kb/query";
-import { Entity, Facts, type Value } from "../src/datalog/facts.ts";
+import { Facts } from "../src/datalog/facts.ts";
+import { Entity, totalOrder, type Value } from "../src/datalog/values.ts";
 import { NodeTable } from "../src/index/node-table.ts";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -120,26 +121,22 @@ function plain(value: Value): unknown {
   return Array.isArray(value) ? value.map(plain) : value;
 }
 
-/** The values of an attribute, which come in no order. */
-const held = (values: readonly Value[]) => values.map((v) => JSON.stringify(plain(v))).toSorted();
-
+/** Who holds a value, which comes in no order. */
 const ids = (entities: Iterable<Entity>) => [...entities].map((e) => e.id).toSorted();
 
 /** Everything `facts` answers. */
 function everything(facts: Facts) {
-  return ATTRS.map((attr) => {
+  const stand = IDS.flatMap((id) => facts.entity(id) ?? []);
+  const attributes = ATTRS.map((attr) => {
     const relation = facts.relation(attr);
-    const standing = IDS.flatMap((id) => facts.entity(id) ?? []);
     return {
       attr,
-      of: standing.map((e) => [e.id, held(relation.of(e))]),
+      of: stand.map((e) => [e.id, relation.of(e).map(plain)]),
       all: ids(relation.all()),
-      holding: [...standing, ...IDS, ...KEYS, 0, 1].map((v) => [
-        plain(v),
-        ids(relation.holding(v)),
-      ]),
+      holding: [...stand, ...IDS, ...KEYS, 0, 1].map((v) => [plain(v), ids(relation.holding(v))]),
     };
   });
+  return { attributes, inOrder: stand.toSorted(totalOrder).map((e) => e.id) };
 }
 
 describe("what the engine keeps of the graph", () => {
@@ -163,7 +160,9 @@ describe("what the engine keeps of the graph", () => {
         }
         const fresh = new NodeTable([...table.stored.values()], DERIVED);
         fresh.withVirtual(table.virtualNodes());
-        expect(everything(facts)).toEqual(everything(new Facts(fresh, DERIVED)));
+        const kept = everything(facts);
+        expect(kept).toEqual(everything(new Facts(fresh, DERIVED)));
+        expect(kept.inOrder).toEqual(kept.inOrder.toSorted());
       }),
       { numRuns: 2000 },
     );

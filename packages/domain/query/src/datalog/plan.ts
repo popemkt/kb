@@ -11,11 +11,12 @@
  */
 import { DatalogError } from "../datalog-error.ts";
 import { callForm, checkArguments, type Callables } from "../ir/call.ts";
-import { Entity, includes, itemsOf, type Facts, type Value } from "./facts.ts";
+import type { Facts } from "./facts.ts";
 import { functionNamed, holds, readsGraph, type DatalogFunction } from "./functions.ts";
 import type { Arg, Binding, ProgramClause } from "./program.ts";
 import { reached, reaching } from "./reach.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
+import { Entity, includes, itemsOf, type Value } from "./values.ts";
 
 /** Go on from here. True tells every step before it to stop: what was asked is settled. */
 export type Step = () => boolean;

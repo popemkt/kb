@@ -5,7 +5,8 @@
  * scalar) is neither followed nor reached. A node reaches itself only by a
  * cycle.
  */
-import { Entity, type Relation, type Value } from "./facts.ts";
+import type { Relation } from "./facts.ts";
+import { Entity, type Value } from "./values.ts";
 
 function walked(
   start: Entity,

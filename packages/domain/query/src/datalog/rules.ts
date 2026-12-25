@@ -6,10 +6,10 @@
  * included, whatever order its clauses are written in.
  */
 import { DatalogError } from "../datalog-error.ts";
-import { sameValue, type Value } from "./facts.ts";
 import { chainOf, Scope, type RuleReader, type Step, type World } from "./plan.ts";
 import type { Rules } from "./program.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
+import { sameValue, type Value } from "./values.ts";
 
 /** One call: the arguments it was given, and the rows that agree with them. */
 interface Call {

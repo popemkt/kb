@@ -155,6 +155,71 @@ describe("graph.run", () => {
   });
 });
 
+describe("graph.query", () => {
+  test("a session kept open and a command that opens the store answer the same rows in the same order", async () => {
+    const root = await makeRoot();
+    const host = await openKb(root);
+    const write = async (id: string, input: unknown): Promise<void> => {
+      expect((await invoke(host, { id, input })).status).toBe("succeeded");
+    };
+    const todo = { field: "sys.f.type", value: { t: "ref", v: "t.todo" } };
+    const queries = [
+      '[:find ?id ?text :where [?n :f/sys.f.type ?t] [?t :node/id "t.todo"] [?n :node/id ?id] [?n :node/text ?text]]',
+      '[:find [(pull ?n [:node/text]) ...] :where [?n :f/sys.f.type ?t] [?t :node/id "t.todo"]]',
+      '[:find (collect ?text) . :where [?n :f/sys.f.type ?t] [?t :node/id "t.todo"] [?n :node/text ?text]]',
+      '[:find (pull ?t [{:f/_sys.f.type [:node/text]}]) . :where [?t :node/id "t.todo"]]',
+      '[:find ?text . :where [?n :f/sys.f.type ?t] [?t :node/id "t.todo"] [?n :node/text ?text]]',
+      '[:find ?id :where [?p :node/id "n.plan"] [?p :node/child ?c] [?p :node/child-order ?o] [?c :node/id ?id]]',
+    ];
+    const answersOf = async (ctx: Awaited<ReturnType<typeof openKb>>): Promise<unknown[][][]> => {
+      const all: unknown[][][] = [];
+      for (const query of queries) {
+        const receipt = await invoke(ctx, { id: "graph.query", input: { query } });
+        if (receipt.status !== "succeeded") throw new Error(receipt.message);
+        all.push((receipt.output as { rows: unknown[][] }).rows);
+      }
+      return all;
+    };
+    /** What the open session answers, once a session opened as a command opens one has answered it too. */
+    const answers = async (): Promise<unknown[][][]> => {
+      const kept = await answersOf(host);
+      expect(kept).toEqual(await answersOf(await openKb(root)));
+      return kept;
+    };
+
+    await write("node.add", {
+      text: "todo",
+      id: "t.todo",
+      parent: null,
+      props: [{ field: "sys.f.type", value: { t: "ref", v: "sys.tag" } }],
+    });
+    await write("node.add", { text: "plan", id: "n.plan", parent: null });
+    for (const name of ["d", "b", "a", "c"])
+      await write("node.add", { text: name, id: `n.${name}`, parent: "n.plan" });
+    // Tagged out of the order of their ids, and asked for after each.
+    for (const name of ["c", "a", "d", "b"]) {
+      await write("node.update", { id: `n.${name}`, setProps: [todo] });
+      await answers();
+    }
+    await write("node.update", { id: "n.a", unsetProps: [todo] });
+    await answers();
+    await write("node.update", { id: "n.a", setProps: [todo] });
+    await write("node.update", { id: "n.a", parent: "n.plan", position: 0 });
+    await write("node.delete", { id: "n.b" });
+    await write("node.add", { text: "b again", id: "n.b", parent: "n.plan", props: [todo] });
+
+    const [tagged, , , , first, children] = await answers();
+    expect(tagged).toEqual([
+      ["n.a", "a"],
+      ["n.b", "b again"],
+      ["n.c", "c"],
+      ["n.d", "d"],
+    ]);
+    expect(first).toEqual([["a"]]);
+    expect(children).toEqual([["n.a"], ["n.d"], ["n.c"], ["n.b"]]);
+  });
+});
+
 describe("graph.query failure classification", () => {
   test("datalog engine errors stay invalid_input, genuine internal errors are internal", () => {
     // The engine refusing the user's EDN is an input error, never internal.

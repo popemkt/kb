@@ -3,7 +3,7 @@
  * scalars, the same nodes and collections of the same values are one. What
  * makes an answer a set, and what a plan remembers a binding by.
  */
-import type { Value } from "./facts.ts";
+import { isCollection, itemsOf, kindOf, type Value } from "./values.ts";
 
 /** Above any count of distinct values a run can hold, so a pair of ids is one safe integer. */
 const RADIX = 2 ** 26;
@@ -33,18 +33,9 @@ class TupleIds {
   }
 
   #idOf(value: Value): number {
-    if (Array.isArray(value))
-      return this.#idIn(this.#collections, value.map((item) => this.#idOf(item)).join(" "));
-    // What a set and a map hold is in no order, so its numbers are sorted.
-    if (value instanceof Set) {
-      const items = Array.from(value, (item) => this.#idOf(item));
-      return this.#idIn(this.#collections, `#${items.toSorted((a, b) => a - b).join(" ")}`);
-    }
-    if (value instanceof Map) {
-      const pairs = Array.from(value, ([key, item]) => `${this.#idOf(key)}:${this.#idOf(item)}`);
-      return this.#idIn(this.#collections, `{${pairs.toSorted().join(" ")}`);
-    }
-    return this.#idIn(this.#values, value);
+    if (!isCollection(value)) return this.#idIn(this.#values, value);
+    const items = itemsOf(value).map((item) => this.#idOf(item));
+    return this.#idIn(this.#collections, `${kindOf(value)} ${items.join(" ")}`);
   }
 
   #idIn<K>(ids: Map<K, number>, key: K): number {

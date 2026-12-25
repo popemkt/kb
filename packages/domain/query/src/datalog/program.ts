@@ -12,7 +12,7 @@ import { ednFault, readEdn, writeEdn, type Edn } from "../ir/edn.ts";
 import type { Clause, FindPos, Ir, IrQuery, PredicateArg, PullSpec, Term } from "../ir/ir.ts";
 import { reachFromEdn } from "../ir/parse.ts";
 import { boundVars, ownClauses } from "../ir/scope.ts";
-import { distinct, mapOf, type Value } from "./facts.ts";
+import { mapOf, setOf, type Value } from "./values.ts";
 
 /** A variable by name, a constant, or `_`. */
 export type Arg =
@@ -80,6 +80,12 @@ export interface RuleBranch {
 
 export type Rules = ReadonlyMap<string, readonly RuleBranch[]>;
 
+/** A parent and its child, by name, where a query asks for the children in their order. */
+interface Listed {
+  readonly parent: string;
+  readonly child: string;
+}
+
 export interface Program {
   /** Rows, a column (`[?x ...]`), one row (`[?a ?b]`) or one value (`?x .`). */
   readonly shape: "rows" | "column" | "row" | "value";
@@ -91,6 +97,8 @@ export interface Program {
   /** The inputs after `$`, in order; `%` is the caller's rules. */
   readonly inputs: readonly ("%" | Binding)[];
   readonly where: readonly ProgramClause[];
+  /** The `children` clauses of `where` itself, as written: rows stand by where these children do first. */
+  readonly listed: readonly Listed[];
 }
 
 export function programOf(ir: Ir): Program {
@@ -180,6 +188,7 @@ function fromIr(ir: IrQuery): Program {
     apart: [],
     inputs: inputs.map((slot) => (slot === "%" ? "%" : { k: "var", name: slot })),
     where: conjunctionOf(ir.where, irClause)(new Set(inputs)),
+    listed: ir.where.filter((clause) => clause.kind === "children"),
   };
 }
 
@@ -321,6 +330,10 @@ function fromEdn(query: Edn): Program {
   const inputs = (sections.get(":in") ?? []).flatMap((slot) =>
     isSymbol(slot, "$") ? [] : [isSymbol(slot, "%") ? ("%" as const) : bindingFrom(slot)],
   );
+  const where = conjunctionOf(
+    sections.get(":where") ?? [],
+    clauseFrom,
+  )(new Set(inputs.flatMap((slot) => (slot === "%" ? [] : namesIn(slot)))));
   return {
     shape,
     find,
@@ -330,11 +343,25 @@ function fromEdn(query: Edn): Program {
     ),
     apart: (sections.get(":with") ?? []).map(variableFrom),
     inputs,
-    where: conjunctionOf(
-      sections.get(":where") ?? [],
-      clauseFrom,
-    )(new Set(inputs.flatMap((slot) => (slot === "%" ? [] : namesIn(slot))))),
+    where,
+    listed: listedIn(where),
   };
+}
+
+/** The children `where` asks for in their order: `[?p :node/child ?c]` beside `[?p :node/child-order ?o]`. */
+function listedIn(where: readonly ProgramClause[]): Listed[] {
+  const edges = (attr: string): Listed[] =>
+    where.flatMap((c) =>
+      c.kind === "pattern" &&
+      c.attr.t === "const" &&
+      c.attr.value === attr &&
+      c.entity.t === "var" &&
+      c.value.t === "var"
+        ? [{ parent: c.entity.name, child: c.value.name }]
+        : [],
+    );
+  const ordered = new Set(edges(":node/child-order").map(({ parent }) => parent));
+  return edges(":node/child").filter(({ parent }) => ordered.has(parent));
 }
 
 function keysFrom(forms: readonly Edn[], find: readonly FindItem[]): readonly string[] | null {
@@ -447,7 +474,7 @@ function constantFrom(form: Edn): Value {
     case "map":
       return mapOf(form.v.map(([key, value]) => [constantFrom(key), constantFrom(value)]));
     case "set":
-      return new Set(distinct(form.v.map(constantFrom)));
+      return setOf(form.v.map(constantFrom));
     case "sym":
       if (form.v === "nil") return undefined;
       if (form.v === "$") return "$";

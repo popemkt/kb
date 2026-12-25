@@ -1,11 +1,13 @@
 /**
  * `(pull ?n […])`: a node as a tree. An attribute a node holds one value of
- * is that value, any other an array in the order the node states it. A node
+ * is that value, any other an array in the order the node states it, or
+ * read from its other end (`:node/_child`) in the holders' order. A node
  * among the values is followed where the pattern nests, and is its id where
  * it does not. Nothing pulled is null.
  */
-import { Entity, type Facts, type Value } from "./facts.ts";
+import type { Facts } from "./facts.ts";
 import type { PullItem } from "./program.ts";
+import { Entity, totalOrder, type Value } from "./values.ts";
 
 type Pulled = Record<string, unknown>;
 
@@ -44,7 +46,7 @@ export function reversed(attr: string): string | null {
 function valueOf(e: Entity, item: PullItem, pattern: readonly PullItem[], walk: Walk): unknown {
   const reverse = reversed(item.attr);
   const relation = walk.facts.relation(reverse ?? item.attr);
-  const held = reverse === null ? relation.of(e) : [...relation.holding(e)];
+  const held = reverse === null ? relation.of(e) : [...relation.holding(e)].toSorted(totalOrder);
   const read = typeof item.limit === "number" ? held.slice(0, item.limit) : held;
   const values = read.flatMap((v) => shown(v, item, pattern, walk) ?? []);
   if (values.length === 0) return undefined;

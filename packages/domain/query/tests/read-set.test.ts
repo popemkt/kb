@@ -1,15 +1,21 @@
 /**
  * An index runs a query again only when a transaction touched what its last
  * run read (DESIGN.md → Query layer → A run's read set). The law: after any
- * sequence of transactions, the answer the index gives is the answer a run
- * over the same db gives. The examples pin which edits a read set lets
- * through and which it does not, negative reads and clocked answers
- * included.
+ * sequence of transactions, the answer the index gives is the answer an
+ * index built fresh over the same nodes gives, in the same order. The
+ * examples pin which edits a read set lets through and which it does not,
+ * negative reads and clocked answers included.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { bundledDerived } from "@kb/bundled";
-import type { ClockSample, KbNode, PropValue, StoreTx } from "@kb/model";
+import {
+  canonicalJsonl,
+  type ClockSample,
+  type KbNode,
+  type PropValue,
+  type StoreTx,
+} from "@kb/model";
 import { GraphIndex, lowerIr, parseEdn, printEdn } from "@kb/query";
 import { treeArb } from "./condition-arb.ts";
 import { ednCorpus } from "./edn-corpus.ts";
@@ -108,6 +114,22 @@ const HAND: readonly string[] = [
   `[:find ?id :where [?n :f/status ?s] [(= ?s [:node/id "b"])] [?n :node/id ?id]]`,
   `[:find ?id :where [?n :node/id ?id] (not [?n :f/owner [:node/id "c"]])]`,
   `[:find ?id :where [?n :node/id ?id] [(ground [:node/id "d"]) ?o] [?n :f/owner ?o]]`,
+  // Whatever a query makes of its rows is made in their order.
+  `[:find ?text ?id :where [?n :node/id ?id] [?n :node/text ?text]]`,
+  `[:find ?s ?id :where [?n :f/status ?s] [?n :node/id ?id]]`,
+  `[:find ?a ?b :where [?a :node/mentions ?b]]`,
+  `[:find ?a ?b ?o :where [?a :node/child ?b] [(compare ?a ?b) ?o]]`,
+  `[:find ?v :where [?n :f/note ?v]]`,
+  `[:find [?id ...] :where [?n :f/sys.f.type ?t] [?n :node/id ?id]]`,
+  `[:find ?id . :where [?n :f/sys.f.type ?t] [?t :node/id "tag.todo"] [?n :node/id ?id]]`,
+  `[:find ?s (collect ?id) (sum ?e) :where [?n :f/status ?s] [?n :f/est ?e] [?n :node/id ?id]]`,
+  `[:find ?s (collect ?t) (collect ?id) :where [?n :f/status ?s] [?n :node/text ?t] [?n :node/id ?id]]`,
+  `[:find ?p (collect ?c) :where [?p :node/child ?c] [?p :node/child-order ?o]]`,
+  `[:find ?t :where [?p :node/child ?c] [?p :node/child-order ?o] [?c :node/text ?t]]`,
+  `[:find [?c ...] :where [?p :node/child ?c] [?p :node/child-order ?o]]`,
+  `[:find (pull ?n [:node/child :f/status :node/mentions]) :where [?n :node/id _]]`,
+  `[:find (pull ?n [*]) :where [?n :node/id "a"]]`,
+  `[:find (pull ?t [[:f/_sys.f.type :limit 1]]) :where [?t :node/id "tag.todo"]]`,
 ];
 
 const corpus = ednCorpus()
@@ -122,18 +144,24 @@ const queryArb: fc.Arbitrary<string> = fc.oneof(
 
 const options = { derived: bundledDerived(), clock: () => CLOCK };
 
-/** What a query answers, order aside, or that it threw. */
+/** `nodes` as a store opened now hands them over: by id, and each one's fields by theirs. */
+function opened(nodes: readonly KbNode[]): KbNode[] {
+  const lines = canonicalJsonl(nodes).split("\n").filter(Boolean);
+  return lines.map((line) => JSON.parse(line) as KbNode);
+}
+
+/** What a query answers, or that it threw. */
 function outcome(index: GraphIndex, edn: string): string {
   try {
     const { rows, holdsUntilMs } = index.answerDatalog(edn);
-    return JSON.stringify([rows.map((r) => JSON.stringify(r)).toSorted(), holdsUntilMs]);
+    return JSON.stringify([rows, holdsUntilMs]);
   } catch (error) {
     return `threw ${error instanceof Error ? error.name : "?"}`;
   }
 }
 
 describe("an answer the index remembers", () => {
-  test("is the answer a run over the same db gives, after any edits", () => {
+  test("is the answer an index built fresh gives, row for row, after any edits", () => {
     fc.assert(
       fc.property(
         graphArb,
@@ -142,13 +170,14 @@ describe("an answer the index remembers", () => {
         (nodes, queries, txs) => {
           const index = new GraphIndex(nodes, options);
           for (const edn of queries) outcome(index, edn);
-          for (const [step, tx] of txs.entries()) {
+          for (const tx of txs) {
             index.applyTx(tx);
-            for (const edn of queries) {
-              // The same query under a text the index has never seen: a run, now.
-              const fresh = `${edn}${" ".repeat(step + 1)}`;
-              expect(outcome(index, edn)).toBe(outcome(index, fresh));
-            }
+            const fresh = new GraphIndex(opened(index.storedNodes()), options);
+            for (const edn of queries)
+              expect({ edn, answer: outcome(index, edn) }).toEqual({
+                edn,
+                answer: outcome(fresh, edn),
+              });
           }
         },
       ),
@@ -282,6 +311,22 @@ describe("a read set", () => {
       const typed = { upserts: [node("y", { text: `typed ${i}` })], deletes: [] };
       expect(rerunsAfter(index, edn, typed)).toBe(1);
     }
+  });
+
+  test("the order a node lists its values in is read with them", () => {
+    const edn = `[:find ?id :where [?p :node/id "p"] [?p :node/child ?c] [?p :node/child-order ?o] [?c :node/id ?id]]`;
+    const pull = `[:find (pull ?p [:node/child]) :where [?p :node/id "p"]]`;
+    const index = new GraphIndex(
+      [...graph(), node("p", { children: ["y", "x", "tag.other"] })],
+      options,
+    );
+    for (const ask of [edn, pull]) index.answerDatalog(ask);
+    const moved = node("p", { children: ["x", "y", "tag.other"] });
+    expect(rerunsAfter(index, edn, { upserts: [moved], deletes: [] })).toBe(1);
+    expect(index.answerDatalog(edn).rows).toEqual([["x"], ["y"], ["tag.other"]]);
+    expect(index.answerDatalog(pull).rows).toEqual([[{ ":node/child": ["x", "y", "tag.other"] }]]);
+    const renamed = { ...moved, text: "typed" };
+    expect(rerunsAfter(index, edn, { upserts: [renamed], deletes: [] })).toBe(0);
   });
 
   test("a rebuild forgets every answer", () => {

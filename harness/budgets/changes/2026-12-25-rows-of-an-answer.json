@@ -1,0 +1,8 @@
+{
+  "reason": "What makes a run's bindings the rows of an answer is a module of its own, @kb/query's datalog/rows.ts, out of run.ts.",
+  "raise": {
+    "cli-closure": {
+      "modules": 1
+    }
+  }
+}

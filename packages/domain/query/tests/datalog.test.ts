@@ -2,7 +2,7 @@
  * The datalog engine (DESIGN.md → Query layer): each quirk of the dialect by
  * example, and the law. Whatever a query says and whatever was read before,
  * its answer is what the definition of datalog gives over the graph as it
- * stands (`reference-datalog.ts`).
+ * stands (`reference-datalog.ts`), its rows in the order DESIGN.md gives them.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
@@ -176,6 +176,7 @@ function known(d: Draw, bound: Bound, among: readonly string[]): string {
 }
 
 function patternOf(d: Draw, bound: Bound): string {
+  if (!bound.has("p") && d.chance(8)) return childrenOf(d, bound);
   const e = known(d, bound, NODES);
   bound.add(e);
   const attr = d.of([...EDGES, ...SCALARS]);
@@ -185,6 +186,14 @@ function patternOf(d: Draw, bound: Bound): string {
   const value = d.of(EDGES.includes(attr) ? NODES : VALUES);
   bound.add(value);
   return `[${v(e)} ${attr} ${v(value)}]`;
+}
+
+/** A parent's children in their order, of one parent or of any. */
+function childrenOf(d: Draw, bound: Bound): string {
+  const child = d.of(NODES);
+  for (const name of ["p", child]) bound.add(name);
+  const parent = d.chance(2) ? `[?p :node/id "${d.of(IDS)}"] ` : "";
+  return `${parent}[?p :node/child ${v(child)}] [?p :node/child-order ?place]`;
 }
 
 function testOf(d: Draw, bound: Bound): string {
@@ -245,7 +254,7 @@ function queryOf(d: Draw): string {
 }
 
 describe("any query, over any graph, after any edits", () => {
-  test("answers what the definition of datalog gives", () => {
+  test("answers what the definition of datalog gives, in the one order of an answer", () => {
     const rules = rulesFrom(RULES);
     const attrs = derived.map(({ attr }) => attr);
     fc.assert(
@@ -259,10 +268,9 @@ describe("any query, over any graph, after any edits", () => {
           const reference = new ReferenceDatalog(index, attrs, rules);
           for (const query of queries) {
             const rows = index.runDatalog(query, RULES).map((row) => JSON.stringify(row));
-            const program = programOf(parseEdn(query));
-            expect({ query, rows: rows.toSorted() }).toEqual({
+            expect({ query, rows }).toEqual({
               query,
-              rows: reference.rows(program),
+              rows: reference.rows(programOf(parseEdn(query))),
             });
           }
         }

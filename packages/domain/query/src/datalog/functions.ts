@@ -10,19 +10,21 @@
 import { own } from "@kb/model";
 import { DatalogError } from "../datalog-error.ts";
 import { takes, type Callable, type Callables } from "../ir/call.ts";
-import { writeEdn } from "../ir/edn.ts";
+import type { Facts } from "./facts.ts";
+import { ONE_ANSWER, unknownName } from "./unknown-name.ts";
 import {
-  distinct,
   Entity,
-  isCollection,
   itemsOf,
   keyIn,
   mapOf,
+  orderOf,
   sameValue,
-  type Facts,
+  setOf,
+  textOf,
+  totalOrder,
+  written,
   type Value,
-} from "./facts.ts";
-import { ONE_ANSWER, unknownName } from "./unknown-name.ts";
+} from "./values.ts";
 
 /** A function's answer; `undefined` or `null` is none. */
 export type DatalogFunction = (...args: Value[]) => Value;
@@ -30,41 +32,6 @@ export type DatalogFunction = (...args: Value[]) => Value;
 /** Only `false` and no answer are false, as in Clojure: `0` and `""` hold. */
 export function holds(v: Value): boolean {
   return v !== false && v !== undefined && v !== null;
-}
-
-/**
- * The order of two values: numbers by size, texts and nodes (by id) in code
- * unit order, `false` before `true`, vectors by length and then item by item.
- * Undefined between values of two kinds, which have no order.
- */
-function orderOf(a: Value, b: Value): number | undefined {
-  if (typeof a === "number" && typeof b === "number")
-    return a < b ? -1 : a > b ? 1 : a === b ? 0 : undefined;
-  if (typeof a === "string" && typeof b === "string") return a < b ? -1 : a > b ? 1 : 0;
-  if (typeof a === "boolean" && typeof b === "boolean") return Number(a) - Number(b);
-  if (a instanceof Entity && b instanceof Entity) return orderOf(a.id, b.id);
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return a.length - b.length;
-    for (const [i, item] of a.entries()) {
-      const order = orderOf(item, b[i]);
-      if (order !== 0) return order;
-    }
-    return 0;
-  }
-  return undefined;
-}
-
-/** Kinds in the order {@link totalOrder} puts them, so values of two kinds still sort. */
-function kindOf(v: Value): number {
-  if (typeof v === "boolean") return 0;
-  if (typeof v === "number") return 1;
-  if (typeof v === "string") return 2;
-  return v instanceof Entity ? 3 : 4;
-}
-
-/** {@link orderOf}, with values of two kinds ordered by kind: for `min`, `max` and `median`. */
-export function totalOrder(a: Value, b: Value): number {
-  return orderOf(a, b) ?? kindOf(a) - kindOf(b);
 }
 
 /** `(< a b c)`: every neighbouring pair is ordered so. */
@@ -131,27 +98,6 @@ function lessened(step: (a: number, b: number) => number, unit: number): Callabl
 function extreme(sign: 1 | -1): DatalogFunction {
   return (...args) =>
     args.reduce((best, each) => (totalOrder(each, best) * sign > 0 ? each : best), args[0]);
-}
-
-/** A value as `str` has it: a text as it is, a node by its id, nothing as the empty text, and any other as EDN writes it. */
-export function textOf(v: Value): string {
-  if (v === undefined || v === null) return "";
-  return written(v, isCollection(v));
-}
-
-/** A value as EDN writes it, a node by its id, and every text in it `quoted` or as it is. */
-function written(v: Value, quoted: boolean): string {
-  const each = (item: Value): string => written(item, quoted);
-  if (v instanceof Entity) return each(v.id);
-  if (typeof v === "string") return quoted ? writeEdn({ k: "str", v }) : v;
-  if (v === undefined || v === null) return "nil";
-  if (Array.isArray(v)) return `[${v.map(each).join(" ")}]`;
-  if (v instanceof Set) return `#{${Array.from(v, each).join(" ")}}`;
-  if (v instanceof Map)
-    return `{${Array.from(v, ([key, item]) => `${each(key)} ${each(item)}`).join(", ")}}`;
-  if (v instanceof RegExp) return v.flags === "" ? v.source : `(?${v.flags})${v.source}`;
-  // Else a number, a boolean, or an object a caller gave as an input.
-  return JSON.stringify(v);
 }
 
 /** Its arguments as {@link written} has them, a space between. */
@@ -255,7 +201,7 @@ export const PURE: Callables<DatalogFunction> = {
   list: takes("x…", (...args) => args),
   set: takes("xs", (v) => {
     if (sizeOf(v) === undefined) return undefined;
-    return new Set(typeof v === "string" ? v : distinct(itemsOf(v)));
+    return setOf(typeof v === "string" ? Array.from(v) : itemsOf(v));
   }),
   "hash-map": takes("[key value]…", (...args) =>
     mapOf(Array.from({ length: args.length / 2 }, (_, i) => [args[2 * i], args[2 * i + 1]])),

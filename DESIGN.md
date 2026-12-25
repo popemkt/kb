@@ -2814,9 +2814,35 @@ same lane. One path to a client, whatever a node's provenance.
   clauses are written in: the planner (`plan.ts`) runs the clause that
   narrows most next, asks a clause that binds nothing wanted only whether it
   holds, and waits to run a call, a `not` or an `or` until what they read is
-  bound. Clauses no order can satisfy are a `DatalogError`. A
-  `children` clause hands on a parent's children in the parent's order; no
-  other order of rows is promised, and a reader that shows rows sorts them.
+  bound. Clauses no order can satisfy are a `DatalogError`.
+- **One order.** An answer's rows stand in one order, which the graph and the
+  query decide and nothing else does: not the plan, nor how the graph came to
+  be as it is, nor which host answers. So a limit keeps the same rows
+  everywhere, and an edit moves no row it does not say something about. Of
+  two rows, the first difference decides (`rows.ts`):
+  1. The place of a listed child, for each `children` clause of `:where`
+     itself, as written: its parent, by id, then where the parent lists it.
+  2. The nodes `:find` names, left to right, by id (code units, as ids are
+     compared everywhere). A name is a node's when a pattern of `:where`
+     itself reads a fact of it (`?n` in `[?n :attr v]`) or is given its
+     `:node/id`. They come before other values, so a column of texts or of a
+     field's values, wherever it is added, and an edit of one leave the rows
+     where they are.
+  3. The other values `:find` names, left to right: `false` before `true`,
+     numbers by size, texts by code unit, a vector by its length and then
+     item by item, and a set or a map as the vector of what it holds, which
+     it keeps in this order. Where kinds differ: nothing, booleans, numbers,
+     texts, nodes, vectors, sets, maps, patterns.
+
+  A row found more than once stands where it stands first, and a find of one
+  row or one value (`[?a ?b]`, `?x .`) is the first row. Rows with an
+  aggregate stand by what each agrees on, after the place of the first
+  listed child it sums up; the values it reads are in this order too, so
+  `collect` lists them so. Inside a pull, an attribute's values are in the
+  order their node states them, derived ones (`:node/mentions`) and the
+  nodes a reverse attribute finds (`:node/_child`) by id. A reader that
+  shows rows in an order of its own (a view's sort) sorts them, and the rows
+  it holds equal keep this one.
 - **Values.** A node is a value of its own kind, never equal to a number or
   a text, and a caller gets it as its id. A ref to no node is its id as
   text. A lookup ref, `[:node/id "x"]`, is the node it names where a clause
@@ -2839,8 +2865,8 @@ same lane. One path to a client, whatever a node's provenance.
   with the reason wherever kb answers otherwise than DataScript, whose
   answers the cases were recorded from. The law is `datalog.test.ts`'s property: any
   query over any graph, after any edits, answers what datalog's definition
-  gives (`reference-datalog.ts`: every fact tried against every binding, no
-  index and no plan).
+  gives, in the one order (`reference-datalog.ts`: every fact tried against
+  every binding, no index and no plan).
 - The index definition (`IndexOptions`: derived references and clock) belongs
   to the query port. Adapters and hosts read that one type. A full query
   index can replace its derived references with `setDerived`: it keeps its
@@ -2942,7 +2968,7 @@ same lane. One path to a client, whatever a node's provenance.
   worker, the server's `rows` subscriptions, the CLI.
   - *What is read.* A read set is patterns of facts, not rows: each clause of
     the query (`[?e :attr v]`, a `children` clause's
-    `:node/children`, a `reach` edge, a `missing?` attribute, a pull's
+    `:node/child`, a `reach` edge, a `missing?` attribute, a pull's
     attributes), narrowed to the nodes and values the rest of its
     conjunction allows. `[?t :node/id "x"]` narrows `?t` to that node; a
     test between a variable and constants (`=`, `not=`, `<` …, the string
@@ -2956,7 +2982,9 @@ same lane. One path to a client, whatever a node's provenance.
     would make it true matches it.
   - *Matching.* A transaction's change set is the facts it adds and
     retracts, by attribute, and the index's relations report them as they
-    move; an answer whose read set one of them matches is forgotten. A ref
+    move; an answer whose read set one of them matches is forgotten. A value
+    whose place among its node's values changes is a changed fact too, since
+    an answer lists them in that order: a child moved under its parent. A ref
     whose target appears or goes is a changed fact of the node that holds
     it. The virtual set's delta (`withVirtual`, a saved-query file added,
     edited or removed) is matched as a transaction is. Replacing the node

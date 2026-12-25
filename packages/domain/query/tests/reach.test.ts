@@ -171,8 +171,8 @@ describe("reach over a ref field", () => {
     const holder = node("p0", { props: { parent: [ref("p1"), { t: "num", v: 1 }] } });
     const index = new GraphIndex([holder, node("p1")], { derived: derivedWith({}) });
     expect(index.runDatalog('[:find ?v :where [?h :node/id "p0"] [?h :f/parent ?v]]')).toEqual([
-      ["p1"],
       [1],
+      ["p1"],
     ]);
     expect(firstColumn(index.runDatalog(ANCESTORS("p0")))).toEqual(["p1"]);
     for (const n of [0, 1, 2]) {

@@ -8,42 +8,60 @@
  * time a query looks a value up. A transaction then moves only the relations
  * some query has read, and says which facts of theirs it changed.
  */
-import { own, type KbNode, type NodeId } from "@kb/model";
+import { byNodeId, own, type KbNode, type NodeId } from "@kb/model";
 import { derivedTargets, type DerivedRef } from "../index/derived.ts";
 import type { NodeChange, NodeTable } from "../index/node-table.ts";
+import { distinct, Entity, idLookedUp, includes, sameValue, sorted, type Value } from "./values.ts";
+
+/** The numbers left between two neighbours: new ids mostly come one after another, in one place. */
+const ROOM = 2 ** 12;
 
 /**
- * A node as a value of the engine. It is an object and not a number or a
- * string, so a scalar a field stores is never equal to a node, whatever it
- * reads as. A reference whose target does not exist is its id, a string
- * (DESIGN.md → Data model).
+ * Every node by its id, each numbered so: two nodes are then put in order
+ * without reading their ids, which would be most of what an answer's order
+ * costs. A node made takes a number between its neighbours'; all are numbered
+ * again when there is none left there.
  */
-export class Entity {
-  readonly id: NodeId;
-  /** The node as it stands; undefined once it is deleted. */
-  node: KbNode | undefined;
+class Standing {
+  readonly #entities: Entity[];
 
-  constructor(node: KbNode) {
-    this.id = node.id;
-    this.node = node;
+  /** `entities` by id. */
+  constructor(entities: Entity[]) {
+    this.#entities = entities;
+    this.#number();
   }
 
-  toString(): string {
-    return this.id;
+  add(e: Entity): void {
+    const at = this.#at(e.id);
+    const before = this.#entities[at - 1]?.standing ?? 0;
+    const after = this.#entities[at]?.standing ?? Infinity;
+    e.standing = before + Math.min(1, (after - before) / 2);
+    this.#entities.splice(at, 0, e);
+    if (e.standing <= before || e.standing >= after) this.#number();
+  }
+
+  delete(e: Entity): void {
+    this.#entities.splice(this.#at(e.id), 1);
+  }
+
+  #number(): void {
+    for (const [i, e] of this.#entities.entries()) e.standing = (i + 1) * ROOM;
+  }
+
+  /** How many ids come before `id`. */
+  #at(id: NodeId): number {
+    let [from, to] = [0, this.#entities.length];
+    while (from < to) {
+      const at = (from + to) >> 1;
+      const e = this.#entities[at];
+      if (e !== undefined && e.id < id) from = at + 1;
+      else to = at;
+    }
+    return from;
   }
 }
 
-/** What a variable can be bound to: a node, a scalar, or what a function answered. */
-export type Value = unknown;
-
-/** The id a lookup ref, `[:node/id "x"]`, names its node by; undefined for any other value. */
-export function idLookedUp(value: Value): string | undefined {
-  if (!Array.isArray(value) || value.length !== 2 || value[0] !== ":node/id") return undefined;
-  const id: unknown = value[1];
-  return typeof id === "string" ? id : undefined;
-}
-
-/** A fact a transaction added or retracted. */
+/** A fact a transaction added or retracted, or whose place among its node's values it changed. */
 export interface ChangedFact {
   readonly e: Entity;
   readonly v: Value;
@@ -53,9 +71,12 @@ export interface ChangedFact {
 export interface Relation {
   /** The one value of an attribute every node holds exactly one of (its id, its text); null for any other. */
   readonly one: ((e: Entity) => Value) | null;
-  /** The values `e` holds. */
+  /** The values `e` holds, in the order it states them; those of a derived attribute by id. */
   of(e: Entity): readonly Value[];
-  /** Who holds `v`. */
+  /**
+   * Who holds `v`. Entities come in no order, here and below: what is made
+   * of them is put in order where it is whole (`rows.ts`, `pull.ts`).
+   */
   holding(v: Value): Iterable<Entity>;
   /** Everyone who holds a value. */
   all(): Iterable<Entity>;
@@ -71,7 +92,7 @@ export interface Relation {
 interface KeptRelation extends Relation {
   /** Of the nodes read so far, those that hold `target`: whom to read again once it is gone. */
   naming(target: Entity): Iterable<Entity>;
-  /** Take `e` as it now stands, having stood as `was`; the facts that came and went go to `changed`. */
+  /** Take `e` as it now stands, having stood as `was`; its facts that changed go to `changed`. */
   restate(e: Entity, was: KbNode | undefined, changed: ChangedFact[]): void;
 }
 
@@ -283,6 +304,10 @@ class Values implements KeptRelation {
     else this.#values.delete(e);
     if (before.length === after.length && before.every((v, i) => sameValue(v, after[i]))) return;
     const [stood, stands] = [among(before), among(after)];
+    // An answer may list a node's values in their order, so one that changed places has changed.
+    const kept = after.filter(stood);
+    const moved = before.filter(stands).filter((v, i) => !sameValue(v, kept[i]));
+    for (const v of moved) changed.push({ e, v });
     for (const v of before) {
       if (stands(v)) continue;
       changed.push({ e, v });
@@ -332,63 +357,10 @@ class Listing extends Values {
   }
 }
 
-/** A value made of others: a vector, a set or a map, told from another by what it holds. */
-type Collection = readonly Value[] | ReadonlySet<Value> | ReadonlyMap<Value, Value>;
-
-export function isCollection(v: Value): v is Collection {
-  return Array.isArray(v) || v instanceof Set || v instanceof Map;
-}
-
-/** One value or another: the same scalar, the same node, or two collections of a kind that hold the same. */
-export function sameValue(a: Value, b: Value): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a))
-    return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
-  if (a instanceof Set)
-    return b instanceof Set && a.size === b.size && [...a].every((v) => b.has(keyIn(b, v)));
-  if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false;
-  return [...a].every(([key, v]) => {
-    const kept = keyIn(b, key);
-    return b.has(kept) && sameValue(v, b.get(kept));
-  });
-}
-
-/** `key` as `from` holds it, whose object for the same collection may be another; itself where `from` does not. */
-export function keyIn(from: ReadonlySet<Value> | ReadonlyMap<Value, Value>, key: Value): Value {
-  if (!isCollection(key)) return key;
-  return [...from.keys()].find((each) => sameValue(each, key)) ?? key;
-}
-
-/** A map of `pairs`; a key written again keeps its last value. */
-export function mapOf(pairs: Iterable<readonly [Value, Value]>): ReadonlyMap<Value, Value> {
-  const map = new Map<Value, Value>();
-  for (const [key, value] of pairs) map.set(keyIn(map, key), value);
-  return map;
-}
-
-/** What a collection holds, in its order, a map its pairs; nothing for any other value. */
-export function itemsOf(v: Value): readonly Value[] {
-  if (Array.isArray(v)) return v;
-  return isCollection(v) ? [...v] : [];
-}
-
-export function includes(values: readonly Value[], v: Value): boolean {
-  return values.some((each) => sameValue(each, v));
-}
-
 /** {@link includes} over `values`, asked of many: only a vector is looked for one by one. */
 function among(values: readonly Value[]): (v: Value) => boolean {
   const plain = new Set(values);
   return (v) => plain.has(v) || (Array.isArray(v) && includes(values, v));
-}
-
-/** `values`, each once, in the order they are first met. */
-export function distinct(values: readonly Value[]): readonly Value[] {
-  if (values.length < 2) return values;
-  const met = [...new Set(values)];
-  return met.some(isCollection)
-    ? met.filter((v, i) => met.findIndex((each) => sameValue(each, v)) === i)
-    : met;
 }
 
 /** A field's attribute, `:f/<field id>`. */
@@ -410,6 +382,7 @@ export class Facts {
   readonly #table: NodeTable;
   readonly #derived: readonly DerivedRef[];
   readonly #entities = new Map<NodeId, Entity>();
+  readonly #standing: Standing;
   readonly #relations = new Map<string, KeptRelation>();
   /**
    * Each id a relation looked up that no value of it names, and the entities
@@ -421,7 +394,9 @@ export class Facts {
   constructor(table: NodeTable, derived: readonly DerivedRef[]) {
     this.#table = table;
     this.#derived = derived;
-    for (const node of table.allNodes()) this.#entities.set(node.id, new Entity(node));
+    const entities = sorted([...table.allNodes()], byNodeId).map((node) => new Entity(node));
+    for (const e of entities) this.#entities.set(e.id, e);
+    this.#standing = new Standing(entities);
   }
 
   /** How many nodes there are. */
@@ -462,9 +437,11 @@ export class Facts {
     return [...STATED, ...this.#derived.map(({ attr }) => attr), ...fields];
   }
 
-  /** The attributes `node` may hold a fact of: what a pull of everything reads. */
+  /** The attributes `node` may hold a fact of, its fields by id: what a pull of everything reads. */
   attributesOf(node: KbNode): readonly string[] {
-    const fields = Object.keys(node.props).map((field) => `${FIELD}${field}`);
+    const fields = Object.keys(node.props)
+      .toSorted()
+      .map((field) => `${FIELD}${field}`);
     return [...STATED, ...this.#derived.map(({ attr }) => attr), ...fields];
   }
 
@@ -479,8 +456,8 @@ export class Facts {
    * Follow a change the table took: the entities it made, moved and dropped,
    * then every relation a query has read, at each of those, at each node the
    * change restates, and at each read to name one it made or dropped.
-   * Answers the facts that came and went, by attribute; an attribute no
-   * query has read is not among them.
+   * Answers the facts that changed, by attribute; an attribute no query has
+   * read is not among them.
    */
   follow(change: NodeChange): ReadonlyMap<string, readonly ChangedFact[]> {
     const was = new Map<Entity, KbNode | undefined>();
@@ -495,12 +472,14 @@ export class Facts {
       was.set(e, e.node);
       e.node = undefined;
       this.#entities.delete(id);
+      this.#standing.delete(e);
     }
     for (const node of change.now) {
       const e = this.#entities.get(node.id);
       if (e === undefined) {
         const made = new Entity(node);
         this.#entities.set(node.id, made);
+        this.#standing.add(made);
         was.set(made, undefined);
       } else {
         was.set(e, e.node);
@@ -567,7 +546,9 @@ export class Facts {
     if (entry === undefined) return () => NONE;
     return (node, e) => {
       const targets = derivedTargets(node, entry, this.#table.readsOf(node.id));
-      return distinct(targets.flatMap(({ id }) => this.#target(id, e) ?? []));
+      const ids = distinct(targets.map(({ id }) => id));
+      // Read off several places of the node, so in no order the node states.
+      return ids.toSorted().flatMap((id) => this.#target(id, e) ?? []);
     };
   }
 
