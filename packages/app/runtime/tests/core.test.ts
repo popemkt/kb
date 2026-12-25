@@ -139,7 +139,7 @@ describe("system seed", () => {
 
   test("sys.tag stays untyped so tagness is a kind, not a chip", () => {
     // A ref to sys.tag in the kind slot means "this node is a supertag", and
-    // resolveTags skips it so it never renders as a tag chip. Self-typing it
+    // a node's chips skip it, so it never renders as one. Self-typing it
     // would put it in every tag picker, where applying it would look like
     // tagging while actually changing the node's kind.
     const tag = bundledSeed().find((n) => n.id === SYSTEM_IDS.tag);

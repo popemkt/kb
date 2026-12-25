@@ -7,7 +7,7 @@ import {
   type ActionRequest,
   type ActionResponse,
 } from "@kb/contracts";
-import { reach, Unreached } from "@/api/reach";
+import { MAY_BE_DONE, reach, Unreached } from "@/api/reach";
 import { inTabSession } from "@/api/tab-session";
 
 export type { ActionRequest, ActionResponse };
@@ -27,7 +27,7 @@ async function defaultPostAction(invocation: ActionRequest): Promise<ActionRespo
     body: JSON.stringify(envelopeOf(invocation)),
   });
   const json: unknown = await res.json().catch((cause: unknown) => {
-    if (res.ok) throw new Unreached(cause);
+    if (res.ok) throw new Unreached(cause, MAY_BE_DONE);
     return null;
   });
   const parsed = ActionResponseSchema.safeParse(json);

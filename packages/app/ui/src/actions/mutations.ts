@@ -199,7 +199,10 @@ function stepHistory(direction: "undo" | "redo"): Promise<boolean> {
   const { applyUndo, applyRedo, joinTyping, typedLast } = useGraphStore.getState();
   const edited = editedText();
   joinTyping(direction === "undo" && typedLast(edited) ? null : edited);
-  const entry = direction === "undo" ? applyUndo() : applyRedo();
+  const next = direction === "undo" ? applyUndo : applyRedo;
+  let entry = next();
+  // A step whose rows are gone has nothing left to write (`forgetNode`): the press goes on past it.
+  while (entry?.inverse.length === 0) entry = next();
   if (entry === null) return Promise.resolve(false);
   const step = stepping.then(() => takeStep(direction, entry));
   stepping = step.catch(() => undefined);
@@ -610,6 +613,25 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
   };
 }
 
+/**
+ * Delete the empty row the tree of `step` was pasted in, as part of that
+ * step: once the server has taken the tree, so a refused one leaves the row.
+ * A row that holds something now is refused, and stays; so does the row of a
+ * paste taken back meanwhile.
+ */
+async function replaced(
+  step: UndoEntry,
+  over: { readonly id: string; readonly text: string; readonly parent: string | null },
+): Promise<void> {
+  if (!useGraphStore.getState().undoStack.includes(step)) return;
+  const { id, ...requireEmptyLine } = over;
+  const gone = await writeHere({ id: "node.delete", input: { id, requireEmptyLine } });
+  const restore = inverseOf(gone.commits ?? []);
+  step.inverse = [...restore, ...step.inverse];
+  if ((await gone.settled).status === "failed")
+    step.inverse = step.inverse.filter((action) => !restore.includes(action));
+}
+
 function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
   return {
     async uploadAsset(file: File): Promise<string | null> {
@@ -660,26 +682,23 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
         id: "node.addTree",
         input: { outline: tree, format, unresolved: "text", ...place },
       });
-      // The server's answer, not the replica's: a refused tree made nothing, and
-      // an older server may answer ids of its own (`confirmsMint`).
-      const receipt = added.receipt.status === "failed" ? added.receipt : await added.settled;
-      if (receipt.status === "failed") throw new Error(receipt.message);
-      const commits = [...(added.commits ?? [])];
-      if (over !== undefined) {
-        // Refused when it holds something now: what was put there since stays.
-        const requireEmptyLine = { parent: place.parent, text: over.text };
-        const gone = await writeHere({
-          id: "node.delete",
-          input: { id: over.id, requireEmptyLine },
-        });
-        if ((await gone.settled).status === "succeeded") commits.push(...(gone.commits ?? []));
-      }
-      const made = AddedTreeSchema.parse(receipt.output);
-      const last = made.ids.at(-1);
+      if (added.receipt.status === "failed") throw new Error(added.receipt.message);
+      const last = AddedTreeSchema.parse(added.receipt.output).ids.at(-1);
       const to =
         last === undefined ? undefined : { nodeId: last, at: indexed(last)?.text.length ?? 0 };
-      useGraphStore.getState().recordUndo({ inverse: inverseOf(commits), from, to });
-      return made;
+      // A step from when it is drawn, as every write is, however long the server takes.
+      const step: UndoEntry = { inverse: inverseOf(added.commits ?? []), from, to };
+      const { recordUndo, dropUndo } = useGraphStore.getState();
+      recordUndo(step);
+      // The server's answer, not the replica's: a refused tree made nothing, and
+      // an older server may answer ids of its own (`confirmsMint`).
+      const receipt = await added.settled;
+      if (receipt.status === "failed") {
+        dropUndo(step);
+        throw new Error(receipt.message);
+      }
+      if (over !== undefined) await replaced(step, { ...over, parent: place.parent });
+      return AddedTreeSchema.parse(receipt.output);
     },
 
     async attachFileToNode(nodeId: string, file: File): Promise<boolean> {

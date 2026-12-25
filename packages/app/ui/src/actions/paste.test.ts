@@ -1,7 +1,7 @@
 /**
  * A pasted tree is one write to the person (DESIGN-UI.md → Paste and drop):
  * it takes the place of the empty row it was pasted in once the server has
- * taken it, and one undo step takes all of it back.
+ * taken it, and one undo step, there from when it is drawn, takes all of it back.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { failed } from "@kb/contracts";
@@ -101,6 +101,30 @@ describe("a paste into an empty row", () => {
     expect(await mutations.undo()).toBe(true);
     expect(ids.some((id) => outlineNodes().has(id))).toBe(false);
     expect(outlineNodes().has(EMPTY)).toBe(true);
+  });
+
+  it("is taken back in its turn while the server has not answered, and leaves the row", async () => {
+    useGraphStore.getState().hydrateFromWire(useGraphStore.getState().wireNodes, 1, "api");
+    const answer = Promise.withResolvers<undefined>();
+    setPostAction(async ({ id, input }) => {
+      await answer.promise;
+      return { status: "succeeded", id, output: input, rev: 2 };
+    });
+    const pasted = paste();
+    await expect.poll(children).toHaveLength(4);
+    expect(await mutations.setNodeText("n.after", "written since")).toBe(true);
+    expect(steps()).toBe(2);
+
+    expect(await mutations.undo()).toBe(true);
+    expect(drawn()).toEqual([["one", ["two"]], "three", "", "after"]);
+    expect(await mutations.undo()).toBe(true);
+    expect(children()).toEqual([EMPTY, "n.after"]);
+
+    answer.resolve(undefined);
+    await pasted;
+    expect(children()).toEqual([EMPTY, "n.after"]);
+    expect(await mutations.redo()).toBe(true);
+    expect(drawn()).toEqual([["one", ["two"]], "three", "", "after"]);
   });
 
   it("the server refuses makes nothing, leaves the row and is no step", async () => {

@@ -4,10 +4,15 @@
  * ({@link Unreached}): the page never takes the second for a refusal.
  */
 
+const AWAY = "kb is not reachable. Try again when it is back.";
+/** kb took the request, and what came of it did not arrive. */
+export const MAY_BE_DONE =
+  "kb did not finish answering, so this may have been done. Look before you do it again.";
+
 /** The request got no answer from kb: it may have arrived there, or not. Its message is for the person. */
 export class Unreached extends Error {
-  constructor(cause: unknown) {
-    super("kb is not reachable. Try again when it is back.", { cause });
+  constructor(cause: unknown, words: string = AWAY) {
+    super(words, { cause });
     this.name = "Unreached";
   }
 }
@@ -24,7 +29,9 @@ export async function reach(input: string, init?: RequestInit): Promise<Response
   } catch (cause) {
     throw new Unreached(cause);
   }
-  if (response.status > 500) throw new Unreached(`${input} → ${response.status}`);
+  const { status } = response;
+  if (status > 500)
+    throw new Unreached(`${input} → ${status}`, status === 504 ? MAY_BE_DONE : AWAY);
   return response;
 }
 

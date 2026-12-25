@@ -38,7 +38,7 @@ const parentVar = name("p");
 
 /** A keyword no ref attribute is: never a node, so its variable value is a scalar. */
 const scalarAttr = tail(KEYWORD_TAIL, 6).map((t) => `:f/${t}`);
-/** Attributes whose variable value is a node (`REF_ATTRS`), `:node/child` aside: it would collapse. */
+/** Attributes whose variable value is a node, `:node/child` aside: it would collapse. */
 const nodeAttr = fc.constantFrom(":node/id", ":node/mentions", ":node/owner");
 const anyAttr = fc.oneof(
   scalarAttr,

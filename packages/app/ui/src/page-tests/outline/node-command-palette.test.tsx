@@ -1,10 +1,9 @@
 /**
  * The node ⌘K menu must not lie about the node it is pointed at.
  *
- * `isTag` was `targetNode.tags.some(t => t.id === "sys.tag")`, and `resolveTags`
- * never emits `sys.tag` (a "#tag" chip on a tag's own page is nonsense), so the
- * flag was permanently false and "Make supertag" was offered on nodes that
- * already were supertags. Same rule as everywhere else: read the kind slot.
+ * A tag's own page shows no "#tag" chip, so a node's chips cannot say that it
+ * is a tag: asked of them, "Make supertag" would be offered on a node that is
+ * one already. The menu reads the kind slot, as everywhere else.
  *
  * The pin and debug rows are toggles, so their labels are asserted in both
  * states — a command whose label does not move is indistinguishable from one

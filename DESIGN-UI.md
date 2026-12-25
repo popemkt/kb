@@ -196,10 +196,12 @@ answer has no output, and the settled receipt keeps the tab's own. A write
 that was ever sent is never joined by a later keystroke, since the server may
 have it. One that was not still is, so a run of typing waits as one write. An
 action only the server can run does not wait: it fails at once with _kb is
-not reachable. Try again when it is back._ The writes that wait are in this
-tab's memory and nowhere else, as a refused text a toast holds is, so while
-there are any, closing or reloading the tab asks first (the browser's own
-question, `stores/connection.ts`).
+not reachable. Try again when it is back._, or, when kb had taken it and its
+answer was cut or came too late (504), with _kb did not finish answering, so
+this may have been done. Look before you do it again._ The writes that wait
+are in this tab's memory and nowhere else, as a refused text a toast holds
+is, so while there are any, closing or reloading the tab asks first (the
+browser's own question, `stores/connection.ts`).
 
 **What the table guarantees.**
 
@@ -1186,10 +1188,10 @@ undo ring the UI keeps, 200 steps). An entry holds its write's inverse. An
 undo is a write as any other, so the redo is that write's inverse, derived the
 same way: a row someone added under a new row goes with it and comes back with
 it. Steps asked for faster than they are written are taken one after another.
-`Cmd/Ctrl+Z` binds outside editable targets, and in api mode compensation uses
-the same local invocation + ordered push lane — there is **no** server-authoritative
-undo journal, and rapid same-node text edits are not coalesced. Structural
-operations (split, merge, indent, outdent, delete, move) are the covered case.
+A step is written through the same local invocation and push lane as any
+write; the server keeps **no** undo journal. A step whose rows are gone (an
+empty row that went when it was left) has nothing left to write, so a press
+goes on past it to the one before.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). A step that is refused, here or by the server later,
@@ -1336,7 +1338,7 @@ its rows do not open in place.
 
 **A row that can open rests closed.** A row can open when that would show
 something: the node it shows has children, a query, or a field to draw, set
-or not (`canOpen`, `graph-view.ts`; a tag's fields are drawn on every node
+or not (`canOpen`, `graph-projection.ts`; a tag's fields are drawn on every node
 it is on). So a tag with no settings and a task with no values rest closed
 with a halo, as a parent does, and only a row with nothing under it has
 none. A contextual reference rests as the node it shows does. The page's own
@@ -1395,9 +1397,11 @@ that from costing a render per row:
   its own, so whoever holds an old version keeps no more than that alive. A
   whole graph is the same carry from no nodes, so carried rows are always
   the rows the snapshot projects to on its own
-  (`schema-carried.property.test.ts`). A graph that holds a node under two
-  parents is projected whole at each move: which of them the node stands
-  under is the order of the whole snapshot. Unscoped, the outline's rows are
+  (`schema-carried.property.test.ts`). In a graph that holds a node under
+  two parents, which of them it stands under is the order of the whole
+  snapshot, so its places are worked out again at each move and its rows are
+  still carried. A snapshot in another order, or one that holds an id twice,
+  is projected whole. Unscoped, the outline's rows are
   the schema itself, each node at its default collapse; under a scope they
   are the scope's own rows, with the schema's chips (`partOfGraph`). Whether
   a row is open is not its node's: a row reads its own instance's choice
@@ -1576,10 +1580,9 @@ them in a real engine at a desktop and a phone width.
 
 #### The grid
 
-A line at depth d stands d indent steps (`--kb-indent`, 24px at density
-
-1. from the outline's origin, the left edge of the page's head. It has two
-   places:
+A line at depth d stands d indent steps (`--kb-indent`, 24px at density 1)
+from the outline's origin, the left edge of the page's head. It has two
+places:
 
 - **The glyph column** is a `--kb-glyph` box (24px) at the line's start.
   Its centre is d × step + 12.
@@ -4132,7 +4135,8 @@ handler takes it as text.
     is where the person meant them to go: they take its place, and it is
     deleted once the server has taken the tree, if it still holds nothing
     then, under `node.delete`'s `requireEmptyLine`. A refused tree leaves
-    the row. A paste is one undo step, made once the server has taken it:
+    the row. A paste is one undo step from when its nodes are drawn, so one made
+    while kb is away is taken back in its turn, and a refused one is no step:
     undo removes the nodes it made, with whatever was put under them since,
     and gives the empty row back, and redo makes the same nodes again.
 

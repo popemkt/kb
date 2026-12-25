@@ -288,7 +288,7 @@ export class GraphProjection {
   }
 }
 
-/** A graph with no snapshot before it, as rows. */
+/** A graph with no snapshot before it, as rows: what a carried one is held to, and a test's way to its rows. */
 export function wireToOutlineMap(wire: readonly WireNode[]): GraphRows {
   return new GraphProjection().carry(wire);
 }

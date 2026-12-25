@@ -168,6 +168,22 @@ describe("a tab whose server goes away", () => {
     expect(asks()).toBe(false);
   });
 
+  it.each([
+    ["came too late", () => new Response("Request exceeded the deadline", { status: 504 })],
+    ["was cut on its way", () => new Response('{"status":"succ', { status: 200 })],
+  ])(
+    "does not say to try again what may have been done: an answer that %s",
+    async (_, answered) => {
+      vi.stubGlobal("fetch", async () => answered());
+      const { receipt } = await invokeSettled({ id: "extension.list", input: {} });
+      expect(receipt).toMatchObject({
+        status: "failed",
+        message:
+          "kb did not finish answering, so this may have been done. Look before you do it again.",
+      });
+    },
+  );
+
   it("says what the socket says while no write waits", () => {
     const idle = pushes.state();
     expect(connectionOf("open", idle)).toEqual({ tone: "live", words: "live" });

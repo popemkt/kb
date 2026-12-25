@@ -35,9 +35,7 @@ export interface NamedNodes {
  */
 function resolveNamed(graph: NamedNodes, nameOrId: string, kind: "field" | "tag"): NodeId {
   const typeId = kind === "field" ? SYSTEM_IDS.field : SYSTEM_IDS.tag;
-  // An explicit id always wins, typed or not: `hasType` and the old sys.*
-  // special case both fell through to the same answer, so neither ever
-  // decided anything.
+  // An explicit id always wins, typed or not.
   const byId = graph.get(nameOrId);
   if (byId) return byId.id;
 

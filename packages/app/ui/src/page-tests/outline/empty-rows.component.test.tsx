@@ -145,7 +145,7 @@ describe("the outline's rows", () => {
     await vi.waitFor(() => expect(ids()).not.toContain(made));
   });
 
-  it("is a step the history passes over without a word", async () => {
+  it("is a step an undo and a redo go on past, without a word", async () => {
     const before = ids();
     await edit(ROW, textOf(ROW)?.length ?? 0);
     await act(async () => void (await mutations.setNodeText("n.root-a", "earlier")));
@@ -154,15 +154,11 @@ describe("the outline's rows", () => {
     await vi.waitFor(() => expect(ids()).toEqual(before));
     await act(async () => void (await mutations.undo()));
     await settle();
-    expect(ids()).toEqual(before);
-    expect(textOf("n.root-a")).toBe("earlier");
+    expect(textOf("n.root-a")).not.toBe("earlier");
     await act(async () => void (await mutations.redo()));
     await settle();
+    expect(textOf("n.root-a")).toBe("earlier");
     expect(ids()).toEqual(before);
-    await act(async () => void (await mutations.undo()));
-    await act(async () => void (await mutations.undo()));
-    await settle();
-    expect(textOf("n.root-a")).not.toBe("earlier");
     expect(useUiStore.getState().toasts).toEqual([]);
   });
 
