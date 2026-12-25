@@ -55,6 +55,8 @@ function gutterOf(page: Page) {
 /**
  * Every text run and control in the region whose box, within the region's
  * visible height, meets the track: each as its tag and the text it starts with.
+ * The page that holds the keyboard for its rows is no control: it is as wide
+ * as the region, and nobody presses it.
  */
 function underTrack(page: Page) {
   return page.evaluate(
@@ -83,7 +85,7 @@ function underTrack(page: Page) {
           found.push(`text in <${parent.tagName.toLowerCase()}>: ${text.slice(0, 30)}`);
       }
       const controls = region.querySelectorAll(
-        'a, button, input, select, textarea, [contenteditable="true"], [role="button"], [tabindex]',
+        'a, button, input, select, textarea, [contenteditable="true"], [role="button"], [tabindex]:not([data-page-keyboard])',
       );
       for (const control of controls) {
         if (control.checkVisibility(seen) && meets(control.getBoundingClientRect()))
