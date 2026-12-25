@@ -24,6 +24,7 @@ import {
 } from "@kb/model";
 import { conditionGraph, conditionsMatcher, derivedWith } from "../query";
 import type { SortSpec, ViewFilter } from "@kb/views";
+import type { RowCondition } from "./frame-subject";
 import type { OutlineNode, PropValue } from "./types";
 import { nameIn, shownNode } from "./contextual-ref";
 import { textOr } from "./text";
@@ -313,6 +314,18 @@ export function groupChildrenForBoard(
   return [...options.values(), ...held, empty];
 }
 
+/**
+ * The condition a group's rows hold, which a row made in it holds too
+ * (DESIGN-UI.md → Adding to a frame): its field is its value; the "No
+ * <field>" group asks none.
+ */
+export function groupWhere(field: string | null, value: PropValue | null): RowCondition[] {
+  if (field === null || value === null) return [];
+  // A date value is a legacy text form (`migrateDateValues`), asked for as its text.
+  const asked = value.t === "date" ? { t: "str" as const, v: value.v } : value;
+  return [{ kind: "field-is", field, values: [asked] }];
+}
+
 /** How a grouped view shows its groups: the ones it folds, and whether it drops the empty ones. */
 export interface GroupDisplay {
   readonly collapsed: readonly string[];
@@ -334,8 +347,12 @@ interface GroupStep {
   readonly opens?: string;
 }
 
-/** The groups beside a row's own, where ⌘⇧← and ⌘⇧→ move it (DESIGN-UI.md → Groups). */
+/**
+ * The group a row sits in, by its value (null for "No <field>"), and the
+ * groups beside it, where ⌘⇧← and ⌘⇧→ move it (DESIGN-UI.md → Groups).
+ */
 export interface GroupSteps {
+  readonly value: PropValue | null;
   readonly before: GroupStep | null;
   readonly after: GroupStep | null;
 }
@@ -352,6 +369,7 @@ export function groupSteps(columns: readonly BoardColumn[]): Map<string, GroupSt
     const before = open[at - 1];
     const after = open[at + 1];
     const step: GroupSteps = {
+      value: column.value,
       before: before === undefined ? null : { value: before.value },
       after: after === undefined ? null : { value: after.value },
     };
@@ -424,8 +442,8 @@ export function daySteps(
     const day = column.value?.t === "str" ? column.value.v : null;
     const at: GroupSteps =
       day === null
-        ? { before: step(openDay), after: null }
-        : { before: step(shiftDay(day, -1)), after: step(shiftDay(day, 1)) };
+        ? { value: null, before: step(openDay), after: null }
+        : { value: column.value, before: step(shiftDay(day, -1)), after: step(shiftDay(day, 1)) };
     for (const node of column.nodes) steps.set(node.id, at);
   }
   return steps;

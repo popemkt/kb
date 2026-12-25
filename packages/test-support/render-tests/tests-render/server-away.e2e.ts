@@ -186,6 +186,36 @@ test("draws what it holds while its server is away, and opens the rest by itself
   await expect(status(page)).toHaveText("live");
 });
 
+test("adds a row to a table while its server is away, and saves it with its words", async ({
+  page,
+  request,
+}) => {
+  const table = await add(request, "outage table", ROOT);
+  await add(request, "a row", table);
+  const { id: view } = await invoke<{ id: string }>(request, "node.add", {
+    text: "",
+    parent: null,
+    props: [{ field: "sys.f.view", value: { t: "ref", v: "sys.view.outline.table" } }],
+  });
+  const setProps = [{ field: "sys.f.views", value: { t: "ref", v: view } }];
+  await invoke(request, "node.update", { id: table, setProps });
+  const reach = await reachOf(page);
+  await page.goto(`/node/${table}`);
+  await expect(status(page)).toHaveText("live");
+  await expect(page.locator("#kb-main [data-add-row]")).toBeVisible();
+
+  await reach(false);
+  await page.locator("#kb-main [data-add-row]").click();
+  // Its text is open for the next key: a person types on.
+  await expect(page.locator("#kb-main [contenteditable='true']")).toBeFocused();
+  await page.keyboard.type("call Sam");
+  await expect(status(page)).toHaveText(/^offline · \d edits? waiting$/);
+  await reach(true);
+  await expect
+    .poll(() => childTexts(request, table), { timeout: 30_000 })
+    .toEqual(["a row", "call Sam"]);
+});
+
 test("keeps what another writer made meanwhile, and says which of its own writes that refused", async ({
   page,
   request,

@@ -1,18 +1,22 @@
 /**
- * What a match requires (DESIGN.md → Query layer → What a match requires):
- * its law is that a node made with what `requirementsOf` gives holds every
- * condition it did not count unmet, as the narrowing's evaluator answers it.
+ * What a match requires (DESIGN.md → Query layer → What a match requires).
+ * Its laws: a query's conditions a new node can be made to hold are held by
+ * one made with what `requirementsOf` gives, and `unheld` names nothing
+ * exactly when the query answers the node made.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
 import {
-  canonicalConditions,
   conditionGraph,
-  conditionsMatcher,
   derivedWith,
+  GraphIndex,
+  lowerIr,
+  printEdn,
+  readMatch,
   readQuery,
   requirementsOf,
+  unheld,
   type Condition,
   type ConditionValue,
 } from "@kb/query";
@@ -50,7 +54,7 @@ const BY_ID = new Map(GRAPH.map((n) => [n.id, n]));
 const read = (id: string) => BY_ID.get(id);
 
 /** The node `requirementsOf` describes, put in the graph as `node.add` would put it. */
-function made(conditions: readonly Condition[]): { nodes: KbNode[]; made: KbNode; unmet: number } {
+function made(conditions: readonly Condition[]): { nodes: KbNode[]; made: KbNode } {
   const req = requirementsOf(conditions, read);
   const props: KbNode["props"] = {};
   for (const tag of req.tags) (props[SYSTEM_IDS.typeField] ??= []).push(ref(tag));
@@ -59,12 +63,14 @@ function made(conditions: readonly Condition[]): { nodes: KbNode[]; made: KbNode
   const nodes = GRAPH.map((n) =>
     n.id === req.parent ? { ...n, children: [...n.children, fresh.id] } : n,
   );
-  return { nodes: [...nodes, fresh], made: fresh, unmet: req.unmet.length };
+  return { nodes: [...nodes, fresh], made: fresh };
 }
 
-function holds(conditions: readonly Condition[], nodes: KbNode[], target: KbNode): boolean {
+/** Which of `conditions` the node made with what they require does not hold. */
+function missed(conditions: readonly Condition[]) {
+  const { nodes, made: fresh } = made(conditions);
   const graph = conditionGraph(new Map(nodes.map((n) => [n.id, n])), derivedWith({}));
-  return conditionsMatcher(conditions, graph)(target);
+  return unheld(conditions, fresh, graph);
 }
 
 const pick = <T>(xs: readonly T[]) => fc.constantFrom(...xs);
@@ -103,17 +109,38 @@ const conditionArb: fc.Arbitrary<Condition> = fc.oneof(
 );
 
 describe("what a match requires", () => {
-  test("a node made with what it gives holds every condition it did not count unmet", () => {
+  test("a node made with what it gives misses nothing exactly when the query answers it", () => {
     fc.assert(
       fc.property(fc.array(conditionArb, { maxLength: 5 }), (conditions) => {
-        const req = requirementsOf(conditions, read);
-        // Unmet conditions are named in the canonical form they were read in.
-        const unmet = new Set(req.unmet.map((c) => JSON.stringify(c)));
-        const met = canonicalConditions(conditions).filter((c) => !unmet.has(JSON.stringify(c)));
-        const { nodes, made: fresh } = made(conditions);
-        expect(holds(met, nodes, fresh)).toBe(true);
+        const { nodes } = made(conditions);
+        const index = new GraphIndex(nodes, { derived: derivedWith({}) });
+        const answered = index.runDatalog(printEdn(lowerIr(conditions))).flat();
+        expect(missed(conditions).length === 0).toBe(answered.includes("new"));
       }),
       { numRuns: 400 },
+    );
+  });
+
+  test("tags, one value of each field and one parent are always held", () => {
+    const sayable = fc.record({
+      tags: fc.subarray(["t.task", "t.bug"]),
+      status: fc.subarray(["o.open", "o.doing"], { maxLength: 1 }),
+      labels: fc.subarray(["o.red", "o.blue"]),
+      parent: fc.subarray(["inbox", "elsewhere"], { maxLength: 1 }),
+    });
+    fc.assert(
+      fc.property(sayable, ({ tags, status, labels, parent }) => {
+        const is = (field: string) => (id: string) =>
+          ({ kind: "field-is", field, values: [ref(id)] }) as const;
+        expect(
+          missed([
+            ...tags.map((tag) => ({ kind: "has-tag", tag }) as const),
+            ...status.map(is("f.status")),
+            ...labels.map(is("f.labels")),
+            ...parent.map((id) => ({ kind: "child-of", node: id }) as const),
+          ]),
+        ).toEqual([]);
+      }),
     );
   });
 
@@ -135,45 +162,52 @@ describe("what a match requires", () => {
         { field: "f.note", value: { t: "str", v: "Doing" } },
       ],
       parent: "inbox",
-      unmet: [],
     });
+    expect(missed(conditions)).toEqual([]);
   });
 
-  test("what a write cannot choose for a person is unmet, never guessed", () => {
+  test("what a write cannot choose for a person is missed, never guessed", () => {
     const choice: Condition = {
       kind: "field-is",
       field: "f.status",
       values: [ref("o.open"), ref("o.doing")],
     };
-    const negation: Condition = { kind: "lacks-tag", tag: "t.bug" };
     const unknown: Condition = {
       kind: "field-is",
       field: "f.status",
       values: [{ t: "label", v: "Nobody" }],
     };
-    const req = requirementsOf([choice, negation, unknown], read);
-    expect(req.props).toEqual([]);
-    expect(req.unmet).toHaveLength(3);
+    expect(requirementsOf([choice, unknown], read).props).toEqual([]);
+    expect(missed([choice, unknown])).toEqual([choice, unknown]);
   });
 
-  test("two values of a field that holds one, or two parents, disagree and are unmet", () => {
-    const req = requirementsOf(
-      [
-        { kind: "field-is", field: "f.status", values: [ref("o.open")] },
-        { kind: "field-is", field: "f.status", values: [ref("o.doing")] },
-        { kind: "child-of", node: "inbox" },
-        { kind: "child-of", node: "elsewhere" },
-        { kind: "field-is", field: "f.labels", values: [ref("o.red")] },
-        { kind: "field-is", field: "f.labels", values: [ref("o.blue")] },
-      ],
-      read,
-    );
+  test("what a new node holds as it is, is held: a negation, a field left empty", () => {
+    expect(
+      missed([
+        { kind: "has-tag", tag: "t.task" },
+        { kind: "lacks-tag", tag: "t.bug" },
+        { kind: "field-is-not", field: "f.status", values: [ref("o.doing")] },
+        { kind: "field-unset", field: "f.est" },
+      ]),
+    ).toEqual([]);
+  });
+
+  test("two values of a field that holds one, or two parents, disagree and are missed", () => {
+    const conditions: Condition[] = [
+      { kind: "field-is", field: "f.status", values: [ref("o.open")] },
+      { kind: "field-is", field: "f.status", values: [ref("o.doing")] },
+      { kind: "child-of", node: "inbox" },
+      { kind: "child-of", node: "elsewhere" },
+      { kind: "field-is", field: "f.labels", values: [ref("o.red")] },
+      { kind: "field-is", field: "f.labels", values: [ref("o.blue")] },
+    ];
+    const req = requirementsOf(conditions, read);
     expect(req.parent).toBeNull();
     expect(req.props).toEqual([
       { field: "f.labels", value: ref("o.red") },
       { field: "f.labels", value: ref("o.blue") },
     ]);
-    expect(req.unmet).toHaveLength(4);
+    expect(missed(conditions)).toHaveLength(4);
   });
 
   test("a query's stored text is read as the builder reads it", () => {
@@ -182,5 +216,19 @@ describe("what a match requires", () => {
     );
     expect(reading).toEqual({ lifted: true, conditions: [{ kind: "has-tag", tag: "t.task" }] });
     expect(readQuery("[:find").lifted).toBe(false);
+  });
+
+  test("a match is read from a query that shows more than the node; the builder opens only one that does not", () => {
+    const edn =
+      '[:find ?id ?text ?due :where [?n :node/text ?text] [?n :f/f.note ?due] [?t :node/id "t.task"] [?n :node/id ?id] [?n :node/is ?t]]';
+    expect(readMatch(edn)).toEqual({
+      lifted: true,
+      conditions: [
+        { kind: "field-set", field: "f.note" },
+        { kind: "has-tag", tag: "t.task" },
+      ],
+    });
+    expect(readQuery(edn).lifted).toBe(false);
+    expect(readMatch("[:find (count ?n) :where [?n :node/id ?id]]").lifted).toBe(false);
   });
 });

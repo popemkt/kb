@@ -1,15 +1,18 @@
 /**
  * What a match requires (DESIGN.md → Query layer → What a match requires):
- * conditions read the other way, as what a new node must carry to hold them.
- * `node.add`'s `matching` and the page's "+ Add" (DESIGN-UI.md → Adding to a
- * frame) make a node that belongs where it was asked for with this, and the
- * query builder opens a query with `readQuery`, the one reading of a query's
- * stored text both start from.
+ * conditions read the other way, as what a new node must carry to hold them,
+ * and what a node made so still does not hold. `node.add`'s `matching` and
+ * the page's "+ Add" (DESIGN-UI.md → Adding to a frame) make a node that
+ * belongs where it was asked for with this, or none, and the query builder
+ * opens a query with `readQuery`, the one reading of a query's stored text
+ * both start from.
  */
 import {
   cardinalityOf,
   fieldTypeOf,
+  sameValue,
   SYSTEM_IDS,
+  type KbNode,
   type NodeLike,
   type NodeId,
   type PropValue,
@@ -22,32 +25,43 @@ import {
   type ConditionOf,
   type ConditionValue,
   type Lifted,
+  type NarrowingCondition,
   type PlacementRow,
 } from "./conditions.ts";
+import { conditionsMatcher, type ConditionGraph } from "./evaluate.ts";
+import type { Ir } from "./ir.ts";
 import { parseEdn } from "./parse.ts";
 
-/**
- * The conditions stored text is, or why it is not any: parsed, then lifted
- * all or nothing (`lift`). Reading never writes.
- */
-export function readQuery(edn: string): Lifted {
+function readAs(edn: string, read: (ir: Ir) => Lifted): Lifted {
   try {
-    return lift(parseEdn(edn));
+    return read(parseEdn(edn));
   } catch (error) {
     return { lifted: false, reason: error instanceof Error ? error.message : String(error) };
   }
 }
 
-/** What a new node carries to hold a list of conditions, and what it cannot be made to hold. */
-export interface Requirements<X extends PlacementRow = never> {
+/**
+ * The conditions stored text is, or why it is not any: parsed, then lifted
+ * all or nothing (`lift`). Reading never writes.
+ */
+export const readQuery = (edn: string): Lifted => readAs(edn, lift);
+
+/**
+ * The conditions on the nodes stored text answers, or why they cannot be
+ * told: {@link readQuery} of a query that shows them alone. A query's rows
+ * are the nodes of its first column, whatever its others show of them.
+ */
+export const readMatch = (edn: string): Lifted =>
+  readAs(edn, (ir) => lift(ir.kind === "raw" ? ir : { ...ir, find: ir.find.slice(0, 1) }));
+
+/** What a new node carries to hold a list of conditions. */
+export interface Requirements {
   /** Tags it is given, by id. */
   readonly tags: readonly NodeId[];
   /** Values it is given, each a field's id and one value. */
   readonly props: readonly { readonly field: NodeId; readonly value: RequiredValue }[];
   /** The node it goes under, when the conditions name one. */
   readonly parent: NodeId | null;
-  /** The conditions a write cannot choose for a person, left alone. */
-  readonly unmet: readonly ConditionOf<X>[];
 }
 
 type NodeRead = (id: NodeId) => NodeLike | undefined;
@@ -81,68 +95,46 @@ function writtenValue(
   return { t: "str", v: label };
 }
 
-const sameValue = (a: RequiredValue, b: RequiredValue) => a.t === b.t && a.v === b.v;
+/** A requirement as it is proposed. */
+type Proposed =
+  | { readonly kind: "tag"; readonly id: NodeId }
+  | { readonly kind: "value"; readonly field: NodeId; readonly value: RequiredValue }
+  | { readonly kind: "parent"; readonly id: NodeId };
 
-/** A requirement as it is proposed, and the condition it holds. */
-type Proposed<X extends PlacementRow> =
-  | { readonly kind: "tag"; readonly id: NodeId; readonly from: ConditionOf<X> }
-  | {
-      readonly kind: "value";
-      readonly field: NodeId;
-      readonly value: RequiredValue;
-      readonly from: ConditionOf<X>;
-    }
-  | { readonly kind: "parent"; readonly id: NodeId; readonly from: ConditionOf<X> };
-
-/** The one requirement a top-level condition proposes, or null for one a write cannot choose. */
-function propose<X extends PlacementRow>(c: ConditionOf<X>, read: NodeRead): Proposed<X> | null {
-  if (!isRow(c)) return null;
-  if (c.kind === "has-tag")
-    return read(c.tag) === undefined ? null : { kind: "tag", id: c.tag, from: c };
+/** What a top-level condition proposes, if it says one thing a write can do. */
+function propose<X extends PlacementRow>(c: ConditionOf<X>, read: NodeRead): Proposed[] {
+  if (!isRow(c)) return [];
+  if (c.kind === "has-tag") return read(c.tag) === undefined ? [] : [{ kind: "tag", id: c.tag }];
   if (c.kind === "child-of") {
-    return read(c.node) === undefined ? null : { kind: "parent", id: c.node, from: c };
+    return read(c.node) === undefined ? [] : [{ kind: "parent", id: c.node }];
   }
-  if (c.kind !== "field-is" || c.values.length !== 1) return null;
+  if (c.kind !== "field-is" || c.values.length !== 1) return [];
   const [asked] = c.values;
   const value = asked === undefined ? undefined : writtenValue(c.field, asked, read);
-  return value === undefined ? null : { kind: "value", field: c.field, value, from: c };
+  return value === undefined ? [] : [{ kind: "value", field: c.field, value }];
 }
 
 /**
  * What a new node must carry to hold `conditions`, read in their canonical
  * form: each top-level `has-tag`, `field-is` with one value and `child-of`
- * says one thing a write can do. Every other condition is unmet, and so are
- * rows that disagree: two parents, or two values of a field that holds one.
+ * says one thing a write can do. Nothing is proposed for any other
+ * condition, nor for rows that disagree: two parents, or two values of a
+ * field that holds one. Whether the node made holds them all is asked of the
+ * node ({@link unheld}).
  */
 export function requirementsOf<X extends PlacementRow = never>(
   conditions: readonly ConditionOf<X>[],
   read: NodeRead,
-): Requirements<X> {
-  const unmet: ConditionOf<X>[] = [];
-  const proposed: Proposed<X>[] = [];
-  for (const c of canonicalConditions(conditions)) {
-    const one = propose(c, read);
-    if (one === null) unmet.push(c);
-    else proposed.push(one);
-  }
-  const parents = proposed.filter((p) => p.kind === "parent");
-  const disagree = (p: Proposed<X>): boolean => {
-    if (p.kind === "parent") return parents.some((q) => q.id !== p.id);
-    if (p.kind !== "value") return false;
-    if (cardinalityOf(read(p.field)?.props, read) !== "one") return false;
-    return proposed.some(
-      (q) => q.kind === "value" && q.field === p.field && !sameValue(q.value, p.value),
-    );
-  };
-  const kept: Proposed<X>[] = [];
-  for (const p of proposed) {
-    if (disagree(p)) unmet.push(p.from);
-    else kept.push(p);
-  }
-  const tags = [...new Set(kept.flatMap((p) => (p.kind === "tag" ? [p.id] : [])))];
+): Requirements {
+  const proposed = canonicalConditions(conditions).flatMap((c) => propose(c, read));
+  const parents = new Set(proposed.flatMap((p) => (p.kind === "parent" ? [p.id] : [])));
+  const disagrees = (p: Extract<Proposed, { kind: "value" }>): boolean =>
+    cardinalityOf(read(p.field)?.props, read) === "one" &&
+    proposed.some((q) => q.kind === "value" && q.field === p.field && !sameValue(q.value, p.value));
+  const tags = [...new Set(proposed.flatMap((p) => (p.kind === "tag" ? [p.id] : [])))];
   const props: { field: NodeId; value: RequiredValue }[] = [];
-  for (const p of kept) {
-    if (p.kind !== "value") continue;
+  for (const p of proposed) {
+    if (p.kind !== "value" || disagrees(p)) continue;
     // A tag the node is given already holds `field-is` on its type.
     if (p.field === SYSTEM_IDS.typeField && p.value.t === "ref" && tags.includes(p.value.v)) {
       continue;
@@ -151,6 +143,21 @@ export function requirementsOf<X extends PlacementRow = never>(
       props.push({ field: p.field, value: p.value });
     }
   }
-  const parent = kept.find((p) => p.kind === "parent");
-  return { tags, props, parent: parent?.kind === "parent" ? parent.id : null, unmet };
+  const [parent, another] = parents;
+  return { tags, props, parent: another === undefined ? (parent ?? null) : null };
+}
+
+/**
+ * The `conditions` a node just made among `nodes` does not hold, in their
+ * canonical form: none, and it is a row where they are asked. What a write
+ * cannot choose for a person is here (a choice between values, a text it has
+ * not got, a parent it was not put under), and what a new node holds as it
+ * is, "is not Done" say, is not.
+ */
+export function unheld(
+  conditions: readonly NarrowingCondition[],
+  made: KbNode,
+  nodes: ConditionGraph,
+): NarrowingCondition[] {
+  return canonicalConditions(conditions).filter((c) => !conditionsMatcher([c], nodes)(made));
 }

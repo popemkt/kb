@@ -11,9 +11,9 @@
  */
 import { documentTitle } from "./block.ts";
 import { cardinalityOf, fieldTypeOf } from "./field-type.ts";
-import { conformsToType } from "./field-value.ts";
+import { conformsToType, withValue } from "./field-value.ts";
 import { replaceMentions } from "./mention.ts";
-import { SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
+import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 import { refValuesOf, typeRefsOf } from "./node-like.ts";
 import type { PropEdits } from "./node-write.ts";
@@ -95,7 +95,7 @@ export function fillOnTagging(
     );
     if (values.length === 0) continue;
     const single = cardinalityOf(fieldNode?.props, nodeOf) === "one";
-    filled.push([field, single ? values.slice(0, 1) : values]);
+    filled.push([field, single ? values.slice(0, 1) : values.reduce<PropValue[]>(withValue, [])]);
   }
   return filled.length === 0 ? props : { ...props, ...Object.fromEntries(filled) };
 }
@@ -233,8 +233,6 @@ export interface NodeCheck {
 
 const CHECKED: PropValue = { t: "bool", v: true };
 const UNCHECKED: PropValue = { t: "bool", v: false };
-
-const sameValue = (a: PropValue, b: PropValue) => a.t === b.t && a.v === b.v;
 
 /**
  * The box of a node (`sys.f.tag.check`), or null when none of its kinds

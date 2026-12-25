@@ -27,7 +27,7 @@ const drawn = (ids: readonly string[] = children()): unknown[] =>
       : [node.text, drawn(node.children)];
   });
 const steps = () => mutations.history().undo.length;
-const place = { parent: PARENT, position: 0, over: EMPTY };
+const place = { parent: PARENT, position: 0, over: { id: EMPTY, madeWith: [] } };
 const paste = () => mutations.addTree("- one\n  - two\n- three", "md", place);
 const write = async (id: string, input: Record<string, unknown>) =>
   expect((await invokeLocal({ id, input })).status).toBe("succeeded");

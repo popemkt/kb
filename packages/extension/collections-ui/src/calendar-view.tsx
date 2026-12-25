@@ -35,6 +35,7 @@ import {
   cn,
   frameRows,
   type FrameSubject,
+  groupWhere,
   IconButton,
   Reveal,
   NodeRow,
@@ -50,7 +51,6 @@ import { CALENDAR_SPANS, type CalendarViewSpan, type ParamsOf } from "@kb/views"
 import { CollectionCalendarView } from "@kb/collections";
 import { AddRow } from "./add-row";
 import { useViewBreakout } from "./breakout";
-import { groupWhere } from "./group-where";
 
 type CalendarParams = ParamsOf<typeof CollectionCalendarView>;
 

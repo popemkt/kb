@@ -44,15 +44,33 @@ export interface AddedTree {
   readonly text: readonly { readonly kind: "tag" | "field" | "ref"; readonly text: string }[];
 }
 
-/** What `addMatchingNode` gives the node it mints: `node.add`'s place and carriers. */
-export interface MatchingAdd {
-  readonly parent?: string;
-  /** A query node whose requirements it takes (`node.add`'s `matching`). */
-  readonly matching?: string;
-  /** Its text; empty when left out, for the person to write. */
-  readonly text?: string;
+/** The tags and values a new node holds from the start, in the write that makes it. */
+export interface HeldFromStart {
   readonly tags: readonly string[];
   readonly props: readonly { readonly field: string; readonly value: PropValue }[];
+}
+
+/**
+ * What a row a split makes holds from the start, told where it goes, `under`
+ * the row split or beside it, and the text it takes: null when it could be
+ * no row there, which is said, and then nothing is split.
+ */
+export type HeldBySplit = (row: {
+  readonly under: boolean;
+  readonly text: string;
+}) => HeldFromStart | null;
+
+/** An empty row (`isEmptyRow`) that a tree takes the place of, and what it was made with. */
+export interface TakenRow {
+  readonly id: string;
+  readonly madeWith: HeldFromStart["props"];
+}
+
+/** What `addMatchingNode` gives the node it mints: `node.add`'s place and carriers. */
+export interface MatchingAdd extends HeldFromStart {
+  readonly parent?: string;
+  /** Its text; empty when left out, for the person to write. */
+  readonly text?: string;
 }
 
 /**
@@ -120,27 +138,29 @@ export interface PageWrites {
     newId?: string,
   ) => Promise<boolean>;
   /**
-   * Mint a real empty node at once (root, first child, or after sibling)
-   * and activate it at offset 0, through the plan's focus. Returns its id,
-   * or null when refused. Whether an empty minted row is pruned when focus
-   * leaves it is the editor's rule, not the write's (the outline's
-   * `createTransientNode`, r1 §3.3).
+   * Mint a real empty node at once (root, first child, or after sibling),
+   * holding `held` (DESIGN-UI.md → Adding to a frame), and activate it at
+   * offset 0, through the plan's focus. Returns its id, or null when refused.
+   * The editor is told of the row before it opens it (`markTransient`);
+   * whether one left empty is pruned is the editor's rule, not the write's.
    */
   readonly createEmptyNode: (
     parentId: string,
     afterSiblingId: string | null,
+    held?: HeldFromStart,
   ) => Promise<string | null>;
-  /** Mint an empty sibling directly ABOVE the anchor and activate it ('O' key). */
-  readonly createEmptyNodeBefore: (beforeId: string) => Promise<string | null>;
+  /** The same, directly ABOVE the anchor, among its siblings ('O' key). */
+  readonly createEmptyNodeBefore: (
+    beforeId: string,
+    held?: HeldFromStart,
+  ) => Promise<string | null>;
   /**
    * Mint a node, empty unless named, that carries what it was asked for, as one
-   * `node.add` (one undo step): under `parent`, else where
-   * `matching`'s query places it, else where captures go (DESIGN-UI.md →
-   * Adding to a frame). Its id and how many of the query's conditions it
-   * does not hold, or null when refused. The caller opens it where it draws
-   * it, which only the caller knows.
+   * `node.add` (one undo step): under `parent`, else where captures go
+   * (DESIGN-UI.md → Adding to a frame). Its id, or null when refused. The
+   * caller opens it where it draws it, which only the caller knows.
    */
-  readonly addMatchingNode: (add: MatchingAdd) => Promise<{ id: string; unmet: number } | null>;
+  readonly addMatchingNode: (add: MatchingAdd) => Promise<string | null>;
   readonly addTagField: (tagId: string, fieldId: string) => Promise<void>;
   readonly removeTagField: (tagId: string, fieldId: string) => Promise<void>;
   readonly setTagColor: (tagId: string, color: string | null) => Promise<void>;
@@ -154,14 +174,16 @@ export interface PageWrites {
    * keeps its text and the caret, and the new row is an empty one above it.
    * `instanceKey` is the row instance the caret was in: the new row is
    * edited where it is drawn beside or under that one, which a row under a
-   * query result or a reference names and its node alone does not. Answers
-   * the empty row it made, or null when it made none.
+   * query result or a reference names and its node alone does not. The new
+   * row holds what `held` answers for it. The editor is told of the row
+   * before it opens it, as `createEmptyNode` tells it.
    */
   readonly splitNode: (
     id: string,
     cursor: number | "end",
     instanceKey?: string,
-  ) => Promise<string | null>;
+    held?: HeldBySplit,
+  ) => Promise<void>;
   /**
    * Delete the node and its subtree. Answers whether it landed: false when
    * the commit refused it, so a caller that moves the selection past the row
@@ -327,7 +349,7 @@ export interface PageWrites {
     place: {
       readonly parent: string | null;
       readonly position?: number;
-      readonly over?: string;
+      readonly over?: TakenRow;
     },
   ) => Promise<AddedTree | null>;
   /** W4: root node tagged #query with a starter sys.f.query definition. */

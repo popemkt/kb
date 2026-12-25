@@ -21,7 +21,7 @@ import { excerptOf, isEmptyRow } from "@kb/model";
 import type { OutlineFormatId } from "@kb/outline-paste";
 import { browserHost } from "../host";
 import { isImageFile } from "./image-files";
-import type { AddedTree } from "./page-writes";
+import type { AddedTree, HeldFromStart, TakenRow } from "./page-writes";
 import { KB_TEXT_TYPE } from "./text-copy";
 import { toast, wordsOf } from "./toast";
 
@@ -194,12 +194,29 @@ function placeOf(id: string): { readonly parent: string | null; readonly positio
   return { parent: null };
 }
 
-/** Whether the row at `site` is empty (`isEmptyRow`) with the text its editor shows, which the graph may not hold yet. */
-function isEmptyAt(site: IngestSite): boolean {
+/** What a surface knows of the rows a person made there empty, to be written. */
+export interface MadeRows {
+  /** The values row `id` was made with; none when it was not made there. */
+  readonly madeWith: (id: string) => HeldFromStart["props"];
+  /** Row `id` is to stay: something is on its way into it. */
+  readonly retain: (id: string) => void;
+}
+
+/** A surface that makes no row of its own. */
+const NONE_MADE: MadeRows = { madeWith: () => [], retain: () => undefined };
+
+/**
+ * The row at `site`, when it is an empty one (`isEmptyRow`) with the text its
+ * editor shows, which the graph may not hold yet; else null.
+ */
+function emptyRowAt({ nodeId, text }: IngestSite, made: MadeRows): TakenRow | null {
   const node = browserHost()
     .wireNodes()
-    .find((n) => n.id === site.nodeId);
-  return node !== undefined && isEmptyRow({ ...node, text: site.text });
+    .find((n) => n.id === nodeId);
+  const madeWith = made.madeWith(nodeId);
+  return node !== undefined && isEmptyRow({ ...node, text }, madeWith)
+    ? { id: nodeId, madeWith }
+    : null;
 }
 
 /** The row `id`'s text as the page holds it now, or undefined when it is gone. */
@@ -284,15 +301,16 @@ async function addTreeAt(
   tree: string,
   format: OutlineFormatId,
   site: IngestSite,
+  made: MadeRows,
   there: () => boolean,
 ): Promise<void> {
   const host = browserHost();
-  const empty = isEmptyAt(site);
+  const over = emptyRowAt(site, made);
   const { parent, position } = placeOf(site.nodeId);
   const added = await host.writes.addTree(tree, format, {
     parent,
-    ...(position === undefined ? {} : { position: empty ? position : position + 1 }),
-    ...(empty ? { over: site.nodeId } : {}),
+    ...(position === undefined ? {} : { position: over === null ? position + 1 : position }),
+    ...(over === null ? {} : { over }),
   });
   if (added === null) return;
   const { ids, text } = added;
@@ -312,27 +330,28 @@ async function commitIngest(
   outcome: IngestOutcome,
   site: IngestSite,
   insertText: InsertText,
-  retainNode: ((id: string) => void) | undefined,
+  made: MadeRows,
 ): Promise<void> {
   if ("text" in outcome) return insertText(outcome.text);
   if ("tree" in outcome) {
     const { tree, format } = outcome;
-    return whileThere((there) => addTreeAt(tree, format, site, there));
+    return whileThere((there) => addTreeAt(tree, format, site, made, there));
   }
-  retainNode?.(site.nodeId);
+  made.retain(site.nodeId);
   await browserHost().writes.attachFileToNode(site.nodeId, outcome.attach);
 }
 
 /**
  * A text host's port onto `handlers`, at the row `site` names when a
  * gesture comes: the claim is decided at once, and what it makes is written
- * there after. A surface with transient rows can retain the attachment's
- * target as soon as the claim is made, before the upload awaits.
+ * there after. A surface where a person makes empty rows says what it knows
+ * of them (`made`): the row an attachment goes into is kept as soon as the
+ * claim is made, before the upload awaits.
  */
 export function ingestPort(
   handlers: () => readonly IngestHandler[],
   site: () => IngestSite,
-  retainNode?: (id: string) => void,
+  made: MadeRows = NONE_MADE,
 ): IngestPort {
   return {
     accepts: (gesture, types) => handlers().some(({ match }) => takes(match, gesture, types)),
@@ -340,7 +359,7 @@ export function ingestPort(
       const at = site();
       const claim = claimOf(handlers(), ingested, at);
       if (claim === null) return false;
-      void commitIngest(claim.outcome, at, insertText, retainNode).catch((error: unknown) => {
+      void commitIngest(claim.outcome, at, insertText, made).catch((error: unknown) => {
         toast(`Nothing was made of that ${ingested.gesture}: ${wordsOf(error)}`);
       });
       return true;

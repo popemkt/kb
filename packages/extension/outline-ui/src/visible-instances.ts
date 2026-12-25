@@ -17,6 +17,7 @@ import {
   isRowOpen,
   type EdnRunner,
   type GroupSteps,
+  groupWhere,
   MAIN_OUTLINE_HOST,
   type NodeMap,
   openReferenceKey,
@@ -25,6 +26,8 @@ import {
   projectedRowKey,
   projectedRowOf,
   resultNodeIds,
+  type FrameRowsInput,
+  type RowCondition,
   type SchemaIndex,
   shownNode,
   shownNodeId,
@@ -69,6 +72,13 @@ export type VisibleInstance = InstanceRef & {
   lane?: VisibleLane;
   /** Set when the row sits in a group it can move out of by key. */
   group?: VisibleGroup;
+  /**
+   * What the view that lays the row out asks of a row made beside it: its
+   * filter, and the value of the row's group (DESIGN-UI.md → Adding to a
+   * frame). Unset when it asks nothing, and for a query's results, which are
+   * made where the query places them.
+   */
+  beside?: readonly RowCondition[];
 };
 
 /** Pages revealed per frame in paginating modes, keyed by frame node id. */
@@ -90,6 +100,8 @@ interface WalkContext {
   /** The slots around the outline's root frame, as its host renders it (`useSlotChain`). */
   chain: SlotChain;
   pages: FramePagesMap;
+  /** The rows drawn whatever page they fall on, as the outline keeps them. Default none. */
+  made?: FrameRowsInput["made"];
   /** The rows the reader opened, by place (`isRowOpen`). */
   expansion: Expansion;
   /** The references opened in place (`open-references`). */
@@ -103,9 +115,13 @@ interface WalkContext {
   out: VisibleInstance[];
 }
 
+/** The mark of a row whose view asks `beside` of a row made next to it; none when it asks nothing. */
+const asking = (beside: readonly RowCondition[]): Pick<VisibleInstance, "beside"> =>
+  beside.length === 0 ? {} : { beside };
+
 function emitProjectedRows(ctx: WalkContext, frame: ProjectedFrame): void {
   const { frameId, view, rowIds, keyFor } = frame;
-  const { nodes, schema, pages, days, today, out } = ctx;
+  const { nodes, schema, pages, made, days, today, out } = ctx;
   const { rendered, steps, groupFieldId } = frameRows({
     frameId,
     nodes,
@@ -113,16 +129,23 @@ function emitProjectedRows(ctx: WalkContext, frame: ProjectedFrame): void {
     view,
     rowIds,
     pages: pages[frameId],
+    made,
     day: days[frameId] ?? today,
   });
   for (const child of rendered) {
     const step = steps.get(child.id);
-    const row = { nodeId: child.id, instanceKey: keyFor(child.id) };
-    out.push(
-      step === undefined || groupFieldId === null
-        ? row
-        : { ...row, group: { frameId, fieldId: groupFieldId, ...step } },
-    );
+    const beside =
+      rowIds === undefined
+        ? [...view.params.filters, ...groupWhere(groupFieldId, step?.value ?? null)]
+        : [];
+    out.push({
+      nodeId: child.id,
+      instanceKey: keyFor(child.id),
+      ...asking(beside),
+      ...(step === undefined || groupFieldId === null
+        ? {}
+        : { group: { frameId, fieldId: groupFieldId, ...step } }),
+    });
   }
 }
 
@@ -141,7 +164,7 @@ interface ProjectedFrame {
  */
 function walkLanes(ctx: WalkContext, lanes: ProjectedFrame, chain: SlotChain): void {
   const { frameId, view, rowIds, keyFor } = lanes;
-  const { nodes, schema, pages, out } = ctx;
+  const { nodes, schema, pages, made, out } = ctx;
   const heads = frameRows({
     frameId,
     nodes,
@@ -149,6 +172,7 @@ function walkLanes(ctx: WalkContext, lanes: ProjectedFrame, chain: SlotChain): v
     view,
     rowIds,
     pages: pages[frameId],
+    made,
   }).rendered.map((row) => ({ nodeId: row.id, instanceKey: keyFor(row.id) }));
   heads.forEach((head, at) => {
     const from = out.length;
@@ -246,11 +270,12 @@ function walkVisibleInstances(
   nodeId: string,
   instanceKey: string,
   chain: SlotChain,
+  beside: readonly RowCondition[] = [],
 ): void {
   const { nodes, out } = ctx;
   const node = nodes.get(nodeId);
   if (!node) return;
-  out.push({ nodeId, instanceKey });
+  out.push({ nodeId, instanceKey, ...asking(beside) });
   // What is under a row is its shown node's (`lib/contextual-ref`), unless
   // that node is already shown above it.
   if (showsAncestor(instanceKey, node, ctx.schema)) return;
@@ -304,7 +329,8 @@ function walkRowChildren(
   }
 
   for (const child of frameRows({ frameId, nodes, schema, view }).rendered) {
-    walkVisibleInstances(ctx, child.id, childInstanceKey(instanceKey, child.id), inner);
+    const key = childInstanceKey(instanceKey, child.id);
+    walkVisibleInstances(ctx, child.id, key, inner, view.params.filters);
   }
 }
 
@@ -347,7 +373,8 @@ export function collectVisibleInstances(
   }
 
   for (const child of frameRows({ frameId: rootNodeId, nodes, schema, view }).rendered) {
-    walkVisibleInstances(ctx, child.id, outlineInstanceKey(child.id, nodes, host), inner);
+    const key = outlineInstanceKey(child.id, nodes, host);
+    walkVisibleInstances(ctx, child.id, key, inner, view.params.filters);
   }
   return out;
 }

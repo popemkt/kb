@@ -22,13 +22,17 @@ type OutlineFrame = Pick<
 
 /**
  * Where the outline shows a frame and when: the pane's outline `host`, the
+ * rows it draws whatever page they fall on (none: those it is told of), the
  * day its calendar is open at (none chosen: today) and the day it is now.
  */
 interface FrameAt {
   readonly host?: string;
+  readonly made?: FrameSubject["made"];
   readonly day?: string | null;
   readonly today?: string;
 }
+
+const NONE_MADE: FrameSubject["made"] = new Set();
 
 /**
  * A frame as the outline hands it to the frame view that lays it out, with
@@ -36,7 +40,7 @@ interface FrameAt {
  * draws a row's children when the view asks (`RowChildren`), adds the rows
  * it asks for (`addRow`, `addFrameRow`), says where each row is drawn
  * (`rowKey`, in the pane's outline `host`), and keeps how
- * many pages are revealed, which row a detail view shows and which day a
+ * many pages are revealed, which rows it made, which row a detail view shows and which day a
  * calendar is open at (`day`, today until one is chosen), so the rows a view
  * draws are the rows the outline's keyboard walk reaches.
  */
@@ -47,7 +51,7 @@ export function outlineFrameSubject(
   at: FrameAt = {},
 ): FrameSubject {
   const { frameId, instanceKey, isQuerySource } = frame;
-  const { host = MAIN_OUTLINE_HOST, day = null, today = todayNow() } = at;
+  const { host = MAIN_OUTLINE_HOST, made = NONE_MADE, day = null, today = todayNow() } = at;
   // Read when asked, so a frame that moved names its rows where it is now.
   const rowKey = (nodeId: string) =>
     isQuerySource
@@ -57,6 +61,7 @@ export function outlineFrameSubject(
     ...frame,
     rowKey,
     pages,
+    made,
     revealMorePages: () => useOutlineStore.getState().revealMorePages(frame.frameId),
     detail,
     showDetail: (nodeId) => useOutlineStore.getState().showDetail(frame.frameId, nodeId),

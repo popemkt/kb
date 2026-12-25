@@ -255,8 +255,8 @@ const GLOBAL_COMMANDS: readonly Command[] = [
       // The page's own title selected is the page, not a row to add one after.
       if (selected !== null && selected !== rootNodeId) {
         const parent = nodes.get(selected)?.parentId ?? WORKSPACE_ROOT_ID;
-        const made = await ctx.writes.createEmptyNode(parent, selected);
-        if (made !== null) ctx.outline.markTransient(made);
+        // GAP [[01MAQ6K48CT27VAY3WVX2ZB6HZ]] beside a card, it is made without the group's value
+        await ctx.writes.createEmptyNode(parent, selected);
         return;
       }
       const newId = ulid();

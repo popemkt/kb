@@ -15,6 +15,7 @@ import type { SidebarNavItem } from "../components/sidebar-row";
 import type { NodeIndex } from "../query";
 import type { QueryAnswers } from "./replica-queries";
 import { partOfGraph } from "./graph-projection";
+import type { HeldFromStart } from "./page-writes";
 import { schemaOf, type SchemaIndex } from "./schema";
 import { type NodeMap, WORKSPACE_ROOT_ID } from "./types";
 
@@ -66,8 +67,11 @@ export interface PageGraphPort {
    * moving.
    */
   readonly reached: (id: string) => PageGraphState | null;
-  /** Delete the row `id` while it is empty (`isEmptyRow`), here and on the server, without an undo step. */
-  readonly drop: (id: string) => void;
+  /**
+   * Delete the row `id` while it is empty (`isEmptyRow`; `madeWith` is what it
+   * was made with), here and on the server, without an undo step.
+   */
+  readonly drop: (id: string, madeWith: HeldFromStart["props"]) => void;
 }
 
 /** What a scope is read from: the snapshot and the scope's resolution. */

@@ -28,6 +28,7 @@ import {
 import { lockGestureRefusal, nodeLockOf, selectionRoots } from "@kb/model";
 import type { SelectionKeyAction } from "./selection-keymap";
 import { useOutlineStore, outlineNodes } from "./outline.store";
+import { stepOnto } from "./section-lines";
 import { enterFields } from "./value-slot-nav";
 import { zoomIntoRow, zoomOut } from "./outline-zoom";
 import { outlineHostOfInstance } from "./outline-hosts";
@@ -75,7 +76,7 @@ function createAfter({ nodeId, instanceKey }: ActionOf<"createAfter">): void {
     void createNodeBefore(first);
     return;
   }
-  void createTransientNode(node?.parentId ?? WORKSPACE_ROOT_ID, nodeId);
+  void createTransientNode(node?.parentId ?? WORKSPACE_ROOT_ID, nodeId, instanceKey);
 }
 
 /**
@@ -224,6 +225,7 @@ function deleteRow({ nodeId }: ActionOf<"delete">): void {
 
 const SELECTION_STEPS: SelectionSteps = {
   select: ({ nodeId, instanceKey }) => showing((store) => store.selectNode(nodeId, instanceKey)),
+  stepOnto: ({ line }) => stepOnto(line),
   extend: ({ direction }) => showing((store) => store.extendSelection(direction)),
   enterFields: ({ instanceKey, which }) => void enterFields(instanceKey, which),
   clear: () => useOutlineStore.getState().selectNode(null),
@@ -259,7 +261,7 @@ const SELECTION_STEPS: SelectionSteps = {
     }
   },
   createAfter,
-  createBefore: ({ nodeId }) => void createNodeBefore(nodeId),
+  createBefore: ({ nodeId, instanceKey }) => void createNodeBefore(nodeId, instanceKey),
   append,
   delete: deleteRow,
   runAction: (step) => void runKeyCall(step),

@@ -187,6 +187,7 @@ describe("mapSelectionKey", () => {
     expect(mapSelectionKey(key("O"), ctx("b"))).toEqual({
       type: "createBefore",
       nodeId: "b",
+      instanceKey: "tree/b",
     });
   });
 
@@ -368,8 +369,13 @@ describe("mapSelectionKey chord table (characterization)", () => {
     ["Alt+Tab", key("Tab", { altKey: true }), "b", { type: "indent", nodeId: "b" }],
     // 11. Case is the binding: o and O are two rows, not one plus a modifier.
     ["o", key("o"), "b", { type: "createAfter", nodeId: "b", instanceKey: "tree/b" }],
-    ["O", key("O"), "b", { type: "createBefore", nodeId: "b" }],
-    ["Shift+O", key("O", { shiftKey: true }), "b", { type: "createBefore", nodeId: "b" }],
+    ["O", key("O"), "b", { type: "createBefore", nodeId: "b", instanceKey: "tree/b" }],
+    [
+      "Shift+O",
+      key("O", { shiftKey: true }),
+      "b",
+      { type: "createBefore", nodeId: "b", instanceKey: "tree/b" },
+    ],
     // 12. Delete, either key.
     ["Backspace", key("Backspace"), "c", { type: "delete", nodeId: "c", instanceKey: "tree/c" }],
     ["Delete", key("Delete"), "c", { type: "delete", nodeId: "c", instanceKey: "tree/c" }],
@@ -415,6 +421,7 @@ describe("mapSelectionKey chord table (characterization)", () => {
 const page = (takesRows = true) => ({
   titleKey: "title/p",
   restingRow: () => ({ nodeId: "b", instanceKey: "tree/b" }),
+  sectionLine: () => null,
   lastRow: () => ({ nodeId: "c", instanceKey: "tree/c" }),
   takesRows,
 });

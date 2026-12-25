@@ -14,7 +14,6 @@ import {
   type BulletShape,
 } from "../lib/bullet-mode.ts";
 import type { OutlineNode } from "../lib/types";
-import { useRowTab } from "./row-tab";
 
 interface BulletProps extends OutlineBulletOptions {
   node: OutlineNode;
@@ -35,14 +34,6 @@ interface BulletProps extends OutlineBulletOptions {
    * that starts on a bullet scrolls the page.
    */
   onCarry?: ((press: CarryPress) => void) | undefined;
-  /**
-   * The bullet is its row's keyboard way to fold what is under it: a row
-   * with no outline keymap (a References row) has no other. It then takes
-   * Tab and says whether it is open (`aria-expanded`); Enter or Space
-   * clicks it. An outline row's bullet folds by the outline's keys, so it
-   * stays out of the tab order.
-   */
-  focusable?: boolean | undefined;
 }
 
 /**
@@ -177,18 +168,9 @@ export function BulletMark({ node }: { readonly node: OutlineNode }) {
   );
 }
 
-export function Bullet({
-  node,
-  onClick,
-  onMouseDown,
-  onMenu,
-  onCarry,
-  focusable,
-  ...options
-}: BulletProps) {
+export function Bullet({ node, onClick, onMouseDown, onMenu, onCarry, ...options }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
-  const tab = useRowTab();
   const press = usePressGesture({ menu: onMenu, carry: onCarry });
   // Heard on a bullet with something to offer; the platform keeps the rest.
   const heard = onMenu === undefined && onCarry === undefined ? null : press;
@@ -203,14 +185,11 @@ export function Bullet({
         "bullet-container group/bullet relative flex h-6 w-6 shrink-0 items-center justify-center",
         "rounded-sm hover:bg-foreground/5 transition-colors duration-100",
         "cursor-pointer [-webkit-touch-callout:none]",
-        focusable === true && "outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
         onCarry !== undefined && "touch-pan-y",
       )}
       style={appearance.isSys ? { opacity: BULLET_SYS_OPACITY } : undefined}
-      tabIndex={focusable === true ? tab : -1}
-      aria-expanded={
-        focusable === true && options.collapsible === true ? options.collapsed !== true : undefined
-      }
+      // Its row answers the keyboard: the row's keys do what a press here does.
+      tabIndex={-1}
       data-bullet-kind={appearance.kind}
       data-bullet-ref={appearance.isRef ? "true" : undefined}
       data-bullet-sys={appearance.isSys ? "true" : undefined}

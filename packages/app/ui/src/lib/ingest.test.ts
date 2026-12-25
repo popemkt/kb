@@ -14,6 +14,8 @@ import {
   type AddedTree,
   type Ingested,
   type IngestHandler,
+  type MadeRows,
+  type PropValue,
 } from "@kb/ui-sdk";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 
@@ -227,10 +229,11 @@ describe("a pasted outline's source row", () => {
     shown = nodes;
     host.setNodes([]);
   };
-  const paste = () =>
+  const paste = (made?: MadeRows) =>
     ingestPort(
       () => [outline],
       () => ({ nodeId: "n.source", text: "" }),
+      made,
     ).offer({ ...pasted, text: "- one" }, refuseText);
 
   beforeAll(() => syncUiPlugins([testHostPlugin(host)]));
@@ -245,7 +248,23 @@ describe("a pasted outline's source row", () => {
 
   it("is given to the tree as the row it takes the place of", () => {
     expect(paste()).toBe(true);
-    expect(places).toEqual([{ parent: "n.parent", position: 0, over: "n.source" }]);
+    expect(places).toEqual([
+      { parent: "n.parent", position: 0, over: { id: "n.source", madeWith: [] } },
+    ]);
+  });
+
+  it("is one with the values it was made with alone, and none with any other", () => {
+    const doing: PropValue = { t: "ref", v: "o.doing" };
+    const madeWith = [{ field: "f.status", value: doing }];
+    const made: MadeRows = { madeWith: () => madeWith, retain: () => undefined };
+    const row = { ...wire("n.source", ""), props: { "f.status": [doing] } };
+    show(wire("n.parent", "parent", ["n.source"]), row);
+    paste(made);
+    paste();
+    expect(places).toEqual([
+      { parent: "n.parent", position: 0, over: { id: "n.source", madeWith } },
+      { parent: "n.parent", position: 1 },
+    ]);
   });
 
   it("gives the caret to the server's last row once that row reaches the page", async () => {

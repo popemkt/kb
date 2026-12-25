@@ -32,6 +32,9 @@ export type PropValue =
   | { t: "date"; v: string }
   | { t: "ref"; v: NodeId };
 
+/** Whether two values are one: the same kind, holding the same. */
+export const sameValue = (a: PropValue, b: PropValue): boolean => a.t === b.t && a.v === b.v;
+
 /** Everything is a node — fields and tags included. */
 export interface KbNode {
   id: NodeId;

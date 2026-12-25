@@ -138,7 +138,7 @@ describe("a definition's instances", () => {
   it("fold what is under them open by the bullet, as a reference does", async () => {
     await draw(TAG, 3);
     const bullet = present(rows()[2]?.querySelector<HTMLElement>("[data-bullet-kind]"), "a bullet");
-    expect(bullet.getAttribute("aria-expanded")).toBe("false");
+    expect(rows()[2]?.getAttribute("aria-expanded")).toBe("false");
     await act(async () => bullet.click());
     expect(ids()).toEqual(["n.task-2", "n.task-1", "n.task-0", "n.step"]);
     expect(getPath()).toBe(`/outline/${TAG}`);

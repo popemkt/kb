@@ -9,7 +9,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { outlineInstanceKey, providedFrameViews, schemaOf, syncUiPlugins } from "@kb/ui-sdk";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS, type PropValue } from "@kb/model";
@@ -268,7 +268,10 @@ describe("a calendar over a date field", () => {
       "the day's + Add",
     );
     expect(add.tagName).toBe("BUTTON");
-    await act(async () => add.click());
+    await act(async () => {
+      add.click();
+      await vi.dynamicImportSettled();
+    });
     const children = wire().find((n) => n.id === "plan")?.children ?? [];
     const added = present(
       children.find((id) => !["a1", "a2", "a3", "a4"].includes(id)),

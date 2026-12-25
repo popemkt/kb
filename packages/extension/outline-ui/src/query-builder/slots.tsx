@@ -24,7 +24,7 @@ import {
   type PropValue,
   type FieldHandle,
 } from "@kb/ui-sdk";
-import type { FieldType } from "@kb/model";
+import { sameValue, type FieldType } from "@kb/model";
 import { FieldPicker, PickerInput } from "../field-picker";
 import { ValueSlot } from "../value-slot";
 import { toggledValue } from "../value-kind";
@@ -209,8 +209,6 @@ export interface ValuesSlotProps {
   /** How the values are drawn at rest: in a box, or as chips that are their own. */
   tone?: "value" | "chips";
 }
-
-const sameValue = (a: PropValue, b: PropValue) => a.t === b.t && a.v === b.v;
 
 /**
  * A slot holding a field's values: at rest a button that shows them, and

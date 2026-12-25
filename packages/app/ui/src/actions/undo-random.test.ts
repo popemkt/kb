@@ -63,6 +63,8 @@ const GESTURES: Readonly<Record<string, (row: Row, n: number) => Promise<unknown
     }),
 };
 
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
 const gesture = fc.record({
   kind: fc.constantFrom(...Object.keys(GESTURES)),
   row: fc.nat(40),
@@ -85,12 +87,16 @@ describe("the history over any run of gestures", () => {
           if (on !== undefined) await GESTURES[kind]?.(on, n);
         }
         useOutlineStore.getState().selectNode(null);
+        // The rows left empty go, which is a write.
+        await settled();
         const ended = graph();
         told.length = 0;
         while (await mutations.undo());
+        await settled();
         expect(told.join("\n")).toBe("");
         expect(graph()).toEqual(began);
         while (await mutations.redo());
+        await settled();
         expect(told.join("\n")).toBe("");
         expect(graph()).toEqual(ended);
       }),

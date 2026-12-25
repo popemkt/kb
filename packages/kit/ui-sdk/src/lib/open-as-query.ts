@@ -28,5 +28,5 @@ export async function openAsQuery(
     tags: [],
     props: [{ field: SYSTEM_IDS.queryField, value: { t: "str", v: conditionsEdn(conditions) } }],
   });
-  if (added !== null) open(added.id);
+  if (added !== null) open(added);
 }

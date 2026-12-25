@@ -181,30 +181,27 @@ describe("node page references", () => {
     );
 
     // The place's own bullet folds the place.
-    await act(async () => bulletOf('[data-reference-place="n.project"] >').click());
+    await act(async () => bulletOf('[data-reference-place="n.project"]').click());
     expect(count("[data-reference-place] [data-backlink-id]")).toBe(0);
   });
 
-  it("folds by bullets that Tab reaches and that say whether they are open", async () => {
+  it("says on each row whether it is open, and folds it by its bullet without opening it", async () => {
     await draw(TARGET);
     await openReferences("Mentioned in");
-    const referrer = bulletOf('[data-backlink-id="n.decision"]');
-    const place = bulletOf('[data-reference-place="n.project"] >');
-    // A row that holds nothing to fold keeps its bullet out of the tab order.
-    const leaf = bulletOf('[data-backlink-id="n.follow-up"]');
-    expect([referrer.tabIndex, place.tabIndex, leaf.tabIndex]).toEqual([0, 0, -1]);
-    expect(referrer.getAttribute("aria-expanded")).toBe("false");
-    expect(place.getAttribute("aria-expanded")).toBe("true");
-    expect(leaf.hasAttribute("aria-expanded")).toBe(false);
+    const place = () =>
+      present(find('[data-reference-place="n.project"] [data-node-row]'), "place");
+    const rowOf = (id: string) => present(find(`[data-backlink-id="${id}"] [data-node-row]`), id);
+    expect(rowOf("n.decision").getAttribute("aria-expanded")).toBe("false");
+    expect(place().getAttribute("aria-expanded")).toBe("true");
+    // A row that holds nothing to fold says nothing of it.
+    expect(rowOf("n.follow-up").hasAttribute("aria-expanded")).toBe(false);
 
-    // Enter on the bullet is the bullet's (a button's click), never the row's open.
-    await act(async () => {
-      const page = present(referrer.ownerDocument.defaultView, "the bullet's window");
-      referrer.dispatchEvent(new page.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
+    const bullet = bulletOf('[data-backlink-id="n.decision"]');
+    // The row's keys fold it, as an outline row's do, so its bullet is no Tab stop.
+    expect(bullet.tabIndex).toBe(-1);
+    await act(async () => bullet.click());
     expect(useGraphStore.getState().rootNodeId).toBe(TARGET);
-    await act(async () => referrer.click());
-    expect(bulletOf('[data-backlink-id="n.decision"]').getAttribute("aria-expanded")).toBe("true");
+    expect(rowOf("n.decision").getAttribute("aria-expanded")).toBe("true");
   });
 
   it("lays Link over the words' end, never over a tag chip", async () => {

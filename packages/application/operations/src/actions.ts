@@ -45,6 +45,7 @@ import {
   PropValueSchema,
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
+import type { AdmitAdd } from "./node-add-matching.ts";
 import { placedGraph, placeOf } from "./place.ts";
 import { datalogRows, type NodeIndex, type QueryEngineService } from "@kb/query";
 
@@ -56,7 +57,7 @@ export const nodeAddDef = {
   id: "node.add",
   title: "Add node",
   description:
-    "Create a node with optional props, parent, position (index in its sibling group; the end when omitted), and tags. An omitted parent puts it where captures go, the capture target (today's node while days is on and its captures setting says today); pass parent: null for the top level. matching names a query node: the node also gets the tags and values its conditions require and goes under the parent a child-of names, and unmet says how many conditions could not be written for it.",
+    "Create a node with optional props, parent, position (index in its sibling group; the end when omitted), and tags. An omitted parent puts it where captures go, the capture target (today's node while days is on and its captures setting says today); pass parent: null for the top level. matching names a query node: the node also gets the tags and values its conditions require and goes under the parent a child-of names, and nothing is added when the query would still not answer it (a choice between values, a text it does not hold).",
   mode: { kind: "write" } as const,
   targets: ["parent"],
   mints: "id",
@@ -86,8 +87,6 @@ export const nodeAddDef = {
   outputSchema: z.object({
     id: z.string(),
     node: z.record(z.string(), z.unknown()),
-    /** With `matching`: how many of the query's conditions the node was not made to hold. */
-    unmet: z.number().int().nonnegative().optional(),
   }),
 } satisfies ActionDefinition;
 
@@ -312,17 +311,6 @@ function cloneNode(n: KbNode): KbNode {
   };
 }
 
-/**
- * Write `entries` into `props`. What "set" means is the field's to say: a
- * many-valued field gains the value, and a `cardinality: one` field has it
- * *replaced* — the setting takes the new value in this same transaction,
- * whichever surface asked (CLI `kb set`, MCP, the UI's plans, undo). Two
- * entries for one single-valued field in one call still land both, and
- * `txIntegrityError` refuses that, because it names two values for one slot.
- */
-// A field's cardinality is read from the plan graph, which holds stored
-// nodes only. A field is never virtual (the virtual nodes are saved queries),
-// so this reads what the session index would.
 function isInSubtree(stored: StoredGraph, rootId: NodeId, targetId: NodeId): boolean {
   const stack = [targetId];
   const seen = new Set<NodeId>();
@@ -419,7 +407,10 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
   stored: StoredGraph,
   input: PlacedAddInput,
   made: readonly KbNode[],
-): Effect.fn.Return<{ id: string; node: KbNode; upserts: KbNode[] }, DomainError> {
+): Effect.fn.Return<
+  { id: string; node: KbNode; upserts: KbNode[]; graph: IndexedNodes },
+  DomainError
+> {
   const at = yield* currentIso;
   const id = input.id ?? (yield* freshId);
   const { graph, upserts } = placedGraph(stored, made);
@@ -427,24 +418,27 @@ const planNodeAddEffect = Effect.fn("node.add.plan")(function* (
   const { node, written } = yield* syncDomain(() =>
     planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
   );
-  return { id, node, upserts: upserts([...defined, ...written]) };
+  return { id, node, upserts: upserts([...defined, ...written]), graph };
 });
 
 /**
  * One add at the place `place` answers over the graph it is planned from,
  * committed on that state (`persistPlannedEffect`): a place made for it, a
  * day say, is planned again over what another writer made meanwhile, never
- * written over it.
+ * written over it. The node is asked for as planned (`admit`), before any of
+ * it is written.
  */
 const commitAddEffect = Effect.fn("node.add.commit")(function* <R>(
   input: Omit<z.infer<typeof nodeAddDef.inputSchema>, "parent">,
   place: (stored: StoredGraph) => Effect.Effect<CapturePlan, DomainError, R>,
+  admit: AdmitAdd = () => Effect.void,
 ): Effect.fn.Return<{ id: string; node: KbNode }, DomainError, KbWriteEnv | R> {
   const ctx = yield* KbCtx;
   const id = input.id ?? (yield* freshId);
   const plan = Effect.fn("node.add.placed")(function* (stored: StoredGraph) {
     const { parent, upserts: made } = yield* place(stored);
-    const add = yield* planNodeAddEffect(stored, { ...input, id, parent }, made);
+    const { graph, ...add } = yield* planNodeAddEffect(stored, { ...input, id, parent }, made);
+    yield* admit(add.node, graph);
     return { ...add, deletes: [] };
   });
   const planned = yield* persistPlannedEffect(ctx, plan, forcedBy(input));
@@ -455,18 +449,17 @@ const commitAddEffect = Effect.fn("node.add.commit")(function* <R>(
 /** `node.add`: one node at the place its input names ({@link placeOf}), the capture target's when it names none. */
 export const nodeAddEffect = Effect.fn("node.add")(function* (
   asked: z.infer<typeof nodeAddDef.inputSchema>,
-): Effect.fn.Return<{ id: string; node: KbNode; unmet?: number }, DomainError, KbCaptureEnv> {
+): Effect.fn.Return<{ id: string; node: KbNode }, DomainError, KbCaptureEnv> {
   // The query's reading loads with the first matching add, so a `kb add` that
   // matches nothing parses no EDN (harness/cli-closure-budgets.json).
   const { matching } = asked;
-  const { input, unmet } =
+  const { input, admit } =
     matching === undefined
-      ? { input: asked, unmet: undefined }
+      ? { input: asked, admit: undefined }
       : yield* Effect.promise(() => import("./node-add-matching.ts")).pipe(
           Effect.flatMap(({ withMatchingEffect }) => withMatchingEffect(asked, matching)),
         );
-  const added = yield* commitAddEffect(input, (stored) => placeOf(input.parent, stored));
-  return unmet === undefined ? added : { ...added, unmet };
+  return yield* commitAddEffect(input, (stored) => placeOf(input.parent, stored), admit);
 });
 
 /**

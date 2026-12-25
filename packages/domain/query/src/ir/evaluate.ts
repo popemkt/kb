@@ -9,7 +9,7 @@
  * different kinds are in no order. The shared contract property
  * (`evaluate.test.ts`) holds the two to one answer.
  */
-import { own, type ClockSample, type KbNode, type NodeId } from "@kb/model";
+import { own, type ClockSample, type KbNode, type NodeGraph, type NodeId } from "@kb/model";
 import { graphReadsIn, type DerivedRef } from "../index/derived.ts";
 import {
   canonicalConditions,
@@ -45,7 +45,7 @@ export interface ConditionGraph {
  * once per attribute.
  */
 export function conditionGraph(
-  nodes: ReadonlyMap<NodeId, KbNode>,
+  nodes: Pick<NodeGraph, "get" | "has" | "values">,
   derived: readonly DerivedRef[],
   clock?: ClockSample,
 ): ConditionGraph {

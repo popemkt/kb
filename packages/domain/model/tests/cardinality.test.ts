@@ -4,12 +4,17 @@
  * write passes.
  */
 import { describe, expect, test } from "bun:test";
+import fc from "fast-check";
 import {
+  IndexedNodes,
   SYSTEM_IDS,
   cardinalityOf,
+  planNodeAdd,
+  projectPropEdits,
   StoreState,
   txIntegrityError,
   type KbNode,
+  type PropEntry,
 } from "../src/index.ts";
 import { bundledSeed } from "@kb/bundled";
 
@@ -119,5 +124,65 @@ describe("cardinality: one", () => {
     ]) {
       expect(cardinalityOf(byId.get(id)?.props, () => undefined)).toBe("many");
     }
+  });
+});
+
+const ref = (v: string) => ({ t: "ref" as const, v });
+
+describe("a field holds a reference once", () => {
+  const LINKS = node("f.links", {
+    [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: SYSTEM_IDS.ftRef }],
+  });
+  const graph = () =>
+    IndexedNodes.of([
+      MULTI,
+      LINKS,
+      ...["a", "b", "c"].map((id) => node(id)),
+      node("t.job", { [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)] }),
+    ]);
+  const refArb = fc.constantFrom("a", "b", "c").map(ref);
+  const entryArb: fc.Arbitrary<PropEntry> = fc.oneof(
+    refArb.map((value) => ({ field: "f.links", value })),
+    fc.constantFrom(1, 2).map((v) => ({ field: "f.multi", value: num(v) })),
+  );
+
+  test("however a write says it, and a literal as many times as it is set", () => {
+    fc.assert(
+      fc.property(fc.array(fc.array(entryArb, { maxLength: 4 }), { maxLength: 6 }), (writes) => {
+        const g = graph();
+        const { node: made } = planNodeAdd(g, { text: "n", props: writes[0] ?? [] }, "n", AT);
+        let props = made.props;
+        for (const setProps of writes.slice(1))
+          props = projectPropEdits(g, { id: "n", props }, { setProps });
+        const said = writes.flat();
+        const of = (field: string) => said.flatMap((e) => (e.field === field ? [e.value.v] : []));
+        // In the order each was first said.
+        expect((props["f.links"] ?? []).map((v) => v.v)).toEqual([...new Set(of("f.links"))]);
+        expect((props["f.multi"] ?? []).map((v) => v.v)).toEqual(of("f.multi"));
+      }),
+    );
+  });
+
+  test("a tag named twice, as a tag and as a value, is on the node once", () => {
+    const { node: made } = planNodeAdd(
+      graph(),
+      {
+        text: "n",
+        props: [{ field: SYSTEM_IDS.typeField, value: ref("t.job") }],
+        tags: ["t.job", "t.job"],
+      },
+      "n",
+      AT,
+    );
+    expect(made.props[SYSTEM_IDS.typeField]).toEqual([ref("t.job")]);
+  });
+
+  test("a pair a store holds already stays until the value is taken out, which takes both", () => {
+    const held = { id: "n", props: { "f.links": [ref("a"), ref("a")] } };
+    const g = graph();
+    const added = projectPropEdits(g, held, { setProps: [{ field: "f.links", value: ref("b") }] });
+    expect(added["f.links"]).toEqual([ref("a"), ref("a"), ref("b")]);
+    const out = projectPropEdits(g, held, { unsetProps: [{ field: "f.links", value: ref("a") }] });
+    expect(out["f.links"]).toBeUndefined();
   });
 });

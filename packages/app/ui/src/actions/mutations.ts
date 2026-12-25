@@ -33,6 +33,7 @@ import {
   planIndent,
   planInitializeProp,
   planInsertSibling,
+  planMade,
   planMakeDefaultView,
   planMergeInto,
   planMergeWithPrevious,
@@ -71,9 +72,13 @@ import {
 } from "@/actions/plan";
 import {
   type DocumentWrite,
+  type HeldBySplit,
+  type HeldFromStart,
+  type MatchingAdd,
   type PageWrites,
   type PropValue,
   type RefCreation,
+  type TakenRow,
   toast,
   wordsOf,
   WORKSPACE_ROOT_ID,
@@ -91,8 +96,6 @@ const AddedTreeSchema = z.object({
   ids: z.array(z.string()),
   text: z.array(z.object({ kind: z.enum(["tag", "field", "ref"]), text: z.string() })).default([]),
 });
-/** `node.add`'s answer, as far as a matching add reads it. */
-const AddedSchema = z.object({ unmet: z.number().optional() });
 
 /** A size in whole megabytes, as a toast says it. */
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
@@ -310,6 +313,8 @@ async function runPlanIn(
   const inverse = inverseOf(result.commits ?? [], plan.undoText);
   if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
   const { focusId, focusCursor = 0, focusInstanceKey } = result;
+  // Before it opens: a view that pages its rows draws a row made wherever it falls.
+  for (const [id, madeWith] of plan.made ?? []) editor().markTransient(id, madeWith);
   // Its row where the page is being edited: at the instance the write names,
   // else the one the editor resolves.
   if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
@@ -382,7 +387,7 @@ interface WriteScope {
   readonly writes: () => PageWrites;
 }
 
-function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
+function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
   return {
     async updateNodeContent(id: string, content: string): Promise<void> {
       const store = useGraphStore.getState();
@@ -436,36 +441,32 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
       );
     },
 
-    async createEmptyNode(parentId: string, afterSiblingId: string | null): Promise<string | null> {
-      const newId = ulid();
-      let ok = false;
-      if (afterSiblingId !== null) {
-        // Directly below it in its group, a top-level row's included.
-        ok = await applyPlan(planInsertSibling(wire(), afterSiblingId, "after", newId));
-      } else if (parentId === WORKSPACE_ROOT_ID) {
-        ok = await applyPlan(planAddRootNode("", newId));
-      } else {
-        ok = await applyPlan(planAddChild(wire(), parentId, newId, ""));
-      }
-      if (!ok) return null;
-      // F4: single activation via runOptimistic — no post-await re-activation.
-      return newId;
-    },
-
-    async addMatchingNode(
-      add: Parameters<PageWrites["addMatchingNode"]>[0],
-    ): ReturnType<PageWrites["addMatchingNode"]> {
+    async createEmptyNode(
+      parentId: string,
+      afterSiblingId: string | null,
+      held?: HeldFromStart,
+    ): Promise<string | null> {
       const id = ulid();
-      const result = await runPlan(planAddMatching(id, add));
-      if (!result.ok) return null;
-      const added = AddedSchema.safeParse(result.outputs?.[0]);
-      return { id, unmet: added.success ? (added.data.unmet ?? 0) : 0 };
+      const planned =
+        afterSiblingId !== null
+          ? // Directly below it in its group, a top-level row's included.
+            planInsertSibling(wire(), afterSiblingId, "after", id, held)
+          : parentId === WORKSPACE_ROOT_ID
+            ? planAddRootNode("", id, held)
+            : planAddChild(wire(), parentId, id, "", held);
+      return (await applyPlan(planMade(planned, id, held))) ? id : null;
     },
 
-    async createEmptyNodeBefore(beforeId: string): Promise<string | null> {
+    async addMatchingNode(add: MatchingAdd): Promise<string | null> {
+      const id = ulid();
+      return (await applyPlan(planAddMatching(id, add))) ? id : null;
+    },
+
+    async createEmptyNodeBefore(beforeId: string, held?: HeldFromStart): Promise<string | null> {
+      const id = ulid();
       // Directly above it in its group, a top-level row's included.
-      const newId = ulid();
-      return (await applyPlan(planInsertSibling(wire(), beforeId, "before", newId))) ? newId : null;
+      const planned = planInsertSibling(wire(), beforeId, "before", id, held);
+      return (await applyPlan(planMade(planned, id, held))) ? id : null;
     },
   };
 }
@@ -534,14 +535,14 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
       id: string,
       cursor: number | "end",
       instanceKey?: string,
-    ): Promise<string | null> {
+      held?: HeldBySplit,
+    ): Promise<void> {
       // An open row splits into its first child, as Tana does: open where it
       // is drawn, the row being edited when no instance is named.
       const page = pageEditor().getState();
       const row = instanceKey ?? (page.activeNodeId === id ? page.activeInstanceKey : null);
       const open = row === null ? pageRows().get(id)?.collapsed === false : page.isOpen(row);
-      const split = planSplit(wire(), id, cursor, ulid(), { open, instanceKey });
-      return (await applyPlan(split)) ? split.emptyId : null;
+      await applyPlan(planSplit(wire(), id, cursor, ulid(), { open, instanceKey, held }));
     },
 
     async deleteNode(
@@ -700,14 +701,17 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
 }
 
 /**
- * Delete the row `id` while it is an empty one, with no undo step of its own;
- * null when it is not, or is refused here. Nobody asked for it to go, so it
+ * Delete the row `id`, made with `madeWith`, while it is an empty one, with no
+ * undo step of its own; null when it is not, or is refused here. Nobody asked for it to go, so it
  * stays without a word when the server refuses: another writer has put
  * something in it, or under it, by then.
  */
-export async function dropEmptyRow(id: string): Promise<Invoked | null> {
+export async function dropEmptyRow(
+  id: string,
+  madeWith: HeldFromStart["props"],
+): Promise<Invoked | null> {
   const row = wire().find((node) => node.id === id);
-  if (row === undefined || !isEmptyRow(row)) return null;
+  if (row === undefined || !isEmptyRow(row, madeWith)) return null;
   const gone = await writeHere({ id: "node.delete", input: { id } }, { words: () => null });
   return gone.receipt.status === "failed" ? null : gone;
 }
@@ -717,9 +721,9 @@ export async function dropEmptyRow(id: string): Promise<Invoked | null> {
  * that step: once the server has taken the tree, so a refused one leaves the
  * row. The row of a paste taken back meanwhile stays.
  */
-async function replaced(step: UndoEntry, over: string): Promise<void> {
+async function replaced(step: UndoEntry, over: TakenRow): Promise<void> {
   if (!useGraphStore.getState().undoStack.includes(step)) return;
-  const gone = await dropEmptyRow(over);
+  const gone = await dropEmptyRow(over.id, over.madeWith);
   if (gone === null) return;
   const restore = inverseOf(gone.commits ?? []);
   step.inverse = [...restore, ...step.inverse];

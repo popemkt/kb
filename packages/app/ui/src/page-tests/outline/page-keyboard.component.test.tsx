@@ -11,11 +11,18 @@ import { present } from "@kb/model";
 import {
   asInstance,
   getCaretSerializedOffset,
+  outlineHostOfPane,
   outlineInstanceKey,
+  PaneContext,
   syncUiPlugins,
 } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
-import { OutlineColumn, outlineNodes, useOutlineStore } from "@kb/outline-ui";
+import {
+  OutlineColumn,
+  outlineNodes,
+  releaseOutlineKeyboard,
+  useOutlineStore,
+} from "@kb/outline-ui";
 import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { useGraphStore } from "@/stores/graph.store";
@@ -284,6 +291,53 @@ describe("the page's keyboard", () => {
     await settle();
     expect(document.activeElement).toBe(text);
     expect(store().activeNodeId).toBe(first);
+  });
+
+  it("is left with a row still empty when its pane shows another page", async () => {
+    root = createRoot(container);
+    for (const onItsValue of [false, true]) {
+      await act(async () => root.render(<OutlineColumn root={PAGE} />));
+      await settle();
+      await press("Enter");
+      const made = present(store().activeNodeId, "the empty row");
+      expect(rowsOf(PAGE)).toContain(made);
+      if (onItsValue) act(() => releaseOutlineKeyboard(made));
+      await act(async () => root.render(<OutlineColumn root="n.root-b" />));
+      await settle();
+      expect(rowsOf(PAGE)).not.toContain(made);
+    }
+  });
+
+  it("goes to the page of another pane, and leaves it the empty row pressed there", async () => {
+    root = createRoot(container);
+    const panes = (
+      <>
+        <OutlineColumn root={PAGE} />
+        <PaneContext.Provider value="p2">
+          <OutlineColumn root={PAGE} />
+        </PaneContext.Provider>
+      </>
+    );
+    await act(async () => root.render(panes));
+    await settle();
+    const [, beside] = container.querySelectorAll<HTMLElement>("[data-page-keyboard]");
+    await press("Enter");
+    const made = present(rowsOf(PAGE).at(-1), "the empty row");
+    expect(store().activeNodeId).toBe(made);
+    // A press on the row in the other pane enters the pane before it lands on the row.
+    await act(async () => present(beside, "the other pane's page").focus());
+    await settle();
+    expect(store().selectedNodeId).toBeNull();
+    expect(rowsOf(PAGE)).toContain(made);
+    const key = outlineInstanceKey(made, outlineNodes(), outlineHostOfPane("p2"));
+    await act(async () => store().activateNode(made, 0, key));
+    await settle();
+    expect(store()).toMatchObject({ activeNodeId: made, activeInstanceKey: key });
+    // Left there for another row, it goes.
+    const [first = ""] = rowsOf(PAGE);
+    await act(async () => store().selectNode(first));
+    await settle();
+    expect(rowsOf(PAGE)).not.toContain(made);
   });
 
   it("is the page's again when a row moves off it", async () => {

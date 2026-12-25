@@ -280,7 +280,7 @@ describe("a tab that comes back to what another writer made meanwhile", () => {
   });
 
   it("leaves the empty row it cleaned up, without a word, once another wrote in it or under it", async () => {
-    browserHost().graph.drop("n.empty");
+    browserHost().graph.drop("n.empty", []);
     await settle();
     expect(page()?.getNode("n.empty")).toBeUndefined();
     await server.write("node.update", { id: "n.empty", text: "theirs" });
@@ -292,13 +292,13 @@ describe("a tab that comes back to what another writer made meanwhile", () => {
     expect(said()).toEqual([]);
 
     // Not empty any more, so it is not cleaned up at all.
-    browserHost().graph.drop("n.empty");
+    browserHost().graph.drop("n.empty", []);
     await back();
     expect(server.text("n.empty")).toBe("theirs");
   });
 
   it("takes the empty row it cleaned up when nobody wrote in it", async () => {
-    browserHost().graph.drop("n.empty");
+    browserHost().graph.drop("n.empty", []);
     await server.write("node.update", { id: OTHER, text: "renamed" });
     await back();
     expect(server.text("n.empty")).toBeUndefined();

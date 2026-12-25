@@ -35,6 +35,7 @@ import {
 import { backToRow } from "./back-to-row";
 import { useOutlineHost } from "./outline-host";
 import { outlineSource, releaseOutlineKeyboard, useOutlineStore } from "./outline.store";
+import { sectionLineBeside, stepOnto } from "./section-lines";
 import { rowAfter } from "./row-after";
 import { ValueSlot } from "./value-slot";
 import { FieldPicker } from "./field-picker";
@@ -342,7 +343,8 @@ function valueKeys(values: readonly PropValue[]): Array<{ key: string; value: Pr
  * The keyboard leaves a node's fields for its row (`FieldHandle.leave`):
  * `back` goes back to the row from the focused value (`backToRow`), `up`
  * edits its text at the end, `down` edits the row after it (`rowAfter`,
- * drawn by outline host `host`). Drawn under no row instance (a story, a
+ * drawn by outline host `host`), or is on the next its page's sections draw
+ * (`sectionLineBeside`). Drawn under no row instance (a story, a
  * test), it stays.
  */
 function leaveFields(
@@ -358,7 +360,12 @@ function leaveFields(
     s.activateNode(nodeId, rowTextOf(outlineSource(), nodeId).text.length, instanceKey);
   else {
     const next = rowAfter(instanceKey, nodeId, host);
-    if (next !== null) s.activateNode(next.nodeId, 0, next.instanceKey);
+    if (next !== null) {
+      s.activateNode(next.nodeId, 0, next.instanceKey);
+      return;
+    }
+    const below = sectionLineBeside(instanceKey, 1);
+    if (below !== null) stepOnto(below);
   }
 }
 
@@ -483,10 +490,10 @@ function ValueItem({
       data-field-value="true"
     >
       <div className={cn("min-w-0", !inline && "flex-1")}>{children}</div>
-      {onRemove !== null &&
-        (inline ? (
-          <ChipRemoveButton onRemove={onRemove} />
-        ) : (
+      {inline && onRemove !== null && <ChipRemoveButton onRemove={onRemove} />}
+      {/* Beside the value, or over its end where the surface says (`.kb-value-actions`). */}
+      <span className="kb-value-actions">
+        {onRemove !== null && !inline && (
           <Reveal by="value" touch="focus" className="h-6 shrink-0">
             <IconButton
               label="Remove this value"
@@ -499,8 +506,9 @@ function ValueItem({
               }}
             />
           </Reveal>
-        ))}
-      {onAdd !== null && <AddValueButton onAdd={onAdd} />}
+        )}
+        {onAdd !== null && <AddValueButton onAdd={onAdd} />}
+      </span>
     </div>
   );
 }
@@ -536,16 +544,17 @@ function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
 
 /**
  * The mouse's way to add a value: a "+" in the trailing space of the last
- * value, shown while the field is hovered or holds the focus. Its slot is
- * zero-width, so it costs no line and no width — adding is Enter at the end
- * of a value, or the picker, for the keyboard.
+ * value, shown while the field is hovered or holds the focus. Its slot
+ * takes no width beside a value (`--kb-add-value-width`), so it costs no
+ * line — adding is Enter at the end of a value, or the picker, for the
+ * keyboard.
  */
 function AddValueButton({ onAdd }: { onAdd: () => void }) {
   return (
     <Reveal
       by="field"
       touch="focus"
-      className="h-6 w-0 shrink-0 pointer-coarse:mr-1 pointer-coarse:ml-3"
+      className="h-6 w-(--kb-add-value-width) shrink-0 pointer-coarse:mr-1 pointer-coarse:ml-3"
     >
       <IconButton
         label="Add a value"

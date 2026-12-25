@@ -3,9 +3,11 @@
  * reference, a section's entry (DESIGN-UI.md → Node pages → sections below
  * the outline). It reads as an outline row does, with the node's bullet,
  * its text drawn as markdown with its refs followed, and its tags, but it
- * is not the node's place: clicking it opens the node.
+ * is not the node's place: it is a link, and clicking it opens the node. The
+ * keyboard reaches it as a line of the page's sections (`PageSections` in
+ * `@kb/outline-ui`), and Tab goes through what it draws only from there.
  */
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useFollow, useNodes, useOpenNode, useRefLook } from "../hooks";
 import { bulletClickIntent, nodeTarget } from "../lib/follow";
 import { pressKeepsKeyboard } from "../lib/page-keyboard";
@@ -14,6 +16,7 @@ import { Bullet } from "./bullet";
 import { MdView } from "./md-view";
 import { NodeRow } from "./node-row";
 import { RowActions } from "./reveal";
+import { RowTabProvider } from "./row-tab";
 import { TagChipGroup } from "./tag-chip";
 
 /** Whether what the list draws under the row is shown, and how to switch it. */
@@ -34,8 +37,9 @@ interface NodeLinkRowProps {
   /**
    * What the list draws under the row folds by its bullet, as an outline
    * row's children do (`bulletClickIntent`): a plain click toggles it, a
-   * ⌘/Ctrl-click opens the node, and a closed row's bullet has its halo.
-   * Without one, the bullet opens the node.
+   * ⌘/Ctrl-click opens the node, and a closed row's bullet has its halo. `→`
+   * and `←` on the row open and close it. Without one, the bullet opens the
+   * node.
    */
   readonly fold?: NodeLinkFold | undefined;
   /**
@@ -50,6 +54,8 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
   const follow = useFollow();
   const refs = useRefLook();
   const node = useNodes().get(id);
+  /** The keyboard is on the row, or on something it draws. */
+  const [held, setHeld] = useState(false);
   // A node outside the page's scope is still named: its bullet is drawn from the row.
   const bulletNode: OutlineNode = node ?? {
     id,
@@ -63,10 +69,13 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
     tags: [...tags],
   };
 
-  return (
+  const row = (
     <NodeRow
+      role="link"
       depth={depth}
       nodeId={id}
+      isResting={held}
+      isOpen={fold?.open}
       className="w-full text-left"
       onRowClick={() => open(id)}
       bullet={
@@ -75,7 +84,6 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
           isRef
           collapsible={fold !== undefined}
           collapsed={fold !== undefined && !fold.open}
-          focusable={fold !== undefined}
           onMouseDown={fold === undefined ? undefined : pressKeepsKeyboard}
           onClick={(e) => {
             e.stopPropagation();
@@ -112,5 +120,14 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
         </>
       }
     />
+  );
+  return (
+    <div
+      className="contents"
+      onFocus={() => setHeld(true)}
+      onBlur={(e) => setHeld(e.currentTarget.contains(e.relatedTarget))}
+    >
+      <RowTabProvider value={held}>{row}</RowTabProvider>
+    </div>
   );
 }

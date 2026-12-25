@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { cn, GLYPH_COLUMN, OutlineLine, Reveal, type TagBadge, TagChip } from "@kb/ui-sdk";
+import { SECTION_BUTTON } from "./section-lines";
 
 /** Whether the section's body is shown, and how to switch it. */
 interface SectionDisclosure {
@@ -101,6 +102,7 @@ export function SectionHeading({
             type="button"
             className="cursor-pointer rounded-xs text-left uppercase outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             aria-expanded={open}
+            {...SECTION_BUTTON}
           >
             {title}
           </button>

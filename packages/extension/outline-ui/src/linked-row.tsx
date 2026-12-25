@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { childInstanceKey, NodeLinkRow, shownNode, type TagBadge, useGraphRead } from "@kb/ui-sdk";
 import { NodeBlock } from "./node-block";
+import { RowTree } from "./row-tree";
 
 interface LinkedRowProps {
   readonly id: string;
@@ -43,15 +44,18 @@ export function LinkedRow({ id, text, tags, depth, parentKey, aside }: LinkedRow
         }
         aside={aside}
       />
-      {expanded &&
-        children.map((childId) => (
-          <NodeBlock
-            key={childId}
-            nodeId={childId}
-            depth={depth + 1}
-            instanceKey={childInstanceKey(instanceKey, childId)}
-          />
-        ))}
+      {expanded && children.length > 0 && (
+        <RowTree label={text} empty={false}>
+          {children.map((childId) => (
+            <NodeBlock
+              key={childId}
+              nodeId={childId}
+              depth={depth + 1}
+              instanceKey={childInstanceKey(instanceKey, childId)}
+            />
+          ))}
+        </RowTree>
+      )}
     </>
   );
 }

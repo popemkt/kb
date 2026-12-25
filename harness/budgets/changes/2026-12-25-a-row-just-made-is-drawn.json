@@ -1,0 +1,8 @@
+{
+  "reason": "A table draws the rows this session made whatever page they fall on: `frameRows` takes them, and the outline hands them to the frame it draws and to its walk of the rows, which the page's keys read.",
+  "raise": {
+    "page-eager": {
+      "bytes": 165
+    }
+  }
+}

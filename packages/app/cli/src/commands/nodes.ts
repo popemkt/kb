@@ -126,7 +126,7 @@ export function nodeCommands(program: Command): void {
     .option("--prop <field=value>", "prop (repeatable)", collect, [])
     .option(
       "--matching <query-id>",
-      "give it what the query's conditions require (tags, values, a child-of's parent)",
+      "give it what the query's conditions require (tags, values, a child-of's parent); refused if the query would still not answer it",
     )
     .option("--id <id>", "explicit node id")
     .option("--create", "mint missing fields", false)

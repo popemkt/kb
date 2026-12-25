@@ -244,11 +244,11 @@ describe("the page title's edit", () => {
 
   /** The row Enter opened: the one being edited now, empty and transient. */
   function openedRow(): string {
-    const { activeNodeId, activeInstanceKey, transientIds } = useOutlineStore.getState();
+    const { activeNodeId, activeInstanceKey, madeRows } = useOutlineStore.getState();
     expect(activeInstanceKey).not.toBe(pageTitleInstanceKey(PAGE, MAIN_OUTLINE_HOST));
     if (activeNodeId === null) throw new Error("Enter opened no row");
     expect(useGraphStore.getState().index?.getNode(activeNodeId)?.text).toBe("");
-    expect(transientIds.has(activeNodeId)).toBe(true);
+    expect(madeRows.has(activeNodeId)).toBe(true);
     return activeNodeId;
   }
 });

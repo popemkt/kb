@@ -127,6 +127,7 @@ export {
   migrationRecordId,
   migrationStateId,
   nowIso,
+  sameValue,
 } from "./model.ts";
 export type { ClockSample, KbNode, MigrationState, NodeId, PropValue } from "./model.ts";
 export {
@@ -208,6 +209,7 @@ export {
   planNodeRestore,
   projectPropEdits,
   type NodeAddPlanInput,
+  type PropEdits,
   type PropEntry,
 } from "./node-write.ts";
 export { hasQueryDef, isQueryNode, queryDefOf, queryTextOf } from "./query-node.ts";

@@ -64,7 +64,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Procedure actions may carry an optional destructive tone; prior pages ignore it.
 // `node.batch` is a new action: a previous page never calls it, and writes a
 // selection's rows one call at a time, as it did.
-// node.add takes an optional `matching` query and may answer `unmet`; older pages send neither.
+// node.add takes an optional `matching` query; older pages do not send it.
 // `ext.check.audit` may answer a `ref-by-text` finding; a page never runs the
 // audit, which reads the repository's files, so a previous page is unaffected.
 // `node.export` is a new action a previous page never calls; node.addTree
@@ -149,9 +149,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // in place of a typed text's `expectedText` and `node.delete`'s
 // `requireEmptyLine`, which is gone; a server of an earlier protocol drops it
 // and would write over another writer's words, or a canvas over theirs.
+// `node.add` refuses a node its `matching` query would not answer, in place of
+// making it and counting what it does not hold (`unmet`). An earlier page
+// shows the refusal, and reads a missing `unmet` as none: no new protocol.
 const RECORDED = {
   protocol: 15,
-  fingerprint: "7796ee22ee6b5f1e02d88fab4ce0adac7dce9b15802d15defe0215968df5cf47",
+  fingerprint: "981336e485282e6f5c0d574ccd31381918e692eda1564fe55fdd86ed8b0113ea",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

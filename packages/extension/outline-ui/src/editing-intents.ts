@@ -20,6 +20,7 @@ import {
 } from "@kb/ui-sdk";
 import { outlineSource, useOutlineStore } from "./outline.store";
 import type { EditingIntent } from "./editing-keymap";
+import { stepOnto } from "./section-lines";
 import { enterFields } from "./value-slot-nav";
 import { openFromHost } from "./outline-hosts";
 import { zoomIntoRow, zoomOut } from "./outline-zoom";
@@ -86,7 +87,7 @@ const EDITING_STEPS: EditingSteps = {
     void useOutlineStore.getState().expandSubtree(instanceKey, host),
   collapseSubtree: ({ instanceKey, host }) =>
     void useOutlineStore.getState().collapseSubtree(instanceKey, host),
-  createBefore: ({ nodeId }) => void createNodeBefore(nodeId),
+  createBefore: ({ nodeId, instanceKey }) => void createNodeBefore(nodeId, instanceKey),
   zoom: ({ nodeId, host }) => zoomIntoRow(nodeId, host),
   zoomOut: ({ host }) => zoomOut(host),
   // Collapsed / leaf: open the enclosing page, as the row's outline opens one.
@@ -95,6 +96,7 @@ const EDITING_STEPS: EditingSteps = {
     useOutlineStore.getState().activateNode(nodeId, x === null ? cursor : { x }, instanceKey),
   select: ({ nodeId, instanceKey }) => useOutlineStore.getState().selectNode(nodeId, instanceKey),
   enterFields: ({ instanceKey, which }) => void enterFields(instanceKey, which),
+  stepOnto: ({ line }) => stepOnto(line),
   runAction: (step) => void runKeyCall(step),
   runCommand: (step) => void runKeyCall(step),
 };

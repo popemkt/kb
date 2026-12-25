@@ -758,7 +758,9 @@ function ResolvedRefRow({
           />
         }
         content={
-          <>
+          // The name has the line, and is cut short only where it is longer
+          // than one; tags that do not fit after it take the next.
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1.5" data-ref-value="">
             {/* The label is a pointer segment: a plain click follows it, the
               way a `[[ref]]` pill does. The rest of the row edits the value.
               A resolved target's name is the label; the caller's
@@ -766,7 +768,7 @@ function ResolvedRefRow({
             <span
               className={cn(
                 KB_TEXT_CLASS,
-                "min-w-0 cursor-pointer truncate text-foreground/70 hover:underline",
+                "max-w-full cursor-pointer truncate text-foreground/70 hover:underline",
                 "decoration-foreground/25 underline-offset-2",
               )}
               {...{ [KB_REF_ID_ATTR]: refId }}
@@ -782,7 +784,7 @@ function ResolvedRefRow({
                 }}
               />
             )}
-          </>
+          </div>
         }
       />
     </div>

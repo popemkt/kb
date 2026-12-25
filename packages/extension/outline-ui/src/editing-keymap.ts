@@ -14,6 +14,7 @@
  */
 import { keyCallOf, type KeyCall, type VerticalNavDecision } from "@kb/ui-sdk";
 import type { KeyChordEvent, Keymap } from "@kb/keybindings";
+import { type SelectionKeyAction, type SelectionKeyContext, stepOnto } from "./selection-keymap";
 import type { InstanceRef, VisibleInstance } from "./visible-instances";
 
 /** What the row looks like to the keymap. Offsets are SERIALIZED offsets. */
@@ -49,6 +50,8 @@ export interface EditingKeyContext {
   readonly nextInstance: VisibleInstance | null;
   /** The page's title, when this is the page's first row and one stands before it (`titleBefore`). */
   readonly title: InstanceRef | null;
+  /** The line a section of the page draws beside this row, where the outline has none. */
+  readonly sectionLineBeside?: SelectionKeyContext["sectionLineBeside"];
   /** Length of the text a row shows, by row id. */
   readonly textLengthOf: (nodeId: string) => number;
   /**
@@ -107,7 +110,7 @@ export type EditingIntent =
   | { type: "expandSubtree"; instanceKey: string; host: string }
   | { type: "collapseSubtree"; instanceKey: string; host: string }
   /** A new empty row directly above this one, edited. */
-  | { type: "createBefore"; nodeId: string }
+  | { type: "createBefore"; nodeId: string; instanceKey: string }
   | { type: "zoom"; nodeId: string; host: string }
   /** Out to the page above the one the row's outline shows. */
   | { type: "zoomOut"; host: string }
@@ -122,6 +125,7 @@ export type EditingIntent =
   | { type: "select"; nodeId: string; instanceKey: string }
   /** Onto a row's field values: its first going down, its last coming up. */
   | { type: "enterFields"; instanceKey: string; which: "first" | "last" }
+  | Extract<SelectionKeyAction, { type: "stepOnto" }>
   | KeyCall;
 
 /** An intent as its binding runs it: what it means on this row, or null to leave the key native. */
@@ -231,7 +235,7 @@ function revealIntent(ctx: EditingKeyContext, key: string): EditingIntent {
  * A bare arrow crosses rows only from the outermost visual line (D10/D11).
  * What is drawn between two rows is crossed on the way: going down, this
  * row's own field values; coming up, the values of the row above. Above the
- * page's first row is its title, selected.
+ * page's first row is its title, selected; after its last, its sections.
  */
 function crossRowIntent(ctx: EditingKeyContext, key: string): EditingIntent | null {
   const decision = ctx.readVerticalDecision(key);
@@ -241,9 +245,8 @@ function crossRowIntent(ctx: EditingKeyContext, key: string): EditingIntent | nu
   }
   const neighbour = decision.direction === -1 ? ctx.previousInstance : ctx.nextInstance;
   if (neighbour === null) {
-    return decision.direction === -1 && ctx.title !== null
-      ? { type: "select", ...ctx.title }
-      : null;
+    if (decision.direction === -1 && ctx.title !== null) return { type: "select", ...ctx.title };
+    return stepOnto(ctx.sectionLineBeside?.(ctx.instanceKey, decision.direction));
   }
   if (decision.direction === -1 && ctx.fieldSlotsOf(neighbour.instanceKey) > 0) {
     return { type: "enterFields", instanceKey: neighbour.instanceKey, which: "last" };
@@ -267,7 +270,10 @@ const EDITING_INTENTS = new Map<string, IntentOf>([
   ["soft-break", () => ({ type: "softBreak" })],
   ["split", structural(enterIntent)],
   // A new row above: its place is the row's, so a projected row has none.
-  ["create-before", structural((ctx) => ({ type: "createBefore", nodeId: ctx.nodeId }))],
+  [
+    "create-before",
+    structural(({ nodeId, instanceKey }) => ({ type: "createBefore", nodeId, instanceKey })),
+  ],
   ["outdent", structural((ctx) => ({ type: "outdent", nodeId: ctx.nodeId, cursor: ctx.cursor }))],
   ["indent", structural((ctx) => ({ type: "indent", nodeId: ctx.nodeId, cursor: ctx.cursor }))],
   // Delete the subtree — an offset-0 gesture: mid-text the caret check

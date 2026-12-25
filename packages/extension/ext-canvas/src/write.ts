@@ -19,16 +19,16 @@ import {
   IndexedNodes,
   planNodeAdd,
   present,
+  projectPropEdits,
   syncDomain,
   type NodeAddPlanInput,
+  type PropEdits,
   ResolveError,
   domainError,
   domainFromResolve,
-  resolveFieldIn,
   type DomainError,
   type KbNode,
   type NodeId,
-  type PropValue,
   type StoredGraph,
 } from "@kb/model";
 import {
@@ -111,48 +111,22 @@ export function parseDocEffect(
   });
 }
 
-/** A prop a canvas write sets on a node beside the document: a field (name or id) and a value. */
-export interface CanvasPropSet {
-  readonly field: string;
-  readonly value: PropValue;
-}
-
-/** A prop a canvas write unsets: every value of the field, or the one given. */
-export interface CanvasPropUnset {
-  readonly field: string;
-  readonly value?: unknown;
-}
-
 /**
- * Node `id` with `set` added and `unset` taken away, stamped `at`: the
- * other node a native edge bind or unbind writes beside the document.
+ * Node `id` under `edits`, as `node.update` makes them (`projectPropEdits`),
+ * stamped `at`: the other node a native edge bind or unbind writes beside
+ * the document.
  */
-export function withPropOps(
+export function withPropEdits(
   stored: StoredGraph,
   id: NodeId,
-  ops: { readonly set?: readonly CanvasPropSet[]; readonly unset?: readonly CanvasPropUnset[] },
+  edits: PropEdits,
   at: string,
 ): KbNode {
   assertUserWritable(id);
   const found = stored.get(id);
   if (found === undefined) throw new ResolveError("not_found", `node not found: ${id}`, { id });
-  const node = cloneNode(found);
-  const { props } = node;
-  for (const e of ops.set ?? []) {
-    const fieldId = resolveFieldIn(stored, e.field);
-    props[fieldId] = [...(props[fieldId] ?? []), e.value];
-  }
-  for (const u of ops.unset ?? []) {
-    const fieldId = resolveFieldIn(stored, u.field);
-    const kept =
-      u.value === undefined
-        ? []
-        : (props[fieldId] ?? []).filter((pv) => JSON.stringify(pv) !== JSON.stringify(u.value));
-    if (kept.length === 0) delete props[fieldId];
-    else props[fieldId] = kept;
-  }
-  node.updatedAt = at;
-  return node;
+  const props = projectPropEdits(IndexedNodes.over(stored), found, edits);
+  return { ...cloneNode(found), props, updatedAt: at };
 }
 
 /** The document a `#canvas` node holds; an empty canvas when it holds none it can read. */

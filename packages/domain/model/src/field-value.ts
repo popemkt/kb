@@ -14,7 +14,7 @@
  */
 import { acceptsValueKind, fieldTypeOf, shownRefusedValue, type FieldType } from "./field-type.ts";
 import type { NodeLike } from "./node-like.ts";
-import type { NodeId, PropValue } from "./model.ts";
+import { sameValue, type NodeId, type PropValue } from "./model.ts";
 import { own } from "./own.ts";
 import { parseDateInput, parseDay, type LocalDate } from "./local-date.ts";
 import { parseSecretRef } from "./secret-ref.ts";
@@ -226,6 +226,17 @@ export function valueConformanceError(
     return `field ${fieldId} refs missing node ${value.v}`;
   }
   return null;
+}
+
+/**
+ * `values` with `value` added, as a field that holds many holds it (DESIGN.md
+ * → Data model, "A field holds a reference once"): the list as it was when it
+ * holds that reference already, since a node is related to another or is
+ * not; a literal after the others, even one equal to one of them.
+ */
+export function withValue(values: readonly PropValue[], value: PropValue): PropValue[] {
+  const held = value.t === "ref" && values.some((one) => sameValue(one, value));
+  return held ? [...values] : [...values, value];
 }
 
 /**

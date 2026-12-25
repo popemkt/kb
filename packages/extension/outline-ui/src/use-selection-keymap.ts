@@ -5,6 +5,7 @@ import { mapSelectionKey, ownsItsKeys, type SelectionKeyContext } from "./select
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
 import { useOutlineStore, outlineNodes } from "./outline.store";
 import { applySelectionAction } from "./selection-actions";
+import { sectionLineBeside } from "./section-lines";
 import { titleBefore } from "./row-after";
 import { fieldSlotCount } from "./value-slot-nav";
 import type { InstanceRef } from "./visible-instances";
@@ -19,6 +20,7 @@ function selectionKeyContext(row: InstanceRef): SelectionKeyContext {
     getPreviousVisibleInstance: store.getPreviousVisibleInstance,
     getNextVisibleInstance: store.getNextVisibleInstance,
     titleBefore,
+    sectionLineBeside,
     instanceAt: store.instanceAt,
     fieldSlotsOf: fieldSlotCount,
     getNode: (id, instanceKey) => {

@@ -566,7 +566,7 @@ describe("ext.canvas.tx.apply", () => {
     }
   });
 
-  test("one-shot bind writes prop exactly once (append is idempotent at UI layer)", async () => {
+  test("an edge bound again writes its relation once", async () => {
     const root = await tempRoot();
     const ctx = await openKb(root);
     await defineRelatedField(ctx);
@@ -602,23 +602,18 @@ describe("ext.canvas.tx.apply", () => {
       ],
     };
 
-    const first = await invoke(ctx, {
-      id: "ext.canvas.tx.apply",
-      input: {
-        canvasId: "n.canvas",
-        doc,
-        propTargetId: "n.source",
-        setProps: [{ field: "f.related", value: { t: "ref", v: "n.target" } }],
-      },
-    });
-    expect(first.status).toBe("succeeded");
-
-    // Second apply with JSON-only (UI skips setProps when triple exists).
-    const second = await invoke(ctx, {
-      id: "ext.canvas.tx.apply",
-      input: { canvasId: "n.canvas", doc },
-    });
-    expect(second.status).toBe("succeeded");
+    // Bound, bound again, and written without it (the page skips a relation that is there).
+    const bind = {
+      propTargetId: "n.source",
+      setProps: [{ field: "f.related", value: { t: "ref", v: "n.target" } }],
+    };
+    for (const relation of [bind, bind, {}]) {
+      const applied = await invoke(ctx, {
+        id: "ext.canvas.tx.apply",
+        input: { canvasId: "n.canvas", doc, ...relation },
+      });
+      expect(applied.status).toBe("succeeded");
+    }
     const source = present(
       ctx.nodes.find((n) => n.id === "n.source"),
       'expected ctx.nodes.find((n) => n.id === "n.source")',

@@ -17,6 +17,7 @@ import {
   useContributions,
   type IngestHandler,
   type IngestPort,
+  type MadeRows,
 } from "@kb/ui-sdk";
 import { PASTE_KB_OUTLINE, PASTE_LIST } from "./outline-paste";
 import { useOutlineStore } from "./outline.store";
@@ -33,18 +34,23 @@ export const OUTLINE_INGESTS: readonly ContributionEntry<IngestHandler>[] = [
   { id: "paste-text", value: PASTE_TEXT },
 ];
 
+/** What the outline knows of the rows made in it (`madeRows`). */
+const MADE_HERE: MadeRows = {
+  madeWith: (id) => useOutlineStore.getState().madeRows.get(id) ?? [],
+  retain: (id) => useOutlineStore.getState().releaseTransient(id),
+};
+
 /** The port pastes and drops at a row are offered to: the chain, at the node `nodeId` whose text is `text`. */
 export function useIngestAt(): (nodeId: string, text: string) => IngestPort {
   const contributed = useContributions(IngestPoint);
-  const retainNode = useOutlineStore((state) => state.releaseTransient);
   return useCallback(
     (nodeId, text) =>
       ingestPort(
         () => contributed.map(({ value }) => value),
         () => ({ nodeId, text }),
-        retainNode,
+        MADE_HERE,
       ),
-    [contributed, retainNode],
+    [contributed],
   );
 }
 

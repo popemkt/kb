@@ -1,0 +1,11 @@
+{
+  "reason": "\"+ Add\" and every key that makes a row write one only when the view would show it, as `node.add` does with `matching`. The outline makes the decision as the row is asked for, also while kb is away, so its code is in the page and not loaded for it (3,252 bytes measured), and `node.add` asks its planned node before it writes.",
+  "raise": {
+    "page-eager": {
+      "bytes": 3252
+    },
+    "cli-closure": {
+      "bytes": 387
+    }
+  }
+}

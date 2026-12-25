@@ -86,8 +86,8 @@ const host: BrowserHost = {
     subscribe: (listener) => useGraphStore.subscribe(listener),
     reach: (id) => useGraphStore.getState().reach(id),
     reached: reachedState,
-    drop: (id) => {
-      void dropEmptyRow(id).then((gone) => {
+    drop: (id, madeWith) => {
+      void dropEmptyRow(id, madeWith).then((gone) => {
         if (gone !== null) useGraphStore.getState().forgetNode(id);
       });
     },

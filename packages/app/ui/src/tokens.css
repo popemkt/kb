@@ -40,6 +40,8 @@
   --tag-weight: var(--font-weight-ui, 500);
   /* A field row's label column, from the text column to the value column. */
   --kb-field-label: 120px;
+  /* A card's label column: a card is narrow, so its values get the room. */
+  --kb-card-label: 92px;
   /* How far into a horizontal scroller an edge that hides more fades. */
   --kb-edge-fade: calc(48px * var(--density));
   /* Settings' label column: a setting's name is a sentence, drawn whole. */
@@ -47,6 +49,43 @@
 }
 
 @layer components {
+  /* A value's remove and add (ValueItem in @kb/outline-ui) stand beside it,
+   * as if this box were not here. The add takes no width there: it hangs in
+   * the room after the value. */
+  .kb-value-actions {
+    --kb-add-value-width: 0px;
+
+    display: contents;
+  }
+
+  /* A card of a board or a cards view (ViewCard in @kb/collections-ui) is
+   * narrow: its values take the room of the label and of their actions,
+   * which are laid over the end of the first line until the value holds the
+   * focus, as a row's are (RowActions in @kb/ui-sdk). */
+  .view-card {
+    --kb-field-label: var(--kb-card-label);
+
+    & [data-field-value]:not(:focus-within) {
+      position: relative;
+
+      & > .kb-value-actions {
+        --kb-add-value-width: auto;
+
+        position: absolute;
+        top: 0;
+        right: 0;
+        display: flex;
+        pointer-events: none;
+
+        /* The ground is each action's own, so one that is not shown covers
+         * nothing of the value. */
+        & > * {
+          background: var(--background);
+        }
+      }
+    }
+  }
+
   /* A setting's row: its name column is Settings' own, and a name too long
    * for it wraps instead of being cut short (FieldName in @kb/ui-sdk). */
   .kb-setting {

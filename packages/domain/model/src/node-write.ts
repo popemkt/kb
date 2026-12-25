@@ -10,11 +10,13 @@
  * A prop edit is `node.update`'s: the unsets first (a field's every value, or
  * the values equal to the one named), then the sets, where a single-valued
  * field's first set replaces what it held and a later one in the same edit
- * adds. A tag the edit gains fills its fields from the node's ancestors
+ * adds; a reference the field holds already is there once (`withValue`). A
+ * tag the edit gains fills its fields from the node's ancestors
  * (`fillOnTagging`), and an add takes its parent's child tags (DESIGN.md →
  * Data model → tag behaviours).
  */
 import { cardinalityOf } from "./field-type.ts";
+import { withValue } from "./field-value.ts";
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { rankForInsert, type SiblingGroups } from "./order.ts";
@@ -39,7 +41,13 @@ export interface PropEdits {
   readonly unsetProps?: readonly PropUnset[] | undefined;
 }
 
-/** Add `entries` to `props` in place, fields resolved in `nodes`; a single-valued field's first entry replaces it. */
+/**
+ * Write `entries` into `props`, fields resolved in `nodes`. What "set" means
+ * is the field's to say: a many-valued field gains the value, and a
+ * `cardinality: one` field has it replaced, in the same write. Two values
+ * for one single-valued field in one call still land both, and
+ * `txIntegrityError` refuses that, since it names two values for one slot.
+ */
 function applyProps(
   nodes: NodeGraph,
   props: Map<NodeId, PropValue[]>,
@@ -49,10 +57,9 @@ function applyProps(
   for (const e of entries) {
     const fieldId = resolveFieldIn(nodes, e.field);
     const single = cardinalityOf(nodes.get(fieldId)?.props, (id) => nodes.get(id)) === "one";
-    const list = single && !replaced.has(fieldId) ? [] : (props.get(fieldId) ?? []);
+    const held = single && !replaced.has(fieldId) ? [] : (props.get(fieldId) ?? []);
     if (single) replaced.add(fieldId);
-    list.push(e.value);
-    props.set(fieldId, list);
+    props.set(fieldId, withValue(held, e.value));
   }
 }
 
@@ -130,17 +137,18 @@ export function planNodeAdd(
 
   const held = new Map<NodeId, PropValue[]>();
   if (input.props) applyProps(nodes, held, input.props);
-  const tagged = held.get(SYSTEM_IDS.typeField) ?? [];
-  for (const tagName of input.tags ?? [])
-    tagged.push({ t: "ref", v: resolveTagIn(nodes, tagName) });
-
   const parentId = input.parent;
   // A tag shapes what is added under its nodes and what its tags fill
   // (DESIGN.md → Data model → tag behaviours), in this same write.
   const parent = parentId === undefined ? undefined : nodes.get(parentId);
-  for (const tag of childTagsOf(parent, (nodeId) => nodes.get(nodeId)))
-    if (!tagged.some((value) => value.t === "ref" && value.v === tag))
-      tagged.push({ t: "ref", v: tag });
+  const tags = [
+    ...(input.tags ?? []).map((tagName) => resolveTagIn(nodes, tagName)),
+    ...childTagsOf(parent, (nodeId) => nodes.get(nodeId)),
+  ];
+  const tagged = tags.reduce(
+    (refs, tag) => withValue(refs, { t: "ref", v: tag }),
+    held.get(SYSTEM_IDS.typeField) ?? [],
+  );
   if (tagged.length > 0) held.set(SYSTEM_IDS.typeField, tagged);
   const props = Object.fromEntries(held);
   const filled = fillOnTagging(nodes, props, parentId, gainedTags({}, props));

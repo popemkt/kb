@@ -12,6 +12,7 @@
  * canonical form (`canonicalConditions`).
  */
 import { alphaEquivalent } from "./alpha.ts";
+import { arranged } from "./arrange.ts";
 import type {
   Clause,
   Ir,
@@ -807,13 +808,14 @@ function liftConjunction(cur: Cursor): Condition[] | undefined {
 }
 
 /**
- * The conditions `ir` is, all or nothing: proposed by structure (variable
- * names are free; a hand-written `[?tag :node/id "todo"] [?task :node/is
- * ?tag]` is "has tag #todo"), then accepted only when lowering them gives
- * a query alpha-equivalent to `ir`, so lifting a query and writing it back
- * never changes what it asks (property 6). Anything else — a raw query, a
- * find or input the builder does not write, a clause outside the
- * vocabulary — answers why it does not lift.
+ * The conditions `ir` is, all or nothing: read from it arranged as `lowerIr`
+ * writes (`arranged`: the order its clauses were typed in and the names of
+ * its variables are free; a hand-written `[?tag :node/id "todo"] [?task
+ * :node/is ?tag]` is "has tag #todo"), proposed by structure, then accepted
+ * only when lowering them gives a query alpha-equivalent to that, so lifting
+ * a query and writing it back never changes what it asks (property 6).
+ * Anything else — a raw query, a find or input the builder does not write, a
+ * clause outside the vocabulary — answers why it does not lift.
  */
 export function lift(ir: Ir): Lifted {
   if (ir.kind === "raw") return { lifted: false, reason: "the query is outside the IR subset" };
@@ -821,15 +823,16 @@ export function lift(ir: Ir): Lifted {
   if (ir.find.length !== 1 || find?.kind !== "var" || ir.in !== undefined) {
     return { lifted: false, reason: "its :find or :in is not the builder's [:find ?id]" };
   }
-  const [head, ...rest] = ir.where;
-  if (head?.kind !== "pattern" || head.attr !== ":node/id" || !isVarTerm(head.value, find.name)) {
-    return { lifted: false, reason: "its first clause does not bind the result node's id" };
+  const asked = arranged(ir);
+  const [head, ...rest] = asked.where;
+  if (head?.kind !== "pattern" || head.attr !== ":node/id" || head.value.t !== "var") {
+    return { lifted: false, reason: "no clause binds the result node's id" };
   }
   const proposed = liftConjunction({ clauses: rest, subject: head.entity });
   if (proposed === undefined)
     return { lifted: false, reason: "a clause is outside the vocabulary" };
   const conditions = canonicalConditions(proposed);
-  if (!alphaEquivalent(lowerIr(conditions), ir)) {
+  if (!alphaEquivalent(lowerIr(conditions), asked)) {
     return { lifted: false, reason: "written back, it would ask something else" };
   }
   return { lifted: true, conditions };

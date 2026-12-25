@@ -130,6 +130,7 @@ describe("a row's group keys", () => {
     expect(group("c1")).toEqual({
       frameId: "board",
       fieldId: "f.status",
+      value: ref("o.todo"),
       before: null,
       after: { value: ref("o.doing") },
     });
@@ -137,6 +138,7 @@ describe("a row's group keys", () => {
     expect(group("c2")).toEqual({
       frameId: "board",
       fieldId: "f.status",
+      value: ref("o.doing"),
       before: { value: ref("o.todo") },
       after: { value: ref("o.blocked") },
     });

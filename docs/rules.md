@@ -746,6 +746,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A field row that can exist without a value (a declared-but-empty field on the node, as data), so Add field writes nothing; then drop FieldTypeSpec.initial.
 - **node** — `01M7YW0HJFHQ08HTGBBW1EWYER`
 
+### GAP: Add node and a pasted list beside a card do not take its group's value
+
+- **expected** — Every gesture that makes a row beside one asks the walk what the view asks there (`VisibleInstance.beside`), so the row lands where it was made.
+- **current** — Enter, o, Shift+O and Cmd+Shift+Enter do; ⌘K's Add node (packages/app/ui/src/lib/commands.tsx) asks for a row after the selected one without saying what is held there, and a multi-line paste writes its rows with no value of the group, also when it takes the place of an empty row that had it.
+- **impact** — On a grouped board such a row appears under "No <field>", away from the card, and a filtered view hides it.
+- **closes** — Add node makes its row through the outline's createTransientNode with the selected instance, and the paste's plan takes what the walk says is held beside the row.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAQ6K48CT27VAY3WVX2ZB6HZ`
+
 ### GAP: admission bundles an extension's page half but never imports or decodes it
 
 - **expected** — kb ext validate refuses a repository extension whose page half would fail in the page: it imports the bundled page half in a page-like environment and decodes its page surface as the page does, so a page half that loads but contributes wrongly fails the gate.

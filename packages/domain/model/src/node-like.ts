@@ -4,7 +4,7 @@
  * decoded, so every resolution surface — ontology membership, ref-target
  * constraints, CLI receipts — reads the same bytes the same way.
  */
-import { SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
+import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import { own } from "./own.ts";
 
 /**
@@ -59,16 +59,23 @@ export function typeRefsOf(node: Pick<NodeLike, "props"> | undefined): NodeId[] 
 
 /**
  * Whether a row is empty: it has no text but spaces, no children, and no
- * value but its tags, which a row made in a tag's list has before anything is
- * written in it. The one meaning of it, for a row that goes when it is left
- * empty and for one a paste takes the place of.
+ * value but its tags and those it was made with (`madeWith`: its group's
+ * value, what its query asks), which it has before anything is written in it.
+ * The one meaning of it, for a row that goes when it is left empty and for
+ * one a paste takes the place of.
  */
-export function isEmptyRow(node: Pick<NodeLike, "text" | "props" | "children">): boolean {
+export function isEmptyRow(
+  node: Pick<NodeLike, "text" | "props" | "children">,
+  madeWith: readonly { readonly field: NodeId; readonly value: PropValue }[] = [],
+): boolean {
+  const made = (field: NodeId, value: PropValue) =>
+    madeWith.some((one) => one.field === field && sameValue(one.value, value));
   return (
     node.text.trim() === "" &&
     node.children.length === 0 &&
     Object.entries(node.props).every(
-      ([field, values]) => values.length === 0 || field === SYSTEM_IDS.typeField,
+      ([field, values]) =>
+        field === SYSTEM_IDS.typeField || values.every((value) => made(field, value)),
     )
   );
 }

@@ -97,7 +97,7 @@ import {
   readableEffect,
   readableQueryEffect,
   readCanvasEffect,
-  withPropOps,
+  withPropEdits,
   type CanvasFail,
   type CanvasWrite,
 } from "./write.ts";
@@ -602,9 +602,9 @@ function bindWrite(
     (value) => value.t === "ref" && value.v === link.targetNodeId,
   );
   if (held) return {};
-  const set = [{ field: fieldId, value: { t: "ref" as const, v: link.targetNodeId } }];
+  const setProps = [{ field: fieldId, value: { t: "ref" as const, v: link.targetNodeId } }];
   return {
-    also: (at) => [withPropOps(stored, link.sourceNodeId, { set }, at)],
+    also: (at) => [withPropEdits(stored, link.sourceNodeId, { setProps }, at)],
   };
 }
 

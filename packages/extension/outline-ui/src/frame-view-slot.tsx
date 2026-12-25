@@ -109,6 +109,9 @@ export function FrameViewSlot({
   // The pages revealed are the outline's, so the rows a view draws are the
   // rows its keyboard walk reaches.
   const pages = useOutlineStore((s) => s.framePages[frameId] ?? 1);
+  // Only a view that pages leaves a row out, so no other is drawn again as one is made.
+  const paged = view?.params.pagesize !== undefined;
+  const made = useOutlineStore((s) => (paged ? s.madeRows : undefined));
   const detail = useOutlineStore((s) => s.frameDetails[frameId] ?? null);
   const day = useOutlineStore((s) => s.frameDays[frameId] ?? null);
   const today = useOutlineStore((s) => s.today) ?? todayNow();
@@ -119,9 +122,9 @@ export function FrameViewSlot({
         { frameId, isQuerySource, depth, instanceKey, rowIds, RowChildren },
         pages,
         detail,
-        { host, day, today },
+        { host, made, day, today },
       ),
-    [frameId, instanceKey, rowIds, isQuerySource, depth, pages, detail, host, day, today],
+    [frameId, instanceKey, rowIds, isQuerySource, depth, pages, detail, host, made, day, today],
   );
   return (
     <FrameSubjectContext.Provider value={subject}>

@@ -26,6 +26,8 @@ export interface NodeRowProps {
    * caller that reads the event asks `target === currentTarget`.
    */
   onRowClick?: (e: React.SyntheticEvent) => void;
+  /** What the row is to a screen reader: an item of its outline's tree, or a link to the node it names (`NodeLinkRow`). */
+  role?: "treeitem" | "link";
   bullet: React.ReactNode;
   /**
    * The row's one lead mark, a tag's box (`OutlineLine`'s `lead`): drawn
@@ -52,13 +54,14 @@ const SELECTABLE = '[data-node-row="true"], [data-zoom-title="true"]';
  * What a row says of itself: selected (the head, or a row of the range),
  * edited, and, when it can be activated, its place in the tree and whether
  * Tab reaches it (the head, the row being edited, and the resting one only).
+ * A link stands in no tree, so it has no level and is never selected.
  */
 function rowState({
   interactive,
   ...row
 }: { interactive: boolean } & Pick<
   NodeRowProps,
-  "depth" | "isSelected" | "inRange" | "isActive" | "isResting" | "isOpen"
+  "depth" | "isSelected" | "inRange" | "isActive" | "isResting" | "isOpen" | "role"
 >) {
   const held = row.isSelected === true || row.isActive === true;
   const marks = {
@@ -66,13 +69,17 @@ function rowState({
     "data-active": row.isActive === true ? "true" : undefined,
   };
   if (!interactive) return marks;
+  const reached = {
+    "aria-expanded": row.isOpen,
+    tabIndex: held || row.isResting === true ? 0 : -1,
+  };
+  if (row.role === "link") return { ...marks, ...reached, role: "link" };
   return {
     ...marks,
+    ...reached,
     role: "treeitem",
     "aria-level": row.depth + 1,
-    "aria-expanded": row.isOpen,
     "aria-selected": held || row.inRange === true,
-    tabIndex: held || row.isResting === true ? 0 : -1,
   };
 }
 
@@ -112,6 +119,7 @@ export function NodeRow({
   isResting = false,
   isOpen,
   onRowClick,
+  role = "treeitem",
   bullet,
   lead,
   content,
@@ -170,7 +178,7 @@ export function NodeRow({
       data-instance-key={instanceKey}
       {...(instanceKey === undefined ? {} : menuAnchor(instanceKey))}
       data-node-row="true"
-      {...rowState({ interactive, depth, isSelected, inRange, isActive, isResting, isOpen })}
+      {...rowState({ interactive, depth, isSelected, inRange, isActive, isResting, isOpen, role })}
       onClick={onRowClick}
       onKeyDown={onRowClick === undefined || isSelected ? undefined : activatedByKeys(onRowClick)}
     />

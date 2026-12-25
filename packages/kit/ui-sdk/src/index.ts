@@ -318,6 +318,7 @@ export {
   applyViewFilters,
   flattenBoardOrder,
   groupChildrenForBoard,
+  groupWhere,
   resolveTableColumns,
   sortChildrenForTable,
   type GroupSteps,
@@ -391,12 +392,15 @@ export {
   PageProjectionService,
 } from "./lib/page-ports";
 export {
+  type HeldBySplit,
+  type HeldFromStart,
   type MatchingAdd,
   type MovePlace,
   type AddedTree,
   type DocumentWrite,
   type PageWrites,
   RUN_PAUSE_MS,
+  type TakenRow,
   type ViewProposal,
 } from "./lib/page-writes";
 export { isSpent, type CaretSpot, type PageEntry } from "./lib/text-history";
@@ -516,6 +520,7 @@ export {
   type Ingested,
   type IngestHandler,
   type IngestPort,
+  type MadeRows,
 } from "./lib/ingest";
 export { logError, logWarn } from "./lib/log";
 export {

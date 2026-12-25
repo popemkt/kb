@@ -27,6 +27,7 @@ import { NodeBlock } from "./node-block";
 import { QueryResultsSection } from "./query-results";
 import { NodeCommandPalette } from "./node-command-palette";
 import { NodeSections } from "./node-sections";
+import { PageSections } from "./page-sections";
 import { ZoomedRootHeader } from "./zoomed-root-header";
 import { useSelectionKeymap } from "./use-selection-keymap";
 import { CopyAsHost } from "./copy-as";
@@ -156,13 +157,15 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
         {rootRows}
 
         {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
-        {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
-        <LazyPart key={rootNodeId}>
-          {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-          {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
-          <ReferencesSection nodeId={rootNodeId} />
-        </LazyPart>
-        <NodeSections nodeId={rootNodeId} />
+        <PageSections>
+          {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
+          <LazyPart key={rootNodeId}>
+            {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
+            {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
+            <ReferencesSection nodeId={rootNodeId} />
+          </LazyPart>
+          <NodeSections nodeId={rootNodeId} />
+        </PageSections>
         {leads ? <OutlinePageKeys /> : null}
       </div>
     );

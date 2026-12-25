@@ -11,6 +11,8 @@ export type SelectionKeyEvent = KeyChordEvent;
 
 export type SelectionKeyAction =
   | { type: "select"; nodeId: string; instanceKey: string }
+  /** Onto a line drawn under the page's rows, in one of its sections (`section-lines`). */
+  | { type: "stepOnto"; line: HTMLElement }
   /** Move the selection's head a row, keeping its anchor: a range. */
   | { type: "extend"; direction: "up" | "down" }
   | { type: "clear" }
@@ -37,7 +39,7 @@ export type SelectionKeyAction =
   | { type: "expandSubtree"; instanceKey: string }
   | { type: "collapseSubtree"; instanceKey: string }
   | { type: "createAfter"; nodeId: string; instanceKey: string }
-  | { type: "createBefore"; nodeId: string }
+  | { type: "createBefore"; nodeId: string; instanceKey: string }
   | { type: "delete"; nodeId: string; instanceKey: string }
   | { type: "append"; nodeId: string; instanceKey: string; char: string }
   /** Onto a row's field values: its first going down, its last coming up. */
@@ -63,6 +65,8 @@ export interface SelectionKeyContext {
   getNextVisibleInstance: (instanceKey: string) => VisibleInstance | null;
   /** The page's title, when the row is the page's first and has one before it. */
   titleBefore: (instanceKey: string) => InstanceRef | null;
+  /** The line a section of the page draws beside this row, where the outline has none. */
+  sectionLineBeside?: (instanceKey: string, step: -1 | 1) => HTMLElement | null;
   /** The row of node `id` drawn at `instanceKey`. */
   getNode?: (id: string, instanceKey: string) => SelectionNodeInfo | undefined;
   /** How many field values a row instance shows; a vertical move passes through them. */
@@ -111,14 +115,25 @@ function selectInstance(
     : { type: "select", nodeId: instance.nodeId, instanceKey: instance.instanceKey };
 }
 
+/** Onto `line`, drawn by a section of the page, or nothing. */
+export function stepOnto(
+  line: HTMLElement | null | undefined,
+): Extract<SelectionKeyAction, { type: "stepOnto" }> | null {
+  return line === null || line === undefined ? null : { type: "stepOnto", line };
+}
+
 /**
  * ArrowDown: onto the selected row's own field values when it shows any
- * (they are drawn between it and the next row), else the next row.
+ * (they are drawn between it and the next row), else the next row, the page's
+ * or, after its last, its sections'.
  */
 function downOrIntoFields({ ctx, instanceKey }: SelectionTarget): SelectionKeyAction | null {
   if (ctx.fieldSlotsOf(instanceKey) > 0)
     return { type: "enterFields", instanceKey, which: "first" };
-  return selectInstance(ctx.getNextVisibleInstance(instanceKey));
+  return (
+    selectInstance(ctx.getNextVisibleInstance(instanceKey)) ??
+    stepOnto(ctx.sectionLineBeside?.(instanceKey, 1))
+  );
 }
 
 /** ArrowUp: onto the field values of the row above when it shows any, else that row, else the page's title. */
@@ -127,7 +142,10 @@ function upOrIntoFields({ ctx, instanceKey }: SelectionTarget): SelectionKeyActi
   if (above !== null && ctx.fieldSlotsOf(above.instanceKey) > 0) {
     return { type: "enterFields", instanceKey: above.instanceKey, which: "last" };
   }
-  return selectInstance(above ?? ctx.titleBefore(instanceKey));
+  return (
+    selectInstance(above ?? ctx.titleBefore(instanceKey)) ??
+    stepOnto(ctx.sectionLineBeside?.(instanceKey, -1))
+  );
 }
 
 /** The lane a row instance sits in, or null. */
@@ -228,7 +246,7 @@ const SELECTION_INTENTS = new Map<string, IntentOf>([
   ["outdent", ({ nodeId }) => ({ type: "outdent", nodeId })],
   ["indent", ({ nodeId }) => ({ type: "indent", nodeId })],
   ["create-after", ({ nodeId, instanceKey }) => ({ type: "createAfter", nodeId, instanceKey })],
-  ["create-before", ({ nodeId }) => ({ type: "createBefore", nodeId })],
+  ["create-before", ({ nodeId, instanceKey }) => ({ type: "createBefore", nodeId, instanceKey })],
   ["delete", ({ nodeId, instanceKey }) => ({ type: "delete", nodeId, instanceKey })],
   ["clear", clearOrLeaveLane],
   // GAP [[01MAP90ZJEMRQPYV021CN84M1Z]] on a reference it types into the node referenced, renaming it
@@ -268,7 +286,7 @@ export function mapSelectionKey(
 
 /** What a key means with no row selected: a row to select, text to write on a new last row, or the page above. */
 export type PageKeyAction =
-  | Extract<SelectionKeyAction, { type: "select" | "zoomOut" }>
+  | Extract<SelectionKeyAction, { type: "select" | "stepOnto" | "zoomOut" }>
   | { type: "write"; text: string };
 
 /** The page as its keys see it, no row of it being selected. */
@@ -277,6 +295,8 @@ export interface PageKeyContext {
   readonly titleKey: string;
   /** The row the keyboard was last on, while it is drawn, else the first (`restingRow`). */
   readonly restingRow: () => InstanceRef | null;
+  /** The first line its sections draw, which `down` goes to when the page has no row. */
+  readonly sectionLine: () => HTMLElement | null;
   readonly lastRow: () => InstanceRef | null;
   /** Whether a row may be written at the page's end: not under a query's results. */
   readonly takesRows: boolean;
@@ -298,7 +318,7 @@ export function mapPageKey(
 ): PageKeyAction | null {
   const run = keymap.resolve(ev)?.value.run;
   const intent = run !== undefined && "intent" in run ? run.intent : null;
-  if (intent === "down") return selectInstance(ctx.restingRow());
+  if (intent === "down") return selectInstance(ctx.restingRow()) ?? stepOnto(ctx.sectionLine());
   if (intent === "up") return selectInstance(ctx.lastRow());
   if (intent === "zoom-out") return { type: "zoomOut", instanceKey: ctx.titleKey };
   const chorded = ev.metaKey === true || ev.ctrlKey === true || ev.altKey === true;

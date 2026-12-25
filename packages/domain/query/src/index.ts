@@ -23,7 +23,7 @@ export { parseEdn } from "./ir/parse.ts";
 export { ednFault, readEdn, type Edn } from "./ir/edn.ts";
 export { printEdn } from "./ir/print.ts";
 export { canonicalConditions, lift, lowerIr } from "./ir/conditions.ts";
-export { readQuery, requirementsOf, type Requirements } from "./ir/requirements.ts";
+export { readMatch, readQuery, requirementsOf, unheld } from "./ir/requirements.ts";
 export { conditionGraph, conditionsMatcher } from "./ir/evaluate.ts";
 export type {
   CompareOp,
@@ -34,6 +34,7 @@ export type {
   ConditionValue,
   GroupOf,
   Lifted,
+  NarrowingCondition,
 } from "./ir/conditions.ts";
 export { queryRecords } from "./records.ts";
 export type { QueryRecords } from "./records.ts";

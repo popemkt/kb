@@ -29,6 +29,7 @@ import {
   type FamilyView,
   type FieldContextSource,
   type GraphChange,
+  type HeldFromStart,
   isProjectedInstance,
   isSysPrefixed,
   loadExpansion,
@@ -127,8 +128,14 @@ interface OutlineState {
    * is not editor state: ordinary store writes cannot make a host move.
    */
   pendingCaret: CaretIntent | null;
-  /** The rows this session made empty, held whether or not the graph shows them; one still empty is pruned once left (`pruneLeft`). */
-  transientIds: Set<string>;
+  /**
+   * The rows this session made, each with the values it was made with, held
+   * whether or not the graph shows them; one still empty is pruned once left
+   * (`pruneLeft`), unless it is to stay (null: made with words, or
+   * `releaseTransient`). A frame that pages its rows draws them whatever page
+   * they fall on (`frameRows`).
+   */
+  madeRows: ReadonlyMap<string, HeldFromStart["props"] | null>;
 
   /**
    * Edit row `id` with the caret at `at` (its start when omitted), typing
@@ -201,8 +208,8 @@ interface OutlineState {
   /** Where the walk reaches a row instance (its lane, DESIGN-UI.md → Lanes), or null. */
   instanceAt: (instanceKey: string) => VisibleInstance | null;
   getBreadcrumbs: () => Crumb[];
-  /** Register a session-minted transient node id (auto-prune candidate). */
-  markTransient: (ids: string | string[]) => void;
+  /** Register a row this session made, and what it was made with (`madeRows`; `PageEditor`). */
+  markTransient: (id: string, madeWith?: HeldFromStart["props"] | null) => void;
   /** Keep a transient row once the person attaches a file to it. */
   releaseTransient: (id: string) => void;
 }
@@ -231,7 +238,7 @@ export const initialOutlineState: OutlineStateData = {
   selectedNodeIds: [],
   restingKey: null,
   pendingCaret: null,
-  transientIds: new Set<string>(),
+  madeRows: new Map(),
 };
 
 /**
@@ -886,21 +893,13 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       return crumbsTo(rootNodeId, homeRootId, outlineNodes(), browserHost().schema());
     },
 
-    markTransient: (ids) => {
-      const list = Array.isArray(ids) ? ids : [ids];
-      set((s) => {
-        const next = new Set(s.transientIds);
-        for (const id of list) next.add(id);
-        return { transientIds: next };
-      });
+    markTransient: (id, madeWith = []) => {
+      if (madeWith === null && get().madeRows.has(id)) return;
+      set((s) => ({ madeRows: new Map(s.madeRows).set(id, madeWith) }));
     },
     releaseTransient: (id) => {
-      if (!get().transientIds.has(id)) return;
-      set((s) => {
-        const next = new Set(s.transientIds);
-        next.delete(id);
-        return { transientIds: next };
-      });
+      if (!get().madeRows.has(id)) return;
+      set((s) => ({ madeRows: new Map(s.madeRows).set(id, null) }));
     },
   };
 });
@@ -1100,7 +1099,7 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
       ...NO_FOCUS,
       restingKey: null,
       pendingCaret: null,
-      transientIds: new Set<string>(),
+      madeRows: new Map(),
     });
     return;
   }
@@ -1149,14 +1148,14 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
  * it follows every write.
  */
 function pruneLeft(to: readonly string[]): void {
-  const { activeNodeId, selectedNodeId, transientIds } = useOutlineStore.getState();
+  const { activeNodeId, selectedNodeId, madeRows } = useOutlineStore.getState();
   const at = activeNodeId ?? selectedNodeId;
-  if (transientIds.size === 0 || (at !== null && to.includes(at))) return;
+  if (madeRows.size === 0 || (at !== null && to.includes(at))) return;
   const rows = outlineNodes();
-  for (const id of transientIds) {
+  for (const [id, madeWith] of madeRows) {
     const row = rows.get(id);
-    if (row === undefined || to.includes(id) || isSysPrefixed(id)) continue;
-    if (isEmptyRow(row)) browserHost().graph.drop(id);
+    if (row === undefined || madeWith === null || to.includes(id) || isSysPrefixed(id)) continue;
+    if (isEmptyRow(row, madeWith)) browserHost().graph.drop(id, madeWith);
   }
 }
 
@@ -1219,6 +1218,7 @@ function instancesOver(
       views,
       chain,
       pages: useOutlineStore.getState().framePages,
+      made: useOutlineStore.getState().madeRows,
       expansion,
       references: useOutlineStore.getState().openReferences,
       details: useOutlineStore.getState().frameDetails,
@@ -1313,11 +1313,12 @@ function scopeDrawnOpen(): Promise<readonly VisibleInstance[] | null> {
 }
 
 /**
- * A control inside the outline that is not a row took the keyboard (a
- * field's value, a live preview's controls): the outline lets go of its
- * selected and its edited row, so the selection keymap and the row's
- * editing keys stop acting on keys meant for that control. The row the
- * control is drawn for, `rowId`, is not left: an empty one is being filled.
+ * Something that is not the row in use took the keyboard: a control inside
+ * the outline (a field's value, a live preview's controls), or the page of
+ * another pane. The outline lets go of its selected and its edited row, so
+ * the selection keymap and the row's editing keys stop acting on keys meant
+ * for that. Row `rowId` is not left: the control is drawn for it, and an
+ * empty one is being filled, or the press that entered the pane may be on it.
  */
 export function releaseOutlineKeyboard(rowId: string): void {
   const { selectedNodeId, activeNodeId } = useOutlineStore.getState();
@@ -1328,12 +1329,13 @@ export function releaseOutlineKeyboard(rowId: string): void {
  * The outline of host `host`, rooted at `root` (absent: at the zoom), is
  * about to stop showing its page: the row of it the keyboard is on, its title
  * included, is let go of, so no key reaches a row that is no longer drawn. One
- * of the page it goes to stays.
+ * of the page it goes to stays. With no row in use, what the keyboard was on
+ * is a control drawn for one, which goes with the page.
  */
 export function leaveOutlinePage(host: string, root = graphNow().rootNodeId): void {
   const { selectedInstanceKey: held, getVisibleInstances } = useOutlineStore.getState();
-  if (held === null) return;
   if (
+    held === null ||
     held === pageTitleInstanceKey(root, host) ||
     getVisibleInstances(host).some((row) => row.instanceKey === held)
   ) {

@@ -15,6 +15,7 @@ import {
   ingestedOf,
   isCompositionKey,
   keyChordEvent,
+  nodeOfInstance,
   outlineInstanceKey,
   PAGE_KEYBOARD,
   pageTitleInstanceKey,
@@ -28,12 +29,20 @@ import { createLastChild } from "./editing-writes";
 import { useIngestAt } from "./ingest";
 import { useOutlineHost } from "./outline-host";
 import { outlineHostOfInstance } from "./outline-hosts";
-import { outlineNodes, restingRow, useOutlineNode, useOutlineStore } from "./outline.store";
+import {
+  outlineNodes,
+  releaseOutlineKeyboard,
+  restingRow,
+  useOutlineNode,
+  useOutlineStore,
+} from "./outline.store";
+import { firstSectionLine } from "./section-lines";
 import { mapPageKey } from "./selection-keymap";
 import { applySelectionAction } from "./selection-actions";
 import { takesRows } from "./takes-rows";
 
-const ROW = "[data-node-row='true']";
+/** An outline's row, which the selection can be on. */
+const ROW = "[data-node-row='true'][data-instance-key]";
 
 /** Edit row `id` of host `host`, `text` typed at its end. */
 function writeIn(id: string, host: string, text: string): void {
@@ -120,10 +129,12 @@ export function usePageKeyboard(root: string | undefined) {
     if (key === null) return;
     const from = asElement(e.relatedTarget);
     const left = from !== undefined && e.currentTarget.contains(from);
-    // A click on the page's own space lets go of the row; the focus coming
+    // A click on the page's own space lets go of the row, and so does this
+    // page's pane being entered from the one the row is in; the focus coming
     // back from elsewhere (a palette that closed), or from what was taken
     // away, is the row's.
-    if (left || outlineHostOfInstance(key) !== host) selectNode(null);
+    if (left) selectNode(null);
+    else if (outlineHostOfInstance(key) !== host) releaseOutlineKeyboard(nodeOfInstance(key));
     else giveBack(key, activeInstanceKey === key, e.currentTarget, leftText.current);
   };
 
@@ -141,6 +152,7 @@ export function usePageKeyboard(root: string | undefined) {
       {
         titleKey: pageTitleInstanceKey(pageId, host),
         restingRow: () => restingRow(host),
+        sectionLine: () => firstSectionLine(e.currentTarget),
         lastRow: () => useOutlineStore.getState().getVisibleInstances(host).at(-1) ?? null,
         takesRows: writable,
       },

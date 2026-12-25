@@ -1144,6 +1144,15 @@ type PropValue =
 set`, MCP and the UI all replace in one write), a many-valued field gains
   the value, and a replacement is never an unset and a set in two
   transactions. Every seeded setting declares `one`.
+  **A field holds a reference once** (`withValue`). A reference says that a
+  node is related to another, which it is or is not, so setting one the field
+  holds already changes nothing, whichever write says it: a tag named twice,
+  `kb set`, a picked value, an add that takes its parent's child tag. A
+  literal is what was written down, so an equal one is added and a list of
+  numbers may repeat. Only a write that sets a value applies this. A store
+  that holds a reference twice opens and reads as it is, nothing rewrites it,
+  and taking that value out takes both. A [merge](#merge) takes a node's
+  values whole from one side, so it never joins two lists.
   Values already stored are not rechecked, so a legacy store
   stays editable and a node's unrelated edit never fails over an old value;
   the cost is that a retype or a delete can strand values (a recorded gap). A
@@ -3183,10 +3192,17 @@ same lane. One path to a client, whatever a node's provenance.
   and `not` the `-join` form over `[?n]` with variables of its own, a
   negated row `not-join` over its positive one, and a node value matched
   from the node (`[?v :node/id "x"] [?n :f/status ?v]`). `lift` is all or nothing: it reads a
-  query by structure, whatever its variables are called, and accepts the
-  reading only when lowering it back is alpha-equivalent to the query
-  (`alphaEquivalent`: a scope-respecting bijection of variables, the same
-  clauses in the same order, the same constants), so lifting a query and
+  query as `lowerIr` would write it (`arranged`, `ir/arrange.ts`): each
+  condition's clauses together and in the order its row lowers to, whatever
+  order they were typed in, a value nothing reads as `_`, a plain `or` or
+  `not` that shares only `?n` as the `-join` over it, and no clause that only
+  asks for what every node has (its text, its dates). The clauses of a
+  conjunction hold together in any order, so a query that runs answers the
+  same nodes arranged. Lift then reads it by structure, whatever its
+  variables are called, and accepts the
+  reading only when lowering it back is alpha-equivalent to the arranged
+  query (`alphaEquivalent`: a scope-respecting bijection of variables, the
+  same clauses in the same order, the same constants), so lifting a query and
   writing it back never changes what it asks; otherwise it says why.
   Different trees can lower to one query, so lift answers the canonical one
   (`canonicalConditions`: an `all-of` is spliced into its parent, an empty
@@ -3194,7 +3210,7 @@ same lane. One path to a client, whatever a node's provenance.
   branch, branches that are each one `is` on one field are one multi-value
   row, a `none-of` of one row with an operator form is that form). Its
   laws — lower then lift is the identity on canonical conditions, lift is
-  blind to renaming, lift loses nothing — are `@kb/query`'s
+  blind to renaming and to the order of the clauses, lift loses nothing — are `@kb/query`'s
   `conditions.test.ts` properties, with a semantic example per row on kb's
   index. The model has a second placement, a view's
   narrowing of its frame's rows ([View nodes](#view-nodes) → a view's
@@ -3205,27 +3221,33 @@ same lane. One path to a client, whatever a node's provenance.
   the query `lowerIr(…)` on generated graphs, node for node. The design and
   its review:
   [`docs/brainstorms/2026-10-20-query-builder`](docs/brainstorms/2026-10-20-query-builder/README.md).
-- **What a match requires** (`ir/requirements.ts`, `requirementsOf`) is
+- **What a match requires** (`ir/requirements.ts`) is
   the conditions read the other way: not which nodes hold them, but what a
-  new node must carry to hold them. It reads the canonical list's top-level
+  new node must carry to hold them. `requirementsOf` reads the canonical
+  list's top-level
   rows, ANDed, and nothing else, because only those say one thing a write
   can do: `has-tag` gives the tag; `field-is` with one value gives the
   value (a node or a literal as it is; a `label` read by the field: one of
   its options or a node whose id it is, for a field that holds nodes, else
-  the literal of the field's type); `child-of` gives the parent. Every
-  other row and group (a negation, a choice between values or branches, a
-  range, a text match, a reach) is a condition a write cannot choose for a
-  person: it is counted as `unmet` and left alone, never guessed at. Two
-  rows that ask for different single values of a one-value field, or two
-  parents, are unmet too. `requirementsOf` is pure; its law, in
-  `requirements.test.ts`, is that a node made with what it gives holds
-  every condition it did not count unmet (`conditionsMatcher`).
+  the literal of the field's type); `child-of` gives the parent. It proposes
+  nothing for any other row or group, nor for two rows that ask for different
+  single values of a one-value field, or two parents. Then the node made with
+  that is asked whether it holds every condition (`unheld`, over
+  `conditionsMatcher`). It holds more than it was given: a negation, a field
+  left empty, a text or a value its own input has. A condition it does not
+  hold is one a write cannot choose for a person (a choice between values or
+  branches, a range, a text, a reach), so the node is not made and the
+  refusal names it: nothing is guessed at, and nothing is added that its query
+  would not answer. A query that shows more than the node (`[:find ?id ?text
+  …]`) is read by its first column, which its rows are (`readMatch`); one
+  whose conditions cannot be read is refused too. The laws, in
+  `requirements.test.ts`: a node made of tags, one value of each field and
+  one parent holds the conditions that ask for them, and `unheld` names
+  nothing exactly when the query answers the node.
   `node.add`'s `matching` (a query node) adds what its query requires,
   so `kb add "…" --matching <query>`, an MCP call and the page's "+ Add"
   in a query's results or a view's group make one node one way
-  (DESIGN-UI.md → Adding to a frame). The receipt says how many
-  conditions were left unmet; a query that does not lift requires nothing
-  and is one unmet condition, so a caller can say the node may not show.
+  (DESIGN-UI.md → Adding to a frame).
 - **Transitive reach** is a `:where` clause in that subset, written as a rule
   call so the EDN stays valid datalog:
 

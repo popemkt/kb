@@ -600,23 +600,24 @@ the end of a list: `GhostNodeRow`, with its async character buffering and
 `beforeinput` interception, is deleted outright. Tana semantics instead —
 the outline's `createTransientNode` (`outline-ui/src/editing-writes.ts`)
 mints a _real_ node synchronously through the write path's `createEmptyNode`,
-the normal optimistic path, which activates it at offset 0, and marks it in the
-outline store's `transientIds`. The click-to-create affordance is the ghost
+the normal optimistic path, which marks it in the outline store's `madeRows`
+and then activates it at offset 0. The click-to-create affordance is the ghost
 row (`data-create-child-zone`), drawn under a page's rows and under an open
 row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
 
 **A row left empty goes.** An empty row has no text but spaces, no children
-and no value but its tags, which a row made in a tag's list has from the
-start (`@kb/model`'s `isEmptyRow`). Every empty row the session makes is
-marked, however it is made: New node, `o`, `Shift+O`, a view's add row, and
-Enter at either end of a text (`splitNode` answers the empty row it made).
-When the caret or the selection moves to another row, when the selection is
-cleared, or when the page changes, `pruneLeft` takes away every marked row
-that is empty then, whichever row the focus was on. The first Escape keeps
-the row, selected, and so does the keyboard on something drawn for it, such
-as one of its field values. Starting an attachment keeps the node when focus
-moves during the upload. A node that existed before this session is never
-pruned.
+and no value but its tags and those it was made with: the value of the group,
+or what the query asks, that "+ Add" or Enter gave it (`@kb/model`'s
+`isEmptyRow`). Every empty row the session makes is marked, however it is
+made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
+either end of a text. When the caret or the selection moves to another row,
+when the selection is cleared, or when the page changes, `pruneLeft` takes
+away every marked row that is empty then, whatever the focus was on. The
+first Escape keeps the row, selected, and so does the keyboard on something
+drawn for it, such as one of its field values. Entering another pane keeps it
+until the next of those, since the press that enters the pane may be on the
+row, drawn there too. Starting an attachment keeps the node when focus moves during the
+upload. A node that existed before this session is never pruned.
 
 **Enter keeps the row a person is in.** At the start of a text it opens an
 empty row above, and the row keeps its id, tags, children and the caret. In an
@@ -696,6 +697,22 @@ whether it is (`aria-expanded`). A row's fields and the add row under it are
 items of the tree too, one level in (`useRowPart`), since a screen reader
 drops from a tree what is no item. A page shown as a table, a board or another
 view keeps that view's own stops.
+
+**The rows under a page's rows.** What a page's sections draw (a definition's
+instances, the [References](#references), a family's section) follows its own
+rows to the keyboard, in the order it is drawn (`PageSections`): each heading
+that folds a list, each row, and each "Show more". `↓` from the page's last
+row, selected or at the bottom line of its text, or from its last value, goes
+on to the first of them, and `↑` from the first comes back. A page with no
+rows of its own goes from the page or its title straight to them. `→` and `←`
+open and close what a heading or a row has under it, and Escape goes back to
+the page. "Show more" puts the keyboard on the first row it shows. A row opens
+the node it names, so the keyboard rests on it and does not select it: Enter
+opens it, and no key writes. It is a link to a screen reader, not an item of
+the page's tree. These rows add no Tab stop: from the one the keyboard is on,
+Tab goes through what it draws, then on. What a row opens in place is a tree
+of that row's own, whose rows take an outline's keys and are one stop, as a
+page's are; the headings and "Show more" are buttons, and stops of their own.
 
 **A jump arrives at a row.** Revealing a node to edit it (`revealNode`: a
 ⌘-click on a reference, an ontology member, the row ⌘K's Add node made) opens
@@ -1756,7 +1773,13 @@ An inline mark never moves it:
   surface says `normal`), and the field row reads both. An outline row keeps
   the 120px column and cuts. A Settings row (`kb-setting`) takes Settings'
   wider column (`--kb-setting-label`) and draws a setting's whole name,
-  wrapped where it must, because a family's settings read as sentences.
+  wrapped where it must, because a family's settings read as sentences. A
+  card (`view-card`) is narrow, so it takes a narrower column
+  (`--kb-card-label`) and gives its values the room.
+- **A reference says its name first.** In a value the name of the node it
+  points at has the line, and is cut short only where it is longer than one.
+  The node's tags follow it where they fit, and take the next line where they
+  do not.
 
 A block, such as a table, a board or a still preview's box, starts where a
 child row's box does, on the child's glyph column. Its rows, if it draws
@@ -1845,9 +1868,11 @@ hover anywhere else.
   row's menu (_Remove tag…_).
 - **A finger's target is wider than the button.** On a coarse pointer an
   icon button in a `Reveal` takes a press 44px wide by its line's height.
-  Neighbours stand that far apart, and a value's words stand clear of it.
-  The view toolbar's views scroll, which cuts what stands out of them, so
-  its buttons are drawn that wide.
+  Neighbours stand that far apart, and a value's words stand clear of it. A
+  card is too narrow to keep that room empty, so there a value's actions are
+  laid over the end of its first line, as a row's are, until the value holds
+  the focus. The view toolbar's views scroll, which cuts what stands out of
+  them, so its buttons are drawn that wide.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
 Link on an unlinked mention or an outline row's view toolbar, are laid over
@@ -2172,11 +2197,8 @@ asks for more (`references-section.tsx`).
   bullet folds it as an outline row's bullet folds its children
   (`bulletClickIntent`: a click toggles, ⌘/Ctrl-click opens, Shift-click
   opens beside), and a folded place carries the halo. A click on a place's
-  or a reference's words opens that node. These rows have no outline keymap,
-  so a bullet that folds is their keyboard way to do it: it takes Tab, says
-  whether it is open (`aria-expanded`), and Enter or Space toggles it
-  (`Bullet`'s `focusable`). An outline row's bullet folds by the outline's
-  keys and stays out of the tab order.
+  or a reference's words opens that node. By the keyboard the arrows reach
+  the rows and fold them (Outline editor, "The rows under a page's rows").
 - **A reference's own children** fold by its bullet in the same way. Open,
   they are the shown node's children that are visible in the current
   outline, drawn as ordinary rows one level further in; for a contextual
@@ -4727,8 +4749,8 @@ how the stored name resolves to the key among them.
   than the list's own rows, its "+ Add" makes a row that belongs there, so
   it shows where it was asked for:
   - a query's results, in the list or a projected view, end in "+ Add";
-    the node it makes carries what the query requires (`node.add`'s
-    `matching`, DESIGN.md → Query layer → What a match requires) and goes
+    the node it makes carries what the query requires (as `node.add`'s
+    `matching` does, DESIGN.md → Query layer → What a match requires) and goes
     where the query places it (`child-of`), else where captures go;
   - a projected view of a node's own children (a board, cards, a table,
     lanes, where the row is a new lane) adds a child of that node;
@@ -4739,16 +4761,38 @@ how the stored name resolves to the key among them.
     `RowChildren` draws a row's children, and the ghost row that adds one
     while it has none, wherever it is drawn.
 
+  A row made by key belongs where it is made, so it holds the same, in the
+  write that makes it. Beside one of the frame's own rows (Enter in a card's
+  text, `o`, `Shift+O`) it has the value of the card's group and each value
+  the view's filter asks: the walk says what that is
+  (`VisibleInstance.beside`), and nothing for a query's results, whose rows
+  are made where the query places them. As the first or the last row under a
+  node (New node, what is typed on its page, Enter on its title or at the end
+  of its open row), it has what the filter of the view its rows are shown in
+  asks. When the row would not be shown there, none is made and the toast
+  below says why, so an Enter leaves the text whole; the second half of a
+  split text is judged with its words.
+
   A view asks its host for the row with the conditions of where it was
   asked (`FrameSubject.addRow`: its filter, and a group's value as
-  `field-is`); the host adds the frame's own part (`matching` the query, or
+  `field-is`); the host adds the frame's own part (what the query asks, or
   the frame as parent), so it is the one way a frame view adds a row, as
   `RowChildren` is the one way it draws a row's children. The node is made empty, with its caret in its text where the view draws
   it (`rowKey`; a query's result once the query has answered it), and is transient (Outline editor): left empty, it is pruned. One
   write makes it with everything it carries, so one undo removes it. When
-  something the query or filter asks cannot be written (a negation, a
-  choice, a range: unmet), the node is made anyway and a toast says it may
-  not show here. "+ Add" is a button reached by Tab and pressed with
+  the row would not hold what the query, the filter or the group asks (a
+  choice between values, a text), or the query is written so that its
+  conditions cannot be read, nothing is written, what was pressed keeps the
+  keyboard, and a toast names what a new row does not hold, in the query
+  builder's words. A query that shows its first results only
+  (`sys.f.query.limit`) and has that many adds none either, and says so: a
+  new row's place among them is the query's to give. A frame that pages its
+  rows (`pagesize`) draws a row this session made whatever page it falls on,
+  and the row it was split from, in their order after the pages shown, so a
+  row made in a long table is there to be written (`FrameSubject.made`); the
+  write path tells the editor of it before it opens it (`markTransient`).
+  What decides a row is in the page's own code, so one is added while kb is
+  away. "+ Add" is a button reached by Tab and pressed with
   Enter or Space, named for where it adds ("Add to Doing", "Add to
   Research", "Add a result").
 

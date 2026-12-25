@@ -18,6 +18,7 @@ import {
   type Condition,
 } from "@kb/query";
 import { alphaEquivalent } from "../src/ir/alpha.ts";
+import { arranged } from "../src/ir/arrange.ts";
 import { isCanonicalIr } from "../src/ir/canonical.ts";
 import type { Clause, IrQuery, PredicateArg, Term } from "../src/ir/ir.ts";
 import type { ClockSample, KbNode, PropValue } from "@kb/model";
@@ -372,25 +373,67 @@ describe("the vocabulary's EDN", () => {
     });
   });
 
-  test("a node value matched from the value answers as one matched from the node, and does not lift", () => {
+  test("a node value written before its node is the same condition, and answers the same", () => {
     // `d` holds a dangling ref and `e` a text: both strings, which no node pattern matches.
     const valueFirst =
       '[:find ?id :where [?n :node/id ?id] (not-join [?n] (or-join [?n] (and [?n :f/status ?v1] [?v1 :node/id "s.doing"]) [?n :f/status "Doing"])) [?n :f/status ?v2] [?v2 :node/id "s.done"]]';
+    const conditions: Condition[] = [
+      {
+        kind: "field-is-not",
+        field: "status",
+        values: [
+          { t: "ref", v: "s.doing" },
+          { t: "str", v: "Doing" },
+        ],
+      },
+      { kind: "field-is", field: "status", values: [{ t: "ref", v: "s.done" }] },
+    ];
+    expect(lift(parseEdn(valueFirst))).toEqual({ lifted: true, conditions });
     expect(index.runDatalog(valueFirst)).toEqual([]);
-    expect(lift(parseEdn(valueFirst)).lifted).toBe(false);
-    expect(
-      answer([
+    expect(answer(conditions)).toEqual([]);
+  });
+
+  test.each<[string, string, Condition[]]>([
+    [
+      "the node's id last",
+      '[:find ?id :where [?n :f/sys.f.type ?t] [?t :node/id "todo"] [?n :node/id ?id]]',
+      [{ kind: "field-is", field: "sys.f.type", values: [{ t: "ref", v: "todo" }] }],
+    ],
+    [
+      "one condition's clauses apart, a window's high end first",
+      '[:find ?id :where [(<= ?d ?hi)] [?t :node/id "todo"] [(kb/date-in-days 7) ?hi] [?n :f/due ?d] [?n :node/id ?id] [(<= ?lo ?d)] [?n :node/is ?t] [(kb/today) ?lo]]',
+      [
+        { kind: "date-within", field: "due", direction: "next", days: 7 },
+        { kind: "has-tag", tag: "todo" },
+      ],
+    ],
+    [
+      "a plain not and a plain or",
+      '[:find ?id :where (not [?n :f/status ?s] [?s :node/id "done"]) (or [?n :f/a "x"] [?n :f/a "y"]) [?n :node/id ?id]]',
+      [
+        { kind: "field-is-not", field: "status", values: [{ t: "ref", v: "done" }] },
         {
-          kind: "field-is-not",
-          field: "status",
+          kind: "field-is",
+          field: "a",
           values: [
-            { t: "ref", v: "s.doing" },
-            { t: "str", v: "Doing" },
+            { t: "str", v: "x" },
+            { t: "str", v: "y" },
           ],
         },
-        { kind: "field-is", field: "status", values: [{ t: "ref", v: "s.done" }] },
-      ]),
-    ).toEqual([]);
+      ],
+    ],
+    [
+      "the node itself found",
+      '[:find ?n :where [?n :node/is ?t] [?t :node/id "todo"]]',
+      [{ kind: "has-tag", tag: "todo" }],
+    ],
+    [
+      "a value nothing reads, and what every node has",
+      "[:find ?id :where [?n :node/text ?text] [?n :f/due ?due] [?n :node/id ?id]]",
+      [{ kind: "field-set", field: "due" }],
+    ],
+  ])("%s lifts", (_label, edn, conditions) => {
+    expect(lift(parseEdn(edn))).toEqual({ lifted: true, conditions });
   });
 
   test.each([
@@ -405,7 +448,10 @@ describe("the vocabulary's EDN", () => {
       "a variable two rows share",
       '[:find ?id :where [?n :node/id ?id] [?n :f/a ?v] [?v :node/id "x"] [?n :f/b ?v] [?v :node/id "y"]]',
     ],
-    ["a plain or", '[:find ?id :where [?n :node/id ?id] (or [?n :f/a "x"] [?n :f/a "y"])]'],
+    [
+      "a plain not that reads another clause's variable",
+      "[:find ?id :where [?n :node/id ?id] [?n :f/a ?v] (not [?n :f/b ?v])]",
+    ],
     [
       "an or-join of one branch",
       '[:find ?id :where [?n :node/id ?id] (or-join [?n] [?n :f/a "x"])]',
@@ -591,6 +637,81 @@ const VAR_NAMES = [
   "r",
 ];
 
+/** `clauses` in some other order, and those inside each `-join` in theirs. */
+function shuffledArb(clauses: readonly Clause[]): fc.Arbitrary<Clause[]> {
+  const inner = clauses.map((c): fc.Arbitrary<Clause> => {
+    if (c.kind === "not") return shuffledArb(c.clauses).map((body) => ({ ...c, clauses: body }));
+    if (c.kind !== "or") return fc.constant(c);
+    return fc.tuple(...c.branches.map(shuffledArb)).map((branches) => ({ ...c, branches }));
+  });
+  return fc
+    .tuple(...inner)
+    .chain((each) => fc.shuffledSubarray(each, { minLength: each.length, maxLength: each.length }));
+}
+
+/** `conditions` as a set at every level: the same conditions met in another order are the same text. */
+function unordered(conditions: readonly Condition[]): string[] {
+  return conditions
+    .map((c) => {
+      if (c.kind === "all-of") return JSON.stringify(unordered(c.conditions));
+      return c.kind === "any-of" || c.kind === "none-of"
+        ? JSON.stringify([c.kind, c.branches.map(unordered)])
+        : JSON.stringify(c);
+    })
+    .toSorted();
+}
+
+/** `ir` finding `?n` itself, without the clause that names it by its id. */
+const foundItself = (ir: IrQuery): IrQuery => ({
+  ...ir,
+  find: [{ kind: "var", name: "n" }],
+  where: ir.where.filter((c) => c.kind !== "pattern" || c.attr !== ":node/id" || c.entity !== "n"),
+});
+
+/** What `query` answers on the graph, or null when it does not run. */
+function answered(query: IrQuery): string[] | null {
+  try {
+    return [...new Set(index.run(query).map((row) => String(row[0])))].toSorted();
+  } catch {
+    return null;
+  }
+}
+
+describe("the order a query's clauses are typed in", () => {
+  test("any order of a query's clauses lifts to the same conditions", () => {
+    fc.assert(
+      fc.property(
+        treeArb(3).chain((tree) => {
+          const c = canonicalConditions(tree);
+          const ir = lowerIr(c);
+          return shuffledArb(ir.where).map((where) => ({ c, typed: { ...ir, where } }));
+        }),
+        ({ c, typed }) => {
+          const lifted = lift(typed);
+          expect(lifted.lifted ? unordered(lifted.conditions) : lifted).toEqual(unordered(c));
+        },
+      ),
+      RUNS,
+    );
+  });
+
+  test("the arrangement a query is read in answers what the query does", () => {
+    fc.assert(
+      fc.property(
+        treeArb(2, semanticRow)
+          .map((tree) => lowerIr(canonicalConditions(tree)))
+          .chain((ir) => shuffledArb(ir.where).map((where) => ({ ...ir, where })))
+          .chain((ir) => fc.oneof(fc.constant(ir), fc.constant(foundItself(ir)), mutantArb(ir))),
+        (typed) => {
+          const rows = answered(typed);
+          if (rows !== null) expect(answered(arranged(typed))).toEqual(rows);
+        },
+      ),
+      { numRuns: 600 },
+    );
+  });
+});
+
 describe("property 5: lift recognises up to renaming", () => {
   test("renaming every variable, scope by scope, lifts to the same conditions and answers the same", () => {
     fc.assert(
@@ -719,7 +840,7 @@ const mutantArb = (ir: IrQuery): fc.Arbitrary<IrQuery> => {
 };
 
 describe("property 6: lift loses nothing", () => {
-  test("a query lifts exactly when lowering what it lifts to is alpha-equivalent to it: one edit of a lowered query", () => {
+  test("a query lifts exactly when lowering what it lifts to is alpha-equivalent to it as it is read: one edit of a lowered query", () => {
     fc.assert(
       fc.property(
         treeArb(2).chain((tree) => {
@@ -728,7 +849,8 @@ describe("property 6: lift loses nothing", () => {
         }),
         ([, mutant]) => {
           const lifted = lift(mutant);
-          if (lifted.lifted) expect(alphaEquivalent(lowerIr(lifted.conditions), mutant)).toBe(true);
+          if (lifted.lifted)
+            expect(alphaEquivalent(lowerIr(lifted.conditions), arranged(mutant))).toBe(true);
         },
       ),
       { numRuns: 2000 },
@@ -739,20 +861,20 @@ describe("property 6: lift loses nothing", () => {
     fc.assert(
       fc.property(canonicalIrArb, (ir) => {
         const lifted = lift(ir);
-        if (lifted.lifted) expect(alphaEquivalent(lowerIr(lifted.conditions), ir)).toBe(true);
+        if (lifted.lifted)
+          expect(alphaEquivalent(lowerIr(lifted.conditions), arranged(ir))).toBe(true);
       }),
       RUNS,
     );
   });
 
-  test("merging two rows' variables is caught by the check, not by the reading", () => {
-    // Each row reads alone; together they share ?v, which the lowering never does.
+  test("two rows that share a variable are one condition the vocabulary does not have", () => {
     const ir = parseEdn(
       '[:find ?id :where [?n :node/id ?id] [?n :f/a ?v] [(kb/includes-ci? ?v "x")] [?n :f/b ?v] [(kb/includes-ci? ?v "y")]]',
     );
     expect(lift(ir)).toEqual({
       lifted: false,
-      reason: "written back, it would ask something else",
+      reason: "a clause is outside the vocabulary",
     });
   });
 });

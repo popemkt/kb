@@ -11,6 +11,7 @@ import {
   type FieldContext,
   type FieldEditorProps,
   frameRows,
+  groupWhere,
   type FrameSubject,
   isProjectedRow,
   isReferenceRow,
@@ -35,7 +36,6 @@ import { laysOutLanes, localIdOf, type ParamsOf, type ViewFilter } from "@kb/vie
 import { CollectionBoardView, CollectionCardsView } from "@kb/collections";
 import { AddRow } from "./add-row";
 import { useViewBreakout, type ViewBreakout } from "./breakout";
-import { groupWhere } from "./group-where";
 
 /**
  * The two column views over one component: the board groups its cards into a

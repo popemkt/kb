@@ -41,6 +41,7 @@ import { ViewToolbar } from "./view-toolbar";
 import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
 import { createFirstChild } from "./editing-writes";
+import { firstSectionLine } from "./section-lines";
 import { rowAfter } from "./row-after";
 import { applySelectionAction } from "./selection-actions";
 import { mapPageKey } from "./selection-keymap";
@@ -307,6 +308,7 @@ function restingTitleKey(e: React.KeyboardEvent, pageId: string, host: string): 
   const page = {
     titleKey,
     restingRow: () => rowAfter(titleKey, pageId, host),
+    sectionLine: () => firstSectionLine(e.currentTarget),
     lastRow: () => null,
     takesRows: false,
   };

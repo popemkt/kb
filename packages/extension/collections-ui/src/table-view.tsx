@@ -66,7 +66,7 @@ export function TableView({
   context: contextProp,
   widthPref: widthPrefProp,
 }: TableViewProps) {
-  const { frameId, rowKey, rowIds, pages, revealMorePages, RowText } = frame;
+  const { frameId, rowKey, rowIds, pages, made, revealMorePages, RowText } = frame;
   const Field = useFieldEditor();
   const graph = useGraphRead();
   const nodes = nodesProp ?? graph.outline;
@@ -91,8 +91,9 @@ export function TableView({
         view: { key: CollectionTableView, params: settings },
         rowIds,
         pages,
+        made,
       }),
-    [frameId, nodes, schema, settings, rowIds, pages],
+    [frameId, nodes, schema, settings, rowIds, pages, made],
   );
   const columns = useMemo(
     () => resolveTableColumns(settings, rows.ordered, schema, debugColumns),
