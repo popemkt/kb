@@ -22,6 +22,7 @@ import {
   type ActionReceipt,
   type SurfaceWire,
 } from "@kb/contracts";
+import type { DomainError } from "@kb/model";
 import { captureCredential, captureDeviceDigest, reloadEffect } from "@kb/operations";
 import {
   actionDefinitionEffect,
@@ -76,6 +77,15 @@ function plainStatus(body: string, status: number): HttpServerResponse.HttpServe
 function internalFailure(err: unknown): HttpServerResponse.HttpServerResponse {
   const message = err instanceof Error ? err.message : String(err);
   return jsonResponse({ status: "failed", code: "internal", message }, { status: 500 });
+}
+
+/**
+ * kb has no store to answer a call from (it was moved away, or cannot be
+ * read), so the call was neither done nor refused: to the caller kb is away
+ * (`api/reach.ts`), and a page keeps what it wrote until kb is back.
+ */
+function storeAway(err: DomainError): HttpServerResponse.HttpServerResponse {
+  return jsonResponse({ status: "failed", code: err.code, message: err.message }, { status: 503 });
 }
 
 function invalidInput(message: string): HttpServerResponse.HttpServerResponse {
@@ -286,7 +296,12 @@ const handleHttpRequestEffect = Effect.fn("kb.ui.request")(
     }
 
     if (url.pathname === "/api/action" && req.method === "POST") {
-      return yield* provideActions(deps, postActionResponse(req, wire, deps));
+      return yield* provideActions(
+        deps,
+        postActionResponse(req, wire, deps).pipe(
+          Effect.catch((err) => Effect.succeed(storeAway(err))),
+        ),
+      );
     }
 
     const file =

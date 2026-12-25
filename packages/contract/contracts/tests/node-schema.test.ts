@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
 import fc from "fast-check";
 import { decodeStoredNode, KbNodeSchema, PropValueSchema } from "@kb/model";
-import { wireNode, WireNodeSchema } from "../src/protocol.ts";
+import { WireNodeSchema } from "../src/protocol.ts";
 
 const at = "2026-01-01T00:00:00.000Z";
 
@@ -112,10 +112,11 @@ describe("a node as the wire carries it", () => {
     )
     .map(([node, extra]) => decodeStoredNode({ ...extra, ...node }));
 
-  test("is what the wire's schema reads of any node a store holds, to the byte", () => {
+  test("is the node as a store holds it, every key of it, a later kb's too", () => {
     fc.assert(
       fc.property(stored, (node) => {
-        expect(JSON.stringify(wireNode(node))).toBe(JSON.stringify(WireNodeSchema.parse(node)));
+        const sent: unknown = JSON.parse(JSON.stringify(node));
+        expect(WireNodeSchema.parse(sent)).toEqual(node);
       }),
     );
   });

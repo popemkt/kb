@@ -222,7 +222,6 @@ export {
   UI_DEFAULT_PORT,
   WIRE_PROTOCOL,
   WireNodeSchema,
-  wireNode,
 } from "./protocol.ts";
 export type {
   ActionResponse,
@@ -296,7 +295,7 @@ export { requireNode } from "./require-node.ts";
 export { TemplateRegistry, markdownCell, renderText } from "./template.ts";
 export type { ExtensionTemplate, TemplateContext, TemplateFn } from "./template.ts";
 export type { KbContext } from "./session.ts";
-export { KeptState, staleCommitError } from "./store.ts";
+export { KeptState, filledStoreError, goneStoreError, staleCommitError } from "./store.ts";
 export { STORE_CHANGES_POLL, directorySignals, fingerprintChanges } from "./store-changes.ts";
 export { WriteLockDeadline, WriteLockTaken } from "./write-lock-deadline.ts";
 export {
@@ -306,7 +305,7 @@ export {
   writeLockEnd,
 } from "./write-lock-wait.ts";
 
-export type { EffectStore, StoreCommit, StoreFingerprint } from "./store.ts";
+export type { EffectStore, RootStore, StoreCommit, StoreFingerprint, StoreImage } from "./store.ts";
 export {
   Assets,
   CodeTrust,

@@ -1,0 +1,8 @@
+{
+  "reason": "A store copied as it stands (DESIGN.md → Storage): @kb/contracts exports RootStore, the port of a store kept under a root, StoreImage, what it is filled with, and filledStoreError, the refusal of a store that holds something.",
+  "raise": {
+    "surface": {
+      "@kb/contracts": 3
+    }
+  }
+}

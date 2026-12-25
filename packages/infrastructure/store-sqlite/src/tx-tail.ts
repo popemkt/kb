@@ -103,6 +103,29 @@ function sqlPerson(person: PersonRef | undefined): string | null {
   return person === undefined ? null : canonicalJson(personRef(person));
 }
 
+/** Write one record as its row, with the marks it began and ended on. */
+function insertTx(db: Database): (tx: KbTx, mark: string, base: string | null) => void {
+  const row = db.prepare<unknown, Array<string | number | null>>(
+    `INSERT INTO tx (rev, at, origin, actor, person, session, via, callId, ops, mark, base)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  return (tx, mark, base) => {
+    row.run(
+      tx.rev,
+      tx.at,
+      tx.origin ?? null,
+      sqlActor(tx.actor),
+      sqlPerson(tx.person),
+      tx.session ?? null,
+      tx.via ?? null,
+      tx.callId ?? null,
+      canonicalJson(tx.ops),
+      mark,
+      base,
+    );
+  };
+}
+
 export class SqliteTxTail implements TxTail {
   private readonly connection: SqliteConnection;
 
@@ -118,8 +141,8 @@ export class SqliteTxTail implements TxTail {
 
   isCurrent(): boolean {
     const db = this.connection.peek();
-    // No database is no store and no tail: a consistent empty pair.
-    if (db === null) return true;
+    // No database is no store and no tail: a consistent empty pair, unless there was one.
+    if (db === null) return this.connection.refusal() === null;
     const last =
       tailOf(db)
         ?.query<{ mark: string }, []>("SELECT mark FROM tx ORDER BY rev DESC LIMIT 1")
@@ -216,43 +239,14 @@ export class SqliteTxTail implements TxTail {
     );
   }
 
-  adopt(txs: readonly KbTx[]): Effect.Effect<void, DomainError> {
-    const kept = txs.slice(-TX_TAIL_KEEP_ENTRIES);
-    return this.connection.write((db) => {
-      db.run("DELETE FROM tx");
-      const mark = commitMark(db) ?? "";
-      const insert = db.prepare<
-        unknown,
-        [
-          number,
-          string,
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-          string | null,
-          string,
-          string,
-        ]
-      >(
-        "INSERT INTO tx (rev, at, origin, actor, person, session, via, callId, ops, mark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      );
-      for (const tx of kept) {
-        insert.run(
-          tx.rev,
-          tx.at,
-          tx.origin ?? null,
-          sqlActor(tx.actor),
-          sqlPerson(tx.person),
-          tx.session ?? null,
-          tx.via ?? null,
-          tx.callId ?? null,
-          canonicalJson(tx.ops),
-          mark,
-        );
-      }
-    });
+  /**
+   * Take a copied store's records for this tail's own, under `mark`, inside
+   * the transaction that writes its nodes. Where each began is not known here.
+   */
+  replaceWithin(db: Database, txs: readonly KbTx[], mark: string): void {
+    db.run("DELETE FROM tx");
+    const insert = insertTx(db);
+    for (const tx of txs.slice(-TX_TAIL_KEEP_ENTRIES)) insert(tx, mark, null);
   }
 
   /**
@@ -264,36 +258,8 @@ export class SqliteTxTail implements TxTail {
   appendWithin(db: Database, ops: StoreTx, record: TxRecord, base: string | null): KbTx {
     const rev =
       (db.query<{ rev: number | null }, []>("SELECT MAX(rev) AS rev FROM tx").get()?.rev ?? 0) + 1;
-    db.prepare<
-      unknown,
-      [
-        number,
-        string,
-        string | null,
-        string | null,
-        string | null,
-        string | null,
-        string | null,
-        string | null,
-        string,
-        string,
-        string | null,
-      ]
-    >(
-      "INSERT INTO tx (rev, at, origin, actor, person, session, via, callId, ops, mark, base) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(
-      rev,
-      record.at,
-      record.origin ?? null,
-      sqlActor(record.actor),
-      sqlPerson(record.person),
-      record.session ?? null,
-      record.via ?? null,
-      record.callId ?? null,
-      canonicalJson(ops),
-      commitMark(db) ?? "",
-      base,
-    );
+    const tx = recordedTx(rev, ops, record);
+    insertTx(db)(tx, commitMark(db) ?? "", base);
 
     // Compaction is part of the same transaction: a tail that shed its head
     // in a separate write could be observed with neither bound in force.
@@ -304,6 +270,6 @@ export class SqliteTxTail implements TxTail {
       ).run(TX_TAIL_KEEP_ENTRIES);
     }
 
-    return recordedTx(rev, ops, record);
+    return tx;
   }
 }

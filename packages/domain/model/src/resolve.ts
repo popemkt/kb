@@ -5,7 +5,7 @@ import { own } from "./own.ts";
 /** Resolve failures; codes are the FailureCodeSchema subset used by lookup/move. */
 export type ResolveErrorCode = Extract<
   FailureCode,
-  "not_found" | "ambiguous" | "invalid_move" | "forbidden"
+  "not_found" | "ambiguous" | "invalid_move" | "invalid_input" | "forbidden"
 >;
 
 export class ResolveError extends Error {

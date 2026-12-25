@@ -35,16 +35,24 @@ export const WIRE_PROTOCOL = 15;
 export const KbVersionSchema = z.object({ version: z.string(), protocol: z.number().int() });
 export type KbVersion = z.infer<typeof KbVersionSchema>;
 
+/**
+ * The schema of what a store holds and kb reads only in part: `shape`, and
+ * beside it the keys a later kb wrote, carried as they are. A type names the
+ * keys kb knows, as `KbNode` does.
+ */
+const kept = <S extends z.core.$ZodShape>(shape: S): z.ZodObject<S> => z.looseObject(shape);
+
 /** A prop value as the wire carries it. */
-export const PropValueSchema = z.union([
-  z.object({ t: z.literal("str"), v: z.string() }),
-  z.object({ t: z.literal("num"), v: z.number() }),
-  z.object({ t: z.literal("bool"), v: z.boolean() }),
-  z.object({ t: z.literal("date"), v: z.string() }),
-  z.object({ t: z.literal("ref"), v: z.string() }),
+export const PropValueSchema = z.discriminatedUnion("t", [
+  kept({ t: z.literal("str"), v: z.string() }),
+  kept({ t: z.literal("num"), v: z.number() }),
+  kept({ t: z.literal("bool"), v: z.boolean() }),
+  kept({ t: z.literal("date"), v: z.string() }),
+  kept({ t: z.literal("ref"), v: z.string() }),
 ]);
 
-export const WireNodeSchema = z.object({
+/** A node as the wire carries it: as the store holds it, every key of it. */
+export const WireNodeSchema = kept({
   id: z.string(),
   text: z.string(),
   props: z.record(z.string(), z.array(PropValueSchema)),
@@ -54,36 +62,6 @@ export const WireNodeSchema = z.object({
   updatedAt: z.string(),
 });
 export type WireNode = z.infer<typeof WireNodeSchema>;
-
-type WireValue = z.infer<typeof PropValueSchema>;
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the type and the value of one value; TypeScript cannot correlate the two
-const wireValue = ({ t, v }: WireValue) => ({ t, v }) as WireValue;
-
-/**
- * `node` as the wire carries it: what {@link WireNodeSchema} names of it and
- * no more, in that order, since a store keeps the keys a later kb wrote on a
- * node or a value. It projects a node this process holds, so it checks
- * nothing; whoever reads the wire checks it.
- */
-export const wireNode = ({
-  id,
-  text,
-  props,
-  children,
-  order,
-  createdAt,
-  updatedAt,
-}: WireNode): WireNode => ({
-  id,
-  text,
-  props: Object.fromEntries(
-    Object.entries(props).map(([field, values]) => [field, values.map(wireValue)]),
-  ),
-  children,
-  order,
-  createdAt,
-  updatedAt,
-});
 
 /** `rev` is a monotonically increasing counter over the **store's** durable
  * transaction tail, bumped on every observed change of the store (and on a

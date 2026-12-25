@@ -10,7 +10,6 @@ import {
   VIRTUAL_ORIGIN,
   WIRE_PROTOCOL,
   personOnWire,
-  wireNode,
   type Person,
 } from "@kb/contracts";
 import type { KbNode, KbTx } from "@kb/model";
@@ -131,10 +130,10 @@ export class SubscriptionHub {
   private readonly instance = crypto.randomUUID();
   private kept: VersionedJson | null = null;
   /**
-   * Each node's JSON on the wire ({@link wireNode}), from when the graph
-   * was sent with it. A write replaces a node, so a graph sent after an edit
-   * writes out what the edit wrote and joins the rest; {@link publish}
-   * forgets the text of a node its writer changed in place.
+   * Each node's JSON, from when the graph was sent with it. A write replaces
+   * a node, so a graph sent after an edit writes out what the edit wrote and
+   * joins the rest; {@link publish} forgets the text of a node its writer
+   * changed in place.
    */
   private readonly texts = new WeakMap<KbNode, string>();
   private ctx: KbContext;
@@ -235,7 +234,7 @@ export class SubscriptionHub {
   private wireText(node: KbNode): string {
     let text = this.texts.get(node);
     if (text === undefined) {
-      text = JSON.stringify(wireNode(node));
+      text = JSON.stringify(node);
       this.texts.set(node, text);
     }
     return text;
@@ -440,6 +439,8 @@ export class SubscriptionHub {
         // The frames themselves, not a nudge to refetch: a client that missed
         // three edits should receive three edits. Sent regardless of
         // `watchTx`, because asking is the opt-in.
+        // GAP [[01MAQ6JC57A5604DSCYP2A238B]]: the rev is a number alone, so
+        // over a store that replaced the client's it can answer with frames.
         const caught = this.ctx.log.since(msg.rev);
         if (caught === "snapshot-required") {
           return client.send(JSON.stringify({ op: "snapshot-required", head: this.ctx.log.head }));
@@ -471,7 +472,7 @@ export class SubscriptionHub {
     const frame: ServerMessage = {
       op: "tx",
       rev: tx.rev,
-      upserts: tx.ops.upserts.map(wireNode),
+      upserts: tx.ops.upserts,
       deletes: tx.ops.deletes,
       ...(tx.origin === VIRTUAL_ORIGIN ? { virtual: true as const } : {}),
     };

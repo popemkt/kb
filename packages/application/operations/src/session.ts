@@ -22,6 +22,7 @@ import {
   KbStore,
   TxOrigin,
   WriteLockDeadline,
+  staleCommitError,
   writeLockEnd,
   type ActionInvocation,
   type KbContext,
@@ -123,6 +124,14 @@ export interface PersistOptions {
    * there.
    */
   readonly expected?: StoreFingerprint;
+  /**
+   * What the transaction puts back as a store held it: `state`, the whole
+   * of one (a backup), or the nodes of a delete it takes back
+   * (`node.restore`). It was the store's then, so it is not judged as a new
+   * write is: a state neither for its values nor for its shape, a node not
+   * for the values it held.
+   */
+  readonly restores?: "state" | readonly KbNode[];
 }
 
 /**
@@ -223,27 +232,46 @@ function callRecord(invocation: ActionInvocation | undefined): Omit<TxRecord, "a
 }
 
 /**
+ * What refuses `tx` over the state the session has caught up to, read as a
+ * graph. A transaction planned on a state that has moved is a `conflict`
+ * before it is anything else: read against another state it may look broken
+ * (a sibling another writer deleted), which says nothing of whether the
+ * write is right.
+ */
+function graphRefusal(
+  ctx: KbContext<NodeIndex>,
+  tx: StoreTx,
+  { expected, restores }: PersistOptions,
+): DomainError | null {
+  const moved = staleCommitError(expected, seen.get(ctx) ?? null);
+  if (moved !== null) return moved;
+  const broken = restores === "state" ? null : txIntegrityError(ctx.index.stored, tx, restores);
+  return broken === null
+    ? null
+    : domainError("invalid_input", `invalid graph transaction: ${broken}`);
+}
+
+/**
  * One attempt of {@link persistEffect}: catch up, check, and commit on the
  * state the checks read, or on the caller's `expected`.
  */
 const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   ctx: KbContext<NodeIndex>,
   tx: StoreTx,
-  { systemWrites = "checked", expected }: PersistOptions,
+  options: PersistOptions,
 ): Effect.fn.Return<StoreCommit, DomainError, KbStore> {
   const store = yield* KbStore;
   const origin = yield* TxOrigin;
   yield* reloadEffect(ctx);
-  const checkedOn = expected ?? seen.get(ctx);
-  const integrityError = txIntegrityError(ctx.index.stored, tx);
-  if (integrityError !== null && integrityError !== "") {
-    return yield* domainError("invalid_input", `invalid graph transaction: ${integrityError}`);
-  }
+  const checkedOn = seen.get(ctx);
+  const broken = graphRefusal(ctx, tx, options);
+  if (broken !== null) return yield* broken;
   const call = yield* CurrentCall;
   const frame = yield* CurrentCommitFrame;
   if (call !== null && isRepeat(call.invocation, frame, store)) {
     return yield* domainError("internal", `${call.invocation.id} was committed already`);
   }
+  const { systemWrites = "checked" } = options;
   if (systemWrites !== "system") {
     const holds = holdsFor(call);
     const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
@@ -325,6 +353,13 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   return commit;
 });
 
+/** What a plan answers: the transaction, and which of its nodes it puts back as a store held them. */
+export interface PlannedWrite {
+  readonly upserts: readonly KbNode[];
+  readonly deletes: readonly NodeId[];
+  readonly restored?: readonly KbNode[];
+}
+
 /**
  * Commit a write planned from the graph as this session read it: `plan`
  * reads the session's stored nodes once it has caught up, and what it plans
@@ -343,7 +378,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
  * refusal included, is dropped as a conflict and it is made again.
  */
 export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
-  W extends { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  W extends PlannedWrite,
   E = DomainError,
   R = never,
 >(
@@ -366,8 +401,16 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
       if (write === null || (write.upserts.length === 0 && write.deletes.length === 0))
         return Result.succeed(write);
       const tx: StoreTx = { upserts: [...write.upserts], deletes: [...write.deletes] };
+      const restores = write.restored ?? options.restores;
       return yield* Effect.result(
-        Effect.as(persistAttempt(ctx, tx, { ...options, expected }), write),
+        Effect.as(
+          persistAttempt(ctx, tx, {
+            ...options,
+            expected,
+            ...(restores === undefined ? {} : { restores }),
+          }),
+          write,
+        ),
       );
     }),
   );

@@ -17,14 +17,16 @@ import {
 import {
   fingerprintChanges,
   KeptState,
+  filledStoreError,
   staleCommitError,
-  type EffectStore,
+  type RootStore,
   type StoreCommit,
   type StoreFingerprint,
+  type StoreImage,
   type TxRecord,
 } from "@kb/contracts";
 import { commitMark, sqliteConnection, type SqliteConnection } from "./connection.ts";
-import { sqliteStorePath } from "./paths.ts";
+import { sqliteStoreFiles, sqliteStorePath } from "./paths.ts";
 import { SqliteTxTail } from "./tx-tail.ts";
 
 interface NodeRow {
@@ -37,7 +39,7 @@ interface NodeRow {
  *
  * A row per node — `id` primary key, `body` the same `canonicalJson(node)` the
  * JSONL adapter writes — plus a `meta` table holding `schema_version` and
- * `rev`, a counter this store bumps inside every commit. Not a column per
+ * `rev`, which names the state (`connection.ts`). Not a column per
  * field: a node's bytes are what the store promises to give back, and DDL that
  * mirrored the node schema would be a second, partial copy of it.
  *
@@ -55,7 +57,7 @@ interface NodeRow {
  * brings the kept state forward through those transactions, and otherwise it
  * reads every row.
  */
-export class SqliteStore implements EffectStore {
+export class SqliteStore implements RootStore {
   readonly path: string;
   readonly loadEffect: Effect.Effect<KbNode[], DomainError>;
   readonly fingerprint: Effect.Effect<StoreFingerprint | null>;
@@ -64,10 +66,13 @@ export class SqliteStore implements EffectStore {
   readonly txTail: SqliteTxTail;
   private readonly connection: SqliteConnection;
   private readonly kept = new KeptState<StoreState>();
+  private readonly files: readonly string[];
 
-  constructor(root: string) {
+  /** The store under `root`; `here` when it was found there already, else as it is found now. */
+  constructor(root: string, here?: boolean) {
     this.path = sqliteStorePath(root);
-    this.connection = sqliteConnection(this.path);
+    this.files = sqliteStoreFiles(root);
+    this.connection = sqliteConnection(this.path, here);
     this.loadEffect = loadNodes(this.connection, this.path, this.kept);
     this.fingerprint = fingerprintOf(this.connection);
     this.changes = fingerprintChanges({
@@ -86,7 +91,35 @@ export class SqliteStore implements EffectStore {
     return commitTx(this.connection, this.path, { tx, record, expected }, this.txTail, this.kept);
   }
 
+  fillEffect(image: StoreImage): Effect.Effect<void, DomainError> {
+    return this.connection.write((db) => {
+      if (db.query("SELECT 1 FROM nodes LIMIT 1").get() !== null) throw filledStoreError(this.path);
+      const upsert = upsertNode(db);
+      for (const node of image.nodes) upsert(node);
+      // After the rows, whose triggers have moved the mark the tail is given.
+      this.txTail.replaceWithin(db, image.txs, image.txsCurrent ? (commitMark(db) ?? "") : "");
+    });
+  }
+
+  removeEffect(expected?: StoreFingerprint): Effect.Effect<void, DomainError> {
+    return this.connection.remove(this.files, (db) => {
+      const stale = staleCommitError(expected, commitMark(db));
+      if (stale !== null) throw stale;
+    });
+  }
+
   readonly closeEffect = Effect.sync(() => this.connection.close());
+}
+
+/** Write one node as its row, over the one it has. */
+function upsertNode(db: Database): (node: KbNode) => void {
+  const row = db.prepare<unknown, [string, string]>(
+    `INSERT INTO nodes (id, body) VALUES (?, ?)
+     ON CONFLICT(id) DO UPDATE SET body = excluded.body`,
+  );
+  return (node) => {
+    row.run(node.id, canonicalJson(node));
+  };
 }
 
 interface CommitRequest {
@@ -113,10 +146,7 @@ function commitTx(
     .write((db) => {
       const read = db.query<NodeRow, [string]>("SELECT id, body FROM nodes WHERE id = ?");
       const drop = db.prepare<unknown, [string]>("DELETE FROM nodes WHERE id = ?");
-      const upsert = db.prepare<unknown, [string, string]>(
-        `INSERT INTO nodes (id, body) VALUES (?, ?)
-         ON CONFLICT(id) DO UPDATE SET body = excluded.body`,
-      );
+      const upsert = upsertNode(db);
       const base = commitMark(db);
       const stale = staleCommitError(expected, base);
       // Thrown to roll the transaction back; the connection passes it through.
@@ -138,7 +168,7 @@ function commitTx(
         return row === null ? undefined : storedNode(row, path);
       });
       for (const id of applied.deletes) drop.run(id);
-      for (const node of applied.upserts) upsert.run(node.id, canonicalJson(node));
+      for (const node of applied.upserts) upsert(node);
       // After the rows, whose triggers have moved `rev`, so the mark the
       // tail stamps is the one a reopen will read; inside the same
       // transaction, so on this backend the node rows and their log entry
@@ -170,7 +200,7 @@ function commitTx(
 }
 
 /**
- * `meta.rev`, the count of row changes the database's own triggers keep. It
+ * `meta.rev`, which the database's own triggers move with every row change. It
  * moves for every writer, a hand-run `sqlite3` included, and on every commit
  * that touches a row — even one whose content is byte-identical to what was
  * there, where JSONL's content hash deliberately does not. And it is the
@@ -198,7 +228,11 @@ function loadNodes(
     Effect.try({
       try: () => {
         const db = connection.peek();
-        if (db === null) return [];
+        if (db === null) {
+          const refusal = connection.refusal();
+          if (refusal !== null) throw refusal;
+          return [];
+        }
         // One read transaction, so the mark names exactly the rows read: a
         // commit brings the kept state forward from that mark.
         const { mark, nodes } = db.transaction(() => ({

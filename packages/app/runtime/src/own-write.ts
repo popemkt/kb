@@ -1,16 +1,15 @@
 /**
  * A session over a store, and kb's own write through it. Opening seeds and
- * migrates a store, `kb store init` creates one and `kb store migrate`
- * copies one into another backend: each is kb writing what the store holds
- * of its own accord, never a person's or an agent's write. Each still goes
+ * migrates a store and `kb store init` creates one: each is kb writing of
+ * its own accord, never a person's or an agent's write. Each still goes
  * through the one commit owner, as a write of kb's own schema
- * (`systemWrites: "system"`: a migration rewrites `sys.*` nodes, and a copy
- * between backends moves them, neither of which a person's write may do)
- * and outside whatever call is running, so that the store's commit has
- * exactly one caller. A write of kb's that changes what is there is planned
- * over the store as the commit finds it and lands only on that state
- * (`persistPlannedEffect`), so a write another process made meanwhile is
- * never lost.
+ * (`systemWrites: "system"`: a migration rewrites `sys.*` nodes, which a
+ * person's write may not do) and outside whatever call is running, so that
+ * the store's commit has exactly one caller. A copy of a store is no write
+ * and does not come through here (`copyStore`). A write of kb's that changes
+ * what is there is planned over the store as the commit finds it and lands
+ * only on that state (`persistPlannedEffect`), so a write another process
+ * made meanwhile is never lost.
  */
 import { Effect } from "effect";
 import {

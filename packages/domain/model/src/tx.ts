@@ -88,7 +88,8 @@ export function diffTx(previous: ReadonlyArray<KbNode>, next: ReadonlyArray<KbNo
  * under the same field — an upsert replaces the whole node, so the unchanged
  * rest of it is carried, not written. Checking only the written values is what
  * keeps a store with legacy values editable: renaming a node never fails over
- * a value it has held since before its field was typed.
+ * a value it has held since before its field was typed. A node the
+ * transaction puts back held what it is put back with (`TxOver.heldOf`).
  *
  * A field declared `cardinality: one` holds at most one value, so a write
  * that leaves it holding two is refused — whether it appended a second value
@@ -101,7 +102,7 @@ export function diffTx(previous: ReadonlyArray<KbNode>, next: ReadonlyArray<KbNo
  */
 function writtenValueError(next: TxOver): string | null {
   for (const node of next.written.values()) {
-    const stored = next.base.get(node.id)?.props;
+    const stored = next.heldOf(node.id)?.props;
     for (const [fieldId, values] of Object.entries(node.props)) {
       const before = own(stored, fieldId) ?? [];
       const held = new Set(before.map((value) => canonicalJson(value)));
@@ -138,7 +139,7 @@ function writtenValueError(next: TxOver): string | null {
 function writtenDocsViewNameError(next: TxOver): string | null {
   for (const node of next.written.values()) {
     if (!isDocsView(node)) continue;
-    const was = next.base.get(node.id);
+    const was = next.heldOf(node.id);
     if (was !== undefined && isDocsView(was) && docsViewNameOf(was) === docsViewNameOf(node))
       continue;
     const err = docsViewNameError(node, next.values());
@@ -153,10 +154,16 @@ function writtenDocsViewNameError(next: TxOver): string | null {
  * cycles, no orphaned descendants), every value the transaction writes
  * conforms to its field, and every docs view it names or renames has a name
  * of its own. Over a forest it reads what the transaction reaches, not the
- * store.
+ * store. `restored` are the nodes among its upserts it puts back as a store
+ * held them (`node.restore`): what they held then is not written now, so it
+ * is not judged, while their place in the outline is.
  */
-export function txIntegrityError(base: StoredGraph, tx: StoreTx): string | null {
-  const next = new TxOver(base, tx);
+export function txIntegrityError(
+  base: StoredGraph,
+  tx: StoreTx,
+  restored: readonly KbNode[] = [],
+): string | null {
+  const next = new TxOver(base, tx, restored);
   return forestError(next) ?? writtenValueError(next) ?? writtenDocsViewNameError(next);
 }
 

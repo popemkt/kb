@@ -44,7 +44,7 @@ const PROPERTIES: ReadonlyArray<
       }),
   ],
   [
-    "it holds the calls its records name, and no other, through a replacement",
+    "it holds the calls its records name, and no other",
     (tail) =>
       Effect.gen(function* () {
         expect(tail.holdsCall("call-a")).toBe(false);
@@ -53,20 +53,15 @@ const PROPERTIES: ReadonlyArray<
         expect(tail.entries()[0]?.callId).toBe("call-a");
         expect(tail.holdsCall("call-a")).toBe(true);
         expect(tail.holdsCall("call-b")).toBe(false);
-        yield* tail.adopt(tail.entries());
-        expect(tail.holdsCall("call-a")).toBe(true);
-        yield* tail.adopt([]);
-        expect(tail.holdsCall("call-a")).toBe(false);
       }),
   ],
   [
-    "an identified reaction actor survives append, paging and replacement",
+    "an identified reaction actor survives append and paging",
     (tail) =>
       Effect.gen(function* () {
         const actor = { kind: "reaction", id: "ext.router.route" } as const;
         yield* tail.append(upsert("n-reaction", "reacted"), { at: AT, actor });
         expect(tail.entries()[0]?.actor).toEqual(actor);
-        yield* tail.adopt(tail.entries());
         expect(tail.since(0)[0]?.actor).toEqual(actor);
       }),
   ],

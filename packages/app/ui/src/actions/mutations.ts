@@ -70,7 +70,6 @@ import {
   WORKSPACE_ROOT_ID,
   capturePlace,
   failureText,
-  isSpent,
   personRefusal,
   refusalNames,
 } from "@kb/ui-sdk";
@@ -91,7 +90,14 @@ const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 import { restoreInvocations } from "@/actions/restore";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { contextualTargetOf, typeRefsOf, SYSTEM_IDS } from "@kb/model";
-import { shownNodes, type UndoEntry, useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
+import {
+  type HistoryDirection,
+  type HistoryStep,
+  shownNodes,
+  standing,
+  type UndoEntry,
+  useGraphStore,
+} from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { pageRows } from "@/stores/page"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { pageEditor, placeNow } from "@/stores/page-editor"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { invoke, invokeCoalesced, invokeLocal, type LocalCommitChange } from "@/session/runtime";
@@ -196,44 +202,75 @@ let stepping: Promise<unknown> = Promise.resolve();
  * the last write in its history, or what was typed since in the row being
  * edited, which that row has taken back itself before it asks.
  */
-function stepHistory(direction: "undo" | "redo"): Promise<boolean> {
-  const { applyUndo, applyRedo, joinTyping, typedLast } = useGraphStore.getState();
+function stepHistory(direction: HistoryDirection): Promise<boolean> {
+  const { beginStep, joinTyping, typedLast } = useGraphStore.getState();
   const edited = editedText();
   joinTyping(direction === "undo" && typedLast(edited) ? null : edited);
-  const next = direction === "undo" ? applyUndo : applyRedo;
-  let entry = next();
-  // A step whose rows are gone has nothing left to write (`forgetNode`): the press goes on past it.
-  while (entry !== null && isSpent(entry)) entry = next();
-  if (entry === null) return Promise.resolve(false);
-  const step = stepping.then(() => takeStep(direction, entry));
+  const asked = beginStep(direction);
+  if (asked === null) return Promise.resolve(false);
+  const step = stepping.then(() => takeStep(direction, asked));
   stepping = step.catch(() => undefined);
   return step;
 }
 
 /**
- * Write `entry`'s inverse, through the same actions. What that wrote is what
- * the way back takes back, so nothing done to the graph in between is lost by
- * it: a row added under a new row goes with it and comes back with it.
- * Refused, here or by the server later, it says so in the person's words, and
- * the entry leaves the history: it can be neither taken back nor made again,
- * and what is older still can be.
+ * Write the inverse of the first of the press's steps that can be taken,
+ * through the same actions. What that wrote is what the way back takes back,
+ * so nothing done to the graph in between is lost by it: a row added under a
+ * new row goes with it and comes back with it.
+ *
+ * A step refused, here or by the server later, says so in the person's words
+ * and goes back to its place in the history, to be tried again
+ * (`UndoEntry.refused`): it neither is lost nor keeps what is older from being
+ * taken. A press that goes on past it says no word of it, and one that finds
+ * nothing older to take says the words again.
  */
-async function takeStep(direction: "undo" | "redo", entry: UndoEntry): Promise<boolean> {
-  const { dropUndo } = useGraphStore.getState();
-  const result = await runOptimistic(
-    { actions: [...entry.inverse] },
-    (failure) =>
-      `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`,
-  );
-  if (!result.ok) {
-    dropUndo(entry);
-    return false;
+async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promise<boolean> {
+  const { beginStep, stepOver, stepBack } = useGraphStore.getState();
+  const { entry, again, found } = asked;
+  // A press before this one settled a step this one was to try first, and gave
+  // its own back to the history: what this one is to take is looked for again.
+  if (again.some((step) => step.refused !== "now")) {
+    if (entry !== null) stepBack(direction, entry, found);
+    const left = beginStep(direction);
+    return left === null ? false : takeStep(direction, left);
   }
-  entry.inverse = inverseOf(result.commits ?? []);
-  void result.confirmed?.then((taken) => {
-    if (!taken) dropUndo(entry);
-  });
-  return true;
+  const unsaid: string[] = [];
+  for (const step of entry === null ? again : [...again, entry]) {
+    // The press whose way back this is came to nothing while this one waited.
+    if (step === entry && step.refused !== undefined) continue;
+    const { inverse } = step;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
+    const result = await runOptimistic({ actions: [...inverse] }, (failure) => {
+      const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
+      if (step.refused === undefined) return said;
+      unsaid.push(said);
+      return null;
+    });
+    if (!result.ok) {
+      step.refused = "now";
+      if (step === entry) stepBack(direction, step, found);
+      continue;
+    }
+    const back = inverseOf(result.commits ?? []);
+    step.inverse = back;
+    step.refused = undefined;
+    if (step !== entry) {
+      stepOver(direction, step);
+      if (entry !== null) stepBack(direction, entry, found);
+    }
+    void result.confirmed?.then((taken) => {
+      // Taken again, or back, since: that write says what became of it.
+      if (taken || step.inverse !== back) return;
+      step.inverse = inverse;
+      step.refused = "later";
+      stepBack(direction, step, found);
+    });
+    return true;
+  }
+  const [why] = unsaid;
+  if (entry === null && why !== undefined) toast(why);
+  return false;
 }
 
 /**
@@ -329,7 +366,7 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
         return;
       }
       // The history as it was when the key was pressed: Enter's write may have joined it since.
-      const mark = store.undoStack.at(-1) ?? null;
+      const mark = standing(store.undoStack).at(-1) ?? null;
       store.recordTyping({ nodeId: id, mark, before: held.text, after: content });
     },
 
@@ -564,7 +601,7 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
     history: () => {
       useGraphStore.getState().joinTyping(editedText());
       const { undoStack, redoStack } = useGraphStore.getState();
-      return { undo: undoStack, redo: redoStack };
+      return { undo: standing(undoStack), redo: standing(redoStack) };
     },
 
     undo: () => stepHistory("undo"),

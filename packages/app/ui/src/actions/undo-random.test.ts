@@ -17,26 +17,20 @@ import { rankedFixture } from "@/test-support/ranked-fixture";
 beforeAll(() => syncPagePlugins([outlineUiPlugin]));
 afterAll(() => syncUiPlugins([]));
 
-/** The fixture without its lens, whose values are in the form an older kb wrote: no write takes them. */
-const start = () => rankedFixture().filter((node) => node.id !== "lens.all-mentions");
-
 /**
  * The rows the gestures are made on: every row the outline shows, all open,
- * but the tag. Deleted while rows carry it, it leaves values that name no
- * node, and a row deleted since cannot be written again with them.
+ * the tag the rows carry and the lens included. Deleted while rows carry it,
+ * the tag leaves values that name no node, and the lens holds values in the
+ * form an older kb wrote: no write of today makes either.
  */
-const rows = () =>
-  useOutlineStore
-    .getState()
-    .getVisibleInstances()
-    .filter((row) => row.nodeId !== "tag.todo");
+const rows = () => useOutlineStore.getState().getVisibleInstances();
 
-/** The graph as a person reads it: its nodes and their order, their ranks and stamps left out. */
+/** The graph as a person reads it: its nodes and their order, their ranks and the stamp of a node's last write left out. */
 const graph = () => ({
   top: outlineNodes().get(WORKSPACE_ROOT_ID)?.children,
   nodes: useGraphStore
     .getState()
-    .wireNodes.map(({ order: _order, updatedAt: _updatedAt, createdAt: _at, ...node }) => node)
+    .wireNodes.map(({ order: _order, updatedAt: _updatedAt, ...node }) => node)
     .toSorted((a, b) => (a.id < b.id ? -1 : 1)),
 });
 
@@ -82,7 +76,7 @@ describe("the history over any run of gestures", () => {
     await fc.assert(
       fc.asyncProperty(fc.array(gesture, { minLength: 1, maxLength: 12 }), async (run) => {
         resetOutlineStore();
-        useGraphStore.getState().hydrateFromWire(start(), 1, "fixtures");
+        useGraphStore.getState().hydrateFromWire(rankedFixture(), 1, "fixtures");
         await useOutlineStore.getState().expandAllInScope();
         const began = graph();
         for (const { kind, row, n } of run) {

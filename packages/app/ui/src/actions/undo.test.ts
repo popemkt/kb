@@ -34,6 +34,8 @@ const type = async (id: string, typed: string, from = "") => {
 const edit = (id: string) => act(() => useOutlineStore.getState().activateNode(id));
 const leave = () => act(() => useOutlineStore.getState().deactivateNode());
 const undoSteps = () => mutations.history().undo.length;
+/** The tags of the row the tests tag. */
+const tagged = () => outlineNodes().get("n.root-a")?.props["sys.f.type"];
 
 describe("undo / redo (D19)", () => {
   beforeEach(seed);
@@ -303,6 +305,87 @@ describe("undo / redo (D19)", () => {
       expect(useGraphStore.getState().redoStack).toHaveLength(0);
       expect(await mutations.undo()).toBe(true);
       expect(outlineNodes().get("n.root-a")?.text).not.toBe("first");
+      expect(told).toHaveLength(1);
+    });
+
+    it("stays in the history, and is taken once what refused it is taken back", async () => {
+      const had = present(tagged(), "the row's tag");
+      await mutations.deleteNode("tag.todo");
+      await mutations.removeTag("n.root-a", "tag.todo");
+      expect(tagged()).toBeUndefined();
+      // The tag it would give back is gone.
+      expect(await mutations.undo()).toBe(false);
+      expect(await mutations.undo()).toBe(true);
+      expect(outlineNodes().has("tag.todo")).toBe(true);
+      expect(await mutations.undo()).toBe(true);
+      expect(tagged()).toEqual(had);
+      expect(told).toHaveLength(1);
+      expect(undoSteps()).toBe(0);
+      // Both are made again, the last taken back first.
+      expect(await mutations.redo()).toBe(true);
+      expect(tagged()).toBeUndefined();
+      expect(await mutations.redo()).toBe(true);
+      expect(outlineNodes().has("tag.todo")).toBe(false);
+    });
+
+    it("says the words again when nothing older is left, and a row's own undo never meets it", async () => {
+      const step = {
+        inverse: [
+          { id: "node.update", input: { id: "n.root-b", text: "was", expectedText: "not this" } },
+        ],
+      };
+      useGraphStore.getState().recordUndo(step);
+      expect(await mutations.undo()).toBe(false);
+      expect(await mutations.undo()).toBe(false);
+      expect(told).toEqual([
+        "Could not undo: what it changed has been changed since.",
+        "Could not undo: what it changed has been changed since.",
+      ]);
+      expect(useGraphStore.getState().undoStack).toEqual([step]);
+      expect(mutations.history()).toEqual({ undo: [], redo: [] });
+    });
+
+    it("lets presses made faster than it is refused take the steps before it, in their order", async () => {
+      await mutations.setNodeText("n.root-a", "first");
+      await mutations.setNodeText("n.root-a", "second");
+      const refused = {
+        inverse: [
+          { id: "node.update", input: { id: "n.root-b", text: "was", expectedText: "not this" } },
+        ],
+      };
+      useGraphStore.getState().recordUndo(refused);
+      expect(await Promise.all([mutations.undo(), mutations.undo()])).toEqual([false, true]);
+      expect(text("n.root-a")).toBe("first");
+      expect(await Promise.all([mutations.undo(), mutations.redo()])).toEqual([true, true]);
+      expect(text("n.root-a")).toBe("first");
+      expect(useGraphStore.getState().undoStack).toContain(refused);
+    });
+
+    it("is settled once, however fast the presses come", async () => {
+      const step = {
+        inverse: [
+          { id: "node.update", input: { id: "n.root-b", text: "was", expectedText: "not this" } },
+        ],
+      };
+      useGraphStore.getState().recordUndo(step);
+      // The redo was asked for a step that was not undone, so it has nothing to make again.
+      expect(await Promise.all([mutations.undo(), mutations.redo()])).toEqual([false, false]);
+      expect(told).toHaveLength(1);
+      expect(useGraphStore.getState()).toMatchObject({ undoStack: [step], redoStack: [] });
+
+      // Refused before and taken by the first press now: the second takes the step before it.
+      await mutations.setNodeText("n.root-a", "older");
+      const was = present(text("n.root-b"), "text");
+      const again = {
+        inverse: [
+          { id: "node.update", input: { id: "n.root-b", text: "back", expectedText: was } },
+        ],
+        refused: "now" as const,
+      };
+      useGraphStore.getState().recordUndo(again);
+      expect(await Promise.all([mutations.undo(), mutations.undo()])).toEqual([true, true]);
+      expect(text("n.root-b")).toBe("back");
+      expect(text("n.root-a")).not.toBe("older");
     });
 
     it("says so when it is the server that refuses it, once", async () => {
@@ -319,6 +402,43 @@ describe("undo / redo (D19)", () => {
         .poll(() => told)
         .toEqual(["Could not undo: what it changed has been changed since."]);
       expect(useGraphStore.getState().redoStack).toHaveLength(0);
+      // Nor undone, so it is still there to take back.
+      const { undoStack } = useGraphStore.getState();
+      expect(undoStack.map((entry) => entry.inverse)).toMatchObject([
+        [{ id: "node.update", input: { id: "n.root-a", expectedText: "first" } }],
+      ]);
+    });
+
+    it("the server refuses each time keeps none of the steps before it from being taken", async () => {
+      useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
+      let rev = 1;
+      // The page's own rules take the step; one only the server knows does not.
+      setPostAction(async ({ id, input }) => {
+        // As over a network, the answer comes once the press is over.
+        await new Promise((resolve) => setTimeout(resolve));
+        rev += 1;
+        return JSON.stringify(input).includes("guarded")
+          ? failed(id, "forbidden", "a guard refused it")
+          : { status: "succeeded", id, output: {}, rev };
+      });
+      const was = text("n.root-a");
+      await mutations.setNodeText("n.root-a", "first");
+      await mutations.setNodeText("n.root-a", "second");
+      const step = {
+        inverse: [{ id: "node.update", input: { id: "n.root-b", text: "guarded" } }],
+      };
+      useGraphStore.getState().recordUndo(step);
+      const texts: (string | undefined)[] = [];
+      for (let press = 0; press < 4; press += 1) {
+        await mutations.undo();
+        await expect.poll(() => useGraphStore.getState().undoStack).toContain(step);
+        texts.push(text("n.root-a"));
+      }
+      // Tried, gone past, tried again, gone past.
+      expect(texts).toEqual(["second", "first", "first", was]);
+      expect(told).toEqual(Array(2).fill("Could not undo: a guard refused it"));
+      expect(useGraphStore.getState().undoStack).toEqual([step]);
+      expect(useGraphStore.getState().redoStack).toHaveLength(2);
     });
   });
 

@@ -323,14 +323,93 @@ describe("the write history", () => {
   it("moves one entry between the stacks on undo and redo, and a new write drops redo", () => {
     graph().recordUndo(step(1));
     graph().recordUndo(step(2));
-    expect(graph().applyUndo()).toEqual(step(2));
+    expect(graph().beginStep("undo")?.entry).toEqual(step(2));
     expect(graph().redoStack).toEqual([step(2)]);
-    expect(graph().applyRedo()).toEqual(step(2));
+    expect(graph().beginStep("redo")?.entry).toEqual(step(2));
     expect(graph().undoStack).toEqual([step(1), step(2)]);
-    graph().applyUndo();
+    graph().beginStep("undo");
     graph().recordUndo(step(3));
     expect(graph().redoStack).toEqual([]);
-    expect(graph().applyRedo()).toBeNull();
+    expect(graph().beginStep("redo")).toBeNull();
+  });
+
+  it("finds the newest step that stands, and those refused before that are newer, to try again first", () => {
+    const [one, two, three] = [
+      step(1),
+      { ...step(2), refused: "now" as const },
+      { ...step(3), refused: "now" as const },
+    ];
+    for (const entry of [one, two, three]) graph().recordUndo(entry);
+    expect(graph().beginStep("undo")).toMatchObject({ entry: one, again: [three, two] });
+    expect(graph().undoStack).toEqual([two, three]);
+    // None stands now, but each may be taken by the time it is asked again.
+    expect(graph().beginStep("undo")).toMatchObject({ entry: null, again: [three, two] });
+    graph().stepOver("undo", two);
+    expect(graph().undoStack).toEqual([three]);
+    expect(graph().redoStack).toEqual([one, two]);
+  });
+
+  it("goes past a step the server refused once, and tries it on the press after", () => {
+    const refused = { ...step(3), refused: "later" as const };
+    for (const entry of [step(1), step(2), refused]) graph().recordUndo(entry);
+    expect(graph().beginStep("undo")).toMatchObject({ entry: step(2), again: [] });
+    expect(graph().beginStep("undo")).toMatchObject({ entry: step(1), again: [step(3)] });
+    // With no other step to take, a press tries it whenever it was refused.
+    refused.refused = "later";
+    expect(graph().beginStep("undo")).toMatchObject({ entry: null, again: [step(3)] });
+    expect(graph().undoStack).toEqual([refused]);
+  });
+
+  it("puts a step that was not taken back in its place, under what was written since", () => {
+    const [one, two, three, four] = [step(1), step(2), step(3), step(4)];
+    for (const entry of [one, two, three]) graph().recordUndo(entry);
+    const last = graph().beginStep("undo");
+    const before = graph().beginStep("undo");
+    graph().recordUndo(four);
+    graph().stepBack("undo", two, before?.found ?? []);
+    expect(graph().undoStack).toEqual([one, two, four]);
+    graph().stepBack("undo", three, last?.found ?? []);
+    expect(graph().undoStack).toEqual([one, two, three, four]);
+    expect(graph().redoStack).toEqual([]);
+  });
+
+  it("leaves an empty row that has gone out of the steps, and keeps a step that says nothing of it", () => {
+    const row = node("row", "");
+    const kept = [{ id: "node.update", input: { id: "other", text: "x" } }];
+    const undo = {
+      inverse: [
+        { id: "node.delete", input: { id: "row" } },
+        { id: "node.restore", input: { nodes: [node("page", "words"), row], parent: null } },
+        { id: "node.restore", input: { nodes: [row], parent: "page" } },
+      ],
+    };
+    graph().recordUndo({ inverse: kept });
+    graph().recordUndo(undo);
+    graph().forgetNode("row");
+    expect(undo.inverse).toEqual([
+      { id: "node.restore", input: { nodes: [node("page", "words")], parent: null } },
+    ]);
+    expect(graph().undoStack[0]?.inverse).toBe(kept);
+  });
+
+  it("puts a row back whole where it held something, though the row of its id has gone empty since", () => {
+    const words = [{ id: "node.restore", input: { nodes: [node("row", "words")], parent: null } }];
+    graph().recordUndo({ inverse: words });
+    graph().forgetNode("row");
+    expect(graph().undoStack[0]?.inverse).toBe(words);
+  });
+
+  it.each([
+    ["words", { id: "node.update", input: { id: "row", text: "two" } }],
+    ["a row", { id: "node.update", input: { id: "two", parent: "row" } }],
+    ["a deleted row", { id: "node.restore", input: { nodes: [node("two", "")], parent: "row" } }],
+  ])("makes nothing again of a step that puts %s in a row that has gone", (_, fills) => {
+    graph().recordUndo({ inverse: [fills, { id: "node.delete", input: { id: "three" } }] });
+    // What was done is still taken back; made again by half, it would lose what it moved.
+    const taken = graph().beginStep("undo");
+    graph().forgetNode("row");
+    expect(taken?.entry?.inverse).toEqual([]);
+    expect(graph().beginStep("redo")).toBeNull();
   });
 
   it("keeps at most UNDO_DEPTH entries, the oldest dropped first", () => {

@@ -428,6 +428,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A setting that configures something shows as a field row wherever it is written, or the page head offers a backdrop field in its ⌘K commands.
 - **node** — `01M54CEM0Z5SMAS7KABS7QZ67C`
 
+### GAP: a page's revision does not say which store it counts in
+
+- **expected** — A page that reconnects is caught up only from the history it was reading. Over any other store it takes a fresh snapshot.
+- **current** — The page sends a revision number alone. After kb.sqlite is replaced by another store with a higher head, a restarted host can answer with the frames after that number from the new store's history.
+- **impact** — Rare: it needs a replaced database, a restart, and a page left open across both. That page could then show a mix of two stores until it is reloaded.
+- **closes** — A store identity, written once when a store is made and carried with the revision in the hello and the snapshot. A mismatch answers with a snapshot. A copy or a conversion gets its own identity, and the shared contract suite proves it for every backend.
+- **rule** — One contract, every implementation
+- **node** — `01MAQ6JC57A5604DSCYP2A238B`
+
 ### GAP: a pane cannot follow another pane's focused node
 
 - **expected** — a pane spec can bind its subject to another pane's focus, so a graph pane follows the outline's focused node
@@ -524,6 +533,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Signed or stored connect state (docs/research/2026-11-11-cli-host-modes.md step 9).
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M75MA0QYHNYGSNMJAGTZKZQ1`
+
+### GAP: a running host does not follow its root's store when it is converted or replaced
+
+- **expected** — A store kept under a root is the store that is there now. When it is converted to the other backend, or its file is replaced, a running kb ui or kb mcp reads and writes the new one with no restart, and its pages take a fresh snapshot.
+- **current** — A host opens one backend instance when it starts. When that instance's store is gone it refuses every load and commit in words, and the page keeps its edits as waiting until the host is started again.
+- **impact** — Nothing is lost, but after kb store migrate a person must restart kb ui and kb mcp by hand before anything saves again.
+- **closes** — A store over a root that selects its backend again by what is present when the one it holds is gone, with the tx log telling its clients to take a snapshot when its sequence breaks, proved in the shared contract suite over a conversion each way and a replacement.
+- **rule** — One contract, every implementation
+- **node** — `01MAQ6JB5HHNQE0889WS560FH4`
 
 ### GAP: a sandboxed graph.query is bounded in size, not in time
 
@@ -2072,7 +2090,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the write check covers written values only, so a retype or a delete can strand stored ones
 
 - **expected** — Every stored value conforms to its field's declared type and every ref names a stored node, whatever order the writes came in.
-- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place.
+- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place. A backup, a copy of a store and node.restore carry such values as they were held, on purpose, so that what a person wrote is never lost for a rule that came later.
 - **impact** — kb field type <f> number on a field full of strings succeeds and leaves each of them nonconforming; kb rm on a ref target leaves refs that name nothing. Readers still have to tolerate mismatched values, which is why the UI keeps its mismatch hint.
 - **closes** — Make a retype or delete that would strand values either fail (listing them) or carry their migration in the same transaction, and add an on-open audit that reports legacy mismatches the way migrateFieldTypeValues repairs legacy type values.
 - **node** — `01M39YM7VRD0K4H70E48R71VRP`

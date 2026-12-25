@@ -270,16 +270,21 @@ export const ingestSavedQueries = Effect.fn("kb.ingestSavedQueries")(function* (
  * takes the program rather than the source. One element is ingested at a
  * time: a signal that lands while an ingest runs is taken after it, never
  * beside it. A failed ingest — an error or a defect — is dropped rather than
- * ending the lane, since the next signal re-reads everything it needs. An
- * interruption is not a failure to drop: it is the server stopping, and a lane
- * that swallowed it would keep sampling a root nobody serves any more.
+ * ending the lane, since the next signal re-reads everything it needs; the
+ * error is said on the terminal, where a store that went is told of (its pages
+ * only find kb away). An interruption is not a failure to drop: it is the
+ * server stopping, and a lane that swallowed it would keep sampling a root
+ * nobody serves any more.
  */
 function ingestEach(
   signals: Stream.Stream<unknown>,
   ingest: Effect.Effect<void, DomainError>,
 ): Effect.Effect<void> {
+  const told = Effect.tapError(ingest, (err) =>
+    Effect.sync(() => writeErr(`kb ui: ${err.message}`)),
+  );
   return Stream.runForEach(signals, () =>
-    Effect.catchCause(ingest, (cause) =>
+    Effect.catchCause(told, (cause) =>
       Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.void,
     ),
   );

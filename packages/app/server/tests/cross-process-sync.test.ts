@@ -11,6 +11,9 @@ import { KB_SOURCE_BIN, until } from "@kb/test-kit";
  * every JSONL commit. Only a real second process, writing the way the CLI
  * writes, exercises that — for each backend, because each writes its files
  * differently.
+ *
+ * And a store another process converts under a running `kb ui`: no write the
+ * server answers for is one the converted store lacks.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -68,6 +71,15 @@ async function graphRev(handle: UiServerHandle): Promise<number> {
   return ((await res.json()) as { rev: number }).rev;
 }
 
+/** Ask a served kb to add a row, as its own page does. */
+async function addRow(handle: UiServerHandle, id: string): Promise<Response> {
+  return fetch(`${handle.url}/api/action`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: new URL(handle.url).origin },
+    body: JSON.stringify({ id: "node.add", input: { id, text: id }, callId: `call-${id}` }),
+  });
+}
+
 describe.each(["jsonl", "sqlite"] as const)("a %s store", (store) => {
   let root = "";
   let handle: UiServerHandle | null = null;
@@ -99,5 +111,29 @@ describe.each(["jsonl", "sqlite"] as const)("a %s store", (store) => {
     await kb(root, "add", "and again");
     const second = await txFrameMatching(client.frames, "and again");
     expect(second.rev).toBeGreaterThan(first.rev);
+  }, 30_000);
+
+  test("a store another process converts takes no write with it: the page's waits, and is saved once kb starts again", async () => {
+    root = await mkdtemp(join(tmpdir(), `kb-converted-${store}-`));
+    await kb(root, "init", "--store", store, "--bare");
+    handle = await Effect.runPromise(startUi({ root, port: 0, openBrowser: false }));
+    expect((await addRow(handle, "n-before")).status).toBe(200);
+
+    await kb(root, "store", "migrate", "--to", store === "jsonl" ? "sqlite" : "jsonl");
+    const away = await addRow(handle, "n-late");
+    // A page keeps what it wrote while kb is away, which is what a 503 says (`api/reach.ts`).
+    expect(away.status).toBe(503);
+    expect(await away.json()).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining("is not there any more"),
+    });
+    const converted = await kb(root, "query", "[:find ?id :where [?n :node/id ?id]]");
+    expect(converted).toContain("n-before");
+    expect(converted).not.toContain("n-late");
+
+    await Effect.runPromise(handle.stop);
+    handle = await Effect.runPromise(startUi({ root, port: 0, openBrowser: false }));
+    expect((await addRow(handle, "n-late")).status).toBe(200);
+    expect(await kb(root, "get", "n-late")).toContain("n-late");
   }, 30_000);
 });

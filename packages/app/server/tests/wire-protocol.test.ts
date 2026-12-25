@@ -140,9 +140,14 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Protocol 15: the page sends each write with a `callId`, and sends it again
 // under that id when no answer came; a server of an earlier protocol drops
 // the id and would commit the write twice.
+// A node and its values carry the keys the server's kb does not know, as the
+// store holds them. An earlier page drops them as it reads: no new protocol.
+// `node.restore`, an action and a call of `node.batch`, puts a deleted node
+// back; an earlier page undoes a delete with `node.add`s, as it did: no new
+// protocol.
 const RECORDED = {
   protocol: 15,
-  fingerprint: "9db86b2da2a9e44e982ab0ffd0ca7ca8333ea4939cdb70e65b839c5adfd5081d",
+  fingerprint: "cba252f77fffbf37393e628a21ed15cd8006152df534f6d8f22dbcfa422f7dc5",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

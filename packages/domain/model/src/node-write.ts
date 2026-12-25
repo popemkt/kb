@@ -1,10 +1,11 @@
 /**
  * What a node write means over a graph, stated once for every writer: core's
- * `node.add`, `node.addTree` and `node.update`, a view proposal, and a family
- * planning its own write (a canvas import, a day's missing periods, days'
- * untag interceptor). It is pure — a graph in, the graph or the props out —
- * so a planner with no services (a capture target, an interceptor) reads the
- * very answer the action writes, never an approximation of it.
+ * `node.add`, `node.addTree`, `node.update` and `node.restore`, a view
+ * proposal, and a family planning its own write (a canvas import, a day's
+ * missing periods, days' untag interceptor). It is pure — a graph in, the
+ * graph or the props out — so a planner with no services (a capture target,
+ * an interceptor) reads the very answer the action writes, never an
+ * approximation of it.
  *
  * A prop edit is `node.update`'s: the unsets first (a field's every value, or
  * the values equal to the one named), then the sets, where a single-valued
@@ -163,4 +164,71 @@ export function planNodeAdd(
   if (parentId !== undefined) nodes.insertChild(parentId, id, input.position, at);
   nodes.put(node);
   return { node, written };
+}
+
+/** What putting a node back says: the node and what was under it as a store held them, and its place. */
+interface NodeRestorePlanInput {
+  /** The node, then each node that was under it, in any order. */
+  readonly nodes: readonly KbNode[];
+  readonly parent?: NodeId | undefined;
+  readonly position?: number | undefined;
+}
+
+/**
+ * What putting a node back means, stated once: the first of `input.nodes` at
+ * its place, and under it the others as their own lists say, each whole,
+ * with its dates and the keys this kb does not know. They are what a store
+ * held, so nothing is worked out of them as an add does (a field by its
+ * name, a parent's child tags, what a tag fills). A child that is not among
+ * them is left out of the list that names it: it is gone, or stands
+ * somewhere else and is moved back by a write of its own.
+ *
+ * It answers the nodes as it put them back and every id it wrote into
+ * `nodes`. It throws {@link ResolveError}, and a refused one writes nothing.
+ */
+export function planNodeRestore(
+  nodes: NodeGraph,
+  input: NodeRestorePlanInput,
+  at: string,
+): { restored: KbNode[]; written: NodeId[] } {
+  const { parent, position } = input;
+  const held = new Map(input.nodes.map((node) => [node.id, node]));
+  const [top] = input.nodes;
+  if (top === undefined || held.size < input.nodes.length) {
+    throw new ResolveError("invalid_input", "a node to put back is given once");
+  }
+  for (const id of held.keys()) {
+    if (nodes.has(id)) throw new ResolveError("ambiguous", `node id already exists: ${id}`, { id });
+  }
+  if (parent !== undefined && !nodes.has(parent)) {
+    throw new ResolveError("not_found", `node not found: ${parent}`, { id: parent });
+  }
+
+  const filed = new Set<NodeId>([top.id]);
+  const restored: KbNode[] = [
+    {
+      ...top,
+      children: [...top.children],
+      order: placedRank(nodes, parent ?? null, top, position),
+    },
+  ];
+  // Each node filed is read in its turn, so the list grows as it is walked.
+  for (const node of restored) {
+    node.children = node.children.filter((id) => {
+      const child = held.get(id);
+      if (child === undefined || filed.has(id)) return false;
+      filed.add(id);
+      restored.push({ ...child });
+      return true;
+    });
+  }
+  const loose = [...held.keys()].find((id) => !filed.has(id));
+  if (loose !== undefined) {
+    throw new ResolveError("invalid_input", `node ${loose} is not under ${top.id}`, { id: loose });
+  }
+
+  // Filed before it is put, so the node never passes through the roots.
+  if (parent !== undefined) nodes.insertChild(parent, top.id, position, at);
+  for (const node of restored) nodes.put(node);
+  return { restored, written: [...filed, ...(parent === undefined ? [] : [parent])] };
 }

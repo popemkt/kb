@@ -19,8 +19,9 @@ export class Unreached extends Error {
 
 /**
  * `fetch`, whose failures are all {@link Unreached}. An answer above 500 is
- * one too: it is a gateway's in front of a kb that is away (502, 503), or
- * says the outcome is not known (504). A call kb itself failed is a 500.
+ * one too: it is a gateway's in front of a kb that is away (502, 503), a
+ * kb's that has no store to answer from (503), or says the outcome is not
+ * known (504). A call kb itself failed is a 500.
  */
 export async function reach(input: string, init?: RequestInit): Promise<Response> {
   let response: Response;

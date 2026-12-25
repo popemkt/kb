@@ -15,13 +15,16 @@ export class TxOver {
   /** The nodes the transaction writes, as it leaves them. */
   readonly written: ReadonlyMap<NodeId, KbNode>;
   readonly #deleted: ReadonlySet<NodeId>;
+  /** The nodes the transaction puts back, as a store held them. */
+  readonly #restored: ReadonlyMap<NodeId, KbNode>;
   /** Each child a written node lists, by the last to list it. */
   readonly #placed = new Map<NodeId, NodeId>();
   /** Whether the written nodes list one child more than once, between them. */
   readonly listsTwice: boolean;
 
-  constructor(base: StoredGraph, tx: StoreTx) {
+  constructor(base: StoredGraph, tx: StoreTx, restored: readonly KbNode[] = []) {
     this.base = base;
+    this.#restored = new Map(restored.map((node) => [node.id, node]));
     this.written = new Map(tx.upserts.map((node) => [node.id, node]));
     this.#deleted = new Set(tx.deletes);
     let listed = 0;
@@ -34,6 +37,11 @@ export class TxOver {
 
   get(id: NodeId): KbNode | undefined {
     return this.written.get(id) ?? (this.#deleted.has(id) ? undefined : this.base.get(id));
+  }
+
+  /** The node as a store last held it: before the transaction, or before the delete it takes back. */
+  heldOf(id: NodeId): KbNode | undefined {
+    return this.#restored.get(id) ?? this.base.get(id);
   }
 
   has(id: NodeId): boolean {

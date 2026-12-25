@@ -1,0 +1,11 @@
+{
+  "reason": "The port's words for a store that is gone (goneStoreError, which @kb/contracts exports in the place of wireNode, which only the server used), and where a JSONL store lies (jsonlStorePath, exported by @kb/store-jsonl as the SQLite store's path is), which the store a command opens is told by. With a migration that keeps its copy when the source is gone, that is 1862 bytes over the limit in the CLI's eager graph; the checks themselves are in the backends, which load when a store is opened.",
+  "raise": {
+    "surface": {
+      "@kb/store-jsonl": 1
+    },
+    "cli-closure": {
+      "bytes": 1870
+    }
+  }
+}

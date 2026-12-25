@@ -14,12 +14,6 @@ import { IndexedNodes, type NodeGraph, type PropEntry } from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
 
-function propEntries(node: WireNode): PropEntry[] {
-  return Object.entries(node.props).flatMap(([field, values]) =>
-    values.map((value) => ({ field, value })),
-  );
-}
-
 const saysSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** The values of `values` that `others` does not hold. */
@@ -84,15 +78,6 @@ function groupIds(graph: NodeGraph, parent: string | null): string[] {
   return Array.from({ length: slots.length }, (_, i) => slots.at(i)?.id ?? []).flat();
 }
 
-/** How many ancestors a node has in a graph. */
-function depthIn(graph: NodeGraph, id: string): number {
-  let count = 0;
-  for (let parent = parentIn(graph, id); parent !== null; parent = parentIn(graph, parent)) {
-    count += 1;
-  }
-  return count;
-}
-
 /**
  * Where a node sits in a graph, as action input: its parent (null: a root)
  * and its index in that sibling group. Restoring by position is how history
@@ -131,8 +116,10 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
 /**
  * Build inverse invocations from two graph states; actions remain the one
  * writer. Each says only what differs, a node's text, its props or its place,
- * so what someone else has changed of it since stays. What the commit derived
- * for itself, a seed choice, is not the gesture's to take back, so it stays.
+ * so what someone else has changed of it since stays; a node that went is put
+ * back whole, with what went from under it (`node.restore`). What the commit
+ * derived for itself, a seed choice, is not the gesture's to take back, so it
+ * stays.
  */
 export function restoreInvocations(
   from: WireNode[],
@@ -140,11 +127,14 @@ export function restoreInvocations(
 ): Array<{ id: string; input: unknown }> {
   const fromById = new Map(from.map((node) => [node.id, node]));
   const toById = new Map(to.map((node) => [node.id, node]));
+  const isMissing = (id: string | null): boolean =>
+    id !== null && toById.has(id) && !fromById.has(id);
   const actions: Array<{ id: string; input: unknown }> = [];
   const removed = from.filter((node) => !toById.has(node.id) && !isSeedChoiceId(node.id));
   const removedIds = new Set(removed.map((node) => node.id));
   // Clear properties while their field definitions still resolve. Keep the
-  // deletes ahead of the placement writes so positions count surviving siblings.
+  // deletes ahead of the placement writes so positions count surviving
+  // siblings, and what is put back ahead of the values and places that need it.
   for (const node of from) {
     if (removedIds.has(node.id)) continue;
     const unsetProps = Object.keys(node.props)
@@ -166,22 +156,24 @@ export function restoreInvocations(
   const toGraph = IndexedNodes.of(to);
   const placementIn = placements(toGraph);
   const missing = to.filter((node) => !fromById.has(node.id));
-  // Shallowest first, and left to right within a group, so each position is
-  // counted over siblings that are already back.
-  const restoreOrder = missing
-    .map((node) => ({ node, depth: depthIn(toGraph, node.id), ...placementIn(node.id) }))
-    .toSorted((a, b) => a.depth - b.depth || a.position - b.position);
-  for (const { node, parent, position } of restoreOrder) {
-    actions.push({
-      id: "node.add",
-      input: {
-        id: node.id,
-        text: node.text,
-        props: propEntries(node),
-        parent,
-        position,
-      },
-    });
+  // Left to right, so each position is counted over siblings that are already back.
+  const tops = missing
+    .filter((node) => !isMissing(parentIn(toGraph, node.id)))
+    .map((node) => ({ node, ...placementIn(node.id) }))
+    .toSorted((x, y) => x.position - y.position);
+  for (const { node, parent, position } of tops) {
+    const nodes = [node];
+    const seen = new Set([node.id]);
+    // The list grows as it is walked: each node is followed by what was under it.
+    for (const above of nodes) {
+      for (const id of above.children) {
+        const child = isMissing(id) ? toById.get(id) : undefined;
+        if (child === undefined || seen.has(id)) continue;
+        seen.add(id);
+        nodes.push(child);
+      }
+    }
+    actions.push({ id: "node.restore", input: { nodes, parent, position } });
   }
   const placeInFrom = placeKeys(fromGraph, toGraph);
   const placeInTo = placeKeys(toGraph, fromGraph);

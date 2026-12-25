@@ -11,14 +11,15 @@
  * only ever loaded from would make the selector see two stores under one root.
  */
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { Effect, Option, Predicate } from "effect";
 import { takeWriteLock } from "@kb/contracts";
 import { domainError, isDomainError, type DomainError } from "@kb/model";
+import { DatabaseFile } from "./database-file.ts";
 
 /** Bumped when the table shape changes; stored in `meta` so a file can say. */
-const SCHEMA_VERSION = "9";
+const SCHEMA_VERSION = "10";
 
 /**
  * `meta.rev` is the store's commit mark, and the database keeps it: a trigger
@@ -26,14 +27,22 @@ const SCHEMA_VERSION = "9";
  * this store, another process, a hand-run `sqlite3` — and means the same thing
  * on every connection. One kind of change, one trigger each; sqlite has no
  * statement-level triggers, so a commit of n rows moves it by n.
+ *
+ * The count alone does not name a state: a store copied from another, or
+ * checked out over it, can reach the same count another way. So each change
+ * draws a few random digits after it (`12-9f3a61c0`), which a cast reads past.
  */
-const REV_TRIGGERS = ["INSERT", "UPDATE", "DELETE"].map(
-  (change) =>
-    `CREATE TRIGGER IF NOT EXISTS nodes_rev_${change.toLowerCase()} AFTER ${change} ON nodes
+const REV_TRIGGERS = ["INSERT", "UPDATE", "DELETE"].map((change) => {
+  const name = `nodes_rev_${change.toLowerCase()}`;
+  return {
+    drop: `DROP TRIGGER IF EXISTS ${name}`,
+    create: `CREATE TRIGGER ${name} AFTER ${change} ON nodes
      BEGIN
-       UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'rev';
+       UPDATE meta SET value = (CAST(value AS INTEGER) + 1) || '-' || lower(hex(randomblob(4)))
+       WHERE key = 'rev';
      END`,
-);
+  };
+});
 
 /** Check for a table without upgrading a database that does not have it yet. */
 export function hasTable(db: Database, name: string): boolean {
@@ -61,10 +70,24 @@ export function commitMark(db: Database): string | null {
 }
 
 export interface SqliteConnection {
-  /** The open handle, or one for an existing file — never creates the file. */
+  /**
+   * The open handle, or one for an existing file — never creates the file.
+   * Null when nothing has written the store yet, or it is gone ({@link refusal}).
+   */
   peek: () => Database | null;
-  /** Wait for the write lock, then run and finish a transaction in one synchronous turn. */
+  /** What refuses a read or write of a store that was at the path and is gone (`EffectStore`); null while it is not. */
+  refusal: () => DomainError | null;
+  /**
+   * Wait for the write lock, then run and finish a transaction in one
+   * synchronous turn. It succeeds only while the files it wrote are the ones
+   * at the path, so no write to a store that went is acknowledged.
+   */
   write: <A>(run: (db: Database) => A) => Effect.Effect<A, DomainError>;
+  /** Remove `files`, the store's own, under the write lock, unless `refuse` throws. */
+  remove: (
+    files: readonly string[],
+    refuse: (db: Database) => void,
+  ) => Effect.Effect<void, DomainError>;
   /** Drop the handle. Tests own store lifetimes; production has one session. */
   close: () => void;
 }
@@ -111,9 +134,12 @@ function migrate(db: Database): void {
     `INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}'), ('rev', '0')
      ON CONFLICT(key) DO NOTHING`,
   );
-  // `IF NOT EXISTS` is the whole migration from schema 2, whose store bumped
-  // `rev` itself: the count carries on from wherever that left it.
-  for (const trigger of REV_TRIGGERS) db.run(trigger);
+  // Made anew, since schemas 3 to 9 counted without the digits; the count
+  // carries on from wherever they, or schema 2's store itself, left it.
+  for (const { drop, create } of REV_TRIGGERS) {
+    db.run(drop);
+    db.run(create);
+  }
   db.run(`UPDATE meta SET value = '${SCHEMA_VERSION}' WHERE key = 'schema_version'`);
 }
 
@@ -129,7 +155,57 @@ function beginWrite(db: Database): void {
   db.run("BEGIN IMMEDIATE");
 }
 
-export function sqliteConnection(path: string): SqliteConnection {
+/**
+ * Take the write lock on what `open` answers, run a transaction there and
+ * finish it, then `finished`, which may still refuse what was done: all in
+ * one synchronous turn once the lock is had.
+ */
+function inWriteLock<A>(
+  path: string,
+  open: () => Database,
+  run: (db: Database) => A,
+  finished: () => void,
+): Effect.Effect<A, DomainError> {
+  return takeWriteLock(
+    () =>
+      Effect.try({
+        try: () => {
+          let db: Database;
+          try {
+            db = open();
+            beginWrite(db);
+          } catch (error) {
+            if (sqliteLockCode(error) !== null) return Option.none();
+            throw error;
+          }
+          try {
+            // Upgrade under the lock this write already acquired.
+            if (!hasCurrentSchema(db)) migrate(db);
+            const value = run(db);
+            db.run("COMMIT");
+            finished();
+            return Option.some(value);
+          } catch (error) {
+            if (db.inTransaction) db.run("ROLLBACK");
+            throw error;
+          }
+        },
+        catch: (error) => {
+          if (isDomainError(error)) return error;
+          const message = error instanceof Error ? error.message : String(error);
+          const code = sqliteLockCode(error);
+          return code === null
+            ? domainError("internal", `write ${path}: ${message}`, { path })
+            : domainError("conflict", `store busy: ${message}`, { path, code });
+        },
+      }),
+    Effect.fail(domainError("conflict", `store busy: timed out waiting for ${path}`, { path })),
+  );
+}
+
+/** The connection to the store at `path`; `here` when one was found there already (`DatabaseFile`). */
+export function sqliteConnection(path: string, here?: boolean): SqliteConnection {
+  const file = new DatabaseFile(path, here);
   let handle: { db: Database; mode: "read" | "write" } | null = null;
 
   const connect = (db: Database, mode: "read" | "write"): Database => {
@@ -142,61 +218,52 @@ export function sqliteConnection(path: string): SqliteConnection {
     }
     handle?.db.close(false);
     handle = { db, mode };
+    file.opened(mode);
     return db;
   };
 
+  const gone = (): boolean => file.gone(handle?.db ?? null);
+  const stillHere = (): void => {
+    if (gone()) throw file.refusal();
+  };
+
   const writer = (): Database => {
+    stillHere();
     if (handle?.mode === "write") return handle.db;
     mkdirSync(dirname(path), { recursive: true });
-    return connect(new Database(path, { create: true }), "write");
+    const flags = file.found ? { readwrite: true } : { create: true };
+    return connect(new Database(path, flags), "write");
+  };
+
+  const close = (): void => {
+    handle?.db.close(false);
+    handle = null;
   };
 
   return {
     peek: () => {
-      const db =
-        handle?.db ??
-        (existsSync(path) ? connect(new Database(path, { readonly: true }), "read") : null);
+      if (gone() || (handle === null && !existsSync(path))) return null;
+      const db = handle?.db ?? connect(new Database(path, { readonly: true }), "read");
       // An empty file can be visible before another process creates its tables.
-      return db !== null && hasTable(db, "nodes") ? db : null;
+      const ready = hasTable(db, "nodes");
+      file.used();
+      return ready ? db : null;
     },
+    refusal: () => (gone() ? file.refusal() : null),
     write: (run) =>
-      takeWriteLock(
-        () =>
-          Effect.try({
-            try: () => {
-              let db: Database;
-              try {
-                db = writer();
-                beginWrite(db);
-              } catch (error) {
-                if (sqliteLockCode(error) !== null) return Option.none();
-                throw error;
-              }
-              try {
-                // Upgrade under the lock this write already acquired.
-                if (!hasCurrentSchema(db)) migrate(db);
-                const value = run(db);
-                db.run("COMMIT");
-                return Option.some(value);
-              } catch (error) {
-                if (db.inTransaction) db.run("ROLLBACK");
-                throw error;
-              }
-            },
-            catch: (error) => {
-              if (isDomainError(error)) return error;
-              const message = error instanceof Error ? error.message : String(error);
-              const code = sqliteLockCode(error);
-              return code === null
-                ? domainError("internal", `write ${path}: ${message}`, { path })
-                : domainError("conflict", `store busy: ${message}`, { path, code });
-            },
-          }),
-        Effect.fail(domainError("conflict", `store busy: timed out waiting for ${path}`, { path })),
-      ),
-    close: () => {
-      handle?.db.close(false);
-      handle = null;
+      inWriteLock(path, writer, run, () => {
+        stillHere();
+        file.used();
+      }),
+    remove: (files, refuse) => {
+      const take = (db: Database): void => {
+        // The lock may have been waited for on a file another process removed.
+        stillHere();
+        refuse(db);
+        for (const owned of files) rmSync(owned, { force: true });
+      };
+      return inWriteLock(path, writer, take, close);
     },
+    close,
   };
 }

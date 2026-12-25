@@ -16,7 +16,7 @@ import { canonicalJson, recordedTx, type KbTx, type StoreTx } from "@kb/model";
  * belongs to, so head cannot be stale with respect to it.
  */
 export class MemoryTxTail implements TxTail {
-  private entriesInOrder: KbTx[] = [];
+  private readonly entriesInOrder: KbTx[] = [];
 
   head(): number {
     return this.entriesInOrder.at(-1)?.rev ?? 0;
@@ -64,11 +64,5 @@ export class MemoryTxTail implements TxTail {
     const tx = recordedTx(this.head() + 1, ops, record);
     this.entriesInOrder.push(tx);
     return tx;
-  }
-
-  adopt(txs: readonly KbTx[]): Effect.Effect<void> {
-    return Effect.sync(() => {
-      this.entriesInOrder = [...txs];
-    });
   }
 }

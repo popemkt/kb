@@ -232,6 +232,54 @@ export function plannedWriteSurvivesContention(makeStore: StoreFactory): Promise
   );
 }
 
+/**
+ * A plan made on a state another writer has moved since is planned again,
+ * whatever it would look like over the new state: here it writes the parent
+ * with a child the other writer has just deleted, which read as a write of
+ * its own would be a broken graph.
+ */
+export function plannedWriteOverADeletedSiblingIsReplanned(makeStore: StoreFactory): Promise<void> {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* backendRoot(makeStore);
+        const ctx = yield* Effect.acquireRelease(
+          openSession(root),
+          (session) => session.store.closeEffect,
+        );
+        const other = yield* Effect.acquireRelease(
+          Effect.sync(() => makeStore(root)),
+          (store) => store.closeEffect,
+        );
+        const doomed = plainNode("n-doomed", "remove me");
+        yield* other.commitEffect(
+          { upserts: [parent([doomed.id]), doomed], deletes: [] },
+          { at: AT },
+        );
+        const own = plainNode("n-own", "own");
+        let plans = 0;
+        yield* persistPlannedEffect(ctx, (stored) =>
+          Effect.gen(function* () {
+            const { children } = present(stored.get("n-p"), "the parent");
+            plans += 1;
+            if (plans === 1) {
+              yield* other.commitEffect(
+                { upserts: [parent([])], deletes: [doomed.id] },
+                { at: AT },
+              );
+            }
+            return { upserts: [parent([...children, own.id]), own], deletes: [] };
+          }),
+        ).pipe(Effect.provide(kbRuntimeLayer(ctx)));
+
+        expect(plans).toBe(2);
+        const stored = yield* other.loadEffect;
+        expect(stored.find((node) => node.id === "n-p")?.children).toEqual([own.id]);
+      }),
+    ),
+  );
+}
+
 export interface WriteLockHolder {
   /** Resolve the backend's lock API from this directory. */
   readonly cwd: string;

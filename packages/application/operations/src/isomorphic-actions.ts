@@ -25,6 +25,7 @@ import {
 import { nodeAddTreeDef, nodeAddTreeEffect } from "./node-add-tree.ts";
 import { nodeBatchDef, nodeBatchEffect } from "./node-batch.ts";
 import { nodeExportDef, nodeExportEffect } from "./node-export.ts";
+import { nodeRestoreDef, nodeRestoreEffect } from "./node-restore.ts";
 import { viewProposeDef, viewProposeEffect } from "./view-propose.ts";
 import { viewOpeningsDef, viewOpeningsEffect } from "./view-openings.ts";
 import { ontologyMembersDef, ontologyMembersEffect } from "./ontology.ts";
@@ -36,6 +37,7 @@ export const isomorphicActions: readonly RegisteredAction<IsomorphicActionEnv>[]
   coreNative(nodeBatchDef, nodeBatchEffect),
   coreNative(nodeUpdateDef, nodeUpdateEffect),
   coreNative(nodeDeleteDef, nodeDeleteEffect),
+  coreNative(nodeRestoreDef, nodeRestoreEffect),
   coreNative(nodeMergeDef, nodeMergeEffect),
   coreNative(nodeGetDef, nodeGetEffect),
   coreNative(nodeExportDef, nodeExportEffect),

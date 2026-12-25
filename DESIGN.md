@@ -2242,10 +2242,34 @@ which a caller's `WriteLockDeadline` may bring forward but never extend.
 Conflicts retry with capped, jittered exponential backoff. A transaction
 authored independently of the graph is checked again against the refreshed
 graph. Writes derived from it run their planner again, including decisions
-about whether to write at all. An exhausted lock wait returns its conflict
-to the caller.
+about whether to write at all. When the store has moved since a write was
+planned, that conflict is answered before anything else is asked of the
+write: over another state a sound plan can look broken (it lists a sibling
+another writer has just deleted), so it is planned again, never refused for
+it. An exhausted lock wait returns its conflict to the caller.
 A caller that supplies its own expected fingerprint gets one attempt against
 that state. A refusal from the planner reaches the caller immediately.
+
+**A store can go.** It can be removed, converted to another backend, or have
+another file put in its place while a long-running `kb ui` or `kb mcp` has
+it. The port promises that a commit that succeeds is in the store that is
+there. An instance whose store is gone refuses every load and commit in
+words (`goneStoreError`), its fingerprint is null and its tail does not
+describe a store, and it never makes the store anew: the host is started
+again to open what is there now. A file that comes back is the store again,
+or is refused still where that cannot be so (below). Each adapter keeps the
+promise its own way, and `storeContract` runs it over a removal, a
+replacement, a conversion, one there and back, a store put back in its
+replacement's place, and a commit that waits for its turn while the store is
+removed. An instance knows that a store was there from the moment one was
+found at its path, and `selectStore` tells it so, so a store that goes while
+a command is starting is not made anew either.
+
+A host answers a call it has no store for as being away, never as a refusal,
+since nothing was judged: `kb ui` answers 503, before the call or after a
+failure the missing store explains, and the page keeps what was written until
+kb is back ([`DESIGN-UI.md`](DESIGN-UI.md) → Replica sync). The reason is
+written once in the server's log, where the person who started it reads it.
 
 A tool outside kb's surfaces reaches the graph through `@kb/client`
 (`packages/app/client/README.md`): a fresh read, a query over it, and a commit
@@ -2366,16 +2390,20 @@ file is the format git already understands.
   `KbNodeSchema` says so itself, not the caller that decodes with it, so it
   holds wherever a node is read: a store's rows, a tail's recorded
   transactions, a client's commit, a migration's plan. `storeContract` holds
-  every backend to it, with the node read from the tail.
+  every backend to it, with the node read from the tail. The wire carries a
+  node with them too (`WireNodeSchema`), so a page that puts a deleted
+  node back puts all of it back.
 - **Fingerprint is the SHA-256 of the file's bytes** (`content-mark.ts`). The
   question is about content, so the answer is too: a same-length write inside
   one mtime tick — invisible to the size+mtime stat this used to be — moves it,
-  and so does any byte a decoder would ignore. A missing file is the empty
-  store and carries the empty store's mark; a file that cannot be read has
-  none. Load and commit both start from one read, so the `base` a commit
-  reports names exactly the bytes it merged into. The cost is a hash where a
-  stat was: measured by the store benchmark at roughly +10% on a 50k-node
-  commit, and noise at this repo's size.
+  and so does any byte a decoder would ignore. A file that is missing is the
+  empty store, with the empty store's mark, until there was one; then the
+  store is gone and has none, as a file that cannot be read has none. Another
+  file in its place is a hand edit, and is read as one. Load and commit both
+  start from one read, so the `base` a commit reports names exactly the bytes
+  it merged into. The cost is a hash where a stat was: measured by the store
+  benchmark at roughly +10% on a 50k-node commit, and noise at this repo's
+  size.
 
 ### SqliteStore — `.kb/kb.sqlite`
 
@@ -2385,7 +2413,7 @@ different container.
 ```sql
 CREATE TABLE nodes (id TEXT PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
--- plus nodes_rev_{insert,update,delete}: AFTER triggers that bump meta.rev
+-- plus nodes_rev_{insert,update,delete}: AFTER triggers that move meta.rev
 ```
 
 - `body` is **the same `canonicalJson(node)` string the JSONL writes**, one row
@@ -2421,9 +2449,12 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   for the whole deletes → upserts → tail-record transaction. A second lock beside
   it would be two mechanisms for one concept, and the weaker one would be the
   one that lies.
-- **Fingerprint is `meta.rev`, and the database keeps it.** Triggers on
-  `nodes` (one per insert, update and delete; schema 3) bump it, so it moves for
-  every writer — this store, another process, a hand-run `sqlite3` — and on
+- **Fingerprint is `meta.rev`, and the database keeps it.** It is a count of
+  row changes and, after it, a few digits drawn at random for each
+  (`12-9f3a61c0`; schema 10), since the count alone would name two states
+  alike once a store is copied, converted or checked out. Triggers on `nodes`
+  (one per insert, update and delete) move it, so it moves for every writer —
+  this store, another process, a hand-run `sqlite3` — and on
   every commit that touches a row, including one whose content is
   byte-identical to what was there, where JSONL's content hash deliberately
   does not. It is also the tail's `mark`: one name for the state, as on JSONL.
@@ -2434,6 +2465,18 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   way to see a foreign writer, is a per-connection counter and fails exactly
   that. Null when the file does not exist, so an
   unopened store compares equal to nothing.
+- **A database file that moved is a store that is gone** (`DatabaseFile`).
+  SQLite writes on to a database, or a write-ahead log, that was removed or
+  replaced under it and says nothing. So the connection asks whether both are
+  still the ones at their paths (a few stats) before each read, and once more
+  when a commit is finished, before it is acknowledged. When another file
+  took the place and the store's log is still beside it, SQLite would read
+  that log into the new file. The connection keeps what it held in
+  `kb.sqlite.bak` first, since the log may hold the last writes, and puts
+  them in the store's own file too when it has it open to write. Then it
+  removes the log, so the new file is read as it is. From then on the store
+  is gone for every instance that had it, even when its first file is put
+  back: their log is not there. A migration leaves `kb.sqlite.bak` alone.
 - **Each tail row names the mark it began on** (`tx.base`; schema 7), beside
   the `mark` it left. A commit whose base is not the mark its kept state names
   brings the state forward through the rows the tail can show it committed
@@ -2471,7 +2514,7 @@ Presence rather than a config key because there is nothing else to configure —
 the answer is a single bit, the file that holds the data is the least
 surprising place to keep it, and a config file that disagreed with the tree
 would be a second source of truth for which store is real. Presence reads
-only each adapter's file list (`sqliteStoreFiles`); the SQLite adapter and
+only each adapter's own path (`sqliteStorePath`); the SQLite adapter and
 `bun:sqlite` load when a root selects it (`loadSqliteStore`), so a command on a
 JSONL root parses neither. Both present is an
 error rather than a precedence rule: a precedence rule would silently pick one
@@ -2523,14 +2566,38 @@ because a platform cannot be trusted to say what changed:
 The consumer never names a file: the `kb ui` server runs the stream and
 ingests each element.
 
+### A copy is not an edit
+
+What a store holds may be what no write of today could make: a value naming
+a node that was deleted since, or a list a hand edit left with a child
+twice. Copying it is not writing it. So a copy (a backup, a migration
+between adapters) is taken as it stands: `RootStore.fillEffect`, which each
+file-backed adapter has beside the port, puts every node and the tail's
+records into a store that holds nothing, in one act inside the adapter's
+exclusion, and checks, ranks and records nothing. `copyStore(from, to)`, each
+end a root and a backend, reads one state, fills an empty target with it and
+reads the target back. It keeps the copy only when it holds what the source
+held and the source is still in that state.
+
+Putting a backup back is a commit on the live store, but of a state a store
+held, so it is not judged as a new write is (`PersistOptions.restores`):
+only the sibling ranks are settled, as by every commit. `storeContract` holds
+every backend to all of it, over any set of nodes at all: any state a store
+holds can be copied, backed up and restored.
+
 ### Migrating between adapters
 
-`kb store migrate --to <jsonl|sqlite>`: load every node from the store that is
-present, commit them into the other, then delete the source's files
+`kb store migrate --to <jsonl|sqlite>`: copy the store that is present into the
+other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it.
+migration is not entitled to resolve it. The removal is the source's own act
+(`RootStore.removeEffect`): under its write lock, and only while it holds what
+was copied. A write that landed since keeps the source and takes the copy
+back, and a write still waiting for the lock finds the store gone, so none
+lands in neither. A removal that fails takes the copy back only when the
+source is still there, so one store is left either way.
 
 It is a CLI command in `@kb/cli`, not an action in `@kb/operations`, and the
 reason is structural rather than a preference: `@kb/operations` is
@@ -2540,11 +2607,8 @@ constructing _both concrete adapters_ and deleting _their_ files; written
 against `EffectStore` alone it cannot name a single one of those things. The
 one place that legitimately knows both adapters exist is the composition root,
 so `migrateStore` lives beside `selectStore` in `@kb/runtime` and the CLI
-command is a thin surface over it. Its copy — read one state, commit it into
-an empty target, refuse a source written meanwhile, carry the tail — is
-`copyStore(from, to)`, each end a root and a backend; migrating is that copy
-into the root's other backend, then the removal, and a backup is the same copy
-into another root.
+command is a thin surface over it. A backup is the same copy into another
+root.
 
 ### Backups
 
@@ -2732,18 +2796,17 @@ further behind than the tail reaches gets `"snapshot-required"`, which is the
 answer the port already had.
 
 **Rev allocation is the store's exclusion.** Graph commits, virtual
-appends and tail adoption take the same adapter-owned write exclusion. The
+appends and a copy's tail take the same adapter-owned write exclusion. The
 tail allocates a revision only after entering it. Tail readers can still open
 a store without writing.
 
-**Migration carries the tail.** `kb store migrate --to` reads the source tail,
-commits the nodes, then `adopt`s those records into the target — revs
-preserved, marks re-stamped to the target (the source marks describe a store
-that is about to be deleted). A migration changes nothing a client can see, so
-it must not be the thing that forces every client into a snapshot. A source
-with no tail leaves the target the one record its own migration commit made,
-which is the truthful answer: the whole graph arrived in one transaction and
-nothing before it is known.
+**A copy carries the tail.** The source's records go into the target with the
+nodes, revs preserved and marked with the target's own state (the source's
+marks describe another store). A copy changes nothing a client can see, so it
+must not be the thing that forces every client into a snapshot. Records that
+did not describe the source (it was edited by hand since) are carried without
+a mark, so they do not claim to describe the copy, and a source with no tail
+leaves a target with none.
 
 **One contract test.** `logContract(name, adapter)` in `@kb/test-kit`, beside
 `storeContract`, run by both adapters: the empty tail, a commit's record, rev
@@ -6009,6 +6072,7 @@ answers `{canvasId, items, edges, reported}`.
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `node.delete`                                                                | write | delete a node, its descendants with it unless `descendants: "reparent"` (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `node.restore`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--noderestore))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `graph.query`                                                                | read  | raw datalog → JSON rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -6050,12 +6114,38 @@ edit was based on. The shared planner refuses the whole edit with a
 the same condition again each time the store moves and the edit is
 planned again. A call in a batch reads the text left by its earlier calls.
 
+### Putting a node back — `node.restore`
+
+`node.restore` takes a delete back. It takes `{nodes, parent, position?,
+force?}`: the node, then every node that was under it, each whole, as the
+store held it, and the place the node goes to. They come back as they were:
+their values, their dates, their ranks where those still fit, and the keys
+this kb does not know. Nothing is worked out of them, as `node.add` does of
+what it is told: no name is resolved, no child tag or filled field is added.
+A child that is not among `nodes` is left out of the list that names it,
+since it is gone or stands somewhere else.
+
+What the nodes held is not judged, since it is not written now. A store may
+hold what no write of today could make (a value that names a node deleted
+since, a field and an older node that uses it, a form an earlier kb wrote),
+and a delete of it must have a way back. Everything else about the write is
+judged as any write is: the outline stays a forest, no id is taken twice, the
+parent is there, and locks, the system-write rule and the commit guards hold.
+So a node that holds a value under someone else's lock comes back only inside
+the holder's own call, or once the holding extension is switched off. A value
+another call of the same batch adds is a new one, and is judged as one
+(`txIntegrityError`'s `restored`).
+
+kb keeps the ids a transaction deleted and not what they held, so it takes
+its caller's word for it. The action declares no `targets`, so a script
+cannot call it (Sandbox → Grants).
+
 ### Batches of writes — `node.batch`
 
 `node.batch` takes `{calls, ids?, force?}`, where each call has an
 `{action, input}` naming `node.add`, `node.update`, `node.delete`,
-`field.define` or `tag.define`. It commits the calls in one transaction.
-The outline uses it to tag, move or delete a multi-row selection
+`node.restore`, `field.define` or `tag.define`. It commits the calls in one
+transaction. The outline uses it to tag, move or delete a multi-row selection
 (DESIGN-UI.md → Outline editor, "A selection is a range of rows"). An agent
 can use it to retag query results, and a script can call it through
 `kb action-invoke`. Each call's

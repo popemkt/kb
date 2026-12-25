@@ -70,6 +70,18 @@ import {
   commitReceiptNamesItsWrite,
   tailRecordsWhoCommitted,
 } from "./commit-record-contract.ts";
+import {
+  aFilledStoreIsNotCopiedOver,
+  anyStateIsCopied,
+  anyStateIsRestored,
+} from "./copy-contract.ts";
+import {
+  aConversionTakesNoWriteWithIt,
+  aRemovalTakesNoWriteWithIt,
+  aRemovedStoreIsGone,
+  aReplacedStoreKeepsItsOwn,
+  aStorePutBackHasWhatItAcknowledges,
+} from "./gone-contract.ts";
 import { viewsMigrateRewritesLegacyShapes } from "./view-migration-contract.ts";
 import {
   commitAfterAnotherWriterMergesIntoIt,
@@ -77,6 +89,7 @@ import {
   opensAndCommitsUnderContention,
   type WriteLockHolder,
   deletePreservesConcurrentSibling,
+  plannedWriteOverADeletedSiblingIsReplanned,
   plannedWriteSurvivesContention,
   unknownKeysSurviveAnotherWriter,
   updatePreservesConcurrentField,
@@ -295,6 +308,7 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   ["the fingerprint is stable across loads and moves when the content does", fingerprintTracks],
   ["another writer's commit is visible, and changes this store's fingerprint", externalWriteIsSeen],
   ["every instance over one root gives one state one name", instancesAgreeOnTheName],
+  ["two states that differ have two names, however alike they were made", statesHaveTheirOwnNames],
   [
     "changes: the state once armed, then another writer's commit, unasked and without repeats",
     externalCommitIsAnnounced,
@@ -310,12 +324,28 @@ const PROPERTIES: ReadonlyArray<readonly [string, (makeStore: StoreFactory) => P
   ["two conditional commits from one state: at most one lands", conditionalCommitsRace],
   ["a commit with an exhausted lock deadline leaves the store unchanged", exhaustedLockDeadline],
   ["a session replans a write through repeated commit conflicts", plannedWriteSurvivesContention],
+  [
+    "a write planned beside a sibling another writer has deleted since is planned again, not refused",
+    plannedWriteOverADeletedSiblingIsReplanned,
+  ],
   ["node.update preserves a concurrent edit to a different field", updatePreservesConcurrentField],
   ["node.delete preserves a concurrently added sibling", deletePreservesConcurrentSibling],
   [
     "a node with keys this kb does not know, committed by one writer and edited by a session that caught up, keeps them",
     unknownKeysSurviveAnotherWriter,
   ],
+  [
+    "any state it holds is copied into a store of every backend as it stands, its tail with it",
+    anyStateIsCopied,
+  ],
+  ["any state it holds is backed up, and put back over any other", anyStateIsRestored],
+  ["a store that was removed is gone for every instance that had it", aRemovedStoreIsGone],
+  ["a commit as the store is removed keeps the store, or is refused", aRemovalTakesNoWriteWithIt],
+  [
+    "a session's write after its store was converted, or converted and back, is in the store or refused",
+    aConversionTakesNoWriteWithIt,
+  ],
+  ["a copy lands on a store that holds nothing, or not at all", aFilledStoreIsNotCopiedOver],
   [
     "a commit that cannot be written fails with a DomainError and leaves no store",
     unwritableCommitFails,
@@ -452,6 +482,22 @@ function instancesAgreeOnTheName(makeStore: StoreFactory): Promise<void> {
         );
         expect(landed.base).toBe(seen);
         expect(yield* two.fingerprint).toBe(landed.fingerprint);
+      }),
+    ),
+  );
+}
+
+function statesHaveTheirOwnNames(makeStore: StoreFactory): Promise<void> {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const names = new Set<string | null>();
+        for (const text of ["one", "another"]) {
+          const store = makeStore(yield* scratchRoot);
+          yield* store.commitEffect({ upserts: [plainNode("n-a", text)], deletes: [] }, { at: AT });
+          names.add(yield* store.fingerprint);
+        }
+        expect(names.size).toBe(2);
       }),
     ),
   );
@@ -909,15 +955,24 @@ function singleValuedFieldHoldsOne(makeStore: StoreFactory): Promise<void> {
  * Run the contract against one adapter.
  *
  * @param name - adapter name, used as the describe label
- * @param factory - how to open the adapter and take its write lock in a child process
+ * @param factory - how to open the adapter, take its write lock in a child
+ *   process, and leave a closed store whole in its one file
  */
 export function storeContract(
   name: string,
-  factory: { makeStore: StoreFactory; holdWriteLock: WriteLockHolder },
+  factory: {
+    makeStore: StoreFactory;
+    holdWriteLock: WriteLockHolder;
+    settle?: (path: string) => void;
+  },
 ): void {
-  const { makeStore, holdWriteLock } = factory;
+  const { makeStore, holdWriteLock, settle = () => {} } = factory;
   describe(`${name} — EffectStore contract`, () => {
     for (const [title, property] of PROPERTIES) test(title, () => property(makeStore));
+    test("a commit after another file took the store's place is in that store or refused, and never on the state it had", () =>
+      aReplacedStoreKeepsItsOwn(makeStore, settle));
+    test("a commit after the first file is put back in the other's place is in the store or refused, whichever instance makes it", () =>
+      aStorePutBackHasWhatItAcknowledges(makeStore, settle));
     test(
       "a writer holding the lock leaves reads and the event loop free",
       () => opensAndCommitsUnderContention(makeStore, holdWriteLock),

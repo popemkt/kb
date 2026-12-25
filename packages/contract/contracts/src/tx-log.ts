@@ -159,16 +159,6 @@ export interface TxTail {
    * session or process committed it.
    */
   holdsCall(callId: string): boolean;
-
-  /**
-   * Replace the tail's contents with `txs`, revs and all.
-   *
-   * `kb store migrate` is the caller: the nodes move byte-identically between
-   * backends, so the sequence that produced them moves with them and a client
-   * holding a rev is not forced into a snapshot by an operation that changed
-   * nothing it can see.
-   */
-  adopt(txs: readonly KbTx[]): Effect.Effect<void, DomainError>;
 }
 
 /**

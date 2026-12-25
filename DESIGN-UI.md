@@ -153,9 +153,10 @@ each id that is still held keeping its local image.
 - A push has two bad outcomes. _Refused_: the server answered with a failed
   receipt. The hold is dropped at once and the replica reconciles.
   _Unreached_: no answer came (`api/reach.ts`: the request failed, a gateway
-  answered 502, 503 or 504, or the answer was cut short). The server may
-  have the write or not, so the write keeps its hold, and its row keeps what
-  the person sees, until the lane has an answer.
+  answered 502, 503 or 504, kb itself answered 503 because it has no store to
+  write to, or the answer was cut short). The server may have the write or
+  not, so the write keeps its hold, and its row keeps what the person sees,
+  until the lane has an answer.
 - Releasing a hold shows the server image, including an absence, for each of
   its ids that no other hold still holds.
 - Typed text is a write too. The node's first keystroke opens a hold, later
@@ -1208,22 +1209,38 @@ derives the shared-action invocations that take it back. They say only what
 the write changed, a field's values one by one, and a text goes back only over
 the text the write left. So what another tab has written to the row since
 stays; only a field of one value takes its old value back whatever it holds
-by then. The graph store keeps bounded `undoStack` / `redoStack` of entries,
-one per write, each `UNDO_DEPTH` deep (`@kb/ui-sdk`: the one depth of every
-undo ring the UI keeps, 200 steps). An entry holds its write's inverse. An
-undo is a write as any other, so the redo is that write's inverse, derived the
-same way: a row someone added under a new row goes with it and comes back with
-it. Steps asked for faster than they are written are taken one after another.
+by then. A row that was deleted is put back as the store held it, with what
+was under it (`node.restore`, DESIGN.md → Putting a node back), so a delete can
+be taken back whatever the rows held: a value whose tag is gone, a field and
+the rows that use it. The graph store keeps bounded `undoStack` / `redoStack`
+of entries, one per write, each `UNDO_DEPTH` deep (`@kb/ui-sdk`: the one depth
+of every undo ring the UI keeps, 200 steps). An entry holds its write's
+inverse. An undo is a write as any other, so the redo is that write's inverse,
+derived the same way: a row someone added under a new row goes with it and
+comes back with it. Steps asked for faster than they are written are taken one
+after another.
 A step is written through the same local invocation and push lane as any
 write; the server keeps **no** undo journal. A step whose rows are gone (an
 empty row that went when it was left) has nothing left to write, so a press
 goes on past it to the one before.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
-Extension families). A step that is refused, here or by the server later,
-says why in the person's words ("Could not undo: what it changed has been
-changed since.") and leaves the history, so the step before it can still be
-undone. The states compared are the part of the graph the write could change
+Extension families).
+
+A step that is refused, here or by the server later, says why in the person's
+words ("Could not undo: what it changed has been changed since.") and keeps
+its place in the history, since what refused it may be taken back in its turn:
+a tag taken off a row can be put on it again once the tag's own delete is
+undone. The next press tries it again and, refused again, goes past it to the
+step before it without a word. The server's refusal comes when the press is
+over, too late for it to go on, so the next press goes past such a step
+untried, and the one after tries it. So a step that can never be taken keeps
+nothing older from being undone, and one that can be later is not lost. A
+press that finds no other step to take says the words again. A row's own
+history (below) reads only the steps that stand, so ⌘Z in a row is never held
+up by one that was refused. Redo goes the same way.
+
+The states compared are the part of the graph the write could change
 (`StoreState.around`): the nodes it wrote, their children, the rows above
 them, and the roots when one of those moved.
 A text has two writes, told apart by who writes it: a keystroke's

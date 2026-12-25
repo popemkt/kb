@@ -9,55 +9,58 @@
  */
 import { Effect, type Scope } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import { join } from "node:path";
-import { domainError, ensureDomainError, type DomainError } from "@kb/model";
-import type { EffectStore, StoreFingerprint } from "@kb/contracts";
-import { JsonlStore } from "@kb/store-jsonl";
-import { loadSqliteStore, sqliteStoreFiles } from "@kb/store-sqlite";
-import { createOwnStore, persistOwnWrite, sessionOver } from "./own-write.ts";
+import {
+  canonicalJsonl,
+  domainError,
+  ensureDomainError,
+  StoreState,
+  type DomainError,
+  type KbNode,
+} from "@kb/model";
+import type { EffectStore, RootStore, StoreFingerprint } from "@kb/contracts";
+import { JsonlStore, jsonlStorePath } from "@kb/store-jsonl";
+import { loadSqliteStore, sqliteStorePath } from "@kb/store-sqlite";
+import { createOwnStore, sessionOver } from "./own-write.ts";
 
 /** The backends a root can be stored in. Also the `--store` / `--to` values. */
 export const STORE_BACKENDS = ["jsonl", "sqlite"] as const;
 export type StoreBackend = (typeof STORE_BACKENDS)[number];
 
 interface StoreBackendOps {
-  /** The backend's adapter over `root`, loaded when a root first selects it. */
-  readonly open: (root: string) => Effect.Effect<EffectStore>;
-  /** Every file the backend owns under a root; the selecting one first. */
-  readonly files: (root: string) => readonly string[];
+  /**
+   * The backend's adapter over `root`, loaded when a root first selects it.
+   * `here` when the store was found there, so one that goes before the
+   * adapter is ready is gone and not made anew.
+   */
+  readonly open: (root: string, here?: boolean) => Effect.Effect<RootStore>;
+  /** The path whose existence means "this root is stored in this backend". */
+  readonly path: (root: string) => string;
 }
 
 const BACKENDS: Record<StoreBackend, StoreBackendOps> = {
   jsonl: {
-    open: (root) => Effect.sync(() => new JsonlStore(root)),
-    // The store owns its transaction tail as well as its nodes file.
-    files: (root) => {
-      const store = new JsonlStore(root);
-      return [
-        store.path,
-        store.backupPath,
-        store.txTail.path,
-        store.txTail.backupPath,
-        store.txTail.pendingPath,
-      ];
-    },
+    open: (root, here) => Effect.sync(() => new JsonlStore(root, here)),
+    path: jsonlStorePath,
   },
   sqlite: {
-    open: (root) =>
-      Effect.promise(loadSqliteStore).pipe(Effect.map(({ SqliteStore }) => new SqliteStore(root))),
-    files: sqliteStoreFiles,
+    open: (root, here) =>
+      Effect.promise(loadSqliteStore).pipe(
+        Effect.map(({ SqliteStore }) => new SqliteStore(root, here)),
+      ),
+    path: sqliteStorePath,
   },
 };
 
-const acquireStore = Effect.fn("kb.acquireStore")(function* ({ root, backend }: StoreAt) {
-  return yield* Effect.acquireRelease(BACKENDS[backend].open(root), (store) => store.closeEffect);
+/** The store at one end of a copy; `here` when it was found there. */
+const acquireStore = Effect.fn("kb.acquireStore")(function* (
+  { root, backend }: StoreAt,
+  here?: boolean,
+) {
+  return yield* Effect.acquireRelease(
+    BACKENDS[backend].open(root, here),
+    (store) => store.closeEffect,
+  );
 });
-
-/** The path whose existence means "this root is stored in that backend". */
-function selectingPath(root: string, name: StoreBackend): string {
-  const [first] = BACKENDS[name].files(root);
-  return first ?? join(root, ".kb");
-}
 
 const presentBackends = Effect.fn("kb.presentBackends")(function* (
   root: string,
@@ -66,7 +69,7 @@ const presentBackends = Effect.fn("kb.presentBackends")(function* (
   const found: StoreBackend[] = [];
   for (const name of STORE_BACKENDS) {
     const exists = yield* fs
-      .exists(selectingPath(root, name))
+      .exists(BACKENDS[name].path(root))
       .pipe(Effect.mapError(ensureDomainError));
     if (exists) found.push(name);
   }
@@ -74,7 +77,7 @@ const presentBackends = Effect.fn("kb.presentBackends")(function* (
 });
 
 function twoStoresError(root: string, found: readonly StoreBackend[]): DomainError {
-  const paths = found.map((name) => selectingPath(root, name));
+  const paths = found.map((name) => BACKENDS[name].path(root));
   return domainError(
     "conflict",
     `two stores under ${root}: ${paths.join(" and ")}. Keep one — ` +
@@ -105,15 +108,15 @@ export const storeBackendAt = Effect.fn("kb.storeBackendAt")(function* (
 export const selectStore = Effect.fn("kb.selectStore")(function* (
   root: string,
 ): Effect.fn.Return<EffectStore, DomainError, FileSystem> {
-  const name = (yield* storeBackendAt(root)) ?? "jsonl";
-  return yield* BACKENDS[name].open(root);
+  const name = yield* storeBackendAt(root);
+  return yield* BACKENDS[name ?? "jsonl"].open(root, name !== null);
 });
 
 /** A raw snapshot releases the selected adapter and never composes or seeds families. */
 export const storeSnapshot = Effect.fn("kb.storeSnapshot")(function* (root: string) {
   const name = yield* storeBackendAt(root);
   if (name === null) return [];
-  const store = yield* acquireStore({ root, backend: name });
+  const store = yield* acquireStore({ root, backend: name }, true);
   return yield* store.loadEffect;
 }, Effect.scoped);
 
@@ -160,92 +163,101 @@ export interface StoreAt {
 
 /** What a {@link copyStore} carried: the source's state it copied, and where it landed. */
 export interface StoreCopy {
-  /** The source's fingerprint, unchanged from before the read to after the commit. */
+  /** The source's fingerprint, unchanged from before the read to after the copy landed. */
   readonly fingerprint: StoreFingerprint | null;
-  readonly nodes: number;
+  /** Every node, as the target gives it back. */
+  readonly nodes: readonly KbNode[];
   /** The target store's path. */
   readonly path: string;
 }
 
+/** The refusal of a copy whose source, the store at `path`, was written to while it was made. */
+function movedSourceError(path: string): DomainError {
+  return domainError(
+    "conflict",
+    `${path} changed while it was copied; it is left as it was and nothing was copied, so try again`,
+    { path },
+  );
+}
+
+/** What `copy` holds, once it is `held` and `source` is still in the state it was read in. */
+const verifiedCopy = Effect.fn("kb.verifiedCopy")(function* (
+  copy: RootStore,
+  held: readonly KbNode[],
+  source: { readonly store: RootStore; readonly read: StoreFingerprint | null },
+): Effect.fn.Return<readonly KbNode[], DomainError> {
+  const nodes = yield* copy.loadEffect;
+  if (canonicalJsonl(nodes) !== canonicalJsonl(held)) {
+    return yield* domainError(
+      "internal",
+      `the copy of ${source.store.path} does not read back as what it holds; nothing was copied`,
+      { path: source.store.path, copy: copy.path },
+    );
+  }
+  if ((yield* source.store.fingerprint) !== source.read) {
+    return yield* movedSourceError(source.store.path);
+  }
+  return nodes;
+});
+
 /**
- * Copy the store at `from` into an empty store at `to`: load everything,
- * commit it into the target as one transaction, then carry the transaction
- * tail across. The source is only read.
+ * Copy the store at `from` into an empty store at `to`, as it stands: what a
+ * store holds may be what no write of today could make (a value naming a
+ * node that is gone, a list a hand edit left odd), and a copy is not a write
+ * of it, so nothing is checked or changed on the way
+ * (`RootStore.fillEffect`). The transaction tail goes with the nodes, revs
+ * and all: a copy changes nothing a client can see, so it must not force
+ * every client into a snapshot. The source is only read.
  *
- * The copy is of one state. A source written to while it was read leaves no
- * target behind (its files are removed) and fails, so a caller never holds a
+ * The copy is read back, and is kept only when it holds what the source
+ * held, and while the source is still in the state that was read: a source
+ * written to meanwhile leaves no target behind, so a caller never holds a
  * copy of a state the source was never in.
  */
 export const copyStore = Effect.fn("kb.copyStore")(function* (
   from: StoreAt,
   to: StoreAt,
-): Effect.fn.Return<StoreCopy, DomainError, FileSystem | Scope.Scope> {
-  const fs = yield* FileSystem;
-  const source = yield* acquireStore(from);
+): Effect.fn.Return<StoreCopy, DomainError, Scope.Scope> {
+  const source = yield* acquireStore(from, true);
   const target = yield* acquireStore(to);
   const before = yield* source.fingerprint;
-  const nodes = yield* source.loadEffect;
-  const tail = source.txTail.entries();
-  // A copy lands only on an empty target: one that holds nodes by the time
-  // the commit finds it is another writer's, and is never written over.
-  const into = yield* sessionOver(
-    to.root,
-    target,
-    { nodes: [], fingerprint: yield* target.fingerprint },
-    [],
-  );
-  // An empty transaction is normally omitted; a copy must materialize its empty payload.
-  if (nodes.length === 0) yield* createOwnStore(into);
-  yield* persistOwnWrite(into, (held) =>
-    held.size === 0
-      ? Effect.succeed({ upserts: nodes, deletes: [] })
-      : domainError(
-          "conflict",
-          `${to.root}'s ${to.backend} store was written while it was copied into; it is left as it was`,
-          {
-            root: to.root,
-            to: to.backend,
-          },
-        ),
-  );
-  // A write to the source after it was read is not in the copy: then the
-  // copy is undone, and the caller is told to copy again.
-  if ((yield* source.fingerprint) !== before) {
-    yield* target.closeEffect;
-    for (const file of BACKENDS[to.backend].files(to.root)) {
-      yield* fs.remove(file, { force: true }).pipe(Effect.mapError(ensureDomainError));
-    }
-    return yield* domainError(
-      "conflict",
-      `${from.root}'s ${from.backend} store changed while it was read; it is left as it was and nothing was copied, so try again`,
-      { root: from.root, from: from.backend, to: to.backend },
+  const held = [...StoreState.of(yield* source.loadEffect).values()];
+  yield* target
+    .fillEffect({
+      nodes: held,
+      txs: source.txTail.entries(),
+      txsCurrent: source.txTail.isCurrent(),
+    })
+    .pipe(
+      // A `conflict` is another writer's store at the target, which stays.
+      Effect.tapError((err) =>
+        err.code === "conflict" ? Effect.void : Effect.ignore(target.removeEffect()),
+      ),
     );
-  }
-  // The tail moves with the nodes, revs and all. A copy changes nothing a
-  // client can see, so it must not be the thing that forces every client
-  // into a snapshot — and `adopt` re-stamps the store mark, because the marks
-  // in the source tail describe the source. It runs after the node commit so
-  // the mark it stamps is the target's settled one. A source with no tail (a
-  // store written before tails existed) leaves the target the one record its
-  // own commit made, which is the truthful answer: the whole graph arrived in
-  // one transaction and nothing before it is known.
-  if (tail.length > 0) yield* target.txTail.adopt(tail);
-  return { fingerprint: before, nodes: nodes.length, path: target.path };
+  const nodes = yield* verifiedCopy(target, held, { store: source, read: before }).pipe(
+    Effect.tapError(() => Effect.ignore(target.removeEffect())),
+  );
+  return { fingerprint: before, nodes, path: target.path };
 }, Effect.scoped);
 
 /**
  * Move a root from the store it has to the one it asked for: copy it into
- * the other backend ({@link copyStore}), then remove the source's files.
+ * the other backend ({@link copyStore}), then remove the source.
  *
  * The removal is the point. Selection is by presence, so leaving the old files
  * behind would leave the root in exactly the state the selector refuses to
- * read — the migration is not finished until only one store is there.
+ * read — the migration is not finished until only one store is there. It is
+ * the source's own act (`RootStore.removeEffect`), under its write lock and
+ * only while it holds what was copied: a write that landed since keeps the
+ * source and takes the copy back, and one still waiting for the lock finds
+ * the store gone, so no write goes to neither store. The copy is taken back
+ * only while the source is there: a removal that failed half way may have
+ * left the copy as the only store.
  */
 export const migrateStore = Effect.fn("kb.migrateStore")(function* (
   root: string,
   to: StoreBackend,
-): Effect.fn.Return<StoreMigration, DomainError, FileSystem> {
-  const fs = yield* FileSystem;
+): Effect.fn.Return<StoreMigration, DomainError, FileSystem | Scope.Scope> {
   const found = yield* presentBackends(root);
   if (found.length > 1) return yield* twoStoresError(root, found);
 
@@ -257,11 +269,17 @@ export const migrateStore = Effect.fn("kb.migrateStore")(function* (
     return yield* domainError("conflict", `${root} is already a ${to} store`, { root, to });
   }
   const copied = yield* copyStore({ root, backend: from }, { root, backend: to });
-  // The source was released by the copy before its files go: a backend that
-  // holds a file open would otherwise recreate its sidecars on close, and the
-  // root would have two stores again.
-  for (const file of BACKENDS[from].files(root)) {
-    yield* fs.remove(file, { force: true }).pipe(Effect.mapError(ensureDomainError));
-  }
-  return { from, to, nodes: copied.nodes, path: copied.path };
-});
+  const source = yield* acquireStore({ root, backend: from }, true);
+  yield* source.removeEffect(copied.fingerprint ?? undefined).pipe(
+    Effect.catch((err) =>
+      Effect.gen(function* () {
+        if ((yield* presentBackends(root)).includes(from)) {
+          const copy = yield* acquireStore({ root, backend: to }, true);
+          yield* copy.removeEffect();
+        }
+        return yield* err.code === "conflict" ? movedSourceError(source.path) : err;
+      }),
+    ),
+  );
+  return { from, to, nodes: copied.nodes.length, path: copied.path };
+}, Effect.scoped);

@@ -425,8 +425,11 @@ export async function commitLocal(invocation: ActionRequest): Promise<{
 
 type Failure = ReturnType<typeof failed>;
 
-/** What a write the server refused after the page made it says of itself. */
-export type RefusalWords = (failure: Failure) => string;
+/**
+ * What a write the server refused after the page made it says of itself;
+ * null when nothing is said here.
+ */
+export type RefusalWords = (failure: Failure) => string | null;
 
 /**
  * What became of a pushed write on the server, as its caller reads it: `made`
@@ -442,8 +445,11 @@ function settledOf(
   words?: RefusalWords,
 ): Promise<ActionReceipt> {
   const { id, context } = made;
-  const refused: (failure: Failure) => void = (failure) =>
-    words === undefined ? sayUnsaved(failureText(failure), sent().input) : toast(words(failure));
+  const refused = (failure: Failure): void => {
+    if (words === undefined) return sayUnsaved(failureText(failure), sent().input);
+    const said = words(failure);
+    if (said !== null) toast(said);
+  };
   return push.then(
     (response): ActionReceipt => {
       if (response.status === "failed") {

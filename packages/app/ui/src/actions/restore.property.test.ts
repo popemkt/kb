@@ -30,13 +30,20 @@ const node = (
 });
 const str = (v: string) => ({ t: "str" as const, v });
 
-/** Three roots, one two rows deep, each group ranked, and a value one row holds in the field `f`. */
+/** What a later kb wrote beside the keys this one knows. */
+const LATER = { later: { by: "a newer kb" } };
+
+/**
+ * Three roots, one two rows deep, each group ranked, and a value one row
+ * holds in the field `f`, with what a later kb wrote of the row and of the
+ * value.
+ */
 const START: readonly WireNode[] = [
   node("a", "a", ["a1", "a2", "a3"]),
   node("a1", "a", ["a11", "a12"]),
   node("a11", "a"),
   node("a12", "b"),
-  node("a2", "b", [], { f: [str("held")] }),
+  { ...node("a2", "b", [], { f: [{ ...str("held"), ...LATER }] }), ...LATER },
   node("a3", "c"),
   node("b", "b", ["b1"]),
   node("b1", "a"),
@@ -51,7 +58,7 @@ function seed(): void {
 
 const wire = (): WireNode[] => useGraphStore.getState().wireNodes;
 
-/** The graph as a person reads it: each node and the order of the roots, ranks and stamps left out. */
+/** The graph: each node with every key it has, and the order of the roots; ranks and the stamp of a node's last write left out. */
 function graph(): unknown {
   const nodes = wire();
   const listed = new Set(nodes.flatMap((one) => one.children));
@@ -61,7 +68,7 @@ function graph(): unknown {
       .toSorted((x, y) => ((x.order ?? "") < (y.order ?? "") ? -1 : 1))
       .map((one) => one.id),
     nodes: Object.fromEntries(
-      nodes.map(({ id, text, props, children }) => [id, { text, props, children }]),
+      nodes.map(({ order: _order, updatedAt: _updatedAt, ...one }) => [one.id, one]),
     ),
   };
 }
@@ -92,8 +99,7 @@ function actionOf(made: Write, serial: number): { id: string; input: unknown } {
     const id = `new${String(serial)}`;
     return { id: "node.add", input: { id, text: id, props: [], ...made.place } };
   }
-  // The field stays: a value of a field that is gone cannot be written back.
-  const rows = wire().filter((one) => one.id !== "f");
+  const rows = wire();
   const id = rows[made.at % rows.length]?.id;
   if (made.kind === "delete") {
     return { id: "node.delete", input: { id, descendants: "cascade" } };
@@ -138,7 +144,7 @@ describe("a commit's inverse", () => {
         await make(inverses.flat());
         expect(graph()).toEqual(began);
       }),
-      { numRuns: 25 },
+      { numRuns: 40 },
     );
   });
 

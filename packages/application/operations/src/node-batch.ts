@@ -19,6 +19,7 @@ import {
   type DomainError,
   type KbNode,
   type NodeId,
+  present,
   type StoredGraph,
 } from "@kb/model";
 import {
@@ -34,9 +35,9 @@ import {
   planNodeUpdate,
   tagDefineDef,
   tagDefinitionInput,
-  type PlannedNodeWrite,
 } from "./actions.ts";
-import { persistPlannedEffect } from "./session.ts";
+import { nodeRestoreDef, planRestore } from "./node-restore.ts";
+import { persistPlannedEffect, type PlannedWrite } from "./session.ts";
 
 /**
  * One call of a batch: a part's own input, read by its own schema, less
@@ -59,6 +60,10 @@ const BatchCallSchema = z.discriminatedUnion("action", [
     input: nodeDeleteDef.inputSchema.omit({ force: true }),
   }),
   z.object({
+    action: z.literal("node.restore"),
+    input: nodeRestoreDef.inputSchema.omit({ force: true }),
+  }),
+  z.object({
     action: z.literal("field.define"),
     input: fieldDefineDef.inputSchema.extend({
       id: z.string().min(1).describe("the field id later calls can reference"),
@@ -78,8 +83,8 @@ export const nodeBatchDef = {
   id: "node.batch",
   title: "Batch node writes",
   description:
-    "Run node.add, node.update, node.delete, field.define and tag.define calls as one " +
-    "transaction: each call " +
+    "Run node.add, node.update, node.delete, node.restore, field.define and tag.define calls " +
+    "as one transaction: each call " +
     "is {action, input} with that action's own input (less force); each is planned over " +
     "what the calls before it wrote, so a later call sees an earlier one. A node.add names " +
     "its parent (null for the top level). All or nothing; returns each call's node id in order.",
@@ -87,7 +92,14 @@ export const nodeBatchDef = {
   mints: "ids",
   // Every call is a batch of these: a guard on any of them governs it too,
   // by that part's own mode.
-  batchOf: [nodeAddDef.id, nodeUpdateDef.id, nodeDeleteDef.id, fieldDefineDef.id, tagDefineDef.id],
+  batchOf: [
+    nodeAddDef.id,
+    nodeUpdateDef.id,
+    nodeDeleteDef.id,
+    nodeRestoreDef.id,
+    fieldDefineDef.id,
+    tagDefineDef.id,
+  ],
   inputSchema: z.object({
     calls: z.array(BatchCallSchema).min(1),
     ids: z
@@ -100,7 +112,7 @@ export const nodeBatchDef = {
     force: z.boolean().optional(),
   }),
   outputSchema: z.object({
-    /** Each call's node, in call order: the node added, updated or deleted. */
+    /** Each call's node, in call order: the node added, updated, deleted or put back. */
     ids: z.array(z.string()),
   }),
 } satisfies ActionDefinition;
@@ -132,27 +144,34 @@ const planCall = Effect.fn("node.batch.call")(function* (
   call: BatchCall,
   at: string,
   given: NodeId | undefined,
-): Effect.fn.Return<{ id: NodeId; write: PlannedNodeWrite }, DomainError> {
-  if (call.action !== "node.update" && call.action !== "node.delete") {
-    const input = yield* addInputOf(stored, call);
-    const id = input.id ?? given ?? (yield* freshId);
-    const graph = IndexedNodes.over(stored);
-    const defined =
-      call.action === "node.add"
-        ? yield* planMissingFields(graph, call.input.createFields, fieldsNamed(input.props), at)
-        : [];
-    const { written } = yield* syncDomain(() =>
-      planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
-    );
-    const upserts = [...defined, ...written].flatMap((w) => graph.get(w) ?? []);
-    return { id, write: { upserts, deletes: [] } };
-  }
+): Effect.fn.Return<{ id: NodeId; write: PlannedWrite }, DomainError> {
   if (call.action === "node.update") {
     const write = yield* planNodeUpdate(stored, call.input, at, (id) => stored.get(id));
     return { id: call.input.id, write };
   }
-  // A node already gone is deleted already: nothing to write, as `node.delete`.
-  return { id: call.input.id, write: yield* planNodeDelete(stored, call.input, at) };
+  if (call.action === "node.delete") {
+    // A node already gone is deleted already: nothing to write, as `node.delete`.
+    return { id: call.input.id, write: yield* planNodeDelete(stored, call.input, at) };
+  }
+  if (call.action === "node.restore") {
+    const [top] = call.input.nodes;
+    return {
+      id: present(top, "a restore names a node").id,
+      write: yield* planRestore(stored, call.input, at),
+    };
+  }
+  const input = yield* addInputOf(stored, call);
+  const id = input.id ?? given ?? (yield* freshId);
+  const graph = IndexedNodes.over(stored);
+  const defined =
+    call.action === "node.add"
+      ? yield* planMissingFields(graph, call.input.createFields, fieldsNamed(input.props), at)
+      : [];
+  const { written } = yield* syncDomain(() =>
+    planNodeAdd(graph, { ...input, parent: input.parent ?? undefined }, id, at),
+  );
+  const upserts = [...defined, ...written].flatMap((w) => graph.get(w) ?? []);
+  return { id, write: { upserts, deletes: [] } };
 });
 
 /**
@@ -163,7 +182,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
 const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   input: NodeBatchInput,
   stored: StoredGraph,
-): Effect.fn.Return<{ ids: NodeId[]; upserts: KbNode[]; deletes: NodeId[] }, DomainError> {
+): Effect.fn.Return<PlannedWrite & { readonly ids: NodeId[] }, DomainError> {
   const at = yield* currentIso;
   if (input.ids !== undefined && input.ids.length !== input.calls.length) {
     return yield* domainError(
@@ -174,6 +193,7 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const working = StoreState.of(stored.values());
   const ids: NodeId[] = [];
   const touched = new Set<NodeId>();
+  const restored: KbNode[] = [];
   for (const [index, call] of input.calls.entries()) {
     const { id, write } = yield* planCall(working, call, at, input.ids?.[index]).pipe(
       Effect.mapError(atCall(index)),
@@ -181,11 +201,12 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
     ids.push(id);
     for (const node of write.upserts) touched.add(node.id);
     for (const gone of write.deletes) touched.add(gone);
-    working.apply(write);
+    if (write.restored !== undefined) restored.push(...write.restored);
+    working.apply({ upserts: [...write.upserts], deletes: [...write.deletes] });
   }
   const upserts = [...touched].flatMap((id) => working.get(id) ?? []);
   const deletes = [...touched].filter((id) => !working.has(id) && stored.has(id));
-  return { ids, upserts, deletes };
+  return { ids, upserts, deletes, restored };
 });
 
 /**

@@ -12,7 +12,7 @@ import { useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPF
 
 export type RunOptimisticResult = {
   ok: boolean;
-  /** Why a write was refused, as the person was told. */
+  /** Why a write was refused, as the person is told. */
   refused?: string;
   focusId?: string;
   focusCursor?: number;
@@ -34,6 +34,7 @@ const BATCH_PARTS: ReadonlySet<string> = new Set([
   "node.add",
   "node.update",
   "node.delete",
+  "node.restore",
   "field.define",
   "tag.define",
 ]);
@@ -78,7 +79,7 @@ export async function writeHere(action: ActionRequest, words?: RefusalWords): Pr
 /**
  * Run the canonical actions locally, as one write (`oneWrite`); the browser
  * runtime owns ordered push. `words` says a refusal, here or by the server
- * later, in place of the usual ones.
+ * later, in place of the usual ones, or that nothing is said of it here.
  */
 export async function runOptimistic(
   plan: PlannedMutation,
@@ -98,9 +99,9 @@ export async function runOptimistic(
     // oxlint-disable-next-line eslint/no-await-in-loop -- plans are deliberately ordered (split and merge depend on prior writes)
     const receipt = await write(action);
     if (receipt.status === "failed") {
-      const refused = (words ?? failureText)(receipt);
-      toast(refused);
-      return { ok: false, refused };
+      const said = (words ?? failureText)(receipt);
+      if (said !== null) toast(said);
+      return { ok: false, refused: said ?? failureText(receipt) };
     }
     outputs.push(receipt.output);
   }
