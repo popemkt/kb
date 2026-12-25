@@ -1,0 +1,6 @@
+{
+  "reason": "The scrollbar every scroller is drawn with (lib/scrollbars.ts), which the shell starts before anything scrolls. It replaces RegionScrollbar and the scrollbar manager, which drew one for the page's region alone; the page grows by what it knows more: both axes, any scroller under the pointer, and a press on the thumb that an open popover does not take for one outside it.",
+  "raise": {
+    "page-eager": { "bytes": 1479 }
+  }
+}

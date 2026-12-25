@@ -33,6 +33,11 @@ export interface PickerKeysInput {
    * step. The highlight returns to the top when either changes.
    */
   scope?: string;
+  /**
+   * How many rows stand side by side (`PickerList`): over one, up and down
+   * move by a line of them, and left and right along it.
+   */
+  columns?: number;
 }
 
 export interface PickerKeys {
@@ -44,7 +49,15 @@ export interface PickerKeys {
   handleKeyDown: (event: KeyChordEvent & { preventDefault: () => void }) => boolean;
 }
 
-type PickerIntent = "next" | "previous" | "pick" | "pickAlternate" | "cancel" | "removeLast";
+type PickerIntent =
+  | "next"
+  | "previous"
+  | "right"
+  | "left"
+  | "pick"
+  | "pickAlternate"
+  | "cancel"
+  | "removeLast";
 
 interface PickerBinding {
   readonly chord: Chord;
@@ -53,12 +66,15 @@ interface PickerBinding {
 
 /**
  * First match wins. The movement rows are claimed only when there is a list
- * to move through, and the Tab and Backspace rows only when the caller asked
- * for them — otherwise the key is left to the input.
+ * to move through, the sideways ones only when rows stand side by side, and
+ * the Tab and Backspace rows only when the caller asked for them — otherwise
+ * the key is left to the input.
  */
 const PICKER_KEYS: readonly PickerBinding[] = [
   { chord: { key: "ArrowDown" }, intent: "next" },
   { chord: { key: "ArrowUp" }, intent: "previous" },
+  { chord: { key: "ArrowRight" }, intent: "right" },
+  { chord: { key: "ArrowLeft" }, intent: "left" },
   { chord: { key: "Enter", alt: true }, intent: "pickAlternate" },
   { chord: { key: "Enter" }, intent: "pick" },
   { chord: { key: "Tab" }, intent: "pick" },
@@ -74,6 +90,7 @@ export function usePickerKeys({
   onRemoveLast,
   pickOnTab = false,
   scope = "",
+  columns = 1,
 }: PickerKeysInput): PickerKeys {
   /**
    * The highlight, anchored to the query it was chosen under. A new query
@@ -88,6 +105,13 @@ export function usePickerKeys({
 
   const moveTo = (index: number) => setAnchor({ key, index });
   const wrap = (delta: number) => moveTo((activeIndex + delta + rows.length) % rows.length);
+  /** A line down or up: one row goes round the ends, a line of several stops at them. */
+  const line = (delta: 1 | -1) => {
+    if (columns === 1) return wrap(delta);
+    const lineOf = (index: number) => Math.floor(index / columns);
+    const to = Math.min(activeIndex + delta * columns, rows.length - 1);
+    if (to >= 0 && lineOf(to) !== lineOf(activeIndex)) moveTo(to);
+  };
 
   const pick = (alternate: boolean) => {
     const row = rows[activeIndex] ?? null;
@@ -95,8 +119,10 @@ export function usePickerKeys({
   };
 
   const APPLY: Readonly<Record<PickerIntent, () => void>> = {
-    next: () => wrap(1),
-    previous: () => wrap(-1),
+    next: () => line(1),
+    previous: () => line(-1),
+    right: () => wrap(1),
+    left: () => wrap(-1),
     pick: () => pick(false),
     pickAlternate: () => pick(true),
     cancel: onCancel,
@@ -106,6 +132,8 @@ export function usePickerKeys({
   const CLAIMS: Readonly<Record<PickerIntent, (pressed: string) => boolean>> = {
     next: () => rows.length > 0,
     previous: () => rows.length > 0,
+    right: () => columns > 1 && rows.length > 0,
+    left: () => columns > 1 && rows.length > 0,
     pick: (pressed) => pressed !== "Tab" || pickOnTab,
     pickAlternate: () => true,
     cancel: () => true,

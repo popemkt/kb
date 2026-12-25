@@ -10,7 +10,7 @@
  *   3. tokens.css — component roles (row metrics, `.kb-text`, `.kb-tag`).
  *
  * Components use layer-2 utilities or layer-3 classes, never a raw value.
- * Also here: the auto-hiding scrollbar and the global reduced-motion policy.
+ * Also here: the scrollbar and the global reduced-motion policy.
  */
 @import "tailwindcss";
 @import "@fontsource-variable/inter/wght.css";
@@ -177,54 +177,54 @@
     user-select: none;
   }
 
-  /* Custom Scrollbar - Auto-hiding, its thumb a tint of `--scrollbar-thumb`,
-   * 6px wide (`::-webkit-scrollbar`). The standard properties are only for a
-   * browser without the pseudo-elements (Firefox): where both exist, the
-   * standard ones win, and `scrollbar-width: thin` made every track the
-   * platform's thin width (10px in Chromium) instead of 6px. */
-  @supports not selector(::-webkit-scrollbar) {
-    * {
-      scrollbar-width: thin;
-      scrollbar-color: transparent transparent;
-    }
-
-    [data-scrolling="true"] {
-      scrollbar-color: color-mix(in oklch, var(--scrollbar-thumb) 15%, transparent) transparent;
-    }
+  /* A scrollbar takes no room, so nothing moves when content outgrows its
+   * box: the browser's own are hidden, and kb draws its thumb over the edge
+   * of the scroller in use (`lib/scrollbars.ts`). */
+  * {
+    scrollbar-width: none;
   }
 
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-button {
     display: none;
-    width: 0;
-    height: 0;
   }
 
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background-color: transparent;
+  /* A 10px hit box painting a 6px bar (8px under the pointer), so it is
+   * grabbable and thin. */
+  .kb-scroll-thumb {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 100;
+    box-sizing: border-box;
+    border: 2px solid transparent;
+    background-clip: padding-box;
     border-radius: 9999px;
-    transition: background-color 0.4s ease;
-  }
-
-  [data-scrolling="true"]::-webkit-scrollbar-thumb,
-  [data-scrolling="true"] ::-webkit-scrollbar-thumb {
     background-color: color-mix(in oklch, var(--scrollbar-thumb) 15%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    touch-action: none;
+    transition:
+      opacity 0.4s ease,
+      background-color 0.4s ease,
+      border-width 0.15s ease;
   }
 
-  ::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in oklch, var(--scrollbar-thumb) 30%, transparent) !important;
+  .kb-scroll-thumb[data-shown] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* A finger scrolls the content itself, never the thumb over it. */
+  @media (pointer: coarse) {
+    .kb-scroll-thumb[data-shown] {
+      pointer-events: none;
+    }
+  }
+
+  .kb-scroll-thumb:hover,
+  .kb-scroll-thumb[data-dragging] {
+    border-width: 1px;
+    background-color: color-mix(in oklch, var(--scrollbar-thumb) 30%, transparent);
   }
 
   /* Outline editor specific styles */
@@ -258,76 +258,13 @@
   }
 
   /* The scroll region: the width a breakout spans (`100cqw`, its content
-   * box). It keeps no scrollbar gutter: its scrollbar is kb's own thumb over
-   * its right edge (`RegionScrollbar`), so its content box is the pane's whole
-   * width on every platform and a breakout (a region-spanning backdrop, a
-   * table) runs edge to edge, never short of a classic scrollbar's track,
-   * which nothing inside a scroller can paint under. */
+   * box), which is the pane's whole width, since a scrollbar takes none of
+   * it: a region-spanning backdrop or a table runs edge to edge. What a
+   * region shows keeps a right inset of at least 1rem (the shell's
+   * `.kb-shell` padding, a page's `px-4`, a breakout table's `px-4`), so no
+   * text or control sits under the thumb (`scrollbars.e2e.ts` holds it). */
   [data-main-region="scroll"] {
     container-type: inline-size;
-    scrollbar-width: none;
-  }
-
-  [data-main-region="scroll"]::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* `RegionScrollbar`: a 12px track over the region's right edge, which
-   * passes the pointer through to the region, and in it a thumb, hidden at
-   * rest and shown while the region scrolls (`data-scrolling`), while it is
-   * hovered and while it is dragged, as native overlay thumbs are. The thumb
-   * is a 10px hit box painting a 6px bar (8px under the pointer), so it is
-   * grabbable and thin. The backdrop fills the layer under the track; the
-   * content never does: every column the region shows keeps a right inset
-   * of at least 1rem (the shell's `.kb-shell` padding, a page's `px-4`, a
-   * breakout table's `px-4`), so no text or control sits under the thumb
-   * (`region-scrollbar.e2e.ts` holds it). */
-  .kb-region-scrollbar {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 12px;
-    z-index: 30;
-    pointer-events: none;
-  }
-
-  .kb-region-thumb {
-    position: absolute;
-    top: 0;
-    right: 1px;
-    width: 10px;
-    box-sizing: border-box;
-    border: 2px solid transparent;
-    background-clip: padding-box;
-    border-radius: 9999px;
-    background-color: color-mix(in oklch, var(--scrollbar-thumb) 15%, transparent);
-    opacity: 0;
-    pointer-events: auto;
-    touch-action: none;
-    transition:
-      opacity 0.4s ease,
-      background-color 0.4s ease,
-      border-width 0.15s ease;
-  }
-
-  [data-main-region][data-scrolling="true"] + .kb-region-scrollbar .kb-region-thumb,
-  .kb-region-thumb:hover,
-  .kb-region-thumb[data-dragging="true"] {
-    opacity: 1;
-  }
-
-  .kb-region-thumb:hover,
-  .kb-region-thumb[data-dragging="true"] {
-    border-width: 1px;
-    background-color: color-mix(in oklch, var(--scrollbar-thumb) 30%, transparent);
-  }
-
-  /* A region with nothing to scroll shows no thumb, hovered or not; it
-   * still takes the pointer, which measures it again (the page may since
-   * have grown). */
-  .kb-region-scrollbar[data-overflows="false"] .kb-region-thumb {
-    opacity: 0;
   }
 
   /*

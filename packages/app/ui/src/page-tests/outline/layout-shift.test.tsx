@@ -72,7 +72,7 @@ describe("layout-shift regressions (i10)", () => {
     expect(src).not.toMatch(/items\.length > 0 && \(/);
   });
 
-  it("the main scroll region keeps no scrollbar gutter, its scrollbar kb's own thumb", () => {
+  it("no scroller keeps room for a scrollbar, the main region included", () => {
     const src = readFileSync(
       path.join(browserSource("@kb/ui"), "components/layout/pane-frame.tsx"),
       "utf8",
@@ -88,10 +88,9 @@ describe("layout-shift regressions (i10)", () => {
     // No gutter at all, so a view that overflows and one that does not resolve
     // to the same content width on every platform (the centered column, and
     // with it the breadcrumb, cannot shift), and a region-spanning breakout
-    // reaches the pane's edge. Its scrollbar is the one thumb drawn over it.
-    expect(css).toMatch(/\[data-main-region="scroll"\] \{[^}]*scrollbar-width: none;/s);
-    expect(css).toMatch(/\[data-main-region="scroll"\]::-webkit-scrollbar \{\s*display: none;/);
-    expect(src).toMatch(/<RegionScrollbar region=\{region\} \/>/);
+    // reaches the pane's edge. The scrollbar is the thumb drawn over it.
+    expect(css).toMatch(/ \* \{\s*scrollbar-width: none;/);
+    expect(css).toMatch(/ ::-webkit-scrollbar \{\s*display: none;/);
     expect(src).not.toMatch(/\[scrollbar-gutter:|overflow-y-scroll/);
     // Pinned at the region itself, so a later edit cannot quietly drop its scrolling.
     expect(src).toMatch(/scroll \? "overflow-x-auto overflow-y-auto"/);
