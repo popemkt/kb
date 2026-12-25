@@ -10,6 +10,7 @@ import {
   hasText,
   keyCallOf,
   landOnce,
+  menuAnchorOf,
   runKeyCall,
   subscribePath,
   subscribeUiKernel,
@@ -31,7 +32,6 @@ import { Overlays } from "@/overlays";
 import { Sidebar } from "@/components/sidebar/sidebar";
 import { Workspace } from "@/components/layout/workspace";
 import { PAGE_CONTEXT_ID } from "@kb/operations";
-import { paletteOpening } from "@/lib/page-keys";
 import { loadManifest, readManifest } from "@/lib/manifest";
 import { startWorkspace } from "@/stores/workspace.store";
 import { extensionsSettled, startUiPlugins } from "@/ui-plugins";
@@ -275,9 +275,30 @@ function LoadError({ error, onRetry }: { error: string | null; onRetry: () => vo
   );
 }
 
+/**
+ * ⌘K pressed (DESIGN-UI.md → Keybindings), offered here before any surface:
+ * the node palette of the row it is anchored to, a selected or an edited one
+ * the page shows, else the global search, which it closes when that is open.
+ */
+function answerPaletteKey(): void {
+  const ui = useUiStore.getState();
+  // Open, the node palette answers its own key: it knows what is typed in it.
+  if (ui.nodePaletteOpen) return;
+  const o = pageEditor().getState();
+  const at = o.activeInstanceKey ?? o.selectedInstanceKey;
+  if (ui.globalPaletteOpen || at === null || menuAnchorOf(at) === null) {
+    ui.setGlobalPaletteOpen(!ui.globalPaletteOpen);
+    return;
+  }
+  // An edited row is demoted to selected, so the palette anchors on it.
+  if (o.activeNodeId !== null && o.activeInstanceKey !== null) {
+    o.selectNode(o.activeNodeId, o.activeInstanceKey);
+  }
+  ui.setNodePaletteOpen(true);
+}
+
 export function App() {
   const hydrateFromWire = useGraphStore((s) => s.hydrateFromWire);
-  const setGlobalPaletteOpen = useUiStore((s) => s.setGlobalPaletteOpen);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const route = useRoute();
@@ -285,6 +306,8 @@ export function App() {
   // The URL names the focused pane: a navigation moves it.
   useEffect(() => startWorkspace(), []);
   useEffect(() => startOutlineLocation(), []);
+  // The node menu is of a row on the page: leaving that page (Back) closes it.
+  useEffect(() => subscribePath(() => useUiStore.getState().setNodePaletteOpen(false)), []);
 
   const reload = useCallback(async () => {
     setStatus("loading");
@@ -324,19 +347,6 @@ export function App() {
   }, [reload]);
 
   useEffect(() => {
-    const openPalette = () => {
-      const o = pageEditor().getState();
-      const rowAnchored = o.activeNodeId !== null || o.selectedNodeId !== null;
-      if (paletteOpening(rowAnchored) === "node-palette") {
-        // An edited row is demoted to selected, so the palette anchors on it.
-        if (o.activeNodeId !== null && o.activeInstanceKey !== null) {
-          o.selectNode(o.activeNodeId, o.activeInstanceKey);
-        }
-        useUiStore.getState().setNodePaletteOpen(true);
-        return;
-      }
-      setGlobalPaletteOpen(!useUiStore.getState().globalPaletteOpen);
-    };
     // The page's own keys (`core.page`): offered every key first, so captured.
     const handler = (e: KeyboardEvent) => {
       const binding = currentKeymap(PAGE_CONTEXT_ID).resolve(keyChordEvent(e));
@@ -344,7 +354,7 @@ export function App() {
       e.preventDefault();
       const { run } = binding.value;
       if ("intent" in run) {
-        if (run.intent === "palette") openPalette();
+        if (run.intent === "palette") answerPaletteKey();
         return;
       }
       const call = keyCallOf(run, pageCommandTarget().nodeId);
@@ -352,7 +362,7 @@ export function App() {
     };
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
-  }, [setGlobalPaletteOpen]);
+  }, []);
 
   return (
     <div className="relative isolate flex h-full min-h-0 overflow-hidden">

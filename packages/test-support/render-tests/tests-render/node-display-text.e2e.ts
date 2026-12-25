@@ -168,7 +168,7 @@ test("Recent, Pinned, ⌘K and Move to… name a node by its plain words", async
   await expect(palette).toBeVisible();
   // The query is in the box before the top option is read: on a slow runner
   // the option can still be the last probe's while a new query is typed.
-  const query = palette.getByRole("textbox");
+  const query = palette.getByRole("combobox");
   for (const probe of probes) {
     const typed = probe.plain.slice(0, 18);
     await query.fill(typed);

@@ -1,73 +1,103 @@
 /**
- * Cmd+K palette index — built once per graph snapshot the palette is open
- * over (DESIGN-REFINE §2 W3). Fuzzy match runs over a prebuilt lowercase haystack;
- * callers virtualize ≤20 rows.
+ * What ⌘K offers, as candidates of the one picker engine (`@kb/ui-sdk`,
+ * `lib/picker`), which matches and ranks them. The index is built once per
+ * graph snapshot; a tie in the ranking keeps its order: commands, then the
+ * nodes last stood at, then the others, the last edited first.
  */
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import type { WireNode } from "@kb/contracts";
-import { SYSTEM_IDS, descriptionOf, nodeName, type ViewHostOf, viewHostsOf } from "@kb/model";
+import {
+  descriptionOf,
+  isSysPrefixed,
+  nodeTitleOf,
+  plainWords,
+  SYSTEM_IDS,
+  type ViewHostOf,
+  viewHostsOf,
+} from "@kb/model";
+import {
+  type NodeMap,
+  orderCandidates,
+  type PickerCandidate,
+  type PickerRow,
+  pickerRows,
+  placeOf,
+  schemaZoomKind,
+} from "@kb/ui-sdk";
 
-export type PaletteEntryKind = "command" | "node";
-
-export interface PaletteEntry {
-  id: string;
-  text: string;
-  kind: PaletteEntryKind;
-  /** Prebuilt lowercase match string (title, text and id). */
-  haystack: string;
-  textLower: string;
-  idLower: string;
-  /** For a node's command: the node it acts on, by its label. */
-  target?: string;
-  /** A node's description (`descriptionOf`), drawn under its name; never matched. */
-  hint?: string;
-}
-
-/** What the palette lists: its commands, then every other node, each part by label. */
+/** What the palette offers: commands, then every other node. */
 export interface PaletteIndex {
-  readonly commands: readonly PaletteEntry[];
+  /** The commands of the node the palette acts on, in its menu's order (`withNodeCommands`). */
+  readonly nodeCommands: readonly PickerCandidate[];
+  /** kb's own, by label. */
+  readonly commands: readonly PickerCandidate[];
   /**
-   * The nodes, named and lowered the first time they are asked for: naming
-   * every node reads the whole graph, and a palette opens on its commands.
+   * The person's nodes, named the first time they are asked for: naming
+   * every node reads the whole graph, and a palette opens on a few.
    */
-  readonly nodes: () => readonly PaletteEntry[];
+  readonly nodes: () => readonly PickerCandidate[];
+  /** kb's own nodes (`sys.*`): offered to a query for one, or that nothing else answers. */
+  readonly system: () => readonly PickerCandidate[];
+  /** Node `id` as it is offered, or null when the graph holds none. */
+  readonly node: (id: string) => PickerCandidate | null;
 }
-
-/** By label, then by id: the order each part of the index is browsed in. */
-const byLabel = (a: PaletteEntry, b: PaletteEntry): number =>
-  a.text.localeCompare(b.text) || a.id.localeCompare(b.id);
 
 function isCommandNode(node: WireNode): boolean {
   const types = node.props[SYSTEM_IDS.typeField] ?? [];
   return types.some((v) => v.t === "ref" && v.v === SYSTEM_IDS.command);
 }
 
+/** The value of `make`, made the first time it is asked for. */
+function once<T>(make: () => T): () => T {
+  let held: { readonly value: T } | null = null;
+  return () => (held ??= { value: make() }).value;
+}
+
+const lastEditedFirst = (a: WireNode, b: WireNode): number =>
+  a.updatedAt === b.updatedAt ? 0 : a.updatedAt < b.updatedAt ? 1 : -1;
+
 /**
  * Global discovery excludes commands that require a surface execution context.
- * A node is listed by its name, its title read plain, and found by its name
- * or its text (DESIGN.md → Display text; tag behaviours, title).
+ * A node is offered by its name, its title read plain, and found by its name
+ * or by the text its title is not all of (DESIGN.md → Display text; tag
+ * behaviours, title).
  */
 export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const nodeOf = (id: string) => byId.get(id);
   const commands: WireNode[] = [];
-  const others: WireNode[] = [];
+  const own: WireNode[] = [];
+  const system: WireNode[] = [];
   for (const node of nodes) {
-    if (!isCommandNode(node)) others.push(node);
+    if (!isCommandNode(node)) (isSysPrefixed(node.id) ? system : own).push(node);
     else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
   }
-  const listed = (part: readonly WireNode[], kind: PaletteEntryKind, hostOf?: ViewHostOf) =>
-    part
-      .map((n) => {
-        const entry = entryOf(n.id, nodeName(n.id, nodeOf, hostOf) || n.id, kind, n.text);
-        const hint = descriptionOf(n);
-        return hint === null ? entry : { ...entry, hint };
-      })
-      .toSorted(byLabel);
-  let named: PaletteEntry[] | null = null;
+  // Who names a view node is read off the whole graph, only when a view node is named by it.
+  const hosts = once(() => viewHostsOf(nodes));
+  const hostOf: ViewHostOf = (view) => hosts()(view);
+  const words = (text: string) => plainWords(text, nodeOf);
+  const offered = (node: WireNode): PickerCandidate => {
+    const title = nodeTitleOf(node.id, node, nodeOf, hostOf);
+    return {
+      id: node.id,
+      label: words(title),
+      hint: descriptionOf(node),
+      ...(title === node.text ? {} : { body: node.text.split("\n").map(words).join("\n") }),
+    };
+  };
+  const listed = (part: readonly WireNode[]) =>
+    once(() => part.toSorted(lastEditedFirst).map(offered));
   return {
-    commands: listed(commands, "command"),
-    nodes: () => (named ??= listed(others, "node", viewHostsOf(nodes))),
+    nodeCommands: [],
+    commands: commands
+      .map(offered)
+      .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)),
+    nodes: listed(own),
+    system: listed(system),
+    node: (id) => {
+      const node = nodeOf(id);
+      return node === undefined ? null : offered(node);
+    },
   };
 }
 
@@ -82,28 +112,15 @@ export function paletteIndexOf(nodes: readonly WireNode[]): PaletteIndex {
   return index;
 }
 
-/**
- * `entry` as the index holds it: its match strings built once. `written` is
- * the node's own text where it is shown by another (its title).
- */
-function entryOf(id: string, text: string, kind: PaletteEntryKind, written = text): PaletteEntry {
-  const textLower = text.toLowerCase();
-  const idLower = id.toLowerCase();
-  const writtenLower = written === text ? "" : `${written.toLowerCase()}\0`;
-  return {
-    id,
-    text,
-    kind,
-    haystack: `${textLower}\0${writtenLower}${idLower}`,
-    textLower,
-    idLower,
-  };
+/** `index` with the nodes `recent`, the last stood at first, ahead of its others. */
+export function withRecent(index: PaletteIndex, recent: readonly string[]): PaletteIndex {
+  return { ...index, nodes: once(() => orderCandidates(index.nodes(), { recent })) };
 }
 
 /**
- * `index` with the commands of one node (`listNodeCommands`) ahead of it:
- * what the node menu offers that node, found by the same search, each marked
- * with the node it acts on. A node command stands in the place of the global
+ * `index` with the commands of one node (`listNodeCommands`): what the node
+ * menu offers that node, found by the same search, each noted with the node
+ * it acts on. A node command stands in the place of the global
  * one it is: the one it is the face of (`faceOf`), and the one with its own
  * id (a node command a key binds is a command node too). So one act is one
  * row, and no two rows share an id.
@@ -120,8 +137,8 @@ export function withNodeCommands(
   const faced = new Set(
     commands.flatMap((c) => (c.faceOf === undefined ? [c.id] : [c.id, c.faceOf])),
   );
-  const own = commands.map((c) => ({ ...entryOf(c.id, c.label, "command"), target }));
-  return { ...index, commands: [...own, ...withoutCommands(index, faced).commands] };
+  const nodeCommands = commands.map(({ id, label }) => ({ id, label, note: target }));
+  return { ...withoutCommands(index, faced), nodeCommands };
 }
 
 /** `index` without the commands `ids`: the ones ⌘K does not offer here (`declinedCommands`). */
@@ -130,64 +147,78 @@ export function withoutCommands(index: PaletteIndex, ids: ReadonlySet<string>): 
   return { ...index, commands: index.commands.filter((entry) => !ids.has(entry.id)) };
 }
 
-function fuzzySubsequence(hay: string, q: string): boolean {
-  let i = 0;
-  for (let h = 0; h < hay.length && i < q.length; h++) {
-    if (hay[h] === q[i]) i += 1;
+/** Whether `id` is a command `index` offers, so picking it runs it; else it is a node to open. */
+export const offersCommand = (index: PaletteIndex, id: string): boolean =>
+  [...index.nodeCommands, ...index.commands].some((command) => command.id === id);
+
+/** At most this many rows answer a query. */
+const ROW_LIMIT = 20;
+/** At most this many recent nodes lead with nothing typed. */
+const RECENT_ROWS = 8;
+
+/**
+ * The rows of `index` for `query`. kb's own nodes are left out, as every
+ * other list leaves them out, but for a query that spells a system id and
+ * for one nothing else answers.
+ */
+export function searchPalette(index: PaletteIndex, query: string): readonly PickerRow[] {
+  const asked = { query, limit: ROW_LIMIT };
+  const named = [...index.nodeCommands, ...index.commands, ...index.nodes()];
+  if (isSysPrefixed(query.trim().toLowerCase())) {
+    return pickerRows([...named, ...index.system()], asked);
   }
-  return i >= q.length;
-}
-
-export interface PaletteHit extends PaletteEntry {
-  score: number;
-}
-
-function cmpHit(a: PaletteHit, b: PaletteHit): number {
-  return a.score - b.score || a.text.localeCompare(b.text) || a.id.localeCompare(b.id);
+  const rows = pickerRows(named, asked);
+  return rows.length > 0 ? rows : pickerRows(index.system(), asked);
 }
 
 /**
- * Fuzzy search over a prebuilt index. Default limit 20 (virtualized row budget).
- * Empty query returns leading entries (commands first).
- *
- * Two-pass: substring hits first (hot keystroke path); fuzzy subsequence
- * only fills remaining slots so 50k graphs stay under the 10ms bar.
+ * The rows with nothing typed: the nodes `recent`, the last stood at first,
+ * then `lead`, then every command of kb's own. The commands of the node the
+ * palette acts on are its menu's to list, which `lead` opens.
  */
-export function searchPalette(index: PaletteIndex, query: string, limit = 20): PaletteHit[] {
-  const q = query.trim().toLowerCase();
-  if (!q) {
-    const { commands } = index;
-    const browsed = commands.length < limit ? [...commands, ...index.nodes()] : commands;
-    return browsed.slice(0, limit).map((e) => ({ ...e, score: 0 }));
-  }
+export function browsePalette(
+  index: PaletteIndex,
+  recent: readonly string[],
+  lead: readonly PickerCandidate[],
+): readonly PickerRow[] {
+  const nodes = recent.flatMap((id) => index.node(id) ?? []).filter((node) => node.label !== "");
+  const offered = [...nodes.slice(0, RECENT_ROWS), ...lead, ...index.commands];
+  return pickerRows(offered, { query: "" });
+}
 
-  const hits: PaletteHit[] = [];
-  const parts = [index.commands, index.nodes()];
+/** When a node was last edited, for a row that nothing else tells from another. */
+const editedAt = (iso: string): string =>
+  new Date(iso).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
-  for (const part of parts) {
-    for (const e of part) {
-      const idx = e.textLower.indexOf(q);
-      let score: number;
-      if (idx === 0) score = 0;
-      else if (idx > 0) score = 1;
-      else if (e.idLower.includes(q) || e.haystack.includes(q)) score = 2;
-      else continue;
+/** What a row says of a node: two that say the same cannot be told apart. */
+const says = (row: PickerRow): string =>
+  row.kind === "item" ? `${row.label.toLowerCase()}\0${row.note ?? ""}` : "";
 
-      if (e.kind === "command") score -= 0.1;
-      hits.push({ ...e, score });
-    }
-  }
-
-  // Fuzzy only when substring found nothing — keeps keystroke path O(n)
-  // substring scans without a second 50k subsequence pass.
-  if (hits.length > 0) return hits.toSorted(cmpHit).slice(0, limit);
-
-  for (const part of parts) {
-    for (const e of part) {
-      if (hits.length >= limit) break;
-      if (!fuzzySubsequence(e.haystack, q)) continue;
-      hits.push({ ...e, score: 3 + (e.kind === "command" ? -0.1 : 0) });
-    }
-  }
-  return hits.toSorted(cmpHit);
+/**
+ * `rows` with a note on each node that says where it lives: that it is a tag
+ * or a field, else its place (`placeOf`). Two of one name in one place also
+ * say when each was edited. A command keeps the note it has.
+ */
+export function withPlaces(
+  rows: readonly PickerRow[],
+  index: PaletteIndex,
+  nodes: NodeMap,
+): readonly PickerRow[] {
+  const placed = rows.map((row): PickerRow => {
+    if (row.kind !== "item" || offersCommand(index, row.id)) return row;
+    const place = schemaZoomKind(nodes.get(row.id)) ?? placeOf(nodes, row.id);
+    return place === undefined ? row : { ...row, note: place };
+  });
+  const said = new Map<string, number>();
+  for (const row of placed) said.set(says(row), (said.get(says(row)) ?? 0) + 1);
+  return placed.map((row) => {
+    const node = nodes.get(row.id);
+    if (row.kind !== "item" || node === undefined || (said.get(says(row)) ?? 0) < 2) return row;
+    return { ...row, note: [row.note, editedAt(node.updatedAt)].filter(Boolean).join(" · ") };
+  });
 }

@@ -39,10 +39,18 @@ export interface PickerCandidate {
    * or absent: none.
    */
   readonly hint?: string | null;
+  /**
+   * The words the node holds beside its name, a line each: a document's
+   * text, or the text a title is built from. A query's words may be found in
+   * it, and the row then shows the line that holds them in the hint's place.
+   */
+  readonly body?: string;
   /** Shown, but not pickable. */
   readonly disabled?: boolean;
   /** Discoverable by label or an explicit system id search, without an empty-query row. */
   readonly queryOnly?: boolean;
+  /** Picking it does something with the words typed, whatever they are, so any query offers it. */
+  readonly takesQuery?: boolean;
 }
 
 /** A half-open `[from, to)` range of a label that the query matched. */
@@ -59,6 +67,8 @@ export type PickerRow =
       readonly glyph?: ReactNode;
       readonly note?: string;
       readonly hint?: string;
+      /** Where the query landed in `hint`, when that is a line of the node's body. */
+      readonly hintMatches?: readonly MatchRange[];
       readonly disabled: boolean;
       /** Where the query landed in `label`, for highlighting. */
       readonly matches: readonly MatchRange[];
@@ -91,10 +101,11 @@ export interface PickerQuery {
 }
 
 /**
- * How a name can answer a query, best first. Up to `id` the match is strong:
- * the query's words start words of the name, close together, or it names the
- * id. The others are guesses, which rank below the row that makes a node by
- * the query's name, so Enter on a new name (Tom) never picks one (a note on
+ * How a candidate can answer a query, best first. Up to `any` the match is
+ * strong (`LAST_STRONG`): the query's words start words of the name, close
+ * together, or of what the node says beside it, or it names the id. The
+ * others are guesses, which rank below the row that makes a node by the
+ * query's name, so Enter on a new name (Tom) never picks one (a note on
  * custom fields).
  */
 const RANK = {
@@ -110,17 +121,24 @@ const RANK = {
   wordStarts: 4,
   /** The query names the id (`namesId`). */
   id: 5,
+  /** Each of the query's words starts a word of the name or of the body, one of them of the body alone. */
+  body: 6,
+  /** The candidate takes any query (`takesQuery`). */
+  any: 7,
   /** The query is inside a word of the name. */
-  within: 6,
+  within: 8,
   /** Each of the query's words is in the name, some inside a word. */
-  words: 7,
+  words: 9,
   /** Each of the query's words is in the name, further apart than `WORDS_APART`. */
-  strewn: 8,
+  strewn: 10,
   /** The query's letters start words that follow one another (`bav` in "Binary assets & VCS"). */
-  initials: 9,
+  initials: 11,
   /** The query's letters sit close together, in order (`dpi` in "Data pipeline"). */
-  compact: 10,
+  compact: 12,
 } as const;
+
+/** The last rank that is no guess. */
+const LAST_STRONG = RANK.any;
 
 /**
  * The letters a query's words may span in a name and still mean it: about a
@@ -130,6 +148,13 @@ const WORDS_APART = 64;
 
 /** How many letters `guess` needs at least: any two are in too many names. */
 const GUESS_LETTERS = 3;
+
+/**
+ * How many letters of an id a query needs: of a word, as an id a family
+ * writes ends in, and of a ULID, whose letters mean nothing, so that only
+ * one copied from somewhere finds its node.
+ */
+const ID_LETTERS = { word: 2, ulid: 6 } as const;
 
 /** How well a candidate answers a query. */
 interface Match {
@@ -168,14 +193,18 @@ function foldName(name: string): string {
 }
 
 /** What matching reads of a candidate. */
-type Named = Pick<PickerCandidate, "id" | "label" | "queryOnly">;
+type Named = Pick<PickerCandidate, "id" | "label" | "body" | "queryOnly" | "takesQuery">;
 
 /** A candidate as a query is matched against it. */
 interface Read {
   /** Its name, folded. */
   readonly name: string;
-  /** The part of its id a query may name: the last dot-separated one, or none of a ULID. */
+  /** Its body, folded; "" when it has none. */
+  readonly body: string;
+  /** The part of its id a query may name: the last dot-separated one, or all of a ULID. */
   readonly idPart: string;
+  /** How many letters of `idPart` a query needs. */
+  readonly idLetters: number;
 }
 
 /** What each candidate reads as, kept while the candidate is: every letter typed asks for them all. */
@@ -185,10 +214,13 @@ function readOf(candidate: Named): Read {
   const held = reads.get(candidate);
   if (held !== undefined) return held;
   const id = candidate.id.toLowerCase();
+  // Uppercasing leaves the ULID shape intact and excludes the model's lowercase reserved ids.
+  const ulid = isNodeIdShaped(id.toUpperCase());
   const read = {
     name: foldName(candidate.label),
-    // Uppercasing leaves the ULID shape intact and excludes the model's lowercase reserved ids.
-    idPart: isNodeIdShaped(id.toUpperCase()) ? "" : id.slice(id.lastIndexOf(".") + 1),
+    body: foldName(candidate.body ?? ""),
+    idPart: ulid ? id : id.slice(id.lastIndexOf(".") + 1),
+    idLetters: ulid ? ID_LETTERS.ulid : ID_LETTERS.word,
   };
   reads.set(candidate, read);
   return read;
@@ -330,14 +362,10 @@ function guess(text: string, phrase: string): Match | null {
 /** With nothing typed, every candidate is offered, in its source's order. */
 const UNASKED: Match = { rank: "start", spread: 0, ranges: [] };
 
-/**
- * How well a candidate answers `query`, or null when it does not (`RANK`).
- * Case and accents are ignored. Only a match in the name carries ranges.
- */
-export function matchCandidate(candidate: Named, query: NameQuery): Match | null {
+/** How well a candidate's name, or its id, answers `query`. */
+function matchName(candidate: Named, read: Read, query: NameQuery): Match | null {
   const { phrase, words } = query;
-  const text = readOf(candidate).name;
-  if (phrase === "") return text.trim() === "" ? null : UNASKED;
+  const text = read.name;
   const at = text.indexOf(phrase);
   if (at >= 0) {
     const landed = (rank: Match["rank"], from: number): Match => ({
@@ -354,19 +382,51 @@ export function matchCandidate(candidate: Named, query: NameQuery): Match | null
   }
   return (
     (words.length > 1 ? wordsMatch(text, words) : null) ??
-    (namesId(candidate, phrase) ? { rank: "id", spread: 0, ranges: [] } : guess(text, phrase))
+    (namesId(candidate, read, phrase) ? { rank: "id", spread: 0, ranges: [] } : guess(text, phrase))
+  );
+}
+
+/** Whether each word of a query starts a word of the name or of the body, and where in the name. */
+function matchBody({ name, body }: Read, { words }: NameQuery): Match | null {
+  if (body === "") return null;
+  if (!words.every((word) => wordStartOf(name, word) >= 0 || wordStartOf(body, word) >= 0)) {
+    return null;
+  }
+  return { rank: "body", spread: 0, ranges: wordStartsIn(name, words) };
+}
+
+/** Where `words` start words of `text`: those that do. */
+function wordStartsIn(text: string, words: readonly string[]): MatchRange[] {
+  return merged(
+    words.flatMap((word): MatchRange[] => {
+      const at = wordStartOf(text, word);
+      return at < 0 ? [] : [[at, at + word.length]];
+    }),
   );
 }
 
 /**
- * Whether `phrase` names a candidate by its id: the start of a system id
- * typed out, or a part of its last word. One offered through search alone
- * (`queryOnly`) is found by the first, never by the second.
+ * How well a candidate answers `query`, or null when it does not (`RANK`).
+ * Case and accents are ignored. The ranges are the match's places in the name.
  */
-function namesId(candidate: Named, phrase: string): boolean {
-  if (phrase.length < 2) return false;
+export function matchCandidate(candidate: Named, query: NameQuery): Match | null {
+  const read = readOf(candidate);
+  if (query.phrase === "") return read.name.trim() === "" ? null : UNASKED;
+  if (candidate.takesQuery === true) return { rank: "any", spread: 0, ranges: [] };
+  const byName = matchName(candidate, read, query);
+  if (byName !== null && RANK[byName.rank] <= LAST_STRONG) return byName;
+  return matchBody(read, query) ?? byName;
+}
+
+/**
+ * Whether `phrase` names a candidate by its id: the start of a system id
+ * typed out, or a part of its last word or of a ULID (`ID_LETTERS`). One
+ * offered through search alone (`queryOnly`) is found by the first, never by
+ * the second.
+ */
+function namesId(candidate: Named, { idPart, idLetters }: Read, phrase: string): boolean {
   if (isSysPrefixed(phrase)) return candidate.id.toLowerCase().startsWith(phrase);
-  return candidate.queryOnly !== true && readOf(candidate).idPart.includes(phrase);
+  return candidate.queryOnly !== true && phrase.length >= idLetters && idPart.includes(phrase);
 }
 
 /** A candidate offered, and why. */
@@ -388,15 +448,41 @@ function foundIn(candidates: readonly PickerCandidate[], query: NameQuery): Foun
   );
 }
 
+/** What a row says under its name: the line of the body that answers the query, else the description. */
+function saidUnder(
+  { candidate, match }: Found,
+  { words }: NameQuery,
+): Pick<Extract<PickerRow, { kind: "item" }>, "hint" | "hintMatches"> {
+  const { hint, body } = candidate;
+  if (match.rank !== "body" || body === undefined) {
+    return hint === undefined || hint === null ? {} : { hint };
+  }
+  const { name } = readOf(candidate);
+  const missing = words.filter((word) => wordStartOf(name, word) < 0);
+  // The line that says the most of what the name does not, the first of those.
+  let best = { line: "", said: 0 };
+  for (const line of body.split("\n")) {
+    const said = wordStartsIn(foldName(line), missing).length;
+    if (said > best.said) best = { line, said };
+  }
+  const matches = wordStartsIn(foldName(best.line), words);
+  return { hint: best.line, hintMatches: rangesOfLabel(best.line, matches) };
+}
+
 /** The item rows of what was found, two of one name told apart by their place. */
-function itemRows(found: readonly Found[], selected: ReadonlySet<string> | undefined): PickerRow[] {
+function itemRows(
+  found: readonly Found[],
+  query: NameQuery,
+  selected: ReadonlySet<string> | undefined,
+): PickerRow[] {
   const named = new Map<string, number>();
   for (const { candidate } of found) {
     const { name } = readOf(candidate);
     named.set(name, (named.get(name) ?? 0) + 1);
   }
-  return found.map(({ candidate, match }) => {
-    const { id, label, glyph, hint } = candidate;
+  return found.map((one) => {
+    const { candidate, match } = one;
+    const { id, label, glyph } = candidate;
     const shared = (named.get(readOf(candidate).name) ?? 0) > 1;
     const note = candidate.note ?? (shared ? candidate.place?.(id) : undefined);
     return {
@@ -405,7 +491,7 @@ function itemRows(found: readonly Found[], selected: ReadonlySet<string> | undef
       label,
       ...(glyph === undefined ? {} : { glyph }),
       ...(note === undefined ? {} : { note }),
-      ...(hint === undefined || hint === null ? {} : { hint }),
+      ...saidUnder(one, query),
       disabled: candidate.disabled === true,
       matches: rangesOfLabel(label, match.ranges),
       selected: selected?.has(id) === true,
@@ -428,12 +514,13 @@ export function pickerRows(
     leaveOut = () => false,
   }: PickerQuery,
 ): PickerRow[] {
-  const matching = foundIn(candidates, readQuery(query));
+  const asked = readQuery(query);
+  const matching = foundIn(candidates, asked);
   const found = matching.filter(({ candidate }) => !leaveOut(candidate.id)).slice(0, limit);
-  const rows = itemRows(found, selected);
+  const rows = itemRows(found, asked, selected);
   const name = query.trim();
   if (!canCreate || name === "" || matching[0]?.match.rank === "exact") return rows;
-  const firstGuess = found.findIndex(({ match }) => RANK[match.rank] > RANK.id);
+  const firstGuess = found.findIndex(({ match }) => RANK[match.rank] > LAST_STRONG);
   return rows.toSpliced(firstGuess < 0 ? rows.length : firstGuess, 0, {
     kind: "create",
     id: CREATE_ROW_ID,
@@ -441,34 +528,36 @@ export function pickerRows(
   });
 }
 
-/** How many letters of a name the narrowest list is sure to show. */
-const SHOWN_LETTERS = 32;
 /** How many letters before the match its excerpt keeps, at most. */
 const LEAD_LETTERS = 16;
 
 /**
  * Where the part of a name its row shows starts: the name's start, or, when
- * a row would cut the match off, a word just before it.
+ * a row of `shown` letters would cut the match off, a word just before it.
  */
-function excerptStart(label: string, matches: readonly MatchRange[]): number {
+function excerptStart(label: string, matches: readonly MatchRange[], shown: number): number {
   const [from, to] = matches[0] ?? [0, 0];
-  if (to <= SHOWN_LETTERS || from <= LEAD_LETTERS) return 0;
+  if (to <= shown || from <= LEAD_LETTERS) return 0;
   const lead = label.slice(from - LEAD_LETTERS, from);
   const space = lead.search(/\s/);
   return space < 0 ? from : from - LEAD_LETTERS + space + 1;
 }
 
+/** The DOM id of row `rowId` in the list `listId`: how the input that owns the query names its active row. */
+export const pickerOptionId = (listId: string, rowId: string): string => `${listId}-${rowId}`;
+
 /**
  * The part of a label its row shows, split into the runs a query matched and
- * the runs it did not, for the list to highlight. A match past what the row
- * would show is shown with the words around it, after an ellipsis.
+ * the runs it did not, for the list to highlight. A match past the `shown`
+ * letters a row shows is shown with the words around it, after an ellipsis.
  */
 export function labelRuns(
   label: string,
   matches: readonly MatchRange[],
+  shown: number,
 ): Array<{ text: string; matched: boolean; from: number }> {
   const out: Array<{ text: string; matched: boolean; from: number }> = [];
-  let at = excerptStart(label, matches);
+  let at = excerptStart(label, matches, shown);
   if (at > 0) out.push({ text: "…", matched: false, from: 0 });
   for (const [from, to] of matches) {
     if (from > at) out.push({ text: label.slice(at, from), matched: false, from: at });

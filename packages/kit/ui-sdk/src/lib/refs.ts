@@ -134,7 +134,7 @@ export const fieldUses = (nodes: Iterable<Holder>): Map<string, number> =>
  * Where a node is, in a word or two: the name of the node it is under, else
  * its first tag's. None for a top-level node with no tag.
  */
-function placeOf(nodes: ReadonlyMap<string, OutlineNode>, id: string): string | undefined {
+export function placeOf(nodes: NodeMap, id: string): string | undefined {
   const node = nodes.get(id);
   const parentId = node?.parentId ?? WORKSPACE_ROOT_ID;
   const parent =

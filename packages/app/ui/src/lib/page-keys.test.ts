@@ -15,7 +15,6 @@ import { definePlugin, type Plugin } from "@kb/plugin";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { BROWSER_EXTENSIONS, CORE_UI_PLUGINS } from "@/ui-plugins";
 import { PAGE_CONTEXT_ID } from "@kb/operations";
-import { paletteOpening } from "./page-keys";
 
 const told: string[] = [];
 /** Every plugin the main bundle carries, as the app loads them. */
@@ -134,12 +133,5 @@ describe("the page's own keys", () => {
     } finally {
       syncPagePlugins(bundled);
     }
-  });
-});
-
-describe("where ⌘K opens", () => {
-  it("is the anchored row's node palette, else the global search", () => {
-    expect(paletteOpening(true)).toBe("node-palette");
-    expect(paletteOpening(false)).toBe("global-search");
   });
 });

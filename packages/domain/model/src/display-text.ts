@@ -29,7 +29,7 @@ import type { ViewHostOf } from "./view-node.ts";
 type DisplayLookup = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefined;
 
 /** What a node with no words is called. */
-const UNTITLED = "Untitled";
+export const UNTITLED = "Untitled";
 
 /**
  * What a reference reads as: its label, when it has one; else the name of

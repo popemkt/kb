@@ -95,7 +95,7 @@ test("Enter on a ⌘K hit opens the node's page, the keyboard on it", async ({ p
   const search = page.getByRole("dialog", { name: "Search and open" });
   await expect(search).toBeVisible();
   await page.keyboard.type("Fixture node 17");
-  await expect(search.locator(`[data-palette-row="${LEAF}"]`)).toBeVisible();
+  await expect(search.locator(`[data-picker-id="${LEAF}"]`)).toBeVisible();
   await page.keyboard.press("Enter");
 
   await expect(page).toHaveURL(new RegExp(`/node/${LEAF.replaceAll(".", "\\.")}$`, "u"));
@@ -154,7 +154,7 @@ test("a ⌘K hit already open in another pane opens in the focused one, the keyb
   await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByRole("dialog", { name: "Search and open" });
   await page.keyboard.type("Fixture node 17");
-  await expect(search.locator(`[data-palette-row="${LEAF}"]`)).toBeVisible();
+  await expect(search.locator(`[data-picker-id="${LEAF}"]`)).toBeVisible();
   await page.keyboard.press("Enter");
 
   // The focused pane moved to it, and its title, not the other pane's, holds the keyboard.

@@ -1209,6 +1209,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The prototype of docs/research/2026-10-31-online-stores.md §7: the port, the mirror store, the DO authority, the two-process sync test.
 - **node** — `01M6950VPS4MH8NWDWB4ZF9CP1`
 
+### GAP: kb search and graph.search show no matching line for a markdown document
+
+- **expected** — A search that matches a document by its body answers with the title and the matching line of the body, on every surface.
+- **current** — ⌘K draws the matching line under the title. graph.search and kb search find a document by its text and answer with its title only.
+- **impact** — A person or an agent using the command line or MCP cannot see why a document matched words that are not in its title.
+- **closes** — graph.search returns the matching line of the stored text with each hit, and kb search prints it.
+- **node** — `01M9K1JG70AE5JT9JMXKHNM4DA`
+
 ### GAP: KbIndex is in memory on both stores; sqlite holds nodes but answers no queries
 
 - **expected** — A KbIndex backed by the sqlite store: queries compiled to SQL and answered by the database that already holds the nodes, so a sqlite root need not load every node to answer about a few.
@@ -1581,14 +1589,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — multi-item scales in Global space distort turned items differently from Blender
 - **closes** — shear in the item record
 - **node** — `01M41W5655T0R7791KKJM4WYB2`
-
-### GAP: search answers show no body snippet for a markdown document
-
-- **expected** — A search that matches a document by its body answers with the title and the matching line of the body.
-- **current** — Search finds a document by any word of its text but answers with its title only; the search UI has no snippet.
-- **impact** — A person cannot see why a document matched a query whose words are not in its title.
-- **closes** — graph.search returns the matching span of the stored text, and the palette draws it under the title.
-- **node** — `01M9K1JG70AE5JT9JMXKHNM4DA`
 
 ### GAP: seed removal lookup follows only direct retirement aliases
 

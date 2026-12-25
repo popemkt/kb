@@ -74,6 +74,8 @@ interface UiState {
    */
   sidebarOverlayOpen: boolean;
   globalPaletteOpen: boolean;
+  /** What ⌘K opened with typed: the words another palette handed over, or "". */
+  globalPaletteQuery: string;
   nodePaletteOpen: boolean;
   /** The picker step the node palette opened at (`PaletteStepPoint`), or null for its commands. */
   nodePaletteStep: string | null;
@@ -90,7 +92,7 @@ interface UiState {
   setExtensionWatch: (folder: string | null) => void;
   setReload: (state: ReloadState) => void;
   setSidebarOverlayOpen: (open: boolean) => void;
-  setGlobalPaletteOpen: (open: boolean) => void;
+  setGlobalPaletteOpen: (open: boolean, query?: string) => void;
   setNodePaletteOpen: (open: boolean, step?: string) => void;
   setViewSettingsFrameId: (frameId: string | null) => void;
   setOpenDock: (dock: string | null) => void;
@@ -121,6 +123,7 @@ export const useUiStore = create<UiState>((set) => ({
   reload: "none",
   sidebarOverlayOpen: false,
   globalPaletteOpen: false,
+  globalPaletteQuery: "",
   nodePaletteOpen: false,
   nodePaletteStep: null,
   viewSettingsFrameId: null,
@@ -135,9 +138,10 @@ export const useUiStore = create<UiState>((set) => ({
   setExtensionWatch: (extensionWatch) => set({ extensionWatch }),
   setReload: (reload) => set({ reload }),
   setSidebarOverlayOpen: (sidebarOverlayOpen) => set({ sidebarOverlayOpen }),
-  setGlobalPaletteOpen: (globalPaletteOpen) =>
+  setGlobalPaletteOpen: (globalPaletteOpen, query = "") =>
     set((s) => ({
       globalPaletteOpen,
+      globalPaletteQuery: globalPaletteOpen ? query : "",
       nodePaletteOpen: globalPaletteOpen ? false : s.nodePaletteOpen,
     })),
   setNodePaletteOpen: (nodePaletteOpen, step) =>

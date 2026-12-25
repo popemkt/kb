@@ -156,7 +156,7 @@ export { deferred, lazy } from "./components/deferred";
 export { LazyPart } from "./components/lazy-part";
 
 // The primitives.
-export { Bullet } from "./components/bullet";
+export { Bullet, BulletMark } from "./components/bullet";
 export { EdnEditor } from "./components/edn-editor";
 export { type EnumOption, EnumSelect } from "./components/enum-select";
 export { FieldRow } from "./components/field-row";
@@ -193,7 +193,7 @@ export { OntologyPicker } from "./components/ontology-picker";
 export { type SidebarNavItem, SidebarRow, SidebarSection } from "./components/sidebar-row";
 export { OptionChip, TagChip, TagChipGroup } from "./components/tag-chip";
 export { ViewOptionsGlyph } from "./components/view-options-glyph";
-export { useAnchoredPosition } from "./components/use-anchored-position";
+export { anchorAt, useAnchoredPosition } from "./components/use-anchored-position";
 export { useDismiss } from "./components/use-dismiss";
 export { useRevealMarkup } from "./components/use-reveal-markup";
 export { ViewErrorBoundary } from "./components/view-error-boundary";
@@ -277,6 +277,7 @@ export {
   fieldUses,
   formatRefToken,
   nodeCandidates,
+  placeOf,
   type RefCreation,
   REFERENCE_PICKS,
   referenceCandidates,
@@ -491,7 +492,7 @@ export { type GraphLabelFace, graphLabelFont, wrapGraphLabel } from "./lib/graph
 export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/indent";
 export { keptLoad } from "./lib/kept-load";
 export { openAsQuery } from "./lib/open-as-query";
-export { isCompositionKey, keyChordEvent } from "./lib/keychord";
+export { commandKey, isCompositionKey, keyChordEvent } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
   ATTACH_FILE,
@@ -530,11 +531,12 @@ export {
   CREATE_ROW_ID,
   orderCandidates,
   type PickerCandidate,
+  pickerOptionId,
   type PickerRow,
   pickerRows,
 } from "./lib/picker";
 export { notePick, recentPicks } from "./lib/picker-recency";
-export { recordRecent, useRecent } from "./lib/recents";
+export { recentNodes, recordRecent, useRecent } from "./lib/recents";
 export {
   LONG_PRESS_MS,
   pastSlop,
@@ -622,7 +624,7 @@ export { aboutToWrite, deleteNodes } from "./lib/said-writes";
 export { setToastSink, toast, type ToastAction } from "./lib/toast";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
-export { useNarrowViewport, useNothingHovers } from "./lib/viewport";
+export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
 export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";
 export { EDGE_FADE_CLASS, type ScrollEdges, scrollEdgesOf, useEdgeFade } from "./lib/edge-fade";

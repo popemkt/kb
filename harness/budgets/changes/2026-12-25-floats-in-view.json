@@ -1,0 +1,6 @@
+{
+  "reason": "What floats stays in the part of the page a person can see (DESIGN-UI.md → Cross-surface polish). @kb/ui-sdk exports useVisibleArea, that part, which ⌘K stands in; anchorAt, an anchor found by asking for it, which the node menu and the view settings are placed by; and nothingHovers, which the node menu asks once, as it opens, to leave a finger's keyboard down.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 3 }
+  }
+}

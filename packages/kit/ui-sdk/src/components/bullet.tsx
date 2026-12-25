@@ -155,6 +155,22 @@ const BULLET_SHAPES: Record<BulletShape, (props: { a: BulletAppearance }) => Rea
   dot: Dot,
 };
 
+/** A node's bullet as a mark: its shape and its colours, with nothing to press (a row that is one control). */
+export function BulletMark({ node }: { readonly node: OutlineNode }) {
+  const appearance = outlineBulletAppearance(node, { collapsible: false });
+  const Shape = BULLET_SHAPES[appearance.shape];
+  return (
+    <span
+      className="relative flex size-4 shrink-0 items-center justify-center"
+      style={appearance.isSys ? { opacity: BULLET_SYS_OPACITY } : undefined}
+      data-bullet-kind={appearance.kind}
+      aria-hidden
+    >
+      <Shape a={appearance} />
+    </span>
+  );
+}
+
 export function Bullet({ node, onClick, onMenu, onCarry, focusable, ...options }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];

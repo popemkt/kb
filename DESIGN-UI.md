@@ -529,8 +529,9 @@ content, a node like any other: a top-level tag is a row in its own order,
 with its bullet, its children, its page and its drag, and a new tag, which
 is made at the top level, appears there. The graph, a day's touched
 nodes, a canvas's node picker and unlinked mentions read the same
-predicate, and search, ⌘K and the `[[` picker leave out only `sys.*`
-nodes, so a tag is found wherever a node is. Showing fields too is taking
+predicate, and search, ⌘K (but where [its own rule](#the-node-menu) shows
+them) and the `[[` picker leave out only `sys.*` nodes, so a tag is found
+wherever a node is. Showing fields too is taking
 the field kind out of `isScaffolding`'s kinds, in one line.
 
 **Transient nodes replace ghost rows.** There is no permanent phantom bullet at
@@ -578,7 +579,8 @@ page for Expand all) and opens their results too. Its rows are its page's: if th
 has moved by the time they are answered, the step opens nothing. Mode B's keys are the selected row's: a key pressed
 while focus is on a control the keyboard stops at (a text entry, or a button
 such as a tag's box or a hidden field's chip) is that control's, so Tab
-moves focus on and Enter or Space presses it (`ownsItsKeys`). Chrome the
+moves focus on and Enter or Space presses it (`ownsItsKeys`), and one
+pressed while focus rests on a dialog is the dialog's. Chrome the
 keyboard skips, such as the bullet, leaves its keys to the selection. Focus hand-offs are specified per operation (split → new
 node at 0; indent/outdent → same offset; merge → the join boundary; delete →
 neighbour) and tested. A merge (Backspace at a row's start, Delete at the
@@ -745,8 +747,10 @@ has focus, as the canvas's three are (`canvas.rest`, `canvas.transform`,
 page's is `page`, offered every key first, wherever
 focus is (the shell answers it at the capture phase). Its one intent is
 `palette`, bound to ⌘K (`core.page.palette`): the anchored row's node
-palette when a row is selected or edited, the global search otherwise.
-It reserves every chord without ⌘ or Ctrl, so a page key never takes
+palette when a row the page shows is selected or edited, the global search
+otherwise. Pressed again it goes on: over the node palette it searches
+everything for the words typed there, and over the global search it closes
+it. It reserves every chord without ⌘ or Ctrl, so a page key never takes
 typing from a field, and ⌘K itself.
 
 The page's one keymap (`admitKeymaps`, every context's at once, read live
@@ -1433,7 +1437,7 @@ one, in three places, and in each it is the same value of the same field:
 - **Beside its name where it is offered**: as the one-line hint under the
   name in every picker (`PickerCandidate.hint`, drawn by `PickerList`: the
   tag and field pickers, `#`, `[[` and `@`, a ref field's values, the
-  palette's steps) and under a result in global search. A tag's or a
+  palette's steps, ⌘K's results). A tag's or a
   field's description is how a person tells two like-named ones apart
   there.
 
@@ -2265,18 +2269,25 @@ reason, and the next edit starts from it.
 
 **The one node picker.** Every "which node?" in the UI is one engine
 (`lib/picker.ts`: candidates in, ranked rows out; `usePickerKeys`) and one
-list (`components/ui/picker-list.tsx`): the field picker (`FieldPicker`), the
-text's triggers (`[[`, `@`, `#`, `>`), every node-palette step
-(`PaletteStepPoint`; the outline's add-tag, add-field, reference and move-to
-steps among them),
+list (`components/picker-list.tsx`): the field picker (`FieldPicker`), the
+text's triggers (`[[`, `@`, `#`, `>`), ⌘K's results, the node palette's
+commands and every step of it (`PaletteStepPoint`; the outline's add-tag,
+add-field, reference and move-to steps among them),
 the ontology page's include/extends, the canvas's "add existing node" and the
 tag page's add-field. A name matches a query when every word of the query is in
 it, in any order, with case and accents ignored. The best match comes first: the
 exact name, the same name with other accents, a name that starts with the query,
-the query at a word's start, each of its words at a word's start, then an id
-match. An id match takes at least two characters and searches the last
-dot-separated segment of an id other than a ULID. An explicit prefix starting
-with `sys.` searches the full system id. Guesses rank last, best first: the query
+the query at a word's start, each of its words at a word's start, an id
+match, then the words beside the name. An id match takes at least two
+characters and searches the last dot-separated segment of an id; in a ULID,
+which has no words, it takes six. An explicit prefix starting with `sys.`
+searches the full system id. The words beside the name are the text a title
+is not all of, such as a document's (`PickerCandidate.body`): it matches when
+they and the name together hold every word at a word's start, and the row
+then says under its name the line that answered, the words marked. A command
+that takes the words typed (`takesQuery`) comes after what they name and
+before the guesses, so it is what Enter runs when they name nothing. Guesses
+rank last, best first: the query
 inside a word (`tom` in "Custom fields"); each of its words, one of them inside
 a word; its words more than a line apart (`WORDS_APART`), as a long note holds
 those of most sentences; then, of three letters or more, the initials of words
@@ -2287,7 +2298,9 @@ Enter on a new name never picks a guess.
 The list marks matched label letters. When a row would cut the match off, it
 shows the name from a word just before the match, after an ellipsis. Two offered
 rows with one name each note where the node is: its parent's name, else its
-first tag. A node with no name is offered for an id match alone.
+first tag. A node with no name is offered for an id match alone. The highlight
+starts on the best match; the keys move it, and so does a mouse that moves over
+a row, but not one at rest where a list opens or scrolls.
 With an empty query an option set keeps its declared order. Other fields
 offer the session's recent picks, then the most used. Uses are counted over the
 person's nodes, never kb's own (`sys.*`), so what kb describes itself with does
@@ -2316,10 +2329,9 @@ makes the query a node where the field's declaration says a target goes
 tag, a top-level node) — never for a query-constrained field — and names
 what it makes as the page names it: "Create option “x”", "Create tag “x”"
 for a target that is a kind (`kindOfType`), "Create #person “x”" for one
-that carries a tag; never a raw id. The list is anchored to its input, flipped and
-clamped to the viewport (`useAnchoredPosition`), so a cell or a column never
-clips it. The global ⌘K palette is a different gesture — search and open —
-and keeps its own index.
+that carries a tag; never a raw id. The list stands by its input, in view
+([Everything that floats stays in view](#cross-surface-polish-i5)), and a cell
+or a column never clips it.
 
 **Triggers in the text.** Typing a trigger in a row's text opens that
 picker at the caret, without leaving the text. The triggers are one table
@@ -3674,11 +3686,9 @@ what it changed.
 The rules that hold everywhere, so no surface re-invents them:
 
 - **The page's keys are one captured context.** `components/App.tsx`
-  answers `core.page` (`lib/page-keys.ts`; [Outline editor →
-  Keybindings](#outline-editor-i1)) at the capture phase: ⌘/Ctrl-K opens
-  the node palette when an outline row anchors it (selected or edited) and
-  the global search otherwise, and a plugin's page key runs its action or
-  command. ⌘S is deliberately left to the browser, because kb has no save
+  answers `core.page` ([Outline editor → Keybindings](#outline-editor-i1))
+  at the capture phase: ⌘K, and a plugin's page key, which runs its action
+  or command. ⌘S is deliberately left to the browser, because kb has no save
   action to bind it to. Zooming never leaves the selection on the zoom root,
   which is a header and not a row: it moves to the first row under it, or
   clears.
@@ -3694,15 +3704,28 @@ The rules that hold everywhere, so no surface re-invents them:
   extension's removal confirmation and Copy as… are all it.
 - **The palette behaves like a dialog.** `components/palette/command-palette.tsx`
   records `document.activeElement` when it opens and restores focus when it
-  closes, traps `Tab` inside itself, and keeps the active result scrolled into
-  view. It and the node menu are mounted only while they are open, and read
-  the graph then, so a closed one costs a write nothing. ⌘K opens on its
-  commands, and reads the names of the graph's nodes (`PaletteIndex`) once
-  they are shown, ahead of the first query.
+  closes, and traps `Tab` inside itself. It and the node menu are mounted only
+  while they are open, and read the graph then, so a closed one costs a write
+  nothing. ⌘K reads the names of the graph's nodes (`PaletteIndex`) once its
+  first rows are shown, ahead of the first query.
+- **Everything that floats stays in view.** What a person can see of the page
+  is one answer, `visibleArea` (`lib/viewport.ts`): the visual viewport, which
+  an on-screen keyboard and a pinch make smaller than the window. A panel
+  opened by something on the page is placed in it by `useAnchoredPosition`:
+  below its anchor, above it when it does not fit below and there is more
+  room above, over it when neither side has room to speak of, and never
+  taller than the room it has, so its list scrolls inside it to its last row.
+  It is placed again as that area, its anchor or its own size changes, but
+  what the person types in stays put and in sight: a menu above its row keeps
+  its filter where it is as the list gets shorter, and no list covers the text
+  it completes. The page also asks the browser to shrink it when a keyboard
+  opens (`interactive-widget=resizes-content`). ⌘K stands in the same area:
+  15vh down on a wide screen, 8px from the edges of a narrow one, which it may
+  fill.
 - **Popovers dismiss one way.** Every popover, menu and picker that floats
   over the page — the canvas's comment thread, solid picker,
   view menu, shortcuts sheet and node picker; the graph's settings and
-  perspective picker; the outline's frame filter; the
+  perspective picker; the node menu; the outline's frame filter; the
   ontology picker, the add-a-ref picker and the pane switcher — dismisses
   through `@kb/ui-sdk`'s `useDismiss`, never a listener of its own. The
   open popovers are a stack, the last opened on top. Escape dismisses the
@@ -3753,7 +3776,7 @@ The rules that hold everywhere, so no surface re-invents them:
   an accessible label and current-page marker, and tag chips expose real
   navigate / remove / configure buttons instead of click-only regions.
 
-Deferred from i5 and still open: the Add-field flow, palette ranking/highlighting, URL and
+Deferred from i5 and still open: the Add-field flow, URL and
 history handling, and a toast-model redesign.
 
 ### Node-scoped commands: debug fields, pin
@@ -3819,7 +3842,8 @@ both are answered from the node ⌘K menu rather than from a device switch.
   `loadIdSet` encoding, in order), never written to the store, so the CLI
   and MCP never read it and viewing a node writes nothing to the graph. An
   id the graph no longer holds is not drawn, and the next visit drops it.
-  The pickers that make a reference lead with it (The one node picker).
+  The pickers that make a reference lead with it (The one node picker), and
+  so does ⌘K ([The node menu](#the-node-menu)).
   Recents do not follow a person to another device
   (GAP [[01M7D6DPTPPKEY515V7J3FJDM4]]).
 
@@ -3830,7 +3854,9 @@ from its bullet, or by ⌘K on a selected or active row or page title (the
 title shows the page's node). It opens at the place that shows that node:
 a row and a page title both mark themselves as the menu's anchor for their
 instance (`menuAnchor`), and the menu finds the instance it acts on
-(`menuAnchorOf`), so no surface is a row by being one. It lists the
+(`menuAnchorOf`), so no surface is a row by being one. It opens ready to be
+typed in, but where nothing hovers (a finger) its filter waits for a tap, as
+the keyboard would cover the commands. Leaving its page closes it. It lists the
 commands about that node: the shell's own, the rows the page derives from the graph
 (Open with…, View as…, Make default view…), and every `ui.commands`
 contribution (`CommandPoint`). Each says where it is offered (`menu`):
@@ -3886,8 +3912,22 @@ it finds opens at its page (`/node/<id>`, [Node pages](#node-pages)) in the
 focused pane, wherever the node lives, by click or by Enter: the outline
 is not moved home to reveal it. The page's title is then selected, so the
 keyboard is on the node: Enter edits its title and the node menu's
-commands act on it. It
-finds the node menu's commands too: those `listNodeCommands` offers the
+commands act on it.
+
+With nothing typed it leads with the nodes the person was last at
+(`recentNodes`, eight, without the one the page shows), then "Commands for
+…", which opens the node menu of the node it acts on, then every command of
+kb's own. With words typed its rows are the one picker engine's, over every
+node: kb's own `sys.*` nodes only for a query that starts with `sys.`, or
+when nothing else answers. A row starts with the node's bullet, and at its
+end says what the node is, a tag or a field, or else where it lives
+(`placeOf`); two rows that would still read alike add when they were last
+edited. No row shows an id. A command starts with a prompt sign, and one
+about a node names the node at its end. On a narrow screen a name takes a
+second line and the place goes under it. The node menu's "Search
+everything…" opens ⌘K, with the words typed there if there are any.
+
+It finds the node menu's commands too: those `listNodeCommands` offers the
 node it acts on — the selected row, else the node the page stands at, the
 one its focused pane is shown for (`paneSubjectAt`: a zoom, or a node
 opened at `/node/<id>`) — ahead of the

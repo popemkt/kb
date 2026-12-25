@@ -29,7 +29,7 @@ async function storedText(request: APIRequestContext, id: string): Promise<strin
 async function runPaletteCommand(page: Page, label: string, id: string): Promise<void> {
   await page.getByRole("button", { name: "Open search palette" }).click();
   await page.getByPlaceholder("Search and open…").fill(label);
-  await page.locator(`[data-palette-row="${id}"]`).click();
+  await page.locator(`[data-picker-id="${id}"]`).click();
 }
 
 test("Mod-Shift-D opens today's page, even from a row being edited", async ({ page, request }) => {

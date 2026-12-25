@@ -98,6 +98,7 @@ import {
   resolveVisibleProps,
   ViewPoint,
   uiKernelReader,
+  hasText,
   textOr,
   type ThemePref,
   toast,
@@ -564,10 +565,14 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
   {
     id: "search-all",
     menu: nodeMenu("open", 10),
-    chrome: () => ({ label: "Search everything…", icon: <MagnifyingGlassIcon size={14} /> }),
-    run: (ctx) => {
-      ctx.palette.close();
-      ctx.ui.setGlobalPaletteOpen(true);
+    takesQuery: true,
+    chrome: ({ palette: { query } }) => ({
+      label: hasText(query) ? `Search everything for “${query}”` : "Search everything…",
+      icon: <MagnifyingGlassIcon size={14} />,
+    }),
+    run: ({ palette, ui }) => {
+      palette.close();
+      ui.setGlobalPaletteOpen(true, palette.query);
     },
   },
   {
@@ -1008,8 +1013,9 @@ export function listNodeCommands(
     .filter(isNodeCommand)
     .filter(
       (command) =>
-        // Over several rows, only the commands that act on each.
-        (command.many === true || ctx.target.nodeIds.length <= 1) && (command.when?.(ctx) ?? true),
+        // Over several rows, only the commands that act on each, or on none of them.
+        (command.many === true || command.takesQuery === true || ctx.target.nodeIds.length <= 1) &&
+        (command.when?.(ctx) ?? true),
     )
     .toSorted((a, b) => {
       const [groupA, orderA] = menuRank(a.menu);
@@ -1023,6 +1029,7 @@ export function listNodeCommands(
         faceOf: command.faceOf,
         label: chrome.label,
         icon: chrome.icon,
+        takesQuery: command.takesQuery === true,
         run: (writes?: PageWrites) =>
           runCommand(command.id, writes === undefined ? ctx : { ...ctx, writes }),
       };

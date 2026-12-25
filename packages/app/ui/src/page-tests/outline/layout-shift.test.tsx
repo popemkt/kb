@@ -62,7 +62,6 @@ describe("layout-shift regressions (i10)", () => {
       "utf8",
     );
     expect(src).toMatch(/w-full max-w-\[520px\]/);
-    expect(src).toMatch(/max-h-\[min\(20\*2rem,50vh\)\]/);
   });
 
   it("node command palette always occupies the list slot", () => {

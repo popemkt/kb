@@ -46,7 +46,8 @@ interface PrefsCommandApi {
 }
 
 interface UiCommandApi {
-  setGlobalPaletteOpen: (open: boolean) => void;
+  /** Open or close ⌘K, opened with `query` typed. */
+  setGlobalPaletteOpen: (open: boolean, query?: string) => void;
   setViewSettingsFrameId: (id: string | null) => void;
 }
 
@@ -67,6 +68,8 @@ interface DebugFieldsCommandApi {
 
 /** The palette shell a command can dismiss or send to a picker step, by its contribution's id. */
 export interface PaletteSurface {
+  /** The words typed in it, trimmed; none where nothing is typed, or it has nowhere to type. */
+  readonly query?: string;
   close: () => void;
   openStep: (step: string) => void;
 }
@@ -222,6 +225,12 @@ export interface NodeCommand extends CommandBase {
    */
   readonly many?: true;
   /**
+   * It acts on the words typed in the menu (`PaletteSurface.query`) rather
+   * than on the row. Once there are any the menu offers it whatever they
+   * are, after the commands they name and before its guesses.
+   */
+  readonly takesQuery?: true;
+  /**
    * The global command (its `sys.command` id) this is the node menu's face
    * of: the one act, there on the page's frame, here on this node. Where ⌘K
    * lists a node's commands, it lists this row in that one's place.
@@ -248,6 +257,8 @@ export interface NodeCommandListing {
   readonly faceOf?: string | undefined;
   readonly label: string;
   readonly icon: ReactNode;
+  /** It acts on the words typed (`NodeCommand.takesQuery`). */
+  readonly takesQuery: boolean;
   /**
    * Run the command, its writes made through `writes` (a gesture's), else
    * the page's; it answers once the writes it waits for are made.

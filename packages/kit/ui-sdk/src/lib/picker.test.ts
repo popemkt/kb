@@ -117,7 +117,7 @@ describe("the ranks of a match", () => {
     expect(marked(apart, "alice")).toEqual(["Alice"]);
   });
 
-  it("matches by label or id last segment, never sys.tag.* prefixes or ULIDs", () => {
+  it("matches by label or id last segment, never sys.tag.* prefixes or a part of a ULID", () => {
     const tags: PickerCandidate[] = [
       { id: "sys.tag.calendar", label: "calendar" },
       { id: "ex.tag.task", label: "task" },
@@ -127,8 +127,10 @@ describe("the ranks of a match", () => {
       "ex.tag.task",
       "sys.tag.status-option",
     ]);
-    // A ULID id never matches, even on a two-character substring.
-    expect(rankOf("Notes", "01KZFW1A5BT06QS7V6X6EBQMZ4", "kz")).toBeNull();
+    // A ULID is named by one pasted, six letters of it at least.
+    expect(rankOf("Notes", "01KZFW1A5BT06QS7V6X6EBQMZ4", "ebqmz")).toBeNull();
+    expect(rankOf("Notes", "01KZFW1A5BT06QS7V6X6EBQMZ4", "6ebqmz")).toBe("id");
+    expect(rankOf("Notes", "01KZFW1A5BT06QS7V6X6EBQMZ4", "01KZFW1A5BT06QS7V6X6EBQMZ4")).toBe("id");
     // A single-character query never matches by id alone.
     expect(rankOf("Other", "n.alpha", "a")).toBeNull();
     // A dotted query like `sys.` still reaches system ids.
@@ -139,6 +141,52 @@ describe("the ranks of a match", () => {
     ]);
     // The id's last segment still matches when query >= 2 chars.
     expect(rankOf("Other", "n.alpha", "al")).toBe("id");
+  });
+});
+
+describe("a match beside the name", () => {
+  const plan: PickerCandidate = {
+    id: "n.plan",
+    label: "House plan",
+    hint: "What we mean to do",
+    body: "House plan\nThe hall\nA new shelf in the hall, custom made",
+  };
+  const row = (query: string) => pickerRows([plan], { query })[0];
+
+  it("finds the words in the body, and shows the line that says what the name does not", () => {
+    expect(row("shelf plan")).toMatchObject({
+      matches: [[6, 10]],
+      hint: "A new shelf in the hall, custom made",
+      hintMatches: [[6, 11]],
+    });
+    expect(row("hall shelf")).toMatchObject({
+      hintMatches: [
+        [6, 11],
+        [19, 23],
+      ],
+    });
+    // The name answers alone: the description stands.
+    expect(row("house")).toMatchObject({ hint: "What we mean to do" });
+    expect(row("house")).not.toHaveProperty("hintMatches");
+    // A word is found where it starts one, and each has to be somewhere.
+    expect(row("tom")).toBeUndefined();
+    expect(row("shelf garage")).toBeUndefined();
+  });
+
+  it("ranks after a name that has the words, and before a guess", () => {
+    const shelves = [{ id: "n.a", label: "Bookshelf" }, plan, { id: "n.b", label: "A shelf" }];
+    expect(ids(pickerRows(shelves, { query: "shelf" }))).toEqual(["n.b", "n.plan", "n.a"]);
+  });
+
+  it("is any query, for a candidate that takes it: after the names, before the guesses", () => {
+    const commands: PickerCandidate[] = [
+      { id: "search", label: "Search everything…", takesQuery: true },
+      { id: "add", label: "Add chart" },
+      { id: "art", label: "Art" },
+    ];
+    expect(ids(pickerRows(commands, { query: "art" }))).toEqual(["art", "search", "add"]);
+    expect(ids(pickerRows(commands, { query: "kitchen" }))).toEqual(["search"]);
+    expect(ids(pickerRows(commands, { query: "" }))).toEqual(["search", "add", "art"]);
   });
 });
 
@@ -393,19 +441,23 @@ describe("the order a picker offers with nothing typed", () => {
 });
 
 describe("what a row shows of a name", () => {
-  const shown = (label: string, query: string) => {
+  const shown = (label: string, query: string, letters = 32) => {
     const [row] = pickerRows(named(label), { query });
-    return labelRuns(label, row?.kind === "item" ? row.matches : [])
+    return labelRuns(label, row?.kind === "item" ? row.matches : [], letters)
       .map((run) => (run.matched ? `<${run.text}>` : run.text))
       .join("");
   };
 
   it("splits into matched and unmatched runs", () => {
     expect(
-      labelRuns("Data pipeline", [
-        [0, 2],
-        [5, 7],
-      ]),
+      labelRuns(
+        "Data pipeline",
+        [
+          [0, 2],
+          [5, 7],
+        ],
+        32,
+      ),
     ).toEqual([
       { text: "Da", matched: true, from: 0 },
       { text: "ta ", matched: false, from: 2 },
@@ -418,6 +470,10 @@ describe("what a row shows of a name", () => {
     expect(
       shown("Make head-band-contrast.e2e.ts cheaper: it is 495 s of the render", "render"),
     ).toBe("…495 s of the <render>");
+    // A row with room for the match shows the name from its start.
+    expect(shown("Repair the broken edges of a drawing", "drawing", 40)).toBe(
+      "Repair the broken edges of a <drawing>",
+    );
     // The match shows as it is: the name shows from its start.
     expect(shown("Make head-band-contrast cheaper", "contrast")).toBe(
       "Make head-band-<contrast> cheaper",

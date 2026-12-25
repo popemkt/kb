@@ -8,9 +8,14 @@
  * page head's folded crumbs.
  */
 import { act } from "react";
-import { FoldedCrumbs, ViewSettingsPopoverHost } from "@kb/outline-ui";
+import {
+  FoldedCrumbs,
+  NodeCommandPalette,
+  useOutlineStore,
+  ViewSettingsPopoverHost,
+} from "@kb/outline-ui";
 import { OntologyPicker } from "@kb/ui-sdk";
-import { dismissContract, renderPopover } from "@kb/ui-test-kit";
+import { dismissContract, renderPopover, UntilDismissed } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { PaneSwitcher } from "@/components/layout/pane-switcher";
 import { ExtensionActions } from "@/components/prefs/extension-card";
@@ -92,6 +97,21 @@ dismissContract({
       find('[role="menu"][aria-label="Folded crumbs"]'),
       trigger('button[aria-haspopup="menu"]'),
     ),
+  "packages/extension/outline-ui/src/node-command-palette.tsx": (host) => {
+    useGraphStore.getState().hydrateFromWire(fixtureGraph.nodes, fixtureGraph.rev, "fixtures");
+    const node = fixtureGraph.nodes[0]?.id ?? "";
+    const row = document.createElement("div");
+    row.setAttribute("data-menu-anchor", node);
+    document.body.append(row);
+    useOutlineStore.setState({ selectedNodeId: node, selectedInstanceKey: node });
+    return renderPopover(
+      host,
+      <UntilDismissed>{(dismiss) => <NodeCommandPalette onClose={dismiss} />}</UntilDismissed>,
+      find('[role="dialog"][aria-label="Node commands"]'),
+      // A key or the bullet's menu gesture opens it, and a press on neither closes it.
+      null,
+    );
+  },
   "packages/extension/outline-ui/src/view-settings-popover.tsx": async (host) => {
     useGraphStore.getState().hydrateFromWire(fixtureGraph.nodes, fixtureGraph.rev, "fixtures");
     const frame = fixtureGraph.nodes[0]?.id ?? "";

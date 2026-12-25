@@ -552,9 +552,15 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, { CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') } });
     const host = win.document.createElement("div");
     win.document.body.appendChild(host);
@@ -578,6 +584,7 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
       useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
       g.window = prev.window;
       g.document = prev.document;
+      g.HTMLElement = prev.HTMLElement;
       g.CSS = prev.CSS;
     }
   });

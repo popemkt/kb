@@ -4,8 +4,8 @@
 // dead graph toolbar is that a command can render, read correctly, and pass
 // every unit assertion while its effect never lands — so the only assertion
 // worth making about a new gesture is that invoking it changed the document.
-import type { Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import type { APIRequestContext, Page } from "playwright/test";
+import { expect, settledBox, test } from "./harness-test.ts";
 
 // The fixture leaves sit collapsed under this root, so these two are the rows
 // reliably on screen at "/". Every test writes to its own store (the
@@ -24,7 +24,7 @@ async function openPaletteOn(page: Page, nodeId: string) {
 async function runCommand(page: Page, nodeId: string, label: string) {
   const palette = await openPaletteOn(page, nodeId);
   await page.keyboard.type(label);
-  await expect(palette.getByRole("option", { name: label })).toBeVisible();
+  await expect(palette.getByRole("option", { name: label, exact: true })).toBeVisible();
   await page.keyboard.press("Enter");
   return palette;
 }
@@ -98,6 +98,145 @@ test("global search finds nodes on a freshly loaded store", async ({ page }) => 
   await expect(search).toBeVisible();
   await page.keyboard.type("Fixture");
 
-  await expect(search).not.toContainText("No matches");
-  await expect(search.getByRole("button", { name: /Fixture/ }).first()).toBeVisible();
+  await expect(search.getByRole("option", { name: /Fixture/ }).first()).toBeVisible();
+  await expect(search).not.toContainText("No node has");
 });
+
+/** Run kb action `id` over the API, and answer its output. */
+async function invoke<T>(request: APIRequestContext, id: string, input: unknown): Promise<T> {
+  const response = await request.post("/api/action", { data: { id, input } });
+  const receipt = (await response.json()) as { status: string; message?: string; output?: T };
+  expect(receipt.status, receipt.message).toBe("succeeded");
+  if (receipt.output === undefined) throw new Error(`${id} answered nothing`);
+  return receipt.output;
+}
+
+/** A new last child of `parent`, by its text. */
+async function add(request: APIRequestContext, text: string, parent: string): Promise<string> {
+  return (await invoke<{ id: string }>(request, "node.add", { text, parent })).id;
+}
+
+test("⌘K on an open node, a name typed and Enter twice opens the other node", async ({
+  page,
+  request,
+}) => {
+  const from = await add(request, "Where the person stands", ROOT);
+  const to = await add(request, "Quarterly review of the shelves", ROOT);
+  await page.goto(`/node/${from}`);
+  // The page's title is the row ⌘K opens the node menu at.
+  await page.locator("[data-zoom-title]").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+k");
+  const menu = page.getByRole("dialog", { name: "Node commands" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.type("quarterly shelves");
+  await expect(menu.getByRole("option")).toHaveText(["Search everything for “quarterly shelves”"]);
+  await page.keyboard.press("Enter");
+  const search = page.getByRole("dialog", { name: "Search and open" });
+  await expect(search.getByRole("option").first()).toHaveAttribute("data-picker-id", to);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/node/${to}$`, "u"));
+});
+
+test("⌘K searches from a page that does not show the row last selected", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(`[data-node-id="${ROOT}"] .node-content`).first().click();
+  await expect(page.locator(`[data-node-id="${ROOT}"][data-active="true"]`)).toBeVisible();
+  await page.getByRole("button", { name: "Graph", exact: true }).click();
+  await expect(page).toHaveURL(/\/graph/u);
+  await expect(page.locator(`[data-node-id="${ROOT}"]`)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog", { name: "Search and open" })).toBeVisible();
+});
+
+test("⌘K searches after Back left the page the node menu was open on", async ({ page }) => {
+  await page.goto("/graph");
+  await expect(page).toHaveURL(/\/graph/u);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await openPaletteOn(page, ROOT);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/graph/u);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog", { name: "Search and open" });
+  await expect(search).toBeVisible();
+  // And again closes it.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(search).toHaveCount(0);
+});
+
+test("a press beside ⌘K's field leaves the keys with it", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(`[data-node-id="${ROOT}"]`).first()).toBeVisible();
+  await page.getByRole("button", { name: "Open search palette" }).click();
+  const palette = page.getByRole("dialog", { name: "Search and open" });
+  const field = palette.getByRole("combobox");
+  const box = await settledBox(field);
+
+  await page.mouse.click(box.x + box.width / 2, box.y - 6);
+  await page.keyboard.type("render");
+  await expect(field).toHaveValue("render");
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+});
+
+test("a mouse at rest under ⌘K leaves the best match highlighted, and one that moves takes it", async ({
+  page,
+  request,
+}) => {
+  const best = await add(request, "Shelf", ROOT);
+  for (const place of ["kitchen", "hall", "attic"])
+    await add(request, `Shelf in the ${place}`, ROOT);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open search palette" }).click();
+  const search = page.getByRole("dialog", { name: "Search and open" });
+  const rows = search.getByRole("option");
+  await page.keyboard.type("shel");
+  await expect(rows.nth(3)).toBeVisible();
+  const third = await settledBox(rows.nth(2));
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await page.mouse.move(third.x + 60, third.y + third.height / 2);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("shelf");
+  const active = search.locator('[role="option"][aria-selected="true"]');
+  await expect(rows.nth(3)).toBeVisible();
+  await expect(active).toHaveAttribute("data-picker-id", best);
+  await page.mouse.move(third.x + 80, third.y + third.height / 2);
+  await expect(rows.nth(2)).toHaveAttribute("aria-selected", "true");
+});
+
+for (const width of [1280, 520, 390]) {
+  test(`${width}px wide, ⌘K says what each node is and where it lives`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const kitchen = await add(request, "Kitchen plans", ROOT);
+    const garden = await add(request, "Garden plans", ROOT);
+    const ids = [
+      await add(request, "Measure the shelf", kitchen),
+      await add(request, "Measure the shelf", garden),
+    ];
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open search palette" }).click();
+    const search = page.getByRole("dialog", { name: "Search and open" });
+    await page.keyboard.type("shelf measure");
+    const rows = ids.map((id) => search.locator(`[data-picker-id="${id}"]`));
+    await expect
+      .poll(async () =>
+        (
+          await Promise.all(rows.map((row) => row.locator("[data-picker-note]").textContent()))
+        ).toSorted((a, b) => String(a).localeCompare(String(b))),
+      )
+      .toEqual(["Garden plans", "Kitchen plans"]);
+    for (const [i, row] of rows.entries()) {
+      await expect(row).not.toContainText(ids[i] ?? "");
+      const [whole, name] = await Promise.all([
+        row.boundingBox(),
+        row.getByTitle("Measure the shelf").boundingBox(),
+      ]);
+      expect(name?.width).toBeGreaterThanOrEqual((whole?.width ?? Infinity) / 2);
+    }
+  });
+}

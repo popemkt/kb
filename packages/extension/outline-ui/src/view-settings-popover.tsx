@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FunnelIcon, PlusIcon, TextTIcon, XIcon } from "@phosphor-icons/react";
 import {
+  anchorAt,
   browserHost,
   type EnumOption,
   EnumSelect,
@@ -13,6 +14,7 @@ import {
   useViewSettingsFrame,
   useFrameViewNode,
   usePageGraph,
+  useAnchoredPosition,
   useDismiss,
 } from "@kb/ui-sdk";
 import { serializeViewFilter, type ViewFilter } from "@kb/views";
@@ -33,24 +35,23 @@ function filterLabel(f: ViewFilter): string {
   return `${f.field} = ${f.values[0].v}`;
 }
 
-function elRect(el: Element | null): DOMRect | null {
-  if (!el || typeof el.getBoundingClientRect !== "function") return null;
-  return el.getBoundingClientRect();
-}
+/** What stands for a frame on the page, first the control that opens its settings, last its row. */
+const FRAME_ANCHORS: readonly ((id: string) => string)[] = [
+  (id) => `[data-view-toolbar][data-frame-id="${id}"] [data-view-settings-button="true"]`,
+  (id) => `[data-view-toolbar][data-frame-id="${id}"]`,
+  (id) => `[data-view-toolbar-gear][data-frame-id="${id}"]`,
+  (id) => `[data-zoomed-root-header][data-frame-id="${id}"]`,
+  (id) => `[data-node-block][data-node-id="${id}"]`,
+];
 
-function resolveAnchorRect(frameId: string): DOMRect | null {
+/** The element frame `frameId`'s settings open at; null when the frame is not on the page. */
+function frameAnchor(frameId: string): HTMLElement | null {
   const id = CSS.escape(frameId);
-  return (
-    elRect(
-      document.querySelector(
-        `[data-view-toolbar][data-frame-id="${id}"] [data-view-settings-button="true"]`,
-      ),
-    ) ??
-    elRect(document.querySelector(`[data-view-toolbar][data-frame-id="${id}"]`)) ??
-    elRect(document.querySelector(`[data-view-toolbar-gear][data-frame-id="${id}"]`)) ??
-    elRect(document.querySelector(`[data-zoomed-root-header][data-frame-id="${id}"]`)) ??
-    elRect(document.querySelector(`[data-node-block][data-node-id="${id}"]`))
-  );
+  for (const selector of FRAME_ANCHORS) {
+    const found = document.querySelector<HTMLElement>(selector(id));
+    if (found !== null) return found;
+  }
+  return null;
 }
 
 /**
@@ -65,7 +66,11 @@ export function ViewSettingsPopoverHost() {
   const generation = usePageGraph((s) => s.index?.generation ?? 0);
   const frame = useOutlineNode(frameId);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const anchor = useMemo(
+    () => anchorAt(() => (frameId === null ? null : frameAnchor(frameId))),
+    [frameId],
+  );
+  const place = useAnchoredPosition(anchor, panelRef, frameId !== null);
 
   const fields = useMemo(() => {
     if (frameId === null) return [];
@@ -80,33 +85,10 @@ export function ViewSettingsPopoverHost() {
   const [value, setValue] = useState("");
 
   useLayoutEffect(() => {
-    if (frameId === null) {
-      setAnchor(null);
-      return;
-    }
-    const rect = resolveAnchorRect(frameId);
-    if (!rect) {
-      toast("select a frame first");
-      setOpenId(null);
-      setAnchor(null);
-      return;
-    }
-    setAnchor(rect);
-  }, [frameId, setOpenId, generation]);
-
-  useEffect(() => {
-    if (frameId === null || !anchor) return undefined;
-    const onScroll = () => {
-      const rect = resolveAnchorRect(frameId);
-      if (rect) setAnchor(rect);
-    };
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [frameId, anchor, setOpenId]);
+    if (frameId === null || anchor.current !== null) return;
+    toast("select a frame first");
+    setOpenId(null);
+  }, [frameId, anchor, setOpenId, generation]);
 
   useEffect(() => {
     if (!fieldId && fields[0]) setFieldId(fields[0].id);
@@ -114,12 +96,12 @@ export function ViewSettingsPopoverHost() {
 
   // A filter button is a trigger: its click opens or closes its own frame's filter.
   useDismiss(
-    frameId !== null && anchor !== null,
+    frameId !== null,
     { inside: [panelRef], trigger: '[data-view-settings-button="true"]' },
     () => setOpenId(null),
   );
 
-  if (frameId === null || !anchor) return null;
+  if (frameId === null) return null;
 
   const add = () => {
     const text = value.trim();
@@ -141,17 +123,14 @@ export function ViewSettingsPopoverHost() {
     setValue("");
   };
 
-  const top = Math.min(anchor.bottom + 4, window.innerHeight - 12);
-  const left = Math.max(8, Math.min(anchor.right - 320, window.innerWidth - 328));
-
   return createPortal(
     <PopoverShell
       panelRef={panelRef}
       title="View settings"
       aria-label="View settings"
       data-testid="view-settings-popover"
-      className="fixed"
-      style={{ top, left }}
+      className="fixed overflow-y-auto"
+      style={place}
       onClick={(e) => e.stopPropagation()}
     >
       <div data-view-settings-popover="true" data-frame-id={frameId}>

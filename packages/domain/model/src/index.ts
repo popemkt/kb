@@ -28,7 +28,14 @@ export {
   type InlineSpan,
 } from "./inline.ts";
 export { documentTitle, parseBlocks, type Block, type BlockAlign } from "./block.ts";
-export { markupWords, nodeName, plainWords, refName, type RefForm } from "./display-text.ts";
+export {
+  markupWords,
+  nodeName,
+  plainWords,
+  refName,
+  type RefForm,
+  UNTITLED,
+} from "./display-text.ts";
 
 export { mergeNodeSets } from "./merge.ts";
 

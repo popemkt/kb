@@ -384,9 +384,15 @@ describe("Filter… host visibility", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, {
       CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') },
     });
@@ -426,6 +432,7 @@ describe("Filter… host visibility", () => {
     });
     g.window = prev.window;
     g.document = prev.document;
+    g.HTMLElement = prev.HTMLElement;
     g.CSS = prev.CSS;
   });
 
@@ -441,9 +448,15 @@ describe("Filter… host visibility", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, {
       CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') },
     });
@@ -470,6 +483,7 @@ describe("Filter… host visibility", () => {
     });
     g.window = prev.window;
     g.document = prev.document;
+    g.HTMLElement = prev.HTMLElement;
     g.CSS = prev.CSS;
   });
 });
@@ -563,9 +577,15 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, { CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') } });
     const host = win.document.createElement("div");
     win.document.body.appendChild(host);
@@ -587,6 +607,7 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
       useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
       g.window = prev.window;
       g.document = prev.document;
+      g.HTMLElement = prev.HTMLElement;
       g.CSS = prev.CSS;
     }
 

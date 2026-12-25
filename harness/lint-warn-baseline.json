@@ -88,11 +88,11 @@
     },
     "blocking": {
       "eslint/max-lines-per-function": 18,
-      "react/exhaustive-effect-dependencies": 7,
+      "react/exhaustive-effect-dependencies": 6,
       "react/globals": 1,
       "react/memo-dependencies": 2,
       "react/refs": 7,
-      "react/set-state-in-effect": 9
+      "react/set-state-in-effect": 7
     },
     "advisory": {},
     "knip": {
@@ -105,7 +105,6 @@
       "types:harness/src/workspace.ts:EffectPluginOverride": 1,
       "types:packages/app/ui/src/api/graph.ts:GraphLoadSource": 1,
       "types:packages/app/ui/src/lib/ontology-scope.ts:MemberReason": 1,
-      "types:packages/app/ui/src/lib/palette-index.ts:PaletteEntryKind": 1,
       "types:packages/contract/contracts/src/actions.ts:ActionHandlerError": 1
     }
   }

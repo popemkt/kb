@@ -70,15 +70,16 @@ const CONTROL = "button, a[href], [role='button'], [role='checkbox'], [role='swi
 
 /**
  * True when the key's target owns its keys, so the selection does not take
- * them (DESIGN-UI.md → Two keymaps, one row): a text entry, or a control the
- * keyboard stops at, such as a tag's box or a hidden field's chip. Chrome
- * the keyboard skips (the bullet, `tabIndex` -1) and the selected row itself
- * leave their keys to the selection.
+ * them (DESIGN-UI.md → Two keymaps, one row): a text entry, a dialog the
+ * focus rests on, or a control the keyboard stops at, such as a tag's box or
+ * a hidden field's chip. Chrome the keyboard skips (the bullet, `tabIndex`
+ * -1) and the selected row itself leave their keys to the selection.
  */
 export function ownsItsKeys(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.getAttribute("role") === "dialog") return true;
   if (target.isContentEditable || target.closest("[contenteditable='true']") !== null) return true;
   const control = target.closest<HTMLElement>(CONTROL);
   return control !== null && control.tabIndex >= 0;

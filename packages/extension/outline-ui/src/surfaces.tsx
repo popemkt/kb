@@ -5,6 +5,7 @@ import { useOutlineScreen } from "./use-outline-screen";
 import { HomeView, type OutlineParams, nodePath } from "@kb/views";
 import {
   browserHost,
+  commandKey,
   listPinnedNavItems,
   type MatchedRoute,
   OpenNodeContext,
@@ -75,7 +76,7 @@ export function PinnedSection({ route }: { readonly route: MatchedRoute | null }
   return (
     <SidebarSection title="Pinned">
       {pinned.length === 0 ? (
-        <p className="px-2 py-1 text-label text-foreground/30">Pin nodes with ⌘K</p>
+        <p className="px-2 py-1 text-label text-foreground/30">Pin nodes with {commandKey("K")}</p>
       ) : (
         pinned.map((f) => (
           <SidebarRow

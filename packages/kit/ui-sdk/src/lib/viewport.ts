@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /** One question about the screen, as a media query: its answer now, and a hook that follows it. */
 function screenQuestion(media: string): {
@@ -42,4 +42,49 @@ export const nothingHovers = (): boolean => hoverless.now();
 /** `nothingHovers`, followed: a tablet's trackpad may come and go. */
 export function useNothingHovers(): boolean {
   return hoverless.use();
+}
+
+/**
+ * The part of the page a person sees, in the coordinates `position: fixed`
+ * places by. An on-screen keyboard and a pinch both make it smaller than the
+ * window, and the window does not say so.
+ */
+export interface VisibleArea {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/** The visible area now: what everything that floats over the page is placed in. */
+export function visibleArea(): VisibleArea {
+  const seen = window.visualViewport;
+  const top = seen?.offsetTop ?? 0;
+  const left = seen?.offsetLeft ?? 0;
+  return {
+    top,
+    left,
+    right: left + (seen?.width ?? window.innerWidth),
+    bottom: top + (seen?.height ?? window.innerHeight),
+  };
+}
+
+/** Call `onChange` whenever the visible area may have changed, until what this answers is called. */
+export function followVisibleArea(onChange: () => void): () => void {
+  const seen = window.visualViewport;
+  window.addEventListener("resize", onChange);
+  seen?.addEventListener("resize", onChange);
+  seen?.addEventListener("scroll", onChange);
+  return () => {
+    window.removeEventListener("resize", onChange);
+    seen?.removeEventListener("resize", onChange);
+    seen?.removeEventListener("scroll", onChange);
+  };
+}
+
+/** `visibleArea`, followed. */
+export function useVisibleArea(): VisibleArea {
+  const [area, setArea] = useState(visibleArea);
+  useLayoutEffect(() => followVisibleArea(() => setArea(visibleArea())), []);
+  return area;
 }

@@ -18,6 +18,13 @@ export function keyChordEvent(
   };
 }
 
+/**
+ * `key` held with the command modifier, as this machine's keyboard writes
+ * it: `⌘K` on Apple's, `Ctrl K` on any other.
+ */
+export const commandKey = (key: string): string =>
+  navigator.userAgent.includes("Mac OS X") ? `⌘${key}` : `Ctrl ${key}`;
+
 /** WebKit's keyCode for a key the IME handled. */
 const IME_KEY_CODE = 229;
 
