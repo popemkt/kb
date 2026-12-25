@@ -13,7 +13,8 @@ import {
   tagColorFill,
 } from "./tag-color.ts";
 import type { WireNode } from "@kb/contracts";
-import { wireToOutlineMap } from "./graph-view";
+import { partOfGraph, wireToOutlineMap } from "./graph-projection";
+import { schemaOf } from "./schema";
 import type { TagBadge } from "./types";
 import { SYSTEM_IDS } from "@kb/model";
 
@@ -202,8 +203,8 @@ describe("one palette for the whole workspace (review: scoped projections)", () 
     // `newer` its hash slot back, i.e. repaint it.
     const scoped = [tagNode(newer, {}, at(2)), tagged];
     expect(tagColorOf(newer, tagPalette(scoped))).toBe(hashTagColor(newer));
-    // The projection is handed the whole graph, and colours its chips from it.
-    const projected = wireToOutlineMap(scoped, full);
+    // A part of the graph is projected against the schema, and takes its chips from it.
+    const projected = partOfGraph(scoped, schemaOf({ wireNodes: full }));
     expect(projected.get("n.member")?.tags[0]?.color).toBe(workspaceColor);
   });
 });

@@ -3,11 +3,13 @@
  * the transactions a store commits, it answers every question exactly as a
  * state built afresh from the nodes those transactions leave, and rank
  * settling over it — the transaction laid over the stored state — settles
- * exactly as it would over that state already applied.
+ * exactly as it would over that state already applied. The part it says a
+ * transaction can change (`around`) holds all of what that transaction does.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type NodeId } from "../src/model.ts";
+import { IndexedNodes } from "../src/node-graph.ts";
 import { rankTx } from "../src/order.ts";
 import { StoreState } from "../src/store-state.ts";
 import { applyTx, type StoreTx } from "../src/tx.ts";
@@ -213,6 +215,25 @@ function sameState(kept: StoreState, fresh: StoreState, ids: Iterable<NodeId>): 
   );
 }
 
+/** Whether every child listed is a node, as a commit asks. */
+function isWhole(nodes: Map<NodeId, KbNode>): boolean {
+  return [...nodes.values()].every((n) => n.children.every((child) => nodes.has(child)));
+}
+
+/** A state as it stands now, whole and its `part` alone. */
+function sideOf(state: StoreState, part: ReadonlySet<NodeId>) {
+  return {
+    whole: new Map([...state.values()].map((n) => [n.id, n])),
+    graph: IndexedNodes.of(state.values()),
+    part: IndexedNodes.of(state.nodesOf(part)),
+  };
+}
+
+function groupIn(graph: IndexedNodes, parent: NodeId | null): (NodeId | undefined)[] {
+  const slots = graph.slots(parent);
+  return Array.from({ length: slots.length }, (_, at) => slots.at(at)?.id);
+}
+
 describe("StoreState", () => {
   test("moved by commits, it answers as a state built afresh, and settles ranks alike", () => {
     fc.assert(
@@ -288,5 +309,59 @@ describe("StoreState", () => {
     state.apply({ upserts: [node("q", ["c"]), node("q", [])], deletes: [] });
     expect(state.parentOf("c")).toBe("p");
     expect(rootIds(state)).toEqual(["p", "q"]);
+  });
+
+  test("the part a transaction can change is all of what it does", () => {
+    fc.assert(
+      fc.property(forestArb, fc.array(stepArb, { maxLength: 8 }), (forest, steps) => {
+        const state = StoreState.of(forest);
+        steps.forEach((step, serial) => {
+          const nodes = new Map([...state.values()].map((n) => [n.id, n]));
+          const tx = rankTx(state, txOf(nodes, step, serial));
+          // A commit refuses a list that names a node it deletes.
+          if (!isWhole(applyTx([...nodes.values()], tx))) return;
+
+          const part = state.around(tx);
+          const sides = [sideOf(state, part)];
+          state.apply(tx);
+          sides.push(sideOf(state, part));
+          const [was, is] = sides;
+          if (was === undefined || is === undefined) return;
+
+          for (const id of new Set([...was.whole.keys(), ...is.whole.keys()])) {
+            if (!part.has(id)) expect(is.whole.get(id)).toBe(was.whole.get(id));
+            for (const side of sides) {
+              if (part.has(id)) expect(side.part.parentOf(id)).toBe(side.graph.parentOf(id));
+            }
+          }
+          for (const parent of [null, ...was.whole.keys(), ...is.whole.keys()]) {
+            const [before, after] = [groupIn(was.graph, parent), groupIn(is.graph, parent)];
+            if (before.join() === after.join()) continue;
+            expect(groupIn(was.part, parent)).toEqual(before);
+            expect(groupIn(is.part, parent)).toEqual(after);
+          }
+        });
+      }),
+      { numRuns: 400 },
+    );
+  });
+
+  test("a row's part is its own group, and the roots are in it only when one of them moves", () => {
+    const state = StoreState.of([
+      node("r", ["p", "x"], "a1"),
+      node("p", ["a"]),
+      node("a", []),
+      node("x", ["y"]),
+      node("y", []),
+      node("s", [], "a2"),
+    ]);
+    const around = (upserts: KbNode[], deletes: NodeId[] = []): NodeId[] =>
+      [...state.around({ upserts, deletes })].toSorted();
+    expect(around([node("a", [], undefined, "typed")])).toEqual(["a", "p", "r"]);
+    expect(around([node("p", ["a", "n"]), node("n", [])])).toEqual(["a", "n", "p", "r"]);
+    expect(around([node("s", [], "a2", "typed")])).toEqual(["s"]);
+    expect(around([node("s", [], "a0")])).toEqual(["r", "s"]);
+    expect(around([node("p", [])])).toEqual(["a", "p", "r", "s"]);
+    expect(around([node("p", [])], ["a"])).toEqual(["a", "p", "r"]);
   });
 });

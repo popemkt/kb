@@ -41,6 +41,7 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 import { singlePane } from "@kb/views";
 import { layoutUiPlugin } from "@/components/layout/plugin";
 import { settingsUiPlugin } from "@/components/prefs/settings-plugin";
+import { paletteIndexOf } from "@/lib/palette-index";
 import { SETTINGS_PATH } from "@/lib/settings-trigger";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
 import { useGraphStore } from "@/stores/graph.store";
@@ -195,7 +196,7 @@ describe("node command palette", () => {
     anchor(nodeId);
     useOutlineStore.setState({ selectedNodeId: nodeId, selectedInstanceKey: `row/${nodeId}` });
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
   }
 
@@ -238,7 +239,7 @@ describe("node command palette", () => {
   /** Open the menu over a range of rows, anchored at its head, the last. */
   async function openOver(nodeIds: readonly string[]) {
     // Closed first, so it opens on its commands, as a fresh ⌘. does.
-    await act(async () => root.render(<NodeCommandPalette open={false} onClose={() => {}} />));
+    await act(async () => root.render(null));
     const head = nodeIds.at(-1) ?? "";
     anchor(head);
     useOutlineStore.setState({
@@ -247,7 +248,7 @@ describe("node command palette", () => {
       selectedNodeIds: nodeIds,
     });
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
   }
 
@@ -642,7 +643,7 @@ describe("node command palette", () => {
       });
       useOutlineStore.setState({ selectedNodeId: "n.noted", selectedInstanceKey: "row/n.noted" });
       await act(async () => {
-        root.render(<NodeCommandPalette open onClose={() => {}} />);
+        root.render(<NodeCommandPalette onClose={() => {}} />);
       });
       expect(labels()).toContain("Add value…");
       await pick("Add value…");
@@ -681,7 +682,7 @@ describe("node command palette", () => {
     anchor("t.super", key);
     useOutlineStore.setState({ activeNodeId: "t.super", activeInstanceKey: key });
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
     expect(labels()).toContain("Make your own tag that extends this");
   });
@@ -691,7 +692,7 @@ describe("node command palette", () => {
     useOutlineStore.setState({ selectedNodeId: "n.plain", selectedInstanceKey: "row/n.plain" });
     useUiStore.getState().setNodePaletteOpen(true, "outline.add-tag");
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
     expect(dom.document.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(
       "Add tag",
@@ -869,7 +870,7 @@ describe("the global palette on a page", () => {
 
   async function openPalette() {
     await act(async () => {
-      root.render(<CommandPalette open onClose={() => {}} />);
+      root.render(<CommandPalette onClose={() => {}} />);
     });
   }
 
@@ -880,6 +881,19 @@ describe("the global palette on a page", () => {
     );
     return present(button, `palette row ${text}`) as unknown as HTMLElement;
   };
+
+  it("reads the nodes' names once it is shown, ahead of a query", async () => {
+    vi.useFakeTimers();
+    try {
+      const names = vi.spyOn(paletteIndexOf(useGraphStore.getState().wireNodes), "nodes");
+      await openPalette();
+      const opening = names.mock.calls.length;
+      vi.advanceTimersByTime(100);
+      expect(names).toHaveBeenCalledTimes(opening + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("lists the page's node's commands, marked with the node", async () => {
     await openPalette();

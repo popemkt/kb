@@ -19,7 +19,7 @@ import {
   SidebarRow,
   SidebarSection,
   useAnswered,
-  useWireNodes,
+  useGraphRead,
   ViewErrorBoundary,
   type MatchedRoute,
   type ViewProps,
@@ -91,14 +91,14 @@ const GraphPage = lazy(() => {
 export function GraphSurface({ params }: ViewProps<GraphParams>) {
   const perspectiveId = params.perspective ?? null;
   const ontologyId = params.ontology ?? null;
-  const wireNodes = useWireNodes();
+  const { schema } = useGraphRead();
   // The graphs are a query, so a perspective is missing only once that query
   // has answered as of now without it, never while the answer is on its way.
   const listed = useAnswered(
     (run) =>
       perspectiveId === null ||
-      listPerspectiveNodes(run, wireNodes).some((n) => n.id === perspectiveId),
-    [wireNodes, perspectiveId],
+      listPerspectiveNodes(run, schema).some((n) => n.id === perspectiveId),
+    [schema, perspectiveId],
   );
   if (listed.settled && !listed.value)
     return (
@@ -119,11 +119,8 @@ export function GraphSurface({ params }: ViewProps<GraphParams>) {
 }
 
 export function GraphSection({ route }: { readonly route: MatchedRoute | null }) {
-  const wireNodes = useWireNodes();
-  const perspectives = useAnswered(
-    (run) => listPerspectiveNavItems(run, wireNodes),
-    [wireNodes],
-  ).value;
+  const { schema } = useGraphRead();
+  const perspectives = useAnswered((run) => listPerspectiveNavItems(run, schema), [schema]).value;
   const graph = paramsOf(route, GraphView);
   return (
     <SidebarSection>

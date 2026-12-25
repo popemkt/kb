@@ -3,7 +3,7 @@
  * ontology and how they're connected."
  *
  * Scope is a PROJECTION, not a sandbox. The outline is projected through one
- * function (`wireToOutlineMap`), so filtering the array handed to it scopes the
+ * function (`partOfGraph`), so filtering the array handed to it scopes the
  * outline, search, keyboard nav, and breadcrumbs at once. `index` stays built
  * over the FULL wire set on purpose: backlinks, `#query` nodes, and WS
  * subscriptions keep global reach and honest results. Scoping the datalog

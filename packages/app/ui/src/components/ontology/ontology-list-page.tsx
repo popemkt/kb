@@ -1,14 +1,13 @@
 import { useMemo, useState } from "react";
-import { browserHost, listOntologyItems, navigate, ontologyPath } from "@kb/ui-sdk";
-import { useGraphStore } from "@/stores/graph.store";
+import { browserHost, listOntologyItems, navigate, ontologyPath, useGraphRead } from "@kb/ui-sdk";
 
 /**
  * All ontologies. No default ontology is seeded — an empty list is a legitimate
  * empty state, so this page also has to teach what an ontology is for.
  */
 export function OntologyListPage() {
-  const wireNodes = useGraphStore((s) => s.wireNodes);
-  const items = useMemo(() => listOntologyItems(wireNodes), [wireNodes]);
+  const { schema } = useGraphRead();
+  const items = useMemo(() => listOntologyItems(schema), [schema]);
   const [busy, setBusy] = useState(false);
 
   const onNew = async () => {

@@ -14,7 +14,6 @@ import type { WireNode } from "@kb/contracts";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { useUiStore } from "@/stores/ui.store";
-import { cloneWire } from "@/lib/tx";
 import { createTransientNode, outlineNodes } from "@kb/outline-ui";
 import { CollectionTableView } from "@kb/collections";
 
@@ -52,7 +51,7 @@ function hydrateWith(...extra: WireNode[]): void {
 
 /** The fixture with a person's row `id` under `sys.tag`, after what it ships. */
 function withChildUnderSysTag(id: string): void {
-  const sysTag = cloneWire(present(outlineNodes().get("sys.tag"), "sys.tag"));
+  const sysTag = structuredClone(present(outlineNodes().get("sys.tag"), "sys.tag"));
   sysTag.children = [...sysTag.children, id];
   hydrateWith(sysTag, wireNode(id, "child"));
 }
@@ -107,13 +106,13 @@ describe("the page writes a system node through the commit", () => {
     // rank of its own.
     const arrange = (targetChildren: WireNode[]) => {
       const field = {
-        ...cloneWire(present(outlineNodes().get("sys.field"), "sys.field")),
+        ...structuredClone(present(outlineNodes().get("sys.field"), "sys.field")),
         order: "m",
       };
       const parents = fixtureGraph.nodes
         .filter((node) => node.children.includes(field.id))
         .map((node) => ({
-          ...cloneWire(node),
+          ...structuredClone(node),
           children: node.children.filter((id) => id !== field.id),
         }));
       const source = { ...wireNode("review.source", " source"), children: [field.id] };

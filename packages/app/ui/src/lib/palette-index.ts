@@ -1,10 +1,11 @@
 /**
- * Cmd+K palette index — built once per graph rev (DESIGN-REFINE §2 W3).
- * Fuzzy match runs over a prebuilt lowercase haystack; callers virtualize ≤20 rows.
+ * Cmd+K palette index — built once per graph snapshot the palette is open
+ * over (DESIGN-REFINE §2 W3). Fuzzy match runs over a prebuilt lowercase haystack;
+ * callers virtualize ≤20 rows.
  */
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import type { WireNode } from "@kb/contracts";
-import { SYSTEM_IDS, descriptionOf, nodeName, viewHostsOf } from "@kb/model";
+import { SYSTEM_IDS, descriptionOf, nodeName, type ViewHostOf, viewHostsOf } from "@kb/model";
 
 export type PaletteEntryKind = "command" | "node";
 
@@ -22,10 +23,19 @@ export interface PaletteEntry {
   hint?: string;
 }
 
+/** What the palette lists: its commands, then every other node, each part by label. */
 export interface PaletteIndex {
-  rev: number;
-  entries: PaletteEntry[];
+  readonly commands: readonly PaletteEntry[];
+  /**
+   * The nodes, named and lowered the first time they are asked for: naming
+   * every node reads the whole graph, and a palette opens on its commands.
+   */
+  readonly nodes: () => readonly PaletteEntry[];
 }
+
+/** By label, then by id: the order each part of the index is browsed in. */
+const byLabel = (a: PaletteEntry, b: PaletteEntry): number =>
+  a.text.localeCompare(b.text) || a.id.localeCompare(b.id);
 
 function isCommandNode(node: WireNode): boolean {
   const types = node.props[SYSTEM_IDS.typeField] ?? [];
@@ -37,29 +47,39 @@ function isCommandNode(node: WireNode): boolean {
  * A node is listed by its name, its title read plain, and found by its name
  * or its text (DESIGN.md → Display text; tag behaviours, title).
  */
-export function buildPaletteIndex(nodes: WireNode[], rev: number): PaletteIndex {
+export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const nodeOf = (id: string) => byId.get(id);
-  const hostOf = viewHostsOf(nodes);
-  const global = nodes.filter(
-    (node) => !isCommandNode(node) || node.props[SHORTCUT_IDS.commandContext] === undefined,
-  );
-  const entries = global.map((n) => {
-    const entry = entryOf(
-      n.id,
-      nodeName(n.id, nodeOf, hostOf) || n.id,
-      isCommandNode(n) ? "command" : "node",
-      n.text,
-    );
-    const hint = descriptionOf(n);
-    return hint === null ? entry : { ...entry, hint };
-  });
-  // Commands first for empty-query browsing, then stable by text.
-  entries.sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "command" ? -1 : 1;
-    return a.text.localeCompare(b.text) || a.id.localeCompare(b.id);
-  });
-  return { rev, entries };
+  const commands: WireNode[] = [];
+  const others: WireNode[] = [];
+  for (const node of nodes) {
+    if (!isCommandNode(node)) others.push(node);
+    else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
+  }
+  const listed = (part: readonly WireNode[], kind: PaletteEntryKind, hostOf?: ViewHostOf) =>
+    part
+      .map((n) => {
+        const entry = entryOf(n.id, nodeName(n.id, nodeOf, hostOf) || n.id, kind, n.text);
+        const hint = descriptionOf(n);
+        return hint === null ? entry : { ...entry, hint };
+      })
+      .toSorted(byLabel);
+  let named: PaletteEntry[] | null = null;
+  return {
+    commands: listed(commands, "command"),
+    nodes: () => (named ??= listed(others, "node", viewHostsOf(nodes))),
+  };
+}
+
+const indexes = new WeakMap<readonly WireNode[], PaletteIndex>();
+
+/** The index of a graph snapshot, built once: each keystroke reads it, and so does the palette opened again. */
+export function paletteIndexOf(nodes: readonly WireNode[]): PaletteIndex {
+  const kept = indexes.get(nodes);
+  if (kept !== undefined) return kept;
+  const index = buildPaletteIndex(nodes);
+  indexes.set(nodes, index);
+  return index;
 }
 
 /**
@@ -100,17 +120,14 @@ export function withNodeCommands(
   const faced = new Set(
     commands.flatMap((c) => (c.faceOf === undefined ? [c.id] : [c.id, c.faceOf])),
   );
-  const entries = commands.map((c) => ({ ...entryOf(c.id, c.label, "command"), target }));
-  return {
-    rev: index.rev,
-    entries: [...entries, ...index.entries.filter((entry) => !faced.has(entry.id))],
-  };
+  const own = commands.map((c) => ({ ...entryOf(c.id, c.label, "command"), target }));
+  return { ...index, commands: [...own, ...withoutCommands(index, faced).commands] };
 }
 
-/** `index` without the entries of `ids`: the commands ⌘K does not offer here (`declinedCommands`). */
-export function withoutEntries(index: PaletteIndex, ids: ReadonlySet<string>): PaletteIndex {
+/** `index` without the commands `ids`: the ones ⌘K does not offer here (`declinedCommands`). */
+export function withoutCommands(index: PaletteIndex, ids: ReadonlySet<string>): PaletteIndex {
   if (ids.size === 0) return index;
-  return { rev: index.rev, entries: index.entries.filter((entry) => !ids.has(entry.id)) };
+  return { ...index, commands: index.commands.filter((entry) => !ids.has(entry.id)) };
 }
 
 function fuzzySubsequence(hay: string, q: string): boolean {
@@ -139,45 +156,38 @@ function cmpHit(a: PaletteHit, b: PaletteHit): number {
 export function searchPalette(index: PaletteIndex, query: string, limit = 20): PaletteHit[] {
   const q = query.trim().toLowerCase();
   if (!q) {
-    return index.entries.slice(0, limit).map((e) => ({ ...e, score: 0 }));
+    const { commands } = index;
+    const browsed = commands.length < limit ? [...commands, ...index.nodes()] : commands;
+    return browsed.slice(0, limit).map((e) => ({ ...e, score: 0 }));
   }
 
   const hits: PaletteHit[] = [];
-  const { entries } = index;
+  const parts = [index.commands, index.nodes()];
 
-  for (const e of entries) {
-    const idx = e.textLower.indexOf(q);
-    let score: number;
-    if (idx === 0) score = 0;
-    else if (idx > 0) score = 1;
-    else if (e.idLower.includes(q) || e.haystack.includes(q)) score = 2;
-    else continue;
+  for (const part of parts) {
+    for (const e of part) {
+      const idx = e.textLower.indexOf(q);
+      let score: number;
+      if (idx === 0) score = 0;
+      else if (idx > 0) score = 1;
+      else if (e.idLower.includes(q) || e.haystack.includes(q)) score = 2;
+      else continue;
 
-    if (e.kind === "command") score -= 0.1;
-    hits.push({ ...e, score });
-  }
-
-  if (hits.length >= limit) {
-    hits.sort(cmpHit);
-    return hits.slice(0, limit);
+      if (e.kind === "command") score -= 0.1;
+      hits.push({ ...e, score });
+    }
   }
 
   // Fuzzy only when substring found nothing — keeps keystroke path O(n)
   // substring scans without a second 50k subsequence pass.
-  if (hits.length > 0) {
-    hits.sort(cmpHit);
-    return hits.slice(0, limit);
-  }
+  if (hits.length > 0) return hits.toSorted(cmpHit).slice(0, limit);
 
-  for (const e of entries) {
-    if (hits.length >= limit) break;
-    if (!fuzzySubsequence(e.haystack, q)) continue;
-    hits.push({
-      ...e,
-      score: 3 + (e.kind === "command" ? -0.1 : 0),
-    });
+  for (const part of parts) {
+    for (const e of part) {
+      if (hits.length >= limit) break;
+      if (!fuzzySubsequence(e.haystack, q)) continue;
+      hits.push({ ...e, score: 3 + (e.kind === "command" ? -0.1 : 0) });
+    }
   }
-
-  hits.sort(cmpHit);
-  return hits.slice(0, limit);
+  return hits.toSorted(cmpHit);
 }

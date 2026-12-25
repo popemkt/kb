@@ -10,8 +10,10 @@ import {
   browserHost,
   logError,
   type BrowserHost,
+  type GraphRead,
   type OutlineNode,
   type PropValue,
+  type SchemaIndex,
 } from "@kb/ui-sdk";
 import { ulid } from "ulid";
 import {
@@ -24,6 +26,9 @@ import {
   type CanvasDoc,
   type CanvasEdge,
 } from "@kb/canvas";
+
+/** What the canvases are listed from: the rows the page shows, and the graph they are tagged in. */
+type CanvasSource = Pick<GraphRead, "schema" | "outline">;
 
 export function readCanvasDoc(node: OutlineNode | undefined): CanvasDoc {
   if (!node) return { nodes: [], edges: [] };
@@ -38,12 +43,13 @@ export function readCanvasDoc(node: OutlineNode | undefined): CanvasDoc {
   }
 }
 
-export function listCanvasNodes(nodes: ReadonlyMap<string, OutlineNode>): OutlineNode[] {
-  const out: OutlineNode[] = [];
-  for (const n of nodes.values()) {
-    if (isCanvasNode(n)) out.push(n);
-  }
-  return out.toSorted((a, b) => a.text.localeCompare(b.text));
+/** The canvases the page shows (`outline`), by text. */
+export function listCanvasNodes({ schema, outline }: CanvasSource): OutlineNode[] {
+  return schema
+    .naming(CANVAS_IDS.canvasTag)
+    .flatMap((canvas) => outline.get(canvas.id) ?? [])
+    .filter(isCanvasNode)
+    .toSorted((a, b) => a.text.localeCompare(b.text));
 }
 
 function propLookupFromStore(
@@ -55,13 +61,13 @@ function propLookupFromStore(
   };
 }
 
-/** `#canvas` nodes as the Canvases sidebar section lists them. */
+/** The canvases of the whole graph, as the Canvases sidebar section lists them. */
 export function listCanvasNavItems(
-  nodes: ReadonlyMap<string, OutlineNode>,
+  schema: SchemaIndex,
 ): Array<{ readonly id: string; readonly label: string }> {
-  return listCanvasNodes(nodes).map((n) => ({
+  return listCanvasNodes({ schema, outline: schema }).map((n) => ({
     id: n.id,
-    label: nodeName(n.id, (id) => nodes.get(id)) || "Untitled canvas",
+    label: nodeName(n.id, (id) => schema.get(id)) || "Untitled canvas",
   }));
 }
 

@@ -1,0 +1,160 @@
+/**
+ * Undo's inverse over real commits (DESIGN-UI.md → "Undo/redo is
+ * action-level"): what a commit says it could change is enough to write its
+ * inverse, so the inverse is the one the whole graphs give, and making it
+ * gives back the graph the commit was made on.
+ */
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import type { WireNode } from "@kb/contracts";
+import { restoreInvocations } from "@/actions/restore";
+import { commitLocal, invokeLocal, type LocalCommitChange } from "@/session/runtime";
+import { useGraphStore } from "@/stores/graph.store";
+import { resetOutlineStore } from "@/test-support/outline-store";
+
+const AT = "2026-01-01T00:00:00.000Z";
+
+const node = (
+  id: string,
+  order: string,
+  children: string[] = [],
+  props: WireNode["props"] = {},
+): WireNode => ({
+  id,
+  text: id,
+  props,
+  children,
+  order,
+  createdAt: AT,
+  updatedAt: AT,
+});
+const str = (v: string) => ({ t: "str" as const, v });
+
+/** Three roots, one two rows deep, each group ranked, and a value one row holds in the field `f`. */
+const START: readonly WireNode[] = [
+  node("a", "a", ["a1", "a2", "a3"]),
+  node("a1", "a", ["a11", "a12"]),
+  node("a11", "a"),
+  node("a12", "b"),
+  node("a2", "b", [], { f: [str("held")] }),
+  node("a3", "c"),
+  node("b", "b", ["b1"]),
+  node("b1", "a"),
+  node("c", "c"),
+  node("f", "d"),
+];
+
+function seed(): void {
+  resetOutlineStore();
+  useGraphStore.getState().hydrateFromWire(structuredClone([...START]), 1, "fixtures");
+}
+
+const wire = (): WireNode[] => useGraphStore.getState().wireNodes;
+
+/** The graph as a person reads it: each node and the order of the roots, ranks and stamps left out. */
+function graph(): unknown {
+  const nodes = wire();
+  const listed = new Set(nodes.flatMap((one) => one.children));
+  return {
+    top: nodes
+      .filter((one) => !listed.has(one.id))
+      .toSorted((x, y) => ((x.order ?? "") < (y.order ?? "") ? -1 : 1))
+      .map((one) => one.id),
+    nodes: Object.fromEntries(
+      nodes.map(({ id, text, props, children }) => [id, { text, props, children }]),
+    ),
+  };
+}
+
+const place = fc.record({
+  parent: fc.option(fc.constantFrom(...START.map((one) => one.id))),
+  position: fc.nat(4),
+});
+
+/** One write a person makes: a text, a value, a place, a text and a place, a new row somewhere, or a row deleted with what is under it. */
+const write = fc.oneof(
+  fc.record({ kind: fc.constant("text" as const), at: fc.nat(), text: fc.string() }),
+  fc.record({
+    kind: fc.constant("value" as const),
+    at: fc.nat(),
+    value: fc.string({ minLength: 1 }),
+  }),
+  fc.record({ kind: fc.constant("move" as const), at: fc.nat(), place }),
+  fc.record({ kind: fc.constant("both" as const), at: fc.nat(), text: fc.string(), place }),
+  fc.record({ kind: fc.constant("add" as const), place }),
+  fc.record({ kind: fc.constant("delete" as const), at: fc.nat() }),
+);
+
+type Write = typeof write extends fc.Arbitrary<infer T> ? T : never;
+
+function actionOf(made: Write, serial: number): { id: string; input: unknown } {
+  if (made.kind === "add") {
+    const id = `new${String(serial)}`;
+    return { id: "node.add", input: { id, text: id, props: [], ...made.place } };
+  }
+  // The field stays: a value of a field that is gone cannot be written back.
+  const rows = wire().filter((one) => one.id !== "f");
+  const id = rows[made.at % rows.length]?.id;
+  if (made.kind === "delete") {
+    return { id: "node.delete", input: { id, descendants: "cascade" } };
+  }
+  if (made.kind === "value") {
+    return { id: "node.update", input: { id, setProps: [{ field: "f", value: str(made.value) }] } };
+  }
+  const text = made.kind === "move" ? {} : { text: made.text };
+  const put = made.kind === "text" ? {} : made.place;
+  return { id: "node.update", input: { id, ...text, ...put } };
+}
+
+const inverse = (commits: readonly LocalCommitChange[]) =>
+  commits.toReversed().flatMap(({ before, after }) => restoreInvocations(after, before));
+
+const sorted = (actions: ReturnType<typeof inverse>): string[] =>
+  actions.map((action) => JSON.stringify(action)).toSorted();
+
+async function make(actions: ReturnType<typeof inverse>): Promise<void> {
+  for (const action of actions) {
+    expect((await invokeLocal(action)).status).toBe("succeeded");
+  }
+}
+
+describe("a commit's inverse", () => {
+  it("is what the whole graphs give, and gives back the graph it was made on", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(write, { minLength: 1, maxLength: 6 }), async (run) => {
+        seed();
+        const inverses: ReturnType<typeof inverse>[] = [];
+        const began = graph();
+        for (const [serial, made] of run.entries()) {
+          const before = wire();
+          // A place inside itself, or under a row gone since, is refused and changes nothing.
+          const { commits } = await commitLocal(actionOf(made, serial));
+          if (commits.length === 0) continue;
+          expect(commits).toHaveLength(1);
+          const undo = inverse(commits);
+          expect(sorted(undo)).toEqual(sorted(restoreInvocations(wire(), before)));
+          inverses.unshift(undo);
+        }
+        await make(inverses.flat());
+        expect(graph()).toEqual(began);
+      }),
+      { numRuns: 25 },
+    );
+  });
+
+  it("holds a text edit's row alone, and the rows above it", async () => {
+    seed();
+    const { commits } = await commitLocal({ id: "node.update", input: { id: "a11", text: "x" } });
+    expect(commits.map(({ before }) => before.map((one) => one.id))).toEqual([["a11", "a1", "a"]]);
+  });
+
+  it("leaves a row where someone has moved it since its text was edited", async () => {
+    seed();
+    const { commits } = await commitLocal({ id: "node.update", input: { id: "a2", text: "x" } });
+    await invokeLocal({ id: "node.update", input: { id: "a2", parent: "b", position: 0 } });
+    await make(inverse(commits));
+    const rows = new Map(wire().map((one) => [one.id, one]));
+    expect(rows.get("a2")?.text).toBe("a2");
+    expect(rows.get("b")?.children).toEqual(["a2", "b1"]);
+  });
+});

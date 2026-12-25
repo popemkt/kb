@@ -145,6 +145,54 @@ export class StoreState {
     return true;
   }
 
+  /** The nodes `ids` name here, in that order; an id that names none is left out. */
+  nodesOf(ids: Iterable<NodeId>): KbNode[] {
+    return Array.from(ids).flatMap((id) => this.get(id) ?? []);
+  }
+
+  /**
+   * The ids of the part of the graph `tx` can change, asked before it is
+   * applied: the nodes it writes and deletes, the children they had and will
+   * have, the nodes above all of those, and every root when one joins the
+   * roots, leaves them or takes another rank. A node outside it is the same
+   * after `tx`, at the same place; a node in it stands under the same parent
+   * in the part as in the whole, and among all its siblings where one of them
+   * moved. So the part ({@link nodesOf}) before and after is all `tx` did.
+   */
+  around(tx: StoreTx): ReadonlySet<NodeId> {
+    const written = new Map(tx.upserts.map((node) => [node.id, node]));
+    const deleted = new Set(tx.deletes);
+    const listed = new Set(tx.upserts.flatMap((node) => node.children));
+    const wrote = [...deleted, ...written.keys()];
+    const part = new Set([
+      ...wrote,
+      ...wrote.flatMap((id) => this.get(id)?.children ?? []),
+      ...listed,
+    ]);
+    const lostParent = (id: NodeId): boolean => {
+      const parent = this.parentOf(id);
+      return parent === undefined || written.has(parent) || deleted.has(parent);
+    };
+    const movesAtTop = (id: NodeId): boolean => {
+      const was = this.get(id);
+      const is = written.get(id) ?? (deleted.has(id) ? undefined : was);
+      const wasRoot = was !== undefined && this.parentOf(id) === undefined;
+      const isRoot = is !== undefined && !listed.has(id) && lostParent(id);
+      return wasRoot !== isRoot || (isRoot && was?.order !== is.order);
+    };
+    const roots = [...part].some(movesAtTop) ? this.roots() : [];
+    for (let at = 0; at < roots.length; at++) {
+      const root = roots.at(at);
+      if (root !== undefined) part.add(root.id);
+    }
+    // A set gives what is added while it is walked, so this climbs to the top.
+    for (const id of part) {
+      const above = this.parentOf(id);
+      if (above !== undefined) part.add(above);
+    }
+    return part;
+  }
+
   apply(tx: StoreTx): void {
     const next = new TxOver(this, tx);
     // Places hold one parent for a node, so a write moves them only while each child is a node listed once.

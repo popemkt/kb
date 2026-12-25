@@ -13,6 +13,7 @@ import {
   ontologyPath,
   useAppearance,
   useAnswered,
+  useGraphRead,
   usePageGraph,
   useWireNodes,
   ViewSlot,
@@ -88,12 +89,9 @@ function useIncludeSystemNodes(): readonly [boolean, () => void] {
  * The perspectives on offer and the one the path names (or the default), with
  * the path rewritten to name it once the list is as of now.
  */
-function useActivePerspective(
-  wireNodes: readonly WireNode[],
-  perspectiveId: string | null,
-  ontologyId: string | null,
-) {
-  const listed = useAnswered((run) => listPerspectiveNodes(run, wireNodes), [wireNodes]);
+function useActivePerspective(perspectiveId: string | null, ontologyId: string | null) {
+  const { schema } = useGraphRead();
+  const listed = useAnswered((run) => listPerspectiveNodes(run, schema), [schema]);
   const perspectiveNodes = listed.value;
   const perspectives = useMemo(() => perspectiveNodes.map(parsePerspective), [perspectiveNodes]);
 
@@ -346,7 +344,6 @@ export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPag
   const { zoomTo } = browserHost();
   const [includeSystemNodes, toggleSys] = useIncludeSystemNodes();
   const { listSettled, perspectiveNodes, perspectives, active } = useActivePerspective(
-    wireNodes,
     perspectiveId,
     ontologyId,
   );
@@ -461,11 +458,11 @@ function GraphPageHeader({
   onToggleSys,
   lensGraph,
 }: GraphPageHeaderProps) {
-  const wireNodes = useWireNodes();
+  const { schema } = useGraphRead();
   const { zoomTo } = browserHost();
   // An ontology decides WHICH nodes, a perspective decides how they look —
   // orthogonal, so both pickers sit in the header together (r5 §1.4).
-  const ontologies = useMemo(() => listOntologyItems(wireNodes), [wireNodes]);
+  const ontologies = useMemo(() => listOntologyItems(schema), [schema]);
   return (
     <header className="kb-chrome flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-foreground/[0.06] px-4 py-2">
       {/* Under an ontology its own header names the scope and switches its views. */}

@@ -240,7 +240,6 @@ export {
   type NodeLinkNode,
 } from "./lib/node-link";
 export {
-  forestRootIds,
   formatPropValue,
   isRowOpen,
   loadExpansion,
@@ -250,8 +249,9 @@ export {
   type ExpansionChanges,
   saveIdSet,
   type Expansion,
-  wireToOutlineMap,
 } from "./lib/graph-view";
+export { forestRootIds, wireToOutlineMap } from "./lib/graph-projection";
+export { changedRows } from "./lib/graph-rows";
 export {
   canvasInstanceKey,
   childInstanceKey,

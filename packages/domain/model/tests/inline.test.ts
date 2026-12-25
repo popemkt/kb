@@ -3,6 +3,7 @@
  * means, and that the source rebuilds byte for byte from its spans.
  */
 import { describe, expect, it } from "bun:test";
+import fc from "fast-check";
 import {
   clearInlineMdCache,
   inlineSpanSource,
@@ -18,6 +19,23 @@ function literal(text: string): void {
 }
 
 describe("parseInlineMd", () => {
+  it("answers a text with no markup without a walk, as the walk reads it", () => {
+    const piece = fc.constantFrom("www", "http", ":", "/", ".", "]", "(", ")", "\n", " ", "a", "é");
+    fc.assert(
+      fc.property(fc.array(piece, { minLength: 1, maxLength: 12 }), (pieces) => {
+        const text = pieces.join("");
+        // A trailing code tick closes nothing, so it reads as itself, but makes the parser walk.
+        const walked = parseInlineMd(`${text} \``);
+        const rebuilt = walked.map((seg) =>
+          seg.t === "text" ? { ...seg, v: seg.v.replace(/ `$/, "") } : seg,
+        );
+        expect(parseInlineMd(text)).toEqual(
+          rebuilt.filter((seg) => seg.t !== "text" || seg.v !== ""),
+        );
+      }),
+    );
+  });
+
   it("maps bold, italic, code, and markdown links", () => {
     expect(parseInlineMd("**b** and *i* plus `c`")).toEqual([
       { t: "bold", v: "b" },

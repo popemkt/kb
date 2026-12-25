@@ -18,6 +18,7 @@ import { create } from "zustand";
 import {
   browserHost,
   type CaretIntent,
+  changedRows,
   childInstanceKey,
   type EdnRunner,
   isRowOpen,
@@ -923,10 +924,12 @@ function keptFocus(prev: OutlineStateData, nodes: NodeMap): Partial<OutlineState
  */
 function keptOpen(expansion: Expansion, prev: PageGraphState, next: PageGraphState): Expansion {
   const from = shownNodesOf(prev);
-  const flipped = new Set<string>();
-  for (const [id, node] of shownNodesOf(next)) {
-    if (node.collapsed && from.get(id)?.collapsed === false) flipped.add(id);
-  }
+  const to = shownNodesOf(next);
+  const flipped = new Set(
+    (changedRows(from, to) ?? [...to.values()])
+      .filter((node) => node.collapsed && from.get(node.id)?.collapsed === false)
+      .map((node) => node.id),
+  );
   if (flipped.size === 0) return expansion;
   let kept: Set<string> | null = null;
   for (const host of outlineHostIds()) {

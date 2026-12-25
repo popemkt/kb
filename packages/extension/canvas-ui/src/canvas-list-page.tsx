@@ -1,12 +1,12 @@
 import { nodeName } from "@kb/model";
 import { useMemo, useState } from "react";
-import { Bullet, navigate, NodeRow, useNodes, WorkspaceState } from "@kb/ui-sdk";
+import { Bullet, navigate, NodeRow, useGraphRead, WorkspaceState } from "@kb/ui-sdk";
 import { createCanvasNode, listCanvasNodes } from "./canvas-api";
 import { canvasPath } from "./routes";
 
 export function CanvasListPage() {
-  const nodes = useNodes();
-  const canvases = useMemo(() => listCanvasNodes(nodes), [nodes]);
+  const graph = useGraphRead();
+  const canvases = useMemo(() => listCanvasNodes(graph), [graph]);
   const [busy, setBusy] = useState(false);
 
   const onNew = async () => {
@@ -70,7 +70,7 @@ export function CanvasListPage() {
                 }
                 content={
                   <span className="truncate text-ui text-foreground/80">
-                    {nodeName(n.id, (id) => nodes.get(id)) || "Untitled canvas"}
+                    {nodeName(n.id, (id) => graph.outline.get(id)) || "Untitled canvas"}
                   </span>
                 }
               />

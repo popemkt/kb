@@ -303,8 +303,17 @@ function autolinkSpan(url: string): InlineSpan | null {
   return { seg: { t: "link", href, label: url }, open: "", close: "" };
 }
 
+/**
+ * What every segment but plain text begins with, or holds: a code tick, a
+ * bracket, an emphasis mark, or a bare url's `://` or `www.`. A text with
+ * none of them is one text segment, which is most of the graph, so it is
+ * never walked.
+ */
+const MARKUP = /[`[*_]|:\/\/|www\./i;
+
 // oxlint-disable-next-line complexity -- GAP [[01M1MGCM9RWXE3CYANZK5K4KC0]]
 function parseOnce(text: string): InlineSpan[] {
+  if (!MARKUP.test(text)) return [{ seg: { t: "text", v: text }, open: "", close: "" }];
   const out: InlineSpan[] = [];
   let i = 0;
   let buf = "";

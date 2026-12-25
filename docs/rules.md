@@ -379,6 +379,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Range fields (min, max, step) on number field nodes, read by the write check (valueFormError) and seeded on knob fields by knobFields.
 - **node** — `01M6RVVZTP0BF2364BF8J1BFQB`
 
+### GAP: a page scoped to an ontology projects its scope whole on each write
+
+- **expected** — The rows of a scope are carried from one snapshot to the next, as GraphProjection carries the whole graph's.
+- **current** — resolveScope and partOfGraph read the scope again on every write.
+- **impact** — Not measured. It grows with the size of the scope.
+- **closes** — Move the scope's members and rows by the nodes a write changed, and hold them to the property in schema-carried.property.test.ts.
+- **node** — `01MANMP0TQWSK7QQX2V6W9TH8Q`
+
 ### GAP: a page-head backdrop hears where the pointer is, never when it presses
 
 - **expected** — A press over a backdrop's frame reaches it as a declared cue (a press BackdropCue Studio can list and act out), from the head that owns the frame, which keeps every press meant for the head's own text and controls
@@ -1443,6 +1451,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a click or a drop just outside a drawn corner still lands on the item
 - **closes** — a rounded-rect hit volume in the shape table
 - **node** — `01M41GAZ88QXRS7M85S0JN0ZW1`
+
+### GAP: planning a write on the page reads the whole graph
+
+- **expected** — A write plan asks the page's index for the nodes it needs.
+- **current** — actions/plan.ts builds wireById and findParentWire over the whole node array for each plan.
+- **impact** — About 16 ms of CPU for one Enter at 11,500 nodes, and it grows with the graph.
+- **closes** — Give the plans the index the page already holds, which knows a node and its parent by id.
+- **node** — `01MANMNZYWMKG2JMGNZK0RN989`
 
 ### GAP: PropValue still carries the legacy {t:"date"} variant
 

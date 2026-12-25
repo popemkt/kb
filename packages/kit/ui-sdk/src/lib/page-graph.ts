@@ -10,12 +10,12 @@
  * the index and the schema stay the whole graph (r5 §2.5).
  */
 import type { WireNode } from "@kb/contracts";
-import { nodeName, listOntologyNodes } from "@kb/model";
+import { nodeName, listOntologyNodes, SYSTEM_IDS } from "@kb/model";
 import type { SidebarNavItem } from "../components/sidebar-row";
 import type { NodeIndex } from "../query";
 import type { QueryAnswers } from "./replica-queries";
-import { wireToOutlineMap } from "./graph-view";
-import { schemaOf } from "./schema";
+import { partOfGraph } from "./graph-projection";
+import { schemaOf, type SchemaIndex } from "./schema";
 import { type NodeMap, WORKSPACE_ROOT_ID } from "./types";
 
 /**
@@ -79,8 +79,9 @@ export type ScopeSource = Pick<PageGraphState, "wireNodes" | "ontologyId" | "ont
  * Each surviving member is cloned with `children` filtered to members only, so
  * a member's non-member children vanish rather than dangling in the outline
  * map. The ontology node itself is kept as the scope ROOT (it is never a
- * member): members not nested under another member hang off it, so the scoped
- * outline has exactly one top and always offers a way back out.
+ * member): members not nested under another member hang off it, in the order
+ * of their ids, so the scoped outline has exactly one top and always offers a
+ * way back out.
  */
 export function scopedWireNodes(
   wireNodes: WireNode[],
@@ -108,7 +109,7 @@ export function scopedWireNodes(
     }
     out.unshift({
       ...onto,
-      children: memberIds.filter((id) => !nested.has(id)),
+      children: memberIds.filter((id) => !nested.has(id)).toSorted(),
     });
   }
   return out;
@@ -118,6 +119,7 @@ export function scopedWireNodes(
 let lastScoped: { source: ScopeSource; wire: WireNode[]; nodes: NodeMap } | null = null;
 
 /** What scoped `state` shows, built once per scoped snapshot, keeping the last one's unchanged rows. */
+// GAP [[01MANMP0TQWSK7QQX2V6W9TH8Q]]: the scope is projected whole at each write.
 function scopedViewOf(
   state: ScopeSource,
   members: Set<string>,
@@ -133,7 +135,7 @@ function scopedViewOf(
     return last;
   }
   const wire = scopedWireNodes(state.wireNodes, members, ontologyId);
-  const nodes = wireToOutlineMap(wire, state.wireNodes, last ? [last.nodes] : []);
+  const nodes = partOfGraph(wire, schemaOf(state), last ? [last.nodes] : []);
   lastScoped = { source: state, wire, nodes };
   return lastScoped;
 }
@@ -169,12 +171,11 @@ export function inScope(state: ScopeSource, id: string): boolean {
  * section: the `#ontology` nodes, sorted by the label shown (an unnamed
  * ontology sorts as "Untitled ontology", not as its id).
  */
-export function listOntologyItems(wireNodes: WireNode[]): SidebarNavItem[] {
-  const byId = new Map(wireNodes.map((n) => [n.id, n]));
-  return listOntologyNodes(wireNodes)
+export function listOntologyItems(schema: SchemaIndex): SidebarNavItem[] {
+  return listOntologyNodes(schema.naming(SYSTEM_IDS.ontologyTag))
     .map((n) => ({
       id: n.id,
-      label: nodeName(n.id, (id) => byId.get(id)) || "Untitled ontology",
+      label: nodeName(n.id, (id) => schema.get(id)) || "Untitled ontology",
     }))
     .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 }

@@ -86,7 +86,9 @@ export function optionColorOf(
  */
 export const UNTAGGED_COLOR = "#8e8e93";
 
-const isTag = (node: WireNode): boolean => typeRefsOf(node).includes(SYSTEM_IDS.tag);
+/** Whether a node is a tag, and so holds a place in the palette. */
+export const isTag = (node: Pick<WireNode, "props"> | undefined): boolean =>
+  typeRefsOf(node).includes(SYSTEM_IDS.tag);
 
 /** Oldest first, so a new tag only ever takes a free slot and never moves an old one. */
 const byAge = (a: WireNode, b: WireNode): number =>

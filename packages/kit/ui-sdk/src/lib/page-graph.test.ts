@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present } from "@kb/model";
-import { wireToOutlineMap } from "./graph-view";
+import { wireToOutlineMap } from "./graph-projection";
 import { scopedWireNodes } from "./page-graph";
 
 const ISO = "2026-08-23T00:00:00.000Z";
@@ -48,6 +48,12 @@ describe("scopedWireNodes", () => {
     const first = present(scoped.at(0), "first scoped");
     expect(first.id).toBe("o.1");
     expect(first.children).toEqual(["n.a"]);
+  });
+
+  it("orders the top-level members by id, wherever the snapshot holds them", () => {
+    const wire = [node("n.b"), node("o.1"), node("n.a")];
+    const [top] = scopedWireNodes(wire, new Set(["n.b", "n.a"]), "o.1");
+    expect(top?.children).toEqual(["n.a", "n.b"]);
   });
 
   it("never emits the ontology node as its own member", () => {

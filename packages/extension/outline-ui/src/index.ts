@@ -35,7 +35,7 @@ export {
   useOutlineStore,
 } from "./outline.store";
 export { QueryResultsSection } from "./query-results";
-export { unlinkedMentionRows } from "./unlinked-mentions-model";
+export { unlinkedMentionsOf } from "./unlinked-mentions-model";
 export { useNodeKeyDown } from "./use-node-keydown";
 export { useSelectionKeymap } from "./use-selection-keymap";
 export { ValueSlot } from "./value-slot";

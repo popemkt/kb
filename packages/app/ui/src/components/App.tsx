@@ -165,7 +165,7 @@ function SharedChrome() {
   return (
     <>
       <Overlays />
-      <CommandPalette open={globalPaletteOpen} onClose={() => setGlobalPaletteOpen(false)} />
+      {globalPaletteOpen ? <CommandPalette onClose={() => setGlobalPaletteOpen(false)} /> : null}
       <Toasts />
       <ReloadChip />
     </>

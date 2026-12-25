@@ -69,7 +69,6 @@ import {
   viewOptionOf,
   SYSTEM_IDS,
 } from "@kb/model";
-import type { WireNode } from "@kb/contracts";
 import {
   nameIn,
   browserHost,
@@ -225,7 +224,7 @@ async function setGlobalFrameView(ctx: CommandContext, view: FrameViewKey): Prom
 
 /** The ontology to enter: the selected or zoomed one, else the first. */
 function preferredOntologyId(ctx: CommandContext): string | null {
-  const candidates = listOntologyItems(ctx.outline.wireNodes);
+  const candidates = listOntologyItems(browserHost().schema());
   if (candidates.length === 0) {
     toast("No ontologies yet — try “New ontology”");
     return null;
@@ -404,11 +403,10 @@ function layoutOf(ctx: CommandContext): LayoutTree | null {
   return Result.isSuccess(params) ? params.success.root : null;
 }
 
-/** Node lookup over the command context's graph, used to check locks before offering a gesture. */
-function lockLookup(ctx: CommandContext) {
-  const byId = new Map(ctx.outline.wireNodes.map((node) => [node.id, node] as const));
+/** Node lookup over the whole graph: a lock, a name or a way to open a node is not the page's scope. */
+function graphLookup() {
   const schema = browserHost().schema();
-  return (id: string) => byId.get(id) ?? schema.get(id);
+  return (id: string) => schema.get(id);
 }
 
 /** Whether `gesture` is allowed for every target id (none refused by an active lock). */
@@ -418,7 +416,7 @@ function allowsForTargets(
   kind: "delete" | "move" | "addTag" | "addField",
 ): boolean {
   if (ids.length === 0) return false;
-  const nodeOf = lockLookup(ctx);
+  const nodeOf = graphLookup();
   return ids.every((id) => {
     if (kind === "delete" || kind === "move") {
       return (
@@ -432,7 +430,7 @@ function allowsForTargets(
 
 /** Whether at least one target node carries a tag that can be removed without hitting a lock. */
 function canRemoveAnyTag(ctx: CommandContext): boolean {
-  const nodeOf = lockLookup(ctx);
+  const nodeOf = graphLookup();
   return ctx.target.nodeIds.some((id) => {
     const row = ctx.outline.nodes.get(id);
     const shownId = row === undefined ? id : shownNodeId(row);
@@ -545,7 +543,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     run: (ctx) => ctx.palette.openStep("outline.set-field"),
   },
   {
-    // Kind slot, not badges: `resolveTags` never emits `sys.tag`, so reading
+    // Kind slot, not badges: `chipTagsOf` never answers `sys.tag`, so reading
     // the display list made every node look like a non-tag and the menu
     // offered "Make supertag" on nodes that already were one.
     id: "make-supertag",
@@ -816,8 +814,8 @@ function frameViewCommands(ctx: CommandContext): {
 }
 
 /** What a menu calls a node: its name, else its id. */
-function menuName(byId: ReadonlyMap<string, WireNode>, id: string): string {
-  return nodeName(id, (of) => byId.get(of)) || id;
+function menuName(nodeOf: ReturnType<typeof graphLookup>, id: string): string {
+  return nodeName(id, nodeOf) || id;
 }
 
 /**
@@ -829,23 +827,22 @@ function menuName(byId: ReadonlyMap<string, WireNode>, id: string): string {
 function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[] {
   const targetId = ctx.target.nodeId;
   if (targetId === null) return [];
-  const wires = ctx.outline.wireNodes;
-  const byId = new Map(wires.map((n) => [n.id, n]));
-  const target = byId.get(targetId);
+  const nodeOf = graphLookup();
+  const target = nodeOf(targetId);
   const ofHost = hostViewIds(target)
     .slice(1)
     .map((viewId) => ({
       hostId: targetId,
       viewId,
-      label: `Make default view: ${menuName(byId, viewId)}`,
+      label: `Make default view: ${menuName(nodeOf, viewId)}`,
     }));
   const ofView = isViewNode(target)
-    ? wires
+    ? ctx.outline.wireNodes
         .filter((host) => hostViewIds(host).indexOf(targetId) > 0)
         .map((host) => ({
           hostId: host.id,
           viewId: targetId,
-          label: `Make default view of ${menuName(byId, host.id)}`,
+          label: `Make default view of ${menuName(nodeOf, host.id)}`,
         }))
     : [];
   return [...ofHost, ...ofView].map(
@@ -875,9 +872,8 @@ function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[
 function openWithCommands(ctx: CommandContext): readonly CommandRegistration[] {
   const nodeId = ctx.target.nodeId;
   if (nodeId === null) return [];
-  const byId = new Map(ctx.outline.wireNodes.map((n) => [n.id, n]));
   const views = currentContributions(ViewPoint);
-  const openings = pageOpeningsOf(nodeId, pageCatalog(), views, (id) => byId.get(id));
+  const openings = pageOpeningsOf(nodeId, pageCatalog(), views, graphLookup());
   return openings.flatMap(
     ({ view, label, key, tag, default: isDefault }): CommandRegistration[] => {
       if (view === undefined) return [];
@@ -973,12 +969,16 @@ export function commandsFor(ctx: CommandContext): readonly CommandRegistration[]
 }
 
 /**
- * The global commands `ctx` declines (`when`), which ⌘K leaves out: a
- * command node is offered unless its command says otherwise.
+ * The global commands of `commands`, the registry for `ctx`, that `ctx`
+ * declines (`when`), which ⌘K leaves out: a command node is offered unless
+ * its command says otherwise.
  */
-export function declinedCommands(ctx: CommandContext): ReadonlySet<string> {
+export function declinedCommands(
+  ctx: CommandContext,
+  commands: readonly CommandRegistration[] = commandsFor(ctx),
+): ReadonlySet<string> {
   return new Set(
-    commandsFor(ctx)
+    commands
       .map(({ command }) => command)
       .filter((command) => !isNodeCommand(command) && command.when?.(ctx) === false)
       .map((command) => command.id),
@@ -996,10 +996,14 @@ const isNodeCommand = (command: Command): command is NodeCommand => command.menu
 /**
  * The commands this node offers, in the node menu's order: by group, then
  * by order in the group, then in the order they were listed, contributions
- * in the order their plugins loaded. The node menu's query over the registry.
+ * in the order their plugins loaded. The node menu's query over `commands`,
+ * the registry for `ctx`.
  */
-export function listNodeCommands(ctx: CommandContext): NodeCommandListing[] {
-  return commandsFor(ctx)
+export function listNodeCommands(
+  ctx: CommandContext,
+  commands: readonly CommandRegistration[] = commandsFor(ctx),
+): NodeCommandListing[] {
+  return commands
     .map(({ command }) => command)
     .filter(isNodeCommand)
     .filter(

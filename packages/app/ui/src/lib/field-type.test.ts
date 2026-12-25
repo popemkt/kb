@@ -13,7 +13,6 @@ import {
   wireToOutlineMap,
   WORKSPACE_ROOT_ID,
   type NodeMap,
-  type OutlineNode,
   type SchemaIndex,
   schemaOfGraph,
 } from "@kb/ui-sdk";
@@ -35,7 +34,7 @@ function schemaFor(nodes: NodeMap): SchemaIndex {
   return schemaOfGraph(nodes);
 }
 
-function outline(): Map<string, OutlineNode> {
+function outline(): NodeMap {
   return wireToOutlineMap(fixtureGraph.nodes);
 }
 

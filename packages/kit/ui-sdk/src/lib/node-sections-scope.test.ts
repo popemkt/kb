@@ -5,7 +5,7 @@ import { SYSTEM_IDS } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import { useNodeSections, type NodeSection } from "./node-sections";
 import { schemaOf } from "./schema";
-import { wireToOutlineMap } from "./graph-view";
+import { partOfGraph } from "./graph-projection";
 import { useNodes, useSchema } from "../hooks";
 import { useContributions } from "./plugins.ts";
 
@@ -41,9 +41,9 @@ describe("node sections in a scoped outline", () => {
         node("day-tag"),
         node("family", { enabled: [{ t: "bool", v: true }] }),
       ];
-      const scoped = wireToOutlineMap(
+      const scoped = partOfGraph(
         wire.filter((n) => n.id === "day"),
-        wire,
+        schemaOf({ wireNodes: wire }),
       );
       vi.mocked(useNodes).mockReturnValue(scoped);
       vi.mocked(useSchema).mockReturnValue(schemaOf({ wireNodes: wire }));

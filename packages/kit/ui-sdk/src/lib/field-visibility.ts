@@ -74,26 +74,26 @@ function templatedFieldIds(node: OutlineNode, schema: SchemaIndex): string[] {
   return templateFieldsOf(typeRefsOf(node), (id) => schema.get(id));
 }
 
-/** A store's nodes by id, as one value: never written in place. */
-export interface StoredNodes {
+/** A store's nodes by id. */
+interface StoredNodes {
   get(id: string): NodeLike | undefined;
 }
 
-/** What `tagDrawsField` answered for each tag, held with the nodes it read. */
-const tagsAnswered = new WeakMap<StoredNodes, Map<string, boolean>>();
+/** Whether a node draws a field for what it names, asked of each definition it names. */
+export interface FieldsDrawn {
+  /** Whether a node that holds this field draws it. */
+  readonly field: (id: string) => boolean;
+  /** Whether the template of this tag brings a field its nodes draw. */
+  readonly tag: (id: string) => boolean;
+}
 
-/** Whether the template of `tag` brings a field its nodes draw, worked out once per tag of `nodes`. */
-function tagDrawsField(tag: string, nodes: StoredNodes): boolean {
-  let answers = tagsAnswered.get(nodes);
-  if (answers === undefined) tagsAnswered.set(nodes, (answers = new Map()));
-  let draws = answers.get(tag);
-  if (draws === undefined) {
-    draws = templateFieldsOf([tag], (id) => nodes.get(id)).some(
-      (field) => !isFieldHidden(field, nodes),
-    );
-    answers.set(tag, draws);
-  }
-  return draws;
+/** What the definitions of `nodes` draw. */
+export function fieldsDrawnIn(nodes: StoredNodes): FieldsDrawn {
+  const field = (id: string) => !isFieldHidden(id, nodes);
+  return {
+    field,
+    tag: (id) => templateFieldsOf([id], (each) => nodes.get(each)).some((each) => field(each)),
+  };
 }
 
 /**
@@ -101,10 +101,10 @@ function tagDrawsField(tag: string, nodes: StoredNodes): boolean {
  * or not. It is whether {@link resolveVisibleProps} answers any with no
  * option set, without resolving them, so every node of a store can be asked.
  */
-export function drawsFields(node: Pick<NodeLike, "props">, nodes: StoredNodes): boolean {
+export function drawsFields(node: Pick<NodeLike, "props">, drawn: FieldsDrawn): boolean {
   return (
-    Object.keys(node.props).some((field) => !isFieldHidden(field, nodes)) ||
-    typeRefsOf(node).some((tag) => tagDrawsField(tag, nodes))
+    Object.keys(node.props).some((field) => drawn.field(field)) ||
+    typeRefsOf(node).some((tag) => drawn.tag(tag))
   );
 }
 

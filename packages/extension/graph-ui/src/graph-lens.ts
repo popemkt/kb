@@ -102,10 +102,12 @@ export function firstTagOf(
  * The graphs: the view nodes whose view is a renderer, by the query that says
  * so (`familyViewNodesQuery`), in label order. None until that query is answered.
  */
-export function listPerspectiveNodes(run: EdnRunner, wireNodes: readonly WireNode[]): WireNode[] {
-  const ids = new Set(queryFamilyViewNodes(run, "graph.renderer"));
-  return wireNodes
-    .filter((node) => ids.has(node.id))
+export function listPerspectiveNodes<T extends Pick<WireNode, "id" | "text">>(
+  run: EdnRunner,
+  graph: { readonly get: (id: string) => T | undefined },
+): T[] {
+  return [...new Set(queryFamilyViewNodes(run, "graph.renderer"))]
+    .flatMap((id) => graph.get(id) ?? [])
     .toSorted((a, b) => a.text.localeCompare(b.text) || a.id.localeCompare(b.id));
 }
 
@@ -113,7 +115,7 @@ export function listPerspectiveNodes(run: EdnRunner, wireNodes: readonly WireNod
  * Decode a graph view node (`@kb/graph`'s `decodePerspective`), with what it
  * had to ignore reported through the ui log seam, naming the node.
  */
-export function parsePerspective(node: WireNode): LensPerspective {
+export function parsePerspective(node: Pick<WireNode, "id" | "text" | "props">): LensPerspective {
   return decodePerspective(node, lensReport(node.id));
 }
 
@@ -444,7 +446,7 @@ export function extractLensGraph(
 export const lensGraphs: NodeLinkGraphs = {
   ofView: (run, wireNodes, viewId) => {
     const perspective = resolvePerspective(
-      listPerspectiveNodes(run, wireNodes).map(parsePerspective),
+      listPerspectiveNodes(run, new Map(wireNodes.map((n) => [n.id, n]))).map(parsePerspective),
       viewId,
     );
     return perspective === null ? null : extractLensGraph(run, wireNodes, perspective);

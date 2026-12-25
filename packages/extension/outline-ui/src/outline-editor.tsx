@@ -180,7 +180,7 @@ function OutlinePageKeys() {
   useRowCopy();
   return (
     <>
-      <NodeCommandPalette open={nodePaletteOpen} onClose={() => setNodePaletteOpen(false)} />
+      {nodePaletteOpen ? <NodeCommandPalette onClose={() => setNodePaletteOpen(false)} /> : null}
       <CopyAsHost />
     </>
   );

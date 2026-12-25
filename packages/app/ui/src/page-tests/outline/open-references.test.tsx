@@ -180,12 +180,12 @@ describe("a reference in the text opens in place", () => {
   describe("from the node menu", () => {
     async function openMenu(): Promise<void> {
       // Closed first, so it opens on its commands, as a fresh ⌘K does.
-      await act(async () => root.render(<NodeCommandPalette open={false} onClose={() => {}} />));
+      await act(async () => root.render(null));
       const anchor = dom.document.createElement("div");
       anchor.setAttribute("data-menu-anchor", rowKey());
       dom.document.body.appendChild(anchor);
       useOutlineStore.setState({ selectedNodeId: ROW, selectedInstanceKey: rowKey() });
-      await act(async () => root.render(<NodeCommandPalette open onClose={() => {}} />));
+      await act(async () => root.render(<NodeCommandPalette onClose={() => {}} />));
     }
 
     const labels = () =>

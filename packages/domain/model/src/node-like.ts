@@ -19,9 +19,10 @@ export interface NodeLike {
 
 /** Ref values of a multi-valued ref field, in stored order. */
 export function refValuesOf(node: Pick<NodeLike, "props"> | undefined, fieldId: string): NodeId[] {
-  return (node?.props[fieldId] ?? [])
-    .filter((v) => v.t === "ref" && typeof v.v === "string")
-    .map((v) => v.v);
+  const refs: NodeId[] = [];
+  for (const v of node?.props[fieldId] ?? [])
+    if (v.t === "ref" && typeof v.v === "string") refs.push(v.v);
+  return refs;
 }
 
 /** First non-empty str value of a single-valued str field. */
@@ -77,10 +78,22 @@ export function definesKind(node: Pick<NodeLike, "props"> | undefined): boolean 
   return typeRefsOf(node).some((kind) => kind === SYSTEM_IDS.tag || kind === SYSTEM_IDS.field);
 }
 
+/** Whether a chip may show `id`: it is a tag, and not a kind itself (`sys.tag`, `sys.field`). */
+export function isChipTag(
+  id: NodeId,
+  nodeOf: (id: NodeId) => Pick<NodeLike, "props"> | undefined,
+): boolean {
+  return (
+    id !== SYSTEM_IDS.tag &&
+    id !== SYSTEM_IDS.field &&
+    typeRefsOf(nodeOf(id)).includes(SYSTEM_IDS.tag)
+  );
+}
+
 /**
  * DISPLAY: the tags a node's `#tag` chips show, by id — its kind slot
- * ({@link typeRefsOf}) less the kinds themselves (`sys.tag`, `sys.field`),
- * and only refs to a tag. A chip saying "#tag" on a tag's own page would be
+ * ({@link typeRefsOf}), only the refs a chip may show ({@link isChipTag}).
+ * A chip saying "#tag" on a tag's own page would be
  * nonsense, which is the whole reason this list is not the graph: read it
  * back as membership and every supertag looks untagged. The page's chips
  * and an export that writes what a person reads both read this.
@@ -89,10 +102,5 @@ export function chipTagsOf(
   node: Pick<NodeLike, "props"> | undefined,
   nodeOf: (id: NodeId) => Pick<NodeLike, "props"> | undefined,
 ): NodeId[] {
-  return typeRefsOf(node).filter(
-    (id) =>
-      id !== SYSTEM_IDS.tag &&
-      id !== SYSTEM_IDS.field &&
-      typeRefsOf(nodeOf(id)).includes(SYSTEM_IDS.tag),
-  );
+  return typeRefsOf(node).filter((id) => isChipTag(id, nodeOf));
 }

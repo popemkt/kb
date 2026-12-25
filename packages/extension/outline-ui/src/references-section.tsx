@@ -37,7 +37,7 @@ import { RowsInSteps } from "./rows-in-steps";
 import { SectionHeading } from "./section-heading";
 import { FailedQuery } from "./status-line";
 import { MentionRow } from "./unlinked-mentions";
-import { unlinkedMentionRows, type UnlinkedMentionRow } from "./unlinked-mentions-model";
+import { unlinkedMentionsOf, type UnlinkedMentionRow } from "./unlinked-mentions-model";
 
 /** Rows shown of a relation, and how many more one "Show more" reveals. */
 const RELATED_SHOWN = 5;
@@ -84,8 +84,9 @@ export function ReferencesSection({ nodeId }: { nodeId: string }) {
     schema,
     index,
   ]);
-  const mentionAnswer = useAnsweredPart(nodeId, (run) => unlinkedMentionRows(run, schema, nodeId), [
-    nodeId,
+  const readMentions = useMemo(() => unlinkedMentionsOf(nodeId), [nodeId]);
+  const mentionAnswer = useAnsweredPart(nodeId, (run) => readMentions(run, schema), [
+    readMentions,
     schema,
   ]);
   const backlinks = linked.value ?? [];

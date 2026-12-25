@@ -126,15 +126,14 @@ export function usePickerKeys({
 }
 
 /**
- * A picker that opens over the page takes the focus while it is open and
- * gives it back where it was when it closes: the row, or the editor, it was
- * opened from. Call it before the effect that focuses the picker's input,
- * so the origin is read first.
+ * A picker that opens over the page is mounted while it is open. It takes
+ * the focus then and gives it back where it was when it closes: the row, or
+ * the editor, it was opened from. Call it before the effect that focuses the
+ * picker's input, so the origin is read first.
  */
-export function useFocusReturn(open: boolean): void {
+export function useFocusReturn(): void {
   useLayoutEffect(() => {
-    if (!open) return undefined;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => origin?.focus({ preventScroll: true });
-  }, [open]);
+  }, []);
 }

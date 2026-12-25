@@ -152,6 +152,7 @@ export {
 export type { MemberReason, OntologyResolution } from "./ontology.ts";
 export {
   chipTagsOf,
+  isChipTag,
   definesKind,
   refValuesOf,
   strValueOf,

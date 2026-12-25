@@ -1,4 +1,4 @@
-import type { NodeMap, OutlineNode } from "@kb/ui-sdk";
+import { type NodeMap, type OutlineNode, schemaOfGraph } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { describe, expect, test } from "vitest";
 import {
@@ -43,7 +43,7 @@ describe("the Canvases section", () => {
       ],
       ["x", outline("x", "plain")],
     ]);
-    expect(listCanvasNavItems(nodes)).toEqual([{ id: "cv1", label: "My canvas" }]);
+    expect(listCanvasNavItems(schemaOfGraph(nodes))).toEqual([{ id: "cv1", label: "My canvas" }]);
   });
 });
 

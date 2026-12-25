@@ -11,7 +11,14 @@ import { describe, expect, it } from "vitest";
 import { present, SYSTEM_IDS } from "@kb/model";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Bullet, derivedWith, type OutlineNode, resultNodeIds, wireToOutlineMap } from "@kb/ui-sdk";
+import {
+  Bullet,
+  derivedWith,
+  type NodeMap,
+  type OutlineNode,
+  resultNodeIds,
+  wireToOutlineMap,
+} from "@kb/ui-sdk";
 import { fixtureGraph } from "@/api/fixture-graph";
 import type { WireNode } from "@kb/contracts";
 
@@ -34,7 +41,7 @@ function queryWire(): WireNode {
   };
 }
 
-function outlineMap(): Map<string, OutlineNode> {
+function outlineMap(): NodeMap {
   return wireToOutlineMap([...fixtureGraph.nodes, queryWire()]);
 }
 

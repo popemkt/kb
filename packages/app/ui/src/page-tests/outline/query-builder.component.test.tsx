@@ -265,7 +265,7 @@ describe("the query builder", () => {
       root.render(
         <>
           <div data-menu-anchor={instanceKey} />
-          <NodeCommandPalette open onClose={() => {}} />
+          <NodeCommandPalette onClose={() => {}} />
         </>,
       );
     });

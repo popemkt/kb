@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
+import { derivedWith, type EdnRunner, schemaOf } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { GraphIndex } from "@kb/ui-test-kit";
 import { bundledSeed } from "@kb/bundled";
@@ -36,10 +36,11 @@ describe("the Graph section's selector", () => {
       wireNode("t1", "A table", view("sys.view.outline.table")),
       wireNode("other", "nope"),
     ];
-    expect(listPerspectiveNavItems(runOver(wire), wire)).toEqual([
+    const schema = schemaOf({ wireNodes: wire });
+    expect(listPerspectiveNavItems(runOver(wire), schema)).toEqual([
       { id: GRAPH_IDS.lensAllMentions, label: "All connections" },
       { id: "p1", label: "Lens A" },
     ]);
-    expect(listPerspectiveNavItems(() => [], wire)).toEqual([]);
+    expect(listPerspectiveNavItems(() => [], schema)).toEqual([]);
   });
 });

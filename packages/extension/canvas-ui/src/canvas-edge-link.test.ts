@@ -1,10 +1,4 @@
-import {
-  wireToOutlineMap,
-  type NodeMap,
-  type OutlineNode,
-  type SchemaIndex,
-  schemaOfGraph,
-} from "@kb/ui-sdk";
+import { wireToOutlineMap, type NodeMap, type SchemaIndex, schemaOfGraph } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { describe, expect, test } from "vitest";
 import type { CanvasEdge, CanvasNode } from "@kb/canvas";
@@ -38,7 +32,7 @@ function fieldNode(id: string, text: string, fieldType: string): WireNode {
   });
 }
 
-function graph(sourceProps: WireNode["props"] = {}): Map<string, OutlineNode> {
+function graph(sourceProps: WireNode["props"] = {}): NodeMap {
   return wireToOutlineMap([
     wireNode("n.a", "A", { props: sourceProps }),
     wireNode("n.b", "B"),

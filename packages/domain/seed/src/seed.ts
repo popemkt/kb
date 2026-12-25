@@ -198,7 +198,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   const relationInverseField = singleField(SYSTEM_IDS.relationInverseField, "inverse", "text");
   const acyclicField = singleField(SYSTEM_IDS.acyclicField, "acyclic", "checkbox");
   // Deliberately NOT self-typed. `sys.f.type` is the kind slot, and a ref to
-  // `sys.tag` there declares "this node is a supertag" — resolveTags skips it
+  // `sys.tag` there declares "this node is a supertag" — chipTagsOf skips it
   // precisely so it never renders as a chip. Listing sys.tag among selectable
   // tags would dress a kind change up as tag application, which is a second
   // mechanism for one concept. Promotion is its own gesture instead.

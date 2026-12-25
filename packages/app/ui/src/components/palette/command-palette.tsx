@@ -17,12 +17,12 @@ import {
   pointMark,
   CommandPoint,
 } from "@kb/ui-sdk";
-import { declinedCommands, listNodeCommands, runCommand } from "@/lib/commands";
+import { commandsFor, declinedCommands, listNodeCommands, runCommand } from "@/lib/commands";
 import {
-  buildPaletteIndex,
+  paletteIndexOf,
   searchPalette,
   withNodeCommands,
-  withoutEntries,
+  withoutCommands,
   type PaletteHit,
 } from "@/lib/palette-index";
 import { nodePath } from "@kb/views";
@@ -66,8 +66,6 @@ function openNodeMenuAt(nodeId: string, step: string): void {
  * that asks for a picker step hands over to the node menu on that node, at
  * the step, as the node menu would have shown it.
  */
-const NONE: ReadonlySet<string> = new Set();
-
 function commandContext(onClose: () => void): CommandContext {
   const target = pageCommandTarget();
   const nodeId = target.nodeId;
@@ -80,19 +78,21 @@ function commandContext(onClose: () => void): CommandContext {
 }
 
 const ROW_LIMIT = 20;
+/** How long after it opens the palette is on the screen. */
+const SHOWN_MS = 50;
 
 interface CommandPaletteProps {
-  open: boolean;
   onClose: () => void;
 }
 
 /**
  * ⌘K "Search and open" — single overlay, fuzzy over all nodes + commands.
  * nxus chrome: backdrop-blur, single list, ↑↓/Enter (DESIGN-REFINE §2 W3).
+ * It is mounted while it is open and reads the graph then, so closed it
+ * costs a write nothing.
  */
-export function CommandPalette({ open, onClose }: CommandPaletteProps) {
+export function CommandPalette({ onClose }: CommandPaletteProps) {
   const wireNodes = useGraphStore((s) => s.wireNodes);
-  const generation = useGraphStore((s) => s.index?.generation ?? 0);
   const zoomTo = useGraphStore((s) => s.zoomTo);
   const schema = useGraphStore(schemaOf);
 
@@ -100,38 +100,26 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  /*
-   * Index once per graph load — not per keystroke.
-   *
-   * There used to be a ref cache keyed on rev in front of this memo, which made
-   * search permanently empty on a freshly loaded store: this component mounts
-   * before hydration, caches an empty index at rev 0, and a store that has not
-   * been mutated since it opened is still at rev 0 — so the guard short
-   * circuited forever and ⌘K matched nothing. useMemo already rebuilds exactly
-   * when its inputs change, so the cache was only able to be wrong.
-   */
-  const graphIndex = useMemo(
-    () => buildPaletteIndex(wireNodes, generation),
-    [wireNodes, generation],
-  );
+  const graphIndex = paletteIndexOf(wireNodes);
   /*
    * What the node menu offers the node the palette acts on (the selected row,
    * else the page's node), read as it opens: a node's commands are found here
    * too, beside the graph's, each marked with the node it acts on.
    */
   const { nodeCommands, declined } = useMemo(() => {
-    if (!open) return { nodeCommands: [], declined: NONE };
     const ctx = commandContext(onClose);
     const nodeId = ctx.target.nodeId;
+    const commands = commandsFor(ctx);
     return {
       // Only where the node's menu can open: a step it hands over opens there.
-      nodeCommands: nodeId === null || menuInstanceOf(nodeId) === null ? [] : listNodeCommands(ctx),
+      nodeCommands:
+        nodeId === null || menuInstanceOf(nodeId) === null ? [] : listNodeCommands(ctx, commands),
       // A global command whose `when` declines here is not offered.
-      declined: declinedCommands(ctx),
+      declined: declinedCommands(ctx, commands),
     };
-  }, [open, onClose]);
+  }, [onClose]);
   const index = useMemo(() => {
-    const offered = withoutEntries(graphIndex, declined);
+    const offered = withoutCommands(graphIndex, declined);
     const nodeId = pageCommandTarget().nodeId;
     if (nodeId === null || nodeCommands.length === 0) return offered;
     const node = shownNodes().get(nodeId);
@@ -147,23 +135,25 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
    * handles another event. Deferring it a frame lost whatever was typed right
    * after ⌘K to the element that had focus before.
    */
-  useFocusReturn(open);
-  useLayoutEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setActive(0);
-    inputRef.current?.focus();
-  }, [open]);
+  useFocusReturn();
+  useLayoutEffect(() => inputRef.current?.focus(), []);
+
+  // The first query is over every node's name, so they are read once the
+  // commands are shown, while the person reaches for a key.
+  useEffect(() => {
+    const shown = setTimeout(graphIndex.nodes, SHOWN_MS);
+    return () => clearTimeout(shown);
+  }, [graphIndex]);
 
   useEffect(() => {
     setActive(0);
   }, [query]);
 
   useEffect(() => {
-    if (!open || !hits[active]) return;
+    if (!hits[active]) return;
     const row = listRef.current?.querySelector<HTMLElement>('[data-palette-active="true"]');
     row?.scrollIntoView({ block: "nearest" });
-  }, [active, hits, open]);
+  }, [active, hits]);
 
   const selectHit = useCallback(
     async (hit: PaletteHit) => {
@@ -246,8 +236,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     },
     [hits, active, onClose, searchText, selectHit, zoomTo],
   );
-
-  if (!open) return null;
 
   return (
     <div

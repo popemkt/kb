@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { isRowOpen, wireToOutlineMap } from "./graph-view";
+import { partOfGraph, wireToOutlineMap } from "./graph-projection";
+import { isRowOpen } from "./graph-view";
 import { placeOfInstance } from "./instance-key";
 import { schemaOf, schemaOfGraph } from "./schema";
 import { SYSTEM_IDS } from "@kb/model";
@@ -58,7 +59,7 @@ describe("isRowOpen", () => {
   });
 
   it("builds nothing: the schema's rows are the projection at default collapse", () => {
-    expect([...schema.entries()]).toEqual([...wireToOutlineMap(snapshot(), snapshot()).entries()]);
+    expect([...schema.entries()]).toEqual([...wireToOutlineMap(snapshot()).entries()]);
   });
 });
 
@@ -94,18 +95,15 @@ describe("schemaOf identity follows content", () => {
 });
 
 describe("schemaOfGraph", () => {
-  it("takes a projection of the whole graph, however its wire array was handed over", () => {
-    const wireNodes = snapshot();
-    expect(schemaOfGraph(wireToOutlineMap(wireNodes)).get("n.a21")).toBeDefined();
-    const copy = wireToOutlineMap([...wireNodes], wireNodes);
-    expect(schemaOfGraph(copy).get("n.a21")).toBeDefined();
+  it("takes a projection of the whole graph", () => {
+    expect(schemaOfGraph(wireToOutlineMap(snapshot())).get("n.a21")).toBeDefined();
   });
 
   it("refuses a projection of part of the graph", () => {
     const wireNodes = snapshot();
-    const scoped = wireToOutlineMap(
+    const scoped = partOfGraph(
       wireNodes.filter((n) => n.id !== "n.b"),
-      wireNodes,
+      schemaOf({ wireNodes }),
     );
     expect(() => schemaOfGraph(scoped)).toThrow(/scoped projection/);
   });

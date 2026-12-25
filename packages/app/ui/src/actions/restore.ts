@@ -4,8 +4,10 @@
  * written by the same actions every other edit is — actions remain the one
  * writer, and the server derives every rank a restore implies.
  *
- * Both states are whole graphs; each is read through one index
- * (`IndexedNodes`), never scanned per node it places.
+ * Both states are the part of the graph the write could change
+ * (`StoreState.around`): in it a node stands under the parent it has in the
+ * graph, and among all its siblings where one of them moved. Each is read
+ * through one index (`IndexedNodes`), never scanned per node it places.
  */
 import type { WireNode } from "@kb/contracts";
 import { IndexedNodes, type NodeGraph, type PropEntry } from "@kb/model";

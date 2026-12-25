@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseInlineSource, present, SYSTEM_IDS } from "@kb/model";
 import { derivedWith, queryBacklinks, schemaOf } from "@kb/ui-sdk";
 import { GraphIndex } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 import type { WireNode } from "@kb/contracts";
-import { unlinkedMentionRows } from "@kb/outline-ui";
+import { unlinkedMentionsOf } from "@kb/outline-ui";
 
 describe("queryBacklinks", () => {
   let nodes: WireNode[];
@@ -34,7 +34,7 @@ const row = (id: string, text: string, children: string[] = []): WireNode => ({
   updatedAt: "2026-08-08T00:00:00.000Z",
 });
 
-describe("unlinkedMentionRows", () => {
+describe("unlinkedMentionsOf", () => {
   it("links a plain span even if earlier occurrences are inside inline markup", () => {
     const wireNodes = [
       row("n.spec", "Write spec"),
@@ -45,10 +45,9 @@ describe("unlinkedMentionRows", () => {
       row("n.mixed", "`write spec`, then WRITE SPEC"),
     ];
     const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
-    const matches = unlinkedMentionRows(
+    const matches = unlinkedMentionsOf("n.spec")(
       (edn) => db.runDatalog(edn),
       schemaOf({ wireNodes }),
-      "n.spec",
     );
     expect(matches.map(({ node }) => node.id)).toEqual(["n.mixed"]);
     const linked = present(matches[0], "plain occurrence");
@@ -87,15 +86,15 @@ describe("unlinkedMentionRows", () => {
     const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
     const run = (edn: string) => db.runDatalog(edn);
     const schema = schemaOf({ wireNodes });
-    const matches = unlinkedMentionRows(run, schema, "n.spec");
+    const matches = unlinkedMentionsOf("n.spec")(run, schema);
     expect(matches.map(({ node }) => node.id)).toEqual(["n.valid"]);
     expect(matches.map(({ linkedText }) => linkedText)).toEqual([
       "we should [[n.spec|write spec]] soon",
     ]);
-    expect(unlinkedMentionRows(run, schema, "n.proto").map(({ node }) => node.id)).toEqual([
+    expect(unlinkedMentionsOf("n.proto")(run, schema).map(({ node }) => node.id)).toEqual([
       "n.proto-match",
     ]);
-    expect(unlinkedMentionRows(run, schema, "n.short")).toEqual([]);
+    expect(unlinkedMentionsOf("n.short")(run, schema)).toEqual([]);
   });
 
   it("offers a mention in a tag as in any node", () => {
@@ -103,11 +102,45 @@ describe("unlinkedMentionRows", () => {
     tag.props[SYSTEM_IDS.typeField] = [{ t: "ref", v: SYSTEM_IDS.tag }];
     const wireNodes = [row("n.spec", "Write spec"), tag];
     const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
-    const matches = unlinkedMentionRows(
+    const matches = unlinkedMentionsOf("n.spec")(
       (edn: string) => db.runDatalog(edn),
       schemaOf({ wireNodes }),
-      "n.spec",
     );
     expect(matches.map(({ node }) => node.id)).toEqual(["n.tag"]);
+  });
+
+  it("scans only the texts a write changed, and answers as a first read does", () => {
+    const scans = vi.spyOn(String.prototype, "matchAll");
+    const read = unlinkedMentionsOf("n.spec");
+    const ask = (wireNodes: WireNode[], reader: typeof read) => {
+      const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
+      const schema = schemaOf({ wireNodes });
+      scans.mockClear();
+      const rows = reader((edn) => db.runDatalog(edn), schema);
+      const scanned = scans.mock.calls.filter(([pattern]) => String(pattern).includes("spec"));
+      return { rows, scanned: scanned.length };
+    };
+    const spec = row("n.spec", "Write spec");
+    const plain = Array.from({ length: 20 }, (_, i) => row(`n.p${i}`, "nothing to see here"));
+    const a = row("n.a", "write spec now");
+    const b = row("n.b", "then write spec");
+    const typed = { ...row("n.t", "a row being typed in") };
+    const moves: { readonly nodes: WireNode[]; readonly scans: number }[] = [
+      { nodes: [spec, a, ...plain, typed, b], scans: 24 },
+      { nodes: [spec, a, ...plain, { ...typed, text: "a row being typed in." }, b], scans: 1 },
+      { nodes: [spec, { ...a, text: "write spec now!" }, ...plain, typed, b], scans: 2 },
+      { nodes: [spec, { ...a, text: "write nothing" }, ...plain, typed, b], scans: 1 },
+      { nodes: [spec, ...plain, typed], scans: 0 },
+      // A row that comes to name it takes its place among the others.
+      { nodes: [spec, { ...a, text: "write spec again" }, ...plain, typed, b], scans: 25 },
+      // Another title is another question of every row.
+      { nodes: [{ ...spec, text: "nothing" }, a, ...plain, typed, b], scans: 24 },
+    ];
+    for (const [step, { nodes, scans: expected }] of moves.entries()) {
+      const { rows, scanned } = ask(nodes, read);
+      expect(rows, `move ${step}`).toEqual(ask(nodes, unlinkedMentionsOf("n.spec")).rows);
+      expect(scanned, `move ${step}`).toBeLessThanOrEqual(expected);
+    }
+    scans.mockRestore();
   });
 });

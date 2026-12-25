@@ -951,10 +951,9 @@ describe("triggers in the text", () => {
         return (
           <>
             <NodeBlock nodeId={ROW} instanceKey={key} depth={0} />
-            <NodeCommandPalette
-              open={open}
-              onClose={() => useUiStore.getState().setNodePaletteOpen(false)}
-            />
+            {open ? (
+              <NodeCommandPalette onClose={() => useUiStore.getState().setNodePaletteOpen(false)} />
+            ) : null}
           </>
         );
       }

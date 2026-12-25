@@ -10,18 +10,20 @@
  * were asked for (and whether a map was walked, or the answers read).
  *
  * The view keeps its identity for as long as every read it served is
- * unchanged in its {@link GraphSource}: the projection is persistent
- * (`wireToOutlineMap` keeps an unchanged node's object), so "unchanged" is
+ * unchanged in its {@link GraphSource}: the projection is carried
+ * (`GraphProjection` keeps an unchanged node's object), so "unchanged" is
  * one identity comparison per id read (a schema entry by `sameMeaning`, since
  * a schema reader never asks about expansion). When any of them moves, the
  * component gets a new view and re-renders, and the new view starts recording
  * afresh. A map walk (`values()`, iteration, `size`) depends on the whole
- * map. A query read through the answers (`runner`, `read`) depends on that
- * query's answer, and is watched while the component is mounted, so a move
- * of the replica asks it again (`useAnswered` reads queries the same way);
- * any other use of the answers depends on every answer arriving. A point
- * read of the index ({@link IndexReads}: whether a node is virtual, who
- * seeds it) is recorded with what it answered, as a query is.
+ * map; the rows that name one definition (`GraphRows.naming`) are one read,
+ * which changes when one of them does. A query read through the answers
+ * (`runner`, `read`) depends on that query's answer, and is watched while the
+ * component is mounted, so a move of the replica asks it again
+ * (`useAnswered` reads queries the same way); any other use of the answers
+ * depends on every answer arriving. A point read of the index
+ * ({@link IndexReads}: whether a node is virtual, who seeds it) is recorded
+ * with what it answered, as a query is.
  *
  * Reads always answer from the source's current maps, never from the
  * snapshot the view was made on; the recording only decides when the view is
@@ -40,7 +42,8 @@ import { sameMeaning } from "./graph-view";
 import type { FieldContext, SchemaIndex } from "./schema";
 import type { EdnRunner } from "../query";
 import type { QueryAnswers, QueryRead } from "./replica-queries";
-import type { NodeMap } from "./types";
+import type { GraphRows } from "./graph-rows";
+import type { NodeMap, OutlineNode } from "./types";
 
 /**
  * What a component asks the graph's index about one node: the index's point
@@ -136,11 +139,13 @@ function identical<V>(a: V, b: V): boolean {
  * `M` as a recording view over whichever map `current` returns: `get` and `has`
  * record their id; a walk (`size`, `keys`, `values`, `entries`, `forEach`,
  * iteration) records the whole map. It is a read: `M`'s writers are absent.
+ * `naming` is the schema's read beside a map's (`GraphRows`), which the caller records.
  */
 function mapView<V, M extends ReadonlyMap<string, V>>(
   shape: M,
   current: () => ReadonlyMap<string, V>,
   reads: MapReads,
+  naming?: GraphRows["naming"],
 ): M {
   const walk = (): ReadonlyMap<string, V> => {
     reads.whole = true;
@@ -178,6 +183,8 @@ function mapView<V, M extends ReadonlyMap<string, V>>(
           return entries;
         case "forEach":
           return forEach;
+        case "naming":
+          return naming;
         case Symbol.iterator:
           return iterate;
         case Symbol.toStringTag:
@@ -265,6 +272,8 @@ class Reader {
     string,
     { readonly read: IndexRead; readonly id: string; readonly answer: unknown }
   >();
+  /** The lists of rows naming a definition served, with the rows each held. */
+  readonly #named = new Map<string, readonly OutlineNode[]>();
   #queried = false;
   readonly view: GraphRead;
 
@@ -277,7 +286,16 @@ class Reader {
     const queries = sources.queries;
     this.view = {
       outline: mapView(sources.outline, () => this.#sources.outline, this.#outline),
-      schema: mapView(sources.schema, () => this.#sources.schema, this.#schema),
+      schema: mapView(
+        sources.schema,
+        () => this.#sources.schema,
+        this.#schema,
+        (definition) => {
+          const rows = this.#sources.schema.naming(definition);
+          this.#named.set(definition, rows);
+          return rows;
+        },
+      ),
       queries:
         queries === null
           ? null
@@ -311,6 +329,8 @@ class Reader {
     // unscoped schema's entries are the projection's (`lib/schema.ts`), so an
     // expand since the last snapshot is not a change to a schema reader.
     if (!this.#schema.unchanged(prev.schema, next.schema, sameMeaning)) return false;
+    for (const [definition, rows] of this.#named)
+      if (next.schema.naming(definition) !== rows) return false;
     for (const { read, id, answer } of this.#points.values())
       if (next[read](id) !== answer) return false;
     this.#sources = next;

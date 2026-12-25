@@ -39,7 +39,6 @@ import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
 import { resolveScope } from "@/lib/ontology-scope";
-import { mergeTx } from "@/lib/tx";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
 import { useUiStore } from "@/stores/ui.store";
@@ -314,7 +313,7 @@ function hydrateFromWire(
     arrived: () => useUiStore.getState().noteEvent("arrivals"),
   });
   moveTo("load", {
-    wireNodes,
+    wireNodes: [...index.allNodes()],
     index,
     queries,
     rev,
@@ -336,34 +335,32 @@ function applyTx(
   deletes: string[],
   opts?: { rev?: number; virtual?: readonly WireNode[] },
 ): void {
-  const prev = now();
   ingestBrowserTx({ upserts, deletes }, opts?.virtual);
-  const wireNodes = mergeTx(prev.wireNodes, upserts, deletes);
-  const scope = scopeFields(wireNodes, prev.ontologyId, prev.queries);
-  const next = { wireNodes, ontologyId: prev.ontologyId, ...scope };
-  moveTo("tx", {
-    ...next,
-    rev: opts?.rev ?? prev.rev,
-    rootNodeId: clampedRoot(next, prev),
-  });
+  followIndex("tx", opts?.rev);
 }
 
 function syncFromIndex(): void {
+  followIndex("sync");
+}
+
+/**
+ * Move to the node set the index holds, once a write or a snapshot has
+ * reached it: what the page shows is every node the index answers over, its
+ * virtual ones included, in the index's order, which a write keeps.
+ */
+function followIndex(change: "tx" | "sync" | "resync", rev?: number): void {
   const prev = now();
   if (prev.index === null) return;
-  // What the page shows is every node the index answers over, its virtual ones included.
   const wireNodes = [...prev.index.allNodes()];
   const scope = scopeFields(wireNodes, prev.ontologyId, prev.queries);
   const next = { wireNodes, ontologyId: prev.ontologyId, ...scope };
-  moveTo("sync", { ...next, rootNodeId: clampedRoot(next, prev) });
+  moveTo(change, { ...next, rev: rev ?? prev.rev, rootNodeId: clampedRoot(next, prev) });
 }
 
 function refreshFromWire(wireNodes: WireNode[], rev: number, virtual?: readonly WireNode[]): void {
-  const prev = now();
-  if (prev.index !== null) installBrowserNodes(wireNodes, virtual);
-  const scope = scopeFields(wireNodes, prev.ontologyId, prev.queries);
-  const next = { wireNodes, ontologyId: prev.ontologyId, ...scope };
-  moveTo("resync", { ...next, rev, rootNodeId: clampedRoot(next, prev) });
+  if (now().index === null) return;
+  installBrowserNodes(wireNodes, virtual);
+  followIndex("resync", rev);
 }
 
 // Where the page stands: the scope and the zoom.

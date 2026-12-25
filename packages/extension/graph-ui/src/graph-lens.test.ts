@@ -147,9 +147,10 @@ function perspective(patch: Partial<LensPerspective> = {}): LensPerspective {
 describe("parsePerspective / listPerspectiveNodes", () => {
   it("lists the view nodes whose view is a renderer, and applies defaults", () => {
     const nodes = baseGraph();
-    const listed = listPerspectiveNodes(runOver(nodes), nodes);
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const listed = listPerspectiveNodes(runOver(nodes), byId);
     expect(listed.map((n) => n.id)).toEqual([GRAPH_IDS.lensAllMentions]);
-    expect(listPerspectiveNodes(() => [], nodes)).toEqual([]);
+    expect(listPerspectiveNodes(() => [], byId)).toEqual([]);
     const p = parsePerspective(present(listed[0], "listed perspective"));
     expect(p.renderer).toBe("sys.view.graph.force2d");
     expect(p.edgeKinds).toEqual(DEFAULT_EDGE_KINDS);

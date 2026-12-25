@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { forestRootIds, loadExpansion, placeOfInstance } from "@kb/ui-sdk";
-import { mergeTx } from "@/lib/tx";
 import { mutations } from "@/actions/mutations";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore, rowKey } from "@/test-support/outline-store";
@@ -29,14 +28,6 @@ describe("stable outline ordering", () => {
     expect(roots).toContain("tag.todo");
     expect(roots).not.toContain("field.status");
     expect(roots.filter((id) => id.startsWith("sys."))).toEqual([]);
-  });
-
-  it("mergeTx preserves deterministic wire order (id ascending)", () => {
-    const shuffled = fixtureGraph.nodes.toReversed();
-    const merged = mergeTx(shuffled, [], []);
-    expect(merged.map((n) => n.id)).toEqual(
-      [...fixtureGraph.nodes].toSorted((a, b) => a.id.localeCompare(b.id)).map((n) => n.id),
-    );
   });
 
   it("root and sibling order stay byte-identical across repeated text edits", async () => {

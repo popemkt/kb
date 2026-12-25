@@ -1103,7 +1103,9 @@ of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
 Extension families). A step that is refused, here or by the server later,
 says why in the person's words ("Could not undo: what it changed has been
 changed since.") and leaves the history, so the step before it can still be
-undone.
+undone. The states compared are the part of the graph the write could change
+(`StoreState.around`): the nodes it wrote, their children, the rows above
+them, and the roots when one of those moved.
 A text has two writes, told apart by who writes it: a keystroke's
 (`PageWrites.updateNodeContent`) and a command's, written whole from
 outside the editor (`PageWrites.setNodeText`, Remove reference…, a pick
@@ -1289,21 +1291,35 @@ store's snapshot, opened and closed by the outline store's `expansion`, so no
 reader can see the rows of one snapshot beside another. Two properties keep
 that from costing a render per row:
 
-- The projection is persistent. `wireToOutlineMap` takes the map it replaces
-  and keeps a node's object when the node projects to the same value, which
-  the schema does per snapshot. Unscoped, the outline's rows are the schema
-  itself, each node at its default collapse; under a scope they are the
-  scope's projection. Whether a row is open is not its node's: a row reads
-  its own instance's choice from the outline store (`isRowOpen`, through
-  `isOpen`), so a node's identity changes exactly when what it shows does.
-  Each snapshot builds the schema map, a scope builds its own projection,
-  and expanding or collapsing builds nothing and replaces no node.
+- The projection is carried. `GraphProjection` (`@kb/ui-sdk` →
+  `lib/graph-projection`) holds the last snapshot's rows and moves them to
+  the next. It projects the nodes the move wrote, the children that changed
+  parent, and the rows that name a definition which reads differently after
+  the move: a tag's name or colour, a field that hides or shows. A row that
+  still says the same keeps its object, so a node's identity changes exactly
+  when what it shows does. The snapshots' rows are versions of one table: a
+  move writes the rows it changed, and an earlier snapshot's rows still read
+  as they did. A table takes a thousand moves and the next version starts
+  its own, so whoever holds an old version keeps no more than that alive. A
+  whole graph is the same carry from no nodes, so carried rows are always
+  the rows the snapshot projects to on its own
+  (`schema-carried.property.test.ts`). A graph that holds a node under two
+  parents is projected whole at each move: which of them the node stands
+  under is the order of the whole snapshot. Unscoped, the outline's rows are
+  the schema itself, each node at its default collapse; under a scope they
+  are the scope's own rows, with the schema's chips (`partOfGraph`). Whether
+  a row is open is not its node's: a row reads its own instance's choice
+  from the outline store (`isRowOpen`, through `isOpen`), so expanding or
+  collapsing projects nothing.
 - A row reads the graph through a tracked read (`useGraphReadThrough`,
   `@kb/ui-sdk` → `lib/graph-read`, over a `GraphSource`; the shell's
   `useGraphRead` binds it to the graph store and the projection the page
   stands in, `pageGraph`): the outline, schema and
   index as views that record which ids were asked for (a walk records the
-  whole map, a query the index generation). The view is renewed, and the
+  whole map, a query the index generation). A list of one tag's nodes or one
+  field's holders asks for the rows that name that definition
+  (`GraphRows.naming`): one read, kept from move to move, which changes only
+  when one of those rows does. The view is renewed, and the
   row re-renders, only when one of those reads changed — an outline entry
   by identity, a schema entry by `sameMeaning`, since a schema reader never
   asks about expansion. Reads always answer from the source's current maps,
@@ -1857,15 +1873,14 @@ two-step for that.
 
 ### Lists in steps
 
-A list a page adds below a node's outline shows itself in steps, so opening
-the page costs what it shows and not what the list holds (`RowsInSteps`,
-`rows-in-steps.tsx`): its first rows, then "Show N more", which shows the
-next ones and says how many stay hidden. The section's heading keeps the full
-count. How far a list is shown is the reader's, held for as long as the page
-shows the node, and never stored. A long list (a definition's instances) is
-as long on coming Back as it was left, until the page is loaded again
-(`kept`). A query's results are rows of the outline itself, and are not held
-back.
+A list the page works out, rather than one a person wrote and keeps open,
+shows itself in steps, so opening a page costs what it shows and not what
+the list holds (`RowsInSteps`, `rows-in-steps.tsx`): its first rows, then
+"Show N more", which shows the next ones and says how many stay hidden.
+The section's heading keeps the full count. How far a list is shown is the
+reader's, held for as long as the page shows the node, and never stored. A
+long list (a definition's instances) is as long on coming Back as it was
+left, until the page is loaded again (`kept`).
 
 | List | First | Each "Show more" |
 | --- | --- | --- |
@@ -2451,10 +2466,10 @@ and a canvas is a page of its own, outside every scope.
 **Scope never dead-ends.** Navigating to a non-member leaves the scope with a
 toast rather than silently doing nothing, and the scope chip
 (`⬡ Name · N members · Members/Outline/Graph · Exit`) always offers the exit.
-Members whose real parent is a non-member hang off the ontology node itself, so
-displayed depth inside a scope is _synthetic_ — structural editing
-(Tab/Shift-Tab/move) still operates on the real graph. That mismatch is a named
-follow-up, not a fixed contract.
+Members whose real parent is a non-member hang off the ontology node itself, in
+the order of their ids, so displayed depth inside a scope is _synthetic_ —
+structural editing (Tab/Shift-Tab/move) still operates on the real graph. That
+mismatch is a named follow-up, not a fixed contract.
 
 **Graph under scope** is one additive `restrictTo?: Set<string>` on
 `ExtractLensOptions`, intersected in `resolveNodeSet`; internal-edges-only falls
@@ -3678,8 +3693,12 @@ The rules that hold everywhere, so no surface re-invents them:
   inert behind it. The routines' editors, the action review, an
   extension's removal confirmation and Copy as… are all it.
 - **The palette behaves like a dialog.** `components/palette/command-palette.tsx`
-  records `document.activeElement` on open and restores focus on close, traps
-  `Tab` inside itself, and keeps the active result scrolled into view.
+  records `document.activeElement` when it opens and restores focus when it
+  closes, traps `Tab` inside itself, and keeps the active result scrolled into
+  view. It and the node menu are mounted only while they are open, and read
+  the graph then, so a closed one costs a write nothing. ⌘K opens on its
+  commands, and reads the names of the graph's nodes (`PaletteIndex`) once
+  they are shown, ahead of the first query.
 - **Popovers dismiss one way.** Every popover, menu and picker that floats
   over the page — the canvas's comment thread, solid picker,
   view menu, shortcuts sheet and node picker; the graph's settings and

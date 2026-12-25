@@ -42,7 +42,6 @@ function stepOf(
 const COMMANDS_PLACEHOLDER = "Type a command...";
 
 export interface NodeCommandPaletteProps {
-  open: boolean;
   onClose: () => void;
 }
 
@@ -53,11 +52,12 @@ export interface NodeCommandPaletteProps {
  * shows and writes is its `PaletteStepPoint` contribution (the outline's own
  * are `OUTLINE_STEPS`). This component measures the anchor,
  * keeps the highlight, and renders — it decides nothing about the command set
- * (closed gap [[01M1MGCF0ECBDEPTHPKMSQ4YFD]]).
+ * (closed gap [[01M1MGCF0ECBDEPTHPKMSQ4YFD]]). It is mounted while it is
+ * open, so closed no write and no selection asks which commands apply.
  */
-export function NodeCommandPalette({ open, onClose }: NodeCommandPaletteProps) {
-  // The id of the picker step a command handed the palette to; null, the commands.
-  const [step, setStep] = useState<string | null>(null);
+export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
+  // The id of the picker step it is at: the one it was opened at, or null, the commands.
+  const [step, setStep] = useState<string | null>(() => browserHost().nodePaletteStep());
   const steps = useContributions(PaletteStepPoint);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -79,31 +79,21 @@ export function NodeCommandPalette({ open, onClose }: NodeCommandPaletteProps) {
   const targetNodeIds = rowsAbout(targetNodeId, selectedNodeIds);
 
   /*
-   * Anchor, reset and focus all run as layout effects, in the commit that
+   * Anchor and focus run as layout effects, in the commit that
    * opens the palette. When focus waited a frame, or waited for a passive
    * effect's re-render, whatever was typed right after ⌘K was lost.
    */
   useLayoutEffect(() => {
     const anchorEl =
-      open && targetNodeId !== null && targetInstanceKey !== null
-        ? menuAnchorOf(targetInstanceKey)
-        : null;
+      targetNodeId !== null && targetInstanceKey !== null ? menuAnchorOf(targetInstanceKey) : null;
     setAnchorRect(anchorEl?.getBoundingClientRect() ?? null);
-  }, [open, targetNodeId, targetInstanceKey]);
-
-  // It opens at its commands, or at the step it was opened at.
-  useLayoutEffect(() => {
-    if (open) {
-      setStep(browserHost().nodePaletteStep());
-      setQuery("");
-    }
-  }, [open]);
+  }, [targetNodeId, targetInstanceKey]);
 
   // Closed, it gives the focus back to the row or editor it opened from.
-  useFocusReturn(open);
+  useFocusReturn();
   useLayoutEffect(() => {
-    if (open && anchorRect) inputRef.current?.focus();
-  }, [open, anchorRect]);
+    if (anchorRect) inputRef.current?.focus();
+  }, [anchorRect]);
 
   const goToStep = (next: string | null) => {
     setStep(next);
@@ -188,7 +178,7 @@ export function NodeCommandPalette({ open, onClose }: NodeCommandPaletteProps) {
     );
   };
 
-  if (!open || !anchorRect || targetNodeId === null) return null;
+  if (!anchorRect || targetNodeId === null) return null;
 
   const stepLabel = picker?.label ?? null;
 
