@@ -110,6 +110,10 @@ test("a tap beside a value lands on the value, and shows its actions a finger wi
     "the value's words",
   );
 
+  // At rest the value has its whole column: no room is kept for actions a finger has not asked for.
+  const slot = present(await stack.locator("[data-value-slot]").boundingBox(), "the value");
+  expect(slot.width).toBeCloseTo(box.width, 0);
+
   // Every 10px to the right of the words, up to the field's end, is the value's.
   for (const x of [words.right + 20, box.x + box.width - 30, box.x + box.width - 6]) {
     await page.goto(`/node/${row}`);

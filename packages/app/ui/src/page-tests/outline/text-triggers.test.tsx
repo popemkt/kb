@@ -873,6 +873,14 @@ describe("triggers in the text", () => {
         { close: () => {}, openStep: () => {} },
       );
       expect(all).toEqual(menu.map((command) => command.label));
+      // Each led by the menu's icon for it.
+      const led = [...container.querySelectorAll('[role="option"]')].map(
+        (row) => row.querySelector("svg") !== null,
+      );
+      expect(led).toEqual(
+        menu.map((command) => command.icon !== null && command.icon !== undefined),
+      );
+      expect(led).toContain(true);
     });
 
     it("runs a command about the row: /ind indents it in one undo step, and the text goes as typing does", async () => {

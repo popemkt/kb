@@ -84,7 +84,7 @@ function FieldName({
   return (
     <span
       className={cn(
-        "flex min-h-6 shrink-0 items-start self-start overflow-hidden pt-px",
+        "flex min-h-6 shrink-0 items-start self-start overflow-hidden",
         // Same type scale as node text — only the tint differs (Tana).
         "kb-text",
         debug ? "text-foreground/25" : "text-faint-foreground",

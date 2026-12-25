@@ -20,7 +20,7 @@ import {
 
 /**
  * What a row with `text` made at a place holds from the start: what the view
- * that lays the place out asks of its rows there, as "+ Add" there fills it
+ * that lays the place out asks of its rows there, as the add row there fills it
  * (DESIGN-UI.md → Adding to a frame). Beside the row drawn at `instanceKey`
  * that is its filter and its group's value (`VisibleInstance.beside`); under
  * `parentId`, with no row named, its filter. Null, with a toast that says

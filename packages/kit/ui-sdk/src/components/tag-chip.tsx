@@ -168,6 +168,11 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
   );
 }
 
+/**
+ * A node's tags, side by side, on as much of the line as they are given:
+ * under words they have the whole of it, and after words
+ * (`.kb-text-trailing`) the part the words can spare.
+ */
 export function TagChipGroup({
   tags,
   onTagClick,
@@ -186,7 +191,7 @@ export function TagChipGroup({
   if (tags.length === 0) return null;
   return (
     <div
-      className="flex max-w-[min(100%,16rem)] flex-wrap items-center gap-1"
+      className="kb-tag-group flex max-w-full min-w-0 flex-wrap items-center gap-x-1"
       data-tag-chip-group="true"
     >
       {tags.map((tag) => (

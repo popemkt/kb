@@ -1,7 +1,8 @@
 /**
  * i10 item 5 — the outline's create strips: keyboard-reachable buttons. Every
  * add row is the one ghost row (DESIGN-UI.md → Outline layout, "A ghost row
- * is an add row"), so the ghost row is where they are buttons.
+ * is an add row"), and it is the kit's `AddRow`, so that is where they are
+ * buttons.
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -9,11 +10,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const outlineDir = path.dirname(fileURLToPath(import.meta.url));
+const kitDir = path.resolve(outlineDir, "../../../kit/ui-sdk/src/components");
 const read = (file: string) => readFileSync(path.join(outlineDir, file), "utf8");
 
 describe("outline create strips a11y (i10 item 5)", () => {
   it("the ghost row is a keyboard-reachable, labelled button", () => {
-    const ghost = read("ghost-row.tsx");
+    expect(read("ghost-row.tsx")).toContain("<AddRow");
+    const ghost = readFileSync(path.join(kitDir, "add-row.tsx"), "utf8");
     expect(ghost).toContain('role="button"');
     // A stop while its row's controls are: the page's own always is.
     expect(ghost).toContain("tabIndex={tab}");

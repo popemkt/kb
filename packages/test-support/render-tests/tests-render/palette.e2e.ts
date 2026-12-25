@@ -29,6 +29,26 @@ async function runCommand(page: Page, nodeId: string, label: string) {
   return palette;
 }
 
+test("⌘K's typed words start on the column of the names under them", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(`[data-node-id="${ROOT}"]`).first()).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const input = page.getByRole("combobox", { name: "Search and open" });
+  await input.fill("render");
+  const named = page.getByRole("dialog").getByRole("option").first();
+  await expect(named).toBeVisible();
+  const words = await settledBox(input);
+  const name = await named.evaluate((row) => {
+    const text = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const node = text.nextNode();
+    if (node === null) throw new Error("the row names nothing");
+    range.selectNodeContents(node);
+    return range.getBoundingClientRect().left;
+  });
+  expect(Math.abs(words.x - name)).toBeLessThanOrEqual(1);
+});
+
 test("Make supertag promotes the node and takes the user to its schema", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(`[data-node-id="${ROOT}"]`).first()).toBeVisible();

@@ -69,6 +69,7 @@ export { useSandboxPorts, useSandboxTrust, type SandboxTrust } from "./sandbox-r
 export { SandboxFrame } from "./components/sandbox-frame";
 export { ActionReviewDialog } from "./components/action-review-dialog";
 export { ActionApproval } from "./components/action-approval";
+export { AddLine, AddRow } from "./components/add-row";
 export { ActionReviewPoint, type ApprovalView } from "./lib/action-review";
 export { SandboxApprovalCard } from "./components/sandbox-approval-card";
 // A view's scripts: its event channel, and the host the family that keeps

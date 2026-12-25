@@ -463,7 +463,10 @@ function useFieldHandle({
   };
 }
 
-/** One value in a stack, with the hover "×" that removes it. */
+/**
+ * One value in a stack, with the hover "×" that removes it: after a value on
+ * its line, over the corner of a chip.
+ */
 function ValueItem({
   layout,
   onRemove,
@@ -485,13 +488,15 @@ function ValueItem({
     <div
       className={cn(
         "group/value flex min-w-0 items-start",
-        inline ? "relative max-w-full gap-0.5" : "gap-1 pointer-coarse:gap-3",
+        inline ? "max-w-full" : "gap-1 pointer-coarse:gap-3",
       )}
       data-field-value="true"
     >
-      <div className={cn("min-w-0", !inline && "flex-1")}>{children}</div>
-      {inline && onRemove !== null && <ChipRemoveButton onRemove={onRemove} />}
-      {/* Beside the value, or over its end where the surface says (`.kb-value-actions`). */}
+      <div className={cn("min-w-0", inline ? "relative" : "flex-1")} data-value-box="">
+        {children}
+        {inline && onRemove !== null && <ChipRemoveButton onRemove={onRemove} />}
+      </div>
+      {/* After the value, or over its end where the surface says (`.kb-value-actions`). */}
       <span className="kb-value-actions">
         {onRemove !== null && !inline && (
           <Reveal by="value" touch="focus" className="h-6 shrink-0">
@@ -516,16 +521,23 @@ function ValueItem({
 /**
  * A chip's remove: a badge over its corner, so chips sit as close as tags do.
  * It is part of the chip's anatomy, as a tag chip's "×" over its mark is,
- * rather than a button in the value's trailing space.
+ * rather than a button after the value. So it goes with the chip: while the
+ * value's editor stands in the chip's place there is no corner to be on. The
+ * badge is small, and the target round it is 24px.
  */
 function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
   return (
-    <Reveal by="value" touch="focus" className="absolute -right-1 -top-0.5">
+    <Reveal
+      by="value"
+      touch="focus"
+      className="absolute -right-1 -top-0.5 [[data-editing]~&]:hidden"
+    >
       <button
         type="button"
         tabIndex={-1}
         className={cn(
-          "flex h-3.5 w-3.5 shrink-0 items-center justify-center",
+          "relative flex h-3.5 w-3.5 shrink-0 items-center justify-center",
+          "after:absolute after:-inset-1.5",
           "rounded-full border border-border bg-popover text-foreground/40 hover:text-foreground/70",
           "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
         )}
@@ -543,19 +555,14 @@ function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
 }
 
 /**
- * The mouse's way to add a value: a "+" in the trailing space of the last
- * value, shown while the field is hovered or holds the focus. Its slot
- * takes no width beside a value (`--kb-add-value-width`), so it costs no
- * line — adding is Enter at the end of a value, or the picker, for the
+ * The mouse's way to add a value: a "+" after the last value, on its line
+ * and inside its column, shown while the field is hovered or holds the
+ * focus. Adding is Enter at the end of a value, or the picker, for the
  * keyboard.
  */
 function AddValueButton({ onAdd }: { onAdd: () => void }) {
   return (
-    <Reveal
-      by="field"
-      touch="focus"
-      className="h-6 w-(--kb-add-value-width) shrink-0 pointer-coarse:mr-1 pointer-coarse:ml-3"
-    >
+    <Reveal by="field" touch="focus" className="h-6 shrink-0 pointer-coarse:ml-3">
       <IconButton
         label="Add a value"
         icon={PlusIcon}

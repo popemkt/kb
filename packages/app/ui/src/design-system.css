@@ -174,7 +174,7 @@
   /* A mark the command palette shows before its input, and a bar after it
    * that fills in steps as the palette opens (Transistor's Turn()): none
    * here. */
-  --palette-mark: "";
+  --palette-mark: none;
   --palette-bar: none;
   --palette-bar-width: 0px;
 

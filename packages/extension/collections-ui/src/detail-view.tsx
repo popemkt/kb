@@ -35,7 +35,7 @@ import {
 } from "@kb/ui-sdk";
 import { detailRowOf, type ParamsOf } from "@kb/views";
 import { CollectionDetailView } from "@kb/collections";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 
 export function DetailView({
   frame,
@@ -79,7 +79,7 @@ export function DetailView({
               context={graph}
             />
           ))}
-          <AddRow frame={frame} filters={params.filters} label="Add a row" />
+          <FrameAddRow frame={frame} filters={params.filters} label="Add a row" />
         </div>
         {shown !== undefined && (
           <DetailPage row={shown} instanceKey={keyFor(shown.id)} frame={frame} context={graph} />

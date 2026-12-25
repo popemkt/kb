@@ -20,6 +20,7 @@ const SHOWN_BY = {
   column: "group-hover/column:kb-shown group-focus-within/column:kb-shown",
   day: "group-hover/day:kb-shown group-focus-within/day:kb-shown",
   field: "group-hover/field:kb-shown group-focus-within/field:kb-shown",
+  ghost: "group-hover/ghost:kb-shown group-focus-within/ghost:kb-shown",
   header: "group-hover/header:kb-shown group-focus-within/header:kb-shown",
   member: "group-hover/member:kb-shown group-focus-within/member:kb-shown",
   node: "group-hover/node:kb-shown group-focus-within/node:kb-shown",

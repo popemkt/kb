@@ -134,6 +134,28 @@
   pointer-events: auto;
 }
 
+/* A value's actions, laid over the end of its first line until the value
+ * holds the focus, as a row's are (RowActions in @kb/ui-sdk): for a surface
+ * too narrow to keep their room empty (`.kb-value-actions` in tokens.css). */
+@utility kb-actions-over {
+  position: relative;
+
+  & > .kb-value-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    gap: inherit;
+    pointer-events: none;
+
+    /* The ground is each action's own, so one that is not shown covers
+     * nothing of the value. */
+    & > * {
+      background: var(--background);
+    }
+  }
+}
+
 /* Icon buttons, each 44px wide by its line's height to a finger: the box
  * drawn stays, what it adds is not seen, and two side by side stand far
  * enough apart that neither takes the other's press. */

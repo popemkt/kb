@@ -51,7 +51,7 @@ import {
 } from "@kb/ui-sdk";
 import { CALENDAR_SPANS, type CalendarViewSpan, type ParamsOf } from "@kb/views";
 import { CollectionCalendarView } from "@kb/collections";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 import { useViewBreakout } from "./breakout";
 
 type CalendarParams = ParamsOf<typeof CollectionCalendarView>;
@@ -257,7 +257,7 @@ function useDropTarget(
 const dayIn = (column: BoardColumn, frame: FrameSubject): string =>
   column.value?.t === "str" ? column.value.v : frame.day;
 
-/** A day's "+ Add", a row holding that day; none while no date field is chosen. */
+/** A day's add row, for a row holding that day; none while no date field is chosen. */
 function AddToDay({
   calendar,
   column,
@@ -268,7 +268,7 @@ function AddToDay({
   const { frame, params, fieldId } = calendar;
   if (fieldId === null) return null;
   return (
-    <AddRow
+    <FrameAddRow
       frame={frame}
       filters={params.filters}
       where={groupWhere(fieldId, column.value)}
@@ -339,7 +339,7 @@ function MonthCell({
 
 /**
  * A week's days as seven tall columns side by side, or a day's as one, each
- * listing its rows whole and ending in "+ Add". In a frame narrower than
+ * listing its rows whole and ending in an add row. In a frame narrower than
  * 480px a week stacks its days.
  */
 function DayColumns({
@@ -546,7 +546,7 @@ function UndatedList({
         </p>
       ) : null}
       <Chips calendar={calendar} rows={column.nodes} lines="all" />
-      <AddRow frame={frame} filters={params.filters} label={`Add to ${column.label}`} />
+      <FrameAddRow frame={frame} filters={params.filters} label={`Add to ${column.label}`} />
     </section>
   );
 }

@@ -33,7 +33,7 @@ import {
   useIsOpen,
   useIsSelected,
 } from "@kb/ui-sdk";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 import { useViewBreakout } from "./breakout";
 import { fieldTypeOf, SYSTEM_IDS } from "@kb/model";
 import {
@@ -245,7 +245,7 @@ export function TableView({
         </div>
       )}
       <div className="p-1">
-        <AddRow frame={frame} filters={settings.filters} label="Add a row" />
+        <FrameAddRow frame={frame} filters={settings.filters} label="Add a row" />
       </div>
     </div>
   );

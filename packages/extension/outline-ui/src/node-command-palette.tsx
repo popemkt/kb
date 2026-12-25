@@ -34,6 +34,7 @@ import {
 } from "@kb/ui-sdk";
 import { matchesChord, PALETTE_CHORD } from "@kb/keybindings";
 import type { Contribution } from "@kb/plugin";
+import { commandGlyph } from "./command-glyph";
 import { useOutlineStore, useOutlineNodes } from "./outline.store";
 
 /**
@@ -139,7 +140,12 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
   // engine: the same matching, the same keys, the same list.
   const candidates: PickerCandidate[] =
     picker === null
-      ? commands.map(({ id, label, takesQuery }) => ({ id, label, takesQuery }))
+      ? commands.map(({ id, label, icon, takesQuery }) => ({
+          id,
+          label,
+          takesQuery,
+          glyph: commandGlyph(icon),
+        }))
       : picker.candidates({ nodes, wireNodes, anchorId: targetNodeId, targetNodeIds });
   const rows = pickerRows(candidates, {
     query,
@@ -190,20 +196,9 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
     keys.handleKeyDown(e);
   };
 
-  /** A row's glyph, dimmed so it leads its label rather than competing with it. */
-  const leadOf = (row: PickerRow): React.ReactNode => {
-    const glyph =
-      row.kind === "create" ? (
-        <PlusIcon size={12} weight="bold" />
-      ) : picker === null ? (
-        commands.find((c) => c.id === row.id)?.icon
-      ) : (
-        picker.icon
-      );
-    return glyph === undefined || glyph === null ? null : (
-      <span className="opacity-50">{glyph}</span>
-    );
-  };
+  /** What leads a step's row that has no glyph of its own: the step's, or the plus of the one it makes. */
+  const leadOf = (row: PickerRow): React.ReactNode =>
+    commandGlyph(row.kind === "create" ? <PlusIcon size={12} weight="bold" /> : picker?.icon);
 
   if (targetNodeId === null) return null;
 

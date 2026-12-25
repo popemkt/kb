@@ -33,7 +33,7 @@ import {
 } from "@kb/ui-sdk";
 import { laysOutLanes, localIdOf, type ParamsOf, type ViewFilter } from "@kb/views";
 import { CollectionBoardView, CollectionCardsView } from "@kb/collections";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 import { useViewBreakout, type ViewBreakout } from "./breakout";
 
 /**
@@ -189,8 +189,8 @@ export function BoardCardsView({
               draggable={false}
             />
           ))}
-          <div className="self-start">
-            <AddRow frame={frame} filters={view.params.filters} label="Add a card" />
+          <div className={cn(AMONG_CARDS, "self-start py-2")}>
+            <FrameAddRow frame={frame} filters={view.params.filters} label="Add a card" />
           </div>
         </div>
       ) : (
@@ -236,12 +236,14 @@ export function BoardCardsView({
                       onDragEnd={handleCardDragEnd}
                     />
                   ))}
-                  <AddRow
-                    frame={frame}
-                    filters={view.params.filters}
-                    where={groupWhere(groupFieldId, col.value)}
-                    label={`Add to ${col.label || "All"}`}
-                  />
+                  <div className={AMONG_CARDS}>
+                    <FrameAddRow
+                      frame={frame}
+                      filters={view.params.filters}
+                      where={groupWhere(groupFieldId, col.value)}
+                      label={`Add to ${col.label || "All"}`}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -251,6 +253,9 @@ export function BoardCardsView({
     </div>
   );
 }
+
+/** As far in as a card's own lines, for the add row that stands among cards. */
+const AMONG_CARDS = "border border-transparent px-2";
 
 /**
  * A frame's rows as lanes (DESIGN-UI.md → Lanes): side by side, each the
@@ -298,8 +303,9 @@ function Lanes({
             context={context}
           />
         ))}
-        <div className="w-40 shrink-0">
-          <AddRow frame={frame} filters={filters} label="Add a lane" />
+        {/* As far in as a lane's own head. */}
+        <div className="w-40 shrink-0 border border-transparent px-1 py-0.5">
+          <FrameAddRow frame={frame} filters={filters} label="Add a lane" />
         </div>
       </div>
     </div>

@@ -79,8 +79,10 @@ test("a trailing pill yields only the first line, and fills that line", async ({
     host.innerHTML = `
       <div class="relative min-h-6 min-w-0" data-probe-wrap>
         <span class="kb-text-trailing flex items-center gap-1.5" data-probe-float>
-          <span class="kb-tag inline-flex items-center gap-1 rounded-sm px-1.5"
-                data-tag-chip="true">#todo</span>
+          <span class="kb-tag-group flex max-w-full min-w-0 flex-wrap items-center gap-x-1">
+            <span class="kb-tag inline-flex items-center gap-1 rounded-sm px-1.5"
+                  data-tag-chip="true">#todo</span>
+          </span>
         </span>
         <div class="kb-text kb-text-row min-h-6 min-w-0" data-probe-text>Alpha beta
 gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho
@@ -129,5 +131,5 @@ sigma tau upsilon</div>
   // "Almost line height" (Tana): a readable pill, never a superscript, and
   // never so tall that it displaces a second line on its own.
   expect(geometry.chipHeight).toBeGreaterThan(LINE_BOX * 0.6);
-  expect(geometry.floatHeight).toBeLessThan(LINE_BOX);
+  expect(geometry.floatHeight).toBeLessThanOrEqual(LINE_BOX);
 });

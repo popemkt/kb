@@ -2,7 +2,7 @@
  * What a match requires (DESIGN.md → Query layer → What a match requires):
  * conditions read the other way, as what a new node must carry to hold them,
  * and what a node made so still does not hold. `node.add`'s `matching` and
- * the page's "+ Add" (DESIGN-UI.md → Adding to a frame) make a node that
+ * the page's add row (DESIGN-UI.md → Adding to a frame) make a node that
  * belongs where it was asked for with this, or none, and the query builder
  * opens a query with `readQuery`, the one reading of a query's stored text
  * both start from.

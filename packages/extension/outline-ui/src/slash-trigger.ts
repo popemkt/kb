@@ -2,7 +2,8 @@
  * `/` in a row's text (DESIGN-UI.md → Triggers in the text): the node
  * menu's commands for the row, as the node palette lists them, run from the
  * text. The list is the host's (`BrowserHost.nodeCommands`), the one query
- * over the command registry, so `/` offers what ⌘K offers and nothing else.
+ * over the command registry, so `/` offers what ⌘K offers, each led by its
+ * icon as there, and nothing else.
  */
 import {
   browserHost,
@@ -13,6 +14,7 @@ import {
   pickerRows,
   type TextTrigger,
 } from "@kb/ui-sdk";
+import { commandGlyph } from "./command-glyph";
 
 /**
  * The palette a command picked from the text runs from. There is no list to
@@ -49,7 +51,11 @@ export function slashTrigger(
     open,
     rows: (query) =>
       pickerRows(
-        commandsOf(row.nodeId).map(({ id, label }) => ({ id, label })),
+        commandsOf(row.nodeId).map(({ id, label, icon }) => ({
+          id,
+          label,
+          glyph: commandGlyph(icon),
+        })),
         { query },
       ),
     pick: (picked, typed) => {

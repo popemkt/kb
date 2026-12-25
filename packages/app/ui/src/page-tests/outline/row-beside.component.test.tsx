@@ -1,7 +1,7 @@
 /**
  * A row made by key belongs where it is made (DESIGN-UI.md → Adding to a
  * frame): it holds the value of the group it is made in and what the view's
- * filter asks, as "+ Add" there gives them, in the one write that makes it,
+ * filter asks, as the add row there gives them, in the one write that makes it,
  * and one the view would hide is not made. Driven through the keys.
  */
 import { act } from "react";

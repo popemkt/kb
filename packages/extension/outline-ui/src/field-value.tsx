@@ -138,7 +138,7 @@ function CaretValue({
         : "text-foreground/70";
   const textClass = cn(
     editableClass,
-    "kb-md-view min-w-0 cursor-text whitespace-pre-wrap",
+    "kb-md-view kb-text-row min-w-0 cursor-text",
     shownAs === "number" && "tabular-nums",
     tone,
   );
@@ -646,7 +646,9 @@ export function ColorSurface({ value, spec, onEnd }: ValueSurfaceProps) {
 
 /**
  * Color field editor — palette swatches + optional custom hex.
- * Used for sys.f.color on tag schema (and any other color field).
+ * Used for sys.f.color on tag schema (and any other color field). A swatch
+ * is a line tall and wide to press and its colour is drawn inside it, so the
+ * first colour stands on the value column, as a value's first letter does.
  */
 export function ColorSwatchEditor({
   value,
@@ -661,7 +663,7 @@ export function ColorSwatchEditor({
 
   return (
     <div
-      className="flex min-h-6 flex-wrap items-center gap-1 py-0.5"
+      className="flex min-h-6 flex-wrap items-center"
       data-color-swatch-editor="true"
       role="group"
       aria-label="Color"
@@ -677,18 +679,25 @@ export function ColorSwatchEditor({
             aria-label={`Set color ${hex}`}
             aria-pressed={selected}
             className={cn(
-              "h-4 w-4 shrink-0 rounded-sm border transition-shadow",
+              "group/swatch flex size-6 shrink-0 items-center justify-center rounded-sm",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-              selected
-                ? "border-foreground/50 ring-2 ring-primary/40"
-                : "border-foreground/15 hover:border-foreground/35",
             )}
-            style={{ backgroundColor: hex }}
             onClick={() => {
               setCustom(hex);
               onCommit(hex);
             }}
-          />
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "size-4 rounded-sm border transition-shadow",
+                selected
+                  ? "border-foreground/50 ring-2 ring-primary/40"
+                  : "border-foreground/15 group-hover/swatch:border-foreground/35",
+              )}
+              style={{ backgroundColor: hex }}
+            />
+          </button>
         );
       })}
       <input

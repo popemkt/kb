@@ -607,7 +607,7 @@ row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
 
 **A row left empty goes.** An empty row has no text but spaces, no children
 and no value but its tags and those it was made with: the value of the group,
-or what the query asks, that "+ Add" or Enter gave it (`@kb/model`'s
+or what the query asks, that an add row or Enter gave it (`@kb/model`'s
 `isEmptyRow`). Every empty row the session makes is marked, however it is
 made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
 either end of a text. When the caret or the selection moves to another row,
@@ -1803,7 +1803,8 @@ column, so each starts on the text column the page's rows start on:
    ([Long text](#long-text)).
 2. **Its description**, a line drawn only when it has one or one is being
    added ([A node's description](#outline-editor-i1)).
-3. **Its tags and owner**, a line drawn only when it has either.
+3. **Its tags and owner**, a line drawn only when it has either. The tags
+   have the whole line before they wrap.
 4. **Its view control**, on a line of its own.
    - On a list page it is the one quiet gear, shown on hover or keyboard
      focus of the head, and always where nothing hovers.
@@ -1823,21 +1824,29 @@ view is what the page is.
 
 #### A ghost row is an add row
 
-The ghost row (`GhostRow`) is the only add affordance an outline list
-draws: a faint "+" in the glyph column and the placeholder "New node" on
-the text column. The two are always drawn together, and the row is one row
-tall. It stands in three places:
+The ghost row is the one way a list, a view or a page offers to add the next
+one: a faint "+" in the glyph column and its words on the text column. The
+two are always drawn together, and the row is one row tall. One component
+draws it (`AddRow` in `@kb/ui-sdk`), so it stands on the columns of the rows
+above it wherever it is:
 
-- under a page's rows;
-- under a query's results;
-- under an open row that has no rows yet.
+- under a page's rows, a query's results and an open row that has no rows yet
+  (`GhostRow`);
+- where a view of a frame ends: under a table, a list with detail, a board's
+  group and a day, and in the place of the next card or lane (_Adding to a
+  frame_). Among cards it stands as far in as a card's own lines;
+- under a tag's fields, where its words are the input that names the field
+  (`AddLine`).
 
-It never stands under rows that are already there: Enter at the end of the
-last one adds the next. A page's own is always drawn, in the faint ink
-(`--faint-foreground`), so where to write next is never a secret. Any other is
-drawn at rest only where it is the first row of a query's empty results;
-elsewhere it shows on hover or focus. It holds its line either way, so showing
-it moves nothing.
+It says "New node" wherever it adds a node, and its tooltip says where that
+node goes ("Add to Doing").
+
+In an outline it never stands under rows that are already there: Enter at the
+end of the last one adds the next. A page's own is always drawn, in the faint
+ink (`--faint-foreground`), so where to write next is never a secret. Any
+other is drawn at rest only where it is the first row of a query's empty
+results; elsewhere it shows on hover or focus. It holds its line either way,
+so showing it moves nothing.
 
 For a finger the page's own is at least 44px tall to hit. The target reaches
 down past the drawn line, in space of its own, so the line stays one row tall
@@ -1875,13 +1884,28 @@ hover anywhere else.
   tap on a value shows its remove and add. Pressing one keeps the focus that
   shows it. A tap on a tag goes to it, so a finger removes one from the
   row's menu (_Remove tag…_).
-- **A finger's target is wider than the button.** On a coarse pointer an
-  icon button in a `Reveal` takes a press 44px wide by its line's height.
-  Neighbours stand that far apart, and a value's words stand clear of it. A
-  card is too narrow to keep that room empty, so there a value's actions are
-  laid over the end of its first line, as a row's are, until the value holds
-  the focus. The view toolbar's views scroll, which cuts what stands out of
-  them, so its buttons are drawn that wide.
+- **A finger's target is wider than the button.** On a coarse pointer an icon
+  button in a `Reveal` takes a press 44px wide by its line's height.
+  Neighbours stand that far apart, and a value's words stand clear of it. Room
+  kept at rest is taken from the words, and a card is too narrow for that;
+  where nothing hovers it would be kept for actions that cannot show. So in
+  both a value's actions are laid over the end of its first line, as a row's
+  are, until the value holds the focus (`kb-actions-over`). The view toolbar's
+  views scroll, which cuts what stands out of them, so its buttons are drawn
+  that wide.
+
+**A value's remove and add stand inside its own column** (`.kb-value-actions`),
+in a row, on a card and in a table's cell alike, so neither is ever drawn past
+the row's end or against the next cell's value.
+
+- After a value on its line, each keeps its width while it is hidden, except
+  where they are laid over it, as above.
+- A chip's remove is a badge on the chip's corner, small to look at and 24px
+  to press. It goes with the chip: while the picker stands in the chip's
+  place there is none, and the picker's checked row takes the value out.
+- The add after chips takes no room until it shows, so it never cuts a chip's
+  name or sends a chip to the next line at rest. Shown on a line with no room
+  for both, it has the room and the chip's name is cut short.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
 Link on an unlinked mention or an outline row's view toolbar, are laid over
@@ -1909,6 +1933,13 @@ cover the row's words. The alternatives we rejected:
 - A ghost row's line is one row tall.
 - A section's heading has 12px above it and 4px below.
 - No line draws empty height of its own.
+- What shares a line stands on the middle of it: a field's name and its first
+  value, a tag and the words it follows, the controls at a line's end.
+- A line of tags (`.kb-tag-group`) is one line of text tall, wherever it is
+  drawn, and tags that wrap keep that rhythm.
+- Tags after words (`.kb-text-trailing`: a row's, and a row that links to a
+  node) end where the line ends, wrapped or not. They take at most half of
+  it, so however many there are the words keep the other half.
 
 ### Node pages
 
@@ -2319,7 +2350,8 @@ follows its node: a plain click opens it, ⌘/Ctrl-click reveals it. A row that
 stands for no field node (a preference) draws the glyph inert. `FieldRow` is
 the row's anatomy, a primitive of `@kb/ui-sdk` that prefs renders too
 (`PrefFieldRow`); it is handed its glyph. A field's glyph is its kind's
-(`useSlotKind`), so the glyph and the editor come from one kind.
+(`useSlotKind`), so the glyph and the editor come from one kind. A tag's own
+page lists its fields with the same glyphs.
 
 **A field wears its tag's colour.** A field that a tag of the node brings
 draws its glyph in that tag's colour, on its row and on its chip in the
@@ -2342,7 +2374,7 @@ one column.
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Follow** (a ref's node, an option's page, a url) | plain click on a _pointer segment_ — a ref label, an option chip, a url's link, a `[[ref]]` pill in text — exactly as in node text; ⌘/Ctrl-click anywhere on the value | ⌘Enter, at rest or editing                                                                                                                 |
 | **Edit**                                           | plain click anywhere else in the slot; a caret lands where the click did                                                                                               | Enter or F2; a printable key opens it, typed over the value (a picker starts its query with it); Enter or Space alone flips a checkbox     |
-| **Add** (many-valued fields only)                  | the "+" in the trailing space of the last value, on hover or focus of the field                                                                                        | Enter at the end of a typed value; the picker, which stays open; from anywhere on the row, Add value… in its ⌘K menu                       |
+| **Add** (many-valued fields only)                  | the "+" after the last value, on hover or focus of the field                                                                                                           | Enter at the end of a typed value; the picker, which stays open; from anywhere on the row, Add value… in its ⌘K menu                       |
 
 A press on the blank space beside a value is on that value: a typed one
 opens with the caret at its end, a picked one opens its picker, and a checkbox
@@ -2462,6 +2494,8 @@ a line to draw. Debug fields draw every field as a row, and no line.
   many-valued field's, opens the next value, Tab sets it and moves on,
   Escape leaves it.
 - **checkbox** is a checkbox, not a switch.
+- **a colour** (`sys.f.color`) is a row of swatches, each a 24px button with
+  its colour drawn smaller inside it, the first colour on the value column.
 - **secret** is the reference to where a key lives (`env:NAME`,
   `keychain:<service>[/<account>]`), shown as a code chip under a key
   glyph. What the slot refuses is a key itself: `parseTypedValue` reads only
@@ -2664,19 +2698,18 @@ text by then, or whose row is gone, makes nothing.
   (its menu, or the palette).
 - `/` opens at the start of the text or after a space, its query one word,
   so `a/b` and an address are text. It offers the row's node menu, the
-  commands and the order the node palette shows (`BrowserHost.nodeCommands`),
-  matched by label. A pick consumes what was typed for it: `/` and the
-  query go from the text as typing takes text away, then the command runs
-  about the row through the page's write path (`PageWrites.together`), so
-  the writes it answers are one undo step, and no undo brings the typed
-  trigger back. Every node command answers the writes it makes (its run
-  awaits them, never `void`s them), and makes them through the writes its
-  context hands it (`CommandContext.writes`, the gesture's), so they join
-  that step. A command that opens a picker step
-  (Add tag, Move to…) opens it in the node palette, on the row. Once the
-  write has landed and nothing else holds the focus, the row is edited
-  where it is drawn then (under its new parent, after Indent), the caret
-  where `/` was.
+  commands, their icons and the order the node palette shows
+  (`BrowserHost.nodeCommands`), matched by label. A pick consumes what was
+  typed for it: `/` and the query go from the text as typing takes text away,
+  then the command runs about the row through the page's write path
+  (`PageWrites.together`), so the writes it answers are one undo step, and no
+  undo brings the typed trigger back. Every node command answers the writes it
+  makes (its run awaits them, never `void`s them), and makes them through the
+  writes its context hands it (`CommandContext.writes`, the gesture's), so
+  they join that step. A command that opens a picker step (Add tag, Move to…)
+  opens it in the node palette, on the row. Once the write has landed and
+  nothing else holds the focus, the row is edited where it is drawn then
+  (under its new parent, after Indent), the caret where `/` was.
 
 `[[` is every text host's, and a text value's editor runs it too: a pick
 lays the reference into the value being edited, written when the edit is
@@ -4837,12 +4870,13 @@ how the stored name resolves to the key among them.
   setting is chosen. A stored calculation its column no longer offers
   shows nothing, and stays.
 - _Adding to a frame._ Where a frame's rows are drawn by something other
-  than the list's own rows, its "+ Add" makes a row that belongs there, so
-  it shows where it was asked for:
-  - a query's results, in the list or a projected view, end in "+ Add";
-    the node it makes carries what the query requires (as `node.add`'s
-    `matching` does, DESIGN.md → Query layer → What a match requires) and goes
-    where the query places it (`child-of`), else where captures go;
+  than the list's own rows, its add row
+  ([A ghost row is an add row](#a-ghost-row-is-an-add-row)) makes a row that
+  belongs there, so it shows where it was asked for:
+  - a query's results, in the list or a projected view, end in one; the node
+    it makes carries what the query requires (as `node.add`'s `matching` does,
+    DESIGN.md → Query layer → What a match requires) and goes where the query
+    places it (`child-of`), else where captures go;
   - a projected view of a node's own children (a board, cards, a table,
     lanes, where the row is a new lane) adds a child of that node;
   - a group of a board adds its value too, the "No <field>" group none;
@@ -4883,7 +4917,7 @@ how the stored name resolves to the key among them.
   row made in a long table is there to be written (`FrameSubject.made`); the
   write path tells the editor of it before it opens it (`markTransient`).
   What decides a row is in the page's own code, so one is added while kb is
-  away. "+ Add" is a button reached by Tab and pressed with
+  away. The add row is a button reached by Tab and pressed with
   Enter or Space, named for where it adds ("Add to Doing", "Add to
   Research", "Add a result").
 
@@ -4905,7 +4939,7 @@ how the stored name resolves to the key among them.
   the shown row's children after it, as a list nests an open row's, so ↓
   from the shown row walks into its page and on to the next row of the
   list, and ← from a top row of the page climbs back to it. The view
-  declares filters and sort, as the cards do, and ends in "+ Add" (_Adding
+  declares filters and sort, as the cards do, and ends in an add row (_Adding
   to a frame_). In a frame narrower than 480px the page stacks under the
   list. ⌘K offers it as "View as: List with detail", as the other frame
   views are offered.
@@ -4953,14 +4987,14 @@ how the stored name resolves to the key among them.
   drawn. The edge that hides more of them fades (_A cut edge fades_).
   A week lays its days as seven tall columns side by side, and a day as one
   column the calendar's width; a column lists its rows whole, wrapping, and
-  ends in "+ Add". In a frame narrower than 480px a week stacks its days.
+  ends in an add row. In a frame narrower than 480px a week stacks its days.
   A date field holds a day and no time (a local `YYYY-MM-DD`, DESIGN.md →
   Data model), so a calendar has no hours to lay out; the routines
   calendar's time grid is for its timed instances.
   On a phone (the narrow viewport, `useNarrowViewport`) a month is too
   narrow for chips: each day is a button with its number and a dot per row,
   three at most, that opens the calendar at that day, and the open day's
-  rows list under the grid, whole, ending in "+ Add". Only that day's rows
+  rows list under the grid, whole, ending in an add row. Only that day's rows
   are drawn, so when the keys select a row on another day the calendar
   opens at its day, and the selected row is drawn. Paging to the month of a
   row selected before opens the day paged to, not the row's.
@@ -4971,11 +5005,11 @@ how the stored name resolves to the key among them.
   removed. On the keyboard, ⌘⇧← and ⌘⇧→ move the selected rows a day back
   or on, each from its own day (_Groups_), and past the days shown the
   calendar opens at the head row's new day, so it stays drawn and selected; ⌘⇧← on a row in the list
-  moves it onto the day the calendar is open at. Each day has "+ Add"
+  moves it onto the day the calendar is open at. Each day has an add row
   ("Add to Fri, Nov 14"), which adds a row holding that day (_Adding to a
   frame_, the day's value as `field-is`): at the foot of a column, and in a
   month's cell a "+" shown while the pointer is over the day or focus is in
-  it, and always on a touch screen. The list ends in "+ Add" too, adding a
+  it, and always on a touch screen. The list ends in one too, adding a
   row with no date. ⌘K offers the view as "View as: Calendar".
 
   Open: the routines calendar's synced events (#194, Google Calendar) are
@@ -7066,7 +7100,7 @@ above). What each of kb's themes is after, and where each idea lives, is
   | `--app-font-display`, `--display-style`, `--display-case`, `--display-tracking`, `--display-variation`                                                                                                   | the display face: page titles, the brand, a view's name                                                                                                                                                                                                                                | `.kb-display` (`tokens.css`)                                                            |
   | `--app-font-label`, `--label-style`, `--label-tracking`, `--label-variation`                                                                                                                             | the label face: small uppercase section labels                                                                                                                                                                                                                                         | `.kb-label`                                                                             |
   | `--label-ink`                                                                                                                                                                                            | the labels' glyph ink: `currentcolor` by default; a system may paint every label one ink (Transistor's amber terminal text)                                                                                                                                                            | `.kb-label`                                                                             |
-  | `--palette-mark`, `--palette-bar`, `--palette-bar-width`                                                                                                                                                 | a mark before the command palette's input (a `content` string) and a bar after it (a `background`, filled in eight steps as the palette opens); none by default                                                                                                                        | `.kb-palette-mark` (`command-palette.tsx`)                                              |
+  | `--palette-mark`, `--palette-bar`, `--palette-bar-width`                                                                                                                                                 | a mark before the command palette's input (a `content` value) and a bar after it (a `background`, filled in eight steps as the palette opens), each bringing the space before it; none by default, and the input then starts on the column of the names under it                       | `.kb-palette-mark` (`command-palette.tsx`)                                              |
   | `--scrim-filter`                                                                                                                                                                                         | a backdrop filter a modal's scrim adds to its blur (Transistor's colourless frozen world); `saturate(1)` by default                                                                                                                                                                    | `.kb-scrim`                                                                             |
   | `--art-chrome`, `--art-scrim`                                                                                                                                                                            | `background` layers drawn over the chrome (header, sidebar, a view's bar; each layer may say how it is placed or attached, e.g. `fixed` to the window, and the bar keeps its own colour) and a `background-image` over a modal's scrim; `none` by default                              | `.kb-chrome`, `.kb-scrim`                                                               |
   | `--corner-shape`                                                                                                                                                                                         | CSS `corner-shape` of every rounded utility but `rounded-full` (`round`, `bevel`, `scoop`); a browser without it draws round corners                                                                                                                                                   | `index.css` base                                                                        |
@@ -8956,8 +8990,9 @@ with the element (`leading-*`, or the `.kb-text` role's `--kb-text-leading`).
 
 ### Long text
 
-A node's text wraps, all of it, wherever it is the content: a row, and the
-zoomed page's title, in view and in edit alike (`.kb-text-row`, pre-wrap).
+A node's text wraps, all of it, wherever it is the content: a row, a field's
+value, and the zoomed page's title, in view and in edit alike (`.kb-text-row`:
+pre-wrap, and a word longer than its line breaks inside it).
 A title is never cut short on the page it heads: the page is where a person
 reads it whole, as Notion, Logseq, Workflowy and Tana all wrap a page
 heading. Text clamps to one line with an ellipsis (`truncate`, or

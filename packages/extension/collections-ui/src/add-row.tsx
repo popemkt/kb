@@ -1,16 +1,16 @@
 /**
- * "+ Add" where a collection view's rows are (DESIGN-UI.md → Adding to a
+ * The add row where a collection view's rows are (DESIGN-UI.md → Adding to a
  * frame): the view says what the row holds there, its filter and a group's
  * value, and its host makes it (`FrameSubject.addRow`).
  */
-import { Button, type FrameSubject, type RowCondition } from "@kb/ui-sdk";
+import { AddRow, type FrameSubject, type RowCondition } from "@kb/ui-sdk";
 import type { ViewFilter } from "@kb/views";
 
 /** No conditions beyond the view's filter. */
 const NOTHING: readonly RowCondition[] = [];
 
-/** The button, named for where it adds ("Add to Doing"). */
-export function AddRow({
+/** The add row (`AddRow`), named for where it adds ("Add to Doing"). */
+export function FrameAddRow({
   frame,
   filters,
   where = NOTHING,
@@ -23,14 +23,10 @@ export function AddRow({
   readonly label: string;
 }) {
   return (
-    <Button
-      variant="ghost"
-      className="w-full text-left text-meta font-normal text-foreground/50"
+    <AddRow
+      label={label}
       data-add-row={frame.frameId}
-      aria-label={label}
-      onClick={() => frame.addRow([...filters, ...where])}
-    >
-      + Add
-    </Button>
+      onAdd={() => frame.addRow([...filters, ...where])}
+    />
   );
 }

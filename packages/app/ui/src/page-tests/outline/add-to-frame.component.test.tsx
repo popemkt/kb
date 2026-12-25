@@ -1,5 +1,5 @@
 /**
- * "+ Add" makes a row that belongs where it was asked for (DESIGN-UI.md →
+ * An add row makes a row that belongs where it was asked for (DESIGN-UI.md →
  * Adding to a frame): a board's group adds its value, a view's filter adds
  * what it requires, lanes add a lane and end in their heads' create strips,
  * and a query's results add a node the query answers. Each is one write, so
@@ -117,7 +117,7 @@ const said = () => useUiStore.getState().toasts.map((t) => t.text);
 const nodeOf = (id: string) => wire().find((n) => n.id === id);
 const childrenOf = (id: string) => nodeOf(id)?.children ?? [];
 
-describe("+ Add where a frame's rows are drawn", () => {
+describe("the add row where a frame's rows are drawn", () => {
   let dom: Window;
   const installed = { restore: () => {} };
   let container: HTMLDivElement;
@@ -163,7 +163,7 @@ describe("+ Add where a frame's rows are drawn", () => {
     await act(async () =>
       root.render(createElement(FrameViewSlot, { frameId: "groups", depth: 0 })),
     );
-    expect(button("Add to Doing").tagName).toBe("BUTTON");
+    expect(button("Add to Doing").getAttribute("role")).toBe("button");
     await click("Add to Doing");
     const added = present(
       childrenOf("groups").find((id) => id !== "r1"),

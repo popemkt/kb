@@ -109,13 +109,15 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
             {action !== undefined && <RowActions touch="rest">{action}</RowActions>}
           </div>
           {tags.length > 0 && (
-            <TagChipGroup
-              tags={[...tags]}
-              onTagClick={(tag, e) => {
-                e.stopPropagation();
-                open(tag.id);
-              }}
-            />
+            <span className="kb-text-trailing flex" data-node-trailing="true">
+              <TagChipGroup
+                tags={[...tags]}
+                onTagClick={(tag, e) => {
+                  e.stopPropagation();
+                  open(tag.id);
+                }}
+              />
+            </span>
           )}
         </>
       }

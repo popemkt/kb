@@ -51,40 +51,62 @@
 }
 
 @layer components {
-  /* A value's remove and add (ValueItem in @kb/outline-ui) stand beside it,
-   * as if this box were not here. The add takes no width there: it hangs in
-   * the room after the value. */
+  /* Where a value's remove and add stand (ValueItem in @kb/outline-ui), on
+   * every surface: after the value and inside its own column, never past the
+   * row's end or in the next cell. Each keeps its width there at rest, so
+   * showing it moves nothing. */
   .kb-value-actions {
-    --kb-add-value-width: 0px;
-
     display: contents;
   }
 
+  /* Chips stand side by side, so room kept for the add would be taken from
+   * their names or send the last of them to a line of its own. The chip that
+   * carries the add has the rest of its line instead: hidden, the add lies
+   * over the end of that line, and shown, it stands after the chip, which
+   * gives up its end only where the line has no room for both. */
+  [data-layout="inline"] > :has([data-add-value]) {
+    --kb-add-room: calc(0.5rem + 20px);
+
+    position: relative;
+    flex-grow: 1;
+
+    @media (pointer: coarse) {
+      --kb-add-room: calc(1.25rem + 20px);
+    }
+
+    & > .kb-value-actions {
+      display: flex;
+      position: absolute;
+      right: 0;
+    }
+
+    .field-row:is(:hover, :focus-within) & {
+      & > .kb-value-actions {
+        position: static;
+        margin-inline: 0.5rem calc(-1 * var(--kb-add-room));
+      }
+
+      & > [data-value-box] {
+        max-width: calc(100% - var(--kb-add-room));
+      }
+    }
+  }
+
   /* A card of a board or a cards view (ViewCard in @kb/collections-ui) is
-   * narrow: its values take the room of the label and of their actions,
-   * which are laid over the end of the first line until the value holds the
-   * focus, as a row's are (RowActions in @kb/ui-sdk). */
+   * narrow: its values take the room of the label and of their actions. */
   .view-card {
     --kb-field-label: var(--kb-card-label);
 
-    & [data-field-value]:not(:focus-within) {
-      position: relative;
+    & [data-layout="stack"] > :not(:focus-within) {
+      @apply kb-actions-over;
+    }
+  }
 
-      & > .kb-value-actions {
-        --kb-add-value-width: auto;
-
-        position: absolute;
-        top: 0;
-        right: 0;
-        display: flex;
-        pointer-events: none;
-
-        /* The ground is each action's own, so one that is not shown covers
-         * nothing of the value. */
-        & > * {
-          background: var(--background);
-        }
-      }
+  /* Where nothing hovers, an action shows only once its field holds the
+   * focus, so room kept for one at rest is room no value could use. */
+  @media (hover: none) {
+    [data-layout="stack"] > :not(:focus-within) {
+      @apply kb-actions-over;
     }
   }
 
@@ -208,9 +230,12 @@
     -webkit-text-fill-color: var(--label-ink);
   }
 
-  /* The command palette's mark, before its input (`--palette-mark`). */
+  /* The command palette's mark, before its input (`--palette-mark`). The
+   * mark and its bar each bring the space before them, so where a system
+   * draws neither the input starts on the column of the names under it. */
   .kb-palette-mark::before {
     content: var(--palette-mark);
+    margin-inline-start: 0.5rem;
   }
 
   .kb-palette-mark::after {
@@ -300,23 +325,34 @@
     --icon-halo: none;
     text-shadow: none;
   }
+  /* A node's tags, side by side (TagChipGroup in @kb/ui-sdk). A line of
+   * chips is one line of text tall, so chips stand on the middle of the line
+   * they share with words and wrap in the text's own rhythm. */
+  .kb-tag-group {
+    row-gap: calc(var(--kb-text-line) - var(--tag-h));
+    padding-block: calc((var(--kb-text-line) - var(--tag-h)) / 2);
+  }
+
   /*
    * Trailing chips ride the first line of the node text and let later lines
    * run full width (Tana). A float — not a flex sibling — is what makes that
    * true: a flex sibling narrows every line of a wrapped node, including the
    * ones the chip never touches. The float is only as tall as one line box,
-   * so exactly one line is displaced.
+   * so exactly one line is displaced; a node with enough tags to wrap grows
+   * the float and displaces a second, which is the truthful outcome rather
+   * than pills over the text.
+   *
+   * The words keep at least half their line. The chips are as wide as they
+   * need up to that, and end where the line ends, wrapped or not.
    */
   .kb-text-trailing {
     float: right;
+    max-width: 50%;
     margin-left: 0.375rem;
-    /* Content-sized on purpose. One row of pills is shorter than one line box
-     * (--tag-h < --kb-text-line), so exactly one line yields; a node carrying
-     * enough tags to wrap grows the float and displaces a second line, which
-     * is the truthful outcome rather than pills overlapping the text. The
-     * remainder of the line box is split top and bottom so a single row of
-     * pills sits centred on the line it displaces. */
-    margin-top: calc((var(--kb-text-line) - var(--tag-h)) / 2);
+
+    & > .kb-tag-group {
+      justify-content: flex-end;
+    }
   }
 }
 

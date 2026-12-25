@@ -1,0 +1,11 @@
+{
+  "reason": "One add row for every view: the line and the button on it (AddLine, AddRow) are @kb/ui-sdk's, drawn by the outline, a tag page and the views in place of four of their own (DESIGN-UI.md → Outline layout).",
+  "raise": {
+    "page-eager": {
+      "bytes": 290
+    },
+    "surface": {
+      "@kb/ui-sdk": 2
+    }
+  }
+}

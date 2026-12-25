@@ -4,7 +4,7 @@
 // makes the page scroll sideways, and whether an absolutely placed badge is
 // clipped. Only a real engine measuring real boxes can answer either.
 import { present } from "@kb/model";
-import type { APIRequestContext, Page } from "playwright/test";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { expect, pressQuiet, test } from "./harness-test.ts";
 
 // Each child count is drawn only when the outline's setting asks for it
@@ -281,6 +281,75 @@ test.describe("the outline grid", () => {
   }
 });
 
+/** Where a line's glyph and words stand in the box `within` it is a line of, and how big its words are. */
+function lineOf(line: Locator, within: string) {
+  return line.evaluate((el, box) => {
+    const edge = el.closest(box)?.getBoundingClientRect();
+    const lead = el.querySelector(".bullet-container") ?? el.querySelector("svg");
+    if (edge === undefined || lead === null) throw new Error(`no line in ${box}`);
+    const glyph = lead.getBoundingClientRect();
+    const input = el.querySelector("input");
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    const range = document.createRange();
+    if (text !== null) range.selectNodeContents(text);
+    return {
+      glyph: Math.round(glyph.left + glyph.width / 2 - edge.left),
+      words: Math.round((input ?? range).getBoundingClientRect().left - edge.left),
+      size: getComputedStyle(input ?? text?.parentElement ?? el).fontSize,
+    };
+  }, within);
+}
+
+test("every view's add row stands on the columns of its rows", async ({ page, request }) => {
+  const add = (input: Record<string, unknown>) => invokeGrid(request, "node.add", input);
+  const typed = (type: string) => [{ field: "sys.f.type", value: ref(type) }];
+  await add({ id: "ar.stage", text: "stage", props: typed("sys.field") });
+  await add({
+    id: "ar.tag",
+    text: "errand",
+    props: [...typed("sys.tag"), { field: "sys.f.fields", value: ref("ar.stage") }],
+  });
+  // Each view, a row of it, and the box both are lines of: a card's own, a lane's own, the frame.
+  for (const [name, row, box] of [
+    ["table", "td [data-node-row]", "[data-frame-id]"],
+    ["detail", "[data-detail-row] [data-node-row]", "[data-frame-id]"],
+    ["board", "[data-view-card] [data-node-row]", "[data-board-column]"],
+    ["cards", "[data-view-card] [data-node-row]", "[data-cards-grid] > *"],
+    ["lanes", "[data-lane-head] [data-node-row]", "[data-lanes] > * > *"],
+  ] as const) {
+    const id = `ar.${name}`;
+    const view = name === "lanes" ? "board" : name;
+    await add({
+      id: `${id}.view`,
+      text: "",
+      parent: null,
+      props: [
+        {
+          field: "sys.f.view",
+          value: ref(
+            view === "detail" ? "sys.view.collections.detail" : `sys.view.outline.${view}`,
+          ),
+        },
+        ...(name === "board" ? [{ field: "sys.f.view.group", value: ref("ar.stage") }] : []),
+      ],
+    });
+    await add({ id, text: name, props: [{ field: "sys.f.views", value: ref(`${id}.view`) }] });
+    await add({ text: "An errand", parent: id });
+    await page.goto(`/node/${id}`);
+    const last = page.locator(row).last();
+    await expect(last).toBeVisible();
+    const adds = page.locator(`[data-add-row="${id}"]`).last();
+    expect(await lineOf(adds, box), name).toEqual(await lineOf(last, box));
+  }
+  await page.goto("/node/ar.tag");
+  const field = page.locator("[data-tag-field] [data-field-row]").last();
+  await expect(field).toBeVisible();
+  const named = page.locator("[data-ghost-row]", {
+    has: page.getByLabel("Add a field to this tag"),
+  });
+  expect(await lineOf(named, "body")).toEqual(await lineOf(field, "body"));
+});
+
 type ApiValue = { t: string; v: unknown };
 const ref = (v: string): ApiValue => ({ t: "ref", v });
 const str = (v: string): ApiValue => ({ t: "str", v });
@@ -325,6 +394,7 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
     hidden: await field("A hidden field", "text", "hidden"),
     tucked: await field("A tucked field", "text", "tucked"),
   };
+  const tag = { [TYPE]: [ref("sys.tag")] };
   const probe = await add("probe", ROOT, {
     [TYPE]: [ref("sys.tag")],
     "sys.f.fields": Object.values(f).map(ref),
@@ -335,7 +405,8 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
     "sys.f.fields": [ref(done)],
     "sys.f.tag.check": [ref(done)],
   });
-  const ada = await add("Ada", ROOT);
+  const friend = await add("friend", ROOT, { [TYPE]: [ref("sys.tag")] });
+  const ada = await add("Ada", ROOT, { [TYPE]: [ref(friend)] });
   const linus = await add("Linus", ROOT);
 
   const grid = await add("The outline grid", ROOT, {
@@ -347,9 +418,13 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
   await add("A grandchild", await add("Its child", open));
   await add("Hidden child", await add("A collapsed parent", grid));
   await add("A row with a box", grid, { [TYPE]: [ref(chore)] });
+  // Enough tags to wrap, one of them long.
+  await add("A row with words for more than half of its line, and tags after them", grid, {
+    [TYPE]: [ref(friend), ref(await add("reviewed with everybody outside", ROOT, tag)), ref(probe)],
+  });
   await add("A row with every field type", grid, {
     [TYPE]: [ref(probe)],
-    [f.text]: [str("plain words")],
+    [f.text]: [str("plain words"), str("unbroken".repeat(20))],
     [f.number]: [num(42)],
     [f.date]: [str("2026-11-20")],
     [f.url]: [str("https://example.com/a/long/link")],
@@ -535,6 +610,33 @@ function gridDrift(page: Page) {
       }
     };
 
+    // Tags after words stand on the middle of the line they share, end where
+    // the line ends, wrapped or not, and leave the words half of it.
+    const checkTags = () => {
+      for (const row of document.querySelectorAll('[data-node-row="true"], [data-ref-value]')) {
+        const chips = [...row.querySelectorAll("[data-tag-chip]")].map((el) =>
+          el.getBoundingClientRect(),
+        );
+        const line = firstLetter(row.querySelector(".node-content") ?? row);
+        const first = chips[0];
+        if (first === undefined || line === null) continue;
+        const what = `tags of "${words(row)}"`;
+        const middle = line.top + line.height / 2;
+        // A chip that does not fit after a value's name takes the next line.
+        if (first.top < line.bottom)
+          near(`${what} middle`, origin + middle, origin + first.top + first.height / 2);
+        const trailing = row.querySelector("[data-node-trailing]");
+        const end = trailing?.parentElement?.getBoundingClientRect();
+        if (end === undefined) continue;
+        const lines = new Map<number, number>();
+        for (const chip of chips)
+          lines.set(chip.top, Math.max(lines.get(chip.top) ?? 0, chip.right));
+        for (const right of lines.values()) near(`${what} end`, end.right, right);
+        if (Math.min(...chips.map((chip) => chip.left)) < end.left + end.width / 2 - 1)
+          off.push(`${what}: they take more than half of the line`);
+      }
+    };
+
     // Field rows: the type glyph on the glyph column, the name on the text
     // column, and every value of one depth on one value column, a
     // reference's bullet hung before it.
@@ -553,6 +655,16 @@ function gridDrift(page: Page) {
           near(`${what} height`, rowH + 2 * 4 + 2, row.getBoundingClientRect().height);
         const letter = firstLetter(value);
         if (letter === null) continue;
+        // The name is on its first value's line.
+        const name = firstLetter(row.querySelector("[data-field-name]"));
+        if (name !== null)
+          near(
+            `${what} line`,
+            origin + letter.top + letter.height / 2,
+            origin + name.top + name.height / 2,
+          );
+        for (const text of value?.querySelectorAll('[data-editable-text="true"]') ?? [])
+          if (text.scrollWidth > text.clientWidth) off.push(`${what}: a value's word is cut`);
         const column = valueAt.get(d) ?? letter.left;
         valueAt.set(d, column);
         near(`${what} value`, column, letter.left);
@@ -603,6 +715,7 @@ function gridDrift(page: Page) {
 
     checkHead();
     checkRows();
+    checkTags();
     checkFields();
     checkOthers();
     return { off, checked };

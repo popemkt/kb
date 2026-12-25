@@ -3264,7 +3264,7 @@ same lane. One path to a client, whatever a node's provenance.
   one parent holds the conditions that ask for them, and `unheld` names
   nothing exactly when the query answers the node.
   `node.add`'s `matching` (a query node) adds what its query requires,
-  so `kb add "…" --matching <query>`, an MCP call and the page's "+ Add"
+  so `kb add "…" --matching <query>`, an MCP call and the page's add row
   in a query's results or a view's group make one node one way
   (DESIGN-UI.md → Adding to a frame).
 - **Transitive reach** is a `:where` clause in that subset, written as a rule

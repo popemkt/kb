@@ -101,6 +101,9 @@ describe("shared outline components (W8b)", () => {
     );
     expect(html).toContain('data-tag-chip-group="true"');
     expect(html).toContain("flex-wrap");
+    // As wide as it is given: where it shares a line with words, that line's
+    // rule caps it (`.kb-text-trailing`).
+    expect(html).not.toMatch(/max-w-\[|\d+rem/);
     expect(html).not.toMatch(/\bh-6\b/);
     expect(html).not.toMatch(/h-\[\d+px\]/);
   });

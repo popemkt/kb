@@ -105,7 +105,7 @@
   --label-tracking: 0.025em;
   --label-variation: normal;
   --label-ink: currentcolor;
-  --palette-mark: "";
+  --palette-mark: none;
   --palette-bar: none;
   --palette-bar-width: 0px;
   /* No art; round corners, upright chips. */
