@@ -179,14 +179,18 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
     >
       {/* The views scroll where they do not fit, and the bar's own buttons stay in sight. */}
       <div className="-m-0.5 flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.5">
-        {options.map(({ key: option, picker }) => (
+        {options.map(({ key: option, picker: { icon: Icon } }) => (
           <BarButton
             key={option.id}
             chosen={view === option}
-            glyph={<span aria-hidden="true">{picker.glyph}</span>}
+            glyph={
+              Icon === undefined ? null : (
+                <Icon size={12} weight={view === option ? "bold" : "regular"} aria-hidden />
+              )
+            }
             text={option.label}
-            // In a host with little room (its `viewbar` container), glyphs only: one row, never split.
-            textClassName="@max-[30rem]/viewbar:hidden"
+            // In a host with little room (its `viewbar` container), icons only: one row, never split.
+            textClassName={cn(Icon !== undefined && "@max-[30rem]/viewbar:hidden")}
             data-mode-button={localIdOf(option)}
             aria-label={option.label}
             title={option.label}

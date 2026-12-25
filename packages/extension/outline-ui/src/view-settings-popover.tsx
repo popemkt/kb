@@ -133,7 +133,7 @@ export function ViewSettingsPopoverHost() {
       style={place}
       onClick={(e) => e.stopPropagation()}
     >
-      <div data-view-settings-popover="true" data-frame-id={frameId}>
+      <div className="kb-view-settings" data-view-settings-popover="true" data-frame-id={frameId}>
         <ViewSettingsSections frameId={frameId} />
         <h3 className="px-1.5 pt-0.5 pb-0.5 text-meta text-foreground/40">Filters</h3>
         {config.filters.length === 0 ? (

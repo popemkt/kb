@@ -51,12 +51,7 @@ const OUTLINE_VIEWS = [
     placements: ["inline"],
     sample: { filters },
     Component: ListFrameView,
-    picker: {
-      order: 0,
-      glyph: "≡",
-      icon: ListBulletsIcon,
-      iconWeight: "regular",
-    },
+    picker: { order: 0, icon: ListBulletsIcon },
   }),
   provideView(OutlineSnippetView, {
     placements: ["inline"],

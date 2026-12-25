@@ -138,6 +138,13 @@ test("a frame's group, fields and page size are set from its view settings", asy
     "group by: status",
   );
   await expect(page.getByText("Doing", { exact: true }).first()).toBeVisible();
+  // Every setting's name is drawn whole.
+  const cut = await popover
+    .locator("[data-field-name] > span")
+    .evaluateAll((names) =>
+      names.filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.textContent),
+    );
+  expect(cut).toEqual([]);
   await settled(page);
   await page.screenshot({ path: testInfo.outputPath("view-settings-board.png") });
   await page.keyboard.press("Escape");

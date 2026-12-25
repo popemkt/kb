@@ -612,9 +612,12 @@ const CalendarChip = memo(function CalendarChip({
         className={cn(
           calendarChipClass,
           calendarChipInk,
+          // The chip's inked edge is its mark: its line has no glyph column, so its words have the chip's width.
+          "gap-0 [--kb-glyph:0px] [--kb-text-inset:0px]",
           // The row's text at the chip's density: its label type, clamped in a month's cell unless edited.
-          "!min-h-0 touch-auto py-px [&>.node-content]:min-h-0 [&>.node-content]:px-0",
-          "[&>.node-content_*]:min-h-0 [&_.kb-text-row]:text-label [&_.kb-text-row]:leading-tight",
+          "!min-h-0 touch-auto items-center py-px pointer-coarse:!min-h-6",
+          "[&_.node-content]:min-h-0 [&_.node-content]:px-0 [&_.node-content_*]:min-h-0",
+          "[&_.kb-text-row]:text-label [&_.kb-text-row]:leading-tight",
           isActive && "select-text",
           !isActive && lines === 2 && "[&_.kb-text-row]:line-clamp-2",
         )}

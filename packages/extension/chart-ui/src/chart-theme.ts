@@ -24,6 +24,22 @@ function typeStep(step: "label" | "meta" | "ui", fallback: number): number {
 // (--chart-1..5) and no categorical palette; categories reorder the ramp.
 const CATEGORY_STEPS = [3, 5, 2, 4, 1] as const;
 
+/** The room between two bars, as a share of the step from one to the next. */
+const BAR_GAP = 0.3;
+
+/** The least room between two labels of an axis, in px. */
+const LABEL_GAP = 8;
+
+/**
+ * How wide a label under an x axis may be, in px: under a bar, the bar's own
+ * step, so each bar keeps its name, cut short where it is longer; no less
+ * than 80, below which `labelOverlap` leaves labels out rather than cut them
+ * to a letter or two. An axis with no bars has no step to keep to.
+ */
+const X_LABEL_LIMIT = {
+  expr: `bandwidth('x') > 0 ? max(80, bandwidth('x') / ${1 - BAR_GAP} - ${LABEL_GAP}) : 140`,
+};
+
 /** The Vega-Lite config every kb chart is drawn under, for the appearance showing now. */
 export function chartTheme(): Record<string, unknown> {
   const ink = readTokenColor("--foreground");
@@ -67,12 +83,13 @@ export function chartTheme(): Record<string, unknown> {
       titlePadding: 10,
       labelFlush: false,
       labelOverlap: true,
+      labelSeparation: LABEL_GAP,
     },
-    axisX: { grid: false, domain: true, labelAngle: 0, labelLimit: 140 },
+    axisX: { grid: false, domain: true, labelAngle: 0, labelLimit: X_LABEL_LIMIT },
     axisY: { domain: false, gridDash: [2, 3] },
     axisBand: { grid: false },
     axisQuantitative: { tickCount: 5 },
-    scale: { bandPaddingInner: 0.3, bandPaddingOuter: 0.15 },
+    scale: { bandPaddingInner: BAR_GAP, bandPaddingOuter: 0.15 },
     legend: { ...guideLabel, ...guideTitle, symbolType: "circle", symbolSize: 64, rowPadding: 6 },
     header: { ...guideLabel, ...guideTitle },
     mark: { color: accent, tooltip: true },

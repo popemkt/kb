@@ -2,13 +2,15 @@
  * The tucked view bar and the keyboard (DESIGN-UI.md → Outline layout → The
  * page's title): opening it, closing it, and closing the settings that held
  * it open each take away the button that was pressed, and none of them
- * leaves the keyboard on nothing. Its buttons are a finger wide to a finger.
+ * leaves the keyboard on nothing. Its buttons are a finger wide to a finger,
+ * and each view's is told apart by its icon alone, as a narrow bar draws it.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
+import { collectionsUiPlugin } from "@kb/collections-ui";
 import { ViewToolbar } from "@kb/outline-ui";
 import { browserHost, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -29,7 +31,7 @@ describe("the tucked view bar", () => {
   let root: Root;
 
   beforeAll(() => {
-    syncPagePlugins([outlineUiPlugin]);
+    syncPagePlugins([outlineUiPlugin, collectionsUiPlugin]);
     dom = installDomGlobals();
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   });
@@ -110,5 +112,22 @@ describe("the tucked view bar", () => {
       (each) => !each.className.split(" ").includes("pointer-coarse:min-w-11"),
     );
     expect(narrow).toEqual([]);
+  });
+
+  it("draws each view by an icon no other view has, and its name", async () => {
+    await press("View options");
+    const views = [...container.querySelectorAll("[data-mode-button]")];
+    expect(views.map((view) => view.textContent)).toEqual([
+      "List",
+      "Table",
+      "Board",
+      "Cards",
+      "List with detail",
+      "Calendar",
+    ]);
+    // The one chosen is drawn bold, which is its state and not its picture.
+    const drawn = views.map((view) => view.querySelector("svg > path")?.getAttribute("d"));
+    expect(drawn).not.toContain(undefined);
+    expect(new Set(drawn).size).toBe(views.length);
   });
 });

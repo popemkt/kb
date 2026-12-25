@@ -812,7 +812,7 @@ function frameViewCommands(ctx: CommandContext): {
               const Icon = picker.icon;
               return {
                 label: `View as: ${key.label}`,
-                icon: Icon === undefined ? null : <Icon size={14} weight={picker.iconWeight} />,
+                icon: Icon === undefined ? null : <Icon size={14} />,
               };
             },
             run: (c) => nodeAction(c, (nodeId, writes) => writes.setFrameView(nodeId, key)),

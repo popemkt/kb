@@ -356,6 +356,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a per-axis typed buffer in TransformInput
 - **node** — `01M420HFRQHBNYSPD0KCMJZ0Y7`
 
+### GAP: a month calendar in a narrow pane still draws chips, and breaks their words
+
+- **expected** — A month in a pane as narrow as a phone is laid out as on a phone: a dot per row in each day, and the open day's rows under the grid.
+- **current** — The phone layout follows the window (useNarrowViewport), not the pane, so with three panes open at 1280 a day is about 45px wide and a chip breaks a word across its two lines (Lisbo / n).
+- **impact** — A month in one of several panes can be read, but its longer names are broken or cut after a few letters.
+- **closes** — The calendar view, and the row walk that skips the rows a phone month does not draw, choose the phone month by the frame's own width.
+- **node** — `01MAQR95H7QF21SN1E6TR1WD7X`
+
 ### GAP: a mutant is visible only to its own package's tests
 
 - **expected** — Every test that exercises a mutated file can kill its mutants: the shard for operations/src/map.ts (the CLI's argument mapper) runs cli.test.ts too, and a shard's tests are the ones that reach its files through imports.

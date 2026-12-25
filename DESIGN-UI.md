@@ -1774,6 +1774,8 @@ An inline mark never moves it:
   the 120px column and cuts. A Settings row (`kb-setting`) takes Settings'
   wider column (`--kb-setting-label`) and draws a setting's whole name,
   wrapped where it must, because a family's settings read as sentences. A
+  view's settings popover (`kb-view-settings`) draws whole names too, in a
+  column a popover has room for (`--kb-view-setting-label`). A
   card (`view-card`) is narrow, so it takes a narrower column
   (`--kb-card-label`) and gives its values the room.
 - **A reference says its name first.** In a value the name of the node it
@@ -1784,6 +1786,9 @@ An inline mark never moves it:
 A block, such as a table, a board or a still preview's box, starts where a
 child row's box does, on the child's glyph column. Its rows, if it draws
 any, take that depth's columns.
+
+- **A calendar's chip has no columns.** Its inked edge is its mark, so its
+  line sets both widths to nothing and its words have the chip's whole width.
 
 #### The page's title
 
@@ -4559,8 +4564,8 @@ config. A family's key extends `ViewKey` under a discriminant, `family`
 (`graph.renderer`, `outline.frame`), with what that host must know before it
 renders one; keys are data (`@kb/views` knows no kernel, React or
 store). A picker names a view by its key's `label`; how it shows it
-(`picker`: its `order` among the family, and where the family has them a
-glyph, an icon and a `sys.command` node) is presentation, so it is part of the view's contribution, not of its
+(`picker`: its `order` among the family, and where the family has them an
+icon and a `sys.command` node) is presentation, so it is part of the view's contribution, not of its
 key; `provideView` requires it for a key with a `family`, and takes none
 for a key without. A family is enumerated one way: `familyViews` over `ViewPoint`, which
 keeps the views of that family that are provided, in `picker.order`. While
@@ -4616,9 +4621,10 @@ how the stored name resolves to the key among them.
   while both fit, the title keeping a few words' width (8rem), and on its
   own line under it when they do not. It stays
   one row: in a head narrower than 30rem (its `viewbar` container) each view
-  shows its glyph only, named by its label (`aria-label`, tooltip), and in a
+  shows its icon only, named by its label (`aria-label`, tooltip), and in a
   toolbar that still does not fit the views scroll sideways, so its Query,
-  its settings and its × stay in sight. Every one of them, the toolbar's settings
+  its settings and its × stay in sight. A view has one icon wherever it is
+  picked, and no two frame views share one. Every one of them, the toolbar's settings
   included, writes the frame's view node (`planEditFrameView`), making it on
   the first edit; none writes the frame's own props. A view node's
   settings are fields its seed hides from field rows (DESIGN.md → Data
@@ -4876,7 +4882,7 @@ how the stored name resolves to the key among them.
   the row's text as the host edits it (`RowText`), drawn as the routines
   calendar draws an instance (`calendarChipClass`, the one class list both
   chips are drawn with: radius, inked edge, label type and density), so the
-  two calendars read as one family.
+  two calendars read as one family. To a finger a chip is 24px tall.
   A month lays its days in a grid of weeks, the routines calendar's month
   grid (`MonthGrid`). Every cell is one height, so a busy day never grows
   its week: a chip's text takes two lines at most, cut unless it is being
@@ -5332,7 +5338,10 @@ every node by its key) reach it with nothing of its own.
   which hold no `var()`): ink and muted ink for text, the rule colour for
   grids and domains, the accent for a single series, the chart ramp
   (`--chart-1…5`) for magnitude, the UI face and the label, meta and ui type
-  steps. It is read again when `useAppearance().key` changes. A spec's own
+  steps. The names under an x axis stand 8px apart at least, and a bar's is
+  cut to the bar's own step, so each bar keeps its name; where that is under
+  80px, some names are left out instead.
+  It is read again when `useAppearance().key` changes. A spec's own
   `config` wins over it. Categories reorder the ramp for contrast, because a
   design system carries no categorical palette (GAP [[01M4187DVGXP15CV2JX8Z5Q6V2]]).
 - **Its settings are edited as what they are.** The `{ }` toggle opens the
@@ -6420,6 +6429,11 @@ as they are, since a person's Cloud project registered them.
   opens a little above the current hour on today, else above the day's first
   timed instance (or seven when it has none), so that hour's label is drawn
   whole.
+- **A chip with little room.** Its name is cut with an ellipsis. A time is
+  shown whole or not at all, because a time cut short reads as another time:
+  first its end is left out, then its start. With no room for a letter of its
+  name, the chip is its dot. Where it stands on the grid and its tooltip say
+  the rest.
 - **The editor.** Title, the day (a button that opens a month: arrows move
   a day or a week, Page Up and Page Down a month, Enter picks), All day as
   a switch, and start and end times typed ("930", "9:30pm") or picked from

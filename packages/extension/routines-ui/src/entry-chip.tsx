@@ -27,7 +27,13 @@ export interface EntryChipProps {
   readonly onOpen: (element: HTMLElement) => void;
 }
 
-/** One instance as the month and the week draw it: its calendar's ink, its state, its sync dot. */
+/**
+ * One instance as the month and the week draw it: its calendar's ink, its
+ * state, its sync dot. Its name is cut with an ellipsis where the chip is
+ * narrow; a time never is, since a time cut short reads as another time, so
+ * what of it does not fit is left out. The chip's place on the grid and its
+ * tooltip say it.
+ */
 export function EntryChip({
   entry,
   calendar,
@@ -65,7 +71,8 @@ export function EntryChip({
       onKeyDown={onKeyDown}
       className={cn(
         calendarChipClass,
-        block ? "flex-col items-start py-0.5" : "items-center py-px",
+        "@container",
+        block ? "flex-col py-0.5" : "items-center py-px",
         inkOf(calendar),
         STATES[entry.state],
         ghost && "pointer-events-none opacity-40",
@@ -75,13 +82,18 @@ export function EntryChip({
         <StatusDot status={entry.status} calendarMode={calendar?.mode} />
         {entry.state === "done" ? <CheckIcon size={10} weight="bold" className="shrink-0" /> : null}
         {times !== null && !block ? (
-          <span className="shrink-0 text-muted-foreground">{times.start}</span>
+          <span className="shrink-0 text-muted-foreground @max-[6rem]:hidden">{times.start}</span>
         ) : null}
-        <span className="min-w-0 truncate">{entry.title === "" ? "Untitled" : entry.title}</span>
+        {/* A chip with no room for a letter and an ellipsis is its dot alone. */}
+        <span className="min-w-0 truncate @max-[1.5rem]:hidden">
+          {entry.title === "" ? "Untitled" : entry.title}
+        </span>
       </span>
       {times !== null && block ? (
-        <span className="truncate text-muted-foreground">
-          {times.start}–{times.end}
+        // One line high, so an end that wraps to a second is out of sight.
+        <span className="-mr-1 flex max-h-lh flex-wrap overflow-hidden text-muted-foreground @max-[2rem]:hidden">
+          <span>{times.start}</span>
+          <span>–{times.end}</span>
         </span>
       ) : null}
     </button>

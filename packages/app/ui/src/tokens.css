@@ -46,6 +46,8 @@
   --kb-edge-fade: calc(48px * var(--density));
   /* Settings' label column: a setting's name is a sentence, drawn whole. */
   --kb-setting-label: 200px;
+  /* A view's settings' label column: a setting's name there is a word or two. */
+  --kb-view-setting-label: 136px;
 }
 
 @layer components {
@@ -90,6 +92,13 @@
    * for it wraps instead of being cut short (FieldName in @kb/ui-sdk). */
   .kb-setting {
     --kb-field-label: var(--kb-setting-label);
+    --kb-field-name-space: normal;
+  }
+
+  /* A view's settings (ViewSettingsPopoverHost in @kb/outline-ui): their
+   * names are drawn whole too, in the column a popover has room for. */
+  .kb-view-settings {
+    --kb-field-label: var(--kb-view-setting-label);
     --kb-field-name-space: normal;
   }
 

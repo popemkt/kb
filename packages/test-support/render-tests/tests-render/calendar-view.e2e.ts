@@ -4,24 +4,36 @@
 // takes the room a board does, its chips are drawn at the routines
 // calendar's density, two lines of label type at most in a month's cell so a
 // busy day never grows its week, and a week's columns list their rows whole.
+// A chip's words have its whole width, and an event on the routines calendar's
+// week never shows part of a time.
 // The browser's clock is pinned, so the month shown is the same on every run.
-import type { APIRequestContext } from "playwright/test";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const FRAME = "cal.frame";
 const ref = (v: string) => ({ t: "ref", v });
 const str = (v: string) => ({ t: "str", v });
+/** A field of the routines family, by its last word. */
+const routine = (key: string) => `sys.f.routines.${key}`;
 
-async function action(request: APIRequestContext, id: string, input: Record<string, unknown>) {
+async function action<T>(
+  request: APIRequestContext,
+  id: string,
+  input: Record<string, unknown>,
+): Promise<T> {
   const response = await request.post("/api/action", { data: { id, input } });
-  expect((await response.json()).status).toBe("succeeded");
+  const receipt = (await response.json()) as { status: string; output: T };
+  expect(receipt.status, JSON.stringify(receipt)).toBe("succeeded");
+  return receipt.output;
 }
 
-test("a month's chips take two lines at most, a busy day keeps its week's height, and a week lists rows whole", async ({
-  page,
-  request,
-}) => {
+/** The page of `FRAME`, its rows (id, text, due) shown as a calendar by their date. */
+async function calendarOf(
+  page: Page,
+  request: APIRequestContext,
+  rows: readonly (readonly [id: string, text: string, due: string])[],
+): Promise<Locator> {
   await page.clock.setFixedTime(new Date("2026-11-14T10:00:00"));
   await action(request, "node.add", {
     id: "cal.f.due",
@@ -33,12 +45,6 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
     ],
   });
   await action(request, "node.add", { id: FRAME, text: "Plan", parent: ROOT, position: 0 });
-  const rows = [
-    ["cal.n.1", "A row whose text is far longer than any day's cell is wide", "2026-11-11"],
-    ["cal.n.2", "Second on Wednesday", "2026-11-11"],
-    ["cal.n.3", "Third on Wednesday", "2026-11-11"],
-    ["cal.n.4", "Short", "2026-11-19"],
-  ] as const;
   for (const [id, text, due] of rows)
     await action(request, "node.add", {
       id,
@@ -60,8 +66,19 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
   await expect(page.locator('[role="option"]').filter({ hasText: /^\s*Due\s*$/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
+  return page.locator(`[data-calendar-view][data-frame-id="${FRAME}"]`);
+}
 
-  const view = page.locator(`[data-calendar-view][data-frame-id="${FRAME}"]`);
+test("a month's chips take two lines at most, a busy day keeps its week's height, and a week lists rows whole", async ({
+  page,
+  request,
+}) => {
+  const view = await calendarOf(page, request, [
+    ["cal.n.1", "A row whose text is far longer than any day's cell is wide", "2026-11-11"],
+    ["cal.n.2", "Second on Wednesday", "2026-11-11"],
+    ["cal.n.3", "Third on Wednesday", "2026-11-11"],
+    ["cal.n.4", "Short", "2026-11-19"],
+  ]);
   const long = view.locator('[data-calendar-chip="cal.n.1"]');
   await expect(long).toBeVisible();
   // A month's cell is wide enough to read: the grid has the room a board has, the list beside it.
@@ -74,6 +91,17 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
   expect(await text.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe("2");
   expect(await text.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   expect(longBox.height).toBeLessThan(short.height * 2.2);
+
+  // A chip has no bullet, so its words start at its edge, level with its middle.
+  const one = view.locator('[data-calendar-chip="cal.n.4"]');
+  const words = await one.locator(".kb-text-row").evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const { left, top, height } = range.getBoundingClientRect();
+    return { left, middle: top + height / 2 };
+  });
+  expect(words.left - short.x).toBeLessThan(8);
+  expect(Math.abs(words.middle - (short.y + short.height / 2))).toBeLessThan(1);
 
   // Wednesday's three chips do not grow its week past a quiet one.
   const busy = await settledBox(view.locator('[data-calendar-day="2026-11-11"]'));
@@ -88,4 +116,72 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
   const whole = view.locator('[data-calendar-chip="cal.n.1"] .kb-text-row');
   expect(await whole.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   expect(await whole.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe("none");
+});
+
+test.describe("the routines calendar", () => {
+  // Routines is a family `kb ui` hosts, so this runs against `kb ui` itself.
+  test.use({ harnessOptions: { hosted: true } });
+
+  test("an event with little room cuts its name with an ellipsis, and shows no part of a time", async ({
+    page,
+    request,
+  }) => {
+    await page.clock.setFixedTime(new Date("2026-11-14T10:00:00"));
+    await action(request, "extension.switch", { name: "routines", on: true });
+    const { id: calendar } = await action<{ id: string }>(request, "node.add", {
+      text: "Personal",
+      parent: ROOT,
+      props: [
+        { field: "sys.f.type", value: ref("sys.tag.calendar") },
+        { field: routine("sync"), value: ref(`${routine("sync")}.preview`) },
+      ],
+    });
+    // Three at once, an hour each, and one too short for two lines.
+    for (const [text, at, minutes] of [
+      ["Review the plan with everybody", "12:00", 60],
+      ["Lunch with the climbing group", "12:10", 60],
+      ["Call the landlord", "12:20", 60],
+      ["Standup in the big room", "09:00", 15],
+    ] as const)
+      await action(request, "node.add", {
+        text,
+        parent: ROOT,
+        props: [
+          { field: "sys.f.type", value: ref("sys.tag.routine") },
+          { field: routine("calendar"), value: ref(calendar) },
+          { field: routine("starts"), value: str("2026-11-12") },
+          { field: routine("at"), value: str(at) },
+          { field: routine("duration"), value: { t: "num", v: minutes } },
+        ],
+      });
+    for (const width of [1280, 640, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/calendar/week/2026-11-12");
+      const events = page.locator("[data-entry]");
+      await expect(events).toHaveCount(4);
+      // A chip's own column has room for some of its name at any width.
+      await expect(page.getByText("Standup in the big room", { exact: true })).toBeVisible();
+      for (const event of await events.all()) {
+        const shown = await event.evaluate((chip) => {
+          const box = chip.getBoundingClientRect();
+          const parts = [...chip.querySelectorAll("span")].filter(
+            (part) => part.childElementCount === 0 && part.textContent !== "",
+          );
+          return parts.flatMap((part) => {
+            const { left, right, top } = part.getBoundingClientRect();
+            const line = part.parentElement?.getBoundingClientRect();
+            if (line === undefined || right === left || top > line.bottom - 1) return [];
+            const cut = part.scrollWidth > part.clientWidth && part.clientWidth > 0;
+            const whole = left >= box.left && right <= box.right + 0.5;
+            return [{ text: part.textContent, whole, room: cut ? right - left : Infinity }];
+          });
+        });
+        for (const { text, whole, room } of shown) {
+          expect(whole, `${text} at ${width}`).toBe(true);
+          // Cut, it has room for a letter and its ellipsis.
+          expect(room, `${text} at ${width}`).toBeGreaterThan(12);
+        }
+      }
+    }
+  });
 });
