@@ -69,10 +69,7 @@ export function AddRow({ onAdd, atRest = true, label, className, ...rest }: AddR
       tabIndex={tab}
       aria-label={label}
       title={label}
-      className={cn(
-        "group/ghost cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-        className,
-      )}
+      className={cn("group/ghost cursor-pointer rounded-sm", className)}
       data-ghost-at-rest={atRest || undefined}
       onClick={onAdd}
       onKeyDown={(e) => {

@@ -155,7 +155,6 @@ function AxisGizmo({
             className={cn(
               "absolute flex items-center justify-center rounded-full font-semibold leading-none",
               "-translate-x-1/2 -translate-y-1/2 transition-transform hover:scale-115",
-              "focus-visible:outline-2 focus-visible:outline-ring",
               end.sign === 1 ? "h-4 w-4 text-micro text-background" : "h-3 w-3 border-2",
               end.view === null && "pointer-events-none",
             )}

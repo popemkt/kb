@@ -553,20 +553,22 @@ export function NumberSurface(props: ValueSurfaceProps) {
 /**
  * A checkbox value: a real checkbox, not a switch (a switch reads as a device
  * setting). The slot owns the toggle; this is a button so it is a Tab stop
- * and Space or Enter activate it. Unset and off look the same.
+ * and Space or Enter activate it: the line's square around the mark drawn,
+ * and a finger wide to a finger. Unset and off look the same.
  */
 export function CheckboxSurface({ value }: ValueSurfaceProps) {
   const on = value.t === "bool" && value.v;
   const tab = useRowTab();
   return (
-    <span className="flex h-6 items-center px-1">
+    <span className="flex kb-finger-targets">
       <button
         type="button"
         role="checkbox"
         tabIndex={tab}
         aria-checked={on}
         aria-label={on ? "Checked" : "Unchecked"}
-        className="group/check flex shrink-0 rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        className="group/check flex size-6 shrink-0 cursor-pointer items-center rounded-xs px-1"
+        data-icon-button="md"
       >
         <CheckMark checked={on} />
       </button>
@@ -680,7 +682,6 @@ export function ColorSwatchEditor({
             aria-pressed={selected}
             className={cn(
               "group/swatch flex size-6 shrink-0 items-center justify-center rounded-sm",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
             )}
             onClick={() => {
               setCustom(hex);
@@ -709,8 +710,8 @@ export function ColorSwatchEditor({
         aria-label="Custom color hex"
         className={cn(
           "ml-1 h-5 w-[5.5rem] rounded-sm border border-border bg-transparent px-1",
-          "font-mono text-label text-foreground/60 outline-none",
-          "placeholder:text-faint-foreground focus:border-foreground/25",
+          "font-mono text-label text-foreground/60",
+          "placeholder:text-faint-foreground",
         )}
         onChange={(e) => setCustom(e.target.value)}
         onBlur={() => {

@@ -187,7 +187,7 @@ export function Disclosure({
             aria-expanded={open}
             aria-controls={body}
             data-settings-fold={id}
-            className={`flex items-center gap-1.5 rounded-sm text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${TOGGLE_CLASS[level]}`}
+            className={`flex items-center gap-1.5 rounded-sm text-left ${TOGGLE_CLASS[level]}`}
             onClick={() => setFold(id, !open)}
           >
             <CaretRightIcon

@@ -113,7 +113,7 @@ export function RowPreview({
         tabIndex={tab}
         aria-label={`Open in ${opening.label}`}
         title={`Open in ${opening.label}`}
-        className="relative w-full cursor-pointer overflow-hidden rounded-md border border-border bg-foreground/[0.02] outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        className="relative w-full cursor-pointer overflow-hidden rounded-md border border-border bg-foreground/[0.02]"
         style={{ height: opening.settings.height }}
         onClick={open}
         onKeyDown={(e) => {

@@ -418,7 +418,7 @@ function CalcCell({
         <Reveal by="column" touch="rest">
           <button
             type="button"
-            className="rounded-xs px-1 text-faint-foreground outline-none pointer-coarse:min-h-6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/60"
+            className="rounded-xs px-1 text-faint-foreground pointer-coarse:min-h-6 hover:text-foreground"
             aria-label={`Calculate ${column.label}`}
             onClick={choose}
           >
@@ -440,7 +440,7 @@ function CalcCell({
       <span className="inline-flex items-baseline gap-1">
         <button
           type="button"
-          className="rounded-xs px-1 text-foreground/35 outline-none hover:text-foreground/60 focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="rounded-xs px-1 text-foreground/35 hover:text-foreground/60"
           aria-label={`${CALCULATION_LABELS[calc]} of ${column.label}: change`}
           onClick={choose}
         >
@@ -448,7 +448,7 @@ function CalcCell({
         </button>
         <button
           type="button"
-          className="rounded-xs px-0.5 font-medium text-foreground/75 tabular-nums outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-default disabled:hover:bg-transparent"
+          className="rounded-xs px-0.5 font-medium text-foreground/75 tabular-nums hover:bg-foreground/[0.06] disabled:cursor-default disabled:hover:bg-transparent"
           aria-label={`${CALCULATION_LABELS[calc]} of ${column.label}: ${shown}, copy`}
           title="Copy"
           data-calc-result="true"

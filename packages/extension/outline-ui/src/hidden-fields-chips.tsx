@@ -49,7 +49,6 @@ const CHIP = cn(
   "bg-foreground/5 text-meta leading-none text-muted-foreground",
   "hover:bg-foreground/10 hover:text-foreground",
   "transition-colors duration-100 motion-reduce:transition-none",
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
 );
 
 /** The keys that walk the line's chips, and the keys that leave it, by direction. */

@@ -128,6 +128,17 @@
     "node/no-process-env": "error",
     "react/rules-of-hooks": "error",
     "react/button-has-type": "error",
+    "react/forbid-elements": [
+      "error",
+      {
+        "forbid": [
+          {
+            "element": "select",
+            "message": "Every choice from a closed set is EnumSelect (@kb/ui-sdk): it says that it opens and that it has the focus, and is searched past ten (DESIGN-UI.md → Cross-surface polish)."
+          }
+        ]
+      }
+    ],
     "react/no-danger": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
     "anti-slop/no-reflect-apply": "error",

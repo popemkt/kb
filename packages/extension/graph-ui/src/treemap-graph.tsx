@@ -116,7 +116,7 @@ export function TreemapGraph({
               aria-pressed={selected}
               title={`${node.label} · ${node.weight}`}
               className={cn(
-                "kb-graph-move absolute overflow-hidden text-left text-foreground hover:shadow-raised focus-visible:outline-2 focus-visible:outline-ring",
+                "kb-graph-move absolute overflow-hidden text-left text-foreground hover:shadow-raised",
                 // A tile no wider than its two edges is drawn without them, or it would be drawn larger than its share.
                 Math.min(width, height) > 2 &&
                   "rounded-md border border-border hover:border-foreground/40",

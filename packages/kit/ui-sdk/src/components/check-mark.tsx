@@ -15,7 +15,7 @@ export function CheckMark({ checked }: { checked: boolean }) {
         "transition-colors duration-100 motion-reduce:transition-none",
         checked
           ? "border-primary/70 bg-primary/10 text-primary"
-          : "border-foreground/25 group-hover/check:border-foreground/45",
+          : "border-faint-foreground group-hover/check:border-foreground",
       )}
     >
       {checked && <CheckIcon size={10} weight="bold" />}

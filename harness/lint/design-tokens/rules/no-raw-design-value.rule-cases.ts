@@ -39,6 +39,11 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
     // Colour data outside components (the tag-colour hash) is not UI styling.
     { code: `const PALETTE = ["#ef4444", "#f97316"];`, filename: LIB },
     { code: `const PALETTE = ["#ef4444", "#f97316"];`, filename: HALF_LIB },
+    // The page draws the focus ring: a control gives its own words a stronger ink, and moves the ring.
+    {
+      code: `const c = "focus-visible:opacity-100 focus:bg-primary/8 has-focus-visible:kb-ring -outline-offset-2 outline-none ring-2 ring-primary/60";`,
+      filename: COMPONENT,
+    },
     // A '#' that is not a colour: tag text, anchors.
     { code: `const t = "#todo and #gap"; const h = "#section-2";`, filename: COMPONENT },
   ],
@@ -48,6 +53,12 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       code: `const c = "px-2 text-[11px] text-[0.8rem] text-[calc(1em+2px)] text-[120%]";`,
       filename: COMPONENT,
       errors: Array.from({ length: 4 }, () => at("arbitraryTextSize")),
+    },
+    {
+      name: "a focus ring of a component's own, as a ring and as an outline",
+      code: `const c = "focus-visible:ring-2 focus-visible:ring-primary/60 focus:ring-1 focus-visible:outline focus-visible:outline-primary focus:outline-none group-focus-visible/row:ring-2 has-[:focus-visible]:ring-2 has-focus-visible:outline-2";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 9 }, () => at("rawFocusRing")),
     },
     {
       name: "arbitrary font size behind variants, in JSX",

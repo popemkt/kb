@@ -40,7 +40,6 @@
   --sidebar-accent: oklch(0.33 0.014 90);
   --sidebar-accent-foreground: oklch(0.89 0.028 95);
   --sidebar-border: oklch(0.53 0.022 90);
-  --sidebar-ring: oklch(0.33 0.014 90);
   --warning: oklch(0.4 0.085 70);
   --tag-ink-mix: 84%;
   --success: oklch(0.42 0.08 140);
@@ -160,7 +159,6 @@
   --sidebar-accent: oklch(0.82 0.03 95);
   --sidebar-accent-foreground: oklch(0.22 0.008 90);
   --sidebar-border: oklch(0.86 0.03 95 / 24%);
-  --sidebar-ring: oklch(0.72 0.024 92);
   --warning: oklch(0.8 0.1 75);
   --tag-ink-mix: 30%;
   --success: oklch(0.76 0.09 140);

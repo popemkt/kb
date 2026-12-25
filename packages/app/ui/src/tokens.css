@@ -150,6 +150,12 @@
     word-break: break-all;
   }
 
+  /* It cuts what stands outside it, so what is focused in it draws the page's
+   * ring (`kb-ring`) inside its own box. */
+  .kb-text-clamp :focus-visible {
+    outline-offset: -2px;
+  }
+
   .kb-chip,
   .kb-tag {
     font-size: var(--type-tag);

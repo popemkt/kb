@@ -2516,9 +2516,11 @@ a line to draw. Debug fields draw every field as a row, and no line.
   many-valued field's, opens the next value, Tab sets it and moves on,
   Escape leaves it.
 - **checkbox** is a checkbox, not a switch. kb draws one box
-  (`CheckMark`), and the browser's is never shown: a setting that is on or
-  off, in a dialog or a panel, is `@kb/ui-sdk`'s `Checkbox`, which draws the
-  same box and is named and pressed by its label's words.
+  (`CheckMark`), its edge an ink of 3:1, and the browser's is never shown: a
+  setting that is on or off, in a dialog or a panel, is `@kb/ui-sdk`'s
+  `Checkbox`, which draws the same box and is named and pressed by its
+  label's words. A press anywhere in the square of a value's line toggles it,
+  44px wide for a finger.
 - **a colour** (`sys.f.color`) is a row of swatches, each a 24px button with
   its colour drawn smaller inside it, the first colour on the value column.
 - **secret** is the reference to where a key lives (`env:NAME`,
@@ -4165,7 +4167,14 @@ The rules that hold everywhere, so no surface re-invents them:
   number of options decides, never the call site, so a set that outgrows a
   menu needs no change where it is asked for. The platform's list has the
   popover's colours (`index.css`), so its words are read in light and dark on
-  every platform.
+  every platform. Either way it is drawn as one control: what is chosen, a
+  caret that says it opens, and the focus ring around both. A frame, where a
+  form wants one, is the class its inputs wear. A `<select>` of its own is
+  refused by `react/forbid-elements`.
+- **What folds away opens by one caret.** A `<details>` draws the app's
+  caret before its summary, turned down while it is open (`index.css`), never
+  the browser's triangle. A summary that draws a caret of its own says
+  `list-none`.
 - **A screen says each thing once.** No subtitle, explaining sentence or
   helper line, and no words in a search box (`SearchField`): an icon says
   what a control is, with its name in its tooltip and for a screen reader. A
@@ -9144,6 +9153,25 @@ is.
   parameters, and no type step names them. The lab's DOM chrome (info card,
   curve panel, scene switcher) is ordinary UI and uses the scale.
 
+### Focus
+
+What holds the keyboard focus wears one ring: 2px of `--ring`, a pixel clear
+of its box and cut to its corner. The page draws it on `:focus-visible`
+(`kb-ring`, `index.css`), so every control has it and none draws its own.
+`--ring` is opaque and at least 3:1 on every ground a control stands on, in
+every design system, light and dark. The contrast guard
+(`lib/design-systems.test.ts`) measures it.
+
+- **A box around the element that holds the focus** wears the same ring by
+  the same name: `has-focus-visible:kb-ring`.
+- **Where something cuts what stands outside a control** (a full-width row
+  in a scroller, a clamped line), the ring is drawn inside it:
+  `-outline-offset-2`.
+- **Text being written shows its caret instead.** `outline-none` is for an
+  editor that is its own surface: a row's text, a title, the box that heads
+  a picker and takes the focus as it opens. A field of a form keeps the
+  ring.
+
 ### Enforcement
 
 Two questions, two mechanisms, one owner each.
@@ -9163,6 +9191,8 @@ system:
   does not own (`drop-shadow-*`, `inset-shadow-*`, `text-shadow-*`);
 - an arbitrary radius (`rounded-[5px]`, `rounded-t-[2px]`);
 - a Tailwind palette colour (`bg-amber-500`, `text-white`);
+- a focus ring of a component's own (`focus-visible:ring-2`,
+  `focus:outline-primary`);
 - in `components/`, and in a `.tsx` module of a family's browser half, a hex
   colour literal.
 

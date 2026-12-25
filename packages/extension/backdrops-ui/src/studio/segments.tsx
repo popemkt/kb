@@ -6,8 +6,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@kb/ui-sdk";
 
-const SEGMENT =
-  "flex h-6 items-center rounded-md px-2 text-meta transition-colors duration-100 focus-visible:outline focus-visible:outline-primary";
+const SEGMENT = "flex h-6 items-center rounded-md px-2 text-meta transition-colors duration-100";
 const segment = (on: boolean) =>
   cn(
     SEGMENT,

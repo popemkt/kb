@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Checkbox, useWireNodes } from "@kb/ui-sdk";
+import { Checkbox, EnumSelect, useWireNodes } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { graphBindingOptions, type GraphBindingOption } from "./graph-bindings";
 import {
@@ -95,32 +95,27 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
           );
         const config = CHANNELS[channel];
         const current = perspective[config.key] ?? "text";
+        const listed = optionsFor(config.field);
+        const label =
+          channel === "size" && perspective.renderer === TreemapView.option
+            ? "Area by"
+            : config.label;
         return (
           <label key={channel} className="block text-label text-foreground/55">
-            {channel === "size" && perspective.renderer === TreemapView.option
-              ? "Area by"
-              : config.label}
-            <select
-              aria-label={
-                channel === "size" && perspective.renderer === TreemapView.option
-                  ? "Area by"
-                  : config.label
-              }
-              className="mt-1 block w-full rounded-xs border border-border bg-popover px-1.5 py-1 text-meta leading-4 text-foreground"
+            {label}
+            <EnumSelect
+              label={label}
+              className="mt-1 w-full rounded-xs border border-border bg-popover px-1.5 py-1 text-meta leading-4 text-foreground"
               value={current}
-              onChange={(e) =>
-                void setLensProp(perspective.id, config.field, sourceValue(e.target.value))
+              options={
+                listed.some((o) => o.value === current)
+                  ? listed
+                  : [...listed, { value: current, label: `Current: ${current}` }]
               }
-            >
-              {optionsFor(config.field).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-              {!optionsFor(config.field).some((o) => o.value === current) ? (
-                <option value={current}>Current: {current}</option>
-              ) : null}
-            </select>
+              onChange={(source) =>
+                void setLensProp(perspective.id, config.field, sourceValue(source))
+              }
+            />
           </label>
         );
       })}

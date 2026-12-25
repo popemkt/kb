@@ -149,7 +149,7 @@ describe("shared outline components (W8b)", () => {
         depth: -1,
         icon: CircleHalfIcon,
         label: "theme",
-        children: createElement("select", null, createElement("option", null, "system")),
+        children: createElement("span", null, "system"),
       }),
     );
     expect(outlineHtml).toContain('data-field-row="true"');

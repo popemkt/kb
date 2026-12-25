@@ -45,7 +45,7 @@ function ResetButton({
   return (
     <button
       type="button"
-      className="rounded-sm p-0.5 text-foreground/45 hover:text-foreground/80 focus-visible:outline focus-visible:outline-primary disabled:opacity-0"
+      className="rounded-sm p-0.5 text-foreground/45 hover:text-foreground/80 disabled:opacity-0"
       aria-label={`Reset ${label} to its default`}
       title="Reset to default"
       disabled={!held}
@@ -118,7 +118,7 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
       <header className="flex items-center gap-1.5">
         <button
           type="button"
-          className="flex flex-1 items-center gap-1.5 rounded-sm text-left font-medium text-foreground/80 hover:text-foreground focus-visible:outline focus-visible:outline-primary"
+          className="flex flex-1 items-center gap-1.5 rounded-sm text-left font-medium text-foreground/80 hover:text-foreground"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((v) => !v)}
         >
@@ -132,7 +132,7 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
         {!collapsed ? (
           <button
             type="button"
-            className="rounded-sm px-1.5 text-label text-foreground/50 hover:text-foreground/80 focus-visible:outline focus-visible:outline-primary disabled:opacity-40"
+            className="rounded-sm px-1.5 text-label text-foreground/50 hover:text-foreground/80 disabled:opacity-40"
             disabled={!anyHeld}
             onClick={() => {
               for (const { holder, knobs } of shown)

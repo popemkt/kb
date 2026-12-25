@@ -25,7 +25,7 @@ import {
 } from "./extension-actions.ts";
 
 const INPUT =
-  "w-full rounded-sm border border-border bg-background px-2 py-1 text-ui text-foreground placeholder:text-faint-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "w-full rounded-sm border border-border bg-background px-2 py-1 text-ui text-foreground placeholder:text-faint-foreground";
 const NO_NAMES: readonly string[] = [];
 
 /** The sheet a person trusts an extension's exact selection in; Decline closes it and trusts nothing. */

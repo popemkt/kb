@@ -169,8 +169,6 @@ export function NodeRow({
         // and the focus ring is drawn on the same box.
         drawnSelected && "bg-primary/8",
         inRange && "rounded-none",
-        interactive &&
-          "outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
         className,
       )}
       style={{ minHeight: "var(--kb-row-h)" }}

@@ -79,7 +79,7 @@ function Composer() {
             aria-label="Send"
             title="Send"
             disabled={!canSend}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity duration-100 outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/60 disabled:bg-foreground/10 disabled:text-foreground/30"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity duration-100 hover:opacity-90 disabled:bg-foreground/10 disabled:text-foreground/30"
           >
             <ArrowUpIcon size={13} weight="bold" aria-hidden />
           </button>

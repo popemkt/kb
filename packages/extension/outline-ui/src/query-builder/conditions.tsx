@@ -187,7 +187,7 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
       type="button"
       className={cn(
         "flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-foreground/25",
-        "outline-none hover:text-foreground/60 focus-visible:ring-2 focus-visible:ring-primary/60",
+        "hover:text-foreground/60",
       )}
       aria-label={label}
       title={label}
@@ -572,10 +572,7 @@ function AddButtons({ builder, list, size }: { builder: Builder; list: Path; siz
     builder.edit(insertAt(builder.tree, at, condition));
     builder.open(open);
   };
-  const button = cn(
-    "rounded-sm px-1 text-meta text-foreground/40 outline-none",
-    "hover:text-foreground/70 focus-visible:ring-2 focus-visible:ring-primary/60",
-  );
+  const button = cn("rounded-sm px-1 text-meta text-foreground/40", "hover:text-foreground/70");
   return (
     <div className="mt-1 flex gap-3.5">
       <button

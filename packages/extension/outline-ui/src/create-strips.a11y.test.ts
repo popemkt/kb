@@ -22,7 +22,8 @@ describe("outline create strips a11y (i10 item 5)", () => {
     expect(ghost).toContain("tabIndex={tab}");
     expect(ghost).toContain("const tab = useRowTab();");
     expect(ghost).toContain("aria-label={label}");
-    expect(ghost).toContain("focus-visible:ring-2");
+    // It keeps the page's focus ring.
+    expect(ghost).not.toContain("outline-none");
     expect(ghost).toMatch(/e\.key !== "Enter" && e\.key !== " "/);
   });
 

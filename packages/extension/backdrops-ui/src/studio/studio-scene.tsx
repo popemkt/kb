@@ -48,7 +48,7 @@ function UseAsPageBackdrop({ id }: { readonly id: string }) {
   return (
     <button
       type="button"
-      className="flex h-6 items-center rounded-md bg-primary px-2.5 text-meta font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="flex h-6 items-center rounded-md bg-primary px-2.5 text-meta font-medium text-primary-foreground hover:bg-primary/90"
       onClick={() =>
         void browserHost().writes.updateProp(
           extensionNodeId("core"),
@@ -93,7 +93,7 @@ function StudioHeader({
     <header className="relative z-10 flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5">
       <button
         type="button"
-        className="flex items-center gap-1 rounded-md px-1.5 text-meta text-foreground/50 hover:text-foreground/80 focus-visible:outline focus-visible:outline-primary"
+        className="flex items-center gap-1 rounded-md px-1.5 text-meta text-foreground/50 hover:text-foreground/80"
         onClick={() => navigate(studioPath())}
       >
         <ArrowLeftIcon size={12} aria-hidden="true" />

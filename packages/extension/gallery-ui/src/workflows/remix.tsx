@@ -19,7 +19,7 @@ import {
   type GraphNode,
   type WorkflowParams,
 } from "@kb/gallery";
-import { assetSrcUrl, cn, useNodes } from "@kb/ui-sdk";
+import { assetSrcUrl, cn, EnumSelect, useNodes } from "@kb/ui-sdk";
 import { updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
 import { Tabs } from "../tabs";
@@ -339,14 +339,15 @@ function Vary({
     <section data-testid="gallery-vary" className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span className={HEADING}>Vary</span>
-        <select value={base} className={FIELD} onChange={(e) => setBase(e.target.value)}>
-          <option value={DRAFT_SOURCE}>The look being made</option>
-          {looks.map((l) => (
-            <option key={l.id} value={l.id}>
-              {nameOf(lookOf(l, frame.node))}
-            </option>
-          ))}
-        </select>
+        <EnumSelect
+          value={base}
+          className={FIELD}
+          options={[
+            { value: DRAFT_SOURCE, label: "The look being made" },
+            ...looks.map((l) => ({ value: l.id, label: nameOf(lookOf(l, frame.node)) })),
+          ]}
+          onChange={setBase}
+        />
       </label>
       {groups.length === 0 && (
         <p className="text-meta text-foreground/45">

@@ -95,7 +95,6 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
             className={cn(
               "flex size-full items-center justify-center rounded-sm",
               "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
-              "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
             )}
             onClick={(e) => {
               e.stopPropagation();
@@ -124,7 +123,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
       {canNavigate ? (
         <button
           type="button"
-          className="flex min-w-0 items-center gap-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="flex min-w-0 items-center gap-0.5 rounded-sm"
           onClick={onClick}
           title={`Go to: ${tag.name}`}
           aria-label={`Go to tag ${tag.name}`}
@@ -146,10 +145,10 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
           // row's words never rewrap under the pointer; faint until the row
           // is hovered or holds focus.
           className={cn(
-            "inline-flex shrink-0 items-center self-stretch border-l border-current/25 pl-1 outline-none",
+            "inline-flex shrink-0 items-center self-stretch border-l border-current/25 pl-1",
             "rounded-r-sm opacity-40 transition-opacity duration-100",
             "group-hover/node:opacity-70 group-focus-within/node:opacity-70",
-            "hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary/60",
+            "hover:opacity-100 focus-visible:opacity-100",
           )}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {

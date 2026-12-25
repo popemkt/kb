@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { withLink, type CanvasItemLink, type CanvasNode, type CanvasWorld } from "@kb/canvas";
+import { EnumSelect } from "@kb/ui-sdk";
 import { withHint } from "./canvas-keymap";
 import { leadsTo, linkOfText, textOfLink } from "./item-link-text";
 import type { CanvasPageTab } from "./canvas-page-strip";
@@ -46,7 +47,7 @@ export function LinkRow({
           aria-label="Link"
           placeholder="https://…, [[node]] or #item"
           aria-invalid={unread}
-          className="h-7 w-full rounded-md border border-border bg-background px-2 text-ui text-foreground/85 outline-none focus:border-primary/50 aria-[invalid=true]:border-destructive/60"
+          className="h-7 w-full rounded-md border border-border bg-background px-2 text-ui text-foreground/85 aria-[invalid=true]:border-destructive/60"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
@@ -61,21 +62,18 @@ export function LinkRow({
         />
       </label>
       {pages.length > 0 && (
-        <select
-          aria-label="Link to a page"
+        <EnumSelect
+          label="Link to a page"
           className="h-7 rounded-md border border-border bg-background px-1.5 text-label text-foreground/70"
           value=""
-          onChange={(e) => {
-            if (e.target.value !== "") onChange(withLink(item, { node: e.target.value }));
+          options={[
+            { value: "", label: "Link to a page…" },
+            ...pages.map((page) => ({ value: page.id, label: page.label })),
+          ]}
+          onChange={(page) => {
+            if (page !== "") onChange(withLink(item, { node: page }));
           }}
-        >
-          <option value="">Link to a page…</option>
-          {pages.map((page) => (
-            <option key={page.id} value={page.id}>
-              {page.label}
-            </option>
-          ))}
-        </select>
+        />
       )}
       {item.link !== undefined && (
         <div className="flex items-center justify-between gap-2">

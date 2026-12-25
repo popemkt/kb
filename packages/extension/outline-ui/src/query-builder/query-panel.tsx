@@ -99,8 +99,7 @@ function Tab({
       aria-selected={selected}
       data-qb-tab={tab}
       className={cn(
-        "rounded-sm border px-2 py-px text-label outline-none",
-        "focus-visible:ring-2 focus-visible:ring-primary/60",
+        "rounded-sm border px-2 py-px text-label",
         selected
           ? "border-border bg-foreground/[0.05] text-foreground"
           : "border-transparent text-foreground/45 hover:text-foreground/70",

@@ -59,10 +59,17 @@ test("collapse holds the camera; mapped perspectives save as node references and
   }
   await page.locator('[data-renderer-button="treemap"]').click();
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
-  await page.getByLabel("Area by", { exact: true }).selectOption("prop:render.field.area");
-  await page.getByLabel("Group by", { exact: true }).selectOption("prop:render.field.group");
-  await page.getByLabel("Color by", { exact: true }).selectOption("prop:render.field.group");
-  await page.getByLabel("Label from", { exact: true }).selectOption("prop:render.field.label");
+  for (const [by, field] of [
+    ["Area by", "Reading weight"],
+    ["Group by", "Topic"],
+    ["Color by", "Topic"],
+    ["Label from", "Short name"],
+  ] as const) {
+    // More fields than a person scans (`EnumSelect`): the choice opens as a search.
+    await page.getByRole("combobox", { name: by, exact: true }).click();
+    await page.locator("[data-option-panel] input").fill(field);
+    await page.keyboard.press("Enter");
+  }
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
   const research = page.locator('[data-treemap-node="render.fixture.node.1"]');
   const writing = page.locator('[data-treemap-node="render.fixture.node.2"]');
@@ -116,8 +123,8 @@ test("collapse holds the camera; mapped perspectives save as node references and
   );
   await expect(research).toHaveAttribute("aria-label", "Ideas worth connecting");
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
-  await expect(page.getByLabel("Area by", { exact: true })).toHaveValue("prop:render.field.area");
-  await expect(page.getByLabel("Group by", { exact: true })).toHaveValue("prop:render.field.group");
+  await expect(page.getByRole("combobox", { name: "Area by" })).toHaveText("Reading weight");
+  await expect(page.getByRole("combobox", { name: "Group by" })).toHaveText("Topic");
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
   const receipt = await action("node.get", { id: savedId });
   expect(receipt.output.node.props["sys.f.view"]).toEqual([

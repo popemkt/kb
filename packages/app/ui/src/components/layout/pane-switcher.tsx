@@ -91,7 +91,7 @@ export function PaneSwitcher({
         type="button"
         className={cn(
           "flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left",
-          "outline-none hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-primary/50",
+          "hover:bg-foreground/[0.05]",
         )}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -153,7 +153,7 @@ function SwitcherMenu({
               role="menuitemradio"
               aria-checked={choice.path === path}
               className={cn(
-                "flex w-full items-center rounded-sm px-2 py-1 text-left outline-none",
+                "flex w-full items-center rounded-sm px-2 py-1 text-left",
                 "hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06]",
                 choice.path === path ? "text-foreground" : "text-foreground/65",
               )}

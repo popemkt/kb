@@ -10,9 +10,9 @@ import { changeExtensions } from "@/actions/extensions";
 
 /** A button's look: quiet, and the one an extension's state asks for. */
 export const BUTTON =
-  "inline-flex items-center gap-1.5 rounded-sm border border-border px-2 py-1 text-label text-foreground hover:bg-foreground/5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex items-center gap-1.5 rounded-sm border border-border px-2 py-1 text-label text-foreground hover:bg-foreground/5 disabled:opacity-40";
 export const PRIMARY_BUTTON =
-  "inline-flex items-center gap-1.5 rounded-sm bg-primary px-2.5 py-1 text-label font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex items-center gap-1.5 rounded-sm bg-primary px-2.5 py-1 text-label font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40";
 
 /** Each lock scope, as a person reads it: its name, and what leaving it means. */
 export const SCOPES: Readonly<Record<ExtensionScope, { label: string; leaving: string }>> = {

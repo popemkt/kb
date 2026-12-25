@@ -10,7 +10,7 @@
  */
 import { useMemo, useState } from "react";
 import { orderedStyles, type StyleEntry, type WorkflowParams } from "@kb/gallery";
-import { cn } from "@kb/ui-sdk";
+import { cn, EnumSelect } from "@kb/ui-sdk";
 import { DetailPanel } from "../detail-panel";
 import { addDraftStyles, pinToDraft, toggleDraftStyle, updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
@@ -100,18 +100,13 @@ function Term({ frame }: { readonly frame: ComposerFrame }) {
               {frame.library.facets.length > 0 && (
                 <span className="flex items-center gap-1">
                   or make it a style under
-                  <select
+                  <EnumSelect
                     value={facet}
-                    aria-label="Facet"
+                    label="Facet"
                     className="rounded-md border border-border bg-transparent px-1"
-                    onChange={(e) => setFacet(e.target.value)}
-                  >
-                    {frame.library.facets.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.text}
-                      </option>
-                    ))}
-                  </select>
+                    options={frame.library.facets.map((f) => ({ value: f.id, label: f.text }))}
+                    onChange={setFacet}
+                  />
                   <button
                     type="button"
                     className="underline"

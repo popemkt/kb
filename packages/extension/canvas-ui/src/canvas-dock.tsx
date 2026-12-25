@@ -177,7 +177,7 @@ export function DockMore({ children }: { readonly children: ReactNode }) {
       className="group border-t border-foreground/[0.06]"
     >
       <summary
-        className="flex h-7 cursor-default list-none items-center justify-between px-2.5 text-label text-foreground/45 hover:text-foreground/75 [&::-webkit-details-marker]:hidden"
+        className="flex h-7 cursor-default list-none items-center justify-between px-2.5 text-label text-foreground/45 hover:text-foreground/75"
         // The disclosure keeps the keyboard where it was, as a pick does.
         onPointerDown={(e) => e.preventDefault()}
       >

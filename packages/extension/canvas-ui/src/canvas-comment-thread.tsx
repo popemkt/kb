@@ -148,7 +148,7 @@ function CommentForm({
         placeholder={thread === null ? "Comment…" : "Reply…"}
         rows={2}
         value={draft}
-        className="w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-ui outline-none focus:border-primary/50"
+        className="w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-ui"
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.shiftKey || isCompositionKey(e.nativeEvent)) return;

@@ -17,7 +17,7 @@ import {
   type Chip,
   type Reflection,
 } from "@kb/gallery";
-import { cn } from "@kb/ui-sdk";
+import { cn, EnumSelect } from "@kb/ui-sdk";
 import { addDraftStyles, pinToDraft, toggleDraftStyle, updateDraft, useDraft } from "../draft";
 import type { ComposerFrame } from "../frame";
 import { addStyle } from "../styles-api";
@@ -198,19 +198,16 @@ function ReactCard({
         </button>
       </div>
       {axes.length > 0 && (
-        <select
+        <EnumSelect
           value=""
-          aria-label={`Take one axis from ${node?.text ?? "it"}`}
+          label={`Take one axis from ${node?.text ?? "it"}`}
           className="rounded-md border border-border bg-transparent px-1 py-0.5 text-label text-foreground/60"
-          onChange={(e) => take(e.target.value)}
-        >
-          <option value="">Take only its…</option>
-          {axes.map((axis) => (
-            <option key={axis.id} value={axis.id}>
-              {axis.label.toLowerCase()}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "Take only its…" },
+            ...axes.map((axis) => ({ value: axis.id, label: axis.label.toLowerCase() })),
+          ]}
+          onChange={take}
+        />
       )}
     </figure>
   );

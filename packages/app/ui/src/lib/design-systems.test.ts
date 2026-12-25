@@ -82,6 +82,23 @@ const PAIRS: readonly (readonly [text: string, ground: string])[] = [
   ["--lab-ink", "--lab-ground"],
 ];
 
+/**
+ * The grounds the focus ring stands on. It is drawn clear of the control
+ * that holds the focus (`kb-ring`), so its ground is what the control sits
+ * in, never the control's own fill (`--primary`, `--sidebar-accent`).
+ */
+const RING_GROUNDS = [
+  "--background",
+  "--card",
+  "--popover",
+  "--sidebar",
+  "--muted",
+  "--secondary",
+  "--accent",
+] as const;
+/** What a mark a person must find is held to, WCAG's floor for a control's own parts. */
+const MARK = 3;
+
 describe("design systems: contrast (WCAG AA)", () => {
   // The measure itself, from the rejecting side: a luminance or oklch
   // conversion that drifted would pass every pair above by accident.
@@ -105,6 +122,18 @@ describe("design systems: contrast (WCAG AA)", () => {
     }))
       .filter(({ ratio }) => ratio < BODY)
       .map(({ name, ratio }) => `${name}: ${ratio.toFixed(2)}`);
+    expect(failures).toEqual([]);
+  });
+
+  it.each(cases)("$id/$variant the focus ring is seen on every ground", ({ id, variant }) => {
+    // Opaque by construction: `rgbOf` refuses a ring that lets its ground through.
+    const value = (token: string) => rgbOf(SHEETS.resolve(id, variant, token));
+    const failures = RING_GROUNDS.map((ground) => ({
+      ground,
+      ratio: contrast(value("--ring"), value(ground)),
+    }))
+      .filter(({ ratio }) => ratio < MARK)
+      .map(({ ground, ratio }) => `--ring on ${ground}: ${ratio.toFixed(2)}`);
     expect(failures).toEqual([]);
   });
 });

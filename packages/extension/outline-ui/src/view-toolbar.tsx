@@ -178,7 +178,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
       data-tucked={tucked ? "true" : undefined}
     >
       {/* The views scroll where they do not fit, and the bar's own buttons stay in sight. */}
-      <div className="-m-0.5 flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.5">
+      <div className="-m-0.75 flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.75">
         {options.map(({ key: option, picker: { icon: Icon } }) => (
           <BarButton
             key={option.id}

@@ -17,6 +17,8 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
  *   does not own (`drop-shadow-*`, `inset-shadow-*`, `text-shadow-*`);
  * - an arbitrary radius (`rounded-[5px]`, `rounded-t-[2px]`);
  * - a Tailwind palette colour (`bg-amber-500`, `text-white`);
+ * - a focus ring of its own (`focus-visible:ring-2`,
+ *   `focus:outline-primary`): the page's one rule draws it;
  * - a hex colour literal (`#fff`, `bg-[#123456]`), in component modules only —
  *   `lib/` legitimately holds colour data such as the tag-colour hash.
  *
@@ -35,6 +37,8 @@ const MESSAGES = {
     "`{{cls}}` is an arbitrary radius. Use a step: `rounded-xs`, `rounded-sm`, `rounded-md`, … — DESIGN-UI.md → Design tokens.",
   paletteColor:
     "`{{cls}}` is a Tailwind palette colour, outside the design system. Use a palette token (`text-warning`, `bg-scrim/30`, …).",
+  rawFocusRing:
+    "`{{cls}}` draws a focus ring of its own. Leave it to the one on `:focus-visible` (`index.css`); a box that draws the focus of what it holds takes `kb-ring` — DESIGN-UI.md → Design tokens → Focus.",
   hexColor:
     "`{{hex}}` is a raw colour. Components read colour from the design system: a palette utility, or `readTokenColor` on canvas.",
 } as const;
@@ -64,6 +68,9 @@ const RAW_RADIUS = /^rounded(?:-(?:[trblse]|tl|tr|bl|br|ss|se|es|ee))?-[[(]/;
 const PALETTE_COLOR = new RegExp(
   `^(?:${COLOR_UTILITIES})-(?:white|black|(?:${HUES})-\\d{2,3})(?:/.*)?$`,
 );
+/** A ring or an outline under a focus variant, whatever else is asked for with it. */
+const FOCUS_RING =
+  /(?:^|[:-])focus(?:-visible|-within)?\]?(?:\/[\w-]+)?:(?:[^:]+:)*(?:ring|outline)(?:-|$)/;
 const HEX = /(?:^|[\s[(,:"'])(#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4}))(?=$|[\s\]),;"'])/gi;
 
 /** The utility a class names, without its variants (`dark:hover:`) or `!`. */
@@ -113,7 +120,7 @@ export const noRawDesignValueRule = defineRule({
       for (const token of text.split(/\s+/)) {
         if (token.length === 0) continue;
         const utility = utilityOf(token);
-        const messageId = classProblem(utility);
+        const messageId = FOCUS_RING.test(token) ? "rawFocusRing" : classProblem(utility);
         if (messageId !== null) context.report({ node, messageId, data: { cls: token } });
       }
       if (!isComponentModule(context.filename)) return;

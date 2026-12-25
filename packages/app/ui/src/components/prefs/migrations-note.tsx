@@ -30,7 +30,7 @@ export function MigrationsNote() {
       <a
         href={MIGRATIONS_PATH}
         title={words}
-        className="truncate rounded-sm px-1 underline-offset-2 hover:text-foreground hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="truncate rounded-sm px-1 underline-offset-2 hover:text-foreground hover:underline"
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
           event.preventDefault();
@@ -43,7 +43,7 @@ export function MigrationsNote() {
         type="button"
         aria-label="Dismiss for this session"
         title="Dismiss for this session"
-        className="flex size-6 shrink-0 touch-manipulation items-center justify-center rounded-sm hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex size-6 shrink-0 touch-manipulation items-center justify-center rounded-sm hover:text-foreground"
         onClick={() => dismissMigrations(toReview.map((m) => m.id))}
       >
         <XIcon size={11} aria-hidden />

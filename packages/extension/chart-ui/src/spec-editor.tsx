@@ -93,8 +93,7 @@ export function SpecEditor({
         aria-invalid={checked.issues !== undefined}
         spellCheck={false}
         className={cn(
-          "mx-3 min-h-24 flex-1 resize-none rounded-sm border bg-background p-2 font-mono text-label leading-relaxed text-foreground outline-none",
-          "focus-visible:ring-2 focus-visible:ring-primary/40",
+          "mx-3 min-h-24 flex-1 resize-none rounded-sm border bg-background p-2 font-mono text-label leading-relaxed text-foreground",
           checked.issues === undefined ? "border-foreground/10" : "border-destructive/50",
         )}
         defaultValue={initial}

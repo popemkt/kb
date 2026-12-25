@@ -131,7 +131,7 @@ function SeedControl({ id, knob, value, onChange, onCommit }: ControlProps<SeedK
         step={1}
         placeholder="each load"
         aria-describedby={`${id}-hint`}
-        className="w-24 rounded-sm border border-foreground/15 bg-transparent px-1.5 text-right tabular-nums text-foreground/70 outline-none focus-visible:border-primary"
+        className="w-24 rounded-sm border border-foreground/15 bg-transparent px-1.5 text-right tabular-nums text-foreground/70"
         value={current ?? ""}
         onChange={(e) => {
           const typed = typedSeed(e.target);
@@ -140,7 +140,7 @@ function SeedControl({ id, knob, value, onChange, onCommit }: ControlProps<SeedK
       />
       <button
         type="button"
-        className="rounded-sm px-1 text-foreground/50 hover:text-foreground/80 focus-visible:outline focus-visible:outline-primary"
+        className="rounded-sm px-1 text-foreground/50 hover:text-foreground/80"
         aria-label={`${knob.label}: draw a new one`}
         onClick={() => {
           const drawn = Math.floor(Math.random() * 2 ** 31);
@@ -178,7 +178,7 @@ function Control(props: ControlProps<Knob>) {
     case "enum":
       return (
         <EnumSelect
-          className="rounded-sm bg-transparent text-foreground/70 outline-none"
+          className="rounded-sm px-1 text-foreground/70"
           value={typeof value === "string" ? value : knob.default}
           options={knob.options.map((option) => ({ value: option.id, label: option.label }))}
           onChange={chosen}

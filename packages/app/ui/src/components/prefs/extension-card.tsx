@@ -121,7 +121,7 @@ function Digest({ value, label }: { readonly value: string; readonly label: stri
         type="button"
         aria-label={`Copy ${label}`}
         title={`Copy ${label}`}
-        className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
         onClick={() =>
           void navigator.clipboard
             .writeText(value)
@@ -297,7 +297,7 @@ function OverflowMenu({
         title="More"
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
         onClick={() => setOpen((was) => !was)}
       >
         <DotsThreeIcon size={16} weight="bold" aria-hidden />

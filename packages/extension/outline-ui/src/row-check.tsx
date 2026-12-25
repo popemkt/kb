@@ -36,7 +36,7 @@ export function RowCheck({
       aria-label={label}
       title={label}
       data-row-check={checked ? "checked" : "unchecked"}
-      className="group/check flex size-6 shrink-0 touch-manipulation items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+      className="group/check flex size-6 shrink-0 touch-manipulation items-center justify-center rounded-sm"
       onMouseDown={pressKeepsKeyboard}
       onClick={(e) => {
         e.stopPropagation();

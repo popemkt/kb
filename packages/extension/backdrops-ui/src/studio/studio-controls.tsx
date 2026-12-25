@@ -138,7 +138,7 @@ export function InteractionsPanel({
     >
       <button
         type="button"
-        className="flex items-center gap-1.5 rounded-sm text-left font-medium text-foreground/80 hover:text-foreground focus-visible:outline focus-visible:outline-primary"
+        className="flex items-center gap-1.5 rounded-sm text-left font-medium text-foreground/80 hover:text-foreground"
         aria-expanded={!collapsed}
         onClick={() => setCollapsed((v) => !v)}
       >

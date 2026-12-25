@@ -64,7 +64,7 @@ function GalleryCard({
       <button
         type="button"
         data-studio-card={key.id}
-        className="group flex w-full flex-col gap-2 rounded-lg p-1.5 text-left hover:bg-foreground/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        className="group flex w-full flex-col gap-2 rounded-lg p-1.5 text-left hover:bg-foreground/[0.04]"
         onClick={() => navigate(studioPath(key.id))}
       >
         <BackdropCard id={key.id} strength="vivid" />

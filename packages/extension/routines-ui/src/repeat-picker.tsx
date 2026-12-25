@@ -17,7 +17,7 @@ import {
   type Frequency,
   type Repeat,
 } from "@kb/routines";
-import { cn } from "@kb/ui-sdk";
+import { cn, EnumSelect } from "@kb/ui-sdk";
 import { WEEKDAY_SHORT } from "@kb/calendar-kit";
 
 export interface RepeatValue {
@@ -33,7 +33,12 @@ const UNIT: Readonly<Record<Frequency, string>> = {
   YEARLY: "years",
 };
 export const FIELD_CLASS =
-  "h-8 min-w-0 rounded-md border border-input bg-background px-2 text-ui text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring";
+  "h-8 min-w-0 rounded-md border border-input bg-background px-2 text-ui text-foreground";
+const ENDS = [
+  { value: "never", label: "Never" },
+  { value: "on", label: "On a day" },
+  { value: "after", label: "After a number of times" },
+] as const;
 const LABEL_CLASS = "text-label text-muted-foreground";
 
 function presetOf(rrule: string, starts: string): string {
@@ -69,21 +74,16 @@ function CustomRepeat({
             onChange({ ...repeat, interval: Math.max(1, Number(event.target.value)) })
           }
         />
-        <select
-          aria-label="Repeat unit"
+        <EnumSelect
+          label="Repeat unit"
           className={FIELD_CLASS}
           value={repeat.freq}
-          onChange={(event) => {
-            const freq = FREQUENCIES.find((value) => value === event.target.value) ?? "WEEKLY";
-            onChange({ ...repeat, freq, byDay: [] });
-          }}
-        >
-          {FREQUENCIES.map((freq) => (
-            <option key={freq} value={freq}>
-              {repeat.interval === 1 ? UNIT[freq].slice(0, -1) : UNIT[freq]}
-            </option>
-          ))}
-        </select>
+          options={FREQUENCIES.map((freq) => ({
+            value: freq,
+            label: repeat.interval === 1 ? UNIT[freq].slice(0, -1) : UNIT[freq],
+          }))}
+          onChange={(freq) => onChange({ ...repeat, freq, byDay: [] })}
+        />
       </label>
       {repeat.freq === "WEEKLY" ? (
         <div className="flex flex-wrap gap-1" role="group" aria-label="On days">
@@ -114,22 +114,18 @@ function CustomRepeat({
         </div>
       ) : null}
       {repeat.freq === "MONTHLY" ? (
-        <select
-          aria-label="Monthly on"
+        <EnumSelect<Repeat["monthly"]>
+          label="Monthly on"
           className={FIELD_CLASS}
           value={repeat.monthly}
-          onChange={(event) =>
-            onChange({ ...repeat, monthly: event.target.value === "weekday" ? "weekday" : "day" })
-          }
-        >
-          {repeatPresets(starts)
+          options={repeatPresets(starts)
             .filter((preset) => preset.id.startsWith("monthly"))
-            .map((preset) => (
-              <option key={preset.id} value={preset.id === "monthly" ? "day" : "weekday"}>
-                {preset.label.replace("Monthly ", "")}
-              </option>
-            ))}
-        </select>
+            .map((preset) => ({
+              value: preset.id === "monthly" ? "day" : "weekday",
+              label: preset.label.replace("Monthly ", ""),
+            }))}
+          onChange={(monthly) => onChange({ ...repeat, monthly })}
+        />
       ) : null}
     </div>
   );
@@ -148,7 +144,7 @@ function RepeatEnds({
 }) {
   const ends =
     value.until !== "" ? "on" : repeat !== null && repeat.count !== null ? "after" : "never";
-  const setEnds = (next: string) => {
+  const setEnds = (next: typeof ends) => {
     const base =
       repeat === null
         ? value.rrule
@@ -158,16 +154,13 @@ function RepeatEnds({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className={LABEL_CLASS}>Ends</span>
-      <select
-        aria-label="Ends"
+      <EnumSelect
+        label="Ends"
         className={FIELD_CLASS}
         value={ends}
-        onChange={(event) => setEnds(event.target.value)}
-      >
-        <option value="never">Never</option>
-        <option value="on">On a day</option>
-        {repeat !== null ? <option value="after">After a number of times</option> : null}
-      </select>
+        options={repeat === null ? ENDS.filter(({ value: end }) => end !== "after") : ENDS}
+        onChange={setEnds}
+      />
       {ends === "on" ? (
         <input
           type="date"
@@ -256,12 +249,15 @@ export function RepeatPicker({
   const said = presets.find((preset) => preset.id === choice)?.label;
   return (
     <div className="flex flex-col gap-2">
-      <select
-        aria-label="Repeat"
+      <EnumSelect
+        label="Repeat"
         className={FIELD_CLASS}
         value={choice}
-        onChange={(event) => {
-          const id = event.target.value;
+        options={[
+          ...presets.map((preset) => ({ value: preset.id, label: preset.label })),
+          { value: "custom", label: "Custom…" },
+        ]}
+        onChange={(id) => {
           setCustom(id === "custom");
           if (id === "custom") {
             if (repeat === null && value.rrule === "")
@@ -277,14 +273,7 @@ export function RepeatPicker({
           const rrule = presets.find((preset) => preset.id === id)?.rrule ?? "";
           onChange({ rrule, until: rrule === "" ? "" : value.until });
         }}
-      >
-        {presets.map((preset) => (
-          <option key={preset.id} value={preset.id}>
-            {preset.label}
-          </option>
-        ))}
-        <option value="custom">Custom…</option>
-      </select>
+      />
       {summary === said ? null : (
         <p className="text-meta text-muted-foreground" data-repeat-summary="">
           {summary}

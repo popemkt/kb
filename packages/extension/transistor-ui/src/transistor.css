@@ -21,7 +21,7 @@
   --destructive: oklch(0.48 0.18 22);
   --border: oklch(0.84 0.03 200);
   --input: oklch(0.84 0.03 200);
-  --ring: oklch(0.6 0.1 200);
+  --ring: oklch(0.58 0.1 200);
   --chart-1: oklch(0.62 0.1 200);
   --chart-2: oklch(0.6 0.09 172);
   --chart-3: oklch(0.58 0.2 350);
@@ -37,7 +37,6 @@
   --sidebar-accent: oklch(0.91 0.035 195);
   --sidebar-accent-foreground: oklch(0.22 0.04 225);
   --sidebar-border: oklch(0.86 0.025 200);
-  --sidebar-ring: oklch(0.6 0.1 200);
   --warning: oklch(0.45 0.095 70);
   --tag-ink-mix: 54%;
   --success: oklch(0.56 0.1 165);
@@ -165,7 +164,6 @@
   --sidebar-accent: oklch(0.27 0.05 205);
   --sidebar-accent-foreground: oklch(0.95 0.02 85);
   --sidebar-border: oklch(0.83 0.12 196 / 12%);
-  --sidebar-ring: oklch(0.66 0.11 196);
   --warning: oklch(0.83 0.13 75);
   --tag-ink-mix: 20%;
   --success: oklch(0.78 0.12 165);

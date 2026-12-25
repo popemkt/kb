@@ -161,7 +161,7 @@ export function ValueSlot({
   return (
     <div
       // A value the keyboard is on reads as selected, the way a row does.
-      className="min-w-0 rounded-sm outline-none focus:bg-primary/8 focus-visible:ring-2 focus-visible:ring-primary/50"
+      className="min-w-0 rounded-sm focus:bg-primary/8"
       data-value-slot={name}
       {...pointMark(ValueKindPoint)}
       data-editing={slot.editing ? "true" : undefined}

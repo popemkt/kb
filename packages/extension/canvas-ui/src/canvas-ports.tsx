@@ -26,7 +26,7 @@ export function CanvasPorts({
         type="button"
         data-port={side}
         aria-label={`Connect ${side}`}
-        className="flex size-full items-center justify-center rounded-full text-foreground/35 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+        className="flex size-full items-center justify-center rounded-full text-foreground/35 transition-colors hover:text-primary"
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault();

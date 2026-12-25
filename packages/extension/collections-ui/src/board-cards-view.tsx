@@ -392,7 +392,7 @@ function GroupHeader({
       type="button"
       className={cn(
         "flex w-full items-center gap-1 px-2 py-1.5 text-left text-label font-medium text-foreground/35",
-        "rounded-t-md outline-none hover:text-foreground/60 focus-visible:ring-2 focus-visible:ring-primary/60",
+        "rounded-t-md -outline-offset-2 hover:text-foreground/60",
         !collapsed && "border-b border-foreground/[0.06]",
       )}
       aria-expanded={!collapsed}

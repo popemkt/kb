@@ -79,7 +79,7 @@ function ToolCard({ entry }: { entry: ToolEntry }) {
     <div className="rounded-md border border-foreground/[0.08] bg-foreground/[0.02]">
       <button
         type="button"
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >

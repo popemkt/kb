@@ -100,7 +100,7 @@ export function SectionHeading({
           {/* The click reaches the line, so caret, words and button are one target. */}
           <button
             type="button"
-            className="cursor-pointer rounded-xs text-left uppercase outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="cursor-pointer rounded-xs text-left uppercase"
             aria-expanded={open}
             {...SECTION_BUTTON}
           >

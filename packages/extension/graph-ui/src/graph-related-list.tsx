@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { counted, type SuggestedNode } from "@kb/graph";
+import { EnumSelect } from "@kb/ui-sdk";
 import type { Related } from "./graph-related";
 
 /** What a suggestion's evidence comes to, in a few words. */
@@ -33,25 +34,21 @@ export function RelatedList({ related }: { related: Related }) {
               <span className="truncate text-label text-foreground/75">{s.text}</span>
               <span className="text-caption text-foreground/40">{evidence(s)}</span>
             </span>
-            <select
-              className="max-w-28 shrink-0 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-foreground/70 disabled:opacity-50"
-              aria-label={`Link ${s.text} as`}
+            <EnumSelect
+              className="max-w-28 shrink-0 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-foreground/70"
+              label={`Link ${s.text} as`}
               disabled={fields.length === 0}
               title={fields.length === 0 ? "No ref field allows this node" : undefined}
               value=""
-              onChange={(e) => {
-                const field = e.target.value;
+              options={[
+                { value: "", label: "Link as…" },
+                ...fields.map((field) => ({ value: field.id, label: field.name })),
+              ]}
+              onChange={(field) => {
                 if (field === "") return;
                 void related.typing.link(s.id, field).then((ok) => setFailed(ok ? null : s.id));
               }}
-            >
-              <option value="">Link as…</option>
-              {fields.map((field) => (
-                <option key={field.id} value={field.id}>
-                  {field.name}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         );
       })}

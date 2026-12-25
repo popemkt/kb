@@ -208,7 +208,6 @@ function CalendarHeader({
             onClick={() => void browserHost().writes.setFrameSetting(frame.frameId, "span", each)}
             className={cn(
               "h-full rounded-sm px-2 text-label text-foreground",
-              "outline-none focus-visible:ring-1 focus-visible:ring-ring",
               each === span ? "bg-accent shadow-edge" : "hover:bg-accent/60",
             )}
           >
@@ -457,7 +456,7 @@ function DayDot({
       onClick={() => frame.showDay(day)}
       className={cn(
         monthCellClass,
-        "min-h-12 items-center text-label outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        "min-h-12 items-center text-label -outline-offset-2",
         muted && "bg-muted/40",
         day === frame.day && "bg-accent",
         over && "bg-accent/60",
@@ -538,7 +537,7 @@ function UndatedList({
           Choose a date field to place these rows on days.{" "}
           <button
             type="button"
-            className="text-foreground underline underline-offset-2 outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="text-foreground underline underline-offset-2"
             onClick={() => browserHost().setViewSettingsFrame(frame.frameId)}
           >
             Choose a date field

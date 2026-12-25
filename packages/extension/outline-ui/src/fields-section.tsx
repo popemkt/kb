@@ -539,7 +539,6 @@ function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
           "relative flex h-3.5 w-3.5 shrink-0 items-center justify-center",
           "after:absolute after:-inset-1.5",
           "rounded-full border border-border bg-popover text-foreground/40 hover:text-foreground/70",
-          "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
         )}
         title="Remove this value"
         aria-label="Remove this value"

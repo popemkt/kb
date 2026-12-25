@@ -335,7 +335,7 @@ export function SettingsPage({ part }: { readonly part?: SettingsPart }) {
           placeholder="Filter settings…"
           value={query}
           data-testid="settings-filter"
-          className="mb-3 w-full rounded-md border border-border bg-transparent px-2.5 py-1 text-ui text-foreground placeholder:text-faint-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mb-3 w-full rounded-md border border-border bg-transparent px-2.5 py-1 text-ui text-foreground placeholder:text-faint-foreground"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape" && query !== "") {
