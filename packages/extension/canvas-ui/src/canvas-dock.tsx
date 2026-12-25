@@ -128,11 +128,11 @@ export function DockPanel({
       data-testid={testId}
       style={{ width: DOCK_PANEL_WIDTH }}
       className={cn(
-        "pointer-events-auto flex min-h-0 shrink flex-col rounded-lg border border-border bg-popover/95 shadow-floating backdrop-blur-sm",
+        "pointer-events-auto flex min-h-0 shrink flex-col rounded-lg border border-border bg-popover shadow-floating",
         className,
       )}
     >
-      <header className="flex h-7 shrink-0 items-center gap-1 pr-1 pl-2.5">
+      <header className="flex h-7 shrink-0 items-center gap-1 pr-1 pl-2.5 kb-finger-targets">
         <h2 className="min-w-0 flex-1 truncate text-label tracking-wide text-foreground/40 uppercase">
           {title}
         </h2>
@@ -142,6 +142,7 @@ export function DockPanel({
           aria-label={folded ? `Show ${name}` : `Fold ${name}`}
           title={folded ? "Show" : "Fold"}
           className="flex h-5 w-5 items-center justify-center rounded-sm text-foreground/40 hover:bg-foreground/5 hover:text-foreground/75"
+          data-icon-button="sm"
           onClick={() => setFolded(!folded)}
         >
           <CaretDownIcon

@@ -222,6 +222,12 @@ describe("every contributed design system", () => {
     for (const { key } of contributed()) expect(contractFailures(sheets, key.id)).toEqual([]);
   });
 
+  it("derives what it does not restate from its own values, a sample on another's page included", () => {
+    const derived = [...LAYER1.base.keys()].filter(isDerived);
+    expect(derived).toContain("--app-font-display");
+    expect([...LAYER1.everySystem.keys()].toSorted()).toEqual(derived.toSorted());
+  });
+
   it("is added to the page after every sheet already on it", () => {
     const after = [...document.head.children].findIndex((element) => element.id === "bundled");
     for (const { key, stylesheet } of contributed()) {

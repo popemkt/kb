@@ -79,7 +79,7 @@ export function GraphLegend({ nodes, compact, onFilterChange }: GraphLegendProps
   if (buckets.length <= 1 && activeFilters.size === 0) return null;
 
   return (
-    <div className="mr-auto flex max-h-full flex-col rounded-lg border border-foreground/8 bg-popover/90 shadow-floating backdrop-blur-sm">
+    <div className="mr-auto flex max-h-full flex-col rounded-lg border border-foreground/8 bg-popover shadow-floating">
       <button
         type="button"
         className="flex items-center gap-1.5 px-2.5 py-1.5 text-label font-medium text-muted-foreground hover:text-foreground"

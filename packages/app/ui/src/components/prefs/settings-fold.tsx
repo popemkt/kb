@@ -231,8 +231,7 @@ const BODY_CLASS = { group: "pt-1", section: "pb-3 pl-4", inner: "pb-1 pl-4" } a
 
 /**
  * One setting of `nodeId`, drawn with the page's field editor, and a note
- * under it. Its row takes Settings' name column (`kb-setting`), so the
- * setting's whole name shows, wrapped where it must.
+ * under it.
  */
 export function SettingRow({
   graph,
@@ -256,7 +255,7 @@ export function SettingRow({
     depth: -1,
   });
   return (
-    <div className="kb-setting" data-setting={field} data-setting-of={nodeId}>
+    <div data-setting={field} data-setting-of={nodeId}>
       {editor}
       {note}
     </div>

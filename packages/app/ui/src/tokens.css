@@ -44,7 +44,7 @@
   --kb-card-label: 92px;
   /* How far into a scroller an edge that hides more fades. */
   --kb-edge-fade: calc(48px * var(--density));
-  /* Settings' label column: a setting's name is a sentence, drawn whole. */
+  /* Settings' label column, where the screen is wide: a setting's name is a sentence, drawn whole. */
   --kb-setting-label: 200px;
   /* A view's settings' label column: a setting's name there is a word or two. */
   --kb-view-setting-label: 136px;
@@ -110,11 +110,16 @@
     }
   }
 
-  /* A setting's row: its name column is Settings' own, and a name too long
-   * for it wraps instead of being cut short (FieldName in @kb/ui-sdk). */
+  /* The Settings page: every row's name, a setting's and a device's alike,
+   * stands in one column, Settings' own, and wraps where it is too long
+   * (FieldName in @kb/ui-sdk). On a narrow screen the column is a field's
+   * ordinary one, which leaves the values their room. */
   .kb-setting {
-    --kb-field-label: var(--kb-setting-label);
     --kb-field-name-space: normal;
+
+    @media (width >= 48rem) {
+      --kb-field-label: var(--kb-setting-label);
+    }
   }
 
   /* A view's settings (ViewSettingsPopoverHost in @kb/outline-ui): their

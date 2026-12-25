@@ -177,7 +177,7 @@ function CalendarMonth({
     <>
       <div className="mb-1 flex items-center justify-between px-1">
         <span className="text-ui font-medium text-foreground/75">{monthLabel(month)}</span>
-        <span className="flex gap-0.5">
+        <span className="flex gap-0.5 kb-finger-targets">
           <IconButton
             label="Previous month"
             icon={CaretLeftIcon}

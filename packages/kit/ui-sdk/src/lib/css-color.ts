@@ -184,6 +184,8 @@ export function readTokenColor(varName: ColorToken, opts: { alpha?: number } = {
   if (typeof document === "undefined") return unresolved;
   const probe = document.createElement("span");
   probe.style.color = `var(${varName})`;
+  // The token's own value: forced colours would paint the probe's words, whatever it names.
+  probe.style.setProperty("forced-color-adjust", "none");
   probe.style.position = "absolute";
   probe.style.visibility = "hidden";
   document.documentElement.appendChild(probe);

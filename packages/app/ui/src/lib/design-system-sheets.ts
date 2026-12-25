@@ -46,6 +46,8 @@ export const darkSelector = (id: string): string =>
 /** What layer 1 answers to with no system named: the page's ground before any paint. */
 const ROOT_BASE = ":root";
 const ROOT_DARK = ".dark";
+/** What it answers to wherever any system starts, a sample inside another's page included. */
+const EVERY_SYSTEM = "[data-theme]";
 const NONE: Decls = new Map();
 
 function stripComments(css: string): string {
@@ -85,15 +87,19 @@ function roleOf(block: Block, id: string): "base" | "dark" | null {
   return null;
 }
 
-function rootBlock(blocks: readonly Block[], selector: string): Decls {
-  const found = blocks.find((block) => selectorsOf(block).includes(selector));
-  if (found === undefined) throw new Error(`layer 1 has no ${selector} block`);
-  return found.decls;
+/** What `selector` sets over all its blocks, a later one's value over an earlier's. */
+function setBy(blocks: readonly Block[], selector: string): Decls {
+  const found = blocks.filter((block) => selectorsOf(block).includes(selector));
+  if (found.length === 0) throw new Error(`layer 1 has no ${selector} block`);
+  return new Map(found.flatMap((block) => [...block.decls]));
 }
 
 export interface DesignSystemSheets {
-  /** Layer 1 as the page has it with no system named: its `:root` and `.dark` blocks. */
-  readonly layer1: { readonly base: Decls; readonly dark: Decls };
+  /**
+   * Layer 1 as the page has it with no system named (its `:root` and `.dark`
+   * blocks), and what it sets again wherever a system starts (`[data-theme]`).
+   */
+  readonly layer1: { readonly base: Decls; readonly dark: Decls; readonly everySystem: Decls };
   /** Every system read, by id, in the order handed in. */
   readonly systems: ReadonlyMap<string, SystemSheet>;
   /** A token's value for one system and variant, `var()` references followed. */
@@ -110,8 +116,9 @@ export function readDesignSystemSheets(
 ): DesignSystemSheets {
   const layer1Blocks = blocksOf(layer1Css);
   const layer1 = {
-    base: rootBlock(layer1Blocks, ROOT_BASE),
-    dark: rootBlock(layer1Blocks, ROOT_DARK),
+    base: setBy(layer1Blocks, ROOT_BASE),
+    dark: setBy(layer1Blocks, ROOT_DARK),
+    everySystem: setBy(layer1Blocks, EVERY_SYSTEM),
   };
   const read = new Map(
     systems.map(({ id, stylesheet }): [string, SystemSheet] => {

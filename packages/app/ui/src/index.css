@@ -19,6 +19,7 @@
 @import "./tokens.css";
 @import "./motion.css";
 @import "./motion-fx.css";
+@import "./forced-colors.css";
 /* The page's other browser packages (the kit, each family's UI half) are
  * compiled from source into this bundle, so their classes are scanned too. */
 @source "../../../kit";

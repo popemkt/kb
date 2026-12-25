@@ -77,7 +77,7 @@ export function CanvasTransformGuides({
         data-testid="canvas-transform-readout"
         role="status"
         className={cn(
-          "pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 items-baseline gap-2 rounded-lg border border-border bg-popover/95 px-3 py-1.5 shadow-floating backdrop-blur-sm",
+          "pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 items-baseline gap-2 rounded-lg border border-border bg-popover px-3 py-1.5 shadow-floating",
           bottomBarClass(compact),
         )}
       >

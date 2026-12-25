@@ -119,7 +119,7 @@ function GizmoSwitches({
 function ScopeChip({ scope, onLeave }: { scope: CanvasNode; onLeave: () => void }) {
   return (
     <div
-      className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-md border border-primary/25 bg-popover/95 py-0.5 pr-0.5 pl-2 text-label text-foreground/70 shadow-floating backdrop-blur-sm"
+      className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-md border border-primary/25 bg-popover py-0.5 pr-0.5 pl-2 text-label text-foreground/70 shadow-floating"
       {...STAGE_CHROME}
       data-testid="canvas-scope"
     >
@@ -152,7 +152,7 @@ function PresentBar({
   return (
     <div
       className={cn(
-        "absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover/95 px-2 py-1.5 shadow-floating backdrop-blur-sm",
+        "absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover px-2 py-1.5 shadow-floating",
         bottomBarClass(compact),
       )}
       {...STAGE_CHROME}
@@ -266,7 +266,7 @@ function SelectionBar({
   return (
     <div
       className={cn(
-        "absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover/95 px-2 py-1.5 shadow-floating backdrop-blur-sm",
+        "absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover px-2 py-1.5 shadow-floating",
         bottomBarClass(compact),
       )}
       {...STAGE_CHROME}

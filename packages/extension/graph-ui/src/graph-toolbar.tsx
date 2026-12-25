@@ -89,7 +89,7 @@ export function GraphToolbar({
   return (
     <div
       className={cn(
-        "flex items-center gap-1 rounded-lg border border-foreground/8 bg-popover/90 p-1 shadow-floating backdrop-blur-sm",
+        "flex items-center gap-1 rounded-lg border border-foreground/8 bg-popover p-1 shadow-floating",
         alone && "basis-full",
       )}
       data-testid="graph-toolbar"

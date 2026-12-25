@@ -93,7 +93,7 @@ export function CurvePanel({ values, timing }: { values: KnobValues; timing: Tim
     return () => cancelAnimationFrame(frame);
   }, [settle, timing, reduced]);
   return (
-    <figure className="pointer-events-auto w-[284px] rounded-lg border border-foreground/10 bg-popover/85 p-3 text-label shadow-floating backdrop-blur-md">
+    <figure className="pointer-events-auto w-[284px] rounded-lg border border-foreground/10 bg-popover p-3 text-label shadow-floating">
       <canvas ref={canvas} style={{ width: WIDTH, height: HEIGHT }} aria-hidden="true" />
       <figcaption className="mt-1.5 flex gap-3 text-foreground/55">
         <span>

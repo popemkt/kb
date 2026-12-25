@@ -91,8 +91,8 @@ const PICKER_GAP = 8;
  * A family's picker, beside its button in the column, or over the row along
  * the bottom as marks a finger reaches, four across; in view whole, or
  * scrolling inside itself (`useAnchoredPosition`). It stands beside the
- * strip in the page, not in it: the strip's own look (its blur, its
- * transform) would otherwise be what a fixed box is placed in.
+ * strip in the page, not in it: the strip is centred by a transform, which
+ * would otherwise be what a fixed box is placed in.
  */
 function FamilyPicker({
   compact,
@@ -122,7 +122,7 @@ function FamilyPicker({
       aria-label={FAMILY_LOOKS[family].label}
       data-testid={`canvas-${family}-picker`}
       className={cn(
-        "fixed z-30 overflow-y-auto rounded-lg border border-border bg-popover/95 p-1 shadow-floating backdrop-blur-sm",
+        "fixed z-30 overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-floating",
         compact ? "grid w-max grid-cols-4 gap-0.5" : "flex flex-col gap-0.5",
       )}
       style={place}
@@ -200,7 +200,7 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
     <>
       <div
         className={cn(
-          "absolute z-20 flex gap-0.5 rounded-lg border border-border bg-popover/95 p-1 shadow-floating backdrop-blur-sm",
+          "absolute z-20 flex gap-0.5 rounded-lg border border-border bg-popover p-1 shadow-floating",
           compact
             ? cn(STRIP_BOTTOM, "left-1/2 -translate-x-1/2 flex-row")
             : "top-1/2 left-2 max-h-[calc(100%-1rem)] -translate-y-1/2 flex-col flex-wrap content-start",

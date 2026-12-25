@@ -22,7 +22,7 @@ export function InfoCard({
   return (
     <section
       aria-label={`${study.label}: how it works`}
-      className="pointer-events-auto w-80 rounded-lg border border-foreground/10 bg-popover/85 text-meta shadow-floating backdrop-blur-md"
+      className="pointer-events-auto w-80 rounded-lg border border-foreground/10 bg-popover text-meta shadow-floating"
     >
       <button
         type="button"

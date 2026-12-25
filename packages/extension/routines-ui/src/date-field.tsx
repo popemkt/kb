@@ -111,7 +111,7 @@ function Month({
   };
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 kb-finger-targets">
         <IconButton
           label="Previous month"
           icon={CaretLeftIcon}

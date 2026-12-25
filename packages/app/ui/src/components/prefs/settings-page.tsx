@@ -300,10 +300,13 @@ export function SettingsPage({ part }: { readonly part?: SettingsPart }) {
   const status = <ReportStatus report={report} reread={reread} />;
   return (
     <div
-      className="mx-auto grid max-w-5xl gap-x-8 px-4 py-6 md:grid-cols-[10rem_minmax(0,1fr)]"
+      className="kb-setting mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-x-8 px-4 py-6 md:grid-cols-[10rem_minmax(0,1fr)]"
       data-testid="settings-page"
     >
-      <nav aria-label="Settings parts" className="mb-4 flex gap-1 md:mb-0 md:flex-col">
+      <nav
+        aria-label="Settings parts"
+        className="-mx-2.5 mb-4 flex gap-1 md:mx-0 md:mb-0 md:flex-col"
+      >
         {SETTINGS_PARTS.map((id) => (
           <button
             key={id}

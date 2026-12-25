@@ -132,7 +132,7 @@ export function InteractionsPanel({
   return (
     <section
       aria-label="Interactions"
-      className="pointer-events-auto flex w-80 max-w-full flex-col gap-2 rounded-lg border border-foreground/10 bg-popover/85 p-3 text-meta shadow-floating backdrop-blur-md"
+      className="pointer-events-auto flex w-80 max-w-full flex-col gap-2 rounded-lg border border-foreground/10 bg-popover p-3 text-meta shadow-floating"
       data-studio-interactions=""
       data-studio-panel=""
     >

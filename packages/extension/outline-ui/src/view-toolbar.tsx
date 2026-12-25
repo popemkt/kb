@@ -183,6 +183,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
           <BarButton
             key={option.id}
             chosen={view === option}
+            aria-pressed={view === option}
             glyph={
               Icon === undefined ? null : (
                 <Icon size={12} weight={view === option ? "bold" : "regular"} aria-hidden />

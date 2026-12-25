@@ -61,6 +61,12 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       errors: Array.from({ length: 9 }, () => at("rawFocusRing")),
     },
     {
+      name: "a panel that lets what is behind it show through",
+      code: `const c = "bg-popover/95 hover:bg-popover/80";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 2 }, () => at("seeThroughPanel")),
+    },
+    {
       name: "arbitrary font size behind variants, in JSX",
       code: `const c = <span className="md:hover:text-[0.8rem]" />;`,
       filename: COMPONENT,

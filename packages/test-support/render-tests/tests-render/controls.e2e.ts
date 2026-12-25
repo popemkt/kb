@@ -2,8 +2,9 @@
 //
 // The controls every screen shares (DESIGN-UI.md → Design tokens → Focus,
 // and Cross-surface polish), as a browser draws them: what holds the focus
-// wears the one ring, what opens wears the one caret, and a press beside a
-// small mark is still the mark's.
+// wears the one ring, what opens wears the one caret, a press beside a small
+// mark is still the mark's, and on a device that forces its own colours what
+// is chosen and what is a colour still say so.
 import type { Locator, Page } from "playwright/test";
 import { expect, pressQuiet, test } from "./harness-test.ts";
 
@@ -101,6 +102,81 @@ test("a checkbox takes a press in the whole square of its line", async ({ page }
   const { width, height } = await reach(box);
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(23);
 });
+
+/** What CSS colours paint, as the page resolves them. */
+const painted = (page: Page, colors: readonly string[]) =>
+  page.evaluate(
+    (asked) =>
+      asked.map((color) => {
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.setProperty("forced-color-adjust", "none");
+        probe.style.color = color;
+        const { color: resolved } = getComputedStyle(probe);
+        probe.remove();
+        return resolved;
+      }),
+    colors,
+  );
+
+const facesOf = (element: Locator) =>
+  element.evaluate((el) => {
+    const { backgroundColor, color } = getComputedStyle(el);
+    return { ground: backgroundColor, words: color };
+  });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test.describe(`in the device's own colours (${colorScheme})`, () => {
+    test.use({ colorScheme, contextOptions: { forcedColors: "active" } });
+
+    test("what is chosen is filled as the device fills a selection", async ({ page }) => {
+      await page.goto(`/node/${ROOT}`);
+      const row = page.locator('[role="treeitem"]').nth(1);
+      const bullet = row.locator("[data-bullet-dot]").first();
+      const atRest = await facesOf(bullet);
+      await row.click();
+      await page.keyboard.press("Escape");
+      await expect(row).toHaveAttribute("aria-selected", "true");
+      const [ground = "", words = ""] = await painted(page, ["Highlight", "HighlightText"]);
+      await expect.poll(() => facesOf(row)).toEqual({ ground, words });
+      expect((await facesOf(row.locator(".kb-text-row").first())).words).toBe(words);
+      // A mark inside, drawn in a mix of the ink, is drawn in the fill's.
+      expect((await facesOf(bullet)).ground).not.toBe(atRest.ground);
+
+      await page.keyboard.press("ControlOrMeta+k");
+      const palette = page.getByRole("dialog");
+      await expect(palette.locator('[role="option"][aria-selected="true"]')).toHaveCount(1);
+      expect(await facesOf(palette.locator('[role="option"][aria-selected="true"]'))).toEqual({
+        ground,
+        words,
+      });
+      expect((await facesOf(palette.locator('[aria-selected="false"]').first())).ground).not.toBe(
+        ground,
+      );
+    });
+
+    test("a graph's words stand out from their ground, and its key keeps its colours", async ({
+      page,
+    }) => {
+      await page.goto("/graph");
+      const [ground = "", ink = ""] = await painted(page, ["Canvas", "CanvasText"]);
+      const labels = page.locator("canvas.sigma-labels");
+      // Each word is drawn in the ink, over a halo of the ground.
+      const drawn = () =>
+        labels.evaluate((el: HTMLCanvasElement) => {
+          const pixels = el.getContext("2d")?.getImageData(0, 0, el.width, el.height).data ?? [];
+          const seen = new Set<string>();
+          for (let at = 0; at < pixels.length; at += 4) {
+            if (pixels[at + 3] === 255)
+              seen.add(`rgb(${pixels[at]}, ${pixels[at + 1]}, ${pixels[at + 2]})`);
+          }
+          return [...seen];
+        });
+      await expect.poll(drawn).toEqual(expect.arrayContaining([ground, ink]));
+      const dot = page.locator('button[title^="Dim "] [style*="background-color"]').first();
+      expect([ground, ink]).not.toContain((await facesOf(dot)).ground);
+    });
+  });
+}
 
 test.describe("to a finger", () => {
   test.use({

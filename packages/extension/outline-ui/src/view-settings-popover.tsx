@@ -7,6 +7,7 @@ import {
   type EnumOption,
   EnumSelect,
   getViewConfig,
+  IconButton,
   POPOVER_VALUE_CLASS,
   PopoverShell,
   PrefFieldRow,
@@ -145,17 +146,14 @@ export function ViewSettingsPopoverHost() {
               return (
                 <li
                   key={key}
-                  className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-meta text-foreground/70 hover:bg-foreground/[0.04]"
+                  className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-meta text-foreground/70 hover:bg-foreground/[0.04] kb-finger-targets"
                 >
                   <span className="min-w-0 flex-1 truncate">{filterLabel(f)}</span>
-                  <button
-                    type="button"
-                    className="flex h-5 w-5 items-center justify-center rounded-sm text-foreground/30 hover:text-foreground/60"
+                  <IconButton
+                    label="Remove filter"
+                    icon={XIcon}
                     onClick={() => void browserHost().writes.removeViewFilter(frameId, f)}
-                    aria-label="Remove filter"
-                  >
-                    <XIcon size={11} weight="bold" />
-                  </button>
+                  />
                 </li>
               );
             })}

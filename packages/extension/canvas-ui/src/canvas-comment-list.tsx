@@ -29,10 +29,10 @@ export function CommentsToggle({ comments }: { readonly comments: CanvasComments
       title={comments.listed ? "Hide comments" : "Show comments"}
       data-testid="comments-toggle"
       className={cn(
-        "relative flex h-8 w-8 items-center justify-center rounded-lg border shadow-floating backdrop-blur-sm",
+        "relative flex h-8 w-8 items-center justify-center rounded-lg border shadow-floating",
         comments.listed
           ? "border-primary/30 bg-primary/10 text-primary"
-          : "border-border bg-popover/95 text-foreground/60 hover:text-foreground/85",
+          : "border-border bg-popover text-foreground/60 hover:text-foreground/85",
       )}
       onClick={() => comments.setListed(!comments.listed)}
     >

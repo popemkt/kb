@@ -231,7 +231,7 @@ export function ScriptsHost({ subjects, view, events, layout }: ScriptHostProps)
       />
       <section
         aria-label="Scripts"
-        className="pointer-events-auto absolute bottom-3 left-3 z-20 w-80 max-w-[calc(100%-1.5rem)] rounded-md border border-foreground/10 bg-popover/95 p-2 shadow-raised"
+        className="pointer-events-auto absolute bottom-3 left-3 z-20 w-80 max-w-[calc(100%-1.5rem)] rounded-md border border-foreground/10 bg-popover p-2 shadow-raised"
         data-scripts-host="true"
       >
         <ul className="flex flex-col gap-1.5">

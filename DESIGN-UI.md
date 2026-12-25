@@ -1792,11 +1792,14 @@ An inline mark never moves it:
   the column's width (`--kb-field-label`) and whether a name too long for it
   wraps (`--kb-field-name-space`, cut short with an ellipsis unless the
   surface says `normal`), and the field row reads both. An outline row keeps
-  the 120px column and cuts. A Settings row (`kb-setting`) takes Settings'
-  wider column (`--kb-setting-label`) and draws a setting's whole name,
-  wrapped where it must, because a family's settings read as sentences. A
-  view's settings popover (`kb-view-settings`) draws whole names too, in a
-  column a popover has room for (`--kb-view-setting-label`). A
+  the 120px column and cuts. The Settings page (`kb-setting`) says both once
+  for every row on it, a device's preference and a kb's setting alike, so its
+  values start on one line down the page. A name is drawn whole, wrapped
+  where it must, because a family's settings read as sentences. The column is
+  Settings' own, wider one (`--kb-setting-label`), and on a narrow screen the
+  ordinary 120px, which leaves a value its room. A view's settings popover
+  (`kb-view-settings`) draws whole names too, in a column a popover has room
+  for (`--kb-view-setting-label`). A
   card (`view-card`) is narrow, so it takes a narrower column
   (`--kb-card-label`) and gives its values the room.
 - **A reference says its name first.** In a value the name of the node it
@@ -1906,14 +1909,15 @@ hover anywhere else.
   shows it. A tap on a tag goes to it, so a finger removes one from the
   row's menu (_Remove tag…_).
 - **A finger's target is wider than the button.** On a coarse pointer an icon
-  button in a `Reveal` takes a press 44px wide by its line's height.
-  Neighbours stand that far apart, and a value's words stand clear of it. Room
-  kept at rest is taken from the words, and a card is too narrow for that;
-  where nothing hovers it would be kept for actions that cannot show. So in
-  both a value's actions are laid over the end of its first line, as a row's
-  are, until the value holds the focus (`kb-actions-over`). The view toolbar's
-  views scroll, which cuts what stands out of them, so its buttons are drawn
-  that wide.
+  button in a `Reveal`, or in any other group that is `kb-finger-targets` (a
+  date picker's months, a chip's remove, a canvas page's way back), takes a
+  press 44px wide by its line's height. Neighbours stand that far apart, and a
+  value's words stand clear of it. Room kept at rest is taken from the words,
+  and a card is too narrow for that; where nothing hovers it would be kept for
+  actions that cannot show. So in both a value's actions are laid over the end
+  of its first line, as a row's are, until the value holds the focus
+  (`kb-actions-over`). The view toolbar's views scroll, which cuts what stands
+  out of them, so its buttons are drawn that wide.
 
 **A value's remove and add stand inside its own column** (`.kb-value-actions`),
 in a row, on a card and in a table's cell alike, so neither is ever drawn past
@@ -2802,6 +2806,8 @@ and a canvas is a page of its own, outside every scope.
 **Scope never dead-ends.** Navigating to a non-member leaves the scope with a
 toast rather than silently doing nothing, and the scope chip
 (`⬡ Name · N members · Members/Outline/Graph · Exit`) always offers the exit.
+On a narrow screen the count goes and the name is cut short; the views and
+Exit are always whole.
 Members whose real parent is a non-member hang off the ontology node itself, in
 the order of their ids, so displayed depth inside a scope is _synthetic_ —
 structural editing (Tab/Shift-Tab/move) still operates on the real graph. That
@@ -6926,7 +6932,10 @@ kb ships six; the last three are whole themes (Themes, below):
     The default's stylesheet is empty: it is layer 1 itself.
     `design-system.css` declares its values on `:root, [data-theme="kb"]`
     and its dark set on `.dark, .dark [data-theme="kb"]`, so the default's
-    two blocks are layer 1's own.
+    two blocks are layer 1's own. A value that is only another's name (a
+    title's face is the UI face, `--lab-accent` the accent) is declared
+    wherever a system starts, on `:root, [data-theme]`, so a card of one
+    system on a page painted by another derives its own.
 
   - No renderer reads a value off a contribution. Canvas and WebGL
     renderers copy token values out of the computed style, and re-read
@@ -9098,6 +9107,11 @@ picks the level it floats at. It does not get a level named after itself.
 `ELEVATIONS` in `lib/cn.ts` is held to the bridge the same way `TYPE_STEPS`
 is.
 
+A panel that floats is solid: `bg-popover`, over a page, a canvas, a graph
+or a backdrop alike. Words are read against the ground the contrast guard
+measured, and what is behind stays behind. Only a scrim lets the page
+through, since it holds no words.
+
 ### Radius, borders, faces, colour
 
 - **Radius** derives from one layer-1 value, `--radius` (the `md` step). The
@@ -9172,6 +9186,27 @@ every design system, light and dark. The contrast guard
   a picker and takes the focus as it opens. A field of a form keeps the
   ring.
 
+### Forced colours
+
+A device can force its own palette on every page (Windows high contrast).
+The browser then paints words, grounds and borders itself, and takes away
+tints and shadows. `forced-colors.css` says, once for every component, what
+only kb knows:
+
+- **Every colour token is the device's.** So what the browser does not
+  repaint, a graph, a chart or a canvas, reads its ink and its ground from the
+  same palette (`readTokenColor`), and reads them again when a person turns
+  it on or off (`useAppearance`).
+- **What is chosen is filled as the device fills a selection.** The rule
+  reads what an element says of itself: `aria-selected`, `aria-pressed`,
+  `aria-checked`, or `aria-current` on a link or a button. Its words and the
+  marks inside it take the ink of that fill. A control that shows it is
+  chosen says so in one of these, and draws nothing of its own for forced
+  colours.
+- **A colour that is data keeps its colour**: an empty box painted in place,
+  such as a swatch, a legend's dot or a bullet, and a theme's sample, which
+  shows that theme.
+
 ### Enforcement
 
 Two questions, two mechanisms, one owner each.
@@ -9193,6 +9228,7 @@ system:
 - a Tailwind palette colour (`bg-amber-500`, `text-white`);
 - a focus ring of a component's own (`focus-visible:ring-2`,
   `focus:outline-primary`);
+- a see-through panel (`bg-popover/95`);
 - in `components/`, and in a `.tsx` module of a family's browser half, a hex
   colour literal.
 

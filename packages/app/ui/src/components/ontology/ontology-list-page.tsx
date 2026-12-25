@@ -32,7 +32,7 @@ export function OntologyListPage() {
           >
             ← outline
           </button>
-          <h2 className="text-ui font-medium text-foreground/80">Ontologies</h2>
+          <h2 className="kb-display text-title font-medium text-foreground">Ontologies</h2>
           <p className="mt-0.5 max-w-md text-meta text-foreground/40">
             A named set of nodes — tags, pins, a query, or other ontologies. Enter one and you see
             only its members and how they connect.

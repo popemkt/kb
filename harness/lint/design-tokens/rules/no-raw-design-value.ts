@@ -19,6 +19,7 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
  * - a Tailwind palette colour (`bg-amber-500`, `text-white`);
  * - a focus ring of its own (`focus-visible:ring-2`,
  *   `focus:outline-primary`): the page's one rule draws it;
+ * - a see-through panel (`bg-popover/95`): its words are read on its ground;
  * - a hex colour literal (`#fff`, `bg-[#123456]`), in component modules only —
  *   `lib/` legitimately holds colour data such as the tag-colour hash.
  *
@@ -39,6 +40,8 @@ const MESSAGES = {
     "`{{cls}}` is a Tailwind palette colour, outside the design system. Use a palette token (`text-warning`, `bg-scrim/30`, …).",
   rawFocusRing:
     "`{{cls}}` draws a focus ring of its own. Leave it to the one on `:focus-visible` (`index.css`); a box that draws the focus of what it holds takes `kb-ring` — DESIGN-UI.md → Design tokens → Focus.",
+  seeThroughPanel:
+    "`{{cls}}` lets what is behind a panel show through its words. Use `bg-popover` — DESIGN-UI.md → Design tokens → Elevation.",
   hexColor:
     "`{{hex}}` is a raw colour. Components read colour from the design system: a palette utility, or `readTokenColor` on canvas.",
 } as const;
@@ -71,6 +74,7 @@ const PALETTE_COLOR = new RegExp(
 /** A ring or an outline under a focus variant, whatever else is asked for with it. */
 const FOCUS_RING =
   /(?:^|[:-])focus(?:-visible|-within)?\]?(?:\/[\w-]+)?:(?:[^:]+:)*(?:ring|outline)(?:-|$)/;
+const SEE_THROUGH_PANEL = /^bg-popover\//;
 const HEX = /(?:^|[\s[(,:"'])(#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4}))(?=$|[\s\]),;"'])/gi;
 
 /** The utility a class names, without its variants (`dark:hover:`) or `!`. */
@@ -91,6 +95,7 @@ function classProblem(utility: string): MessageId | null {
   if (RAW_SHADOW.test(utility)) return "rawShadow";
   if (RAW_RADIUS.test(utility)) return "rawRadius";
   if (PALETTE_COLOR.test(utility)) return "paletteColor";
+  if (SEE_THROUGH_PANEL.test(utility)) return "seeThroughPanel";
   return null;
 }
 

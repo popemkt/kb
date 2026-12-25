@@ -72,7 +72,7 @@ export function OptionGallery({
       aria-label={label}
       onKeyDown={onKeyDown}
       data-option-gallery={fieldId}
-      className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-2 py-0.5"
+      className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(min(10.5rem,100%),1fr))] gap-2 py-0.5"
     >
       {options.map((optionId, index) => {
         const on = chosen?.v === optionId;

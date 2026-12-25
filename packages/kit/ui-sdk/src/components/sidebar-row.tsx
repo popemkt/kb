@@ -33,6 +33,7 @@ export function SidebarRow({
       type="button"
       onClick={onClick}
       title={label}
+      aria-current={active === true ? true : undefined}
       className={cn(
         "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-meta transition-colors duration-100",
         indented === true && "pl-7",

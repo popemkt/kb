@@ -6,7 +6,7 @@
 // value lands on the value; the value's actions show with its focus, each a
 // finger wide; and pressing one does what it says. What a finger deletes or
 // moves it can take back, there being no ⌘Z.
-import type { APIRequestContext, Page } from "playwright/test";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { present } from "@kb/model";
 import { Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
@@ -191,4 +191,50 @@ test("a row deleted by touch says so, and Undo puts it back with its fields", as
   await expect(row).toBeVisible();
   await expect.poll(() => propsOf(request, id)).toEqual(held);
   await expect(said).toHaveCount(0);
+});
+
+/** How wide the ground is, along each button's middle, whose press is its own. */
+const reach = (buttons: Locator) =>
+  buttons.evaluateAll((all) =>
+    all.map((el) => {
+      const box = el.getBoundingClientRect();
+      const y = box.y + box.height / 2;
+      const own = Array.from({ length: window.innerWidth }, (_, x) => x).filter((x) =>
+        el.contains(document.elementFromPoint(x, y)),
+      );
+      return own.length;
+    }),
+  );
+
+test("a small control a finger must hit is a finger wide, and takes no other's press", async ({
+  page,
+  request,
+}) => {
+  await invoke(request, "node.add", {
+    id: "render.touch.canvas",
+    text: "Phone canvas",
+    tags: ["sys.tag.canvas"],
+  });
+  await page.goto("/canvas/render.touch.canvas");
+  for (const name of ["All canvases", "New page"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    for (const width of await reach(button)) expect(width, name).toBeGreaterThanOrEqual(43);
+  }
+
+  await invoke(request, "field.define", { name: "Due", id: "render.touch.due" });
+  await invoke(request, "node.update", {
+    id: "render.touch.due",
+    setProps: [{ field: "sys.f.fieldType", value: { t: "ref", v: "sys.ft.date" } }],
+  });
+  const { id: row } = await invoke<{ id: string }>(request, "node.add", {
+    text: "A row with a day",
+    parent: ROOT,
+    props: [{ field: "render.touch.due", value: { t: "str", v: "2026-11-14" } }],
+  });
+  await page.goto(`/node/${row}`);
+  await page.locator('[data-field-values="render.touch.due"]').getByText("Nov 14").tap();
+  const months = page.getByRole("button", { name: /^(?:Previous|Next) month$/ });
+  await expect(months).toHaveCount(2);
+  for (const width of await reach(months)) expect(width).toBeGreaterThanOrEqual(43);
 });

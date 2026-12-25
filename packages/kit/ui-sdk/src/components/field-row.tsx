@@ -104,7 +104,11 @@ function FieldName({
 }
 
 /** Whether a name too long for its column wraps: the surface's to say, cut short unless it does. */
-const FIELD_NAME_SPACE = { whiteSpace: "var(--kb-field-name-space, nowrap)" } as const;
+const FIELD_NAME_SPACE = {
+  whiteSpace: "var(--kb-field-name-space, nowrap)",
+  // A name of one long word wraps inside it.
+  overflowWrap: "anywhere",
+} as const;
 
 /** The glyph of a row with no field node behind it: the icon button's box, drawn still. */
 function InertGlyph({ icon: Glyph }: { icon: Icon }) {
