@@ -493,12 +493,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An instance key for a value slot so the target's children can render under it, then the bullet toggles expansion like a row bullet.
 - **node** — `01M3KA38YPZZFKQRZM9ZP6C99F`
 
-### GAP: a reference token inside a markdown document's fenced code is still read as a mention
+### GAP: a reference token in code fenced inside a document's quote or nested list is still read as a mention
 
-- **expected** — A document's :node/mentions are read from its prose only; a token in a fenced code block is code to the mention reader as it is to the page (block.ts).
-- **current** — mention.ts reads references through the inline grammar over the whole text, which knows code spans but not fences, so a bash test written with double square brackets in a README fence becomes a dangling mention of whatever it holds.
-- **impact** — Backlinks and the reference index gain phantom mentions from code in documents; a fence holding a real-looking reference token links a node the page never shows as a link.
-- **closes** — Mention extraction asks the block grammar for a document's prose spans (or skips fenced blocks for every multi-line text, if that is decided), with a property test that no fence content yields a mention.
+- **expected** — A document's :node/mentions are read from its prose only: a token in any fenced block is code to the mention reader, as it is on the page (block.ts).
+- **current** — mention.ts reads through the inline grammar, which reads fences by the document's own rule (fence.ts) at the text's own lines, but not a fence inside a block quote ('> ' before its marks) or in a list item indented four columns or more.
+- **impact** — A phantom mention, and so a phantom backlink, only from a token in such a nested fence.
+- **closes** — Mention extraction asks the block grammar for a document's prose spans, with a property test that no fence content yields a mention.
 - **node** — `01M9K1J9V5PWENRKDZ95G07E6X`
 
 ### GAP: a remote root keeps no persisted mirror, so it cannot start or read offline

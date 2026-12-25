@@ -70,6 +70,8 @@ export { SandboxFrame } from "./components/sandbox-frame";
 export { ActionReviewDialog } from "./components/action-review-dialog";
 export { ActionApproval } from "./components/action-approval";
 export { AddLine, AddRow } from "./components/add-row";
+export { CheckMark } from "./components/check-mark";
+export { Checkbox } from "./components/checkbox";
 export { ActionReviewPoint, type ApprovalView } from "./lib/action-review";
 export { SandboxApprovalCard } from "./components/sandbox-approval-card";
 // A view's scripts: its event channel, and the host the family that keeps

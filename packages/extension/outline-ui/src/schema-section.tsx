@@ -74,21 +74,23 @@ export function SchemaSection({
           first={INSTANCES_SHOWN}
           more={INSTANCES_SHOWN}
           kept={parentKey}
-          renderRow={({ id, text }) => {
-            const node = schema.get(id);
-            // Every row is an instance: the page's own tag would only say so again on each.
-            const tags = node === undefined ? [] : shownNode(node, schema).tags;
-            return (
-              <LinkedRow
-                key={id}
-                id={id}
-                text={(node === undefined ? text : rowTitle(node, schema)) || "(empty)"}
-                tags={tags.filter((tag) => tag.id !== nodeId)}
-                depth={0}
-                parentKey={parentKey}
-              />
-            );
-          }}
+          renderRows={(shown) =>
+            shown.map(({ id, text }) => {
+              const node = schema.get(id);
+              // Every row is an instance: the page's own tag would only say so again on each.
+              const tags = node === undefined ? [] : shownNode(node, schema).tags;
+              return (
+                <LinkedRow
+                  key={id}
+                  id={id}
+                  text={(node === undefined ? text : rowTitle(node, schema)) || "(empty)"}
+                  tags={tags.filter((tag) => tag.id !== nodeId)}
+                  depth={0}
+                  parentKey={parentKey}
+                />
+              );
+            })
+          }
         />
       )}
     </section>

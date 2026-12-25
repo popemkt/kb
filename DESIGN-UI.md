@@ -1429,6 +1429,17 @@ code, emphasis or a link's label stays what that segment makes it. A url or a
 number _value_ is not markdown: its editor is its plain string, so the url
 field's own text is never autolinked while it is typed.
 
+**Fenced code is one piece of code.** A line of three or more backticks or
+tildes opens it and a line of as many closes it, by the rule a markdown
+document reads (`@kb/model`'s `fence.ts`, which both grammars ask). In a row
+it is a block of its own with its language in the corner, as on a document's
+page; its marks are markup like any other, shown while the caret is in it.
+It is code from its first character on, before its closing line is typed,
+and nothing in it is read as markup or as a reference. Where a text is held
+to one line, its lines read as words of that line. In a line, a run of
+backticks closes at a run of the same length, and marks with nothing between
+them are text, so no empty piece of code is ever drawn.
+
 **Links are two kinds, told apart at a glance** (Tana's). A reference
 (`[[id|label]]`) stays in the graph: it wears no mark, and its label is drawn in
 its target's first tag colour, inked the way a tag chip's text is (`refInkOf`
@@ -1628,7 +1639,17 @@ rows, as under a query row, and ends in a ghost row that adds a result, not a
 child: what it adds is a node the query answers, not a child of the query
 (Frame views → _Adding to a frame_). Open or closed is the outline's
 screen state per node (`queryBuilders`), kept for the session and never
-written to the graph. A query that says nothing yet — no EDN or no
+written to the graph.
+
+An answer may hold no node: a query that counts the nodes in each stage
+answers with a stage and a number. Its rows are then the results, drawn in
+every view as one plain table of the query's columns, named as a chart of
+the same query names them (`QueryValues`), and the count beside the builder
+says rows, not nodes. A row of it is not a node, so it opens nothing and
+there is no ghost row to add one. "No results" is said only when there are
+none.
+
+A query that says nothing yet — no EDN or no
 conditions — opens its builder; one that says something
 opens closed. A write from the builder pins it open, so the first condition
 never folds it away under the caret. A query that fails shows its error
@@ -2177,6 +2198,7 @@ left, until the page is loaded again (`kept`).
 | List                                      | First | Each "Show more" |
 | ----------------------------------------- | ----- | ---------------- |
 | References through one field              | 5     | 20               |
+| The rows of a query that names no node    | 100   | 100              |
 | Places that mention the node              | 5     | 10               |
 | References in one place                   | 3     | 10               |
 | A tag's instances, the nodes with a field | 50    | 50               |
@@ -2493,7 +2515,10 @@ a line to draw. Debug fields draw every field as a row, and no line.
   slot's, as on any value: Enter sets the date and, at the end of a
   many-valued field's, opens the next value, Tab sets it and moves on,
   Escape leaves it.
-- **checkbox** is a checkbox, not a switch.
+- **checkbox** is a checkbox, not a switch. kb draws one box
+  (`CheckMark`), and the browser's is never shown: a setting that is on or
+  off, in a dialog or a panel, is `@kb/ui-sdk`'s `Checkbox`, which draws the
+  same box and is named and pressed by its label's words.
 - **a colour** (`sys.f.color`) is a row of swatches, each a 24px button with
   its colour drawn smaller inside it, the first colour on the value column.
 - **secret** is the reference to where a key lives (`env:NAME`,
@@ -9026,11 +9051,11 @@ the title is never shown twice and the body is never cut short of it.
 - **Blocks on the type scale.** `.kb-md-doc` and its classes in
   `tokens.css` (the role layer): `h1` at the title step, `h2` at heading,
   `h3` at lead, the rest at body; lists, quotes, rules and tables in the
-  design system's border and ink. Fenced code is verbatim in the mono
-  face, scrolling sideways rather than wrapping, so an ASCII diagram keeps
-  its columns; kb has no highlighter, so a fence's language is named in
-  its corner (`data-lang`), not coloured. A paragraph's line breaks are
-  soft, as in GFM. Frontmatter is folded metadata (`details`), muted and
+  design system's border and ink. Fenced code, here as in a row, is
+  verbatim in the mono face, scrolling sideways rather than wrapping, so
+  an ASCII diagram keeps its columns; kb has no highlighter, so a fence's
+  language is named in its corner (`data-lang`), not coloured. A
+  paragraph's line breaks are soft, as in GFM. Frontmatter is folded metadata (`details`), muted and
   closed: there to read, never what the page leads with.
 - **Safety is the inline grammar's.** Nothing is drawn but the grammar's
   elements, never raw HTML or `innerHTML`; a link is an anchor only where

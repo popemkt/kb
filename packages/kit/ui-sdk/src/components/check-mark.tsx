@@ -1,5 +1,5 @@
 import { CheckIcon } from "@phosphor-icons/react";
-import { cn } from "@kb/ui-sdk";
+import { cn } from "../lib/cn";
 
 /**
  * The square a checkbox draws: a checkbox field's value and a tag's box

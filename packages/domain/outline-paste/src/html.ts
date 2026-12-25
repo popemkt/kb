@@ -27,10 +27,13 @@ function escaped(text: string): string {
  * draws it; a ui-sdk test holds the two to one answer.
  */
 // GAP [[01M7HSNPHW2Z613ZR7CC8CM5TW]]
-const FORMATTED: Readonly<Record<"bold" | "italic" | "codeSpan", readonly [string, string]>> = {
+const FORMATTED: Readonly<
+  Record<"bold" | "italic" | "codeSpan" | "fence", readonly [string, string]>
+> = {
   bold: ["<strong>", "</strong>"],
   italic: ["<em>", "</em>"],
   codeSpan: ["<code>", "</code>"],
+  fence: ["<pre>", "</pre>"],
 };
 
 function spanHtml(span: InlineSpan, options: WriteOptions): string {
@@ -40,9 +43,11 @@ function spanHtml(span: InlineSpan, options: WriteOptions): string {
       return escaped(seg.v);
     case "bold":
     case "italic":
-    case "codeSpan": {
+    case "codeSpan":
+    case "fence": {
       const [open, close] = FORMATTED[seg.t];
-      return `${open}${escaped(seg.v)}${close}`;
+      // Fenced code's last break ends its last line; it opens no line of its own.
+      return `${open}${escaped(seg.t === "fence" ? seg.v.replace(/\n$/, "") : seg.v)}${close}`;
     }
     case "link":
       // A link another program can follow: an absolute address, never a path inside kb.

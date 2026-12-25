@@ -28,6 +28,12 @@ const fieldValue = (label: string) =>
 const button = (label: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === label);
 
+/** The inspector's checkbox beside the words `label`. */
+const box = (label: string) =>
+  [...document.querySelectorAll("[role='checkbox']")].find(
+    (b) => b.closest("label")?.textContent === label,
+  );
+
 /** Whether the field labelled `label` sits in a disabled group (undefined: in none). */
 const held = (label: string) =>
   document.querySelector(`input[aria-label='${label}']`)?.closest("fieldset")?.disabled;
@@ -158,7 +164,7 @@ describe("item inspector", () => {
       );
     const shown = () =>
       ["Lift", "Depth", "X", "Y", "Z", "Face the camera"].filter(
-        (label) => fieldValue(label) !== undefined,
+        (label) => fieldValue(label) !== undefined || box(label) !== undefined,
       );
     render(false);
     expect(shown()).toEqual(["Z"]);

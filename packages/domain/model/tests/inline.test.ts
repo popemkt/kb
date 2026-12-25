@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import fc from "fast-check";
+import { parseBlocks } from "../src/block.ts";
 import {
   clearInlineMdCache,
   inlineSpanSource,
@@ -13,6 +14,16 @@ import {
 
 /** A bare url's link: labelled with its own spelling. */
 const bareLink = (url: string) => ({ t: "link" as const, href: url, label: url });
+
+/**
+ * A fence as a row and a document both read it: its language and its words.
+ * One with no words is none, since it is its marks in a row and an empty
+ * block in a document.
+ */
+function fenceRead(lang: string, code: string): { lang: string; words: string[] }[] {
+  const words = code.split(/\s+/).filter((word) => word !== "");
+  return words.length === 0 ? [] : [{ lang, words }];
+}
 
 function literal(text: string): void {
   expect(parseInlineMd(text)).toEqual([{ t: "text", v: text }]);
@@ -205,6 +216,69 @@ describe("parseInlineMd", () => {
     expect(parseInlineMd("a * lone star")).toEqual([{ t: "text", v: "a * lone star" }]);
   });
 
+  it("closes a run of ticks at a run as long, and leaves a pair with nothing in it as text", () => {
+    expect(parseInlineMd("a `` b`c `` d")).toEqual([
+      { t: "text", v: "a " },
+      { t: "codeSpan", v: " b`c " },
+      { t: "text", v: " d" },
+    ]);
+    expect(parseInlineMd("one line ```npm i```")).toEqual([
+      { t: "text", v: "one line " },
+      { t: "codeSpan", v: "npm i" },
+    ]);
+    for (const text of ["``", "a `` b", "` `", "```", "``` ts", "```\n```"]) literal(text);
+    expect(parseInlineMd("`a``")).toEqual([{ t: "text", v: "`a``" }]);
+  });
+
+  describe("fenced code", () => {
+    it("is one piece of code, with the words around it their own", () => {
+      expect(parseInlineSource("run\n``` ts x\nconst a = `b`;\n\n**c**\n```\nthen")).toEqual([
+        { seg: { t: "text", v: "run\n" }, open: "", close: "" },
+        {
+          seg: { t: "fence", lang: "ts", v: "const a = `b`;\n\n**c**\n" },
+          open: "``` ts x\n",
+          close: "```\n",
+        },
+        { seg: { t: "text", v: "then" }, open: "", close: "" },
+      ]);
+      // Tildes too; its own mark closes it, at least as long; and nothing before it opens markup into it.
+      expect(parseInlineMd("a **b\n~~~~\n~~~\n**\n~~~~")).toEqual([
+        { t: "text", v: "a **b\n" },
+        { t: "fence", lang: "", v: "~~~\n**\n" },
+      ]);
+    });
+
+    it("stays code while it is typed: from its first character on, and never an empty piece", () => {
+      const text = "see\n```ts\nif [[ -f a ]]; then `b_c_d`\n**e**\n```\nafter";
+      const opening = text.indexOf("if ");
+      for (let end = 1; end <= text.length; end += 1) {
+        const spans = parseInlineSource(text.slice(0, end));
+        expect(spans.map(inlineSpanSource).join("")).toBe(text.slice(0, end));
+        // Text before the code and after it, one fence between: nothing else, at any length.
+        const kinds: string[] = spans.map((span) => span.seg.t);
+        const after = end > text.indexOf("after") ? ["text"] : [];
+        expect(kinds).toEqual(end <= opening ? ["text"] : ["text", "fence", ...after]);
+      }
+    });
+
+    it("reads the same lines as code that a document does", () => {
+      const line = fc.constantFrom("```", "```ts", "````", "~~~", "  ```", "code", "a `b`", "");
+      fc.assert(
+        fc.property(fc.array(line, { maxLength: 8 }), (lines) => {
+          const text = lines.join("\n");
+          const inRow = parseInlineMd(text).flatMap((seg) =>
+            seg.t === "fence" ? fenceRead(seg.lang, seg.v) : [],
+          );
+          const inDocument = parseBlocks(text).flatMap(({ block }) =>
+            block.t === "fence" ? fenceRead(block.lang, block.text) : [],
+          );
+          expect(inRow).toEqual(inDocument);
+        }),
+        { numRuns: 500 },
+      );
+    });
+  });
+
   describe("CommonMark flanking", () => {
     it("never opens or closes `_` inside a word", () => {
       literal("a_b_c");
@@ -292,6 +366,10 @@ describe("parseInlineSource", () => {
     "unmatched ** and * and ` and [[ and [x](",
     "`**not bold**` then **bold `code`**",
     "line one\nline **two**",
+    "`` a`b `` and ``` and ``",
+    "see\n```ts\nconst a = `b`;\n```\nthen `c`",
+    "~~~\nstill typed\n",
+    "```\n```\n",
   ];
 
   it("rebuilds every text byte for byte from its spans", () => {

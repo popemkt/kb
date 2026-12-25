@@ -481,6 +481,28 @@ describe("the query builder", () => {
     expect(stored()).toContain('"t.todo"');
   });
 
+  it("shows the rows of an answer that names no node, and counts them as rows", async () => {
+    await mount(`[:find ?stage (count ?n) :where [?n :f/f.status ?s] [?s :node/text ?stage]]`);
+    const table = present($("[data-query-values] table"), "table of values");
+    const [head, ...body] = [...table.querySelectorAll("tr")].map((row) =>
+      [...row.children].map((cell) => cell.textContent).join(" | "),
+    );
+    expect(head).toBe("stage | count_n");
+    expect(new Set(body)).toEqual(new Set(["Doing | 1", "Done | 1"]));
+    expect(count()).toBe("2 rows");
+    // The rows are no nodes: there is none to open, and none to add.
+    expect(results()).toEqual([]);
+    expect($("[data-add-row]")).toBeNull();
+    expect(container.textContent).not.toContain("No results");
+  });
+
+  it("has no results when the only node an answer names is the query itself", async () => {
+    await mount(`[:find ?id :where [?n :node/id ?id] [?n :node/text "Open work"]]`);
+    expect($("[data-query-values]")).toBeNull();
+    expect(container.textContent).toContain("No results");
+    expect(count()).toBe("0 nodes");
+  });
+
   it("the EDN tab writes the text as typed, and the last tab used is kept for the node", async () => {
     await mount(DEFAULT_QUERY_EDN);
     await click(present($('[data-qb-tab="edn"]'), "EDN tab"));

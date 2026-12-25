@@ -20,7 +20,7 @@ export function RowsInSteps<Row>({
   noun,
   depth = 0,
   kept,
-  renderRow,
+  renderRows,
 }: {
   readonly rows: readonly Row[];
   /** How many rows are shown at first. */
@@ -32,7 +32,8 @@ export function RowsInSteps<Row>({
   readonly depth?: number;
   /** The list's name, where coming Back to it finds it as long as it was left. */
   readonly kept?: string;
-  readonly renderRow: (row: Row, at: number) => ReactNode;
+  /** Draw the rows shown so far, from the first. */
+  readonly renderRows: (shown: readonly Row[]) => ReactNode;
 }) {
   const [shown, setShown] = useState(
     () => (kept === undefined ? undefined : lastShown.get(kept)) ?? first,
@@ -49,7 +50,7 @@ export function RowsInSteps<Row>({
   const next = Math.min(hidden, more);
   return (
     <>
-      {rows.slice(0, shown).map(renderRow)}
+      {renderRows(rows.slice(0, shown))}
       {hidden > 0 && (
         <OutlineLine
           depth={depth}

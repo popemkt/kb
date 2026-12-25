@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useWireNodes } from "@kb/ui-sdk";
+import { Checkbox, useWireNodes } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { graphBindingOptions, type GraphBindingOption } from "./graph-bindings";
 import {
@@ -73,11 +73,10 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
               <div className="max-h-32 space-y-1 overflow-y-auto">
                 {optionsFor(GRAPH_IDS.lensEdgeKindsField).map((option) => (
                   <label key={option.value} className="flex items-center gap-2 text-meta leading-4">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={perspective.edgeKinds.some((k) => k === option.value)}
-                      onChange={(e) => {
-                        const next = e.target.checked
+                      onChange={(on) => {
+                        const next = on
                           ? [...perspective.edgeKinds, option.value]
                           : perspective.edgeKinds.filter((k) => k !== option.value);
                         void setLensEdgeKinds(perspective.id, next.filter(isEdgeKind));

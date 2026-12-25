@@ -165,6 +165,16 @@ describe("kb tokens", () => {
     expect(dead).toEqual([]);
   });
 
+  it("every checkbox is kb's own square, never the browser's (Checkbox, CheckMark)", () => {
+    const native = pageSourceFiles().filter(
+      ({ file }) =>
+        file.endsWith(".tsx") &&
+        !file.endsWith(".test.tsx") &&
+        /<input\b[^>]*\btype="checkbox"/.test(stripComments(readFileSync(file, "utf8"))),
+    );
+    expect(native.map(({ rel }) => rel)).toEqual([]);
+  });
+
   it("tokens declare body weight for Inter (Outfit 500 read heavy)", () => {
     expect(tokens).toMatch(/--kb-text-weight:/);
     expect(tokens).toMatch(/--tag-weight:/);

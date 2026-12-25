@@ -23,6 +23,7 @@ import {
   serializeEditable,
   setCaretSerializedOffset,
   TAG_PALETTE,
+  CheckMark,
   TagChipGroup,
   useRevealMarkup,
   useTextTriggers,
@@ -43,7 +44,6 @@ import {
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { parseDateInput, parseDay } from "@kb/model";
 import { WarningIcon } from "@phosphor-icons/react";
-import { CheckMark } from "./check-mark";
 import { FieldPicker } from "./field-picker";
 import { longDateLabel, relativeDateLabel } from "./date-display";
 import { formatNumber } from "./number-format";

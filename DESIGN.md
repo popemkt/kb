@@ -1187,8 +1187,8 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
      read by the inline grammar, the token's one statement
      (`@kb/model`'s `inline.ts`, `refTokenAt`; `mention.ts`'s
      `mentionSpans` is its refs), so a mention is exactly a ref the page
-     draws: a token inside inline code is code, and a ref binds tighter
-     than emphasis, so `**[[id]]**` is a ref between literal marks —
+     draws: a token inside inline or fenced code is code, and a ref binds
+     tighter than emphasis, so `**[[id]]**` is a ref between literal marks —
      whether the text is the node's own `text` or a `{t:"str"}` value it
      holds (`nodeMentions` in `@kb/query`): a text field's value is written,
      rendered and followed exactly like node text (DESIGN-UI.md → Field
@@ -1334,9 +1334,9 @@ sys.extension.<name>` answers it.
   every surface that shows a node's words reads it. Its source is the
   node's title (`nodeTitleOf`, under tag behaviours above), which still
   holds markup. That markup is the inline grammar of node text, and
-  `@kb/model`'s `inline.ts` is its one home: emphasis, code, links, bare
-  urls, `assets/` media and references. The editor and every reader parse
-  with it. The source has two readings:
+  `@kb/model`'s `inline.ts` is its one home: emphasis, code (inline and
+  fenced), links, bare urls, `assets/` media and references. The editor and
+  every reader parse with it. The source has two readings:
   - **Rich**: the source drawn through the grammar, a reference as a
     pill. A surface uses it where it has room for a line of text: a row,
     the page's title, a text field's value.

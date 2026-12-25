@@ -81,6 +81,7 @@ function segmentWords(seg: InlineSeg, nodeOf: DisplayLookup, seen: ReadonlySet<N
     case "bold":
     case "italic":
     case "codeSpan":
+    case "fence":
       return seg.v;
     case "link":
       return seg.label;

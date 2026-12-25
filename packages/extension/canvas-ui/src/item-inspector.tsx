@@ -19,6 +19,7 @@ import {
   type CanvasNode,
   type CanvasWorld,
 } from "@kb/canvas";
+import { Checkbox } from "@kb/ui-sdk";
 import { DockMore, DockPanel } from "./canvas-dock";
 import { withHint } from "./canvas-keymap";
 import { LinkRow } from "./item-link-row";
@@ -114,12 +115,9 @@ function FlagRow({
       title={withHint(hint, ...asks)}
     >
       <span className="text-meta text-foreground/50">{label}</span>
-      <input
-        type="checkbox"
-        aria-label={label}
-        className="h-3.5 w-3.5 accent-primary"
+      <Checkbox
         checked={item[flag] === true}
-        onChange={(e) => onChange(withFlag(item, flag, e.target.checked))}
+        onChange={(on) => onChange(withFlag(item, flag, on))}
       />
     </label>
   );

@@ -229,15 +229,17 @@ function Relation({
           rows={group.rows}
           first={RELATED_SHOWN}
           more={MORE_RELATED}
-          renderRow={(row) => (
-            <ReferenceItem
-              key={row.id}
-              row={row}
-              aside={filedIn(row.id)}
-              depth={0}
-              parentKey={parentKey}
-            />
-          )}
+          renderRows={(shown) =>
+            shown.map((row) => (
+              <ReferenceItem
+                key={row.id}
+                row={row}
+                aside={filedIn(row.id)}
+                depth={0}
+                parentKey={parentKey}
+              />
+            ))
+          }
         />
       )}
     </div>
@@ -262,16 +264,18 @@ function PlaceList<Row>({
       first={PLACES_SHOWN}
       more={MORE}
       noun="places"
-      renderRow={(group, at) => (
-        <Place
-          key={group.place ?? ""}
-          group={group}
-          // A path is drawn where it changes: places side by side under one
-          // parent read as that parent's rows do, with no path between them.
-          pathShown={at === 0 || pathOf(group) !== pathOf(groups[at - 1])}
-          renderRow={renderRow}
-        />
-      )}
+      renderRows={(shown) =>
+        shown.map((group, at) => (
+          <Place
+            key={group.place ?? ""}
+            group={group}
+            // A path is drawn where it changes: places side by side under one
+            // parent read as that parent's rows do, with no path between them.
+            pathShown={at === 0 || pathOf(group) !== pathOf(shown[at - 1])}
+            renderRow={renderRow}
+          />
+        ))
+      }
     />
   );
 }
@@ -315,7 +319,7 @@ function Place<Row>({
         first={ROWS_SHOWN}
         more={MORE}
         depth={depth}
-        renderRow={(member) => renderRow(member, depth)}
+        renderRows={(shown) => shown.map((member) => renderRow(member, depth))}
       />
     </div>
   );

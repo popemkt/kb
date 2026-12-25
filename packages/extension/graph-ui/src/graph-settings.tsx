@@ -1,7 +1,7 @@
 import { GraphMappings } from "./graph-mappings";
 import { useRef, useState } from "react";
 import { setLensProp } from "./lens-writes";
-import { cn, useContributions, useDismiss, ViewOptionsGlyph } from "@kb/ui-sdk";
+import { Checkbox, cn, useContributions, useDismiss, ViewOptionsGlyph } from "@kb/ui-sdk";
 import { declaredOptionId } from "@kb/model";
 import {
   LENS_LABEL_DENSITIES,
@@ -252,12 +252,7 @@ function Toggle({
       className="mb-1.5 flex items-center justify-between gap-2 text-meta text-foreground/70"
     >
       <span>{label}</span>
-      <input
-        type="checkbox"
-        disabled={reason !== undefined}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
+      <Checkbox checked={checked} disabled={reason !== undefined} onChange={onChange} />
     </label>
   );
 }

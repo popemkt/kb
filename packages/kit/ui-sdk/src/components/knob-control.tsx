@@ -17,6 +17,7 @@ import {
   type NumberKnob,
   type SeedKnob,
 } from "@kb/model";
+import { Checkbox } from "./checkbox";
 import { EnumSelect } from "./enum-select";
 
 /** What one kind's control is handed: its knob, the value now (none, its default), and where a move and a settled value go. */
@@ -168,12 +169,10 @@ function Control(props: ControlProps<Knob>) {
       return <NumberControl {...props} knob={knob} />;
     case "boolean":
       return (
-        <input
+        <Checkbox
           id={id}
-          type="checkbox"
-          className="accent-primary"
           checked={typeof value === "boolean" ? value : knob.default}
-          onChange={(e) => chosen(e.target.checked)}
+          onChange={chosen}
         />
       );
     case "enum":

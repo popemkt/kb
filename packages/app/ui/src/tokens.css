@@ -523,6 +523,8 @@
   border-top: var(--border-width) solid var(--border);
 }
 
+/* Fenced code, in a node's text as in a document. A context that holds the
+ * text to one line (`.kb-text-clamp`) reads it as the words of that line. */
 .kb-md-pre {
   position: relative;
   font-family: var(--app-font-mono);
@@ -543,6 +545,17 @@
   right: 0.6em;
   font-size: var(--type-caption);
   color: color-mix(in oklch, var(--foreground) 40%, transparent);
+}
+
+.kb-text-clamp .kb-md-pre {
+  display: inline;
+  padding: 0;
+  font-size: 1em;
+  white-space: nowrap;
+
+  &::before {
+    content: none;
+  }
 }
 
 .kb-md-table {

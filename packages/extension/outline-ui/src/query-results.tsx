@@ -9,7 +9,8 @@
  *
  * The results and the count are one read of one answer (`useQueryRows`):
  * the count is how many distinct result nodes the answer names, before the
- * node's limit, and a run over its budget is counted as nothing. The
+ * node's limit, and a run over its budget is counted as nothing. An answer
+ * whose rows name no node is its rows (`QueryValues`), counted as rows. The
  * builder can be opened on every query node, one whose EDN is empty (a
  * query being written) included; only a definition (`queryDefOf`) runs.
  */
@@ -17,6 +18,7 @@ import type { ReactNode } from "react";
 import {
   hasText,
   indentStyle,
+  type NodeMap,
   projectedRowKey,
   resultNodeIds,
   useGraphRead,
@@ -31,6 +33,7 @@ import { FrameViewSlot } from "./frame-view-slot";
 import { GhostRow } from "./ghost-row";
 import { FAILED_ACTION, FailedLine, StatusLine } from "./status-line";
 import { QueryPanel } from "./query-builder/query-panel";
+import { QueryValues } from "./query-values";
 import { setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
 import type { QueryCount } from "./query-builder/count-chip";
 
@@ -130,6 +133,29 @@ function QueryError({
   );
 }
 
+/**
+ * The rows of an answer whose rows name no node: values, to read as they
+ * are. An answer that names a node which is not a result (the query itself)
+ * is not one.
+ */
+function valuesOf(rows: unknown[][] | null, nodes: NodeMap): unknown[][] | null {
+  if (rows === null || rows.length === 0) return null;
+  return resultNodeIds(rows, nodes, { limit: 1 }).length === 0 ? rows : null;
+}
+
+/** How much the answer holds: its rows when they are values, else the nodes they name. */
+function countOf(
+  values: unknown[][] | null,
+  ids: readonly string[] | null,
+  overBudget: boolean,
+  error: string | null,
+): QueryCount {
+  if (values !== null) return { t: "rows", n: values.length };
+  if (ids !== null) return { t: "nodes", n: ids.length };
+  if (overBudget) return { t: "over-budget" };
+  return { t: hasText(error) ? "failed" : "pending" };
+}
+
 export function QueryResultsSection({
   nodeId,
   depth,
@@ -154,14 +180,8 @@ export function QueryResultsSection({
 
   const all = rows === null ? null : resultNodeIds(rows, nodes, { excludeId: nodeId });
   const ids = all === null ? [] : all.slice(0, def?.limit ?? undefined);
-  const count: QueryCount =
-    all !== null
-      ? { t: "nodes", n: all.length }
-      : overBudget
-        ? { t: "over-budget" }
-        : hasText(error)
-          ? { t: "failed" }
-          : { t: "pending" };
+  const values = valuesOf(rows, nodes);
+  const count = countOf(values, all, overBudget, error);
 
   const indent = indentStyle(depth + 1);
   const panel = open ? (
@@ -184,6 +204,19 @@ export function QueryResultsSection({
         <StatusLine depth={depth + 1} className="text-foreground/50" aria-live="polite">
           Loading results…
         </StatusLine>
+      </div>
+    );
+  }
+
+  if (values !== null && def !== null) {
+    return (
+      <div className="query-results" data-query-results-for={nodeId}>
+        {panel}
+        <QueryValues
+          edn={def.edn}
+          rows={values.slice(0, def.limit ?? undefined)}
+          depth={depth + 1}
+        />
       </div>
     );
   }

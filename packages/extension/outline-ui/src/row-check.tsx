@@ -5,8 +5,7 @@
  * (`toggleRowChecks`), as ⌘Enter does. Focused, it answers its own keys, and
  * Escape goes back to its row, selected.
  */
-import { pressKeepsKeyboard, useRowTab } from "@kb/ui-sdk";
-import { CheckMark } from "./check-mark";
+import { CheckMark, pressKeepsKeyboard, useRowTab } from "@kb/ui-sdk";
 import { toggleRowChecks } from "./editing-writes";
 import { backToRow } from "./back-to-row";
 import type { RowCheckState } from "./row-check-state";

@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { extensionNodeId, type RefForm } from "@kb/model";
 import { copyChoiceOf, copyChoiceValues } from "@kb/outline";
 import { OUTLINE_FORMATS, type ExportOptions, type OutlineFormatId } from "@kb/outline-paste";
-import { browserHost, Button, cn, Dialog, writeFlavours } from "@kb/ui-sdk";
+import { browserHost, Button, Checkbox, cn, Dialog, writeFlavours } from "@kb/ui-sdk";
 import { copyFlavours } from "./row-copy";
 
 /** Where each format goes, said under it. */
@@ -98,21 +98,14 @@ function Check({
   readonly onChange: (checked: boolean) => void;
   readonly disabled?: string | null;
 }) {
+  const off = disabled !== null && disabled !== undefined;
   return (
     <label
       title={disabled ?? undefined}
-      className={cn(
-        "flex items-center justify-between gap-2 text-ui text-foreground/70",
-        (disabled ?? null) === null ? null : "opacity-50",
-      )}
+      className="flex items-center justify-between gap-2 text-ui text-foreground/70"
     >
-      <span>{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled !== null && disabled !== undefined}
-        onChange={(e) => onChange(e.target.checked)}
-      />
+      <span className={off ? "opacity-50" : undefined}>{label}</span>
+      <Checkbox checked={checked} disabled={off} onChange={onChange} />
     </label>
   );
 }
