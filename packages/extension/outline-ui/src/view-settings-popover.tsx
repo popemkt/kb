@@ -194,21 +194,16 @@ export function ViewSettingsPopoverHost() {
 
         {kind === "field-is" && (
           <PrefFieldRow icon={FunnelIcon} label="field">
-            <select
+            <EnumSelect
               className={POPOVER_VALUE_CLASS}
               value={fieldId}
-              onChange={(e) => setFieldId(e.target.value)}
-            >
-              {fields.length === 0 ? (
-                <option value="">No fields on rows</option>
-              ) : (
-                fields.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label}
-                  </option>
-                ))
-              )}
-            </select>
+              options={
+                fields.length === 0
+                  ? [{ value: "", label: "No fields on rows" }]
+                  : fields.map((f) => ({ value: f.id, label: f.label }))
+              }
+              onChange={setFieldId}
+            />
           </PrefFieldRow>
         )}
 
