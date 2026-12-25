@@ -348,7 +348,7 @@ describe("triggers in the text", () => {
     it("focuses the picked field when a different field follows it", async () => {
       const nodes = rankedFixture().flatMap((node) => {
         if (node.id === "field.status") {
-          return [node, { ...node, id: "field.second", text: "second" }];
+          return [node, { ...node, id: "field.tail", text: "tail" }];
         }
         if (node.id !== ABOVE) return [node];
         return [
@@ -356,7 +356,7 @@ describe("triggers in the text", () => {
             ...node,
             props: {
               "field.status": [{ t: "str" as const, v: "doing" }],
-              "field.second": [{ t: "str" as const, v: "another value" }],
+              "field.tail": [{ t: "str" as const, v: "another value" }],
             },
           },
         ];
@@ -364,7 +364,7 @@ describe("triggers in the text", () => {
       useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
       const el = await typedOnLine(">stat");
       const section = present(container.querySelector(`[data-fields-for="${ABOVE}"]`), "fields");
-      const slots = ["status", "second"].map((field) =>
+      const slots = ["status", "tail"].map((field) =>
         present(section.querySelector(`[data-field="field.${field}"] [data-value-slot]`), field),
       );
       expect([...section.querySelectorAll("[data-value-slot]")]).toEqual(slots);

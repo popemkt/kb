@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import { useFollow, useNodes, useOpenNode, useRefLook } from "../hooks";
 import { bulletClickIntent, nodeTarget } from "../lib/follow";
+import { pressKeepsKeyboard } from "../lib/page-keyboard";
 import type { OutlineNode, TagBadge } from "../lib/types";
 import { Bullet } from "./bullet";
 import { MdView } from "./md-view";
@@ -75,6 +76,7 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
           collapsible={fold !== undefined}
           collapsed={fold !== undefined && !fold.open}
           focusable={fold !== undefined}
+          onMouseDown={fold === undefined ? undefined : pressKeepsKeyboard}
           onClick={(e) => {
             e.stopPropagation();
             const intent = bulletClickIntent(e, fold !== undefined);

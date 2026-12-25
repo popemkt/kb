@@ -5,6 +5,7 @@
  * caret where it went. Driven through the rows' own keys.
  */
 import { act } from "react";
+import fc from "fast-check";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,7 @@ import { present } from "@kb/model";
 import {
   getCaretSerializedOffset,
   outlineInstanceKey,
+  setCaretSerializedOffset,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
@@ -40,6 +42,12 @@ const graph = () => ({
 });
 
 const textOf = (id: string) => outlineNodes().get(id)?.text ?? "";
+/** The outline as a person reads it, whichever node holds the words: a join undone may leave another. */
+type Read = readonly [text: string, rows: readonly Read[]];
+const read = (id: string = WORKSPACE_ROOT_ID): Read => [
+  textOf(id),
+  (outlineNodes().get(id)?.children ?? []).map((child) => read(child)),
+];
 /** The row edited, and where the caret is in its text. */
 const caret = () => {
   const el = document.activeElement;
@@ -138,7 +146,25 @@ const CASES: readonly Case[] = [
   },
 ];
 
-const edited = () => present(document.activeElement, "the row edited");
+/** What a person does in the row they are in, which keeps the caret in it or hands it to the next one. */
+const KEYS: Readonly<Record<string, Press>> = {
+  Enter: { key: "Enter" },
+  Tab: { key: "Tab" },
+  "⇧Tab": { key: "Tab", mods: { shiftKey: true } },
+  "⌘⇧↑": { key: "ArrowUp", mods: { metaKey: true, shiftKey: true } },
+  "⌘⇧↓": { key: "ArrowDown", mods: { metaKey: true, shiftKey: true } },
+  Backspace: { key: "Backspace" },
+  Delete: { key: "Delete" },
+  "⇧Enter": { key: "Enter", mods: { shiftKey: true } },
+};
+const TYPED = "typed";
+/** The caret at the start of the text, where Enter and Backspace act on the rows beside it. */
+const HOME = "home";
+
+/** The write a key makes, and the row drawn where it puts it. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 25)));
+
+const edited = () => present(document.activeElement as HTMLElement | null, "the row edited");
 const edit = (id: string, at: number) =>
   act(async () =>
     useOutlineStore.getState().activateNode(id, at, outlineInstanceKey(id, outlineNodes())),
@@ -157,24 +183,29 @@ describe("⌘Z while a row is edited", () => {
   });
   afterAll(() => restore?.());
 
-  beforeEach(async () => {
+  async function open(): Promise<void> {
     resetOutlineStore();
     const at = "2026-12-01T00:00:00.000Z";
     const empty = { id: EMPTY, text: "", props: {}, children: [], createdAt: at, updatedAt: at };
-    const nodes = rankedFixture().map((node) =>
-      node.id === "n.root-a" ? { ...node, children: [...node.children, EMPTY] } : node,
-    );
+    // Without its lens, whose values are in the form an older kb wrote: no write takes them.
+    const nodes = rankedFixture()
+      .filter((node) => node.id !== "lens.all-mentions")
+      .map((node) =>
+        node.id === "n.root-a" ? { ...node, children: [...node.children, EMPTY] } : node,
+      );
     useGraphStore.getState().hydrateFromWire([...nodes, empty], 1, "fixtures");
     await useOutlineStore.getState().expandAllInScope();
     container = dom.document.createElement("div") as unknown as HTMLElement;
     dom.document.body.appendChild(container as unknown as never);
     root = createRoot(container);
     await act(async () => root.render(<ForestOutline />));
-  });
-  afterEach(() => {
+  }
+  function close(): void {
     act(() => root.unmount());
     container.remove();
-  });
+  }
+  beforeEach(open);
+  afterEach(close);
 
   async function press({ key, mods = {} }: Press): Promise<void> {
     await act(async () => {
@@ -261,6 +292,62 @@ describe("⌘Z while a row is edited", () => {
     await redo();
     await vi.waitFor(() => expect(graph()).toEqual(after.graph));
     await vi.waitFor(() => expect(caret()).toEqual(after.caret));
+  });
+
+  it("goes back over any run of keys made in the rows, and forward again", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constantFrom(TYPED, TYPED, HOME, HOME, ...Object.keys(KEYS)), {
+          minLength: 2,
+          maxLength: 9,
+        }),
+        async (run) => {
+          close();
+          await open();
+          await edit("n.child-a2", textOf("n.child-a2").length);
+          const now = () => ({ rows: read(), edited: textOf(caret().row ?? "") });
+          const before = now();
+          for (const [i, name] of run.entries()) {
+            const key = KEYS[name];
+            if (name === HOME) await act(async () => setCaretSerializedOffset(edited(), 0));
+            else await (key === undefined ? type(`${i}`) : press(key));
+            await settle();
+          }
+          const after = now();
+          const steps = async (step: () => Promise<void>) => {
+            // A key makes at most one step, and one press more says there is none left.
+            for (let i = 0; i <= run.length; i += 1) {
+              await step();
+              await settle();
+            }
+          };
+          await steps(undo);
+          expect(now()).toEqual(before);
+          await steps(redo);
+          expect(now()).toEqual(after);
+        },
+      ),
+      { numRuns: 12, examples: [[[TYPED, "Enter", "Tab", TYPED]], [["Tab", TYPED]]] },
+    );
+  }, 60_000);
+
+  it("makes no join again by half, its row being gone: the words stay in the row they were in", async () => {
+    const words = textOf("n.grandchild");
+    await edit("n.child-a2", textOf("n.child-a2").length);
+    await press({ key: "Enter" });
+    await vi.waitFor(() => expect(caret().at).toBe(0));
+    await press({ key: "Delete" });
+    await vi.waitFor(() => expect(gone("n.grandchild")()).toBe(true));
+    await undo();
+    await vi.waitFor(() => expect(textOf("n.grandchild")).toBe(words));
+
+    // The empty row the words had gone into goes as it is left.
+    const count = useGraphStore.getState().wireNodes.length;
+    await edit("n.child-a1", 0);
+    await vi.waitFor(() => expect(useGraphStore.getState().wireNodes).toHaveLength(count - 1));
+    await settle();
+    expect(await mutations.redo()).toBe(false);
+    expect(textOf("n.grandchild")).toBe(words);
   });
 
   it("goes back to the selected row a new row was made from, still selected", async () => {

@@ -229,10 +229,14 @@ function useSlotEditing(
   /**
    * Activate the slot: open its editor — with the caret at `at`, for a caret
    * editor, and `seed` as the text when a key opened it — or, for a toggle,
-   * flip it.
+   * flip it, the keyboard staying on the value.
    */
   const begin = (at: number | "end" = "end", seed?: string) => {
-    if (spec.editor === "toggle") onCommit(toggledValue(shown));
+    if (spec.editor === "toggle") {
+      const land = landingsOf(element.current, field).stay();
+      onCommit(toggledValue(shown));
+      land("changed");
+    }
     // A many-valued field is picked as a whole: its stack draws one picker
     // over every value, so toggling this value off cannot close it.
     else if (spec.editor === "picker" && field.many) field.openPicker(seed);
@@ -324,6 +328,7 @@ function useSlotIntents({
   /** `contain` only keeps the key in. */
   return {
     edit: () => begin("end"),
+    toggle: () => begin(),
     type: (e) => begin("end", e.key),
     remove: () => {
       const { afterRemoval } = landings();

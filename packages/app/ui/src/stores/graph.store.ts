@@ -634,12 +634,24 @@ function writesNode(action: ActionRequest, id: string): boolean {
   return typeof input === "object" && input !== null && "id" in input && input.id === id;
 }
 
+/** Whether `action` puts words in node `id`, or a row under it. */
+function fillsNode(action: ActionRequest, id: string): boolean {
+  const { input } = action;
+  if (typeof input !== "object" || input === null) return false;
+  if ("parent" in input && input.parent === id) return true;
+  return writesNode(action, id) && "text" in input && input.text !== "";
+}
+
 function forgetNode(id: string): void {
   typing = typing.filter((run) => run.nodeId !== id);
   const { undoStack, redoStack } = now();
   // An entry is its write's identity, which the rows' own histories hold: it stays, saying less.
-  for (const entry of [...undoStack, ...redoStack]) {
-    entry.inverse = entry.inverse.filter((action) => !writesNode(action, id));
+  // GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] a place another entry holds may still count the row, or be under it
+  const rest = ({ inverse }: UndoEntry) => inverse.filter((action) => !writesNode(action, id));
+  for (const entry of undoStack) entry.inverse = rest(entry);
+  // What would move words or rows into it again has nowhere to put them: made by half, it would lose them.
+  for (const entry of redoStack) {
+    entry.inverse = entry.inverse.some((action) => fillsNode(action, id)) ? [] : rest(entry);
   }
 }
 

@@ -70,6 +70,7 @@ import {
   WORKSPACE_ROOT_ID,
   capturePlace,
   failureText,
+  isSpent,
   personRefusal,
   refusalNames,
 } from "@kb/ui-sdk";
@@ -202,7 +203,7 @@ function stepHistory(direction: "undo" | "redo"): Promise<boolean> {
   const next = direction === "undo" ? applyUndo : applyRedo;
   let entry = next();
   // A step whose rows are gone has nothing left to write (`forgetNode`): the press goes on past it.
-  while (entry?.inverse.length === 0) entry = next();
+  while (entry !== null && isSpent(entry)) entry = next();
   if (entry === null) return Promise.resolve(false);
   const step = stepping.then(() => takeStep(direction, entry));
   stepping = step.catch(() => undefined);

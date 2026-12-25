@@ -8,8 +8,8 @@ import { useEffect, useRef } from "react";
 import {
   asElement,
   currentKeymap,
-  focusIsFree,
   focusPage,
+  holdKeyboard,
   ingestedOf,
   isCompositionKey,
   keyChordEvent,
@@ -37,6 +37,18 @@ const ROW = "[data-node-row='true']";
 function writeIn(id: string, host: string, text: string): void {
   const key = outlineInstanceKey(id, outlineNodes(), host);
   useOutlineStore.getState().activateNode(id, "end", key, text);
+}
+
+/**
+ * What takes the keyboard for `row`: the row, or, `edited`, its text while
+ * the caret is still in it. A text drawn anew has no caret until whoever
+ * drew it puts it there (`keepEditing`).
+ */
+function keyboardOf(row: HTMLElement | null, edited: boolean): HTMLElement | null {
+  if (row === null || !edited) return row;
+  const text = row.querySelector<HTMLElement>("[contenteditable='true']");
+  const caret = row.ownerDocument.getSelection()?.anchorNode ?? null;
+  return text?.contains(caret) === true ? text : null;
 }
 
 /** What the column of the outline rooted at `root` (absent: at the zoom) takes to hold its page's keyboard. */
@@ -70,13 +82,12 @@ export function usePageKeyboard(root: string | undefined) {
     if (focused === null || !el.contains(focused)) return;
     if (moved || focused.matches(ROW)) focusPage(el);
   }, [held, drawn]);
-  // The focus is on nothing: a page just drawn, a pane entered or left, a row deleted.
+  // The focus is on nothing: a page just drawn, a pane entered, what had it taken away.
   const paneFocused = usePaneFocused();
   useEffect(() => {
     const el = column.current;
-    if (drawn === undefined || held || !paneFocused || el === null) return;
-    if (focusIsFree(el.ownerDocument.activeElement)) focusPage(el);
-  }, [held, drawn, paneFocused]);
+    return drawn === undefined || !paneFocused || el === null ? undefined : holdKeyboard(el);
+  }, [drawn, paneFocused]);
 
   const write = async (text: string): Promise<void> => {
     if (typed.current !== null) {
@@ -92,14 +103,18 @@ export function usePageKeyboard(root: string | undefined) {
 
   const onFocus = (e: React.FocusEvent<HTMLDivElement>): void => {
     if (e.target !== e.currentTarget) return;
-    const { selectedInstanceKey: key, selectNode } = useOutlineStore.getState();
+    const { selectedInstanceKey: key, activeInstanceKey, selectNode } = useOutlineStore.getState();
     if (key === null) return;
     const from = asElement(e.relatedTarget);
     const left = from !== undefined && e.currentTarget.contains(from);
     // A click on the page's own space lets go of the row; the focus coming
-    // back from elsewhere (a palette that closed) is the row's.
+    // back from elsewhere (a palette that closed), or from what was taken
+    // away, is the row's.
     if (left || outlineHostOfInstance(key) !== host) selectNode(null);
-    else drawnAt(key, e.currentTarget)?.focus({ preventScroll: true });
+    else
+      keyboardOf(drawnAt(key, e.currentTarget), activeInstanceKey === key)?.focus({
+        preventScroll: true,
+      });
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {

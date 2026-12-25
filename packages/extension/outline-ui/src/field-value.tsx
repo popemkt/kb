@@ -7,6 +7,7 @@ import {
   getCaretSerializedOffset,
   INLINE_TEXT_CLASSES,
   InlineMarkdown,
+  insertLineBreak,
   KB_REF_ID_ATTR,
   KB_TEXT_CLASS,
   NodeRow,
@@ -233,13 +234,7 @@ function useCaretHandle({
         editRef.current?.blur();
       },
       softBreak: () => {
-        const el = editRef.current;
-        if (el === null || shownAs !== "markdown") return;
-        const current = serializeEditable(el);
-        const at = getCaretSerializedOffset(el);
-        renderInlineMarkdown(el, `${current.slice(0, at)}\n${current.slice(at)}`, refs);
-        setCaretSerializedOffset(el, at + 1);
-        revealMarkupAtSelection(el);
+        if (editRef.current !== null && shownAs === "markdown") insertLineBreak(editRef.current);
       },
       caret: () => {
         const el = editRef.current;

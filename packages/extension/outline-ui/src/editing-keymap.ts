@@ -85,7 +85,7 @@ export interface EditingKeyContext {
 export type EditingIntent =
   /** Claimed and deliberately inert — the key must not reach the browser. */
   | { type: "claim" }
-  | { type: "softBreak"; nodeId: string; instanceKey: string; cursor: number }
+  | { type: "softBreak" }
   | { type: "split"; nodeId: string; instanceKey: string; cursor: number | "end" }
   | { type: "indent"; nodeId: string; cursor: number }
   | { type: "outdent"; nodeId: string; cursor: number }
@@ -264,15 +264,7 @@ function crossRowIntent(ctx: EditingKeyContext, key: string): EditingIntent | nu
  */
 const EDITING_INTENTS = new Map<string, IntentOf>([
   // Soft line break inside the node — never a split (§3.2).
-  [
-    "soft-break",
-    (ctx) => ({
-      type: "softBreak",
-      nodeId: ctx.nodeId,
-      instanceKey: ctx.instanceKey,
-      cursor: ctx.cursor,
-    }),
-  ],
+  ["soft-break", () => ({ type: "softBreak" })],
   ["split", structural(enterIntent)],
   // A new row above: its place is the row's, so a projected row has none.
   ["create-before", structural((ctx) => ({ type: "createBefore", nodeId: ctx.nodeId }))],

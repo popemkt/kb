@@ -249,6 +249,15 @@ describe("field visibility", () => {
       ]);
     });
 
+    it("keeps each field in its place as it is filled, and the others by id after them", () => {
+      const x: PropValue[] = [{ t: "str", v: "x" }];
+      const others = { "x.b": x, "f.tucked": x, "x.a": x, "f.plain": x };
+      const listed = ["f.pinned", "f.plain", "f.filled", "f.hidden", "f.tucked", "x.a", "x.b"];
+      expect(resolve(others).map((p) => p.fieldId)).toEqual(listed);
+      const reread = Object.fromEntries(Object.entries(others).toReversed());
+      expect(resolve(reread).map((p) => p.fieldId)).toEqual(listed);
+    });
+
     it("places hidden as a chip and tucked as tucked, filled or not", () => {
       const empty = { "f.pinned": "row", "f.plain": "row", "f.filled": "chip" };
       expect(placed(resolve({}))).toEqual({ ...empty, "f.hidden": "chip", "f.tucked": "tucked" });

@@ -46,6 +46,9 @@ interface Layer {
 /** The popovers open now, in the order they opened: the last is on top. */
 const layers: Layer[] = [];
 
+/** Whether a popover is open. */
+export const popoverOpen = (): boolean => layers.length > 0;
+
 /**
  * Escape dismisses the popover on top, reaches nothing else, and gives focus
  * back. Nothing else: no listener below the window, and none on the window

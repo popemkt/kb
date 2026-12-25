@@ -1,7 +1,7 @@
-import { fieldShowOf, type NodeLike, pinnedFirst, templateFieldsOf, typeRefsOf } from "@kb/model";
+import { fieldShowOf, fieldsInOrder, type NodeLike, templateFieldsOf, typeRefsOf } from "@kb/model";
 import { nameIn } from "./contextual-ref";
 import type { SchemaIndex } from "./schema";
-import type { OutlineNode, PropValue, ResolvedProp } from "./types";
+import type { OutlineNode, ResolvedProp } from "./types";
 
 /** Where field nodes are read: the schema, or any map of nodes by id. */
 export interface FieldNodes {
@@ -58,22 +58,6 @@ export type VisibleProp = ResolvedProp & {
  */
 type FieldPlacement = "row" | "chip" | "tucked";
 
-/**
- * Field ids this node inherits, in declaration order.
- *
- * Everything in the node's kind slot contributes its own `sys.f.fields`
- * template: `sys.tag` gives a tag node color and hidden, `sys.field` gives a
- * field node its type and ref constraints, and a user supertag gives its
- * members whatever fields were added to it. That last case is the one this
- * replaces — the old rule consulted only `sys.tag`'s template and only for tag
- * schema, so fields added to a supertag stayed invisible on its members until
- * somebody set a value, which made adding fields to a tag look like it did
- * nothing.
- */
-function templatedFieldIds(node: OutlineNode, schema: SchemaIndex): string[] {
-  return templateFieldsOf(typeRefsOf(node), (id) => schema.get(id));
-}
-
 /** A store's nodes by id. */
 interface StoredNodes {
   get(id: string): NodeLike | undefined;
@@ -126,9 +110,11 @@ const PLACEMENT_BY_SHOW: Readonly<
 };
 
 /**
- * Resolve node props for FieldRow display with visibility filtering: the
- * fields drawn, pinned ones first (`pinnedFirst`), each with its
- * `placement`.
+ * The fields `node` draws, in the order its fields are listed in
+ * (`fieldsInOrder`), each with its values and its `placement`. A field its
+ * tags bring is drawn before it holds a value too, so a node's page is
+ * always where it is set, and a field added to a tag shows on every node of
+ * the tag at once.
  */
 export function resolveVisibleProps(
   node: OutlineNode,
@@ -137,51 +123,23 @@ export function resolveVisibleProps(
 ): VisibleProp[] {
   const showAll = opts.showDebugFields ?? false;
   const revealed = opts.revealed ?? NONE;
-  // Debug fields draw every field as a row, as a node's display draws those it reveals.
-  const place = (fieldId: string, fieldNode: FieldNode | undefined, filled: boolean) =>
-    showAll || revealed.has(fieldId)
-      ? "row"
-      : PLACEMENT_BY_SHOW[fieldShowOf(fieldNode?.props)](filled);
-  // Hidden from this node's rows: its field node hides it, and its display does not reveal it.
-  const hides = (fieldId: string) => !revealed.has(fieldId) && isFieldHidden(fieldId, schema);
-  const out: VisibleProp[] = [];
-  const seen = new Set<string>();
-
-  for (const [fieldId, values] of Object.entries(node.props)) {
-    const hiddenByDefault = hides(fieldId);
-    if (!showAll && hiddenByDefault) continue;
-
-    const fieldNode = schema.get(fieldId);
-    seen.add(fieldId);
-    out.push({
-      fieldId,
-      fieldName: nameIn(schema, fieldId) || fieldId,
-      values,
-      debug: showAll && hiddenByDefault,
-      placement: place(fieldId, fieldNode, true),
-    });
-  }
-
-  // Surface inherited fields even when unset, so the node page is always the
-  // configurator — no bespoke panel, and a tag's fields show up on its members
-  // as soon as the tag declares them.
-  for (const fieldId of templatedFieldIds(node, schema)) {
-    if (seen.has(fieldId)) continue;
-    if (!showAll && hides(fieldId)) continue;
-    const fieldNode = schema.get(fieldId);
-    out.push({
-      fieldId,
-      fieldName: nameIn(schema, fieldId) || fieldId,
-      values: [] as PropValue[],
-      empty: true,
-      placement: place(fieldId, fieldNode, false),
-    });
-    seen.add(fieldId);
-  }
-
-  return pinnedFirst(
-    out,
-    (prop) => prop.fieldId,
-    (id) => schema.get(id),
-  );
+  return fieldsInOrder(node, (id) => schema.get(id)).flatMap((fieldId): VisibleProp[] => {
+    // Hidden from this node's rows: its field node hides it, and its display does not reveal it.
+    const hides = !revealed.has(fieldId) && isFieldHidden(fieldId, schema);
+    if (hides && !showAll) return [];
+    const values = node.props[fieldId];
+    const show = fieldShowOf(schema.get(fieldId)?.props);
+    return [
+      {
+        fieldId,
+        fieldName: nameIn(schema, fieldId) || fieldId,
+        values: values ?? [],
+        debug: hides,
+        empty: values === undefined,
+        // Debug fields draw every field as a row, as a node's display draws those it reveals.
+        placement:
+          showAll || revealed.has(fieldId) ? "row" : PLACEMENT_BY_SHOW[show](values !== undefined),
+      },
+    ];
+  });
 }

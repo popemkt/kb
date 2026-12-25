@@ -1,0 +1,8 @@
+{
+  "reason": "A line break is written into a text one way: @kb/ui-sdk exports insertLineBreak, beside the readers of the same editable text, for the row's editor, a field value and a document's source (DESIGN-UI.md → Outline editor).",
+  "raise": {
+    "surface": {
+      "@kb/ui-sdk": 1
+    }
+  }
+}

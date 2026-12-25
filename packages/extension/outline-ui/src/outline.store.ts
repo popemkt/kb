@@ -600,13 +600,35 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
     });
   }
 
-  /** Open (true) or close (false) each place named, as the reader chose. */
-  function choose(choices: Iterable<readonly [string, boolean]>): void {
+  /**
+   * Show open what `next` says. When that takes the row in use off the page,
+   * the row it closed is selected in its place, so the keys are never for a
+   * row that is not drawn.
+   */
+  function show(next: Partial<Pick<OutlineStateData, "expansion" | "openReferences">>): void {
+    const { selectedInstanceKey: inUse } = get();
+    const drawn = () => (inUse === null ? [] : get().getVisibleInstances(walkHostOf(inUse)));
+    const were = drawn();
+    set(next);
+    const now = drawn();
+    if (now.some((row) => row.instanceKey === inUse)) return;
+    const over = inUse === null ? null : rowBeside(new Set([inUse]), were, now);
+    if (over !== null) get().selectNode(over.nodeId, over.instanceKey);
+  }
+
+  /** `expansion` with each place named open (true) or closed (false), as the reader chose. */
+  function chosen(choices: Iterable<readonly [string, boolean]>): Expansion {
     const current = get().expansion;
     const next = withChoices(current, choices);
-    if (next === current) return;
+    if (next === current) return current;
     const schema = schemaNow();
-    set({ expansion: keptExpansion(current, schema, next, schema) });
+    return keptExpansion(current, schema, next, schema);
+  }
+
+  /** Open (true) or close (false) each place named, as the reader chose. */
+  function choose(choices: Iterable<readonly [string, boolean]>): void {
+    const expansion = chosen(choices);
+    if (expansion !== get().expansion) show({ expansion });
   }
 
   /** Open (true) or close (false) each of `rows` that can expand and is not so already. */
@@ -802,8 +824,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       const opens = !open.delete(key);
       if (opens) open.add(key);
       // Its target's row is opened and closed with it, whatever the reader did there before.
-      choose([[key, opens]]);
-      set({ openReferences: open });
+      show({ expansion: chosen([[key, opens]]), openReferences: open });
     },
 
     expandSubtree: async (instanceKey, host) => {
@@ -992,21 +1013,18 @@ function keptIds(
 }
 
 /**
- * Where the selection goes when a graph move takes its rows away: the row
- * drawn before them that is still drawn, else the one after, else nowhere.
- * Every deletion lands here, the page's own, an agent's and another tab's.
+ * Where the selection goes when its rows `held`, among the rows that `were`
+ * drawn, are drawn no more: the row before them that is `now`, else the one
+ * after, else nowhere. Every deletion lands here, the page's own, an agent's
+ * and another tab's, and so does a row closed over them.
  */
 function rowBeside(
-  outline: OutlineStateData,
-  prev: PageGraphState,
-  next: PageGraphState,
-  expansion: Expansion,
+  held: ReadonlySet<string>,
+  were: readonly VisibleInstance[],
+  now: readonly VisibleInstance[],
 ): VisibleInstance | null {
-  if (outline.selectedInstanceKey === null) return null;
-  const host = walkHostOf(outline.selectedInstanceKey);
-  const were = visibleInstancesOf(host, prev, outline.expansion);
-  const drawn = new Set(visibleInstancesOf(host, next, expansion).map((row) => row.instanceKey));
-  const gone = (row: VisibleInstance) => outline.selectedKeys.has(row.instanceKey);
+  const drawn = new Set(now.map((row) => row.instanceKey));
+  const gone = (row: VisibleInstance) => held.has(row.instanceKey);
   const stays = (row: VisibleInstance) => drawn.has(row.instanceKey);
   const first = were.findIndex(gone);
   if (first < 0) return null;
@@ -1094,10 +1112,16 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
   const expansion = keptExpansion(outline.expansion, schemaOf(prev), open, schema);
   const kept = KEPT_FOCUS[change](outline, to);
   const focus = { ...outline, ...kept };
+  const left =
+    change !== "scope" && focus.selectedNodeId === null ? outline.selectedInstanceKey : null;
   const beside =
-    change !== "scope" && outline.selectedNodeId !== null && focus.selectedNodeId === null
-      ? rowBeside(outline, prev, next, expansion)
-      : null;
+    left === null
+      ? null
+      : rowBeside(
+          outline.selectedKeys,
+          visibleInstancesOf(walkHostOf(left), prev, outline.expansion),
+          visibleInstancesOf(walkHostOf(left), next, expansion),
+        );
   if (beside !== null) Object.assign(focus, selectionOf(beside.nodeId, beside.instanceKey));
   useOutlineStore.setState({
     expansion,

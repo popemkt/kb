@@ -20,6 +20,11 @@ interface BulletProps extends OutlineBulletOptions {
   node: OutlineNode;
   onClick: (e: React.MouseEvent) => void;
   /**
+   * The press as it goes down. A bullet that acts on its row where it is
+   * drawn leaves the keyboard with whoever has it (`pressKeepsKeyboard`).
+   */
+  onMouseDown?: ((e: React.MouseEvent) => void) | undefined;
+  /**
    * Open the node's menu: a right click on the bullet, or a finger held on
    * it (`usePressGesture`). A surface with no menu for the node passes none.
    */
@@ -172,7 +177,15 @@ export function BulletMark({ node }: { readonly node: OutlineNode }) {
   );
 }
 
-export function Bullet({ node, onClick, onMenu, onCarry, focusable, ...options }: BulletProps) {
+export function Bullet({
+  node,
+  onClick,
+  onMouseDown,
+  onMenu,
+  onCarry,
+  focusable,
+  ...options
+}: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
   const tab = useRowTab();
@@ -184,6 +197,7 @@ export function Bullet({ node, onClick, onMenu, onCarry, focusable, ...options }
     <button
       type="button"
       onClick={onClick}
+      onMouseDown={onMouseDown}
       {...heard}
       className={cn(
         "bullet-container group/bullet relative flex h-6 w-6 shrink-0 items-center justify-center",

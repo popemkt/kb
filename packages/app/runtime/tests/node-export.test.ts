@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SYSTEM_IDS, fieldTypeValue, type FieldType, type KbNode } from "@kb/model";
+import { SYSTEM_IDS, fieldTypeValue, present, type FieldType, type KbNode } from "@kb/model";
 import type { ActionReceipt } from "@kb/contracts";
 import { invoke } from "../src/invoke.ts";
 import { openKb } from "../src/session.ts";
@@ -39,20 +39,26 @@ const add = (ctx: Kb, id: string, text: string, parent?: string) =>
   succeed(invoke(ctx, { id: "node.add", input: { id, text, parent: parent ?? null } }));
 
 /**
- * A store with a tag, a ref field whose options are its children (two of
- * them named alike), a number field, and a small tree under `n.top`.
+ * A store with a ref field whose options are its children (two of them
+ * named alike), a number field, a tag that brings both, and a small tree
+ * under `n.top`.
  */
 async function seeded(): Promise<Kb> {
   const root = await mkdtemp(join(tmpdir(), "kb-export-"));
   roots.push(root);
   const ctx = await openKb(root);
-  await succeed(invoke(ctx, { id: "tag.define", input: { name: "project", id: "t.project" } }));
   await typedField(ctx, "status", "ref");
   await add(ctx, "o.doing", "doing", "status");
   await add(ctx, "o.done", "done", "status");
   await add(ctx, "o.twin1", "twin", "status");
   await add(ctx, "o.twin2", "twin", "status");
   await typedField(ctx, "estimate", "number");
+  await succeed(
+    invoke(ctx, {
+      id: "tag.define",
+      input: { name: "project", id: "t.project", fields: ["status", "estimate"] },
+    }),
+  );
   await add(ctx, "n.ada", "Ada");
   await succeed(
     invoke(ctx, {
@@ -129,6 +135,35 @@ describe("node.export", () => {
         "  - Book it",
       ].join("\n"),
     );
+  });
+
+  test("lists a node's fields as a read of it does, whatever was written last and once read again", async () => {
+    const ctx = await seeded();
+    for (const field of ["owner", "area"]) await typedField(ctx, field, "text");
+    const update = (input: Record<string, unknown>) =>
+      succeed(invoke(ctx, { id: "node.update", input: { id: "n.top", ...input } }));
+    await update({
+      setProps: ["owner", "area"].map((field) => ({ field, value: { t: "str", v: field } })),
+    });
+    // Emptied and given again, the tag's first field is the one written last.
+    await update({ unsetProps: [{ field: "status" }] });
+    await update({ setProps: [{ field: "status", value: { t: "ref", v: "o.done" } }] });
+
+    const listed = async (from: Kb) => {
+      const { node: read } = (await succeed(
+        invoke(from, { id: "node.get", input: { id: "n.top", depth: 0 } }),
+      )) as { node: KbNode };
+      const written = await exported(from, { ids: ["n.top"], refs: "id", children: false });
+      return {
+        read: Object.keys(read.props),
+        written: [...written.matchAll(/- (\S+)::/gu)].map(([, field]) => field),
+      };
+    };
+    // Its tag's fields in the tag's order, then the others by id.
+    const fields = ["status", "estimate", "area", "owner"];
+    const expected = { read: [...fields, SYSTEM_IDS.typeField], written: fields };
+    expect(await listed(ctx)).toEqual(expected);
+    expect(await listed(await openKb(present(roots.at(-1), "the store's root")))).toEqual(expected);
   });
 
   test("a row under another row given goes with it; without children each row is alone", async () => {

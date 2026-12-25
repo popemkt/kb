@@ -8,10 +8,10 @@ import {
   SYSTEM_IDS,
   chipTagsOf,
   fieldShowOf,
+  fieldsInOrder,
   isDocumentOf,
   nodeName,
   nodeWrittenTextOf,
-  pinnedFirst,
   selectionRoots,
   shownWalk,
   typeRefsOf,
@@ -43,11 +43,15 @@ type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 /** A node's name where a person reads it, its id when it has none. */
 const named = (id: NodeId, nodeOf: OutlineGraph["nodeOf"]): string => nodeName(id, nodeOf) || id;
 
-/** The fields a node holds, in their order, less its kinds (`sys.f.type`, written as tags). */
-function heldFields(node: NodeLike): [NodeId, NodeLike["props"][string]][] {
-  return Object.entries(node.props).filter(
-    ([field, values]) => field !== SYSTEM_IDS.typeField && values.length > 0,
-  );
+/** The fields a node holds, in the order fields are listed in, less its kinds (`sys.f.type`, written as tags). */
+function heldFields(
+  node: NodeLike,
+  nodeOf: OutlineGraph["nodeOf"],
+): [NodeId, NodeLike["props"][string]][] {
+  return fieldsInOrder(node, nodeOf).flatMap((field) => {
+    const values = node.props[field] ?? [];
+    return field === SYSTEM_IDS.typeField || values.length === 0 ? [] : [[field, values]];
+  });
 }
 
 /** What a person reads of a row: the node it shows, its words as written out, its chips and the fields it draws. */
@@ -56,14 +60,14 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
   const document = isDocumentOf(shown, nodeOf);
   if (!withMarks) return { text, document, tags: [], fields: [] };
-  const drawn = heldFields(shown).filter(
+  const drawn = heldFields(shown, nodeOf).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );
   return {
     text,
     document,
     tags: chipTagsOf(shown, nodeOf).map((tag) => named(tag, nodeOf)),
-    fields: pinnedFirst(drawn, ([field]) => field, nodeOf).map(([field, values]) => ({
+    fields: drawn.map(([field, values]) => ({
       line: 0,
       name: named(field, nodeOf),
       values: values.map((value) => ({ line: 0, raw: valueSource(value) })),
@@ -79,7 +83,7 @@ function source({ row }: ShownRow<NodeLike>, { nodeOf }: OutlineGraph, withMarks
     text: row.text,
     document,
     tags: typeRefsOf(row),
-    fields: heldFields(row).map(([field, values]) => ({
+    fields: heldFields(row, nodeOf).map(([field, values]) => ({
       line: 0,
       name: field,
       values: values.map((value) => ({ line: 0, raw: valueSource(value) })),

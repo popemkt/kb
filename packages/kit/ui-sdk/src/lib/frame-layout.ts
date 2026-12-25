@@ -18,6 +18,7 @@ import {
   declaresOptionSet,
   formatDay,
   parseDay,
+  pinnedFirst,
   templateFieldsOf,
   SYSTEM_IDS,
 } from "@kb/model";
@@ -91,7 +92,9 @@ function explicitColumns(
 }
 
 /**
- * The columns the projected rows' own tags imply, in first-seen order.
+ * The columns the projected rows' own tags imply, in the order a row lists
+ * its fields (`fieldsInOrder`): the templates' fields as the rows first
+ * bring them, the pinned ones first.
  *
  * Nobody asked for these, so a field its node hides is not offered by
  * derivation, as it has no row on the page either.
@@ -112,7 +115,11 @@ function derivedColumns(
       columns.push(toColumnSpec(field, schema));
     }
   }
-  return columns;
+  return pinnedFirst(
+    columns,
+    (column) => column.fieldId,
+    (id) => schema.get(id),
+  );
 }
 
 /**

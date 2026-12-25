@@ -14,8 +14,10 @@ import { isPrintableKey, lookupChord, type Chord, type KeyChordEvent } from "@kb
 
 export type ValueSlotIntent =
   // ── at rest ──
-  /** Open the editor (for a toggle, flip it). */
+  /** Open the editor. */
   | "edit"
+  /** Flip a value that has no editor (a checkbox). */
+  | "toggle"
   /** Open the editor with this key as the first thing typed. */
   | "type"
   /** Take this value out of the field. */
@@ -53,7 +55,7 @@ export interface ValueSlotKeyState {
   readonly composing: boolean;
   /** The value points somewhere (`ValueKindSpec.follow` is not null). */
   readonly canFollow: boolean;
-  /** Activating the slot flips it (a checkbox): Space means edit. */
+  /** Activating the slot flips it (a checkbox): it has no editor to open or to type in. */
   readonly toggles: boolean;
   /**
    * Enter here adds the next value: the field holds many and the caret is at
@@ -77,6 +79,8 @@ interface SlotBinding {
 /** What a binding needs of the slot beyond its chord, by intent. */
 const NEEDS: Partial<Record<ValueSlotIntent, (state: ValueSlotKeyState) => boolean>> = {
   follow: (state) => state.canFollow,
+  toggle: (state) => state.toggles,
+  edit: (state) => !state.toggles,
   commitAndAdd: (state) => state.addsOnEnter(),
   removeEmpty: (state) => state.textEmpty(),
 };
@@ -86,9 +90,10 @@ const FOLLOW: SlotBinding = { chord: { key: "Enter", mod: true }, intent: "follo
 
 /**
  * At rest, first match wins: the arrows and Tab move through the field's
- * values and on to the rows around them, Enter opens, a printable key starts
- * typing, Backspace or Delete takes the value out, and Escape goes back to
- * the row. A modified key is left alone (it is the app's).
+ * values and on to the rows around them, Enter opens (Enter or Space flips a
+ * checkbox), a printable key starts typing, Backspace or Delete takes the
+ * value out, and Escape goes back to the row. A modified key is left alone
+ * (it is the app's).
  */
 const REST_KEYS: readonly SlotBinding[] = [
   FOLLOW,
@@ -97,6 +102,7 @@ const REST_KEYS: readonly SlotBinding[] = [
   { chord: { key: "ArrowDown" }, intent: "next" },
   { chord: { key: "Tab", shift: true }, intent: "previous" },
   { chord: { key: "Tab" }, intent: "next" },
+  { chord: { key: ["Enter", " "] }, intent: "toggle" },
   { chord: { key: ["Enter", "F2"] }, intent: "edit" },
   { chord: { key: ["Backspace", "Delete"] }, intent: "remove" },
   { chord: { key: "Escape" }, intent: "leave" },
@@ -129,14 +135,13 @@ function arrowOff(event: KeyChordEvent, state: ValueSlotKeyState): ValueSlotInte
   return null;
 }
 
-/** At rest: the slot's own keys, a toggle's Space, or a printable key to start typing. */
+/** At rest: the slot's own keys, or a printable key to start typing where there is an editor. */
 function restIntent(event: KeyChordEvent, state: ValueSlotKeyState): ValueSlotIntent | null {
   const accepts = (binding: SlotBinding) => NEEDS[binding.intent]?.(state) ?? true;
   const rest = lookupChord(event, REST_KEYS, accepts)?.intent;
   if (rest === "contain") return null;
   if (rest !== undefined) return rest;
-  if (state.toggles && event.key === " ") return "edit";
-  return isPrintableKey(event.key) && event.altKey !== true ? "type" : null;
+  return !state.toggles && isPrintableKey(event.key) && event.altKey !== true ? "type" : null;
 }
 
 /** What `event` means to a slot in `state`, or null when the slot has no business with it. */

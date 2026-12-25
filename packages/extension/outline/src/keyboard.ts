@@ -140,6 +140,7 @@ const SELECTION_KEYS: readonly ContributionEntry<Keybinding>[] = [
   selectionBinding("close-or-climb", { key: "ArrowLeft", mod: false }),
   selectionBinding("open-or-descend", { key: "ArrowRight", mod: false }),
   selectionBinding("edit", { key: "Enter", mod: false }),
+  selectionBinding("edit-text", { key: "F2", mod: false }),
   selectionBinding("toggle-check", { key: "Enter", mod: true, shift: false }),
   selectionBinding("toggle-collapse", { key: SPACE_KEYS, mod: false, alt: false }),
   selectionBinding("outdent", { key: "Tab", shift: true, mod: false }),

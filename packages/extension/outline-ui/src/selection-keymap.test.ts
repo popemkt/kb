@@ -31,16 +31,18 @@ const instances: VisibleInstance[] = [
 /**
  * b is an expanded parent of [b1]; a collapsed leaf with no parent edge;
  * d a collapsed parent; e a row with nothing but fields (or results) to show;
+ * ref a reference to a node that has a child;
  * `unknown` has no entry at all, which is how a
  * selection that outran the node map reaches the mapper.
  */
 const nodeInfos: Record<string, SelectionNodeInfo> = {
-  a: { canOpen: false, collapsed: true, childIds: [], parentId: null },
-  b: { canOpen: true, collapsed: false, childIds: ["b1"], parentId: "root" },
-  c: { canOpen: false, collapsed: true, childIds: [], parentId: "root" },
-  d: { canOpen: true, collapsed: true, childIds: ["d1"], parentId: "root" },
-  e: { canOpen: true, collapsed: true, childIds: [], parentId: "root" },
-  eOpen: { canOpen: true, collapsed: false, childIds: [], parentId: "root" },
+  a: { canOpen: false, collapsed: true, childIds: [], parentId: null, isReference: false },
+  b: { canOpen: true, collapsed: false, childIds: ["b1"], parentId: "root", isReference: false },
+  c: { canOpen: false, collapsed: true, childIds: [], parentId: "root", isReference: false },
+  d: { canOpen: true, collapsed: true, childIds: ["d1"], parentId: "root", isReference: false },
+  e: { canOpen: true, collapsed: true, childIds: [], parentId: "root", isReference: false },
+  ref: { canOpen: true, collapsed: true, childIds: ["x"], parentId: "root", isReference: true },
+  eOpen: { canOpen: true, collapsed: false, childIds: [], parentId: "root", isReference: false },
 };
 
 function ctx(
@@ -336,6 +338,20 @@ describe("mapSelectionKey chord table (characterization)", () => {
       key("Enter", { shiftKey: true }),
       "b",
       { type: "edit", nodeId: "b", instanceKey: "tree/b" },
+    ],
+    // On a reference it goes on to the next row; F2 edits the words on any row.
+    [
+      "Enter on a reference",
+      key("Enter"),
+      "ref",
+      { type: "createAfter", nodeId: "ref", instanceKey: "tree/ref" },
+    ],
+    ["F2", key("F2"), "b", { type: "edit", nodeId: "b", instanceKey: "tree/b" }],
+    [
+      "F2 on a reference",
+      key("F2"),
+      "ref",
+      { type: "edit", nodeId: "ref", instanceKey: "tree/ref" },
     ],
     // 9. All three spellings of the space bar toggle.
     ["Space", key(" "), "b", { type: "toggleCollapse", nodeId: "b", instanceKey: "tree/b" }],

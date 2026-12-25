@@ -43,13 +43,23 @@ export interface CaretSpot {
 
 /**
  * One write in the page's history, as a row's own reads it: an identity, where
- * the person was when the write was made (absent: in no row), and where the
- * write put the caret, when it handed it to a row (Enter's new row).
+ * the person was when the write was made (absent: in no row), where the
+ * write put the caret, when it handed it to a row (Enter's new row), and what
+ * taking it back writes, of which this reads only whether anything is left
+ * ({@link isSpent}).
  */
 export interface PageEntry {
   readonly from?: CaretSpot | undefined;
   readonly to?: CaretSpot | undefined;
+  readonly inverse?: readonly unknown[];
 }
+
+/**
+ * Whether nothing is left of `entry` to take back or make again: its rows
+ * are gone, as an empty row goes when it is left. It keeps its place in the
+ * history, which others mark theirs by, and a press goes on past it.
+ */
+export const isSpent = (entry: PageEntry): boolean => entry.inverse?.length === 0;
 
 /** The page's undo and redo stacks: newest last (`PageWrites.history`). */
 export interface PageHistory {
@@ -130,12 +140,25 @@ export function beginTextHistory(
   return emptyTextHistory(handedOn ? since.base : (page.undo.at(-2) ?? null));
 }
 
-/** Where the caret goes once the page's `entry` is taken back or made again (undefined: it stays). */
+/**
+ * Where the caret goes once the page's next step of `stack` is taken back or
+ * made again (undefined: it stays). A step made in a row that is gone since
+ * goes back to where the caret came to that row from: the gesture that made
+ * the row is under it, spent.
+ */
 export function caretAfter(
   direction: "undo" | "redo",
-  entry: PageEntry | undefined,
+  stack: readonly PageEntry[],
 ): CaretSpot | undefined {
-  return direction === "undo" ? entry?.from : (entry?.to ?? entry?.from);
+  const at = stack.findLastIndex((entry) => !isSpent(entry));
+  const entry = stack[at];
+  if (direction === "redo") return entry?.to ?? entry?.from;
+  let spot = entry?.from;
+  for (const under of stack.slice(0, Math.max(at, 0)).toReversed()) {
+    if (spot === undefined || !isSpent(under)) break;
+    if (under.to?.nodeId === spot.nodeId) spot = under.from;
+  }
+  return spot;
 }
 
 /** Where the change of a text from `before` to `after` ended: past what it put in, or where it took text out. */
@@ -169,18 +192,21 @@ const pageStep = (
 const markOf = (step: TextStep): PageEntry | null =>
   step.kind === "page" ? step.entry : step.mark;
 
-/** The page's last undo entry now, or null when it has none. */
+/** The page's last entry in `stack` now, or null when it has none. */
 const lastOf = (stack: readonly PageEntry[]): PageEntry | null => stack.at(-1) ?? null;
 
+/** The entry the page's undo or redo takes next from `stack`, or null when none has anything left. */
+const nextOf = (stack: readonly PageEntry[]): PageEntry | null =>
+  stack.findLast((entry) => !isSpent(entry)) ?? null;
+
 /**
- * Whether the page's undo stack `undo` holds an entry made after `mark`:
- * `mark` is in it, below its top, or it was empty then and is not now.
+ * Whether the page's undo stack `undo` holds an entry to take back that was
+ * made after `mark`: above `mark` in it, or in it at all when it was empty then.
  */
 function wroteSince(undo: readonly PageEntry[], mark: PageEntry | null): boolean {
-  if (undo.length === 0) return false;
-  if (mark === null) return true;
-  const at = undo.indexOf(mark);
-  return at !== -1 && at < undo.length - 1;
+  const at = mark === null ? -1 : undo.indexOf(mark);
+  if (mark !== null && at === -1) return false;
+  return undo.slice(at + 1).some((entry) => !isSpent(entry));
 }
 
 /**
@@ -237,7 +263,7 @@ export function undoTextEdit(
   page: PageHistory,
 ): TextHistoryMove | null {
   const step = history.undo.at(-1);
-  const top = lastOf(page.undo);
+  const top = nextOf(page.undo);
   if (top !== null && wroteSince(page.undo, step === undefined ? history.base : markOf(step))) {
     // The page's own write, made since: it takes it back, and the text is as it leaves it.
     const redo = [...history.redo, pageStep(top, null, null)];
@@ -246,7 +272,7 @@ export function undoTextEdit(
   if (step === undefined) return null;
   const undo = history.undo.slice(0, -1);
   if (step.kind === "text") {
-    const redo = [...history.redo, textStep(current, top)];
+    const redo = [...history.redo, textStep(current, lastOf(page.undo))];
     return {
       history: { ...history, undo, redo, at: Number.NEGATIVE_INFINITY },
       state: step.state,
@@ -285,7 +311,7 @@ export function redoTextEdit(
       page: false,
     };
   }
-  if (step.entry === lastOf(page.redo)) {
+  if (step.entry === nextOf(page.redo)) {
     const undo = [...history.undo, step];
     return {
       history: { ...history, undo, redo, at: Number.NEGATIVE_INFINITY },
@@ -294,6 +320,6 @@ export function redoTextEdit(
     };
   }
   // Other writes the page took back sit above it: the page's redo is theirs.
-  if (page.redo.includes(step.entry)) return null;
+  if (page.redo.includes(step.entry) && !isSpent(step.entry)) return null;
   return redoTextEdit({ ...history, redo }, current, page);
 }

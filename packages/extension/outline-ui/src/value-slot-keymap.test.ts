@@ -40,11 +40,20 @@ describe("a value slot at rest", () => {
     );
   });
 
-  it("opens on Enter, starts typing on a printable key, and a toggle flips on Space", () => {
+  it("opens on Enter or F2, and starts typing on a printable key", () => {
     expect(valueSlotIntent({ key: "Enter" }, atRest)).toBe("edit");
     expect(valueSlotIntent({ key: "F2" }, atRest)).toBe("edit");
     expect(valueSlotIntent({ key: "x" }, atRest)).toBe("type");
-    expect(valueSlotIntent({ key: " " }, { ...atRest, toggles: true })).toBe("edit");
+    expect(valueSlotIntent({ key: " " }, atRest)).toBe("type");
+  });
+
+  it("flips a checkbox on Space and Enter alone: it has no editor to open or to type in", () => {
+    const box = { ...atRest, toggles: true };
+    expect(valueSlotIntent({ key: " " }, box)).toBe("toggle");
+    expect(valueSlotIntent({ key: "Enter" }, box)).toBe("toggle");
+    for (const key of ["F2", "x", "4"]) expect(valueSlotIntent({ key }, box)).toBeNull();
+    expect(valueSlotIntent({ key: "ArrowDown" }, box)).toBe("next");
+    expect(valueSlotIntent({ key: "Backspace" }, box)).toBe("remove");
   });
 
   it("takes the value out on Backspace or Delete, and goes back to the row on Escape", () => {

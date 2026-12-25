@@ -162,13 +162,13 @@ export function useTextHistory({
     }
   }, [editorRef, editing, content, mark, row, page]);
 
-  // The host drawn away while the row is edited: hand its history on. When
-  // editing stops first, the history has ended already (null).
+  // The host drawn away while the row is edited: hand its history on, by its
+  // own text, or by the page's when a page step it is taking drew it away.
+  // When editing stops first, the history has ended already (null).
   useLayoutEffect(
     () => () => {
-      const text = last.current?.text;
-      if (history.current !== null && text !== undefined && !followed.current) {
-        carried = { row, history: history.current, text };
+      if (history.current !== null && !followed.current) {
+        carried = { row, history: history.current, text: last.current?.text ?? null };
       }
     },
     [row],
@@ -196,7 +196,7 @@ export function useTextHistory({
           ? undoTextEdit(history.current, current, stacks)
           : redoTextEdit(history.current, current, stacks);
       if (!result) return;
-      const spot = result.page ? caretAfter(direction, stacks[direction].at(-1)) : undefined;
+      const spot = result.page ? caretAfter(direction, stacks[direction]) : undefined;
       if (spot !== undefined && spot.nodeId !== row) {
         followed.current = true;
         // A row it goes back to select is not edited, so no history goes on there.

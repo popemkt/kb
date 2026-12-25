@@ -201,9 +201,10 @@ describe("a backlink's typed relations", () => {
         [SYSTEM_IDS.relationInverseField]: [{ t: "str", v: "influenced by" }],
       }),
       node("f.owner", "owner", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }] }),
+      // Written owner first, and listed in the order fields have.
       node("n.source", "Source", {
-        "f.influences": [{ t: "ref", v: "n.a" }],
         "f.owner": [{ t: "ref", v: "n.a" }],
+        "f.influences": [{ t: "ref", v: "n.a" }],
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: "n.a" }],
       }),
       node("n.mention", "mentions [[n.a]]"),

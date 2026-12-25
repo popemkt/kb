@@ -283,6 +283,17 @@ export function insertAtSelection(el: HTMLElement, text: string): boolean {
 }
 
 /**
+ * A line break typed into `el` at the selection, as any character is: the
+ * element hears it as input, so the surface that edits it reads and records
+ * it as its own typing, once.
+ */
+export function insertLineBreak(el: HTMLElement): void {
+  const view = el.ownerDocument.defaultView;
+  if (view === null || !insertAtSelection(el, "\n")) return;
+  el.dispatchEvent(new view.Event("input", { bubbles: true }));
+}
+
+/**
  * Reveal the markup of every formatted segment the selection touches — a
  * caret at either edge of `**b**` counts — and hide the rest. Both sides are
  * measured as serialized offsets, so a caret resting in a hidden mark and one

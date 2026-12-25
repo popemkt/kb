@@ -853,6 +853,57 @@ describe("a checkbox value", () => {
     expect(dom.window.document.activeElement as unknown).toBe(slot);
   });
 
+  it.each([
+    ["Space", " "],
+    ["Enter", "Enter"],
+    ["a press on its box", null],
+  ])("keeps the keyboard on the value flipped by %s", async (_name, key) => {
+    const landed: number[] = [];
+    const field: FieldHandle = {
+      holder: "n.task",
+      values: [{ t: "bool", v: false }],
+      many: false,
+      add: () => undefined,
+      remove: () => undefined,
+      create: () => Promise.resolve(null),
+      openPicker: () => undefined,
+      addSlot: () => undefined,
+      addValue: () => undefined,
+      leave: () => undefined,
+      claimKeyboard: () => undefined,
+      focusSlot: (index) => landed.push(index),
+    };
+    await act(async () => {
+      root.render(
+        createElement(
+          "div",
+          { "data-field-values": "true" },
+          createElement(ValueSlot, {
+            value: { t: "bool", v: false },
+            fieldType: "checkbox",
+            fieldId: "f.done",
+            context: boxContext,
+            field,
+            onCommit: (next: PropValue) => committed.push(next),
+            onFollow: () => undefined,
+          }),
+        ),
+      );
+    });
+    const slot = present(container.querySelector<HTMLElement>("[data-value-slot]"), "slot");
+    await act(async () => {
+      slot.focus();
+      if (key === null) slot.querySelector<HTMLElement>('[role="checkbox"]')?.click();
+      else
+        slot.dispatchEvent(
+          new dom.window.KeyboardEvent("keydown", { key, bubbles: true }) as unknown as Event,
+        );
+    });
+    expect(committed).toEqual([{ t: "bool", v: true }]);
+    // The value flipped is a new one: the field lands on it once it is drawn.
+    expect(landed).toEqual([0]);
+  });
+
   it("holds one value by its type, so its field offers no second one", async () => {
     await act(async () => {
       root.render(

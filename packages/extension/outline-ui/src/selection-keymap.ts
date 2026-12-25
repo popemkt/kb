@@ -51,6 +51,8 @@ export interface SelectionNodeInfo {
   collapsed: boolean;
   childIds: string[];
   parentId: string | null;
+  /** Whether the row is a reference: its place is its own, its words are the node's it points at. */
+  isReference: boolean;
 }
 
 export interface SelectionKeyContext {
@@ -162,15 +164,23 @@ function openOrDescend(target: SelectionTarget): SelectionKeyAction | null {
   return info.childIds.length > 0 ? { type: "selectFirstChild", nodeId, instanceKey } : null;
 }
 
-/** Enter: into a lane's first row, on the head of a lane that shows rows; else edit the row. */
-function editOrEnterLane(target: SelectionTarget): SelectionKeyAction | null {
-  const { ctx, nodeId, instanceKey } = target;
+/** The words the row shows edited, a reference's target's included. */
+const editText: IntentOf = ({ nodeId, instanceKey }) => ({ type: "edit", nodeId, instanceKey });
+
+/**
+ * Enter: into a lane's first row, on the head of a lane that shows rows; on
+ * a reference, the next row, as in a list, since the words are another
+ * node's (`editText` is their way in); else edit the row.
+ */
+function enter(target: SelectionTarget): SelectionKeyAction | null {
+  const { ctx, nodeId, instanceKey, info } = target;
   if (headedLane(target) !== null) {
     const first = ctx.getNextVisibleInstance(instanceKey);
     if (first !== null && laneOf(ctx, first.instanceKey)?.head.instanceKey === instanceKey)
       return selectInstance(first);
   }
-  return { type: "edit", nodeId, instanceKey };
+  if (info?.isReference === true) return { type: "createAfter", nodeId, instanceKey };
+  return editText(target);
 }
 
 /** Escape: out to the lane's head, on a row inside a lane; else clear the selection. */
@@ -208,7 +218,8 @@ const SELECTION_INTENTS = new Map<string, IntentOf>([
   ["down", downOrIntoFields],
   ["close-or-climb", closeOrClimb],
   ["open-or-descend", openOrDescend],
-  ["edit", editOrEnterLane],
+  ["edit", enter],
+  ["edit-text", editText],
   [
     "toggle-collapse",
     ({ nodeId, instanceKey }) => ({ type: "toggleCollapse", nodeId, instanceKey }),
@@ -220,6 +231,7 @@ const SELECTION_INTENTS = new Map<string, IntentOf>([
   ["create-before", ({ nodeId }) => ({ type: "createBefore", nodeId })],
   ["delete", ({ nodeId, instanceKey }) => ({ type: "delete", nodeId, instanceKey })],
   ["clear", clearOrLeaveLane],
+  // GAP [[01MAP90ZJEMRQPYV021CN84M1Z]] on a reference it types into the node referenced, renaming it
   [
     "append",
     ({ nodeId, instanceKey, key }) => ({ type: "append", nodeId, instanceKey, char: key }),

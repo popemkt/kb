@@ -199,6 +199,52 @@ describe("the page's keyboard", () => {
     expect(document.activeElement).toBe(title());
   });
 
+  it("goes back to the row, or to the text edited in it, when what was pressed goes away", async () => {
+    await open();
+    const first = present(rowsOf(PAGE)[0], "the first row");
+    /** A control of another row, pressed, that the press takes away. */
+    const pressAway = async () => {
+      const control = document.createElement("button");
+      present(container.querySelector("[data-node-row]:last-child"), "a row").append(control);
+      control.focus();
+      control.remove();
+      await settle();
+    };
+    await act(async () => store().selectNode(first, keyOf(first)));
+    await pressAway();
+    expect(document.activeElement?.getAttribute("data-instance-key")).toBe(keyOf(first));
+    await act(async () => store().activateNode(first, 3, keyOf(first)));
+    await settle();
+    const text = document.activeElement;
+    expect(text?.getAttribute("contenteditable")).toBe("true");
+    await pressAway();
+    expect(document.activeElement).toBe(text);
+    expect(store().activeNodeId).toBe(first);
+    await act(async () => store().selectNode(null));
+    await pressAway();
+    expect(document.activeElement).toBe(column());
+  });
+
+  it("stays with the text edited when a bullet is pressed", async () => {
+    await open();
+    const [first, second] = rowsOf(PAGE).map((id) => present(id, "a row"));
+    await act(async () => store().activateNode(present(first, "first"), 0));
+    await settle();
+    const text = document.activeElement;
+    const bullet = present(
+      container.querySelector<HTMLElement>(`[data-node-id="${second}"] .bullet-container`),
+      "the second row's bullet",
+    );
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    await act(async () => void bullet.dispatchEvent(down));
+    // The browser gives the bullet the focus unless the press is taken.
+    expect(down.defaultPrevented).toBe(true);
+    await act(async () => bullet.click());
+    await settle();
+    expect(document.activeElement).toBe(text);
+    expect(store().activeNodeId).toBe(first);
+  });
+
   it("is the page's again when a row moves off it", async () => {
     await open();
     const [first, second] = rowsOf(PAGE);

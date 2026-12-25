@@ -179,6 +179,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An expected-document precondition on tx.apply (a hash of the doc read), checked inside the commit plan, with the canvas tab re-reading on conflict.
 - **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
 
+### GAP: a character typed over a selected reference is written into the node referenced
+
+- **expected** — Typing on after a reference was picked keeps the reference and adds the words to the row: the row becomes text that holds name followed by what is typed, as it does when typing goes on before the pick lands. The target's words change only by F2 or a click in them.
+- **current** — The append intent (packages/extension/outline-ui/src/selection-keymap.ts) edits the text the row shows, which on a reference row is its target's, and puts the character at its end.
+- **impact** — After @Ada and Enter, typing "called" makes the person's name "Adacalled" everywhere it shows. Undo takes it back, but nothing says another node was changed.
+- **closes** — On a reference row, append turns the row into text holding the reference (dropping sys.f.ref.target) with the character after it, in one undo step, and DESIGN-UI.md's Contextual references says so.
+- **node** — `01MAP90ZJEMRQPYV021CN84M1Z`
+
 ### GAP: a chart's spec is edited as JSON, with no builder
 
 - **expected** — a form picks a mark and the query's columns per channel and writes the same Vega-Lite spec through the same check
@@ -809,6 +817,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — noise in the pickers that grows with each optional family; a person can tag a node #visual in a store where nothing reads it
 - **closes** — the page's pickers filter seeded tags and fields by their owner family's switch (ownership is already derived from the bundled declarations), with a test that switching a family off removes its vocabulary from the pickers and switching it on restores it
 - **node** — `01M66PBRBD1S692MW017T9ERV3`
+
+### GAP: an undo puts a row back by a place that counts, or is under, an empty row that has since gone
+
+- **expected** — Undo and redo put a row back between the siblings it stood between, whatever has come or gone in the group since: a placement in the page's history names its place by a neighbour or by the row's own rank. What stood in an empty row that is gone goes back where that row stood.
+- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) writes each placement as {parent, position}. When an empty row a gesture made goes away on being left, forgetNode (packages/app/ui/src/stores/graph.store.ts) takes that row's own writes out of the history, but the positions other entries hold in the same group still count it, and an entry that puts a row back under it still names it as the parent.
+- **impact** — After rows are moved or deleted beside an empty row that later goes away, undoing past those steps puts a row one place too far down, and the undo-all order is not the starting order. A row deleted from under a row made in the same session, which is then emptied and left, cannot be brought back by undo: the page says "Could not undo: what it changed has been changed since."
+- **closes** — Record a placement by neighbour or rank and have node.update and node.add take it, or correct both stacks when a row is forgotten: the positions in its group, and its own place in the stead of its id as a parent, read before the row is dropped. Unit tests of a move beside an empty row that goes and of a child deleted under one.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
 
 ### GAP: api/live.ts writes straight into the outline and ui stores
 

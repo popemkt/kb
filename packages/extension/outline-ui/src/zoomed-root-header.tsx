@@ -3,7 +3,7 @@ import {
   asInstance,
   cn,
   focusPage,
-  getCaretSerializedOffset,
+  insertLineBreak,
   MD_FROM_ATTR,
   MdDocument,
   rowIsDocument,
@@ -41,7 +41,6 @@ import { ViewToolbar } from "./view-toolbar";
 import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
 import { createFirstChild } from "./editing-writes";
-import { applyEditingIntent } from "./editing-intents";
 import { rowAfter } from "./row-after";
 import { applySelectionAction } from "./selection-actions";
 import { mapPageKey } from "./selection-keymap";
@@ -122,7 +121,7 @@ function EditableTitle({
         zoomTitleEditor
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (isDocument) documentSourceKey(e, node.id, key, commit);
+          if (isDocument) documentSourceKey(e, commit);
           else titleEditKey(e, commit, onEnter);
         }}
       />
@@ -266,15 +265,10 @@ const DOCUMENT_SOURCE_CLASS =
 
 /**
  * A key in a document's source: Enter is a line break, as in any text
- * editor (the row's soft break, which Shift+Enter is in a row), and
+ * editor (`insertLineBreak`, which Shift+Enter is in a row), and
  * ⌘/Ctrl+Enter or Escape ends the edit. Every other key is the text's own.
  */
-function documentSourceKey(
-  e: React.KeyboardEvent<HTMLDivElement>,
-  nodeId: string,
-  instanceKey: string,
-  end: () => void,
-): void {
+function documentSourceKey(e: React.KeyboardEvent<HTMLDivElement>, end: () => void): void {
   if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
     e.preventDefault();
     end();
@@ -282,9 +276,7 @@ function documentSourceKey(
   }
   if (e.key !== "Enter" || e.altKey) return;
   e.preventDefault();
-  const editor = e.currentTarget;
-  const cursor = getCaretSerializedOffset(editor);
-  applyEditingIntent({ type: "softBreak", nodeId, instanceKey, cursor }, editor);
+  insertLineBreak(e.currentTarget);
 }
 
 /** The title's own keys while it is edited: Enter ends the edit and goes on to `onEnter`, Escape ends it. */

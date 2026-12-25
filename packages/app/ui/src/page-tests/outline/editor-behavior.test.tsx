@@ -11,10 +11,12 @@ import { present } from "@kb/model";
 import {
   getCaretSerializedOffset,
   outlineInstanceKey,
+  setCaretSerializedOffset,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { fixtureGraph } from "@/api/fixture-graph";
+import { REF_SEED_WIRES, ctxRefWire } from "@/fixtures/contextual-ref";
 import { mutations } from "@/actions/mutations";
 import { useGraphStore } from "@/stores/graph.store";
 import { mountActiveTextHost } from "@/test-support/active-text-host";
@@ -195,6 +197,55 @@ describe("editor behavior scenarios (r1 §5.3)", () => {
     expect(outlineNodes().get(id)?.text).toBe(text);
     expect(useOutlineStore.getState().activeNodeId).toBe(id);
     expect(getCaretSerializedOffset(present(editorEl(instanceKey), "editor"))).toBe(text.length);
+  });
+
+  it.each([
+    ["a row", "n.root-c"],
+    ["a reference, in the text of what it points at", "n.ref"],
+  ])("writes a line break once, as typing: %s", async (_name, id) => {
+    useGraphStore
+      .getState()
+      .hydrateFromWire(
+        [
+          ...structuredClone(fixtureGraph.nodes).map((node) =>
+            node.id === "n.root-a" ? { ...node, children: [...node.children, "n.ref"] } : node,
+          ),
+          ...REF_SEED_WIRES,
+          ctxRefWire("n.ref", "n.root-c"),
+        ],
+        fixtureGraph.rev,
+        "fixtures",
+      );
+    const { text } = present(outlineNodes().get("n.root-c"), "row");
+    const instanceKey = outlineInstanceKey(id, outlineNodes());
+    await act(async () => {
+      useOutlineStore.getState().activateNode(id, 4, instanceKey);
+      root.render(<NodeBlock nodeId={id} instanceKey={instanceKey} depth={0} />);
+    });
+    const editor = present(editorEl(instanceKey), "editor");
+    const writes = vi.spyOn(mutations, "updateNodeContent");
+    const press = () =>
+      act(async () => {
+        editor.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+    await press();
+    const broken = `${text.slice(0, 4)}\n${text.slice(4)}`;
+    expect(writes.mock.calls).toEqual([["n.root-c", broken]]);
+    expect(outlineNodes().get("n.root-c")?.text).toBe(broken);
+    expect(getCaretSerializedOffset(editor)).toBe(5);
+    // One at the end opens a line too, and the caret is on it.
+    act(() => setCaretSerializedOffset(editor, broken.length));
+    await press();
+    expect(outlineNodes().get("n.root-c")?.text).toBe(`${broken}\n`);
+    expect(getCaretSerializedOffset(editor)).toBe(broken.length + 1);
+    expect(outlineNodes().get("n.ref")?.text).toBe("");
   });
 
   it("D05: Tab into a collapsed sibling expands it and keeps focus", async () => {

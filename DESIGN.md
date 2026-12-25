@@ -990,14 +990,25 @@ type PropValue =
     row's collapse default and a table's columns ask. A table's columns
     and the view settings' field lists leave out *never* only, since a
     column serves every row and some rows are filled.
-  - **pinned** (`sys.f.pinned`, a checkbox, one). A pinned field comes
-    first wherever fields are listed for a node or a frame: a node's field
-    rows, the query builder's subjects and the view settings' fields
-    (filter, group, display). `pinnedFirst` is the one order: pinned
-    fields keep their order among themselves, as do the rest.
+  - **pinned** (`sys.f.pinned`, a checkbox, one). A pinned field comes first
+    wherever fields are listed for a node or a frame: a node's field rows, a
+    table's columns and a card's fields, the query builder's subjects and the
+    view settings' fields (filter, group, display). `pinnedFirst` is the one
+    order: pinned fields keep their order among themselves, as do the rest.
 
-  Both apply to a system field as much as a person's. No list in the page
-  names which system fields a person sees: a seed declares each field's
+  A node's fields are listed in one order, `fieldsInOrder`: the fields its
+  tags bring, held or not, in their templates' order (`templateFieldsOf`),
+  then the others it holds, by id, with the pinned ones first. It is worked
+  out from the graph alone, never from the order the values were written in,
+  so a field keeps its place when it is given a value, emptied, edited, or
+  read from disk again. A node's field rows and chips take it, and so do the
+  relations a reference is listed by, `node.get` (what `kb get` and an agent
+  read) and an export (`node.export`).
+  A table or a board that names no fields lists those its rows' tags bring,
+  the pinned ones first.
+
+  Show and pinned apply to a system field as much as a person's. No list in
+  the page names which system fields a person sees: a seed declares each field's
   show (`seededField`'s `show` option) by what the field holds, so a
   node's rows are what a person reads or edits there, and the node's text
   stays first.
@@ -6204,13 +6215,13 @@ or a query draws under it.
 - **Names.** `labels` writes what a person reads. A row is the node it
   shows: a contextual reference is its target, and is written as a leaf, as
   Count words counts it (DESIGN-UI.md → Outline editor, "What rows hold,
-  read and copied"). Its tags are the ones its chips show, and its fields
-  the ones it draws (`fieldShowOf` not `never`), pinned first, each by its
-  name (`#name`, `#[[two words]]`, `name:: value`). `ids` writes the source:
-  each node as stored, a contextual reference as the reference it is (its
-  `sys.f.ref.target` included), and every tag and field by id (`#[[id]]`,
-  `id:: value`). The two are one choice with `refs`: `ids` exactly when
-  `refs` is `id`.
+  read and copied"). Its tags are the ones its chips show, and its fields the
+  ones it draws (`fieldShowOf` not `never`), in the order it lists them
+  (`fieldsInOrder`), each by its name (`#name`, `#[[two words]]`,
+  `name:: value`). `ids` writes the source: each node as stored, a contextual
+  reference as the reference it is (its `sys.f.ref.target` included), and
+  every tag and field by id (`#[[id]]`, `id:: value`). The two are one choice
+  with `refs`: `ids` exactly when `refs` is `id`.
 - **Values** are written in the text form `parseTypedValue` reads back
   (`valueSource`, beside it in `field-value.ts`), so a value written is the
   value read. A ref value is written as a ref token, which the writer then

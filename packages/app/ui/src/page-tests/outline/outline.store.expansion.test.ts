@@ -90,6 +90,46 @@ const keyOf = (id: string) => outlineInstanceKey(id, outlineNodes());
 /** The place of a row's instance in the main outline: where its choice stands. */
 const placeOf = (id: string) => placeOfInstance(keyOf(id));
 
+describe("a row closed over the one a person is in", () => {
+  const PARENT = "n.root-a";
+  let inner = "";
+  let deep = "";
+  beforeEach(async () => {
+    inner = childInstanceKey(rowKey(PARENT), "n.child-a2");
+    deep = childInstanceKey(inner, "n.grandchild");
+    await outline().expandSubtree(rowKey(PARENT), MAIN_OUTLINE_HOST);
+  });
+
+  it("is selected in its place, the row under it edited or selected", () => {
+    outline().activateNode("n.grandchild", 0, deep);
+    outline().toggleCollapse(rowKey(PARENT));
+    expect(outline()).toMatchObject({
+      selectedInstanceKey: rowKey(PARENT),
+      activeInstanceKey: null,
+    });
+    outline().toggleCollapse(rowKey(PARENT));
+    outline().selectNode("n.grandchild", deep);
+    outline().toggleCollapse(inner);
+    expect(outline().selectedInstanceKey).toBe(inner);
+  });
+
+  it("is the one still drawn when every row over it closes at once", async () => {
+    outline().selectNode("n.grandchild", deep);
+    await outline().collapseSubtree(rowKey(PARENT), MAIN_OUTLINE_HOST);
+    expect(outline().selectedInstanceKey).toBe(rowKey(PARENT));
+  });
+
+  it("leaves a selection it does not hide", () => {
+    outline().activateNode(PARENT, 2, rowKey(PARENT));
+    outline().toggleCollapse(rowKey(PARENT));
+    expect(outline().activeInstanceKey).toBe(rowKey(PARENT));
+    outline().selectNode("n.root-b", rowKey("n.root-b"));
+    outline().toggleCollapse(rowKey(PARENT));
+    outline().toggleCollapse(inner);
+    expect(outline().selectedInstanceKey).toBe(rowKey("n.root-b"));
+  });
+});
+
 describe("a row's whole subtree opens and closes at once", () => {
   /** The fixture with n.root-c closed over a child, and n.ref, a reference to n.root-a, under it. */
   function seedSiblingAndReference(): void {

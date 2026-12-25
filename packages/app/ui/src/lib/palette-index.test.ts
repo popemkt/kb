@@ -353,7 +353,7 @@ describe("where a row's node lives", () => {
 it("keeps registered surface intents out of global browsing and search", () => {
   const nodes = bundledSeed(ISO);
   const commands = nodes.filter((row) => row.props[SHORTCUT_IDS.commandContext] !== undefined);
-  expect(commands).toHaveLength(131);
+  expect(commands).toHaveLength(132);
   const index = buildPaletteIndex(nodes);
   const listed = new Set(entriesOf(index).map(({ id }) => id));
   for (const command of commands) {

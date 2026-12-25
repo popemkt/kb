@@ -3,7 +3,7 @@
  *
  * The effectful half of the outline's editing contract: {@link ./editing-keymap}
  * decides which intent a chord means, and these steps carry it out against the
- * store, the mutations and — for the soft break, which rewrites the live
+ * store, the mutations and — for the soft break, which is typed into the live
  * element — the contenteditable host.
  *
  * Exhaustiveness is the mapped type: a new `EditingIntent` variant with no row
@@ -14,12 +14,9 @@ import {
   browserHost,
   type CaretSpot,
   deleteNodes,
+  insertLineBreak,
   runKeyCall,
-  refLookOf,
-  renderInlineMarkdown,
   rowTextOf,
-  serializeEditable,
-  setCaretSerializedOffset,
 } from "@kb/ui-sdk";
 import { outlineSource, useOutlineStore } from "./outline.store";
 import type { EditingIntent } from "./editing-keymap";
@@ -33,28 +30,6 @@ type IntentOf<T extends EditingIntent["type"]> = Extract<EditingIntent, { type: 
 type EditingSteps = {
   [T in EditingIntent["type"]]: (intent: IntentOf<T>, editable: HTMLElement) => void;
 };
-
-/**
- * A soft break is typed into the live element like any character: it breaks
- * the text the element holds (which may be ahead of the store), and the
- * element hears it as input, so its host records the write as its own.
- */
-function softBreak(
-  { nodeId, instanceKey, cursor }: IntentOf<"softBreak">,
-  editable: HTMLElement,
-): void {
-  const store = useOutlineStore.getState();
-  // The row's text channel: a reference's break lands in its original.
-  const { textNodeId } = rowTextOf(outlineSource(), nodeId);
-  const text = serializeEditable(editable);
-  const next = `${text.slice(0, cursor)}\n${text.slice(cursor)}`;
-  renderInlineMarkdown(editable, next, refLookOf(browserHost().schema()));
-  setCaretSerializedOffset(editable, cursor + 1);
-  const view = editable.ownerDocument.defaultView;
-  if (view) editable.dispatchEvent(new view.Event("input", { bubbles: true }));
-  void browserHost().writes.updateNodeContent(textNodeId, next);
-  store.activateNode(nodeId, cursor + 1, instanceKey);
-}
 
 /** The caret at the end of the row `row` is, or at its start. */
 function caretIn(row: InstanceRef, end: "start" | "end"): CaretSpot {
@@ -95,7 +70,7 @@ function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"merge
 
 const EDITING_STEPS: EditingSteps = {
   claim: () => {},
-  softBreak,
+  softBreak: (_intent, editable) => insertLineBreak(editable),
   split: ({ nodeId, instanceKey, cursor }) => void splitRow(nodeId, cursor, instanceKey),
   indent: ({ nodeId, cursor }) => void browserHost().writes.indentNodes([nodeId], cursor),
   outdent: ({ nodeId, cursor }) => void browserHost().writes.outdentNodes([nodeId], cursor),

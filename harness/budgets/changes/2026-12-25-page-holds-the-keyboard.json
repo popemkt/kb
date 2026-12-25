@@ -1,0 +1,11 @@
+{
+  "reason": "The page keeps the keyboard when what had it is taken away, and a press on a row's bullet takes no focus (DESIGN-UI.md → The outline holds the keyboard): 1,412 bytes measured in the page's eager set, where the outline is drawn first. @kb/ui-sdk exports holdKeyboard, which the outline's column runs, and pressKeepsKeyboard, which the controls that act on a row where it is drawn do. The surface takes one name more, for keyHint, which the key hints added and did not declare.",
+  "raise": {
+    "page-eager": {
+      "bytes": 1600
+    },
+    "surface": {
+      "@kb/ui-sdk": 3
+    }
+  }
+}

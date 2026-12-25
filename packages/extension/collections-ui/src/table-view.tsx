@@ -15,6 +15,7 @@ import {
   Reveal,
   nodeTarget,
   type OutlineNode,
+  pressKeepsKeyboard,
   type SchemaIndex,
   resolveRowChrome,
   resolveTableColumns,
@@ -329,6 +330,7 @@ const TableRow = memo(function TableRow({
               collapsed={!open}
               collapsible={chrome.isExpandable}
               isRef={chrome.bulletIsRef}
+              onMouseDown={pressKeepsKeyboard}
               onClick={(e) => {
                 const intent = bulletClickIntent(e, true);
                 if (intent === "toggle") browserHost().toggleCollapse(childKey);

@@ -398,7 +398,7 @@ export type {
   ProposedView,
   ViewProposal,
 } from "./lib/page-writes";
-export type { CaretSpot, PageEntry } from "./lib/text-history";
+export { isSpent, type CaretSpot, type PageEntry } from "./lib/text-history";
 export {
   type FieldContext,
   fieldContextOf,
@@ -519,6 +519,7 @@ export { logError, logWarn } from "./lib/log";
 export {
   getCaretSerializedOffset,
   INLINE_TEXT_CLASSES,
+  insertLineBreak,
   KB_REF_ID_ATTR,
   readInlineInput,
   type RefLook,
@@ -635,7 +636,14 @@ export { aboutToWrite, deleteNodes } from "./lib/said-writes";
 export { setToastSink, toast, type ToastAction } from "./lib/toast";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
-export { focusIsFree, focusPage, focusPageIn, PAGE_KEYBOARD } from "./lib/page-keyboard";
+export {
+  focusIsFree,
+  focusPage,
+  focusPageIn,
+  holdKeyboard,
+  PAGE_KEYBOARD,
+  pressKeepsKeyboard,
+} from "./lib/page-keyboard";
 export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
 export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";

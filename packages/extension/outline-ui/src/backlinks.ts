@@ -1,6 +1,7 @@
 import {
   contextualTargetOf,
   extractMentions,
+  fieldsInOrder,
   isSysPrefixed,
   relationInverseOf,
   type KbNode,
@@ -132,16 +133,17 @@ export function backlinkRows(
 }
 
 /**
- * The relations `referrer` holds through `fields`, in its prop order, each
- * labelled as {@link BacklinkRelation} says. A system field (a tag, a view)
- * is scaffolding, not a relation a person named.
+ * The relations `referrer` holds through `fields`, in the order its fields
+ * are listed in (`fieldsInOrder`), each labelled as {@link BacklinkRelation}
+ * says. A system field (a tag, a view) is scaffolding, not a relation a
+ * person named.
  */
 function relationsThrough(
   referrer: KbNode,
   fields: ReadonlySet<string>,
   schema: SchemaIndex,
 ): BacklinkRelation[] {
-  return Object.keys(referrer.props).flatMap((field) => {
+  return fieldsInOrder(referrer, (id) => schema.get(id)).flatMap((field) => {
     if (isSysPrefixed(field) || !fields.has(field)) return [];
     const inverse = relationInverseOf(schema.get(field));
     return [{ field, label: inverse ?? `as ${nameIn(schema, field) || field}` }];

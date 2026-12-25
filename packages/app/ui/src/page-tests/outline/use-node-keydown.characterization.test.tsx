@@ -15,7 +15,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fieldTypeValue, present, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
@@ -27,6 +27,7 @@ import {
   projectedRowKey,
   renderInlineMarkdown,
   rowTextOf,
+  serializeEditable,
   setCaretSerializedOffset,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
@@ -222,12 +223,6 @@ describe("outline editing keymap (characterization)", () => {
       expect(node("n.ref")?.text).toBe("");
     });
 
-    it("Shift+Enter breaks the line in the original", async () => {
-      expect(await press(mount("n.ref", 4), "Enter", { shiftKey: true })).toBe(true);
-      expect(node("n.root-c")?.text.startsWith("Read\n")).toBe(true);
-      expect(node("n.ref")?.text).toBe("");
-    });
-
     it("Tab indents the reference itself — its place is its own", async () => {
       expect(await press(mount("n.ref", 0), "Tab")).toBe(true);
       expect(node("n.ref")?.parentId).toBe("n.child-a1");
@@ -340,9 +335,13 @@ describe("outline editing keymap (characterization)", () => {
   });
 
   describe("Enter", () => {
-    it("Shift+Enter inserts a soft break at the caret", async () => {
-      expect(await press(mount("n.root-c", 4, false), "Enter", { shiftKey: true })).toBe(true);
-      expect(node("n.root-c")?.text.startsWith("Read\n")).toBe(true);
+    it("Shift+Enter types a line break at the caret, for the row's host to record", async () => {
+      const editor = mount("n.root-c", 4, false);
+      const heard = vi.fn();
+      editor.addEventListener("input", heard);
+      expect(await press(editor, "Enter", { shiftKey: true })).toBe(true);
+      expect(serializeEditable(editor).startsWith("Read\n")).toBe(true);
+      expect(heard).toHaveBeenCalledOnce();
       expect(useOutlineStore.getState().activeNodeId).toBe("n.root-c");
     });
 

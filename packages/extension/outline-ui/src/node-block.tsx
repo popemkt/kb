@@ -13,6 +13,7 @@ import {
   openReferenceKey,
   outlineInstanceKey,
   type OutlineNode,
+  pressKeepsKeyboard,
   resolveRowChrome,
   RowActions,
   RowTabProvider,
@@ -226,6 +227,7 @@ export const NodeBlock = memo(function NodeBlock({
                 collapsible={chrome.isExpandable}
                 countChildren={countChildren}
                 isRef={chrome.bulletIsRef}
+                onMouseDown={pressKeepsKeyboard}
                 onClick={handleBulletClick}
                 onMenu={handleBulletMenu}
                 onCarry={isProjectedRow(instanceKey) ? undefined : handleBulletCarry}
@@ -283,6 +285,7 @@ export const NodeBlock = memo(function NodeBlock({
           <div
             className="absolute top-0 bottom-2 w-5 cursor-pointer group/line"
             style={guideLineStyle(depth)}
+            onMouseDown={pressKeepsKeyboard}
             onClick={handleBulletClick}
           >
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />

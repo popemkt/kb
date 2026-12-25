@@ -301,6 +301,31 @@ describe("selection-mode dispatcher (characterization)", () => {
     );
   });
 
+  it("Enter on a reference mints the next row, and F2 edits the words it shows", async () => {
+    const wires = structuredClone(fixtureGraph.nodes).map((w) =>
+      w.id === "n.root-b" ? { ...w, children: ["n.ref-a"] } : w,
+    );
+    useGraphStore
+      .getState()
+      .hydrateFromWire(
+        [...wires, ...REF_SEED_WIRES, ctxRefWire("n.ref-a", "n.root-a")],
+        fixtureGraph.rev,
+        "fixtures",
+      );
+    const shown = node("n.root-a")?.text;
+    act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-b")));
+    selectAndMount("n.ref-a");
+    await press("Enter");
+    const minted = String(useOutlineStore.getState().activeNodeId);
+    expect(node("n.root-b")?.children).toEqual(["n.ref-a", minted]);
+    expect(node(minted)?.text).toBe("");
+    expect(node("n.root-a")?.text).toBe(shown);
+
+    act(() => useOutlineStore.getState().selectNode("n.ref-a", rowKey("n.ref-a")));
+    await press("F2");
+    expect(useOutlineStore.getState().activeNodeId).toBe("n.ref-a");
+  });
+
   it("createAfter: o on a leaf mints the next sibling", async () => {
     act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
     selectAndMount("n.child-a1");

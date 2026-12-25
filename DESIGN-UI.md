@@ -526,7 +526,9 @@ write lane after its `node.add`, without adding an undo entry
 on the server; it is never a local-only removal, on a page change included.
 The page's history then says nothing of the node (`forgetNode`): undoing the
 Enter that made it does the rest of what Enter did, if anything, and never
-fails. Pre-existing nodes remain ineligible for this cleanup.
+fails. A redo that would put words or rows in the node again is not made at
+all: the rows it would have taken them from stay as they are. Pre-existing
+nodes remain ineligible for this cleanup.
 
 ### Outline editor (i1)
 
@@ -573,14 +575,20 @@ again leaves a nested list rather than adding blanks to it.
 with no row selected, however it is opened: a load, a link, a zoom in or out,
 Today. The page's column (`OutlineColumn`, `usePageKeyboard`) takes the focus
 that would otherwise be on nothing: when a page opens, when Escape lets go of
-the selected row, when a write takes the last row away or Shift+Tab moves the
-selected one off the page, when the space around, between or under the rows is
-clicked, and when its pane is entered. So a page just opened is written by
-typing. It draws no ring, is no Tab stop and never scrolls; it takes the focus
-from nothing a person is using, and leaves it alone where the main pointer is
-a finger. A control that opens a page takes the keyboard there with it: a
-crumb, and the sidebar's Home, Today, Pinned and Recent (`followToPage`). With
-it on the column:
+the selected row, when the space around, between or under the rows is clicked,
+when its pane is entered, from the pane the person was in, and whenever what
+had the focus is taken away (`holdKeyboard`): a row deleted or moved off the
+page, a tag's x once the tag is gone, a card dropped in another column, a
+condition undone. It keeps what it is given only when no row is in use: a row
+being edited has the caret back where it was, and a selected row the focus. An
+open popover keeps the focus itself, and a key that takes away what the focus
+was in may send it on itself first, as a Tab does. So a page just opened is
+written by typing, and nothing taken away takes the keyboard with it. It draws
+no ring, is no Tab stop and never scrolls; it takes the focus from nothing a
+person is using, and leaves it alone where the main pointer is a finger. A
+control that opens a page takes the keyboard there with it: a crumb, and the
+sidebar's Home, Today, Pinned and Recent (`followToPage`). With it on the
+column:
 
 | Key                   | Does                                                                    |
 | --------------------- | ----------------------------------------------------------------------- |
@@ -598,6 +606,14 @@ it into view, moving the page no further than that takes. An input method
 (IME) composes only in a text a person is editing, so its first word needs an
 Enter first: Enter, then type. A click on the page's empty space writes
 nothing.
+
+A press on a control that acts on its row where it is drawn takes no focus
+(`pressKeepsKeyboard`): a row's bullet, its tag's box, the line beside its
+children, the bullet that opens a mention. The row in use, or the page, goes
+on hearing the keys, also where the bullet was only picked up and put back. A
+value being typed, or a box beside the page, ends as on any press outside it.
+A row closed over the one in use is selected in its place, so the keys are
+never for a row that is not drawn.
 
 The page's title is the row above the first: `↓` on it selects the first row,
 and `↑` from the first row, selected or at the top line of its text, selects
@@ -643,15 +659,19 @@ split is what matters here:
 
 Mode A owns split/merge/indent/outdent, soft line break (`Shift+Enter`), a
 new empty row above (`Cmd+Shift+Enter`, as `Shift+O` makes one),
-vertical caret motion, and autocomplete interception. Mode B owns
-`ArrowLeft/Right` collapse-expand-parent-firstchild, `Cmd+Shift+ArrowLeft/Right`
-a row to the group beside its own (_Groups_), `o` / `Shift+O` create the row directly below (an open row's first child, else the next sibling, a top-level row's included) / above, `Space` toggle, and printable-character
-re-entry into Mode A. Both modes hold the structure keys, each the same
-press in both: `Cmd+Shift+ArrowUp/Down` (Ctrl+Shift on Windows and Linux)
-move the row among its siblings, `Cmd+ArrowUp/Down` close or open one level
-(Mode B: `ArrowLeft/Right`), `Cmd+Alt+ArrowDown` / `Cmd+Alt+ArrowUp` (Ctrl+Alt on
-Windows and Linux) open or close the row's whole subtree, every row
-the outline draws under it, at the place it draws it, as it draws them
+vertical caret motion, and autocomplete interception. Mode B owns `Enter`,
+which edits the row's text, or on a reference opens the next row (_Contextual
+references_), `F2`, which edits the text the row shows, a reference's target's
+included, `ArrowLeft/Right` collapse-expand-parent-firstchild,
+`Cmd+Shift+ArrowLeft/Right` a row to the group beside its own (_Groups_), `o`
+/ `Shift+O` create the row directly below (an open row's first child, else the
+next sibling, a top-level row's included) / above, `Space` toggle, and
+printable-character re-entry into Mode A. Both modes hold the structure keys,
+each the same press in both: `Cmd+Shift+ArrowUp/Down` (Ctrl+Shift on Windows
+and Linux) move the row among its siblings, `Cmd+ArrowUp/Down` close or open
+one level (Mode B: `ArrowLeft/Right`), `Cmd+Alt+ArrowDown` / `Cmd+Alt+ArrowUp`
+(Ctrl+Alt on Windows and Linux) open or close the row's whole subtree, every
+row the outline draws under it, at the place it draws it, as it draws them
 all open: query results
 and references opened in place among them, and a child its view does
 not draw left as it is (each selected row's, over a range),
@@ -1258,12 +1278,18 @@ the row, a pick in the palette) through the store's undo, then shows the
 text the store holds. The history is the row's, not its host's: a write
 that draws the row at another instance (an indent from `/` or Tab) takes
 its host away while the row is edited, and the host drawn there takes the
-history up when the text is as it was; a store undo that redraws the row
-leaves it edited where it is drawn now (`keepEditing`). Leaving the row
-(Escape, a click elsewhere) ends its history, and its typing is the page's
-to take back (Undo/redo is action-level, above). So ⌘Z in the row takes back
-the last thing done while it is edited, wherever that put the row, and what
-the row shows is what the store holds.
+history up when the text is as it was. A store undo or redo that draws the row
+somewhere else hands it on the same way, and the row stays edited where it is
+drawn now (`keepEditing`), so the next ⌘Z and ⌘⇧Z go on from there. Leaving
+the row (Escape, a click elsewhere) ends its history, and its typing is the
+page's to take back (Undo/redo is action-level, above). So ⌘Z in the row takes
+back the last thing done while it is edited, wherever that put the row, and
+what the row shows is what the store holds.
+
+A line break is typed like any character (`insertLineBreak`): Shift+Enter in
+a row or a text value, and Enter in a document's source, put it in at the
+caret, in place of what is selected. The surface's one input step reads and
+records it, so one press is one write.
 
 A gesture that hands the caret to another row (Enter, Backspace into the row
 above, ⌘Delete, a paste of rows) does not end the editing: ⌘Z in the new row
@@ -1272,9 +1298,12 @@ where the gesture was made, still editing; on from there it goes back as far
 as the row the person clicked into, and ⌘⇧Z goes forward the same way. Each
 history entry says where the person was when it was made (`from`) and which
 row it put the caret in (`to`), and a row's history begins before the entry
-that put the caret there (`beginTextHistory`). A gesture made on a selected
-row (`o`) goes back to that row selected. Clicking into a row starts afresh:
-nothing done before the click is taken back from it, not even the gesture that
+that put the caret there (`beginTextHistory`). A step that has nothing left to
+write (an empty row Enter made, gone when Enter was pressed in it again) is
+passed over here as it is by the page: the caret goes back to where it came to
+that row from. A gesture made on a selected row (`o`) goes back to that row
+selected. Clicking into a row starts afresh: nothing done before the click is
+taken back from it, not even the gesture that
 last put the caret there.
 
 **Refs are atomic in the editor.** `[[id|label]]` renders as a
@@ -1868,11 +1897,15 @@ schema)` is the one answer to "which node does this row show" — the target
   under a reference get instance keys under the _reference's_ key
   (`tree/…/ref/child`), so the same node shows at two places with two
   identities, exactly like a query result. The keymap's `ownsText` is the one
-  place the text difference shows: Enter on a reference opens the next row
-  instead of cutting the original's text (`planSplit(…, "end")`), and the
-  text-joining chords (Backspace at offset 0 merging up, Delete at the end
-  merging the next row in) are claimed inert when either string is not its
-  row's own, because there is no string of the row's to join.
+  place the text difference shows: Enter on a reference, edited or selected,
+  opens the next row instead of cutting the original's text (`planSplit(…,
+  "end")`) or opening it, and the text-joining chords (Backspace at offset 0
+  merging up, Delete at the end merging the next row in) are claimed inert
+  when either string is not its row's own, because there is no string of the
+  row's to join. A reference a query draws is not in its place, so it has no
+  next row and Enter edits the original's text. From any other the original's
+  text is edited by F2 on the selected row, by a click in the words, and by a
+  character typed over the selected row, which goes at its end.
 - **A reference never expands into itself.** Showing the target's children
   makes the outline a graph walk, so a reference under its own target (or two
   references pointing into each other's subtrees) would recurse forever.
@@ -2190,14 +2223,14 @@ one column.
 | Verb                                               | Mouse                                                                                                                                                                  | Keyboard                                                                                                                                   |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Follow** (a ref's node, an option's page, a url) | plain click on a _pointer segment_ — a ref label, an option chip, a url's link, a `[[ref]]` pill in text — exactly as in node text; ⌘/Ctrl-click anywhere on the value | ⌘Enter, at rest or editing                                                                                                                 |
-| **Edit**                                           | plain click anywhere else in the slot; a caret lands where the click did                                                                                               | Enter or F2; a printable key opens it with that key typed (replacing the value; a picker starts its query with it); Space flips a checkbox |
+| **Edit**                                           | plain click anywhere else in the slot; a caret lands where the click did                                                                                               | Enter or F2; a printable key opens it, typed over the value (a picker starts its query with it); Enter or Space alone flips a checkbox     |
 | **Add** (many-valued fields only)                  | the "+" in the trailing space of the last value, on hover or focus of the field                                                                                        | Enter at the end of a typed value; the picker, which stays open; from anywhere on the row, Add value… in its ⌘K menu                       |
 
 A press on the blank space beside a value is on that value: a typed one
-opens with the caret at its end, a picked one opens its picker, and a
-checkbox is only focused, since its box alone flips it. Blank space under a
-field's values is its last value's. A drag over the words that ends there
-selects them (`pressBlank`).
+opens with the caret at its end, a picked one opens its picker, and a checkbox
+is only focused, since its box alone flips it; flipped, the value keeps the
+keyboard. Blank space under a field's values is its last value's. A drag over
+the words that ends there selects them (`pressBlank`).
 
 **Add value…** is the Add verb reached from the row's ⌘K menu, for a field
 whose row is off screen or collapsed. It lists the fields the row draws as
@@ -2247,7 +2280,9 @@ which holds one value by its type (`cardinalityOf`) — offers no add.
 are drawn, where, and in what order is the field nodes' to say (show and
 pinned, DESIGN.md → [Data model](DESIGN.md#data-model--everything-is-a-node),
 field display). `resolveVisibleProps` (`@kb/ui-sdk`) is the one answer
-every surface's fields take. It lists the fields drawn, pinned ones first,
+every surface's fields take. It lists the fields drawn, in the one order a
+node's fields have (`fieldsInOrder`: its tags' in their templates' order, then
+the others by id, pinned ones first), so no edit and no reload moves a field,
 each with its **placement**: a row, a **chip** (shown _when filled_ and
 empty, or _hidden_) or **tucked**.
 
@@ -2483,7 +2518,8 @@ text by then, or whose row is gone, makes nothing.
   end), on a row whose text is its own, a pick makes the row a reference row
   to that node instead, a new one included: the write Turn into reference…
   makes (`outline.add-ref`), and the text goes. The row is then selected, not
-  edited, since its text is now the node it references.
+  edited, since its text is now the node it references, and Enter opens the
+  next row, so a list of references is written as any list is.
 - `#` opens at the start of the text or after a space, its query one word.
   It is the Add tag step (`outline.add-tag`): it offers the tags, and a new
   one by name, and a pick takes `#` and the query out of the text and tags
@@ -5046,9 +5082,10 @@ until "Save workspace".
   name as its accessible name, drawn as a checkbox field's value is
   (`CheckMark`). Pressing it, a click or a tap, writes
   the field (`checkEdits`, one `node.update`, so one undo step), and
-  leaves focus, the caret and the scroll where they were; it never edits
-  the text. Reached by Tab, it answers Enter and Space, and Escape goes
-  back to its row, selected. ⌘Enter (Ctrl+Enter) toggles the box of the row being edited
+  takes no focus, as a press on the bullet takes none
+  (`pressKeepsKeyboard`), so the caret and the scroll stay where they
+  were; it never edits the text. Reached by Tab, it answers Enter and
+  Space, and Escape goes back to its row, selected. ⌘Enter (Ctrl+Enter) toggles the box of the row being edited
   or selected (`editing.toggle-check`, `selection.toggle-check`;
   `split` and `edit` claim Enter without the command key). ⌘K offers
   "Toggle check" (`sys.cmd.toggle-check`) and the node menu "Check" or

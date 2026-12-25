@@ -21,6 +21,7 @@ import {
   SYSTEM_IDS,
   currentIso,
   domainError,
+  fieldsInOrder,
   freshId,
   rankForInsert,
   type RankSlot,
@@ -369,6 +370,16 @@ function insertChild(parent: KbNode, childId: NodeId, at: string, position?: num
   return c;
 }
 
+/** What `node` holds, its fields in the order fields are listed in (`fieldsInOrder`). */
+function propsInOrder(ctx: KbContext<NodeIndex>, node: KbNode): KbNode["props"] {
+  return Object.fromEntries(
+    fieldsInOrder(node, (id) => nodeById(ctx, id)).flatMap((field) => {
+      const values = node.props[field];
+      return values === undefined ? [] : [[field, values]];
+    }),
+  );
+}
+
 /** Prefer structured pull from our nodes map for reliable ordered depth. */
 function pullSubtree(ctx: KbContext<NodeIndex>, id: NodeId, depth: number): unknown {
   const node = nodeById(ctx, id);
@@ -378,7 +389,7 @@ function pullSubtree(ctx: KbContext<NodeIndex>, id: NodeId, depth: number): unkn
     const base: Record<string, unknown> = {
       id: n.id,
       text: n.text,
-      props: n.props,
+      props: propsInOrder(ctx, n),
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
     };

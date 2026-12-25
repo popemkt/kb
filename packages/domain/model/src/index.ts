@@ -334,7 +334,7 @@ export {
   type PreviewKind,
 } from "./display.ts";
 
-export { fieldShowOf, pinnedFirst, seededShowField } from "./field-display.ts";
+export { fieldShowOf, fieldsInOrder, pinnedFirst, seededShowField } from "./field-display.ts";
 export {
   checkEdits,
   checkOf,
