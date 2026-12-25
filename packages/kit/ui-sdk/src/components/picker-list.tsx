@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { CheckIcon, PlusIcon } from "@phosphor-icons/react";
 import { cn } from "../lib/cn";
 import { labelRuns, type PickerRow } from "../lib/picker";
@@ -18,6 +18,10 @@ export interface PickerListProps {
    * `inline` is the list slot of a panel that is already a popover.
    */
   placement: "popover" | "inline";
+  /** How many rows stand side by side, as tiles of a name each (`usePickerKeys`). */
+  columns?: number;
+  /** Its height, where the panel it is in sets one. */
+  className?: string;
   anchorRef?: RefObject<HTMLElement | null>;
   /** What the create row says for a name (`Create tag "x"`). */
   createLabel?: (name: string) => string;
@@ -47,6 +51,8 @@ export function PickerList({
   onPick,
   onHover,
   placement,
+  columns = 1,
+  className,
   anchorRef,
   createLabel = defaultCreateLabel,
   leadOf,
@@ -58,6 +64,11 @@ export function PickerList({
   const noAnchor = useRef<HTMLElement | null>(null);
   const anchored = placement === "popover" && anchorRef !== undefined;
   const place = useAnchoredPosition(anchorRef ?? noAnchor, listRef, anchored);
+  // The highlight is kept in view as keys move it; under the pointer it already is.
+  useEffect(() => {
+    const active = listRef.current?.querySelectorAll('[role="option"]')[activeIndex];
+    if (active?.matches(":hover") === false) active.scrollIntoView({ block: "nearest" });
+  }, [activeIndex]);
   if (rows.length === 0 && emptyText === undefined) return null;
   // Picked rows carry a check; the column is reserved only when one does.
   const checks = rows.some((row) => row.kind === "item" && row.selected);
@@ -75,8 +86,14 @@ export function PickerList({
               place === undefined && "absolute left-1 top-full mt-1 max-h-60",
             )
           : "max-h-[240px] overflow-y-auto p-1",
+        columns > 1 && rows.length > 0 && "grid content-start gap-1",
+        className,
       )}
-      style={place}
+      style={
+        columns > 1
+          ? { ...place, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+          : place
+      }
       data-picker-list={placement}
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -89,6 +106,7 @@ export function PickerList({
             row={row}
             active={i === activeIndex}
             checks={checks}
+            tile={columns > 1}
             lead={(row.kind === "item" ? row.glyph : undefined) ?? leadOf?.(row)}
             createLabel={createLabel}
             onHover={() => onHover?.(i)}
@@ -109,6 +127,7 @@ function PickerRowButton({
   row,
   active,
   checks,
+  tile,
   lead,
   createLabel,
   onHover,
@@ -117,6 +136,8 @@ function PickerRowButton({
   row: PickerRow;
   active: boolean;
   checks: boolean;
+  /** One of several side by side: its name, and its hint for a tooltip. */
+  tile: boolean;
   lead: ReactNode;
   createLabel: (name: string) => string;
   onHover: () => void;
@@ -127,6 +148,7 @@ function PickerRowButton({
     <button
       type="button"
       role="option"
+      title={tile && row.kind === "item" ? row.hint : undefined}
       aria-selected={active}
       aria-checked={row.kind === "item" && checks ? row.selected : undefined}
       aria-disabled={disabled || undefined}
@@ -146,30 +168,46 @@ function PickerRowButton({
         if (!disabled) onPick(e.altKey);
       }}
     >
-      {checks && row.kind === "item" && (
+      {checks && !tile && row.kind === "item" && (
         <span className="flex w-3 shrink-0 justify-center" aria-hidden>
-          {row.selected && <CheckIcon size={11} weight="bold" />}
+          <Picked row={row} />
         </span>
       )}
-      {row.kind === "create" ? (
-        <span className="shrink-0 opacity-60">
-          <PlusIcon size={12} weight="bold" />
-        </span>
-      ) : (
-        lead !== undefined &&
-        lead !== null && <span className="flex shrink-0 items-center">{lead}</span>
-      )}
+      <RowLead row={row} lead={lead} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">
           {row.kind === "item" ? <RowLabel row={row} /> : createLabel(row.name)}
         </span>
-        {row.kind === "item" && <RowHint hint={row.hint} />}
+        {row.kind === "item" && !tile && <RowHint hint={row.hint} />}
       </span>
-      {row.kind === "item" && row.note !== undefined && row.note !== "" && (
-        <span className="shrink-0 text-caption">{row.note}</span>
-      )}
+      {tile && <Picked row={row} />}
+      <RowNote row={row} />
     </button>
   );
+}
+
+/** What stands before a row's label: the create row's plus, or what the picker leads it with. */
+function RowLead({ row, lead }: { row: PickerRow; lead: ReactNode }) {
+  if (row.kind === "create")
+    return (
+      <span className="shrink-0 opacity-60">
+        <PlusIcon size={12} weight="bold" />
+      </span>
+    );
+  if (lead === undefined || lead === null) return null;
+  return <span className="flex shrink-0 items-center">{lead}</span>;
+}
+
+/** The check a row already picked carries. */
+function Picked({ row }: { row: PickerRow }) {
+  if (row.kind !== "item" || !row.selected) return null;
+  return <CheckIcon size={11} weight="bold" className="shrink-0" aria-hidden />;
+}
+
+/** The few muted words after a row's label, if it has any. */
+function RowNote({ row }: { row: PickerRow }) {
+  if (row.kind !== "item" || row.note === undefined || row.note === "") return null;
+  return <span className="shrink-0 text-caption">{row.note}</span>;
 }
 
 /** The node's description under its label: one line here, whole in its title. */

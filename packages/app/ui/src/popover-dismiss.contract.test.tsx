@@ -4,12 +4,12 @@
  * one way): the add-a-ref picker, the pane switcher and an extension's
  * menu; and
  * those the shell hosts for its kits and families, which need its stores
- * to open: the ontology picker and the outline's frame filter; and the
- * page head's folded crumbs.
+ * to open: the ontology picker, a choice out of many and the outline's
+ * frame filter; and the page head's folded crumbs.
  */
 import { act } from "react";
 import { FoldedCrumbs, ViewSettingsPopoverHost } from "@kb/outline-ui";
-import { OntologyPicker } from "@kb/ui-sdk";
+import { EnumSelect, OntologyPicker } from "@kb/ui-sdk";
 import { dismissContract, renderPopover } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { PaneSwitcher } from "@/components/layout/pane-switcher";
@@ -33,6 +33,17 @@ dismissContract({
         onPick={noop}
       />,
       find('div[role="dialog"][aria-label="Add a ref"]'),
+      trigger('button[aria-haspopup="listbox"]'),
+    ),
+  "packages/kit/ui-sdk/src/components/enum-select.tsx": (host) =>
+    renderPopover(
+      host,
+      <EnumSelect
+        value="o1"
+        options={Array.from({ length: 11 }, (_, i) => ({ value: `o${i}`, label: `Option ${i}` }))}
+        onChange={noop}
+      />,
+      find("[data-option-panel]"),
       trigger('button[aria-haspopup="listbox"]'),
     ),
   "packages/app/ui/src/components/layout/pane-switcher.tsx": (host) =>

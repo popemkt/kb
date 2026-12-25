@@ -177,3 +177,49 @@ test("a panel is as wide when it overflows as when it does not", async ({ page }
   await page.setViewportSize({ width: 1280, height: 200 });
   await expect.poll(box).toEqual({ inner, overflows: true });
 });
+
+test("dragging an open picker's thumb scrolls it and leaves it open", async ({ page, request }) => {
+  const add = async (input: Record<string, unknown>) => {
+    const res = await request.post("/api/action", { data: { id: "node.add", input } });
+    expect((await res.json()).status).toBe("succeeded");
+  };
+  // More fields than the filter's own list has room for, so it is searched and scrolls.
+  const fields = Array.from({ length: 60 }, (_, i) => `region.field.${i}`);
+  for (const id of fields) {
+    await add({
+      id,
+      text: `Field ${id}`,
+      parent: ROOT,
+      props: [{ field: "sys.f.type", value: { t: "ref", v: "sys.field" } }],
+    });
+  }
+  await add({ id: "region.frame", text: "Frame", parent: ROOT });
+  await add({
+    id: "region.filled",
+    text: "Row",
+    parent: "region.frame",
+    props: fields.map((field) => ({ field, value: { t: "str", v: "x" } })),
+  });
+  await page.goto("/node/region.frame");
+  const of = '[data-frame-id="region.frame"]';
+  const toolbar = page.locator(`[data-view-toolbar]${of}`).first();
+  const gear = page.locator(`[data-view-toolbar-gear]${of}`).first();
+  await expect(toolbar.or(gear)).toBeVisible();
+  if (await gear.isVisible()) await gear.click();
+  await toolbar.locator('[data-view-settings-button="true"]').click();
+  const settings = page.getByTestId("view-settings-popover");
+  await settings.locator("select").selectOption("field-is");
+  await settings.getByRole("combobox").last().click();
+  const list = page.locator("[data-option-panel]").getByRole("listbox");
+  const at = await list.boundingBox();
+  if (at === null) throw new Error("the list has no box");
+  await page.mouse.move(at.x + at.width - 4, at.y + 30);
+  const thumb = page.locator(THUMB);
+  await expect(thumb).toHaveCSS("opacity", "1");
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width - 4, at.y + 90, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(list, "the picker is still open").toBeVisible();
+  await expect(settings, "so is what opened it").toBeVisible();
+});

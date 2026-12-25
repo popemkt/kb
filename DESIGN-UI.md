@@ -3429,6 +3429,18 @@ The rules that hold everywhere, so no surface re-invents them:
   declares a scrollbar or reserves space for one. A press on the thumb is the
   thumb's alone: dragging the scrollbar of an open popover neither dismisses
   it nor takes its focus. A finger scrolls the content, never the thumb.
+- **A choice out of many is searched.** `EnumSelect` (`@kb/ui-sdk`) is every
+  choice from a closed set. Up to ten options are the platform's own
+  `<select>`; past that it opens the one picker (`PickerList`) with a search
+  box, as a grid of names, or as a list that says what each one is. The
+  number of options decides, never the call site, so a set that outgrows a
+  menu needs no change where it is asked for.
+- **A screen says each thing once.** No subtitle, explaining sentence or
+  helper line, and no words in a search box (`SearchField`): an icon says
+  what a control is, with its name in its tooltip and for a screen reader. A
+  thing's description shows where a person opens that thing. A drawing made
+  to explain, such as the atlas's way of a call, keeps the words it explains
+  with.
 - **IME composition is never interrupted.** A key that belongs to a
   composition is the IME's, never a command. That covers every key while one is open
   (`compositionstart`/`compositionend`, or `isComposing`), and also the

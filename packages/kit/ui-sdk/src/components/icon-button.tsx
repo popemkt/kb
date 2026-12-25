@@ -59,6 +59,7 @@ export function IconButton({
         // on hover fades it in without restating the transition.
         "text-foreground/40 transition duration-100",
         "hover:bg-foreground/[0.06] hover:text-foreground/70",
+        "aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground/80",
         "outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
         box,
         className,
