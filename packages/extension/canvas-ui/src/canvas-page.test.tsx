@@ -396,6 +396,51 @@ describe("CanvasPage pointer interactions", () => {
     expect(selected()).toEqual(["a", "b"]);
   });
 
+  it("a press selects a card whatever it shows, and a modified one adds it or takes it away", async () => {
+    const size = { width: 200, height: 72 };
+    const known: OutlineNode = { ...canvasNode, id: "n.known", text: "Known", props: {} };
+    const cards: CanvasDoc = {
+      nodes: [
+        { id: "a", type: "kb-node", nodeId: known.id, x: 0, y: 0, ...size },
+        { id: "b", type: "kb-node", nodeId: known.id, x: 0, y: 100, ...size },
+        { id: "gone", type: "kb-node", nodeId: "n.gone", x: 0, y: 200, ...size },
+        { id: "picture", type: "file", file: "assets/01ABC.png", x: 0, y: 300, ...size },
+        { id: "future", type: "x-future", x: 0, y: 400, ...size },
+      ],
+      edges: [],
+    };
+    host.setNodes([holding(cards), known]);
+    await act(async () => {
+      root.render(<CanvasPage canvasId="canvas" />);
+    });
+    const surface = present(container.querySelector("[data-canvas-viewport]"), "viewport");
+    /** A click as the browser makes one, on what the card shows, beside its words. */
+    const click = (id: string, init: PointerEventInit = {}) => {
+      const card = `[data-card-id="${id}"] .group\\/card`;
+      const target = present(
+        container.querySelector(`${card} [data-node-row]`) ?? container.querySelector(card),
+        `card ${id}`,
+      );
+      const at = { button: 0, clientX: 60, clientY: 60, ...init };
+      dispatchPointer(target, "pointerdown", at);
+      dispatchPointer(surface, "pointerup", at);
+      act(() => {
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+      });
+      return [...container.querySelectorAll<HTMLElement>("[data-card-id][data-selected]")].map(
+        (el) => el.dataset.cardId,
+      );
+    };
+    // A press drags no text into a selection: not the stage's words, nor those of what stands over it.
+    expect(surface.closest(".select-none")?.querySelector('[role="toolbar"]')).not.toBeNull();
+    for (const { id } of cards.nodes) expect(click(id)).toEqual([id]);
+
+    expect(click("a")).toEqual(["a"]);
+    expect(click("b", { shiftKey: true })).toEqual(["a", "b"]);
+    expect(click("gone", { shiftKey: true })).toEqual(["a", "b", "gone"]);
+    expect(click("b", { shiftKey: true })).toEqual(["a", "gone"]);
+  });
+
   it("present mode ends with its frame, and a frame made later does not bring it back", async () => {
     const framed: CanvasDoc = {
       nodes: [

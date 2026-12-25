@@ -30,6 +30,7 @@ import {
   type TestBrowserHost,
 } from "@kb/ui-test-kit";
 import { KbNodeCard } from "./canvas-card";
+import type { CardHold } from "./canvas-card-frame";
 import { CanvasCameraRig } from "./canvas-camera-rig";
 import { CanvasFaceEditor } from "./canvas-face-editor";
 
@@ -55,6 +56,15 @@ const shown: OutlineNode = {
   updatedAt: "2026-09-05T00:00:00.000Z",
 };
 const noop = () => {};
+/** The card selected, and nothing done with a press on it. */
+const HOLD: CardHold = {
+  selected: true,
+  onSelect: noop,
+  onMoveStart: noop,
+  onResizeStart: noop,
+  onRotateStart: noop,
+  onPortDown: noop,
+};
 
 function cardIn2d() {
   return (
@@ -64,12 +74,7 @@ function cardIn2d() {
       box={{ left: 0, top: 0, width: 280, height: 72 }}
       editing
       onEdit={noop}
-      selected
-      onSelect={noop}
-      onMoveStart={noop}
-      onResizeStart={noop}
-      onRotateStart={noop}
-      onPortDown={noop}
+      hold={HOLD}
     />
   );
 }
@@ -106,12 +111,7 @@ describe("a card's node text on a canvas", () => {
           box={{ left: 0, top: 0, width: 280, height: 72 }}
           editing
           onEdit={(on) => edits.push(on)}
-          selected
-          onSelect={noop}
-          onMoveStart={noop}
-          onResizeStart={noop}
-          onRotateStart={noop}
-          onPortDown={noop}
+          hold={HOLD}
         />,
       ),
     );
@@ -200,12 +200,7 @@ describe("a card's node text on a canvas", () => {
           box={{ left: 0, top: 0, width: 280, height: 72 }}
           editing
           onEdit={noop}
-          selected
-          onSelect={noop}
-          onMoveStart={noop}
-          onResizeStart={noop}
-          onRotateStart={noop}
-          onPortDown={noop}
+          hold={HOLD}
         />,
       ),
     );

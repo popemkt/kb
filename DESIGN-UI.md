@@ -3217,10 +3217,12 @@ manipulation feel professional rather than merely functional.
   something chosen first, as the card is with its node: `pickTool`). It
   lands centred, at its own aspect, its longer side at most 320, never
   larger than itself. The 2D face is an `<img>` from the asset route
-  (`assetSrcUrl`), covering its box; the 3D face paints the same picture
+  (`assetSrcUrl`), covering its card inside the card's outline
+  (`PICTURE_INSET`) and rounded with it; the 3D face paints the same picture
   into its texture (`canvas-face-pictures.ts`: one load per source, its
   faces repainted when it settles, a source no face shows let go). A missing
-  asset says so in both; assets are backup-owned and never committed.
+  asset says so in both (`bareWords`); assets are backup-owned and never
+  committed.
 - **Undo/redo.** `canvas-ui/src/canvas-history.ts` is an immutable ring buffer
   (`UNDO_DEPTH`, the one depth every undo ring shares, 200 steps) with reference-equality skip; `Cmd+Z` /
   `Cmd+Shift+Z` / `Cmd+Y`. A step holds one edit made on this page, and takes
@@ -3720,10 +3722,10 @@ the view node switches every page showing the canvas through it.
   of the footprint with smooth sides round curves and creases at corners,
   an ellipsoid, a cone, and a flat item's footprint. A solid wears the card
   face on its top and the rig's matcap finish (shaded without lights)
-  tinted by its colour on its body; every item draws its edges as a diagram
-  does. In 2D a shape's footprint is what the pointer hits (its clip path),
+  tinted by its colour on its body; every item but a line draws its edges as
+  a diagram does. In 2D a shape's footprint is what the pointer hits (its clip path),
   a solid's top view is marked (a lit dome, a cone's point), and anything
-  standing off the floor casts its top view as a soft shadow.
+  but a line that stands off the floor casts its top view as a soft shadow.
 - **A turned item** is turned in both projections by the one rotation
   matrix (`@kb/canvas` `rotation.ts`: degrees about x, then y, then z,
   Blender's XYZ Euler). The scene sets each mesh's turn from it, canvas y
@@ -3754,6 +3756,19 @@ the view node switches every page showing the canvas through it.
   case of its own; a line's ends and corners are round (`ChromePaint.round`,
   read back by the look contract), and a highlighter's stroke (`highlight`)
   is its width, its paint's opacity and its place behind its siblings.
+- **Every item stands in one frame** (`CardFrame`, `canvas-card-frame.tsx`).
+  The frame is its box, its outline, a card's soft shadow
+  (`ChromePaint.raised`: an item with a ground that is no shape, frame or
+  line), the press that takes it and the handles at its edges. What a kind
+  shows is the frame's content, so every item is selected, moved and resized
+  the same way. That holds for a card with nothing to show: one whose node
+  is gone, a picture whose asset is, a file that is no picture, a kind kb
+  does not know. Such a card says what it is (`bareWords`) in 2D, in 3D and
+  in the export. A press is the one way a pointer selects an item. The click
+  that follows it selects nothing, so a modified press adds a card or takes
+  it away whatever it lands on. The words on the stage, its items' and those
+  of the tools over it, are not text to select. An open editor's and a
+  comment's are.
 - **Looks are one paint in both projections** (`@kb/canvas` `paint.ts`,
   `itemPaint`): an item's style (DESIGN.md → Canvas documents) is turned
   once into what is drawn — the outline's width (by size) and dash pattern
@@ -3777,7 +3792,8 @@ the view node switches every page showing the canvas through it.
   size, a step heavier selected) and dash pattern, its heads' length, its
   opacity and its ink. The look contract (`canvas-look.contract.test.tsx`)
   reads both projections back — an item's stroke dash, width and colour,
-  its ground's colour, opacity, and words' ink, face, step and alignment;
+  its ground's colour, opacity, and words' ink, face, step and alignment; a
+  card's outline, rounded by the card radius, whatever it shows;
   an edge's points along its route, its line and its colour, its opacity
   and each head's kind, outline and colour — and holds them to `itemPaint`
   and `edgePaint` for every look, every route and head, and each kind's
@@ -3796,7 +3812,11 @@ the view node switches every page showing the canvas through it.
   upload, because the GPU blends in linear light and would thin a faint
   hairline and brighten a faint wash. A raised item or a solid casts its
   footprint as a soft shadow on the canvas plane, which carries the 2D dot
-  grid, and a selected raised item drops a stem to the floor; edges are
+  grid, and a selected raised item drops a stem to the floor. How high an
+  item stands is what the document says; the hair its place in the paint
+  order lifts it by casts nothing. A line or a stroke is only its stroke
+  (`hasSurface`): no box is drawn round it, it casts no shadow in 2D or in
+  3D, and seen exactly level it does not show. Edges are
   lines between their ends' anchors, halfway up a solid's side, climbing
   from one height to the other, through the points of the one route the 2D
   path draws (`edgeRoute`, `routePoints`), dashed as its line is, with its
@@ -3849,7 +3869,9 @@ the view node switches every page showing the canvas through it.
   on release as one history step: the same transform drag the 2D rotate
   handle and a modal transform make, snapped precisely (its move by the
   grid, its turn by 15°, its scale to grid multiples), ⌘ or Ctrl free. The
-  controls' own snapping is off. A press during a modal transform ends it
+  controls' own snapping is off. Each axis's handles are in its own colour,
+  as the view widget draws it (`AXIS_TOKENS`: `--axis-x`, `--axis-y`,
+  `--axis-z`), and the one under the pointer or held is in the ink. A press during a modal transform ends it
   rather than reaching a handle or an item. Through the orthographic lens they are handed an orthographic
   twin of the stage's camera, so handles keep their size and turns their
   pace.

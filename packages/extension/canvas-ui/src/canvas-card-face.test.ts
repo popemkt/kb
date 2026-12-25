@@ -9,6 +9,7 @@ const look: CardLook = {
   ink: "rgb(0, 0, 0)",
   primary: "rgb(200, 100, 0)",
   danger: "rgb(200, 0, 0)",
+  axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },
   palette: {},
   faces: { sans: "sans-serif", serif: "serif", mono: "monospace" },
   body: 14.5,
@@ -44,15 +45,20 @@ describe("a card's face", () => {
 
   test("a card whose node is gone says so", () => {
     const item: CanvasNode = { id: "c", type: "kb-node", nodeId: "gone", ...at };
-    expect(cardFaceOf(item, new Map(), loading)).toEqual({
-      kind: "missing",
+    expect(cardFaceOf(item, new Map(), loading)).toMatchObject({
+      kind: "bare",
       label: "missing gone",
+      gone: true,
     });
   });
 
   test("an item type kb does not know shows its type", () => {
     const item: CanvasNode = { id: "l", type: "link", ...at };
-    expect(cardFaceOf(item, new Map(), loading)).toEqual({ kind: "other", label: "link" });
+    expect(cardFaceOf(item, new Map(), loading)).toMatchObject({
+      kind: "bare",
+      label: "link",
+      gone: false,
+    });
   });
 
   test("an image shows the picture at its asset's route, as the 2D canvas loads it", () => {
@@ -60,14 +66,23 @@ describe("a card's face", () => {
     const item: CanvasNode = { id: "i", type: "file", file: "assets/01ABC.png", ...at };
     const face = cardFaceOf(item, new Map(), (src) => {
       asked.push(src);
-      return { state: "missing" };
+      return loading();
     });
-    expect(face).toEqual({
+    expect(face).toMatchObject({
       kind: "image",
       src: "/assets/01ABC.png",
-      picture: { state: "missing" },
+      picture: { state: "loading" },
     });
     expect(asked).toEqual(["/assets/01ABC.png"]);
+  });
+
+  test("an image whose asset is gone says so", () => {
+    const item: CanvasNode = { id: "i", type: "file", file: "assets/01ABC.png", ...at };
+    expect(cardFaceOf(item, new Map(), () => ({ state: "missing" }))).toMatchObject({
+      kind: "bare",
+      label: "missing image",
+      gone: false,
+    });
   });
 
   test("a picture anywhere but kb's own assets is not drawn: it shows its path, and nothing is fetched", () => {
@@ -77,7 +92,7 @@ describe("a card's face", () => {
       const face = cardFaceOf(item, new Map(), () => {
         throw new Error("nothing is fetched");
       });
-      expect(face).toEqual({ kind: "other", label: file });
+      expect(face).toMatchObject({ kind: "bare", label: file });
     }
     expect(isPictureFile("assets/01ABC.png")).toBe(true);
   });
@@ -87,7 +102,7 @@ describe("a card's face", () => {
     const face = cardFaceOf(item, new Map(), () => {
       throw new Error("not a picture");
     });
-    expect(face).toEqual({ kind: "other", label: "notes/plan.md" });
+    expect(face).toMatchObject({ kind: "bare", label: "notes/plan.md" });
   });
 
   test("a faint colour is composited over the face in sRGB, as the DOM does", () => {

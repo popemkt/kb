@@ -10,6 +10,7 @@ const look: CardLook = {
   ink: "rgb(20, 20, 20)",
   primary: "rgb(190, 120, 20)",
   danger: "rgb(200, 30, 30)",
+  axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },
   palette: {},
   faces: { sans: "sans-serif", serif: "serif", mono: "monospace" },
   body: 14.5,

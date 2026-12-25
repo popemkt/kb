@@ -14,7 +14,7 @@ import {
   type TransformGuide,
   type TransformInput,
 } from "./canvas-transform-input.ts";
-import { AXIS_INK } from "./canvas-gizmo";
+import { axisInk } from "./canvas-gizmo";
 import { useShownCamera, type ShownCameraProps } from "./use-shown-camera";
 import { bottomBarClass } from "./canvas-stage-layout";
 import { cn, keyHint } from "@kb/ui-sdk";
@@ -66,7 +66,7 @@ export function CanvasTransformGuides({
               key={guide.axis}
               data-testid={`canvas-transform-guide-${guide.axis}`}
               {...line}
-              stroke={AXIS_INK[guide.axis]}
+              stroke={axisInk(guide.axis)}
               strokeWidth={1.5}
               strokeOpacity={0.85}
             />

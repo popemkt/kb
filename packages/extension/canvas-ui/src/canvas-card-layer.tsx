@@ -1,8 +1,9 @@
-import { memo, useState, type ReactNode } from "react";
-import type { CanvasClip, CanvasDoc, CanvasNode, CanvasSide } from "@kb/canvas";
+import { memo, useState, type CSSProperties, type ReactNode } from "react";
+import type { CanvasClip, CanvasDoc, CanvasGroupNode, CanvasNode, CanvasSide } from "@kb/canvas";
 import {
   canvasDepth,
   canvasTop,
+  hasSurface,
   isFileNode,
   isGroupNode,
   isKbNode,
@@ -22,19 +23,17 @@ import {
   isPictureFile,
 } from "@kb/canvas";
 import { KbNodeCard, TextCard } from "./canvas-card";
+import { BareCard, CardFrame, type CardHold } from "./canvas-card-frame";
 import { ImageCard } from "./canvas-image-card";
 import { LinkCard } from "./canvas-link-card";
 import { ShapeCard } from "./shape-card";
 import type { CanvasSelection } from "./canvas-selection";
 import type { ResizeCorner } from "./canvas-pointer";
-import { classifyCardPointer } from "./card-pointer";
 import { cardBoxStyle } from "./canvas-card-box";
 import type { FaceLayout } from "./canvas-face";
-import { cn, hasText } from "@kb/ui-sdk";
+import { hasText } from "@kb/ui-sdk";
 import { readCornerRadii } from "./canvas-card-face";
-import { ItemOutline } from "./canvas-item-outline";
 import { inkStyle, wordsStyle } from "./canvas-dom-paint";
-import { CanvasCardHandles } from "./canvas-card-handles";
 import { itemInWindow, type FloorWindow } from "./canvas-visible";
 import { liftShadow } from "./canvas-chrome";
 
@@ -92,11 +91,12 @@ function topViewPaths(card: CanvasNode): { readonly pieces: string; readonly rim
 /**
  * What tells height from the top: an item whose top stands off the floor —
  * raised, or a solid — casts its top view as a soft shadow, further and
- * softer the higher its top, as the 3D projection casts it on the floor.
+ * softer the higher its top, as the 3D projection casts it on the floor. A
+ * line casts none (`hasSurface`).
  */
 function CanvasLiftShadow({ card }: { card: CanvasNode }) {
   const top = canvasTop(card);
-  if (top <= 0) return null;
+  if (top <= 0 || !hasSurface(card)) return null;
   const { drop, blur } = liftShadow(top);
   return (
     <svg
@@ -159,6 +159,65 @@ function CanvasItemBody({
   );
 }
 
+/** A frame's face: its name set in its corner, or where its style places it. */
+function GroupCard({
+  card,
+  box,
+  hold,
+}: {
+  card: CanvasGroupNode;
+  box: CSSProperties;
+  hold: CardHold;
+}) {
+  const paint = itemPaint(card);
+  return (
+    <CardFrame card={card} box={box} hold={hold}>
+      {hasText(card.label) && (
+        <div
+          data-words
+          className="relative h-full px-2 py-1"
+          style={{ ...wordsStyle(paint.words, true), ...inkStyle(paint.ink.words) }}
+        >
+          {card.label}
+        </div>
+      )}
+    </CardFrame>
+  );
+}
+
+/** Where a pointer event is, in the window. */
+const at = (event: React.PointerEvent) => ({ x: event.clientX, y: event.clientY });
+
+/** Keeps the pointer on the handle pressed until it lifts. */
+const keep = (event: React.PointerEvent) => event.currentTarget.setPointerCapture(event.pointerId);
+
+/** What a press on `card` does (`CardHold`), said to the page's actions. */
+function holdOf(
+  card: CanvasNode,
+  selected: boolean,
+  actions: CanvasFaceProps["actions"],
+): CardHold {
+  return {
+    selected,
+    onSelect: () => {
+      if (!selected) actions.onCardSelect(card);
+    },
+    onMoveStart: (event) => actions.onCardPointerDown(card, event),
+    onResizeStart: (event, corner) => {
+      actions.onResizeStart(card.id, corner, at(event));
+      keep(event);
+    },
+    onRotateStart: (event) => {
+      actions.onRotateStart(card.id, at(event));
+      keep(event);
+    },
+    onPortDown: (side, event) => {
+      actions.onPortDown(card.id, side, at(event));
+      keep(event);
+    },
+  };
+}
+
 /** An item's face: the card of its kind, laid out where its projection says (`box`). */
 export function CanvasCardFace({
   card,
@@ -166,202 +225,28 @@ export function CanvasCardFace({
   box,
   editing,
   onEdit,
-  selected: isSelected,
+  selected,
   actions,
 }: CanvasFaceProps) {
-  const {
-    onCardSelect,
-    onCardChange,
-    onResizeStart,
-    onRotateStart,
-    onPortDown,
-    onCardPointerDown: handleCardPointerDown,
-  } = actions;
-  const layout = { projection, box, editing, onEdit };
-  const resizeHandler = (event: React.PointerEvent, corner: ResizeCorner) => {
-    onResizeStart(card.id, corner, { x: event.clientX, y: event.clientY });
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const rotateHandler = (event: React.PointerEvent) => {
-    onRotateStart(card.id, { x: event.clientX, y: event.clientY });
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const portHandler = (cardId: string) => (side: CanvasSide, event: React.PointerEvent) => {
-    onPortDown(cardId, side, { x: event.clientX, y: event.clientY });
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
+  const hold = holdOf(card, selected, actions);
+  const layout = { projection, box, editing, onEdit, hold };
 
-  if (isGroupNode(card)) {
-    const paint = itemPaint(card);
-    return (
-      <div
-        className="group/card absolute"
-        style={box}
-        onPointerDown={(e) => {
-          if (classifyCardPointer(e.target, undefined) === "chrome") return;
-          e.stopPropagation();
-          handleCardPointerDown(card, e);
-        }}
-      >
-        <ItemOutline item={card} paint={paint} selected={isSelected} />
-        {hasText(card.label) && (
-          <div
-            data-words
-            className="relative h-full px-2 py-1"
-            style={{ ...wordsStyle(paint.words, true), ...inkStyle(paint.ink.words) }}
-          >
-            {card.label}
-          </div>
-        )}
-        <CanvasCardHandles
-          card={card}
-          selected={isSelected}
-          onPortDown={portHandler(card.id)}
-          onResizeStart={resizeHandler}
-          onRotateStart={rotateHandler}
-        />
-      </div>
-    );
-  }
+  if (isGroupNode(card)) return <GroupCard card={card} box={box} hold={hold} />;
   if (isTextNode(card)) {
-    return (
-      <TextCard
-        {...layout}
-        card={card}
-        selected={isSelected}
-        onSelect={() => {
-          if (!isSelected) {
-            onCardSelect(card);
-          }
-        }}
-        onChange={onCardChange}
-        onMoveStart={(e) => {
-          handleCardPointerDown(card, e);
-        }}
-        onResizeStart={resizeHandler}
-        onRotateStart={rotateHandler}
-        onPortDown={portHandler(card.id)}
-      />
-    );
+    return <TextCard {...layout} card={card} onChange={actions.onCardChange} />;
   }
   if (isShapeNode(card)) {
-    return (
-      <ShapeCard
-        {...layout}
-        card={card}
-        selected={isSelected}
-        onSelect={() => {
-          if (!isSelected) {
-            onCardSelect(card);
-          }
-        }}
-        onLabelChange={(label) => onCardChange({ ...card, label })}
-        onMoveStart={(e) => {
-          handleCardPointerDown(card, e);
-        }}
-        onResizeStart={resizeHandler}
-        onRotateStart={rotateHandler}
-        onPortDown={portHandler(card.id)}
-      />
-    );
+    const label = (words: string) => actions.onCardChange({ ...card, label: words });
+    return <ShapeCard {...layout} card={card} onLabelChange={label} />;
   }
-  if (isPathNode(card)) {
-    // A line is its chrome: its outline is the line, and what its ends wear.
-    return (
-      <div
-        className="group/card absolute"
-        style={box}
-        onPointerDown={(e) => {
-          if (classifyCardPointer(e.target, undefined) === "chrome") return;
-          e.stopPropagation();
-          handleCardPointerDown(card, e);
-        }}
-      >
-        <ItemOutline item={card} paint={itemPaint(card)} selected={isSelected} />
-        <CanvasCardHandles
-          card={card}
-          selected={isSelected}
-          onPortDown={portHandler(card.id)}
-          onResizeStart={resizeHandler}
-          onRotateStart={rotateHandler}
-        />
-      </div>
-    );
-  }
+  // A line is its frame: its outline is the line, and what its ends wear.
+  if (isPathNode(card)) return <CardFrame card={card} box={box} hold={hold} />;
   if (isFileNode(card) && isPictureFile(card.file)) {
-    return (
-      <ImageCard
-        card={card}
-        box={box}
-        selected={isSelected}
-        onSelect={() => {
-          if (!isSelected) onCardSelect(card);
-        }}
-        onMoveStart={(e) => handleCardPointerDown(card, e)}
-        onResizeStart={resizeHandler}
-        onRotateStart={rotateHandler}
-        onPortDown={portHandler(card.id)}
-      />
-    );
+    return <ImageCard card={card} box={box} hold={hold} />;
   }
-  if (isLinkNode(card)) {
-    return (
-      <LinkCard
-        card={card}
-        box={box}
-        selected={isSelected}
-        onSelect={() => {
-          if (!isSelected) onCardSelect(card);
-        }}
-        onMoveStart={(e) => handleCardPointerDown(card, e)}
-        onResizeStart={resizeHandler}
-        onRotateStart={rotateHandler}
-        onPortDown={portHandler(card.id)}
-      />
-    );
-  }
-  if (!isKbNode(card)) {
-    return (
-      <div
-        className={cn(
-          "group/card absolute rounded-md border bg-background px-2 py-1 text-label text-foreground/40",
-          isSelected ? "border-primary/40" : "border-foreground/[0.06]",
-        )}
-        style={box}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          handleCardPointerDown(card, e);
-        }}
-      >
-        {isFileNode(card) ? card.file : card.type}
-        <CanvasCardHandles
-          card={card}
-          selected={isSelected}
-          onPortDown={portHandler(card.id)}
-          onResizeStart={resizeHandler}
-          onRotateStart={rotateHandler}
-        />
-      </div>
-    );
-  }
-  return (
-    <KbNodeCard
-      {...layout}
-      card={card}
-      selected={isSelected}
-      onSelect={() => {
-        if (!isSelected) {
-          onCardSelect(card);
-        }
-      }}
-      onMoveStart={(e) => {
-        handleCardPointerDown(card, e);
-      }}
-      onResizeStart={resizeHandler}
-      onRotateStart={rotateHandler}
-      onPortDown={portHandler(card.id)}
-    />
-  );
+  if (isLinkNode(card)) return <LinkCard card={card} box={box} hold={hold} />;
+  if (isKbNode(card)) return <KbNodeCard {...layout} card={card} />;
+  return <BareCard card={card} box={box} hold={hold} />;
 }
 
 /** What one item is drawn from: it, its clip, whether it is selected or edited, and the page's actions. */

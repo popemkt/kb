@@ -95,7 +95,7 @@ export function CommentThreadPanel({
         </button>
       </header>
       {said.length > 0 && (
-        <ol className="min-h-0 overflow-y-auto overscroll-contain border-t border-foreground/[0.06]">
+        <ol className="min-h-0 select-text overflow-y-auto overscroll-contain border-t border-foreground/[0.06]">
           {said.map((comment) => (
             <li
               key={comment.id}

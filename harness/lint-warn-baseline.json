@@ -86,7 +86,7 @@
       "kit/ui-sdk/src/lib/stale-build.ts": 1
     },
     "blocking": {
-      "eslint/max-lines-per-function": 18,
+      "eslint/max-lines-per-function": 17,
       "react/exhaustive-effect-dependencies": 5,
       "react/globals": 1,
       "react/memo-dependencies": 2,

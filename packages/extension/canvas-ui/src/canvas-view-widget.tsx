@@ -27,7 +27,7 @@ import { lensOf, presetOf, screenAxes, type CanvasView } from "./canvas-camera";
 
 import { hintOf } from "./canvas-keymap";
 import { cn, MENU_ROW, MENU_SURFACE, MenuSeparator, useDismiss, useMenuKeys } from "@kb/ui-sdk";
-import { AXIS_INK } from "./canvas-gizmo";
+import { axisInk, type CanvasAxis } from "./canvas-gizmo";
 import { frameName } from "./canvas-frame-name";
 import { fullscreenAvailable, inFullscreen } from "./canvas-fullscreen";
 import { MenuHint } from "./canvas-menu";
@@ -46,11 +46,9 @@ export interface CanvasViewWidgetProps extends ShownCameraProps {
   readonly compact: boolean;
 }
 
-type Axis = "x" | "y" | "z";
-
 /** The view from each axis end; none from under the floor. */
 const END_VIEWS: Record<
-  Axis,
+  CanvasAxis,
   { readonly plus: CanvasViewPresetName; readonly minus: CanvasViewPresetName | null }
 > = {
   x: { plus: "right", minus: "left" },
@@ -63,7 +61,7 @@ const GIZMO = 72;
 const REACH = 25;
 
 interface AxisEnd {
-  readonly axis: Axis;
+  readonly axis: CanvasAxis;
   readonly sign: 1 | -1;
   readonly x: number;
   readonly y: number;
@@ -128,7 +126,7 @@ function AxisGizmo({
               y1={GIZMO / 2}
               x2={end.x}
               y2={end.y}
-              stroke={AXIS_INK[end.axis]}
+              stroke={axisInk(end.axis)}
               strokeWidth={2}
               strokeLinecap="round"
               opacity={0.55 + 0.45 * Math.max(0, end.toward + 0.4)}
@@ -158,9 +156,9 @@ function AxisGizmo({
               top: end.y,
               backgroundColor:
                 end.sign === 1
-                  ? AXIS_INK[end.axis]
-                  : `color-mix(in oklch, ${AXIS_INK[end.axis]} 22%, transparent)`,
-              borderColor: end.sign === 1 ? undefined : AXIS_INK[end.axis],
+                  ? axisInk(end.axis)
+                  : `color-mix(in oklch, ${axisInk(end.axis)} 22%, transparent)`,
+              borderColor: end.sign === 1 ? undefined : axisInk(end.axis),
               opacity: end.view === null ? 0.35 : 1,
             }}
             onClick={() => {

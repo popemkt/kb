@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { Window } from "happy-dom";
-import type { CanvasDoc, CanvasNode } from "@kb/canvas";
+import type { CanvasDoc, CanvasNode, CanvasPathNode } from "@kb/canvas";
 import { fakeCanvasContexts } from "@kb/ui-test-kit";
 import type { CardLook } from "./canvas-card-face";
 import { ItemLayer } from "./canvas-scene-items";
@@ -15,6 +15,7 @@ const look: CardLook = {
   ink: "rgb(20, 20, 20)",
   primary: "rgb(190, 120, 20)",
   danger: "rgb(200, 30, 30)",
+  axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },
   palette: {},
   faces: { sans: "sans-serif", serif: "serif", mono: "monospace" },
   body: 14.5,
@@ -30,6 +31,36 @@ const content = (nodes: CanvasNode[]) => ({
   nodes: new Map(),
   selection: { nodeIds: new Set<string>(), edgeIds: new Set<string>() },
 });
+
+/** How a line drawn by hand, and one through its points, lie on the canvas. */
+const line = (id: string, more: Partial<CanvasPathNode> = {}): CanvasNode => ({
+  id,
+  type: "path",
+  points: [
+    { x: 0, y: 0 },
+    { x: 1, y: 1 },
+  ],
+  x: 0,
+  y: 200,
+  width: 200,
+  height: 80,
+  ...more,
+});
+
+/** What of each item is drawn, by its id: the box round it, its shadow on the floor, its stem. */
+function drawnOf(layer: ItemLayer): Record<string, readonly string[]> {
+  return Object.fromEntries(
+    layer.order.map((id, i) => {
+      const [group, shadow, stem] = layer.root.children[i]?.children ?? [];
+      const edges = group?.children[2];
+      const parts = { edges, shadow, stem };
+      return [
+        id,
+        Object.entries(parts).flatMap(([part, object]) => (object?.visible === true ? [part] : [])),
+      ];
+    }),
+  );
+}
 
 describe("card faces", () => {
   const g = globalThis as Record<string, unknown>;
@@ -68,6 +99,45 @@ describe("card faces", () => {
     expect(paints()).toBe(2);
     layer.sync(content([{ ...a, x: 40, text: "changed" }, b]));
     expect(paints()).toBe(3);
+    layer.dispose();
+  });
+
+  test("a line wears no box and casts nothing, at rest, selected or raised", () => {
+    const layer = new ItemLayer(look, false, () => {});
+    const nodes = [
+      a,
+      line("arrow", { toHead: "arrow" }),
+      line("stroke", { freehand: true }),
+      line("raised", { z: 80 }),
+    ];
+    const drawn = () => {
+      layer.sync({ ...content(nodes), selection });
+      return drawnOf(layer);
+    };
+    let selection = content(nodes).selection;
+    expect(drawn()).toEqual({ a: ["edges"], arrow: [], stroke: [], raised: [] });
+    selection = { ...selection, nodeIds: new Set(nodes.map((n) => n.id)) };
+    // A raised one still drops its stem to the floor.
+    expect(drawn()).toEqual({ a: ["edges"], arrow: [], stroke: [], raised: ["stem"] });
+    layer.dispose();
+  });
+
+  test("an item on the floor casts nothing however many lie before it; a raised one and a solid do", () => {
+    const layer = new ItemLayer(look, false, () => {});
+    const flat = Array.from({ length: 20 }, (_, i): CanvasNode => ({ ...a, id: `flat${i}` }));
+    const nodes: CanvasNode[] = [
+      ...flat,
+      { ...a, id: "raised", z: 40 },
+      { ...a, id: "solid", depth: 30 },
+    ];
+    layer.sync({
+      ...content(nodes),
+      selection: { nodeIds: new Set(["flat19"]), edgeIds: new Set() },
+    });
+    const drawn = drawnOf(layer);
+    for (const { id } of flat) expect(drawn[id], id).toEqual(["edges"]);
+    expect(drawn.raised).toEqual(["edges", "shadow"]);
+    expect(drawn.solid).toEqual(["edges", "shadow"]);
     layer.dispose();
   });
 

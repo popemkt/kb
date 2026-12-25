@@ -11,6 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { present } from "@kb/model";
 import type { CanvasShapeNode } from "@kb/canvas";
 import { setToastSink } from "@kb/ui-sdk";
+import type { CardHold } from "./canvas-card-frame";
 import { ShapeCard } from "./shape-card";
 
 const baseCard: CanvasShapeNode = {
@@ -22,6 +23,17 @@ const baseCard: CanvasShapeNode = {
   y: 0,
   width: 160,
   height: 100,
+};
+
+const noop = () => {};
+/** The card selected, and nothing done with a press on it. */
+const HOLD: CardHold = {
+  selected: true,
+  onSelect: noop,
+  onMoveStart: noop,
+  onResizeStart: noop,
+  onRotateStart: noop,
+  onPortDown: noop,
 };
 
 /** The card with the page's edit state, as the canvas page holds it. */
@@ -43,13 +55,8 @@ function Harness({
         onEdit(on);
         setEditing(on);
       }}
-      selected
-      onSelect={() => {}}
+      hold={HOLD}
       onLabelChange={onLabelChange}
-      onMoveStart={() => {}}
-      onResizeStart={() => {}}
-      onRotateStart={() => {}}
-      onPortDown={() => {}}
     />
   );
 }

@@ -10,7 +10,7 @@
  */
 import { isGroupNode, isPathNode, isShapeNode, type CanvasEdge, type CanvasNode } from "./doc.ts";
 import { isOpenLine } from "./paths.ts";
-import { drawsGround, ownsWords, styleOf, type CanvasPaint } from "./style.ts";
+import { drawsGround, ownsWords, styleOf, type CanvasPaint, type CanvasStyle } from "./style.ts";
 import type {
   CanvasAlign,
   CanvasDash,
@@ -141,13 +141,20 @@ export interface CornerRadii {
 /** The corner radii in the default design system: what a painter with no document rounds by. */
 export const CORNER_RADII_FALLBACKS: CornerRadii = { radius: 18, shapeRadius: 8 };
 
+/** Whether an item is a card: anything but what is drawn on the page, a shape, a frame or a line. */
+const isCard = (item: CanvasNode): boolean =>
+  !isShapeNode(item) && !isGroupNode(item) && !isPathNode(item);
+
 /**
  * The radius an item's outline is rounded by in every projection
- * (`shapeOutline`): a shape's and a frame's, or a card's for any other item.
+ * (`shapeOutline`): a card's, or a shape's for what is drawn on the page.
  */
 export function cornerRadius(item: CanvasNode, radii: CornerRadii): number {
-  return isShapeNode(item) || isGroupNode(item) ? radii.shapeRadius : radii.radius;
+  return isCard(item) ? radii.radius : radii.shapeRadius;
 }
+
+/** How far a picture lies in from its card's edge, canvas units: inside the outline, which stays whole round it. */
+export const PICTURE_INSET = 1;
 
 /** The design system's face for each font (`--app-font*`). */
 export const FONT_FACES = {
@@ -191,9 +198,8 @@ export interface WordsPaint {
   readonly valign: CanvasVAlign;
 }
 
-/** How an item's own ground and outline are drawn. */
+/** How an item's ground and outline are drawn. */
 export interface ChromePaint {
-  readonly fill: CanvasFill;
   /** What its ground is filled with; null for no ground (`fill: "none"`). */
   readonly ground: Tone | null;
   /** Null for no outline at all. */
@@ -202,12 +208,13 @@ export interface ChromePaint {
   readonly stroke: Tone;
   /** Whether its outline's ends and corners are round, as a line's are, or sharp, as a shape's. */
   readonly round: boolean;
+  /** Whether it stands off the page as a card, under a soft shadow; one with no ground casts none. */
+  readonly raised: boolean;
 }
 
 /** Everything a painter needs of an item's look. */
 export interface ItemPaint {
-  /** Null for an item that draws no ground of its own (`drawsGround`): a picture. */
-  readonly chrome: ChromePaint | null;
+  readonly chrome: ChromePaint;
   /** Null for an item whose words are not its own (`ownsWords`): a card's, a picture. */
   readonly words: WordsPaint | null;
   /** How long the heads its ends wear are (`pathHeads`); null for an item with no ends. */
@@ -241,9 +248,20 @@ function widthsOf(item: CanvasNode): { readonly [S in CanvasSize]: number } {
   return item.highlight === true ? HIGHLIGHT_WIDTHS : LINE_WIDTHS;
 }
 
+/**
+ * The looks an item's chrome is drawn in: its style's, or a plain card's
+ * where its style sets none (`drawsGround`): a picture's, a file's.
+ */
+function chromeLooks(item: CanvasNode): CanvasStyle {
+  const style = styleOf(item);
+  if (drawsGround(item)) return style;
+  const { color: _unread, ...looks } = style;
+  return { ...looks, fill: "semi", dash: "solid", size: "m" };
+}
+
 /** An item's look, as both projections paint it. */
 export function itemPaint(item: CanvasNode): ItemPaint {
-  const style = styleOf(item);
+  const style = chromeLooks(item);
   // A highlighter's stroke is wide and translucent, in yellow unless its paint names a colour.
   const highlight = isPathNode(item) && item.highlight === true;
   const color = style.color ?? (highlight ? HIGHLIGHT_COLOR : undefined);
@@ -259,7 +277,13 @@ export function itemPaint(item: CanvasNode): ItemPaint {
   const ground = groundTone(fill, color);
   const stroke = color === undefined ? tone("ink", inks.outline) : tone(color);
   return {
-    chrome: drawsGround(item) ? { fill, ground, outline, stroke, round: isPathNode(item) } : null,
+    chrome: {
+      ground,
+      outline,
+      stroke,
+      round: isPathNode(item),
+      raised: ground !== null && isCard(item),
+    },
     words: ownsWords(item)
       ? {
           step: TYPE_STEPS[style.size],

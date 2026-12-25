@@ -9,7 +9,7 @@
 import { TONE_TOKENS, type Tone, type ToneSource } from "./paint.ts";
 import type { CanvasPaint, CanvasPaletteId } from "./style.ts";
 
-/** The family's pure colour-token declaration and SSR fallbacks. */
+/** The family's pure colour-token declaration and SSR fallbacks: its palette, and its three axes (X, Y, Z). */
 export const CANVAS_COLOR_TOKENS = {
   "--canvas-color-1": "#dc2626",
   "--canvas-color-2": "#ea580c",
@@ -20,6 +20,9 @@ export const CANVAS_COLOR_TOKENS = {
   "--canvas-color-blue": "#2563eb",
   "--canvas-color-pink": "#db2777",
   "--canvas-color-grey": "#808080",
+  "--axis-x": "#dc2626",
+  "--axis-y": "#16a34a",
+  "--axis-z": "#0891b2",
 } as const;
 
 /** The token a palette entry is drawn in, in every projection. */

@@ -1,9 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { TextCard } from "./canvas-card";
 import type { CanvasTextNode } from "@kb/canvas";
+import type { CardHold } from "./canvas-card-frame";
 
 const noop = (): void => undefined;
-const noopPort = (): void => undefined;
+const hold = (selected: boolean): CardHold => ({
+  selected,
+  onSelect: noop,
+  onMoveStart: noop,
+  onResizeStart: noop,
+  onRotateStart: noop,
+  onPortDown: noop,
+});
 
 function textCard(
   partial: Partial<CanvasTextNode> & Pick<CanvasTextNode, "id" | "text">,
@@ -30,13 +38,8 @@ type Story = StoryObj<typeof meta>;
 export const Idle: Story = {
   args: {
     card: textCard({ id: "c1", text: "Sticky note" }),
-    selected: false,
-    onSelect: noop,
+    hold: hold(false),
     onChange: noop,
-    onMoveStart: noop,
-    onResizeStart: noop,
-    onRotateStart: noop,
-    onPortDown: noopPort,
     box: { left: 0, top: 0, width: 200, height: 80 },
     projection: "2d",
     editing: false,
@@ -47,13 +50,8 @@ export const Idle: Story = {
 export const Selected: Story = {
   args: {
     card: textCard({ id: "c2", text: "Selected card" }),
-    selected: true,
-    onSelect: noop,
+    hold: hold(true),
     onChange: noop,
-    onMoveStart: noop,
-    onResizeStart: noop,
-    onRotateStart: noop,
-    onPortDown: noopPort,
     box: { left: 0, top: 0, width: 200, height: 80 },
     projection: "2d",
     editing: false,
@@ -64,13 +62,8 @@ export const Selected: Story = {
 export const Empty: Story = {
   args: {
     card: textCard({ id: "c3", text: "" }),
-    selected: false,
-    onSelect: noop,
+    hold: hold(false),
     onChange: noop,
-    onMoveStart: noop,
-    onResizeStart: noop,
-    onRotateStart: noop,
-    onPortDown: noopPort,
     box: { left: 0, top: 0, width: 200, height: 80 },
     projection: "2d",
     editing: false,

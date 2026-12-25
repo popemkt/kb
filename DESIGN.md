@@ -5992,7 +5992,8 @@ a file is the caller's.
     DOM says them. The file's own `<style>` gives each token its
     default-system value (`COLOR_TOKEN_FALLBACKS`, `TYPE_STEP_FALLBACKS`), so
     it renders anywhere, and a page that defines the tokens repaints it.
-  - A card's words are its node's. A picture is referenced by its asset
+  - A card's words are its node's. A card with nothing to show says what it
+    is (`bareWords`). A picture is referenced by its asset
     path, not embedded, since the asset port does not read. Only kb's own
     pictures are drawn, by the rule the page draws by (`isPictureFile`:
     `assets/…` and an image extension); any other file is never fetched by

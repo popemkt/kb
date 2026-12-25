@@ -1,0 +1,8 @@
+{
+  "reason": "The canvas model says which items have a surface, so a line in 3D gets no box and casts no shadow. The page loads the whole of @kb/canvas at once, as it did.",
+  "raise": {
+    "page-eager": {
+      "bytes": 101
+    }
+  }
+}

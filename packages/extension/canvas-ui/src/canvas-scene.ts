@@ -359,7 +359,7 @@ function canvasScene(stage: SceneStage, init: CanvasSceneInit) {
   const plane = canvasPlane();
   plane.setLook(init.look);
   scene.add(plane.mesh, edges.root, cards.root, labels.root);
-  const gizmo = new GizmoLayer(scene, camera);
+  const gizmo = new GizmoLayer(scene, camera, init.look);
   const pictures = picturesOf(stage, gizmo);
   let gizmoChoice: GizmoChoice = init.gizmo;
   let content = init.content;
@@ -423,6 +423,7 @@ function canvasScene(stage: SceneStage, init: CanvasSceneInit) {
       cards.setLook(look, dark);
       labels.setLook(look);
       edges.setLook(look);
+      gizmo.setLook(look);
       cards.sync(content);
       labels.sync(content);
       edges.sync(content);

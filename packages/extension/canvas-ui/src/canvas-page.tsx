@@ -586,7 +586,8 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
 
       <div
         ref={stageRef}
-        className="relative min-h-0 flex flex-1"
+        // A press here takes items and tools, never their words: what is text to select says so (`select-text`).
+        className="relative min-h-0 flex flex-1 select-none"
         onDragOver={pictures.onDragOver}
         onDrop={pictures.onDrop}
       >
