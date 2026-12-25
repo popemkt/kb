@@ -243,14 +243,14 @@ PRs without a paid merge-queue dependency or repository-setting changes.
 Mutation testing is not part of Validate — see the header comment in
 `kb-mutation.yml`. It is slow, and its score is a signal rather than a gate
 (the harness holds that no threshold breaks the run). It covers `@kb/model`,
-`@kb/query` and the CLI's argument mapper, and the run seeds fast-check, so
-its survivor list is reproducible. `harness/src/mutation.ts` plans the shards
-and merges the JSON reports Stryker writes for that run. A shard's working
-baseline stays separate from its upload. The merge warns about unreadable
-or invalid shard reports and uses the valid ones. A run with no valid reports
-produces no new baseline. The merged report drops what each killed mutant's
-run printed (`withoutKillOutput`), so a shard can load it as its baseline.
-The survivor report is the artifact.
+`@kb/datalog`, `@kb/query` and the CLI's argument mapper, and the run seeds
+fast-check, so its survivor list is reproducible. `harness/src/mutation.ts`
+plans the shards and merges the JSON reports Stryker writes for that run. A
+shard's working baseline stays separate from its upload. The merge warns about
+unreadable or invalid shard reports and uses the valid ones. A run with no
+valid reports produces no new baseline. The merged report drops what each
+killed mutant's run printed (`withoutKillOutput`), so a shard can load it as
+its baseline. The survivor report is the artifact.
 
 The weekly mutation report saves its baseline cache whenever the baseline
 file exists, including after an earlier step fails. The next run can reuse

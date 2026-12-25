@@ -1,6 +1,6 @@
 import { Context, Effect, Schema } from "effect";
+import { DatalogError } from "@kb/datalog";
 import { domainError, type DomainError } from "@kb/model";
-import { DatalogError } from "../datalog-error.ts";
 import type { KbIndex } from "./index.ts";
 
 /**

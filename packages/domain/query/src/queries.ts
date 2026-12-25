@@ -2,7 +2,7 @@
  * Standard queries shared by CLI / surface mappers.
  * Keep query syntax here so surface/map.ts stays a flag→action adapter.
  */
-import type { IrQuery } from "./ir/ir.ts";
+import type { IrQuery } from "@kb/datalog";
 
 /** Nodes that reference the `id` input, with id binding outside query text. */
 export const BACKLINKS_IR = {

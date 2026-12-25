@@ -5,9 +5,9 @@
  * scratch, and demand the same answers".
  */
 import { describe, expect, test } from "bun:test";
+import type { IrQuery } from "@kb/datalog";
 import type { KbNode } from "@kb/model";
 import { GraphIndex, derivedWith } from "@kb/query";
-import type { IrQuery } from "../src/ir/ir.ts";
 import { BACKLINKS_IR } from "../src/queries.ts";
 
 function node(id: string, over: Partial<KbNode> = {}): KbNode {

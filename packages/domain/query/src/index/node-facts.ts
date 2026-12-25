@@ -8,12 +8,22 @@
  * time a query looks a value up. A transaction then moves only the relations
  * some query has read, and says which facts of theirs it changed.
  */
+import {
+  distinct,
+  Entity,
+  includes,
+  sameValue,
+  Standing,
+  type AnyEach,
+  type ChangedFact,
+  type Facts,
+  type OneEach,
+  type Relation,
+  type Value,
+} from "@kb/datalog";
 import { own, type KbNode, type NodeId } from "@kb/model";
 import { derivedTargets, type DerivedRef } from "./derived.ts";
 import type { NodeChange, NodeTable } from "./node-table.ts";
-import type { AnyEach, ChangedFact, Facts, OneEach, Relation } from "../datalog/facts.ts";
-import { Standing } from "../datalog/standing.ts";
-import { distinct, Entity, includes, sameValue, type Value } from "../datalog/values.ts";
 
 /** A node as the engine's entity, and as it stands; undefined once it is deleted. */
 class NodeEntity extends Entity {

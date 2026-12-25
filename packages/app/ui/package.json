@@ -41,6 +41,7 @@
     "@kb/collections": "workspace:*",
     "@kb/collections-ui": "workspace:*",
     "@kb/contracts": "workspace:*",
+    "@kb/datalog": "workspace:*",
     "@kb/days": "workspace:*",
     "@kb/days-ui": "workspace:*",
     "@kb/docs": "workspace:*",

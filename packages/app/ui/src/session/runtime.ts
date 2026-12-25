@@ -20,14 +20,9 @@ import {
   kbStoreLayer,
   onWire,
 } from "@kb/contracts";
+import { DatalogError } from "@kb/datalog"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { excerptOf, seenOf, writesOf, type KbNode, type StoreTx } from "@kb/model";
-import {
-  DatalogError,
-  type NodeIndex,
-  type QueryEngine,
-  QueryEngineService,
-  QueryError,
-} from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
+import { type NodeIndex, type QueryEngine, QueryEngineService, QueryError } from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { StoreTxLog } from "@kb/tx-log";
 import {
   interceptionFrom,

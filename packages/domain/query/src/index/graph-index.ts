@@ -1,9 +1,14 @@
+import {
+  answerProgram,
+  programOf,
+  readSetOf,
+  touches,
+  type DatalogAnswer,
+  type Host,
+  type Ir,
+  type ReadSet,
+} from "@kb/datalog";
 import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
-import type { Host } from "../datalog/functions.ts";
-import { programOf } from "../datalog/program.ts";
-import { readSetOf, touches, type ReadSet } from "../datalog/read-set.ts";
-import { answerProgram, type DatalogAnswer } from "../datalog/run.ts";
-import type { Ir } from "../ir/ir.ts";
 import { KB_DIALECT, parseEdn } from "../ir/kb-dialect.ts";
 import { kbFunctions, type ClockSampler } from "../ir/kb-functions.ts";
 import type { DerivedRef } from "./derived.ts";
@@ -25,7 +30,7 @@ interface Kept {
 
 /**
  * The one {@link KbIndex} implementation: a {@link NodeTable}, and datalog
- * over it (`datalog/`).
+ * over it (`@kb/datalog`).
  *
  * The facts a query reads are the table's own nodes, so there is nothing to
  * build before the first one and nothing to rebuild after a write. What a

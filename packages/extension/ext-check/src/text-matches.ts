@@ -4,7 +4,7 @@
  * `:node/text` against by equality. Read from the EDN itself, not the IR, so
  * a query outside the IR's subset is read too.
  */
-import { readEdn, type Edn } from "@kb/query";
+import { readEdn, type Edn } from "@kb/datalog";
 
 /** The predicates that compare by equality; contains, starts-with and ends-with are search. */
 const EQUALITY = new Set(["=", "not="]);

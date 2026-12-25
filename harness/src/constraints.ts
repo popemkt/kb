@@ -91,6 +91,22 @@ export function matrixViolation(
 }
 
 /**
+ * The packages kept as a vendored library is, with why. One reaches no other
+ * `@kb/*` package, neither in its manifest nor by any import, a test's
+ * included. So it is tested alone, swapped for another, or taken out of the
+ * repository as the folder it is.
+ */
+export const STANDALONE: Readonly<Record<string, string>> = {
+  "@kb/datalog": "the query engine knows a graph only by the port it defines",
+};
+
+/** An edge between two packages that leaves a {@link STANDALONE} one, or `undefined`. */
+export function standaloneViolation(source: string, target: string): string | undefined {
+  const why = STANDALONE[source];
+  return why === undefined ? undefined : `${source} -> ${target}: ${why}`;
+}
+
+/**
  * The extension families (DESIGN.md → Extension families). A family is the
  * packages that share one `family:<name>` tag. The tag is data and not a
  * duplicate of the folder: the layer says where a package sits, the family
@@ -579,14 +595,16 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
 /**
  * The one bare-specifier rule inside the UI: `@kb/ui-sdk`'s query module is
  * the page's single `@kb/query` seam, so no zone of the page may import
- * `@kb/query` itself — a second way to an index is a boundary breach
- * rather than a package edge. The `engine` zone is the exception it names:
- * it is not the page but the worker the page's engine runs in, the one
- * place an index is hosted. Every other `@kb/*` and third-party specifier
- * belongs to the package matrix above, not to this one.
+ * `@kb/query` itself, nor the engine under it, `@kb/datalog` — a second way
+ * to an index is a boundary breach rather than a package edge. The `engine`
+ * zone is the exception it names: it is not the page but the worker the
+ * page's engine runs in, the one place an index is hosted. Every other
+ * `@kb/*` and third-party specifier belongs to the package matrix above, not
+ * to this one.
  */
 export const UI_SPECIFIER_ALLOWS: Record<string, readonly UiZone[]> = {
   "@kb/query": ["engine"],
+  "@kb/datalog": ["engine"],
 };
 
 /**

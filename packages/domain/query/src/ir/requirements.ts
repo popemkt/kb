@@ -7,6 +7,7 @@
  * opens a query with `readQuery`, the one reading of a query's stored text
  * both start from.
  */
+import type { Ir } from "@kb/datalog";
 import {
   cardinalityOf,
   fieldTypeOf,
@@ -29,7 +30,6 @@ import {
   type PlacementRow,
 } from "./conditions.ts";
 import { conditionsMatcher, type ConditionGraph } from "./evaluate.ts";
-import type { Ir } from "./ir.ts";
 import { parseEdn } from "./kb-dialect.ts";
 
 function readAs(edn: string, read: (ir: Ir) => Lifted): Lifted {

@@ -663,6 +663,7 @@
   "@kb/collections" = copyPathToStore ./packages/extension/collections;
   "@kb/collections-ui" = copyPathToStore ./packages/extension/collections-ui;
   "@kb/contracts" = copyPathToStore ./packages/contract/contracts;
+  "@kb/datalog" = copyPathToStore ./packages/domain/datalog;
   "@kb/days" = copyPathToStore ./packages/extension/days;
   "@kb/days-ui" = copyPathToStore ./packages/extension/days-ui;
   "@kb/desktop" = copyPathToStore ./packages/app/desktop;

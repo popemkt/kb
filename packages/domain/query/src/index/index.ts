@@ -1,8 +1,7 @@
 import { Context } from "effect";
+import type { DatalogAnswer, Ir } from "@kb/datalog";
 import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 import type { DerivedRef } from "./derived.ts";
-import type { DatalogAnswer } from "../datalog/run.ts";
-import type { Ir } from "../ir/ir.ts";
 import type { ClockSampler } from "../ir/kb-functions.ts";
 import type { TextCandidates } from "./text-search.ts";
 

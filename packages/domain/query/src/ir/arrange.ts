@@ -5,12 +5,12 @@
  *
  * The clauses of a conjunction hold together or not at all, whatever order
  * they stand in, and the engine runs them in an order of its own
- * (`datalog/plan.ts`). So a query that runs answers the same nodes
+ * (`plan.ts` of `@kb/datalog`). So a query that runs answers the same nodes
  * rearranged, which is a property of `conditions.test.ts`. One the engine
  * refuses as it is typed, such as a plain `not` before the clause that binds
  * its node, reads as what it says.
  */
-import type { Clause, IrQuery, PatternClause, PredicateArg, Term } from "./ir.ts";
+import type { Clause, IrQuery, PatternClause, PredicateArg, Term } from "@kb/datalog";
 
 /** What every node has: a clause that asks only that one is there says nothing. */
 const ALWAYS_HELD: ReadonlySet<string> = new Set([

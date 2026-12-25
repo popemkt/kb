@@ -1,7 +1,5 @@
 /** The dialect kb's queries are written in: the engine's, with kb's functions and its outline. */
-import type { Dialect } from "./dialect.ts";
-import type { Ir } from "./ir.ts";
-import { parseEdn as parse } from "./parse.ts";
+import { parseEdn as parse, type Dialect, type Ir } from "@kb/datalog";
 
 /**
  * The functions kb adds to datalog, namespaced `kb/` and written as ordinary

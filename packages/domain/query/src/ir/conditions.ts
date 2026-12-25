@@ -11,18 +11,18 @@
  * a branch's own list, so it exists in a person's tree and never in the
  * canonical form (`canonicalConditions`).
  */
-import { alphaEquivalent } from "./alpha.ts";
+import {
+  alphaEquivalent,
+  type Clause,
+  type Ir,
+  type IrQuery,
+  type PatternClause,
+  type PredicateArg,
+  type PredicateClause,
+  type Term,
+} from "@kb/datalog";
 import { arranged } from "./arrange.ts";
 import type { KbFunctionName } from "./kb-dialect.ts";
-import type {
-  Clause,
-  Ir,
-  IrQuery,
-  PatternClause,
-  PredicateArg,
-  PredicateClause,
-  Term,
-} from "./ir.ts";
 
 /**
  * A value a field is compared with: a node (a ref to it), a literal, or a

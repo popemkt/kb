@@ -8,8 +8,8 @@
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { DatalogError, parseEdn } from "@kb/query";
-import type { IrQuery } from "../src/ir/ir.ts";
+import { DatalogError, type IrQuery } from "@kb/datalog";
+import { parseEdn } from "@kb/query";
 
 const ROOT = join(import.meta.dir, "../../../..");
 

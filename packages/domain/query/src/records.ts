@@ -3,7 +3,7 @@
  * names, which is how anything that reads rows by name (a chart's data) takes
  * them. One function, so every runtime names a query's columns one way.
  */
-import { findColumns } from "./ir/parse.ts";
+import { findColumns } from "@kb/datalog";
 
 export interface QueryRecords {
   /** The column names, in `:find` order. */

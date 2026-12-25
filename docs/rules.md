@@ -1817,7 +1817,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the browser session runtime is a second @kb/query entry point
 
 - **expected** — @kb/ui-sdk's query module is the page's one @kb/query seam, the rule UI_SPECIFIER_ALLOWS states, so everything in @kb/ui that needs an index goes through it.
-- **current** — session/runtime.ts imports KbIndexService and KbIndex from @kb/query to build the browser store's index layer, and session/runtime.test.ts imports it to assert on that layer; webmcp.ts imports KbIndex; and lib/schema-compat.test.ts, which pins the page's queries on its fixture graph, imports @kb/query's constants. Four import sites.
+- **current** — session/runtime.ts imports KbIndexService and KbIndex from @kb/query to build the browser store's index layer and DatalogError from @kb/datalog, and session/runtime.test.ts imports @kb/query to assert on that layer; webmcp.ts imports KbIndex; and lib/schema-compat.test.ts, which pins the page's queries on its fixture graph, imports @kb/query's constants. Four import sites.
 - **impact** — There are two places that know how an index is constructed in the browser, which is the duplicate the query seam was created to remove; a change to the index shape has to be made twice.
 - **closes** — Either @kb/ui-sdk's query seam exports the index layer the session runtime builds and the query constants the page runs, or the seam moves to session/ and the kit's query module becomes its caller — one of the two, decided when the browser store's ownership settles.
 - **rule** — UI import matrix

@@ -18,7 +18,8 @@
  */
 import { useState } from "react";
 import type { WireNode } from "@kb/contracts";
-import { ednFault, readQuery } from "@kb/query";
+import { ednFault } from "@kb/datalog";
+import { readQuery } from "@kb/query";
 import { browserHost, cn, EdnEditor, type GraphRead, indentStyle, usePageGraph } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { NodeField } from "../fields-section";

@@ -3,10 +3,8 @@
  * Pure over one `ClockSample`, so every function in a run agrees on "now" and
  * a test pins it (DESIGN.md → Query layer).
  */
+import { DatalogError, takes, type HostFunction } from "@kb/datalog";
 import { addDays, dayAt, dayNumber, formatDay, isoFromMillis, type ClockSample } from "@kb/model";
-import { DatalogError } from "../datalog-error.ts";
-import type { HostFunction } from "../datalog/functions.ts";
-import { takes } from "./call.ts";
 import type { KbFunctionName } from "./kb-dialect.ts";
 
 /**

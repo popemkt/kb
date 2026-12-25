@@ -23,7 +23,6 @@
       "domain/model/src/resolve.ts": 9,
       "domain/model/src/view-node.ts": 1,
       "domain/query/src/ir/conditions.ts": 7,
-      "domain/query/src/ir/edn.ts": 4,
       "domain/query/src/ir/evaluate.ts": 69,
       "domain/query/src/ir/kb-functions.ts": 3,
       "domain/views/src/docs.ts": 7,

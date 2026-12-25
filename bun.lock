@@ -209,6 +209,7 @@
       "devDependencies": {
         "@kb/appearance": "workspace:*",
         "@kb/canvas": "workspace:*",
+        "@kb/datalog": "workspace:*",
         "@kb/extension-test-kit": "workspace:*",
         "@kb/test-kit": "workspace:*",
         "@types/bun": "catalog:",
@@ -293,6 +294,7 @@
         "@kb/collections": "workspace:*",
         "@kb/collections-ui": "workspace:*",
         "@kb/contracts": "workspace:*",
+        "@kb/datalog": "workspace:*",
         "@kb/days": "workspace:*",
         "@kb/days-ui": "workspace:*",
         "@kb/docs": "workspace:*",
@@ -479,6 +481,14 @@
         "@types/bun": "catalog:",
       },
     },
+    "packages/domain/datalog": {
+      "name": "@kb/datalog",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "fast-check": "catalog:",
+      },
+    },
     "packages/domain/keybindings": {
       "name": "@kb/keybindings",
       "version": "0.0.0",
@@ -534,6 +544,7 @@
       "name": "@kb/query",
       "version": "0.0.0",
       "dependencies": {
+        "@kb/datalog": "workspace:*",
         "@kb/model": "workspace:*",
         "effect": "catalog:",
       },
@@ -976,15 +987,16 @@
       "dependencies": {
         "@kb/check": "workspace:*",
         "@kb/contracts": "workspace:*",
+        "@kb/datalog": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/plugin": "workspace:*",
-        "@kb/query": "workspace:*",
         "@kb/views": "workspace:*",
         "effect": "catalog:",
         "unbash": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@kb/query": "workspace:*",
         "@types/bun": "catalog:",
       },
     },
@@ -1240,6 +1252,7 @@
         "@kb/appearance-kit": "workspace:*",
         "@kb/calendar-kit": "workspace:*",
         "@kb/contracts": "workspace:*",
+        "@kb/datalog": "workspace:*",
         "@kb/keybindings": "workspace:*",
         "@kb/model": "workspace:*",
         "@kb/outline": "workspace:*",
@@ -2145,6 +2158,8 @@
     "@kb/collections-ui": ["@kb/collections-ui@workspace:packages/extension/collections-ui"],
 
     "@kb/contracts": ["@kb/contracts@workspace:packages/contract/contracts"],
+
+    "@kb/datalog": ["@kb/datalog@workspace:packages/domain/datalog"],
 
     "@kb/days": ["@kb/days@workspace:packages/extension/days"],
 

@@ -1,10 +1,14 @@
 /**
  * The kb functions: answered over one clock sample per run, in the run's time
- * zone. Semantic examples run on kb's index with the clock pinned.
+ * zone. Semantic examples run on kb's index with the clock pinned. Each is
+ * called as the language's own functions are, and as DESIGN.md writes it.
  */
-import { DatalogError, GraphIndex, derivedWith, parseEdn } from "@kb/query";
-import type { ClockSample, KbNode } from "@kb/model";
+import { readFileSync } from "node:fs";
+import { callForm, DatalogError } from "@kb/datalog";
+import { GraphIndex, derivedWith, parseEdn } from "@kb/query";
+import type { ClockSample, KbNode, PropValue } from "@kb/model";
 import { describe, expect, test } from "bun:test";
+import { kbFunctions } from "../src/ir/kb-functions.ts";
 
 /** 2026-10-20T22:30:00Z: already the 21st in Amsterdam (UTC+2), still the 20th in UTC. */
 const NOW = Date.UTC(2026, 9, 20, 22, 30);
@@ -20,7 +24,8 @@ function node(id: string, extra: Partial<KbNode> = {}): KbNode {
   };
 }
 
-const due = (v: string) => ({ due: [{ t: "str" as const, v }] });
+const str = (v: string): PropValue => ({ t: "str", v });
+const due = (v: string) => ({ due: [str(v)] });
 
 const NODES = [
   node("overdue", { props: due("2026-10-19") }),
@@ -33,15 +38,15 @@ const NODES = [
   node("future", { text: "x", createdAt: "2026-10-30T00:00:00.000Z" }),
 ];
 
-/** An index whose clock is pinned at `NOW` in `timeZone`, counting the samples taken. */
-function pinned(timeZone: string): { index: GraphIndex; samples: () => number } {
+/** An index over `nodes` whose clock is pinned at `NOW` in `timeZone`, counting the samples taken. */
+function pinned(timeZone: string, nodes = NODES): { index: GraphIndex; samples: () => number } {
   let samples = 0;
   const clock = (): ClockSample => {
     samples += 1;
     return { nowMs: NOW, timeZone };
   };
   return {
-    index: new GraphIndex(NODES, { derived: derivedWith({}), clock }),
+    index: new GraphIndex(nodes, { derived: derivedWith({}), clock }),
     samples: () => samples,
   };
 }
@@ -271,5 +276,87 @@ describe("how long a clocked answer holds", () => {
       "[:find ?t ?d :where [(kb/instant-now) ?t] [(kb/today) ?d]]",
     );
     expect(both.holdsUntilMs).toBe(Date.UTC(2026, 2, 11));
+  });
+});
+
+describe("a kb function is called as any other", () => {
+  const { index } = pinned("Europe/Amsterdam", [
+    node("a", { text: "Draft plan", props: { ...due("2026-10-21"), est: [{ t: "num", v: 3 }] } }),
+    node("b", {
+      text: "retro notes",
+      props: { ...due("2026-11-04"), est: [{ t: "num", v: 5 }] },
+      createdAt: "2026-10-18T09:00:00.000Z",
+    }),
+    // A field that holds a text, a number, a boolean and a node; and one whose every value is a text.
+    node("c", {
+      text: "Other, see [[a]]",
+      props: { mix: [str("x"), { t: "num", v: 3 }, { t: "bool", v: true }, { t: "ref", v: "a" }] },
+    }),
+    node("d", {
+      text: "",
+      props: { mix: [str("a"), str("3"), str("")], est: [{ t: "num", v: 0 }] },
+    }),
+    node("a1", { text: "step one" }),
+    node("a3", { text: "Step three" }),
+  ]);
+
+  test.each<[string, unknown[][], ...string[]]>([
+    ['[:find ?v :where [?n :node/id "a"] [(kb/includes? 3 "3") ?v]]', [[false]]],
+    ['[:find ?v :where [?n :node/id "a"] [(kb/includes-ci? "Step" "sTEP") ?v]]', [[true]]],
+    ['[:find ?v :where [?n :node/id "a"] [(kb/includes-ci? "STRASSE" "straße") ?v]]', [[false]]],
+    ['[:find ?n :where [?n :f/mix ?v] [(kb/includes? ?v "x")]]', [["c"]]],
+    ['[:find ?n :where [?n :f/mix ?v] [(kb/includes-ci? ?v "X")]]', [["c"]]],
+    ['[:find ?n :where [?n :node/text ?t] [(kb/includes-ci? ?t "STEP")]]', [["a1"], ["a3"]]],
+    ['[:find ?d :where [?n :node/id "a"] [(kb/today) ?d]]', [["2026-10-21"]]],
+    ["[:find ?n :where [?n :f/due ?d] [(kb/today) ?d]]", [["a"]]],
+    ["[:find ?n :where [?n :f/due ?d] [(kb/date-in-days 14) ?d]]", [["b"]]],
+    [
+      "[:find ?n :where [?n :node/created-at ?c] [(kb/instant-days-ago 7) ?from] [(<= ?from ?c)]]",
+      [["b"]],
+    ],
+    ["[:find ?n :where [?n :f/due ?d] [(kb/today)]]", [["a"], ["b"]]],
+    [
+      "[:find ?v :in $ % :where [?a :f/est _] (r ?a ?v)]",
+      [[false], [true]],
+      '[[(r ?a ?t) [?a :node/text ?s] [(kb/includes-ci? ?s "a") ?t]]]',
+    ],
+  ])("%s", (edn, rows, ...inputs) => {
+    expect(index.runDatalog(edn, ...inputs)).toEqual(rows);
+  });
+
+  test.each([
+    ['[:find ?d :where [?n :node/id "a"] [(kb/date-in-days 1.5) ?d]]', "whole number of days"],
+    [
+      '[:find ?n :where [?n :node/text ?t] [(kb/includes? ?t "step" "one")]]',
+      "'kb/includes?' is written (kb/includes? s sub), and got 3 arguments",
+    ],
+    ['[:find ?x :where [(kb/include? "ab" "a") ?x]]', "did you mean 'kb/includes?'?"],
+  ])("%s is refused", (edn, says) => {
+    expect(() => index.runDatalog(edn)).toThrow(DatalogError);
+    expect(() => index.runDatalog(edn)).toThrow(says);
+  });
+});
+
+describe("a kb function takes the arguments it is written with", () => {
+  const { index } = pinned("UTC");
+  const forms = Object.entries(kbFunctions(undefined, "")).map(([name, fn]) => ({
+    form: callForm(name, fn),
+    call: (args: readonly string[]) => () =>
+      index.runDatalog(`[:find ?out :where [(${[name, ...args].join(" ")}) ?out]]`),
+    args: fn.args === "" ? [] : fn.args.split(" ").map(() => "1"),
+  }));
+
+  test.each(forms)("$form", ({ form, args, call }) => {
+    expect(call(args)).not.toThrow();
+    expect(call([...args, "1"])).toThrow(`is written ${form}`);
+    if (args.length > 0) expect(call(args.slice(1))).toThrow(`is written ${form}`);
+  });
+
+  test("and DESIGN.md lists each, as it is written", () => {
+    const design = readFileSync(new URL("../../../../DESIGN.md", import.meta.url), "utf8");
+    const [, from = ""] = design.split("- **kb functions**");
+    const [said = ""] = from.split("- **One clock sample");
+    const listed = Array.from(said.matchAll(/`(\([^`]+\))`/g), ([, form = ""]) => form);
+    expect(listed.toSorted()).toEqual(forms.map(({ form }) => form).toSorted());
   });
 });

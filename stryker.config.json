@@ -9,6 +9,7 @@
   "tsconfigFile": "stryker-tsconfig-workaround-none.json",
   "mutate": [
     "packages/domain/model/src/**/*.ts",
+    "packages/domain/datalog/src/**/*.ts",
     "packages/domain/query/src/**/*.ts",
     "!packages/domain/query/src/**/*.d.ts",
     "packages/application/operations/src/map.ts"

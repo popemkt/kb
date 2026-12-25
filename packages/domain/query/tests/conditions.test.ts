@@ -8,6 +8,14 @@
  * (docs/brainstorms/2026-10-20-query-builder → How the round trip is guaranteed).
  */
 import {
+  alphaEquivalent,
+  isCanonicalIr,
+  type Clause,
+  type IrQuery,
+  type PredicateArg,
+  type Term,
+} from "@kb/datalog";
+import {
   GraphIndex,
   canonicalConditions,
   derivedWith,
@@ -17,16 +25,13 @@ import {
   printEdn,
   type Condition,
 } from "@kb/query";
-import { alphaEquivalent } from "../src/ir/alpha.ts";
 import { arranged } from "../src/ir/arrange.ts";
-import { isCanonicalIr } from "../src/ir/canonical.ts";
-import type { Clause, IrQuery, PredicateArg, Term } from "../src/ir/ir.ts";
 import { KB_DIALECT } from "../src/ir/kb-dialect.ts";
 import type { ClockSample, KbNode, PropValue } from "@kb/model";
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { canonicalIrArb } from "./canonical-arb.ts";
 import { treeArb } from "./condition-arb.ts";
+import { irArb } from "./ir-arb.ts";
 
 /* -------------------------------------------------------------------------- */
 /* A small graph                                                               */
@@ -860,7 +865,7 @@ describe("property 6: lift loses nothing", () => {
 
   test("and over the canonical IR at large", () => {
     fc.assert(
-      fc.property(canonicalIrArb, (ir) => {
+      fc.property(irArb, (ir) => {
         const lifted = lift(ir);
         if (lifted.lifted)
           expect(alphaEquivalent(lowerIr(lifted.conditions), arranged(ir))).toBe(true);

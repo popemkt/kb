@@ -51,7 +51,7 @@ not one, and on any manifest that still declares `layer:*`.
 
 ```
 packages/
-  domain/          model  appearance  seed  plugin  query  views
+  domain/          model  appearance  seed  plugin  datalog  query  views
   contract/        contracts  sandbox  extension-source  ext-sdk
   infrastructure/  store-jsonl  store-sqlite  tx-log  workspace-fs  …
   application/     operations
@@ -123,6 +123,11 @@ One restriction the package graph cannot see is the **isomorphism fence** — a
 under a shared package's `src/`. `.oxlintrc.json` carries no boundary knowledge:
 it is categories plus the rules beyond them, and the only `overrides` are the
 test-file and `.d.ts` file classes.
+
+A package named in `STANDALONE`, beside the matrix too, is kept as a vendored
+library is: it reaches no other `@kb/*` package, in its manifest or by any
+import, a test's included. The datalog engine is the one
+([Query layer](#query-layer-horizontal)).
 
 ## Runtime/tooling boundary
 
@@ -529,14 +534,14 @@ Tests register resource cleanup with the runner before waiting.
 manufactures exactly the noise this doctrine forbids.
 
 **The mutation score is advisory.** Stryker runs weekly (`kb-mutation.yml`,
-re-testing changed code; monthly in full) over `@kb/model`, `@kb/query` and
-the CLI's argument mapper, with no `thresholds` block. A mutant is run
-against its own package's tests, the only ones that can see it (the lane's
-plan and why: `harness/src/mutation.ts`). The run seeds fast-check (`KB_FAST_CHECK_SEED`), so its
-survivor list is reproducible. It is a sensor a human reads to find a missing
-test, not a merge blocker: a gate that slow gets routed around, and a score is
-not a claim about any one change. The harness's `advisory-signals` check
-holds both halves.
+re-testing changed code; monthly in full) over `@kb/model`, `@kb/datalog`,
+`@kb/query` and the CLI's argument mapper, with no `thresholds` block. A
+mutant is run against its own package's tests, the only ones that can see it
+(the lane's plan and why: `harness/src/mutation.ts`). The run seeds fast-check
+(`KB_FAST_CHECK_SEED`), so its survivor list is reproducible. It is a sensor a
+human reads to find a missing test, not a merge blocker: a gate that slow gets
+routed around, and a score is not a claim about any one change. The harness's
+`advisory-signals` check holds both halves.
 
 **Size is a signal; boundaries and branching are the gate (L1/L2/L3).**
 
@@ -2856,32 +2861,40 @@ same lane. One path to a client, whatever a node's provenance.
 
 ## Query layer (horizontal)
 
-- **kb's own datalog engine** (`@kb/query`'s `datalog/`). A query is written
-  in the dialect DataScript and Datomic share (**The dialect**, below). It has
-  no database of its own: it asks its host for the facts of a graph, one
-  relation for each attribute (`Facts`, `facts.ts`), and kb's facts are its
-  nodes (`NodeFacts`). A relation reads a node's values off the node, and
-  keeps who holds a value only once a query has looked a value up; a
-  transaction moves the relations some query has read and no others. So
-  opening a store builds nothing, the first query pays only for what it reads,
-  and a write costs what it touches.
+- **kb's own datalog engine** is a package that stands alone, `@kb/datalog`:
+  the language, from text to `Program`, and the runs. It knows entities,
+  attributes and values, and none of kb's nodes. A host hands it the facts of
+  a graph, one relation for each attribute (`Facts`), functions of its own
+  (`Host`), and what it adds to the language (`Dialect`): which of those
+  functions a stored query may call, and the two attributes that list an
+  entity's members in their order. One check says what the facts promise
+  (`brokenPromises`), and each host's tests run it. Its
+  [README](packages/domain/datalog/README.md) says how to be a host, and how to
+  test it alone, swap it or take it out. A source file named below with no
+  folder is the package's.
+- **kb is its host** in `@kb/query`: its facts are the nodes (`NodeFacts`,
+  `index/node-facts.ts`), and its functions the `kb/` ones. The engine has no
+  database of its own, so nothing is copied into one. A relation reads a
+  node's values off the node, and keeps who holds a value only once a query
+  has looked a value up; a transaction moves the relations some query has read
+  and no others. So opening a store builds nothing, the first query pays only
+  for what it reads, and a write costs what it touches.
 - `kb query '<edn datalog>'` for raw power; pull API via `kb get <id> --depth N`.
 - **One engine, two ways in.** Every datalog surface — `kb query`, `kb run`,
   MCP `graph_query`, `rows` subscriptions over `/ws`, the page's engine
   worker — hands its EDN to `answerDatalog` on a `GraphIndex`. `parseEdn`
-  reads the subset below into the kb IR (`ir.ts`), the part kb stores, edits
+  reads the subset below into the IR (`ir.ts`), the part kb stores, edits
   and prints back; anything else is `raw`, kept as written. `programOf`
   reads either, over the inputs it is asked with, into the one `Program` the
   engine runs, so a query is planned and answered the same whichever it is.
-- **What is read** (`ir/edn.ts`) is EDN, with the values a query can hold. A
-  `#_` drops the value after it; a character (`\a`, `\newline`) is the text
-  of that one character; and a number is one however it is written (`12N`,
-  `1.5M`, `0x1F`, and `3/2`, which is 1.5). What has no value here is refused
-  by name: a tag (`#inst`), `##Inf`, a number with a 0 in front, and what
-  Clojure's reader adds to EDN (`'x`, `::x`, `#"x"`). A text that is not one
-  value is told what is wrong and at which line and column, in the same words
-  on every surface; the query builder's EDN tab says them while a person
-  types.
+- **What is read** (`edn.ts`) is EDN, with the values a query can hold. A `#_`
+  drops the value after it; a character (`\a`, `\newline`) is the text of that
+  one character; and a number is one however it is written (`12N`, `1.5M`,
+  `0x1F`, and `3/2`, which is 1.5). What has no value here is refused by name:
+  a tag (`#inst`), `##Inf`, a number with a 0 in front, and what Clojure's
+  reader adds to EDN (`'x`, `::x`, `#"x"`). A text that is not one value is
+  told what is wrong and at which line and column, in the same words on every
+  surface; the query builder's EDN tab says them while a person types.
 - **Beside its clauses**, a query says what it is given and what a row is.
   `:in` names the inputs, each once, and a query of what they bind needs no
   `:where`. One of them may be a pull's pattern, `(pull ?n ?p)`, as a list
@@ -2975,7 +2988,7 @@ same lane. One path to a client, whatever a node's provenance.
   kb adds the attributes of a node (`:node/child`, `:node/mentions`,
   `:node/is` …), one order of an answer's rows, `collect`, `(reach …)` and the
   kb functions. Where the two differ, each with a case in the corpus that
-  `calls.test.ts` holds this table to:
+  `design.test.ts` holds this table to:
 
   | in a query | here |
   | --- | --- |
@@ -3008,11 +3021,12 @@ same lane. One path to a client, whatever a node's provenance.
   | `(:node/text :xform count)` | a pull has no `:xform`: a clause can compute from what it finds |
   | `["*"]` | a text is a text, in a pull too: `*`, `...` and `limit` are written bare |
 - **Proof.** Each quirk of the dialect is a case of a `datalog-*corpus.ts`,
-  with the reason wherever kb answers otherwise than DataScript, whose
-  answers the cases were recorded from. The law is `datalog.test.ts`'s property: any
-  query over any graph, after any edits, answers what datalog's definition
-  gives, in the one order (`reference-datalog.ts`: every fact tried against
-  every binding, no index and no plan).
+  with the reason wherever kb answers otherwise than DataScript, whose answers
+  the cases were recorded from. The law is `datalog.test.ts`'s property: any
+  query over any graph answers what datalog's definition gives, in the one
+  order (`reference-datalog.ts`: every fact tried against every binding, no
+  index and no plan). That kb's graph is still such a graph after any edits is
+  `@kb/query`'s `facts.property.test.ts`.
 - The index definition (`IndexOptions`: derived references and clock) belongs
   to the query port. Adapters and hosts read that one type. A full query
   index can replace its derived references with `setDerived`: it keeps its
@@ -3048,7 +3062,7 @@ same lane. One path to a client, whatever a node's provenance.
   which are the kb functions (below); and `(or …)`/`(or-join [?v…] …)`, whose
   branches are conjunctions written `(and …)` when they are more than one
   form, and `(not …)`/`(not-join [?v…] …)`, over the same clauses at any
-  depth. Scope (`ir/scope.ts`): a plain `or`'s branches share the variables
+  depth. Scope (`scope.ts`): a plain `or`'s branches share the variables
   around them, an `or-join` shares its join vector (what a branch says of a
   join variable reaches the scope; its other variables stay private to the
   branch), a `not` or `not-join` binds nothing outside it. The find spec is
@@ -3057,7 +3071,7 @@ same lane. One path to a client, whatever a node's provenance.
   written as here. An `[argument]` may be left out, an `argument…` is any
   number of them, none included, and a `[key value]…` any number of pairs.
   Each is stated once, beside its code (`functions.ts`, `aggregates.ts`), and
-  `calls.test.ts` holds this table to it.
+  `design.test.ts` holds this table to it.
 
   | written | answers |
   | --- | --- |
@@ -3087,10 +3101,10 @@ same lane. One path to a client, whatever a node's provenance.
   `YYYY-MM-DD` in the run's time zone, as date fields hold them; and
   `(kb/instant-now)` and `(kb/instant-days-ago n)`, an instant in UTC as
   `currentIso` writes `created`/`edited`. Offsets are whole days. Only that
-  closed registry (`KB_DIALECT`, `ir/kb-dialect.ts`) resolves a `kb/` name,
-  so a stored query cannot call a function kb did not register; an unknown
-  one keeps the query `raw`. The engine knows none of them by name: a run is
-  handed them (`Host` in `datalog/functions.ts`, `kbFunctions`).
+  closed registry (`KB_DIALECT`, `ir/kb-dialect.ts`) resolves a `kb/` name, so
+  a stored query cannot call a function kb did not register; an unknown one
+  keeps the query `raw`. The engine knows none of them by name: a run is
+  handed them (`kbFunctions`).
 - **One clock sample per run.** The index builds the functions for each run
   (`kbFunctions`) over one `ClockSample` (`nowMs`, `timeZone`), taken when
   the first of them asks, so every condition in a query agrees on "now".
@@ -3111,11 +3125,11 @@ same lane. One path to a client, whatever a node's provenance.
   graph moves. A reader that keeps answers (the page's, `DESIGN-UI.md` →
   Replica queries) asks again then.
 - **A run's read set.** An index remembers each answer it gives
-  (`GraphIndex.answerDatalog`, by query text) with what the run that
-  made it read (`readSetOf`, `datalog/read-set.ts`), and runs the query again
-  only when a transaction since then touched that, or a clocked answer's
-  time is up. Every host's reader is served by it: the page's engine
-  worker, the server's `rows` subscriptions, the CLI.
+  (`GraphIndex.answerDatalog`, by query text) with what the run that made it
+  read (`readSetOf`, `read-set.ts`), and runs the query again only when a
+  transaction since then touched that, or a clocked answer's time is up. Every
+  host's reader is served by it: the page's engine worker, the server's `rows`
+  subscriptions, the CLI.
   - *What is read.* A read set is patterns of facts, not rows: each clause of
     the query (`[?e :attr v]`, a `children` clause's
     `:node/child`, a `reach` edge, a `missing?` attribute, a pull's
@@ -3168,12 +3182,12 @@ same lane. One path to a client, whatever a node's provenance.
     edit, per query.
 - **Printed back canonically.** `printEdn` writes an IR as stored EDN, the
   inverse of `parseEdn` on the IR's canonical domain (`isCanonicalIr`: the
-  values `parseEdn` produces): the head on one line, each `:where` clause on
-  a line of its own in IR order, one space between forms, strings escaped
-  as EDN escapes them, numbers as `String(n)` prints them. Its laws are
-  `@kb/query`'s print-then-parse and parse-then-print properties. It is for
-  storage and for showing a person a query; running one never prints it, and
-  a `raw` query is never printed.
+  values `parseEdn` produces): the head on one line, each `:where` clause on a
+  line of its own in IR order, one space between forms, strings escaped as EDN
+  escapes them, numbers as `String(n)` prints them. Its laws are
+  `@kb/datalog`'s print-then-parse and parse-then-print properties. It is for
+  storage and for showing a person a query; running one never prints it, and a
+  `raw` query is never printed.
 - **Conditions** (`ir/conditions.ts`) are what a person can say about which
   nodes a query answers, without writing datalog: one vocabulary over the
   IR, owned here and not by any UI. The subject of every condition is the
