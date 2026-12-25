@@ -280,6 +280,7 @@ function requireSession(): BrowserSession {
  * they made it. A receipt that confirms the write settles its hold.
  */
 function send(invocation: ActionRequest, hold?: Hold): Promise<ActionResponse> {
+  // GAP [[01MANR3W6CE90Y9A5KABVCQ772]]: a read only the server runs holds up what is behind it.
   return hold === undefined
     ? lane.push(invocation, { waits: false }).answer
     : confirmed(lane.push(invocation, { waits: true }), hold);

@@ -20,6 +20,7 @@ import { useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
 import { chartUiPlugin } from "@kb/chart-ui";
 import { syncPagePlugins } from "@/test-support/page-plugins";
+import { until } from "@/test-support/until";
 
 const replaceField = vi.fn((_node: string, _field: string, _values: unknown) => Promise.resolve());
 vi.mock("@/actions/mutations", () => ({
@@ -60,16 +61,6 @@ const BAR: ChartParams["spec"] = {
     y: { aggregate: "count", type: "quantitative" },
   },
 };
-
-/** Let the lazy chunks and Vega's async run settle. */
-async function settle(ready: () => boolean): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
-}
 
 describe("chart view (component)", () => {
   let dom: InstalledDom;
@@ -128,7 +119,7 @@ describe("chart view (component)", () => {
       ),
     );
     // The page is its own chunk.
-    await settle(() => container.childElementCount > 0);
+    await until(() => container.childElementCount > 0);
   }
 
   const text = () => container.textContent;
@@ -144,7 +135,7 @@ describe("chart view (component)", () => {
       expect(text()).toContain("Task sizes");
       expect(text()).toContain("3 rows");
       const bars = () => container.querySelectorAll('path[aria-roledescription="bar"]').length;
-      await settle(() => bars() > 0);
+      await until(() => bars() > 0);
       // Two sizes, so two bars: small (2) and large (1).
       expect(bars()).toBe(2);
       expect(container.querySelector("svg.marks")?.getAttribute("width")).toBe("480");
@@ -172,7 +163,7 @@ describe("chart view (component)", () => {
           "fixtures",
         ),
     );
-    await settle(() => text().includes("4 rows"));
+    await until(() => text().includes("4 rows"));
     expect(text()).toContain("4 rows");
   });
 

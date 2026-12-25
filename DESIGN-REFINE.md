@@ -43,7 +43,7 @@ Current kb UI baseline (R3): solid v1 — full keyboard editing, collapse/zoom/b
    ┌─────────────────────────────────▼────────────────────▼─────────────┐
    │                              CORE                                  │
    │                                                                    │
-   │   store (JSONL) ── datalog (DataScript) ── action registry         │
+   │   store (JSONL or SQLite) ── datalog ── action registry            │
    │        │                                        │                  │
    │   subscription hub (WS /ws, live queries)       │                  │
    │        │                                        │                  │

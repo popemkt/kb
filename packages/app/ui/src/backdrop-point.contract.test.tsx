@@ -81,6 +81,7 @@ import { HeadFrame, PaneWithHead } from "@/test-support/page-head";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { BROWSER_EXTENSIONS } from "@/ui-plugins";
 import { loadExamplePageHalf } from "@/test-support/example-page-half";
+import { until } from "@/test-support/until";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const CORE = extensionNodeId("core");
@@ -216,15 +217,6 @@ function settingsOf(
       { t: "ref", v: BACKDROP_DIRECTION_OPTION_IDS[direction] },
     ],
   };
-}
-
-/** Wait, inside act, until `landed` holds (a lazy chunk has loaded), for at most a second. */
-async function settle(landed: () => boolean): Promise<void> {
-  for (let tries = 0; tries < 100 && !landed(); tries += 1) {
-    await act(async () => {
-      await new Promise((done) => setTimeout(done, 10));
-    });
-  }
 }
 
 /** Every backdrop the page's kernel holds now. */
@@ -703,7 +695,7 @@ describe("every contributed page-head backdrop", () => {
       root = createRoot(container);
       act(() => root.render(createElement(SettingsPage, { part: "appearance" })));
       // The gallery and its cards load behind lazy(): wait, inside act, until the cards have landed.
-      await settle(
+      await until(
         () =>
           container.querySelectorAll(
             `[data-setting="${SYSTEM_IDS.backdropField}"] [data-option-card]`,
@@ -759,7 +751,7 @@ describe("every contributed page-head backdrop", () => {
       const own = createRoot(host);
       try {
         act(() => own.render(createElement(BackdropPreview, { id: PLAIN_KEY.id, size: "card" })));
-        await settle(() => host.querySelector("[data-plain]") !== null);
+        await until(() => host.querySelector("[data-plain]") !== null);
         const drawn = host.querySelector<HTMLElement>("[data-plain]");
         expect(drawn?.closest('[data-motion="reduced"]')).not.toBeNull();
         expect(drawn?.dataset.still).toBe("true");

@@ -19,6 +19,7 @@ import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
+import { WAIT_MS } from "@/test-support/until";
 
 const ISO = "2026-08-08T05:00:00.000Z";
 const TARGET = "n.spec";
@@ -55,10 +56,13 @@ const ednOf = (add: MatchingAdd) =>
 const shownIn = (place: Element) => place.querySelectorAll("[data-backlink-id]").length;
 
 const settled = async (assertion: () => void) => {
-  await vi.waitFor(async () => {
-    await act(async () => {});
-    assertion();
-  });
+  await vi.waitFor(
+    async () => {
+      await act(async () => {});
+      assertion();
+    },
+    { timeout: WAIT_MS },
+  );
 };
 
 describe("node page references", () => {

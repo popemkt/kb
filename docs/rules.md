@@ -451,6 +451,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
 - **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
 
+### GAP: a read only the server runs holds up the saves behind it
+
+- **expected** — Writes go to the server one at a time, in the order a person made them. A read waits for the writes made before it, and nothing waits for a read.
+- **current** — The page sends every call that only the server can run through one lane, one at a time (packages/app/ui/src/session/runtime.ts, send): writes, and reads such as extension.list, the marketplace's list and migration.list.
+- **impact** — While a slow read runs (a marketplace fetch over the network), an edit made after it is drawn but not yet saved. The test of a late answer, settings-extensions' "an older report cannot replace a newer one", can only answer the older one first.
+- **closes** — A call says whether it writes (the action's mode, which the page has in its manifest). The lane keeps writes in order; a read is sent once the writes before it are answered and does not hold the lane, and its caller drops an answer older than one it has.
+- **node** — `01MANR3W6CE90Y9A5KABVCQ772`
+
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
 - **expected** — A ref value's bullet expands the target's children inline under the field, the way a reference row's bullet expands its target.
@@ -966,8 +974,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: CLI pays full cold start on every invocation
 
 - **expected** — Interactive commands reach a running kb ui process instead of rebuilding the world per invocation.
-- **current** — Profiled at de181ba2 with Bun 1.4.2 on Linux, nine fresh source CLI processes per case and a 50,817-node JSONL scratch store. Median wall time was 205 ms for --version, 386 ms for --help, 893 ms for get, 942 ms for search, and 1,295 ms for a Datalog query. Separately timed phases took 352 ms to import the CLI, 214 ms to select and load the store, 424 ms for a complete session open including that load, 28 ms for the first registry build after opening, and 16 ms to build the action layer with the registry already warm. The CPU profile of get sampled 53 ms in seed retirement's remapText. DataScript facts are lazy and get does not request them. Seven interleaved before/after runs of the seed-text shortcut on the same fixture measured 891.2 to 802.4 ms for get, 903.1 to 834.1 ms for search, 1299.2 to 1219.6 ms for Datalog, and 419.7 to 373.0 ms for session open (medians).
-- **impact** — The source CLI pays for imports and opening the graph on each call. In Datalog commands, the first query also builds the facts. The profile uses an OS-warm file cache and is a comparison baseline for this host.
+- **current** — Measured 2026-12-25 with Bun 1.5.0 on a 16-thread Linux host at load 6 to 9, on a 50,000-node SQLite scratch store, least wall time. The compiled package (seven runs): 32 ms for --version, 57 ms for --help, 358 ms for get, 419 ms for search and 401 ms for a Datalog query. A source checkout (five runs): 213, 411, 855, 1,066 and 857 ms.
+- **impact** — Each call loads the program and opens the whole graph again, so a large store costs a one-shot command about 0.3 s from the package and 0.45 s from a checkout. The figures use an OS-warm file cache and are a comparison baseline for this host.
 - **closes** — Separate design question recorded in briefs/p1-persistence.md section 4: protocol, discovery, and fallback when no server is running.
 - **node** — `01M1M08WPQTB514E7JERKYEDWZ`
 
@@ -1042,7 +1050,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **expected** — P6, one type, one source: surface.ts and page-surface.ts are export type { … } from lists beside EXTENSION_SDK and PAGE_EXTENSION_SDK, and scripts/generate.ts bundles the declarations into the ambient kb-ext-sdk modules; the ext-sdk-fresh fixture compiles and the emitted text is unchanged.
 - **current** — About 140 types are restated by hand in surface.ts and page-surface.ts, held to the host by the bridge tests. The M9 spike (docs/research/2026-11-13-ext-sdk-declaration-spike.md) found three kinds: exact copies (PluginContext), schema-derived types (ActionMode), and narrowed projections (the SDK's KbContext is {root, nodes}; its ActionInvocation is a request without session, via or script). Every zod-derived type the SDK restates is type-first since lane B: FailureCode in @kb/model, ActionMode and TxMatch in @kb/contracts, each written in the SDK's form with its schema held to it both ways (satisfies, and a type-level test). The Effect-Schema-derived ones are not yet: Actor, Knob, NumberKnob and PluginErrorReason are typeof …Schema.Type.
 - **impact** — Every change to a mirrored type is made twice; a bridge test catches drift but does not remove the copy. Bundling the originals today would change the authors' ambient text (the Effect-Schema-derived types would read as schema types) and widen the author contract (the narrowed projections).
-- **closes** — Type-first originals for the Effect-Schema-derived types (Actor, Knob, NumberKnob, PluginErrorReason); named author-facing types in @kb/contracts for each narrowed projection (KbContext, ActionInvocation and the rest the bridge test finds), an owner decision since each adds a contract; @kb/query's datascript.ts/datascript.d.ts pair under one name; then the switch with tsdown/rolldown-plugin-dts in tsgo mode (oxc mode needs isolated declarations the workspace does not have), gated on the emitted text being unchanged.
+- **closes** — Type-first originals for the Effect-Schema-derived types (Actor, Knob, NumberKnob, PluginErrorReason); named author-facing types in @kb/contracts for each narrowed projection (KbContext, ActionInvocation and the rest the bridge test finds), an owner decision since each adds a contract; then the switch with tsdown/rolldown-plugin-dts in tsgo mode (oxc mode needs isolated declarations the workspace does not have), gated on the emitted text being unchanged.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M79MBMJQKDBBGJ2HG8Z6QEG2`
 
@@ -1208,12 +1216,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
 - **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
 
-### GAP: kb get without a host stops above D3's 100 ms target, inside the gate
+### GAP: kb get without a host answers in under 100 ms only from the compiled package, on a small store
 
 - **expected** — kb get, run one-shot with no host, answers in under 100 ms (D3, decided 2026-11-13: about 300 ms after #189 steps 2-6, under 100 ms after 7-8).
-- **current** — After steps 2-5 and 7 (#216-#228) a scratch-store get spends about 145 ms importing and 112 ms in the command. What is left, and what removing each would change: zod schemas built at module load by every action definition (lazy schemas change the action SDK's types, so sdk-dts); DataScript, about 0.46 MB, imported eagerly although the db is built on first datalog use (deferring the import makes the index API asynchronous); the tx tail decoded in full at open, about 12 ms (decoding only its last record changes the crash story, which truncates the tail at its first unreadable record); the schema reconcile at open, about 29 ms (rootFamilies, the seed fold and the open-time migration check, which a fingerprint-keyed cache would skip); the registry build, about 17 ms (applying every family's plugin; a lazy per-family registry changes the plugin kernel); and Effect itself, about 35 ms of import.
-- **impact** — One-shot commands stay near 250-300 ms; under 100 ms comes only with a host forwarding (topology, §10.1) or one of the changes above, each outside the chunk 3 gate.
-- **closes** — The owner chooses which of the changes above to take, or accepts the host-forwarding path for curl-like times (docs/research/2026-11-11-cli-host-modes.md §10.1, §10.8).
+- **current** — The Nix package ships kb compiled ahead of time, and its get answers in 84 ms at 1,000 nodes, 139 ms at 10,000 and 358 ms at 50,000 (2026-12-25, Bun 1.5.0, SQLite, least of seven runs on a 16-thread host at load 6). 57 ms of it is what --help takes. A checkout runs the source, and its get takes 508, 592 and 855 ms; the release archive runs the bundled JavaScript. What is left: a get opens the whole graph, which is all of the growth above; the action definitions build their zod schemas as their modules load (lazy ones change the action SDK's types); each command reconciles the schema and builds the registry; and Effect's own module start.
+- **impact** — An agent that calls kb once per question pays 0.1 to 0.4 s a call from the package, and 0.5 to 0.9 s from a checkout. A larger store is always above the target.
+- **closes** — The owner chooses: ship the program in the release archive as well, once Bun no longer calls its compiler experimental; let a command that names its nodes read them without opening the graph; or accept host forwarding for curl-like times (docs/research/2026-11-11-cli-host-modes.md §10.1, §10.8).
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M7B2SRJ6NAQB5ZSAJNDWPY5A`
 

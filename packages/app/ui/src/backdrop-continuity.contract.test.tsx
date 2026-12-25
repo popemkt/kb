@@ -55,6 +55,7 @@ import { useGraphStore } from "@/stores/graph.store";
 import { providePageEditor } from "@/stores/page-editor";
 import { PaneWithHead } from "@/test-support/page-head";
 import { syncPagePlugins } from "@/test-support/page-plugins";
+import { WAIT_MS } from "@/test-support/until";
 import { BROWSER_EXTENSIONS } from "@/ui-plugins";
 
 vi.mock("three/webgpu", async (importOriginal) => ({
@@ -195,18 +196,15 @@ class NeverResized {
 
 /** What of a page head is not there yet: a lazy chunk, or a GPU scene. */
 const ON_ITS_WAY = "[data-deferred-pending], [data-scene-state='loading']";
-/** How long it may take, on a machine with much else to do; the hooks that wait for it are given longer. */
-const SETTLE_MS = 30_000;
-vi.setConfig({ hookTimeout: 2 * SETTLE_MS, testTimeout: 2 * SETTLE_MS });
 
 /** Let the lazy chunks load and a GPU scene mount, frames running meanwhile. */
 async function settle(container: HTMLElement): Promise<void> {
-  const until = performance.now() + SETTLE_MS;
+  const deadline = performance.now() + WAIT_MS;
   for (let quiet = 0; quiet < 10;) {
     await act(() => new Promise((done) => setTimeout(done, 5)));
     frames(1);
     quiet = container.querySelector(ON_ITS_WAY) === null ? quiet + 1 : 0;
-    if (performance.now() > until) throw new Error(`still loading after ${SETTLE_MS} ms`);
+    if (performance.now() > deadline) throw new Error(`still loading after ${WAIT_MS} ms`);
   }
 }
 

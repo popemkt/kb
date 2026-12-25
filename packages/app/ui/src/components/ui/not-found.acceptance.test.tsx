@@ -11,6 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { GraphSnapshot } from "@kb/contracts";
+import { until } from "@/test-support/until";
 
 const { App } = await import("@/components/App");
 const { setFetchGraphSnapshot } = await import("@/api/graph");
@@ -26,16 +27,6 @@ function snapshot(): GraphSnapshot {
       ...viewOptionNodes,
     ],
   };
-}
-
-/** Settle until `ready` holds, or give up after a few seconds of real time. */
-async function until(ready: () => boolean, ms = 3000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
 }
 
 const CASES: readonly { path: string; what: string }[] = [

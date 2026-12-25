@@ -32,6 +32,7 @@ import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
+import { until } from "@/test-support/until";
 
 const AT = "2026-10-03T00:00:00.000Z";
 
@@ -78,15 +79,6 @@ const eventsSection = definePlugin({
     }),
 });
 
-async function settle(ready: () => boolean): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
-}
-
 describe("day page (component)", () => {
   let dom: InstalledDom;
   let container: HTMLDivElement;
@@ -128,7 +120,7 @@ describe("day page (component)", () => {
       ),
     );
     // The outline, then each section's body, which may be a chunk of its own.
-    await settle(() => {
+    await until(() => {
       if (container.querySelector("[data-zoomed-root-header]") === null) return false;
       return [...container.querySelectorAll("[data-node-section]")].every(
         (section) => section.textContent !== section.querySelector("h2")?.textContent,

@@ -214,9 +214,12 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
   });
 }
 
+/** The first scene a file mounts loads three with it: seconds on a host running every suite at once. */
+const SCENE_MS = 60_000;
+
 /** Hold every scene in `scenes` to the contract, each under its name. */
 export function sceneContract(scenes: readonly (readonly [string, SceneMount])[]): void {
-  describe("scene contract", () => {
+  describe("scene contract", { timeout: SCENE_MS }, () => {
     let installed: ReturnType<typeof installWindow> | undefined;
     const hosts: HTMLElement[] = [];
 

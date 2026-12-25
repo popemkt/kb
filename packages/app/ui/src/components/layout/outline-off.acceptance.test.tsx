@@ -21,6 +21,7 @@ import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES } from "@kb/bundled";
 import { outlineExtension } from "@kb/outline";
 import { NodeReadView, OutlineView, viewCatalogOf } from "@kb/views";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { until } from "@/test-support/until";
 
 const { App } = await import("@/components/App");
 const { setFetchGraphSnapshot } = await import("@/api/graph");
@@ -76,15 +77,6 @@ function snapshot(): GraphSnapshot {
       node("n.doc", DOC_TEXT, [], { [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.doc" }] }),
     ],
   };
-}
-
-async function until(ready: () => boolean, ms = 3000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
 }
 
 describe("the outline switched off (acceptance)", () => {

@@ -25,6 +25,7 @@ import { WIRE_PROTOCOL, extensionRow, type ActionRequest, type GraphSnapshot } f
 import { viewCatalogOf } from "@kb/views";
 import { FakeWsSocket } from "@/test-support/ws";
 import type { LabScene } from "@kb/lab-ui";
+import { until } from "@/test-support/until";
 
 const scene = vi.hoisted(() => ({ mounted: 0, disposed: 0 }));
 
@@ -144,16 +145,6 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 5; i++) {
     await act(async () => {
       await Promise.resolve();
-    });
-  }
-}
-
-/** Settle until `ready` holds, or give up after a few seconds of real time. */
-async function until(ready: () => boolean, ms = 3000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
     });
   }
 }

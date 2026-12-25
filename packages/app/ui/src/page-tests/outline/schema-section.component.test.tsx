@@ -17,6 +17,7 @@ import { useUiStore } from "@/stores/ui.store";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
+import { until, WAIT_MS } from "@/test-support/until";
 
 const ISO = "2026-08-08T05:00:00.000Z";
 const TAG = "t.task";
@@ -56,10 +57,13 @@ function graph(count: number): WireNode[] {
 
 /** Wait until what the page draws satisfies `assertion`. */
 const drawn = (assertion: () => void) =>
-  vi.waitFor(async () => {
-    await act(async () => {});
-    assertion();
-  });
+  vi.waitFor(
+    async () => {
+      await act(async () => {});
+      assertion();
+    },
+    { timeout: WAIT_MS },
+  );
 
 describe("a definition's instances", () => {
   let dom: InstalledDom;
@@ -102,13 +106,7 @@ describe("a definition's instances", () => {
       root.render(<OutlineEditor />);
     });
     // The first page of a definition loads the section's own chunk.
-    await vi.waitFor(
-      async () => {
-        await act(async () => {});
-        expect(rows()).not.toHaveLength(0);
-      },
-      { timeout: 4000 },
-    );
+    await until(() => rows().length > 0);
   }
 
   it("are the newest edit first, without the page's own chip on each", async () => {

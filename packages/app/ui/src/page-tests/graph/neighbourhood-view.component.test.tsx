@@ -47,6 +47,7 @@ vi.mock("../../../../../extension/graph-ui/src/graph-adapters", async (importOri
 
 import { browserHostUiPlugin } from "@/browser-host";
 import { bundledSeed } from "@kb/bundled";
+import { until } from "@/test-support/until";
 
 const AT = "2026-09-30T00:00:00.000Z";
 const node = (id: string, patch: Partial<WireNode> = {}): WireNode => ({
@@ -78,16 +79,6 @@ function storedFor(host: string, props: WireNode["props"]): NeighbourhoodParams 
       lensReport(),
     ),
   );
-}
-
-/** Step until `ready` holds. The first drawing waits for the renderer's chunk, seconds on a busy host. */
-async function settle(ready: () => boolean): Promise<void> {
-  for (let i = 0; i < 400 && !ready(); i++) {
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-  }
-  if (!ready()) throw new Error("the neighbourhood never drew");
 }
 
 describe("graph.neighbourhood", () => {
@@ -138,7 +129,7 @@ describe("graph.neighbourhood", () => {
         />,
       ),
     );
-    await settle(() => drawn.length > 0);
+    await until(() => drawn.length > 0);
     return drawn.at(-1) ?? [];
   }
 

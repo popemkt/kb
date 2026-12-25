@@ -8,7 +8,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ActionRequest, GraphSnapshot } from "@kb/contracts";
 import { bundledSeed } from "@kb/bundled";
 import { present } from "@kb/model";
@@ -18,6 +18,7 @@ import { loadManifest } from "@/lib/manifest";
 import { useGraphStore } from "@/stores/graph.store";
 import { useMigrationsStore, type MigrationRow } from "@/stores/migrations.store";
 import { ISO, REPORT } from "@/test-support/extension-report-fixture";
+import { until } from "@/test-support/until";
 import { App } from "@/components/App";
 
 const RENAME: MigrationRow = {
@@ -108,7 +109,7 @@ describe("pending migrations in the UI", () => {
     await act(async () => {
       root.render(<App />);
     });
-    await vi.waitFor(() => expect(useMigrationsStore.getState().reading).not.toBeNull());
+    await until(() => useMigrationsStore.getState().reading !== null);
   }
 
   afterEach(() => {
@@ -126,13 +127,13 @@ describe("pending migrations in the UI", () => {
     await act(async () => {
       present(note()?.querySelector("a"), "the line's link").click();
     });
-    await vi.waitFor(() => expect(group()).not.toBeNull());
+    await until(() => group() !== null);
   }
 
   it("the header's line counts the pending migrations and lands on Settings' Migrations", async () => {
     await mount([RENAME, KEPT]);
     expect(lists()).toBeGreaterThan(0);
-    await vi.waitFor(() => expect(note()?.textContent).toContain("1 migration ready to review"));
+    await until(() => note()?.textContent.includes("1 migration ready to review") === true);
     expect(note()?.querySelector("a")?.getAttribute("href")).toBe(
       "/settings/extensions#migrations",
     );
@@ -184,7 +185,7 @@ describe("pending migrations in the UI", () => {
 
   it("a dismissal holds for the session, until another migration is pending", async () => {
     await mount([RENAME, KEPT]);
-    await vi.waitFor(() => expect(note()).not.toBeNull());
+    await until(() => note() !== null);
     await act(async () => {
       present(
         note()?.querySelector<HTMLButtonElement>('button[aria-label="Dismiss for this session"]'),
@@ -194,12 +195,12 @@ describe("pending migrations in the UI", () => {
     expect(note()).toBeNull();
     // Read again, the same pending migration stays dismissed.
     await act(async () => loadManifest());
-    await vi.waitFor(() => expect(lists()).toBeGreaterThan(1));
+    await until(() => lists() > 1);
     expect(note()).toBeNull();
     // A migration pending later brings the line back, counting only it.
     listed = [RENAME, { ...KEPT, id: "fam.new", state: null, pending: true, changes: 1 }];
     await act(async () => loadManifest());
-    await vi.waitFor(() => expect(note()?.textContent).toContain("1 migration ready to review"));
+    await until(() => note()?.textContent.includes("1 migration ready to review") === true);
     // Nothing opened by itself: still on the page it was.
     expect(dom.location.pathname).toBe("/");
   });
@@ -212,17 +213,17 @@ describe("pending migrations in the UI", () => {
     expect(note()).toBeNull();
     listed = [RENAME];
     await act(async () => loadManifest());
-    await vi.waitFor(() => expect(note()).not.toBeNull());
+    await until(() => note() !== null);
     const declared = lists();
     await act(async () => useGraphStore.setState({ rev: 5 }));
-    await vi.waitFor(() => expect(lists()).toBe(declared + 1));
+    await until(() => lists() === declared + 1);
   });
 
   it("says when no family declares one, and when the list could not be read", async () => {
     await mount([]);
     dom.history.pushState({}, "", "/settings/extensions");
     await act(async () => dom.dispatchEvent(new dom.PopStateEvent("popstate")));
-    await vi.waitFor(() => expect(group()).not.toBeNull());
+    await until(() => group() !== null);
     expect(group()?.querySelector('[data-testid="migrations-empty"]')?.textContent).toBe(
       "No family declares a data migration.",
     );
@@ -232,14 +233,12 @@ describe("pending migrations in the UI", () => {
     expect(note()).toBeNull();
     dom.history.pushState({}, "", "/settings/extensions");
     await act(async () => dom.dispatchEvent(new dom.PopStateEvent("popstate")));
-    await vi.waitFor(() => expect(group()).not.toBeNull());
+    await until(() => group() !== null);
     const unread = present(group()?.querySelector('[data-testid="migrations-unread"]'), "unread");
     expect(unread.getAttribute("role")).toBe("alert");
     expect(unread.textContent).toContain("migration.list is not granted");
     listed = [RENAME];
     await act(async () => present(unread.querySelector("button"), "read again").click());
-    await vi.waitFor(() =>
-      expect(container.querySelector('[data-testid="migration-fam.rename"]')).not.toBeNull(),
-    );
+    await until(() => container.querySelector('[data-testid="migration-fam.rename"]') !== null);
   });
 });
