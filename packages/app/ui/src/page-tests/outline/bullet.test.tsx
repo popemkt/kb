@@ -390,6 +390,20 @@ describe("reference-row bullet click parity", () => {
       expect(later.defaultPrevented).toBe(false);
     });
 
+    it("the next press after a hold is its own, however soon it comes", async () => {
+      const bullet = await renderRefRow();
+      vi.useFakeTimers();
+      const press = { bubbles: true, cancelable: true, pointerType: "touch" };
+      fire(bullet, new dom.PointerEvent("pointerdown", press) as never);
+      act(() => void vi.advanceTimersByTime(500));
+      fire(bullet, new dom.PointerEvent("pointerup", press) as never);
+      // A tap on Undo, say, sooner than the lift's click could still arrive.
+      fire(container, new dom.PointerEvent("pointerdown", press) as never);
+      const tap = new dom.MouseEvent("click", { bubbles: true, cancelable: true });
+      container.dispatchEvent(tap as unknown as Event);
+      expect(tap.defaultPrevented).toBe(false);
+    });
+
     it("a finger held still, then moved, puts the menu away and drags the row", async () => {
       const bullet = await renderRefRow(treeKey());
       vi.useFakeTimers();

@@ -64,6 +64,21 @@ function swallowTouchEnd(): () => void {
   };
 }
 
+/**
+ * Once the finger has lifted, `end` the hold: as the next press goes down,
+ * whose click is its own (Undo on the message a drop leaves, say), or when
+ * the lift's click can no longer come.
+ */
+function endAfterLift(end: () => void): void {
+  const done = () => {
+    clearTimeout(timer);
+    window.removeEventListener("pointerdown", done, true);
+    end();
+  };
+  const timer = setTimeout(done, LIFT_CLICK_MS);
+  window.addEventListener("pointerdown", done, true);
+}
+
 /** Whether a press is a plain one: the primary button, with no modifier that makes its click another's. */
 const isPlain = (e: React.PointerEvent): boolean =>
   e.button === 0 && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
@@ -89,7 +104,7 @@ export function usePressGesture({ menu, carry }: PressOffers): PressGesture {
   const lift = () => {
     const at = down.current;
     down.current = null;
-    if (at?.mine === true) setTimeout(at.end, LIFT_CLICK_MS);
+    if (at?.mine === true) endAfterLift(at.end);
     else at?.end();
   };
   // Unmounted mid-press: no menu opens for a row that is gone, and nothing stays swallowed.
