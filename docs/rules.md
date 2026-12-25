@@ -1640,6 +1640,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Listen at the document (passive, filtered to the frame's cached box), or name the overlay as part of the cover.
 - **node** — `01M55AE121XVJTAV0WG25AZB8N`
 
+### GAP: the breadcrumbs over the Gliding backdrops miss AA contrast on Linux, in dark under the shadow head
+
+- **expected** — Each crumb keeps 4.5:1 over every backdrop at its strongest, on every system kb runs on (DESIGN-UI.md → The head's top row reads over a backdrop).
+- **current** — On a node's page in dark, under the shadow head, "Home" reads at 3.57:1 over Gliding and 3.98:1 over Gliding Paint, the same on every run, where head-band-contrast.e2e.ts runs on Linux. It passes on macOS, the only system CI runs it on: the system font puts the letters over other pixels of the art.
+- **impact** — A person on Linux with one of the two backdrops at Vivid reads a faint Home crumb in dark, and no check says so.
+- **closes** — A halo or art that keeps 4.5:1 whatever the font, and the spec run on Linux too (or with one bundled font on both).
+- **node** — `01MAMS0FZQ6D4M5ENESWK9W31K`
+
 ### GAP: the browser holds the whole graph
 
 - **expected** — The UI reads through the protocol: subscriptions plus a scoped, paged snapshot, with ui/src/ds as an optional client cache behind one interface or deleted.
