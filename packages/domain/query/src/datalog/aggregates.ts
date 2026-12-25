@@ -1,9 +1,12 @@
 /** What `(count ?n)` and its like answer: one value of each group's values, in the order they were found. */
-import { DatalogError } from "../datalog-error.ts";
-import { sameValue, type Value } from "./facts.ts";
+import { own } from "@kb/model";
+import { takes, type Callable, type Callables } from "../ir/call.ts";
+import { distinct, type Value } from "./facts.ts";
 import { totalOrder } from "./functions.ts";
+import { ONE_ANSWER, unknownName } from "./unknown-name.ts";
 
-type Aggregate = (values: readonly Value[], constants: readonly Value[]) => Value;
+/** Of `values`, one or more; `most` is the `n` of `(min n ?x)`, when one is written. */
+type Aggregate = (values: readonly Value[], most?: number) => Value;
 
 const ordered = (values: readonly Value[]): Value[] => values.toSorted(totalOrder);
 
@@ -18,59 +21,57 @@ const mean = (values: readonly Value[]): number | undefined => {
   return length === 0 ? undefined : sum(values) / length;
 };
 
-const variance: Aggregate = (values) => {
+const variance = (values: readonly Value[]): number | undefined => {
   const middle = mean(values);
   if (middle === undefined) return undefined;
   return mean(numbersIn(values).map((n) => (n - middle) ** 2));
 };
 
-function distinct(values: readonly Value[]): Value[] {
-  const scalars = new Set(values);
-  // A vector is told from another by what it holds.
-  return [...scalars].filter(
-    (v, i, all) => !Array.isArray(v) || all.findIndex((each) => sameValue(each, v)) === i,
-  );
-}
-
 /** `(min ?v)`, the least, and `(min 2 ?v)`, the two least, in order. */
 const first =
   (order: (a: Value, b: Value) => number): Aggregate =>
-  (values, [count]) => {
-    if (typeof count !== "number") return values.reduce((a, b) => (order(b, a) < 0 ? b : a));
-    return distinct(values).toSorted(order).slice(0, count);
+  (values, most) => {
+    if (most === undefined) return values.reduce((a, b) => (order(b, a) < 0 ? b : a));
+    return distinct(values).toSorted(order).slice(0, most);
   };
 
 const largest = first((a, b) => totalOrder(b, a));
 
-const AGGREGATES: Readonly<Record<string, Aggregate>> = {
-  count: (values) => values.length,
-  "count-distinct": (values) => distinct(values).length,
-  collect: (values) => values,
-  distinct,
-  sum,
-  avg: mean,
-  median: (values) => {
+export const AGGREGATES: Callables<Aggregate> = {
+  count: takes("?x", (values) => values.length),
+  "count-distinct": takes("?x", (values) => distinct(values).length),
+  collect: takes("?x", (values) => values),
+  distinct: takes("?x", distinct),
+  sum: takes("?x", sum),
+  avg: takes("?x", mean),
+  median: takes("?x", (values) => {
     const sorted = ordered(numbersIn(values));
     const half = sorted.length / 2;
     return mean(
       Number.isInteger(half) ? sorted.slice(half - 1, half + 1) : [sorted[Math.floor(half)]],
     );
-  },
-  variance,
-  stddev: (values, constants) => {
-    const spread = variance(values, constants);
-    return typeof spread === "number" ? Math.sqrt(spread) : undefined;
-  },
-  min: first(totalOrder),
+  }),
+  variance: takes("?x", variance),
+  stddev: takes("?x", (values) => {
+    const spread = variance(values);
+    return spread === undefined ? undefined : Math.sqrt(spread);
+  }),
+  min: takes("[n] ?x", first(totalOrder)),
   // The two largest are answered in ascending order too.
-  max: (values, constants) => {
-    const found = largest(values, constants);
+  max: takes("[n] ?x", (values, most) => {
+    const found = largest(values, most);
     return Array.isArray(found) ? found.toReversed() : found;
-  },
+  }),
 };
 
-export function aggregateNamed(name: string): Aggregate {
-  const found = Object.hasOwn(AGGREGATES, name) ? AGGREGATES[name] : undefined;
-  if (found === undefined) throw new DatalogError(`Unknown aggregate '${name}'`);
-  return found;
+/** The aggregates of either dialect kb has not, and why. */
+export const AGGREGATES_LEFT_OUT: Readonly<Record<string, string>> = {
+  rand: ONE_ANSWER,
+  sample: `${ONE_ANSWER}. (min n ?x) answers n of the values`,
+};
+
+export function aggregateNamed(name: string): Callable<Aggregate> {
+  const found = own(AGGREGATES, name);
+  if (found !== undefined) return found;
+  throw unknownName("aggregate", name, Object.keys(AGGREGATES), AGGREGATES_LEFT_OUT);
 }

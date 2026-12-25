@@ -17,6 +17,7 @@ import { SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 import { refValuesOf, typeRefsOf } from "./node-like.ts";
 import type { PropEdits } from "./node-write.ts";
+import { own } from "./own.ts";
 import type { NodeLookup } from "./ref-chain.ts";
 import { kindsOf, templateFieldsOf } from "./tag-kinds.ts";
 import { viewIdOfOption, viewOptionOf, type ViewHostOf } from "./view-node.ts";
@@ -57,7 +58,7 @@ function nearestValues(
   const seen = new Set<NodeId>();
   for (let at = from; at !== undefined && !seen.has(at); at = nodes.parentOf(at)) {
     seen.add(at);
-    const held = (nodes.get(at)?.props[source] ?? []).filter(accepts);
+    const held = (own(nodes.get(at)?.props, source) ?? []).filter(accepts);
     if (held.length > 0) return held;
   }
   return [];
@@ -78,9 +79,9 @@ export function fillOnTagging(
   gained: readonly NodeId[],
 ): Record<NodeId, PropValue[]> {
   const nodeOf = (id: NodeId) => nodes.get(id);
-  let out: Record<NodeId, PropValue[]> | null = null;
+  const filled: [NodeId, PropValue[]][] = [];
   for (const field of templateFieldsOf(gained, nodeOf)) {
-    if ((props[field]?.length ?? 0) > 0) continue;
+    if ((own(props, field)?.length ?? 0) > 0) continue;
     const fieldNode = nodes.get(field);
     const source = refValuesOf(fieldNode, SYSTEM_IDS.fillFromField)[0];
     if (source === undefined) continue;
@@ -93,10 +94,10 @@ export function fillOnTagging(
       (value) => !(value.t === "str" && value.v === "") && conformsToType(type, value),
     );
     if (values.length === 0) continue;
-    out ??= { ...props };
-    out[field] = cardinalityOf(fieldNode?.props, nodeOf) === "one" ? values.slice(0, 1) : values;
+    const single = cardinalityOf(fieldNode?.props, nodeOf) === "one";
+    filled.push([field, single ? values.slice(0, 1) : values]);
   }
-  return out ?? props;
+  return filled.length === 0 ? props : { ...props, ...Object.fromEntries(filled) };
 }
 
 /** The tags `next` names that `before` did not. */
@@ -173,19 +174,19 @@ function titleWithin(
   hostOf: ViewHostOf | undefined,
   seen: ReadonlySet<NodeId>,
 ): string {
-  const own = ownWords(id, node, nodeOf, hostOf);
+  const words = ownWords(id, node, nodeOf, hostOf);
   const template = nearestSetting(kindsOf(node, nodeOf), SYSTEM_IDS.tagTitleField, nodeOf);
-  if (template?.t !== "str") return own;
+  if (template?.t !== "str") return words;
   const within = new Set([...seen, id]);
   // The fields the template names that the node holds no value of.
   const empty: NodeId[] = [];
   const title = replaceMentions(template.v, (span) => {
     if (span.id === SYSTEM_IDS.nodeTextField) return textTitle(node, nodeOf);
-    const values = node.props[span.id] ?? [];
+    const values = own(node.props, span.id) ?? [];
     if (values.length === 0) empty.push(span.id);
     return values.map((value) => valueText(value, nodeOf, hostOf, within)).join(", ");
   });
-  return empty.length === 0 ? title : own;
+  return empty.length === 0 ? title : words;
 }
 
 /**
@@ -251,7 +252,7 @@ export function checkOf(node: Pick<NodeLike, "props">, nodeOf: NodeLookup): Node
     const value: PropValue | null =
       named !== undefined ? { t: "ref", v: named } : checkbox ? CHECKED : null;
     if (value === null) return null;
-    const checked = (node.props[field] ?? []).some((held) => sameValue(held, value));
+    const checked = (own(node.props, field) ?? []).some((held) => sameValue(held, value));
     return { field, value, checked };
   }
   return null;

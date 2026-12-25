@@ -2,6 +2,7 @@ import { keepsForest, rootsReachAll } from "./forest.ts";
 import type { KbNode, NodeId } from "./model.ts";
 import { typeRefsOf } from "./node-like.ts";
 import { compareRootOrder, isWellRanked, type Slots } from "./order.ts";
+import { own } from "./own.ts";
 import type { StoreTx } from "./tx.ts";
 import { TxOver } from "./tx-over.ts";
 
@@ -288,7 +289,7 @@ export class StoreState {
 
 /** Whether `node` has `field` among its props. */
 function holds(node: KbNode | undefined, field: NodeId): node is KbNode {
-  return node?.props[field] !== undefined;
+  return own(node?.props, field) !== undefined;
 }
 
 /** File `node` in `named` under its text. */

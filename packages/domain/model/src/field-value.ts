@@ -15,6 +15,7 @@
 import { acceptsValueKind, fieldTypeOf, shownRefusedValue, type FieldType } from "./field-type.ts";
 import type { NodeLike } from "./node-like.ts";
 import type { NodeId, PropValue } from "./model.ts";
+import { own } from "./own.ts";
 import { parseDateInput, parseDay, type LocalDate } from "./local-date.ts";
 import { parseSecretRef } from "./secret-ref.ts";
 import { addressScheme, isLinkAddress } from "./link-address.ts";
@@ -103,7 +104,7 @@ export function parseTypedValue(
       return Number.isFinite(n) ? ok({ t: "num", v: n }) : refuse(`not a number: ${raw}`);
     }
     case "checkbox": {
-      const v = CHECKBOX_VALUES[raw];
+      const v = own(CHECKBOX_VALUES, raw);
       return v === undefined ? refuse(`expected true|false: ${raw}`) : ok({ t: "bool", v });
     }
     case "url": {

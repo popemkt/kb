@@ -1,5 +1,6 @@
 import type { FailureCode } from "./failure.ts";
 import { SYSTEM_IDS, type NodeId } from "./model.ts";
+import { own } from "./own.ts";
 
 /** Resolve failures; codes are the FailureCodeSchema subset used by lookup/move. */
 export type ResolveErrorCode = Extract<
@@ -76,7 +77,7 @@ const FIELD_ID_ALIASES: Record<string, NodeId> = {
 
 /** A field by name or id, in any graph that answers {@link NamedNodes}. */
 export function resolveFieldIn(graph: NamedNodes, nameOrId: string): NodeId {
-  const aliased = FIELD_ID_ALIASES[nameOrId];
+  const aliased = own(FIELD_ID_ALIASES, nameOrId);
   if (aliased !== undefined) return aliased;
   return resolveNamed(graph, nameOrId, "field");
 }

@@ -16,8 +16,9 @@
  * everything, and every transaction touches it.
  */
 import { DatalogError } from "../datalog-error.ts";
+import type { Callables } from "../ir/call.ts";
 import { kbFunctions, isKbFunction, readsClock } from "../ir/kb-functions.ts";
-import { includes, type ChangedFact, type Facts, type Value } from "./facts.ts";
+import { idLookedUp, includes, type ChangedFact, type Facts, type Value } from "./facts.ts";
 import { holds, pureFunction, readsGraph, type DatalogFunction } from "./functions.ts";
 import type { Arg, Program, ProgramClause, PullItem } from "./program.ts";
 import { reversed } from "./pull.ts";
@@ -124,6 +125,12 @@ function constantOf(arg: Arg | undefined): Value {
   return arg?.t === "const" ? arg.value : undefined;
 }
 
+/** The constants of a clause's own, which may name a node. */
+function constantsOf(c: ProgramClause): readonly Value[] {
+  if (c.kind === "pattern") return [constantOf(c.entity), constantOf(c.value)];
+  return c.kind === "call" ? c.args.map(constantOf) : [];
+}
+
 function clauseReads(
   c: ProgramClause,
   at: {
@@ -134,6 +141,11 @@ function clauseReads(
   },
 ): void {
   const { scope, held, facts, reads } = at;
+  // A node named in place is one read by its id: made, or gone, it is another answer.
+  const named = constantsOf(c)
+    .map(idLookedUp)
+    .filter((id) => id !== undefined);
+  if (named.length > 0) reads.push({ attr: ":node/id", values: named });
   switch (c.kind) {
     case "pattern": {
       const known = c.attr.t === "const" && c.attr.value === ":node/id" && c.value.t !== "const";
@@ -220,29 +232,31 @@ function narrow(scope: Map<string, Narrowing>, c: ProgramClause, facts: Facts): 
     scope.set(c.entity.name, { among, tests: was?.tests ?? [] });
   }
   if (c.kind === "call" && c.bind === null) {
-    const test = testOf(c.fn, c.args);
+    const test = testOf(c.fn, c.args, facts);
     if (test === null) return;
     const was = scope.get(test.name);
     scope.set(test.name, { ...was, tests: [...(was?.tests ?? []), test.test] });
   }
 }
 
-const UNCLOCKED: Readonly<Record<string, DatalogFunction>> = kbFunctions(undefined);
+const UNCLOCKED: Callables<DatalogFunction> = kbFunctions(undefined);
 
 /** A call of values alone over one variable, as a test of that variable's value; null for any other call. */
 function testOf(
   fn: string,
   args: readonly Arg[],
+  facts: Facts,
 ): { readonly name: string; readonly test: ValueTest } | null {
-  const run = isKbFunction(fn) && !readsClock(fn) ? UNCLOCKED[fn] : pureFunction(fn);
+  const called = isKbFunction(fn) && !readsClock(fn) ? UNCLOCKED[fn] : pureFunction(fn);
   const names = new Set(args.flatMap((arg) => (arg.t === "var" ? [arg.name] : [])));
   const [name] = names;
-  if (run === undefined || name === undefined || names.size > 1) return null;
+  if (called === undefined || name === undefined || names.size > 1) return null;
+  const constants = args.map((arg) => facts.resolved(constantOf(arg)));
   return {
     name,
     test: (value) => {
       try {
-        return holds(run(...args.map((arg) => (arg.t === "var" ? value : constantOf(arg)))));
+        return holds(called.run(...args.map((arg, i) => (arg.t === "var" ? value : constants[i]))));
       } catch (error) {
         if (error instanceof DatalogError) return false;
         throw error;

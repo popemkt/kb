@@ -555,7 +555,7 @@ describe("the query builder", () => {
     expect(count()).toBe("2 nodes");
   });
 
-  it("while the EDN tab holds text that does not parse, the count is the last one, dimmed", async () => {
+  it("while the EDN tab holds text that does not parse, it says where, and the count is the last one, dimmed", async () => {
     await mount(TODO_EDN);
     await click(present($('[data-qb-tab="edn"]'), "EDN tab"));
     const editor = ednEditor();
@@ -566,6 +566,10 @@ describe("the query builder", () => {
     const chip = present($("[data-qb-count]"), "count");
     expect(chip.getAttribute("data-qb-count")).toBe("stale");
     expect(chip.textContent).toBe("2 nodes");
+    const fault = () => container.querySelector("[data-qb-fault]")?.textContent;
+    expect(fault()).toBe("Not read yet: line 1, column 1: this '[' is never closed.");
+    await type("[:find ?id :where [?n :node/id ?id]]", editor);
+    expect(fault()).toBeUndefined();
   });
 
   it("a run over its budget is counted as too long, never as a number", async () => {

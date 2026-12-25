@@ -2783,6 +2783,15 @@ same lane. One path to a client, whatever a node's provenance.
   and prints back; anything else is `raw`, kept as written. `programOf`
   reads either into the one `Program` the engine runs, so a query is planned
   and answered the same whichever it is.
+- **What is read** (`ir/edn.ts`) is EDN, with the values a query can hold. A
+  `#_` drops the value after it; a character (`\a`, `\newline`) is the text
+  of that one character; and a number is one however it is written (`12N`,
+  `1.5M`, `0x1F`, and `3/2`, which is 1.5). What has no value here is refused
+  by name: a tag (`#inst`), `##Inf`, a number with a 0 in front, and what
+  Clojure's reader adds to EDN (`'x`, `::x`, `#"x"`). A text that is not one
+  value is told what is wrong and at which line and column, in the same words
+  on every surface; the query builder's EDN tab says them while a person
+  types.
 - **What an answer is.** The distinct bindings of what `:find` names that
   make every clause true, by datalog's definition and whatever order the
   clauses are written in: the planner (`plan.ts`) runs the clause that
@@ -2793,19 +2802,25 @@ same lane. One path to a client, whatever a node's provenance.
   other order of rows is promised, and a reader that shows rows sorts them.
 - **Values.** A node is a value of its own kind, never equal to a number or
   a text, and a caller gets it as its id. A ref to no node is its id as
-  text. Texts, numbers and booleans compare within their kind; two values of
+  text. A lookup ref, `[:node/id "x"]`, is the node it names where a clause
+  writes a value, and matches nothing when there is none. An input is read as
+  the same value written in its variable's place, and one that is no list
+  where `:in` takes one is refused.
+  Texts, numbers and booleans compare within their kind; two values of
   different kinds are not equal and in no order, so a comparison of them
-  does not hold and is not an error. A function given what it has no answer
+  does not hold and is not an error. A keyword is its text, `":node/id"`. A
+  vector, a set or a map is told from another by what it holds, and a caller
+  gets a set as a list and a map as an object. A function given what it has no answer
   for (a number where it reads text, a division by zero) gives none, and the
-  clause does not hold; one written wrong (an unknown name, too few
-  arguments) is a `DatalogError`.
+  clause does not hold; one written wrong (an unknown name, an argument too
+  few or too many) is a `DatalogError`, and is told how the call is written.
 - **Rules** (`%`) are tabled (`rules.ts`): a call keeps the rows found for its
   arguments and is asked again when a call it reads gains one, so recursion
   ends on any graph, cycles included, in either order of a rule's clauses. A
   rule that negates itself has no answer to grow to and is refused.
-- **Proof.** Each quirk of the dialect is a case of `datalog-corpus.ts`, with
-  the reason wherever kb answers otherwise than DataScript, whose answers
-  the cases were recorded from. The law is `datalog.test.ts`'s property: any
+- **Proof.** Each quirk of the dialect is a case of a `datalog-*corpus.ts`,
+  with the reason wherever kb answers otherwise than DataScript, whose
+  answers the cases were recorded from. The law is `datalog.test.ts`'s property: any
   query over any graph, after any edits, answers what datalog's definition
   gives (`reference-datalog.ts`: every fact tried against every binding, no
   index and no plan).
@@ -2848,6 +2863,33 @@ same lane. One path to a client, whatever a node's provenance.
   shares its join vector (what a branch says of a join variable reaches the
   scope; its other variables stay private to the branch), a `not` or
   `not-join` binds nothing outside it. The find spec is kept as written.
+- **What a query may call**: the forms below and the kb functions after them,
+  written as here. An `[argument]` may be left out, an `argument…` is any
+  number of them, none included, and a `[key value]…` any number of pairs.
+  Each is stated once, beside its code (`functions.ts`, `aggregates.ts`), and
+  `calls.test.ts` holds this table to it.
+
+  | written | answers |
+  | --- | --- |
+  | `(= x more…)` `(== x more…)` `(not= x more…)` `(!= x more…)` `(identical? a b)` | whether they are all one value; for `not=` and `!=`, whether they are not |
+  | `(< x more…)` `(<= x more…)` `(> x more…)` `(>= x more…)` `(compare a b)` `(min x more…)` `(max x more…)` | their order; `compare` is a number below, at or above 0, and `min` and `max` are the least and the greatest |
+  | `(+ n…)` `(- n more…)` `(* n…)` `(/ n more…)` `(quot n by)` `(rem n by)` `(mod n by)` `(inc n)` `(dec n)` | arithmetic, as Clojure folds it: `(/ 12 2 3)` is 2 and `(/ 2)` is 0.5 |
+  | `(zero? n)` `(pos? n)` `(neg? n)` `(even? n)` `(odd? n)` `(true? x)` `(false? x)` `(nil? x)` `(some? x)` `(not x)` `(and x…)` `(or x…)` | tests; only `false` and `nil` are false |
+  | `(identity x)` `(ground x)` `(untuple xs)` | the value itself, to bind it or take it apart |
+  | `(vector x…)` `(list x…)` `(tuple x…)` `(range [start] end [step])` `(set xs)` `(hash-map [key value]…)` | a vector, the set of what is in one, or a map of the pairs |
+  | `(count xs)` `(empty? xs)` `(not-empty xs)` `(contains? xs key)` `(get xs key [otherwise])` | about a text, a vector, a set or a map; the key of a text or a vector is a place in it, from 0, and of a set what it holds |
+  | `(str x…)` `(pr-str x…)` `(print-str x…)` `(subs s start [end])` `(clojure.string/blank? s)` `(clojure.string/includes? s sub)` `(clojure.string/starts-with? s sub)` `(clojure.string/ends-with? s sub)` `(clojure.string/lower-case s)` `(clojure.string/upper-case s)` `(clojure.string/trim s)` | texts; `pr-str` writes a value as EDN, `print-str` with its texts bare |
+  | `(keyword [ns] name)` `(name s)` `(namespace s)` | a keyword, and its parts: `(name :f/status)` is `"status"` |
+  | `(re-pattern pattern)` `(re-find pattern s)` `(re-matches pattern s)` `(re-seq pattern s)` | the first match, the whole text as one, or every match; with groups, a match is a vector. A pattern is a text, its flags in front (`"(?i)step"`) |
+  | `(missing? $ node attr)` `(get-else $ node attr otherwise)` `(get-some $ node attr more…)` | what a node holds; of several values, the least |
+  | in `:find`: `(count ?x)` `(count-distinct ?x)` `(distinct ?x)` `(collect ?x)` `(sum ?x)` `(avg ?x)` `(median ?x)` `(variance ?x)` `(stddev ?x)` `(min [n] ?x)` `(max [n] ?x)` | one value of each group: the variables found outside an aggregate |
+
+  Left out on purpose, and refused with the reason: `rand`, `rand-int` and
+  `sample`, since an answer is remembered and given again, so a question has
+  one; `complement`, since a function is no value; `type` and `meta`, since
+  a value has neither; `array-map`, `prn-str`, `println-str` and `-differ?`,
+  since another function says the same. Any other name is unknown, and the
+  refusal says the nearest one kb knows, if one is near.
 - **kb functions** are the predicates kb adds to datalog, namespaced `kb/` and
   written as ordinary calls, so a stored query reads as datalog:
   `(kb/includes? s sub)` and `(kb/includes-ci? s sub)` (substring, keeping

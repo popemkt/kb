@@ -8,7 +8,7 @@
  * time a query looks a value up. A transaction then moves only the relations
  * some query has read, and says which facts of theirs it changed.
  */
-import type { KbNode, NodeId } from "@kb/model";
+import { own, type KbNode, type NodeId } from "@kb/model";
 import { derivedTargets, type DerivedRef } from "../index/derived.ts";
 import type { NodeChange, NodeTable } from "../index/node-table.ts";
 
@@ -35,6 +35,13 @@ export class Entity {
 
 /** What a variable can be bound to: a node, a scalar, or what a function answered. */
 export type Value = unknown;
+
+/** The id a lookup ref, `[:node/id "x"]`, names its node by; undefined for any other value. */
+export function idLookedUp(value: Value): string | undefined {
+  if (!Array.isArray(value) || value.length !== 2 || value[0] !== ":node/id") return undefined;
+  const id: unknown = value[1];
+  return typeof id === "string" ? id : undefined;
+}
 
 /** A fact a transaction added or retracted. */
 export interface ChangedFact {
@@ -325,15 +332,44 @@ class Listing extends Values {
   }
 }
 
-/** One value or another: the same scalar, the same node, or vectors of the same values. */
+/** A value made of others: a vector, a set or a map, told from another by what it holds. */
+type Collection = readonly Value[] | ReadonlySet<Value> | ReadonlyMap<Value, Value>;
+
+export function isCollection(v: Value): v is Collection {
+  return Array.isArray(v) || v instanceof Set || v instanceof Map;
+}
+
+/** One value or another: the same scalar, the same node, or two collections of a kind that hold the same. */
 export function sameValue(a: Value, b: Value): boolean {
   if (a === b) return true;
-  return (
-    Array.isArray(a) &&
-    Array.isArray(b) &&
-    a.length === b.length &&
-    a.every((v, i) => sameValue(v, b[i]))
-  );
+  if (Array.isArray(a))
+    return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
+  if (a instanceof Set)
+    return b instanceof Set && a.size === b.size && [...a].every((v) => b.has(keyIn(b, v)));
+  if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false;
+  return [...a].every(([key, v]) => {
+    const kept = keyIn(b, key);
+    return b.has(kept) && sameValue(v, b.get(kept));
+  });
+}
+
+/** `key` as `from` holds it, whose object for the same collection may be another; itself where `from` does not. */
+export function keyIn(from: ReadonlySet<Value> | ReadonlyMap<Value, Value>, key: Value): Value {
+  if (!isCollection(key)) return key;
+  return [...from.keys()].find((each) => sameValue(each, key)) ?? key;
+}
+
+/** A map of `pairs`; a key written again keeps its last value. */
+export function mapOf(pairs: Iterable<readonly [Value, Value]>): ReadonlyMap<Value, Value> {
+  const map = new Map<Value, Value>();
+  for (const [key, value] of pairs) map.set(keyIn(map, key), value);
+  return map;
+}
+
+/** What a collection holds, in its order, a map its pairs; nothing for any other value. */
+export function itemsOf(v: Value): readonly Value[] {
+  if (Array.isArray(v)) return v;
+  return isCollection(v) ? [...v] : [];
 }
 
 export function includes(values: readonly Value[], v: Value): boolean {
@@ -346,8 +382,13 @@ function among(values: readonly Value[]): (v: Value) => boolean {
   return (v) => plain.has(v) || (Array.isArray(v) && includes(values, v));
 }
 
-function distinct(values: readonly Value[]): readonly Value[] {
-  return values.length < 2 ? values : [...new Set(values)];
+/** `values`, each once, in the order they are first met. */
+export function distinct(values: readonly Value[]): readonly Value[] {
+  if (values.length < 2) return values;
+  const met = [...new Set(values)];
+  return met.some(isCollection)
+    ? met.filter((v, i) => met.findIndex((each) => sameValue(each, v)) === i)
+    : met;
 }
 
 /** A field's attribute, `:f/<field id>`. */
@@ -392,11 +433,16 @@ export class Facts {
     return this.#entities.get(id);
   }
 
-  /** A lookup ref, `[:node/id "x"]`, as the node it names; any other value as it is. */
+  /**
+   * A lookup ref, `[:node/id "x"]`, as the node it names, or nothing when
+   * there is none; any other value as it is. It reads the ids as a clause
+   * does, so {@link follow} says when that node is made or goes.
+   */
   resolved(value: Value): Value {
-    if (!Array.isArray(value) || value.length !== 2 || value[0] !== ":node/id") return value;
-    const id: unknown = value[1];
-    return typeof id === "string" ? this.#entities.get(id) : value;
+    const id = idLookedUp(value);
+    if (id === undefined) return value;
+    const [node] = this.relation(":node/id").holding(id);
+    return node;
   }
 
   relation(attr: string): Relation {
@@ -510,7 +556,7 @@ export class Facts {
     if (attr.startsWith(FIELD)) {
       const field = attr.slice(FIELD.length);
       return (node, e) => {
-        const values = node.props[field];
+        const values = own(node.props, field);
         if (values === undefined) return NONE;
         return distinct(
           values.map((pv) => (pv.t === "ref" ? (this.#target(pv.v, e) ?? pv.v) : pv.v)),

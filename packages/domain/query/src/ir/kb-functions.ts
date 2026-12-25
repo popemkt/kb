@@ -5,6 +5,7 @@
  */
 import { addDays, dayAt, dayNumber, formatDay, isoFromMillis, type ClockSample } from "@kb/model";
 import { DatalogError } from "../datalog-error.ts";
+import { takes, type Callable } from "./call.ts";
 import { KB_FUNCTIONS, type KbFunctionName } from "./ir.ts";
 
 const DAY_MS = 86_400_000;
@@ -114,7 +115,7 @@ function civilDay(name: KbFunctionName, sample: ClockSample, n: number): string 
  * (`readsClock`); a clocked one then fails naming itself.
  */
 export function kbFunctions(sample: ClockSample | undefined): {
-  readonly [K in KbFunctionName]: KbFunction;
+  readonly [K in KbFunctionName]: Callable<KbFunction>;
 } {
   const clock = (name: KbFunctionName): ClockSample => {
     if (sample === undefined) {
@@ -123,16 +124,24 @@ export function kbFunctions(sample: ClockSample | undefined): {
     return sample;
   };
   return {
-    "kb/includes?": (s, sub) => typeof s === "string" && typeof sub === "string" && s.includes(sub),
-    "kb/includes-ci?": (s, sub) =>
-      typeof s === "string" &&
-      typeof sub === "string" &&
-      s.toLowerCase().includes(sub.toLowerCase()),
-    "kb/today": () => civilDay("kb/today", clock("kb/today"), 0),
-    "kb/date-in-days": (n) =>
+    "kb/includes?": takes(
+      "s sub",
+      (s, sub) => typeof s === "string" && typeof sub === "string" && s.includes(sub),
+    ),
+    "kb/includes-ci?": takes(
+      "s sub",
+      (s, sub) =>
+        typeof s === "string" &&
+        typeof sub === "string" &&
+        s.toLowerCase().includes(sub.toLowerCase()),
+    ),
+    "kb/today": takes("", () => civilDay("kb/today", clock("kb/today"), 0)),
+    "kb/date-in-days": takes("n", (n) =>
       civilDay("kb/date-in-days", clock("kb/date-in-days"), days("kb/date-in-days", n)),
-    "kb/instant-now": () => isoFromMillis(clock("kb/instant-now").nowMs),
-    "kb/instant-days-ago": (n) =>
+    ),
+    "kb/instant-now": takes("", () => isoFromMillis(clock("kb/instant-now").nowMs)),
+    "kb/instant-days-ago": takes("n", (n) =>
       isoFromMillis(clock("kb/instant-days-ago").nowMs - days("kb/instant-days-ago", n) * DAY_MS),
+    ),
   };
 }

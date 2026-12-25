@@ -5,6 +5,7 @@
  * constraints, CLI receipts — reads the same bytes the same way.
  */
 import { SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
+import { own } from "./own.ts";
 
 /**
  * Structural minimum both `KbNode` and `WireNode` satisfy — the reason one
@@ -20,7 +21,7 @@ export interface NodeLike {
 /** Ref values of a multi-valued ref field, in stored order. */
 export function refValuesOf(node: Pick<NodeLike, "props"> | undefined, fieldId: string): NodeId[] {
   const refs: NodeId[] = [];
-  for (const v of node?.props[fieldId] ?? [])
+  for (const v of own(node?.props, fieldId) ?? [])
     if (v.t === "ref" && typeof v.v === "string") refs.push(v.v);
   return refs;
 }
@@ -30,7 +31,7 @@ export function strValueOf(
   node: Pick<NodeLike, "props"> | undefined,
   fieldId: string,
 ): string | null {
-  for (const v of node?.props[fieldId] ?? []) {
+  for (const v of own(node?.props, fieldId) ?? []) {
     if (v.t !== "str" || typeof v.v !== "string") continue;
     const trimmed = v.v.trim();
     if (trimmed) return trimmed;

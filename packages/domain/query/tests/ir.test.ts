@@ -142,6 +142,11 @@ describe("the reader reads EDN literals as EDN means them", () => {
     ["1e+21", 1e21],
     ["-2.5", -2.5],
     ["+3", 3],
+    ["1.", 1],
+    ["12N", 12],
+    ["1.5M", 1.5],
+    ["3/2", 1.5],
+    ["0x1F", 31],
   ])("the number %s", (literal, value) => {
     expect(literalValue(literal)).toEqual({ t: "num", value });
   });
@@ -158,9 +163,12 @@ describe("the reader reads EDN literals as EDN means them", () => {
     });
   });
 
-  test.each(["1e", "1.", "1e400", "1-2"])("%s is no number: the query is raw", (literal) => {
-    expect(literalValue(literal)).toBe("raw");
-  });
+  test.each(["1e", "010", "1/0", "1e400", "1-2"])(
+    "%s is no number: the query is raw",
+    (literal) => {
+      expect(literalValue(literal)).toBe("raw");
+    },
+  );
 
   test("an escaped string matches the text it stands for", () => {
     const index = indexFor([

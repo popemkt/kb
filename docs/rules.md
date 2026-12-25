@@ -1779,6 +1779,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Phase 3 of the note: the three properties in storeContract over JSONL and SQLite, each with a falsifying case.
 - **node** — `01M7EY3NJJZMRTXJEM0TMKJCH4`
 
+### GAP: the EDN editor reports its draft from an effect, so fast typing can lose a letter
+
+- **expected** — EdnEditor (packages/kit/ui-sdk/src/components/edn-editor.tsx) tells its parent of a draft in the event that changed it.
+- **current** — It calls onDraft in an effect after the render, so a render the parent makes in between can put back the older text.
+- **impact** — A letter typed very fast in the query builder's EDN tab can be lost.
+- **closes** — onDraft is called from the change, reset and cancel paths, with a browser test that types 60 characters with no delay.
+- **node** — `01MAP4HMKYTG1G5SGNRRTQHQNH`
+
 ### GAP: the emulator capture smoke runs in no gate
 
 - **expected** — Validate's android job, or a scheduled Linux job beside it, runs bin/android-smoke on ubuntu-24.04 with KVM, so a change that breaks pairing, queueing or delivery on a device goes red.

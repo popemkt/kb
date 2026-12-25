@@ -38,16 +38,16 @@ function unionValues(values: readonly PropValue[], more: readonly PropValue[]): 
  */
 function remapProps(props: KbNode["props"], to: Replacements): KbNode["props"] {
   if (!namesRetired(props, to)) return props;
-  const out: Record<NodeId, PropValue[]> = {};
+  const out = new Map<NodeId, PropValue[]>();
   for (const [field, values] of Object.entries(props)) {
     const key = to.has(field) ? to.get(field) : field;
     const remapped = remapValues(values, to);
     if (key === null || key === undefined) continue;
-    if (key !== field && key in props) continue;
-    const pooled = out[key];
-    out[key] = pooled === undefined ? [...remapped] : unionValues(pooled, remapped);
+    if (key !== field && Object.hasOwn(props, key)) continue;
+    const pooled = out.get(key);
+    out.set(key, pooled === undefined ? [...remapped] : unionValues(pooled, remapped));
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 /** Whether `props` has a key or a ref value that names a retired id: few nodes of a store do. */

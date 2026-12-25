@@ -4,6 +4,7 @@ import { valueConformanceError } from "./field-value.ts";
 import { personRef, type Actor, type PersonRef } from "./actor.ts";
 import { forestError } from "./forest.ts";
 import type { KbNode, NodeId } from "./model.ts";
+import { own } from "./own.ts";
 import type { StoredGraph } from "./store-state.ts";
 import { TxOver } from "./tx-over.ts";
 import { docsViewNameError, docsViewNameOf, isDocsView } from "./view-node.ts";
@@ -34,7 +35,9 @@ function sameValues(
 /** The fields whose values differ between `before` and `after`. */
 export function changedFields(before: KbNode | undefined, after: KbNode | undefined): string[] {
   const fields = new Set([...Object.keys(before?.props ?? {}), ...Object.keys(after?.props ?? {})]);
-  return [...fields].filter((field) => !sameValues(before?.props[field], after?.props[field]));
+  return [...fields].filter(
+    (field) => !sameValues(own(before?.props, field), own(after?.props, field)),
+  );
 }
 
 /** Each node a transaction writes, against the state it will apply to. */
@@ -98,9 +101,10 @@ export function diffTx(previous: ReadonlyArray<KbNode>, next: ReadonlyArray<KbNo
  */
 function writtenValueError(next: TxOver): string | null {
   for (const node of next.written.values()) {
-    const stored = next.base.get(node.id)?.props ?? {};
+    const stored = next.base.get(node.id)?.props;
     for (const [fieldId, values] of Object.entries(node.props)) {
-      const held = new Set((stored[fieldId] ?? []).map((value) => canonicalJson(value)));
+      const before = own(stored, fieldId) ?? [];
+      const held = new Set(before.map((value) => canonicalJson(value)));
       const written = values.filter((value) => !held.has(canonicalJson(value)));
       for (const value of written) {
         const err = valueConformanceError(fieldId, value, next);
@@ -108,7 +112,7 @@ function writtenValueError(next: TxOver): string | null {
       }
       // Changed, not merely new: [v] -> [v, v] writes no new value but is a
       // second one all the same.
-      const changed = canonicalJson(values) !== canonicalJson(stored[fieldId] ?? []);
+      const changed = canonicalJson(values) !== canonicalJson(before);
       if (changed && values.length > 1) {
         if (cardinalityOf(next.get(fieldId)?.props, (id) => next.get(id)) === "one") {
           return `node ${node.id}: field ${fieldId} holds one value and would hold ${values.length}`;

@@ -1,12 +1,22 @@
 /** A program run over the facts: its inputs bound, its bindings found, and each made a row once. */
 import type { ClockSample } from "@kb/model";
 import { DatalogError } from "../datalog-error.ts";
+import { callForm, checkArguments } from "../ir/call.ts";
 import { holdsUntil, isKbFunction, kbFunctions, readsClock } from "../ir/kb-functions.ts";
 import type { KbFunctionName } from "../ir/ir.ts";
 import { aggregateNamed } from "./aggregates.ts";
 import { Entity, type Facts, type Value } from "./facts.ts";
+import { textOf } from "./functions.ts";
 import { boundBy, canRepeat, chainOf, once, Scope, type Step, type World } from "./plan.ts";
-import { callsOf, namesIn, rulesFrom, type FindItem, type Program, type Rules } from "./program.ts";
+import {
+  callsOf,
+  namesIn,
+  rulesFrom,
+  type Binding,
+  type FindItem,
+  type Program,
+  type Rules,
+} from "./program.ts";
 import { pulled } from "./pull.ts";
 import { RuleTables } from "./rules.ts";
 import { TupleMap, TupleSet } from "./tuples.ts";
@@ -65,9 +75,8 @@ function inputsOf(
   inputs: readonly unknown[],
 ): { readonly rules: Rules; readonly values: readonly Value[] } {
   if (inputs.length !== slots.length) {
-    throw new DatalogError(
-      `${inputs.length < slots.length ? "Too few" : "Extra"} inputs passed: ${slots.length} expected, got ${inputs.length}`,
-    );
+    const taken = slots.length === 0 ? "no input" : slots.map(inputText).join(" ");
+    throw new DatalogError(`:in takes ${taken}, and the query was given ${inputs.length}`);
   }
   const at = slots.indexOf("%");
   if (at === -1) return { rules: new Map(), values: inputs };
@@ -76,6 +85,34 @@ function inputsOf(
     throw new DatalogError("the % input must be an EDN rules vector string");
   }
   return { rules: rulesFrom(rules), values: inputs.toSpliced(at, 1) };
+}
+
+/**
+ * An input as the constant a query could have written where a variable takes
+ * it: a lookup ref is the node it names. One that `slot` cannot take apart is
+ * refused.
+ */
+function asWritten(slot: Binding, input: Value, facts: Facts): Value {
+  if (slot.k === "var") return facts.resolved(input);
+  if (slot.k === "blank") return input;
+  const least = slot.k === "tuple" ? slot.items.length : 0;
+  if (!Array.isArray(input) || input.length < least) {
+    const list = least === 0 ? "a list" : `a list of ${least}`;
+    throw new DatalogError(
+      `:in ${inputText(slot)} takes ${list}, and was given ${JSON.stringify(input)}`,
+    );
+  }
+  if (slot.k === "each") return input.map((item) => asWritten(slot.item, item, facts));
+  return slot.items.map((item, i) => asWritten(item, input[i], facts));
+}
+
+/** An input as `:in` writes it. */
+function inputText(slot: "%" | Binding): string {
+  if (slot === "%") return slot;
+  if (slot.k === "var") return `?${slot.name}`;
+  if (slot.k === "blank") return "_";
+  if (slot.k === "tuple") return `[${slot.items.map(inputText).join(" ")}]`;
+  return slot.item.k === "tuple" ? `[${inputText(slot.item)}]` : `[${inputText(slot.item)} ...]`;
 }
 
 function rowsOf(program: Program, world: World, inputs: readonly Value[]): unknown[][] {
@@ -102,7 +139,7 @@ function rowsOf(program: Program, world: World, inputs: readonly Value[]): unkno
         .map((name) => scope.slot(name)),
     );
     const hand = boundBy(slot, scope, { bound, next });
-    next = () => hand(inputs[i]);
+    next = () => hand(asWritten(slot, inputs[i], world.facts));
   }
   next();
   return result.rows();
@@ -184,18 +221,31 @@ function totalOf(
   item: Extract<FindItem, { kind: "aggregate" }>,
   scope: Scope,
 ): { readonly slot: number; readonly total: (values: readonly Value[]) => Value } {
-  const run = aggregateNamed(item.fn);
-  const constants = item.args.flatMap((arg) => (arg.t === "const" ? [arg.value] : []));
-  const [of, ...more] = variablesIn(item);
-  if (of === undefined || more.length > 0) {
-    throw new DatalogError(`an aggregate is of one variable: (${item.fn} ?x)`);
+  const aggregate = aggregateNamed(item.fn);
+  checkArguments(item.fn, aggregate, item.args.length);
+  const of = item.args.at(-1);
+  const count = item.args.length > 1 ? item.args[0] : undefined;
+  const most = count?.t === "const" && isCount(count.value) ? count.value : undefined;
+  if (of?.t !== "var" || (count !== undefined && most === undefined)) {
+    const n = count === undefined ? "" : " and n a whole number";
+    throw new DatalogError(
+      `'${item.fn}' is written ${callForm(item.fn, aggregate)}, where ?x is a variable${n}`,
+    );
   }
-  return { slot: scope.slot(of), total: (values) => run(values, constants) };
+  return { slot: scope.slot(of.name), total: (values) => aggregate.run(values, most) };
 }
 
-/** A value as a caller gets it: a node is its id, and no value is null. */
+function isCount(v: Value): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0;
+}
+
+/** A value as a caller gets it, which is JSON: a node is its id, a set a list of what it holds, a map an object, a pattern its text, and no value null. */
 function plain(v: Value): unknown {
   if (v instanceof Entity) return v.id;
   if (Array.isArray(v)) return v.map(plain);
+  if (v instanceof Set) return Array.from(v, plain);
+  if (v instanceof Map)
+    return Object.fromEntries(Array.from(v, ([key, item]) => [textOf(key), plain(item)]));
+  if (v instanceof RegExp) return textOf(v);
   return v ?? null;
 }

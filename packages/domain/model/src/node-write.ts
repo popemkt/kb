@@ -41,17 +41,17 @@ export interface PropEdits {
 /** Add `entries` to `props` in place, fields resolved in `nodes`; a single-valued field's first entry replaces it. */
 function applyProps(
   nodes: NodeGraph,
-  props: Record<NodeId, PropValue[]>,
+  props: Map<NodeId, PropValue[]>,
   entries: readonly PropEntry[],
 ): void {
   const replaced = new Set<NodeId>();
   for (const e of entries) {
     const fieldId = resolveFieldIn(nodes, e.field);
     const single = cardinalityOf(nodes.get(fieldId)?.props, (id) => nodes.get(id)) === "one";
-    const list = single && !replaced.has(fieldId) ? [] : (props[fieldId] ?? []);
+    const list = single && !replaced.has(fieldId) ? [] : (props.get(fieldId) ?? []);
     if (single) replaced.add(fieldId);
     list.push(e.value);
-    props[fieldId] = list;
+    props.set(fieldId, list);
   }
 }
 
@@ -64,20 +64,19 @@ export function projectPropEdits(
   node: { readonly id: NodeId; readonly props: Readonly<Record<NodeId, readonly PropValue[]>> },
   edits: PropEdits,
 ): Record<NodeId, PropValue[]> {
-  const out = Object.fromEntries(
-    Object.entries(node.props).map(([field, values]) => [field, [...values]]),
-  );
+  const held = new Map(Object.entries(node.props).map(([field, values]) => [field, [...values]]));
   for (const u of edits.unsetProps ?? []) {
     const fieldId = resolveFieldIn(nodes, u.field);
     const kept =
       u.value === undefined
         ? []
-        : (out[fieldId] ?? []).filter((pv) => JSON.stringify(pv) !== JSON.stringify(u.value));
-    if (kept.length === 0) delete out[fieldId];
-    else out[fieldId] = kept;
+        : (held.get(fieldId) ?? []).filter((pv) => JSON.stringify(pv) !== JSON.stringify(u.value));
+    if (kept.length === 0) held.delete(fieldId);
+    else held.set(fieldId, kept);
   }
   // Remove old values before adding replacements in the same update.
-  if (edits.setProps) applyProps(nodes, out, edits.setProps);
+  if (edits.setProps) applyProps(nodes, held, edits.setProps);
+  const out = Object.fromEntries(held);
   return fillOnTagging(nodes, out, nodes.parentOf(node.id), gainedTags(node.props, out));
 }
 
@@ -128,26 +127,21 @@ export function planNodeAdd(
     throw new ResolveError("ambiguous", `node id already exists: ${id}`, { id });
   }
 
-  const props: Record<NodeId, PropValue[]> = {};
-  if (input.props) applyProps(nodes, props, input.props);
-  if (input.tags) {
-    for (const tagName of input.tags) {
-      const tagId = resolveTagIn(nodes, tagName);
-      const list = props[SYSTEM_IDS.typeField] ?? [];
-      list.push({ t: "ref", v: tagId });
-      props[SYSTEM_IDS.typeField] = list;
-    }
-  }
+  const held = new Map<NodeId, PropValue[]>();
+  if (input.props) applyProps(nodes, held, input.props);
+  const tagged = held.get(SYSTEM_IDS.typeField) ?? [];
+  for (const tagName of input.tags ?? [])
+    tagged.push({ t: "ref", v: resolveTagIn(nodes, tagName) });
 
   const parentId = input.parent;
   // A tag shapes what is added under its nodes and what its tags fill
   // (DESIGN.md → Data model → tag behaviours), in this same write.
   const parent = parentId === undefined ? undefined : nodes.get(parentId);
-  const tagged = props[SYSTEM_IDS.typeField] ?? [];
   for (const tag of childTagsOf(parent, (nodeId) => nodes.get(nodeId)))
     if (!tagged.some((value) => value.t === "ref" && value.v === tag))
       tagged.push({ t: "ref", v: tag });
-  if (tagged.length > 0) props[SYSTEM_IDS.typeField] = tagged;
+  if (tagged.length > 0) held.set(SYSTEM_IDS.typeField, tagged);
+  const props = Object.fromEntries(held);
   const filled = fillOnTagging(nodes, props, parentId, gainedTags({}, props));
   const draft: KbNode = {
     id,

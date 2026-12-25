@@ -20,7 +20,7 @@ export type { QueryAnswer, QueryRequest, QueryTransport } from "./index/answer.t
 export { inThreadPort, RemoteIndex, serveIndex } from "./index/remote.ts";
 export type { EnginePort, FromEngine, Timers, ToEngine } from "./index/remote.ts";
 export { parseEdn } from "./ir/parse.ts";
-export { readEdn, readsAsEdn, type Edn } from "./ir/edn.ts";
+export { ednFault, readEdn, type Edn } from "./ir/edn.ts";
 export { printEdn } from "./ir/print.ts";
 export { canonicalConditions, lift, lowerIr } from "./ir/conditions.ts";
 export { readQuery, requirementsOf, type Requirements } from "./ir/requirements.ts";

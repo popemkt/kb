@@ -103,6 +103,11 @@ const HAND: readonly string[] = [
   `[:find ?v :where [?n :node/id "a"] [?n :f/est ?v]]`,
   `[:find (pull ?n [:node/id :node/_child]) :where [?n :node/id "a"]]`,
   `[:find ?id :where [?n :f/est ?v] [(clojure.string/includes? ?n "x")] [(> ?v 1)] [?n :node/id ?id]]`,
+  `[:find ?t :where [[:node/id "a"] :node/text ?t]]`,
+  `[:find ?id :where [?n :f/status [:node/id "s.doing"]] [?n :node/id ?id]]`,
+  `[:find ?id :where [?n :f/status ?s] [(= ?s [:node/id "b"])] [?n :node/id ?id]]`,
+  `[:find ?id :where [?n :node/id ?id] (not [?n :f/owner [:node/id "c"]])]`,
+  `[:find ?id :where [?n :node/id ?id] [(ground [:node/id "d"]) ?o] [?n :f/owner ?o]]`,
 ];
 
 const corpus = ednCorpus()
@@ -224,6 +229,22 @@ describe("a read set", () => {
     expect(index.answerDatalog(later).rows).toEqual([]);
     expect(rerunsAfter(index, later, { upserts: [node("tag.later")], deletes: [] })).toBe(1);
     expect(index.answerDatalog(later).rows).toEqual([["v"]]);
+  });
+
+  test.each([
+    `[:find ?t :where [[:node/id "later"] :node/text ?t]]`,
+    `[:find ?v :where [?v :f/up [:node/id "later"]]]`,
+    `[:find ?v :where [?v :f/up ?o] [(= ?o [:node/id "later"])]]`,
+    `[:find ?v :where [(ground [:node/id "later"]) ?o] [?v :f/up ?o]]`,
+  ])("a node named in place is read by its id: %s", (named) => {
+    const up = node("v", { props: { up: [{ t: "ref", v: "later" }] } });
+    const index = new GraphIndex([...graph(), up], options);
+    expect(index.answerDatalog(named).rows).toEqual([]);
+    expect(rerunsAfter(index, named, { upserts: [node("later")], deletes: [] })).toBe(1);
+    expect(index.answerDatalog(named).rows).toHaveLength(1);
+    expect(rerunsAfter(index, named, { upserts: [node("z")], deletes: [] })).toBe(0);
+    index.applyTx({ upserts: [], deletes: ["later"] });
+    expect(index.answerDatalog(named).rows).toEqual([]);
   });
 
   test("a negation reads what it rules out", () => {

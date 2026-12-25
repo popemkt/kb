@@ -9,7 +9,7 @@
  * different kinds are in no order. The shared contract property
  * (`evaluate.test.ts`) holds the two to one answer.
  */
-import type { ClockSample, KbNode, NodeId } from "@kb/model";
+import { own, type ClockSample, type KbNode, type NodeId } from "@kb/model";
 import { graphReadsIn, type DerivedRef } from "../index/derived.ts";
 import {
   canonicalConditions,
@@ -80,7 +80,7 @@ type Datum =
   | { readonly t: "bool"; readonly v: boolean };
 
 function datumsOf(node: KbNode, field: string, graph: ConditionGraph): Datum[] {
-  return (node.props[field] ?? []).map((pv): Datum => {
+  return (own(node.props, field) ?? []).map((pv): Datum => {
     if (pv.t === "ref")
       return graph.node(pv.v) === undefined ? { t: "str", v: pv.v } : { t: "ref", id: pv.v };
     if (pv.t === "date") return { t: "str", v: pv.v };
@@ -148,12 +148,12 @@ function windowOf(
 ): [string, string] {
   const fns = kbFunctions(graph.clock);
   if (row.kind === "instant-within") {
-    return [String(fns["kb/instant-days-ago"](row.days)), String(fns["kb/instant-now"]())];
+    return [String(fns["kb/instant-days-ago"].run(row.days)), String(fns["kb/instant-now"].run())];
   }
-  const today = String(fns["kb/today"]());
+  const today = String(fns["kb/today"].run());
   return row.direction === "next"
-    ? [today, String(fns["kb/date-in-days"](row.days))]
-    : [String(fns["kb/date-in-days"](0 - row.days)), today];
+    ? [today, String(fns["kb/date-in-days"].run(row.days))]
+    : [String(fns["kb/date-in-days"].run(0 - row.days)), today];
 }
 
 const within = (v: string, [lo, hi]: [string, string]) => lo <= v && v <= hi;
@@ -182,7 +182,7 @@ const EVALUATIONS: { readonly [K in ConditionRow["kind"]]: Evaluation<K> } = {
   "field-contains": (row, node, graph) => {
     const contains = kbFunctions(undefined)[includesFn(row.exactCase)];
     return datumsOf(node, row.field, graph).some(
-      (d) => d.t === "str" && contains(d.v, row.text) === true,
+      (d) => d.t === "str" && contains.run(d.v, row.text) === true,
     );
   },
   "field-compares": (row, node, graph) => {
@@ -194,7 +194,7 @@ const EVALUATIONS: { readonly [K in ConditionRow["kind"]]: Evaluation<K> } = {
     );
   },
   "text-contains": (row, node) =>
-    kbFunctions(undefined)[includesFn(row.exactCase)](node.text, row.text) === true,
+    kbFunctions(undefined)[includesFn(row.exactCase)].run(node.text, row.text) === true,
   "instant-within": (row, node, graph) =>
     within(row.attr === "created" ? node.createdAt : node.updatedAt, windowOf(row, graph)),
   "date-within": (row, node, graph) => {
@@ -244,9 +244,9 @@ function matchesAnywhere(
 ): boolean {
   if (text === "") return true;
   const contains = kbFunctions(undefined)[includesFn(exactCase)];
-  if (contains(node.text, text) === true) return true;
+  if (contains.run(node.text, text) === true) return true;
   return Object.values(node.props).some((values) =>
-    values.some((pv) => contains(valueLabel(pv, graph), text) === true),
+    values.some((pv) => contains.run(valueLabel(pv, graph), text) === true),
   );
 }
 

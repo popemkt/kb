@@ -8,11 +8,11 @@
  * dialect does not have is a `DatalogError` naming it.
  */
 import { DatalogError } from "../datalog-error.ts";
-import { readEdn, writeEdn, type Edn } from "../ir/edn.ts";
+import { ednFault, readEdn, writeEdn, type Edn } from "../ir/edn.ts";
 import type { Clause, FindPos, Ir, IrQuery, PredicateArg, PullSpec, Term } from "../ir/ir.ts";
 import { reachFromEdn } from "../ir/parse.ts";
 import { boundVars, ownClauses } from "../ir/scope.ts";
-import type { Value } from "./facts.ts";
+import { distinct, mapOf, type Value } from "./facts.ts";
 
 /** A variable by name, a constant, or `_`. */
 export type Arg =
@@ -94,10 +94,14 @@ export interface Program {
 }
 
 export function programOf(ir: Ir): Program {
-  if (ir.kind === "query") return fromIr(ir);
-  const edn = readEdn(ir.edn);
-  if (edn === null) throw new DatalogError("the query is not one EDN value");
-  return fromEdn(edn);
+  return ir.kind === "query" ? fromIr(ir) : fromEdn(ednOf(ir.edn, "the query"));
+}
+
+/** `text` as the one EDN value it has to be; a refusal says what is wrong in it and where. */
+function ednOf(text: string, what: string): Edn {
+  const edn = readEdn(text);
+  if (edn === null) throw new DatalogError(`${what}, ${ednFault(text)}`);
+  return edn;
 }
 
 const variable = (name: string): Arg => ({ t: "var", name });
@@ -433,17 +437,26 @@ function constantFrom(form: Edn): Value {
     case "bool":
     case "kw":
       return form.v;
-    case "vec":
     case "list":
+      if (form.v[0]?.k === "sym" && !isVariable(form.v[0])) {
+        throw refused("a call is a clause of its own, as in [(name ?a) ?b], and no value", form);
+      }
+      return form.v.map(constantFrom);
+    case "vec":
       return form.v.map(constantFrom);
     case "map":
-      return new Map(form.v.map(([key, value]) => [constantFrom(key), constantFrom(value)]));
+      return mapOf(form.v.map(([key, value]) => [constantFrom(key), constantFrom(value)]));
     case "set":
-      return new Set(form.v.map(constantFrom));
+      return new Set(distinct(form.v.map(constantFrom)));
     case "sym":
       if (form.v === "nil") return undefined;
       if (form.v === "$") return "$";
-      throw refused("not a value", form);
+      throw refused(
+        isVariable(form)
+          ? "a variable is an argument of its own, as in (vector ?a ?b), and not part of a value"
+          : "a name is no value, and a text is written in quotes",
+        form,
+      );
     default: {
       const _exhaustive: never = form;
       return _exhaustive;
@@ -553,8 +566,8 @@ function notFrom(
 
 /** A caller's rules, `[[(name ?a ?b) clause…] …]`, by name; a rule's branches are its heads written again. */
 export function rulesFrom(edn: string): Rules {
-  const form = readEdn(edn);
-  if (form?.k !== "vec") throw new DatalogError(`rules must be an EDN vector: ${edn}`);
+  const form = ednOf(edn, "the rules");
+  if (form.k !== "vec") throw refused("rules are a vector, [[(name ?a …) clause …] …]", form);
   const rules = new Map<string, RuleBranch[]>();
   for (const branch of form.v) {
     const [head, ...body] = branch.k === "vec" ? branch.v : [];

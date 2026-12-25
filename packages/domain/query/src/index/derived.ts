@@ -1,6 +1,7 @@
 import {
   extractMentions,
   fieldTypeOf,
+  own,
   tagChains,
   typeRefsOf,
   type FieldType,
@@ -103,7 +104,7 @@ export function keyHolders(nodes: Iterable<KbNode>, field: NodeId): Map<string, 
 /** The text values `node` holds in `field`: the keys it holds there. */
 export function keysOf(node: Pick<KbNode, "props"> | undefined, field: NodeId): Set<string> {
   const out = new Set<string>();
-  for (const pv of node?.props[field] ?? []) if (pv.t === "str") out.add(pv.v);
+  for (const pv of own(node?.props, field) ?? []) if (pv.t === "str") out.add(pv.v);
   return out;
 }
 

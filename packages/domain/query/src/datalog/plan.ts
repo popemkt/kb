@@ -10,7 +10,8 @@
  * a binding once where a variable nothing reads any more would repeat it.
  */
 import { DatalogError } from "../datalog-error.ts";
-import { Entity, includes, type Facts, type Value } from "./facts.ts";
+import { callForm, checkArguments, type Callables } from "../ir/call.ts";
+import { Entity, includes, itemsOf, type Facts, type Value } from "./facts.ts";
 import { functionNamed, holds, readsGraph, type DatalogFunction } from "./functions.ts";
 import type { Arg, Binding, ProgramClause } from "./program.ts";
 import { reached, reaching } from "./reach.ts";
@@ -25,7 +26,7 @@ type Slots = ReadonlySet<number>;
 export interface World {
   readonly facts: Facts;
   /** The run's own functions, the `kb/` ones over its clock sample. */
-  readonly functions: Readonly<Record<string, DatalogFunction>>;
+  readonly functions: Callables<DatalogFunction>;
   readonly rule: RuleReader;
   /** {@link rule} where only every row will do: what a `not` asks. */
   readonly whole: RuleReader;
@@ -739,33 +740,21 @@ function unpacked(
   return (value) => itemsOf(value).some(each);
 }
 
-function itemsOf(value: Value): readonly Value[] {
-  if (Array.isArray(value)) return value;
-  return value instanceof Map ? [...value] : [];
-}
-
 function planCall(clause: Of<"call">, scope: Scope, world: World): Planned {
-  const run = Object.hasOwn(world.functions, clause.fn)
-    ? world.functions[clause.fn]
-    : functionNamed(clause.fn, world.facts);
-  if (run === undefined) throw new DatalogError(`Unknown function '${clause.fn}'`);
+  const fn = functionNamed(clause.fn, world);
   if (clause.args.some(({ t }) => t === "blank")) {
     throw new DatalogError(`_ is no argument of '${clause.fn}': a call reads values`);
   }
   if (readsGraph(clause.fn) && !isGraph(clause.args[0])) {
-    throw new DatalogError(`'${clause.fn}' reads the graph: write (${clause.fn} $ …)`);
+    throw new DatalogError(`'${clause.fn}' reads the graph: write ${callForm(clause.fn, fn)}`);
   }
-  if (clause.args.length < run.length) {
-    throw new DatalogError(
-      `'${clause.fn}' takes at least ${run.length} arguments, got ${clause.args.length}`,
-    );
-  }
+  checkArguments(clause.fn, fn, clause.args.length);
   const args = clause.args.map((arg) => placeOf(arg, scope, world.facts));
   const needs = slotsIn(args);
   const bind = clause.bind === null ? null : bindIn(clause.bind, scope);
   const binds = new Set(slotsOfBind(bind));
   const each = bind?.k === "each";
-  const call = called(run, args, scope.frame);
+  const call = called(fn.run, args, scope.frame);
   return {
     slots: union(needs, binds),
     binds,

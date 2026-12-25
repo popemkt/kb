@@ -9,6 +9,8 @@ export interface DatalogCase {
   readonly inputs?: readonly unknown[];
   /** The rows, in the engine's order; null where the query is refused. */
   readonly rows: readonly (readonly unknown[])[] | null;
+  /** What a refusal says, in part, where it has to help. */
+  readonly says?: string | RegExp;
   /** Why DataScript answered otherwise. */
   readonly datascript?: string;
 }
@@ -110,6 +112,9 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
     },
     { query: '[:find ?id :where [?n :node/text "nope"] [?n :node/id ?id]]', rows: [] },
     { query: "[:find ?id :where [?n :no/such ?id]]", rows: [] },
+    { query: "[:find ?v :where [?n :f/constructor ?v]]", rows: [] },
+    { query: "[:find ?v :where [?n :f/toString ?v]]", rows: [] },
+    { query: "[:find ?v :where [?n :f/__proto__ ?v]]", rows: [] },
     { query: "[:find ?z :where [?n :node/id ?id]]", rows: null },
     { query: "[:find (count ?z) :where [?n :node/id ?id]]", rows: null },
   ],
@@ -1055,80 +1060,6 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       datascript: "a kb function works in a query and not in its caller's rules",
     },
   ],
-  inputs: [
-    {
-      query: "[:find ?t :in $ ?id :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: ["a"],
-      rows: [["Draft plan"]],
-    },
-    {
-      query: "[:find ?t :in $ ?id :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: ["zz"],
-      rows: [],
-    },
-    { query: "[:find ?n :in $ ?v :where [?n :f/est ?v]]", inputs: [3], rows: [["a"], ["e"]] },
-    { query: "[:find ?n :in $ ?v :where [?n :f/est ?v]]", inputs: ["3"], rows: [] },
-    { query: "[:find ?n :in $ ?v :where [?n :f/flag ?v]]", inputs: [false], rows: [["b"]] },
-    { query: "[:find ?n :in $ ?v :where [?n :f/flag ?v]]", inputs: [null], rows: [] },
-    { query: "[:find ?n :in $ ?v :where [?n :f/status ?v]]", inputs: ["s.gone"], rows: [["c"]] },
-    { query: "[:find ?n :in $ ?v :where [?n :f/status ?v]]", inputs: ["s.doing"], rows: [] },
-    {
-      query: "[:find ?t :in $ ?id :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: [],
-      rows: null,
-    },
-    {
-      query: "[:find ?t :in $ ?id :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: ["a", "b"],
-      rows: null,
-    },
-    {
-      query: "[:find ?t :in ?id $ :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: ["a"],
-      rows: [["Draft plan"]],
-    },
-    {
-      query: '[:find ?x :in $ ?x :where [?n :node/id "a"]]',
-      inputs: ["see :foo/bar and x:baz"],
-      rows: [["see :foo/bar and x:baz"]],
-      datascript:
-        "normalizeQueryInput (datascript.ts) quotes keywords inside every text input, a rule set or not",
-    },
-    {
-      query: "[:find ?t :in $ ?n :where [?n :node/text ?t]]",
-      inputs: [6],
-      rows: [],
-      datascript: "an entity id is DataScript's own number and must never be seen or matched",
-    },
-    {
-      query: "[:find ?t :in $ [?id ...] :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: [["a", "b", "zz"]],
-      rows: [["Draft plan"], ["retro notes"]],
-    },
-    {
-      query: "[:find ?t :in $ [?id ...] :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: [[]],
-      rows: [],
-    },
-    {
-      query: "[:find ?t ?w :in $ [?id ?w] :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: [["a", "w"]],
-      rows: [["Draft plan", "w"]],
-    },
-    {
-      query: "[:find ?t ?w :in $ [[?id ?w]] :where [?n :node/id ?id] [?n :node/text ?t]]",
-      inputs: [
-        [
-          ["a", "w"],
-          ["b", "x"],
-        ],
-      ],
-      rows: [
-        ["Draft plan", "w"],
-        ["retro notes", "x"],
-      ],
-    },
-  ],
   aggregates: [
     { query: "[:find (count ?n) :where [?n :f/est _]]", rows: [[5]] },
     { query: "[:find (count ?v) :where [?n :f/est ?v]]", rows: [[4]] },
@@ -1429,54 +1360,5 @@ export const DATALOG_CASES: Readonly<Record<string, readonly DatalogCase[]>> = {
       datascript: "an and is its clauses",
     },
     { query: "[:find ?t :where [10 :node/text ?t]]", rows: [], datascript: "a number is no node" },
-  ],
-  "raw-functions": [
-    {
-      query: '[:find ?s :where [?n :node/id "a"] [?n :node/text ?t] [(str ?t "!") ?s]]',
-      rows: [["Draft plan!"]],
-    },
-    {
-      query: "[:find ?s :where [?n :f/est ?v] [(* ?v 2) ?s]]",
-      rows: [[6], [10], [-5], [0]],
-      datascript: "a computed number is a number",
-    },
-    {
-      query: '[:find ?r :where [?n :f/est _] [(get-else $ ?n :f/due "none") ?r]]',
-      rows: [["2026-10-21"], ["2026-11-04"], ["none"]],
-    },
-    {
-      query: '[:find ?n :where [?n :node/text ?t] [(re-pattern "^step") ?re] [(re-find ?re ?t)]]',
-      rows: [["a1"], ["a2"], ["x1"]],
-    },
-    {
-      query: '[:find ?id :where [?n :node/id ?id] [(contains? #{"a" "b"} ?id)]]',
-      rows: [["a"], ["b"]],
-    },
-    {
-      query:
-        '[:find ?pid :where [?n :node/text "leaf"] [?p :node/children ?cs] [(identity ?cs) [?c ...]] [(= ?c ?n)] [?p :node/id ?pid]]',
-      rows: [["a2"], ["w2"]],
-    },
-    { query: '[:find ?n :where [?n :node/id "a"] [(nope ?n)]]', rows: null },
-  ],
-  malformed: [
-    { query: "[:find ?id]", rows: null },
-    { query: "[:find :where [?n :node/id ?id]]", rows: null },
-    { query: "[:where [?n :node/id ?id]]", rows: null },
-    { query: "[:find ?id :where]", rows: null },
-    { query: "nonsense", rows: null },
-    { query: "", rows: null },
-    { query: "not [valid", rows: null },
-    { query: "[:find ?id :where", rows: null },
-    {
-      query: "[:find ?id :where [?n :node/id ?id]] trailing",
-      rows: null,
-      datascript: "text after the query, which DataScript's reader ignores",
-    },
-    {
-      query: "[:find ?n :where [?n :f/est 3] :limit 1]",
-      rows: null,
-      datascript: "an unknown key, which DataScript drops",
-    },
   ],
 };

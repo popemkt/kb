@@ -3,7 +3,7 @@
  * point of parse-then-print on any text that parses (DESIGN.md → Query layer;
  * docs/brainstorms/2026-10-20-query-builder, properties 1 and 2).
  */
-import { LIST_TAGS_QUERY, parseEdn, printEdn, readsAsEdn } from "@kb/query";
+import { ednFault, LIST_TAGS_QUERY, parseEdn, printEdn } from "@kb/query";
 import { isCanonicalIr } from "../src/ir/canonical.ts";
 import type { IrQuery } from "../src/ir/ir.ts";
 import { describe, expect, test } from "bun:test";
@@ -62,20 +62,22 @@ describe("property 1: print then parse is the identity on canonical IR", () => {
 
 /**
  * `edn` written again with lexical choices the printer never makes: other
- * whitespace, commas and comments between forms, a `+` on a number, a string
- * character written as its `\uXXXX` escape. Every choice reads the same.
+ * whitespace, commas, comments and dropped values between forms, a number
+ * with a `+`, an `N` or an `M` or in hex, a text of one character as that
+ * character, and any other's as `\uXXXX` escapes. Every choice reads the same.
  */
 function rewrite(edn: Edn, pick: () => number): string {
-  const separators = [" ", "\n  ", ",", " , ", "\t", " ;; note\n"];
+  const separators = [" ", "\n  ", ",", " , ", "\t", " ;; note\n", "\u00a0", ' #_[x "]"] '];
   const join = (items: Edn[]) =>
     items.map((item) => rewrite(item, pick)).join(separators[pick() % separators.length]);
   switch (edn.k) {
     case "str":
+      if (/^\S$/.test(edn.v) && pick() % 2 === 0) return `\\${edn.v}`;
       return `"${Array.from(edn.v, String)
         .map((c) => (pick() % 3 === 0 ? escapeUnits(c) : writeChar(c)))
         .join("")}"`;
     case "num":
-      return edn.v >= 0 && pick() % 2 === 0 ? `+${String(edn.v)}` : String(edn.v);
+      return rewriteNumber(edn.v, pick() % 4);
     case "bool":
       return String(edn.v);
     case "kw":
@@ -94,6 +96,13 @@ function rewrite(edn: Edn, pick: () => number): string {
       return _exhaustive;
     }
   }
+}
+
+function rewriteNumber(n: number, how: number): string {
+  if (how === 1 && n >= 0) return `+${n}`;
+  if (how === 2) return `${n}M`;
+  if (how !== 3 || !Number.isSafeInteger(n)) return String(n);
+  return n < 0 ? `${n}N` : `0x${n.toString(16)}`;
 }
 
 function escapeUnits(c: string): string {
@@ -151,9 +160,13 @@ describe("property 2: parse then print is stable", () => {
 
 describe("whether text reads as EDN", () => {
   test("is whether it is one whole form, before any query is read from it", () => {
-    expect(readsAsEdn("[:find ?id :where [?n :node/id ?id]]")).toBe(true);
-    expect(readsAsEdn("[:find ?id :where")).toBe(false);
-    expect(readsAsEdn("[:find ?id] extra")).toBe(false);
-    expect(readsAsEdn('[:find ?x :where [?n :node/text "unterminated]]')).toBe(false);
+    expect(ednFault("[:find ?id :where [?n :node/id ?id]]")).toBeNull();
+    expect(ednFault("[:find ?id :where")).toBe("line 1, column 1: this '[' is never closed");
+    expect(ednFault("[:find ?id] extra")).toBe(
+      "line 1, column 13: more follows the one value read",
+    );
+    expect(ednFault('[:find ?x\n :where [?n :node/text "unterminated]]')).toBe(
+      "line 2, column 24: this text is never closed",
+    );
   });
 });

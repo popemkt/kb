@@ -30,6 +30,7 @@ import {
   type DomainError,
   type KbNode,
   type NodeId,
+  own,
   present,
   syncDomain,
   placedRank,
@@ -549,7 +550,7 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   ];
   for (const { field, holds } of preconditions) {
     const id = yield* syncDomain(() => resolveFieldIn(graph, field));
-    if ((node.props[id]?.length ?? 0) > 0 !== holds) {
+    if ((own(node.props, id)?.length ?? 0) > 0 !== holds) {
       const message = holds
         ? "The field lost its value before it could be kept"
         : "The field gained a value before it could be added";

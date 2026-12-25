@@ -175,6 +175,7 @@ export {
   shownWalk,
   type ShownRow,
 } from "./contextual-ref.ts";
+export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
