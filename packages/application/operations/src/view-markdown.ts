@@ -130,14 +130,11 @@ export function viewText(
           ),
           (issues) => issues.map(issueText).join("; "),
         );
-  const text = def?.text;
-  if (text === undefined || params === null || Result.isFailure(params))
+  if (def?.text === undefined || params === null || Result.isFailure(params))
     return {
       markdown: `${[...lines, ...settingsAndSubject(ctx, view, host, params, reported)].join("\n")}\n`,
       figure: Effect.succeed(null),
     };
-  return {
-    markdown: `${[...lines, ...text.body(ctx, params.success, host)].join("\n")}\n`,
-    figure: text.figure?.(ctx, params.success, host) ?? Effect.succeed(null),
-  };
+  const { body, figure = Effect.succeed(null) } = def.text(ctx, params.success, host);
+  return { markdown: `${[...lines, ...body].join("\n")}\n`, figure };
 }

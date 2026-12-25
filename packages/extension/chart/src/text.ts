@@ -6,7 +6,7 @@
  * alone.
  */
 import { Effect } from "effect";
-import type { KbContext, ViewText } from "@kb/contracts";
+import { markdownCell, type KbContext, type ViewText } from "@kb/contracts";
 import { queryDefOf, type DomainError } from "@kb/model";
 import type { QueryRecords } from "@kb/query";
 import { chartRecords } from "./records.ts";
@@ -53,7 +53,7 @@ function chartRecordsOf(
   }
 }
 
-/** A value as one table cell: text as it is, anything else as JSON, `|` escaped. */
+/** A value as one table cell (`markdownCell`): text as it is, anything else as JSON, nothing as an empty cell. */
 function cell(value: unknown): string {
   const text =
     value === undefined || value === null
@@ -61,7 +61,7 @@ function cell(value: unknown): string {
       : typeof value === "string"
         ? value
         : JSON.stringify(value);
-  return text.replaceAll("|", "\\|").replaceAll("\n", " ");
+  return markdownCell(text);
 }
 
 /** The rows as a markdown table, the first {@link MAX_TABLE_ROWS} of them. */
@@ -79,9 +79,11 @@ function dataTable({ columns, records }: QueryRecords): readonly string[] {
   return lines;
 }
 
+/** What a chart draws, or why it has nothing to. */
+type ChartRows = ReturnType<typeof chartRecordsOf>;
+
 /** A chart view's body: its encoding, then its data. */
-function chartBody(ctx: KbContext, params: ChartParams): readonly string[] {
-  const data = chartRecordsOf(ctx, params.source);
+function chartBody(ctx: KbContext, params: ChartParams, data: ChartRows): readonly string[] {
   const lines = ["", "## Chart", "", ...describeChartSpec(params.spec), "", "## Data", ""];
   if ("missing" in data) return [...lines, data.missing];
   const source = ctx.index.getNode(params.source ?? "");
@@ -91,22 +93,26 @@ function chartBody(ctx: KbContext, params: ChartParams): readonly string[] {
 }
 
 /** A chart view's figure on a page: its SVG, painted by `painter`. */
-function chartFigure(painter: ChartPainter): NonNullable<ViewText<ChartParams>["figure"]> {
-  return Effect.fn("chart.figure")(function* (ctx: KbContext, params: ChartParams) {
-    // GAP [[01M41TZJ2AG28C2X2DECZ25CN6]]
-    const data = chartRecordsOf(ctx, params.source);
-    if ("missing" in data) return null;
-    return yield* painter
-      .svg(chartSpecWithData(params.spec, data.records, PAGE_BOX))
-      .pipe(Effect.orElseSucceed(() => null));
-  });
-}
+const chartFigure = Effect.fn("chart.figure")(function* (
+  painter: ChartPainter,
+  params: ChartParams,
+  data: ChartRows,
+) {
+  if ("missing" in data) return null;
+  return yield* painter
+    .svg(chartSpecWithData(params.spec, data.records, PAGE_BOX))
+    .pipe(Effect.orElseSucceed(() => null));
+});
 
 /**
  * How a chart view says itself in text: its body, and with a painter its
- * page figure. The chart's `ViewDef.text`, as the family's plugin contributes
- * it for a host's painter.
+ * page figure, both over the rows its query gave once. The chart's
+ * `ViewDef.text`, as the family's plugin contributes it for a host's painter.
  */
 export function chartText(painter: ChartPainter | null): ViewText<ChartParams> {
-  return painter === null ? { body: chartBody } : { body: chartBody, figure: chartFigure(painter) };
+  return (ctx, params) => {
+    const data = chartRecordsOf(ctx, params.source);
+    const body = chartBody(ctx, params, data);
+    return painter === null ? { body } : { body, figure: chartFigure(painter, params, data) };
+  };
 }

@@ -131,9 +131,11 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // the `ref` its handlers read. The manifest is strict, so a page of protocol
 // 13 cannot decode a review that carries one, and its capability lines would
 // show a secret without the reference a person trusts; it reloads first.
+// `extension.list` says what each point is for (`about`), an optional field an
+// earlier page ignores: no new protocol.
 const RECORDED = {
   protocol: 14,
-  fingerprint: "4c4714db027d80e273c3303085fa05fe39f92e10bb830c55c4180b0321257d4d",
+  fingerprint: "fd7451ea286025415efe363349c96a42baa5980308a561ab2925a5d5a5676e7e",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

@@ -10,7 +10,9 @@ import { extensionModule, writeTrustedExtension } from "@kb/test-kit";
 import {
   openKb,
   bunFileSystemLayer,
+  invoke,
   kbRuntimeLayer,
+  registryFor,
   sessionRegistry,
   resetRegistryCache,
 } from "../src/index.ts";
@@ -74,6 +76,26 @@ test("a lock changed while seeding takes effect on the next composition, never w
   } finally {
     resetRegistryCache();
     await rm(at, { recursive: true, force: true });
+  }
+});
+
+test("a registry composed for a root mid-session is the session's own, whatever its store switched", async () => {
+  const root = await mkdtemp(join(tmpdir(), "kb-composition-switched-"));
+  try {
+    const ctx = await openKb(root);
+    // Off as it ships, so a registry blind to the switches would leave it out.
+    const on = await invoke(ctx, { id: "extension.switch", input: { name: "lab", on: true } });
+    expect(on.status).toBe("succeeded");
+    const session = await Effect.runPromise(
+      sessionRegistry(ctx).pipe(Effect.provide(bunFileSystemLayer)),
+    );
+    const composed = await Effect.runPromise(
+      registryFor(root, (id) => ctx.index.getNode(id)).pipe(Effect.provide(bunFileSystemLayer)),
+    );
+    expect(composed).toBe(session);
+  } finally {
+    resetRegistryCache();
+    await rm(root, { recursive: true, force: true });
   }
 });
 

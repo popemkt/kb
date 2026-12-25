@@ -15,6 +15,7 @@ import {
 import { ENGINE_LIMITS, engineKindFor, type EngineKind, type RunStatus } from "@kb/sandbox";
 import { CodeView, grantSentence, type CodeParams } from "@kb/code";
 import {
+  Button,
   useSchema,
   browserHost,
   cn,
@@ -35,11 +36,6 @@ import {
   failureText,
 } from "@kb/ui-sdk";
 import { nodeName } from "@kb/model";
-
-const BUTTON = cn(
-  "rounded-sm px-2 py-1 text-label font-medium outline-none transition duration-100",
-  "focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-default disabled:opacity-40",
-);
 
 const ENGINE_LABEL: Readonly<Record<EngineKind, string>> = {
   quickjs: "Untrusted · QuickJS",
@@ -112,9 +108,8 @@ function CodeHeader({ title, engine, status, trust, showCode, ...on }: HeaderPro
       </span>
       <div className="ml-auto flex items-center gap-1">
         {trust === null ? null : (
-          <button
-            type="button"
-            className={cn(BUTTON, "text-foreground/70 hover:bg-foreground/[0.06]")}
+          <Button
+            variant="ghost"
             title={
               trust.trusted
                 ? "Run this code in QuickJS again, as untrusted"
@@ -124,7 +119,7 @@ function CodeHeader({ title, engine, status, trust, showCode, ...on }: HeaderPro
             onClick={() => on.onTrust(!trust.trusted)}
           >
             {trust.trusted ? "Stop trusting" : "Trust this code"}
-          </button>
+          </Button>
         )}
         <IconButton label="Run again" icon={ArrowClockwiseIcon} size="md" onClick={on.onRunAgain} />
         <IconButton

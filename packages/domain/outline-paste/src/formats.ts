@@ -30,7 +30,8 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
     label: "Markdown",
     mediaType: "text/markdown",
     read: readLoose,
-    write: (items, options) => writeGrammar(items, { fields: "items", breaks: "lines" }, options),
+    write: (items, options) =>
+      writeGrammar(items, { documents: "verbatim", fields: "items", breaks: "lines" }, options),
   },
   {
     id: "plain",
@@ -46,7 +47,11 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
     mediaType: "text/plain",
     read: parseOutline,
     write: (items, options) =>
-      writeGrammar(items, { header: "%%tana%%", fields: "items", breaks: "space" }, options),
+      writeGrammar(
+        items,
+        { header: "%%tana%%", documents: "items", fields: "items", breaks: "space" },
+        options,
+      ),
   },
   {
     id: "logseq",
@@ -54,7 +59,7 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
     mediaType: "text/markdown",
     read: readLoose,
     write: (items, options) =>
-      writeGrammar(items, { fields: "properties", breaks: "lines" }, options),
+      writeGrammar(items, { documents: "items", fields: "properties", breaks: "lines" }, options),
   },
   { id: "json", label: "JSON", mediaType: "application/json", read: readJson, write: writeJson },
 ];

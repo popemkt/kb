@@ -195,9 +195,22 @@ export interface RolePolicy {
 
 export interface ServiceSpec extends KernelSpec, RolePolicy {}
 
+/** What a point is, for a person deciding whether to add to it; the atlas draws it. */
+export interface PointAbout {
+  /** The place, named: "Sidebar sections". */
+  readonly title: string;
+  /** What its contributions are called, in the plural: "sections". */
+  readonly noun: string;
+  /** What a plugin does by adding to it, in one sentence. */
+  readonly summary: string;
+  /** The step of a call it is asked at: "arrive", "shape", "decide", "run" or "react". */
+  readonly at?: string;
+}
+
 export interface PointSpec extends KernelSpec, RolePolicy {
   readonly cardinality: "list" | "keyed" | "single" | "chain";
   readonly combine: string;
+  readonly about?: PointAbout;
   readonly keyBy?: string;
   readonly contract?: effect.StandardSchema.StandardSchemaV1;
 }
@@ -363,17 +376,23 @@ export interface ViewKey<P> {
  */
 export type PlainViewKey<P> = ViewKey<P> & { readonly family?: undefined };
 
-/** How a view says itself on a surface that shows text, from the settings its key read. */
-export interface ViewText<P> {
-  body(ctx: KbContext, params: P, host: KbNode | null): readonly string[];
-  figure?(ctx: KbContext, params: P, host: KbNode | null): effect.Effect.Effect<string | null>;
+/** What a view says of itself where only text shows: both halves, from one reading of its data. */
+export interface ViewSaid {
+  /** The markdown lines under the view's heading. */
+  readonly body: readonly string[];
+  /** Html a page draws above the text, drawn only when a page runs it; null draws nothing. */
+  readonly figure?: effect.Effect.Effect<string | null>;
 }
 
 /** One view a family provides: its key, which names its option in the seed, and its text. */
 export interface ViewDef<P> {
   readonly key: ViewKey<P>;
-  readonly text?: ViewText<P>;
+  /** How it says itself on a surface that shows text, from the settings its key read. */
+  text?(this: void, ctx: KbContext, params: P, host: KbNode | null): ViewSaid;
 }
+
+/** A view's text, as its family writes it ({@link ViewDef.text}). */
+export type ViewText<P> = NonNullable<ViewDef<P>["text"]>;
 
 /**
  * What a family declares of itself, the way a bundled family does: its

@@ -12,13 +12,20 @@ import {
   type WriteOptions,
 } from "../src/index.ts";
 
-type Spec = { text: string; tags?: string[]; fields?: [string, string[]][]; children?: Spec[] };
+type Spec = {
+  text: string;
+  document?: boolean;
+  tags?: string[];
+  fields?: [string, string[]][];
+  children?: Spec[];
+};
 
 /** A tree from a compact spec, every line 0: the writers never read it. */
 function tree(specs: readonly Spec[]): OutlineItem[] {
   return specs.map((spec) => ({
     line: 0,
     text: spec.text,
+    ...(spec.document === undefined ? {} : { document: spec.document }),
     tags: spec.tags ?? [],
     fields: (spec.fields ?? []).map(([name, values]) => ({
       line: 0,
@@ -120,6 +127,52 @@ describe("Markdown", () => {
   test("reads back to the tree it wrote, line breaks included", () => {
     const sample = [...SAMPLE, ...tree([{ text: "one\ntwo", children: [{ text: "under" }] }])];
     expect(readBack("md", md.write(sample, SOURCE))).toEqual(bare(sample));
+  });
+
+  /** A markdown document: headings, a list, a `#word`, and code that holds a `[[`. */
+  const README = [
+    "# Title",
+    "",
+    "Text for [[01KZ0000000000000000000000|Ada]] #now.",
+    "",
+    "- a list",
+    "  - under it",
+    "",
+    "```ts",
+    "const a = [[1], [2]];",
+    "```",
+  ].join("\n");
+
+  test("writes a document at the top level as its text, verbatim", () => {
+    const document = tree([{ text: README, document: true, tags: ["doc"] }]);
+    for (const refs of ["label", "link", "id"] as const) {
+      expect(md.write(document, { ...SOURCE, refs, nodeOf: adaOf })).toBe(README);
+    }
+  });
+
+  test("sets a document apart from the items beside it and under it; one under an item is an item", () => {
+    const sample = tree([
+      { text: "before" },
+      { text: "# One\nbody", document: true, children: [{ text: "child" }] },
+      { text: "# Two", document: true },
+      { text: "after", children: [{ text: "# In\nside", document: true }] },
+    ]);
+    expect(md.write(sample, SOURCE)).toBe(
+      [
+        "- before",
+        "",
+        "# One",
+        "body",
+        "",
+        "- child",
+        "",
+        "# Two",
+        "",
+        "- after",
+        "  - # In",
+        "    side",
+      ].join("\n"),
+    );
   });
 
   test("reads `*` and `+` bullets, a property line and a continuation line", () => {

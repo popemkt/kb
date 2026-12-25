@@ -406,6 +406,25 @@ quotes' installed point declares:
 
 A page contributor names `"kernel": "page"`. Static SDK keys such as
 `ViewPoint` are used directly, without this named-point dependency.
+An extension that declares a point says what it is for in its spec, and marks
+where it draws the contributions, so the atlas shows it beside kb's own:
+
+```tsx
+const beside = yield* ctx.declare("beside", {
+  cardinality: "list",
+  combine: "all, in the order they load",
+  kernel: "page",
+  tier: "T3",
+  about: {
+    title: "Beside a recipe",
+    noun: "panels",
+    summary: "Add a panel next to the steps of the recipe being read.",
+  },
+});
+// in the component that draws them, with pointMark from kb-ext-sdk/page:
+<aside {...pointMark(beside)}>…</aside>;
+```
+
 The [admission contract](../../DESIGN.md#capability-admission) states when a
 requirement is refused and when its absent owner remains a waiting dependency.
 

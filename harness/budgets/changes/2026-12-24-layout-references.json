@@ -1,0 +1,14 @@
+{
+  "reason": "Core declares its layout field a carrier of the reference relation, so @kb/views serves layoutReferences, as @kb/canvas serves canvasReferences (+1481 source bytes in cli-closure, and the page reads the same declaration).",
+  "raise": {
+    "surface": {
+      "@kb/views": 1
+    },
+    "page-eager": {
+      "bytes": 400
+    },
+    "cli-closure": {
+      "bytes": 800
+    }
+  }
+}

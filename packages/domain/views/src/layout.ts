@@ -6,9 +6,16 @@
  * views states the model; this module is its vocabulary and its pure edits.
  */
 import { Result, Schema } from "effect";
-import { SYSTEM_IDS, canonicalJson, firstStr } from "@kb/model";
+import { SYSTEM_IDS, canonicalJson, firstStr, type NodeId, type PropValue } from "@kb/model";
 import { subjectRootOf, subjectRootProps } from "./subject.ts";
-import { NoParams, issueText, paramsIssues, viewKey, type ConfigReport } from "./view-key.ts";
+import {
+  NoParams,
+  issueText,
+  paramsFromProps,
+  paramsIssues,
+  viewKey,
+  type ConfigReport,
+} from "./view-key.ts";
 
 /** The layout plugin's namespace and view keys: what a host imports, never the components. */
 export const LAYOUT_NAMESPACE = "layout";
@@ -128,13 +135,43 @@ function readArrangement(raw: string | undefined, report: ConfigReport): unknown
  * A layout view: a view node naming `layout.grid`, whose arrangement is one
  * text prop (`sys.f.layout`) holding the tree as canonical JSON — the shape a
  * canvas keeps its layout in, so a drag writes one prop atomically. The nodes
- * its panes open live inside that JSON, so the loader derives no mention of
- * them and they have no backlink to the layout. GAP [[01M411FNY9J46BD71N2C5641NB]]
+ * its panes open live inside that JSON, and are references of the layout as
+ * the cards of a canvas are ({@link layoutReferences}).
  */
 export const LayoutView = viewKey(`${LAYOUT_NAMESPACE}.grid`, "Layout", LayoutParams, {
   read: (props, _host, report) => readArrangement(firstStr(SYSTEM_IDS.layoutField)(props), report),
   write: ({ root }) => ({ [SYSTEM_IDS.layoutField]: [{ t: "str", v: canonicalJson(root) }] }),
 });
+
+/**
+ * The ids a kb location holds: each segment after the page's own,
+ * `/node/<id>/<view>`'s two. A page's own word further in
+ * (`/o/<id>/outline`) reads as one too. GAP [[01MAMNH80QD6CZHCWY84MM8N2B]]
+ */
+function pathIds(path: string): NodeId[] {
+  const [, , ...segments] = path.replace(/[?#].*$/u, "").split("/");
+  try {
+    return segments.filter((segment) => segment !== "").map(decodeURIComponent);
+  } catch {
+    // A malformed escape: a path no route reads.
+    return [];
+  }
+}
+
+/**
+ * What a value of the layout field points at: every id its panes' paths
+ * hold, in reading order; none for a value that is no layout. Which page a
+ * path opens is its family's, so each id is read as a node's, and the
+ * reference relation keeps the ones a node has. Core declares its layout
+ * field as a carrier of that relation with it (`refCarriers`), so a node's
+ * References list every layout that shows it.
+ */
+export function layoutReferences(value: PropValue): NodeId[] {
+  const layout = paramsFromProps(LayoutView, { [SYSTEM_IDS.layoutField]: [value] }, null, () => {});
+  return Result.isSuccess(layout)
+    ? layoutPanes(layout.success.root).flatMap(({ path }) => pathIds(path))
+    : [];
+}
 
 /**
  * A node, shown in its default view, or through one view (`view`: a view node

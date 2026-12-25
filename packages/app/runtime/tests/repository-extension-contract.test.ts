@@ -5,6 +5,7 @@
  * switch and its setting are that store's nodes, seeded from its
  * declaration.
  */
+import { NO_SWITCHES } from "@kb/contracts";
 import { beforeEach, afterAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -196,7 +197,7 @@ describe("a repository extension's node", () => {
     });
     try {
       const registry = await Effect.runPromise(
-        registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+        registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
       );
       expect(registry.failures).toEqual([
         {
@@ -226,6 +227,54 @@ describe("a repository extension's node", () => {
       expect(failures).toContainEqual({
         file: "keeper.ts",
         error: expect.stringContaining("can always be switched off"),
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a view whose text is not one function is refused, by name and with what to write", async () => {
+    resetRegistryCache();
+    const root = await rootWith({
+      "older.ts": extensionModule("older", {
+        declaration:
+          '{ name: "older", label: "Older", views: [{ key: { id: "older.page" }, text: { body: () => ["said"] } }] }',
+      }),
+    });
+    try {
+      const { families, failures } = await Effect.runPromise(
+        rootFamilies(root).pipe(Effect.provide(bunFileSystemLayer)),
+      );
+      expect(families.filter(({ source }) => source !== "bundled")).toEqual([]);
+      expect(failures).toContainEqual({
+        file: "older.ts",
+        error: expect.stringMatching(/its view older\.page must say its text with one function/),
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a view that is not one is refused, and the extension beside it still loads", async () => {
+    resetRegistryCache();
+    const root = await rootWith({
+      "hollow.ts": extensionModule("hollow", {
+        declaration: '{ name: "hollow", label: "Hollow", views: [null] }',
+      }),
+      "whole.ts": extensionModule("whole"),
+    });
+    try {
+      const { families, failures } = await Effect.runPromise(
+        rootFamilies(root).pipe(Effect.provide(bunFileSystemLayer)),
+      );
+      expect(
+        families
+          .filter(({ source }) => source !== "bundled")
+          .map(({ declaration }) => declaration.name),
+      ).toEqual(["whole"]);
+      expect(failures).toContainEqual({
+        file: "hollow.ts",
+        error: expect.stringMatching(/^declaration: .*views/),
       });
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -320,7 +369,7 @@ describe("a repository extension's node", () => {
         );
         await trustExtension(root, "hello.ts");
         const registry = await Effect.runPromise(
-          registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+          registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
         );
         expect(registry.families.find(({ name }) => name === "hello")).toMatchObject({
           enabled: true,

@@ -7,10 +7,9 @@
  */
 import { Effect } from "effect";
 import { z } from "zod";
-import { KbCtx, ViewCatalog, type ActionDefinition } from "@kb/contracts";
+import { KbCtx, ViewCatalog, requireNode, type ActionDefinition } from "@kb/contracts";
 import { syncDomain, type DomainError } from "@kb/model";
 import { nodeOpenings, nodePath } from "@kb/views";
-import { requireNode } from "./require-node.ts";
 
 const OpeningSchema = z.object({
   /** What `/node/<id>/<view>` names: a view node's id, or a view type's option; absent, the default. */

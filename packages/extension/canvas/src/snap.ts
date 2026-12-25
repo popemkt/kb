@@ -1,7 +1,9 @@
 /**
  * Snapping for transformed and placed items (DESIGN-UI.md → Canvas), in one
  * module: a pointer's gesture and an agent's placement snap by the same rules.
- * A transform is snapped one of two ways, by what made it:
+ * An item being drawn out snaps the two points it is drawn between
+ * (`snapCanvasPoint`), by the alignment rule below. A transform is snapped
+ * one of two ways, by what made it:
  *
  * - **A carry across the floor plan** (a drag on a card, or an
  *   unconstrained grab), `snapCarry`: alignment on x and y, and surfaces.
@@ -63,25 +65,31 @@ function snapTurn(t: CanvasTransform): CanvasTransform {
   return stepped === angle ? t : { ...t, turn: turnAbout(axis, stepped) };
 }
 
-/** Where an item starts along an axis, and how far it reaches. */
-function spanOf(item: CanvasNode, axis: SnapAxis): { start: number; size: number } {
+/** Where something starts along an axis, and how far it reaches: nowhere, for a point. */
+interface Span {
+  readonly start: number;
+  readonly size: number;
+}
+
+/** An item's span along an axis. */
+function spanOf(item: CanvasNode, axis: SnapAxis): Span {
   if (axis === "x") return { start: item.x, size: item.width };
   if (axis === "y") return { start: item.y, size: item.height };
   return { start: canvasElevation(item), size: canvasDepth(item) };
 }
 
 /**
- * `delta` along `axis` for `moving`, corrected to the nearest alignment with
- * `others` within the tolerance at `zoom`, and the guide it snapped to.
+ * `delta` along `axis` for what spans `own` there, corrected to the nearest
+ * alignment with `others` within the tolerance at `zoom`, and the guide it
+ * snapped to.
  */
 function snapAlong(
   axis: SnapAxis,
-  moving: CanvasNode,
+  own: Span,
   others: readonly CanvasNode[],
   delta: number,
   zoom: number,
 ): { delta: number; guide: SnapGuide | null } {
-  const own = spanOf(moving, axis);
   const start = own.start + delta;
   let best = SNAP_TOL / zoom;
   let correction = 0;
@@ -118,10 +126,25 @@ export function snapCanvasMove(
   dy: number,
   zoom: number,
 ) {
-  const x = snapAlong("x", moving, others, dx, zoom);
-  const y = snapAlong("y", moving, others, dy, zoom);
+  const x = snapAlong("x", spanOf(moving, "x"), others, dx, zoom);
+  const y = snapAlong("y", spanOf(moving, "y"), others, dy, zoom);
   const guides = [x.guide, y.guide].filter((guide) => guide !== null);
   return { dx: x.delta, dy: y.delta, guides };
+}
+
+/**
+ * A point on the floor, snapped on x and y to the edges and centres of
+ * `others`: a corner or a line's end while an item is drawn out.
+ */
+export function snapCanvasPoint(
+  at: { readonly x: number; readonly y: number },
+  others: readonly CanvasNode[],
+  zoom: number,
+) {
+  const x = snapAlong("x", { start: at.x, size: 0 }, others, 0, zoom);
+  const y = snapAlong("y", { start: at.y, size: 0 }, others, 0, zoom);
+  const guides = [x.guide, y.guide].filter((guide) => guide !== null);
+  return { at: { x: at.x + x.delta, y: at.y + y.delta }, guides };
 }
 
 /** The centre of an item's footprint, moved by (`dx`, `dy`). */
@@ -256,7 +279,7 @@ function snapMove(
     const dir = columnOf(t, i);
     const part = dot(t.move, dir);
     if (Math.abs(part) < 1e-9) continue;
-    const aligned = aligns ? snapAlong(axis, lead, others, part, zoom) : null;
+    const aligned = aligns ? snapAlong(axis, spanOf(lead, axis), others, part, zoom) : null;
     if (aligned?.guide) guides.push(aligned.guide);
     const to = aligned?.guide ? aligned.delta : stepped(part);
     move = { x: move.x + dir.x * to, y: move.y + dir.y * to, z: move.z + dir.z * to };

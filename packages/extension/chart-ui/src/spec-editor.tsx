@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { Result } from "effect";
 import { ChartView, type ChartSpec } from "@kb/chart";
 import { issueText, paramsIssues } from "@kb/views";
-import { cn } from "@kb/ui-sdk";
+import { Button, cn } from "@kb/ui-sdk";
 
 /** The spec as a person reads it: indented JSON. */
 function specText(spec: ChartSpec): string {
@@ -35,11 +35,6 @@ function checkSpec(text: string): Checked {
     ? { spec: params.success.spec }
     : { issues: params.failure.map((issue) => issueText({ ...issue, path: issue.path.slice(1) })) };
 }
-
-const BUTTON = cn(
-  "rounded-sm px-2 py-1 text-label font-medium outline-none transition duration-100",
-  "focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-default disabled:opacity-40",
-);
 
 export function SpecEditor({
   spec,
@@ -79,23 +74,18 @@ export function SpecEditor({
           </p>
         ) : null}
         <div className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            className={cn(BUTTON, "text-foreground/60 hover:bg-foreground/[0.06]")}
-            onClick={onClose}
-          >
+          <Button variant="ghost" onClick={onClose}>
             {changed ? "Discard" : "Close"}
-          </button>
-          <button
-            type="button"
-            className={cn(BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90")}
+          </Button>
+          <Button
+            variant="primary"
             disabled={!changed || checked.spec === undefined || saving}
             onClick={() => {
               if (checked.spec !== undefined) onSave(checked.spec);
             }}
           >
             {saving ? "Saving…" : "Save"}
-          </button>
+          </Button>
         </div>
       </div>
       <textarea

@@ -349,6 +349,7 @@ describe("built-in routes", () => {
       "graph.section",
       "ontology.section",
       "canvas.section",
+      "atlas.section",
       "outline.pinned",
       "outline.recent",
       "locations.section",
@@ -405,6 +406,7 @@ describe("the families the page loads", () => {
       "yorha",
       "gallery",
       "days",
+      "atlas",
       "agent",
     ]);
   });
@@ -427,6 +429,7 @@ describe("the families the page loads", () => {
       "yorha",
       "gallery",
       "days",
+      "atlas",
     ]);
   });
 
@@ -459,6 +462,7 @@ describe("the families the page loads", () => {
       "yorha",
       "gallery",
       "days",
+      "atlas",
     ]);
   });
 
@@ -516,6 +520,7 @@ describe("an optional family switched off on the server", () => {
       "yorha",
       "gallery",
       "days",
+      "atlas",
       "agent",
     ]);
   });

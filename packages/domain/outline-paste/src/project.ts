@@ -8,6 +8,7 @@ import {
   SYSTEM_IDS,
   chipTagsOf,
   fieldShowOf,
+  isDocumentOf,
   nodeName,
   nodeWrittenTextOf,
   pinnedFirst,
@@ -37,7 +38,7 @@ export interface ProjectOptions {
 }
 
 /** One item's parts, before its line in tree order is known. */
-type Parts = Pick<OutlineItem, "text" | "tags" | "fields">;
+type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
 /** A node's name where a person reads it, its id when it has none. */
 const named = (id: NodeId, nodeOf: OutlineGraph["nodeOf"]): string => nodeName(id, nodeOf) || id;
@@ -50,16 +51,17 @@ function heldFields(node: NodeLike): [NodeId, NodeLike["props"][string]][] {
 }
 
 /** What a person reads of a row: the node it shows, its words as written out, its chips and the fields it draws. */
-// GAP [[01M9K1JHB4B35S6ZMCYRDGD8H3]] the md codec writes a document as an outline bullet
 function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: boolean): Parts {
   const { nodeOf } = nodes;
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
-  if (!withMarks) return { text, tags: [], fields: [] };
+  const document = isDocumentOf(shown, nodeOf);
+  if (!withMarks) return { text, document, tags: [], fields: [] };
   const drawn = heldFields(shown).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );
   return {
     text,
+    document,
     tags: chipTagsOf(shown, nodeOf).map((tag) => named(tag, nodeOf)),
     fields: pinnedFirst(drawn, ([field]) => field, nodeOf).map(([field, values]) => ({
       line: 0,
@@ -70,10 +72,12 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
 }
 
 /** A row as stored: its own text, every kind it declares, every field it holds, all by id. */
-function source({ row }: ShownRow<NodeLike>, withMarks: boolean): Parts {
-  if (!withMarks) return { text: row.text, tags: [], fields: [] };
+function source({ row }: ShownRow<NodeLike>, { nodeOf }: OutlineGraph, withMarks: boolean): Parts {
+  const document = isDocumentOf(row, nodeOf);
+  if (!withMarks) return { text: row.text, document, tags: [], fields: [] };
   return {
     text: row.text,
+    document,
     tags: typeRefsOf(row),
     fields: heldFields(row).map(([field, values]) => ({
       line: 0,
@@ -108,7 +112,7 @@ export function outlineOfNodes(
     const at = line;
     const parts =
       options.names === "ids"
-        ? source(row, options.fieldsAndTags)
+        ? source(row, nodes, options.fieldsAndTags)
         : reading(row, nodes, options.fieldsAndTags);
     return {
       line: at,

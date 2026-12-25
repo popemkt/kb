@@ -1,7 +1,7 @@
 /**
  * A reference in the text opens in place (DESIGN-UI.md → Contextual
  * references): Alt-click opens the target under its row as a projected row
- * and the pill says so; the keyboard walks it; it is the tab's alone, never
+ * open one level, and the pill says so; the keyboard walks it; it is the tab's alone, never
  * stored, and dropped once the text no longer names it. Expand reference…
  * and Remove reference… act on the references the row's text names, and a
  * removal is one undo step.
@@ -10,9 +10,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { present } from "@kb/model";
+import { present, SYSTEM_IDS } from "@kb/model";
 import {
+  childInstanceKey,
   EXPANSION_STORAGE_KEY,
+  openReferenceKey,
   outlineInstanceKey,
   projectedRowKey,
   syncUiPlugins,
@@ -31,7 +33,11 @@ afterAll(() => syncUiPlugins([]));
 
 const ROW = "n.root-c";
 const TEXT = "See [[n.root-b|Search]] and [[n.root-a]]";
-const OPEN_B = projectedRowKey(ROW, "n.root-b");
+const OPEN_A = openReferenceKey(ROW, "n.root-a");
+const OPEN_B = openReferenceKey(ROW, "n.root-b");
+
+/** A value that names node `v`. */
+const refTo = (v: string) => [{ t: "ref" as const, v }];
 
 describe("a reference in the text opens in place", () => {
   let dom: Window;
@@ -96,7 +102,7 @@ describe("a reference in the text opens in place", () => {
   }
 
   const drawnUnder = () =>
-    [...container.querySelectorAll(`[data-node-block][data-instance-key^="ref:row:${ROW}/"]`)].map(
+    [...container.querySelectorAll(`[data-node-block][data-instance-key^="ref:open:${ROW}/"]`)].map(
       (el) => el.getAttribute("data-node-id"),
     );
 
@@ -118,31 +124,97 @@ describe("a reference in the text opens in place", () => {
     await draw();
     await altClick(pill("n.root-a"));
     await altClick(pill("n.root-b"));
-    expect(drawnUnder()).toEqual(["n.root-b", "n.root-a"]);
+    expect(drawnUnder()).toEqual(["n.root-b", "n.root-a", "n.child-a1", "n.child-a2"]);
     const keys = useOutlineStore
       .getState()
       .getVisibleInstances()
       .map((row) => row.instanceKey);
     const at = keys.indexOf(rowKey());
-    expect(keys.slice(at + 1, at + 3)).toEqual([OPEN_B, projectedRowKey(ROW, "n.root-a")]);
+    expect(keys.slice(at + 1, at + 5)).toEqual([
+      OPEN_B,
+      OPEN_A,
+      childInstanceKey(OPEN_A, "n.child-a1"),
+      childInstanceKey(OPEN_A, "n.child-a2"),
+    ]);
   });
 
-  it("is the tab's alone: never stored", async () => {
+  it("draws the target open, one level, and open again after the reader closed it there", async () => {
+    await draw();
+    await altClick(pill("n.root-a"));
+    // Its children show, and a child with children of its own stays closed.
+    expect(drawnUnder()).toEqual(["n.root-a", "n.child-a1", "n.child-a2"]);
+
+    await act(async () => useOutlineStore.getState().toggleCollapse(OPEN_A));
+    expect(drawnUnder()).toEqual(["n.root-a"]);
+
+    await altClick(pill("n.root-a"));
+    await altClick(pill("n.root-a"));
+    expect(drawnUnder()).toEqual(["n.root-a", "n.child-a1", "n.child-a2"]);
+    // The same node's own row in the tree is as it was.
+    expect(useOutlineStore.getState().isOpen(outlineInstanceKey("n.root-a", outlineNodes()))).toBe(
+      false,
+    );
+  });
+
+  it("opens again though the target is open by default, as one with only an empty field is", async () => {
+    // Tagged with a template, with no value for it: a slot to fill, and nothing to hide.
+    const wires = rankedFixture().map((wire) =>
+      wire.id === ROW ? { ...wire, text: "See [[n.slot]]" } : wire,
+    );
+    const stamps = { createdAt: "2026-01-01", updatedAt: "2026-01-01" };
+    const made = { props: {}, children: [], ...stamps };
+    useGraphStore.getState().hydrateFromWire(
+      [
+        ...wires,
+        {
+          ...made,
+          id: "f.size",
+          text: "size",
+          props: { [SYSTEM_IDS.typeField]: refTo(SYSTEM_IDS.field) },
+        },
+        {
+          ...made,
+          id: "t.box",
+          text: "box",
+          props: {
+            [SYSTEM_IDS.typeField]: refTo(SYSTEM_IDS.tag),
+            [SYSTEM_IDS.fieldsField]: refTo("f.size"),
+          },
+        },
+        { ...made, id: "n.slot", text: "Slot", props: { [SYSTEM_IDS.typeField]: refTo("t.box") } },
+      ],
+      1,
+      "fixtures",
+    );
+    const key = openReferenceKey(ROW, "n.slot");
+    expect(outlineNodes().get("n.slot")?.collapsed).toBe(false);
+    await draw();
+    await altClick(pill("n.slot"));
+    await act(async () => useOutlineStore.getState().toggleCollapse(key));
+    expect(useOutlineStore.getState().isOpen(key)).toBe(false);
+
+    await altClick(pill("n.slot"));
+    await altClick(pill("n.slot"));
+    expect(useOutlineStore.getState().isOpen(key)).toBe(true);
+  });
+
+  it("is the tab's alone: never stored, nor is closing the row it draws", async () => {
     await draw();
     await altClick(pill("n.root-b"));
+    await act(async () => useOutlineStore.getState().toggleCollapse(OPEN_B));
     expect(useOutlineStore.getState().openReferences.has(OPEN_B)).toBe(true);
-    expect(dom.localStorage.getItem(EXPANSION_STORAGE_KEY) ?? "").not.toContain("ref:row:");
+    expect(dom.localStorage.getItem(EXPANSION_STORAGE_KEY) ?? "").not.toContain("ref:open:");
   });
 
   it("is held apart from the open or closed choice of the row it draws", async () => {
     await draw();
     await altClick(pill("n.root-b"));
-    // Opening and closing the drawn target's own row leaves the reference open.
-    await act(async () => useOutlineStore.getState().toggleCollapse(OPEN_B));
-    expect(useOutlineStore.getState().isOpen(OPEN_B)).toBe(true);
+    // Closing and opening the drawn target's own row leaves the reference open.
     await act(async () => useOutlineStore.getState().toggleCollapse(OPEN_B));
     expect(useOutlineStore.getState().isOpen(OPEN_B)).toBe(false);
     expect(drawnUnder()).toEqual(["n.root-b"]);
+    await act(async () => useOutlineStore.getState().toggleCollapse(OPEN_B));
+    expect(useOutlineStore.getState().isOpen(OPEN_B)).toBe(true);
   });
 
   it("is dropped once the row's text no longer names the reference", async () => {

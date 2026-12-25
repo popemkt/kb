@@ -12,7 +12,12 @@ import {
 } from "@kb/canvas";
 import { EMPTY_SELECTION } from "./canvas-selection";
 import { viewOfPan } from "./canvas-camera";
-import { createPointerState, pointerReduce, type PointerContext } from "./canvas-pointer";
+import {
+  createPointerState,
+  pointerReduce,
+  type PointerContext,
+  type PointerResult,
+} from "./canvas-pointer";
 
 const a: CanvasNode = { id: "a", type: "shape", shape: "rect", x: 0, y: 0, width: 100, height: 60 };
 const b: CanvasNode = {
@@ -48,6 +53,7 @@ function draft(
   screens: readonly { x: number; y: number }[],
   on: string | null = null,
   shiftKey = false,
+  free = false,
 ) {
   const [first = { x: 0, y: 0 }, ...rest] = screens;
   let ctx = context(doc);
@@ -66,17 +72,19 @@ function draft(
     ctx,
   );
   const persists: (string | undefined)[] = [];
+  const guides: PointerResult["guides"][] = [];
   for (const screen of rest.slice(0, -1)) {
-    step = pointerReduce(step.state, { type: "pointer/move", screen, shiftKey }, ctx);
+    step = pointerReduce(step.state, { type: "pointer/move", screen, shiftKey, free }, ctx);
     persists.push(step.persist);
+    guides.push(step.guides);
     ctx = context(step.doc ?? ctx.doc);
   }
   const end = pointerReduce(
     step.state,
-    { type: "pointer/end", screen: rest.at(-1) ?? first, shiftKey },
+    { type: "pointer/end", screen: rest.at(-1) ?? first, shiftKey, free },
     ctx,
   );
-  return { end, persists };
+  return { end, persists, guides };
 }
 
 describe("a draft", () => {
@@ -197,6 +205,55 @@ describe("a draft", () => {
       { x: 600, y: 301 },
     ]).end;
     expect(thin.doc?.nodes.at(-1)).toMatchObject({ x: 500, y: 300, width: 100, height: 8 });
+  });
+
+  test("a small item drawn at a corner of another keeps its size: both its points do not snap to that corner", () => {
+    // 4 px either side of a's right and bottom edges, (100, 60).
+    const drawn = draft("rect", [
+      { x: 96, y: 56 },
+      { x: 110, y: 70 },
+      { x: 104, y: 64 },
+      { x: 104, y: 64 },
+    ]);
+    expect(drawn.end.doc?.nodes.at(-1)).toMatchObject({ width: 8, height: 8 });
+    expect(drawn.guides.at(-1)).toEqual([]);
+  });
+
+  test("a drag too short to draw places the preset, though one of its points would snap further from the other", () => {
+    // 7 px long; its start, 4 px off a's right edge, would snap to x = 100 and make it 11.
+    const placed = draft("rect", [
+      { x: 104, y: 150 },
+      { x: 120, y: 150 },
+      { x: 111, y: 150 },
+      { x: 111, y: 150 },
+    ]);
+    expect(placed.end.doc?.nodes.at(-1)).toMatchObject({ x: 24, y: 100, width: 160, height: 100 });
+    expect(placed.guides.at(-1)).toEqual([]);
+  });
+
+  test("the points it is drawn between align with other items, with guides, unless ⌘ or ⇧ is held", () => {
+    // 3 px off a's right edge and b's bottom one, then off b's left edge and centre line.
+    const screens = [
+      { x: 103, y: 63 },
+      { x: 250, y: 20 },
+      { x: 297, y: 27 },
+      { x: 297, y: 27 },
+    ];
+    const snapped = draft("rect", screens);
+    expect(snapped.end.doc?.nodes.at(-1)).toMatchObject({ x: 100, y: 30, width: 200, height: 30 });
+    expect(snapped.guides.at(-1)).toEqual([
+      { axis: "x", pos: 100 },
+      { axis: "y", pos: 60 },
+      { axis: "x", pos: 300 },
+      { axis: "y", pos: 30 },
+    ]);
+    expect(snapped.end.state.snapGuides).toEqual([]);
+
+    const free = draft("rect", screens, null, false, true);
+    expect(free.end.doc?.nodes.at(-1)).toMatchObject({ x: 103, y: 27, width: 194, height: 36 });
+    expect(free.guides.flat()).toEqual([]);
+    const square = draft("rect", screens, null, true);
+    expect(square.end.doc?.nodes.at(-1)).toMatchObject({ x: 103, width: 194, height: 194 });
   });
 
   test("an arrow clicked on an item draws nothing", () => {

@@ -5,6 +5,7 @@
  * its own id (an alias is never listed, so the skill names none), and a
  * `kb <command>` to a command of the CLI.
  */
+import { NO_SWITCHES } from "@kb/contracts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,7 +34,7 @@ test("the skill is named kb and says when to use it", () => {
 
 test("every action the skill names is registered under that id", async () => {
   const registry = await Effect.runPromise(
-    registryFor(root).pipe(Effect.provide(bunFileSystemLayer)),
+    registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
   );
   const entries = new Map(registry.manifestEntries().map((entry) => [entry.id, entry]));
   const named = spans().filter(
