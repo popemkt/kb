@@ -1,6 +1,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "../lib/cn";
+import { useRowTab } from "./row-tab";
 
 /**
  * How big an icon button is: its box and the glyph inside it, together.
@@ -49,6 +50,7 @@ export function IconButton({
   ...rest
 }: IconButtonProps) {
   const { box, glyph } = SIZES[size];
+  const tab = useRowTab();
   return (
     <button
       type="button"
@@ -62,6 +64,7 @@ export function IconButton({
         box,
         className,
       )}
+      tabIndex={tab}
       data-icon-button={size}
       {...rest}
     >

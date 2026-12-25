@@ -69,7 +69,6 @@ export interface PageWrites {
    * particular reading of the node.
    */
   readonly setNodeText: (id: string, text: string, expectedText?: string) => Promise<boolean>;
-  readonly createNodeAfter: (afterId: string) => Promise<void>;
   /**
    * Add a node made with no chosen place (⌘K "Add node" with nothing
    * selected, a picker's new top-level target): it goes under the capture
@@ -113,12 +112,18 @@ export interface PageWrites {
   readonly setFieldTargetQuery: (fieldId: string, edn: string | null) => Promise<void>;
   /**
    * Split the row's text at `cursor` into it and a new row (`"end"`: only
-   * the new row), and edit the new row. `instanceKey` is the row instance
-   * the caret was in: the new row is edited where it is drawn beside or
-   * under that one, which a row under a query result or a reference names
-   * and its node alone does not.
+   * the new row), and edit the new row; at the start of its text the row
+   * keeps its text and the caret, and the new row is an empty one above it.
+   * `instanceKey` is the row instance the caret was in: the new row is
+   * edited where it is drawn beside or under that one, which a row under a
+   * query result or a reference names and its node alone does not. Answers
+   * the empty row it made, or null when it made none.
    */
-  readonly splitNode: (id: string, cursor: number | "end", instanceKey?: string) => Promise<void>;
+  readonly splitNode: (
+    id: string,
+    cursor: number | "end",
+    instanceKey?: string,
+  ) => Promise<string | null>;
   /**
    * Delete the node and its subtree. Answers whether it landed: false when
    * the commit refused it, so a caller that moves the selection past the row

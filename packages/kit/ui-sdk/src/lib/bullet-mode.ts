@@ -272,8 +272,9 @@ function resolveBulletShape(kind: BulletKind, isRef: boolean, glyph: string | nu
   return "dot";
 }
 
-/** What the bullet promises when it is clicked. */
+/** What the bullet promises when it is clicked: the row's children, a query's results, else its fields. */
 function resolveAriaLabel(
+  kind: BulletKind,
   collapsible: boolean,
   collapsed: boolean,
   hasChildren: boolean,
@@ -281,7 +282,8 @@ function resolveAriaLabel(
 ): string | undefined {
   if (!collapsible) return undefined;
   if (!collapsed) return "Collapse";
-  return hasChildren ? `Expand (${childCount} children)` : "Expand results";
+  if (hasChildren) return `Expand (${childCount} children)`;
+  return kind === "query" ? "Expand results" : "Expand fields";
 }
 
 const inked = (percent: number): BulletPaint => ({ colors: [BULLET_INK], percent });
@@ -339,7 +341,13 @@ export function bulletAppearance(input: BulletAppearanceInput): BulletAppearance
     ...resolvePaints(shape, tagColors, input.hasChildren),
     dotSize: input.hasChildren ? BULLET_GEOMETRY.dot.parent : BULLET_GEOMETRY.dot.leaf,
     title: collapsible ? "Click to toggle, Cmd+click to focus" : "Cmd+click to focus",
-    ariaLabel: resolveAriaLabel(collapsible, input.collapsed, input.hasChildren, input.childCount),
+    ariaLabel: resolveAriaLabel(
+      kind,
+      collapsible,
+      input.collapsed,
+      input.hasChildren,
+      input.childCount,
+    ),
   };
 }
 

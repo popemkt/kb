@@ -4,6 +4,7 @@ import { routePointerClick, type Follow } from "../lib/follow";
 import { inlineNodes, type MdNode, type RefLook } from "../lib/md-edit";
 import { KB_TEXT_CLASS } from "../lib/md-inline";
 import { DOCUMENT_CLASSES, documentNodes } from "../lib/md-blocks";
+import { useRowTab } from "./row-tab";
 
 /** DOM attribute names whose React prop is spelled differently. */
 const REACT_PROP: Readonly<Record<string, string>> = {
@@ -11,17 +12,24 @@ const REACT_PROP: Readonly<Record<string, string>> = {
   contenteditable: "contentEditable",
 };
 
-function toReact(node: MdNode, key: number): ReactNode {
-  if (typeof node === "string") return node;
+/** What the browser makes a Tab stop: a link, and a player's controls. */
+const STOPS: ReadonlySet<string> = new Set(["a", "audio", "video"]);
+
+/** `nodes` as React elements; `tab` is where Tab stands with the row they are drawn in (`useRowTab`). */
+function toReact(nodes: readonly MdNode[], tab: 0 | -1): ReactNode[] {
+  return nodes.map((node, key) => (typeof node === "string" ? node : elementOf(node, key, tab)));
+}
+
+function elementOf(node: Exclude<MdNode, string>, key: number, tab: 0 | -1): ReactNode {
   const props: Record<string, unknown> = { key };
+  if (tab === -1 && STOPS.has(node.tag)) props["tabIndex"] = tab;
   for (const [name, value] of Object.entries(node.attrs)) {
     props[REACT_PROP[name] ?? name] = name === "controls" ? true : value;
   }
   // Set through the style object, as the DOM build sets them one by one.
   if (node.vars !== undefined) props["style"] = node.vars;
   if ("contenteditable" in node.attrs) props["suppressContentEditableWarning"] = true;
-  const children = node.children.map(toReact);
-  return createElement(node.tag, props, ...children);
+  return createElement(node.tag, props, ...toReact(node.children, tab));
 }
 
 /**
@@ -38,7 +46,8 @@ export const InlineMarkdown = memo(function InlineMarkdown({
   refs: RefLook;
 }) {
   const nodes = useMemo(() => inlineNodes(text, refs), [text, refs]);
-  return <>{nodes.map(toReact)}</>;
+  const tab = useRowTab();
+  return <>{toReact(nodes, tab)}</>;
 });
 
 interface MdViewProps {
@@ -135,7 +144,7 @@ export const MdDocument = memo(function MdDocument({
         routePointerClick(e, onFollow);
       }}
     >
-      {nodes.map(toReact)}
+      {toReact(nodes, 0)}
     </div>
   );
 });

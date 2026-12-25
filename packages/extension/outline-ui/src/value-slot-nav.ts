@@ -46,28 +46,34 @@ export function registerSlot(el: Element, control: SlotControl): () => void {
 }
 
 const SLOT = "[data-value-slot]";
+/** The values of one field, as its stack draws them. */
+const FIELD_VALUES = "[data-field-values]";
 /** One value of a field with its actions, as its stack draws it. */
 const FIELD_VALUE = "[data-field-value]";
 
-/** The value slots of the fields section a slot sits in, in drawn order. */
-function sectionSlots(slot: Element): HTMLElement[] {
-  const section = slot.closest(FIELDS_SECTION_SELECTOR);
-  if (section === null) return [];
-  return [...section.querySelectorAll(SLOT)].flatMap((el) => {
+/** The value slots drawn in `within`, in drawn order. */
+function slotsIn(within: Element): HTMLElement[] {
+  return [...within.querySelectorAll(SLOT)].flatMap((el) => {
     const html = asInstance(el, HTMLElement);
     return html === undefined ? [] : [html];
   });
 }
 
-/** Where a slot sits among its section's values, or -1. */
-export function slotIndex(slot: Element): number {
-  return sectionSlots(slot).findIndex((el) => el === slot);
+/** The value slots of the fields section a slot sits in. */
+function sectionSlots(slot: Element): HTMLElement[] {
+  const section = slot.closest(FIELDS_SECTION_SELECTOR);
+  return section === null ? [] : slotsIn(section);
 }
 
-/** The slot at `index` in the fields section `section`, or null. */
-export function slotAt(section: Element, index: number): HTMLElement | null {
-  const first = section.querySelector(SLOT);
-  return first === null ? null : (sectionSlots(first)[index] ?? null);
+/** Where a slot sits among its field's values, or -1 when no field draws it. */
+export function slotIndex(slot: Element): number {
+  const stack = slot.closest(FIELD_VALUES);
+  return stack === null ? -1 : slotsIn(stack).findIndex((el) => el === slot);
+}
+
+/** The slot of value `index` in a field's values `stack`, or null. */
+export function slotAt(stack: Element, index: number): HTMLElement | null {
+  return slotsIn(stack)[index] ?? null;
 }
 
 /** The first value slot of field `fieldId`'s row in the fields section `section`, or null. */

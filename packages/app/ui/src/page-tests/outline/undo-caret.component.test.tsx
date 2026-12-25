@@ -16,9 +16,10 @@ import {
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
-import { NodeBlock, outlineNodes, useOutlineStore } from "@kb/outline-ui";
+import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { mutations } from "@/actions/mutations";
 import { useGraphStore } from "@/stores/graph.store";
+import { ForestOutline } from "@/test-support/forest-outline";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -28,19 +29,6 @@ beforeAll(() => syncPagePlugins([outlineUiPlugin]));
 afterAll(() => syncUiPlugins([]));
 
 const ROOTS = ["n.root-a", "n.root-b", "n.root-c"];
-
-/** The forest's rows, each drawn with the rows under it, as a page draws them. */
-function Outline() {
-  useGraphStore((state) => state.wireNodes);
-  const nodes = outlineNodes();
-  const rows = (nodes.get(WORKSPACE_ROOT_ID)?.children ?? []).filter(
-    (id) => !id.startsWith("sys.") && !id.startsWith("lens."),
-  );
-  return rows.map((id) => {
-    const key = outlineInstanceKey(id, nodes);
-    return <NodeBlock key={key} nodeId={id} instanceKey={key} depth={0} />;
-  });
-}
 
 /** The graph as a person reads it: its nodes and their order, their ranks and stamps left out. */
 const graph = () => ({
@@ -181,7 +169,7 @@ describe("⌘Z while a row is edited", () => {
     container = dom.document.createElement("div") as unknown as HTMLElement;
     dom.document.body.appendChild(container as unknown as never);
     root = createRoot(container);
-    await act(async () => root.render(<Outline />));
+    await act(async () => root.render(<ForestOutline />));
   });
   afterEach(() => {
     act(() => root.unmount());

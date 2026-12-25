@@ -45,9 +45,27 @@ export async function createFirstChild(parentId: string): Promise<string | null>
   return first === undefined ? createTransientNode(parentId, null) : createNodeBefore(first);
 }
 
+/** A transient last row of `parentId`, focused: where a page is written on from. */
+export function createLastChild(parentId: string): Promise<string | null> {
+  return createTransientNode(parentId, outlineNodes().get(parentId)?.children.at(-1) ?? null);
+}
+
 /** A transient sibling directly ABOVE the anchor, focused ('O' key). */
 export async function createNodeBefore(beforeId: string): Promise<string | null> {
   return transient(await browserHost().writes.createEmptyNodeBefore(beforeId));
+}
+
+/**
+ * Enter: split row `id` at `cursor` (`PageWrites.splitNode`). The empty row a
+ * split at either end of the text makes is transient, as every empty row the
+ * outline makes is.
+ */
+export async function splitRow(
+  id: string,
+  cursor: number | "end",
+  instanceKey: string,
+): Promise<void> {
+  transient(await browserHost().writes.splitNode(id, cursor, instanceKey));
 }
 
 /**

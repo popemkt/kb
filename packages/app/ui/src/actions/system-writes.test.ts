@@ -86,7 +86,7 @@ describe("the page writes a system node through the commit", () => {
 
     withChildUnderSysTag("n.under-sys");
     const before = present(outlineNodes().get("sys.tag"), "sys.tag").children;
-    await mutations.createNodeAfter("n.under-sys");
+    await mutations.createEmptyNode("n.sys", "n.under-sys");
     const after = present(outlineNodes().get("sys.tag"), "sys.tag").children;
     expect(after).toEqual([...before, expect.any(String)]);
   });
@@ -156,7 +156,7 @@ describe("the page writes a system node through the commit", () => {
     await mutations.updateNodeContent("n.root-c", "edited");
     expect(present(outlineNodes().get("n.root-c"), "n.root-c").text).toBe("edited");
     const parent = present(outlineNodes().get("n.root-a"), "n.root-a");
-    await mutations.createNodeAfter("n.child-a1");
+    await mutations.createEmptyNode("n.root-a", "n.child-a1");
     const after = present(outlineNodes().get("n.root-a"), "n.root-a").children;
     expect(after).toEqual(["n.child-a1", expect.any(String), ...parent.children.slice(1)]);
   });

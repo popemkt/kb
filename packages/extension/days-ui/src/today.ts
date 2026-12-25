@@ -5,7 +5,7 @@
  */
 import { clockSampler } from "@kb/model";
 import { dayKeyAt, DAYS_IDS } from "@kb/days";
-import { browserHost, navigate } from "@kb/ui-sdk";
+import { browserHost, followToPage, navigate } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 import { Effect } from "effect";
 
@@ -57,8 +57,13 @@ export function todayNode(): Promise<string> {
   return dayNode(pageDay());
 }
 
-/** Open today's node in its page, making it first if need be. */
+/**
+ * Open today's node in its page, making it first if need be, ready to be
+ * written: the keyboard goes to the page (`followToPage`).
+ */
 export async function openToday(): Promise<void> {
   const id = await todayNode().catch(() => null);
-  if (id !== null) navigate(nodePath(id));
+  if (id === null) return;
+  navigate(nodePath(id));
+  followToPage();
 }

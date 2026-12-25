@@ -632,7 +632,7 @@ describe("the query builder", () => {
     expect(stored()).toBe(TODO_EDN);
   });
 
-  it("Shift-Tab from a typed operand goes to the slot before it", async () => {
+  it("↑ from the start of a typed operand goes to the slot before it", async () => {
     await mount(
       '[:find ?id :where [?n :node/id ?id] [?n :node/text ?x1] [(kb/includes-ci? ?x1 "Ship")]]',
     );
@@ -642,7 +642,8 @@ describe("the query builder", () => {
       "the operand's editor",
     );
     expect($('[data-qb-editing="text"]')?.contains(typing)).toBe(true);
-    await key(typing, "Tab", { shiftKey: true });
+    dom.window.getSelection().collapse(typing as unknown as never, 0);
+    await key(typing, "ArrowUp");
     expect(dom.window.document.activeElement).toBe(slot("condition"));
     expect(slot("condition").getAttribute("aria-label")).toBe("condition: text");
   });

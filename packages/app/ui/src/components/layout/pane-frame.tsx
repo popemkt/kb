@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   cn,
+  focusPageIn,
   matchRoute,
   NotFound,
   RoutePoint,
@@ -12,6 +13,7 @@ import {
   ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
+import { pageEditor } from "@/stores/page-editor";
 import { scrollRegions } from "@/stores/pane-scroll";
 import { RegionScrollbar } from "./region-scrollbar";
 
@@ -62,6 +64,15 @@ function ScrollRegion({
           scroll && "pb-40",
         )}
         data-main-region={scroll ? "scroll" : "fixed"}
+        onClick={(e) => {
+          // The region's own space, beside the page and after its end, is the
+          // page's to a person: a click there lets go of the row they were in.
+          // A drag that selected text and ended there is no click on it.
+          if (e.target !== e.currentTarget) return;
+          if (document.getSelection()?.isCollapsed === false) return;
+          pageEditor().getState().selectNode(null);
+          focusPageIn(e.currentTarget);
+        }}
       >
         {children}
       </main>

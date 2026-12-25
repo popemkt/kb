@@ -12,6 +12,7 @@ import {
   browserHost,
   dateTarget,
   datesLead,
+  focusIsFree,
   instanceAncestorIds,
   isProjectedRow,
   type LinkTarget,
@@ -326,24 +327,27 @@ function fieldTrigger(
     if (parent === null || instanceKey === undefined) return null;
     const text = `>${typed.query}`;
     const land = landInFieldsOf(instanceKey, parent);
-    const focusIsFree = () => {
+    const { getPreviousVisibleInstance, getNextVisibleInstance } = useOutlineStore.getState();
+    const beside = (getPreviousVisibleInstance(instanceKey) ?? getNextVisibleInstance(instanceKey))
+      ?.instanceKey;
+    /** The keyboard is still this line's, or where the line's going left it: the person went nowhere. */
+    const mayLand = () => {
       const { activeInstanceKey, selectedInstanceKey } = useOutlineStore.getState();
+      if (activeInstanceKey !== null) return activeInstanceKey === instanceKey;
+      if (selectedInstanceKey !== null && selectedInstanceKey !== beside) return false;
       const focused = document.activeElement;
-      return (
-        activeInstanceKey === instanceKey ||
-        (selectedInstanceKey === null &&
-          (focused === document.body || focused?.isConnected !== true))
-      );
+      const at = focused?.isConnected === true ? focused : null;
+      return focusIsFree(at) || (at !== null && at.getAttribute("data-instance-key") === beside);
     };
     return {
       nodeId: parent,
       conversion: {
         remove: (writes) => writes.deleteNode(row.nodeId, { parent, text }),
         land: (fieldId) => {
-          if (focusIsFree()) land(fieldId);
+          if (mayLand()) land(fieldId);
         },
         refused: () => {
-          if (focusIsFree() && outlineNodes().get(row.nodeId)?.parentId === parent) {
+          if (mayLand() && outlineNodes().get(row.nodeId)?.parentId === parent) {
             useOutlineStore.getState().activateNode(row.nodeId, text.length, instanceKey);
           }
         },

@@ -7,6 +7,8 @@ import {
   nodeTagColors,
   OpenNodeContext,
   type OutlineNode,
+  rowName,
+  schemaOf,
   schemaZoomKind,
   useFrameView,
   useNodePaletteOpen,
@@ -16,9 +18,9 @@ import {
 } from "@kb/ui-sdk";
 import { PageBackdrop } from "@kb/appearance-kit";
 import { isQueryNode } from "@kb/model";
-import type { FrameViewKey } from "@kb/views";
-import { useOutlineNode, outlineNodes } from "./outline.store";
-import { createTransientNode } from "./editing-writes";
+import { projectsRows, type FrameViewKey } from "@kb/views";
+import { leaveOutlinePage, useOutlineNode } from "./outline.store";
+import { createLastChild } from "./editing-writes";
 import { Breadcrumbs } from "./breadcrumbs";
 import { FrameViewSlot } from "./frame-view-slot";
 import { NodeBlock } from "./node-block";
@@ -33,6 +35,7 @@ import { setOutlineHost } from "./outline-hosts";
 import { useLeadsOutlines, useOutlineHost } from "./outline-host";
 import { takesRows } from "./takes-rows";
 import { GhostRow } from "./ghost-row";
+import { RowTree } from "./row-tree";
 
 /** What only a definition's page draws, loaded when one is open. */
 const SchemaSection = lazy(() =>
@@ -49,8 +52,9 @@ const ReferencesSection = lazy(() =>
  * are its results, as under a query row, and they are not children to add to.
  */
 function RootRows({ root, view }: { root: OutlineNode; view: FrameViewKey | null }) {
-  if (!isQueryNode(root)) return <FrameViewSlot frameId={root.id} depth={0} />;
-  return (
+  const schema = usePageGraph(schemaOf);
+  const isQuery = isQueryNode(root);
+  const rows = isQuery ? (
     <QueryResultsSection
       nodeId={root.id}
       depth={-1}
@@ -59,26 +63,36 @@ function RootRows({ root, view }: { root: OutlineNode; view: FrameViewKey | null
         <NodeBlock key={instanceKey} nodeId={nodeId} instanceKey={instanceKey} depth={depth} />
       )}
     />
+  ) : (
+    <FrameViewSlot frameId={root.id} depth={0} />
+  );
+  // A table's or a board's cells are its own to walk; rows are a tree.
+  if (projectsRows(view)) return rows;
+  const label = root.id === WORKSPACE_ROOT_ID ? "Home" : rowName(root, schema);
+  return (
+    <RowTree label={label} empty={!isQuery && root.children.length === 0}>
+      {rows}
+    </RowTree>
   );
 }
 
 /**
- * The ghost row under a page's rows, which adds one at the end. The page's
- * background is not a create target, only the row is (F14), and its handler
- * is its own, with no guard (F1). On a page with no rows yet it is the first
- * row's place, and says so at rest.
+ * The ghost row under a page's rows, which adds one at the end, drawn at rest
+ * so the page always shows where to write. The page's background is not a
+ * create target, only the row is (F14), and its handler is its own, with no
+ * guard (F1). For a finger it is as tall to hit as a finger needs, reaching
+ * down into the page's space, and drawn as the one row it is.
  */
 function CreateStrip({ parentId }: { readonly parentId: string }) {
   const empty = useOutlineNode(parentId)?.children.length === 0;
-  const create = useCallback(() => {
-    void createTransientNode(parentId, outlineNodes().get(parentId)?.children.slice(-1)[0] ?? null);
-  }, [parentId]);
+  const create = useCallback(() => void createLastChild(parentId), [parentId]);
   return (
     <GhostRow
       depth={0}
       label="New node"
-      atRest={empty}
+      atRest
       onAdd={create}
+      className="pointer-coarse:pb-[calc(2.75rem-var(--kb-row-h))]"
       data-create-child-zone={parentId}
       data-create-empty={empty || undefined}
     />
@@ -100,6 +114,8 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   const host = useOutlineHost();
   const slotChain = useSlotChain();
   const open = useContext(OpenNodeContext);
+  // Before the host is told of its next page: the one it leaves is still its own.
+  useEffect(() => () => leaveOutlinePage(host, rootProp), [host, rootProp]);
   useEffect(() => {
     setOutlineHost(host, { root: rootProp ?? null, chain: slotChain, open });
     return () => setOutlineHost(host, null);

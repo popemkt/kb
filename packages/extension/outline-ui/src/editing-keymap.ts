@@ -14,7 +14,7 @@
  */
 import { keyCallOf, type KeyCall, type VerticalNavDecision } from "@kb/ui-sdk";
 import type { KeyChordEvent, Keymap } from "@kb/keybindings";
-import type { VisibleInstance } from "./visible-instances";
+import type { InstanceRef, VisibleInstance } from "./visible-instances";
 
 /** What the row looks like to the keymap. Offsets are SERIALIZED offsets. */
 export interface EditingKeyContext {
@@ -36,13 +36,19 @@ export interface EditingKeyContext {
   /** The text the row shows and edits (`rowTextOf`); `cursor` is an offset into it. */
   readonly text: string;
   readonly childCount: number;
+  /** Whether the row can open: it has rows, results or fields to show (`OutlineNode.collapsed`). */
+  readonly canOpen: boolean;
+  /** Whether the row is closed where it is drawn. */
   readonly collapsed: boolean;
-  readonly tagCount: number;
   readonly parentId: string | null;
   /** Index among the parent's children; -1 when no parent row holds this one. */
   readonly siblingIndex: number;
+  /** The last row under a row the outline draws, and not under the page itself. */
+  readonly endsItsParent: boolean;
   readonly previousInstance: VisibleInstance | null;
   readonly nextInstance: VisibleInstance | null;
+  /** The page's title, when this is the page's first row and one stands before it (`titleBefore`). */
+  readonly title: InstanceRef | null;
   /** Length of the text a row shows, by row id. */
   readonly textLengthOf: (nodeId: string) => number;
   /**
@@ -136,6 +142,24 @@ function structural(
   return (ctx) => (ctx.projectedRow && swallows(ctx) ? CLAIM : intent(ctx));
 }
 
+/**
+ * Enter. Expanded parent ⇒ first child; otherwise sibling-after (D07). A row
+ * whose text is not its own is never cut: Enter only opens the next row. An
+ * empty row that ends its parent's rows is the way out of them: it moves out
+ * a level, rather than another blank being added under it.
+ */
+function enterIntent(ctx: EditingKeyContext): EditingIntent {
+  if (ctx.endsItsParent && ctx.text === "" && ctx.childCount === 0) {
+    return { type: "outdent", nodeId: ctx.nodeId, cursor: 0 };
+  }
+  return {
+    type: "split",
+    nodeId: ctx.nodeId,
+    instanceKey: ctx.instanceKey,
+    cursor: ctx.ownsText(ctx.nodeId) ? ctx.cursor : "end",
+  };
+}
+
 /** Delete the subtree and hand focus to a surviving neighbour. */
 function deleteSubtree(ctx: EditingKeyContext): EditingIntent {
   return { type: "deleteSubtree", nodeId: ctx.nodeId, instanceKey: ctx.instanceKey };
@@ -184,21 +208,20 @@ function deleteIntent(ctx: EditingKeyContext): EditingIntent | null {
 }
 
 /**
- * A modified arrow reveals or hides: up closes an open parent, else leaves for
- * the enclosing page; down opens a closed row that has something to show —
- * children OR tags, since a tagged childless row still has field rows.
- * Neither is ever native, so a row with nothing to reveal still claims the key.
+ * A modified arrow reveals or hides: up closes an open row, else leaves for
+ * the enclosing page; down opens a closed row that can open. Neither is ever
+ * native, so a row with nothing to reveal still claims the key.
  */
 function revealIntent(ctx: EditingKeyContext, key: string): EditingIntent {
   if (key === "ArrowUp") {
-    if (ctx.childCount > 0 && !ctx.collapsed) {
+    if (ctx.canOpen && !ctx.collapsed) {
       return { type: "toggleCollapse", nodeId: ctx.nodeId, instanceKey: ctx.instanceKey };
     }
     return ctx.parentId === null
       ? { type: "claim" }
       : { type: "zoomToParent", parentId: ctx.parentId, host: ctx.host };
   }
-  if (ctx.collapsed && (ctx.childCount > 0 || ctx.tagCount > 0)) {
+  if (ctx.canOpen && ctx.collapsed) {
     return { type: "toggleCollapse", nodeId: ctx.nodeId, instanceKey: ctx.instanceKey };
   }
   return { type: "claim" };
@@ -207,7 +230,8 @@ function revealIntent(ctx: EditingKeyContext, key: string): EditingIntent {
 /**
  * A bare arrow crosses rows only from the outermost visual line (D10/D11).
  * What is drawn between two rows is crossed on the way: going down, this
- * row's own field values; coming up, the values of the row above.
+ * row's own field values; coming up, the values of the row above. Above the
+ * page's first row is its title, selected.
  */
 function crossRowIntent(ctx: EditingKeyContext, key: string): EditingIntent | null {
   const decision = ctx.readVerticalDecision(key);
@@ -216,7 +240,11 @@ function crossRowIntent(ctx: EditingKeyContext, key: string): EditingIntent | nu
     return { type: "enterFields", instanceKey: ctx.instanceKey, which: "first" };
   }
   const neighbour = decision.direction === -1 ? ctx.previousInstance : ctx.nextInstance;
-  if (neighbour === null) return null;
+  if (neighbour === null) {
+    return decision.direction === -1 && ctx.title !== null
+      ? { type: "select", ...ctx.title }
+      : null;
+  }
   if (decision.direction === -1 && ctx.fieldSlotsOf(neighbour.instanceKey) > 0) {
     return { type: "enterFields", instanceKey: neighbour.instanceKey, which: "last" };
   }
@@ -245,17 +273,7 @@ const EDITING_INTENTS = new Map<string, IntentOf>([
       cursor: ctx.cursor,
     }),
   ],
-  // Expanded parent ⇒ first child; otherwise sibling-after (D07). A row whose
-  // text is not its own is never cut: Enter only opens the next row.
-  [
-    "split",
-    structural((ctx) => ({
-      type: "split",
-      nodeId: ctx.nodeId,
-      instanceKey: ctx.instanceKey,
-      cursor: ctx.ownsText(ctx.nodeId) ? ctx.cursor : "end",
-    })),
-  ],
+  ["split", structural(enterIntent)],
   // A new row above: its place is the row's, so a projected row has none.
   ["create-before", structural((ctx) => ({ type: "createBefore", nodeId: ctx.nodeId }))],
   ["outdent", structural((ctx) => ({ type: "outdent", nodeId: ctx.nodeId, cursor: ctx.cursor }))],

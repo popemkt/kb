@@ -1097,12 +1097,52 @@ describe("a date value keeps the slot's keys", () => {
     expect(leaked).toBe(0);
   });
 
-  it("Tab sets the date and moves on", async () => {
+  it("Tab from the last value is the page's, and leaving sets the date", async () => {
     const input = await editDate("2026-10-01");
     await press(input, "ArrowDown");
-    await press(input, "Tab");
+    const tab = new dom.window.KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      input.dispatchEvent(tab as unknown as Event);
+    });
+    expect(tab.defaultPrevented).toBe(false);
+    // The browser moves the focus on, which happy-dom does not.
+    await act(async () => input.blur());
     expect(committed).toEqual([{ t: "str", v: "2026-10-02" }]);
-    expect(calls).toEqual(["leave:down"]);
+    expect(calls).toEqual([]);
+  });
+
+  it("Enter on a text that is no date keeps the keyboard on the value", async () => {
+    const input = await editDate("2026-10-01");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")?.set?.call(
+        input,
+        "zzz",
+      );
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+    await press(input, "Enter");
+    expect(committed).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(dom.window.document.activeElement).toBe(
+      container.querySelector<HTMLElement>("[data-value-slot]"),
+    );
+  });
+
+  it("a day pressed in the calendar keeps the keyboard on the value", async () => {
+    await editDate("2026-10-01");
+    const day = present(
+      container.querySelector<HTMLElement>('[data-date="2026-10-05"]'),
+      "the day's button",
+    );
+    await act(async () => day.click());
+    expect(committed).toEqual([{ t: "str", v: "2026-10-05" }]);
+    expect(dom.window.document.activeElement).toBe(
+      container.querySelector<HTMLElement>("[data-value-slot]"),
+    );
   });
 
   it("Escape leaves without setting, and no key reaches the outline behind", async () => {

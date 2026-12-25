@@ -153,6 +153,12 @@ interface GraphState extends PageGraphState {
   typedLast: (edited: string | null) => boolean;
   /** Drop an entry whose undo or redo was refused: it can be neither taken back nor made again. */
   dropUndo: (entry: UndoEntry) => void;
+  /**
+   * Leave `id` out of the history: the empty row a gesture made has gone
+   * again with nothing in it (`PageGraphPort.drop`), so taking the gesture
+   * back, or making it again, does the rest of what it did, if anything.
+   */
+  forgetNode: (id: string) => void;
 }
 
 /** Data half of `GraphState` — every member that is not a function. */
@@ -210,19 +216,8 @@ export function providePageProjection(next: PageProjection): void {
  */
 export function withdrawPageProjection(leaving: PageProjection): void {
   if (pageProjection() !== leaving) return;
-  leavePage(leaving);
+  leaving.leave();
   installed.withdraw(leaving);
-}
-
-/**
- * The page is about to leave where it stands: `projection` lets go of its
- * focus, and the empty row it minted there, if any, is pruned while the page
- * still shows it — a transaction of this store's own, which the projection
- * follows like any other.
- */
-function leavePage(projection: PageProjection = pageProjection()): void {
-  const minted = projection.leave(now());
-  if (minted !== null) applyTx([], [minted]);
 }
 
 /** What the page shows of the graph now (`shownNodesOf`), each row at its default collapse. */
@@ -367,7 +362,7 @@ function refreshFromWire(wireNodes: WireNode[], rev: number, virtual?: readonly 
 
 function setOntologyScope(id: string | null): void {
   if (now().ontologyId === id) return;
-  leavePage();
+  pageProjection().leave();
   moveTo("scope", scopeMove(now(), id));
 }
 
@@ -441,18 +436,17 @@ function reach(id: string): boolean {
 
 /** Leave the scope by `move` (`reachMove`), saying so. */
 function leaveScopeBy(move: Partial<GraphStateData>): void {
-  leavePage();
+  pageProjection().leave();
   moveTo("scope", move);
   toast("Left the ontology to follow that node");
 }
 
 /**
  * Stand the page at `rootNodeId`: the projection lets go of where the page
- * is, then lands at where it will be, then this store moves, in one write.
+ * is, then this store moves, in one write.
  */
-function standAt(at: "zoom" | "home", rootNodeId: string): void {
-  leavePage();
-  pageProjection().arrive(at, { ...now(), rootNodeId });
+function standAt(rootNodeId: string): void {
+  pageProjection().leave();
   useGraphStore.setState({ rootNodeId });
 }
 
@@ -485,7 +479,7 @@ function zoomHome(): void {
 function standAtLocation(at: OutlineLocation): void {
   const { rootNodeId, homeRootId } = now();
   const target = at.zoom ?? homeRootId;
-  if (target !== rootNodeId) standAt(at.zoom === null ? "home" : "zoom", target);
+  if (target !== rootNodeId) standAt(target);
 }
 
 /**
@@ -634,6 +628,21 @@ function dropUndo(entry: UndoEntry): void {
   }));
 }
 
+/** Whether `action` writes node `id` itself: adds, changes, moves or deletes it. */
+function writesNode(action: ActionRequest, id: string): boolean {
+  const { input } = action;
+  return typeof input === "object" && input !== null && "id" in input && input.id === id;
+}
+
+function forgetNode(id: string): void {
+  typing = typing.filter((run) => run.nodeId !== id);
+  const { undoStack, redoStack } = now();
+  // An entry is its write's identity, which the rows' own histories hold: it stays, saying less.
+  for (const entry of [...undoStack, ...redoStack]) {
+    entry.inverse = entry.inverse.filter((action) => !writesNode(action, id));
+  }
+}
+
 export const useGraphStore = create<GraphState>()(() => ({
   ...initialGraphState,
   hydrateFromWire,
@@ -653,6 +662,7 @@ export const useGraphStore = create<GraphState>()(() => ({
   joinTyping,
   typedLast,
   dropUndo,
+  forgetNode,
 }));
 
 // The projection a plugin provides is the one this store tells.

@@ -28,6 +28,7 @@ import {
   type SchemaIndex,
   schemaOfGraph,
   WORKSPACE_ROOT_ID,
+  MAIN_PANE,
 } from "@kb/ui-sdk";
 
 /** One pane's report, as a view last made it. */
@@ -96,7 +97,6 @@ const none = (): Promise<string | null> => Promise.resolve(null);
 const INERT_WRITES: PageWrites = {
   updateNodeContent: done,
   setNodeText: refused,
-  createNodeAfter: done,
   addTagField: done,
   removeTagField: done,
   setTagColor: done,
@@ -104,7 +104,7 @@ const INERT_WRITES: PageWrites = {
   addFieldTargetTag: done,
   removeFieldTargetTag: done,
   setFieldTargetQuery: done,
-  splitNode: done,
+  splitNode: none,
   deleteNode: refused,
   mergeNextIntoThis: done,
   mergeWithPrevious: done,
@@ -245,6 +245,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     nodePaletteOpen: () => false,
     nodePaletteStep: () => null,
     nodeCommands: () => [],
+    focusedPane: () => MAIN_PANE,
     navigatePane: () => {},
     viewCatalog: () => ({ keyOf: () => null }),
     writes: INERT_WRITES,

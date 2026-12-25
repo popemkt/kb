@@ -32,9 +32,9 @@ export function Workspace() {
     <>
       {bodies}
       {only !== undefined && panes.length === 1 ? (
-        <PaneMount element={elementOf(only.id)} />
+        <PaneMount element={elementOf(only.id)} focused />
       ) : (
-        <LazyPart fallback={<PaneMount element={elementOf(focused)} />}>
+        <LazyPart fallback={<PaneMount element={elementOf(focused)} focused />}>
           <LayoutGrid
             tree={layout}
             focused={focused}

@@ -65,7 +65,7 @@ describe("a field row's glyph", () => {
     expect(button.tagName).toBe("BUTTON");
     expect(button.getAttribute("aria-label")).toBe("Configure field status");
     expect(button.getAttribute("title")).toBe("Configure field status");
-    expect(button.getAttribute("tabindex")).toBeNull();
+    expect(button.getAttribute("tabindex")).toBe("0");
     expect(button.getAttribute("data-icon-button")).toBe("md");
   });
 

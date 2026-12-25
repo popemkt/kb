@@ -26,6 +26,7 @@ import { usePaneScreenThrough, type PaneCarryOut, type PaneReport } from "./lib/
 import { schemaOf, type SchemaIndex } from "./lib/schema";
 import type { NodeMap, OutlineNode } from "./lib/types";
 import type { PageGraphState } from "./lib/page-graph";
+import { usePane } from "./lib/pane";
 import type { Appearance, Prefs } from "./lib/theme";
 import { browserHost, type BrowserHost } from "./host";
 import { type FrameViewKey, FRAME_VIEW_FAMILY, isFrameViewKey } from "@kb/views";
@@ -234,6 +235,12 @@ export function useViewSettingsFrame(): string | null {
 /** Whether the node palette is open. */
 export function useNodePaletteOpen(): boolean {
   return useHostValue((host) => host.nodePaletteOpen());
+}
+
+/** Whether the pane the caller is drawn in is the focused one (`BrowserHost.focusedPane`). */
+export function usePaneFocused(): boolean {
+  const pane = usePane();
+  return useHostValue((host) => host.focusedPane() === pane);
 }
 
 /** The frame views provided, in their pickers' order: live, as `ViewPoint` holds them. */

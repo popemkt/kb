@@ -37,6 +37,7 @@ import {
   type ValueSurfaceProps,
   nameIn,
   HANGING_GLYPH,
+  useRowTab,
 } from "@kb/ui-sdk";
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { parseDateInput, parseDay } from "@kb/model";
@@ -510,6 +511,7 @@ function useLongValue(viewRef: React.RefObject<HTMLDivElement | null>, text: str
  * the value; the full url is the title.
  */
 function UrlLink({ href }: { href: string }) {
+  const tab = useRowTab();
   return (
     <a
       className={cn(
@@ -518,6 +520,7 @@ function UrlLink({ href }: { href: string }) {
         "underline decoration-primary/25 underline-offset-2 hover:decoration-primary/60",
       )}
       href={href}
+      tabIndex={tab}
       title={href}
       target="_blank"
       rel="noopener noreferrer"
@@ -554,11 +557,13 @@ export function NumberSurface(props: ValueSurfaceProps) {
  */
 export function CheckboxSurface({ value }: ValueSurfaceProps) {
   const on = value.t === "bool" && value.v;
+  const tab = useRowTab();
   return (
     <span className="flex h-6 items-center px-1">
       <button
         type="button"
         role="checkbox"
+        tabIndex={tab}
         aria-checked={on}
         aria-label={on ? "Checked" : "Unchecked"}
         className="group/check flex shrink-0 rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
@@ -652,6 +657,7 @@ export function ColorSwatchEditor({
 }) {
   const current = value.trim();
   const [custom, setCustom] = useState(current);
+  const tab = useRowTab();
 
   return (
     <div
@@ -666,6 +672,7 @@ export function ColorSwatchEditor({
           <button
             key={hex}
             type="button"
+            tabIndex={tab}
             title={hex}
             aria-label={`Set color ${hex}`}
             aria-pressed={selected}
@@ -687,6 +694,7 @@ export function ColorSwatchEditor({
       <input
         type="text"
         value={custom}
+        tabIndex={tab}
         spellCheck={false}
         placeholder="#hex"
         aria-label="Custom color hex"
@@ -816,7 +824,7 @@ function UnresolvedRefChip({ refId, display }: { refId: string; display: string 
 /**
  * A ref value: one of four states. While the slot edits, the search; at rest,
  * the target's row, the unresolved chip, or the quiet placeholder of an unset
- * slot, which the slot opens when it receives focus (`opensOnFocusWhenEmpty`).
+ * slot.
  *
  * The field's declared targets are an *input* to candidate resolution, never
  * a filter over its output — lib/refs owns membership (`refSearchOf`), and a

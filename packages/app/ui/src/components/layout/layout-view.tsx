@@ -49,7 +49,7 @@ export function LayoutViewSurface({ params }: ViewProps<LayoutParams>) {
     <div className="relative flex h-full min-h-0 flex-col" data-layout-view="dashboard">
       {bodies}
       {only !== undefined && panes.length === 1 ? (
-        <PaneMount element={elementOf(only.id)} />
+        <PaneMount element={elementOf(only.id)} focused={focused === only.id} />
       ) : (
         <Suspense fallback={null}>
           <LayoutGrid

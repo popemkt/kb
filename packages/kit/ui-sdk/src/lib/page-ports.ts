@@ -34,12 +34,8 @@ import type { NodeMap } from "./types";
  *
  * - `follow(change, prev, next)` — the replica or scope moves from `prev` to
  *   `next`;
- * - `leave(from)` — the page is about to leave `from`: let go of the focus,
- *   and answer the empty row it minted that `from` still shows, if any. The
- *   store prunes that row as a write of its own before it moves, so a
- *   projection makes no write while the page moves;
- * - `arrive(at, to)` — the page is about to stand at `to`, zoomed to
- *   `to.rootNodeId`: land the focus there;
+ * - `leave()` — the page is about to leave where it stands: the row it held
+ *   there is let go of, and the empty rows it minted go (`PageGraphPort.drop`);
  * - `subscribe(listener)` — a change to what it holds of its own;
  * - `rows(graph)` — the rows it shows of `graph`: what the page shows
  *   (`shownNodesOf`), each open or closed as it holds them;
@@ -49,8 +45,7 @@ import type { NodeMap } from "./types";
  */
 export interface PageProjection {
   readonly follow: (change: GraphChange, prev: PageGraphState, next: PageGraphState) => void;
-  readonly leave: (from: PageGraphState) => string | null;
-  readonly arrive: (at: "zoom" | "home", to: PageGraphState) => void;
+  readonly leave: () => void;
   readonly subscribe: (listener: () => void) => () => void;
   readonly rows: (graph: ScopeSource) => NodeMap;
   readonly reveal: (id: string) => void;
@@ -64,8 +59,7 @@ export interface PageProjection {
  */
 export const EMPTY_PROJECTION: PageProjection = {
   follow: () => undefined,
-  leave: () => null,
-  arrive: () => undefined,
+  leave: () => undefined,
   subscribe: () => () => undefined,
   rows: (graph) => shownNodesOf(graph),
   reveal: () => undefined,
@@ -109,6 +103,8 @@ interface PageEditorState extends EditorTextVerbs {
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
   readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
   readonly expandAncestors: (...ids: readonly string[]) => void;
+  /** The person made row `id` empty, to be written: it goes again if it is left so. */
+  readonly markTransient: (id: string) => void;
   readonly isOpen: (instanceKey: string) => boolean;
   readonly toggleCollapse: (instanceKey: string) => void;
 }
@@ -137,6 +133,7 @@ const IDLE: PageEditorState = {
   selectNode: () => undefined,
   activateNode: () => undefined,
   expandAncestors: () => undefined,
+  markTransient: () => undefined,
   isOpen: () => false,
   toggleCollapse: () => undefined,
 };

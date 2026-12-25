@@ -474,8 +474,8 @@ function DayDot({
 /**
  * Opens a row's day when it becomes selected, or when the selected row
  * moves to another day; draws nothing. A selection already there when the
- * day is drawn is not followed: arriving at a page selects its first row,
- * and the calendar opens at today all the same.
+ * day is drawn is not followed: paging back to its month opens the day paged
+ * to all the same.
  */
 function FollowSelection({
   rowId,

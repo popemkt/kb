@@ -644,8 +644,8 @@ describe("outline editing keymap (characterization)", () => {
     });
 
     it("Meta+ArrowDown on a row with nothing to reveal is claimed and inert", async () => {
-      // No children and no tags: tags alone make a childless row expandable,
-      // which is why this case cannot use one of the tagged fixture rows.
+      // No children and no fields: a tag's fields alone let a childless row
+      // open, which is why this case cannot use one of the tagged fixture rows.
       act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
       const el = mount("n.child-a1", 3, false);
       const before = {
@@ -660,13 +660,13 @@ describe("outline editing keymap (characterization)", () => {
       expect(graph.rootNodeId).toBe(WORKSPACE_ROOT_ID);
     });
 
-    it("Meta+ArrowDown on a childless but tagged row still reveals its fields", async () => {
-      // `tags.length > 0` is part of the expandable test, so the chord is not a
-      // children-only gesture.
+    it("Meta+ArrowDown opens a row with nothing but fields, and Meta+ArrowUp closes it", async () => {
       const el = mount("n.root-b", 3, false);
       expect(rowClosed("n.root-b")).toBe(true);
       expect(await press(el, "ArrowDown", { metaKey: true })).toBe(true);
       expect(rowClosed("n.root-b")).toBe(false);
+      expect(await press(el, "ArrowUp", { metaKey: true })).toBe(true);
+      expect(rowClosed("n.root-b")).toBe(true);
     });
 
     it("bare ArrowUp crosses to the previous visible row", async () => {

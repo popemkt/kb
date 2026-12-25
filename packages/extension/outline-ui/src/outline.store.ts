@@ -36,6 +36,7 @@ import {
   type NodeMap,
   nodeOfInstance,
   outlineInstanceKey,
+  pageTitleInstanceKey,
   type OutlineNode,
   parentInstanceKey,
   type PageGraphState,
@@ -47,6 +48,7 @@ import {
   type SchemaIndex,
   schemaOf,
   type ScopeSource,
+  type SlotChain,
   shownNodeId,
   shownNodesOf,
   showsAncestor,
@@ -64,10 +66,14 @@ import {
 } from "./visible-instances.ts";
 import type { FrameViewKey } from "@kb/views";
 import {
+  focusedOutlineHost,
+  onceOutlineAt,
   outlineHostIds,
   outlineHostOf,
   outlineHostOfInstance as walkHostOf,
+  outlineOnScreen,
 } from "./outline-hosts";
+import { bringIntoView } from "./drawn-at";
 import { openReferenceHolds, openReferenceKey } from "./open-references";
 import { crumbsTo, type Crumb } from "./crumbs";
 
@@ -109,11 +115,17 @@ interface OutlineState {
   /** The nodes of every selected row, in the order they are drawn (`PageEditor`). */
   selectedNodeIds: readonly string[];
   /**
+   * The row the keyboard was last on, kept once it is let go of: where the
+   * arrows go on from (`restingRow`). A row deleted since is no longer drawn,
+   * so it is asked of the rows, not of this alone.
+   */
+  restingKey: string | null;
+  /**
    * Consumable placement command. Unlike the legacy cursor fields below this
    * is not editor state: ordinary store writes cannot make a host move.
    */
   pendingCaret: CaretIntent | null;
-  /** Session-minted transient node ids; empty ones prune on deactivate. */
+  /** The rows this session made empty, held whether or not the graph shows them; one still empty is pruned once left (`pruneLeft`). */
   transientIds: Set<string>;
 
   /**
@@ -127,6 +139,8 @@ interface OutlineState {
   unregisterTextHost: (instanceKey: string) => void;
   deactivateNode: () => void;
   selectNode: (id: string | null, instanceKey?: string) => void;
+  /** The keyboard is on something drawn for the row at `instanceKey`: Tab comes back to that row. */
+  restAt: (instanceKey: string) => void;
   /**
    * Move the selection's head and keep its anchor: one row up or down, or to
    * the row at `instanceKey` (a Shift-click), in the outline the selection is in.
@@ -159,7 +173,7 @@ interface OutlineState {
   expandAllInScope: () => Promise<void>;
   collapseAllInScope: () => Promise<void>;
   expandAncestors: (...ids: readonly string[]) => void;
-  /** Reveal `id` in the outline: expand its ancestors, zoom out if needed, edit its row. */
+  /** Reveal `id` where the page is edited, moving the page if it must, and edit its row (`revealNode`). */
   jumpToNode: (id: string) => void;
   /** Pages revealed per frame in paginating view modes (frame id -> pages). */
   framePages: Record<string, number>;
@@ -213,6 +227,7 @@ export const initialOutlineState: OutlineStateData = {
   selectionAnchorKey: null,
   selectedKeys: new Set<string>(),
   selectedNodeIds: [],
+  restingKey: null,
   pendingCaret: null,
   transientIds: new Set<string>(),
 };
@@ -393,6 +408,16 @@ function subscribeOutline(listener: () => void): () => void {
   };
 }
 
+/**
+ * The row the keyboard goes on from in host `host` when nothing is selected:
+ * the one it was last on while it is drawn there, else the first.
+ */
+export function restingRow(host: string): VisibleInstance | null {
+  const { restingKey, getVisibleInstances } = useOutlineStore.getState();
+  const rows = getVisibleInstances(host);
+  return rows.find((row) => row.instanceKey === restingKey) ?? rows[0] ?? null;
+}
+
 /** The outline's rows, read by this component: it re-renders when they change. */
 export function useOutlineNodes(): NodeMap {
   return useSyncExternalStore(subscribeOutline, outlineNodes, outlineNodes);
@@ -404,7 +429,7 @@ export function useOutlineNode(id: string | null): OutlineNode | undefined {
   return useSyncExternalStore(subscribeOutline, read, read);
 }
 
-/** The selection's members, as `OutlineState` holds them. */
+/** The selection's members, as `OutlineState` holds them; a row selected is where the keyboard rests. */
 type Selection = Pick<
   OutlineStateData,
   | "selectedNodeId"
@@ -412,7 +437,8 @@ type Selection = Pick<
   | "selectionAnchorKey"
   | "selectedKeys"
   | "selectedNodeIds"
->;
+> &
+  Partial<Pick<OutlineStateData, "restingKey">>;
 
 /**
  * The selection whose head is `nodeId` at `instanceKey` and whose anchor is
@@ -432,6 +458,7 @@ function selectionOf(
     selectionAnchorKey: null,
     selectedKeys: nodeId === null || instanceKey === null ? new Set() : new Set([instanceKey]),
     selectedNodeIds: nodeId === null ? [] : [nodeId],
+    ...(nodeId === null || instanceKey === null ? {} : { restingKey: instanceKey }),
   });
   if (nodeId === null || instanceKey === null || anchorKey === null || anchorKey === instanceKey)
     return one();
@@ -446,6 +473,7 @@ function selectionOf(
     selectionAnchorKey: anchorKey,
     selectedKeys: new Set(range.map((row) => row.instanceKey)),
     selectedNodeIds: range.map((row) => row.nodeId),
+    restingKey: instanceKey,
   };
 }
 
@@ -478,7 +506,8 @@ function rowsNow(): RowsNow {
  * under an expanded contextual reference focuses the new row under that
  * reference, wherever it is drawn (under a query result too), instead of
  * jumping to the target's canonical path — else its row in the outline being
- * worked in (the host of `working`, the current selection).
+ * worked in: the host of `working`, the current selection, or, with none, the
+ * focused pane's.
  */
 function resolveActivateKey(
   id: string,
@@ -504,13 +533,17 @@ function resolveActivateKey(
       return childInstanceKey(parentKey, id);
     }
   }
-  return outlineInstanceKey(id, nodes, walkHostOf(working));
+  const host = working === null ? focusedOutlineHost() : walkHostOf(working);
+  return outlineInstanceKey(
+    id,
+    nodes,
+    outlineHostOf(host) === undefined ? MAIN_OUTLINE_HOST : host,
+  );
 }
 
 /**
- * Tana-style transient pruning (r1 §3.3): a session-minted node that never
- * received content and carries no structure is silently removed when focus
- * moves elsewhere. Pre-existing nodes are never pruned (data compat).
+ * Whether row `id` is one this session made that is still empty (r1 §3.3): no
+ * text, no children, no value. Pre-existing nodes never are (data compat).
  */
 function isPrunableTransient(
   node: OutlineNode | undefined,
@@ -536,6 +569,21 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
    * mounting so an orphaned active id cannot eat keyboard input.
    */
   const mountedTextHosts = new Set<string>();
+
+  /**
+   * Whether no outline draws a row at `instanceKey`. Projected instances
+   * (query rows, canvas cards) are drawn by the component that mounts them, so
+   * theirs is only knowable once it mounts, which the mounted-host half
+   * validates.
+   */
+  function offPage(instanceKey: string): boolean {
+    return (
+      !isProjectedInstance(instanceKey) &&
+      !get()
+        .getVisibleInstances(walkHostOf(instanceKey))
+        .some((row) => row.instanceKey === instanceKey)
+    );
+  }
 
   function fallBackFromMissingHost(instanceKey: string): void {
     const active = get();
@@ -589,7 +637,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       if (rowTextReadOnlyReason(id, outlineNodes().get(id), schemaNow(), virtualNow) !== null) {
         // The outline being worked in is the one the focus is leaving.
         const roKey = resolveActivateKey(id, instanceKey, get().selectedInstanceKey, rowsNow());
-        pruneOutgoingTransient(id);
+        pruneLeft([id]);
         set({
           ...selectionOf(id, roKey),
           activeNodeId: null,
@@ -602,21 +650,15 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       get().expandAncestors(id);
       const revealed = get();
       const key = resolveActivateKey(id, instanceKey, revealed.selectedInstanceKey, rowsNow());
-      // Projected instances (query rows, canvas cards) are drawn by the component
-      // that mounts them, so their exact
-      // visibility is only knowable once it mounts. The mounted-host
-      // half of the registry below validates them after React commits.
-      if (
-        !isProjectedInstance(key) &&
-        !revealed.getVisibleInstances(walkHostOf(key)).some((item) => item.instanceKey === key)
-      ) {
+      if (offPage(key)) {
         if (import.meta.env.DEV) logWarn(`kb: refused unreachable focus target: ${key}`);
         toast("That node is not visible in this outline");
+        // The row being worked on moved off its page (Shift+Tab on one of the
+        // page's own rows): it holds the keyboard no longer.
+        if (revealed.selectedNodeId === id) letGo([]);
         return;
       }
-      // Tana transient rule: an empty session-minted node prunes the moment
-      // focus moves to a different row (r1 §3.3).
-      pruneOutgoingTransient(id);
+      pruneLeft([id]);
       set({
         activeNodeId: id,
         activeInstanceKey: key,
@@ -655,14 +697,17 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
     },
 
     deactivateNode: () => {
-      pruneOutgoingTransient(null);
+      pruneLeft([]);
       set({ activeNodeId: null, activeInstanceKey: null, pendingCaret: null });
+    },
+
+    restAt: (instanceKey) => {
+      if (get().restingKey !== instanceKey) set({ restingKey: instanceKey });
     },
 
     selectNode: (id, instanceKey) => {
       if (id === null) {
-        pruneOutgoingTransient(null);
-        set({ ...NO_FOCUS, pendingCaret: null });
+        letGo([]);
         return;
       }
       const nodes = outlineNodes();
@@ -670,7 +715,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       if (!nodes.has(id)) return;
       // The outline being worked in is the one the focus is leaving.
       const key = resolveActivateKey(id, instanceKey, selectedInstanceKey, rowsNow());
-      pruneOutgoingTransient(id);
+      pruneLeft([id]);
       set({
         ...selectionOf(id, key),
         activeNodeId: null,
@@ -695,9 +740,15 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
           ? rows.find((row) => row.instanceKey === to.instanceKey)
           : rows[at + (to === "up" ? -1 : 1)];
       if (head === undefined || at < 0) return;
-      pruneOutgoingTransient(head.nodeId);
+      const range = selectionOf(
+        head.nodeId,
+        head.instanceKey,
+        st.selectionAnchorKey ?? fromKey,
+        () => rows,
+      );
+      pruneLeft(range.selectedNodeIds);
       set({
-        ...selectionOf(head.nodeId, head.instanceKey, st.selectionAnchorKey ?? fromKey, () => rows),
+        ...range,
         activeNodeId: null,
         activeInstanceKey: null,
         pendingCaret: null,
@@ -710,6 +761,10 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       if (!nodes.has(anchorId) || !nodes.has(headId)) return;
       const headKey = resolveActivateKey(headId, undefined, working, rowsNow());
       const anchorKey = resolveActivateKey(anchorId, undefined, working, rowsNow());
+      if (offPage(headKey)) {
+        letGo([]);
+        return;
+      }
       set({
         ...selectionOf(headId, headKey, anchorKey, () =>
           get().getVisibleInstances(walkHostOf(headKey)),
@@ -846,45 +901,76 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
 });
 
 /**
- * Reveal `id` in the outline: expand its ancestors, zoom out if needed, edit
- * its row. The store's `jumpToNode` and the projection's `reveal` are this
- * one function.
+ * Reveal `id` where the page is edited: open the rows above it and edit its
+ * row, in the page of the focused pane when it shows it, else at home, else
+ * in the page of the node it is under. A node with nowhere to be a row is
+ * opened as the page itself. The store's `jumpToNode` and the projection's
+ * `reveal` are this one function.
  */
 function revealNode(id: string): void {
-  const outline = useOutlineStore.getState;
+  const store = useOutlineStore.getState;
   // Where the jump would land, checked before anything moves: the graph
   // state that shows `id` (the scope left if need be), its ancestors open.
   const at = id === WORKSPACE_ROOT_ID ? null : browserHost().graph.reached(id);
   if (at === null) return;
-  const expansion = undoable(
-    withChoices(outline().expansion, ancestorsToOpen(rowsOf(at), id, outline().expansion)),
-    schemaOf(at),
-  );
-  const shows = (rootNodeId: string) =>
-    visibleInstancesOf(MAIN_OUTLINE_HOST, { ...at, rootNodeId }, expansion).some(
-      (row) => row.nodeId === id,
-    );
-  // The row being edited is shown where it is edited: the page stays put,
-  // so going home never prunes the row the jump is going to.
-  const editing = outline().activeNodeId === id;
-  const goesHome = !editing && !shows(at.rootNodeId);
-  if (goesHome && !shows(at.homeRootId)) {
-    toast("That node is not visible in this outline");
+  // The row being edited is shown where it is edited: the page stays put.
+  const editing = store().activeNodeId === id ? store().activeInstanceKey : null;
+  if (editing !== null && outlineOnScreen(walkHostOf(editing))) {
+    store().expandAncestors(id);
+    landOn(id, editing);
     return;
   }
-  browserHost().graph.reach(id);
-  outline().expandAncestors(id);
-  if (goesHome) browserHost().zoomHome();
-  // The row being edited keeps the instance it is edited at.
-  const key =
-    (editing ? outline().activeInstanceKey : null) ?? outlineInstanceKey(id, outlineNodes());
-  outline().activateNode(id, 0, key);
-  // scroll into view after paint — instance key beats bare nodeId
-  requestAnimationFrame(() => {
-    document
-      .querySelector(`[data-instance-key="${CSS.escape(key)}"]`)
-      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  const host = focusedOutlineHost();
+  const rows = rowsOf(at);
+  const expansion = undoable(
+    withChoices(store().expansion, ancestorsToOpen(rows, id, store().expansion)),
+    schemaOf(at),
+  );
+  const zoomed = (root: string, open: () => void) => ({
+    page: { host, root, chain: [] },
+    outline: null,
+    open,
   });
+  const page = pageShown(host, at);
+  const parentId = rows.get(id)?.parentId ?? WORKSPACE_ROOT_ID;
+  const places = [
+    ...(page !== null && outlineOnScreen(host)
+      ? [{ page, outline: outlineHostOf(host)?.root ?? null, open: () => undefined }]
+      : []),
+    zoomed(at.homeRootId, () => browserHost().zoomHome()),
+    ...(parentId === WORKSPACE_ROOT_ID
+      ? []
+      : [zoomed(parentId, () => browserHost().zoomTo(parentId))]),
+  ];
+  for (const place of places) {
+    const drawn = instancesOver(place.page, at, rows, expansion, runnerOf(at));
+    const key = rowOf(id, drawn, rows, host);
+    if (key === null) continue;
+    browserHost().graph.reach(id);
+    store().expandAncestors(id);
+    place.open();
+    onceOutlineAt(host, place.outline, () => landOn(id, key));
+    return;
+  }
+  browserHost().zoomTo(id);
+}
+
+/** The instance `drawn` draws node `id` at: its place in the tree of host `host`, else the first; null for none. */
+function rowOf(
+  id: string,
+  drawn: readonly VisibleInstance[],
+  nodes: NodeMap,
+  host: string,
+): string | null {
+  const own = outlineInstanceKey(id, nodes, host);
+  const rows = drawn.filter((row) => row.nodeId === id);
+  return (rows.find((row) => row.instanceKey === own) ?? rows[0])?.instanceKey ?? null;
+}
+
+/** Edit row `id` at `key`, and bring it into view once it is drawn there. */
+function landOn(id: string, key: string): void {
+  useOutlineStore.getState().activateNode(id, 0, key);
+  bringIntoView(key, { block: "center", behavior: "smooth" });
 }
 
 /** The selected and active rows that still have a row in `nodes`. */
@@ -900,10 +986,31 @@ function keptIds(
   };
 }
 
+/**
+ * Where the selection goes when a graph move takes its rows away: the row
+ * drawn before them that is still drawn, else the one after, else nowhere.
+ * Every deletion lands here, the page's own, an agent's and another tab's.
+ */
+function rowBeside(
+  outline: OutlineStateData,
+  prev: PageGraphState,
+  next: PageGraphState,
+  expansion: Expansion,
+): VisibleInstance | null {
+  if (outline.selectedInstanceKey === null) return null;
+  const host = walkHostOf(outline.selectedInstanceKey);
+  const were = visibleInstancesOf(host, prev, outline.expansion);
+  const drawn = new Set(visibleInstancesOf(host, next, expansion).map((row) => row.instanceKey));
+  const gone = (row: VisibleInstance) => outline.selectedKeys.has(row.instanceKey);
+  const stays = (row: VisibleInstance) => drawn.has(row.instanceKey);
+  const first = were.findIndex(gone);
+  if (first < 0) return null;
+  return were.slice(0, first).findLast(stays) ?? were.slice(first).find(stays) ?? null;
+}
+
 /** The focus that survives a graph move to `nodes`: what still has a row there. */
 function keptFocus(prev: OutlineStateData, nodes: NodeMap): Partial<OutlineStateData> {
   const { selectedNodeId, activeNodeId } = keptIds(prev, nodes);
-  const kept = [...prev.transientIds].filter((id) => nodes.has(id));
   return {
     // A range is drawn again over the moved graph (`follow`); here it is its head.
     ...selectionOf(selectedNodeId, prev.selectedInstanceKey),
@@ -912,7 +1019,6 @@ function keptFocus(prev: OutlineStateData, nodes: NodeMap): Partial<OutlineState
     activeInstanceKey: activeNodeId !== null ? prev.activeInstanceKey : null,
     // The caret is the active row's: it goes with it.
     pendingCaret: activeNodeId !== null ? prev.pendingCaret : null,
-    transientIds: kept.length === prev.transientIds.size ? prev.transientIds : new Set(kept),
   };
 }
 
@@ -972,6 +1078,7 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
       expansion: undoable(loadExpansion(placeOfIdIn(shownNodesOf(next))), schema),
       openReferences: new Set<string>(),
       ...NO_FOCUS,
+      restingKey: null,
       pendingCaret: null,
       transientIds: new Set<string>(),
     });
@@ -982,6 +1089,11 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
   const expansion = keptExpansion(outline.expansion, schemaOf(prev), open, schema);
   const kept = KEPT_FOCUS[change](outline, to);
   const focus = { ...outline, ...kept };
+  const beside =
+    change !== "scope" && outline.selectedNodeId !== null && focus.selectedNodeId === null
+      ? rowBeside(outline, prev, next, expansion)
+      : null;
+  if (beside !== null) Object.assign(focus, selectionOf(beside.nodeId, beside.instanceKey));
   useOutlineStore.setState({
     expansion,
     openReferences: heldReferences(outline.openReferences, schema),
@@ -997,27 +1109,30 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
 }
 
 /**
- * The outgoing active row, when it is an empty session transient (r1 §3.3
- * auto-prune) as `graph` shows it: the row to prune as the focus moves.
- * nextId = incoming focus target; null when focus leaves the outline
- * entirely.
+ * As the caret or the selection moves to the rows `to` (none: it goes),
+ * prune the rows this session made and left empty (`isPrunableTransient`),
+ * however they were made and wherever the focus was since. The focus staying
+ * on its row prunes nothing: the first Escape keeps an empty row, selected.
+ * The removal is a graph write like any other, so the outline follows it as
+ * it follows every write.
  */
-function outgoingTransient(nextId: string | null, graph: PageGraphState): string | null {
-  const st = useOutlineStore.getState();
-  const out = st.activeNodeId;
-  if (out === null || out === nextId) return null;
-  const node = rowsOf(graph).get(out);
-  return isPrunableTransient(node, out, st.transientIds, schemaOf(graph)) ? out : null;
+function pruneLeft(to: readonly string[]): void {
+  const { activeNodeId, selectedNodeId, transientIds } = useOutlineStore.getState();
+  const at = activeNodeId ?? selectedNodeId;
+  if (transientIds.size === 0 || (at !== null && to.includes(at))) return;
+  const rows = outlineNodes();
+  const schema = schemaNow();
+  for (const id of transientIds) {
+    if (!to.includes(id) && isPrunableTransient(rows.get(id), id, transientIds, schema)) {
+      browserHost().graph.drop(id);
+    }
+  }
 }
 
-/**
- * Prune the outgoing transient (`outgoingTransient`) as the focus moves to
- * `nextId`. The removal is a graph write like any other, so the outline
- * follows it as it follows every write.
- */
-function pruneOutgoingTransient(nextId: string | null): void {
-  const out = outgoingTransient(nextId, graphNow());
-  if (out !== null) browserHost().graph.drop(out);
+/** Let go of the edited row and the selection, the keyboard being on something of `rows`, if anything. */
+function letGo(rows: readonly string[]): void {
+  pruneLeft(rows);
+  useOutlineStore.setState({ ...NO_FOCUS, pendingCaret: null });
 }
 
 /** The rows outline host `host` draws over `graph`, opened by `expansion`. */
@@ -1026,7 +1141,8 @@ function visibleInstancesOf(
   graph: PageGraphState,
   expansion: Expansion,
 ): VisibleInstance[] {
-  return instancesOver(host, graph, rowsOf(graph), expansion, runnerOf(graph));
+  const page = pageShown(host, graph);
+  return page === null ? [] : instancesOver(page, graph, rowsOf(graph), expansion, runnerOf(graph));
 }
 
 /** The query answers a walk over `graph` reads: the ones the page has. */
@@ -1034,30 +1150,43 @@ function runnerOf(graph: PageGraphState): EdnRunner | null {
   return graph.queries?.runner() ?? null;
 }
 
+/** An outline to walk: the host its rows are keyed under, the node it is rooted at, and the slots around it. */
+interface OutlinePage {
+  readonly host: string;
+  readonly root: string;
+  readonly chain: SlotChain;
+}
+
+/** The outline host `host` has over `graph`; null while none is mounted under it. */
+function pageShown(host: string, graph: PageGraphState): OutlinePage | null {
+  const outline = outlineHostOf(host);
+  if (outline === undefined) return null;
+  return { host, root: outline.root ?? graph.rootNodeId, chain: outline.chain };
+}
+
 /**
- * The rows outline host `host` draws of `nodes`, the rows of `graph` opened
+ * The rows the outline `page` draws of `nodes`, the rows of `graph` opened
  * by `expansion`, with query results as `run` answers them: the walk itself,
  * over rows a caller may open as it tries them (`rowsDrawnOpen`) without
- * moving the outline's own (`rowsOf`).
+ * moving the outline's own (`rowsOf`), and over a page it may open
+ * (`revealNode`).
  */
 function instancesOver(
-  host: string,
+  { host, root, chain }: OutlinePage,
   graph: PageGraphState,
   nodes: NodeMap,
   expansion: Expansion,
   run: EdnRunner | null,
 ): VisibleInstance[] {
-  const outline = outlineHostOf(host);
-  if (outline === undefined) return [];
   const views = providedFrameViews().map((view) => view.key);
   return collectVisibleInstances(
-    outline.root ?? graph.rootNodeId,
+    root,
     {
       nodes,
       schema: schemaOf(graph),
       run,
       views,
-      chain: outline.chain,
+      chain,
       pages: useOutlineStore.getState().framePages,
       expansion,
       references: useOutlineStore.getState().openReferences,
@@ -1113,10 +1242,12 @@ function drawnOpen(
   pick: (rows: readonly VisibleInstance[], nodes: NodeMap, schema: SchemaIndex) => Picked,
 ): Picked {
   const schema = schemaOf(graph);
+  const page = pageShown(host, graph);
   let expansion = useOutlineStore.getState().expansion;
   for (;;) {
     const nodes = shownNodesOf(graph);
-    const picked = pick(instancesOver(host, graph, nodes, expansion, run), nodes, schema);
+    const drawn = page === null ? [] : instancesOver(page, graph, nodes, expansion, run);
+    const picked = pick(drawn, nodes, schema);
     const closed = picked.rows.flatMap(
       ({ nodeId, instanceKey }): Array<readonly [string, boolean]> => {
         const node = nodes.get(nodeId);
@@ -1151,34 +1282,32 @@ function scopeDrawnOpen(): Promise<readonly VisibleInstance[] | null> {
 }
 
 /**
- * Where navigation lands the focus, before the page stands at `to`: nowhere
- * at home, and at a zoom on the first row under `to.rootNodeId`. The zoom
- * root is the header, not a row, so it cannot hold the selection: row keys
- * and ⌘K would anchor on nothing visible.
- */
-function arrive(at: "zoom" | "home", to: PageGraphState): void {
-  if (at === "home") {
-    useOutlineStore.setState({ ...NO_FOCUS });
-    return;
-  }
-  const { expansion } = useOutlineStore.getState();
-  const first = visibleInstancesOf(MAIN_OUTLINE_HOST, to, expansion)[0] ?? null;
-  useOutlineStore.setState({
-    activeNodeId: null,
-    activeInstanceKey: null,
-    ...selectionOf(first?.nodeId ?? null, first?.instanceKey ?? null),
-  });
-}
-
-/**
  * A control inside the outline that is not a row took the keyboard (a
  * field's value, a live preview's controls): the outline lets go of its
  * selected and its edited row, so the selection keymap and the row's
- * editing keys stop acting on keys meant for that control.
+ * editing keys stop acting on keys meant for that control. The row the
+ * control is drawn for, `rowId`, is not left: an empty one is being filled.
  */
-export function releaseOutlineKeyboard(): void {
-  const s = useOutlineStore.getState();
-  if (s.selectedNodeId !== null || s.activeNodeId !== null) s.selectNode(null);
+export function releaseOutlineKeyboard(rowId: string): void {
+  const { selectedNodeId, activeNodeId } = useOutlineStore.getState();
+  if (selectedNodeId !== null || activeNodeId !== null) letGo([rowId]);
+}
+
+/**
+ * The outline of host `host`, rooted at `root` (absent: at the zoom), is
+ * about to stop showing its page: the row of it the keyboard is on, its title
+ * included, is let go of, so no key reaches a row that is no longer drawn. One
+ * of the page it goes to stays.
+ */
+export function leaveOutlinePage(host: string, root = graphNow().rootNodeId): void {
+  const { selectedInstanceKey: held, getVisibleInstances } = useOutlineStore.getState();
+  if (held === null) return;
+  if (
+    held === pageTitleInstanceKey(root, host) ||
+    getVisibleInstances(host).some((row) => row.instanceKey === held)
+  ) {
+    letGo([]);
+  }
 }
 
 /**
@@ -1188,8 +1317,7 @@ export function releaseOutlineKeyboard(): void {
  */
 export const outlineProjection: PageProjection = {
   follow,
-  leave: (from) => outgoingTransient(null, from),
-  arrive,
+  leave: () => letGo([]),
   subscribe: useOutlineStore.subscribe,
   rows: rowsOf,
   reveal: revealNode,

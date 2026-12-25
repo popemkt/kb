@@ -30,6 +30,7 @@ import {
   useOptionPreview,
   type FieldHandle,
   type ValueKindSpec,
+  nodeOfInstance,
 } from "@kb/ui-sdk";
 import { backToRow } from "./back-to-row";
 import { useOutlineHost } from "./outline-host";
@@ -40,6 +41,7 @@ import { FieldPicker } from "./field-picker";
 import { useSlotKind } from "./slot-kind";
 import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
+import { useRowPart } from "./row-rest";
 import { useRowOpening } from "./row-opening";
 import { fieldTargetsOf } from "./field-targets";
 import { pastedValues } from "./value-paste";
@@ -112,10 +114,14 @@ export function FieldValueStack({
   const { schema } = context;
   const { spec } = useSlotKind(fieldType, fieldId, schema);
   const many = cardinalityOf(schema.get(fieldId)?.props, (id) => schema.get(id)) === "many";
-  const { field, pending, setPending, picking, pickerQuery, setPicking, stackRef } = useFieldHandle(
-    { nodeId, fieldId, values, many, picks: spec.editor === "picker", instanceKey },
-  );
-  const drop = (id: number) => setPending((ids) => ids.filter((x) => x !== id));
+  const { field, pending, drop, picker, closePicker, closeNew, stackRef } = useFieldHandle({
+    nodeId,
+    fieldId,
+    values,
+    many,
+    picks: spec.editor === "picker",
+    instanceKey,
+  });
   const paste = usePasteValues({
     nodeId,
     fieldId,
@@ -125,10 +131,9 @@ export function FieldValueStack({
     values,
     many,
     readOnly,
-    setPending,
-    setPicking,
+    closeNew,
   });
-  const canAdd = !readOnly && many && values.length > 0 && !picking;
+  const canAdd = !readOnly && many && values.length > 0 && picker === null;
 
   return (
     <div
@@ -170,7 +175,7 @@ export function FieldValueStack({
 
       {values.length === 0 &&
         pending.length === 0 &&
-        !picking && (
+        picker === null && (
           // The one slot an unset field shows: nobody's gesture, so it opens closed.
           <ValueSlot
             value={null}
@@ -203,14 +208,14 @@ export function FieldValueStack({
         />
       ))}
 
-      {picking && (
+      {picker !== null && (
         <FieldPicker
           fieldId={fieldId}
           context={context}
           field={field}
-          initialQuery={pickerQuery}
+          initialQuery={picker.query}
           onReplace={(id) => field.add({ t: "ref", v: id })}
-          onClose={() => setPicking(false)}
+          onClose={closePicker}
         />
       )}
     </div>
@@ -291,8 +296,7 @@ function usePasteValues({
   values,
   many,
   readOnly,
-  setPending,
-  setPicking,
+  closeNew,
 }: {
   nodeId: string;
   fieldId: string;
@@ -302,8 +306,7 @@ function usePasteValues({
   values: readonly PropValue[];
   many: boolean;
   readOnly: boolean;
-  setPending: (ids: readonly number[]) => void;
-  setPicking: (open: boolean) => void;
+  closeNew: () => void;
 }) {
   return (e: React.ClipboardEvent) => {
     if (readOnly || !many) return;
@@ -312,8 +315,7 @@ function usePasteValues({
     if (done === null) return;
     e.preventDefault();
     e.stopPropagation();
-    setPending([]);
-    setPicking(false);
+    closeNew();
     void done.then((added) => {
       if (added > 0) field.focusSlot(values.length + added - 1);
     });
@@ -389,8 +391,13 @@ function useFieldHandle({
   const nextPending = useRef(0);
   /** The field's picker is open (a many-valued field of picked values), with a query typed. */
   const [picker, setPicker] = useState<{ query: string } | null>(null);
-  /** A value the keyboard lands on once the field redraws with new values. */
-  const [landing, setLanding] = useState<{ index: number; values: PropValue[] } | null>(null);
+  /**
+   * A value the keyboard lands on: once the field redraws with other values
+   * than `values`, or, with null, now that it is drawn.
+   */
+  const [landing, setLanding] = useState<{ index: number; values: PropValue[] | null } | null>(
+    null,
+  );
   /** The landing already made: it is made until the field has redrawn, then once more. */
   const landed = useRef<typeof landing>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -422,16 +429,29 @@ function useFieldHandle({
       if (way === "back" && values.length === 0 && closeOpened?.(fieldId) === true) return;
       leaveFields(nodeId, instanceKey, host, way);
     },
-    claimKeyboard: releaseOutlineKeyboard,
+    claimKeyboard: () =>
+      releaseOutlineKeyboard(instanceKey === undefined ? nodeId : nodeOfInstance(instanceKey)),
     focusSlot: (index) => setLanding({ index, values }),
+  };
+  // Closed by Escape, the keyboard still in it, it hands the keyboard to the
+  // field's last value; closed by a blur, the keyboard is elsewhere.
+  const closePicker = () => {
+    setPicker(null);
+    const held = stackRef.current?.contains(document.activeElement) === true;
+    if (held) setLanding({ index: values.length, values: null });
   };
   return {
     field,
     pending,
-    setPending,
-    picking: picker !== null,
-    pickerQuery: picker?.query,
-    setPicking: (open: boolean) => setPicker(open ? { query: "" } : null),
+    /** The new slot `id` is written, or given up. */
+    drop: (id: number) => setPending((ids) => ids.filter((x) => x !== id)),
+    picker,
+    closePicker,
+    /** Close whatever a gesture opened for the next value: a new slot, the picker. */
+    closeNew: () => {
+      setPending([]);
+      closePicker();
+    },
     stackRef,
   };
 }
@@ -653,6 +673,7 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
   const [landing, setLanding] = useState<{ on: "field" | "chip"; fieldId: string } | null>(null);
   const section = useRef<HTMLDivElement>(null);
   const host = useOutlineHost();
+  const part = useRowPart(depth + 1);
 
   useLayoutEffect(() => {
     if (landing?.on !== "field" || section.current === null) return;
@@ -687,7 +708,13 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
   };
 
   return (
-    <div className="fields-section" {...fieldsSectionProps(nodeId, instanceKey)} ref={section}>
+    <div
+      className="fields-section"
+      {...fieldsSectionProps(nodeId, instanceKey)}
+      {...part}
+      aria-label={part.role === undefined ? undefined : "Fields"}
+      ref={section}
+    >
       <CloseOpenedField.Provider value={close}>
         {rows.map((p) => (
           <Field

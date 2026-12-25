@@ -12,7 +12,7 @@ subscribe to live queries later. MCP Apps generative UI is phase 2.
 | Shell           | Browser app served by `kb ui` (no Electron/Tauri). **Why not Electron for "local ops like materialization":** those ops run in the `kb ui` bun server, which has full fs access — the browser only calls actions. Electron's sole trick is bundling Chromium+Node to get fs in one process; we already have a local server process. Zero gain, +200MB.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Frontend build  | **Vite+ (`vite-plus@0.2.8`, on npm, Evan You et al — confirmed installable)** + React 19 + Tailwind 4 + Zustand — same stack as nxus, so its outliner forks in cleanly. If vp misbehaves anywhere, its config is Vite config; plain-Vite fallback is a dependency swap.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Bun's role      | Runtime for the server only (`kb ui` = Bun.serve listen + WS upgrade + `Bun.file` bodies). HTTP routing, asset/static reads, SubscriptionHub message/broadcast/cleanup, and fs-watch reloads are Effect v4 programs (`@effect/platform-bun` FileSystem). **Not** `@effect/platform-bun` `BunHttpServer` as the outer server: on effect@4.0.0-beta.106 its `HttpServerRequest.upgrade` path deadlocks on the request fiber when awaiting the open deferred / forking `socket.runRaw` from that fiber (empirically verified). Protocol-preserving Bun.serve WS + Effect hub is the working single boundary. Bun ≠ bundler here; Vite builds the frontend. No Effect in the browser bundle.                                                                                                                                                                                                                                                                                                                                                                                 |
-| Reactivity      | Client-side datalog index (Logseq architecture) **plus** backend subscription hub designed for third-party consumers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Reactivity      | Client-side datalog index (Logseq architecture) **plus** backend subscription hub designed for third-party consumers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Edit scope v1   | Solid basics (outline CRUD, props/tags panel, [[ref]] autocomplete, query page, backlinks)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | MCP Apps        | **Backbone now, apps later**: shared render layer (query + template → HTML) ships in this wave and kb MCP serves one `ui://` resource through it. Adding an "app" later = adding a template + query, nothing structural.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Editing surface | **The editor is the main human editing surface.** The outline (`@kb/outline`) and its UI (`@kb/outline-ui`) are where a person creates and edits every core concept: nodes, tags, fields and their types and options, references, queries, views and their settings, layouts, and the switches and settings of extension families. A concept that can be written only through the CLI or MCP, or only as a raw `sys.*` value, is a gap, recorded as a `#gap` node (the editor audit: `docs/research/2026-10-20-editor-audit.md`). The CLI and MCP are equal surfaces for agents: they reach the same actions, and neither is the editor's fallback.                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -44,17 +44,17 @@ Server ownership lives behind the stable facade `packages/app/server/src/index.t
 re-exports the public CLI/server seam (`startUi`, `runUiCli`, …). The
 implementation modules under `packages/app/server/src/` split by concern:
 
-| Module             | Owns                                                                                            |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| `server.ts`        | Bun.serve / Effect runtime boundary, fs-watch, CLI entry, Scope shutdown                        |
-| `http.ts`          | Effect REST/API routing, failure mapping, kb asset GET, SPA static fallback                     |
-| `request-health.ts` | HTTP deadlines, in-flight handler counts and event-loop lag ([Delivery](#delivery))            |
-| `delivery.ts`      | how every answer is sent: `304` revalidation and its coding ([Delivery](#delivery))             |
-| `invoke.ts`        | how the server runs an invocation it is handed: reload, then the invoke core; logs each refusal |
-| `session.ts`       | Effect `SubscriptionHub` (clients, message processing, broadcast, cleanup)                      |
-| `assets.ts`        | Effect SPA `ui/dist` static + `.kb/assets` serving (`Bun.file` body at boundary)                |
-| `saved-queries.ts` | Effect list/materialize `.kb/queries/*.edn`                                                     |
-| `paths.ts`         | `KB_PKG_ROOT`, `UI_DIST`                                                                        |
+| Module              | Owns                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `server.ts`         | Bun.serve / Effect runtime boundary, fs-watch, CLI entry, Scope shutdown                        |
+| `http.ts`           | Effect REST/API routing, failure mapping, kb asset GET, SPA static fallback                     |
+| `request-health.ts` | HTTP deadlines, in-flight handler counts and event-loop lag ([Delivery](#delivery))             |
+| `delivery.ts`       | how every answer is sent: `304` revalidation and its coding ([Delivery](#delivery))             |
+| `invoke.ts`         | how the server runs an invocation it is handed: reload, then the invoke core; logs each refusal |
+| `session.ts`        | Effect `SubscriptionHub` (clients, message processing, broadcast, cleanup)                      |
+| `assets.ts`         | Effect SPA `ui/dist` static + `.kb/assets` serving (`Bun.file` body at boundary)                |
+| `saved-queries.ts`  | Effect list/materialize `.kb/queries/*.edn`                                                     |
+| `paths.ts`          | `KB_PKG_ROOT`, `UI_DIST`                                                                        |
 
 - **Client index**: the browser loads all nodes once and asks them the same
   datalog the CLI does (`@kb/query` is isomorphic TS). Keystrokes never wait
@@ -431,6 +431,7 @@ be kept, never how it is sent.
   already, an event stream and any streamed body go as they are. A
   `POST /api/action` receipt is encoded as a read is (the manifest is the
   largest JSON the page reads).
+
 - **Asked early.** `index.html` preloads `/api/graph`, so the snapshot
   downloads beside the bundle rather than after it, and the boot asks for
   `kb.manifest` beside the graph and follows it once the graph is in
@@ -515,9 +516,12 @@ handoff with the honest cut list.
 ### Transient-prune remote compensation
 
 Pruning an empty session-transient invokes `node.delete` through the ordered
-write lane after its `node.add`, without adding an undo entry. The deletion
-detaches it from its parent locally and on the server; it is never a local-only
-removal. Pre-existing nodes remain ineligible for this cleanup.
+write lane after its `node.add`, without adding an undo entry
+(`PageGraphPort.drop`). The deletion detaches it from its parent locally and
+on the server; it is never a local-only removal, on a page change included.
+The page's history then says nothing of the node (`forgetNode`): undoing the
+Enter that made it does the rest of what Enter did, if anything, and never
+fails. Pre-existing nodes remain ineligible for this cleanup.
 
 ### Outline editor (i1)
 
@@ -542,10 +546,87 @@ mints a _real_ node synchronously through the write path's `createEmptyNode`,
 the normal optimistic path, which activates it at offset 0, and marks it in the
 outline store's `transientIds`. The click-to-create affordance is the ghost
 row (`data-create-child-zone`), drawn under a page's rows and under an open
-row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)). `pruneOutgoingTransient` silently drops a session-transient
-node when focus leaves it while it is still empty. Starting an attachment
+row that has no rows yet ([Outline layout](#a-ghost-row-is-an-add-row)).
+
+**A row left empty goes.** Every empty row the session makes is marked,
+however it is made: New node, `o`, `Shift+O`, a view's add row, and Enter at
+either end of a text (`splitNode` answers the empty row it made). When the
+caret or the selection moves to another row, when the selection is cleared,
+or when the page changes, `pruneLeft` takes away every marked row that is
+still empty, whichever row the focus was on. The first Escape keeps the row,
+selected, and so does the keyboard on something drawn for it, such as one of
+its field values. Starting an attachment
 keeps the node when focus moves during the upload. A node that existed before
 this session is never pruned.
+
+**Enter keeps the row a person is in.** At the start of a text it opens an
+empty row above, and the row keeps its id, tags, children and the caret. In an
+empty last row under another row it moves the row out a level, so pressing it
+again leaves a nested list rather than adding blanks to it.
+
+**The outline holds the keyboard when none of its rows does.** A page opens
+with no row selected, however it is opened: a load, a link, a zoom in or out,
+Today. The page's column (`OutlineColumn`, `usePageKeyboard`) takes the focus
+that would otherwise be on nothing: when a page opens, when Escape lets go of
+the selected row, when a write takes the last row away or Shift+Tab moves the
+selected one off the page, when the space around, between or under the rows is
+clicked, and when its pane is entered. So a page just opened is written by
+typing. It draws no ring, is no Tab stop and never scrolls; it takes the focus
+from nothing a person is using, and leaves it alone where the main pointer is
+a finger. A control that opens a page takes the keyboard there with it: a
+crumb, and the sidebar's Home, Today, Pinned and Recent (`followToPage`). With
+it on the column:
+
+| Key                   | Does                                                                    |
+| --------------------- | ----------------------------------------------------------------------- |
+| `↓`                   | selects the row last selected, if it is still drawn, else the first     |
+| `↑`                   | selects the last row                                                    |
+| `⌘,`                  | zooms out, as from a row                                                |
+| `Enter`               | opens an empty row at the page's end, which goes again if it is left so |
+| a printable character | is typed into such a row, even one that is a selected row's key (`o`)   |
+| a paste               | lands in such a row as it lands in a row's text                         |
+| `Tab`                 | moves on, as in any page                                                |
+
+A page that takes no rows of its own, such as a query's, answers only the
+arrows and `⌘,` (`mapPageKey`, `takesRows`). A key that selects a row brings
+it into view, moving the page no further than that takes. An input method
+(IME) composes only in a text a person is editing, so its first word needs an
+Enter first: Enter, then type. A click on the page's empty space writes
+nothing.
+
+The page's title is the row above the first: `↓` on it selects the first row,
+and `↑` from the first row, selected or at the top line of its text, selects
+the title. Escape ends the title's edit and leaves it selected; a second lets
+go of it, as of a row.
+
+**One Tab stop.** A page's rows are one stop in its Tab order, however many
+there are (`RowTree`, `useRowRest`): the row the keyboard was last on, else
+the first. What Tab reaches is a stop ahead of the rows, which hands the focus
+to that row, so nothing around the rows takes a press meant for the page. From
+it Tab goes through what that row draws, its links, its chips, its box, its
+toolbar, its fields and their buttons, and then past the rows to the rest of
+the page; nothing of another row is a stop (`useRowTab`). Shift+Tab comes back
+the same way, and the arrows go between rows. A row Tab arrives at shows the
+focus ring and is not selected yet; the first key pressed on it selects it and
+acts on it. On a selected or edited row Tab indents it, as in every outliner,
+so Escape comes first there. Nothing opens because Tab arrived, so Tab never
+stops short of the page's end.
+
+The rows say what they are: their container is a `tree` named after the page,
+and each row a `treeitem` with its level (`aria-level`) and, when it can open,
+whether it is (`aria-expanded`). A row's fields and the add row under it are
+items of the tree too, one level in (`useRowPart`), since a screen reader
+drops from a tree what is no item. A page shown as a table, a board or another
+view keeps that view's own stops.
+
+**A jump arrives at a row.** Revealing a node to edit it (`revealNode`: a
+⌘-click on a reference, an ontology member, the row ⌘K's Add node made) opens
+the rows above it and edits its row in the first place that draws it: the page
+on screen, home, then the page of the node it is under. A page it has to open
+is a navigation, so Back returns, and the caret lands once that page is drawn.
+A node with no row anywhere is opened as a page itself. Add node works the same
+from any page, a graph or a canvas included, and its empty row goes if it is
+left empty.
 
 **Two keymaps, one row.** The authoritative tables are r1-editor.md §3.2; the
 split is what matters here:
@@ -582,8 +663,12 @@ such as a tag's box or a hidden field's chip) is that control's, so Tab
 moves focus on and Enter or Space presses it (`ownsItsKeys`), and one
 pressed while focus rests on a dialog is the dialog's. Chrome the
 keyboard skips, such as the bullet, leaves its keys to the selection. Focus hand-offs are specified per operation (split → new
-node at 0; indent/outdent → same offset; merge → the join boundary; delete →
-neighbour) and tested. A merge (Backspace at a row's start, Delete at the
+node at 0; indent/outdent → same offset; merge → the join boundary) and
+tested. A deletion selects the row drawn before the rows it took, else the one
+after (`rowBeside`). The outline does it as it follows the graph, so it is the
+same for a key, the node menu, the slash menu, another tab and an agent. A page
+that goes off screen lets go of its selected row (`leaveOutlinePage`), so no
+key reaches a row that is not drawn. A merge (Backspace at a row's start, Delete at the
 end of the row above) joins two rows that both join (`joins`): each shows
 its own text and neither defines a kind (`@kb/model`'s `definesKind`). A tag
 or a field is pointed at by other nodes, so a merge that took it away
@@ -1011,6 +1096,7 @@ is its one-flavour case).
   every time. A native selection over rows not being edited (a drag across
   them) is about rows too: it copies the rows it touches, from its first to
   its last in drawing order.
+
 - **Cut** (⌘X) is that copy, then the selection's Delete: undo brings the
   rows back, and the clipboard keeps them.
 - **A text selection copies its words.** A selection inside a row being
@@ -1457,14 +1543,14 @@ and an edit replaces, and a removal takes out, the value as stored. Where
 the keyboard goes after an edit is the slot's, by the key that ended it
 ([Field values](#field-values-one-slot-grammar)): an edit that ends because focus went
 elsewhere leaves focus there, an emptied description included, and Tab
-goes on to the row's first field value, else the next row. Enter or
-Escape on an emptied description, Escape at rest, and leaving its editor
-with the arrows hand the keyboard back to the row: Escape selects the row,
+goes on through the page. Enter or Escape on an emptied description, Escape
+at rest, and leaving its editor with the arrows hand the keyboard back to the
+row: Escape selects the row,
 ↑ edits the row's text at its end, and ↓ goes on to the row's first field
 value, else the next row. Under a page's title the next row is the page's
 first row, since the title stands before them, and with nothing to go on
-to, Tab and ↓ go back to the text, never to nothing. The outline's own
-arrows pass it by: it is reached by pointer, by ⌘K, or by its key. ⌘K and the node menu offer **Add
+to, ↓ goes back to the text, never to nothing. The outline's own arrows
+pass it by: it is reached by pointer, by ⌘K, or by its key. ⌘K and the node menu offer **Add
 description** on a node with none and **Edit description** on one that has
 one (`sys.cmd.outline.describe`, the outline's command), and Mod-Shift-E
 runs it: a page key, so it reaches a row being edited, a selected row and,
@@ -1489,8 +1575,9 @@ them in a real engine at a desktop and a phone width.
 #### The grid
 
 A line at depth d stands d indent steps (`--kb-indent`, 24px at density
-1) from the outline's origin, the left edge of the page's head. It has two
-places:
+
+1. from the outline's origin, the left edge of the page's head. It has two
+   places:
 
 - **The glyph column** is a `--kb-glyph` box (24px) at the line's start.
   Its centre is d × step + 12.
@@ -1591,10 +1678,15 @@ tall. It stands in three places:
 - under an open row that has no rows yet.
 
 It never stands under rows that are already there: Enter at the end of the
-last one adds the next. It is drawn faint at rest only where it is the
-first row of an empty page or of a query's empty results. Elsewhere it shows
-on hover or focus, and holds its line either way, so showing it moves
-nothing.
+last one adds the next. A page's own is always drawn, in the faint ink
+(`--faint-foreground`), so where to write next is never a secret. Any other is
+drawn at rest only where it is the first row of a query's empty results;
+elsewhere it shows on hover or focus. It holds its line either way, so showing
+it moves nothing.
+
+For a finger the page's own is at least 44px tall to hit. The target reaches
+down past the drawn line, in space of its own, so the line stays one row tall
+and the target covers nothing under it.
 
 Why: an add strip under every open row stacked up, an empty line per level
 of nesting, and showed a "+" with no words beside it in one place and
@@ -1654,7 +1746,7 @@ cover the row's words. The alternatives we rejected:
 - A node row is `--kb-row-h` tall for one line of text. A field row and a
   hidden fields line are a row plus 4px above and below, inside hairline
   borders that show on hover.
-- A ghost row is one row tall.
+- A ghost row's line is one row tall.
 - A section's heading has 12px above it and 4px below.
 - No line draws empty height of its own.
 
@@ -1687,11 +1779,10 @@ References.
   - **Enter in its title** ends the title's edit and opens a first row
     above whatever the page holds, as Tana's title does: a transient row
     (Outline editor), pruned if left empty.
-  - **Its ghost row** adds a row at the end. While the page holds no
-    rows, as a new day does, it is the first row's place and says so
-    without a hover; once the page holds one, it shows on hover
-    ([A ghost row is an add row](#a-ghost-row-is-an-add-row)). Nothing is
-    written until the person asks.
+  - **Its ghost row** adds a row at the end, and is always drawn
+    ([A ghost row is an add row](#a-ghost-row-is-an-add-row)). Typing with no
+    row selected does the same (Outline editor, "The outline holds the
+    keyboard"). Nothing is written until the person asks.
 - **A definition's instances are links** (`schema-section.tsx`). A tag's page
   lists its fields, then "Tagged instances"; a field's page lists "Nodes with
   this field". Each is a row that opens its node, as a reference is
@@ -1705,7 +1796,7 @@ References.
   shows something on the page of a node that is one of its tags
   contributes a section to the core point `ui.node-sections` (page
   kernel, `NodeSectionPoint` in `@kb/ui-sdk`): `{tags, order, title,
-  shown?, Component}`. The page draws, after References, every section
+shown?, Component}`. The page draws, after References, every section
   contributed for a tag the node is, through its tags and what they
   extend, in ascending `order`. `shown` reads the graph (a family's
   setting, say), and a section shows always without it. The page draws
@@ -1886,12 +1977,12 @@ reader's, held for as long as the page shows the node, and never stored. A
 long list (a definition's instances) is as long on coming Back as it was
 left, until the page is loaded again (`kept`).
 
-| List | First | Each "Show more" |
-| --- | --- | --- |
-| References through one field | 5 | 20 |
-| Places that mention the node | 5 | 10 |
-| References in one place | 3 | 10 |
-| A tag's instances, the nodes with a field | 50 | 50 |
+| List                                      | First | Each "Show more" |
+| ----------------------------------------- | ----- | ---------------- |
+| References through one field              | 5     | 20               |
+| Places that mention the node              | 5     | 10               |
+| References in one place                   | 3     | 10               |
+| A tag's instances, the nodes with a field | 50    | 50               |
 
 ### References
 
@@ -2029,7 +2120,9 @@ ended: kept, changed, or the value taken out (nothing typed into a new one,
 or a typed one emptied). The key's destination holds in every case. Enter
 and Escape stay on the value, or, when it was taken out, go where taking a
 value out goes: its neighbour, else the row. Tab and the arrows go on from
-it either way. An edit that ends because focus went elsewhere carries no
+it either way. An edit its editor ends itself, by a pick, a day pressed or
+the picker's own Escape, stays on the value, and so does one whose text is
+refused. An edit that ends because focus went elsewhere carries no
 destination, so focus stays where it went. A line break (Shift+Enter) ends
 nothing.
 
@@ -2109,15 +2202,19 @@ open, middle-click and context menu work. A date follows (⌘/Ctrl-click,
 (DESIGN.md → [Provider roles](./DESIGN.md#provider-roles)): its day's
 node with days on, made if need be ([Days](#days)), and nowhere without.
 
-**Keys.** At rest (the slot focused, its editor closed): ↑/↓ and
-Tab/Shift-Tab move through the field's values and out to the row; Backspace or
+**Keys.** At rest (the slot focused, its editor closed, with the focus ring a
+row has): Enter, F2, a click or the first character typed opens it, set or
+empty, and the focus arriving never does. ↑/↓ move through the row's values and
+out to the rows. Tab/Shift-Tab move through the values too, and past the last
+or the first go on through the page as Tab does anywhere. Backspace or
 Delete takes the value out; Escape hands the keyboard back to the row,
 selected. While a caret editor is open: Enter commits (Shift+Enter is a line
 break in text), Escape reverts and leaves the value focused, Tab or an arrow
-off the text's first or last character commits and moves on, and Backspace in
+off the text's first or last character commits and moves on, by the same rule,
+and Backspace in
 an emptied value takes it out and opens the one before. A picker and the date
-editor keep their own keys. The chord tables are
-`outline-ui/src/value-slot-keymap.ts`.
+editor keep their own keys, but for Tab: it closes a picker and goes on. The
+chord tables are `outline-ui/src/value-slot-keymap.ts`.
 The rows' keymaps pass through the values: ↓ off a row's last line (editing
 or selected) lands on its first value, ↓ from its last value goes to the next
 row, ↑ comes back the same way (`enterFields`; the order is read off the DOM
@@ -2138,8 +2235,8 @@ are drawn, where, and in what order is the field nodes' to say (show and
 pinned, DESIGN.md → [Data model](DESIGN.md#data-model--everything-is-a-node),
 field display). `resolveVisibleProps` (`@kb/ui-sdk`) is the one answer
 every surface's fields take. It lists the fields drawn, pinned ones first,
-each with its **placement**: a row, a **chip** (shown *when filled* and
-empty, or *hidden*) or **tucked**.
+each with its **placement**: a row, a **chip** (shown _when filled_ and
+empty, or _hidden_) or **tucked**.
 
 The outline draws a node's chips as one line after its rows
 (`FieldsSection`). Each chip is the field's type icon and its name, so a
@@ -3689,9 +3786,7 @@ The rules that hold everywhere, so no surface re-invents them:
   answers `core.page` ([Outline editor → Keybindings](#outline-editor-i1))
   at the capture phase: ⌘K, and a plugin's page key, which runs its action
   or command. ⌘S is deliberately left to the browser, because kb has no save
-  action to bind it to. Zooming never leaves the selection on the zoom root,
-  which is a header and not a row: it moves to the first row under it, or
-  clears.
+  action to bind it to.
 - **A modal is one component.** `Dialog` (`@kb/ui-sdk`) is a panel over
   the scrim, with its title and a close button, Tab kept inside it,
   dismissed as every popover is (`useDismiss`, below), and a sheet from the
@@ -3768,8 +3863,10 @@ The rules that hold everywhere, so no surface re-invents them:
   the canvas, the outline — so an animated surface added later inherits the
   policy for free rather than opting in.
 - **Focus follows the selection.** A `NodeRow` that becomes selected takes
-  focus when it would otherwise fall to `<body>` or is still inside the row
-  (Escape out of its editor), never from anything else. The first Tab stop is
+  focus when nothing else has it (`focusIsFree`), or from the row, the title
+  or the editor the selection left, never from anything else. With no row
+  selected the page's column has it (Outline editor, "The outline holds the
+  keyboard"). The first Tab stop is
   a "Skip to content" link past the sidebar to the main column.
 - Navigation affordances are keyboard-reachable: sidebar Home exits zoom, a
   closed sidebar is inert with focus returned to its toggle, breadcrumbs carry
@@ -3785,7 +3882,7 @@ Two questions that look like settings are actually questions about one node, and
 both are answered from the node ⌘K menu rather than from a device switch.
 
 - **Debug fields are per node.** "Show me the hidden props" (the fields whose
-  nodes say show *never*, [DESIGN.md → Data model](DESIGN.md#data-model--everything-is-a-node))
+  nodes say show _never_, [DESIGN.md → Data model](DESIGN.md#data-model--everything-is-a-node))
   is asked of the node you are inspecting; a debug row is written wherever the
   system-write rule lets a person write it. `stores/debug-fields.store.ts` owns the set of
   node ids that answer yes, persisted with the same `loadIdSet`/`saveIdSet`
@@ -3887,15 +3984,15 @@ changes and plugin withdrawal/replacement do not require a shortcut-node edit.
 
 The groups, in the menu's order (`NODE_MENU_GROUPS`):
 
-| Group | What it holds | Its rows today |
-| --- | --- | --- |
-| `lead` | how the node itself opens and shows | "Open in …" for its tag's view; "Show/Hide preview", "Show/Hide properties" |
-| `make` | what the node is and holds | Add tag, Remove tag…, Make your own tag that extends this, Turn into query, Turn into reference… (Change reference target… on a reference), Add field, Add / Edit description, Add value…, Set field…, Make supertag, Type this reference…, Remove reference… |
-| `open` | where it opens | Search everything…, Open in panel, Open as workspace, Open with: …, Copy node ID |
-| `arrange` | where it sits | Indent, Outdent, Move to…, Move and leave reference… |
-| `mark` | what marks it | Pin / Unpin, Show / Hide debug fields |
-| `view` | how its views show it | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words |
-| `remove` | removing it | Delete node |
+| Group     | What it holds                       | Its rows today                                                                                                                                                                                                                                                |
+| --------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lead`    | how the node itself opens and shows | "Open in …" for its tag's view; "Show/Hide preview", "Show/Hide properties"                                                                                                                                                                                   |
+| `make`    | what the node is and holds          | Add tag, Remove tag…, Make your own tag that extends this, Turn into query, Turn into reference… (Change reference target… on a reference), Add field, Add / Edit description, Add value…, Set field…, Make supertag, Type this reference…, Remove reference… |
+| `open`    | where it opens                      | Search everything…, Open in panel, Open as workspace, Open with: …, Copy node ID                                                                                                                                                                              |
+| `arrange` | where it sits                       | Indent, Outdent, Move to…, Move and leave reference…                                                                                                                                                                                                          |
+| `mark`    | what marks it                       | Pin / Unpin, Show / Hide debug fields                                                                                                                                                                                                                         |
+| `view`    | how its views show it               | View as: …, Make default view: …, Edit query, Add chart, Filter…, Group by…, Sort by…, Expand reference…, Count words                                                                                                                                         |
+| `remove`  | removing it                         | Delete node                                                                                                                                                                                                                                                   |
 
 “Group by…” and “Sort by…” open field pickers on frames whose views
 declare those settings. Each pick writes the
@@ -3961,11 +4058,11 @@ so no author code runs when a person picks (`lib/command-forms`):
   absent, on every row. `run` is an action about the row, or a step to
   open, by its contribution's id (`{ step: "link-to.pick" }`).
 - `providePaletteStep(id, { label, placeholder, icon, candidates, limit,
-  commit })`. `candidates` is a query node: the picker offers the nodes in
+commit })`. `candidates` is a query node: the picker offers the nodes in
   its answer's first column, each named by its text, less the row itself.
   Nothing is minted from it. `commit` is an action about each row, and the
   pick fills each `PICKED` in its input: `{ action: "node.update", input:
-  { setProps: [{ field, value: { t: "ref", v: PICKED } }] } }` links the
+{ setProps: [{ field, value: { t: "ref", v: PICKED } }] } }` links the
   row to the node picked.
 
 An action is one shape wherever it is data (`ActionCall`, `lib/action-call`):
@@ -4035,6 +4132,7 @@ handler takes it as text.
     When something stayed text, one info toast says what: "Pasted 3 nodes.
     #123 and #design are not tags here, so they stayed as text."
     (`pastedNotice`).
+
   - **A file**, kept as an asset and linked from the row's text
     (`attachFileToNode`).
   - **Text**, put in at the caret the way typing is. The text host that
@@ -4044,6 +4142,7 @@ handler takes it as text.
 
   A write that fails, such as a tree whose place is gone, is told, and
   leaves nothing.
+
 - **The outline's own handlers are contributions.** It contributes five, as
   any family would:
   - the paste of kb's own rows (`PASTE_KB_OUTLINE`, priority 100, above a
@@ -4085,8 +4184,9 @@ handler takes it as text.
   out of a longer list may leave. Plain text reads as an outline only when asked to
   (`kb add --outline --format plain`): a paste never claims it, since every
   line of a paragraph would become a node.
+
 - **A family's handler is a transform** (`provideIngest(id, { match,
-  priority, transform })`): its match as data, and its text as outline
+priority, transform })`): its match as data, and its text as outline
   paste text, or null to decline. What the outline makes of it is the
   nodes it says.
   A family claims before the outline's own list paste by a priority above
@@ -4098,6 +4198,7 @@ handler takes it as text.
   it into the isolated frame (`connect-src 'none'`), where it can see the
   clipboard but send it nowhere, will change where it runs and not what an
   author writes. GAP [[01M73WFP42V98AA4VRG8JBQQ2N]].
+
 - **A text host offers each gesture through its port** (`IngestPort`,
   bound by the surface that draws it). A row's port is the chain at that
   row (`useRowIngest`). A canvas card takes attachments and pastes
@@ -4416,6 +4517,7 @@ how the stored name resolves to the key among them.
   what the query matched. The walk says which groups are beside a row's
   (`VisibleInstance.group`), from the groups `frameRows` lays out, so the
   keys move a row only where the view draws one.
+
 - _Lanes._ A view that declares `groupFieldId` and has none set lays its
   rows out as lanes, side by side (`laysOutLanes`, `@kb/views`). Each row
   heads a column: its text, as a card's is drawn, over the rows under it,
@@ -4438,6 +4540,7 @@ how the stored name resolves to the key among them.
   The walk says which lane an instance is in (`VisibleInstance.lane`: its
   head and the heads before and after it), and the selection's intents
   read that.
+
 - _Calculations._ A view whose params declare `calc` (the table) ends in a
   calculation row, a cell under each field column. `calc`
   (`sys.f.view.calc`) is one JSON text of field id → calculation, as
@@ -4483,6 +4586,7 @@ how the stored name resolves to the key among them.
   not show here. "+ Add" is a button reached by Tab and pressed with
   Enter or Space, named for where it adds ("Add to Doing", "Add to
   Research", "Add a result").
+
 - _List with detail._ The detail view (`collections.detail`) lays a
   frame's rows out as a list beside one row's page: the list on the left,
   each row its bullet and text as the host edits them (`RowText`), and on
@@ -4557,8 +4661,8 @@ how the stored name resolves to the key among them.
   three at most, that opens the calendar at that day, and the open day's
   rows list under the grid, whole, ending in "+ Add". Only that day's rows
   are drawn, so when the keys select a row on another day the calendar
-  opens at its day, and the selected row is drawn; the first row an arrival
-  selects is not followed, and the calendar opens at today.
+  opens at its day, and the selected row is drawn. Paging to the month of a
+  row selected before opens the day paged to, not the row's.
 
   A row is dated by moving it to a day's group: dragged from the list or
   another day onto a day, which sets the date field to that day in one
@@ -4840,7 +4944,7 @@ until "Save workspace".
     - **A live preview** is a region (`role="group"`, named "<view>
       preview") of the view's own controls, which act in place, so the tag
       chip's ↗ and the menu's "Open in …" open the node. Its controls are
-      the page's Tab stops after the row's own, and since its box stands as
+      Tab stops after the row's own, and since its box stands as
       tall as they do, it never scrolls inside itself: every one is in view. Focus
       entering it takes the keyboard from the outline
       (`releaseOutlineKeyboard`, as a field's value does): the selected
@@ -5246,9 +5350,9 @@ the settings. The record of why is
     a page half's full page power.
   - An installed node the server no longer reports says its nodes
     remain, and offers each marketplace that lists it.
-  The switch is a load decision: switched off, the extension's actions,
-  views and MCP tools leave and its nodes stay, which the part's lede
-  says.
+    The switch is a load decision: switched off, the extension's actions,
+    views and MCP tools leave and its nodes stay, which the part's lede
+    says.
   - **Migrations**, after the shelves, is every data migration the loaded
     families declare
     ([DESIGN → Plugin data migrations](DESIGN.md#plugin-data-migrations)),
@@ -6008,7 +6112,7 @@ week is the default elsewhere. The model and its Google sync are the
 family's, specified once in
 [docs/research/2026-11-02-kb-routines-gcal.md](docs/research/2026-11-02-kb-routines-gcal.md);
 the page adds no storage of its own. The page speaks the family's labels: a
-person makes, edits and syncs *events*, in the Events calendar. The ids,
+person makes, edits and syncs _events_, in the Events calendar. The ids,
 test hooks and code keep `routine`, as the relabel keeps every id
 ([data plane → migrating the routines data](docs/research/2026-11-10-data-plane-fields-events.md#65-migrating-the-routines-data)).
 The Google app's own name, "kb routines", and the pages that name it stay
@@ -6104,6 +6208,7 @@ as they are, since a person's Cloud project registered them.
   Beside it sit
   Sync now (`ext.routines.sync`) and Sync services as icon buttons; with no
   account yet it offers Set up sync instead.
+
 - **Time zones.** Instances are drawn on the browser's clock, and a drop is
   converted back to the routine's zone, so a routine in Berlin dragged on a
   page in Ho Chi Minh City keeps its meaning. Across a DST change a
@@ -6286,7 +6391,7 @@ The days family's browser half (`@kb/days-ui`; the model is DESIGN.md →
   within the period in the page's zone, newest first, at most 30. Schema,
   the period nodes and `sys.*` nodes are left out. Each row opens its node
   (`NodeLinkRow`). It is off by default: the family's setting `made or
-  edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
+edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   `hidden`) shows it. Its body is a chunk of its own, fetched the first
   time a period's page shows it. Another family that shows something on a
   day contributes its own section for `#day`, and days never imports it.
@@ -7002,11 +7107,11 @@ A PR for a backdrop reports a score against each criterion.
     is gone keeps drawing;
   - a page's own settings changing (its backdrop, its strength) are the
     same two cases: another backdrop crossfades, a setting is a prop.
-  `backdrop-navigation.e2e.ts` moves 20 times in the page between the home,
-  a node's page and a tag's page: the head's canvas is the same element
-  throughout, its clock only moves forward, and no GPU context is made after
-  the first; a page choosing another backdrop crossfades to it and leaves
-  one canvas, and under reduced motion swaps at once.
+    `backdrop-navigation.e2e.ts` moves 20 times in the page between the home,
+    a node's page and a tag's page: the head's canvas is the same element
+    throughout, its clock only moves forward, and no GPU context is made after
+    the first; a page choosing another backdrop crossfades to it and leaves
+    one canvas, and under reduced motion swaps at once.
 - **A backdrop is declared, and its option is derived.** A family lists its
   backdrops' keys on its declaration, as declared options of the backdrop
   kind (`declaredOptions`, `BACKDROP_OPTIONS`). The seed
@@ -7281,6 +7386,7 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     `{t:"num"}`, `{t:"bool"}`, `{t:"str"}` or `{t:"ref"}` value by the
     knob's kind), and `kb unset` is its `unset`. A field holds one value,
     so a second `set` replaces the first.
+
   - **Speed and seed.** Every moving backdrop of the backdrops family
     lists the family's two knobs first (`MOVING_KNOBS`, `@kb/backdrops`):
     `speed` scales the picture's time, 0 a held frame (`sceneClock`, the one
@@ -8392,12 +8498,12 @@ it as kb's own are, and a family switched off takes its backdrops out.
     the way to trust it (`kb ext trust <name>`, or Settings → Extensions).
     Trusting it loads it with no reload (DESIGN.md → Trust is read on
     every load), and its card gives way to its backdrops. A card shows its backdrop vivid,
-  whatever the page's strength: the gallery shows what each one is, where
-  Settings' card previews what its setting sets. On a dark page a card is
-  exposed (`GalleryExposure`): what a backdrop lays over the card's ground
-  counts four times over, so a wash or a dusk scene, made to sit quietly
-  behind a page's text, reads as itself; a scene that paints its own
-  ground is opaque and shows as it is. Pages never see it.
+    whatever the page's strength: the gallery shows what each one is, where
+    Settings' card previews what its setting sets. On a dark page a card is
+    exposed (`GalleryExposure`): what a backdrop lays over the card's ground
+    counts four times over, so a wash or a dusk scene, made to sit quietly
+    behind a page's text, reads as itself; a scene that paints its own
+    ground is opaque and shows as it is. Pages never see it.
 - **One backdrop** is its scene in the frame every head draws
   (`BackdropFrame`), under a thin header and the framing bar, so what the
   studio shows is what a head shows, and it is the only scene running: the

@@ -260,18 +260,22 @@ export function pastedNotice(made: number, text: AddedTree["text"]): string {
   return `Pasted ${made} ${made === 1 ? "node" : "nodes"}. ${kinds.join("; ")}, so ${stayed} as text.`;
 }
 
+/** What a person does to go on (dictated text presses no key): from then the caret is theirs to place. */
+const GOES_ON = ["keydown", "beforeinput", "pointerdown"] as const;
+
 /**
- * Asked as a gesture is made, answers later whether the person is still
- * where they made it: nothing else has the focus, and what they edit reads
- * as it did.
+ * Do `work`, telling it whether the person has gone on since it began. Where
+ * the focus is does not say: the page moves it itself, off a row that went.
  */
-function stillThere(): () => boolean {
-  const { activeElement: at } = document;
-  const text = at?.textContent;
-  return () => {
-    const { activeElement: now } = document;
-    return now === null || now === document.body || (now === at && now.textContent === text);
-  };
+async function whileThere<A>(work: (there: () => boolean) => Promise<A>): Promise<A> {
+  const gone = new AbortController();
+  for (const act of GOES_ON)
+    window.addEventListener(act, () => gone.abort(), { capture: true, signal: gone.signal });
+  try {
+    return await work(() => !gone.signal.aborted);
+  } finally {
+    gone.abort();
+  }
 }
 
 /**
@@ -285,10 +289,14 @@ function stillThere(): () => boolean {
  * away answers when it is back. A top-level row's tree goes to the top level,
  * at its end, never to the capture target.
  */
-async function addTreeAt(tree: string, format: OutlineFormatId, site: IngestSite): Promise<void> {
+async function addTreeAt(
+  tree: string,
+  format: OutlineFormatId,
+  site: IngestSite,
+  there: () => boolean,
+): Promise<void> {
   const host = browserHost();
   const empty = holdsNothing(site.nodeId, site.text);
-  const there = stillThere();
   const { parent, position } = placeOf(site.nodeId);
   const { ids, text } = await host.writes.addTree(tree, format, {
     parent,
@@ -314,7 +322,10 @@ async function commitIngest(
   retainNode: ((id: string) => void) | undefined,
 ): Promise<void> {
   if ("text" in outcome) return insertText(outcome.text);
-  if ("tree" in outcome) return addTreeAt(outcome.tree, outcome.format, site);
+  if ("tree" in outcome) {
+    const { tree, format } = outcome;
+    return whileThere((there) => addTreeAt(tree, format, site, there));
+  }
   retainNode?.(site.nodeId);
   await browserHost().writes.attachFileToNode(site.nodeId, outcome.attach);
 }

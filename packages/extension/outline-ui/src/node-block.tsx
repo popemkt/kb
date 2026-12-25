@@ -14,6 +14,7 @@ import {
   type OutlineNode,
   resolveRowChrome,
   RowActions,
+  RowTabProvider,
   type SchemaIndex,
   shownNode,
   showsAncestor,
@@ -38,6 +39,7 @@ import { NodeContent } from "./node-content";
 import { RowCheck } from "./row-check";
 import { checkedTextClass, rowCheckOf } from "./row-check-state";
 import { RowPreview } from "./row-preview";
+import { useRowRest } from "./row-rest";
 import { openIn, useRowOpening, useRowView } from "./row-opening";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
@@ -106,6 +108,8 @@ export const NodeBlock = memo(function NodeBlock({
     (s) => s.selectedKeys.size > 1 && s.selectedKeys.has(instanceKey),
   );
   const extendSelection = useOutlineStore((s) => s.extendSelection);
+  // Where Tab stops in a tree of rows: at this one, and at what it draws, while the keyboard rests on it.
+  const { isResting, holdsTab } = useRowRest(instanceKey);
   const nodePaletteOpen = useNodePaletteOpen();
   const isPaletteAnchor = nodePaletteOpen && (isSelected || isActive);
 
@@ -194,7 +198,7 @@ export const NodeBlock = memo(function NodeBlock({
     revealed: opening?.revealed,
   });
 
-  return (
+  const block = (
     <div
       className="node-block relative"
       data-node-block="true"
@@ -211,6 +215,8 @@ export const NodeBlock = memo(function NodeBlock({
             isSelected={isSelected || isPaletteAnchor}
             inRange={inRange}
             isActive={isActive}
+            isResting={isResting}
+            isOpen={chrome.isExpandable ? open : undefined}
             onRowClick={handleRowSelect}
             bullet={
               <Bullet
@@ -305,6 +311,7 @@ export const NodeBlock = memo(function NodeBlock({
       )}
     </div>
   );
+  return <RowTabProvider value={holdsTab}>{block}</RowTabProvider>;
 });
 
 /**

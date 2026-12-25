@@ -43,6 +43,11 @@ export interface PlannedMutation {
   focusInstanceKey?: string;
 }
 
+/** A split of a row's text, and the empty row it makes, if it makes one. */
+interface PlannedSplit extends PlannedMutation {
+  readonly emptyId: string | null;
+}
+
 const plan = (...actions: ActionRequest[]): PlannedMutation => ({ actions });
 function requireNode(nodes: WireNode[], id: string): WireNode {
   const node = wireById(nodes).get(id);
@@ -120,7 +125,9 @@ export const planUpdateText = (id: string, text: string, expectedText?: string):
  * shown text is not its own (a contextual reference), where no offset the
  * caret reports is an offset into this node's text. The row is written only
  * when the split changes its text: a split at the end leaves the row as it
- * was, so it is not touched.
+ * was, so it is not touched. Nor does one at the start of its text: the row
+ * keeps all it is (its id, tags and children) and the caret, and the new row
+ * is the empty one above it.
  */
 export function planSplit(
   nodes: WireNode[],
@@ -129,9 +136,18 @@ export function planSplit(
   newId: string,
   /** Whether the row split is open where it is drawn, and that instance when it is named. */
   opts: { open: boolean; instanceKey?: string },
-): PlannedMutation {
+): PlannedSplit {
   const node = requireNode(nodes, id);
   const at = cursor === "end" ? node.text.length : cursor;
+  if (cursor === 0 && node.text !== "") {
+    return {
+      actions: planInsertSibling(nodes, id, "before", newId).actions,
+      emptyId: newId,
+      focusId: id,
+      focusCursor: 0,
+      focusInstanceKey: opts.instanceKey,
+    };
+  }
   const left = node.text.slice(0, at);
   const right = node.text.slice(at);
   const content = contentOf(nodes, id);
@@ -153,6 +169,7 @@ export function planSplit(
         },
       },
     ],
+    emptyId: right === "" ? newId : null,
     focusId: newId,
     focusCursor: 0,
     ...(drawnUnder === null ? {} : { focusInstanceKey: childInstanceKey(drawnUnder, newId) }),

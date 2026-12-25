@@ -1,10 +1,51 @@
 import { useEffect } from "react";
 import { browserHost, currentKeymap, keyChordEvent, shownNode } from "@kb/ui-sdk";
-import { mapSelectionKey, ownsItsKeys } from "./selection-keymap";
+import { mapSelectionKey, ownsItsKeys, type SelectionKeyContext } from "./selection-keymap";
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
 import { useOutlineStore, outlineNodes } from "./outline.store";
 import { applySelectionAction } from "./selection-actions";
+import { titleBefore } from "./row-after";
 import { fieldSlotCount } from "./value-slot-nav";
+import type { InstanceRef } from "./visible-instances";
+
+/** The rows as the selection's keys see them, `row` being the one selected: read now. */
+function selectionKeyContext(row: InstanceRef): SelectionKeyContext {
+  const store = useOutlineStore.getState();
+  return {
+    selectedNodeId: row.nodeId,
+    selectedInstanceKey: row.instanceKey,
+    activeNodeId: store.activeNodeId,
+    getPreviousVisibleInstance: store.getPreviousVisibleInstance,
+    getNextVisibleInstance: store.getNextVisibleInstance,
+    titleBefore,
+    instanceAt: store.instanceAt,
+    fieldSlotsOf: fieldSlotCount,
+    getNode: (id, instanceKey) => {
+      const n = outlineNodes().get(id);
+      if (!n) return undefined;
+      // Children are the shown node's; collapse and place are the row's.
+      return {
+        canOpen: n.collapsed,
+        collapsed: !store.isOpen(instanceKey),
+        childIds: shownNode(n, browserHost().schema()).children,
+        parentId: n.parentId,
+      };
+    },
+  };
+}
+
+/** Do what `e` means on row `row`, selected; whether it meant anything. */
+export function pressOnRow(e: KeyboardEvent, row: InstanceRef): boolean {
+  const action = mapSelectionKey(
+    keyChordEvent(e),
+    selectionKeyContext(row),
+    currentKeymap(SELECTION_CONTEXT_ID),
+  );
+  if (action === null) return false;
+  e.preventDefault();
+  applySelectionAction(action);
+  return true;
+}
 
 /** Window-level selection-mode keymap while a node is selected (not editing). */
 export function useSelectionKeymap(): void {
@@ -22,33 +63,9 @@ export function useSelectionKeymap(): void {
       // Enter/Space) is not a selection key a second time.
       if (e.defaultPrevented) return;
 
-      const store = useOutlineStore.getState();
-      const action = mapSelectionKey(
-        keyChordEvent(e),
-        {
-          selectedNodeId: store.selectedNodeId,
-          selectedInstanceKey: store.selectedInstanceKey,
-          activeNodeId: store.activeNodeId,
-          getPreviousVisibleInstance: store.getPreviousVisibleInstance,
-          getNextVisibleInstance: store.getNextVisibleInstance,
-          instanceAt: store.instanceAt,
-          fieldSlotsOf: fieldSlotCount,
-          getNode: (id, instanceKey) => {
-            const n = outlineNodes().get(id);
-            if (!n) return undefined;
-            // Children are the shown node's; collapse and place are the row's.
-            return {
-              collapsed: !store.isOpen(instanceKey),
-              childIds: shownNode(n, browserHost().schema()).children,
-              parentId: n.parentId,
-            };
-          },
-        },
-        currentKeymap(SELECTION_CONTEXT_ID),
-      );
-      if (!action) return;
-      e.preventDefault();
-      applySelectionAction(action);
+      const { selectedNodeId: nodeId, selectedInstanceKey: instanceKey } =
+        useOutlineStore.getState();
+      if (nodeId !== null && instanceKey !== null) pressOnRow(e, { nodeId, instanceKey });
     };
 
     window.addEventListener("keydown", onKeyDown);

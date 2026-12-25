@@ -14,6 +14,7 @@ import {
   type BulletShape,
 } from "../lib/bullet-mode.ts";
 import type { OutlineNode } from "../lib/types";
+import { useRowTab } from "./row-tab";
 
 interface BulletProps extends OutlineBulletOptions {
   node: OutlineNode;
@@ -174,6 +175,7 @@ export function BulletMark({ node }: { readonly node: OutlineNode }) {
 export function Bullet({ node, onClick, onMenu, onCarry, focusable, ...options }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
+  const tab = useRowTab();
   const press = usePressGesture({ menu: onMenu, carry: onCarry });
   // Heard on a bullet with something to offer; the platform keeps the rest.
   const heard = onMenu === undefined && onCarry === undefined ? null : press;
@@ -191,7 +193,7 @@ export function Bullet({ node, onClick, onMenu, onCarry, focusable, ...options }
         onCarry !== undefined && "touch-pan-y",
       )}
       style={appearance.isSys ? { opacity: BULLET_SYS_OPACITY } : undefined}
-      tabIndex={focusable === true ? 0 : -1}
+      tabIndex={focusable === true ? tab : -1}
       aria-expanded={
         focusable === true && options.collapsible === true ? options.collapsed !== true : undefined
       }

@@ -1,7 +1,14 @@
 import { useCallback, useState } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { queryTextOf } from "@kb/model";
-import { browserHost, cn, useViewSettingsFrame, useFrameViews, ViewOptionsGlyph } from "@kb/ui-sdk";
+import {
+  browserHost,
+  cn,
+  useViewSettingsFrame,
+  useFrameViews,
+  ViewOptionsGlyph,
+  useRowTab,
+} from "@kb/ui-sdk";
 import { type FrameViewKey, localIdOf } from "@kb/views";
 import { useOutlineNode } from "./outline.store";
 import { queryBuilderId, setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
@@ -56,9 +63,11 @@ function SteadyLabel({
 
 /** On a query node, the button that opens and closes its query builder (`query-builder/open.ts`). */
 function QueryToggle({ frameId, open }: { frameId: string; open: boolean }) {
+  const tab = useRowTab();
   return (
     <button
       type="button"
+      tabIndex={tab}
       className={cn(
         "flex items-center gap-1 rounded-xs px-2 py-0.5 text-label font-medium transition-colors cursor-pointer",
         open
@@ -93,6 +102,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
   const queryOpen = useQueryBuilderOpen(frameId, query);
   const [expanded, setExpanded] = useState(false);
   const showChrome = !tucked || expanded || settingsOpen;
+  const tab = useRowTab();
 
   const handleSelect = useCallback(
     (next: FrameViewKey, e: React.MouseEvent) => {
@@ -109,6 +119,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
       <div className={cn("inline-flex", BAR_FRAME, className)}>
         <button
           type="button"
+          tabIndex={tab}
           className="flex h-6 w-6 items-center justify-center rounded-xs text-foreground/40 hover:bg-foreground/[0.04] hover:text-foreground/70"
           data-view-toolbar-gear="true"
           data-frame-id={frameId}
@@ -142,6 +153,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
         <button
           key={option.id}
           type="button"
+          tabIndex={tab}
           className={cn(
             "flex shrink-0 items-center gap-1 rounded-xs px-2 py-0.5 text-label font-medium transition-colors cursor-pointer",
             view === option
@@ -165,6 +177,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
       {query !== null && <QueryToggle frameId={frameId} open={queryOpen} />}
       <button
         type="button"
+        tabIndex={tab}
         className={cn(
           "flex h-6 w-6 items-center justify-center rounded-xs text-foreground/40 hover:bg-foreground/[0.04] hover:text-foreground/70",
           settingsOpen && "bg-background text-foreground shadow-edge",
@@ -183,6 +196,7 @@ export function ViewToolbar({ frameId, view, className, tucked = false }: ViewTo
       {tucked ? (
         <button
           type="button"
+          tabIndex={tab}
           className="flex h-6 w-6 items-center justify-center rounded-xs text-foreground/30 hover:text-foreground/60"
           // Open, the bar is what this button opened: it stays while it is.
           aria-expanded

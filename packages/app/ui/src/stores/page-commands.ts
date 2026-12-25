@@ -51,6 +51,7 @@ export function pageCommandApi(): OutlineCommandApi {
     nodes: pageRows(),
     wireNodes: graph.wireNodes,
     jumpToNode: pageProjection().reveal,
+    markTransient: pageEditor().getState().markTransient,
     zoomTo: graph.zoomTo,
     leaveScope: graph.leaveScope,
     frameViews: providedFrameViews,

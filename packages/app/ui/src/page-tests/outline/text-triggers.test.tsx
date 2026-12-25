@@ -302,6 +302,28 @@ describe("triggers in the text", () => {
       });
     });
 
+    it("lands in the field when the server answers after the line has gone", async () => {
+      const nodes = rankedFixture().map((node) =>
+        node.id === LINE ? { ...node, text: ">stat" } : node,
+      );
+      useGraphStore.getState().hydrateFromWire(nodes, 1, "api");
+      const reply = Promise.withResolvers<ActionResponse>();
+      setPostAction(async ({ id }) =>
+        id === "node.batch" ? reply.promise : { status: "succeeded", id, rev: 1, output: {} },
+      );
+      const el = await typedOnLine(">stat");
+      await press(el, "Enter");
+      await vi.waitFor(() => expect(outlineNodes().has(LINE)).toBe(false));
+      await act(async () => {
+        reply.resolve({ status: "succeeded", id: "node.batch", rev: 2, output: {} });
+        await waitForBrowserPushes();
+      });
+      await vi.waitFor(() => {
+        const slot = dom.document.activeElement.closest("[data-value-slot]");
+        expect(slot?.closest("[data-field]")?.getAttribute("data-field")).toBe("field.status");
+      });
+    });
+
     it("keeps the parent's existing single field value when picked again", async () => {
       const value = { t: "str", v: "in progress" } as const;
       const nodes = rankedFixture().map((node) => {

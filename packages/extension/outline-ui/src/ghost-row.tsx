@@ -8,7 +8,8 @@
  */
 import type { HTMLAttributes } from "react";
 import { PlusIcon } from "@phosphor-icons/react";
-import { cn, OutlineLine } from "@kb/ui-sdk";
+import { cn, OutlineLine, useRowTab } from "@kb/ui-sdk";
+import { useRowPart } from "./row-rest";
 
 /** What every ghost row says: the row it adds is a node like any other. */
 const PLACEHOLDER = "New node";
@@ -18,9 +19,9 @@ interface GhostRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" 
   /** Add the row. */
   readonly onAdd: () => void;
   /**
-   * Drawn at rest, faint: the first row's place on an empty page. Every
-   * other ghost row shows while it is hovered or focused, and holds its line
-   * either way, so showing it moves nothing.
+   * Drawn at rest, faint: a page's own, and the first row's place in an empty
+   * query. Every other ghost row shows while it is hovered or focused, and
+   * holds its line either way, so showing it moves nothing.
    */
   readonly atRest?: boolean;
   /** What the row adds, for a screen reader and the tooltip. */
@@ -35,15 +36,17 @@ export function GhostRow({
   className,
   ...rest
 }: GhostRowProps) {
+  const tab = useRowTab();
   const ink = atRest
-    ? "text-foreground/30 group-hover/ghost:text-foreground/50"
+    ? "text-faint-foreground group-hover/ghost:text-foreground/70"
     : "text-foreground/0 group-hover/ghost:text-foreground/30 group-focus-visible/ghost:text-foreground/30";
   return (
     <OutlineLine
       {...rest}
       depth={depth}
       role="button"
-      tabIndex={0}
+      {...useRowPart(depth)}
+      tabIndex={tab}
       aria-label={label}
       title={label}
       className={cn(

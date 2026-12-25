@@ -26,6 +26,7 @@ import {
   useVisibleArea,
   pointMark,
   CommandPoint,
+  browserHost,
 } from "@kb/ui-sdk";
 import { commandsFor, declinedCommands, listNodeCommands, runCommand } from "@/lib/commands";
 import {
@@ -44,11 +45,10 @@ import { shownNodes, useGraphStore } from "@/stores/graph.store";
 import { pageCommandApi, pageCommandContext, pageCommandTarget } from "@/stores/page-commands";
 import { pageEditor } from "@/stores/page-editor";
 import { useUiStore } from "@/stores/ui.store";
-import { currentWorkspace } from "@/stores/workspace.store";
 
 /** The outline host of the focused pane, the one the palette's navigations move. */
 function focusedOutlineHost(): string {
-  return outlineHostOfPane(currentWorkspace().focused);
+  return outlineHostOfPane(browserHost().focusedPane());
 }
 
 /**

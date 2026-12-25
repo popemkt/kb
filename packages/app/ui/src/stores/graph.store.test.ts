@@ -346,9 +346,8 @@ const revOf = (state: PageGraphState): number =>
 
 describe("the editing projection", () => {
   /** What the stand-in projection holds of its own: a store, as the page's projection has. */
-  const useFollowed = create<{ rev: number; root: string; changes: GraphChange[] }>()(() => ({
+  const useFollowed = create<{ rev: number; changes: GraphChange[] }>()(() => ({
     rev: -1,
-    root: "",
     changes: [] as GraphChange[],
   }));
 
@@ -360,8 +359,7 @@ describe("the editing projection", () => {
         readonly prev: PageGraphState;
         readonly next: PageGraphState;
       }
-    | { readonly member: "leave"; readonly from: PageGraphState }
-    | { readonly member: "arrive"; readonly at: "zoom" | "home"; readonly to: PageGraphState };
+    | { readonly member: "leave" };
   let told: Array<{ readonly told: Told; readonly held: GraphStateData }> = [];
 
   /** Record what was told, beside the state the store held when it was told. */
@@ -373,36 +371,23 @@ describe("the editing projection", () => {
       record({ member: "follow", change, prev, next });
       useFollowed.setState((s) => ({ rev: revOf(next), changes: [...s.changes, change] }));
     },
-    leave: (from) => {
-      record({ member: "leave", from });
-      return null;
-    },
-    arrive: (at, to) => {
-      record({ member: "arrive", at, to });
-      useFollowed.setState({ root: to.rootNodeId });
-    },
+    leave: () => record({ member: "leave" }),
   };
 
   beforeEach(() => {
     told = [];
-    useFollowed.setState({ rev: -1, root: "", changes: [] });
+    useFollowed.setState({ rev: -1, changes: [] });
     providePageProjection(projection);
   });
   afterEach(() => withdrawPageProjection(projection));
 
   /** Every notification either store sends, as the pair of states it lets a reader see. */
   function watch(): {
-    seen: Array<{ rev: number; followed: number; root: string; landed: string }>;
+    seen: Array<{ rev: number; followed: number }>;
     stop: () => void;
   } {
-    const seen: Array<{ rev: number; followed: number; root: string; landed: string }> = [];
-    const look = () =>
-      seen.push({
-        rev: graph().rev,
-        followed: useFollowed.getState().rev,
-        root: graph().rootNodeId,
-        landed: useFollowed.getState().root,
-      });
+    const seen: Array<{ rev: number; followed: number }> = [];
+    const look = () => seen.push({ rev: graph().rev, followed: useFollowed.getState().rev });
     const offGraph = useGraphStore.subscribe(look);
     const offFollowed = useFollowed.subscribe(look);
     return {
@@ -444,34 +429,13 @@ describe("the editing projection", () => {
     expect(seen.at(-1)).toMatchObject({ rev: 9, followed: 9 });
   });
 
-  it("a zoom hands leave the page it leaves and arrive the page it stands at", () => {
+  it("a zoom and the way home let go of the page while the store still stands at it", () => {
     seed();
     told = [];
-    const { seen, stop } = watch();
     graph().zoomTo("n.root-a");
-    stop();
-    expect(told.map(({ told: t }) => t.member)).toEqual(["leave", "arrive"]);
-    const [leave, arrive] = told;
-    if (leave?.told.member !== "leave" || arrive?.told.member !== "arrive") throw new Error();
-    expect(leave.told.from).toBe(leave.held);
-    expect(leave.told.from.rootNodeId).toBe(WORKSPACE_ROOT_ID);
-    expect(arrive.told.at).toBe("zoom");
-    expect(arrive.told.to).toMatchObject({ rootNodeId: "n.root-a", wireNodes: graph().wireNodes });
-    expect(graph().rootNodeId).toBe(arrive.told.to.rootNodeId);
-    // No reader sees the page at the new root before the projection landed there.
-    for (const look of seen) if (look.root === "n.root-a") expect(look.landed).toBe("n.root-a");
-  });
-
-  it("going home hands arrive the home it stands at", () => {
-    seed();
-    graph().zoomTo("n.root-a");
-    told = [];
     graph().zoomHome();
-    const [leave, arrive] = told;
-    if (leave?.told.member !== "leave" || arrive?.told.member !== "arrive") throw new Error();
-    expect(leave.told.from.rootNodeId).toBe("n.root-a");
-    expect(arrive.told.at).toBe("home");
-    expect(arrive.told.to.rootNodeId).toBe(WORKSPACE_ROOT_ID);
+    expect(told.map(({ told: t }) => t.member)).toEqual(["leave", "leave"]);
+    expect(told.map(({ held }) => held.rootNodeId)).toEqual([WORKSPACE_ROOT_ID, "n.root-a"]);
     expect(graph().rootNodeId).toBe(WORKSPACE_ROOT_ID);
   });
 

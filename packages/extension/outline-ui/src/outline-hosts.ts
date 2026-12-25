@@ -1,4 +1,10 @@
-import { browserHost, hostOfInstance, MAIN_OUTLINE_HOST, type SlotChain } from "@kb/ui-sdk";
+import {
+  browserHost,
+  hostOfInstance,
+  MAIN_OUTLINE_HOST,
+  outlineHostOfPane,
+  type SlotChain,
+} from "@kb/ui-sdk";
 
 /**
  * An outline on screen, as the keyboard walk needs it: the node it is rooted
@@ -24,10 +30,43 @@ const UNMOUNTED_MAIN: OutlineHost = { root: null, chain: [], open: null };
  */
 const hosts = new Map<string, OutlineHost>();
 
+/** What waits for an outline to be drawn: the last one asked for (`onceOutlineAt`). */
+let awaited: {
+  readonly id: string;
+  readonly root: string | null;
+  readonly run: () => void;
+} | null = null;
+
 /** Say where host `id` is rooted, or, with null, that it left the screen. */
 export function setOutlineHost(id: string, host: OutlineHost | null): void {
   if (host === null) hosts.delete(id);
   else hosts.set(id, host);
+  if (awaited === null || awaited.id !== id || host?.root !== awaited.root) return;
+  const { run } = awaited;
+  awaited = null;
+  run();
+}
+
+/** Whether an outline is on screen under host `id`: a graph or a canvas draws no row to edit. */
+export function outlineOnScreen(id: string): boolean {
+  return hosts.has(id);
+}
+
+/**
+ * Run `run` once the outline of host `id` is on screen rooted at `root`:
+ * now, if it is. A page asked for is drawn a moment after it is navigated to,
+ * and its rows take no caret before that. The last asked for is the one that
+ * runs: a person goes to one place.
+ */
+export function onceOutlineAt(id: string, root: string | null, run: () => void): void {
+  awaited = null;
+  if (hosts.get(id)?.root === root) run();
+  else awaited = { id, root, run };
+}
+
+/** The outline host of the focused pane, where a navigation lands and new rows are edited. */
+export function focusedOutlineHost(): string {
+  return outlineHostOfPane(browserHost().focusedPane());
 }
 
 /** Where host `id` is rooted, or undefined when no outline is mounted under it. */

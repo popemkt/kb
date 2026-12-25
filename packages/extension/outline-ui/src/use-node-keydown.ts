@@ -6,6 +6,9 @@ import {
   keyChordEvent,
   getCaretSerializedOffset,
   isProjectedRow,
+  nodeOfInstance,
+  type OutlineNode,
+  parentInstanceKey,
   readCaretGeometry,
   rowTextOf,
   shownNode,
@@ -16,6 +19,7 @@ import { outlineSource, useOutlineStore, outlineNodes } from "./outline.store";
 import { applyEditingIntent } from "./editing-intents";
 import { mapEditingKey, type EditingKeyContext } from "./editing-keymap";
 import { EDITING_CONTEXT_ID } from "@kb/outline";
+import { titleBefore } from "./row-after";
 import { fieldSlotCount } from "./value-slot-nav";
 import { useOutlineHost } from "./outline-host";
 
@@ -27,6 +31,20 @@ export interface UseNodeKeyDownArgs {
 /** Whether row `id` shows its own text (a contextual reference shows its target's). */
 function ownsText(id: string): boolean {
   return rowTextOf(outlineSource(), id).textNodeId === id;
+}
+
+/**
+ * Whether row `instanceKey` is the last of its parent row's, a row its
+ * outline draws from the tree: moved out a level, it is drawn after it.
+ */
+function endsItsParent(instanceKey: string, parent: OutlineNode | undefined): boolean {
+  const above = parentInstanceKey(instanceKey);
+  return (
+    parent?.children.at(-1) === nodeOfInstance(instanceKey) &&
+    above !== null &&
+    !isProjectedRow(above) &&
+    useOutlineStore.getState().instanceAt(above) !== null
+  );
 }
 
 /** The row as the keymap needs to see it, read from the store and the DOM. */
@@ -54,12 +72,14 @@ function readEditingContext(args: {
     cursor: getCaretSerializedOffset(editable),
     text: shown.text,
     childCount: content?.children.length ?? 0,
+    canOpen: live?.collapsed === true,
     collapsed: live !== undefined && !store.isOpen(instanceKey),
-    tagCount: content?.tags.length ?? 0,
     parentId,
     siblingIndex: parent ? parent.children.indexOf(nodeId) : -1,
+    endsItsParent: endsItsParent(instanceKey, parent),
     previousInstance: store.getPreviousVisibleInstance(instanceKey),
     nextInstance: store.getNextVisibleInstance(instanceKey),
+    title: titleBefore(instanceKey),
     textLengthOf: (id) => rowTextOf(outlineSource(), id).text.length,
     ownsText,
     joins: (id) => ownsText(id) && !definesKind(browserHost().schema().get(id)),

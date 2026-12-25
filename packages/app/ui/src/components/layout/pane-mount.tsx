@@ -1,28 +1,52 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useLayoutEffect, useRef } from "react";
+import { asInstance, focusIsFree } from "@kb/ui-sdk";
 
-/** Scroll offsets of bodies taken off screen, put back when they are placed again. */
-const scrolled = new WeakMap<HTMLElement, number>();
+/** What a body loses as it leaves the screen: its scroll offset, and the element of it that had the keyboard. */
+interface Kept {
+  readonly top: number;
+  readonly keyboard: HTMLElement | undefined;
+}
+
+const kept = new WeakMap<HTMLElement, Kept>();
 
 const regionOf = (body: HTMLElement): HTMLElement | null =>
   body.querySelector<HTMLElement>("[data-main-region]");
 
+/** Where the keyboard is in `body`, if it is there. */
+function keyboardIn(body: HTMLElement): HTMLElement | undefined {
+  const at = asInstance(body.ownerDocument.activeElement, HTMLElement);
+  return at !== undefined && body.contains(at) ? at : undefined;
+}
+
 /**
  * Where a pane's body sits on screen (`usePaneBodies`): it places the body's
- * element, and takes it back. The pane's scroll offset, its ephemeral state,
- * is put back after a move.
+ * element, and takes it back. What the move would cost the pane is put back
+ * after it: its scroll offset, and the keyboard if this is still the pane it
+ * is in and nothing took it since.
  */
-export function PaneMount({ element }: { readonly element: HTMLElement }) {
+export function PaneMount({
+  element,
+  focused,
+}: {
+  readonly element: HTMLElement;
+  /** This pane is the one the keyboard is in. */
+  readonly focused: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
+  const place = useEffectEvent((box: HTMLElement) => {
+    box.append(element);
+    const { top, keyboard } = kept.get(element) ?? { top: undefined, keyboard: undefined };
+    const region = regionOf(element);
+    if (region !== null && top !== undefined) region.scrollTop = top;
+    if (focused && focusIsFree(element.ownerDocument.activeElement))
+      keyboard?.focus({ preventScroll: true });
+  });
   useLayoutEffect(() => {
     const box = host.current;
     if (box === null) return undefined;
-    box.append(element);
-    const region = regionOf(element);
-    const top = scrolled.get(element);
-    if (region !== null && top !== undefined) region.scrollTop = top;
+    place(box);
     return () => {
-      const leaving = regionOf(element);
-      if (leaving !== null) scrolled.set(element, leaving.scrollTop);
+      kept.set(element, { top: regionOf(element)?.scrollTop ?? 0, keyboard: keyboardIn(element) });
       if (element.parentNode === box) element.remove();
     };
   }, [element]);

@@ -6,7 +6,7 @@
  * dropped file or pasted image is attached, and any other paste goes in as text,
  * kb's own copied text as its source.
  */
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { OUTLINE_POINT_DEFINITIONS } from "@kb/outline";
 import { PointName, type ContributionEntry } from "@kb/plugin";
 import {
@@ -33,17 +33,23 @@ export const OUTLINE_INGESTS: readonly ContributionEntry<IngestHandler>[] = [
   { id: "paste-text", value: PASTE_TEXT },
 ];
 
-/** The port a row's text host offers its pastes and drops to: the chain, at the node `nodeId` whose text is `text`. */
-export function useRowIngest(nodeId: string, text: string): IngestPort {
+/** The port pastes and drops at a row are offered to: the chain, at the node `nodeId` whose text is `text`. */
+export function useIngestAt(): (nodeId: string, text: string) => IngestPort {
   const contributed = useContributions(IngestPoint);
   const retainNode = useOutlineStore((state) => state.releaseTransient);
-  return useMemo(
-    () =>
+  return useCallback(
+    (nodeId, text) =>
       ingestPort(
         () => contributed.map(({ value }) => value),
         () => ({ nodeId, text }),
         retainNode,
       ),
-    [contributed, nodeId, text, retainNode],
+    [contributed, retainNode],
   );
+}
+
+/** The port a row's text host offers its pastes and drops to (`useIngestAt`). */
+export function useRowIngest(nodeId: string, text: string): IngestPort {
+  const at = useIngestAt();
+  return useMemo(() => at(nodeId, text), [at, nodeId, text]);
 }

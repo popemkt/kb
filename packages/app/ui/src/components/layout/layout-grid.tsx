@@ -79,8 +79,8 @@ function pathOf(params: unknown): string {
 
 /** A pane's body in its group: the element its body is drawn into, placed here. */
 function PaneContent({ api }: IDockviewPanelProps) {
-  const { elementOf } = useGridParts();
-  return <PaneMount element={elementOf(api.id)} />;
+  const { elementOf, focused } = useGridParts();
+  return <PaneMount element={elementOf(api.id)} focused={focused === api.id} />;
 }
 
 /** A pane's tab: its title (its view switcher, in a workspace) and its close button. */

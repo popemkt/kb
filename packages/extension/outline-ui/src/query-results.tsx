@@ -21,6 +21,7 @@ import {
   resultNodeIds,
   useGraphRead,
   useQueryRows,
+  useRowTab,
 } from "@kb/ui-sdk";
 import { queryDefOf, queryTextOf } from "@kb/model";
 import { projectsRows, type FrameViewKey } from "@kb/views";
@@ -104,6 +105,7 @@ function QueryError({
   error: string;
   open: boolean;
 }) {
+  const tab = useRowTab();
   return (
     <FailedLine
       depth={depth}
@@ -112,6 +114,7 @@ function QueryError({
         !open && (
           <button
             type="button"
+            tabIndex={tab}
             className={FAILED_ACTION}
             data-query-edit-from-error={nodeId}
             onClick={(e) => {

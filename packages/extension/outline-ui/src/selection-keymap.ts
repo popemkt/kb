@@ -3,7 +3,7 @@
  * Active only when a node is selected and not being edited.
  */
 import { keyCallOf, type KeyCall } from "@kb/ui-sdk";
-import type { KeyChordEvent, Keymap } from "@kb/keybindings";
+import { isPrintableKey, type KeyChordEvent, type Keymap } from "@kb/keybindings";
 import type { InstanceRef, VisibleInstance, VisibleLane } from "./visible-instances";
 
 /** Selection mode reads the same event shape every keymap reads. */
@@ -45,6 +45,8 @@ export type SelectionKeyAction =
   | KeyCall;
 
 export interface SelectionNodeInfo {
+  /** Whether the row can open: it has rows, results or fields to show (`OutlineNode.collapsed`). */
+  canOpen: boolean;
   /** Whether the row is closed where it is drawn. */
   collapsed: boolean;
   childIds: string[];
@@ -57,6 +59,8 @@ export interface SelectionKeyContext {
   activeNodeId: string | null;
   getPreviousVisibleInstance: (instanceKey: string) => VisibleInstance | null;
   getNextVisibleInstance: (instanceKey: string) => VisibleInstance | null;
+  /** The page's title, when the row is the page's first and has one before it. */
+  titleBefore: (instanceKey: string) => InstanceRef | null;
   /** The row of node `id` drawn at `instanceKey`. */
   getNode?: (id: string, instanceKey: string) => SelectionNodeInfo | undefined;
   /** How many field values a row instance shows; a vertical move passes through them. */
@@ -97,7 +101,9 @@ interface SelectionTarget {
 /** An intent as its binding runs it: the action it means for the selection, or null. */
 type IntentOf = (target: SelectionTarget) => SelectionKeyAction | null;
 
-function selectInstance(instance: InstanceRef | null): SelectionKeyAction | null {
+function selectInstance(
+  instance: InstanceRef | null,
+): Extract<SelectionKeyAction, { type: "select" }> | null {
   return instance === null
     ? null
     : { type: "select", nodeId: instance.nodeId, instanceKey: instance.instanceKey };
@@ -113,13 +119,13 @@ function downOrIntoFields({ ctx, instanceKey }: SelectionTarget): SelectionKeyAc
   return selectInstance(ctx.getNextVisibleInstance(instanceKey));
 }
 
-/** ArrowUp: onto the field values of the row above when it shows any, else that row. */
+/** ArrowUp: onto the field values of the row above when it shows any, else that row, else the page's title. */
 function upOrIntoFields({ ctx, instanceKey }: SelectionTarget): SelectionKeyAction | null {
   const above = ctx.getPreviousVisibleInstance(instanceKey);
   if (above !== null && ctx.fieldSlotsOf(above.instanceKey) > 0) {
     return { type: "enterFields", instanceKey: above.instanceKey, which: "last" };
   }
-  return selectInstance(above);
+  return selectInstance(above ?? ctx.titleBefore(instanceKey));
 }
 
 /** The lane a row instance sits in, or null. */
@@ -142,7 +148,7 @@ function closeOrClimb(target: SelectionTarget): SelectionKeyAction | null {
   if (lane !== null) return selectInstance(lane.before);
   const { nodeId, instanceKey, info } = target;
   if (!info) return null;
-  if (!info.collapsed && info.childIds.length > 0) return { type: "collapse", nodeId, instanceKey };
+  if (info.canOpen && !info.collapsed) return { type: "collapse", nodeId, instanceKey };
   return info.parentId !== null ? { type: "selectParent", nodeId } : null;
 }
 
@@ -152,7 +158,7 @@ function openOrDescend(target: SelectionTarget): SelectionKeyAction | null {
   if (lane !== null) return selectInstance(lane.after);
   const { nodeId, instanceKey, info } = target;
   if (!info) return null;
-  if (info.collapsed && info.childIds.length > 0) return { type: "expand", nodeId, instanceKey };
+  if (info.canOpen && info.collapsed) return { type: "expand", nodeId, instanceKey };
   return info.childIds.length > 0 ? { type: "selectFirstChild", nodeId, instanceKey } : null;
 }
 
@@ -246,4 +252,45 @@ export function mapSelectionKey(
     instanceKey: selectedInstanceKey,
     info: ctx.getNode?.(selectedNodeId, selectedInstanceKey),
   });
+}
+
+/** What a key means with no row selected: a row to select, text to write on a new last row, or the page above. */
+export type PageKeyAction =
+  | Extract<SelectionKeyAction, { type: "select" | "zoomOut" }>
+  | { type: "write"; text: string };
+
+/** The page as its keys see it, no row of it being selected. */
+export interface PageKeyContext {
+  /** The page as a row instance: its title's. */
+  readonly titleKey: string;
+  /** The row the keyboard was last on, while it is drawn, else the first (`restingRow`). */
+  readonly restingRow: () => InstanceRef | null;
+  readonly lastRow: () => InstanceRef | null;
+  /** Whether a row may be written at the page's end: not under a query's results. */
+  readonly takesRows: boolean;
+}
+
+/**
+ * Map a keydown on the page itself, no row of it being selected, to what it
+ * does, under the same keymap the selection's keys come from (DESIGN-UI.md →
+ * The outline holds the keyboard): down and up select a row, Enter opens a
+ * new last row, a character is typed into one, and zooming out goes to the
+ * page above. Every character is typed, one that is a selected row's key (`o`)
+ * as well: there is no row for it to act on. Space scrolls and Tab leaves, as
+ * the browser has them.
+ */
+export function mapPageKey(
+  ev: SelectionKeyEvent,
+  ctx: PageKeyContext,
+  keymap: Keymap,
+): PageKeyAction | null {
+  const run = keymap.resolve(ev)?.value.run;
+  const intent = run !== undefined && "intent" in run ? run.intent : null;
+  if (intent === "down") return selectInstance(ctx.restingRow());
+  if (intent === "up") return selectInstance(ctx.lastRow());
+  if (intent === "zoom-out") return { type: "zoomOut", instanceKey: ctx.titleKey };
+  const chorded = ev.metaKey === true || ev.ctrlKey === true || ev.altKey === true;
+  if (!ctx.takesRows || chorded) return null;
+  if (intent === "edit") return { type: "write", text: "" };
+  return isPrintableKey(ev.key) && ev.key !== " " ? { type: "write", text: ev.key } : null;
 }

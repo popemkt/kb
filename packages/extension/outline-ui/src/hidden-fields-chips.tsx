@@ -11,7 +11,7 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { DotsThreeIcon, type Icon } from "@phosphor-icons/react";
-import { cn, indentStyle, resolveFieldTypeById, type SchemaIndex } from "@kb/ui-sdk";
+import { cn, indentStyle, resolveFieldTypeById, type SchemaIndex, useRowTab } from "@kb/ui-sdk";
 import { useSlotKind } from "./slot-kind";
 import { arriveAt, neighbourSlot, registerSlot } from "./value-slot-nav";
 
@@ -72,7 +72,8 @@ export function HiddenFieldsChips({
   onLeave,
 }: HiddenFieldsChipsProps) {
   const [expanded, setExpanded] = useState(false);
-  /** The chip the keyboard stands on, by place: the line's one tab stop. */
+  const tab = useRowTab();
+  /** The chip the keyboard stands on, by place: the line's one Tab stop, while its row's are. */
   const [active, setActive] = useState(0);
   const line = useRef<HTMLDivElement>(null);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
@@ -147,7 +148,7 @@ export function HiddenFieldsChips({
           key={chip.fieldId}
           chip={chip}
           schema={schema}
-          tabIndex={i === current ? 0 : -1}
+          tabIndex={i === current ? tab : -1}
           buttonRef={(el) => {
             buttons.current[i] = el;
           }}
@@ -159,7 +160,7 @@ export function HiddenFieldsChips({
       {more && (
         <MoreChip
           count={tucked.length}
-          tabIndex={current === shown.length ? 0 : -1}
+          tabIndex={current === shown.length ? tab : -1}
           buttonRef={(el) => {
             buttons.current[shown.length] = el;
           }}

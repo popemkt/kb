@@ -104,7 +104,7 @@ export function DescriptionLine({
     addSlot: () => undefined,
     addValue: () => undefined,
     leave: (way) => leave(rowId, instanceKey, host, line.current, way),
-    claimKeyboard: releaseOutlineKeyboard,
+    claimKeyboard: () => releaseOutlineKeyboard(rowId),
     // The line holds one value: a written description is its one slot, at rest.
     focusSlot: () => {
       const slot = line.current?.querySelector("[data-value-slot]");

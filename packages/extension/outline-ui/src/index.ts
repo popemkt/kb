@@ -23,6 +23,7 @@ export { outlineFrameSubject } from "./outline-frame";
 export { NodeBlock } from "./node-block";
 export { NodeCommandPalette } from "./node-command-palette";
 export { formatNumber, numberEditText } from "./number-format";
+export { OutlineColumn } from "./outline-column";
 export { OutlineEditor } from "./outline-editor";
 export { setOutlineHost } from "./outline-hosts";
 export {
@@ -31,6 +32,7 @@ export {
   outlineProjection,
   outlineSource,
   type OutlineStateData,
+  releaseOutlineKeyboard,
   useOutlineNode,
   useOutlineStore,
 } from "./outline.store";

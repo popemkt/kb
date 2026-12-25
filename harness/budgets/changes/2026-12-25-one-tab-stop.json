@@ -1,0 +1,11 @@
+{
+  "reason": "A page's rows are a tree with one Tab stop, and a value's slot says where the keyboard goes however its edit ends (3,072 bytes measured), all in the eager row. @kb/ui-sdk shares RowTabProvider and useRowTab, which every control a row may draw reads.",
+  "raise": {
+    "page-eager": {
+      "bytes": 3100
+    },
+    "surface": {
+      "@kb/ui-sdk": 2
+    }
+  }
+}

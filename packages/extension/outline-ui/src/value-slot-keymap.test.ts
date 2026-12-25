@@ -11,6 +11,7 @@ const editingCaret: ValueSlotKeyState = {
   caretAtStart: () => false,
   caretAtEnd: () => false,
   textEmpty: () => false,
+  hasValue: () => true,
 };
 const atRest: ValueSlotKeyState = { ...editingCaret, editing: false };
 
@@ -20,6 +21,23 @@ describe("a value slot at rest", () => {
     expect(valueSlotIntent({ key: "ArrowUp" }, atRest)).toBe("previous");
     expect(valueSlotIntent({ key: "Tab" }, atRest)).toBe("next");
     expect(valueSlotIntent({ key: "Tab", shiftKey: true }, atRest)).toBe("previous");
+  });
+
+  it("leaves Tab to the page past the first and the last value, at rest and while editing", () => {
+    const tab = { key: "Tab" };
+    const back = { key: "Tab", shiftKey: true };
+    for (const state of [atRest, editingCaret]) {
+      const last = { ...state, hasValue: (delta: -1 | 1) => delta === -1 };
+      const first = { ...state, hasValue: (delta: -1 | 1) => delta === 1 };
+      expect(valueSlotIntent(tab, last)).toBeNull();
+      expect(valueSlotIntent(back, last)).not.toBeNull();
+      expect(valueSlotIntent(back, first)).toBeNull();
+      expect(valueSlotIntent(tab, first)).not.toBeNull();
+    }
+    // The arrows still go on to the rows from there.
+    expect(valueSlotIntent({ key: "ArrowDown" }, { ...atRest, hasValue: () => false })).toBe(
+      "next",
+    );
   });
 
   it("opens on Enter, starts typing on a printable key, and a toggle flips on Space", () => {

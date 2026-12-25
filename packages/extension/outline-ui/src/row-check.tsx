@@ -5,6 +5,7 @@
  * (`toggleRowChecks`), as ⌘Enter does. Focused, it answers its own keys, and
  * Escape goes back to its row, selected.
  */
+import { useRowTab } from "@kb/ui-sdk";
 import { CheckMark } from "./check-mark";
 import { toggleRowChecks } from "./editing-writes";
 import { backToRow } from "./back-to-row";
@@ -26,10 +27,12 @@ export function RowCheck({
   check: RowCheckState;
 }) {
   const { checked, label } = check;
+  const tab = useRowTab();
   return (
     <button
       type="button"
       role="checkbox"
+      tabIndex={tab}
       aria-checked={checked}
       aria-label={label}
       title={label}

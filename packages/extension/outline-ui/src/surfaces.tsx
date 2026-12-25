@@ -6,6 +6,7 @@ import { HomeView, type OutlineParams, nodePath } from "@kb/views";
 import {
   browserHost,
   commandKey,
+  followToPage,
   listPinnedNavItems,
   type MatchedRoute,
   OpenNodeContext,
@@ -22,6 +23,12 @@ import {
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { nodeName } from "@kb/model";
+
+/** Open node `id` as the page, the keyboard with it. */
+function openPage(id: string): void {
+  browserHost().zoomTo(id);
+  followToPage();
+}
 
 /**
  * Record `id` in Recent while an outline stands at it: not at the home
@@ -68,7 +75,6 @@ export function OutlineSurface({ params }: ViewProps<OutlineParams>) {
 /** Pinned: what the person pinned, in the whole graph, whatever scope the page shows. */
 export function PinnedSection({ route }: { readonly route: MatchedRoute | null }) {
   const schema = useSchema();
-  const zoomTo = browserHost().zoomTo;
   const rootNodeId = usePageGraph((s) => s.rootNodeId);
   const pinned = useMemo(() => listPinnedNavItems(schema), [schema]);
   // The pinned are zoom targets: one is active while the page stands at it.
@@ -84,7 +90,7 @@ export function PinnedSection({ route }: { readonly route: MatchedRoute | null }
             label={f.label}
             icon={<PushPinIcon size={14} />}
             active={onOutline && rootNodeId === f.id}
-            onClick={() => zoomTo(f.id)}
+            onClick={() => openPage(f.id)}
           />
         ))
       )}
@@ -100,7 +106,6 @@ export function PinnedSection({ route }: { readonly route: MatchedRoute | null }
 export function RecentSection({ route }: { readonly route: MatchedRoute | null }) {
   const recent = useRecent();
   const schema = useSchema();
-  const zoomTo = browserHost().zoomTo;
   const rootNodeId = usePageGraph((s) => s.rootNodeId);
   const onOutline = paramsOf(route, HomeView) !== null;
   const rows = recent.flatMap((id) => {
@@ -119,7 +124,7 @@ export function RecentSection({ route }: { readonly route: MatchedRoute | null }
             label={row.label}
             icon={<ClockCounterClockwiseIcon size={14} />}
             active={onOutline && rootNodeId === row.id}
-            onClick={() => zoomTo(row.id)}
+            onClick={() => openPage(row.id)}
           />
         ))
       )}

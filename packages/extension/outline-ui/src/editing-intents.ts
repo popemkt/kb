@@ -9,7 +9,7 @@
  * Exhaustiveness is the mapped type: a new `EditingIntent` variant with no row
  * here fails the build.
  */
-import { createNodeBefore, mergeWithPrevious, toggleRowChecks } from "./editing-writes";
+import { createNodeBefore, mergeWithPrevious, splitRow, toggleRowChecks } from "./editing-writes";
 import {
   browserHost,
   type CaretSpot,
@@ -64,17 +64,15 @@ function caretIn(row: InstanceRef, end: "start" | "end"): CaretSpot {
 
 /**
  * Delete the subtree, then put the caret on the previous visible row at its
- * text end — or on the next row at its start, or nowhere when neither exists.
- * A refused delete leaves the caret in the row.
+ * text end — or on the next row at its start. A refused delete leaves the
+ * caret in the row.
  */
 function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void {
   const store = useOutlineStore.getState();
   const prev = store.getPreviousVisibleInstance(instanceKey);
   const next = store.getNextVisibleInstance(instanceKey);
   const caret = prev ? caretIn(prev, "end") : next ? caretIn(next, "start") : undefined;
-  void deleteNodes(browserHost().writes, [nodeId], caret).then((landed) => {
-    if (landed && caret === undefined) useOutlineStore.getState().selectNode(null);
-  });
+  void deleteNodes(browserHost().writes, [nodeId], caret);
 }
 
 /**
@@ -98,8 +96,7 @@ function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"merge
 const EDITING_STEPS: EditingSteps = {
   claim: () => {},
   softBreak,
-  split: ({ nodeId, instanceKey, cursor }) =>
-    void browserHost().writes.splitNode(nodeId, cursor, instanceKey),
+  split: ({ nodeId, instanceKey, cursor }) => void splitRow(nodeId, cursor, instanceKey),
   indent: ({ nodeId, cursor }) => void browserHost().writes.indentNodes([nodeId], cursor),
   outdent: ({ nodeId, cursor }) => void browserHost().writes.outdentNodes([nodeId], cursor),
   deleteSubtree,

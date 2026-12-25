@@ -202,7 +202,7 @@ describe("halo, count and the affordance it promises", () => {
     });
     expect(out).toContain("data-bullet-halo");
     expect(out).not.toContain("data-bullet-count");
-    expect(out).toContain('aria-label="Expand results"');
+    expect(out).toContain('aria-label="Expand fields"');
   });
 
   it("an explicit collapsible=false silences a parent's toggle promise", () => {

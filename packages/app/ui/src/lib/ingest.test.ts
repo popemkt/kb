@@ -282,21 +282,24 @@ describe("a pasted outline's source row", () => {
     ]);
   });
 
-  it.each(["typed on in the same row", "gone to another row"])(
-    "leaves the caret with a person who has %s before the server answered",
-    async (went) => {
-      const rows = [document.createElement("button"), document.createElement("button")] as const;
-      document.body.append(...rows);
-      const [source, other] = rows;
-      source.focus();
+  it.each([
+    { went: "typed on in the same row", by: "keydown", caret: [] },
+    { went: "dictated on in the same row", by: "beforeinput", caret: [] },
+    { went: "pressed another row", by: "pointerdown", caret: [] },
+    {
+      went: "done nothing, though the page moved the focus,",
+      by: "focusin",
+      caret: [["n.made", 3]],
+    },
+  ])(
+    "moves the caret for a person who has $went before the server answered to: $caret",
+    async ({ by, caret }) => {
       expect(paste()).toBe(true);
-      if (went.startsWith("typed")) source.append("words");
-      else other.focus();
+      document.body.dispatchEvent(new Event(by, { bubbles: true }));
       accept.resolve({ ids: ["n.made"], text: [] });
       show(wire("n.parent", "parent", ["n.made"]), wire("n.made", "one"));
       await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(carets).toEqual([]);
-      for (const row of rows) row.remove();
+      expect(carets).toEqual(caret);
     },
   );
 });

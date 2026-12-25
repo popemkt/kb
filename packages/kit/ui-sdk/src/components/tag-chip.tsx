@@ -5,6 +5,7 @@ import { tagChipColors } from "../lib/tag-color";
 import type { TagBadge } from "../lib/types";
 import { KB_REF_ID_ATTR } from "../lib/md-edit";
 import { Reveal } from "./reveal";
+import { useRowTab } from "./row-tab";
 
 /**
  * A chip's box: the pill that fills the text line box (`.kb-tag`), tinted by
@@ -69,8 +70,10 @@ export interface TagChipProps {
  * that hovers it grows in while the row is hovered or holds focus, so it
  * costs the row nothing at rest; on touch it is always there.
  */
+// GAP [[01MANQ27GYPZWRYSM8FAE9RYFE]]: the remove button is inside the go button.
 export function TagChip({ tag, onClick, onRemove, action, className }: TagChipProps) {
   const canNavigate = Boolean(onClick);
+  const tab = useRowTab();
   const mark = (
     <span
       className="relative inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
@@ -100,6 +103,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
             }}
             title={`Remove #${tag.name}`}
             aria-label={`Remove tag ${tag.name}`}
+            tabIndex={tab}
             data-tag-remove="true"
           >
             <XIcon size="1em" weight="bold" />
@@ -124,6 +128,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
           onClick={onClick}
           title={`Go to: ${tag.name}`}
           aria-label={`Go to tag ${tag.name}`}
+          tabIndex={tab}
         >
           {mark}
           {label}
@@ -153,6 +158,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
           }}
           title={action.label}
           aria-label={action.label}
+          tabIndex={tab}
           data-tag-action="true"
         >
           {action.icon}

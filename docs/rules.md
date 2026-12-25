@@ -14,7 +14,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Data-plane freedom: additive edits | AGENTS.md#data-plane-freedom | repo | On any node, a sys.* or plugin node included, a person may add a field to a tag's template, a child, an option to an open option set, a tag that extends it, or a setting, and may take back what they added. What a family ships is kept: its seeded fields, options and children, in their order. | ci | — |
 | Data-plane freedom: labels are cosmetic | AGENTS.md#data-plane-freedom | repo | A node's text is the person's to change, a sys.* or plugin tag's, field's or option's included, without force. Ids are identity: code, queries, docs and agents name nodes by id, so a rename changes what is shown, never what is meant. | ci | — |
 | Lab principles: measured bounds | DESIGN-UI.md#lab-principles | packages/extension/lab-ui lab scene | The measurable lab principles hold as tests: the timing tokens are mirrored and inside their bounds (follow 300–600ms, ambient periods 8s or more; M5, M4), Embers pops within its budget (M4), and each study either runs on three's WebGL2 fallback without WebGPU or says why it cannot start (T1). | ci | — |
-| Outline grid: a ghost row is an add row | DESIGN-UI.md#a-ghost-row-is-an-add-row | packages/extension/outline-ui packages/kit/ui-sdk outline | The only add affordance an outline list draws is the ghost row: a faint + in the glyph column and the placeholder New node on the text column, always together, one row tall, under a page's rows, a query's results, or an open row with no rows yet, never under rows already there. It is drawn at rest only as the first row of an empty page or query, elsewhere on hover or focus. | ci | — |
+| Outline grid: a ghost row is an add row | DESIGN-UI.md#a-ghost-row-is-an-add-row | packages/extension/outline-ui packages/kit/ui-sdk outline | The only add affordance an outline list draws is the ghost row: a faint + in the glyph column and the placeholder New node on the text column, always together, one row tall, under a page's rows, a query's results, or an open row with no rows yet, never under rows already there. A page's own is always drawn at rest, in the faint ink; any other is drawn at rest only as the first row of an empty query, elsewhere on hover or focus. For a finger a page's is at least 44px tall to hit, reaching down, and its drawn line stays one row. | ci | — |
 | Outline grid: one glyph column | DESIGN-UI.md#one-glyph-column | packages/extension/outline-ui packages/kit/ui-sdk outline | Every line of the outline centres its lead glyph (a bullet, a field's type icon, a ghost row's +, a hidden fields line's first chip icon) in the glyph column of its depth: depth × --kb-indent + --kb-glyph / 2 from the outline's origin. A tag's box is the one lead mark: a second glyph column, so its row's text starts exactly one step further in. | ci | — |
 | Outline grid: one rhythm | DESIGN-UI.md#one-rhythm | packages/extension/outline-ui packages/kit/ui-sdk outline | A line's glyph is level with its first line of text. A node row is --kb-row-h tall for one line, a field row and a hidden fields line a row plus 4px above and below, a ghost row one row, and no line draws empty height of its own. | ci | — |
 | Outline grid: one text column | DESIGN-UI.md#one-text-column | packages/extension/outline-ui packages/kit/ui-sdk outline | Every line's first letter starts on its depth's text column, --kb-text-inset after the glyph column: a row's text, a field's name, a ghost row's placeholder, a section's heading, a query's status line, a row's line preview. An inline mark never moves it: a link's outward mark follows its label, and a field's values start on one value column with a reference's bullet hung in the label's last glyph column. | ci | — |
@@ -590,6 +590,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Tools as nodes, and a how-to as a child node (or a field value) that refers to its tool; the starter writes it so and the art direction groups by it
 - **node** — `01M68CQN0E7CMMEATHT0RDYV10`
 
+### GAP: a tag chip's remove button is inside its go button
+
+- **expected** — A tag chip's two actions, open the tag and remove it, are two sibling buttons.
+- **current** — TagChip (packages/kit/ui-sdk/src/components/tag-chip.tsx) draws the remove button in the hash slot inside the button that opens the tag.
+- **impact** — A button inside a button is invalid HTML, and a screen reader may not offer the remove action.
+- **closes** — The chip is a plain span that holds the remove button and the go button side by side, with the same measured width.
+- **node** — `01MANQ27GYPZWRYSM8FAE9RYFE`
+
 ### GAP: a tag's view pickers offer view types that cannot play their part
 
 - **expected** — the picker on a tag's view.default offers only the view types a node can be shown in (showsANode), the outline among them; the one on its view.row only the views a page draws at placement row
@@ -1012,6 +1020,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A WebGL2-expressible grid (a counting sort in several transform-feedback passes, or a fixed-slot grid written without atomics), or three's WebGL backend gaining storage atomics; plus a render-lane run with WebGPU disabled.
 - **rule** — Lab principles
 - **node** — `01M3A95XAEE6FGT8ZVDRHYBDF5`
+
+### GAP: every empty field value has the same accessible name
+
+- **expected** — An empty value is named after its field, such as Set value of Owner.
+- **current** — packages/extension/outline-ui/src/value-slot.tsx names every empty value 'Set value'.
+- **impact** — With Tab or a screen reader, a row with several empty fields reads the same words for each.
+- **closes** — The value slot takes its field's label and puts it in the name.
+- **node** — `01MANQ289ZY78AVCPS9RWKSQRZ`
 
 ### GAP: every expanded outline row mounts, so load cost grows with expanded rows
 

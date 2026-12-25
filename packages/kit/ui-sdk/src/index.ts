@@ -38,6 +38,7 @@ export {
   useOpenNode,
   usePageActivity,
   usePageGraph,
+  usePaneFocused,
   usePaneScreen,
   usePrefs,
   useQueryRows,
@@ -46,7 +47,13 @@ export {
   useWireNodes,
 } from "./hooks";
 
-export { browserHost, type BrowserHost, BrowserHostService, keepEditing } from "./host";
+export {
+  browserHost,
+  type BrowserHost,
+  BrowserHostService,
+  followToPage,
+  keepEditing,
+} from "./host";
 // What a repository extension's page half reads and calls (`kb-ext-sdk/page`).
 export {
   invokeAction,
@@ -173,6 +180,7 @@ export { MD_FROM_ATTR } from "./lib/md-blocks";
 export { NodeLinkRow } from "./components/node-link-row";
 export { NodeSectionPoint, useNodeSections, type NodeSectionProps } from "./lib/node-sections";
 export { NodeRow } from "./components/node-row";
+export { RowTabProvider, useRowTab } from "./components/row-tab";
 export { OutlineLine } from "./components/outline-line";
 export { menuAnchor, menuAnchorOf } from "./lib/menu-anchor";
 export {
@@ -496,6 +504,7 @@ export { commandKey, isCompositionKey, keyChordEvent } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
   ATTACH_FILE,
+  ingestedOf,
   ingestPort,
   PASTE_KB_TEXT,
   PASTE_TEXT,
@@ -624,6 +633,7 @@ export { aboutToWrite, deleteNodes } from "./lib/said-writes";
 export { setToastSink, toast, type ToastAction } from "./lib/toast";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
+export { focusIsFree, focusPage, focusPageIn, PAGE_KEYBOARD } from "./lib/page-keyboard";
 export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
 export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";

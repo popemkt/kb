@@ -336,10 +336,6 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
       return applyPlan(planUpdateText(id, text, expectedText));
     },
 
-    async createNodeAfter(afterId: string): Promise<void> {
-      await applyPlan(planInsertSibling(wire(), afterId, "after", ulid()));
-    },
-
     async captureNode(text: string, newId?: string): Promise<boolean> {
       const place = await capturePlace();
       return place !== null && writes().addChildNode(place.parent, text, newId);
@@ -446,13 +442,18 @@ function schemaWrites({ applyPlan }: WriteScope) {
 
 function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
   return {
-    async splitNode(id: string, cursor: number | "end", instanceKey?: string): Promise<void> {
+    async splitNode(
+      id: string,
+      cursor: number | "end",
+      instanceKey?: string,
+    ): Promise<string | null> {
       // An open row splits into its first child, as Tana does: open where it
       // is drawn, the row being edited when no instance is named.
       const page = pageEditor().getState();
       const row = instanceKey ?? (page.activeNodeId === id ? page.activeInstanceKey : null);
       const open = row === null ? pageRows().get(id)?.collapsed === false : page.isOpen(row);
-      await applyPlan(planSplit(wire(), id, cursor, ulid(), { open, instanceKey }));
+      const split = planSplit(wire(), id, cursor, ulid(), { open, instanceKey });
+      return (await applyPlan(split)) ? split.emptyId : null;
     },
 
     async deleteNode(

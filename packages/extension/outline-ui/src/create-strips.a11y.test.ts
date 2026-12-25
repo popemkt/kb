@@ -15,7 +15,9 @@ describe("outline create strips a11y (i10 item 5)", () => {
   it("the ghost row is a keyboard-reachable, labelled button", () => {
     const ghost = read("ghost-row.tsx");
     expect(ghost).toContain('role="button"');
-    expect(ghost).toContain("tabIndex={0}");
+    // A stop while its row's controls are: the page's own always is.
+    expect(ghost).toContain("tabIndex={tab}");
+    expect(ghost).toContain("const tab = useRowTab();");
     expect(ghost).toContain("aria-label={label}");
     expect(ghost).toContain("focus-visible:ring-2");
     expect(ghost).toMatch(/e\.key !== "Enter" && e\.key !== " "/);

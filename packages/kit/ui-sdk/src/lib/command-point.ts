@@ -31,6 +31,8 @@ export interface OutlineCommandApi {
   readonly nodes: NodeMap;
   readonly wireNodes: WireNode[];
   jumpToNode: (id: string) => void;
+  /** The person made row `id` empty, to be written: it goes again if it is left so. */
+  markTransient: (id: string) => void;
   zoomTo: (id: string) => void;
   /** Leave the ontology scope for where the page stood before it entered. */
   leaveScope: () => void;

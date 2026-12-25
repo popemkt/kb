@@ -80,7 +80,9 @@ const defaultCreateLabel = (name: string): string => `Create “${name}”`;
  * create row, the highlight — and decides nothing.
  *
  * A mousedown in the list is swallowed, so the input that owns the query
- * keeps focus (and its blur never races the pick); a row's click picks.
+ * keeps focus (and its blur never races the pick); a row's click picks. The
+ * input's keys walk the rows, so neither they nor the list is a Tab stop: Tab
+ * goes on from the input, past a list that its leaving closes.
  */
 export function PickerList({
   id,
@@ -124,6 +126,7 @@ export function PickerList({
       role="listbox"
       aria-label={ariaLabel}
       aria-multiselectable={checks || undefined}
+      tabIndex={-1}
       className={cn(
         "text-ui",
         PLACED[placement].list,
@@ -190,6 +193,7 @@ function PickerRowButton({
       id={id}
       type="button"
       role="option"
+      tabIndex={-1}
       aria-selected={active}
       aria-checked={row.kind === "item" && checks ? row.selected : undefined}
       aria-disabled={disabled || undefined}

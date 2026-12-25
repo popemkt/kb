@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import {
   asInstance,
   cn,
+  focusPage,
   getCaretSerializedOffset,
   MD_FROM_ATTR,
   MdDocument,
@@ -27,8 +28,11 @@ import {
   UNTAGGED_COLOR,
   useOpenNode,
   usePageGraph,
+  currentKeymap,
+  keyChordEvent,
 } from "@kb/ui-sdk";
 import { isQueryNode } from "@kb/model";
+import { SELECTION_CONTEXT_ID } from "@kb/outline";
 import { projectsRows, type FrameViewKey } from "@kb/views";
 import { DescriptionLine } from "./description-line";
 import { useDescriptionShown } from "./description-state";
@@ -38,6 +42,9 @@ import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
 import { createFirstChild } from "./editing-writes";
 import { applyEditingIntent } from "./editing-intents";
+import { rowAfter } from "./row-after";
+import { applySelectionAction } from "./selection-actions";
+import { mapPageKey } from "./selection-keymap";
 import { takesRows } from "./takes-rows";
 import { useOutlineHost } from "./outline-host";
 
@@ -69,7 +76,8 @@ function EditableTitle({
   // Its edit is the page editor's, as a row's is: activated under its own
   // instance, so the page (and every backdrop reading `editing()`) knows the
   // owner is typing, and ended when that instance stops being the active one.
-  const key = pageTitleInstanceKey(node.id, useOutlineHost());
+  const host = useOutlineHost();
+  const key = pageTitleInstanceKey(node.id, host);
   const editing = useOutlineStore((s) => s.activeInstanceKey === key);
   const startEditing = useCallback(
     (at: number | "end" = "end") => {
@@ -114,15 +122,8 @@ function EditableTitle({
         zoomTitleEditor
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (isDocument) {
-            documentSourceKey(e, node.id, key, commit);
-            return;
-          }
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            commit();
-            onEnter?.();
-          }
+          if (isDocument) documentSourceKey(e, node.id, key, commit);
+          else titleEditKey(e, commit, onEnter);
         }}
       />
     );
@@ -130,7 +131,14 @@ function EditableTitle({
 
   if (isDocument) {
     return (
-      <RestingDocument node={node} name={name} restingRef={restingTitle} onEdit={startEditing} />
+      <RestingDocument
+        node={node}
+        name={name}
+        instanceKey={key}
+        restingRef={restingTitle}
+        onEdit={startEditing}
+        onOtherKey={(e) => restingTitleKey(e, node.id, host)}
+      />
     );
   }
 
@@ -149,7 +157,7 @@ function EditableTitle({
         if (e.key === "Enter") {
           e.preventDefault();
           startEditing();
-        }
+        } else restingTitleKey(e, node.id, host);
       }}
       className={cn(
         TITLE_CLASS,
@@ -158,6 +166,7 @@ function EditableTitle({
         !title && 'empty:before:content-["Untitled"]',
       )}
       data-zoom-title="true"
+      data-instance-key={key}
     >
       {title ? <InlineMarkdown text={title} refs={refLookOf(schema)} /> : <br />}
     </div>
@@ -188,13 +197,17 @@ function ReadOnlyTitle({ title, reason }: { title: string; reason: string }) {
 function RestingDocument({
   node,
   name,
+  instanceKey,
   restingRef,
   onEdit,
+  onOtherKey,
 }: {
   node: OutlineNode;
   name: string;
+  instanceKey: string;
   restingRef: React.RefObject<HTMLDivElement | null>;
   onEdit: (at?: number | "end") => void;
+  onOtherKey: (e: React.KeyboardEvent) => void;
 }) {
   const schema = usePageGraph(schemaOf);
   const follow = useFollow();
@@ -206,6 +219,7 @@ function RestingDocument({
       tabIndex={0}
       className="min-w-0 cursor-text py-1 text-foreground/85 outline-none"
       data-zoom-title="true"
+      data-instance-key={instanceKey}
       data-zoom-document="true"
       onClick={(e) => {
         // A reference or a link is followed, folded metadata opens; the rest
@@ -221,7 +235,7 @@ function RestingDocument({
         if (e.key === "Enter" && e.target === e.currentTarget) {
           e.preventDefault();
           onEdit();
-        }
+        } else onOtherKey(e);
       }}
     >
       <MdDocument text={node.text} onFollow={follow} refs={refLookOf(schema)} />
@@ -271,6 +285,43 @@ function documentSourceKey(
   const editor = e.currentTarget;
   const cursor = getCaretSerializedOffset(editor);
   applyEditingIntent({ type: "softBreak", nodeId, instanceKey, cursor }, editor);
+}
+
+/** The title's own keys while it is edited: Enter ends the edit and goes on to `onEnter`, Escape ends it. */
+function titleEditKey(e: React.KeyboardEvent, end: () => void, onEnter?: () => void): void {
+  const enter = e.key === "Enter" && !e.shiftKey;
+  if (!enter && e.key !== "Escape") return;
+  e.preventDefault();
+  end();
+  if (enter) onEnter?.();
+}
+
+/**
+ * A key on the resting title of page `pageId`, drawn by outline host `host`:
+ * down selects the page's first row, Escape leaves the title for the page,
+ * and zooming out goes to the page above.
+ */
+function restingTitleKey(e: React.KeyboardEvent, pageId: string, host: string): void {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === "Escape") {
+    const column = e.currentTarget.closest<HTMLElement>("[data-page-keyboard]");
+    if (column === null) return;
+    e.preventDefault();
+    useOutlineStore.getState().selectNode(null);
+    focusPage(column);
+    return;
+  }
+  const titleKey = pageTitleInstanceKey(pageId, host);
+  const page = {
+    titleKey,
+    restingRow: () => rowAfter(titleKey, pageId, host),
+    lastRow: () => null,
+    takesRows: false,
+  };
+  const step = mapPageKey(keyChordEvent(e.nativeEvent), page, currentKeymap(SELECTION_CONTEXT_ID));
+  if (step === null || step.type === "write") return;
+  e.preventDefault();
+  applySelectionAction(step);
 }
 
 /**

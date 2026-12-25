@@ -251,13 +251,19 @@ const GLOBAL_COMMANDS: readonly Command[] = [
     id: SYSTEM_IDS.cmdAddNode,
     menu: GLOBAL,
     run: async (ctx) => {
-      const selected = ctx.outline.selectedNodeId;
-      if (selected !== null) {
-        await ctx.writes.createNodeAfter(selected);
+      const { selectedNodeId: selected, rootNodeId, nodes } = ctx.outline;
+      // The page's own title selected is the page, not a row to add one after.
+      if (selected !== null && selected !== rootNodeId) {
+        const parent = nodes.get(selected)?.parentId ?? WORKSPACE_ROOT_ID;
+        const made = await ctx.writes.createEmptyNode(parent, selected);
+        if (made !== null) ctx.outline.markTransient(made);
         return;
       }
       const newId = ulid();
-      if (await ctx.writes.captureNode("", newId)) ctx.outline.jumpToNode(newId);
+      if (!(await ctx.writes.captureNode("", newId))) return;
+      // Marked where it lands: leaving the page takes that page's empty rows along.
+      ctx.outline.jumpToNode(newId);
+      ctx.outline.markTransient(newId);
     },
   },
   {

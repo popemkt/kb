@@ -65,6 +65,8 @@ export interface ValueSlotKeyState {
   readonly caretAtEnd: () => boolean;
   /** The text being edited is empty. */
   readonly textEmpty: () => boolean;
+  /** There is a value before (-1) or after (1) this one among the fields drawn with it. */
+  readonly hasValue: (delta: -1 | 1) => boolean;
 }
 
 interface SlotBinding {
@@ -142,8 +144,11 @@ export function valueSlotIntent(
   event: KeyChordEvent,
   state: ValueSlotKeyState,
 ): ValueSlotIntent | null {
-  if (!state.editing) return restIntent(event, state);
   if (state.composing) return "contain";
+  // Past the first or the last value Tab is the browser's: it goes on to the
+  // page's next stop, and leaving an editor keeps what was typed.
+  if (event.key === "Tab" && !state.hasValue(event.shiftKey === true ? -1 : 1)) return null;
+  if (!state.editing) return restIntent(event, state);
   const accepts = (binding: SlotBinding) => NEEDS[binding.intent]?.(state) ?? true;
   // An editor that owns its keys (a picker, a swatch row) moves through
   // its own list with them; only ⌘Enter is still the slot's.

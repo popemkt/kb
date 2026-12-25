@@ -608,3 +608,43 @@ function gridDrift(page: Page) {
     return { off, checked };
   });
 }
+
+/** WCAG 2's AA for text the size of a ghost row's words. */
+const AA = 4.5;
+
+/** The contrast of the words in `selector` against the page's ground, as they are drawn. */
+const contrastOf = (page: Page, selector: string) =>
+  page.locator(selector).evaluate((el) => {
+    const canvas = document.createElement("canvas");
+    const ink = canvas.getContext("2d", { willReadFrequently: true });
+    if (ink === null) throw new Error("no 2d canvas");
+    const luminance = (...colors: string[]) => {
+      ink.clearRect(0, 0, 1, 1);
+      for (const color of colors) {
+        ink.fillStyle = color;
+        ink.fillRect(0, 0, 1, 1);
+      }
+      const [r = 0, g = 0, b = 0] = [...ink.getImageData(0, 0, 1, 1).data].map((byte) => {
+        const c = byte / 255;
+        return c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ground = getComputedStyle(document.body).backgroundColor;
+    const on = luminance(ground);
+    const text = luminance(ground, getComputedStyle(el).color);
+    return (Math.max(on, text) + 0.05) / (Math.min(on, text) + 0.05);
+  });
+
+for (const width of [1280, 390]) {
+  // DESIGN-UI.md → A ghost row is an add row.
+  test(`a page's own add row is read at rest at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/node/render.fixture.root");
+    await expect(page.locator('[data-node-row="true"]').first()).toBeVisible();
+    // The page's own is the last: rows are above it, and nothing hovers it.
+    const words = "[data-ghost-row] >> nth=-1 >> text=New node";
+    await expect(page.locator(words)).toBeVisible();
+    expect(await contrastOf(page, words)).toBeGreaterThanOrEqual(AA);
+  });
+}
