@@ -306,24 +306,18 @@ describe("outline editing keymap (characterization)", () => {
       expect(node("n.child-a1")?.parentId).toBe(before);
     });
 
-    it("Meta+Shift+ArrowUp is claimed and does not reorder", async () => {
-      const before = node(WORKSPACE_ROOT_ID)?.children.join(",");
-      expect(
-        await press(mount("n.root-b", 3, true), "ArrowUp", { metaKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(node(WORKSPACE_ROOT_ID)?.children.join(",")).toBe(before);
-    });
-
-    it("Ctrl+Shift+ArrowUp is NOT structural: it reaches the collapse branch", async () => {
-      // The ref guard names metaKey only, so the ctrl spelling falls through to
-      // the `metaKey || ctrlKey` arm below — collapse, not reorder.
+    it.each([
+      ["Meta", { metaKey: true }],
+      ["Ctrl", { ctrlKey: true }],
+    ])("%s+Shift+ArrowUp is claimed and does not reorder, nor close", async (_name, mod) => {
       const result = projectedRowKey("n.q", "n.root-a");
       act(() => useOutlineStore.getState().toggleCollapse(result));
+      const before = node(WORKSPACE_ROOT_ID)?.children.join(",");
+      expect(await press(mount("n.root-a", 0, true), "ArrowUp", { ...mod, shiftKey: true })).toBe(
+        true,
+      );
+      expect(node(WORKSPACE_ROOT_ID)?.children.join(",")).toBe(before);
       expect(rowClosed("n.root-a", result)).toBe(false);
-      expect(
-        await press(mount("n.root-a", 0, true), "ArrowUp", { ctrlKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(rowClosed("n.root-a", result)).toBe(true);
     });
 
     it("Backspace mid-text is left to the browser", async () => {
@@ -541,21 +535,24 @@ describe("outline editing keymap (characterization)", () => {
   });
 
   describe("vertical arrows", () => {
-    it("Meta+Shift+ArrowUp reorders the row above its previous sibling", async () => {
-      act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
-      expect(siblingOrder("n.root-a")).toEqual(["n.child-a1", "n.child-a2"]);
-      expect(
-        await press(mount("n.child-a2", 3, false), "ArrowUp", { metaKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
-    });
+    describe.each([
+      ["Meta", { metaKey: true }],
+      ["Ctrl", { ctrlKey: true }],
+    ])("%s+Shift", (_name, mod) => {
+      it("+ArrowUp reorders the row above its previous sibling", async () => {
+        act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
+        expect(siblingOrder("n.root-a")).toEqual(["n.child-a1", "n.child-a2"]);
+        const editor = mount("n.child-a2", 3, false);
+        expect(await press(editor, "ArrowUp", { ...mod, shiftKey: true })).toBe(true);
+        expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
+      });
 
-    it("Meta+Shift+ArrowDown reorders the row below its next sibling", async () => {
-      act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
-      expect(
-        await press(mount("n.child-a1", 3, false), "ArrowDown", { metaKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
+      it("+ArrowDown reorders the row below its next sibling", async () => {
+        act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
+        const editor = mount("n.child-a1", 3, false);
+        expect(await press(editor, "ArrowDown", { ...mod, shiftKey: true })).toBe(true);
+        expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
+      });
     });
 
     it("Meta+ArrowUp collapses an expanded parent", async () => {

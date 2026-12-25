@@ -133,9 +133,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // show a secret without the reference a person trusts; it reloads first.
 // `extension.list` says what each point is for (`about`), an optional field an
 // earlier page ignores: no new protocol.
+// `node.addTree` takes an optional `unresolved` and may answer `text`. An
+// earlier page sends and reads neither; a server that lacks it drops the
+// input and refuses a paste that names what is not here, as it did: no new
+// protocol.
 const RECORDED = {
   protocol: 14,
-  fingerprint: "3af4006b8f2b5be2743fcb3f096f329d120f87c646fac6ae96bb42a0698a97cc",
+  fingerprint: "07eb9861650295cf95a56109cd2d505e9e60d896c9c5ffaec971ca0a29c38d41",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

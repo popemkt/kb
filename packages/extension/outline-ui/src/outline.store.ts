@@ -86,14 +86,6 @@ interface QueryBuilderScreen {
   readonly open?: boolean;
 }
 
-interface ActivateOpts {
-  /**
-   * Viewport x-coordinate to preserve across vertical navigation (r1 D11).
-   * Consumed by NodeContent after caret placement.
-   */
-  x?: number | null;
-}
-
 interface OutlineState {
   /** Which rows the reader opened or closed; the rows themselves are `outlineNodes()`. */
   expansion: Expansion;
@@ -121,14 +113,14 @@ interface OutlineState {
    * is not editor state: ordinary store writes cannot make a host move.
    */
   pendingCaret: CaretIntent | null;
-  /** Bumped on every activateNode so remounts re-place the caret. */
-  focusSeq: number;
-  /** Pending column-preservation target for the next activation (D11). */
-  focusX: number | null;
   /** Session-minted transient node ids; empty ones prune on deactivate. */
   transientIds: Set<string>;
 
-  activateNode: (id: string, cursorPos?: number, instanceKey?: string, opts?: ActivateOpts) => void;
+  /**
+   * Edit row `id` with the caret at `at` (its start when omitted), typing
+   * `insert` there as the row opens (`CaretIntent`).
+   */
+  activateNode: (id: string, at?: CaretIntent["at"], instanceKey?: string, insert?: string) => void;
   placeCaret: (instanceKey: string, at: CaretIntent["at"]) => void;
   consumeCaret: (instanceKey: string) => CaretIntent | null;
   registerTextHost: (instanceKey: string) => void;
@@ -166,7 +158,7 @@ interface OutlineState {
   /** Open every row the scope's outline draws, as it draws them all open. */
   expandAllInScope: () => Promise<void>;
   collapseAllInScope: () => Promise<void>;
-  expandAncestors: (id: string) => void;
+  expandAncestors: (...ids: readonly string[]) => void;
   /** Reveal `id` in the outline: expand its ancestors, zoom out if needed, edit its row. */
   jumpToNode: (id: string) => void;
   /** Pages revealed per frame in paginating view modes (frame id -> pages). */
@@ -222,8 +214,6 @@ export const initialOutlineState: OutlineStateData = {
   selectedKeys: new Set<string>(),
   selectedNodeIds: [],
   pendingCaret: null,
-  focusSeq: 0,
-  focusX: null,
   transientIds: new Set<string>(),
 };
 
@@ -609,7 +599,7 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
   return {
     ...initialOutlineState,
 
-    activateNode: (id, cursorPos, instanceKey, opts) => {
+    activateNode: (id, at = 0, instanceKey, insert) => {
       if (!outlineNodes().has(id)) return;
       // A row whose text cannot be written is read-only at the DOM level:
       // activation degrades to selection so no caret ever enters it (r1 D20).
@@ -646,14 +636,11 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       // Tana transient rule: an empty session-minted node prunes the moment
       // focus moves to a different row (r1 §3.3).
       pruneOutgoingTransient(id);
-      const at: CaretIntent["at"] =
-        opts?.x !== null && opts?.x !== undefined ? { x: opts.x } : (cursorPos ?? 0);
       set({
         activeNodeId: id,
         activeInstanceKey: key,
         ...selectionOf(id, key),
-        pendingCaret: { instanceKey: key, at },
-        focusX: null,
+        pendingCaret: { instanceKey: key, at, ...(insert === undefined ? {} : { insert }) },
       });
       if (typeof window !== "undefined") {
         // Let React finish a full paint cycle (including a virtualized list
@@ -798,7 +785,11 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
       if (rows !== null) openRows(rows, false);
     },
 
-    expandAncestors: (id) => choose(ancestorsToOpen(outlineNodes(), id, get().expansion)),
+    expandAncestors: (...ids) => {
+      const rows = outlineNodes();
+      const { expansion } = get();
+      choose(ids.flatMap((id) => ancestorsToOpen(rows, id, expansion)));
+    },
 
     jumpToNode: revealNode,
 

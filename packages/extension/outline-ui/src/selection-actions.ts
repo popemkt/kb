@@ -19,7 +19,6 @@ import {
   nodeOfInstance,
   rowTextReadOnlyReason,
   runKeyCall,
-  rowTextOf,
   shownNode,
   shownNodeId,
   toast,
@@ -27,7 +26,7 @@ import {
 } from "@kb/ui-sdk";
 import { lockGestureRefusal, nodeLockOf, selectionRoots } from "@kb/model";
 import type { SelectionKeyAction } from "./selection-keymap";
-import { outlineSource, useOutlineStore, outlineNodes } from "./outline.store";
+import { useOutlineStore, outlineNodes } from "./outline.store";
 import { enterFields } from "./value-slot-nav";
 import { zoomIntoRow, zoomOut } from "./outline-zoom";
 import { outlineHostOfInstance } from "./outline-hosts";
@@ -110,14 +109,10 @@ function handleReadOnlyEdit(nodeId: string): boolean {
   return true;
 }
 
-/** A printable character: activate at text end with the character appended. */
+/** A printable character: edit the row at the end of its text, the character typed there. */
 function append({ nodeId, instanceKey, char }: ActionOf<"append">): void {
   if (handleReadOnlyEdit(nodeId)) return;
-  const store = useOutlineStore.getState();
-  const { text, textNodeId } = rowTextOf(outlineSource(), nodeId);
-  const nextText = text + char;
-  store.activateNode(nodeId, nextText.length, instanceKey);
-  void browserHost().writes.updateNodeContent(textNodeId, nextText);
+  useOutlineStore.getState().activateNode(nodeId, "end", instanceKey, char);
 }
 
 /**

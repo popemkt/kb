@@ -494,6 +494,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Data-plane freedom: additive edits
 - **node** — `01M7ZP97P0FAAWC9NDQDWYAGK8`
 
+### GAP: a shipped shortcut's row keeps the keys it was first seeded with
+
+- **expected** — A shipped #shortcut row describes the keys its family's declaration binds now, in every store: when a family changes a default chord, the row it seeded says the new one.
+- **current** — The seed never rewrites a value a store already holds, so a row seeded before a chord changed shows the old keys. The page reads defaults from the declaration, so the new keys work; only the description is stale. In this repository the editing rows for move up and move down still read Meta-Shift-ArrowUp and Meta-Shift-ArrowDown, and collapse-or-leave and expand read Meta-NoShift-Arrow and NoMeta-Ctrl-Arrow, which were already stale before Ctrl+Shift+arrow moved a row.
+- **impact** — A person or an agent who looks a key up in the Shortcuts list reads one that does something else, or misses the one that works.
+- **closes** — The seed reconciles sys.f.shortcut.keys on the rows it ships from the declaration on open, as it does a lock's declared fields, since those rows are descriptions a person overrides with a row of their own.
+- **node** — `01MAN5MCRZBNXHYY7ZKR3ZYWMC`
+
 ### GAP: a single untagged node cannot be a markdown document
 
 - **expected** — A per-node format setting, independent of tags (TiddlyWiki's per-tiddler type), that isDocumentOf reads before the node's kinds.

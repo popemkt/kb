@@ -433,6 +433,16 @@ export const SYSTEM_IDS = {
 } as const;
 
 /**
+ * The names of the lists kb files a person's own nodes in. The seed writes
+ * them, and a write that files a node in one the person deleted makes it
+ * again under its name.
+ */
+export const LIST_NAMES = {
+  [SYSTEM_IDS.pinnedRoot]: "Pinned",
+  [SYSTEM_IDS.viewsList]: "Views",
+} as const;
+
+/**
  * The states a migration's record goes through: previewed, applied, then
  * verified or failed, then kept or rolled back. A rolled-back migration is
  * offered again, as one never run is.

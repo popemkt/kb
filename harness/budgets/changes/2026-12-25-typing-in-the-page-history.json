@@ -1,0 +1,8 @@
+{
+  "reason": "A row's typing joins the page's undo history where it was done (1,017 bytes measured): the run each keystroke goes on with, where it is put once the row is left, and whether it is what an undo takes back next.",
+  "raise": {
+    "page-eager": {
+      "bytes": 1000
+    }
+  }
+}

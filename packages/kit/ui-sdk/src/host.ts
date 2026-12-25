@@ -82,6 +82,8 @@ export interface BrowserHost extends NodeTextPort {
   ) => readonly NodeCommandListing[];
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
   readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
+  /** Open every row above each of these nodes, so each is drawn. */
+  readonly expandAncestors: (...nodeIds: readonly string[]) => void;
   /** Send a pane to a path. */
   readonly navigatePane: (pane: string, path: string) => void;
   /**

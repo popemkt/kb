@@ -99,6 +99,10 @@ const host: BrowserHost = {
   nodeCommands: (target, palette) => listNodeCommands(pageCommandContext(target, palette)),
   activateNode: (nodeId, cursorPos, instanceKey) =>
     pageEditor().getState().activateNode(nodeId, cursorPos, instanceKey),
+  expandAncestors: (...nodeIds) =>
+    pageEditor()
+      .getState()
+      .expandAncestors(...nodeIds),
   navigatePane: (pane, path) => useWorkspaceStore.getState().navigatePane(pane, path),
   viewCatalog: pageCatalog,
   replacementApproved,

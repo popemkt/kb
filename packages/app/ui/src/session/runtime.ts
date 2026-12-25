@@ -424,27 +424,37 @@ export async function commitLocal(invocation: ActionRequest): Promise<{
   return { receipt, touched, placed, commits };
 }
 
+/** What a write the server refused after the page made it says of itself. */
+export type RefusalWords = (failure: ReturnType<typeof failed>) => string;
+const notSaved: RefusalWords = (failure) => `Not saved: ${failureText(failure)}`;
+
 /**
  * What became of a pushed write on the server, as its caller reads it. A
- * refusal is said once, here, as a change that was not saved: the replica has
- * already gone back to the server's image (`BrowserReplica.drop`).
+ * refusal is said once, here, as a change that was not saved unless the caller
+ * words it: the replica has already gone back to the server's image
+ * (`BrowserReplica.drop`).
  */
 function settledOf(
   id: string,
   push: Promise<ActionResponse>,
   context: Readonly<Record<string, FilledInput>> | undefined,
+  words: RefusalWords = notSaved,
 ): Promise<ActionReceipt> {
   return push.then(
     (response): ActionReceipt => {
-      if (response.status === "failed") toast(`Not saved: ${failureText(response)}`);
+      if (response.status === "failed") toast(words(response));
       return response.status === "succeeded" && context !== undefined
         ? { ...response, context }
         : response;
     },
     (error: unknown): ActionReceipt => {
-      const message = error instanceof Error ? error.message : String(error);
-      toast(`Not saved: ${message}`);
-      return failed(id, "internal", message);
+      const failure = failed(
+        id,
+        "internal",
+        error instanceof Error ? error.message : String(error),
+      );
+      toast(words(failure));
+      return failure;
     },
   );
 }
@@ -475,9 +485,13 @@ const done = (receipt: ActionReceipt): Invoked => ({
  * too: its `receipt` is the local commit, its `settled` is the server's
  * answer. Any other action goes to the server. Every lane gets the whole
  * envelope, so what the invocation declares reaches the invoke core that
- * decides it, locally and on the server.
+ * decides it, locally and on the server. `words` says a refusal the server
+ * makes after the local commit.
  */
-export async function invokeSettled(invocation: ActionRequest): Promise<Invoked> {
+export async function invokeSettled(
+  invocation: ActionRequest,
+  words?: RefusalWords,
+): Promise<Invoked> {
   const { id } = invocation;
   const local = localActions.get(id);
   if (local === undefined) return done(await pushInvocation(invocation));
@@ -491,7 +505,7 @@ export async function invokeSettled(invocation: ActionRequest): Promise<Invoked>
   const { context } = receipt;
   const filled = asPlaced(asFilled(invocation, context), placed);
   const pushed = asMinted(filled, local.def.mints, receipt.output);
-  return { receipt, settled: settledOf(id, pushInvocation(pushed, hold), context), commits };
+  return { receipt, settled: settledOf(id, pushInvocation(pushed, hold), context, words), commits };
 }
 
 /**

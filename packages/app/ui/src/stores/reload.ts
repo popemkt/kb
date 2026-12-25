@@ -14,15 +14,10 @@
  * - **announce**: the reload chip (`reload-chip.tsx`).
  */
 import { z } from "zod";
-import {
-  browserBuildEnv,
-  getCaretSerializedOffset,
-  watchForNewBuild,
-  type ReloadState,
-} from "@kb/ui-sdk";
+import { browserBuildEnv, watchForNewBuild, type ReloadState } from "@kb/ui-sdk";
 import { layoutPanes } from "@kb/views";
 import { browserReplica } from "@/session/runtime";
-import { pageEditor } from "@/stores/page-editor";
+import { caretNow, pageEditor } from "@/stores/page-editor";
 import { putBack, type Putting, scrollBack, scrollRegions } from "@/stores/pane-scroll";
 import { useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
@@ -77,20 +72,7 @@ function whenIdle(): Promise<void> {
 /** Write down where each pane is scrolled and where the caret is, for the next page. */
 export function carryPage(storage: Pick<Storage, "setItem"> = sessionStorage): void {
   const scroll = scrollRegions().map(({ scrollTop: top, scrollLeft: left }) => ({ top, left }));
-  const { activeNodeId, activeInstanceKey } = pageEditor().getState();
-  const active = document.activeElement;
-  const caret =
-    activeNodeId !== null &&
-    activeInstanceKey !== null &&
-    active instanceof HTMLElement &&
-    active.isContentEditable
-      ? {
-          nodeId: activeNodeId,
-          instanceKey: activeInstanceKey,
-          at: getCaretSerializedOffset(active),
-        }
-      : null;
-  const carried: Carried = { scroll, caret };
+  const carried: Carried = { scroll, caret: caretNow() };
   try {
     storage.setItem(CARRIED, JSON.stringify(carried));
   } catch {

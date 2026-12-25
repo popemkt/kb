@@ -37,10 +37,7 @@ describe("restoreInvocations", () => {
   it("takes an added node back out", () => {
     const before = [wire("root", ["a"]), wire("a")];
     const after = [wire("root", ["a", "b"]), wire("a"), wire("b")];
-    expect(restoreInvocations(after, before)).toEqual([
-      { id: "node.delete", input: { id: "b" } },
-      { id: "node.update", input: { id: "root", text: "root", parent: null, position: 0 } },
-    ]);
+    expect(restoreInvocations(after, before)).toEqual([{ id: "node.delete", input: { id: "b" } }]);
   });
 
   it("puts a deleted subtree back, shallowest first, at its places", () => {
@@ -49,7 +46,6 @@ describe("restoreInvocations", () => {
     expect(restoreInvocations(after, before)).toEqual([
       { id: "node.add", input: { id: "b", text: "b", props: [], parent: "root", position: 1 } },
       { id: "node.add", input: { id: "c", text: "c", props: [], parent: "b", position: 0 } },
-      { id: "node.update", input: { id: "root", text: "root", parent: null, position: 0 } },
     ]);
   });
 
@@ -59,7 +55,6 @@ describe("restoreInvocations", () => {
     expect(restoreInvocations(after, before)).toEqual([
       { id: "node.add", input: { id: "b", text: "b", props: [], parent: "root", position: 1 } },
       { id: "node.add", input: { id: "c", text: "c", props: [], parent: "root", position: 2 } },
-      { id: "node.update", input: { id: "root", text: "root", parent: null, position: 0 } },
     ]);
   });
 
@@ -67,9 +62,15 @@ describe("restoreInvocations", () => {
     const before = [wire("p", ["a", "x", "b"]), wire("q", []), wire("a"), wire("x"), wire("b")];
     const after = [wire("p", ["a", "b"]), wire("q", ["x"]), wire("a"), wire("x"), wire("b")];
     expect(restoreInvocations(after, before)).toEqual([
-      { id: "node.update", input: { id: "p", text: "p", parent: null, position: 0 } },
-      { id: "node.update", input: { id: "q", text: "q", parent: null, position: 1 } },
-      { id: "node.update", input: { id: "x", text: "x", parent: "p", position: 1 } },
+      { id: "node.update", input: { id: "x", parent: "p", position: 1 } },
+    ]);
+  });
+
+  it("moves back only the row that was moved among its siblings, not those it passed", () => {
+    const [a, b, c] = [wire("a", [], "a0"), wire("b", [], "a1"), wire("c", [], "a2")];
+    const moved = wire("c", [], "Zz");
+    expect(restoreInvocations([moved, a, b], [a, b, c])).toEqual([
+      { id: "node.update", input: { id: "c", parent: null, position: 2 } },
     ]);
   });
 
@@ -92,7 +93,7 @@ describe("restoreInvocations", () => {
     const after = [wire("p", ["x", "y"]), wire("y")];
     expect(restoreInvocations(before, after)).toEqual([
       { id: "node.delete", input: { id: "x" } },
-      { id: "node.update", input: { id: "y", text: "y", parent: "p", position: 0 } },
+      { id: "node.update", input: { id: "y", parent: "p", position: 0 } },
     ]);
   });
 
@@ -100,8 +101,41 @@ describe("restoreInvocations", () => {
     const before = [wire("p", ["a", "a", "b"]), wire("a"), wire("b")];
     const after = [wire("p", ["a", "b"]), wire("a"), wire("b")];
     expect(restoreInvocations(before, after)).toEqual([
-      { id: "node.update", input: { id: "p", text: "p", parent: null, position: 0 } },
-      { id: "node.update", input: { id: "b", text: "b", parent: "p", position: 1 } },
+      { id: "node.update", input: { id: "b", parent: "p", position: 1 } },
+    ]);
+  });
+
+  it("keeps a row that stays when what it is under goes", () => {
+    const before = [wire("p", ["x"]), wire("x")];
+    const after = [wire("p", ["q"]), wire("q", ["x"]), wire("x")];
+    expect(restoreInvocations(after, before)).toEqual([
+      { id: "node.update", input: { id: "x", parent: null } },
+      { id: "node.delete", input: { id: "q" } },
+      { id: "node.update", input: { id: "x", parent: "p", position: 0 } },
+    ]);
+  });
+
+  it("gives back only what the write changed, and a text only over the one it left", () => {
+    const before = [{ ...wire("a"), text: "was", props: { f: [{ t: "str" as const, v: "x" }] } }];
+    const after = [{ ...wire("a"), text: "is", props: { f: [{ t: "str" as const, v: "x" }] } }];
+    expect(restoreInvocations(after, before)).toEqual([
+      { id: "node.update", input: { id: "a", text: "was", expectedText: "is" } },
+    ]);
+  });
+
+  it("gives a field back value by value, and whole only where their order needs it", () => {
+    const x = { t: "str" as const, v: "x" };
+    const y = { ...x, v: "y" };
+    const z = { ...x, v: "z" };
+    const holding = (values: WireNode["props"][string]) => [{ ...wire("a"), props: { f: values } }];
+    const back = (from: WireNode["props"][string], to: WireNode["props"][string]) =>
+      restoreInvocations(holding(from), holding(to)).map((action) => action.input);
+    const [oneX, oneY, oneZ] = [x, y, z].map((value) => ({ field: "f", value }));
+    expect(back([x, y], [x])).toEqual([{ id: "a", unsetProps: [oneY] }]);
+    expect(back([x], [x, y])).toEqual([{ id: "a", setProps: [oneY] }]);
+    expect(back([y], [x])).toEqual([{ id: "a", unsetProps: [oneY], setProps: [oneX] }]);
+    expect(back([x, z], [x, y, z])).toEqual([
+      { id: "a", unsetProps: [{ field: "f" }], setProps: [oneX, oneY, oneZ] },
     ]);
   });
 
@@ -117,7 +151,6 @@ describe("restoreInvocations", () => {
     );
     expect(restoreInvocations(after, before)).toEqual([
       { id: "node.delete", input: { id: "new" } },
-      { id: "node.update", input: { id: "root", text: "root", parent: null, position: 0 } },
     ]);
     expect(reads.n / (before.length + after.length)).toBeLessThan(64);
   });

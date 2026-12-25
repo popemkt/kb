@@ -217,7 +217,7 @@ describe("a reference in the text opens in place", () => {
       await act(async () => void (await mutations.addChildNode("n.root-a", "Earlier write")));
       // That write focused the row it made; the menu opens on this row again.
       useOutlineStore.setState({ activeNodeId: null, activeInstanceKey: null });
-      const before = useGraphStore.getState().undoStack.length;
+      const before = mutations.history().undo.length;
       await openMenu();
       await pick("Remove reference…");
       await pick("Search jumps");

@@ -146,7 +146,7 @@ const INERT_WRITES: PageWrites = {
   undo: refused,
   redo: refused,
   makeSupertag: refused,
-  togglePin: refused,
+  togglePins: refused,
   toggleChecks: refused,
   attachFileToNode: refused,
   addTree: () => Promise.reject(new Error("the test host adds no tree")),
@@ -209,6 +209,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
       caret = instanceKey === undefined ? null : { instanceKey, at: cursorPos ?? 0 };
       notify();
     },
+    expandAncestors: () => {},
     pendingCaret: (instanceKey) => (caret?.instanceKey === instanceKey ? caret : null),
     placeCaret: () => {},
     consumeCaret: (instanceKey) => {

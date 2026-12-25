@@ -21,6 +21,7 @@ import {
   subscribePath,
   type GraphChange,
   EMPTY_PROJECTION,
+  type PageEntry,
   type PageGraphState,
   type PageProjection,
   PageProjectionService,
@@ -65,10 +66,22 @@ function answersOver(index: RemoteIndex): QueryAnswers {
   return queries;
 }
 
-/** One write, as the inverse-invocation pair that undoes and redoes it. */
-interface UndoEntry {
-  undo: ActionRequest[];
-  redo: ActionRequest[];
+/**
+ * One write of the page's in its history: the actions that take it back, and,
+ * once it is taken back, those that make it again. The entry is the write's
+ * identity: it stays the same as it moves between the stacks. A row's own
+ * history reads where the person was and the caret went (`PageEntry`).
+ */
+export interface UndoEntry extends PageEntry {
+  inverse: readonly ActionRequest[];
+}
+
+/** Typing in one node's text, made while `mark` was the history's last entry (null: it had none). */
+interface Typing {
+  readonly nodeId: string;
+  readonly mark: UndoEntry | null;
+  readonly before: string;
+  readonly after: string;
 }
 
 /**
@@ -123,10 +136,24 @@ interface GraphState extends PageGraphState {
   search: (query: string) => Array<{ id: string; text: string }>;
   /** Push an undo entry (trims redo tail). */
   recordUndo: (entry: UndoEntry) => void;
-  /** Pop undoStack and move the same inverse-invocation pair to redoStack. */
+  /** Pop undoStack and move the same entry to redoStack. */
   applyUndo: () => UndoEntry | null;
-  /** Pop redoStack and move the same inverse-invocation pair to undoStack. */
+  /** Pop redoStack and move the same entry to undoStack. */
   applyRedo: () => UndoEntry | null;
+  /**
+   * Record a keystroke's text. It waits outside the history while the row is
+   * edited, whose own text undo covers it (`joinTyping`).
+   */
+  recordTyping: (typed: Typing) => void;
+  /**
+   * Put the typing of every row but `edited`, the node whose text is being
+   * edited now (null: none), into the history where it was done.
+   */
+  joinTyping: (edited: string | null) => void;
+  /** Whether `edited`'s text was typed in since the history's last entry, and that is still there. */
+  typedLast: (edited: string | null) => boolean;
+  /** Drop an entry whose undo or redo was refused: it can be neither taken back nor made again. */
+  dropUndo: (entry: UndoEntry) => void;
 }
 
 /** Data half of `GraphState` — every member that is not a function. */
@@ -272,6 +299,7 @@ function hydrateFromWire(
 ): void {
   // A fresh load starts unscoped; App re-applies the URL scope after.
   now().index?.close();
+  typing = [];
   const served = new Set(virtual);
   const index = replicaOver(wireNodes.filter((node) => !served.has(node.id)));
   const queries = answersOver(index);
@@ -558,6 +586,57 @@ function applyRedo(): UndoEntry | null {
   return entry;
 }
 
+/**
+ * The typing not in the history yet, in order. It is no state of the store's:
+ * nothing draws it, and a keystroke tells no one of it.
+ */
+let typing: readonly Typing[] = [];
+
+function recordTyping(typed: Typing): void {
+  const at = typing.findLastIndex((run) => run.nodeId === typed.nodeId && run.mark === typed.mark);
+  const run = typing[at];
+  // Typing goes on from the text it left; from another text, someone else wrote between.
+  typing =
+    run?.after === typed.before
+      ? typing.with(at, { ...run, after: typed.after })
+      : [...typing, typed];
+}
+
+function joinTyping(edited: string | null): void {
+  const left = typing.filter((run) => run.nodeId !== edited);
+  if (left.length === 0) return;
+  typing = typing.filter((run) => run.nodeId === edited);
+  const undoStack = [...now().undoStack];
+  /** The last entry put after each mark: the next run goes after it. */
+  const placed = new Map<UndoEntry | null, UndoEntry>();
+  for (const { nodeId: id, mark, before: text, after: expectedText } of left) {
+    // Typed and taken back again: there is nothing to undo.
+    if (text === expectedText) continue;
+    const entry = { inverse: [{ id: "node.update", input: { id, text, expectedText } }] };
+    const after = placed.get(mark) ?? mark;
+    const at = after === null ? -1 : undoStack.indexOf(after);
+    // An entry that is gone says nothing of where: the typing is the last thing done.
+    undoStack.splice(after !== null && at === -1 ? undoStack.length : at + 1, 0, entry);
+    placed.set(mark, entry);
+  }
+  if (placed.size === 0) return;
+  useGraphStore.setState({ undoStack: undoStack.slice(-UNDO_DEPTH), redoStack: [] });
+}
+
+function typedLast(edited: string | null): boolean {
+  const last = now().undoStack.at(-1) ?? null;
+  return typing.some(
+    (run) => run.nodeId === edited && run.mark === last && run.before !== run.after,
+  );
+}
+
+function dropUndo(entry: UndoEntry): void {
+  useGraphStore.setState((s) => ({
+    undoStack: s.undoStack.filter((held) => held !== entry),
+    redoStack: s.redoStack.filter((held) => held !== entry),
+  }));
+}
+
 export const useGraphStore = create<GraphState>()(() => ({
   ...initialGraphState,
   hydrateFromWire,
@@ -573,6 +652,10 @@ export const useGraphStore = create<GraphState>()(() => ({
   recordUndo,
   applyUndo,
   applyRedo,
+  recordTyping,
+  joinTyping,
+  typedLast,
+  dropUndo,
 }));
 
 // The projection a plugin provides is the one this store tells.

@@ -1,4 +1,4 @@
-import { Effect, Predicate } from "effect";
+import { Effect, Predicate, Result } from "effect";
 import { z } from "zod";
 import {
   type ActionDefinition,
@@ -16,12 +16,16 @@ import {
   domainError,
   fieldTypeOf,
   freshId,
+  isSysPrefixed,
   mentionSpans,
   nodeName,
   parseTypedValue,
   present,
   replaceMentions,
   resolveFieldIn,
+  resolveTagIn,
+  typeRefsOf,
+  SYSTEM_IDS,
   type DomainError,
   type FieldType,
   type KbNode,
@@ -37,6 +41,7 @@ import {
   OUTLINE_FORMAT_IDS,
   outlineFieldNames,
   outlineFormat,
+  type OutlineFormat,
   type OutlineItem,
 } from "@kb/outline-paste";
 import { forcedBy, nodeAddDef, planMissingFields } from "./actions.ts";
@@ -58,7 +63,8 @@ export const nodeAddTreeDef = {
     "Top-level items go under parent at position (the end when omitted); an omitted " +
     "parent puts them where captures go, the capture target (today's node while days is " +
     "on and its captures setting says today), and parent: null at the top level. All or " +
-    "nothing; returns the created ids in tree order and each item's line.",
+    "nothing, unless unresolved is text: then a tag, field or ref that is not here stays text " +
+    "and the rest lands. Returns the created ids in tree order and each item's line.",
   mode: { kind: "write" } as const,
   targets: ["parent"],
   mints: "ids",
@@ -82,6 +88,12 @@ export const nodeAddTreeDef = {
       .optional()
       .describe("one id per item in tree order, minted if omitted"),
     createFields: CreateFieldsSchema,
+    unresolved: z
+      .enum(["refuse", "text"])
+      .optional()
+      .describe(
+        "what a tag, a field or a ref that is not here does: refuse the whole outline (the default), or text, stay as it is written, listed in the answer's text",
+      ),
     /** Bypass sys.* write-guard (browse yes / break no), as node.add's. */
     force: z.boolean().optional(),
   }),
@@ -90,6 +102,12 @@ export const nodeAddTreeDef = {
     ids: z.array(z.string()),
     /** Each item's 1-based source line → the id it was created with. */
     lines: z.record(z.string(), z.string()),
+    /** What `unresolved: "text"` left as text, by line; absent when nothing was. */
+    text: z
+      .array(
+        z.object({ kind: z.enum(["tag", "field", "ref"]), line: z.number(), text: z.string() }),
+      )
+      .optional(),
   }),
 } satisfies ActionDefinition;
 
@@ -137,7 +155,7 @@ function flatten(items: readonly OutlineItem[], position: number | undefined): F
  * outline lands at once). A name no item has, or that two items share, is
  * refused; nothing is ever guessed or created for it.
  */
-function refResolver(graph: NodeGraph, planned: readonly PlannedItem[]) {
+function refResolver(graph: NodeGraph, planned: readonly { item: OutlineItem; id: NodeId }[]) {
   const byText = new Map<string, NodeId[]>();
   for (const { item, id } of planned) byText.set(item.text, [...(byText.get(item.text) ?? []), id]);
   return (target: string): NodeId => {
@@ -268,52 +286,159 @@ function refusedLine(
   return refused === parent && numbers.length > 0 ? Math.min(...numbers) : null;
 }
 
+/** What an item's fields are read against: what refs name, the graph, and the writer's today. */
+type FieldReading = Pick<ValueReading, "resolve" | "graph" | "today">;
+
 /**
- * An item's fields as prop entries, each value read as its field's declared
- * type. A field that holds one value (`cardinalityOf`) and is given a second
- * by the same item is refused at the second value's line — the commit's
- * integrity check would refuse it too, but could not say where.
+ * One field of an item as prop entries, each value read as the field's declared
+ * type. A field that holds one value (`cardinalityOf`) and is given a second by
+ * the same item, here or by a field line already read (`held`), is refused at
+ * the second value's line — the commit's integrity check would refuse it too,
+ * but could not say where.
  */
-const itemProps = Effect.fnUntraced(function* (
-  item: OutlineItem,
-  graph: NodeGraph,
-  resolve: Resolve,
-  today: LocalDate,
+const fieldEntries = Effect.fnUntraced(function* (
+  field: OutlineItem["fields"][number],
+  { graph, resolve, today }: FieldReading,
+  held: readonly PropEntry[],
 ) {
+  const fieldId = yield* syncDomain(() => resolveFieldIn(graph, field.name)).pipe(
+    Effect.mapError(atLine(field.line)),
+  );
+  const props = graph.get(fieldId)?.props;
+  const nodeOf = (id: NodeId) => graph.get(id);
+  const type = fieldTypeOf(props, nodeOf);
+  const single = cardinalityOf(props, nodeOf) === "one";
+  const options = type === "ref" ? optionsOf(fieldId, graph) : [];
   const entries: PropEntry[] = [];
-  const held = new Set<NodeId>();
-  for (const field of item.fields) {
-    const fieldId = yield* syncDomain(() => resolveFieldIn(graph, field.name)).pipe(
-      Effect.mapError(atLine(field.line)),
-    );
-    const props = graph.get(fieldId)?.props;
-    const nodeOf = (id: NodeId) => graph.get(id);
-    const type = fieldTypeOf(props, nodeOf);
-    const single = cardinalityOf(props, nodeOf) === "one";
-    const options = type === "ref" ? optionsOf(fieldId, graph) : [];
-    for (const { line, raw } of field.values) {
-      if (single && held.has(fieldId)) {
-        return yield* domainError(
-          "invalid_input",
-          `outline line ${line}: ${field.name} holds one value, and this item gives it another`,
-          { line, field: field.name },
-        );
-      }
-      held.add(fieldId);
-      const read = yield* syncDomain(() =>
-        readValue(raw, type, { resolve, graph, options, today }),
-      ).pipe(Effect.mapError(atLine(line)));
-      if (!read.ok) {
-        return yield* domainError(
-          "invalid_input",
-          `outline line ${line}: ${field.name} is a ${type} field; ${read.reason}`,
-          { line, field: field.name },
-        );
-      }
-      entries.push({ field: fieldId, value: read.value });
+  for (const { line, raw } of field.values) {
+    if (single && (entries.length > 0 || held.some((entry) => entry.field === fieldId))) {
+      return yield* domainError(
+        "invalid_input",
+        `outline line ${line}: ${field.name} holds one value, and this item gives it another`,
+        { line, field: field.name },
+      );
     }
+    const read = yield* syncDomain(() =>
+      readValue(raw, type, { resolve, graph, options, today }),
+    ).pipe(Effect.mapError(atLine(line)));
+    if (!read.ok) {
+      return yield* domainError(
+        "invalid_input",
+        `outline line ${line}: ${field.name} is a ${type} field; ${read.reason}`,
+        { line, field: field.name },
+      );
+    }
+    entries.push({ field: fieldId, value: read.value });
   }
   return entries;
+});
+
+/** An item's fields as prop entries. */
+const itemProps = Effect.fnUntraced(function* (item: OutlineItem, reading: FieldReading) {
+  const entries: PropEntry[] = [];
+  for (const field of item.fields) entries.push(...(yield* fieldEntries(field, reading, entries)));
+  return entries;
+});
+
+/** One mark or ref `unresolved: "text"` left as text. */
+type LeftAsText = NonNullable<z.infer<typeof nodeAddTreeDef.outputSchema>["text"]>[number];
+
+/** Whether `resolve` names one thing: false for what it refuses to name. */
+function names(resolve: () => unknown): boolean {
+  try {
+    resolve();
+    return true;
+  } catch (err) {
+    if (err instanceof ResolveError) return false;
+    throw err;
+  }
+}
+
+/** Whether `name` is one tag or field here, by its name or its id: another node's id is neither. */
+function isOne(kind: "tag" | "field", name: string, graph: NodeGraph): boolean {
+  const resolve = kind === "tag" ? resolveTagIn : resolveFieldIn;
+  return names(() => {
+    const node = graph.get(resolve(graph, name));
+    if (!typeRefsOf(node).includes(SYSTEM_IDS[kind])) {
+      throw new ResolveError("not_found", `${name} is no ${kind}`);
+    }
+  });
+}
+
+/** What refs among `items` name, before the items have ids: each is known by its line. */
+const refsAmong = (items: readonly OutlineItem[], graph: NodeGraph): Resolve =>
+  refResolver(
+    graph,
+    items.map((item) => ({ item, id: String(item.line) })),
+  );
+
+/**
+ * Write each ref of `items` that names nothing as its words, and answer those.
+ * A text that changes may be the one another ref names, so it is asked again
+ * until every ref left names one node.
+ */
+function refsToWords(items: readonly OutlineItem[], graph: NodeGraph): LeftAsText[] {
+  const left: LeftAsText[] = [];
+  for (let before = -1; before !== left.length;) {
+    before = left.length;
+    const resolve = refsAmong(items, graph);
+    const written = (raw: string, line: number) =>
+      replaceMentions(raw, (span) => {
+        if (names(() => resolve(span.id))) return raw.slice(span.start, span.end);
+        const text = span.label ?? span.id;
+        left.push({ kind: "ref", line, text });
+        return text;
+      });
+    for (const item of items) {
+      item.text = written(item.text, item.line);
+      for (const value of item.fields.flatMap((field) => field.values)) {
+        value.raw = written(value.raw, value.line);
+      }
+    }
+  }
+  return left;
+}
+
+/**
+ * The outline read with each tag, field and ref that is not here left as the
+ * text it is written in (`unresolved: "text"`), so the plan refuses none of
+ * them. A field line whose value does not read as its field's type stays text
+ * too. That changes what its line is, so the outline is read again until every
+ * field in it reads.
+ */
+const readLeavingText = Effect.fnUntraced(function* (
+  read: NonNullable<OutlineFormat["read"]>,
+  { outline, createFields }: Pick<NodeAddTreeInput, "outline" | "createFields">,
+  graph: NodeGraph,
+) {
+  const today = yield* currentLocalDate;
+  const unread = new Set<number>();
+  const isMade = (name: string) => createFields === true && !isSysPrefixed(name);
+  for (;;) {
+    const parsed = read(outline, (mark) =>
+      mark.kind === "tag"
+        ? isOne("tag", mark.name, graph)
+        : !unread.has(mark.line) && (isOne("field", mark.name, graph) || isMade(mark.name)),
+    );
+    if (!parsed.ok) return parsed;
+    const items = flatten(parsed.items, undefined).map(({ item }) => item);
+    const refs = refsToWords(items, graph);
+    const reading = { graph, resolve: refsAmong(items, graph), today };
+    const before = unread.size;
+    for (const item of items) {
+      const entries: PropEntry[] = [];
+      for (const field of item.fields) {
+        // A field this same write makes is a text one, which any value reads as.
+        if (!isOne("field", field.name, graph)) continue;
+        const values = yield* Effect.result(fieldEntries(field, reading, entries));
+        if (Result.isSuccess(values)) entries.push(...values.success);
+        else unread.add(field.line);
+      }
+    }
+    if (unread.size > before) continue;
+    const words: LeftAsText[] = [...parsed.words, ...refs];
+    return { ...parsed, words: words.toSorted((x, y) => x.line - y.line) };
+  }
 });
 
 /**
@@ -323,7 +448,8 @@ const itemProps = Effect.fnUntraced(function* (
  * its upserts into `graph` so the next one sees them. Beyond what `node.add`
  * does, refs in text and values are resolved and rewritten first
  * (`linkText`), a dangling one is refused, and a one-valued field given two
- * values by one item is refused at its line. Any failure names its line,
+ * values by one item is refused at its line, unless the caller asked for what
+ * is not here to stay text (`readLeavingText`). Any failure names its line,
  * a refusal of the commit's system-write rule included (`refusedLine`).
  */
 export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
@@ -340,7 +466,10 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
       `${format.label} (${format.id}) has no reader: it is written for other programs, never read back`,
     );
   }
-  const parsed = format.read(input.outline);
+  const parsed =
+    input.unresolved === "text"
+      ? yield* readLeavingText(format.read, input, graph)
+      : format.read(input.outline);
   if (!parsed.ok) {
     return yield* domainError("invalid_input", `outline line ${parsed.line}: ${parsed.reason}`, {
       line: parsed.line,
@@ -375,7 +504,7 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
   const resolve = refResolver(graph, planned);
 
   for (const { item, id, parent, position } of planned) {
-    const props = yield* itemProps(item, graph, resolve, today);
+    const props = yield* itemProps(item, { graph, resolve, today });
     const { written: wrote } = yield* syncDomain(() =>
       planNodeAdd(
         graph,
@@ -397,6 +526,7 @@ export const planNodeAddTreeEffect = Effect.fn("node.addTree.plan")(function* (
   return {
     ids,
     lines: Object.fromEntries(planned.map(({ item, id }) => [String(item.line), id])),
+    ...(parsed.words.length > 0 ? { text: [...parsed.words] } : {}),
     upserts: [...written].map((id) => present(graph.get(id), "a written node is in the graph")),
   };
 });
@@ -433,6 +563,6 @@ export const nodeAddTreeEffect = Effect.fn("node.addTree")(function* (
       return line === null ? err : atLine(line)(err);
     }),
   );
-  const { ids, lines } = present(planned, "an outline add always writes");
-  return { ids, lines };
+  const { ids, lines, text } = present(planned, "an outline add always writes");
+  return { ids, lines, ...(text === undefined ? {} : { text }) };
 });

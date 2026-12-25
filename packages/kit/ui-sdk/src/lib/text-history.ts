@@ -17,6 +17,11 @@
  * the page wrote since (a command run on the row, a pick in the palette),
  * through the page's undo, and the row then shows the text the page holds.
  * ⌘Z in the row takes back the last thing done while it is edited.
+ *
+ * A gesture may hand the caret on: Enter to the row it makes, Backspace to
+ * the row above. Editing goes on there, so the new row's history begins where
+ * the first row's did ({@link beginTextHistory}), and an undo of the gesture
+ * puts the caret back where it was made ({@link caretAfter}).
  */
 
 import { UNDO_DEPTH } from "./undo-depth";
@@ -26,10 +31,30 @@ export interface TextState {
   readonly caret: number;
 }
 
-/** The page's undo and redo stacks, as identities: newest last (`PageWrites.history`). */
+/**
+ * Where a person is: the row, the instance it is drawn at when that is known,
+ * and the caret's offset in its text (absent: the row is selected, not edited).
+ */
+export interface CaretSpot {
+  readonly nodeId: string;
+  readonly instanceKey?: string | undefined;
+  readonly at?: number | undefined;
+}
+
+/**
+ * One write in the page's history, as a row's own reads it: an identity, where
+ * the person was when the write was made (absent: in no row), and where the
+ * write put the caret, when it handed it to a row (Enter's new row).
+ */
+export interface PageEntry {
+  readonly from?: CaretSpot | undefined;
+  readonly to?: CaretSpot | undefined;
+}
+
+/** The page's undo and redo stacks: newest last (`PageWrites.history`). */
 export interface PageHistory {
-  readonly undo: readonly unknown[];
-  readonly redo: readonly unknown[];
+  readonly undo: readonly PageEntry[];
+  readonly redo: readonly PageEntry[];
 }
 
 /**
@@ -40,10 +65,10 @@ export interface PageHistory {
  * it was taken; a page step's mark is its entry.
  */
 type TextStep =
-  | { readonly kind: "text"; readonly state: TextState; readonly mark: unknown }
+  | { readonly kind: "text"; readonly state: TextState; readonly mark: PageEntry | null }
   | {
       readonly kind: "page";
-      readonly entry: unknown;
+      readonly entry: PageEntry;
       readonly before: TextState | null;
       readonly after: TextState | null;
     };
@@ -54,7 +79,7 @@ export interface TextHistory {
   /** When the last entry was recorded, for coalescing a typing burst. */
   readonly at: number;
   /** The page's last undo entry when the row began to be edited (null: none). */
-  readonly base: unknown;
+  readonly base: PageEntry | null;
 }
 
 /**
@@ -70,16 +95,70 @@ export type TextHistoryMove =
 export const TEXT_HISTORY_COALESCE_MS = 800;
 
 /** The history of a row that began to be edited when the page's last undo entry was `base`. */
-export const emptyTextHistory = (base: unknown): TextHistory => ({
+export const emptyTextHistory = (base: PageEntry | null): TextHistory => ({
   undo: [],
   redo: [],
   at: Number.NEGATIVE_INFINITY,
   base,
 });
 
-const textStep = (state: TextState, mark: unknown): TextStep => ({ kind: "text", state, mark });
+/** The row edited last: what its history reaches back to, and the page's last entry when it began. */
+export interface EditingSince {
+  readonly row: string;
+  readonly base: PageEntry | null;
+  readonly last: PageEntry | null;
+}
 
-const pageStep = (entry: unknown, before: TextState | null, after: TextState | null): TextStep => ({
+/**
+ * The history of `row`, which begins to be edited now, `since` being the row
+ * edited last. It reaches back to the page's last entry and no further,
+ * unless that entry is the gesture that put the caret here: then it reaches
+ * as far as the row the gesture was made in did, the gesture included. An
+ * entry older than the row edited last put the caret nowhere since, so a row
+ * clicked into starts afresh, the one a gesture went to included.
+ */
+export function beginTextHistory(
+  row: string,
+  page: PageHistory,
+  since: EditingSince | null,
+): TextHistory {
+  const last = lastOf(page.undo);
+  if (last?.to?.nodeId !== row || since?.row === row || since?.last === last) {
+    return emptyTextHistory(last);
+  }
+  const handedOn = since !== null && since.row === last.from?.nodeId;
+  return emptyTextHistory(handedOn ? since.base : (page.undo.at(-2) ?? null));
+}
+
+/** Where the caret goes once the page's `entry` is taken back or made again (undefined: it stays). */
+export function caretAfter(
+  direction: "undo" | "redo",
+  entry: PageEntry | undefined,
+): CaretSpot | undefined {
+  return direction === "undo" ? entry?.from : (entry?.to ?? entry?.from);
+}
+
+/** Where the change of a text from `before` to `after` ended: past what it put in, or where it took text out. */
+export function changeEnd(before: string, after: string): number {
+  const most = Math.min(before.length, after.length);
+  let same = 0;
+  while (same < most && before[same] === after[same]) same += 1;
+  let tail = 0;
+  while (tail < most - same && before.at(-1 - tail) === after.at(-1 - tail)) tail += 1;
+  return after.length - tail;
+}
+
+const textStep = (state: TextState, mark: PageEntry | null): TextStep => ({
+  kind: "text",
+  state,
+  mark,
+});
+
+const pageStep = (
+  entry: PageEntry,
+  before: TextState | null,
+  after: TextState | null,
+): TextStep => ({
   kind: "page",
   entry,
   before,
@@ -87,16 +166,17 @@ const pageStep = (entry: unknown, before: TextState | null, after: TextState | n
 });
 
 /** The page's last entry when `step` was taken. */
-const markOf = (step: TextStep): unknown => (step.kind === "page" ? step.entry : step.mark);
+const markOf = (step: TextStep): PageEntry | null =>
+  step.kind === "page" ? step.entry : step.mark;
 
 /** The page's last undo entry now, or null when it has none. */
-const lastOf = (stack: readonly unknown[]): unknown => stack.at(-1) ?? null;
+const lastOf = (stack: readonly PageEntry[]): PageEntry | null => stack.at(-1) ?? null;
 
 /**
  * Whether the page's undo stack `undo` holds an entry made after `mark`:
  * `mark` is in it, below its top, or it was empty then and is not now.
  */
-function wroteSince(undo: readonly unknown[], mark: unknown): boolean {
+function wroteSince(undo: readonly PageEntry[], mark: PageEntry | null): boolean {
   if (undo.length === 0) return false;
   if (mark === null) return true;
   const at = undo.indexOf(mark);
@@ -113,7 +193,7 @@ export function recordTextEdit(
   history: TextHistory,
   before: TextState,
   now: number,
-  mark: unknown,
+  mark: PageEntry | null,
 ): TextHistory {
   const last = history.undo.at(-1);
   if (now - history.at < TEXT_HISTORY_COALESCE_MS && last?.kind === "text" && last.mark === mark) {
@@ -135,7 +215,7 @@ export function recordPageStep(
   history: TextHistory,
   before: TextState,
   after: TextState,
-  entry: unknown,
+  entry: PageEntry,
 ): TextHistory {
   return {
     ...history,
@@ -158,7 +238,7 @@ export function undoTextEdit(
 ): TextHistoryMove | null {
   const step = history.undo.at(-1);
   const top = lastOf(page.undo);
-  if (wroteSince(page.undo, step === undefined ? history.base : markOf(step))) {
+  if (top !== null && wroteSince(page.undo, step === undefined ? history.base : markOf(step))) {
     // The page's own write, made since: it takes it back, and the text is as it leaves it.
     const redo = [...history.redo, pageStep(top, null, null)];
     return { history: { ...history, redo, at: Number.NEGATIVE_INFINITY }, state: null, page: true };

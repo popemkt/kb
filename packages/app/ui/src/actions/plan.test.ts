@@ -234,7 +234,6 @@ describe("editing a frame's view", () => {
           id: "v.new",
           text: "",
           parent: SYSTEM_IDS.viewsList,
-          position: 2,
           props: [{ field: SYSTEM_IDS.viewField, value: ref(viewOptionId("outline.board")) }],
         },
       },
@@ -249,6 +248,16 @@ describe("editing a frame's view", () => {
           ],
         },
       },
+    ]);
+  });
+
+  it("makes the Views list again first when the person deleted it", () => {
+    const listless = graph([]).filter((n) => n.id !== SYSTEM_IDS.viewsList);
+    const plan = present(planEditFrameView(listless, "f", toBoard, "v.new"), "edit");
+    expect(plan.actions.map((a) => [a.id, a.input])).toEqual([
+      ["node.add", { id: SYSTEM_IDS.viewsList, text: "Views", parent: null }],
+      ["node.add", expect.objectContaining({ id: "v.new", parent: SYSTEM_IDS.viewsList })],
+      ["node.update", expect.objectContaining({ id: "f" })],
     ]);
   });
 });

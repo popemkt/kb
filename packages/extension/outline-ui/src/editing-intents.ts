@@ -12,6 +12,7 @@
 import { createNodeBefore, mergeWithPrevious, toggleRowChecks } from "./editing-writes";
 import {
   browserHost,
+  type CaretSpot,
   deleteNodes,
   runKeyCall,
   refLookOf,
@@ -25,6 +26,7 @@ import type { EditingIntent } from "./editing-keymap";
 import { enterFields } from "./value-slot-nav";
 import { openFromHost } from "./outline-hosts";
 import { zoomIntoRow, zoomOut } from "./outline-zoom";
+import type { InstanceRef } from "./visible-instances";
 
 type IntentOf<T extends EditingIntent["type"]> = Extract<EditingIntent, { type: T }>;
 
@@ -54,6 +56,12 @@ function softBreak(
   store.activateNode(nodeId, cursor + 1, instanceKey);
 }
 
+/** The caret at the end of the row `row` is, or at its start. */
+function caretIn(row: InstanceRef, end: "start" | "end"): CaretSpot {
+  const at = end === "end" ? rowTextOf(outlineSource(), row.nodeId).text.length : 0;
+  return { nodeId: row.nodeId, instanceKey: row.instanceKey, at };
+}
+
 /**
  * Delete the subtree, then put the caret on the previous visible row at its
  * text end — or on the next row at its start, or nowhere when neither exists.
@@ -63,15 +71,9 @@ function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void
   const store = useOutlineStore.getState();
   const prev = store.getPreviousVisibleInstance(instanceKey);
   const next = store.getNextVisibleInstance(instanceKey);
-  void deleteNodes(browserHost().writes, [nodeId]).then((landed) => {
-    if (!landed) return;
-    const pick = prev ?? next;
-    if (!pick) {
-      useOutlineStore.getState().selectNode(null);
-      return;
-    }
-    const at = pick === prev ? rowTextOf(outlineSource(), pick.nodeId).text.length : 0;
-    useOutlineStore.getState().activateNode(pick.nodeId, at, pick.instanceKey);
+  const caret = prev ? caretIn(prev, "end") : next ? caretIn(next, "start") : undefined;
+  void deleteNodes(browserHost().writes, [nodeId], caret).then((landed) => {
+    if (landed && caret === undefined) useOutlineStore.getState().selectNode(null);
   });
 }
 
@@ -81,17 +83,8 @@ function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void
  */
 function deleteEmptyRow({ nodeId, instanceKey }: IntentOf<"deleteEmptyRow">): void {
   const prev = useOutlineStore.getState().getPreviousVisibleInstance(instanceKey);
-  void browserHost()
-    .writes.deleteNode(nodeId)
-    .then((landed) => {
-      if (!landed || !prev) return;
-      const store = useOutlineStore.getState();
-      store.activateNode(
-        prev.nodeId,
-        rowTextOf(outlineSource(), prev.nodeId).text.length,
-        prev.instanceKey,
-      );
-    });
+  const caret = prev === null ? undefined : caretIn(prev, "end");
+  void browserHost().writes.deleteNode(nodeId, undefined, caret);
 }
 
 function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"mergeNextIn">): void {
@@ -127,7 +120,7 @@ const EDITING_STEPS: EditingSteps = {
   // Collapsed / leaf: open the enclosing page, as the row's outline opens one.
   zoomToParent: ({ parentId, host }) => openFromHost(host, parentId),
   moveCaretToRow: ({ nodeId, instanceKey, cursor, x }) =>
-    useOutlineStore.getState().activateNode(nodeId, cursor, instanceKey, { x }),
+    useOutlineStore.getState().activateNode(nodeId, x === null ? cursor : { x }, instanceKey),
   select: ({ nodeId, instanceKey }) => useOutlineStore.getState().selectNode(nodeId, instanceKey),
   enterFields: ({ instanceKey, which }) => void enterFields(instanceKey, which),
   runAction: (step) => void runKeyCall(step),

@@ -338,10 +338,10 @@ describe("node command palette", () => {
         ).id,
       ),
     );
-    // The definition and the tagging are one write: one undo step, sent as one call (`oneWrite`).
+    // The definition and the tagging are one write, and one undo step.
     const { undoStack } = useGraphStore.getState();
     expect(undoStack).toHaveLength(1);
-    expect(undoStack.at(-1)?.redo.map((a) => a.id)).toEqual(["tag.define", "node.update"]);
+    expect(undoStack.at(-1)?.inverse.map((a) => a.id)).toEqual(["node.delete", "node.update"]);
   });
 
   it("removes a tag from the rows of a range that carry it", async () => {

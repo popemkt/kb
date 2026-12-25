@@ -315,29 +315,28 @@ describe("what a scope shows", () => {
   });
 });
 
-const pair = (n: number) => ({
-  undo: [{ id: "node.update", input: { n } }] as ActionRequest[],
-  redo: [{ id: "node.update", input: { n: -n } }] as ActionRequest[],
+const step = (n: number) => ({
+  inverse: [{ id: "node.update", input: { n } }] as ActionRequest[],
 });
 
 describe("the write history", () => {
-  it("moves one pair between the stacks on undo and redo, and a new write drops redo", () => {
-    graph().recordUndo(pair(1));
-    graph().recordUndo(pair(2));
-    expect(graph().applyUndo()).toEqual(pair(2));
-    expect(graph().redoStack).toEqual([pair(2)]);
-    expect(graph().applyRedo()).toEqual(pair(2));
-    expect(graph().undoStack).toEqual([pair(1), pair(2)]);
+  it("moves one entry between the stacks on undo and redo, and a new write drops redo", () => {
+    graph().recordUndo(step(1));
+    graph().recordUndo(step(2));
+    expect(graph().applyUndo()).toEqual(step(2));
+    expect(graph().redoStack).toEqual([step(2)]);
+    expect(graph().applyRedo()).toEqual(step(2));
+    expect(graph().undoStack).toEqual([step(1), step(2)]);
     graph().applyUndo();
-    graph().recordUndo(pair(3));
+    graph().recordUndo(step(3));
     expect(graph().redoStack).toEqual([]);
     expect(graph().applyRedo()).toBeNull();
   });
 
   it("keeps at most UNDO_DEPTH entries, the oldest dropped first", () => {
-    for (let n = 0; n < UNDO_DEPTH + 10; n += 1) graph().recordUndo(pair(n));
+    for (let n = 0; n < UNDO_DEPTH + 10; n += 1) graph().recordUndo(step(n));
     expect(graph().undoStack).toHaveLength(UNDO_DEPTH);
-    expect(graph().undoStack[0]).toEqual(pair(10));
+    expect(graph().undoStack[0]).toEqual(step(10));
   });
 });
 

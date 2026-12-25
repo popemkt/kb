@@ -13,7 +13,7 @@ import type { FieldType, Writable } from "@kb/model";
 import type { FrameViewKey, ViewConfig, ViewFilter, ViewKey } from "@kb/views";
 import type { OutlineFormatId } from "@kb/outline-paste";
 import type { RefCreation } from "./refs";
-import type { PageHistory } from "./text-history";
+import type { CaretSpot, PageHistory } from "./text-history";
 import type { PropValue } from "./types";
 
 /** Where moved rows land: under `parent` (null: the top level), after the sibling `after` (null: first; absent: at the end). */
@@ -38,6 +38,12 @@ export interface ViewProposal {
  */
 export type ProposedView = { readonly id: string } | { readonly refused: string };
 
+/** What `PageWrites.addTree` made: the ids, in tree order, and the words of it that stayed text. */
+export interface AddedTree {
+  readonly ids: readonly string[];
+  readonly text: readonly { readonly kind: "tag" | "field" | "ref"; readonly text: string }[];
+}
+
 /** What `addMatchingNode` gives the node it mints: `node.add`'s place and carriers. */
 export interface MatchingAdd {
   readonly parent?: string;
@@ -50,8 +56,8 @@ export interface MatchingAdd {
 export interface PageWrites {
   /**
    * A keystroke's text: local text action first; coalesce its ordered remote
-   * confirmation. It records no undo step: while a row is edited, its text
-   * undo is the editor's own.
+   * confirmation. While a row is edited its text undo is the editor's own;
+   * once it is left, what was typed is a step of the page's history.
    */
   readonly updateNodeContent: (id: string, content: string) => Promise<void>;
   /**
@@ -113,13 +119,15 @@ export interface PageWrites {
   readonly splitNode: (id: string, cursor: number | "end", instanceKey?: string) => Promise<void>;
   /**
    * Delete the node and its subtree. Answers whether it landed: false when
-   * the commit refused it, so a caller that moves the selection or the caret
-   * past the row moves it only when the row went. A gesture that consumes
-   * an empty draft supplies its parent and typed text as commit preconditions.
+   * the commit refused it, so a caller that moves the selection past the row
+   * moves it only when the row went. A gesture that consumes an empty draft
+   * supplies its parent and typed text as commit preconditions. `caret` is
+   * where the caret goes once the row is gone.
    */
   readonly deleteNode: (
     id: string,
     draft?: { readonly parent: string | null; readonly text: string },
+    caret?: CaretSpot,
   ) => Promise<boolean>;
   /**
    * Merge the next row into this one (Delete at the end of a row).
@@ -177,9 +185,10 @@ export interface PageWrites {
    */
   readonly proposeView: (proposal: ViewProposal) => Promise<ProposedView>;
   /**
-   * The page's undo and redo stacks now, newest last, each entry an identity
-   * that stays the same as it moves between them: what a row's own history
-   * ties its steps to (`lib/text-history.ts`).
+   * The page's undo and redo stacks now, newest last: every write of the
+   * page's, and what was typed in every row but the one being edited. Each
+   * entry is an identity that stays the same as it moves between them: what
+   * a row's own history ties its steps to (`lib/text-history.ts`).
    */
   readonly history: () => PageHistory;
   /** D19: undo through inverse invocations of the same shared actions. */
@@ -232,16 +241,18 @@ export interface PageWrites {
    */
   readonly toggleChecks: (nodeIds: readonly string[]) => Promise<boolean>;
   /**
-   * Pin / unpin a node for the sidebar's Pinned section.
+   * Pin / unpin `nodeIds` together for the sidebar's Pinned section: the
+   * ones not pinned are pinned while any is not, else each is unpinned.
    *
    * Pinning is *listing* (see lib/pinned): the toggle adds or removes a
-   * contextual reference under the seeded `pinned` node, and nothing here is
-   * bespoke — `node.add` with one ref prop, `deleteNode` for the row.
+   * contextual reference under the seeded `pinned` node, which it makes again
+   * when the person deleted it, and nothing here is bespoke — `node.add`
+   * with one ref prop, `node.delete` for the row.
    *
    * Nothing is written to the target, so pinning a system node writes no
    * system node: pointing a reference at one is the person's.
    */
-  readonly togglePin: (nodeId: string) => Promise<boolean>;
+  readonly togglePins: (nodeIds: readonly string[]) => Promise<boolean>;
   /**
    * W6a: store a file's bytes as an asset through `asset.upload`, the one
    * way bytes enter `.kb/assets/`; the `assets/…` path that markdown and a
@@ -258,14 +269,21 @@ export interface PageWrites {
    * Add a tree of nodes, written as text in outline format `format`
    * (DESIGN.md → Outline formats), through `node.addTree`, in one
    * transaction: under `parent` (null, the top level) at `position`
-   * (omitted, the end). The ids it made, in tree order; a write that fails
-   * rejects with what failed.
+   * (omitted, the end). A tag, a field or a reference that is not here stays
+   * text (`unresolved: "text"`). `over` is an empty row, with its text, that
+   * the tree takes the place of: once the tree is taken it goes, unless it
+   * holds something by then. One undo step takes all of it back. A write that
+   * fails rejects with what failed, and is no step.
    */
   readonly addTree: (
     tree: string,
     format: OutlineFormatId,
-    place: { readonly parent: string | null; readonly position?: number },
-  ) => Promise<readonly string[]>;
+    place: {
+      readonly parent: string | null;
+      readonly position?: number;
+      readonly over?: { readonly id: string; readonly text: string };
+    },
+  ) => Promise<AddedTree>;
   /** W4: root node tagged #query with a starter sys.f.query definition. */
   readonly newQueryNode: (text?: string) => Promise<string | null>;
   /** Mint an ontology node (#ontology) and return its id. */

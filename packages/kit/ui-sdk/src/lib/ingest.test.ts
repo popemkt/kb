@@ -11,6 +11,7 @@ import {
   type IngestMatch,
   PASTE_KB_TEXT,
   PASTE_TEXT,
+  pastedNotice,
   pastedText,
   ingestedOf,
   provideIngest,
@@ -181,5 +182,35 @@ describe("a paste of kb's own text", () => {
 
   it("leaves any other paste to the text paste", () => {
     expect(claimed([PASTE_TEXT, PASTE_KB_TEXT], pasted("Ask Ada\n"))).toBe("Ask Ada");
+  });
+});
+
+const tag = (text: string) => ({ kind: "tag", text }) as const;
+
+describe("what a paste says of the words that stayed text", () => {
+  it("says one of a kind as one, each word once, and each kind by its name", () => {
+    expect(pastedNotice(1, [tag("#design"), tag("#design")])).toBe(
+      "Pasted 1 node. #design is not a tag here, so it stayed as text.",
+    );
+    expect(
+      pastedNotice(3, [
+        tag("#design"),
+        { kind: "field", text: "owner:: Sam" },
+        { kind: "ref", text: "Project Apollo" },
+      ]),
+    ).toBe(
+      "Pasted 3 nodes. #design is not a tag here; owner:: Sam fits no field here; Project Apollo is not a link here, so they stayed as text.",
+    );
+  });
+
+  it("counts the rest of a long list, and clips a long line", () => {
+    const many = ["#1", "#2", "#3", "#4", "#5"].map(tag);
+    expect(pastedNotice(5, many)).toBe(
+      "Pasted 5 nodes. #1, #2, #3 and 2 more are not tags here, so they stayed as text.",
+    );
+    expect(pastedNotice(4, many.slice(0, 4))).toContain("#1, #2, #3 and #4 are");
+    expect(pastedNotice(1, [{ kind: "field", text: `note:: ${"x".repeat(80)}` }])).toContain(
+      `note:: ${"x".repeat(33)}… fits no field here`,
+    );
   });
 });

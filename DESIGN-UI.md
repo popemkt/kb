@@ -511,9 +511,10 @@ new empty row above (`Cmd+Shift+Enter`, as `Shift+O` makes one),
 vertical caret motion, and autocomplete interception. Mode B owns
 `ArrowLeft/Right` collapse-expand-parent-firstchild, `Cmd+Shift+ArrowLeft/Right`
 a row to the group beside its own (_Groups_), `o` / `Shift+O` create the row directly below (an open row's first child, else the next sibling, a top-level row's included) / above, `Space` toggle, and printable-character
-re-entry into Mode A. Both modes hold the structure keys a row is
-navigated by: `Cmd+ArrowUp/Down` close or open one level (Mode B:
-`ArrowLeft/Right`), `Cmd+Alt+ArrowDown` / `Cmd+Alt+ArrowUp` (Ctrl+Alt on
+re-entry into Mode A. Both modes hold the structure keys, each the same
+press in both: `Cmd+Shift+ArrowUp/Down` (Ctrl+Shift on Windows and Linux)
+move the row among its siblings, `Cmd+ArrowUp/Down` close or open one level
+(Mode B: `ArrowLeft/Right`), `Cmd+Alt+ArrowDown` / `Cmd+Alt+ArrowUp` (Ctrl+Alt on
 Windows and Linux) open or close the row's whole subtree, every row
 the outline draws under it, at the place it draws it, as it draws them
 all open: query results
@@ -1015,28 +1016,53 @@ toast leaves after 6 seconds, or when it is pressed.
 **Caret geometry is measured, not guessed.** `lib/caret.ts`
 exposes `readCaretGeometry` (range rects → real line detection),
 `verticalArrowDecision` (pure: is this arrow a line move or a row move?) and
-`nearestOffsetForX` (column restoration), fed by `outlineStore.focusX`. Offsets
+`nearestOffsetForX` (column restoration), fed by the caret intent. Offsets
 into the _serialized markdown_ — not the DOM text — come from
 `lib/md-edit.ts` (`getCaretSerializedOffset` / `setCaretSerializedOffset`), a
 recursive measure that survives element boundaries and counts an atomic ref
 pill at its full token length. A layout-free environment (unit tests, headless)
-degrades to offset-based behaviour rather than breaking. `focusSeq` forces
-caret re-placement when a row remounts.
+degrades to offset-based behaviour rather than breaking.
 
-**Undo/redo is action-level, not keystroke-level.** `actions/mutations.ts`
-`restoreInvocations` compares the graph states before and after a plan and
-derives compensating shared-action invocations. The graph store keeps bounded
-`undoStack` / `redoStack` of `{ undo, redo }`, each `UNDO_DEPTH` deep (`@kb/ui-sdk`: the one depth of every undo ring the UI keeps, 200 steps).
+**A caret intent opens a row.** Editing a row names where its caret goes
+(`CaretIntent`: an offset, the end, or a column to keep), and the text host
+that mounts there takes the intent once. It may also carry the text that
+opened the row (`insert`). The host puts it in at the caret by the step a
+paste uses (`insertText`), so typing over a selected row is typing in it:
+the letters go at the end of the text the row holds then, in the order they
+were pressed, and one ⌘Z takes them back and leaves the row edited.
+
+**Undo/redo is action-level, not keystroke-level.** `restoreInvocations`
+(`actions/restore.ts`) compares the graph states before and after a write and
+derives the shared-action invocations that take it back. They say only what
+the write changed, a field's values one by one, and a text goes back only over
+the text the write left. So what another tab has written to the row since
+stays; only a field of one value takes its old value back whatever it holds
+by then. The graph store keeps bounded `undoStack` / `redoStack` of entries,
+one per write, each `UNDO_DEPTH` deep (`@kb/ui-sdk`: the one depth of every
+undo ring the UI keeps, 200 steps). An entry holds its write's inverse. An
+undo is a write as any other, so the redo is that write's inverse, derived the
+same way: a row someone added under a new row goes with it and comes back with
+it. Steps asked for faster than they are written are taken one after another.
 `Cmd/Ctrl+Z` binds outside editable targets, and in api mode compensation uses
 the same local invocation + ordered push lane — there is **no** server-authoritative
 undo journal, and rapid same-node text edits are not coalesced. Structural
 operations (split, merge, indent, outdent, delete, move) are the covered case.
+What the commit derived for itself is no part of a step: undoing the delete
+of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
+Extension families). A step that is refused, here or by the server later,
+says why in the person's words ("Could not undo: what it changed has been
+changed since.") and leaves the history, so the step before it can still be
+undone.
 A text has two writes, told apart by who writes it: a keystroke's
-(`PageWrites.updateNodeContent`), which records no step because the row's
-own text undo covers it (below), and a command's, written whole from
+(`PageWrites.updateNodeContent`) and a command's, written whole from
 outside the editor (`PageWrites.setNodeText`, Remove reference…, a pick
 from the text's triggers), which is one undo step as every command's
-write is.
+write is. While a row is edited, its own text undo covers its keystrokes
+(below). When the row is left (Escape, a click elsewhere, Enter, another
+row, another page), what was typed joins the page's history: one step for
+what was typed between two of the page's writes, in its place between them.
+So type a row and press Escape: ⌘Z empties it, ⌘Z again removes it, and ⌘⇧Z
+twice brings both back. Typing that was taken back adds no step.
 
 **Node text is one surface, read or edited.** There is no raw-source edit
 mode. `lib/md-edit.ts` `inlineNodes` is the one description of what inline
@@ -1081,9 +1107,22 @@ that draws the row at another instance (an indent from `/` or Tab) takes
 its host away while the row is edited, and the host drawn there takes the
 history up when the text is as it was; a store undo that redraws the row
 leaves it edited where it is drawn now (`keepEditing`). Leaving the row
-(Escape, a click elsewhere) ends its history. So ⌘Z in the row takes back
+(Escape, a click elsewhere) ends its history, and its typing is the page's
+to take back (Undo/redo is action-level, above). So ⌘Z in the row takes back
 the last thing done while it is edited, wherever that put the row, and what
 the row shows is what the store holds.
+
+A gesture that hands the caret to another row (Enter, Backspace into the row
+above, ⌘Delete, a paste of rows) does not end the editing: ⌘Z in the new row
+takes back what was typed there, then the gesture, and the caret returns to
+where the gesture was made, still editing; on from there it goes back as far
+as the row the person clicked into, and ⌘⇧Z goes forward the same way. Each
+history entry says where the person was when it was made (`from`) and which
+row it put the caret in (`to`), and a row's history begins before the entry
+that put the caret there (`beginTextHistory`). A gesture made on a selected
+row (`o`) goes back to that row selected. Clicking into a row starts afresh:
+nothing done before the click is taken back from it, not even the gesture that
+last put the caret there.
 
 **Refs are atomic in the editor.** `[[id|label]]` renders as a
 `contenteditable=false` link carrying its serialized token, in both states, so
@@ -3623,9 +3662,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   know about it.
 - **Pinning is listing.** `@kb/ui-sdk`'s `lib/pinned.ts` owns it: the
   seeded `pinned` node's **children** are contextual references (`sys.f.ref.target`) to the pinned
-  nodes, and that list _is_ the sidebar section. `mutations.togglePin` appends
-  one such child or deletes it, and nothing else. Three things follow that a
-  `pinned` supertag could not give (DESIGN.md →
+  nodes, and that list _is_ the sidebar section. `mutations.togglePins`
+  appends such children or deletes them, and nothing else. A list the person
+  deleted is made again by the next pin, in the pin's own write. Three things
+  follow that a `pinned` supertag could not give (DESIGN.md →
   [Kinds, roles and options](./DESIGN.md#kinds-roles-and-options)):
   - **Order is data.** A tag is a set, so the sidebar had to invent an order
     and sorted by label. Children are ordered, and the outline's existing
@@ -3804,14 +3844,26 @@ handler takes it as text.
     (`{tree, format}`; DESIGN.md → Outline formats). The page
     adds them after the row through `node.addTree`, in one transaction,
     under the guards every call meets, and puts the caret at the end of
-    the last the server answered, once that row reaches the outline. It
+    the last the server answered, once that row reaches the outline, with
+    every row it made that has rows under it open. It
     always names their parent: a top-level row's go to the
     top level (`parent: null`, at its end), never to the capture target
     an omitted parent would mean. A row that held nothing (no text, fields, tags or children)
     is where the person meant them to go: they take its place, and it is
     deleted once the server has taken the tree, if it still holds nothing
     then, under `node.delete`'s `requireEmptyLine`. A refused tree leaves
-    the row. That is a second write, so undo takes them back in two steps.
+    the row. A paste is one undo step, made once the server has taken it:
+    undo removes the nodes it made, with whatever was put under them since,
+    and gives the empty row back, and redo makes the same nodes again.
+
+    **A paste always lands.** The page asks for what is not here to stay
+    text (`unresolved: "text"`, DESIGN.md → Outline paste): `#design` stays
+    `#design`, `owner:: Sam` stays that text and `[[Project Apollo]]` becomes
+    its words, while a tag or a field that is here becomes one, and a
+    reference by id, or to another pasted row, stays a reference.
+    When something stayed text, one info toast says what: "Pasted 3 nodes.
+    #123 and #design are not tags here, so they stayed as text."
+    (`pastedNotice`).
   - **A file**, kept as an asset and linked from the row's text
     (`attachFileToNode`).
   - **Text**, put in at the caret the way typing is. The text host that
@@ -3819,8 +3871,8 @@ handler takes it as text.
     through the one input step (`readInlineInput`), so the row's text undo
     takes it back as it takes typing back.
 
-  A write that fails, such as an outline that names a tag the store does
-  not have, is told, and leaves nothing.
+  A write that fails, such as a tree whose place is gone, is told, and
+  leaves nothing.
 - **The outline's own handlers are contributions.** It contributes five, as
   any family would:
   - the paste of kb's own rows (`PASTE_KB_OUTLINE`, priority 100, above a
@@ -3856,11 +3908,10 @@ handler takes it as text.
     after it. WebKit also wrote rich HTML's spaces as U+00A0, which look
     like spaces and match none.
 
-  Only a list is the outline's to claim as nodes. Outline paste reads `#tag`,
-  `field:: value` and `[[ref]]` in an item's text and refuses one that is
-  not there, and prose has no way to say that a `#` is only text. So a
-  paragraph is never read as an outline: it pastes as text into the row
-  (`PASTE_TEXT`). Plain text reads as an outline only when asked to
+  Only a list is the outline's to claim as nodes. A paragraph is never read
+  as an outline: its lines are one text, so it pastes as text into the row
+  (`PASTE_TEXT`). So does a list whose lines nest under nothing, as a cut
+  out of a longer list may leave. Plain text reads as an outline only when asked to
   (`kb add --outline --format plain`): a paste never claims it, since every
   line of a paragraph would become a node.
 - **A family's handler is a transform** (`provideIngest(id, { match,

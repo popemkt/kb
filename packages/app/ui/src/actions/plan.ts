@@ -11,6 +11,7 @@ import {
   siblingSlots,
   viewOptionOf,
   contextualTargetOf,
+  LIST_NAMES,
   type FieldType,
   togglesChecked,
   type Writable,
@@ -20,6 +21,7 @@ import {
   childInstanceKey,
   forestRootIds,
   parentInstanceKey,
+  pinnedRefIdsFor,
   type MatchingAdd,
   type MovePlace,
   type PropValue,
@@ -33,8 +35,6 @@ export interface PlannedMutation {
   actions: ActionRequest[];
   /** Text to restore for a row whose draft the gesture consumed. */
   undoText?: ReadonlyMap<string, string>;
-  /** Replay after undo when the preconditions need the restored draft text. */
-  redoActions?: ActionRequest[];
   /** Publish history and completion only after the server accepts the write. */
   completion?: "confirmed";
   focusId?: string;
@@ -185,9 +185,6 @@ export function planDelete(
   if (draft === undefined) return plan(deletion);
   return {
     actions: [{ ...deletion, input: { ...deletion.input, requireEmptyLine: draft } }],
-    redoActions: [
-      { ...deletion, input: { ...deletion.input, requireEmptyLine: { ...draft, text: "" } } },
-    ],
     undoText: new Map([[id, ""]]),
     completion: "confirmed",
   };
@@ -514,31 +511,41 @@ export function planToggleChecks(
 }
 
 /**
- * Pin: one contextual reference appended to the Pinned list. No focus move —
- * pinning is a sidebar gesture, and stealing the caret from the row the user is
- * on would be a surprise the tag version never had.
+ * What a write files a node in list `id` after: nothing, or the list itself,
+ * made again when the person deleted it. A seeded list is theirs to delete, and
+ * filing something in it is asking for it back.
  */
-export function planPinNode(
+function listMadeAgain(nodes: WireNode[], id: keyof typeof LIST_NAMES): ActionRequest[] {
+  return wireById(nodes).has(id) ? [] : addNode(id, LIST_NAMES[id]).actions;
+}
+
+/**
+ * Pin or unpin `targetIds` together, as one write: the ones not pinned are
+ * pinned while any is not, else every pin of each goes. A pin is one contextual
+ * reference at the end of the Pinned list. No focus move — pinning is a
+ * sidebar gesture, and it never takes the caret from the row the person is on.
+ */
+export function planTogglePins(
   nodes: WireNode[],
-  targetId: string,
-  id: string,
-): PlannedMutation | null {
-  const list = wireById(nodes).get(SYSTEM_IDS.pinnedRoot);
-  if (list === undefined) return null;
-  return {
-    actions: [
-      {
-        id: "node.add",
-        input: {
-          id,
-          text: "",
-          // At the end: two pins planned over one graph land in order.
+  targetIds: readonly string[],
+  newId: () => string,
+): PlannedMutation {
+  const byId = wireById(nodes);
+  const pinsOf = (id: string) => pinnedRefIdsFor(byId, id);
+  const unpinned = targetIds.filter((id) => pinsOf(id).length === 0);
+  if (unpinned.length === 0) {
+    return plan(...targetIds.flatMap(pinsOf).flatMap((pin) => planDelete(nodes, pin).actions));
+  }
+  return plan(
+    ...listMadeAgain(nodes, SYSTEM_IDS.pinnedRoot),
+    ...unpinned.flatMap(
+      (id) =>
+        addNode(newId(), "", {
           parent: SYSTEM_IDS.pinnedRoot,
-          props: [{ field: SYSTEM_IDS.refTargetField, value: { t: "ref", v: targetId } }],
-        },
-      },
-    ],
-  };
+          props: { [SYSTEM_IDS.refTargetField]: [refTo(id)] },
+        }).actions,
+    ),
+  );
 }
 
 export function planDefineOntology(name: string, id: string): PlannedMutation {
@@ -736,16 +743,11 @@ function planAddViewNode(
   id: string,
   text: string,
   props: WireNode["props"],
-): PlannedMutation | null {
-  const list = wireById(nodes).get(SYSTEM_IDS.viewsList);
-  if (list === undefined) return null;
-  return {
-    actions: addNode(id, text, {
-      parent: SYSTEM_IDS.viewsList,
-      position: list.children.length,
-      props,
-    }).actions,
-  };
+): PlannedMutation {
+  return plan(
+    ...listMadeAgain(nodes, SYSTEM_IDS.viewsList),
+    ...addNode(id, text, { parent: SYSTEM_IDS.viewsList, props }).actions,
+  );
 }
 /**
  * What an edit of a frame's view writes: fields of its view node, each
@@ -795,7 +797,7 @@ export function planMakeDefaultView(
  * neighbourhood) is never rewritten. A frame that names no frame view node
  * gets one, filed in the Views list under `newViewId`, carrying
  * the edit — named first in `sys.f.views`, so it is the frame's default.
- * Null when there is no Views list or no frame view to assign.
+ * Null when the graph holds no frame view to assign.
  */
 export function planEditFrameView(
   nodes: WireNode[],
@@ -815,7 +817,6 @@ export function planEditFrameView(
   if (option === null) return null;
   props[SYSTEM_IDS.viewField] = [refTo(option)];
   const made = planAddViewNode(nodes, newViewId, "", props);
-  if (made === null) return null;
   const views = viewsWithDefault(frame, newViewId);
   const named = replaceProps(nodes, frameId, [
     { field: SYSTEM_IDS.viewsField, values: views.map(refTo) },

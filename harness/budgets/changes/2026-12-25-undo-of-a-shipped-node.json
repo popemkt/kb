@@ -1,0 +1,11 @@
+{
+  "reason": "An undo that leaves the seed's own removal records to the commit, and says in the person's words why it was refused: 530 bytes measured in the page's eager set, where the inverse is built when the write is made and the step is taken in its keystroke. @kb/seed exports isSeedChoiceId, which knows those records.",
+  "raise": {
+    "page-eager": {
+      "bytes": 500
+    },
+    "surface": {
+      "@kb/seed": 1
+    }
+  }
+}

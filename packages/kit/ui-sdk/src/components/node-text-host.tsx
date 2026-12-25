@@ -36,6 +36,7 @@ import { refLookOf } from "../lib/ref-look";
 import type { SchemaIndex } from "../lib/schema";
 import type { NodeMap, TagBadge } from "../lib/types";
 import type { PageWrites } from "../lib/page-writes";
+import type { CaretSpot } from "../lib/text-history";
 import { InlineMarkdown } from "./md-view";
 import { Reveal } from "./reveal";
 import { useRevealMarkup } from "./use-reveal-markup";
@@ -47,10 +48,16 @@ import { TagChipGroup, type TagChipAction } from "./tag-chip";
 /** Where a caret placement puts the caret: an offset, the end, or a column to keep. */
 export type CaretAt = number | "end" | { x: number };
 
-/** A one-shot request for the text host mounted in `instanceKey` to place its caret. */
+/**
+ * A one-shot request for the text host mounted in `instanceKey` to place its
+ * caret, and to put `insert` in there as typing it would: the character that
+ * opened the row (typing over a selected row). The host is the one writer of
+ * the text it edits, so what a gesture types reaches the row through it.
+ */
 export interface CaretIntent {
   instanceKey: string;
   at: CaretAt;
+  insert?: string;
 }
 
 /**
@@ -242,6 +249,8 @@ export function NodeTextHost({
   useLayoutEffect(() => {
     latest.current = content;
   }, [content]);
+  /** The caret intent this host has just taken: what it types goes in once the caret is seated. */
+  const taken = useRef<CaretIntent | null>(null);
   const [cursor, setCursor] = useState(0);
   const node = nodes.get(nodeId);
   const readOnlyReason = rowTextReadOnlyReason(nodeId, node, schema, isVirtual);
@@ -306,7 +315,7 @@ export function NodeTextHost({
       el.focus();
       const placedCursor = seatCaret(el, placement, content.length);
       setCursor(placedCursor);
-      if (intent) consumeCaret(intent.instanceKey);
+      if (intent) taken.current = consumeCaret(intent.instanceKey);
       resumeTriggers();
     } else if (!editing) {
       wasActive.current = false;
@@ -350,6 +359,14 @@ export function NodeTextHost({
         await (direction === "undo" ? writes.undo() : writes.redo());
         keepEditing(nodeId, caret);
         return readText();
+      },
+      follow: async (direction: "undo" | "redo", spot: CaretSpot) => {
+        const host = browserHost();
+        const stepped = await (direction === "undo" ? host.writes.undo() : host.writes.redo());
+        if (!stepped) return false;
+        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey);
+        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey);
+        return true;
       },
     }),
     [nodeId, readText],
@@ -424,7 +441,7 @@ export function NodeTextHost({
         return;
       }
       const entry = writes.history().undo.at(-1);
-      if (entry !== below) textHistory.recordPick(before, after, entry);
+      if (entry !== undefined && entry !== below) textHistory.recordPick(before, after, entry);
       if (!left) pick.landed?.();
     },
     [content, instanceKey, placeCaret, readText, refs, textHistory, writeText],
@@ -462,7 +479,7 @@ export function NodeTextHost({
     [isActive, onActivate, onFollow, content, shown],
   );
 
-  /** Text a paste or a drop makes, put in at the caret and read back as typing is. */
+  /** Text a gesture brings (a paste, a drop, a caret intent), put in at the caret and read back as typing is. */
   const insertText = useCallback(
     (text: string) => {
       const el = editorRef.current;
@@ -470,6 +487,13 @@ export function NodeTextHost({
     },
     [handleInput],
   );
+
+  // After the row's history has begun, so the first undo takes the character back.
+  useLayoutEffect(() => {
+    const typed = taken.current?.insert;
+    taken.current = null;
+    if (typed !== undefined) insertText(typed);
+  });
 
   const handleDragOver = useCallback(
     (e: React.DragEvent) => {

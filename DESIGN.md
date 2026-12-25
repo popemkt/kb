@@ -1874,8 +1874,9 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   renderer views (`viewFamilyTargetQuery`).
 - **A view node the UI makes is filed in the Views list** (`views`, seeded,
   user-editable like the Pinned list, because every new view writes a child
-  into it). Being a view node is its `sys.f.view`, never membership in that
-  list; a view node filed anywhere else is as much one.
+  into it). Deleted, it is made again by the page's next new view, in that
+  view's own write. Being a view node is its `sys.f.view`, never membership in
+  that list; a view node filed anywhere else is as much one.
 - **A frame's view is the first frame view node it names.** Which of the
   frame views (list, table, board, cards, list with detail) shows a frame's children, and with
   which settings (`sys.f.view.sort`, `…display`, `…colwidth`, `…pagesize`,
@@ -4936,7 +4937,9 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   uses those choices when it fills missing nodes and prop keys, and follows
   direct retirement aliases when it reads them (GAP
   [[01M7QBJAHEMMDACN92CF68XRP8]]). A choice prevents replanting while the
-  slot is absent. The owner can still write a value or restore the node.
+  slot is absent. The owner can still write a value or restore the node: an
+  undo of the removal restores it and leaves the choice, which is the
+  commit's record and not part of the gesture (`isSeedChoiceId`).
   Family writes that reconcile or migrate the seed do not record
   removal choices. Older stores continue to fill defaults that have no
   recorded choice. This does not rewrite any existing values.
@@ -5846,7 +5849,8 @@ the same handler.
 
 ### Outline paste — `node.addTree`
 
-`node.addTree` takes `{outline, format?, parent?, position?, ids?, force?}` and
+`node.addTree` takes `{outline, format?, parent?, position?, ids?,
+createFields?, unresolved?, force?}` and
 creates every item of the outline as one transaction. The text is read by
 the reader of `format` (`tana`, Tana Paste, when omitted), and every format
 that reads makes the same tree
@@ -5869,6 +5873,28 @@ tree, the transaction tail gains one record, and undo takes it back in one
 step. A failure that belongs to a line writes nothing, and its message
 starts `outline line N:` (`details.line`). Only the commit's own checks, the
 integrity check and approval, answer for the outline as a whole.
+
+**`unresolved` says what a name that is not here does.** `"refuse"`, the
+default, refuses the whole outline: a caller that wrote `#design` meant a tag,
+and is told there is none. `"text"` is for text nobody wrote for kb, such as a
+list a person pastes: a tag, a field or a ref that names nothing stays the text
+it is written in, and the rest lands. Nothing is made for it.
+
+- A `#tag` stays where it is in its item's text. So does one that names a
+  node that is no tag.
+- A `name:: value` line stays a line: an item of its own, the lines under it
+  its children, or a further line of its item's text when it has no bullet. That holds for a
+  field that is not here, for a value its field cannot hold, and for a line no
+  field may be on (at the top level, with no value, under a value).
+- A ref becomes its words: its label, or its target as written. So does one
+  that two items share.
+- A directive (`%%…%%`) is text.
+
+What names something is read exactly as `"refuse"` reads it. The answer lists
+what stayed text under `text`: each one's `kind` (`tag`, `field`, `ref`), its
+line and its words. Lines that do not nest are refused either way, and so are
+the tags and fields of a JSON tree, which are not written in a text they could
+stay in. With `createFields` a missing field is made, not left.
 
 The optional `ids` supplies one id per item in tree order (an item, then its
 children). If omitted, the action mints them. The output gives these `ids`
@@ -5915,7 +5941,8 @@ The grammar is Tana Paste's format, a subset of Tana Paste:
   (`status:: doing`), as its picker names it, since the set is the field's
   own and closed; a text two of its options share is `ambiguous`. Text
   around a token is refused. **An unresolved ref fails the whole outline** (`not_found`), and
-  a name two items share fails it (`ambiguous`). No ref is guessed by
+  a name two items share fails it (`ambiguous`), unless `unresolved` is
+  `"text"`. No ref is guessed by
   searching existing nodes' text, and no ref creates a node.
 
 Kept as text, because kb gives none of them a meaning: todo checkboxes
@@ -5923,7 +5950,7 @@ Kept as text, because kb gives none of them a meaning: todo checkboxes
 `# `), inline markdown, and a `#tag` inside a field value. A `#` that does not
 start a word (`C#`, a URL's `/#frag`) is also text.
 
-Refused at their line:
+Refused at their line (unless `unresolved` is `"text"`, above):
 
 - Tana dates (`[[date:…]]`); write the date as a date field's value instead.
 - Other `%%…%%` directives.

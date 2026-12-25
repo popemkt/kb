@@ -380,10 +380,12 @@ export {
 export type {
   MatchingAdd,
   MovePlace,
+  AddedTree,
   PageWrites,
   ProposedView,
   ViewProposal,
 } from "./lib/page-writes";
+export type { CaretSpot, PageEntry } from "./lib/text-history";
 export {
   type FieldContext,
   fieldContextOf,

@@ -660,11 +660,10 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     },
     // Over several rows it pins the ones not pinned, or unpins them all
     // when every one is: the label says which.
-    run: (ctx) => {
-      const unpin = allPinned(ctx);
-      return nodeAction(ctx, (nodeId, writes) =>
-        isPinned(ctx.outline.nodes, nodeId) === unpin ? writes.togglePin(nodeId) : undefined,
-      );
+    run: async (ctx) => {
+      const written = ctx.writes.togglePins(ctx.target.nodeIds);
+      ctx.palette.close();
+      await written;
     },
   },
   {

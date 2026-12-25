@@ -105,6 +105,7 @@ export {
 } from "./local-date.ts";
 export type { LocalDate } from "./local-date.ts";
 export {
+  LIST_NAMES,
   MIGRATION_STATES,
   SYSTEM_IDS,
   clockSampler,
@@ -206,7 +207,13 @@ export {
 } from "./node-write.ts";
 export { hasQueryDef, isQueryNode, queryDefOf, queryTextOf } from "./query-node.ts";
 export type { QueryNodeDef } from "./query-node.ts";
-export { ResolveError, resolveFieldId, resolveFieldIn, resolveTagId } from "./resolve.ts";
+export {
+  ResolveError,
+  resolveFieldId,
+  resolveFieldIn,
+  resolveTagId,
+  resolveTagIn,
+} from "./resolve.ts";
 
 export {
   ActionSchemaError,

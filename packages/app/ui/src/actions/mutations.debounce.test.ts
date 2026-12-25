@@ -129,11 +129,18 @@ describe("the push lane keeps local commit order", () => {
   it("pushes text typed into a new row before the undo that removes the row", async () => {
     const row = await added(() => mutations.splitNode("n.root-b", "end"));
     await mutations.updateNodeContent(row, "hello");
+    // Its words, then the row.
+    await mutations.undo();
     await mutations.undo();
 
     await vi.advanceTimersByTimeAsync(280);
     await waitForBrowserPushes();
-    expect(pushed).toEqual([`node.add ${row}`, `node.update ${row}`, `node.delete ${row}`]);
+    expect(pushed).toEqual([
+      `node.add ${row}`,
+      `node.update ${row}`,
+      `node.update ${row}`,
+      `node.delete ${row}`,
+    ]);
     expect(refused).toEqual([]);
   });
 

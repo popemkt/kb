@@ -645,8 +645,18 @@ describe("triggers in the text", () => {
       expect(textOf(ROW)).toBe("x ");
       const { undoStack } = useGraphStore.getState();
       expect(undoStack).toHaveLength(undoBefore + 1);
-      // The step is both writes, sent as one call (`oneWrite`).
-      expect(undoStack.at(-1)?.redo.map((a) => a.id)).toEqual(["node.update", "node.update"]);
+      // The step is both writes: the row's text and its tag.
+      expect(undoStack.at(-1)?.inverse).toEqual([
+        {
+          id: "node.update",
+          input: {
+            id: ROW,
+            text: "x #to",
+            expectedText: "x ",
+            unsetProps: [{ field: SYSTEM_IDS.typeField, value: { t: "ref", v: "tag.todo" } }],
+          },
+        },
+      ]);
 
       await chord(el);
       await vi.waitFor(() => expect(textOf(ROW)).toBe("x #to"));
@@ -990,14 +1000,14 @@ describe("triggers in the text", () => {
     it("makes the row a reference to the node picked, its text not repeated, in one undo step", async () => {
       const el = await typed("@Ship");
       expect(listed()[0]).toContain("Ship kb ui shell");
-      const undoBefore = useGraphStore.getState().undoStack.length;
       await press(el, "Enter");
       await vi.waitFor(() =>
         expect(propOf(ROW, SYSTEM_IDS.refTargetField)).toEqual([{ t: "ref", v: "n.root-a" }]),
       );
       expect(textOf(ROW)).toBe("");
       expect(isContextualRef(present(outlineNodes().get(ROW), "row"))).toBe(true);
-      expect(useGraphStore.getState().undoStack).toHaveLength(undoBefore + 1);
+      // The pick, above what was typed: the row's text is its target's now, so its own is left.
+      expect(useGraphStore.getState().undoStack).toHaveLength(2);
       await act(() => mutations.undo());
       await vi.waitFor(() => expect(propOf(ROW, SYSTEM_IDS.refTargetField)).toEqual([]));
       expect(textOf(ROW)).toBe("@Ship");
@@ -1014,7 +1024,8 @@ describe("triggers in the text", () => {
         ]),
       );
       expect(textOf(ROW)).toBe("");
-      expect(useGraphStore.getState().undoStack).toHaveLength(undoBefore + 1);
+      // The pick, above what was typed, as for a node picked.
+      expect(useGraphStore.getState().undoStack).toHaveLength(undoBefore + 2);
       await act(() => mutations.undo());
       await vi.waitFor(() => expect(textOf(ROW)).toBe("@Alice"));
       expect(named("Alice")).toEqual([]);

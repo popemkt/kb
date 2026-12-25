@@ -89,7 +89,7 @@ type EditorTextVerbs = Pick<
  * the row being edited and the row selected, each at the instance it is
  * drawn in; the one caret placement pending; the editor's half of
  * `NodeTextPort` (`EditorTextVerbs`); starting to edit a row
- * (`activateNode`); opening the rows above one so it shows
+ * (`activateNode`); opening the rows above some so they show
  * (`expandAncestors`, which a structural write asks before it lands the caret
  * on the row it moved); and whether one row is open, and opening or closing
  * it (`isOpen`, `toggleCollapse`), each by the instance it is drawn at.
@@ -108,7 +108,7 @@ interface PageEditorState extends EditorTextVerbs {
   readonly pendingCaret: CaretIntent | null;
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
   readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
-  readonly expandAncestors: (id: string) => void;
+  readonly expandAncestors: (...ids: readonly string[]) => void;
   readonly isOpen: (instanceKey: string) => boolean;
   readonly toggleCollapse: (instanceKey: string) => void;
 }

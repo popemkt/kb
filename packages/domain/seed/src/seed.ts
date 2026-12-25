@@ -18,6 +18,7 @@ import {
 } from "@kb/appearance";
 import {
   LOCK_KEEPS,
+  LIST_NAMES,
   LOCK_KEEPS_OPTION_IDS,
   MIGRATION_STATES,
   SYSTEM_IDS,
@@ -435,7 +436,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * own here through the fold (`SeedSource.files`), as governance pins its
    * policies; every other pin is the person's own.
    */
-  const pinnedRoot = mk(SYSTEM_IDS.pinnedRoot, "Pinned");
+  const pinnedRoot = mk(SYSTEM_IDS.pinnedRoot, LIST_NAMES[SYSTEM_IDS.pinnedRoot]);
 
   /*
    * The Views list: where a view node the UI makes is filed — a saved graph,
@@ -443,7 +444,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * here, so a view node filed anywhere else is as much one. User-editable
    * for the Pinned list's reason: every new view writes a child into it.
    */
-  const viewsList = mk(SYSTEM_IDS.viewsList, "Views");
+  const viewsList = mk(SYSTEM_IDS.viewsList, LIST_NAMES[SYSTEM_IDS.viewsList]);
 
   const ontologyTag = seededTag(
     SYSTEM_IDS.ontologyTag,

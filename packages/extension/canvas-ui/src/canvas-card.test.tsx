@@ -17,6 +17,7 @@ import {
   type BrowserHost,
   canvasInstanceKey,
   type OutlineNode,
+  type PageEntry,
   type PageWrites,
   syncUiPlugins,
   TIMING_FALLBACK,
@@ -178,7 +179,7 @@ describe("a card's node text on a canvas", () => {
       props: { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: shown.id }] },
     };
     // The page's history: one write it makes after the card opens, which its undo takes back.
-    const undo: unknown[] = [];
+    const undo: PageEntry[] = [];
     const writes: PageWrites = {
       ...host.writes,
       history: () => ({ undo, redo: [] }),
@@ -210,7 +211,7 @@ describe("a card's node text on a canvas", () => {
     );
     const el = document.body.querySelector<HTMLElement>("[contenteditable]");
     expect(el?.textContent).toBe("own text");
-    undo.push({ write: true });
+    undo.push({});
     await act(async () => {
       el?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, cancelable: true }),

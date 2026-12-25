@@ -6,7 +6,7 @@ import { ulid } from "ulid";
 import { z } from "zod";
 import type { FrameViewKey, SortSpec, ViewConfig, ViewFilter } from "@kb/views";
 import type { FieldType, KbNode, StoreTx, Writable } from "@kb/model";
-import { oneWrite, runOptimistic, type RunOptimisticResult } from "@/actions/optimistic";
+import { runOptimistic, type RunOptimisticResult, writeHere } from "@/actions/optimistic";
 import {
   planAddChild,
   planAddMatching,
@@ -24,11 +24,11 @@ import {
   planMoveNodes,
   planNewQueryNode,
   planOutdent,
-  planPinNode,
   planRemoveTag,
   planSetProp,
   planSplit,
   planToggleChecks,
+  planTogglePins,
   planUnsetProp,
   planUpdateText,
   type BlockStays,
@@ -37,7 +37,6 @@ import {
 } from "@/actions/plan";
 import {
   type PageWrites,
-  pinnedRefIdsFor,
   type PropValue,
   type RefCreation,
   toast,
@@ -50,8 +49,11 @@ import {
 
 /** `asset.upload` answers with the repo-relative path it stored the bytes at. */
 const AssetUploadOutputSchema = z.object({ path: z.string() });
-/** What `node.addTree` answers that a write reads: the ids it made, in tree order. */
-const AddedTreeSchema = z.object({ ids: z.array(z.string()) });
+/** What `node.addTree` answers that a write reads (`AddedTree`). */
+const AddedTreeSchema = z.object({
+  ids: z.array(z.string()),
+  text: z.array(z.object({ kind: z.enum(["tag", "field", "ref"]), text: z.string() })).default([]),
+});
 /** `node.add`'s answer, as far as a matching add reads it. */
 const AddedSchema = z.object({ unmet: z.number().optional() });
 
@@ -60,17 +62,11 @@ const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 import { restoreInvocations } from "@/actions/restore";
 import type { ActionRequest, WireNode } from "@kb/contracts";
-import { typeRefsOf, SYSTEM_IDS } from "@kb/model";
-import { shownNodes, useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
+import { contextualTargetOf, typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import { shownNodes, type UndoEntry, useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 import { pageRows } from "@/stores/page"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
-import { pageEditor } from "@/stores/page-editor"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
-import {
-  invoke,
-  invokeCoalesced,
-  invokeLocal,
-  invokeSettled,
-  type LocalCommitChange,
-} from "@/session/runtime";
+import { pageEditor, placeNow } from "@/stores/page-editor"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
+import { invoke, invokeCoalesced, invokeLocal, type LocalCommitChange } from "@/session/runtime";
 
 /** The page's editor's state now: where a write lands the caret. */
 const editor = () => pageEditor().getState();
@@ -116,22 +112,21 @@ function indexed(id: string): KbNode | undefined {
   return useGraphStore.getState().index?.getNode(id);
 }
 
-function historyOf(commits: readonly LocalCommitChange[], plan: PlannedMutation) {
-  const undoText = plan.undoText;
-  const undo = commits.toReversed().flatMap(({ before, after }) => {
-    const restored =
-      undoText === undefined || undoText.size === 0
-        ? before
-        : before.map((node) => {
-            const text = undoText.get(node.id);
-            return text === undefined ? node : { ...node, text };
-          });
-    return restoreInvocations(after, restored);
+/**
+ * The actions that take `commits` back, `drafts` naming rows whose text the
+ * write consumed and the text each goes back to instead.
+ */
+function inverseOf(
+  commits: readonly LocalCommitChange[],
+  drafts: ReadonlyMap<string, string> = new Map(),
+): ActionRequest[] {
+  return commits.toReversed().flatMap(({ before, after }) => {
+    const restored = before.map((node) => {
+      const text = drafts.get(node.id);
+      return text === undefined ? node : { ...node, text };
+    });
+    return restoreInvocations(after, drafts.size === 0 ? before : restored);
   });
-  return {
-    undo,
-    redo: plan.redoActions ?? plan.actions,
-  };
 }
 
 /**
@@ -141,22 +136,72 @@ function historyOf(commits: readonly LocalCommitChange[], plan: PlannedMutation)
  */
 interface Gesture {
   actions: ActionRequest[];
-  redoActions: ActionRequest[];
   undoText: Map<string, string>;
   completion?: PlannedMutation["completion"];
   closed: boolean;
 }
 
-async function invokeAll(actions: Array<{ id: string; input: unknown }>): Promise<boolean> {
-  const localOnly = useGraphStore.getState().loadSource !== "api";
-  for (const action of oneWrite(actions)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- history is ordered for structural dependencies
-    const receipt = localOnly ? await invokeLocal(action) : await invoke(action.id, action.input);
-    if (receipt.status === "failed") {
-      toast(failureText(receipt));
-      return false;
-    }
+/**
+ * The node whose text is being edited (a contextual reference's is its
+ * target's), or null: the one row whose typing is not in the page's history yet.
+ */
+function editedText(): string | null {
+  const { activeNodeId } = editor();
+  if (activeNodeId === null) return null;
+  return contextualTargetOf(indexed(activeNodeId)) ?? activeNodeId;
+}
+
+/** The refusals that say what a step would change is no longer as the step left it. */
+const CHANGED_SINCE: ReadonlySet<string> = new Set([
+  "conflict",
+  "not_found",
+  "invalid_input",
+  "ambiguous",
+  "invalid_move",
+]);
+
+/** The history step being taken. The next waits for it: it may be the way back of the same write. */
+let stepping: Promise<unknown> = Promise.resolve();
+
+/**
+ * Take back (`undo`) or make again (`redo`) the last thing done on the page:
+ * the last write in its history, or what was typed since in the row being
+ * edited, which that row has taken back itself before it asks.
+ */
+function stepHistory(direction: "undo" | "redo"): Promise<boolean> {
+  const { applyUndo, applyRedo, joinTyping, typedLast } = useGraphStore.getState();
+  const edited = editedText();
+  joinTyping(direction === "undo" && typedLast(edited) ? null : edited);
+  const entry = direction === "undo" ? applyUndo() : applyRedo();
+  if (entry === null) return Promise.resolve(false);
+  const step = stepping.then(() => takeStep(direction, entry));
+  stepping = step.catch(() => undefined);
+  return step;
+}
+
+/**
+ * Write `entry`'s inverse, through the same actions. What that wrote is what
+ * the way back takes back, so nothing done to the graph in between is lost by
+ * it: a row added under a new row goes with it and comes back with it.
+ * Refused, here or by the server later, it says so in the person's words, and
+ * the entry leaves the history: it can be neither taken back nor made again,
+ * and what is older still can be.
+ */
+async function takeStep(direction: "undo" | "redo", entry: UndoEntry): Promise<boolean> {
+  const { dropUndo } = useGraphStore.getState();
+  const result = await runOptimistic(
+    { actions: [...entry.inverse] },
+    (failure) =>
+      `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`,
+  );
+  if (!result.ok) {
+    dropUndo(entry);
+    return false;
   }
+  entry.inverse = inverseOf(result.commits ?? []);
+  void result.confirmed?.then((taken) => {
+    if (!taken) dropUndo(entry);
+  });
   return true;
 }
 
@@ -171,21 +216,24 @@ async function runPlanIn(
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
-    gesture.redoActions.push(...(plan.redoActions ?? plan.actions));
     for (const [id, text] of plan.undoText ?? []) gesture.undoText.set(id, text);
     if (plan.completion !== undefined) gesture.completion = plan.completion;
     return { ok: true };
   }
+  const from = placeNow();
   const result = await runOptimistic(plan);
   if (!result.ok) return result;
-  const history = historyOf(result.commits ?? [], plan);
-  if (result.confirmed !== undefined && !(await result.confirmed)) return { ok: false };
-  if (result.focusId !== undefined) {
-    // Its row where the page is being edited: at the instance the write
-    // names, else the one the editor resolves.
-    editor().activateNode(result.focusId, result.focusCursor ?? 0, result.focusInstanceKey);
-  }
-  useGraphStore.getState().recordUndo(history);
+  const inverse = inverseOf(result.commits ?? [], plan.undoText);
+  if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
+  const { focusId, focusCursor = 0, focusInstanceKey } = result;
+  // Its row where the page is being edited: at the instance the write names,
+  // else the one the editor resolves.
+  if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
+  const to =
+    focusId === undefined
+      ? undefined
+      : { nodeId: focusId, instanceKey: focusInstanceKey, at: focusCursor };
+  if (inverse.length > 0) useGraphStore.getState().recordUndo({ inverse, from, to });
   return result;
 }
 
@@ -201,10 +249,7 @@ async function editFrameViewIn(
   const { planEditFrameView } = await import("@/actions/plan");
   const newViewId = ulid();
   const plan = planEditFrameView(wire(), frameId, edit, newViewId);
-  if (plan === null) {
-    toast("There is no Views list to keep this frame's view in");
-    return;
-  }
+  if (plan === null) return;
   // A frame that names no view node gets one, then names it: ask the naming
   // first, so a refused one leaves no view node behind.
   const frame = indexed(frameId);
@@ -249,7 +294,13 @@ function textAndCreateWrites({ runPlan, applyPlan, writes }: WriteScope) {
         store.loadSource === "api"
           ? (await invokeCoalesced(action, `text:${id}`)).receipt
           : await invokeLocal(action);
-      if (receipt.status === "failed") toast(failureText(receipt));
+      if (receipt.status === "failed") {
+        toast(failureText(receipt));
+        return;
+      }
+      // The history as it was when the key was pressed: Enter's write may have joined it since.
+      const mark = store.undoStack.at(-1) ?? null;
+      store.recordTyping({ nodeId: id, mark, before: held.text, after: content });
     },
 
     setNodeText(id: string, text: string, expectedText?: string): Promise<boolean> {
@@ -388,8 +439,14 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
     async deleteNode(
       id: Parameters<PageWrites["deleteNode"]>[0],
       draft?: Parameters<PageWrites["deleteNode"]>[1],
+      caret?: Parameters<PageWrites["deleteNode"]>[2],
     ): Promise<boolean> {
-      return applyPlan(planDelete(wire(), id, draft));
+      return applyPlan({
+        ...planDelete(wire(), id, draft),
+        focusId: caret?.nodeId,
+        focusCursor: caret?.at,
+        focusInstanceKey: caret?.instanceKey,
+      });
     },
 
     async mergeNextIntoThis(thisId: string, nextId: string): Promise<void> {
@@ -415,7 +472,7 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
       const [head] = ids;
       if (head === undefined) return;
       // D05: reveal the new parent chain before caret restore so the row is
-      // guaranteed visible; focusSeq bump re-places the caret post-remount.
+      // guaranteed visible; the activation re-places the caret post-remount.
       editor().expandAncestors(head);
       // A row's own indent edits it where the page is being edited, under its
       // new parent; a block's leaves its selection to its caller.
@@ -461,7 +518,7 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       if (inGesture()) return made(writes());
       // Only the writes made through this gesture's own handle join it: an
       // edit made elsewhere in the tab meanwhile is a write of its own.
-      const open: Gesture = { actions: [], redoActions: [], undoText: new Map(), closed: false };
+      const open: Gesture = { actions: [], undoText: new Map(), closed: false };
       let result: T;
       try {
         result = await made(writesIn(open));
@@ -482,21 +539,13 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
     },
 
     history: () => {
+      useGraphStore.getState().joinTyping(editedText());
       const { undoStack, redoStack } = useGraphStore.getState();
       return { undo: undoStack, redo: redoStack };
     },
 
-    async undo(): Promise<boolean> {
-      const entry = useGraphStore.getState().applyUndo();
-      if (!entry) return false;
-      return invokeAll(entry.undo);
-    },
-
-    async redo(): Promise<boolean> {
-      const entry = useGraphStore.getState().applyRedo();
-      if (!entry) return false;
-      return invokeAll(entry.redo);
-    },
+    undo: () => stepHistory("undo"),
+    redo: () => stepHistory("redo"),
 
     async updateProp(
       nodeId: string,
@@ -529,21 +578,8 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       return id;
     },
 
-    async togglePin(nodeId: string): Promise<boolean> {
-      const pins = pinnedRefIdsFor(shownNodes(), nodeId);
-      if (pins.length > 0) {
-        // Every pin of the node goes, as one write.
-        await writes().together((batch) =>
-          Promise.all(pins.map((refId) => batch.deleteNode(refId))),
-        );
-        return true;
-      }
-      const plan = planPinNode(wire(), nodeId, ulid());
-      if (plan === null) {
-        toast("Pinned list is missing from this graph");
-        return false;
-      }
-      return applyPlan(plan);
+    togglePins(nodeIds: readonly string[]): Promise<boolean> {
+      return applyPlan(planTogglePins(wire(), nodeIds, ulid));
     },
 
     async toggleChecks(nodeIds: readonly string[]): Promise<boolean> {
@@ -598,17 +634,33 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
     async addTree(
       tree: Parameters<PageWrites["addTree"]>[0],
       format: Parameters<PageWrites["addTree"]>[1],
-      place: Parameters<PageWrites["addTree"]>[2],
+      { over, ...place }: Parameters<PageWrites["addTree"]>[2],
     ): ReturnType<PageWrites["addTree"]> {
+      const from = placeNow();
+      const added = await writeHere({
+        id: "node.addTree",
+        input: { outline: tree, format, unresolved: "text", ...place },
+      });
       // The server's answer, not the replica's: a refused tree made nothing, and
       // an older server may answer ids of its own (`confirmsMint`).
-      const { receipt: local, settled } = await invokeSettled({
-        id: "node.addTree",
-        input: { outline: tree, format, ...place },
-      });
-      const receipt = local.status === "failed" ? local : await settled;
+      const receipt = added.receipt.status === "failed" ? added.receipt : await added.settled;
       if (receipt.status === "failed") throw new Error(receipt.message);
-      return AddedTreeSchema.parse(receipt.output).ids;
+      const commits = [...(added.commits ?? [])];
+      if (over !== undefined) {
+        // Refused when it holds something now: what was put there since stays.
+        const requireEmptyLine = { parent: place.parent, text: over.text };
+        const gone = await writeHere({
+          id: "node.delete",
+          input: { id: over.id, requireEmptyLine },
+        });
+        if ((await gone.settled).status === "succeeded") commits.push(...(gone.commits ?? []));
+      }
+      const made = AddedTreeSchema.parse(receipt.output);
+      const last = made.ids.at(-1);
+      const to =
+        last === undefined ? undefined : { nodeId: last, at: indexed(last)?.text.length ?? 0 };
+      useGraphStore.getState().recordUndo({ inverse: inverseOf(commits), from, to });
+      return made;
     },
 
     async attachFileToNode(nodeId: string, file: File): Promise<boolean> {

@@ -14,6 +14,7 @@ import { asOneWrite } from "./command-point";
 import { nameIn } from "./contextual-ref";
 import type { PageWrites } from "./page-writes";
 import { textOr } from "./text";
+import type { CaretSpot } from "./text-history";
 import { toast, type ToastAction } from "./toast";
 import { nothingHovers } from "./viewport";
 
@@ -47,14 +48,19 @@ export function aboutToWrite(): SayMade {
 /**
  * Delete `ids`, none under another, as one write through `writes`, and say
  * so. Answers whether they went: a refused delete leaves every one of them.
+ * `caret` is where the caret goes once they are gone.
  */
-export async function deleteNodes(writes: PageWrites, ids: readonly string[]): Promise<boolean> {
+export async function deleteNodes(
+  writes: PageWrites,
+  ids: readonly string[],
+  caret?: CaretSpot,
+): Promise<boolean> {
   const [first, ...rest] = ids;
   if (first === undefined) return false;
   const name = textOr(nameIn(browserHost().schema(), first), "an empty node");
   const say = aboutToWrite();
   const landed = await asOneWrite(writes, ids, (each) =>
-    Promise.all(ids.map((id) => each.deleteNode(id))),
+    Promise.all(ids.map((id) => each.deleteNode(id, undefined, caret))),
   );
   if (landed === null || landed.includes(false)) return false;
   say(rest.length === 0 ? `Deleted ${name}` : `Deleted ${ids.length} nodes`, true);

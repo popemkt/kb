@@ -54,6 +54,20 @@ describe("a pasted list", () => {
       ["two", 0],
     ]);
   });
+
+  it("is claimed whatever its items name, since what is not here stays text", () => {
+    const list = "- a #123\n- owner:: Sam\n- [[Project Apollo]] %%x%%";
+    expect(PASTE_LIST.ingest(pasted({ "text/plain": list }), SITE)).toEqual({
+      tree: list,
+      format: "md",
+    });
+  });
+
+  it("is left to paste as text when its lines nest under nothing", () => {
+    const cut = "    - deep\n  - less\n- top";
+    expect(claims(cut)).toBe(true);
+    expect(PASTE_LIST.ingest(pasted({ "text/plain": cut }), SITE)).toBeNull();
+  });
 });
 
 const SITE = { nodeId: "n.row", text: "" };
@@ -82,7 +96,7 @@ describe("kb's own rows pasted", () => {
       ...base.writes,
       addTree: (tree, format) => {
         added.push([tree, format]);
-        return Promise.resolve([]);
+        return Promise.resolve({ ids: [], text: [] });
       },
     },
   });
