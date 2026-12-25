@@ -35,12 +35,23 @@ class FakeRenderer {
   toneMapping = 0;
   pixelRatio = 1;
   loop: ((now: number) => void) | null = null;
+  /** three's own frame clock, which it starts with the renderer and leaves running. */
+  _animation = {
+    running: 0,
+    start: () => {
+      this._animation.running += 1;
+    },
+    stop: () => {
+      this._animation.running = 0;
+    },
+  };
   post?: FakePost;
   constructor() {
     gpu.live.add(this);
     gpu.last = this;
   }
   init() {
+    this._animation.start();
     return Promise.resolve(this);
   }
   setPixelRatio(ratio: number) {
@@ -85,6 +96,10 @@ export const gpu = {
 
 /** The `three/webgpu` exports a suite replaces. */
 export const FAKE_WEBGPU = { WebGPURenderer: FakeRenderer, RenderPipeline: FakePost };
+
+/** Whether a stand-in renderer asks for frames: its loop, or three's own clock without one. */
+export const asksForFrames = (renderer: FakeRenderer): boolean =>
+  renderer.loop !== null || renderer._animation.running > 0;
 
 /** How many frames a stand-in renderer's post chain has drawn. */
 export const renders = (renderer: FakeRenderer): number => renderer.post?.renders ?? 0;

@@ -460,6 +460,57 @@ async function mountRenderer(
   return renderer;
 }
 
+/** three's count of its frames, as it runs it. */
+interface FrameClock {
+  /** Count a frame now, and one every animation frame after it. */
+  readonly start: () => void;
+  readonly stop: () => void;
+}
+
+/**
+ * The renderer's own clock. three starts it with the renderer and leaves it
+ * asking for frames until the renderer is disposed, drawn or not, and has no
+ * public way to stop it; the frame loop runs it only while the view moves.
+ */
+function clockOf(renderer: WebGPURenderer): FrameClock {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- three r186 keeps it private and offers nothing else that stops it
+  return (renderer as unknown as { readonly _animation: FrameClock })._animation;
+}
+
+/** The palette a view draws with: eased across to the theme's colours, or set to them at once. */
+function easedPalette(colors: PaletteUniforms, timing: Timing) {
+  const targets: Record<PaletteKey, Color> = {
+    ground: new Color(),
+    edge: new Color(),
+    hue: new Color(),
+    ink: new Color(),
+    accent: new Color(),
+  };
+  const rate = approachRate(timing.theme);
+  let easing = false;
+  return {
+    easing: () => easing,
+    step: (dt: number) => {
+      if (!easing) return;
+      const t = approachShare(rate, dt);
+      let remaining = 0;
+      for (const key of PALETTE_KEYS) {
+        const value = colors[key].value;
+        value.lerp(targets[key], t);
+        remaining += Math.abs(value.r - targets[key].r) + Math.abs(value.b - targets[key].b);
+      }
+      easing = remaining > 1e-4;
+    },
+    set: (palette: ScenePalette, animate: boolean) => {
+      for (const key of PALETTE_KEYS) {
+        targets[key].set(palette[key]);
+        if (!animate) colors[key].value.copy(targets[key]);
+      }
+      easing = animate;
+    },
+  };
+}
+
 /**
  * The frame loop and the palette it eases. The animation loop runs while the
  * view is visible, motion is not reduced, and the last frame (or the palette
@@ -471,40 +522,25 @@ function frameLoop(
   options: StageOptions,
   render: () => void,
 ) {
-  const targets: Record<PaletteKey, Color> = {
-    ground: new Color(),
-    edge: new Color(),
-    hue: new Color(),
-    ink: new Color(),
-    accent: new Color(),
-  };
-  const themeRate = approachRate(options.timing.theme);
+  const palette = easedPalette(colors, options.timing);
   let frame: StageFrame = still;
   let visible = false;
   let reduced = options.reducedMotion;
   let looping = false;
   let moving = true;
-  let easing = false;
   let pending = 0;
   let last = -1;
   let elapsed = 0;
   let frames = 0;
-  const ease = (dt: number) => {
-    if (!easing) return;
-    const t = approachShare(themeRate, dt);
-    let remaining = 0;
-    for (const key of PALETTE_KEYS) {
-      const value = colors[key].value;
-      value.lerp(targets[key], t);
-      remaining += Math.abs(value.r - targets[key].r) + Math.abs(value.b - targets[key].b);
-    }
-    easing = remaining > 1e-4;
-  };
+  const clock = clockOf(renderer);
+  clock.stop();
   const sync = () => {
-    const wanted = visible && !reduced && (moving || easing);
+    const wanted = visible && !reduced && (moving || palette.easing());
     if (wanted === looping) return;
     looping = wanted;
     last = -1;
+    if (wanted) clock.start();
+    else clock.stop();
     void renderer.setAnimationLoop(wanted ? draw : null);
   };
   /** Who waits for the next frame to be drawn. */
@@ -513,10 +549,15 @@ function frameLoop(
     // This is the frame a pending request asked for: it is not drawn twice.
     cancelAnimationFrame(pending);
     pending = 0;
+    // three draws a pass again only in a frame it has counted: one drawn outside the loop is counted here.
+    if (!looping) {
+      clock.start();
+      clock.stop();
+    }
     const dt = reduced || last < 0 ? 0 : clampStep((now - last) / 1000);
     last = now;
     elapsed += dt;
-    ease(dt);
+    palette.step(dt);
     frames++;
     moving = frame(dt, elapsed);
     render();
@@ -534,12 +575,8 @@ function frameLoop(
       draw(now);
     });
   };
-  const setPalette = (palette: ScenePalette, animate: boolean) => {
-    for (const key of PALETTE_KEYS) {
-      targets[key].set(palette[key]);
-      if (!animate) colors[key].value.copy(targets[key]);
-    }
-    easing = animate;
+  const setPalette = (next: ScenePalette, animate: boolean) => {
+    palette.set(next, animate);
     invalidate();
   };
   return {
@@ -566,8 +603,8 @@ function frameLoop(
     reduced: () => reduced,
     frames: () => frames,
     /** New theme colours: eased across while the view may move, set at once otherwise. */
-    setPalette: (palette: ScenePalette) => setPalette(palette, visible && !reduced),
-    setInitialPalette: (palette: ScenePalette) => setPalette(palette, false),
+    setPalette: (next: ScenePalette) => setPalette(next, visible && !reduced),
+    setInitialPalette: (next: ScenePalette) => setPalette(next, false),
     setVisible: (next: boolean) => {
       visible = next;
       if (next) invalidate();
@@ -579,6 +616,7 @@ function frameLoop(
     },
     stop: () => {
       visible = false;
+      clock.stop();
       looping = false;
       if (pending !== 0) cancelAnimationFrame(pending);
       void renderer.setAnimationLoop(null);

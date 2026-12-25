@@ -5739,12 +5739,14 @@ handle, and one contract suite (`@kb/ui`'s `scene-contract.test.ts`) proves it o
 every registered scene — each study in `LAB_STUDIES`, the 3D graph and the
 3D canvas, and `@kb/backdrops-ui` runs it over the GPU backdrops:
 disposing leaves no live renderer, loop or canvas; a hidden scene draws
-nothing; under reduced motion no animation loop runs, and a change draws one
-still frame (M7); the device pixel ratio never exceeds 2 (P3); a scene whose
-build or reveal fails gives its stage back. The loop that keeps these is the
-stage's: it runs while the scene is visible, motion is not reduced, and the
-scene's frame reports that something still moves, so a study (always moving)
-and the graph (moving while it lays out, flies or fades) share one rule.
+nothing and asks for no frames; under reduced motion no animation loop runs,
+and a change draws one still frame (M7); the device pixel ratio never exceeds
+2 (P3); a scene whose build or reveal fails gives its stage back. The loop
+that keeps these is the stage's: it runs while the scene is visible, motion is
+not reduced, and the scene's frame reports that something still moves, so a
+study (always moving) and the graph (moving while it lays out, flies or fades)
+share one rule. three counts frames on a loop of its own, drawn or not; the
+stage runs that count with its loop and stops it too.
 Shadows (`StageOptions.shadows`) and ambient occlusion (`ao`) are decided
 once, when the stage is built; the rig casts shadows exactly on a stage that
 has them. Under occlusion the scene pass is single-sampled: three r186's GTAO
@@ -7598,7 +7600,9 @@ light with screen. Light pages turn the flowing rays into warm sunlight, with a
 soft solar core and halo painted by `--header-sun`; multiply blending keeps the
 canvas ground transparent on the page. It has no pointer targets,
 pauses for reduced motion, background tabs and offscreen headers, and is released
-when the header unmounts or the choice changes. A scene is handed over only once
+when the header unmounts or the choice changes. A paused scene asks for no
+frames: the runtime draws every scene from one loop, which ends when none
+plays (`playScene`). A scene is handed over only once
 the runtime has started it: `addScene` resolves before the scene's planes are
 made, and a scene destroyed sooner leaves the rest of its start reading what
 `destroy` took. So a scene whose header goes while it starts cold is destroyed
