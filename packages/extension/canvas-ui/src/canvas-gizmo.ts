@@ -6,7 +6,7 @@
  * `CanvasTransform`, which the pointer reducer previews and writes like any
  * other handle's.
  */
-import type { CanvasTransform } from "@kb/canvas";
+import { freeItems, type CanvasNode, type CanvasTransform } from "@kb/canvas";
 import type { CanvasPoint, ScreenRect } from "./canvas-camera";
 
 /** What the gizmo's handles do: move, rotate or scale the selection. */
@@ -22,6 +22,15 @@ export interface GizmoChoice {
 
 /** The gizmo a canvas first shows: move, along the canvas's axes (Blender's default). */
 export const FIRST_GIZMO: GizmoChoice = { mode: "move", space: "global" };
+
+/** `choice` where the gizmo shows, on a selection a transform would take some of (`freeItems`); else null. */
+export function gizmoOn(
+  choice: GizmoChoice,
+  nodes: readonly CanvasNode[],
+  selected: ReadonlySet<string>,
+): GizmoChoice | null {
+  return freeItems(nodes, selected).size > 0 ? choice : null;
+}
 
 /** Each mode's name on the selection toolbar, in its order. */
 export const GIZMO_MODES: readonly { readonly mode: GizmoMode; readonly label: string }[] = [

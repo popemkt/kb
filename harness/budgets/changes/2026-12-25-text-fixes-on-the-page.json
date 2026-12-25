@@ -1,0 +1,6 @@
+{
+  "reason": "The three text fixes of 2026-12-24 (layout-references, view-text-in-one-call and documents-verbatim) add 913 bytes to what the page first loads, measured together on their merge with main. The first and the last declared 700 between them; this declares the rest.",
+  "raise": {
+    "page-eager": { "bytes": 220 }
+  }
+}

@@ -170,14 +170,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An expected-document precondition on tx.apply (a hash of the doc read), checked inside the commit plan, with the canvas tab re-reading on conflict.
 - **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
 
-### GAP: a chart's page runs its query twice, once for the body and once for the figure
-
-- **expected** — a view's text resolves its data once and hands it to both body and figure
-- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
-- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
-- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
-- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
-
 ### GAP: a chart's spec is edited as JSON, with no builder
 
 - **expected** — a form picks a mark and the query's columns per channel and writes the same Vega-Lite spec through the same check
@@ -298,13 +290,13 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Cell claims in the kernel: step 5 declared point slots plus step 7 replaceable cells, with the overlap relation stated in the point spec, read by contributeErased.
 - **node** — `01M6Y9H5FD9GVMK9N9QBT5DNTN`
 
-### GAP: a layout's panes are not mentions of the nodes they show
+### GAP: a layout pane's path is read for ids by position, not by its page's route
 
-- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
-- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
-- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
-- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
-- **node** — `01M411FNY9J46BD71N2C5641NB`
+- **expected** — Each family declares the routes of its pages where the domain can read them, and a layout reads the ids of a pane's path by its route's own parameters.
+- **current** — Routes are declared only in the page (the router and the families' UI halves), so layoutReferences takes every segment after the first as an id. A page's own word in a path, as outline in /o/<id>/outline/<id>, is read as one too.
+- **impact** — Nothing, unless a node's id is such a word (outline, graph): the layout is then listed among that node's References though it does not show it.
+- **closes** — A page's route pattern as part of its family's shared declaration, read by both the router and layoutReferences.
+- **node** — `01MAMNH80QD6CZHCWY84MM8N2B`
 
 ### GAP: a light page fades a GPU backdrop into the paper in linear light, so its deepest ink is a mid-tone
 
@@ -370,6 +362,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — One large file can grow a shard past its budget and, past ~2.5x, past the job's timeout, so that shard is cancelled and its files are retested every run.
 - **closes** — packageShards packs mutants by line range instead of by file, emitting file:start-end entries in a shard's mutate.
 - **node** — `01M558MRWHR92991GYFRC5WWXY`
+
+### GAP: a node whose id holds a slash has no outline row it can be told by
+
+- **expected** — An instance key names each node on its path whatever its id holds: childInstanceKey escapes the separator, and what reads a key (nodeOfInstance, projectedRowOf, instanceAncestorIds) reads the id back whole
+- **current** — instance-key.ts joins ids with / and splits keys on /, and a node id may be any string, so tree/team/project reads as node project under node team
+- **impact** — An outline row of such a node, imported from another tool or named by an extension, is taken for another node: it is not found by its key, and a reference opened in place from it starts closed and is dropped at the next change. Ids kb mints hold no slash
+- **closes** — Escape the separator in the one place that nests a key and read it back in the ones that split it, with a property over ids that hold a slash and a percent sign
+- **node** — `01MAMSZRXNXR5VJ8E483X5H4JP`
 
 ### GAP: a number knob's range is the declaration's, not data on its field node
 
@@ -466,14 +466,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Reading a referenced node's content from a field means leaving the page; the outline's expand gesture does not apply to values.
 - **closes** — An instance key for a value slot so the target's children can render under it, then the bullet toggles expansion like a row bullet.
 - **node** — `01M3KA38YPZZFKQRZM9ZP6C99F`
-
-### GAP: a reference opened in place shows its target closed when the target is collapsed by default
-
-- **expected** — Opening a reference in place shows its target open one level by default, as screen state of that open reference alone, never stored
-- **current** — Expansion is a choice per place, and an opened reference draws its target at its own place (ref:row:<row>/<target>), whose default is the target's own: a target with children or fields opens closed (visible-instances.ts, isRowOpen)
-- **impact** — To read or edit what the target holds, the reader opens it once more at that place; the tree and storage are untouched, but the second gesture remains
-- **closes** — A default per place: a reference opened in place defaults its target's row open (isRowOpen reads the place's default before the node's), with the undoable rule judging a choice against that default
-- **node** — `01M7D8AP4A4W6S2X5T1DSE9D77`
 
 ### GAP: a reference token inside a markdown document's fenced code is still read as a mention
 
@@ -898,14 +890,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the scene gestures tell a right press that did not pan from a right drag, and open useCanvasContextMenu at the release with the item the 3D hit test names
 - **node** — `01M5QQVBJFGF3GKZJVF151CABJ`
 
-### GAP: canvas drafts and tool presses do not snap to items or the grid
-
-- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
-- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
-- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
-- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
-- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
-
 ### GAP: canvas handles and ports keep their mouse size under a finger
 
 - **expected** — The resize and rotate handles and the edge ports reach a coarse pointer's 40px (tldraw's), from the one statement of their size (canvas-chrome.ts), which the scripts' press mask reads too
@@ -1207,14 +1191,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An Electrobun upgrade can change a signature the slice still declares; tsc stays green and the app fails at run time.
 - **closes** — Tried 2026-11-21 (long/desktop-resolve): tsc declaration emit over node_modules/electrobun/dist/api/bun fails with TS4094 (private member of an exported anonymous class) and emits nothing, so a generated slice needs another emitter. Compiling the adapter against the source fails on 7 errors inside Electrobun: self is undeclared (5, native.ts) and noImplicitReturns (2, native.ts and Socket.ts); against the real types the adapter has 2 errors of its own (Tray menu items need type: "normal"), which the slice hid. Closing it needs an owner choice: sanction noImplicitReturns:false plus a declaration of Bun's self global for @kb/desktop in place of the paths delta, or move the Electrobun adapter into its own package with those deltas so the core stays strict. Or Electrobun ships declarations.
 - **node** — `01M7QTTS5YXQGNPZ1XRTVNTK4A`
-
-### GAP: kb export --format md writes a document as an outline bullet
-
-- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
-- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
-- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
-- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
-- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
 
 ### GAP: kb get without a host answers in under 100 ms only from the compiled package, on a small store
 
@@ -1689,14 +1665,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M3KA39WTMVDWE004ZQA59FQ5`
 
-### GAP: the 3D gizmo shows over a locked selection
-
-- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
-- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
-- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
-- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
-- **node** — `01M53H6ZWR6F960M40021EF9SW`
-
 ### GAP: the action registry is build-once per process though the kernel can unload
 
 - **expected** — kb ui watches .kb/extensions and reloads a changed extension by unloading and loading its plugin; dependents re-pend and re-activate through the kernel.
@@ -1744,6 +1712,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The scene reacts to a stale pointer position while the pointer is over an overlay; cosmetic.
 - **closes** — Listen at the document (passive, filtered to the frame's cached box), or name the overlay as part of the cover.
 - **node** — `01M55AE121XVJTAV0WG25AZB8N`
+
+### GAP: the breadcrumbs over the Gliding backdrops miss AA contrast on Linux, in dark under the shadow head
+
+- **expected** — Each crumb keeps 4.5:1 over every backdrop at its strongest, on every system kb runs on (DESIGN-UI.md → The head's top row reads over a backdrop).
+- **current** — On a node's page in dark, under the shadow head, "Home" reads at 3.57:1 over Gliding and 3.98:1 over Gliding Paint, the same on every run, where head-band-contrast.e2e.ts runs on Linux. It passes on macOS, the only system CI runs it on: the system font puts the letters over other pixels of the art.
+- **impact** — A person on Linux with one of the two backdrops at Vivid reads a faint Home crumb in dark, and no check says so.
+- **closes** — A halo or art that keeps 4.5:1 whatever the font, and the spec run on Linux too (or with one bundled font on both).
+- **node** — `01MAMS0FZQ6D4M5ENESWK9W31K`
 
 ### GAP: the browser holds the whole graph
 
@@ -2255,6 +2231,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the hub's channel directory reads the session registry's kernel beside its own, with a surface property over kb ui that a registry family's channel answers its frames
 - **node** — `01M579MHGHVT2FNGJJRK81J9GY`
 
+### GAP: a chart's page runs its query twice, once for the body and once for the figure
+
+- **expected** — a view's text resolves its data once and hands it to both body and figure
+- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
+- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
+- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
+- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
+
 ### GAP: a code view cannot be promoted to a view type
 
 - **expected** — the trust gesture can also promote a proven code view to an extension ViewPoint type, so mode A can use it
@@ -2344,6 +2328,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A stay-home gesture the landing hears (Home while asked settles land() at home), with a render spec that holds a landing forever and leaves it by Home
 - **node** — `01M7ZN4675JTGVXVGH49Z0QF90`
 
+### GAP: a layout's panes are not mentions of the nodes they show
+
+- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
+- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
+- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
+- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
+- **node** — `01M411FNY9J46BD71N2C5641NB`
+
 ### GAP: a live preview stands in the one preview height every family starts from (180px), which an event card outgrows
 
 - **expected** — A family whose preview is its own controls says how tall it starts (the events card about 212px, more when its instance shows a state), so its last line is in view without a person setting the height
@@ -2425,6 +2417,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The query builder of docs/brainstorms/2026-10-20-query-builder, over the IR in @kb/query.
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYKQAHJNG5SSRVSYE77GN`
+
+### GAP: a reference opened in place shows its target closed when the target is collapsed by default
+
+- **expected** — Opening a reference in place shows its target open one level by default, as screen state of that open reference alone, never stored
+- **current** — Expansion is a choice per place, and an opened reference draws its target at its own place (ref:row:<row>/<target>), whose default is the target's own: a target with children or fields opens closed (visible-instances.ts, isRowOpen)
+- **impact** — To read or edit what the target holds, the reader opens it once more at that place; the tree and storage are untouched, but the second gesture remains
+- **closes** — A default per place: a reference opened in place defaults its target's row open (isRowOpen reads the place's default before the node's), with the undoable rule judging a choice against that default
+- **node** — `01M7D8AP4A4W6S2X5T1DSE9D77`
 
 ### GAP: a reference's target cannot be changed from the UI
 
@@ -2641,6 +2641,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A concurrent edit can be replaced by an older canvas document or parent link.
 - **closes** — Move Canvas document edits, related writes and import planning into the GraphWrites callback and prove concurrent edits survive on both store backends.
 - **node** — `01M7XES1FFV2N8AEZREJN7CQG7`
+
+### GAP: canvas drafts and tool presses do not snap to items or the grid
+
+- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
+- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
+- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
+- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
+- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
 
 ### GAP: canvas move release persists the unsnapped position
 
@@ -3050,6 +3058,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The app works on the machine it was built on only while that checkout and that Bun exist: a removed worktree or a Nix garbage collection turns both candidates into ones the probe passes over.
 - **closes** — build:mac bundles a kb release (bin/release-bundle) by default, and the checkout candidate is kept for dev builds only.
 - **node** — `01M7WV5DQDNMQMR9QYJN839TNJ`
+
+### GAP: kb export --format md writes a document as an outline bullet
+
+- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
+- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
+- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
+- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
+- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
 
 ### GAP: kb mutation skipped saving its baseline after a report failure
 
@@ -3633,6 +3649,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A graph with more than 400 distinct bullets (many multi-tag colour sets) draws the overflow as the wrong bullet in the bullet theme.
 - **closes** — A second atlas page (a texture array) or painting overflow cells on demand, with a test that a graph past the capacity draws every bullet from its own cell.
 - **node** — `01M3FNF3PFQA9J4XM76G3K7P9A`
+
+### GAP: the 3D gizmo shows over a locked selection
+
+- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
+- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
+- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
+- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
+- **node** — `01M53H6ZWR6F960M40021EF9SW`
 
 ### GAP: the Android capture app is built and tested by no gate
 

@@ -23,7 +23,10 @@ export function hostOfInstance(instanceKey: string): string {
   return cut < 0 ? instanceKey : instanceKey.slice(0, cut);
 }
 
-/** Nest a child render under a parent instance key. */
+/**
+ * Nest a child render under a parent instance key.
+ * GAP [[01MAMSZRXNXR5VJ8E483X5H4JP]] an id that holds a slash is read back as two
+ */
 export function childInstanceKey(parentKey: string, nodeId: string): string {
   return `${parentKey}/${nodeId}`;
 }
@@ -87,11 +90,13 @@ export function outlineInstanceKey(
 
 /**
  * Every instance drawn somewhere other than an outline's walk of the tree
- * carries this prefix — a query's projected rows, a node shown on a canvas —
+ * carries this prefix — a query's projected rows, a reference opened in
+ * place, a node shown on a canvas —
  * and so does everything nested under one (`childInstanceKey` appends to it).
  */
 const PROJECTION_PREFIX = "ref:";
 const PROJECTED_ROW_PREFIX = `${PROJECTION_PREFIX}row:`;
+const OPEN_REFERENCE_PREFIX = `${PROJECTION_PREFIX}open:`;
 const CANVAS_PREFIX = `${PROJECTION_PREFIX}canvas:`;
 const TITLE_PREFIX = `${PROJECTION_PREFIX}title:`;
 
@@ -126,6 +131,29 @@ export function canvasInstanceKey(projection: string, cardId: string, nodeId: st
  */
 export function projectedRowKey(sourceId: string, nodeId: string): string {
   return `${PROJECTED_ROW_PREFIX}${sourceId}/${nodeId}`;
+}
+
+/**
+ * A reference opened in place: node `nodeId` drawn under the row of
+ * `sourceId` because that row's text names it and the reader opened it. It is
+ * a projected row as a query's result is, at a place of its own: a query
+ * whose text names one of its results draws that node under it twice.
+ */
+export function openReferenceKey(sourceId: string, nodeId: string): string {
+  return `${OPEN_REFERENCE_PREFIX}${sourceId}/${nodeId}`;
+}
+
+/** Whether `instanceKey` is the row of a reference opened in place, not one inside it. */
+export function isOpenReference(instanceKey: string): boolean {
+  return instanceKey.startsWith(OPEN_REFERENCE_PREFIX) && isProjectedRow(instanceKey);
+}
+
+/** The path of a projected row or a row inside one: its source, then each node down to it. Null elsewhere. */
+function projectedPath(instanceKey: string): string[] | null {
+  const prefix = [PROJECTED_ROW_PREFIX, OPEN_REFERENCE_PREFIX].find((p) =>
+    instanceKey.startsWith(p),
+  );
+  return prefix === undefined ? null : instanceKey.slice(prefix.length).split("/");
 }
 
 /**
@@ -164,13 +192,15 @@ export function isProjectedRow(instanceKey: string): boolean {
   return projectedRowOf(instanceKey) !== null;
 }
 
-/** The source and node of projected row `instanceKey` (`projectedRowKey`), or null when it is not one. */
+/**
+ * The source and node of projected row `instanceKey` (`projectedRowKey`,
+ * `openReferenceKey`), or null when it is not one.
+ */
 export function projectedRowOf(
   instanceKey: string,
 ): { readonly sourceId: string; readonly nodeId: string } | null {
-  if (!instanceKey.startsWith(PROJECTED_ROW_PREFIX)) return null;
-  // `ref:row:<sourceId>/<nodeId>` — one separator; a descendant adds more.
-  const [sourceId, nodeId, ...below] = instanceKey.slice(PROJECTED_ROW_PREFIX.length).split("/");
+  // `<sourceId>/<nodeId>` — one separator; a descendant adds more.
+  const [sourceId, nodeId, ...below] = projectedPath(instanceKey) ?? [];
   return sourceId === undefined || nodeId === undefined || below.length > 0
     ? null
     : { sourceId, nodeId };
@@ -182,8 +212,6 @@ export function projectedRowOf(
  * including) the instance itself.
  */
 export function instanceAncestorIds(instanceKey: string): string[] {
-  const path = instanceKey.startsWith(PROJECTED_ROW_PREFIX)
-    ? instanceKey.slice(PROJECTED_ROW_PREFIX.length)
-    : instanceKey.slice(instanceKey.indexOf("/") + 1);
-  return path.split("/").slice(0, -1);
+  const path = projectedPath(instanceKey) ?? instanceKey.split("/").slice(1);
+  return path.slice(0, -1);
 }

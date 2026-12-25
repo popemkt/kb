@@ -21,6 +21,7 @@ import {
   changedRows,
   childInstanceKey,
   type EdnRunner,
+  isOpenReference,
   isRowOpen,
   placeOfInstance,
   type Expansion,
@@ -35,6 +36,7 @@ import {
   MAIN_OUTLINE_HOST,
   type NodeMap,
   nodeOfInstance,
+  openReferenceKey,
   outlineInstanceKey,
   pageTitleInstanceKey,
   type OutlineNode,
@@ -74,7 +76,7 @@ import {
   outlineOnScreen,
 } from "./outline-hosts";
 import { bringIntoView } from "./drawn-at";
-import { openReferenceHolds, openReferenceKey } from "./open-references";
+import { openReferenceHolds } from "./open-references";
 import { crumbsTo, type Crumb } from "./crumbs";
 
 export type { VisibleInstance };
@@ -288,11 +290,11 @@ function changesOf(before: Expansion, after: Expansion): ExpansionChanges {
 /**
  * Whether storage keeps `place` open over `schema`: the graph holds its row,
  * and the reader can close it. The references opened in place are this tab's
- * alone, and so is a row the graph no longer holds: the tab keeps it for an
- * undo, and storage keeps it only once the row is back.
+ * alone, with the row each draws, and so is a row the graph no longer holds:
+ * the tab keeps it for an undo, and storage keeps it only once the row is back.
  */
 function isStored(place: string, schema: SchemaIndex): boolean {
-  return schema.has(nodeOfInstance(place)) && isUndoable(place, schema);
+  return schema.has(nodeOfInstance(place)) && !isOpenReference(place) && isUndoable(place, schema);
 }
 
 /**
@@ -797,7 +799,10 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
     toggleReference: (sourceId, targetId) => {
       const key = openReferenceKey(sourceId, targetId);
       const open = new Set(get().openReferences);
-      if (!open.delete(key)) open.add(key);
+      const opens = !open.delete(key);
+      if (opens) open.add(key);
+      // Its target's row is opened and closed with it, whatever the reader did there before.
+      choose([[key, opens]]);
       set({ openReferences: open });
     },
 

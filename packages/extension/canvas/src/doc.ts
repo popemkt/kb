@@ -119,7 +119,7 @@ export interface CanvasNodeBase {
    * Whether the item is held where it is: no act that takes items — a
    * drag, a nudge, a turn or a scale, a resize, an arrangement, a group,
    * delete — takes it, and neither a marquee nor select-all gathers it
-   * (`./membership.ts` `freeItems`). It is still pressed, inspected and
+   * (`./free-items.ts` `freeItems`). It is still pressed, inspected and
    * unlocked, and rides with a frame that holds it. Written only when set.
    */
   locked?: boolean;

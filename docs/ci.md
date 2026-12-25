@@ -213,13 +213,20 @@ baseline and after-run numbers, cache evidence, and the failure audit.
 ## Lost jobs
 
 A job GitHub finds no runner for within 15 minutes is cancelled with no
-runner and no step, and the run fails though nothing in it did. `rerun.yml`
-starts after each failed Validate run and asks `bin/ci-rerun`, which starts
-those jobs again, up to three times, and keeps the results of the jobs that
-passed. It re-runs nothing else: a run in which any job ran and did not pass
-is left as it is, since a second try would hide the fault. A run whose branch
-has moved on is left too, because Validate keeps one run per branch and a
-re-run would cancel the newer one.
+runner and no step, and the run fails though nothing in it did. Most macOS
+jobs measured waited a few seconds, 5 minutes or 10, as if GitHub looked for
+a runner when asked and then every 5 minutes; one started again is looked for
+at once. A newer image is no quicker: of six times both were asked for
+together, `macos-26` came at once in one and `macos-15` in none (CI probe
+51669841420), and a run that asked only for `macos-26` lost a job too
+(51673766885). `rerun.yml`
+starts after each failed run of Validate, which a pull request waits for, and
+of Nightly, which a deployment waits for, and asks `bin/ci-rerun`, which
+starts those jobs again, up to three times, and keeps the results of the jobs
+that passed. It re-runs nothing else: a run in which any job ran and did not
+pass is left as it is, since a second try would hide the fault. A run whose
+branch has moved on is left too, because the newer commit has a run of its
+own.
 
 ## Batches
 

@@ -1,0 +1,8 @@
+{
+  "reason": "ViewDef.text answers a body and a figure from one reading of the view's data, stated in @kb/contracts and restated in @kb/ext-sdk, whose decoder refuses a view written the old way by name (+1840 source bytes in cli-closure).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1600
+    }
+  }
+}

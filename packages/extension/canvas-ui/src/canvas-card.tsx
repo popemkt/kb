@@ -23,8 +23,8 @@ import { type CanvasKbNode, type CanvasTextNode, itemPaint, withBox } from "@kb/
 import type { FaceLayout } from "./canvas-face";
 import { ItemOutline } from "./canvas-item-outline";
 import { inkStyle, wordsStyle } from "./canvas-dom-paint";
-import { CanvasPorts } from "./canvas-ports";
-import { CanvasResizeHandles, type CanvasCorner } from "./canvas-resize-handles";
+import { CanvasCardHandles } from "./canvas-card-handles";
+import type { CanvasCorner } from "./canvas-resize-handles";
 
 interface KbCardProps extends FaceLayout {
   card: CanvasKbNode;
@@ -39,6 +39,11 @@ interface KbCardProps extends FaceLayout {
 /** Canvas text editing excludes structural outline operations; Enter leaves the text (its blur does). */
 /** What a card's text takes in, as a row's does: a dropped file, kb's own copied text, and any paste as text. */
 const CARD_INGESTS = () => [ATTACH_FILE, PASTE_KB_TEXT, PASTE_TEXT];
+
+/** The port a card's text takes those in through, onto node `nodeId`, which shows `text`. */
+function useCardIngest(nodeId: string, text: string) {
+  return useMemo(() => ingestPort(CARD_INGESTS, () => ({ nodeId, text })), [nodeId, text]);
+}
 
 function handleCanvasNodeKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
   if (event.key === "Enter" && !event.shiftKey) {
@@ -97,12 +102,7 @@ export function KbNodeCard({
   const instanceKey = canvasInstanceKey(projection, card.id, card.nodeId);
   const isActive = useIsActive(card.nodeId, instanceKey);
   const binding = useNodeTextBinding(instanceKey);
-  // A card's text keeps a dropped file, as a row's does; a paste is the browser's.
-  const shownText = node?.text ?? "";
-  const ingest = useMemo(
-    () => ingestPort(CARD_INGESTS, () => ({ nodeId: card.nodeId, text: shownText })),
-    [card.nodeId, shownText],
-  );
+  const ingest = useCardIngest(card.nodeId, node?.text ?? "");
 
   const handleActivate = useCallback(
     (cursorPos?: number) => {
@@ -191,9 +191,10 @@ export function KbNodeCard({
           />
         }
       />
-      <CanvasPorts onPortDown={onPortDown} />
-      <CanvasResizeHandles
+      <CanvasCardHandles
+        card={card}
         selected={selected}
+        onPortDown={onPortDown}
         onResizeStart={onResizeStart}
         onRotateStart={onRotateStart}
       />
@@ -285,9 +286,10 @@ export function TextCard({
         }}
         onPointerDown={(e) => e.stopPropagation()}
       />
-      <CanvasPorts onPortDown={onPortDown} />
-      <CanvasResizeHandles
+      <CanvasCardHandles
+        card={card}
         selected={selected}
+        onPortDown={onPortDown}
         onResizeStart={onResizeStart}
         onRotateStart={onRotateStart}
       />

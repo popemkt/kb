@@ -1,13 +1,14 @@
 name: Rerun lost jobs
 
-# Validate asks GitHub for macOS runners, and GitHub does not always have one:
-# a job no runner takes within 15 minutes is cancelled, and the run fails
-# without having found anything wrong. This starts those jobs again, and only
-# those; bin/ci-rerun decides. It runs from main, whatever branch it is for.
+# Validate and Nightly ask GitHub for macOS runners, and GitHub does not
+# always have one: a job no runner takes within 15 minutes is cancelled, and
+# the run fails without having found anything wrong. This starts those jobs
+# again, and only those; bin/ci-rerun decides. It runs from main, whatever
+# branch it is for.
 
 on:
   workflow_run:
-    workflows: [Validate]
+    workflows: [Validate, Nightly]
     types: [completed]
 
 permissions:

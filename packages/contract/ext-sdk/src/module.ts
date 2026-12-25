@@ -30,6 +30,25 @@ function oneLine(message: string): string {
     .join(" ");
 }
 
+/**
+ * A view as its family declares it: the key that names it, and its text,
+ * one function that answers both halves (`ViewDef.text`). Unchecked, one
+ * written as the `{ body, figure }` it used to be would load and then fail
+ * each time the view is drawn.
+ */
+const DeclaredView = Schema.Struct({
+  key: Schema.Struct({ id: Schema.String }),
+  text: Schema.optional(Schema.Unknown),
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(({ key, text }) =>
+      text === undefined || Predicate.isFunction(text)
+        ? undefined
+        : `its view ${key.id} must say its text with one function, text: (ctx, params, host) => ({ body, figure })`,
+    ),
+  ),
+);
+
 /** The data a declaration must carry; the rest of `ExtensionDeclaration` is read as written. */
 const DeclarationData = Schema.Struct({
   name: Schema.String.pipe(
@@ -40,6 +59,7 @@ const DeclarationData = Schema.Struct({
     ),
   ),
   label: Schema.String,
+  views: Schema.optional(Schema.Array(DeclaredView)),
   optional: Schema.optional(Schema.Struct({ byDefault: Schema.Literals(["on", "off"]) })),
   locks: Schema.optional(
     Schema.Record(

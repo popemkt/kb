@@ -1,0 +1,11 @@
+{
+  "reason": "The Markdown export writes a document as its text: the projection names documents and writeGrammar sets one apart (+1068 source bytes in cli-closure, and the page copies rows through the same writer).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1100
+    },
+    "page-eager": {
+      "bytes": 300
+    }
+  }
+}

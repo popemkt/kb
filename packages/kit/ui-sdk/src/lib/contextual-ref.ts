@@ -76,8 +76,8 @@ export function shownNode(node: OutlineNode, schema: SchemaIndex): OutlineNode {
 
 /**
  * The row's shown node is already shown by a row above it on its instance
- * path (`tree/a/b/…`, `ref:row:<q>/…`), so expanding it would repeat that
- * row's rows inside themselves. Such a row is a leaf.
+ * path (`tree/a/b/…`, `ref:row:<q>/…`, `ref:open:<row>/…`), so expanding it
+ * would repeat that row's rows inside themselves. Such a row is a leaf.
  */
 export function showsAncestor(
   instanceKey: string,

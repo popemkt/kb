@@ -35,6 +35,7 @@ import {
   OntologyScopeView,
   SettingsView,
   ProcedureView,
+  layoutReferences,
 } from "@kb/views";
 
 /**
@@ -66,6 +67,8 @@ export const coreExtension = defineExtension({
     viewDef(NodeReadView),
   ],
   declaredOptions: [{ kind: DESIGN_SYSTEM_OPTIONS, options: [KB_DESIGN_SYSTEM] }],
+  // A layout's panes, in its layout field, point at the nodes they show.
+  refCarriers: [{ field: SYSTEM_IDS.layoutField, refsOf: layoutReferences }],
   // Its own lists it files under its node: the families' migration records.
   files: {
     [extensionNodeId("core")]: [

@@ -3,16 +3,20 @@ import { fixtureGraph } from "@/api/fixture-graph";
 import {
   canvasInstanceKey,
   childInstanceKey,
+  instanceAncestorIds,
+  isOpenReference,
   isProjectedInstance,
   isProjectedRow,
   mayBeInHost,
   outlineHostOfPane,
   outlineInstanceKey,
   MAIN_OUTLINE_HOST,
+  openReferenceKey,
   pageTitleInstanceKey,
   parentInstanceKey,
   placeOfInstance,
   projectedRowKey,
+  projectedRowOf,
   syncUiPlugins,
 } from "@kb/ui-sdk";
 import { useGraphStore } from "@/stores/graph.store";
@@ -108,6 +112,18 @@ describe("placeOfInstance", () => {
   it("is a tree row's path from the workspace root, whichever pane draws it", () => {
     expect(placeOfInstance("tree/n.root-a/n.child-a1")).toBe("tree/n.root-a/n.child-a1");
     expect(placeOfInstance("pane:p2/n.root-a/n.child-a1")).toBe("tree/n.root-a/n.child-a1");
+  });
+
+  it("is another for a reference opened in place than for the same node as a query's result", () => {
+    const [reference, result] = [openReferenceKey("n.q", "n.a"), projectedRowKey("n.q", "n.a")];
+    expect(placeOfInstance(reference)).toBe(reference);
+    expect(reference).not.toBe(result);
+    // Both are projected rows of the one source.
+    expect(projectedRowOf(reference)).toEqual(projectedRowOf(result));
+    const child = childInstanceKey(reference, "n.b");
+    expect([reference, child].map(isProjectedRow)).toEqual([true, false]);
+    expect([reference, child, result].map(isOpenReference)).toEqual([true, false, false]);
+    expect(instanceAncestorIds(child)).toEqual(["n.q", "n.a"]);
   });
 
   it("is a projected row's own key, and a row's under one", () => {

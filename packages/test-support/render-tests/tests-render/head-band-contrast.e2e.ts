@@ -17,6 +17,7 @@
 //
 // The longest file in the render suite, and so in every Validate run:
 // todo [[01M9K0M5BF78P546ANFTVP8C50]] is making it cheaper.
+// It runs on macOS alone, and fails on Linux for two backdrops. GAP [[01MAMS0FZQ6D4M5ENESWK9W31K]]
 import { BACKDROP_STRENGTH_OPTION_IDS } from "@kb/appearance";
 import { SYSTEM_IDS } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";

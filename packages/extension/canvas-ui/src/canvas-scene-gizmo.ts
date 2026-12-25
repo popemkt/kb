@@ -96,8 +96,8 @@ export class GizmoLayer {
   }
 
   /**
-   * Stand the gizmo on `items` (the selection), as `choice` says; with none,
-   * hide it. A drag under way keeps its stand-in where the drag has it.
+   * Stand the gizmo on `items` (the selection's free ones), as `choice` says;
+   * with none, hide it. A drag under way keeps its stand-in where the drag has it.
    */
   setTarget(items: readonly CanvasNode[], choice: GizmoChoice): void {
     if (this.grip !== null) return;

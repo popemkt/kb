@@ -3,8 +3,8 @@ import type { CanvasFileNode } from "@kb/canvas";
 import { assetSrcUrl, cn } from "@kb/ui-sdk";
 import { classifyCardPointer } from "./card-pointer";
 import type { FaceLayout } from "./canvas-face";
-import { CanvasPorts } from "./canvas-ports";
-import { CanvasResizeHandles, type CanvasCorner } from "./canvas-resize-handles";
+import { CanvasCardHandles } from "./canvas-card-handles";
+import type { CanvasCorner } from "./canvas-resize-handles";
 
 interface ImageCardProps extends Pick<FaceLayout, "box"> {
   card: CanvasFileNode;
@@ -61,9 +61,10 @@ export function ImageCard({
           onError={() => setFailed(src)}
         />
       )}
-      <CanvasPorts onPortDown={onPortDown} />
-      <CanvasResizeHandles
+      <CanvasCardHandles
+        card={card}
         selected={selected}
+        onPortDown={onPortDown}
         onResizeStart={onResizeStart}
         onRotateStart={onRotateStart}
       />

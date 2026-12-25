@@ -26,9 +26,8 @@ import {
   type TransformMode,
 } from "@kb/canvas";
 import { screenToPlane, type CanvasView, type ViewSize } from "./canvas-camera";
-import { draftItem } from "./canvas-tool";
 import { resizedItem, type ResizeCorner, type ResizeDrag } from "./canvas-pointer-resize";
-import { draftDrawn, edgeDrawn, without, type DraftDrag } from "./canvas-pointer-draw";
+import { draftDrawn, draftReach, edgeDrawn, without, type DraftDrag } from "./canvas-pointer-draw";
 import {
   ALONG_Z,
   groundOf,
@@ -553,8 +552,7 @@ function drawStroke(
   return result(done, { doc: placeItems(without(ctx.doc, drag.id), [item]), persist: "history" });
 }
 
-/** The draft `drag` drawn on to `screen`: its item previewed, once the pointer is past the slop. */
-// GAP [[01M5QP28SNK7S9B95ZXD0KWCKR]] canvas drafts do not snap to items or the grid
+/** The draft `drag` drawn on to `screen`: its item previewed as it snaps, once the pointer is past the slop. */
 function moveDraft(
   state: PointerState,
   drag: DraftDrag,
@@ -565,15 +563,13 @@ function moveDraft(
   if (slop !== null && !pastSlop(event.screen.x - slop.x, event.screen.y - slop.y, ctx.pointer)) {
     return result(state);
   }
-  const item = draftItem(
-    drag.preset,
-    drag.id,
-    drag.from,
-    floorAt(ctx, event.screen),
-    event.shiftKey,
-  );
+  const { item, guides } = draftReach(ctx, drag, {
+    to: floorAt(ctx, event.screen),
+    shiftKey: event.shiftKey,
+    free: event.free ?? false,
+  });
   return result(
-    { ...state, drag: { ...drag, slop: null } },
+    { ...state, drag: { ...drag, slop: null }, snapGuides: guides },
     { doc: upsertCanvasNode(ctx.doc, item), persist: "silent" },
   );
 }
@@ -586,8 +582,16 @@ function endDraft(
   ctx: PointerContext,
 ): PointerResult {
   const to = floorAt(ctx, event.screen);
-  const release = { to, screen: event.screen, shiftKey: event.shiftKey ?? false };
-  return result({ ...state, drag: null }, draftDrawn(ctx, drag, release) ?? { persist: "cancel" });
+  const release = {
+    to,
+    screen: event.screen,
+    shiftKey: event.shiftKey ?? false,
+    free: event.free ?? false,
+  };
+  return result(
+    { ...state, drag: null, snapGuides: [] },
+    draftDrawn(ctx, drag, release) ?? { persist: "cancel" },
+  );
 }
 
 function reduceMove(

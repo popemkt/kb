@@ -11,8 +11,8 @@ import type { FaceLayout } from "./canvas-face";
 import { hasText, textOr } from "@kb/ui-sdk";
 import { ItemOutline } from "./canvas-item-outline";
 import { inkStyle, outlinePath, wordsStyle } from "./canvas-dom-paint";
-import { CanvasPorts } from "./canvas-ports";
-import { CanvasResizeHandles, type CanvasCorner } from "./canvas-resize-handles";
+import { CanvasCardHandles } from "./canvas-card-handles";
+import type { CanvasCorner } from "./canvas-resize-handles";
 import {
   cancelLabelEdit,
   commitLabelEdit,
@@ -209,9 +209,10 @@ export function ShapeCard({
           </span>
         )}
       </div>
-      <CanvasPorts onPortDown={onPortDown} />
-      <CanvasResizeHandles
+      <CanvasCardHandles
+        card={card}
         selected={selected}
+        onPortDown={onPortDown}
         onResizeStart={onResizeStart}
         onRotateStart={onRotateStart}
       />

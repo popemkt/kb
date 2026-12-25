@@ -10,6 +10,7 @@ import {
   isRowOpen,
   NodeRow,
   nodeTarget,
+  openReferenceKey,
   outlineInstanceKey,
   type OutlineNode,
   resolveRowChrome,
@@ -43,7 +44,7 @@ import { useRowRest } from "./row-rest";
 import { openIn, useRowOpening, useRowView } from "./row-opening";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
-import { openReferenceKey, openReferencesOf, opensInPlace } from "./open-references";
+import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
 
 interface NodeBlockProps {
