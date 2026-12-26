@@ -106,7 +106,7 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
               onFollow={follow}
               refs={refs}
             />
-            {action !== undefined && <RowActions touch="rest">{action}</RowActions>}
+            {action !== undefined && <RowActions>{action}</RowActions>}
           </div>
           {tags.length > 0 && (
             <span className="kb-text-trailing flex" data-node-trailing="true">

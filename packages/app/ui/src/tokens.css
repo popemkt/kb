@@ -46,8 +46,6 @@
   --kb-edge-fade: calc(48px * var(--density));
   /* Settings' label column, where the screen is wide: a setting's name is a sentence, drawn whole. */
   --kb-setting-label: 200px;
-  /* A view's settings' label column: a setting's name there is a word or two. */
-  --kb-view-setting-label: 136px;
   /* What a tint that words stand on (a chip's, a code pill's) is laid on: whatever is under it. */
   --tint-ground: transparent;
 }
@@ -140,13 +138,6 @@
     @media (width >= 48rem) {
       --kb-field-label: var(--kb-setting-label);
     }
-  }
-
-  /* A view's settings (ViewSettingsPopoverHost in @kb/outline-ui): their
-   * names are drawn whole too, in the column a popover has room for. */
-  .kb-view-settings {
-    --kb-field-label: var(--kb-view-setting-label);
-    --kb-field-name-space: normal;
   }
 
   .kb-text {
@@ -411,6 +402,11 @@
     & > .kb-tag-group {
       justify-content: flex-end;
     }
+  }
+
+  /* A row's view control rides there too, no taller than a tag to the line, so it takes room from one line only. */
+  .kb-text-trailing .kb-view-control {
+    margin-block: calc((var(--tag-h) - 1.5rem) / 2);
   }
 
   /*

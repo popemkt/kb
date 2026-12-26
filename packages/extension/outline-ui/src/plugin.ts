@@ -5,7 +5,6 @@ import { Effect } from "effect";
 import { definePlugin } from "@kb/plugin";
 import { ListFrameView } from "./frame-views";
 import { OutlineSurface, PinnedSection, RecentSection } from "./surfaces";
-import { ViewSettingsPopoverHost } from "./view-settings-popover";
 import { findTagged } from "./query-steps";
 import { VIEW_SETTINGS_STEPS } from "./view-settings-steps";
 import { OutlineListView, OutlineSnippetView, OutlineView, DEFAULT_VIEW_CONFIG } from "@kb/views";
@@ -14,7 +13,6 @@ import {
   BrowserHostService,
   CommandPoint,
   FieldEditorService,
-  OverlayPoint,
   PageEditorService,
   PaletteStepPoint,
   PageProjectionService,
@@ -63,8 +61,7 @@ const OUTLINE_VIEWS = [
 /**
  * The outline: its views, the Pinned sidebar section, its expand-all and
  * collapse-all commands, its node-palette steps (add a tag, a field, a
- * reference), its editing and selection keys, and the page overlay that hosts a frame's filter popover. It
- * owns no route: the page's home (`/`, `/outline/<id>`) is core's
+ * reference), and its editing and selection keys. It owns no route: the page's home (`/`, `/outline/<id>`) is core's
  * (`HomeView`), shown in the store's default view type, which the outline
  * provides, so while it is loaded the home is the outline at the page's zoom.
  *
@@ -120,10 +117,6 @@ export const outlineUiPlugin = definePlugin({
             ...VIEW_SETTINGS_STEPS,
           ].map((step) => ctx.contribute(paletteSteps, step)),
           ...OUTLINE_INGESTS.map((handler) => ctx.contribute(ingests, handler)),
-          ctx.contribute(OverlayPoint, {
-            id: "view-filter",
-            value: { order: 0, Component: ViewSettingsPopoverHost },
-          }),
         ],
         { discard: true },
       );

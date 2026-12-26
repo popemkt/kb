@@ -43,7 +43,7 @@ import {
   getPath,
   type GraphRead,
   navigate,
-  POPOVER_VALUE_CLASS,
+  SETTING_VALUE_CLASS,
   PrefFieldRow,
   replacePath,
   subscribePath,
@@ -539,7 +539,7 @@ function LightDark() {
   return (
     <DeviceRow icon={THEME_GLYPHS[theme]} label="light / dark">
       <EnumSelect
-        className={POPOVER_VALUE_CLASS}
+        className={SETTING_VALUE_CLASS}
         value={theme}
         options={THEME_OPTIONS}
         onChange={setTheme}
@@ -555,7 +555,7 @@ function Width() {
   return (
     <DeviceRow icon={ArrowsHorizontalIcon} label="width">
       <EnumSelect
-        className={POPOVER_VALUE_CLASS}
+        className={SETTING_VALUE_CLASS}
         value={width}
         options={WIDTH_OPTIONS}
         onChange={setWidth}
@@ -571,7 +571,7 @@ function Sidebar() {
   return (
     <DeviceRow icon={SidebarSimpleIcon} label="sidebar">
       <EnumSelect
-        className={POPOVER_VALUE_CLASS}
+        className={SETTING_VALUE_CLASS}
         value={open ? "open" : "closed"}
         options={SIDEBAR_OPTIONS}
         onChange={(next) => setOpen(next === "open")}

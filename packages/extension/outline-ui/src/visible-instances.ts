@@ -262,7 +262,9 @@ function walkQueryResults(
     walkProjectedRows(ctx, { frameId: frame.id, view, rowIds: ids, keyFor }, inner);
     return;
   }
-  for (const id of ids) walkVisibleInstances(ctx, id, keyFor(id), chain);
+  const { nodes, schema } = ctx;
+  for (const { id } of frameRows({ frameId: frame.id, nodes, schema, view, rowIds: ids }).rendered)
+    walkVisibleInstances(ctx, id, keyFor(id), chain);
 }
 
 function walkVisibleInstances(

@@ -15,16 +15,18 @@ import {
   browserHost,
   currentContributions,
   PaletteStepPoint,
+  providedFrameViews,
   schemaOf,
   syncUiPlugins,
 } from "@kb/ui-sdk";
 import { OutlineListView } from "@kb/views";
 import {
+  collectVisibleInstances,
   NodeCommandPalette,
   outlineNodes,
   QueryResultsSection,
   useOutlineStore,
-  ViewToolbar,
+  ViewControl,
 } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { useGraphStore } from "@/stores/graph.store";
@@ -32,6 +34,7 @@ import { useUiStore } from "@/stores/ui.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { DEFAULT_QUERY_EDN } from "@/lib/query-node";
+import { framedAs } from "@/fixtures/view-fields";
 import { ctxRefWire } from "@/fixtures/contextual-ref";
 
 const ISO = "2026-10-01T00:00:00.000Z";
@@ -111,6 +114,16 @@ function graph(edn: string): WireNode[] {
   ];
 }
 
+/** `nodes` with the query shown as a list whose view leaves out what does not hold `words`. */
+const listFiltered = (nodes: WireNode[], words: string): WireNode[] =>
+  nodes.flatMap((node) =>
+    node.id === QUERY
+      ? framedAs(node, "list", {
+          [SYSTEM_IDS.viewFilterField]: [{ t: "str", v: `{:text ${JSON.stringify(words)}}` }],
+        })
+      : [node],
+  );
+
 /** What the query node stores now. */
 const stored = (): string => {
   const [value] = outlineNodes().get(QUERY)?.props[SYSTEM_IDS.queryField] ?? [];
@@ -141,14 +154,18 @@ describe("the query builder", () => {
    * The builder is opened first unless `open` is "default", which leaves it
    * to what the query says (`query-builder/open.ts`).
    */
-  async function mount(edn: string, open: boolean | "default" = true) {
+  async function mount(
+    edn: string,
+    open: boolean | "default" = true,
+    also: (nodes: WireNode[]) => WireNode[] = (nodes) => nodes,
+  ) {
     resetOutlineStore();
     if (open !== "default") useOutlineStore.getState().setQueryBuilder(QUERY, { open });
-    useGraphStore.getState().hydrateFromWire(graph(edn), 1, "fixtures");
+    useGraphStore.getState().hydrateFromWire(also(graph(edn)), 1, "fixtures");
     await act(async () => {
       root.render(
         <>
-          <ViewToolbar frameId={QUERY} view={OutlineListView} />
+          <ViewControl frameId={QUERY} view={OutlineListView} by={null} />
           <QueryResultsSection
             nodeId={QUERY}
             depth={0}
@@ -688,6 +705,28 @@ describe("the query builder", () => {
     await answered();
     expect(results()).toEqual(["n.b"]);
   });
+
+  it("a query shown as a list draws, and is walked by, only what its view's filter keeps", async () => {
+    await mount(TODO_EDN, false, (nodes) => listFiltered(nodes, "write"));
+    expect(results()).toEqual(["n.b"]);
+    const walked = await useGraphStore.getState().queries?.settle((run) =>
+      collectVisibleInstances(QUERY, {
+        nodes: outlineNodes(),
+        schema: schemaOf(useGraphStore.getState()),
+        run,
+        views: providedFrameViews().map((view) => view.key),
+        chain: [],
+        pages: {},
+        expansion: new Set(),
+        references: new Set(),
+        details: {},
+        days: {},
+        today: "2026-10-01",
+      }),
+    );
+    expect(walked?.map(({ nodeId }) => nodeId)).toEqual(["n.b"]);
+  });
+
   describe("tucked away", () => {
     const builder = () => $(`[data-query-builder="${QUERY}"]`);
     const toggle = () => present($(`[data-query-toggle="${QUERY}"]`), "query toggle");

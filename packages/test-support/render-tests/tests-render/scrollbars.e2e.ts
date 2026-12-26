@@ -185,7 +185,7 @@ test("dragging an open picker's thumb scrolls it and leaves it open", async ({ p
     const res = await request.post("/api/action", { data: { id: "node.add", input } });
     expect((await res.json()).status).toBe("succeeded");
   };
-  // More fields than the filter's own list has room for, so it is searched and scrolls.
+  // More fields than the filter's menu has room for, so it is searched and scrolls.
   const fields = Array.from({ length: 60 }, (_, i) => `region.field.${i}`);
   for (const id of fields) {
     await add({
@@ -203,16 +203,10 @@ test("dragging an open picker's thumb scrolls it and leaves it open", async ({ p
     props: fields.map((field) => ({ field, value: { t: "str", v: "x" } })),
   });
   await page.goto("/node/region.frame");
-  const of = '[data-frame-id="region.frame"]';
-  const toolbar = page.locator(`[data-view-toolbar]${of}`).first();
-  const gear = page.locator(`[data-view-toolbar-gear]${of}`).first();
-  await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await pressQuiet(gear);
-  await toolbar.locator('[data-view-settings-button="true"]').click();
-  const settings = page.getByTestId("view-settings-popover");
-  await settings.locator("select").selectOption("field-is");
-  await settings.getByRole("combobox").last().click();
-  const list = page.locator("[data-option-panel]").getByRole("listbox");
+  await pressQuiet(page.locator('[data-view-button][data-frame-id="region.frame"]'));
+  const toolbar = page.locator('[data-view-toolbar="region.frame"]');
+  await toolbar.getByRole("button", { name: "Filter", exact: true }).click();
+  const list = page.locator("[data-choice-menu]").getByRole("listbox");
   const at = await list.boundingBox();
   if (at === null) throw new Error("the list has no box");
   await page.mouse.move(at.x + at.width - 4, at.y + 30);
@@ -223,5 +217,4 @@ test("dragging an open picker's thumb scrolls it and leaves it open", async ({ p
   await page.mouse.up();
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(list, "the picker is still open").toBeVisible();
-  await expect(settings, "so is what opened it").toBeVisible();
 });

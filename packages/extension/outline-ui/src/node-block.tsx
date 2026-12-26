@@ -16,7 +16,6 @@ import {
   type OutlineNode,
   pressKeepsKeyboard,
   resolveRowChrome,
-  RowActions,
   RowTabProvider,
   type SchemaIndex,
   shownNode,
@@ -27,7 +26,6 @@ import {
   useGraphRead,
   useNode,
   useNodePaletteOpen,
-  useNothingHovers,
   usePane,
 } from "@kb/ui-sdk";
 import { extensionNodeId } from "@kb/model";
@@ -48,6 +46,8 @@ import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
+import { ViewControl } from "./view-control";
+import { useViewSaid } from "./view-toolbar-shown";
 
 interface NodeBlockProps {
   nodeId: string;
@@ -183,13 +183,12 @@ export const NodeBlock = memo(function NodeBlock({
   // The view the shown node's children are shown in: the frame is the shown node.
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
+  const viewSaid = useViewSaid(shownId, frameView);
   // The view the shown node's tag opens it in: on its tag's chip, and how the row shows the node.
   const opening = useRowOpening(shown);
   // The view the shown node's tag draws its row as, in place of its text.
   const rowView = useRowView(shown);
   const pane = usePane();
-  // A finger's row has no room for the whole toolbar over its words: a gear there.
-  const touched = useNothingHovers();
 
   if (!node || !shown) return null;
 
@@ -202,6 +201,7 @@ export const NodeBlock = memo(function NodeBlock({
     open,
     showDebugFields,
     revealed: opening?.revealed,
+    viewSaid,
   });
 
   const block = (
@@ -212,7 +212,7 @@ export const NodeBlock = memo(function NodeBlock({
       data-instance-key={instanceKey}
     >
       <div className="relative flex items-center" onClickCapture={handleShiftClick}>
-        {/* The row's line, which its toolbar shows with: never the rows under it. */}
+        {/* The row's line, which its view control shows with: never the rows under it. */}
         <div className="group/node relative flex-1 min-w-0">
           <NodeRow
             depth={depth}
@@ -250,6 +250,11 @@ export const NodeBlock = memo(function NodeBlock({
                 isActive={isActive}
                 tags={shown.tags}
                 rowView={rowView?.key ?? null}
+                trailing={
+                  chrome.showsViewControl ? (
+                    <ViewControl frameId={shownId} view={frameViewKey} by="node" />
+                  ) : undefined
+                }
                 textClassName={checkedTextClass(check)}
                 tagAction={
                   opening === null
@@ -266,11 +271,6 @@ export const NodeBlock = memo(function NodeBlock({
               />
             }
           />
-          {chrome.showToolbar && (
-            <RowActions touch="focus">
-              <ViewToolbar frameId={shownId} view={frameViewKey} tucked={touched} />
-            </RowActions>
-          )}
         </div>
       </div>
 
@@ -297,7 +297,7 @@ export const NodeBlock = memo(function NodeBlock({
 
           <FieldsSection nodeId={shownId} depth={depth} instanceKey={instanceKey} />
 
-          {chrome.showsQueryResults && (
+          {chrome.showsQueryResults ? (
             <QueryResultsSection
               nodeId={shownId}
               depth={depth}
@@ -305,6 +305,8 @@ export const NodeBlock = memo(function NodeBlock({
               frameInstanceKey={instanceKey}
               renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
             />
+          ) : (
+            <ViewToolbar frameId={shownId} depth={depth + 1} />
           )}
 
           <RowChildren nodeId={nodeId} instanceKey={instanceKey} depth={depth + 1} />

@@ -98,8 +98,10 @@ const host: BrowserHost = {
     ids: () => useDebugFieldsStore.getState().ids,
     toggle: (nodeId) => useDebugFieldsStore.getState().toggle(nodeId),
   },
-  viewSettingsFrame: () => useUiStore.getState().viewSettingsFrameId,
-  setViewSettingsFrame: (frameId) => useUiStore.getState().setViewSettingsFrameId(frameId),
+  viewToolbars: {
+    chosen: () => useUiStore.getState().viewToolbars,
+    show: (frameId, shown) => useUiStore.getState().showViewToolbar(frameId, shown),
+  },
   nodePaletteOpen: () => useUiStore.getState().nodePaletteOpen,
   nodePaletteStep: () => useUiStore.getState().nodePaletteStep,
   nodeCommands: (target, palette) => listNodeCommands(pageCommandContext(target, palette)),

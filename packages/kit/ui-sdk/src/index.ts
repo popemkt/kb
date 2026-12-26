@@ -17,7 +17,7 @@ export {
   useAppearance,
   useDebugFieldIds,
   useDebugFields,
-  useViewSettingsFrame,
+  useViewToolbarChosen,
   useFollow,
   useFrameView,
   useFrameViewNode,
@@ -204,12 +204,13 @@ export {
 export { type NodeTextPort } from "./components/node-text-port";
 export { NoFrame } from "./components/no-frame";
 export { NotFound } from "./components/not-found";
+export { ChoiceMenu, type ChoiceMenuProps } from "./components/choice-menu";
 export { PickerList } from "./components/picker-list";
 export { SearchField } from "./components/search-field";
 export { useTextTriggers } from "./components/use-text-triggers";
-export { Reveal, RowActions } from "./components/reveal";
+export { Reveal } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
-export { POPOVER_VALUE_CLASS, PopoverShell } from "./components/popover-shell";
+export { SETTING_VALUE_CLASS } from "./components/setting-value";
 export { OntologyPicker } from "./components/ontology-picker";
 export { type SidebarNavItem, SidebarRow, SidebarSection } from "./components/sidebar-row";
 export { OptionChip, TagChip, TagChipGroup } from "./components/tag-chip";

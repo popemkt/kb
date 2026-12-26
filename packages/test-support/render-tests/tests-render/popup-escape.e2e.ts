@@ -208,33 +208,22 @@ test("in a value: its options, its nodes and its calendar", async ({ page, reque
   }
 });
 
-test("on a page: the bar behind its gear, and a tag's list of fields", async ({
+test("on a page: its view toolbar and what that opens, and a tag's list of fields", async ({
   page,
   request,
 }) => {
   await page.goto(`/node/${ROW}`);
-  const gear = page.getByRole("button", { name: "View options" });
-  const bar = page.locator(`[data-view-toolbar="true"][data-frame-id="${ROW}"]`);
-  const openBar = async () => {
-    await page.locator('[data-zoom-title="true"]').hover();
-    await gear.click();
-  };
-  await closesOnEscape(page, bar, openBar);
-  await expect(gear).toBeFocused();
-  await closesOnEscape(page, bar, async () => {
-    await openBar();
-    await looseFocus(page);
-  });
-
-  // What the bar opened closes first, alone.
-  const settings = page.getByTestId("view-settings-popover");
-  await closesOnEscape(page, settings, async () => {
-    await openBar();
-    await bar.locator('[data-view-settings-button="true"]').click();
-  });
+  const bar = page.locator(`[data-view-toolbar="${ROW}"]`);
+  await page.locator('[data-zoom-title="true"]').hover();
+  await page.getByRole("button", { name: "Show view toolbar" }).click();
+  await expect(bar).toBeVisible();
+  // What the toolbar opened closes first, alone.
+  const menu = page.locator("[data-choice-menu]");
+  await closesOnEscape(page, menu, () => bar.getByRole("button", { name: "Filter" }).click());
   await expect(bar).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(bar).toBeHidden();
+  await expect(page.getByRole("button", { name: "Show view toolbar" })).toBeFocused();
 
   await invoke(request, "tag.define", { name: "escaped", id: "esc.tag" });
   await page.goto("/node/esc.tag");
@@ -269,12 +258,11 @@ test("a press in a frame beside the popup is a press elsewhere", async ({ page }
     frame.sandbox.add("allow-scripts");
     document.body.append(frame);
   });
-  await page.locator('[data-zoom-title="true"]').hover();
-  await page.getByRole("button", { name: "View options" }).click();
-  const bar = page.locator(`[data-view-toolbar="true"][data-frame-id="${ROW}"]`);
-  await expect(bar).toBeVisible();
+  await page.getByRole("button", { name: "Open search palette" }).click();
+  const search = page.getByRole("dialog", { name: "Search and open" });
+  await expect(search).toBeVisible();
   await page.locator("body > iframe").click();
-  await expect(bar).toBeHidden();
+  await expect(search).toBeHidden();
 });
 
 test("on a graph and a canvas: their menus, pickers and search", async ({ page, request }) => {

@@ -137,7 +137,7 @@ describe("palette command routing (characterization)", () => {
     useUiStore.setState({
       toasts: [],
       globalPaletteOpen: false,
-      viewSettingsFrameId: null,
+      viewToolbars: {},
     });
     useDebugFieldsStore.setState({ ids: new Set() });
     usePrefsStore.setState({ theme: "light", width: "centered" });
@@ -378,16 +378,16 @@ describe("palette command routing (characterization)", () => {
     expect(toasts()).toEqual(["select a frame first"]);
   });
 
-  it("view-filter opens the popover on the target frame", async () => {
+  it("view-filter shows the target frame's view toolbar", async () => {
     useGraphStore.setState({ rootNodeId: "n.root-a" });
     await run(SYSTEM_IDS.cmdViewFilter);
-    expect(useUiStore.getState().viewSettingsFrameId).toBe("n.root-a");
+    expect(useUiStore.getState().viewToolbars).toEqual({ "n.root-a": true });
   });
 
   it("view-filter with no frame toasts", async () => {
     await run(SYSTEM_IDS.cmdViewFilter);
     expect(toasts()).toEqual(["select a frame first"]);
-    expect(useUiStore.getState().viewSettingsFrameId).toBeNull();
+    expect(useUiStore.getState().viewToolbars).toEqual({});
   });
 
   it("an unknown id toasts rather than failing silently", async () => {

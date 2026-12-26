@@ -24,6 +24,7 @@ import { createLastChild } from "./editing-writes";
 import { Breadcrumbs } from "./breadcrumbs";
 import { FrameViewSlot } from "./frame-view-slot";
 import { NodeBlock } from "./node-block";
+import { ViewToolbar } from "./view-toolbar";
 import { QueryResultsSection } from "./query-results";
 import { NodeCommandPalette } from "./node-command-palette";
 import { NodeSections } from "./node-sections";
@@ -51,27 +52,36 @@ const ReferencesSection = lazy(() =>
  * The root's rows. The root is a frame like any other: its view shows its
  * rows, whether it is the workspace root or a zoomed-in node. A query's rows
  * are its results, as under a query row, and they are not children to add to.
+ * Its toolbar stands over the rows and not among them, so it stays, and keeps
+ * the keyboard, as another view is chosen on it.
  */
 function RootRows({ root, view }: { root: OutlineNode; view: FrameViewKey | null }) {
   const schema = usePageGraph(schemaOf);
-  const isQuery = isQueryNode(root);
-  const rows = isQuery ? (
-    <QueryResultsSection
-      nodeId={root.id}
-      depth={-1}
-      view={view}
-      renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
-    />
-  ) : (
-    <FrameViewSlot frameId={root.id} depth={0} />
-  );
-  // A table's or a board's cells are its own to walk; rows are a tree.
-  if (projectsRows(view)) return rows;
   const label = root.id === WORKSPACE_ROOT_ID ? "Home" : rowName(root, schema);
+  if (isQueryNode(root)) {
+    return (
+      <QueryResultsSection
+        nodeId={root.id}
+        depth={-1}
+        view={view}
+        treeLabel={label}
+        renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
+      />
+    );
+  }
+  const rows = <FrameViewSlot frameId={root.id} depth={0} />;
   return (
-    <RowTree label={label} empty={!isQuery && root.children.length === 0}>
-      {rows}
-    </RowTree>
+    <>
+      <ViewToolbar frameId={root.id} depth={0} />
+      {/* A table's or a board's cells are its own to walk; rows are a tree. */}
+      {projectsRows(view) ? (
+        rows
+      ) : (
+        <RowTree label={label} empty={root.children.length === 0}>
+          {rows}
+        </RowTree>
+      )}
+    </>
   );
 }
 
@@ -102,7 +112,7 @@ function CreateStrip({ parentId }: { readonly parentId: string }) {
 /**
  * Home (`__kb_root__`) is a virtual node with empty props — view.mode cannot
  * persist there, so home always renders the list of forest roots. Projected
- * views are available on zoomed/nested frames via ViewToolbar.
+ * views are available on zoomed/nested frames via ViewControl.
  */
 export function OutlineEditor({ root: rootProp }: { readonly root?: string | undefined }) {
   // Rooted at its own node in a pane, else at the outline's zoom.

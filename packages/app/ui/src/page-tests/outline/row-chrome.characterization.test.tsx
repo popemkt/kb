@@ -2,7 +2,7 @@
  * What a row shows, per node shape and per view mode.
  *
  * `NodeBlock` computed `hasFields`, `showsQueryResults`, `showsChildren`,
- * `hasFrameRows`, `isExpandable`, `showToolbar`, `projected` and `bulletIsRef`
+ * `hasFrameRows`, `isExpandable`, `showsViewControl`, `projected` and `bulletIsRef`
  * in its own body and then branched on all eight in JSX. These rows are that
  * decision, read off the DOM: which sections mount, whether the bullet promises
  * a toggle, and whether the create-child strip is offered.
@@ -23,6 +23,7 @@ import { SYSTEM_IDS } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
 import { resetOutlineStore, rowClosed } from "@/test-support/outline-store";
 import { framedAs, viewOptionNodes } from "@/fixtures/view-fields";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -129,7 +130,7 @@ describe("row chrome", () => {
     expect(has('[data-node-id="n.leaf"]')).toBe(true);
     // Enter at the end of the last child adds the next (DESIGN-UI.md → "A ghost row is an add row").
     expect(has('[data-create-child-zone="n.parent"]')).toBe(false);
-    expect(has('[data-view-toolbar="true"]')).toBe(false);
+    expect(has("[data-view-button]")).toBe(false);
     expect(toggles()).toBe(true);
   });
 
@@ -166,22 +167,33 @@ describe("row chrome", () => {
     expect(has('[data-create-child-zone="n.query"]')).toBe(false);
   });
 
-  it("a projected frame swaps the child list for the projection, and shows the toolbar", async () => {
+  it("a projected frame swaps the child list for the projection, and shows its view control", async () => {
     await expand("n.table");
     await render("n.table");
     expect(has('[data-table-view="true"]')).toBe(true);
-    expect(has('[data-view-toolbar="true"]')).toBe(true);
+    expect(has("[data-view-button]")).toBe(true);
     // The nested list is gone, and so is the create-child strip: rows are the
     // projection's business now.
     expect(has('[data-node-block="true"][data-node-id="n.row"]')).toBe(false);
     expect(has('[data-create-child-zone="n.table"]')).toBe(false);
   });
 
-  it("a collapsed projected frame shows no toolbar — chrome follows the rows", async () => {
+  it("a collapsed projected frame shows no view control — chrome follows the rows", async () => {
     await render("n.table");
     expect(rowClosed("n.table")).toBe(true);
-    expect(has('[data-view-toolbar="true"]')).toBe(false);
+    expect(has("[data-view-button]")).toBe(false);
     expect(has('[data-table-view="true"]')).toBe(false);
+  });
+
+  it("a list's row shows its view control once its toolbar is up, to hide it with", async () => {
+    await expand("n.parent");
+    await render("n.parent");
+    expect(has("[data-view-button]")).toBe(false);
+    await act(async () => useUiStore.getState().showViewToolbar("n.parent", true));
+    expect(has('[data-view-toolbar="n.parent"]')).toBe(true);
+    expect(has("[data-view-button]")).toBe(true);
+    await act(async () => useUiStore.setState({ viewToolbars: {} }));
+    expect(has('[data-view-toolbar="n.parent"]')).toBe(false);
   });
 
   it("a reference row's bullet takes the dashed ring", async () => {

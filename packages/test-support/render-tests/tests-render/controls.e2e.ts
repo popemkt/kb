@@ -6,7 +6,7 @@
 // mark is still the mark's, and on a device that forces its own colours what
 // is chosen and what is a colour still say so.
 import type { Locator, Page } from "playwright/test";
-import { expect, focusByKeys, pressQuiet, ringLostOn, settledBox, test } from "./harness-test.ts";
+import { expect, focusByKeys, ringLostOn, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const HELD = "render.controls.held";
@@ -76,10 +76,8 @@ const opacityOf = (element: Locator) =>
 const linked = (field: string, v: string) => [{ field, value: { t: "ref", v } }];
 
 test("a choice from a set shows that it opens, and that it has the focus", async ({ page }) => {
-  await page.goto(`/node/${ROOT}`);
-  await pressQuiet(page.locator("[data-view-toolbar-gear]").first());
-  await page.locator('[data-view-settings-button="true"]').first().click();
-  const choice = page.getByTestId("view-settings-popover").locator("select").first();
+  await page.goto("/settings");
+  const choice = page.locator("[data-main-region] select").first();
   const box = choice.locator("..");
   await expect(box.locator("svg")).toBeVisible();
   expect((await ringOf(box)).drawn).toMatch(/^none/);

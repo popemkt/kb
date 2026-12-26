@@ -1689,15 +1689,11 @@ row shows a hover padlock with the reason.
 
 **A query node's query is tucked away; its results are its content.** As
 Tana keeps a search node's expression behind "Edit query", the builder
-(`outline-ui/src/query-builder/`) is drawn only while open, and the control
-that opens it is the node's own view toolbar, beside its view modes and
-filters: a Query button (`data-query-toggle`, `aria-expanded`,
-`aria-controls` the builder). On a row the toolbar shows on hover or focus
-within, and stays while anything it opened is open. Where nothing hovers it
-is one gear, shown while the row holds focus, that opens it and folds as the
-gear of a page's head does. On a zoomed
-query page it sits in the header, one click from the query, never behind the
-plain list's gear. A zoomed query page draws the query's results as its
+(`outline-ui/src/query-builder/`) is drawn only while open, and the button
+that opens it (`data-query-toggle`, `aria-expanded`, `aria-controls` the
+builder) stands in the node's view control, beside the one that shows its
+[view toolbar](#the-view-toolbar), at the end of a query row's line and of a
+query page's title. A zoomed query page draws the query's results as its
 rows, as under a query row, and ends in a ghost row that adds a result, not a
 child: what it adds is a node the query answers, not a child of the query
 (Frame views → _Adding to a frame_). Open or closed is the outline's
@@ -1860,9 +1856,7 @@ An inline mark never moves it:
   values start on one line down the page. A name is drawn whole, wrapped
   where it must, because a family's settings read as sentences. The column is
   Settings' own, wider one (`--kb-setting-label`), and on a narrow screen the
-  ordinary 120px, which leaves a value its room. A view's settings popover
-  (`kb-view-settings`) draws whole names too, in a column a popover has room
-  for (`--kb-view-setting-label`). A
+  ordinary 120px, which leaves a value its room. A
   card (`view-card`) is narrow, so it takes a narrower column
   (`--kb-card-label`) and gives its values the room.
 - **A reference says its name first.** In a value the name of the node it
@@ -1882,39 +1876,73 @@ any, take that depth's columns.
 
 #### The page's title
 
-The page's head stacks four lines at depth 0, each with an empty glyph
+The page's head stacks three lines at depth 0, each with an empty glyph
 column, so each starts on the text column the page's rows start on:
 
-1. **The title**, which owns its whole line. It wraps only where the
-   column ends, and keeps its box while it is edited
-   ([Long text](#long-text)).
+1. **The title**, whose line it shares with one button only, its
+   [view control](#the-view-toolbar), at the line's end and level with the
+   title's first line. The title wraps before the control, so the two never
+   meet, and keeps its box while it is edited ([Long text](#long-text)).
 2. **Its description**, a line drawn only when it has one or one is being
    added ([A node's description](#outline-editor-i1)).
 3. **Its tags and owner**, a line drawn only when it has either. The tags
    have the whole line before they wrap.
-4. **Its view control**, on a line of its own.
-   - On a list page it is the one quiet gear, shown on hover or keyboard
-     focus of the head, and always where nothing hovers.
-   - On a projected view or a query page it is the whole toolbar. The view
-     is that page's content, and the toolbar holds its filters and query.
-   - The gear opens the bar, and is its × while it is open: one button
-     for both. The keyboard goes with it: to the bar's first view, and
-     back to the gear.
-   - A bar the gear opened is a popover, though it stands in the page:
-     nobody left it there, so Escape folds it wherever the keyboard is, and
-     so does a press elsewhere ([Popovers dismiss one
-     way](#cross-surface-polish-i5)). What it opens closes first: Escape in the view
-     settings closes those and leaves the bar. The query builder it opened
-     counts as inside it. A bar shown whole is the page's, and stays.
 
 Its fields follow as depth-0 field rows, and its hidden fields line as
-depth-0 chips. Why: a title squeezed beside the toolbar wrapped to three
-lines in a narrow column while the toolbar took the rest. The toolbar
-beside it also moved where the title started. The toolbar is the page's
-control, not its name, so it gets a line of its own. A list page tucks the
-toolbar behind its gear, because a list is the default and the gear is
-enough to change it. A projected view shows the toolbar, because there the
-view is what the page is.
+depth-0 chips. Why: a title squeezed beside a whole toolbar wrapped to three
+lines in a narrow column while the toolbar took the rest, and moved where the
+title started. One button takes a letter's width from it.
+
+#### The view toolbar
+
+How a frame's rows are shown is its view, that view's settings and its
+filters, and all of it is set in the frame's view toolbar (`ViewToolbar`):
+one line of the page over the rows, between two hairlines, which takes a
+second line where it needs one. It stands in the page, as a query's builder
+does, so it covers nothing: showing it moves the rows under it down, and
+nothing else. Each frame has its own, so several can be shown at once. Under
+a query it stands beneath the builder: what is asked for, then how it is
+shown.
+
+- **Its control is one button at the end of the frame's own line**
+  (`ViewControl`), a page title's or an open row's, after its tags. It wears
+  the icon of the view the rows are in, and the line keeps it room, so it
+  covers no word and moves none. A row shown as a plain list has none, or
+  every open row would end in one: it has it while its toolbar is shown, or
+  its view leaves rows out, and the node menu shows the toolbar otherwise.
+  It is a [quiet action](#a-quiet-action-shows-and-presses-together), but on
+  a page shown as anything but a list, where the view is what the page is, it
+  is drawn at rest.
+- **It shows by itself while the view has a filter or a sort**, so a page
+  never shows fewer rows than its node holds, or another order, without
+  saying so. Otherwise it is tucked away. The control shows and hides it, and
+  so do the node menu and ⌘K ("Show view toolbar", "Filter…"); Escape in it
+  hides it and gives the keyboard back to the control. What the person chose
+  holds until the page is loaded again: it is the page's screen state
+  (`BrowserHost.viewToolbars`), never a write. Hidden while the view is
+  filtered, it leaves the control as a tinted funnel, drawn at rest: rows
+  are missing, and that is what says so.
+- **It holds the views, then a button per setting, then the filters.** Which
+  settings it has is the view's declaration, as what `frameRows` does with
+  the rows is: a setting is there when the view's params declare it. They are
+  the date field (`dateFieldId`), group by (`groupFieldId`), empty groups
+  (`hideEmpty`), sort (`sort`), fields (`display`), calculations (`calc`) and
+  rows a page (`pagesize`). A button is an icon, named by its tooltip, which
+  says what it is set to; it is tinted while it is set. Only a filter is in
+  words.
+- **Each opens one menu under itself** (`ChoiceMenu` in `@kb/ui-sdk`): a list
+  to pick from, searched once it has more than ten choices. A choice that
+  needs another goes on in the same menu: a filter's field and then its
+  value, a column and then its calculation. Sort and fields leave it open for
+  the next.
+- **A filter is a pill that says it.** A press on it says it again, and its ×
+  takes it away. It is a field and one of the values its rows hold, or the
+  words typed, looked for in a row's text and fields.
+
+Why it is in the page: the settings used to be a popover over the rows, which
+covered what they changed and held the filters where nobody saw them. A bar
+laid over the end of a row's line covered the row's words. Tana's view
+toolbar stands in the page for the same reasons.
 
 #### A ghost row is an add row
 
@@ -1958,8 +1986,8 @@ Enter.
 #### A quiet action shows and presses together
 
 A quiet action is a control its box offers but does not draw at rest: a
-value's remove and add, a tag chip's remove, a page head's View options, a
-row's view toolbar, a pane tab's close, an ontology member's Pin and
+value's remove and add, a tag chip's remove, a list's view control, a pane
+tab's close, an ontology member's Pin and
 Exclude, a day's "+", a table column's Calculate, what a ghost row says, a
 canvas card's ports. `Reveal` (`@kb/ui-sdk`) is the
 one way to hide one, but for an event line's choices, which still hide
@@ -1975,18 +2003,18 @@ hover anywhere else.
   onto it shows it. A row's box is its own line: a row under it does not
   show its actions.
 - **Where nothing hovers (`hover: none`), each says how it shows**
-  (`touch`). `rest` is always: View options, Link, Open as query, an
+  (`touch`). `rest` is always: a page's view control, Link, Open as query, an
   ontology's actions, a tab's close, a table's Calculate. `focus` is while its box holds focus,
   for the ones a page would otherwise draw one of per value, tag or row: a
-  tap on a value shows its remove and add. Pressing one keeps the focus that
+  tap on a value shows its remove and add, and one on an open row its view
+  control. Pressing one keeps the focus that
   shows it. A tap on a tag goes to it, so a finger removes one from the
   row's menu (_Remove tag…_).
 - **A finger's target is wider than the button.** On a coarse pointer an icon
   button in a `Reveal`, or in any other group that is `kb-finger-targets` (a
   date picker's months, a chip's remove, a canvas page's way back), takes a
   press 44px wide by its line's height. Neighbours stand that far apart. The
-  view toolbar's views scroll, which cuts what stands out of them, so its
-  buttons are drawn that wide.
+  view toolbar is all buttons side by side, so its own are drawn that wide.
 
 **A value's remove and add stand inside its own column** (`.kb-value-actions`),
 at the end of the value's first line, in a row, on a card and in a table's cell
@@ -2013,14 +2041,12 @@ on the pointer.
   the value out.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
-Link on an unlinked mention or an outline row's view toolbar, are laid over
-the right end of its first line. They sit on the page's own ground, faded in
+Link on an unlinked mention, are laid over the right end of its first line. They sit on the page's own ground, faded in
 from the left, so the words under them stay legible up to them; a value's
 actions and a row's draw that ground the same way (`kb-laid-ground`), in forced
 colours too. Showing them never moves or rewraps a word of the row. The fade
-takes no press, so a click or tap beside them still reaches the row. Where
-nothing hovers a row's view toolbar is one gear, which opens the bar, since the
-whole bar would cover the row's words. The alternatives we rejected:
+takes no press, so a click or tap beside them still reaches the row. The
+alternatives we rejected:
 
 - an inline button: it pushed the row's words aside;
 - a reserved actions gutter: it shortens every row to keep space for an
@@ -4244,8 +4270,8 @@ The rules that hold everywhere, so no surface re-invents them:
   narrow one, which it may fill. So do a dialog and a canvas's node picker.
 - **Popovers dismiss one way.** Whatever is opened over the page for a
   moment is a popover: a menu, a picker, a modal, ⌘K, the list under a text
-  or an input being typed in (`PickerList` as a popover), the bar behind a
-  view's gear, the sheet a part of a gallery scene opens in, the sidebar
+  or an input being typed in (`PickerList` as a popover), a view toolbar's
+  menu of choices, the sheet a part of a gallery scene opens in, the sidebar
   where it floats. Every one dismisses
   through `@kb/ui-sdk`'s `useDismiss`, never a listener of its own, so one
   Escape closes it, wherever the keyboard is. The
@@ -4280,8 +4306,8 @@ The rules that hold everywhere, so no surface re-invents them:
   a value in its place (a date with its calendar) keeps or puts back the
   value, as any value does. A dock is a tool window, open until its toggle or
   its own close, where it floats too. A tool that is used on what is beside
-  it (the graph's search, a chart's spec) stays for a press there, and Escape
-  in it closes it.
+  it (the graph's search, a chart's spec, a frame's view toolbar) stays for a
+  press there, and Escape in it closes it.
 - **One Escape is enough.** Something else may take the first one, and the
   page then hears it all the same (`packages/app/ui/src/lib/escape.ts`), as
   a pressed one where the person was typing, so a popover, a row or a value
@@ -4890,29 +4916,17 @@ how the stored name resolves to the key among them.
   narrows them by its filter (DESIGN.md → View nodes), and a view sorts, groups its columns by a field, or pages exactly
   when its params declare `sort`, `groupFieldId` or `pagesize`. The
   toolbar, the node menu and the `view-as` commands list the provided frame
-  views by their pickers. On a page head the toolbar sits beside the title
-  while both fit, the title keeping a few words' width (8rem), and on its
-  own line under it when they do not. It stays
-  one row: in a head narrower than 30rem (its `viewbar` container) each view
-  shows its icon only, named by its label (`aria-label`, tooltip), and in a
-  toolbar that still does not fit the views scroll sideways, so its Query,
-  its settings and its × stay in sight. A view has one icon wherever it is
+  views by their pickers. A view has one icon wherever it is
   picked, and no two frame views share one. Every one of them, the toolbar's settings
   included, writes the frame's view node (`planEditFrameView`), making it on
   the first edit; none writes the frame's own props. A view node's
   settings are fields its seed hides from field rows (DESIGN.md → Data
   model → field visibility), since the toolbar draws and writes them; its
-  debug fields show them where it is filed. The toolbar's gear (and ⌘K
-  "Filter…") opens the frame's one view settings popover
-  (`ViewSettingsPopoverHost`): above the filters every view reads, a section
-  for each setting the view's params declare, group by (`groupFieldId`),
-  empty groups (`hideEmpty`), fields (`display`) and page size
-  (`pagesize`), so which controls a view
-  offers is its declaration, as what `frameRows` does is. Each is drawn
-  with the query builder's slot (`ChoiceSlot` over the one node picker):
-  a field is picked from the rows' fields, those their tags template first;
-  the fields shown are chips, removed one by one and added from the same
-  candidates, and "tags' fields" names none again. A board with no group
+  debug fields show them where it is filed. What the toolbar offers, and
+  where it stands, is [The view toolbar](#the-view-toolbar). A field is
+  picked from the rows' fields, those their tags template first; a view
+  naming no fields shows those the rows' tags declare, and "Default" names
+  none again. A board with no group
   field lays its rows out as lanes (_Lanes_, below). A view node is
   one node however many hosts name it, so editing it — from any host's
   toolbar or its own row — edits it for every host that names it; a host
@@ -4988,8 +5002,7 @@ how the stored name resolves to the key among them.
     `__empty__` for "No <field>". A key for a value no group has now does
     nothing and stays.
   - `hideEmpty` (`sys.f.view.hideEmpty`) leaves out the groups no row
-    falls in. The view settings popover draws it as a section, because the
-    params declare it.
+    falls in.
 
   A folded group keeps its header and count and draws none of its rows, so
   the row walk (`frameRows`) skips them too. The header's chevron is a
@@ -5048,11 +5061,9 @@ how the stored name resolves to the key among them.
   "Calculate", a [quiet action](#a-quiet-action-shows-and-presses-together).
   A cell with one shows the calculation's name,
   the button that changes it, and its result, the button that copies the
-  number as shown (`copyText`). Choosing is a view setting, so both
-  buttons open the frame's view settings popover, whose calculations
-  section (drawn because the params declare `calc`) holds a slot per field
-  column over the calculations it offers, and "None", as every other
-  setting is chosen. A stored calculation its column no longer offers
+  number as shown (`copyText`). Either way the choices, and "None", open in a
+  menu under the cell, the one the toolbar opens for the column
+  (`calculationSetting`). A stored calculation its column no longer offers
   shows nothing, and stays.
 - _Adding to a frame._ Where a frame's rows are drawn by something other
   than the list's own rows, its add row
@@ -5137,9 +5148,9 @@ how the stored name resolves to the key among them.
   day it does not show is not drawn, and the row walk does not reach it.
   Two settings sit on the view node beside the filters:
   - `dateFieldId` (`sys.f.view.dateField`), the field the rows are dated
-    by. The view settings popover offers the rows' fields of type date. With
+    by. The view toolbar offers the rows' fields of type date. With
     none chosen, every row waits in the list and the calendar says to choose
-    one, with a button that opens the popover.
+    one, with a button that shows the toolbar.
   - `span` (`sys.f.view.span`): `day`, `week` or `month`, a month when
     none is stored. The calendar's own header switches it, a segmented
     control as the routines calendar's.
@@ -5286,10 +5297,7 @@ A page overlay is chrome too, with no toggle: something a plugin mounts once
 for the whole page, beside every pane, such as a popover host that portals to
 the document. A plugin contributes it to `OverlayPoint` (`ui.overlays`) as
 `{order, Component}`, and the shell (`src/overlays.tsx`) mounts every one, in
-`order`. The first is the outline's frame view settings popover host, which
-the toolbar's gear and the "Filter…" command open on a frame. The outline is a
-required family, so the page loads its browser half on every convergence, and
-its host is mounted on every page, as it was when the shell mounted it.
+`order`.
 
 The first dock is the agent's chat (`@kb/agent-ui`), the optional `agent`
 plugin. It draws the conversation the agent channel reports

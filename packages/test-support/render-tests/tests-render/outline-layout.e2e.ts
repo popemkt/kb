@@ -142,7 +142,7 @@ for (const width of [1280, 390]) {
   });
 }
 
-/** The control's line, the open bar, its frame's line, the head and the page's first row. */
+/** The view control, the open toolbar, the page's head and its first row. */
 const rects = (page: Page) =>
   page.evaluate(() => {
     // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate serializes this callback, so its helpers live inside it
@@ -153,83 +153,84 @@ const rects = (page: Page) =>
     return {
       control: box("[data-view-control]"),
       bar: box("[data-view-toolbar]"),
-      // The open bar, or the frame its gear stands in: their line, not their width.
-      frame: (() => {
-        const frame =
-          document.querySelector("[data-view-toolbar]") ??
-          document.querySelector("[data-view-toolbar-gear]")?.parentElement;
-        const r = frame?.getBoundingClientRect();
-        return r === undefined ? null : { y: r.y, height: r.height };
-      })(),
       head: box("[data-zoomed-root-header]"),
       row: box('[data-node-row="true"]'),
     };
   });
 
-// The view control's line under the title (DESIGN-UI.md → The page's title):
-// opening it, hovering it, choosing a view and closing it move nothing, not
-// the bar's line, not the head, not the row under it.
-test.describe("the view control holds still", () => {
+/** The views the toolbar offers, by name. */
+const modesOf = (page: Page) =>
+  page
+    .locator("[data-mode-button]")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-mode-button")));
+
+// The view toolbar (DESIGN-UI.md → The view toolbar): it stands in the page,
+// so showing it moves the rows under it down and nothing else, hiding it puts
+// them back, and nothing in it moves while it is used.
+test.describe("the view toolbar holds still", () => {
   async function seedPage(request: APIRequestContext): Promise<string> {
     const add = async (text: string, parent: string) =>
       (await invokeGrid<{ id: string }>(request, "node.add", { text, parent })).id;
-    const id = await add("A page with a view control", "render.fixture.root");
+    const id = await add("A page with a view toolbar", "render.fixture.root");
     await add("Its first row", id);
     await add("Its second row", id);
     return id;
   }
 
-  test("on a list page, through its gear, its views and its close", async ({ page, request }) => {
+  test("shown, it covers nothing and moves only the rows; hidden, they are back", async ({
+    page,
+    request,
+  }) => {
     await page.goto(`/node/${await seedPage(request)}`);
-    await expect(page.locator("[data-view-toolbar-gear]")).toHaveCount(1);
+    const control = page.locator("[data-view-button]").first();
+    await expect(control).toHaveCount(1);
     await page.mouse.move(0, 0);
     const rest = await rects(page);
-    const still = async (state: string) => {
-      const now = await rects(page);
-      expect(now.control, `${state}: the control's line`).toEqual(rest.control);
-      expect(now.frame, `${state}: the bar's frame`).toEqual(rest.frame);
-      expect(now.head, `${state}: the head`).toEqual(rest.head);
-      expect(now.row, `${state}: the row under it`).toEqual(rest.row);
-    };
     await page.locator("[data-zoom-title]").hover();
-    await still("the head hovered");
-    await page.locator("[data-view-toolbar-gear]").click();
+    expect(await rects(page), "the head hovered").toEqual(rest);
+    await control.click();
     await expect(page.locator("[data-view-toolbar]")).toBeVisible();
-    await still("the gear opened");
-    for (const mode of await page
-      .locator("[data-mode-button]")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("data-mode-button")))) {
+    const shown = await rects(page);
+    expect(shown.control, "the control").toEqual(rest.control);
+    expect(shown.head, "the head").toEqual(rest.head);
+    const [bar, row] = [present(shown.bar, "the toolbar"), present(shown.row, "the first row")];
+    expect(row.y, "the rows stand under it").toBeGreaterThanOrEqual(bar.y + bar.height);
+    for (const mode of await modesOf(page)) {
       await page.locator(`[data-mode-button="${mode}"]`).hover();
-      await still(`${mode} hovered`);
+      expect(await rects(page), `${mode} hovered`).toEqual(shown);
     }
-    await page.locator('[aria-label="Collapse view options"]').click();
-    await expect(page.locator("[data-view-toolbar-gear]")).toHaveCount(1);
+    await control.click();
+    await expect(page.locator("[data-view-toolbar]")).toHaveCount(0);
     await page.mouse.move(0, 0);
-    await still("closed with ×");
+    expect(await rects(page), "hidden again").toEqual(rest);
   });
 
-  test("on a page shown as a view, choosing each view", async ({ page, request }) => {
+  test("choosing each view moves nothing of the head or the views", async ({ page, request }) => {
     await page.goto(`/node/${await seedPage(request)}`);
-    await pressQuiet(page.locator("[data-view-toolbar-gear]"));
+    await pressQuiet(page.locator("[data-view-button]").first());
     const table = page.locator('[data-mode-button="table"]');
     await table.press("Enter");
-    await expect(page.locator('[data-view-toolbar][data-active-mode="table"]')).toBeVisible();
-    // Quiet on a list, drawn at rest on a table: it is one control, and keeps the keyboard.
+    await expect(table).toHaveAttribute("aria-pressed", "true");
+    // The toolbar stays for the next view, and keeps the keyboard.
     await expect(table).toBeFocused();
-    await page.mouse.move(0, 0);
-    const first = await rects(page);
-    const modes = await page
-      .locator("[data-mode-button]")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("data-mode-button")));
-    for (const mode of [...modes.filter((m) => m !== "list" && m !== "table"), "table"]) {
-      await page.locator(`[data-mode-button="${mode}"]`).click();
-      await expect(page.locator(`[data-view-toolbar][data-active-mode="${mode}"]`)).toBeVisible();
+    const at = async (mode: string | null) => {
       await page.mouse.move(0, 0);
-      const now = await rects(page);
-      expect(now.bar, `${mode} chosen: the bar`).toEqual(first.bar);
-      expect(now.head, `${mode} chosen: the head`).toEqual(first.head);
-      await page.locator(`[data-mode-button="${mode}"]`).hover();
-      expect((await rects(page)).bar, `${mode} hovered: the bar`).toEqual(first.bar);
+      const { x, y } = present(
+        await page.locator(`[data-mode-button="${mode}"]`).boundingBox(),
+        `${mode}'s button`,
+      );
+      return { x, y, head: (await rects(page)).head };
+    };
+    const modes = await modesOf(page);
+    const first = new Map<string | null, Awaited<ReturnType<typeof at>>>();
+    for (const mode of modes) first.set(mode, await at(mode));
+    for (const mode of modes) {
+      await page.locator(`[data-mode-button="${mode}"]`).click();
+      await expect(page.locator(`[data-mode-button="${mode}"]`)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(await at(mode), `${mode} chosen`).toEqual(first.get(mode));
     }
   });
 });
@@ -632,22 +633,28 @@ function gridDrift(page: Page) {
     // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate serializes this callback, so its helpers live inside it
     const words = (el: Element) => el.textContent.trim().slice(0, 32);
 
-    // The page's head: its title, tags and view control on the text column,
-    // the title owning its whole line.
+    // The page's head: its title and tags on the text column, and its view
+    // control at the end of the title's first line.
     const checkHead = () => {
       const title = head.querySelector("[data-zoom-title]");
       near("title", textAt(0), firstLetter(title)?.left);
-      near("title's line end", headBox.right, title?.getBoundingClientRect().right);
       near(
         "title's tags",
         textAt(0),
         head.querySelector("[data-tag-chip]")?.getBoundingClientRect().left,
       );
-      const control = head.querySelector("[data-view-control]");
-      near("view control", textAt(0), control?.getBoundingClientRect().left);
-      const titleBottom = title?.getBoundingClientRect().bottom ?? 0;
-      if ((control?.getBoundingClientRect().top ?? 0) < titleBottom)
-        off.push("view control: beside the title");
+      const control = head.querySelector("[data-view-control]")?.getBoundingClientRect();
+      near("view control's end", headBox.right, control?.right);
+      if ((control?.left ?? 0) < (title?.getBoundingClientRect().right ?? 0))
+        off.push("view control: over the title");
+      const line = firstLetter(title);
+      if (
+        Math.abs(
+          (centre(head.querySelector("[data-view-button]"))?.y ?? 0) -
+            (line === null ? 0 : line.top + line.height / 2),
+        ) > 3
+      )
+        off.push("view control: off the title's first line");
     };
 
     // Rows: the bullet on the glyph column, a box one step in, the text after.

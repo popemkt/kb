@@ -376,14 +376,11 @@ const GLOBAL_COMMANDS: readonly Command[] = [
     },
   },
   {
-    // Portal host (the outline's ViewSettingsPopoverHost overlay) anchors to
-    // toolbar/frame row; if no DOM host exists it toasts and clears — never a
-    // silent no-op.
     id: SYSTEM_IDS.cmdViewFilter,
     menu: GLOBAL,
     run: (ctx) =>
       withFrame(ctx, (frameId) => {
-        ctx.ui.setViewSettingsFrameId(frameId);
+        ctx.ui.showViewToolbar(frameId, true);
       }),
   },
   {
@@ -762,7 +759,7 @@ const NODE_COMMANDS: readonly NodeCommand[] = [
     menu: nodeMenu("view", 90),
     faceOf: SYSTEM_IDS.cmdViewFilter,
     chrome: () => ({ label: "Filter…", icon: <MagnifyingGlassIcon size={14} /> }),
-    run: (ctx) => nodeAction(ctx, (nodeId) => ctx.ui.setViewSettingsFrameId(nodeId)),
+    run: (ctx) => nodeAction(ctx, (nodeId) => ctx.ui.showViewToolbar(nodeId, true)),
   },
   {
     id: "group-by",
