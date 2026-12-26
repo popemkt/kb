@@ -504,7 +504,8 @@ be kept, never how it is sent.
   so what the page holds is never older than its name. A server that gives no
   name is asked at each `hello`. The migrations are the manifest's families',
   so the page asks for them once it has the manifest, and again when it moves
-  ([Settings](#settings)).
+  ([Settings](#settings)). The page asks for the listing without the actions'
+  JSON Schemas, which nothing on it reads.
 
 ## SubscriptionHub — the "other apps can subscribe" layer
 

@@ -32,6 +32,8 @@ const row = (name: string) =>
 /** A server that stands at a manifest, and says which on a socket and in every answer. */
 class Server {
   asked: string[] = [];
+  /** What each action was last asked with. */
+  readonly inputs = new Map<string, unknown>();
   families = ["first"];
   manifest = "server.0";
   socket = new FakeWsSocket();
@@ -64,8 +66,9 @@ class Server {
     this.socket.deliver({ op: "manifest-changed", ...this.at() });
   }
 
-  answer(id: string): Promise<unknown> {
+  answer({ id, input }: { id: string; input?: unknown }): Promise<unknown> {
     this.asked.push(id);
+    this.inputs.set(id, input);
     const output =
       id === "kb.manifest"
         ? { actions: [], views: [], extensions: this.families.map(row) }
@@ -107,7 +110,7 @@ describe("what a load asks for once (acceptance)", () => {
     // The page's own socket never opens: a test opens one of its own, when it says.
     g.WebSocket = FakeWsSocket;
     setFetchGraphSnapshot(() => Promise.resolve(SNAPSHOT));
-    setPostAction(({ id }) => server.answer(id) as never);
+    setPostAction((invocation) => server.answer(invocation) as never);
   });
 
   afterAll(() => {
@@ -156,6 +159,8 @@ describe("what a load asks for once (acceptance)", () => {
     await until(() => useMigrationsStore.getState().reading !== null);
     await settle();
     expect(server.times("kb.manifest")).toBe(1);
+    // Nothing the page draws reads an action's schemas, two thirds of the listing.
+    expect(server.inputs.get("kb.manifest")).toEqual({ schemas: false });
     expect(server.times("migration.list")).toBe(1);
     client.disconnect();
   });

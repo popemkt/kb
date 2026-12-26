@@ -157,9 +157,12 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // server stands at. An earlier page ignores the name and reads the manifest at
 // every hello, and a page reads that of a server that gives none so too: no
 // new protocol.
+// `kb.manifest` leaves out the actions' schemas when it is asked to, and a
+// listing may come without them. An earlier server lists them all the same,
+// and an earlier page asks for them: no new protocol.
 const RECORDED = {
   protocol: 15,
-  fingerprint: "a5659b0e374caf3cc51af87055d7873ed873d11a6769c27d8ab4cfa9a8992b7f",
+  fingerprint: "d12026495c7be0f24296047cc078be657e12c49efa21d1ef98514d9bc3131afb",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

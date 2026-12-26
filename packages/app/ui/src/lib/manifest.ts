@@ -63,10 +63,11 @@ export type ManifestRead =
  * anything about it yet. The boot asks this beside the graph, and only
  * once the graph came does it follow the answer, or log why there is none
  * ({@link loadManifest}); without a graph, the read is dropped unheard
- * (`components/App.tsx`).
+ * (`components/App.tsx`). The page draws no form from an action's schema, so
+ * it asks for none (`schemas`).
  */
 export async function readManifest(): Promise<ManifestRead> {
-  const response = await postAction({ id: kbManifestDef.id, input: {} }).catch(
+  const response = await postAction({ id: kbManifestDef.id, input: { schemas: false } }).catch(
     (error: unknown) => ({ unreachable: String(error) }) as const,
   );
   if ("unreachable" in response)
