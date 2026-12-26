@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { boxesOf, placeAt, placeBadges, type Drawing, type Mark } from "./marks";
+import { boxesOf, boxOf, placeAt, placeBadges, type Drawing, type Mark } from "./marks";
 
 const box = (x: number, y: number, width = 100, height = 100) => ({ x, y, width, height });
 const marks: readonly Mark[] = [
@@ -7,6 +8,28 @@ const marks: readonly Mark[] = [
   { point: "view", boxes: [box(0, 0, 500, 500)] },
   { point: "panel", boxes: [box(200, 200), box(350, 200)] },
 ];
+
+/** An element that measures as `at`, holding `children`; written longer than it is drawn, as a cut name is. */
+function element(at: ReturnType<typeof box>, ...children: HTMLElement[]): HTMLElement {
+  const made = document.createElement("div");
+  made.getBoundingClientRect = () => new DOMRect(at.x, at.y, at.width, at.height);
+  made.append(...children);
+  return made;
+}
+
+describe("boxOf", () => {
+  const nothing = box(0, 0, 0, 0);
+
+  it("goes round what is drawn inside an element laid out as nothing, however deep", () => {
+    const section = element(
+      nothing,
+      element(box(10, 100, 200, 20), element(box(30, 100, 900, 20))),
+      element(nothing, element(box(10, 130, 200, 30))),
+      element(nothing),
+    );
+    expect(boxOf(section)).toEqual(box(10, 100, 200, 60));
+  });
+});
 
 describe("placeBadges", () => {
   it("numbers in order, inside the top right corner, and moves one off another", () => {
