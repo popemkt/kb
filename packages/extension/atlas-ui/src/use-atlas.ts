@@ -35,13 +35,17 @@ export interface AtlasReading {
   readonly problem: string | null;
 }
 
-type Server = { readonly report: ExtensionReport } | { readonly problem: string } | null;
+type Server = { readonly report: ExtensionReport } | { readonly problem: string };
 
 async function readServer(): Promise<Server> {
-  const receipt = await invokeAction("extension.list");
-  if (receipt.status === "failed") return { problem: receipt.message };
-  const parsed = ExtensionReportSchema.safeParse(receipt.output);
-  return parsed.success ? { report: parsed.data } : { problem: parsed.error.message };
+  try {
+    const receipt = await invokeAction("extension.list");
+    if (receipt.status === "failed") return { problem: receipt.message };
+    const parsed = ExtensionReportSchema.safeParse(receipt.output);
+    return parsed.success ? { report: parsed.data } : { problem: parsed.error.message };
+  } catch (error) {
+    return { problem: String(error) };
+  }
 }
 
 const NOTHING_SERVED: AtlasReading["served"] = {};
@@ -60,20 +64,12 @@ function pageHalf(): ReturnType<typeof readPage> {
 }
 
 export function useAtlas(): AtlasReading {
-  const [server, setServer] = useState<Server>(null);
+  const [server, setServer] = useState<Server | null>(null);
   const [served, setServed] = useState(NOTHING_SERVED);
   useEffect(() => {
-    let live = true;
-    const read = async () => {
-      const next = await readServer().catch((error: unknown) => ({ problem: String(error) }));
-      if (live) setServer(next);
-    };
-    void read();
-    const unsubscribe = browserHost().subscribeManifest(() => void read());
-    return () => {
-      live = false;
-      unsubscribe();
-    };
+    const report = browserHost().serverReading(readServer, setServer, (next) => "problem" in next);
+    void report.ask();
+    return report.follow();
   }, []);
   useEffect(() => {
     let live = true;

@@ -18,7 +18,6 @@ import {
   logWarn,
   syncUiPlugins,
 } from "@kb/ui-sdk";
-import { latestRead } from "@/lib/latest-read";
 
 import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES, BUNDLED_CAPABILITIES } from "@kb/bundled";
 /**
@@ -92,10 +91,11 @@ import { procedureUiPlugin } from "@/components/procedure/plugin";
 import { settingsUiPlugin } from "@/components/prefs/settings-plugin";
 import { servedModules } from "@/served-modules";
 
-import { servedManifest, subscribeManifest } from "@/lib/manifest";
+import { servedManifest } from "@/lib/manifest";
 import { storedShortcutsUiPlugin } from "@/stored-shortcuts";
 import { screenUiPlugin } from "@/screen";
 import { invokeSettled } from "@/session/runtime";
+import { serverReading } from "@/stores/server-reading";
 import { useUiStore } from "@/stores/ui.store";
 import { webMcpUiPlugin } from "@/webmcp";
 
@@ -357,8 +357,8 @@ function unloadable(key: string, name: string, why: string): Plugin {
  * from: the same row answers the same plugin value, so a converged kernel
  * is left as it is, and a page half served from new bytes (a new path)
  * resolves anew and replaces it (`Kernel.sync`). A failure is not kept:
- * it is tried again at the next convergence, so one that was passing (a
- * chunk the network dropped) recovers without a reload.
+ * it is tried again at the next convergence, and once kb is back, so one
+ * that was passing (a chunk the network dropped) recovers without a reload.
  */
 const resolved = new Map<string, Plugin>();
 
@@ -382,27 +382,25 @@ async function loadEntry(row: ExtensionRow): Promise<Plugin | null> {
   }
 }
 
-/** The latest convergence, done once the kernel holds what it was started for. */
-let settling: Promise<void> = Promise.resolve();
-
-/** Resolve entries first; only the latest requested set may replace the page kernel. */
-const converge = latestRead(
-  (rows: readonly ExtensionRow[]) => Promise.all(loadable(rows).map(loadEntry)),
+/**
+ * The browser entries the page follows its server for: resolved first, and
+ * only the latest asked for replace the page kernel's. The asking failed
+ * when any family's entry could not be had.
+ */
+const converging = serverReading(
+  () => Promise.all(loadable(followedExtensions()).map(loadEntry)),
   (entries) => {
     syncUiPlugins([...CORE_UI_PLUGINS, ...entries.filter((entry) => entry !== null)]);
     selectRoles();
   },
+  (entries) => {
+    const failures = new Set<Plugin | null>(unloadables.values());
+    return entries.some((entry) => failures.has(entry));
+  },
 );
 
-/**
- * Done once the kernel holds the plugins for the extensions the page follows
- * now: the latest convergence, and any started while it ran.
- */
-export async function extensionsSettled(): Promise<void> {
-  const current = settling;
-  await current;
-  if (current !== settling) await extensionsSettled();
-}
+/** Done once the kernel holds the plugins for the extensions the page follows now. */
+export const extensionsSettled = converging.settled;
 
 const selectRoles = () => configureUiRoles((id) => useGraphStore.getState().index?.getNode(id));
 
@@ -414,15 +412,12 @@ const selectRoles = () => configureUiRoles((id) => useGraphStore.getState().inde
  */
 export function startUiPlugins(): () => void {
   followColorTokens();
-  const sync = () => {
-    settling = converge(followedExtensions());
-  };
   selectRoles();
-  sync();
-  const stopManifest = subscribeManifest(sync);
+  void converging.ask();
+  const stopServer = converging.follow();
   const stopGraph = useGraphStore.subscribe(selectRoles);
   return () => {
-    stopManifest();
+    stopServer();
     stopGraph();
   };
 }

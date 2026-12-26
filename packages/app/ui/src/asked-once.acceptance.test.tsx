@@ -3,7 +3,8 @@
  * early, and once"): the manifest, and the migrations its families declare.
  * Each is asked for again only when the server stands at another manifest,
  * which the page hears of on its socket, so one that moved between the
- * page's read and its socket's opening still arrives.
+ * page's read and its socket's opening still arrives. What failed while kb
+ * was away is the exception: it is asked for again when kb is back.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -16,6 +17,7 @@ import { until } from "@/test-support/until";
 const { App } = await import("@/components/App");
 const { setFetchGraphSnapshot } = await import("@/api/graph");
 const { setPostAction } = await import("@/api/action");
+const { Unreached } = await import("@/api/reach");
 const { createLiveClient } = await import("@/api/live");
 const { servedManifest } = await import("@/lib/manifest");
 const { useMigrationsStore } = await import("@/stores/migrations.store");
@@ -26,15 +28,19 @@ const SNAPSHOT: GraphSnapshot = {
   rev: 1,
   nodes: [{ id: "n.a", text: "a note", props: {}, children: [], createdAt: ISO, updatedAt: ISO }],
 };
-const row = (name: string) =>
-  extensionRow({ name, label: name }, { source: "fixture", origin: { kind: "own" } }, false);
+const row = (name: string, loaded: boolean) =>
+  extensionRow({ name, label: name }, { source: "fixture", origin: { kind: "own" } }, loaded);
 
 /** A server that stands at a manifest, and says which on a socket and in every answer. */
 class Server {
   asked: string[] = [];
   /** What each action was last asked with. */
   readonly inputs = new Map<string, unknown>();
+  /** What each of these is asked does not arrive. */
+  lost: readonly string[] = [];
   families = ["first"];
+  /** The families it also reports, whose browser halves the page loads. */
+  loaded: readonly string[] = [];
   manifest = "server.0";
   socket = new FakeWsSocket();
   private readonly names: boolean;
@@ -69,19 +75,43 @@ class Server {
   answer({ id, input }: { id: string; input?: unknown }): Promise<unknown> {
     this.asked.push(id);
     this.inputs.set(id, input);
-    const output =
-      id === "kb.manifest"
-        ? { actions: [], views: [], extensions: this.families.map(row) }
-        : id === "migration.list"
-          ? { migrations: [] }
-          : {};
-    return Promise.resolve({ status: "succeeded", id, output, rev: 1, ...this.at() });
+    if (this.lost.includes(id)) return Promise.reject(new Unreached("lost"));
+    const outputs: Readonly<Record<string, unknown>> = {
+      "kb.manifest": {
+        actions: [],
+        views: [],
+        extensions: [
+          ...this.families.map((name) => row(name, false)),
+          ...this.loaded.map((name) => row(name, true)),
+        ],
+      },
+      "migration.list": { migrations: [] },
+      "extension.list": { extensions: [], points: [], roles: [], failures: [] },
+      "extension.footprint": { rows: [] },
+      "extension.marketplace.list": { marketplaces: [] },
+    };
+    return Promise.resolve({
+      status: "succeeded",
+      id,
+      output: outputs[id] ?? {},
+      rev: 1,
+      ...this.at(),
+    });
   }
 }
 
 let server: Server;
 /** Give what an answer would start the time to start. */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+/** The connection drops and opens again, `between` being what the server does in the meantime. */
+async function reopen(between: () => void = () => {}): Promise<void> {
+  const dropped = server.socket;
+  await act(async () => dropped.drop());
+  between();
+  await until(() => server.socket !== dropped);
+  await act(async () => server.hello());
+  await settle();
+}
 const families = () => servedManifest()?.extensions.map(({ name }) => name);
 
 describe("what a load asks for once (acceptance)", () => {
@@ -196,19 +226,63 @@ describe("what a load asks for once (acceptance)", () => {
   it("a socket that opens again asks only a server that was replaced", async () => {
     server = new Server();
     const client = await load();
-    const reopen = async () => {
-      const dropped = server.socket;
-      await act(async () => dropped.drop());
-      await until(() => server.socket !== dropped);
-      await act(async () => server.hello());
-      await settle();
-    };
     await reopen();
     expect(server.times("kb.manifest")).toBe(1);
     server.compose(["replaced"], "another.0");
     await reopen();
     expect(families()).toEqual(["replaced"]);
     expect(server.times("kb.manifest")).toBe(2);
+    client.disconnect();
+  });
+
+  it.each([
+    // What is read together is asked again together.
+    ["the migrations", "/node/n.a", "migration.list", ["migration.list"]],
+    [
+      "Settings' extensions",
+      "/settings/extensions",
+      "extension.list",
+      ["extension.list", "extension.footprint"],
+    ],
+    [
+      "the marketplaces",
+      "/settings/extensions",
+      "extension.marketplace.list",
+      ["extension.marketplace.list"],
+    ],
+    ["the Atlas", "/atlas", "extension.list", ["extension.list"]],
+    ["Backdrop Studio", "/backdrops", "extension.list", ["extension.list"]],
+  ])(
+    "asks again for %s that failed while kb was away, and for nothing it has",
+    async (_reader, path, id, again) => {
+      server = new Server();
+      server.lost = [id];
+      server.loaded = ["atlas", "backdrops"];
+      dom.history.pushState({}, "", path);
+      const client = await load();
+      await until(() => server.times(id) > 0 && server.times("migration.list") > 0);
+      await settle();
+      let before = 0;
+      await reopen(() => {
+        server.lost = [];
+        before = server.asked.length;
+      });
+      expect(server.asked.slice(before)).toEqual(again);
+      // It has it now, so a connection that opens once more asks nothing.
+      await reopen();
+      expect(server.asked.slice(before)).toEqual(again);
+      expect(server.times("kb.manifest")).toBe(1);
+      client.disconnect();
+    },
+  );
+
+  it("holds the migrations it could not read, once kb is back", async () => {
+    server = new Server();
+    server.lost = ["migration.list"];
+    const client = await load();
+    await until(() => typeof useMigrationsStore.getState().reading === "string");
+    await reopen(() => (server.lost = []));
+    expect(useMigrationsStore.getState().reading).toEqual([]);
     client.disconnect();
   });
 

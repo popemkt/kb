@@ -25,6 +25,7 @@ import { appearanceIn, usePrefsStore } from "@/stores/prefs.store";
 import { nodeTextPort } from "@/stores/node-text-port";
 import { refLookIn } from "@/stores/ref-look";
 import { paneScreenPort } from "@/stores/screen.store";
+import { serverReading } from "@/stores/server-reading";
 import { useUiStore } from "@/stores/ui.store";
 import { currentWorkspace, useWorkspaceStore } from "@/stores/workspace.store";
 
@@ -116,6 +117,7 @@ const host: BrowserHost = {
   invoke,
   runCommand: runKeyCommand,
   subscribeManifest,
+  serverReading,
   actions: () => servedManifest()?.actions ?? null,
   servedModules,
   screen: paneScreenPort,

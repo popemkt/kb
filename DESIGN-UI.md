@@ -479,9 +479,11 @@ be kept, never how it is sent.
   a scene, a renderer, a chart's engine, Settings, a family that is off.
   An icon comes in the four weights kb draws, regular, bold, fill and
   duotone, and a build that finds another asked for fails
-  (`drawnIconWeights`). The `page-eager` budget holds the number of files,
-  their bytes and the bytes of the query engine's worker
-  (`page-bundle.test.ts`).
+  (`drawnIconWeights`). zod comes with its English words, which the page
+  gives it as it starts (`main.tsx`), so a refused input says what was
+  expected; its other languages load only for a page half that may name them.
+  The `page-eager` budget holds the number of files, their bytes and the
+  bytes of the query engine's worker (`page-bundle.test.ts`).
 - **Compressed when it is text.** A `200` whose type is script, style,
   markup, JSON or SVG and whose body is at least 1 KiB goes out in a coding
   the request's `Accept-Encoding` weighs highest (its q-values, `*` for a
@@ -519,6 +521,17 @@ be kept, never how it is sent.
   so the page asks for them once it has the manifest, and again when it moves
   ([Settings](#settings)). The page asks for the listing without the actions'
   JSON Schemas, which nothing on it reads.
+- **Asked again, when it failed.** What the page reads of what its server
+  composed is one kind of reading (`stores/server-reading.ts`; an extension's
+  page has it as `BrowserHost.serverReading`): the migrations, Settings'
+  report and marketplaces, the Atlas's and Backdrop Studio's reports, and the
+  browser halves of the families. It is asked again when the page reads the
+  manifest again. One that failed, because kb was away or a chunk did not
+  arrive, is also asked again when kb is back, which is what a waiting view
+  opens on: the live socket opening, or a moment later when it is open
+  already (`onReachable`, `stores/reload.ts`). What was read is not asked for
+  again, since a connection that only dropped moved nothing. One that fails
+  each time is asked once for each connection, not over and over.
 
 ## SubscriptionHub — the "other apps can subscribe" layer
 
@@ -5903,10 +5916,10 @@ the settings. The record of why is
   reading of `migration.list`, the action `kb migrate` prints and MCP
   calls, so the page shows the set the CLI lists, with the same states
   and the same pending (`stores/migrations.store.ts`). It is read once
-  the page has its manifest, when the families change (the manifest is read
-  again) and when Extensions opens. While any family declares a migration, it is
-  also read after each write, so a step taken on any surface moves both.
-  With none declared, a write costs no reading.
+  the page has its manifest and when Extensions opens, and follows the
+  server from then on ([Delivery](#delivery)). While any family declares a
+  migration, it is also read after each write, so a step taken on any
+  surface moves both. With none declared, a write costs no reading.
 - **A link into a part lands on its section.** A Settings path with a
   `#<address>` scrolls that section or group into view and opens its
   fold. The Migrations line uses it, as does the banner's link to a
@@ -9082,9 +9095,9 @@ it as kb's own are, and a family switched off takes its backdrops out.
     (`extension.list`'s rows with an `origin`: own, linked or installed)
     are a section of their own below kb's, each card saying
     _from <extension>_; the scene's header says it too. The report is
-    read again whenever the page reads the server's manifest again
-    (`BrowserHost.subscribeManifest`), so installing, trusting, switching
-    or removing one is drawn, even when no plugin of the page moves.
+    a reading that follows the server (`BrowserHost.serverReading`,
+    [Delivery](#delivery)), so installing, trusting, switching or removing
+    one is drawn, even when no plugin of the page moves.
   - **Refused.** A backdrop the page's check refused (Page-head
     backdrops → Read once, checked) is a card with no picture where its
     own would be: its name, its extension, and why, so one malformed

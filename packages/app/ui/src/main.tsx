@@ -1,5 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { config } from "zod";
+import english from "zod/v4/locales/en.js";
 import { App } from "@/components/App";
 import { startEscape } from "@/lib/escape";
 import { startScrollbars } from "@/lib/scrollbars";
@@ -25,6 +27,10 @@ function preloadInterLatin() {
   document.head.appendChild(link);
 }
 
+// zod gives itself its English words in a line the build drops, since zod
+// declares that loading it does nothing. Without them every refused input is
+// "Invalid input", with no reason (DESIGN-UI.md → Delivery, "In few files").
+config(english());
 preloadInterLatin();
 // A tab left open across a release keeps working; it reloads only when the
 // server speaks another wire protocol or a chunk is gone, once idle, and

@@ -5,9 +5,11 @@
  * worker's alone (DESIGN-UI.md → Replica queries), and the modules an
  * extension's page half reads are served whole, so a half may name anything
  * in them (DESIGN-UI.md → Extension UI halves): no eager chunk may carry
- * either. The worker carries the engine and what reads a family's values, and
- * no family's declaration. Each stays inside a byte budget, so a win on the
- * page's first load stays won (DESIGN-UI.md → Delivery).
+ * either. What the page does carry is zod's English words, without which a
+ * refused input gives no reason. The worker carries the engine and what reads
+ * a family's values, and no family's declaration. Each stays inside a byte
+ * budget, so a win on the page's first load stays won (DESIGN-UI.md →
+ * Delivery).
  *
  * The property is the bundler's, not the import graph's: a module reachable
  * from the page is dropped when no export of it is used, so only a build can
@@ -33,6 +35,9 @@ const ENGINE = /Query for unknown vars/;
 
 /** What only a page half can name of the page's own modules: zod's words in a language kb never asks it for. */
 const SERVED_WHOLE = /Ungültige Eingabe/;
+
+/** What zod says of a value of the wrong type once it has its English words; without them, only "Invalid input". */
+const ENGLISH = /Invalid input: expected/;
 
 /** An icon in a weight kb never draws it in, as an entry of its Phosphor module's map. */
 const UNDRAWN = /\[["'`](?:thin|light)["'`],\s*[\w$.]+\.createElement\(/;
@@ -88,6 +93,7 @@ describe("what every visit downloads", () => {
     let bytes = 0;
     const withEngine: string[] = [];
     const withServed: string[] = [];
+    const withEnglish: string[] = [];
     const withUndrawn: string[] = [];
     const withCheckout: string[] = [];
     for (const chunk of chunks) {
@@ -95,11 +101,13 @@ describe("what every visit downloads", () => {
       bytes += Buffer.byteLength(code);
       if (ENGINE.test(code)) withEngine.push(chunk);
       if (SERVED_WHOLE.test(code)) withServed.push(chunk);
+      if (ENGLISH.test(code)) withEnglish.push(chunk);
       if (UNDRAWN.test(code)) withUndrawn.push(chunk);
       if (code.includes(CHECKOUT)) withCheckout.push(chunk);
     }
     expect(withEngine, "an eager chunk carries the query engine").toEqual([]);
     expect(withServed, "an eager chunk carries what only a page half may name").toEqual([]);
+    expect(withEnglish, "the page has zod's English words, once").toHaveLength(1);
     expect(withUndrawn, "an eager chunk carries an icon's weight kb never draws").toEqual([]);
     // What is measured is what ships, wherever the checkout lives.
     expect(withCheckout, "an eager chunk names the checkout's path").toEqual([]);

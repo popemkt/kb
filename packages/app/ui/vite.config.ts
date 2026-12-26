@@ -86,6 +86,9 @@ function drawnIconWeights(): Plugin {
   };
 }
 
+/** zod's words in every language but English, which the page speaks (`src/main.tsx`). */
+const OTHER_LANGUAGES = /\/zod\/v4\/locales\/(?!en\.js$)/;
+
 /**
  * What every page loads comes in two files (DESIGN-UI.md → Delivery): kb's
  * own code, and the libraries, which a release that moves only kb's code can
@@ -108,10 +111,7 @@ const PAGE_FILES = {
   includeDependenciesRecursively: false,
   groups: [
     pageFile("kb", (id) => !id.includes("/node_modules/")),
-    pageFile(
-      "libraries",
-      (id) => id.includes("/node_modules/") && !id.includes("/zod/v4/locales/"),
-    ),
+    pageFile("libraries", (id) => id.includes("/node_modules/") && !OTHER_LANGUAGES.test(id)),
   ],
 };
 
