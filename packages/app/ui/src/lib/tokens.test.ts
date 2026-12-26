@@ -109,9 +109,9 @@ describe("kb tokens", () => {
   });
 
   // The default only: Paper (@kb/themes-ui) chooses a serif on purpose.
-  it("legacy skin is gone from the default: no serif stack, gradients, or --kb palette bridges", () => {
+  it("legacy skin is gone from the default: no serif stack, washed page ground, or --kb palette bridges", () => {
     for (const css of [tokens, index, designSystem]) {
-      expect(css).not.toMatch(/radial-gradient/);
+      expect(css).not.toMatch(/\b(?:html|body)\b[^{}]*\{[^{}]*gradient\(/);
       expect(css).not.toMatch(/Iowan Old Style|Palatino|Georgia/);
       expect(css).not.toMatch(/--kb-bg|--kb-fg|--kb-accent|--kb-line/);
       expect(css).not.toMatch(/^\s*--bg:/m);

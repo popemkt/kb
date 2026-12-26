@@ -16,6 +16,8 @@
 //   around the rows than far from them at the same height: no backing;
 // - the backdrop alone has almost no sharp edge at the crumbs' glyphs: its
 //   art leaves the crumb row clear.
+// And under one backdrop, what is no plain word: a chip and a piece of code
+// are a ground of their own, and an icon and a link's mark have an edge.
 //
 // It reads a head 1280px wide; nothing reads a phone's. GAP [[01MAQNCQ391T86NPFM1PX4FC30]]
 //
@@ -76,7 +78,7 @@ async function action(request: APIRequestContext, id: string, input: Record<stri
   expect(receipt.status, JSON.stringify(receipt)).toBe("succeeded");
 }
 
-/** The deep page under the fixture's root: a tag, a field and rows, so every kind of word a head shows stands on it. */
+/** The deep page under the fixture's root: a tag, a field, code, a link and rows, so every kind of word a head shows stands on it. */
 async function plantDeepPage(request: APIRequestContext) {
   await action(request, "node.add", {
     id: FIELD,
@@ -98,7 +100,10 @@ async function plantDeepPage(request: APIRequestContext) {
     tags: ["render.fixture.tag"],
     props: [{ field: FIELD, value: { t: "str", v: "Six in the evening" } }],
   });
-  for (const [row, text] of ["Measure the shade at six", "Move the bench"].entries())
+  for (const [row, text] of [
+    "Measure the `shade` at six",
+    "Move the [bench](https://example.com)",
+  ].entries())
     await action(request, "node.add", { id: `${DEEP}.${row}`, text, parent: DEEP });
 }
 
@@ -561,3 +566,69 @@ for (const head of heads) {
     });
   }
 }
+
+test("a chip and code stand on the page's ground and wear no halo; an icon and a link wear one", async ({
+  page,
+  request,
+}) => {
+  await plantDeepPage(request);
+  const [backdrop] = backdropOptions;
+  if (backdrop === undefined) throw new Error("no backdrop is contributed");
+  await action(request, "node.update", {
+    id: CORE,
+    setProps: [{ field: SYSTEM_IDS.backdropField, value: ref(backdrop) }],
+  });
+  await page.goto(`/node/${DEEP}`);
+  await expect(page.locator(FRAME)).toBeAttached();
+  const worn = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const { textShadow, stroke, paintOrder, backgroundColor, backgroundImage } =
+          getComputedStyle(el);
+        const pen = document.createElement("canvas").getContext("2d");
+        if (pen === null) throw new Error("no 2d context");
+        const alpha = (color: string) => {
+          pen.clearRect(0, 0, 1, 1);
+          pen.fillStyle = color;
+          pen.fillRect(0, 0, 1, 1);
+          return pen.getImageData(0, 0, 1, 1).data[3];
+        };
+        const around = getComputedStyle(document.body).backgroundColor;
+        return {
+          shadow: textShadow !== "none",
+          ground: alpha(backgroundColor),
+          spot: backgroundImage.includes(around),
+          edge: paintOrder.startsWith("stroke") && stroke === around,
+        };
+      });
+  for (const own of ["main [data-tag-chip]", "main .kb-md-code"])
+    expect(await worn(own), own).toMatchObject({ shadow: false, ground: 255 });
+  // A control in one, whose text shadow is no inheritance, has none either.
+  expect(await worn("main [data-tag-chip] button")).toMatchObject({ shadow: false });
+  expect(await worn("main [data-tag-chip] svg")).toMatchObject({ edge: false });
+  expect(await worn(`${CRUMBS} svg`)).toMatchObject({ edge: true });
+  expect(await worn("main .kb-md-link")).toMatchObject({ shadow: true, spot: true });
+  expect(await worn("main .kb-text-row")).toMatchObject({ shadow: true });
+
+  // The page's own rows as a table stand on the table's ground, and wear none.
+  await action(request, "node.add", {
+    id: "render.head.table",
+    text: "",
+    parent: null,
+    props: [{ field: "sys.f.view", value: ref("sys.view.outline.table") }],
+  });
+  await action(request, "node.update", {
+    id: DEEP,
+    setProps: [{ field: "sys.f.views", value: ref("render.head.table") }],
+  });
+  await page.reload();
+  await expect(page.locator(FRAME)).toBeAttached();
+  await expect(page.locator("main [data-table-view] .kb-md-link")).toBeVisible();
+  expect(await worn("main [data-table-view] .kb-text-row")).toMatchObject({ shadow: false });
+  expect(await worn("main [data-table-view] .kb-md-link")).toMatchObject({
+    shadow: false,
+    spot: false,
+  });
+});

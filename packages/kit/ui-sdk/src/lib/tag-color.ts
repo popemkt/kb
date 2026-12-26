@@ -194,10 +194,15 @@ const TAG_CHIP_TINT = 10;
  * light ground (1.7:1 at worst), and a tag colour is data, so no one colour
  * could be picked for it; the mix darkens it on a light ground and lightens
  * it on a dark one, and each design system sets the amount that keeps the
- * whole palette at 4.5:1 or better (`lib/design-systems.test.ts`).
+ * whole palette at 4.5:1 or better (`lib/design-systems.test.ts`). The tint
+ * lets through what is under it, but over a page's backdrop it is laid on the
+ * page's ground (`--tint-ground` in `tokens.css`).
  */
 export function tagChipColors(color: string): { backgroundColor: string; color: string } {
-  return { backgroundColor: tagColorAlpha(color, TAG_CHIP_TINT), color: tagInk(color) };
+  return {
+    backgroundColor: `color-mix(in oklab, ${color} ${TAG_CHIP_TINT}%, var(--tint-ground))`,
+    color: tagInk(color),
+  };
 }
 
 /**

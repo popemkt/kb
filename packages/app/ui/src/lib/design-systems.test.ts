@@ -941,8 +941,17 @@ describe("design systems: tag chips (WCAG AA)", () => {
     (["light", "dark"] as const).map((variant) => ({ id, variant })),
   );
 
+  // What a tint is laid on (tokens.css): what is under it, and over a backdrop the page's ground.
+  const GROUNDS = ["transparent", "var(--background)"];
+
   it.each(cases)("$id/$variant every palette colour's chip ink meets AA", ({ id, variant }) => {
-    expect(chipFailures(tagChipColors, (t) => SHEETS.resolve(id, variant, t))).toEqual([]);
+    for (const ground of GROUNDS)
+      expect(
+        chipFailures(tagChipColors, (t) =>
+          t === "--tint-ground" ? ground : SHEETS.resolve(id, variant, t),
+        ),
+        ground,
+      ).toEqual([]);
   });
 
   it("the red case: the raw tag colour on its own tint fails in a light theme", () => {

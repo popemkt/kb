@@ -5018,7 +5018,8 @@ how the stored name resolves to the key among them.
 
   On a centered page a calendar takes the room a board does, spanning the
   scroll region (`useViewBreakout`). The list sits beside the days in a
-  calendar at least 900px wide, and under them otherwise.
+  calendar at least 900px wide, and under them otherwise. Both stand on the
+  page's ground, as a table does, so a backdrop never runs through a day.
 
   A day draws its number, today's on the primary fill, and a chip per row:
   the row's text as the host edits it (`RowText`), drawn as the routines
@@ -7491,12 +7492,17 @@ A PR for a backdrop reports a score against each criterion.
   follows the head's space wears it: a title, its tags, its fields, the
   rows. It inherits, so a new thing on a page has it without asking, a
   control's text included (a browser's own stylesheet gives a button no text
-  shadow). It ends where the backdrop does not reach: on a ground of its own
-  (a card, a table, the choice that is on) and past an outline's twentieth
-  row, which lies below the tallest backdrop's foot
+  shadow). An icon has no text shadow: it is edged with the page's ground
+  under its fill, and the mark after a link stands on a spot of it. The halo ends where the backdrop does not reach: past an
+  outline's twentieth row, which lies below the tallest backdrop's foot
   (`backdrop-point.contract.test.tsx`), so a long page scrolls at the cost
-  it had. A halo is painted for ink of no opacity too, so words that wait
-  for a hover are hidden with `opacity`, never with a see-through ink.
+  it had; and on a ground of its own (`kb-no-halo`), where a glow of the
+  page's colour would only blotch it. A table, a calendar and a card draw one,
+  and so does the choice that is on. A chip and a piece of code are tints:
+  over a backdrop the tint is laid on the page's ground (`--tint-ground`) and
+  lets no picture through, so their words read as they do anywhere. A halo is
+  painted for ink of no opacity too, so words that wait for a hover are hidden
+  with `opacity`, never with a see-through ink.
 - **The head's top row** wears the same halo. `backdrop.head` chooses what
   else stands behind it: `shadow` (default), nothing, or `fade`, a
   region-wide gradient of the page's ground (`HeadBand`), which alone would

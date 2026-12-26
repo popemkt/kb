@@ -174,6 +174,15 @@
   }
 }
 
+/* Off: the halo of what stands over a backdrop (`.kb-over-backdrop` in
+ * tokens.css), for what has a ground of its own under its words. */
+@utility kb-no-halo {
+  --halo: none;
+  --icon-halo: none;
+  --link-halo: none;
+  text-shadow: none;
+}
+
 /* The one focus ring (DESIGN-UI.md → Design tokens → Focus): 2px of the
  * design system's `--ring`, a pixel clear of the box, so it stands on the
  * ground around the control and not on the control's own fill. */

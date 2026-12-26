@@ -144,7 +144,7 @@ export function CalendarView({
     >
       <CalendarHeader frame={frame} span={params.span} />
       <div className="grid items-start gap-3 @min-[900px]:grid-cols-[minmax(0,1fr)_minmax(10rem,14rem)]">
-        <div className="min-w-0 rounded-md border-t border-border">
+        <div className="min-w-0 rounded-md border-t border-border bg-background">
           {params.span !== "month" ? (
             <DayColumns calendar={calendar} days={days} span={params.span} />
           ) : narrow ? (
@@ -522,7 +522,7 @@ function UndatedList({
     <section
       aria-label={column.label}
       className={cn(
-        "flex min-w-0 flex-col gap-px rounded-md border border-border p-1",
+        "flex min-w-0 flex-col gap-px rounded-md border border-border bg-background p-1",
         over && "bg-accent/60",
       )}
       data-calendar-undated="true"
