@@ -3001,8 +3001,8 @@ same lane. One path to a client, whatever a node's provenance.
   | `[(/ 12 0 3) ?x]` | a function has no answer for some values, and the clause does not hold for them |
   | `[(quot 7 2 3) ?x]` | a call of too few arguments or too many is refused, and none is dropped |
   | `[(?p ?v)]` | a call names its function: a variable holds none |
-  | `[?n ?a _ _]` | a pattern has three places: a fact does not say which transaction it came with |
-  | `:in $ $old` | there is one graph, and no second source |
+  | `[?n ?a _ _]` | a pattern has three places: a fact does not say which transaction it came with (GAP [[01MASQV3F8CXQ39HRS0PHAKDJR]]) |
+  | `:in $ $old` | there is one graph, and no second source (GAP [[01MASQTYMYMRPVNNKW1NVGE4RE]]) |
   | `(or-join [[?n]] [?n :f/est 3] [?n :f/est 5]) [?n :node/id _]` | clauses wait for what they need, in whatever order they are written |
   | `(not [_ :f/est 99])` | an `or`, a `not` or a rule may name no variable, and is asked whether it holds |
   | `(up _ ?b)` | a rule is refused without what its head says has to be bound |

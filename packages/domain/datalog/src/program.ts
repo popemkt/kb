@@ -439,6 +439,7 @@ function fromEdn(query: Edn, listing: Listing, values: readonly Value[]): Progra
  * Reads a form of a query with the graph written `$`, whatever name its
  * `:in` gives it (`:in $g`). A query reads the one graph, so there is no
  * second source.
+ * GAP [[01MASQTYMYMRPVNNKW1NVGE4RE]]
  */
 function overTheGraph(inputs: readonly Edn[]): (form: Edn) => Edn {
   const [source, another] = inputs.filter(isSource);
@@ -783,6 +784,7 @@ function clauseFrom(form: Edn, before: Names): ProgramClause[] {
   }
 }
 
+// GAP [[01MASQV3F8CXQ39HRS0PHAKDJR]]
 function patternFrom(parts: readonly Edn[], form: Edn): ProgramClause {
   if (parts.length === 0 || parts.length > 3) {
     throw refused("a pattern is [entity attribute value]", form);

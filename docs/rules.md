@@ -461,6 +461,22 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An isolated backdrop host behind BackdropPoint for repository extensions, with the frame meter and knob values passed across, held by the shared backdrop contract
 - **node** — `01M6WVFMGB5PP2AANF0E5R921V`
 
+### GAP: a query cannot ask which transaction a fact came from
+
+- **expected** — A pattern may name a fourth place, the transaction that asserted the fact (`[?n ?a ?v ?tx]`), and a transaction is read as anything else is: when it was made, by whom and through what.
+- **current** — `patternFrom` in @kb/datalog refuses a fourth place. A node carries when it was created and last updated; the transaction tail records who wrote what, but keeps only the newest transactions, and `graph.changes` reads it where a query does not.
+- **impact** — Who set a value, and when, is no question a query can ask, nor is what has changed since a day. A federated kb could not say which peer a fact arrived from, or settle two values by which is newer.
+- **closes** — The store keeps with each fact the transaction that asserted it for as long as the fact stands, not only while the tail holds the record, and the index answers for a transaction as for a node. The store contract and the datalog contract suite hold every backend and executor to it.
+- **node** — `01MASQV3F8CXQ39HRS0PHAKDJR`
+
+### GAP: a query reads one graph, so two kbs cannot be asked in one question
+
+- **expected** — A query can name more than one graph, each source a kb the person can read (another store on this machine, a peer), and an answer can say which graph a row came from. The form is DataScript's own, `:in $ $other` and `[$other ?n :node/text ?t]`, so a query that names one source keeps its meaning.
+- **current** — A query reads the graph it is run on. `overTheGraph` in @kb/datalog refuses a second source in `:in`, and a clause that names one; the compiled SQL and the index each read one store.
+- **impact** — Federation has no query: notes in two kbs cannot be searched or joined in one question. A reader asks each store in turn and joins the rows by hand, where an id names a node but not the kb that holds it.
+- **closes** — A source is an input the caller binds to a graph, and every clause carries the source it reads, `$` where it names none. The datalog contract suite holds every executor to it. A source needs a name that outlives a move, which is the store identity of GAP: a store has no identity of its own, so a backdrop cannot be unique per store.
+- **node** — `01MASQTYMYMRPVNNKW1NVGE4RE`
+
 ### GAP: A range of rows cannot be selected by touch
 
 - **expected** — A finger selects a range of outline rows as Shift+arrow and Shift-click do: a long press on a row starts a selection there, and a tap on another row while it lasts moves its head
