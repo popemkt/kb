@@ -1,9 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gunzipSync, brotliDecompressSync, zstdDecompressSync } from "node:zlib";
-import { Effect, Option, Stream } from "effect";
-import type { File } from "effect/FileSystem";
+import { Effect, Stream } from "effect";
+import { FileSystem } from "effect/FileSystem";
 import * as HttpServerResponse from "effect/unstable/http/HttpServerResponse";
-import { staticCacheHeaders } from "../src/assets.ts";
+import { bunFileSystemLayer } from "@kb/runtime";
+import { serveStaticEffect } from "../src/assets.ts";
 import {
   acceptedCoding,
   DATA_CODINGS,
@@ -34,11 +38,6 @@ const sent = (req: Request, res: Answer) => Effect.runPromise(deliver(req, res))
 /** What current browsers say they take on a secure page or a local one, and what Safari says before 26. */
 const BROWSER = "gzip, deflate, br, zstd";
 const OLDER_SAFARI = "gzip, deflate, br";
-
-function infoOf(size: number, mtime: Date): File.Info {
-  // Only size and mtime name a file's version; the rest is what a stat says beside them.
-  return { size, mtime: Option.some(mtime) } as unknown as File.Info;
-}
 
 /** The name of the coding `header` picks, as the wire says it. */
 const acceptedEncoding = (header: string | null, codings: readonly Coding[] = FILE_CODINGS) =>
@@ -242,20 +241,91 @@ describe("JSON at a version", () => {
 });
 
 describe("how long a ui/dist file is kept", () => {
-  const info = infoOf(4793, new Date("2026-10-25T00:00:00Z"));
+  /** Every file of a Nix store is of this moment. */
+  const STORE_MTIME = new Date(1000);
+  let at: string;
+  /** The files read whole, in order. */
+  let read: string[];
+  beforeAll(async () => {
+    at = await mkdtemp(join(tmpdir(), "kb-kept-"));
+  });
+  afterAll(() => rm(at, { recursive: true, force: true }));
 
-  test("the bundler's digest-named output for good, with no revalidation", () => {
-    expect(staticCacheHeaders("static/index-DH68F8UN.js", info)).toEqual({
-      "Cache-Control": "public, max-age=31536000, immutable",
-    });
+  /** A build installed at `name`, whose page loads `entry`; its files are of `mtime`. */
+  async function installed(name: string, entry: string, mtime = STORE_MTIME): Promise<string> {
+    const dist = join(at, name);
+    await mkdir(join(dist, "static"), { recursive: true });
+    for (const [file, body] of [
+      ["index.html", `<script type="module" src="/static/${entry}"></script>`],
+      ["favicon.svg", "<svg/>"],
+      [`static/${entry}`, script],
+    ] as const) {
+      await writeFile(join(dist, file), body);
+      await utimes(join(dist, file), mtime, mtime);
+    }
+    return dist;
+  }
+
+  /** What `dist` answers for `path`, as it is sent to a browser that holds `held`. */
+  async function asked(dist: string, path: string, held: string | null = null): Promise<Response> {
+    read = [];
+    const response = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem;
+        const noted = {
+          ...fs,
+          readFile: (file: string) => {
+            read.push(file);
+            return fs.readFile(file);
+          },
+        };
+        return yield* serveStaticEffect(path, { dist }).pipe(
+          Effect.provideService(FileSystem, noted),
+        );
+      }).pipe(Effect.provide(bunFileSystemLayer)),
+    );
+    if (response === null) throw new Error("no page");
+    return sent(request(held === null ? {} : { "if-none-match": held }), response);
+  }
+
+  test("the bundler's digest-named output for good, with no revalidation", async () => {
+    const dist = await installed("named", "kb-aaaaaaaa.js");
+    const res = await asked(dist, "/static/kb-aaaaaaaa.js");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("etag")).toBeNull();
+    expect(read).toEqual([]);
   });
 
-  test("index.html and the public files only after asking, by a version the file's stat names", () => {
-    const html = staticCacheHeaders("index.html", info);
-    expect(html["Cache-Control"]).toBe("no-cache");
-    expect(html.ETag).toMatch(/^W\/"[0-9a-z]+-[0-9a-z]+"$/);
-    expect(staticCacheHeaders("favicon.svg", info).ETag).toBe(html.ETag);
-    const touched = infoOf(4793, new Date("2026-10-25T00:00:01Z"));
-    expect(staticCacheHeaders("index.html", touched).ETag).not.toBe(html.ETag);
+  test("the page of a new build is sent, though its size and mtime are the old one's", async () => {
+    const before = await installed("before", "kb-aaaaaaaa.js");
+    const after = await installed("after", "kb-bbbbbbbb.js");
+    // The page itself, and a route of the app, which is the page.
+    for (const path of ["/", "/node/n.a"]) {
+      const first = await asked(before, path);
+      expect(first.headers.get("cache-control")).toBe("no-cache");
+      const held = first.headers.get("etag");
+      expect((await asked(before, path, held)).status).toBe(304);
+      const updated = await asked(after, path, held);
+      expect(updated.status).toBe(200);
+      expect(await updated.text()).toContain("kb-bbbbbbbb.js");
+    }
+  });
+
+  test("a file whose bytes are the same is not sent again, whichever build it is of", async () => {
+    const held = (await asked(await installed("one", "kb-cccccccc.js"), "/favicon.svg")).headers;
+    const next = await installed("two", "kb-dddddddd.js", new Date("2026-12-27T00:00:00Z"));
+    expect((await asked(next, "/favicon.svg", held.get("etag"))).status).toBe(304);
+  });
+
+  test("its bytes are read for its version once, and again when it was written", async () => {
+    const dist = await installed("read", "kb-eeeeeeee.js");
+    const first = await asked(dist, "/");
+    expect(read).toHaveLength(1);
+    await asked(dist, "/");
+    await asked(dist, "/node/n.a");
+    expect(read).toEqual([]);
+    await installed("read", "kb-ffffffff.js", new Date("2026-12-27T00:00:00Z"));
+    expect((await asked(dist, "/", first.headers.get("etag"))).status).toBe(200);
+    expect(read).toHaveLength(1);
   });
 });

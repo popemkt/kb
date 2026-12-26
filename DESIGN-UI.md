@@ -376,10 +376,13 @@ be kept, never how it is sent.
   `Cache-Control: public, max-age=31536000, immutable`: a browser that has
   it never asks again. Every other `ui/dist` file (`index.html` and the SPA
   fallback, the public files, the sandbox frame's script) is `no-cache`
-  with a weak `ETag` from its size and mtime, so a reload revalidates it in
-  one round trip and gets `304` when it has not changed
-  (`staticCacheHeaders`, `assets.ts`). A repository extension's page half
-  is kept by its digest the same way (`EXTENSION_PAGE_HEADERS`, `http.ts`).
+  with a weak `ETag` that is a digest of its bytes, so a reload revalidates
+  it in one round trip and gets `304` when it has not changed
+  (`staticCacheHeaders`, `assets.ts`). A size and an mtime do not name a
+  build's file: a Nix store gives every file one mtime, and `index.html`
+  keeps its size from build to build. They only tell the server when to work
+  a digest out again. A repository extension's page half is kept by its
+  digest the same way (`EXTENSION_PAGE_HEADERS`, `http.ts`).
 - **A tab outlives its build.** A release replaces `ui/dist`, and a tab
   opened before it keeps working: it reloads only when it cannot.
   - _Earlier builds are still served._ When a server starts it keeps the
