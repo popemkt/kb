@@ -13,6 +13,7 @@ import {
   type Locator,
   type Page,
 } from "playwright/test";
+import { focusAsSafariDoes } from "./apple-focus.ts";
 import { HarnessPool, type HarnessOptions } from "./harness-server.ts";
 
 export { expect };
@@ -164,7 +165,11 @@ export const test = base.extend<
     await provide(harness.url);
   },
   // A test's tab is the page: it opens once at the harness's URL.
-  page: async ({ page, harness, timing }, provide) => {
+  page: async ({ page, browserName, harness, timing }, provide) => {
+    // On a Mac, Playwright's WebKit gives a press the focus Safari gives it.
+    if (browserName === "webkit" && process.platform !== "darwin") {
+      await focusAsSafariDoes(page.context());
+    }
     const asked = performance.now();
     await page.goto(harness.url);
     timing.gotoMs = Math.round(performance.now() - asked);

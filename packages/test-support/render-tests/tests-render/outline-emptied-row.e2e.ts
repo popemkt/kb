@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("a row backspaced empty and typed again stores no newline, nor does the row Enter opens", async ({
+test("a row backspaced empty and typed again stores no newline, nor does the row Enter opens @webkit", async ({
   page,
   request,
 }) => {

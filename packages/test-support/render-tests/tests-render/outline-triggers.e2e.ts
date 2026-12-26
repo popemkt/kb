@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("# offers the tags, and a pick takes it out of the text and tags the row", async ({
+test("# offers the tags, and a pick takes it out of the text and tags the row @webkit", async ({
   page,
   request,
 }) => {
@@ -141,7 +141,7 @@ test("@ with days on offers the date first, and a pick references its day", asyn
     .toMatch(new RegExp(`^Due \\[\\[${day.id}\\|`, "u"));
 });
 
-test("[[ makes a node by the name typed, under today, and one undo takes both back", async ({
+test("[[ makes a node by the name typed, under today, and one undo takes both back @webkit", async ({
   page,
   request,
 }) => {

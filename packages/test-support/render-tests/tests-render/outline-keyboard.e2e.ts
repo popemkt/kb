@@ -177,7 +177,7 @@ test("a checkbox is flipped by Space, Enter and a press on it, by no letter, and
   await expect(row(page, "ok.c")).toBeFocused();
 });
 
-test("a card dropped in another column, and a condition undone, leave the page the keyboard", async ({
+test("a card dropped in another column, and a condition undone, leave the page the keyboard @webkit", async ({
   page,
   request,
 }) => {

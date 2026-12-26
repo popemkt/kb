@@ -168,7 +168,7 @@ test("force2d draws its links in the perspective's link style, switched in place
   await expect.poll(shapes, PAGE_READY).toEqual(["straight"]);
 });
 
-test("force2d labels each link with its relation once the perspective turns link labels on", async ({
+test("force2d labels each link with its relation once the perspective turns link labels on @webkit", async ({
   page,
 }) => {
   await selectRenderer(page, "force2d");

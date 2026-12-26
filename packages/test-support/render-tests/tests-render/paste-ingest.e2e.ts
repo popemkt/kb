@@ -79,7 +79,10 @@ async function paste(page: Page, id: string, text: string): Promise<void> {
     }, text);
 }
 
-test("a pasted list becomes nodes after the row, nested as it nests", async ({ page, request }) => {
+test("a pasted list becomes nodes after the row, nested as it nests @webkit", async ({
+  page,
+  request,
+}) => {
   const row = await editNewRow(page, request, "A host row");
   await paste(page, row, "- one\n  - nested\n* two");
   await expect

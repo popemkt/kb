@@ -109,7 +109,7 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("a row dragged above another lands before it, where the line was, and one undo puts it back", async ({
+test("a row dragged above another lands before it, where the line was, and one undo puts it back @webkit", async ({
   page,
   request,
 }) => {

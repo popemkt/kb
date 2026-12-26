@@ -91,7 +91,7 @@ test("no control a person cannot see takes a tap, on any page", async ({ page, r
   expect([...seen]).toEqual(expect.arrayContaining(["Remove this value", "Add a value"]));
 });
 
-test("a tap beside a value lands on the value, and shows its actions a finger wide", async ({
+test("a tap beside a value lands on the value, and shows its actions a finger wide @webkit", async ({
   page,
   request,
 }) => {

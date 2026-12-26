@@ -39,7 +39,7 @@ async function refuseOne(page: Page): Promise<void> {
 // takes one for the pinch's.
 for (const { phone, userAgent, scale } of [
   {
-    phone: "an iPhone is given a largest scale",
+    phone: "an iPhone is given a largest scale @webkit",
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
     scale: "maximum-scale=1",
@@ -65,7 +65,7 @@ for (const width of [390, 360]) {
   test.describe(`at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } });
 
-    test("a dialog is whole above the keyboard on the screen", async ({ page }) => {
+    test("a dialog is whole above the keyboard on the screen @webkit", async ({ page }) => {
       const keyboard = await ScreenKeyboard.on(page, { width, height: 844 });
       const { id } = await invoke<{ id: string }>(page, "node.add", {
         text: "Plan the trip",

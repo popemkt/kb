@@ -31,11 +31,14 @@ is the exception: it runs only `nix`, so it waits for no dev shell.
   `bun run test:dst`.
 - **`ui`** — `bun run test:ui`, a third of every browser package's files on
   each of three runners.
-- **`render`** — `bun run test:render`, as two Playwright projects of the render
-  config, split into shards by measured duration: `macos` (the specs that
-  need a GPU or macOS's fonts and scrollbars) in two on `macos-15`, and
-  `portable` (every other spec) in six on `ubuntu-24.04`. `MACOS_SPECS` in the
-  render config names which specs are `macos`, with the reason for each group.
+- **`render`** — `bun run test:render`, as three Playwright projects of the
+  render config, split into shards by measured duration: `macos` (the specs
+  that need a GPU or macOS's fonts and scrollbars) in two on `macos-15`,
+  `portable` (every other spec) in six on `ubuntu-24.04`, and `webkit` (the
+  tests tagged `@webkit`, once more in Safari's engine) in one on
+  `ubuntu-24.04`. `MACOS_SPECS` in the render config names which specs are
+  `macos`, with the reason for each group; what `webkit` proves is under
+  [Safari](#safari).
 - **`android`** — the Android app (`apps/android`, a Gradle project the Bun
   workspace does not see): `gradle testDebugUnitTest assembleDebug` in the
   flake's `android` dev shell, so its JVM unit tests run and the debug APK
@@ -197,7 +200,7 @@ flake-check store snapshot, which only the Linux `nix` job restores. On
 `macos-15` the snapshot cost as much as it saved (run 44014077446: restore 170
 s then a 52 s check, against 223 s with no snapshot, where cache.nixos.org
 serves most of the ~3,700 bun2nix packages), and it is a 1.5 GB cache entry.
-Chromium is cached by OS,
+The browser is cached by its name, OS,
 architecture and lockfile; installation still runs to verify its presence.
 Dev shells continue to use Nix's binary substituter: a previous snapshot
 experiment took 67 seconds versus 45 seconds to substitute, so restoring a
@@ -209,6 +212,56 @@ hit plus install took 6.5s versus 11s on a miss, so it remains enabled.
 
 The [dated performance record](research/2026-11-06-ci-baseline.md) holds
 baseline and after-run numbers, cache evidence, and the failure audit.
+
+## Safari
+
+The `webkit` project runs one test of each thing a person does that a browser
+does its own way: typing, Enter and Tab, undo, a trigger and its list, a
+value's picker, copy and paste, a drag, a press between rows, a phone's page
+under a finger, and the graph and a canvas in 2D. A test joins by `@webkit` in
+its title. The set stays small: what no browser does its own way is proven
+once, in Chromium, which runs these too.
+
+It is WebKit as Playwright builds it for Linux. It shares Safari's layout,
+styles, script, editing and events, so a fault there is one of kb's. It is
+not Safari:
+
+- **Focus.** Safari gives a pressed button, link or box no focus; WebKit on
+  Linux does. `tests-render/apple-focus.ts` lays Safari's rule over every
+  press, from WebKit's source.
+- **The phone.** The keyboard on the screen, the zoom to what is edited, a
+  long press's own menu and selection, pinch, a finger's scroll and what it
+  takes from a drag, and the bars that come and go are the phone's own, not
+  WebKit's. No test here has them.
+- **The clipboard.** A real paste there carries plain text only, and ⌘C
+  copies only what is being edited. So a paste of anything richer is made by
+  the test, and a copy of rows is tested in Chromium only.
+- **Drawing.** It has no GPU, so motion is off, and no WebGPU. Fonts are the
+  runner's.
+- **Typing through an input method** (Telex, Pinyin) is tested in Chromium
+  only.
+
+So a change to typing, touch or the page's frame is also tried on an iPhone:
+
+1. Tap a row and type. The keyboard opens, the page does not zoom, and the
+   row stays in sight.
+2. Make a word bold with `**`, undo, and type. The letter is where the caret
+   was.
+3. Swipe up from a bullet. The page scrolls, and no row moves.
+4. Hold a bullet, then move. The row comes along, and no text is selected.
+5. Copy a list of two lines in Notes and paste it in a row. It makes two rows.
+6. Tap an empty reference, then the name in a routine's editor. The picker,
+   and the dialog with its Save, stand above the keyboard.
+7. Pinch a canvas, then the graph. Each zooms, and the page does not.
+8. In a graph's settings, tap "Label links" twice. It ends as it began.
+
+Playwright's own download of WebKit starts on macOS and on Ubuntu. Elsewhere,
+`KB_WEBKIT` names one that starts; on NixOS:
+
+```bash
+KB_WEBKIT="$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#playwright-driver.components.webkit)/pw_run.sh" \
+  bun run test:render --project=webkit
+```
 
 ## Lost jobs
 

@@ -180,7 +180,7 @@ test("a ⌘K hit already open in another pane opens in the focused one, the keyb
   await expect(title).toBeFocused();
 });
 
-test("a press on a pane's empty space gives its page the keyboard, and closing it gives it back", async ({
+test("a press on a pane's empty space gives its page the keyboard, and closing it gives it back @webkit", async ({
   page,
 }) => {
   await twoPanes(page);

@@ -72,7 +72,7 @@ async function step(page: Page, key: string): Promise<Stop & { readonly at: stri
   });
 }
 
-test("Tab goes from a loaded page through its rows and out, stopping nowhere twice", async ({
+test("Tab goes from a loaded page through its rows and out, stopping nowhere twice @webkit", async ({
   page,
   request,
 }) => {
@@ -105,7 +105,7 @@ test("Tab goes from a loaded page through its rows and out, stopping nowhere twi
   );
 });
 
-test("an empty reference opens by a key, Tab closes it and goes on, and Escape stays", async ({
+test("an empty reference opens by a key, Tab closes it and goes on, and Escape stays @webkit", async ({
   page,
   request,
 }) => {
