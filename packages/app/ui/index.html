@@ -6,6 +6,14 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
     />
+    <!-- Safari on an iPhone zooms the page to words under 16px as a person
+         starts to edit them, and leaves it zoomed. A largest scale stops that,
+         and its pinch still goes past it. Another phone's would not, so no
+         other is given one (DESIGN-UI.md → Everything that floats stays in view). -->
+    <script>
+      if (/iPhone|iPod/.test(navigator.userAgent))
+        document.querySelector('meta[name="viewport"]').content += ", maximum-scale=1";
+    </script>
     <title>kb</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

@@ -4187,9 +4187,13 @@ The rules that hold everywhere, so no surface re-invents them:
   size changes, but what the person types in stays put and in sight: a menu
   above its row keeps its filter where it is as the list gets shorter, and no
   list covers the text it completes. The page also asks the browser to shrink
-  it when a keyboard opens (`interactive-widget=resizes-content`). ⌘K stands
-  in the same area: 15vh down on a wide screen, 8px from the edges of a narrow
-  one, which it may fill.
+  it when a keyboard opens (`interactive-widget=resizes-content`, which Safari
+  does not know). It asks Safari on an iPhone for no scale past 1
+  (`maximum-scale`, `index.html`), or Safari zooms the page to words under
+  16px as they are edited and leaves it zoomed; a pinch there still zooms.
+  Any other phone's browser would take the pinch away, so it is not asked. ⌘K
+  stands in the same area: 15vh down on a wide screen, 8px from the edges of a
+  narrow one, which it may fill.
 - **Popovers dismiss one way.** Whatever is opened over the page for a
   moment is a popover: a menu, a picker, a modal, ⌘K, the list under a text
   or an input being typed in (`PickerList` as a popover), the bar behind a

@@ -32,6 +32,33 @@ async function refuseOne(page: Page): Promise<void> {
   });
 }
 
+// Safari on an iPhone zooms the page to words under 16px as they are edited,
+// and stays zoomed. A largest scale stops it there; another phone's browser
+// takes one for the pinch's.
+for (const { phone, userAgent, scale } of [
+  {
+    phone: "an iPhone is given a largest scale",
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    scale: "maximum-scale=1",
+  },
+  {
+    phone: "an Android phone is given none",
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+    scale: undefined,
+  },
+]) {
+  test.describe("the page's own scale", () => {
+    test.use({ userAgent });
+
+    test(phone, async ({ page }) => {
+      const asked = await page.locator("meta[name=viewport]").getAttribute("content");
+      expect(asked?.split(", ").find((part) => part.startsWith("maximum-scale"))).toBe(scale);
+    });
+  });
+}
+
 for (const width of [390, 360]) {
   test.describe(`at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } });
