@@ -61,13 +61,30 @@ function shown(box: Box, width: number, height: number): Box | null {
   return right - x < 4 || bottom - y < 4 ? null : { x, y, width: right - x, height: bottom - y };
 }
 
-/** An element's box, or, for one that is laid out as nothing (`display: contents`), its content's. */
-function boxOf(element: Element): Box {
+const hasRoom = (box: Box) => box.width > 0 || box.height > 0;
+
+/**
+ * An element's box, or, for one that is laid out as nothing (`display:
+ * contents`), the box around its children's. Theirs, not their text's: a
+ * name cut short still measures as long as it is written.
+ */
+export function boxOf(element: Element): Box {
   const own = element.getBoundingClientRect();
-  if (own.width > 0 || own.height > 0) return own;
-  const held = element.ownerDocument.createRange();
-  held.selectNodeContents(element);
-  return held.getBoundingClientRect();
+  if (hasRoom(own)) return own;
+  const held = [...element.children].map(boxOf).filter(hasRoom);
+  if (held.length === 0) {
+    const text = element.ownerDocument.createRange();
+    text.selectNodeContents(element);
+    return text.getBoundingClientRect();
+  }
+  const x = Math.min(...held.map((box) => box.x));
+  const y = Math.min(...held.map((box) => box.y));
+  return {
+    x,
+    y,
+    width: Math.max(...held.map((box) => box.x + box.width)) - x,
+    height: Math.max(...held.map((box) => box.y + box.height)) - y,
+  };
 }
 
 /** Rows this close count as one line, so marks beside each other number left to right. */
