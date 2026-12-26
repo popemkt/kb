@@ -254,6 +254,8 @@ So a change to typing, touch or the page's frame is also tried on an iPhone:
    and the dialog with its Save, stand above the keyboard.
 7. Pinch a canvas, then the graph. Each zooms, and the page does not.
 8. In a graph's settings, tap "Label links" twice. It ends as it began.
+9. Pinch a page of rows. It zooms in and out again, and a tap lands where it
+   was made.
 
 Playwright's own download of WebKit starts on macOS and on Ubuntu. Elsewhere,
 `KB_WEBKIT` names one that starts; on NixOS:
