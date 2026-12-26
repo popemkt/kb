@@ -1969,8 +1969,10 @@ cover the row's words. The alternatives we rejected:
 - A line of tags (`.kb-tag-group`) is one line of text tall, wherever it is
   drawn, and tags that wrap keep that rhythm.
 - Tags after words (`.kb-text-trailing`: a row's, and a row that links to a
-  node) end where the line ends, wrapped or not. They take at most half of
-  it, so however many there are the words keep the other half.
+  node) end where the line ends, wrapped or not. The words keep half of it,
+  however many tags there are. In a row that links to a node the tags take
+  all that shorter words leave (`.kb-row-words`); in an outline's row, where
+  the words' later lines run under the tags, they stop at the half.
 
 ### Node pages
 
@@ -4800,7 +4802,9 @@ how the stored name resolves to the key among them.
   edge past which more of it lies fades, across or down (`EDGE_FADE_CLASS`,
   measured by `useEdgeFade`, the kit's one mechanism for it), so what is cut
   is seen to go on. An edge with nothing past it does not fade, and a fade
-  takes at most a fifth of the box, so a small one keeps its words.
+  takes at most a fifth of the box, so a small one keeps its words. What the
+  keys give the focus to is brought clear of it, ring and all, unless it is
+  wider than the room between the fades.
   The store's row walk (`visible-instances`) and the command registry read
   the same enumeration from the UI kernel (`@kb/ui-sdk`'s
   `providedFrameViews`, the frame views `ViewPoint` holds now), so a frame

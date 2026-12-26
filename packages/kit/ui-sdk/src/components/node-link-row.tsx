@@ -98,7 +98,7 @@ export function NodeLinkRow({ id, text, tags, aside, depth = 0, fold, action }: 
         <>
           {/* The words' own column, which an action is laid over: the
               tags after it stay uncovered and tappable. */}
-          <div className="relative min-w-0 flex-1" data-row-words="true">
+          <div className="kb-row-words relative" data-row-words="true">
             <MdView
               text={text}
               aside={aside}

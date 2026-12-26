@@ -260,6 +260,28 @@ test.describe("in a narrow pane", () => {
     );
   });
 
+  test("a filter's value is typed in the room its name leaves, and nothing slides", async ({
+    page,
+    request,
+  }) => {
+    const toolbar = await barOf(page, request);
+    await pressQuiet(page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`));
+    await toolbar.getByRole("button", { name: "View settings" }).click();
+    const popover = page.getByTestId("view-settings-popover");
+    const value = popover.getByPlaceholder("value");
+    await value.focus();
+    await page.keyboard.type("a value much longer than the box it is typed in, to its end");
+    await page.keyboard.press("Tab");
+    const slid = await popover.evaluate((el) =>
+      [el, ...el.querySelectorAll("*")]
+        .filter((box) => box.tagName !== "INPUT")
+        .map((box) => box.scrollLeft),
+    );
+    expect(Math.max(...slid)).toBe(0);
+    const [box, shell] = [await settledBox(value), await settledBox(popover)];
+    expect(box.x + box.width).toBeLessThan(shell.x + shell.width);
+  });
+
   test.describe("to a finger", () => {
     test.use({ hasTouch: true, isMobile: true });
 

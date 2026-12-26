@@ -151,6 +151,30 @@ test("a tap beside a value lands on the value, and shows its actions a finger wi
   await expect.poll(() => moodsOf(request, row)).toEqual([]);
 });
 
+test("an ontology's chip is removed by a finger on its ×", async ({ page, request }) => {
+  await moody(request);
+  const { id: ontology } = await invoke<{ id: string }>(request, "node.add", {
+    text: "Moods",
+    tags: ["sys.tag.ontology"],
+    props: [{ field: "sys.f.onto.include", value: { t: "ref", v: TAG } }],
+  });
+  await page.goto(`/o/${ontology}`);
+  const remove = page.getByRole("button", { name: "Remove include moody" });
+  await expect(remove).toBeVisible();
+  const takes = await remove.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const mine = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const reach = Array.from({ length: 61 }, (_, i) => i - 30);
+    return {
+      width: reach.filter((by) => mine(x + by, y)).length,
+      height: reach.filter((by) => mine(x, y + by)).length,
+    };
+  });
+  expect(takes.width).toBeGreaterThanOrEqual(43);
+  expect(takes.height).toBeGreaterThanOrEqual(23);
+});
+
 /** The props the store holds for `id`, or null when it holds no such node. */
 async function propsOf(request: APIRequestContext, id: string): Promise<unknown> {
   const response = await request.post("/api/action", { data: { id: "node.get", input: { id } } });

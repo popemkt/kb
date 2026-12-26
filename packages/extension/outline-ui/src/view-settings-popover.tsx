@@ -4,6 +4,7 @@ import { FunnelIcon, PlusIcon, TextTIcon, XIcon } from "@phosphor-icons/react";
 import {
   anchorAt,
   browserHost,
+  cn,
   type EnumOption,
   EnumSelect,
   getViewConfig,
@@ -186,7 +187,7 @@ export function ViewSettingsPopoverHost() {
 
         <PrefFieldRow icon={TextTIcon} label={kind === "anywhere-contains" ? "text" : "value"}>
           <input
-            className={POPOVER_VALUE_CLASS}
+            className={cn(POPOVER_VALUE_CLASS, "w-full")}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {

@@ -58,6 +58,9 @@ async function openWithBox(page: Page): Promise<Locator> {
   return box;
 }
 
+/** One field set to the node `v`. */
+const linked = (field: string, v: string) => [{ field, value: { t: "ref", v } }];
+
 test("a choice from a set shows that it opens, and that it has the focus", async ({ page }) => {
   await page.goto(`/node/${ROOT}`);
   await pressQuiet(page.locator("[data-view-toolbar-gear]").first());
@@ -103,6 +106,65 @@ test("a checkbox takes a press in the whole square of its line", async ({ page }
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(23);
 });
 
+test("a cell the focus comes to in a table wider than its box stands clear of the edge's fade", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  const post = async (id: string, input: Record<string, unknown>) => {
+    const response = await page.request.post("/api/action", { data: { id, input } });
+    expect(((await response.json()) as { status: string }).status, id).toBe("succeeded");
+  };
+  const fields = Array.from({ length: 8 }, (_, i) => `ef.f.${i}`);
+  for (const id of fields) await post("field.define", { name: `Column ${id}`, id });
+  await post("node.add", {
+    id: "ef.tag",
+    text: "wide",
+    props: [
+      ...linked("sys.f.type", "sys.tag"),
+      ...fields.flatMap((field) => linked("sys.f.fields", field)),
+    ],
+  });
+  await post("node.add", {
+    id: "ef.view",
+    text: "",
+    parent: null,
+    props: linked("sys.f.view", "sys.view.outline.table"),
+  });
+  await post("node.add", { id: "ef", text: "Wide", props: linked("sys.f.views", "ef.view") });
+  await post("node.add", {
+    id: "ef.row",
+    text: "A row",
+    parent: "ef",
+    tags: ["ef.tag"],
+    props: fields.map((field) => ({ field, value: { t: "str", v: "a value" } })),
+  });
+  await page.goto("/node/ef");
+  const table = page.locator(".kb-edge-fade").filter({ has: page.locator("table") });
+  await expect(table).toHaveAttribute("data-more-end", "");
+  const cells = table.locator("td [data-value-slot]");
+  await expect(cells).toHaveCount(fields.length);
+  // To the last column and back: how far each lies under the fade of an edge that hides more.
+  const under: number[] = [];
+  for (const cell of [...(await cells.all()), ...(await cells.all()).toReversed()]) {
+    await cell.focus();
+    under.push(
+      await cell.evaluate((el) => {
+        const scroller = el.closest(".kb-edge-fade");
+        if (scroller === null) throw new Error("no scroller");
+        const { left, right, width } = scroller.getBoundingClientRect();
+        const held = el.getBoundingClientRect();
+        const fade = Math.min(48, width / 5);
+        const past = scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft;
+        return Math.max(
+          past > 1 ? held.right - (right - fade) : 0,
+          scroller.scrollLeft > 1 ? left + fade - held.left : 0,
+        );
+      }),
+    );
+  }
+  expect(Math.max(...under)).toBeLessThanOrEqual(1);
+});
+
 /** What CSS colours paint, as the page resolves them. */
 const painted = (page: Page, colors: readonly string[]) =>
   page.evaluate(
@@ -117,9 +179,6 @@ const painted = (page: Page, colors: readonly string[]) =>
       }),
     colors,
   );
-
-/** One field set to the node `v`. */
-const linked = (field: string, v: string) => [{ field, value: { t: "ref", v } }];
 
 const facesOf = (element: Locator) =>
   element.evaluate((el) => {

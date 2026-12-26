@@ -198,10 +198,12 @@
    * is cut there is seen to go on. `useEdgeFade` (`@kb/ui-sdk`, which names
    * this class as `EDGE_FADE_CLASS`) measures which edges hide more and marks
    * them; an edge with nothing past it has no fade. A fade takes at most a
-   * fifth of the box, so a small one, a day of a month, keeps its words. The
-   * mask reads only alpha, so the ink is any opaque one. */
+   * fifth of the box, so a small one, a day of a month, keeps its words. What
+   * the focus or a link brings into view stops clear of it. The mask reads
+   * only alpha, so the ink is any opaque one. */
   .kb-edge-fade {
     --edge-fade: min(var(--kb-edge-fade), 20%);
+    scroll-padding: var(--edge-fade);
     --edge-fade-start: 0px;
     --edge-fade-end: 0px;
     --edge-fade-above: 0px;
@@ -402,6 +404,27 @@
 
     & > .kb-tag-group {
       justify-content: flex-end;
+    }
+  }
+
+  /*
+   * The words of a linked row, whose chips stand beside them and not in
+   * their first line: a column of its own, which an action may be laid over.
+   * It keeps what its words need up to half the line, and grows into what
+   * the chips leave, so the chips after short words have the rest. A browser
+   * that cannot reckon with the words' width keeps the chips to the half.
+   */
+  .kb-row-words {
+    flex: 1 1 0;
+    min-width: 0;
+
+    @supports (width: calc-size(auto, size)) {
+      min-width: calc-size(max-content, min(size, 50%));
+
+      & + .kb-text-trailing {
+        min-width: 0;
+        max-width: none;
+      }
     }
   }
 }

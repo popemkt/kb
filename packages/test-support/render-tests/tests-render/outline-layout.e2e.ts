@@ -350,6 +350,45 @@ test("every view's add row stands on the columns of its rows", async ({ page, re
   expect(await lineOf(named, "body")).toEqual(await lineOf(field, "body"));
 });
 
+test("a linked row's tags have the room its words leave, and long words keep half the line", async ({
+  page,
+  request,
+}) => {
+  const tags = ["errand", "waiting-on-somebody-else-to-answer", "this-week"];
+  for (const name of tags) await invokeGrid(request, "tag.define", { name, id: `lr.${name}` });
+  await invokeGrid(request, "field.define", { name: "said", id: "lr.said" });
+  const long = "A row that says a good deal more than the half of the line it is shown in".repeat(
+    3,
+  );
+  for (const [id, text] of [
+    ["lr.short", "Short"],
+    ["lr.long", long],
+  ])
+    await invokeGrid(request, "node.add", {
+      id,
+      text,
+      parent: "render.fixture.root",
+      tags: tags.map((name) => `lr.${name}`),
+      props: [{ field: "lr.said", value: str("so") }],
+    });
+  await page.goto("/node/lr.said");
+  const row = (id: string) => page.locator(`[data-node-row][data-node-id="${id}"]`);
+  const drawn = (id: string) =>
+    row(id).evaluate((el) => {
+      const words = el.querySelector("[data-row-words]")?.getBoundingClientRect();
+      const end = el.querySelector("[data-node-trailing]")?.getBoundingClientRect();
+      const chips = [...el.querySelectorAll("[data-tag-chip]")];
+      if (words === undefined || end === undefined) throw new Error("no linked row");
+      return {
+        lines: new Set(chips.map((chip) => chip.getBoundingClientRect().top)).size,
+        share: words.width / (end.right - words.left),
+      };
+    });
+  await expect(row("lr.long")).toBeVisible();
+  expect((await drawn("lr.short")).lines).toBe(1);
+  expect((await drawn("lr.long")).share).toBeGreaterThanOrEqual(0.5);
+});
+
 type ApiValue = { t: string; v: unknown };
 const ref = (v: string): ApiValue => ({ t: "ref", v });
 const str = (v: string): ApiValue => ({ t: "str", v });

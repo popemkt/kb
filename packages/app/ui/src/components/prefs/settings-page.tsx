@@ -937,7 +937,10 @@ function advancedSections(report: PanelReport | string | null): readonly Section
               key: file,
               words: `${file} ${error}`,
               node: (
-                <p className="py-1 text-meta text-destructive" data-testid={`refused-${file}`}>
+                <p
+                  className="py-1 text-meta wrap-anywhere text-destructive"
+                  data-testid={`refused-${file}`}
+                >
                   <span className="font-mono">{file}</span>: {error}
                 </p>
               ),

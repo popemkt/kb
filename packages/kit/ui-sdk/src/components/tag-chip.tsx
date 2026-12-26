@@ -145,6 +145,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
           // Always there, so the chip is as wide at rest as on hover and a
           // row's words never rewrap under the pointer; faint until the row
           // is hovered or holds focus.
+          // GAP [[01MAQRH52Y86DMW6Y7Z5T7X46H]]: the contrast guard does not see it.
           className={cn(
             "inline-flex shrink-0 items-center self-stretch border-l border-current/25 pl-1",
             "rounded-r-sm opacity-40 transition-opacity duration-100",

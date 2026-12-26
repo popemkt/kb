@@ -19,6 +19,19 @@ async function invoke<T>(page: Page, id: string, input: unknown): Promise<T> {
   return said.output;
 }
 
+/** Have the server's report say it refused an extension, as it says so of one not trusted here. */
+async function refuseOne(page: Page): Promise<void> {
+  const error = `not trusted on this machine (sha256:${"0123456789abcdef".repeat(4)})`;
+  await page.route("**/api/action", async (route) => {
+    const call = route.request().postDataJSON() as { id: string };
+    if (call.id !== "extension.list") return route.continue();
+    const response = await route.fetch();
+    const receipt = (await response.json()) as { output: { failures: unknown[] } };
+    receipt.output.failures = [{ file: "hello.ts", error }];
+    return route.fulfill({ response, json: receipt });
+  });
+}
+
 for (const width of [390, 360]) {
   test.describe(`at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } });
@@ -49,6 +62,29 @@ for (const width of [390, 360]) {
         await expect.poll(drawn).toEqual({ rows: true, past: 0, cut: [] });
       });
     }
+
+    for (const [part, told] of [
+      ["advanced", "refused-hello.ts"],
+      ["extensions", null],
+    ] as const)
+      test(`Settings, ${part}, never slides sideways, whatever it has to say`, async ({ page }) => {
+        await refuseOne(page);
+        await page.goto(`/settings/${part}`);
+        const settings = page.getByTestId("settings-page");
+        await expect(settings).toContainText(/\S/);
+        if (told !== null) await expect(settings.getByTestId(told)).toContainText("cdef)");
+        await expect(settings.getByRole("button").first()).toBeVisible();
+        const wide = await page.evaluate(
+          () =>
+            [...document.querySelectorAll("*")].filter((el) => {
+              const { overflowX } = getComputedStyle(el);
+              return el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(overflowX);
+            }).length,
+        );
+        expect(wide).toBe(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+      });
 
     test("an ontology's bar keeps its views and its Exit on the screen", async ({ page }) => {
       await invoke(page, "tag.define", { name: "moody", id: TAG });

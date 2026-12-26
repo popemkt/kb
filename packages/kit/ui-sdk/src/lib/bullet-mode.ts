@@ -236,7 +236,10 @@ export interface BulletAppearanceInput extends BulletModeInput {
 const HALO_OPACITY = 12.5;
 /** Dashed reference ring stroke at 25% (was `40`). */
 const REF_RING_OPACITY = 25;
-/** The ink's strength on each surface of an untinted bullet, in percent. */
+/**
+ * The ink's strength on each surface of an untinted bullet, in percent.
+ * GAP [[01MAQRH5R7A6W4P8JB690ASFKR]]: a dot and a glyph should be in a named ink.
+ */
 const INK = {
   halo: 8,
   dot: { leaf: 40, parent: 50 },

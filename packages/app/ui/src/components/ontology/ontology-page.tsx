@@ -23,6 +23,7 @@ import {
   tagPalette,
   textOr,
   useAnswered,
+  IconButton,
   Reveal,
 } from "@kb/ui-sdk";
 import { MemberRow } from "@/components/ontology/member-row";
@@ -330,7 +331,10 @@ function DefinitionRow({
       >
         {label}
       </span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
+      {/* To a finger, far enough apart that a chip's × has its own press. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pointer-coarse:gap-x-3">
+        {children}
+      </div>
     </div>
   );
 }
@@ -360,16 +364,9 @@ function Chip({
       }
     >
       <span className="truncate">{label}</span>
-      <Reveal by="chip" touch="rest" className="ml-0.5 shrink-0">
-        <button
-          type="button"
-          aria-label={removeLabel}
-          title={removeLabel}
-          className="flex h-3 w-3 items-center justify-center rounded-sm opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100"
-          onClick={onRemove}
-        >
-          <XIcon size={9} weight="bold" />
-        </button>
+      {/* Into the chip's own end padding, so the chip is no wider for a button of the shared size. */}
+      <Reveal by="chip" touch="rest" className="-mr-1.5 shrink-0">
+        <IconButton icon={XIcon} label={removeLabel} onClick={onRemove} />
       </Reveal>
     </span>
   );
