@@ -1640,7 +1640,8 @@ that opens it is the node's own view toolbar, beside its view modes and
 filters: a Query button (`data-query-toggle`, `aria-expanded`,
 `aria-controls` the builder). On a row the toolbar shows on hover or focus
 within, and stays while anything it opened is open. Where nothing hovers it
-is one gear, shown while the row holds focus, that opens it. On a zoomed
+is one gear, shown while the row holds focus, that opens it and folds as the
+gear of a page's head does. On a zoomed
 query page it sits in the header, one click from the query, never behind the
 plain list's gear. A zoomed query page draws the query's results as its
 rows, as under a query row, and ends in a ghost row that adds a result, not a
@@ -1842,8 +1843,15 @@ column, so each starts on the text column the page's rows start on:
      focus of the head, and always where nothing hovers.
    - On a projected view or a query page it is the whole toolbar. The view
      is that page's content, and the toolbar holds its filters and query.
-   - The gear opens the bar and its × closes it. The keyboard goes with
-     them: to the bar's first view, and back to the gear.
+   - The gear opens the bar, and is its × while it is open: one button
+     for both. The keyboard goes with it: to the bar's first view, and
+     back to the gear.
+   - A bar the gear opened is a popover, though it stands in the page:
+     nobody left it there, so Escape folds it wherever the keyboard is, and
+     so does a press elsewhere ([Popovers dismiss one
+     way](#cross-surface-polish-i5)). What it opens closes first: Escape in the view
+     settings closes those and leaves the bar. The query builder it opened
+     counts as inside it. A bar shown whole is the page's, and stays.
 
 Its fields follow as depth-0 field rows, and its hidden fields line as
 depth-0 chips. Why: a title squeezed beside the toolbar wrapped to three
@@ -2932,7 +2940,9 @@ rather than by navigation.
   picking one types the relation through `graph.relation.type` as the
   person's own gesture, so it never asks.
 - **Search goes to a node.** The toolbar search (`/` opens it; `Escape`
-  closes and forgets it) matches a node whose name holds the text, in any
+  anywhere in it closes and forgets it, and so does `Escape` on the graph
+  once no node is selected; a press on the graph leaves it, since the
+  matches are there to be looked at) matches a node whose name holds the text, in any
   case: the name the pickers rank best first, then the best connected
   (`graph-ui/src/graph-search.ts`). `Enter` goes to the next match and
   `⇧Enter` to the previous, round the end. Going to one selects it as a
@@ -4172,8 +4182,9 @@ The rules that hold everywhere, so no surface re-invents them:
   one, which it may fill.
 - **Popovers dismiss one way.** Whatever is opened over the page for a
   moment is a popover: a menu, a picker, a modal, ⌘K, the list under a text
-  or an input being typed in (`PickerList` as a popover), the sheet a part
-  of a gallery scene opens in, the sidebar where it floats. Every one dismisses
+  or an input being typed in (`PickerList` as a popover), the bar behind a
+  view's gear, the sheet a part of a gallery scene opens in, the sidebar
+  where it floats. Every one dismisses
   through `@kb/ui-sdk`'s `useDismiss`, never a listener of its own, so one
   Escape closes it, wherever the keyboard is. The
   open popovers are a stack, the last opened on top. Escape dismisses the
@@ -4203,10 +4214,12 @@ The rules that hold everywhere, so no surface re-invents them:
   popovers it renders, keyed by each one's file, every mount saying its
   trigger, so a press and click on it is held to closing it exactly once; the harness's
   `popover-dismiss-coverage` check fails when a file calls `useDismiss` and
-  no suite names it. Two things a person opens are not popovers. What edits
+  no suite names it. Three things a person opens are not popovers. What edits
   a value in its place (a date with its calendar) keeps or puts back the
   value, as any value does. A dock is a tool window, open until its toggle or
-  its own close, where it floats too.
+  its own close, where it floats too. A tool that is used on what is beside
+  it (the graph's search, a chart's spec) stays for a press there, and Escape
+  in it closes it.
 - **A scrollbar takes no room.** The browser's own are hidden (`index.css`),
   so a panel is exactly as wide when its content overflows as when it does
   not, on every platform, and nothing moves as a list grows. kb draws one
@@ -4348,7 +4361,10 @@ nothing hovers (a finger) its filter waits for a tap, as the keyboard would
 cover the commands. A row being edited stays so under it. Closed, it gives the
 focus back to what had it, as the global search does: the row, or the text,
 with the caret or what was selected in it as it was (`useFocusReturn`), so
-what is typed next goes on there. Leaving its page closes it. It lists the
+what is typed next goes on there. Escape at a picker step goes back to the
+commands when the step was picked from them; opened at a step (from `/`, ⌘K or
+a graph's connection), there are none behind it, so no crumb leads to them and
+Escape closes it. Leaving its page closes it. It lists the
 commands about that node: the shell's own, the rows the page derives from the
 graph (Open with…, View as…, Make default view…), and every `ui.commands`
 contribution (`CommandPoint`). Each says where it is offered (`menu`):
@@ -5540,7 +5556,8 @@ every node by its key) reach it with nothing of its own.
 - **Its settings are edited as what they are.** The `{ }` toggle opens the
   spec as JSON, checked as it is typed by the chart's key (`paramsIssues`,
   strict, the check `view.propose` makes), each issue at its path, with the
-  query's column names beside it. Save writes `sys.f.chart` on the view node
+  query's column names beside it. The editor takes the keyboard; Escape in it
+  closes it and gives the keyboard back to the toggle. Save writes `sys.f.chart` on the view node
   the chart is drawn from (`ViewHost.viewNode`), through the same check;
   drawn from the view type alone (the switcher's "Chart"), it proposes a view
   node for its source and moves the pane to it. There is no chart builder

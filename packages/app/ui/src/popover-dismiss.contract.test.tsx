@@ -14,10 +14,12 @@ import {
   FoldedCrumbs,
   NodeCommandPalette,
   useOutlineStore,
+  ViewToolbar,
   ViewSettingsPopoverHost,
 } from "@kb/outline-ui";
 import { EnumSelect, OntologyPicker, PickerList } from "@kb/ui-sdk";
 import { dismissContract, renderPopover, UntilDismissed } from "@kb/ui-test-kit";
+import { OutlineListView } from "@kb/views";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { PaneSwitcher } from "@/components/layout/pane-switcher";
 import { CommandPalette } from "@/components/palette/command-palette";
@@ -177,6 +179,19 @@ dismissContract({
       find('[role="dialog"][aria-label="Node commands"]'),
       // A key or the bullet's menu gesture opens it, and a press on neither closes it.
       null,
+    );
+  },
+  "packages/extension/outline-ui/src/view-toolbar.tsx": (host) => {
+    useGraphStore.getState().hydrateFromWire(fixtureGraph.nodes, fixtureGraph.rev, "fixtures");
+    return renderPopover(
+      host,
+      <ViewToolbar frameId={fixtureGraph.nodes[0]?.id ?? ""} view={OutlineListView} tucked />,
+      find('[data-view-toolbar="true"]'),
+      // One button both opens the bar and folds it.
+      () =>
+        document.querySelector<HTMLElement>(
+          '[aria-label="View options"], [aria-label="Collapse view options"]',
+        ),
     );
   },
   "packages/extension/outline-ui/src/view-settings-popover.tsx": async (host) => {

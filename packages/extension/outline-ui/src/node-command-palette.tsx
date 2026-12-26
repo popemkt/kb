@@ -65,8 +65,13 @@ export interface NodeCommandPaletteProps {
  * open, so closed no write and no selection asks which commands apply.
  */
 export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
-  // The id of the picker step it is at: the one it was opened at, or null, the commands.
-  const [step, setStep] = useState<string | null>(() => browserHost().nodePaletteStep());
+  // Where it is: a picker step by its id, or null, the commands; and whether
+  // the step was picked from its commands, which are then what is behind it.
+  // One it was opened at has nothing behind it.
+  const [{ step, picked }, setAt] = useState(() => ({
+    step: browserHost().nodePaletteStep(),
+    picked: false,
+  }));
   const steps = useContributions(PaletteStepPoint);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,16 +99,18 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
   const placed = place !== undefined;
   const picker = stepOf(steps, step);
   const choosing = picker !== null;
+  const overCommands = choosing && picked;
 
-  const goToStep = (next: string | null) => {
-    setStep(next);
+  const goTo = (next: string | null) => {
+    setAt({ step: next, picked: next !== null });
     setQuery("");
   };
-  // Nothing toggles it: a key or the bullet's menu gesture opens it. A step
-  // is a layer over the commands, so Escape goes back to them, and a press
-  // outside closes both.
+  // Nothing toggles it: a key, a command or the bullet's menu gesture opens
+  // it. A step picked from its commands is a layer over them, so Escape goes
+  // back to them, and a press outside closes both; a step it was opened at is
+  // all there is, and Escape closes it.
   useDismiss(true, { inside: [panelRef], trigger: null }, onClose);
-  useDismiss(choosing, { inside: [panelRef], trigger: null }, () => goToStep(null));
+  useDismiss(overCommands, { inside: [panelRef], trigger: null }, () => goTo(null));
 
   // A node with no place on screen has no menu.
   useLayoutEffect(() => {
@@ -124,7 +131,7 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
     holder?.focus({ preventScroll: true });
   }, [placed, choosing]);
 
-  const palette: PaletteSurface = { close: onClose, openStep: goToStep, query: query.trim() };
+  const palette: PaletteSurface = { close: onClose, openStep: goTo, query: query.trim() };
 
   // The menu is read against the page as it is now; a row whose label says
   // which way it switches (debug fields) re-reads when the switch moves, and
@@ -222,14 +229,18 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
     >
       {stepLabel !== null && (
         <div className="flex items-center gap-1 px-3 pt-2 pb-0.5">
-          <button
-            type="button"
-            className="text-caption text-faint-foreground transition-colors hover:text-muted-foreground"
-            onClick={() => goToStep(null)}
-          >
-            Commands
-          </button>
-          <span className="text-caption text-mark-foreground">›</span>
+          {overCommands && (
+            <>
+              <button
+                type="button"
+                className="text-caption text-faint-foreground transition-colors hover:text-muted-foreground"
+                onClick={() => goTo(null)}
+              >
+                Commands
+              </button>
+              <span className="text-caption text-mark-foreground">›</span>
+            </>
+          )}
           <span className="text-caption font-medium text-faint-foreground">{stepLabel}</span>
         </div>
       )}
@@ -263,14 +274,21 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
         />
       </div>
 
-      <PaletteKeys step={picker} />
+      <PaletteKeys step={picker} back={overCommands} />
     </div>,
     document.body,
   );
 }
 
-/** The keys the menu answers, under its list: a step's alternate pick among them. */
-function PaletteKeys({ step }: { readonly step: PaletteStep | null }) {
+/** The keys the menu answers, under its list: a step's alternate pick among them, and what Escape does. */
+function PaletteKeys({
+  step,
+  back,
+}: {
+  readonly step: PaletteStep | null;
+  /** Escape goes back to the commands, which the step was picked from. */
+  readonly back: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 border-t border-foreground/[0.06] px-3 py-1.5 text-caption text-faint-foreground pointer-coarse:hidden">
       <span>↑↓ navigate</span>
@@ -280,7 +298,7 @@ function PaletteKeys({ step }: { readonly step: PaletteStep | null }) {
           {keyHint({ alt: true }, "↵")} {step.alternate}
         </span>
       )}
-      <span>esc {step === null ? "close" : "back"}</span>
+      <span>esc {back ? "back" : "close"}</span>
     </div>
   );
 }

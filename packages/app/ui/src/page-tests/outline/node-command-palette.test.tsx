@@ -815,16 +815,44 @@ describe("node command palette", () => {
     expect(focused().tagName).toBe("INPUT");
   });
 
-  it("opens at the step it was opened at", async () => {
-    anchor("n.plain");
-    useOutlineStore.setState({ selectedNodeId: "n.plain", selectedInstanceKey: "row/n.plain" });
-    useUiStore.getState().setNodePaletteOpen(true, "outline.add-tag");
-    await act(async () => {
-      root.render(<NodeCommandPalette onClose={() => {}} />);
-    });
-    expect(dom.document.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(
-      "Add tag",
-    );
+  it("opened at a step, Escape closes it; a step picked here goes back to the commands", async () => {
+    const dialog = () =>
+      dom.document.querySelector('[role="dialog"]')?.getAttribute("aria-label") ?? null;
+    const says = () => dom.document.querySelector('[role="dialog"]')?.textContent ?? "";
+    const wayBack = () =>
+      [...dom.document.querySelectorAll('[role="dialog"] button')].some(
+        (button) => button.textContent === "Commands",
+      );
+    /** Open it on a row at `step`, or at its commands; how often it was closed. */
+    const openAt = async (step?: string) => {
+      const closed = vi.fn();
+      anchor("n.plain");
+      useOutlineStore.setState({ selectedNodeId: "n.plain", selectedInstanceKey: "row/n.plain" });
+      useUiStore.getState().setNodePaletteOpen(true, step);
+      await act(async () => root.render(<NodeCommandPalette key={step} onClose={closed} />));
+      return closed;
+    };
+    const escape = () =>
+      press(dom, dom.document.activeElement as unknown as Element | null, { key: "Escape" });
+
+    // Opened at a step by "/", ⌘K or a key: no commands were on the way.
+    const direct = await openAt("outline.add-tag");
+    expect([dialog(), wayBack()]).toEqual(["Add tag", false]);
+    expect(says()).toContain("esc close");
+    await escape();
+    expect(direct).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBe("Add tag");
+
+    const commands = await openAt();
+    expect(says()).toContain("esc close");
+    await pick("Add tag");
+    expect([dialog(), wayBack()]).toEqual(["Add tag", true]);
+    expect(says()).toContain("esc back");
+    await escape();
+    expect(dialog()).toBe("Node commands");
+    expect(commands).not.toHaveBeenCalled();
+    await escape();
+    expect(commands).toHaveBeenCalledTimes(1);
   });
 
   it("Add tag opens the tag picker step", async () => {

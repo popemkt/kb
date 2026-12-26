@@ -76,7 +76,10 @@ export function GraphCanvasFrame({
       if (capabilities.focus) controls?.focusNode(id);
     },
   });
-  const clear = useEffectEvent(() => onClearSelection());
+  // Escape steps out: of the selection, then of the search that lit the matches.
+  const stepOut = useEffectEvent(
+    selectedNodeId === null && search.open ? search.close : onClearSelection,
+  );
   const stage = useRef<HTMLDivElement>(null);
   const compact = compactStage(useStageSize(stage));
   const chrome = useRef<HTMLDivElement>(null);
@@ -86,7 +89,7 @@ export function GraphCanvasFrame({
     if (!capabilities.selection) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isGraphShortcutTarget(e.target)) return;
-      if (e.key === "Escape") clear();
+      if (e.key === "Escape") stepOut();
       if (e.key === "Enter" && selectedNodeId !== null) onOpenNode(selectedNodeId);
     };
     window.addEventListener("keydown", onKey);

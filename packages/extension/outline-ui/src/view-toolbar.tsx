@@ -1,4 +1,4 @@
-import { useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { queryTextOf } from "@kb/model";
@@ -6,6 +6,7 @@ import {
   browserHost,
   cn,
   IconButton,
+  useDismiss,
   useViewSettingsFrame,
   useFrameViews,
   ViewOptionsGlyph,
@@ -122,115 +123,144 @@ function QueryToggle({ frameId, open }: { frameId: string; open: boolean }) {
   );
 }
 
+/** One button per frame view provided. They scroll where they do not fit, and the bar's own buttons stay in sight. */
+function ViewButtons({ frameId, view }: Pick<ViewToolbarProps, "frameId" | "view">) {
+  const options = useFrameViews();
+  return (
+    <div className="-m-0.75 flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.75">
+      {options.map(({ key: option, picker: { icon: Icon } }) => (
+        <BarButton
+          key={option.id}
+          chosen={view === option}
+          aria-pressed={view === option}
+          glyph={
+            Icon === undefined ? null : (
+              <Icon size={12} weight={view === option ? "bold" : "regular"} aria-hidden />
+            )
+          }
+          text={option.label}
+          // In a host with little room (its `viewbar` container), icons only: one row, never split.
+          textClassName={cn(Icon !== undefined && "@max-[30rem]/viewbar:hidden")}
+          data-mode-button={localIdOf(option)}
+          aria-label={option.label}
+          title={option.label}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (option !== view) void browserHost().writes.setFrameView(frameId, option);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** What stands for a tucked bar: the gear that opens it, and while it is open the × that folds it. */
+function BarToggle({
+  open,
+  frameId,
+  ref,
+  onClick,
+}: {
+  readonly open: boolean;
+  readonly frameId: string;
+  readonly ref: Ref<HTMLButtonElement>;
+  readonly onClick: (e: React.MouseEvent<HTMLElement>) => void;
+}) {
+  const look = open
+    ? { icon: XIcon, label: "Collapse view options", className: FINGER_WIDE }
+    : {
+        icon: ViewOptionsGlyph,
+        label: "View options",
+        weight: "regular" as const,
+        "data-view-toolbar-gear": "true",
+        "data-frame-id": frameId,
+      };
+  return <IconButton ref={ref} size="md" aria-expanded={open} onClick={onClick} {...look} />;
+}
+
 /**
  * A frame's settings, beside it: one button per frame view provided, in its
  * picker's order (the stored name is the key's local id); on a query node,
  * the toggle that opens its query builder; and its filters.
+ *
+ * Tucked, one toggle stands for it (`BarToggle`). Opened on demand, the bar
+ * is dismissed as every popover is (`useDismiss`), the settings it opens
+ * before it.
  */
 export function ViewToolbar({ frameId, view, className, tucked = false }: ViewToolbarProps) {
-  const options = useFrameViews();
   const settingsOpen = useViewSettingsFrame() === frameId;
   const setViewSettingsFrame = browserHost().setViewSettingsFrame;
   const query = queryTextOf(useOutlineNode(frameId));
   const queryOpen = useQueryBuilderOpen(frameId, query);
   const [expanded, setExpanded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const open = !tucked || expanded || settingsOpen;
+
+  useDismiss(
+    tucked && expanded,
+    // The builder it opened is worked in beside it.
+    { inside: [frame, `[id="${queryBuilderId(frameId)}"]`], trigger: toggle },
+    () => setExpanded(false),
+  );
 
   /**
-   * A press that opens or closes the bar. Where that takes away the button
-   * that held the keyboard, the first one drawn in its place has it: the
-   * views when the bar opens, the gear when it closes.
+   * A press that opens or closes the bar. Where the toggle was pressed, or the
+   * button pressed goes with the bar, the first one drawn has the keyboard it
+   * held: the views when the bar opens, the gear when it closes.
    */
   const press = (e: React.MouseEvent<HTMLElement>, change: () => void) => {
     e.stopPropagation();
     const pressed = e.currentTarget;
     const held = pressed === document.activeElement;
     flushSync(change);
-    if (held && !pressed.isConnected) frame.current?.querySelector("button")?.focus();
+    if (held && (pressed === toggle.current || !pressed.isConnected))
+      frame.current?.querySelector("button")?.focus();
   };
-
-  if (tucked && !expanded && !settingsOpen) {
-    return (
-      <div ref={frame} className={cn("inline-flex kb-finger-targets", BAR_FRAME, className)}>
-        <IconButton
-          size="md"
-          icon={ViewOptionsGlyph}
-          weight="regular"
-          label="View options"
-          data-view-toolbar-gear="true"
-          data-frame-id={frameId}
-          aria-expanded={false}
-          onClick={(e) => press(e, () => setExpanded(true))}
-        />
-      </div>
-    );
-  }
 
   return (
     <div
       ref={frame}
       className={cn(
-        "view-toolbar relative inline-flex max-w-full items-center gap-0.5 select-none",
+        "inline-flex",
+        open
+          ? "view-toolbar relative max-w-full items-center gap-0.5 select-none"
+          : "kb-finger-targets",
         BAR_FRAME,
         className,
       )}
-      data-view-toolbar="true"
-      data-frame-id={frameId}
-      data-active-mode={view === null ? undefined : localIdOf(view)}
-      data-tucked={tucked ? "true" : undefined}
+      data-view-toolbar={open ? "true" : undefined}
+      data-frame-id={open ? frameId : undefined}
+      data-active-mode={!open || view === null ? undefined : localIdOf(view)}
+      data-tucked={open && tucked ? "true" : undefined}
     >
-      {/* The views scroll where they do not fit, and the bar's own buttons stay in sight. */}
-      <div className="-m-0.75 flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.75">
-        {options.map(({ key: option, picker: { icon: Icon } }) => (
-          <BarButton
-            key={option.id}
-            chosen={view === option}
-            aria-pressed={view === option}
-            glyph={
-              Icon === undefined ? null : (
-                <Icon size={12} weight={view === option ? "bold" : "regular"} aria-hidden />
-              )
-            }
-            text={option.label}
-            // In a host with little room (its `viewbar` container), icons only: one row, never split.
-            textClassName={cn(Icon !== undefined && "@max-[30rem]/viewbar:hidden")}
-            data-mode-button={localIdOf(option)}
-            aria-label={option.label}
-            title={option.label}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (option !== view) void browserHost().writes.setFrameView(frameId, option);
-            }}
-          />
-        ))}
-      </div>
-      {query !== null && <QueryToggle frameId={frameId} open={queryOpen} />}
-      <IconButton
-        size="md"
-        icon={ViewOptionsGlyph}
-        weight={settingsOpen ? "bold" : "regular"}
-        label="View settings"
-        className={cn(FINGER_WIDE, settingsOpen && CHOSEN)}
-        data-view-settings-button="true"
-        aria-expanded={settingsOpen}
-        onClick={(e) => press(e, () => setViewSettingsFrame(settingsOpen ? null : frameId))}
-      />
-      {tucked ? (
+      {open && <ViewButtons frameId={frameId} view={view} />}
+      {open && query !== null && <QueryToggle frameId={frameId} open={queryOpen} />}
+      {open && (
         <IconButton
           size="md"
-          icon={XIcon}
-          label="Collapse view options"
-          className={FINGER_WIDE}
-          // Open, the bar is what this button opened: it stays while it is.
-          aria-expanded
+          icon={ViewOptionsGlyph}
+          weight={settingsOpen ? "bold" : "regular"}
+          label="View settings"
+          className={cn(FINGER_WIDE, settingsOpen && CHOSEN)}
+          data-view-settings-button="true"
+          aria-expanded={settingsOpen}
+          onClick={(e) => press(e, () => setViewSettingsFrame(settingsOpen ? null : frameId))}
+        />
+      )}
+      {tucked && (
+        <BarToggle
+          ref={toggle}
+          open={open}
+          frameId={frameId}
           onClick={(e) =>
             press(e, () => {
-              setExpanded(false);
+              setExpanded(!open);
               if (settingsOpen) setViewSettingsFrame(null);
             })
           }
         />
-      ) : null}
+      )}
     </div>
   );
 }

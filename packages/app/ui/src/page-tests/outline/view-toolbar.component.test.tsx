@@ -1,7 +1,7 @@
 /**
  * The tucked view bar and the keyboard (DESIGN-UI.md → Outline layout → The
- * page's title): opening it, closing it, and closing the settings that held
- * it open each take away the button that was pressed, and none of them
+ * page's title): opening it, folding it by its ×, by Escape or by a press
+ * elsewhere, and closing the settings that held it open, and none of them
  * leaves the keyboard on nothing. Its buttons are a finger wide to a finger,
  * and each view's is told apart by its icon alone, as a narrow bar draws it.
  */
@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { present } from "@kb/model";
 import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
-import { ViewToolbar } from "@kb/outline-ui";
+import { ViewSettingsPopoverHost, ViewToolbar } from "@kb/outline-ui";
 import { browserHost, syncUiPlugins } from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { OutlineListView } from "@kb/views";
@@ -24,6 +24,15 @@ const FRAME = "n.page";
 
 /** What the keyboard is on, by name. */
 const focused = () => document.activeElement?.getAttribute("aria-label");
+/** Whether the view settings the bar opens are open. */
+const settings = () => document.querySelector("[data-view-settings-popover]") !== null;
+/** Escape, pressed where the keyboard is. */
+const escape = () =>
+  act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  });
 
 describe("the tucked view bar", () => {
   let dom: InstalledDom;
@@ -93,6 +102,30 @@ describe("the tucked view bar", () => {
     expect(focused()).toBe("View settings");
     await press("View settings");
     expect(focused()).toBe("View settings");
+  });
+
+  it("folds on Escape, the keyboard on it or not, after the settings it opened", async () => {
+    const bar = () => container.querySelector("[data-view-toolbar]") !== null;
+    await act(async () =>
+      root.render(
+        <>
+          <ViewToolbar frameId={FRAME} view={OutlineListView} tucked />
+          <ViewSettingsPopoverHost />
+        </>,
+      ),
+    );
+    await press("View options");
+    await press("View settings");
+    expect([bar(), settings()]).toEqual([true, true]);
+    await escape();
+    expect([bar(), settings(), focused()]).toEqual([true, false, "View settings"]);
+    await escape();
+    expect([bar(), focused()]).toEqual([false, "View options"]);
+
+    await press("View options");
+    (document.activeElement as HTMLElement).blur();
+    await escape();
+    expect([bar(), focused()]).toEqual([false, "View options"]);
   });
 
   it("leaves it where it is when the pressed button did not hold it", async () => {
