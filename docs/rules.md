@@ -2241,6 +2241,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A core read-only field value (the value views of @kb/outline-ui's value-views moved to the kit), drawn by useFieldEditor's fallback and by the read view.
 - **node** — `01M5MWXM43Y12KDBM4JG7X1VRX`
 
+### GAP: without a GPU, head-band-contrast reads a WebGPU backdrop's page with no backdrop on it
+
+- **expected** — Each head band test reads the words over the backdrop it names, on every runner that runs it.
+- **current** — On Linux with no GPU, Chromium draws a WebGPU backdrop in software and its screenshot shows the page without it, before and after the frame is drawn (measured on Silk, Floating geometry and the Wolf medallion; with a GPU the same page shows each). CI runs the spec on such runners, and the test passes over the plain ground.
+- **impact** — A head band whose words fall under AA contrast over a WebGPU backdrop can reach main with every check green.
+- **closes** — The test fails when the look with the band hidden shows only the page's ground, and the WebGPU backdrops run where one is drawn (the macos project), or Chromium shows a software-drawn WebGPU canvas.
+- **node** — `01MAT8R4293275MJ59BDN8YV38`
+
 ### GAP: words and icons faded by an opacity are outside the contrast guard
 
 - **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's, and a chip's while the pointer is on it, alone.

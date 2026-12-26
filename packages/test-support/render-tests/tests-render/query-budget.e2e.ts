@@ -69,8 +69,10 @@ test("a query that overruns its budget is stopped, the page stays responsive, an
   await slow.getByRole("button", { name: "Expand results" }).first().click();
   await expect(slow).toContainText("Loading results…");
 
-  // While the worker is busy, the main thread keeps drawing frames.
-  expect(await longestFrame(page, 1500)).toBeLessThan(250);
+  // While the worker is busy, the main thread keeps drawing frames. Were the
+  // query on it, the next would come after the query's 3 s; how long one takes
+  // short of that is the machine's.
+  expect(await longestFrame(page, 1500)).toBeLessThan(1000);
 
   await expect(slow).toContainText("took longer than 3 s to run, so it was stopped", {
     timeout: 10_000,

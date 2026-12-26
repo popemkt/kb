@@ -157,7 +157,7 @@ there, and `head-band-contrast`, `backdrop-stacking`, `backdrop-width` and
 `gallery` pass, none of their tests skipped, at about macOS's speed, as do
 the graph's 2D renderers. They were 1,000 s of the project's 1,432 s of
 tests. Specs that ran 5 to 8 times slower (`query-builder`, `view-settings`)
-or over a 250 ms frame budget (`query-budget`) stay on macOS, as does what
+or over the frame limit of the time, 250 ms (`query-budget`), stay on macOS, as does what
 draws a three.js scene or reads the platform's text and scrollbars;
 `--disable-gpu` made no difference to the slow ones. What stays is 430 s of
 tests in two shards. A Linux job is cut until it is shorter than a macOS
