@@ -39,7 +39,7 @@ function Line({
       data-ghost-row="true"
       style={{ minHeight: "var(--kb-row-h)", ...style }}
       glyph={
-        <Reveal by={by} touch="focus" className={INK}>
+        <Reveal by={by} touch="rest" className={INK}>
           <PlusIcon size={12} weight="bold" aria-hidden />
         </Reveal>
       }
@@ -59,7 +59,8 @@ interface AddRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" | 
   readonly onAdd: () => void;
   /**
    * Drawn at rest, faint. An add row that is not shows while it is hovered
-   * or focused, and holds its line either way, so showing it moves nothing.
+   * or focused, and always where nothing hovers. It holds its line either
+   * way, so showing it moves nothing.
    */
   readonly atRest?: boolean;
   /** What the row adds, for a screen reader and the tooltip. */
@@ -88,7 +89,7 @@ export function AddRow({ onAdd, atRest = true, label, className, ...rest }: AddR
       }}
       by={by}
       text={
-        <Reveal by={by} touch="focus" className="max-w-full">
+        <Reveal by={by} touch="rest" className="max-w-full">
           <span className="truncate">{PLACEHOLDER}</span>
         </Reveal>
       }

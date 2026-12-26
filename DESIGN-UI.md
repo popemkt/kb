@@ -1924,8 +1924,9 @@ In an outline it never stands under rows that are already there: Enter at the
 end of the last one adds the next. It is drawn at rest only where it is the
 first row of an empty page or of a query's empty results; elsewhere, a page's
 own included, its "+" and its words are quiet (`Reveal`), shown while the line
-is pointed at or holds focus. The line is the button and holds its place
-either way, so showing them moves nothing.
+is pointed at or holds focus, and always where nothing hovers, since a finger
+would find it only by adding a row. The line is the button and holds its
+place either way, so showing them moves nothing.
 
 For a finger the page's own is at least 44px tall to hit. The target reaches
 down past the drawn line, in space of its own, so the line stays one row tall
@@ -9184,7 +9185,8 @@ step quieter than the one before it. None is ever taken by the share
   a hint to the muted ink, second words to the foreground.
 - **A chip fades under the pointer**, the one thing that does. Its ink is its
   tag's, which has no step up, so the whole pill goes to 70%. The remove in it
-  shows at 60% and comes up whole when it is pointed at. At rest a chip's ink
+  shows at 60% of what the pill does, and as much as the pill when it is
+  pointed at. At rest a chip's ink
   is whole, its mark's too. While the pointer is on it, its name may stand
   under 4.5:1: the owner chose the fade over an edge drawn in the ink.
 - **A control that cannot act now keeps its ink and fades whole**, to 40%, so

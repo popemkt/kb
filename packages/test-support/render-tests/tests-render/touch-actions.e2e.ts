@@ -54,20 +54,34 @@ async function moodsOf(request: APIRequestContext, id: string): Promise<unknown[
   return (node.props[MOOD] ?? []).map((value) => value.v);
 }
 
-/** The controls on the page not to be seen, and whether each takes a press. */
+/** The controls on the page not to be seen, itself or by all it says, and whether each takes a press. */
 const unseen = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("button, a, [role='button']")].flatMap((el) => {
-      const box = el.getBoundingClientRect();
+  page.evaluate(() => {
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- it runs in the page, which has nothing of this file
+    const opacityOf = (el: Element) => {
       let opacity = 1;
       for (let at: Element | null = el; at !== null; at = at.parentElement) {
         opacity *= Number(getComputedStyle(at).opacity);
       }
-      if (box.width === 0 || opacity >= 0.05) return [];
-      const { pointerEvents } = getComputedStyle(el);
-      return [{ name: el.getAttribute("aria-label") ?? el.innerText, pointerEvents }];
-    }),
-  );
+      return opacity;
+    };
+    /** What draws it: its words and pictures, or the control where it has none of either. */
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- it runs in the page, which has nothing of this file
+    const drawnBy = (el: Element) => {
+      const says = [...el.querySelectorAll("*")].filter(
+        (at) => at.tagName === "svg" || (at.childElementCount === 0 && at.textContent !== ""),
+      );
+      return says.length === 0 ? [el] : says;
+    };
+    return [...document.querySelectorAll<HTMLElement>("button, a, [role='button']")].flatMap(
+      (el) => {
+        if (el.getBoundingClientRect().width === 0) return [];
+        if (drawnBy(el).some((at) => opacityOf(at) >= 0.05)) return [];
+        const { pointerEvents } = getComputedStyle(el);
+        return [{ name: el.getAttribute("aria-label") ?? el.innerText, pointerEvents }];
+      },
+    );
+  });
 
 test("no control a person cannot see takes a tap, on any page", async ({ page, request }) => {
   const row = await moody(request);
