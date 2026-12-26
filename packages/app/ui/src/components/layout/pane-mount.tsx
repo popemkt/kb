@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
-import { asInstance, focusIsFree } from "@kb/ui-sdk";
+import { asInstance, focusIsFree, takeFocus } from "@kb/ui-sdk";
 
 /** What a body loses as it leaves the screen: its scroll offset, and the element of it that had the keyboard. */
 interface Kept {
@@ -38,8 +38,8 @@ export function PaneMount({
     const { top, keyboard } = kept.get(element) ?? { top: undefined, keyboard: undefined };
     const region = regionOf(element);
     if (region !== null && top !== undefined) region.scrollTop = top;
-    if (focused && focusIsFree(element.ownerDocument.activeElement))
-      keyboard?.focus({ preventScroll: true });
+    if (focused && keyboard !== undefined && focusIsFree(element.ownerDocument.activeElement))
+      takeFocus(keyboard);
   });
   useLayoutEffect(() => {
     const box = host.current;

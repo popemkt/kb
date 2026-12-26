@@ -41,12 +41,30 @@ export function focusIsFree(focused: Element | null): boolean {
   return focusIsLost(focused) || holdsPageKeyboard(focused);
 }
 
+/** Whether another page frames `doc`'s and the person is in that one: the focus is out there. */
+function focusIsAround(doc: Document): boolean {
+  const view = doc.defaultView;
+  return view !== null && view.parent !== view && !doc.hasFocus();
+}
+
 /**
- * Give `page` the keyboard, where a keyboard is what the page is used with:
- * on a device whose pointer is a finger the focus stays as it is.
+ * Give `el` the focus nobody asked it to have, as the page follows what
+ * changed. A page that another one frames (the atlas's copy of kb, a panel)
+ * takes it only while the person is in it: from out there it lets go of what
+ * had its own focus, and `holdKeyboard` gives it to the page as they come in.
+ */
+export function takeFocus(el: HTMLElement): void {
+  const { ownerDocument: doc } = el;
+  if (focusIsAround(doc)) asInstance(doc.activeElement, HTMLElement)?.blur();
+  else el.focus({ preventScroll: true });
+}
+
+/**
+ * Give `page` the keyboard (`takeFocus`), where a keyboard is what the page
+ * is used with: on a device whose pointer is a finger the focus stays as it is.
  */
 export function focusPage(page: HTMLElement): void {
-  if (!nothingHovers()) page.focus({ preventScroll: true });
+  if (!nothingHovers()) takeFocus(page);
 }
 
 /** Give the page drawn in `region` the keyboard (`focusPage`); whether one that takes it is there. */
@@ -64,7 +82,8 @@ export function focusPageIn(region: Element | null): boolean {
  * no letter, may send the focus on itself, as a Tab does, so what one took
  * away, or a press left on nothing, is held once it is done; a Tab past the
  * last control goes on out of the page. An open popover keeps its own, and so does text a person has
- * marked, to be copied. Returns how to let go.
+ * marked, to be copied. A page that another one frames has it as the person
+ * comes in (`takeFocus`). Returns how to let go.
  */
 export function holdKeyboard(page: HTMLElement): () => void {
   const { ownerDocument: doc } = page;
@@ -93,12 +112,14 @@ export function holdKeyboard(page: HTMLElement): () => void {
     });
   };
   for (const input of INPUTS) view.addEventListener(input, answer, true);
+  view.addEventListener("focus", hold);
   const taken = new view.MutationObserver(hold);
   taken.observe(doc.body, { childList: true, subtree: true });
   return () => {
     taken.disconnect();
     view.clearTimeout(answering?.done);
     for (const input of INPUTS) view.removeEventListener(input, answer, true);
+    view.removeEventListener("focus", hold);
   };
 }
 
@@ -112,6 +133,8 @@ export function pressKeepsKeyboard(e: ReactMouseEvent): void {
   const page = e.currentTarget.closest<HTMLElement>(`[${MARK}]`);
   if (page === null) return;
   e.preventDefault();
+  // Any press brings the person into the page's window; one that is taken has to say so.
+  page.ownerDocument.defaultView?.focus();
   const from = page.ownerDocument.activeElement;
   if (page.contains(from) && (from === page || (from?.closest(ROW) ?? null) !== null)) return;
   asInstance(from, HTMLElement)?.blur();

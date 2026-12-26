@@ -663,6 +663,7 @@ export {
   holdKeyboard,
   PAGE_KEYBOARD,
   pressKeepsKeyboard,
+  takeFocus,
 } from "./lib/page-keyboard";
 export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
 export { clearRooms, coveredBy, STAGE_CHROME } from "./lib/stage-room";

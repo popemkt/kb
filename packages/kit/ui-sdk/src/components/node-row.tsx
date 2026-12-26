@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { cn } from "../lib/cn";
 import { asInstance } from "../lib/dom";
 import { menuAnchor } from "../lib/menu-anchor";
-import { focusIsFree } from "../lib/page-keyboard";
+import { focusIsFree, takeFocus } from "../lib/page-keyboard";
 import { OutlineLine } from "./outline-line";
 
 export interface NodeRowProps {
@@ -144,9 +144,7 @@ export function NodeRow({
     if (!holdsSelection || el === null) return;
     const focused = el.ownerDocument.activeElement;
     const onRow = focused?.matches(SELECTABLE) === true;
-    if (focusIsFree(focused) || el.contains(focused) || onRow) {
-      el.focus({ preventScroll: true });
-    }
+    if (focusIsFree(focused) || el.contains(focused) || onRow) takeFocus(el);
   }, [holdsSelection]);
   return (
     <OutlineLine

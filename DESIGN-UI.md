@@ -644,9 +644,12 @@ marked beside the page stays marked, to be copied. So a page just opened is
 written by typing, and nothing taken away takes the keyboard with it. It draws
 no ring, is no Tab stop and never scrolls; it takes the focus from nothing a
 person is using, and leaves it alone where the main pointer is a finger. A
-control that opens a page takes the keyboard there with it: a crumb, and the
-sidebar's Home, Today, Pinned and Recent (`followToPage`). With it on the
-column:
+person may be using what is around the page: one that another page frames, as
+the atlas frames its copy of kb and an app its panel, takes the focus, for a
+row it selects too, only while they are in it, and has the keyboard as they
+come in (`takeFocus`). A control that opens a page takes the keyboard there
+with it: a crumb, and the sidebar's Home, Today, Pinned and Recent
+(`followToPage`). With it on the column:
 
 | Key                   | Does                                                                    |
 | --------------------- | ----------------------------------------------------------------------- |

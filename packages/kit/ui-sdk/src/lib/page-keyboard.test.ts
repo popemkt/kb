@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDismiss } from "../components/use-dismiss";
-import { holdKeyboard, PAGE_KEYBOARD, pressKeepsKeyboard } from "./page-keyboard";
+import { holdKeyboard, PAGE_KEYBOARD, pressKeepsKeyboard, takeFocus } from "./page-keyboard";
 
 beforeEach(() => {
   const dom = new Window();
@@ -67,6 +67,17 @@ const input = (type: string, event: Event = new window.Event(type)) =>
 /** Hear `key` pressed at the focus. */
 const pressKey = (key: string, held: KeyboardEventInit = {}) =>
   input("keydown", new window.KeyboardEvent("keydown", { ...held, key }));
+
+/** The page as a frame has it, the person in the page round it until they `enter`. */
+function framed() {
+  let inside = false;
+  Object.defineProperty(window, "parent", { value: {} });
+  vi.spyOn(document, "hasFocus").mockImplementation(() => inside);
+  return () => {
+    inside = true;
+    window.dispatchEvent(new window.Event("focus"));
+  };
+}
 
 describe("holding the keyboard for a page", () => {
   it("takes it as its pane is entered, from nothing or from the pane left", () => {
@@ -225,6 +236,32 @@ describe("holding the keyboard for a page", () => {
     await heard();
     expect(focused()).toBe(page);
     letGo();
+  });
+});
+
+describe("a page that another page frames", () => {
+  it("leaves the focus with the page round it, and has the keyboard as the person comes in", async () => {
+    const enter = framed();
+    const { page, row } = pane("first");
+    const letGo = holdKeyboard(page);
+    row.remove();
+    await heard();
+    expect(focused()).toBe(document.body);
+    enter();
+    expect(focused()).toBe(page);
+    letGo();
+  });
+
+  it("lets go of what had its own focus when the selection moves on out there", () => {
+    const enter = framed();
+    const { page, row } = pane("first");
+    const next = box(page);
+    row.focus();
+    takeFocus(next);
+    expect(focused()).toBe(document.body);
+    enter();
+    takeFocus(next);
+    expect(focused()).toBe(next);
   });
 });
 
