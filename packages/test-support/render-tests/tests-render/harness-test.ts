@@ -146,3 +146,42 @@ export const test = base.extend<
     await provide({ webgpu, backend: webgpu ? "WebGPU" : "WebGL2" });
   },
 });
+
+/**
+ * What takes a part of the ring `control` wears when the keyboard gives it the
+ * focus: a box that cuts what stands outside it, the window's edge, or the
+ * neighbour drawn after it.
+ */
+export async function ringLostOn(control: Locator): Promise<string[]> {
+  await settledBox(control);
+  await control.page().keyboard.press("Shift");
+  await control.focus();
+  return control.evaluate((el) => {
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(el);
+    if (outlineStyle !== "solid") return ["no ring"];
+    const out = Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset);
+    const box = el.getBoundingClientRect();
+    const ring = {
+      left: box.left - out,
+      top: box.top - out,
+      right: box.right + out,
+      bottom: box.bottom + out,
+    };
+    const holds = (left: number, top: number, right: number, bottom: number) =>
+      ring.left >= left - 0.5 &&
+      ring.top >= top - 0.5 &&
+      ring.right <= right + 0.5 &&
+      ring.bottom <= bottom + 0.5;
+    const lost = holds(0, 0, innerWidth, innerHeight) ? [] : ["the window"];
+    for (let at = el.parentElement; at !== null; at = at.parentElement) {
+      if (getComputedStyle(at).overflow === "visible") continue;
+      const cut = at.getBoundingClientRect();
+      const [left, top] = [cut.left + at.clientLeft, cut.top + at.clientTop];
+      if (!holds(left, top, left + at.clientWidth, top + at.clientHeight)) lost.push(at.className);
+    }
+    const next = el.nextElementSibling?.getBoundingClientRect();
+    if (next && next.left < ring.right - 0.5 && next.top < ring.bottom - 0.5)
+      if (next.bottom > ring.top + 0.5 && next.right > ring.left + 0.5) lost.push("its neighbour");
+    return lost;
+  });
+}

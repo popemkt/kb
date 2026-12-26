@@ -294,9 +294,11 @@
     rotate: 90deg;
   }
 
-  /* Keyboard focus, on whatever holds it: no component draws a ring. */
+  /* Keyboard focus, on whatever holds it: no component draws a ring. What the
+   * focus scrolls into view brings its ring with it. */
   :focus-visible {
     @apply kb-ring;
+    scroll-margin: 4px;
   }
 
   /* Selected text: a tint of the design system's `--selection`. */

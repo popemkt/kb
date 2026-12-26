@@ -163,9 +163,9 @@
     word-break: break-all;
   }
 
-  /* It cuts what stands outside it, so what is focused in it draws the page's
-   * ring (`kb-ring`) inside its own box. */
-  .kb-text-clamp :focus-visible {
+  /* Text held to some lines cuts what stands outside it, so what is focused in
+   * it draws the page's ring (`kb-ring`) inside its own box. */
+  :is(.kb-text-clamp, [class*="line-clamp-"]) :focus-visible {
     outline-offset: -2px;
   }
 
@@ -350,8 +350,9 @@
   /*
    * What the backdrop cannot reach draws none, so it costs nothing to paint:
    * what stands on a ground of its own (a table, a calendar, a card, the
-   * choice that is on), and an outline's rows past the twentieth, which lie
-   * below the tallest backdrop's foot (`backdrop-point.contract.test.tsx`).
+   * choice that is on), and the rows past the twentieth under one row or the
+   * page, with all they hold, which lie below the tallest backdrop's foot
+   * (`backdrop-point.contract.test.tsx`).
    */
   :is(.kb-over-backdrop ~ *, .kb-over-backdrop ~ * *):is(
     .bg-background,
@@ -362,7 +363,7 @@
     .bg-muted,
     .bg-accent
   ),
-  .kb-over-backdrop ~ * > .node-block:nth-child(n + 21) {
+  .kb-over-backdrop ~ * .node-block:nth-child(n + 21) {
     --tint-ground: transparent;
     @apply kb-no-halo;
   }

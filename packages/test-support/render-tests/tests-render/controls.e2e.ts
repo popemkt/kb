@@ -6,10 +6,10 @@
 // mark is still the mark's, and on a device that forces its own colours what
 // is chosen and what is a colour still say so.
 import type { Locator, Page } from "playwright/test";
-import { expect, pressQuiet, test } from "./harness-test.ts";
+import { expect, pressQuiet, ringLostOn, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
-const DONE = "render.controls.done";
+const HELD = "render.controls.held";
 
 /** The ring an element wears, and the ring's own colour. */
 const ringOf = (element: Locator) =>
@@ -36,24 +36,27 @@ const reach = (element: Locator) =>
     return { width: along(-1, 0) + along(1, 0) - 1, height: along(0, -1) + along(0, 1) - 1 };
   });
 
-/** The fixture's root, open, with a checkbox field nobody has ticked. */
-async function openWithBox(page: Page): Promise<Locator> {
+/** The fixture's root, open, holding `value` in a field of its own, of type `type`; the field's values. */
+async function openWithValue(page: Page, type: string, value: unknown): Promise<Locator> {
   const post = async (id: string, input: unknown) => {
     const response = await page.request.post("/api/action", { data: { id, input } });
     const said = (await response.json()) as { status: string; message?: string };
     expect(said.status, said.message).toBe("succeeded");
   };
-  await post("field.define", { name: "Done", id: DONE });
+  await post("field.define", { name: "Held", id: HELD });
   await post("node.update", {
-    id: DONE,
-    setProps: [{ field: "sys.f.fieldType", value: { t: "ref", v: "sys.ft.checkbox" } }],
+    id: HELD,
+    setProps: [{ field: "sys.f.fieldType", value: { t: "ref", v: type } }],
   });
-  await post("node.update", {
-    id: ROOT,
-    setProps: [{ field: DONE, value: { t: "bool", v: false } }],
-  });
+  await post("node.update", { id: ROOT, setProps: [{ field: HELD, value }] });
   await page.goto(`/node/${ROOT}`);
-  const box = page.locator(`[data-field-values="${DONE}"]`).getByRole("checkbox");
+  return page.locator(`[data-field-values="${HELD}"]`);
+}
+
+/** The fixture's root, open, with a checkbox field nobody has ticked. */
+async function openWithBox(page: Page): Promise<Locator> {
+  const values = await openWithValue(page, "sys.ft.checkbox", { t: "bool", v: false });
+  const box = values.getByRole("checkbox");
   await expect(box).toBeVisible();
   return box;
 }
@@ -72,6 +75,46 @@ test("a choice from a set shows that it opens, and that it has the focus", async
   await page.keyboard.press("Shift");
   await choice.focus();
   expect(await ringOf(box)).toEqual({ drawn: "solid 2px", own: true });
+});
+
+test.describe("the ring is whole", () => {
+  test("on a link in a value, which is held to some lines", async ({ page }) => {
+    const url = { t: "str", v: "https://example.org/a/long/way" };
+    const values = await openWithValue(page, "sys.ft.url", url);
+    expect(await ringLostOn(values.locator("[data-clamped] a.kb-md-link"))).toEqual([]);
+  });
+
+  test("on the first of a scroller's checkboxes", async ({ page }) => {
+    await page.goto("/graph");
+    await page.getByRole("button", { name: "Graph options", exact: true }).click();
+    const kinds = page.getByRole("group", { name: "Relationships" }).getByRole("checkbox");
+    expect(await ringLostOn(kinds.first())).toEqual([]);
+  });
+
+  test("on a card as wide as its scroller", async ({ page }) => {
+    await page.goto("/atlas");
+    await page.getByRole("button", { name: "Behind the page" }).click();
+    expect(await ringLostOn(page.locator("[data-atlas-socket]").first())).toEqual([]);
+  });
+
+  test("on what the focus scrolls into view, half of it under the fold", async ({ page }) => {
+    await page.goto("/settings/appearance");
+    const controls = page.locator("[data-main-region]").first().getByRole("button");
+    await settledBox(controls.first());
+    const under = await controls.evaluateAll((all) =>
+      all.findIndex((el) => el.getBoundingClientRect().top > innerHeight),
+    );
+    expect(under).toBeGreaterThan(0);
+    const control = controls.nth(under);
+    await control.evaluate((el) => {
+      let scroller = el.parentElement;
+      while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+        scroller = scroller.parentElement;
+      const { top, height } = el.getBoundingClientRect();
+      scroller?.scrollBy(0, top + height / 2 - scroller.getBoundingClientRect().bottom);
+    });
+    expect(await ringLostOn(control)).toEqual([]);
+  });
 });
 
 test("a fold opens by the app's caret, not the browser's", async ({ page }) => {

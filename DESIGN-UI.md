@@ -7508,8 +7508,9 @@ A PR for a backdrop reports a score against each criterion.
   rows. It inherits, so a new thing on a page has it without asking, a
   control's text included (a browser's own stylesheet gives a button no text
   shadow). An icon has no text shadow: it is edged with the page's ground
-  under its fill, and the mark after a link stands on a spot of it. The halo ends where the backdrop does not reach: past an
-  outline's twentieth row, which lies below the tallest backdrop's foot
+  under its fill, and the mark after a link stands on a spot of it. The halo
+  ends where the backdrop does not reach: past the twentieth row under the
+  page or under one open row, which lies below the tallest backdrop's foot
   (`backdrop-point.contract.test.tsx`), so a long page scrolls at the cost
   it had; and on a ground of its own (`kb-no-halo`), where a glow of the
   page's colour would only blotch it. A table, a calendar and a card draw one,
@@ -9239,8 +9240,13 @@ every design system, light and dark. The contrast guard
   the same name: `has-focus-visible:kb-ring`. A box that holds buttons too
   wears it for its text alone (`has-[textarea:focus-visible]:kb-ring`).
 - **Where something cuts what stands outside a control** (a full-width row
-  in a scroller, a clamped line), the ring is drawn inside it:
-  `-outline-offset-2`.
+  in a scroller, a control with its neighbour against it), the ring is drawn
+  inside it: `-outline-offset-2`. In text held to some lines
+  (`.kb-text-clamp`, `line-clamp-*`) every control's is (`tokens.css`). A
+  scroller of controls too small for that, checkboxes say, keeps the ring's
+  three pixels inside itself: `-m-0.75 p-0.75`.
+- **What the focus scrolls into view brings its ring**: a focused control
+  has a scroll margin past its ring.
 - **Text being written shows its caret instead.** `outline-none` is for an
   editor that is its own surface: a row's text, a title, the box that heads
   a picker and takes the focus as it opens. A field of a form keeps the

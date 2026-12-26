@@ -56,7 +56,7 @@ function Socket({
       onMouseLeave={() => onHover(null)}
       onClick={() => onPick(name)}
       className={cn(
-        "flex w-full flex-col gap-1.5 rounded-lg border bg-background px-3 py-2.5 text-left transition duration-100",
+        "flex w-full flex-col gap-1.5 rounded-lg border bg-background px-3 py-2.5 text-left -outline-offset-2 transition duration-100",
         fills.length === 0 ? "border-dashed border-foreground/25" : "border-foreground/15",
         active?.point === name && "border-primary bg-primary/5",
         !shown(point) && "opacity-35",

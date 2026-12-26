@@ -50,6 +50,7 @@ import {
   declaredOptionId,
   extensionNodeId,
   knobSchemaError,
+  present,
   type Knob,
   type KbNode,
   type PropValue,
@@ -246,6 +247,13 @@ function escape() {
   });
 }
 
+/** A row's box as the outline nests it: its line, then what is under it. */
+const blockOf = (id: string, under = "") =>
+  `<div class="node-block" id="${id}"><div></div>${under}</div>`;
+
+const blocksOf = (name: string, count: number) =>
+  Array.from({ length: count }, (_, i) => blockOf(`${name}${i + 1}`));
+
 describe("every contributed page-head backdrop", () => {
   let installed: InstalledDom;
 
@@ -325,6 +333,26 @@ describe("every contributed page-head backdrop", () => {
       const above = Math.max(minSpace, Math.min(space, narrowest));
       expect(offset + height - above, value.key.id).toBeLessThanOrEqual((bare - 1) * row * dense);
     }
+  });
+
+  it("lets go of every row past the twentieth, on the page or in an open row", () => {
+    const bare = present(
+      /\.kb-over-backdrop ~ [^,{]*:nth-child\([^)]+\)/.exec(TOKENS)?.[0],
+      "the rule of the rows that wear no halo",
+    );
+    // A page of 25 rows whose first is open on 30 of its own: its line, then what is under it.
+    const [, ...rest] = blocksOf("page", 25);
+    const open = `<div class="children-container"><div></div>${blocksOf("open", 30).join("")}</div>`;
+    const page = document.createElement("div");
+    page.innerHTML = `<div class="kb-over-backdrop"></div><div>${[blockOf("page1", open), ...rest].join("")}</div>`;
+    const without = [...page.querySelectorAll(".node-block")]
+      .filter((el) => el.matches(bare))
+      .map((el) => el.id);
+    // The open row's own line stands over the rows in it, and so does the guide beside them.
+    expect(without).toEqual([
+      ...Array.from({ length: 11 }, (_, i) => `open${i + 20}`),
+      ...Array.from({ length: 5 }, (_, i) => `page${i + 21}`),
+    ]);
   });
 
   it("draws in its frame once it has loaded, a lazy backdrop too", async () => {

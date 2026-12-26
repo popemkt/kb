@@ -8,7 +8,7 @@
 // so, and an event on the routines calendar's week never shows part of a time.
 // The browser's clock is pinned, so the month shown is the same on every run.
 import type { APIRequestContext, Locator, Page } from "playwright/test";
-import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
+import { expect, pressQuiet, ringLostOn, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const FRAME = "cal.frame";
@@ -131,6 +131,16 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
   const whole = view.locator('[data-calendar-chip="cal.n.1"] .kb-text-row');
   expect(await whole.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   expect(await whole.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe("none");
+});
+
+test("a layout that holds the focus wears a whole ring, its neighbour at its side", async ({
+  page,
+  request,
+}) => {
+  const view = await calendarOf(page, request, []);
+  const layouts = view.getByRole("group", { name: "Span" }).getByRole("button");
+  await expect(layouts).toHaveCount(3);
+  for (const layout of await layouts.all()) expect(await ringLostOn(layout)).toEqual([]);
 });
 
 test("a day with more rows than it shows fades where they go on, under its number", async ({

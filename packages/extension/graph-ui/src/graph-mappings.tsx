@@ -70,7 +70,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
           return (
             <fieldset key={channel} className="space-y-1">
               <legend className="mb-1 text-label text-faint-foreground">Relationships</legend>
-              <div className="max-h-32 space-y-1 overflow-y-auto">
+              <div className="-m-0.75 max-h-32 space-y-1 overflow-y-auto p-0.75">
                 {optionsFor(GRAPH_IDS.lensEdgeKindsField).map((option) => (
                   <label key={option.value} className="flex items-center gap-2 text-meta leading-4">
                     <Checkbox
@@ -87,7 +87,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
                 ))}
               </div>
               {perspective.renderer === TreeView.option ? (
-                <p className="text-caption text-faint-foreground">
+                <p className="pt-1 text-caption text-faint-foreground">
                   A spanning tree shows each node once, including cyclic relationships.
                 </p>
               ) : null}
