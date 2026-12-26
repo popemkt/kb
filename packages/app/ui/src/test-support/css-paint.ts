@@ -92,7 +92,8 @@ function argsOf(body: string): string[] {
  * The colour a CSS value paints, for the forms the page writes: hex, oklch,
  * `transparent`, `var(--token)` and `color-mix(in <space>, A [p], B [q])`, in
  * oklab (a chip) premultiplied as CSS Color 5 specifies, and in sRGB (an ink
- * at a level of text contrast) between two opaque colours.
+ * at a level of text contrast) between two opaque colours, and the black or
+ * white a ground takes (`--ink-limit`).
  */
 export function cssOklab(value: string, token: (name: string) => string): Oklab {
   const v = value.trim();
@@ -100,6 +101,12 @@ export function cssOklab(value: string, token: (name: string) => string): Oklab 
   if (ref !== undefined) return cssOklab(token(ref), token);
   if (v === "transparent") return { l: 0, a: 0, b: 0, alpha: 0 };
   if (v.startsWith("#")) return hexOklab(v);
+  const [, ground, even] =
+    /^oklch\(from (.+) clamp\(0, \(([\d.]+) - l\) \* 1000, 1\) 0 0\)$/.exec(v) ?? [];
+  if (ground !== undefined) {
+    const over = (Number(even) - cssOklab(ground, token).l) * 1000;
+    return { l: Math.min(Math.max(over, 0), 1), a: 0, b: 0, alpha: 1 };
+  }
   if (v.startsWith("oklch(")) return oklchOklab(v);
   const [, space, mix] = /^color-mix\(\s*in (oklab|srgb)\s*,(.*)\)$/s.exec(v) ?? [];
   if (mix === undefined) throw new Error(`cannot evaluate colour: ${v}`);

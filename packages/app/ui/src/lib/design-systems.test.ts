@@ -20,7 +20,11 @@ import { TEXT_CONTRASTS, type TextContrast } from "@kb/appearance";
 import { INLINE_TEXT_CLASSES, TAG_PALETTE, tagChipColors, tagColorAlpha } from "@kb/ui-sdk";
 import { browserSources } from "@/test-support/browser-packages";
 import { contrast, cssOklab, hexOklab, oklabRgb, rgbOf, type Rgb } from "@/test-support/css-paint";
-import { PAGE_DESIGN_SYSTEMS, PAGE_SHEETS as SHEETS } from "@/test-support/design-systems";
+import {
+  PAGE_DESIGN_SYSTEMS,
+  PAGE_SHEETS as SHEETS,
+  sheetsOf,
+} from "@/test-support/design-systems";
 
 const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTRIBUTED_IDS = [...SHEETS.systems.keys()];
@@ -144,6 +148,27 @@ const RING_GROUNDS = [
   "--accent",
 ] as const;
 
+/** A system that says one ground and its four inks, by their lightness, and no dark set of them. */
+const oneGround = (id: string, ground: string, inks: readonly [string, number][]) => ({
+  key: { id, label: id },
+  stylesheet: `[data-theme="${id}"] { --background: ${ground};
+    ${inks.map(([ink, l]) => `--ink-${ink}: oklch(${l} 0 0);`).join(" ")} }`,
+});
+const ONE_GROUND = [
+  oneGround("night", "oklch(0.17 0.02 265)", [
+    ["foreground", 0.95],
+    ["muted", 0.76],
+    ["faint", 0.66],
+    ["mark", 0.57],
+  ]),
+  oneGround("day", "oklch(0.98 0 0)", [
+    ["foreground", 0.2],
+    ["muted", 0.42],
+    ["faint", 0.52],
+    ["mark", 0.62],
+  ]),
+];
+
 describe("design systems: contrast (WCAG AA)", () => {
   // The measure itself, from the rejecting side: a luminance or oklch
   // conversion that drifted would pass every pair above by accident.
@@ -169,6 +194,23 @@ describe("design systems: contrast (WCAG AA)", () => {
       .map(({ name, ratio, least }) => `${name}: ${ratio.toFixed(2)} of ${least}`);
     expect(failures).toEqual([]);
   });
+
+  it.each(TEXT_CONTRASTS)(
+    "a system with one ground keeps its words read in both, at %s",
+    (level) => {
+      const sheets = sheetsOf(ONE_GROUND);
+      for (const id of ["night", "day"])
+        for (const variant of ["light", "dark"] as const) {
+          const paint = painter((token) => sheets.resolve(id, variant, token, level));
+          const ratios = INKS.map((ink) => contrast(paint(ink), paint("--background")));
+          const { words, hints, marks } = LEAST[level];
+          for (const [i, least] of [words, words, hints, marks].entries())
+            expect(ratios[i], `${id} on a ${variant} page: ${INKS[i]}`).toBeGreaterThanOrEqual(
+              least,
+            );
+        }
+    },
+  );
 
   it.each(APPEARANCES)("$name the focus ring is seen on every ground", ({ value }) => {
     // Opaque by construction: a colour that lets its ground through is refused.

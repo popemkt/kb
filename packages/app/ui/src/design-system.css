@@ -234,8 +234,9 @@
   --sidebar-foreground: var(--foreground);
   /* What a tag's ink is moved toward, by --tag-ink-mix. */
   --tag-ink-toward: var(--foreground);
-  /* The strongest ink the ground takes: a light one here, a dark one below. */
-  --ink-limit: oklch(0 0 0);
+  /* The strongest ink the system's own ground takes, black or white, whatever
+   * the page's light or dark is: they read alike on a ground of 0.56. */
+  --ink-limit: oklch(from var(--background) clamp(0, (0.56 - l) * 1000, 1) 0 0);
   --app-font-display: var(--app-font);
   --app-font-label: var(--app-font);
   /* The tint of selected text and of a scroller's thumb; the shell mixes
@@ -299,11 +300,6 @@
   --lab-hue: oklch(0.5 0.14 292);
   --lab-ink: oklch(0.93 0.03 290);
   --graph-edge: oklch(0.92 0 0 / 0.3);
-}
-
-.dark,
-.dark [data-theme] {
-  --ink-limit: oklch(1 0 0);
 }
 
 /**

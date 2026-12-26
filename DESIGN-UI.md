@@ -9212,13 +9212,14 @@ One rule moves the four inks, and it is the same in every design system,
 light and dark. `design-system.css` states it once, after layer 1: a block
 per level, `[data-text-contrast="<level>"]`, mixes the ink the system says
 with something else, in sRGB, by one amount per ink. So a new system has
-the levels and says nothing about them.
+the levels and says nothing about them, one that is dark on a light page
+too: what `strong` mixes toward is worked out from the system's own ground.
 
 | level      | mixes the inks toward                                                    | words | hints | marks |
 | ---------- | ------------------------------------------------------------------------ | ----- | ----- | ----- |
 | `soft`     | the page's ground, a mark the most and a row's words the least           | 4.5:1 | 3:1   | 2:1   |
 | `standard` | nothing: the inks as the system says them                                | 4.5:1 | 4.5:1 | 3:1   |
-| `strong`   | black in light, white in dark (`--ink-limit`): a row's words all the way | 7:1   | 7:1   | 4.5:1 |
+| `strong`   | black, or white on a dark ground (`--ink-limit`): a row's words all the way | 7:1   | 7:1   | 4.5:1 |
 
 - **Words** are `--foreground` and `--muted-foreground`, **hints** are
   `--faint-foreground`, **marks** are `--mark-foreground`, and an icon in any

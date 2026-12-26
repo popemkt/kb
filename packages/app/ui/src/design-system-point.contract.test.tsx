@@ -78,6 +78,9 @@ const isDerived = (token: string) => LAYER1.everySystem.has(token);
 /** What a level of text contrast works out: the page's inks, and what a tag's is moved toward. */
 const isMoved = (token: string) =>
   token === "--ink-limit" || Object.values(LAYER1.contrast).some((level) => level.has(token));
+/** A colour that does not parse. What layer 1 works out from others is a formula, which the contrast guard works out. */
+const isNoColour = (token: string, value: string) =>
+  !isMoved(token) && value.startsWith("oklch(") && oklchToRgb(value) === null;
 const restated = (decls: ReadonlyMap<string, string>) =>
   [...decls].filter(([token]) => !isShared(token) && !isDerived(token));
 
@@ -157,7 +160,7 @@ function contractFailures(sheets: DesignSystemSheets, id: string): readonly stri
     for (const token of LAYER1.base.keys()) {
       try {
         const value = sheets.resolve(id, variant, token);
-        if (value.startsWith("oklch(") && oklchToRgb(value) === null)
+        if (isNoColour(token, value))
           failures.push(`${id}/${variant}: ${token} is no colour (${value})`);
       } catch (error) {
         failures.push(error instanceof Error ? error.message : String(error));
