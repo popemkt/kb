@@ -61,6 +61,17 @@ async function openWithBox(page: Page): Promise<Locator> {
   return box;
 }
 
+/** How much of an element is seen, in percent: its own opacity over that of everything it stands in. */
+const opacityOf = (element: Locator) =>
+  expect.poll(() =>
+    element.evaluate((el) => {
+      let share = 1;
+      for (let at: Element | null = el; at !== null; at = at.parentElement)
+        share *= Number(getComputedStyle(at).opacity);
+      return Math.round(share * 100);
+    }),
+  );
+
 /** One field set to the node `v`. */
 const linked = (field: string, v: string) => [{ field, value: { t: "ref", v } }];
 
@@ -115,6 +126,27 @@ test.describe("the ring is whole", () => {
     });
     expect(await ringLostOn(control)).toEqual([]);
   });
+});
+
+test("a tag's pill fades under the pointer, and its remove comes up", async ({ page }) => {
+  const said = await page.request.post("/api/action", {
+    data: {
+      id: "node.add",
+      input: { id: "ch.row", text: "A row", parent: ROOT, tags: ["render.fixture.tag"] },
+    },
+  });
+  expect(((await said.json()) as { status: string }).status).toBe("succeeded");
+  await page.goto(`/node/${ROOT}`);
+  const chip = page.locator('[data-node-id="ch.row"] [data-tag-chip]').first();
+  const remove = chip.locator("[data-tag-remove]");
+  await opacityOf(chip).toBe(100);
+  await expect(remove).toHaveCSS("pointer-events", "none");
+  await chip.hover({ position: { x: 24, y: 8 } });
+  await opacityOf(chip).toBe(70);
+  await opacityOf(remove).toBe(42);
+  await remove.hover();
+  await opacityOf(remove).toBe(70);
+  await expect(chip).toHaveCSS("box-shadow", "none");
 });
 
 test("a fold opens by the app's caret, not the browser's", async ({ page }) => {

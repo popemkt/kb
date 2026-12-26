@@ -2235,10 +2235,10 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 
 ### GAP: words and icons faded by an opacity are outside the contrast guard
 
-- **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's alone.
+- **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's, and a chip's while the pointer is on it, alone.
 - **current** — These fade what they hold: a chip's action (tag-chip.tsx, 40 and 70%), the caret of pane-switcher.tsx (50%), a command's glyph (command-glyph.tsx, 50%), a format that cannot be copied (copy-as-dialog.tsx, 50%), a routine's done and skipped entries (entry-chip.tsx, 60 and 50%; agenda-view.tsx, 60%), resolved comment threads (canvas-comments.tsx, 45%; canvas-comment-list.tsx, 60%), an empty facet (facet-rail.tsx, 45%) and count (count-chip.tsx, 45%), the call map (call-map.tsx, 70 and 35%), the Atlas's badges (badge-layer.tsx, 75%), and an unreachable setup step (setup-wizard.tsx, 60%). The guard reads the ink's class and does not see the opacity over it.
 - **impact** — Such words can fall under AA in any look and nothing goes red.
-- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity-* into its ink except under disabled:.
+- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity-* into its ink except under disabled: and a chip's hover:.
 - **node** — `01MAQRH52Y86DMW6Y7Z5T7X46H`
 
 ### GAP: writes that wait for kb live only in the tab that made them

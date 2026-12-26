@@ -9068,8 +9068,12 @@ step quieter than the one before it. None is ever taken by the share
   section's heading is as faint as the heading. An icon that stands alone,
   or leads words louder than itself, is a mark.
 - **Pointing at a thing takes its ink up**, by one step at least: a mark and
-  a hint to the muted ink, second words to the foreground. Nothing fades to
-  answer the pointer: a chip, whose ink is its tag's, draws an edge in it.
+  a hint to the muted ink, second words to the foreground.
+- **A chip fades under the pointer**, the one thing that does. Its ink is its
+  tag's, which has no step up, so the whole pill goes to 70%. The remove in it
+  shows at 60% and comes up whole when it is pointed at. At rest a chip's ink
+  is whole, its mark's too. While the pointer is on it, its name may stand
+  under 4.5:1: the owner chose the fade over an edge drawn in the ink.
 - **A button that cannot act now keeps its ink and fades whole**, so it stands
   apart from the working one beside it. A quieter ink would say a quieter
   button. How far it fades is each button's own `disabled:opacity-*`, and the

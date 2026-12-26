@@ -837,6 +837,11 @@ describe("design systems: contrast on composited grounds (WCAG AA)", () => {
  * is whatever `tagChipColors` returns, so the guard evaluates exactly those
  * CSS values — `color-mix()` in oklab, `var()` resolved in each system and
  * variant — for every palette entry, on every page surface.
+ *
+ * That is a chip at rest. Under the pointer the pill fades to 70%, and its
+ * name may stand under 4.5:1: the one exception to the floor, which is the
+ * owner's choice (DESIGN-UI.md → Design tokens → Inks). It has been read by
+ * then, and it is whole again as soon as the pointer leaves.
  */
 
 /** A colour in oklab with its alpha, the space `color-mix(in oklab, …)` interpolates in. */
