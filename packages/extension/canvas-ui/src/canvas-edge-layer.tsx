@@ -111,7 +111,7 @@ function EdgeLabel({ edge, at, editingLabel, actions }: EdgeLabelProps) {
       <rect
         {...labelChip(edge.label)}
         rx={4}
-        className="fill-popover stroke-foreground/10"
+        className="fill-popover stroke-border"
         strokeWidth={1}
       />
       <text

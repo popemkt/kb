@@ -9219,7 +9219,8 @@ every design system, light and dark. The contrast guard
 (`lib/design-systems.test.ts`) measures it.
 
 - **A box around the element that holds the focus** wears the same ring by
-  the same name: `has-focus-visible:kb-ring`.
+  the same name: `has-focus-visible:kb-ring`. A box that holds buttons too
+  wears it for its text alone (`has-[textarea:focus-visible]:kb-ring`).
 - **Where something cuts what stands outside a control** (a full-width row
   in a scroller, a clamped line), the ring is drawn inside it:
   `-outline-offset-2`.
@@ -9270,13 +9271,16 @@ system:
   does not own (`drop-shadow-*`, `inset-shadow-*`, `text-shadow-*`);
 - an arbitrary radius (`rounded-[5px]`, `rounded-t-[2px]`);
 - a Tailwind palette colour (`bg-amber-500`, `text-white`);
-- a focus ring of a component's own (`focus-visible:ring-2`,
-  `focus:outline-primary`);
-- a see-through panel (`bg-popover/95`);
-- a see-through ink: words or a mark in a share of a colour
-  (`text-foreground/40`, `text-primary/80`, `fill-foreground/70`) or in none
-  of it (`text-transparent`). A ground, a hairline, an underline and a caret
-  may be a share of one;
+- a focus mark of a component's own: a ring, an outline, a border or a shadow
+  under a focus variant (`focus-visible:ring-2`, `focus-within:border-primary`);
+- a see-through panel, a surface that words are read on (`bg-popover/95`,
+  `bg-card/90`, `bg-sidebar/80`). The page's own ground may be a share: it is
+  a scrim, and what is read stands on a panel over it;
+- a see-through ink: words or a mark in a share of a colour, by name or by its
+  variable (`text-foreground/40`, `fill-primary/60`, `stroke-foreground/40`,
+  `text-(--foreground)/40`), or in none of it (`text-transparent`). A ground,
+  a border, an underline and a caret may be a share of one, and a hairline
+  that is a stroke is `stroke-border`;
 - in `components/`, and in a `.tsx` module of a family's browser half, a hex
   colour literal.
 

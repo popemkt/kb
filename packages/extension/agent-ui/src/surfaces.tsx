@@ -57,7 +57,7 @@ function Composer() {
 
   return (
     <form className="shrink-0 border-t border-foreground/[0.06] p-3" onSubmit={submit}>
-      <div className="flex items-end gap-1.5 rounded-lg border border-foreground/10 bg-background py-1.5 pl-3 pr-1.5 transition-colors focus-within:border-foreground/25">
+      <div className="flex items-end gap-1.5 rounded-lg border border-foreground/10 bg-background py-1.5 pl-3 pr-1.5 has-[textarea:focus-visible]:kb-ring">
         <textarea
           ref={ref}
           rows={1}

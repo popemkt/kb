@@ -187,7 +187,7 @@ function AddLine({
         </span>
       ) : (
         <>
-          <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 focus-within:border-primary">
+          <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 has-focus-visible:kb-ring">
             <PlusIcon size={12} className="shrink-0 text-faint-foreground" aria-hidden />
             <input
               value={wish}

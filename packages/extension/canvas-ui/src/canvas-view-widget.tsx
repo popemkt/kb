@@ -123,7 +123,7 @@ function AxisGizmo({
           cx={GIZMO / 2}
           cy={GIZMO / 2}
           r={GIZMO / 2 - 1}
-          className="fill-popover/70 stroke-foreground/10"
+          className="fill-popover/70 stroke-border"
         />
         {ends
           .filter((end) => end.sign === 1)

@@ -19,14 +19,20 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
  *   does not own (`drop-shadow-*`, `inset-shadow-*`, `text-shadow-*`);
  * - an arbitrary radius (`rounded-[5px]`, `rounded-t-[2px]`);
  * - a Tailwind palette colour (`bg-amber-500`, `text-white`);
- * - a focus ring of its own (`focus-visible:ring-2`,
- *   `focus:outline-primary`): the page's one rule draws it;
- * - a see-through panel (`bg-popover/95`): its words are read on its ground;
- * - a see-through ink: words or a mark set in a share of a colour
- *   (`text-foreground/40`, `fill-foreground/70`) or in none of it
+ * - a focus mark of its own: a ring, an outline, a border or a shadow under
+ *   a focus variant (`focus-visible:ring-2`, `focus-within:border-primary`),
+ *   where the page's one rule draws the ring;
+ * - a see-through panel, a surface that words are read on (`bg-popover/95`,
+ *   `bg-card/90`, `bg-sidebar/80`). The page's own ground may be a share: it
+ *   is a scrim, and what is read stands on a panel over it
+ *   (`bg-background/60`);
+ * - a see-through ink: words or a mark set in a share of a colour, by name
+ *   or by its variable (`text-foreground/40`, `fill-primary/60`,
+ *   `stroke-foreground/40`, `text-(--foreground)/40`), or in none of it
  *   (`text-transparent`), whose contrast is whatever lies under it. A
- *   ground, a hairline and an underline may be a share of one
- *   (`bg-foreground/5`, `stroke-foreground/10`, `decoration-primary/40`);
+ *   ground, a border and an underline may be a share of one
+ *   (`bg-foreground/5`, `fill-popover/70`, `decoration-primary/40`), and a
+ *   hairline that is a stroke is `stroke-border`;
  * - a hex colour literal (`#fff`, `bg-[#123456]`), in component modules only —
  *   `lib/` legitimately holds colour data such as the tag-colour hash.
  *
@@ -46,11 +52,11 @@ const MESSAGES = {
   paletteColor:
     "`{{cls}}` is a Tailwind palette colour, outside the design system. Use a palette token (`text-warning`, `bg-scrim/30`, …).",
   rawFocusRing:
-    "`{{cls}}` draws a focus ring of its own. Leave it to the one on `:focus-visible` (`index.css`); a box that draws the focus of what it holds takes `kb-ring` — DESIGN-UI.md → Design tokens → Focus.",
+    "`{{cls}}` draws a focus mark of its own. Leave it to the one on `:focus-visible` (`index.css`); a box that draws the focus of what it holds takes `kb-ring` — DESIGN-UI.md → Design tokens → Focus.",
   seeThroughPanel:
-    "`{{cls}}` lets what is behind a panel show through its words. Use `bg-popover` — DESIGN-UI.md → Design tokens → Elevation.",
+    "`{{cls}}` lets what is behind a panel show through its words. Use the surface whole (`bg-popover`, `bg-card`, `bg-sidebar`) — DESIGN-UI.md → Design tokens → Elevation.",
   seeThroughInk:
-    "`{{cls}}` is a see-through ink. Use the ink of its role: `text-foreground`, `text-muted-foreground`, `text-faint-foreground`, or `text-mark-foreground` for an icon; to hide a control, `Reveal` — DESIGN-UI.md → Design tokens → Inks.",
+    "`{{cls}}` is a see-through ink. Use the ink of its role: `text-foreground`, `text-muted-foreground`, `text-faint-foreground`, or `text-mark-foreground` for an icon; for a hairline, `stroke-border`; to hide a control, `Reveal` — DESIGN-UI.md → Design tokens → Inks.",
   hexColor:
     "`{{hex}}` is a raw colour. Components read colour from the design system: a palette utility, or `readTokenColor` on canvas.",
 } as const;
@@ -80,16 +86,21 @@ const RAW_RADIUS = /^rounded(?:-(?:[trblse]|tl|tr|bl|br|ss|se|es|ee))?-[[(]/;
 const PALETTE_COLOR = new RegExp(
   `^(?:${COLOR_UTILITIES})-(?:white|black|(?:${HUES})-\\d{2,3})(?:/.*)?$`,
 );
-/** A ring or an outline under a focus variant, whatever else is asked for with it. */
+/** A ring, an outline, a border or a shadow under a focus variant, whatever else is asked for with it. */
 const FOCUS_RING =
-  /(?:^|[:-])focus(?:-visible|-within)?\]?(?:\/[\w-]+)?:(?:[^:]+:)*(?:ring|outline)(?:-|$)/;
-const SEE_THROUGH_PANEL = /^bg-popover\//;
+  /(?:^|[:-])focus(?:-visible|-within)?\]?(?:\/[\w-]+)?:(?:[^:]+:)*!?(?:(?:inset-)?(?:ring|shadow)|outline|border)(?:-|!?$)/;
+const SEE_THROUGH_PANEL = /^bg-(?:popover|card|sidebar)\//;
 /** The colours the bridge exposes to `text-*`, by name; a type step's `/N` is its line height, and no ink. */
 const COLORS: ReadonlySet<string | undefined> = new Set(
   readFileSync(new URL("../../../../packages/app/ui/src/index.css", import.meta.url), "utf8")
     .matchAll(/^\s*--color-([\w-]+):/gm)
     .map((m) => m[1]),
 );
+/** The colours a shape is filled with as a ground: a surface, or a control's. */
+const GROUNDS =
+  /^(?:background|card|popover|sidebar|secondary|muted|(?:sidebar-)?accent|input|scrim|knob)$/;
+/** What paints an ink, the colour, and the share of it: `text-primary/60`, `fill-(--foreground)/40`, `text-[color:var(--x)]/40`. */
+const INK_SHARE = /^(text|fill|stroke)-([\w-]+|\(.+\)|\[.+\])\/[^/]+$/;
 const HEX = /(?:^|[\s[(,:"'])(#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4}))(?=$|[\s\]),;"'])/gi;
 
 /** The utility a class names, without its variants (`dark:hover:`) or `!`. */
@@ -105,12 +116,15 @@ function utilityOf(token: string): string {
   return token.slice(start).replace(/^!|!$/g, "");
 }
 
-/** Words, or a mark drawn as one, in a share of a colour. What `fill-*` paints is an ink only where its colour is one. */
+/** Words in a share of a colour or none of it, or a mark drawn as a shape or a line in a share. A shape filled as a ground is neither. */
 function isSeeThroughInk(utility: string): boolean {
-  if (utility === "text-transparent") return true;
-  const [, paints, name = ""] = /^(text|fill)-([\w-]+)\//.exec(utility) ?? [];
-  if (paints === "fill") return name === "current" || name.endsWith("foreground");
-  return paints === "text" && (name === "current" || COLORS.has(name));
+  if (/^text-(?:transparent|\[(?:color:)?transparent\])$/.test(utility)) return true;
+  const [, paints, color] = INK_SHARE.exec(utility) ?? [];
+  if (paints === undefined || color === undefined) return false;
+  // A name that is no colour is a type step, and its `/N` its line height.
+  if (/^\w/.test(color) && color !== "current" && !COLORS.has(color)) return false;
+  const name = /--(?:color-)?([\w-]+)/.exec(color)?.[1] ?? color;
+  return paints !== "fill" || !GROUNDS.test(name);
 }
 
 function classProblem(utility: string): MessageId | null {

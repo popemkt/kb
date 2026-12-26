@@ -16,9 +16,9 @@ const at = (messageId: string) => ({ messageId });
 tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
   valid: [
     { code: `const c = "text-label font-medium text-faint-foreground";`, filename: COMPONENT },
-    // A share of a colour is a ground's, a hairline's, an underline's or a caret's.
+    // A share of a colour is a ground's, a border's, an underline's or a caret's; a stroke's hairline is a token.
     {
-      code: `const c = "bg-foreground/5 border-primary/40 stroke-foreground/10 fill-popover/70 decoration-foreground/40 caret-foreground/70";`,
+      code: `const c = "bg-foreground/5 border-primary/40 stroke-border fill-popover/70 fill-(--popover)/70 decoration-foreground/40 caret-foreground/70";`,
       filename: COMPONENT,
     },
     // A type step's `/N` is its line height.
@@ -48,7 +48,12 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
     { code: `const PALETTE = ["#ef4444", "#f97316"];`, filename: HALF_LIB },
     // The page draws the focus ring: a control gives its own words a stronger ink, and moves the ring.
     {
-      code: `const c = "focus-visible:opacity-100 focus:bg-primary/8 has-focus-visible:kb-ring -outline-offset-2 outline-none ring-2 ring-primary/60";`,
+      code: `const c = "focus-visible:opacity-100 focus:bg-primary/8 has-focus-visible:kb-ring -outline-offset-2 outline-none ring-2 ring-primary/60 hover:border-primary shadow-raised";`,
+      filename: COMPONENT,
+    },
+    // A scrim is the page's ground, seen through: what is read stands on a panel over it.
+    {
+      code: `const c = "bg-background/60 bg-muted/30 bg-accent/60 bg-popover bg-card bg-sidebar";`,
       filename: COMPONENT,
     },
     // A '#' that is not a colour: tag text, anchors.
@@ -68,10 +73,16 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       errors: Array.from({ length: 9 }, () => at("rawFocusRing")),
     },
     {
-      name: "a panel that lets what is behind it show through",
-      code: `const c = "bg-popover/95 hover:bg-popover/80";`,
+      name: "a focus mark by any other means: an inner ring, a border, a shadow",
+      code: `const c = "focus-visible:inset-ring-2 focus:border-primary focus-visible:border-ring focus-visible:shadow-floating focus-within:border-primary focus-within:!border-ring group-focus-within/x:border-b-2 peer-focus:border [&:focus]:shadow-raised";`,
       filename: COMPONENT,
-      errors: Array.from({ length: 2 }, () => at("seeThroughPanel")),
+      errors: Array.from({ length: 9 }, () => at("rawFocusRing")),
+    },
+    {
+      name: "a panel that lets what is behind it show through",
+      code: `const c = "bg-popover/95 hover:bg-popover/80 bg-card/90 bg-sidebar/80";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 4 }, () => at("seeThroughPanel")),
     },
     {
       name: "arbitrary font size behind variants, in JSX",
@@ -130,6 +141,18 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
     {
       name: "words and marks in a share of an ink, of an accent, of whatever is inherited, or of nothing",
       code: `const c = "text-foreground/40 text-muted-foreground/80 text-primary/80 fill-foreground/70 text-current/60 text-transparent text-foreground/0";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 7 }, () => at("seeThroughInk")),
+    },
+    {
+      name: "a mark drawn as a shape or a line, in a share of any colour",
+      code: `const c = "fill-primary/60 fill-success/70 stroke-foreground/40 stroke-current/40";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 4 }, () => at("seeThroughInk")),
+    },
+    {
+      name: "a see-through ink named by its variable",
+      code: `const c = "text-(--foreground)/40 text-(color:--foreground)/40 text-[color:var(--foreground)]/40 text-[var(--color-primary)]/[0.4] fill-(--foreground)/40 stroke-[var(--foreground)]/40 text-[color:transparent]";`,
       filename: COMPONENT,
       errors: Array.from({ length: 7 }, () => at("seeThroughInk")),
     },

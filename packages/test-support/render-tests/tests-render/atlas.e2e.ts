@@ -88,3 +88,19 @@ test("in a narrow window the map behind the page scrolls, its list of places in 
     page.getByRole("searchbox", { name: "Find a place, or something added" }),
   ).toBeInViewport();
 });
+
+test("the box a wish is typed in wears the one focus ring", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/atlas/at/ui.sidebar");
+  await expect(badges(page).first()).toBeVisible({ timeout: 30_000 });
+  const wish = card(page, "ui.sidebar").getByLabel("What would you add here?");
+  const ring = () =>
+    wish.locator("..").evaluate((box) => {
+      const { outlineStyle, outlineWidth } = getComputedStyle(box);
+      return `${outlineStyle} ${outlineWidth}`;
+    });
+  await expect.poll(ring).toMatch(/^none/);
+  await page.keyboard.press("Shift");
+  await wish.focus();
+  await expect.poll(ring).toBe("solid 2px");
+});
