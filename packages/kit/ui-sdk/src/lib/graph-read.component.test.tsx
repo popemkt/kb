@@ -171,4 +171,46 @@ describe("a graph view's query reads (component)", () => {
     move([node("a"), tagged("b"), node("c")]);
     expect(container.textContent).toBe("b");
   });
+
+  it("depends on what a row shows, and on nothing else it says", () => {
+    const listeners = new Set<() => void>();
+    const showing = (target: string): KbNode => ({
+      ...node("a"),
+      props: { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: target }] },
+    });
+    let wireNodes: KbNode[] = [node("a"), node("b"), node("c")];
+    const move = (next: KbNode[]) =>
+      act(() => {
+        wireNodes = next;
+        for (const listener of listeners) listener();
+      });
+    const source: GraphSource = {
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      nodes: () => schemaOf({ wireNodes }),
+      schema: () => schemaOf({ wireNodes }),
+      queries: () => null,
+      isVirtual: () => false,
+      ownerOf: () => null,
+    };
+    const rendered = vi.fn();
+    function Shown() {
+      rendered();
+      const { schema } = useGraphReadThrough(source);
+      return createElement("p", null, String(schema.shownIdOf("a")));
+    }
+    act(() => root.render(createElement(Shown)));
+    expect(container.textContent).toBe("a");
+    rendered.mockClear();
+    move([{ ...node("a"), text: "typed", children: ["b"] }, node("b"), node("c")]);
+    expect(rendered).not.toHaveBeenCalled();
+    move([showing("b"), node("b"), node("c")]);
+    expect(container.textContent).toBe("b");
+    move([showing("c"), node("b"), node("c")]);
+    expect(container.textContent).toBe("c");
+    move([node("b"), node("c")]);
+    expect(container.textContent).toBe("undefined");
+  });
 });

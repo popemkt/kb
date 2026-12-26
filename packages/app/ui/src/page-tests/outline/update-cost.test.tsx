@@ -7,6 +7,7 @@
  *   `lib/graph-read`).
  * - Expanding or collapsing re-renders the toggled row and mounts or unmounts
  *   its subtree; its siblings stay as they were.
+ * - A row added renders with its parent, and no row beside it.
  * - Moving the selection re-renders the two rows it moves between.
  * - No row asks for `[[` candidates while no popup is open.
  *
@@ -176,6 +177,18 @@ describe("outline update cost", () => {
     const rendered = renderedRows();
     expect(rendered.filter((id) => !id.startsWith("n.kid-"))).toEqual(["n.parent"]);
     expect(rendered).toHaveLength(CHILDREN + 1);
+  });
+
+  it("renders only the row added and its parent, and no row beside it", async () => {
+    const kids = Array.from({ length: CHILDREN }, (_, i) => `n.kid-${i}`);
+    const grown = [...kids.slice(0, 4), "n.kid-new", ...kids.slice(4)];
+    await act(async () => {
+      useGraphStore
+        .getState()
+        .applyTx([wire("n.kid-new", "New"), wire("n.parent", "Parent", grown)], [], { rev: 2 });
+    });
+    expect(rowCount()).toBeGreaterThan(CHILDREN + 1);
+    expect(new Set(renderedRows())).toEqual(new Set(["n.parent", "n.kid-new"]));
   });
 
   it("re-renders only the rows the selection moves between", async () => {

@@ -85,10 +85,9 @@ export function showsAncestor(
   schema: SchemaIndex,
 ): boolean {
   const shownId = shownNodeId(node);
-  return instanceAncestorIds(instanceKey).some((id) => {
-    const ancestor = schema.get(id);
-    return ancestor !== undefined && shownNodeId(ancestor) === shownId;
-  });
+  // A row asks of those above it what they show and no more: they hold it among
+  // their children, and every row of a list would follow each one added to it.
+  return instanceAncestorIds(instanceKey).some((id) => schema.shownIdOf(id) === shownId);
 }
 
 /**

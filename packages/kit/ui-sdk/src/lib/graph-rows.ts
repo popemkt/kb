@@ -4,6 +4,7 @@
  */
 import type { WireNode } from "@kb/contracts";
 import { typeRefsOf } from "@kb/model";
+import { shownNodeId } from "./contextual-ref";
 import { sameIds } from "./graph-view";
 import { type NodeMap, type OutlineNode, WORKSPACE_ROOT_ID } from "./types";
 
@@ -19,9 +20,10 @@ export function names(
 }
 
 /**
- * The rows of a whole graph: each by its id, and those that name a
- * definition. A reader of one tag's nodes, or one field's holders, asks for
- * those and never walks the graph for them, and depends on them alone.
+ * The rows of a whole graph: each by its id, what each shows, and those that
+ * name a definition. A reader asks for the least it needs, and depends on
+ * that alone: one of a tag's nodes, or a field's holders, never walks the
+ * graph for them.
  */
 export interface GraphRows extends NodeMap {
   /**
@@ -30,6 +32,12 @@ export interface GraphRows extends NodeMap {
    * another row comes to name it.
    */
   naming(definition: string): readonly OutlineNode[];
+  /**
+   * The id of the node row `id` shows (`shownNodeId`), or undefined when the
+   * graph has no such row. It stands whatever else that row comes to say, its
+   * children included.
+   */
+  shownIdOf(id: string): string | undefined;
 }
 
 /**
@@ -122,6 +130,11 @@ export class RowMap implements GraphRows {
       this.#naming.set(definition, rows);
     }
     return rows;
+  }
+
+  shownIdOf(id: string): string | undefined {
+    const row = this.get(id);
+    return row === undefined ? undefined : shownNodeId(row);
   }
 
   /** The rows of `to` that are not `from`'s objects, or null when no moves lead from one to the other. */

@@ -1558,27 +1558,29 @@ that from costing a render per row:
 - A row reads the graph through a tracked read (`useGraphReadThrough`,
   `@kb/ui-sdk` → `lib/graph-read`, over a `GraphSource`; the shell's
   `useGraphRead` binds it to the graph store and the projection the page
-  stands in, `pageGraph`): the outline, schema and
-  index as views that record which ids were asked for (a walk records the
-  whole map, a query the index generation). A list of one tag's nodes or one
-  field's holders asks for the rows that name that definition
-  (`GraphRows.naming`): one read, kept from move to move, which changes only
-  when one of those rows does. The view is renewed, and the
-  row re-renders, only when one of those reads changed — an outline entry
-  by identity, a schema entry by `sameMeaning`, since a schema reader never
-  asks about expansion. Reads always answer from the source's current maps,
-  so a read added later is never stale. It is a selector over the one
+  stands in, `pageGraph`): the outline, schema and index as views that
+  record which ids were asked for (a walk records the whole map, a query the
+  index generation). A list of one tag's nodes or one field's holders asks
+  for the rows that name that definition (`GraphRows.naming`): one read,
+  kept from move to move, which changes only when one of those rows does.
+  What a row above shows, which says whether a row repeats it
+  (`showsAncestor`), is one read too (`GraphRows.shownIdOf`): a parent gains
+  and loses children without a word to those it keeps. The view is renewed,
+  and the row re-renders, only when one of those reads changed — an outline
+  entry by identity, a schema entry by `sameMeaning`, since a schema reader
+  never asks about expansion. Reads always answer from the source's current
+  maps, so a read added later is never stale. It is a selector over the one
   store, not a second copy of it. The rows, their text host binding
   (`useNodeTextBindingThrough` over a `NodeTextPort`), their fields section
-  and the list frame view read this way; focus, selection and caret placement are selected per instance
-  (`activeNodeId === nodeId && activeInstanceKey === instanceKey`), not as
-  store-wide values.
+  and the list frame view read this way; focus, selection and caret
+  placement are selected per instance (`activeNodeId === nodeId &&
+  activeInstanceKey === instanceKey`), not as store-wide values.
 
 So a one-node change re-renders that node's row (and the list frame view
-above it, which renders the same memoized children); an expand re-renders
-the toggled row and mounts its subtree; moving the selection re-renders the
-two rows it moves between. `@kb/ui`'s `page-tests/outline/update-cost.test.tsx` pins
-all three. The `[[` candidates (`referenceCandidates`, label order derived
+above it, which renders the same memoized children); a row added renders
+with its parent; an expand re-renders the toggled row and mounts its
+subtree; moving the selection re-renders the two rows it moves between.
+`@kb/ui`'s `page-tests/outline/update-cost.test.tsx` pins all four. The `[[` candidates (`referenceCandidates`, label order derived
 once per map) are computed only while a popup is open.
 
 Every expanded row is mounted; the outline is not windowed, because a

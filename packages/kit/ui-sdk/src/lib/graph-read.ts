@@ -17,13 +17,14 @@
  * component gets a new view and re-renders, and the new view starts recording
  * afresh. A map walk (`values()`, iteration, `size`) depends on the whole
  * map; the rows that name one definition (`GraphRows.naming`) are one read,
- * which changes when one of them does. A query read through the answers
- * (`runner`, `read`) depends on that query's answer, and is watched while the
- * component is mounted, so a move of the replica asks it again
- * (`useAnswered` reads queries the same way); any other use of the answers
- * depends on every answer arriving. A point read of the index
- * ({@link IndexReads}: whether a node is virtual, who seeds it) is recorded
- * with what it answered, as a query is.
+ * which changes when one of them does, and what a row shows
+ * (`GraphRows.shownIdOf`) is one, which its other values do not change. A
+ * query read through the answers (`runner`, `read`) depends on that query's
+ * answer, and is watched while the component is mounted, so a move of the
+ * replica asks it again (`useAnswered` reads queries the same way); any other
+ * use of the answers depends on every answer arriving. A point read of the
+ * index ({@link IndexReads}: whether a node is virtual, who seeds it) is
+ * recorded with what it answered, as a query is.
  *
  * Reads always answer from the source's current maps, never from the
  * snapshot the view was made on; the recording only decides when the view is
@@ -139,13 +140,13 @@ function identical<V>(a: V, b: V): boolean {
  * `M` as a recording view over whichever map `current` returns: `get` and `has`
  * record their id; a walk (`size`, `keys`, `values`, `entries`, `forEach`,
  * iteration) records the whole map. It is a read: `M`'s writers are absent.
- * `naming` is the schema's read beside a map's (`GraphRows`), which the caller records.
+ * `derived` are the schema's reads beside a map's (`GraphRows`), which the caller records.
  */
 function mapView<V, M extends ReadonlyMap<string, V>>(
   shape: M,
   current: () => ReadonlyMap<string, V>,
   reads: MapReads,
-  naming?: GraphRows["naming"],
+  derived?: Pick<GraphRows, "naming" | "shownIdOf">,
 ): M {
   const walk = (): ReadonlyMap<string, V> => {
     reads.whole = true;
@@ -184,7 +185,8 @@ function mapView<V, M extends ReadonlyMap<string, V>>(
         case "forEach":
           return forEach;
         case "naming":
-          return naming;
+        case "shownIdOf":
+          return derived?.[member];
         case Symbol.iterator:
           return iterate;
         case Symbol.toStringTag:
@@ -274,6 +276,8 @@ class Reader {
   >();
   /** The lists of rows naming a definition served, with the rows each held. */
   readonly #named = new Map<string, readonly OutlineNode[]>();
+  /** What the rows asked about show, by row (`GraphRows.shownIdOf`). */
+  readonly #shown = new Map<string, string | undefined>();
   #queried = false;
   readonly view: GraphRead;
 
@@ -286,16 +290,18 @@ class Reader {
     const queries = sources.queries;
     this.view = {
       outline: mapView(sources.outline, () => this.#sources.outline, this.#outline),
-      schema: mapView(
-        sources.schema,
-        () => this.#sources.schema,
-        this.#schema,
-        (definition) => {
+      schema: mapView(sources.schema, () => this.#sources.schema, this.#schema, {
+        naming: (definition) => {
           const rows = this.#sources.schema.naming(definition);
           this.#named.set(definition, rows);
           return rows;
         },
-      ),
+        shownIdOf: (id) => {
+          const shown = this.#sources.schema.shownIdOf(id);
+          this.#shown.set(id, shown);
+          return shown;
+        },
+      }),
       queries:
         queries === null
           ? null
@@ -331,6 +337,7 @@ class Reader {
     if (!this.#schema.unchanged(prev.schema, next.schema, sameMeaning)) return false;
     for (const [definition, rows] of this.#named)
       if (next.schema.naming(definition) !== rows) return false;
+    for (const [id, shown] of this.#shown) if (next.schema.shownIdOf(id) !== shown) return false;
     for (const { read, id, answer } of this.#points.values())
       if (next[read](id) !== answer) return false;
     this.#sources = next;
