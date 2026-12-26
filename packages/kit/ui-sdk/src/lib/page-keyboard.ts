@@ -18,8 +18,13 @@ const ROW = "[data-node-row='true']";
 /** What marks the element that holds its page's keyboard. */
 export const PAGE_KEYBOARD = { [MARK]: "true", tabIndex: -1 } as const;
 
-/** What a person does that may move the focus: a key, and a press from its start to its end. */
-const INPUTS = ["keydown", "pointerdown", "pointerup", "pointercancel"] as const;
+/**
+ * What a person does that may move the focus: a key, and a press from its
+ * start to its end. A drag the browser takes the press for ends it too: a
+ * `pointercancel` says so in Chromium and Firefox, and nothing but the
+ * `dragstart` does in WebKit.
+ */
+const INPUTS = ["keydown", "pointerdown", "pointerup", "pointercancel", "dragstart"] as const;
 
 /** One of them being answered: whether it left the focus to be held, and the end of it. */
 interface Answer {

@@ -183,7 +183,7 @@ describe("holding the keyboard for a page", () => {
   it("takes it once a press that left it on nothing is over", async () => {
     const { page, row } = pane("first");
     const letGo = holdKeyboard(page);
-    for (const end of ["pointerup", "pointercancel"]) {
+    for (const end of ["pointerup", "pointercancel", "dragstart"]) {
       row.focus();
       input("pointerdown");
       // The browser takes the focus from the row: what is pressed takes none.
