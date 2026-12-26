@@ -6,7 +6,7 @@
 // It is opened at several window sizes, because the copy is scaled to the
 // room it has and the numbers are placed in fractions of its pixels.
 import type { Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, focusByKeys, test } from "./harness-test.ts";
 
 const badges = (page: Page) => page.locator("[data-atlas-badge]");
 const card = (page: Page, point: string) => page.locator(`[data-atlas-point="${point}"]`);
@@ -129,7 +129,6 @@ test("the box a wish is typed in wears the one focus ring", async ({ page }) => 
       return `${outlineStyle} ${outlineWidth}`;
     });
   await expect.poll(ring).toMatch(/^none/);
-  await page.keyboard.press("Shift");
-  await wish.focus();
+  await focusByKeys(wish);
   await expect.poll(ring).toBe("solid 2px");
 });

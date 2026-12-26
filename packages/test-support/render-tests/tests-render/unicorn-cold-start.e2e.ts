@@ -9,7 +9,7 @@
 import { SYSTEM_IDS } from "@kb/model";
 import { backdropOptionId } from "@kb/appearance";
 import type { APIRequestContext } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, test, uncaughtOn } from "./harness-test.ts";
 
 const CORE = "sys.extension.core";
 const ROOT = "render.fixture.root";
@@ -83,8 +83,7 @@ test("a Unicorn scene let go while it starts cold is destroyed once started, and
     props: [{ field: SYSTEM_IDS.backdropField, value: ref(backdropOptionId(BLACK_HOLE)) }],
   });
   await page.addInitScript(recordScenes);
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   // The scene's file is held until the page has moved on: a cold start, as slow as it can be.
   const held = Promise.withResolvers<void>();
   let asked = false;

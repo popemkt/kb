@@ -10,7 +10,7 @@
 // Screenshots of both pages are written beside the run.
 import { FIELD_TYPE_OPTION_IDS } from "@kb/model";
 import type { APIRequestContext, Locator, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, test, uncaughtOn } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const FIELD = "fv.f.influences";
@@ -35,8 +35,7 @@ test("a system field its node does not hide is a row a person edits", async ({
   page,
   request,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   const action = async (id: string, input: Record<string, unknown>) => {
     const response = await request.post("/api/action", { data: { id, input } });
     const receipt = await response.json();

@@ -8,7 +8,7 @@
 // ID puts its ids on the clipboard, and the sidebar's Recent lists the nodes
 // zoomed to, newest first, across a reload, with nothing written to the store.
 import type { APIRequestContext, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { clipboardText, expect, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 
@@ -121,7 +121,6 @@ test("Copy node ID puts each selected row's id on the clipboard, one per line", 
   context,
   request,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const first = await add(request, "First to copy");
   const second = await add(request, "Second to copy");
   await page.goto(`/node/${ROOT}`);
@@ -129,7 +128,7 @@ test("Copy node ID puts each selected row's id on the clipboard, one per line", 
   await selectDown(page, first, 1);
   await runFromMenu(page, "Copy node IDs");
   await expect(page.locator('[data-kind="info"]', { hasText: "2 node IDs copied" })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${first}\n${second}`);
+  expect(await clipboardText(context)).toBe(`${first}\n${second}`);
 });
 
 test("Recent lists the nodes zoomed to, newest first, across a reload, writing nothing", async ({

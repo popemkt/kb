@@ -6,7 +6,13 @@
  * harnesses come from its pool (`harnessPool`), which starts the next one
  * while a test runs.
  */
-import { test as base, expect, type Locator } from "playwright/test";
+import {
+  test as base,
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "playwright/test";
 import { HarnessPool, type HarnessOptions } from "./harness-server.ts";
 
 export { expect };
@@ -60,6 +66,34 @@ export async function standUnder(parts: Locator, over: Locator): Promise<Box[]> 
 export async function pressQuiet(action: Locator): Promise<void> {
   await action.hover({ force: true });
   await action.click();
+}
+
+/**
+ * What WebKit reports beside what the page throws: a request a page being
+ * left had under way, and a resize told a frame later. Neither is a fault of
+ * the page's.
+ */
+const NO_FAULT =
+  /due to access control checks\.$|^ResizeObserver loop completed with undelivered notifications\.$/;
+
+/** What `page` throws and nothing catches, from now on, as it comes. */
+export function uncaughtOn(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", ({ message }) => {
+    if (!NO_FAULT.test(message)) errors.push(message);
+  });
+  return errors;
+}
+
+/** The text the clipboard gives another page a person pastes in. Read there: no page reads it unasked in WebKit. */
+export async function clipboardText(context: BrowserContext): Promise<string> {
+  const elsewhere = await context.newPage();
+  await elsewhere.setContent("<textarea></textarea>");
+  const box = elsewhere.locator("textarea");
+  await box.press("ControlOrMeta+v");
+  const text = await box.inputValue();
+  await elsewhere.close();
+  return text;
 }
 
 export interface GpuFacts {
@@ -163,6 +197,10 @@ export const test = base.extend<
   },
 });
 
+/** Give `control` the focus as the keyboard does, its ring with it, whatever was pressed before. */
+export const focusByKeys = (control: Locator): Promise<void> =>
+  control.evaluate((el) => el.focus({ focusVisible: true }));
+
 /**
  * What takes a part of the ring `control` wears when the keyboard gives it the
  * focus: a box that cuts what stands outside it, the window's edge, or the
@@ -170,8 +208,7 @@ export const test = base.extend<
  */
 export async function ringLostOn(control: Locator): Promise<string[]> {
   await settledBox(control);
-  await control.page().keyboard.press("Shift");
-  await control.focus();
+  await focusByKeys(control);
   return control.evaluate((el) => {
     const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(el);
     if (outlineStyle !== "solid") return ["no ring"];

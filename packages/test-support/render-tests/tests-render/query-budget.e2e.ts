@@ -5,7 +5,7 @@
 // a run that never ends be shown to stop, the page be shown to stay
 // responsive meanwhile, and the next query be shown to get its answer.
 import type { Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, test, uncaughtOn } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const SLOW = "qb.query.slow";
@@ -44,8 +44,7 @@ test("a query that overruns its budget is stopped, the page stays responsive, an
   page,
   request,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   const action = async (id: string, input: Record<string, unknown>) => {
     const response = await request.post("/api/action", { data: { id, input } });
     const receipt = await response.json();

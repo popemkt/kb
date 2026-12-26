@@ -9,14 +9,12 @@
 // readings and the layout arithmetic; this is where they meet the page, the
 // replica, the asset route and the canvas.
 import type { APIRequestContext, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, test, uncaughtOn } from "./harness-test.ts";
 
 const runtimeErrors = new WeakMap<Page, string[]>();
 
 test.beforeEach(async ({ page }) => {
-  const errors: string[] = [];
-  runtimeErrors.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  runtimeErrors.set(page, uncaughtOn(page));
   // The gallery is an optional extension, off by default: switch it on in
   // Settings' Extensions and wait for the server to report it loaded.
   await page.goto("/settings/extensions");

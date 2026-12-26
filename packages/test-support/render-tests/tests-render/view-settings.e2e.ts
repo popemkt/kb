@@ -7,7 +7,7 @@
 // and over a table are written beside the run.
 import { FIELD_TYPE_OPTION_IDS } from "@kb/model";
 import type { APIRequestContext, Locator, Page } from "playwright/test";
-import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
+import { expect, pressQuiet, settledBox, test, uncaughtOn } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const FRAME = "vs.frame";
@@ -69,8 +69,7 @@ test("a frame's group, fields and page size are set from its view settings", asy
   page,
   request,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   const action = async (id: string, input: Record<string, unknown>) => {
     const response = await request.post("/api/action", { data: { id, input } });
     const receipt = await response.json();

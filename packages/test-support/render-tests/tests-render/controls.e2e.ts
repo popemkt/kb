@@ -6,7 +6,7 @@
 // mark is still the mark's, and on a device that forces its own colours what
 // is chosen and what is a colour still say so.
 import type { Locator, Page } from "playwright/test";
-import { expect, pressQuiet, ringLostOn, settledBox, test } from "./harness-test.ts";
+import { expect, focusByKeys, pressQuiet, ringLostOn, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const HELD = "render.controls.held";
@@ -83,8 +83,7 @@ test("a choice from a set shows that it opens, and that it has the focus", async
   const box = choice.locator("..");
   await expect(box.locator("svg")).toBeVisible();
   expect((await ringOf(box)).drawn).toMatch(/^none/);
-  await page.keyboard.press("Shift");
-  await choice.focus();
+  await focusByKeys(choice);
   expect(await ringOf(box)).toEqual({ drawn: "solid 2px", own: true });
 });
 

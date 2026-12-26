@@ -9,7 +9,7 @@
 // what its editor opens under them. What they cover of a value is covered with
 // the ground the value stands on.
 import type { APIRequestContext, Locator } from "playwright/test";
-import { expect, settledBox, test } from "./harness-test.ts";
+import { expect, focusByKeys, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const ref = (v: string) => ({ t: "ref", v });
@@ -413,8 +413,7 @@ test("a value the keys are on keeps its tint and its ring's shape under its acti
   await page.goto(await cards(request, "sys.view.outline.board"));
   const item = page.locator("[data-view-card] [data-field-value]", { hasText: "Because" }).first();
   const [slot, plus] = [item.locator("[data-value-slot]"), item.locator("[data-add-value]")];
-  await page.keyboard.press("Shift");
-  await slot.focus();
+  await focusByKeys(slot);
   await settledBox(plus);
   expect(await groundOf(plus, slot)).toEqual({ width: 24, same: true });
   const cut = await slot.evaluate(corner);
