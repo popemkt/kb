@@ -3027,7 +3027,10 @@ looks like itself (P5).
   mechanism, `graph-ui/src/graph-fade.ts` (`EmphasisFade`): a hover's neighbourhood
   fades in over `--motion-duration-quick` and back out the same way, and
   a node in focus swells a little. 2D does it through `sigma-emphasis.ts`,
-  which owns sigma's reducers; 3D through `force3d-emphasis.ts`. Sigma blends
+  which owns sigma's reducers; 3D through `force3d-emphasis.ts`. In 3D what
+  is dimmed also stands behind everything that is present, a node or a link
+  (`standingDepth`), so nothing faded covers the node pointed at, and the
+  pointer passes it by. Sigma blends
   `ONE, ONE_MINUS_SRC_ALPHA`, so its colours are premultiplied
   (`premultipliedGraphColor`) — a straight-alpha colour drew faint links and
   dimmed nodes at full brightness.
@@ -9046,6 +9049,10 @@ step quieter than the one before it. None is ever taken by the share
 - **Pointing at a thing takes its ink up**, by one step at least: a mark and
   a hint to the muted ink, second words to the foreground. Nothing fades to
   answer the pointer: a chip, whose ink is its tag's, draws an edge in it.
+- **A button that cannot act now keeps its ink and fades whole**
+  (`disabled:opacity-40`), so it stands apart from the working one beside it.
+  A quieter ink would say a quieter button. A picker's option that cannot be
+  taken has words to read, its name and why, and is faint instead.
 
 ### Type scale
 

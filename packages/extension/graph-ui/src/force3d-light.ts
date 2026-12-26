@@ -142,7 +142,7 @@ export interface NodeFragment<V, S> {
   /** The key light's reach at this fragment, and the rim's (0–1). */
   readonly key: S;
   readonly rim: S;
-  /** How present the node is: 1 in full, toward 0 it sinks into the ground. */
+  /** How present the node is: 1 in full, toward 0 it sinks into the ground (and behind, `standingDepth`). */
   readonly presence: S;
   /** Light that may pass white, so blooms (focus, hover, a match, a hub). */
   readonly glow: S;
@@ -186,6 +186,17 @@ export function shadeNode<V, S>(
   const lifted = o.addColor(glowing, o.scale(light, o.min(lift, o.minChannel(room))));
   const deepened = o.mix(rest, f.ink, o.min(o.add(f.glow, f.lift), o.num(1)));
   return o.mix(lifted, deepened, lightGround(o, f));
+}
+
+/**
+ * Where a node stands in depth (0 at the near plane, 1 at the far one): its
+ * own `depth`, sent toward the far plane as far as the node has sunk into the
+ * ground. So a dimmed node is behind every node and link that is present, as
+ * the pointer already passes it by (`force3d-pick`), and the nearer of two
+ * dimmed nodes still covers the farther. A link sinks as its nodes do.
+ */
+export function standingDepth<V, S>(o: ShadeOps<V, S>, depth: S, presence: S): S {
+  return o.add(o.num(1), o.mul(o.add(depth, o.num(-1)), presence));
 }
 
 /**

@@ -28,10 +28,8 @@ export function ToolbarButton({
       type="button"
       disabled={disabled}
       className={cn(
-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
-        disabled
-          ? "cursor-not-allowed text-faint-foreground"
-          : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
+        "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors",
+        "enabled:hover:bg-foreground/[0.06] enabled:hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40",
       )}
       title={key === undefined ? name : `${name} (${key})`}
       aria-label={name}
