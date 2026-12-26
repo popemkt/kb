@@ -25,7 +25,7 @@ import {
 /** Hear an Escape at `at`, once what is going on there now is over, if `still`. */
 function hearEscape(at: HTMLElement, still: () => boolean): void {
   setTimeout(() => {
-    if (!at.isConnected || !still()) return;
+    if (!still() || !at.isConnected) return;
     at.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Escape",
@@ -70,9 +70,30 @@ function followCompositions(): () => void {
 }
 
 /**
+ * Follow whether the page draws `text` at another place, from now until what
+ * this answers is asked. A row that is drawn elsewhere, as when a table's
+ * order changes, is taken out and put in again, and the browser takes the
+ * focus out of its text on the way.
+ */
+function followRedrawn(text: HTMLElement): () => boolean {
+  let redrawn = false;
+  const read = (records: readonly MutationRecord[]) => {
+    redrawn ||= records.some(({ addedNodes }) => [...addedNodes].some((el) => el.contains(text)));
+  };
+  const drawn = new window.MutationObserver(read);
+  drawn.observe(document, { childList: true, subtree: true });
+  return () => {
+    read(drawn.takeRecords());
+    drawn.disconnect();
+    return redrawn;
+  };
+}
+
+/**
  * A text the focus was taken out of, to nothing, with no key and no press the
- * page heard, and the window still the person's. A screen keyboard's own
- * "Done" looks the same and is no Escape, so a device used by finger has none.
+ * page heard, the text where it was and the window still the person's. A
+ * screen keyboard's own "Done" looks the same and is no Escape, so a device
+ * used by finger has none.
  */
 function followTakenFocus(): () => void {
   const inputs = followPersonInputs(window);
@@ -81,9 +102,11 @@ function followTakenFocus(): () => void {
     const left = document.activeElement !== text;
     if (text === undefined || !isTextEntry(text) || e.relatedTarget !== null || !left) return;
     if (inputs.answering() || nothingHovers()) return;
+    const redrawn = followRedrawn(text);
     hearEscape(text, () => {
       const now = document.activeElement;
-      return document.hasFocus() && isTextEntry(text) && (now === text || focusIsFree(now));
+      if (redrawn() || !document.hasFocus()) return false;
+      return isTextEntry(text) && (now === text || focusIsFree(now));
     });
   };
   window.addEventListener("focusout", onFocusOut, true);

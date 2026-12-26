@@ -9,6 +9,8 @@ import { startEscape } from "./escape";
 
 let dom: InstalledDom;
 let stop: () => void;
+let row: HTMLDivElement;
+/** The text a person is in, in its row. */
 let text: HTMLInputElement;
 let heard: number;
 /** Whether the page's window is the one the person is in. */
@@ -20,7 +22,9 @@ beforeEach(() => {
   vi.spyOn(document, "hasFocus").mockImplementation(() => inFront);
   stop = startEscape();
   text = document.createElement("input");
-  document.body.append(text);
+  row = document.createElement("div");
+  row.append(text);
+  document.body.append(document.createElement("div"), row);
   heard = 0;
   text.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !isCompositionKey(e)) heard += 1;
@@ -124,6 +128,15 @@ describe("a text the focus is taken out of", () => {
       },
     ],
     ["the text is gone", () => (text.blur(), text.remove())],
+    [
+      "the page draws the text at another place, and gives it the focus back",
+      () => {
+        // A browser takes the focus away as the row is taken out; happy-dom does not.
+        text.blur();
+        document.body.prepend(row);
+        text.focus();
+      },
+    ],
     [
       "the person left the window",
       () => {

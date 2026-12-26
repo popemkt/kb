@@ -4274,8 +4274,10 @@ The rules that hold everywhere, so no surface re-invents them:
   work. An extension that drives pages from the keyboard keeps the key and
   takes the focus out of the text, which is all the page sees: a text that
   loses the focus to nothing, by no key and no press the page heard, in a
-  window that is still the person's. A screen keyboard's "Done" looks the
-  same and is no Escape, so a device used by finger has only the first.
+  window that is still the person's. A row the page draws at another place,
+  as when somebody else's edit reorders a table, loses it for a moment too,
+  and that is no Escape. A screen keyboard's "Done" looks the same and is
+  none either, so a device used by finger has only the first.
 - **A scrollbar takes no room.** The browser's own are hidden (`index.css`),
   so a panel is exactly as wide when its content overflows as when it does
   not, on every platform, and nothing moves as a list grows. kb draws one

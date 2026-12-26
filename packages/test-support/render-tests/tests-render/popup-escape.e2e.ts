@@ -91,16 +91,22 @@ test("when an extension that drives pages from the keyboard takes the Escape", a
       true,
     );
   });
+  // No hand is as quick as this one: a person's Escape comes once the key before it is answered.
+  const answered = () => page.evaluate(() => new Promise((done) => setTimeout(done, 20)));
   const row = await rowOf(page);
   await row.locator(".node-content").click();
   await page.keyboard.press("End");
   for (const trigger of ["/", "[["]) {
-    await closesOnEscape(page, page.getByRole("listbox"), () => page.keyboard.type(` ${trigger}`));
+    await closesOnEscape(page, page.getByRole("listbox"), async () => {
+      await page.keyboard.type(` ${trigger}`);
+      await answered();
+    });
     await page.keyboard.type("on");
     await editing(page, `A row ${trigger}on`);
     for (const _ of ` ${trigger}on`) await page.keyboard.press("Backspace");
     await editing(page, "A row");
   }
+  await answered();
   // With no popup open it is the row's: the row is selected, and the keys are its own.
   await page.keyboard.press("Escape");
   await expect(row).toBeFocused();
@@ -109,6 +115,43 @@ test("when an extension that drives pages from the keyboard takes the Escape", a
   await closesOnEscape(page, search, () =>
     page.getByRole("button", { name: "Open search palette" }).click(),
   );
+});
+
+test("no Escape is heard when somebody else moves the row being written in", async ({
+  page,
+  request,
+}) => {
+  // The page draws the row at its new place, and the browser takes the focus out on the way.
+  const above = async (id: string) => {
+    await invoke(request, "node.update", { id, position: 0 });
+    await expect(page.locator(`[data-node-row="true"]`).first()).toHaveAttribute(
+      "data-node-id",
+      id,
+    );
+  };
+  await invoke(request, "field.define", { name: "said", id: "esc.said" });
+  const setProps = [{ field: "esc.said", value: str("first") }];
+  await invoke(request, "node.update", { id: ROW, setProps });
+  for (const id of ["esc.one", "esc.two"])
+    await invoke(request, "node.add", { id, text: "Another", parent: ROOT });
+
+  const row = await rowOf(page);
+  await row.locator(".node-content").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" and");
+  await above("esc.one");
+  await page.keyboard.type(" on");
+  await editing(page, "A row and on");
+
+  await page.keyboard.press("ControlOrMeta+ArrowDown");
+  const value = page.locator('[data-field-values="esc.said"] [data-value-slot]');
+  await value.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" and");
+  await above("esc.two");
+  await page.keyboard.type(" on");
+  await editing(page, "first and on");
 });
 
 test("over the page: a row's menu and the search", async ({ page }) => {
