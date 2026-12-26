@@ -6,6 +6,7 @@ import {
   getViewConfig,
   groupChildrenForBoard,
   type NodeMap,
+  type OutlineNode,
   providedFrameViews,
   projectedRowKey,
   type SchemaIndex,
@@ -27,7 +28,7 @@ import { pageCommandApi, pageCommandTarget } from "@/stores/page-commands";
 import { usePrefsStore } from "@/stores/prefs.store";
 import { useUiStore } from "@/stores/ui.store";
 import type { WireNode } from "@kb/contracts";
-import { OutlineListView, paramsFrom, parseViewFilterEdn } from "@kb/views";
+import { type FrameViewKey, OutlineListView, paramsFrom, parseViewFilterEdn } from "@kb/views";
 import { Result } from "effect";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import {
@@ -166,50 +167,35 @@ const mockWire: WireNode[] = [
   },
 ];
 
+/** The head of the page of `node`, shown in `view`. */
+const headOf = (node: OutlineNode, view: FrameViewKey) =>
+  renderToStaticMarkup(createElement(ZoomedRootHeader, { node, view }));
+
 describe("W7.1 BoardCardsView + toolbar", () => {
   beforeEach(() => {
     useGraphStore.getState().hydrateFromWire(mockWire, 1, "fixtures");
-    useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
+    useUiStore.setState({ viewToolbars: {}, toasts: [] });
   });
 
   afterEach(() => {
     useGraphStore.getState().hydrateFromWire(fixtureGraph.nodes, fixtureGraph.rev, "fixtures");
   });
 
-  it("ViewToolbar exposes list/table/board/cards mode buttons", () => {
-    const html = renderToStaticMarkup(
-      createElement(ViewToolbar, { frameId: "frame1", view: OutlineListView }),
-    );
-    expect(html).toContain('data-mode-button="list"');
-    expect(html).toContain('data-mode-button="table"');
-    expect(html).toContain('data-mode-button="board"');
-    expect(html).toContain('data-mode-button="cards"');
-    expect(html).toContain('data-view-settings-button="true"');
-  });
-
-  it("zoomed-header shows the toolbar when mode ≠ list, and a quiet gear on list", () => {
+  it("a page's title line holds its view control, quiet on a list until the head is pointed at", () => {
     const nodes = outlineNodes();
     const frame = present(nodes.get("frame1"), "frame1");
     expect(frameViewOf(frame, schemaFor(nodes), frameViewKeys())?.key).toBe(CollectionBoardView);
-    const html = renderToStaticMarkup(
-      createElement(ZoomedRootHeader, { node: frame, view: CollectionBoardView }),
-    );
-    expect(html).toContain('data-view-toolbar="true"');
-    expect(html).toContain('data-mode-button="board"');
-    expect(html).not.toContain('data-view-toolbar-gear="true"');
-    expect(html).toContain('data-zoomed-root-header="true"');
-
     // A frame that names no view node is shown as a list.
-    const listFrame = { ...frame, props: {} };
-    const listHtml = renderToStaticMarkup(
-      createElement(ZoomedRootHeader, { node: listFrame, view: OutlineListView }),
-    );
-    // P2-6: a list frame still reaches table/board/cards, through one gear
-    // that stays invisible until the header is hovered or focused.
-    expect(listHtml).not.toContain('data-view-toolbar="true"');
-    expect(listHtml).toContain('data-view-toolbar-gear="true"');
-    expect(listHtml).toMatch(/data-view-control="true"/);
-    expect(listHtml).toMatch(/kb-hidden[^"]*group-hover\/header:kb-shown/);
+    for (const [html, mode] of [
+      [headOf(frame, CollectionBoardView), "board"],
+      [headOf({ ...frame, props: {} }, OutlineListView), "list"],
+    ] as const) {
+      expect(html).toContain('data-zoomed-root-header="true"');
+      expect(html).toContain(`data-active-mode="${mode}"`);
+      expect(/kb-hidden[^"]*group-hover\/header:kb-shown/.test(html)).toBe(mode === "list");
+      // The toolbar stands over the page's rows, not in its head.
+      expect(html).not.toContain("data-view-toolbar");
+    }
   });
 
   it("board groups by view.group field with No status column", () => {
@@ -365,126 +351,26 @@ describe("W7.1 BoardCardsView + toolbar", () => {
   });
 });
 
-describe("Filter… host visibility", () => {
+describe("Filter…", () => {
   beforeEach(() => {
     useGraphStore.getState().hydrateFromWire(mockWire, 1, "fixtures");
-    useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
+    useUiStore.setState({ viewToolbars: {}, toasts: [] });
   });
 
-  it("opens portal popover when frame host exists", async () => {
-    const { Window } = await import("happy-dom");
-    const { createRoot } = await import("react-dom/client");
-    const { act } = await import("react");
-    const { ViewSettingsPopoverHost } = await import("@kb/outline-ui");
+  it("shows the frame's view toolbar", async () => {
     const { runCommand } = await import("@/lib/commands");
-
-    const win = new Window({ url: "https://kb.test/" });
-    const g = globalThis as typeof globalThis & {
-      window: Window;
-      document: Document;
-      CSS: typeof CSS;
-    };
-    const prev = {
-      window: g.window,
-      document: g.document,
-      CSS: g.CSS,
-      HTMLElement: g.HTMLElement,
-    };
-    g.window = win as unknown as Window & typeof globalThis.window;
-    g.document = win.document as unknown as Document;
-    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
-    Object.assign(g, {
-      CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') },
-    });
-
-    const host = win.document.createElement("div");
-    win.document.body.appendChild(host);
-    const anchor = win.document.createElement("div");
-    anchor.setAttribute("data-node-block", "true");
-    anchor.setAttribute("data-node-id", "frame1");
-    win.document.body.appendChild(anchor);
-
-    const root = createRoot(host as unknown as Element);
-    await act(async () => {
-      root.render(createElement(ViewSettingsPopoverHost));
-    });
-
     useGraphStore.getState().zoomTo("frame1");
-    await act(async () => {
-      const outline = pageCommandApi();
-      await runCommand(SYSTEM_IDS.cmdViewFilter, {
-        target: pageCommandTarget(),
-        outline,
-        prefs: usePrefsStore.getState(),
-        ui: useUiStore.getState(),
-        debugFields: useDebugFieldsStore.getState(),
-        workspace: useWorkspaceStore.getState(),
-        palette: { close: () => {}, openStep: () => {} },
-        writes: mutations,
-      });
+    await runCommand(SYSTEM_IDS.cmdViewFilter, {
+      target: pageCommandTarget(),
+      outline: pageCommandApi(),
+      prefs: usePrefsStore.getState(),
+      ui: useUiStore.getState(),
+      debugFields: useDebugFieldsStore.getState(),
+      workspace: useWorkspaceStore.getState(),
+      palette: { close: () => {}, openStep: () => {} },
+      writes: mutations,
     });
-
-    expect(useUiStore.getState().viewSettingsFrameId).toBe("frame1");
-    expect(win.document.querySelector('[data-view-settings-popover="true"]')).toBeTruthy();
-
-    await act(async () => {
-      root.unmount();
-    });
-    g.window = prev.window;
-    g.document = prev.document;
-    g.HTMLElement = prev.HTMLElement;
-    g.CSS = prev.CSS;
-  });
-
-  it("toasts and clears when Filter… has no DOM host", async () => {
-    const { Window } = await import("happy-dom");
-    const { createRoot } = await import("react-dom/client");
-    const { act } = await import("react");
-    const { ViewSettingsPopoverHost } = await import("@kb/outline-ui");
-
-    const win = new Window({ url: "https://kb.test/" });
-    const g = globalThis as typeof globalThis & {
-      window: Window;
-      document: Document;
-      CSS: typeof CSS;
-    };
-    const prev = {
-      window: g.window,
-      document: g.document,
-      CSS: g.CSS,
-      HTMLElement: g.HTMLElement,
-    };
-    g.window = win as unknown as Window & typeof globalThis.window;
-    g.document = win.document as unknown as Document;
-    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
-    Object.assign(g, {
-      CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') },
-    });
-
-    const host = win.document.createElement("div");
-    win.document.body.appendChild(host);
-    // no frame anchor in the document
-    const root = createRoot(host as unknown as Element);
-    await act(async () => {
-      root.render(createElement(ViewSettingsPopoverHost));
-    });
-
-    await act(async () => {
-      useUiStore.getState().setViewSettingsFrameId("frame1");
-    });
-
-    expect(useUiStore.getState().viewSettingsFrameId).toBeNull();
-    expect(
-      useUiStore.getState().toasts.some((t) => t.text.toLowerCase().includes("select a frame")),
-    ).toBe(true);
-
-    await act(async () => {
-      root.unmount();
-    });
-    g.window = prev.window;
-    g.document = prev.document;
-    g.HTMLElement = prev.HTMLElement;
-    g.CSS = prev.CSS;
+    expect(useUiStore.getState().viewToolbars).toEqual({ frame1: true });
   });
 });
 
@@ -566,50 +452,12 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
     }
   });
 
-  it("the view settings offer to hide empty groups, and hiding drops No status", async () => {
-    const { Window } = await import("happy-dom");
-    const { createRoot } = await import("react-dom/client");
-    const { act } = await import("react");
-    const { ViewSettingsPopoverHost } = await import("@kb/outline-ui");
-    const win = new Window({ url: "https://kb.test/" });
-    const g = globalThis as typeof globalThis & {
-      window: Window;
-      document: Document;
-      CSS: typeof CSS;
-    };
-    const prev = {
-      window: g.window,
-      document: g.document,
-      CSS: g.CSS,
-      HTMLElement: g.HTMLElement,
-    };
-    g.window = win as unknown as Window & typeof globalThis.window;
-    g.document = win.document as unknown as Document;
-    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
-    Object.assign(g, { CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') } });
-    const host = win.document.createElement("div");
-    win.document.body.appendChild(host);
-    const anchor = win.document.createElement("div");
-    anchor.setAttribute("data-node-block", "true");
-    anchor.setAttribute("data-node-id", "frame1");
-    win.document.body.appendChild(anchor);
-    const root = createRoot(host as unknown as Element);
-    try {
-      await act(async () => root.render(createElement(ViewSettingsPopoverHost)));
-      await act(async () => useUiStore.getState().setViewSettingsFrameId("frame1"));
-      const sections = present(
-        win.document.querySelector('[data-view-settings-sections="frame1"]'),
-        "the board's settings",
-      );
-      expect(sections.textContent).toContain("empty groups");
-    } finally {
-      await act(async () => root.unmount());
-      useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
-      g.window = prev.window;
-      g.document = prev.document;
-      g.HTMLElement = prev.HTMLElement;
-      g.CSS = prev.CSS;
-    }
+  it("the toolbar offers to hide empty groups, and hiding drops No status", async () => {
+    useUiStore.setState({ viewToolbars: { frame1: true } });
+    const toolbar = renderToStaticMarkup(
+      createElement(ViewToolbar, { frameId: "frame1", depth: 0 }),
+    );
+    expect(toolbar).toMatch(/aria-label="Hide empty groups"[^>]*aria-pressed="false"/);
 
     // Every row holds a status, so "No status" is empty, and hiding drops it.
     const hiding = withFrame1("board", {

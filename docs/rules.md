@@ -1223,7 +1223,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: icon-only buttons are hand-rolled outside IconButton
 
 - **expected** — Every icon-only control draws the shared IconButton.
-- **current** — About 12 sites build their own box (App header, sidebar-toggle, lab-page, graph-page, graph/canvas toolbars, view-toolbar, view-settings-popover, ontology-page chip x, canvas-ports), mostly h-6/h-7 rounded-md against the primitive's rounded-sm.
+- **current** — About 12 sites build their own box (App header, sidebar-toggle, lab-page, graph-page, graph/canvas toolbars, the view toolbar's TOOLBAR_BUTTON, ontology-page chip x, canvas-ports), mostly h-6/h-7 rounded-md against the primitive's rounded-sm.
 - **impact** — Size, hover and focus ring drift per site - the bug the field row's x/+ just had.
 - **closes** — An IconButton option for the header radius (or one radius), migrate each site, then a lint rule against hand-built icon-only buttons.
 - **rule** — Abstraction before addition (Rule 1)
@@ -1734,7 +1734,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: stored queries may match a node by its text
 
 - **expected** — Every stored query, lens and view filter names nodes by id; a label a person picks in the query builder is written as the id it resolves to.
-- **current** — The query builder already writes a ref for a value a person picks (the field's own editor). The one writer of a label is a view filter: ViewFilterSchema holds only label atoms, the view-settings popover writes typed text there, and a label compiles to a match on a node's id or its text. ext.check.audit's ref-by-text refuses a stored one, so it cannot land in a repository store. Closing it waits on GAP 01M5E7S398F4GM2490R3RZ3ZPP (view filters stored as rows of the one condition model), where a field-is filter can hold a ref and the popover can use the field's own value picker.
+- **current** — The query builder already writes a ref for a value a person picks (the field's own editor). The one writer of a label is a view filter: ViewFilterSchema holds only label atoms. The view toolbar writes a picked node's id into one, and a label compiles to a match on a node's id or its text. ext.check.audit's ref-by-text refuses a stored text, so it cannot land in a repository store. Closing it waits on GAP 01M5E7S398F4GM2490R3RZ3ZPP (view filters stored as rows of the one condition model), where a field-is filter can hold a ref.
 - **impact** — A saved query or a view filter that matched a tag or an option by its text silently returns nothing after a person renames it, which makes cosmetic renames unsafe.
 - **closes** — The builder resolves a label to a ref atom when it names a node.
 - **rule** — Everything references by id
@@ -4197,15 +4197,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — assertCanvasHost reads the one canvas predicate @kb/canvas exports; the user-tag fallback goes.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M5486ZYQCASYPS01PSVTCAH2`
-
-### GAP: two mechanisms lay a row's hover actions over it
-
-- **expected** — One kit component owns actions laid over a row's right end: absolute, no width, shown on hover or focus, always shown where nothing hovers, inert while hidden (DESIGN-UI.md → References, 'Row actions take no width'). NodeLinkRow's Link and the outline row's view toolbar both use it.
-- **current** — NodeLinkRow's RowAction (packages/kit/ui-sdk/src/components/node-link-row.tsx) and NodeBlock's ViewToolbar overlay (packages/extension/outline-ui/src/node-block.tsx) each place, reveal and ground the overlay themselves; the toolbar's group/frame also reveals it while a child row is hovered, and it takes clicks while hidden.
-- **impact** — A third row action would copy one of the two; the two already differ in reveal scope, touch rule and whether a hidden action takes clicks.
-- **closes** — Lift RowAction into the kit as the one overlay (with the toolbar's 'stay while something it opened is open' rule) and draw NodeBlock's toolbar through it.
-- **rule** — Abstraction before addition (Rule 1)
-- **node** — `01M7ZN612X0JRVRG29RARKF1DR`
 
 ### GAP: two outline components run DataScript through ds/ directly
 

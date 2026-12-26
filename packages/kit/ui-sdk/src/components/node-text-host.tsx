@@ -104,6 +104,8 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    */
   shown?: string | undefined;
   textClassName?: string;
+  /** The surface's own control at the end of the first line, after the tags. */
+  trailing?: ReactNode;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
   onActivate: (cursorPos?: number) => void;
@@ -211,6 +213,7 @@ export function NodeTextHost({
   display,
   shown = content,
   textClassName,
+  trailing,
   onBlur,
   zoomTitleEditor,
   onActivate,
@@ -598,7 +601,7 @@ export function NodeTextHost({
           gives Tana's behaviour: the pill shortens the first line and every
           later line runs full width. As a flex sibling it narrowed all of them.
         */}
-        {(showPadlock || tags.length > 0) && (
+        {(showPadlock || tags.length > 0 || trailing !== undefined) && (
           <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
             {showPadlock && (
               <Reveal
@@ -633,6 +636,7 @@ export function NodeTextHost({
               }
               tagAction={tagAction}
             />
+            {trailing}
           </span>
         )}
 

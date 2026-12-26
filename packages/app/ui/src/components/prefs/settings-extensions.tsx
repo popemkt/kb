@@ -7,7 +7,7 @@
  */
 import { waitingForPoint } from "@kb/contracts";
 import { useState, type ReactNode } from "react";
-import { type EnumOption, EnumSelect, navigate, POPOVER_VALUE_CLASS } from "@kb/ui-sdk";
+import { type EnumOption, EnumSelect, navigate, SETTING_VALUE_CLASS } from "@kb/ui-sdk";
 import type { SettingsPart } from "@kb/views";
 import { switchExtension, extensionStatus, type PanelExtension } from "@/lib/extension-report";
 import { settingsPath } from "@/lib/settings-parts";
@@ -42,7 +42,7 @@ export function PartLink({
 function ExtensionSwitch({ row }: { readonly row: PanelExtension["row"] }) {
   return (
     <EnumSelect
-      className={`${POPOVER_VALUE_CLASS} max-w-16 flex-none`}
+      className={`${SETTING_VALUE_CLASS} max-w-16 flex-none`}
       value={row.enabled ? "on" : "off"}
       options={SWITCH_OPTIONS}
       testId={`switch-${row.name}`}

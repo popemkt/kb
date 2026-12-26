@@ -3,6 +3,7 @@ import {
   fieldsSectionProps,
   browserHost,
   Bullet,
+  ChoiceMenu,
   copyText,
   bulletClickIntent,
   cn,
@@ -39,7 +40,7 @@ import { fieldTypeOf, SYSTEM_IDS } from "@kb/model";
 import {
   CALCULATION_LABELS,
   calculate,
-  calculationsFor,
+  calculationSetting,
   type Calculation,
   type ParamsOf,
   type SortSpec,
@@ -224,7 +225,7 @@ export function TableView({
                 key={col.fieldId}
                 frameId={frameId}
                 column={col}
-                calc={settings.calc[col.fieldId]}
+                settings={settings.calc}
                 rows={rows.ordered}
                 schema={schema}
               />
@@ -390,46 +391,55 @@ function shownResult(result: number): string {
 
 /**
  * A column's cell of the calculation row (DESIGN-UI.md → Calculations), over
- * every row the view's filter leaves. Choosing a calculation is a view
- * setting, so it opens the frame's view settings, where each column's is a
- * slot; the result copies.
+ * every row the view's filter leaves. Its name opens the choices under it,
+ * and the result copies.
  */
 function CalcCell({
   frameId,
   column,
-  calc,
+  settings,
   rows,
   schema,
 }: {
   frameId: string;
   column: TableColumnSpec;
-  calc: Calculation | undefined;
+  settings: Readonly<Record<string, Calculation>>;
   rows: readonly OutlineNode[];
   schema: SchemaIndex;
 }) {
-  const offered = calculationsFor(
-    fieldTypeOf(schema.get(column.fieldId)?.props, (id) => schema.get(id)),
-  );
-  const choose = () => browserHost().setViewSettingsFrame(frameId);
+  const calc = settings[column.fieldId];
+  const type = fieldTypeOf(schema.get(column.fieldId)?.props, (id) => schema.get(id));
+  const items = calculationSetting.choices(type);
+  const chosen = {
+    stepOf: () => ({
+      items,
+      chosen: [calculationSetting.chosen(calc)],
+    }),
+    onPick: (id: string) => {
+      const next = calculationSetting.picked(settings, column.fieldId, id);
+      void browserHost().writes.setFrameSetting(frameId, "calc", next);
+      return "close" as const;
+    },
+  };
   const cell = "px-2 py-1 align-top text-meta";
   if (calc === undefined) {
     return (
       <td className={cn("group/column", cell)} data-calc-cell={column.fieldId}>
         <Reveal by="column" touch="rest">
-          <button
-            type="button"
+          <ChoiceMenu
             className="rounded-xs px-1 text-faint-foreground pointer-coarse:min-h-6 hover:text-foreground"
-            aria-label={`Calculate ${column.label}`}
-            onClick={choose}
+            label={`Calculate ${column.label}`}
+            {...chosen}
           >
             Calculate
-          </button>
+          </ChoiceMenu>
         </Reveal>
       </td>
     );
   }
   // A stored calculation the column no longer offers shows nothing, and stays.
-  if (!offered.includes(calc)) return <td className={cell} data-calc-cell={column.fieldId} />;
+  if (!items.some(({ id }) => id === calc))
+    return <td className={cell} data-calc-cell={column.fieldId} />;
   const result = calculate(
     calc,
     rows.map((row) => shownNode(row, schema).props[column.fieldId]?.[0]),
@@ -438,14 +448,13 @@ function CalcCell({
   return (
     <td className={cell} data-calc-cell={column.fieldId} data-calc={calc}>
       <span className="inline-flex items-baseline gap-1">
-        <button
-          type="button"
+        <ChoiceMenu
           className="rounded-xs px-1 text-faint-foreground hover:text-muted-foreground"
-          aria-label={`${CALCULATION_LABELS[calc]} of ${column.label}: change`}
-          onClick={choose}
+          label={`${CALCULATION_LABELS[calc]} of ${column.label}: change`}
+          {...chosen}
         >
           {CALCULATION_LABELS[calc]}
-        </button>
+        </ChoiceMenu>
         <button
           type="button"
           className="rounded-xs px-0.5 font-medium text-foreground tabular-nums hover:bg-foreground/[0.06] disabled:cursor-default disabled:hover:bg-transparent"

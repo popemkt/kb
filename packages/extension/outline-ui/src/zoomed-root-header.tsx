@@ -11,7 +11,6 @@ import {
   useGraphRead,
   nodeTagColors,
   OptionChip,
-  Reveal,
   menuAnchor,
   nameIn,
   OutlineLine,
@@ -31,13 +30,12 @@ import {
   currentKeymap,
   keyChordEvent,
 } from "@kb/ui-sdk";
-import { isQueryNode } from "@kb/model";
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
 import { projectsRows, type FrameViewKey } from "@kb/views";
 import { DescriptionLine } from "./description-line";
 import { useDescriptionShown } from "./description-state";
 import { FieldsSection } from "./fields-section";
-import { ViewToolbar } from "./view-toolbar";
+import { ViewControl } from "./view-control";
 import { NodeContent } from "./node-content";
 import { useOutlineStore } from "./outline.store";
 import { createFirstChild } from "./editing-writes";
@@ -367,8 +365,6 @@ export function ZoomedRootHeader({
 }) {
   const zoomTo = useOpenNode();
   const isList = !projectsRows(view);
-  // A query page's control holds its query, one click away: never behind the gear.
-  const tucked = isList && !isQueryNode(node);
   const owner = useOwner(node.id);
   const titleKey = pageTitleInstanceKey(node.id, useOutlineHost());
   const described = useDescriptionShown(node.id, titleKey);
@@ -382,11 +378,20 @@ export function ZoomedRootHeader({
       {/* Under the head's space (`PageBackdrop`, the outline editor's), whose backdrop reaches behind it. */}
       <OutlineLine
         depth={0}
+        textClassName="flex items-start gap-2"
         text={
-          <EditableTitle
-            node={node}
-            onEnter={takesRows(node, view) ? () => void createFirstChild(node.id) : undefined}
-          />
+          <>
+            <div className="min-w-0 flex-1">
+              <EditableTitle
+                node={node}
+                onEnter={takesRows(node, view) ? () => void createFirstChild(node.id) : undefined}
+              />
+            </div>
+            {/* The page's view control ends the title's first line, centred on it. */}
+            <div className="flex h-9 shrink-0 items-center">
+              <ViewControl frameId={node.id} view={view} by={isList ? "header" : null} />
+            </div>
+          </>
         }
         {...menuAnchor(titleKey)}
       />
@@ -421,27 +426,6 @@ export function ZoomedRootHeader({
           }
         />
       )}
-
-      {/* Its view control, on a line of its own. A list page keeps it quiet,
-          one gear that shows on hover or keyboard focus and stays while
-          something it opened is open; a query's shows its toolbar, whose
-          Query button opens the builder, and a projected view shows its
-          toolbar outright. The toolbar's width is its line's
-          (`@container/viewbar`): narrow, its views show glyphs only. */}
-      <OutlineLine
-        depth={0}
-        textClassName="@container/viewbar"
-        text={
-          <Reveal
-            by={isList ? "header" : null}
-            touch="rest"
-            className="flex min-h-6 max-w-full"
-            data-view-control="true"
-          >
-            <ViewToolbar frameId={node.id} view={view} tucked={tucked} />
-          </Reveal>
-        }
-      />
 
       {/* The page's fields are the title instance's, so the keyboard leaving
           the title, or its description, finds them, and leaves them for it. */}

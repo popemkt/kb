@@ -2,7 +2,7 @@
  * What a row shows, as one value.
  *
  * `NodeBlock` derived `hasFields`, `showsQueryResults`, `showsChildren`,
- * `hasFrameRows`, `isExpandable`, `showToolbar`, `projected` and `bulletIsRef`
+ * `hasFrameRows`, `isExpandable`, `showsViewControl`, `projected` and `bulletIsRef`
  * in its own body and then branched on all eight inside its JSX, so a
  * view-mode change was a hunt through a component rather than one edit. The
  * rules live here; the component renders what it is handed.
@@ -43,10 +43,11 @@ export interface RowChrome extends RowRows {
   /** What the bullet's toggle affordance promises. */
   isExpandable: boolean;
   /**
-   * Tana model: the frame's settings sit beside it while it is expanded, when
-   * there is something to set — a view other than the list, or a query.
+   * Its view control ends the row's line while the row is open and there is
+   * something to set — a view other than the list, or a query — or its view
+   * says so itself (`RowChromeInput.viewSaid`).
    */
-  showToolbar: boolean;
+  showsViewControl: boolean;
   /** The view renders a flat projection, so rows are the projection's business. */
   projected: boolean;
   /** The guide-line strip and everything under the row. */
@@ -80,6 +81,8 @@ export interface RowChromeInput {
   showDebugFields: boolean;
   /** Hidden fields the row's display draws anyway (`ResolvePropsOptions.revealed`). */
   revealed?: ReadonlySet<string> | undefined;
+  /** Its view toolbar is shown, or its view leaves rows out: the control shows whatever the view. */
+  viewSaid?: boolean;
 }
 
 /**
@@ -124,6 +127,7 @@ export function resolveRowChrome({
   open,
   showDebugFields,
   revealed,
+  viewSaid = false,
 }: RowChromeInput): RowChrome {
   const rows = resolveRowRows({ node, schema, view, instanceKey });
   const hasFrameRows = rows.showsChildren || rows.showsQueryResults;
@@ -138,7 +142,7 @@ export function resolveRowChrome({
     hasFields,
     hasFrameRows,
     isExpandable,
-    showToolbar: hasFrameRows && open && (projected || rows.showsQueryResults),
+    showsViewControl: hasFrameRows && open && (projected || rows.showsQueryResults || viewSaid),
     projected,
     showsChildContainer: isExpandable && open,
   };
