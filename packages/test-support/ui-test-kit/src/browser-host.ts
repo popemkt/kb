@@ -278,6 +278,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     subscribeManifest: () => () => {},
     // A stand-in has no server, so it knows of no action yet.
     actions: () => null,
+    servedModules: () => Promise.resolve({}),
     screen: {
       report: (pane, owner, report, carryOut) => held.set(pane, { pane, owner, report, carryOut }),
       release: (pane, owner) => {

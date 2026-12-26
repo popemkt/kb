@@ -1,0 +1,7 @@
+{
+  "reason": "The modules an extension's page half reads are whole, since a half may name anything in them, and they load before the first half rather than with every page (DESIGN-UI.md → Extension UI halves). Every language zod has words in was the most of it: 174,497 bytes, about 33 KB on the wire. The page asks for them through its one port (BrowserHost.servedModules), so the contracts no longer say what a host serves.",
+  "raise": {
+    "page-eager": { "bytes": -174400 },
+    "surface": { "@kb/contracts": -1 }
+  }
+}

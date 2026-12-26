@@ -5,7 +5,6 @@ import {
   isKbOrigin,
   orderedPoints,
   orderedRoles,
-  servedHostModule,
   type ExtensionReport,
 } from "@kb/contracts";
 import {
@@ -30,6 +29,8 @@ export interface AtlasReading {
   readonly nameOf: (fill: Fill) => string;
   /** Whether a plugin is the person's own: a repository, linked or installed extension. */
   readonly isAdded: (plugin: string | null) => boolean;
+  /** What this page serves extensions, by specifier: where the key of a point is; empty until read. */
+  readonly served: Readonly<Record<string, unknown>>;
   /** Why the server's half is missing, when it is. */
   readonly problem: string | null;
 }
@@ -43,12 +44,7 @@ async function readServer(): Promise<Server> {
   return parsed.success ? { report: parsed.data } : { problem: parsed.error.message };
 }
 
-/** What this page serves extensions: the modules an extension imports kb from. */
-export function servedModules(): Readonly<Record<string, unknown>> {
-  return Object.fromEntries(
-    ["kb-ext-sdk", "kb-ext-sdk/page"].map((id) => [id, servedHostModule(id)]),
-  );
-}
+const NOTHING_SERVED: AtlasReading["served"] = {};
 
 // GAP [[01MAMF2K3HRTV0MBSWH2YYKBJN]] a point is read from the kernels, not from a node.
 /** The page kernel's own points and roles, read once for each version of it. */
@@ -65,6 +61,7 @@ function pageHalf(): ReturnType<typeof readPage> {
 
 export function useAtlas(): AtlasReading {
   const [server, setServer] = useState<Server>(null);
+  const [served, setServed] = useState(NOTHING_SERVED);
   useEffect(() => {
     let live = true;
     const read = async () => {
@@ -76,6 +73,20 @@ export function useAtlas(): AtlasReading {
     return () => {
       live = false;
       unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    const read = async () => {
+      // A chunk that does not arrive is the page's to say (`lib/stale-build`).
+      const next = await browserHost()
+        .servedModules()
+        .catch(() => NOTHING_SERVED);
+      if (live) setServed(next);
+    };
+    void read();
+    return () => {
+      live = false;
     };
   }, []);
   const page = useSyncExternalStore(subscribeUiKernel, pageHalf, pageHalf);
@@ -102,7 +113,8 @@ export function useAtlas(): AtlasReading {
         const row = extensions.get(plugin ?? SHELL);
         return row !== undefined && !isKbOrigin(row.origin);
       },
+      served,
       problem: server !== null && "problem" in server ? server.problem : null,
     };
-  }, [server, page, schema]);
+  }, [server, page, schema, served]);
 }

@@ -125,6 +125,13 @@ export interface BrowserHost extends NodeTextPort {
    * has answered. Read again when `subscribeManifest` calls.
    */
   readonly actions: () => readonly DecidedEntry[] | null;
+  /**
+   * What this page serves extensions, by the specifier a page half imports
+   * it with (`HOST_MODULES`): the very objects a half gets, so what one can
+   * reach is read from them rather than listed again. They load with the
+   * first ask.
+   */
+  readonly servedModules: () => Promise<Readonly<Record<string, unknown>>>;
   /** Where a view reports what it shows for its pane (`usePaneScreen`). */
   readonly screen: PaneScreenPort;
   /** The page's end of the sandbox bridge (DESIGN.md → Sandbox). */

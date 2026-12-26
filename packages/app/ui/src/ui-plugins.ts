@@ -2,13 +2,11 @@ import {
   ColorTokenPoint,
   COLOR_TOKEN_FALLBACKS,
   colorTokenReader,
-  EXTENSION_SDK,
   bundledPlugin,
   extensionAdmissionIssue,
   NO_SWITCHES,
   extensionRow,
   familyOn,
-  installHostModules,
   type ExtensionRow,
 } from "@kb/contracts";
 import {
@@ -44,10 +42,6 @@ import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES, BUNDLED_CAPABILITIES } from "@k
 import { daysExtension } from "@kb/days";
 import { daysUiPlugin } from "@kb/days-ui";
 import { decodeExtensionPlugin } from "@kb/ext-sdk";
-// oxlint-disable-next-line no-restricted-imports -- the page's one React, handed whole to a page half
-import * as React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
-import * as zod from "zod";
 import { ulid } from "ulid";
 import { Effect, Result } from "effect";
 import { AGENT_CHANNEL, agentExtension } from "@kb/agent";
@@ -96,7 +90,7 @@ import { layoutUiPlugin } from "@/components/layout/plugin";
 import { ontologyUiPlugin } from "@/components/ontology/plugin";
 import { procedureUiPlugin } from "@/components/procedure/plugin";
 import { settingsUiPlugin } from "@/components/prefs/settings-plugin";
-import { PAGE_EXTENSION_SDK } from "./page-extension-sdk";
+import { servedModules } from "@/served-modules";
 
 import { servedManifest, subscribeManifest } from "@/lib/manifest";
 import { storedShortcutsUiPlugin } from "@/stored-shortcuts";
@@ -274,11 +268,10 @@ function browserEntry(row: ExtensionRow): BrowserExtension | null {
 }
 
 /**
- * The page's own modules, which a repository extension's page half reads
- * rather than carries (`HOST_MODULES`): kb's SDK and the page's host API
- * as the page's own objects, and its one React.
+ * What a colour token falls back to: core's, each bundled family's, and
+ * what the loaded plugins contribute.
  */
-function installPageModules(): void {
+function followColorTokens(): void {
   let version = -1;
   let reader = colorTokenReader([COLOR_TOKEN_FALLBACKS]);
   provideColorTokens({
@@ -295,20 +288,13 @@ function installPageModules(): void {
       return reader.fallback(name);
     },
   });
-  installHostModules("page", {
-    "kb-ext-sdk": EXTENSION_SDK,
-    "kb-ext-sdk/page": PAGE_EXTENSION_SDK,
-    zod,
-    "zod/v4": zod,
-    react: React,
-    "react/jsx-runtime": jsxRuntime,
-  });
 }
 
 /**
  * A repository extension's page half, imported from `path`: the bytes of
  * the closure a person trusted, which run in the page with the page's
  * power (DESIGN.md → Core boundary & extensions → repository extensions).
+ * It reads the page's own modules as it runs, so they are served first.
  */
 export async function importPageHalf(
   path: string,
@@ -330,7 +316,7 @@ export async function importPageHalf(
           digest: selected.digest,
           manifest: selected.manifest,
         };
-  installPageModules();
+  await servedModules();
   const module: unknown = await import(/* @vite-ignore */ path);
   const entry =
     typeof module === "object" && module !== null && "default" in module
@@ -427,7 +413,7 @@ const selectRoles = () => configureUiRoles((id) => useGraphStore.getState().inde
  * server's report when its catalog changes. Returns the unsubscribe.
  */
 export function startUiPlugins(): () => void {
-  installPageModules();
+  followColorTokens();
   const sync = () => {
     settling = converge(followedExtensions());
   };

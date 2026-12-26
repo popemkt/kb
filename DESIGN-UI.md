@@ -6011,10 +6011,13 @@ the shell.
   names (`page`, which the `kb ui` server serves by the closure's digest;
   DESIGN.md → Core boundary & extensions), so `syncUiPlugins` converges on
   bundled and repository halves alike. That half is a bundle that reads
-  the page's own modules rather than carrying them (`HOST_MODULES`): the
-  page installs them once (`installHostModules`), so the half builds
-  against `@kb/ui-sdk` as `kb-ext-sdk/page`, holds the page's one React,
-  and runs with the page's power, which is the trust a person gave it.
+  the page's own modules rather than carrying them (`HOST_MODULES`), so
+  the half builds against `@kb/ui-sdk` as `kb-ext-sdk/page`, holds the
+  page's one React, and runs with the page's power, which is the trust a
+  person gave it. A half may name anything in those modules, so the page
+  holds them whole, in a chunk of their own (`page-modules.ts`) that it
+  loads before the first half: a page that runs no half downloads none of
+  what only a half could name.
   What it reads of the graph and calls is the shell's own, narrowed
   (`page-half.ts`): `useNode` and `useQuery` over the page's graph and
   replica, `invokeAction` over the page's one invoke path as the person,
@@ -6347,8 +6350,8 @@ What it shows is read, never kept beside the thing it describes:
 - **What a contribution is called** is what the point's `nameBy` finds: a
   label, or a node's text. Failing both, its id is said as words.
 - **How to reach it** is read from the modules this host serves extensions
-  (`servedHostModule`): the key an extension imports, or the point's name for
-  `uses` when a plugin declared it. **What it takes** is read from the SDK's
+  (`BrowserHost.servedModules`): the key an extension imports, or the point's
+  name for `uses` when a plugin declared it. **What it takes** is read from the SDK's
   own declarations (`@kb/ext-sdk`), the text an author's editor reads.
 
 It has two maps and a dock.

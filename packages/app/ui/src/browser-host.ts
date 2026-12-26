@@ -13,6 +13,7 @@ import { servedManifest, subscribeManifest } from "@/lib/manifest";
 import { pageCatalog } from "@/lib/view-catalog";
 import { BrowserHostService, type BrowserHost } from "@kb/ui-sdk";
 import { hostSandboxFrame, invokeAsScript, isTrusted, setTrusted } from "@/lib/sandbox-host";
+import { servedModules } from "@/served-modules";
 import { invoke } from "@/session/runtime";
 import { reachedState, useGraphStore } from "@/stores/graph.store";
 import { pageRows, subscribePage } from "@/stores/page";
@@ -116,6 +117,7 @@ const host: BrowserHost = {
   runCommand: runKeyCommand,
   subscribeManifest,
   actions: () => servedManifest()?.actions ?? null,
+  servedModules,
   screen: paneScreenPort,
   sandbox: { hostFrame: hostSandboxFrame, invokeAsScript, isTrusted, setTrusted },
 };
