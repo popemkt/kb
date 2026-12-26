@@ -64,7 +64,7 @@ export function MemberRow({
           "flex min-w-0 flex-1 text-left",
           excluded
             ? "text-faint-foreground line-through decoration-foreground/20"
-            : "text-muted-foreground hover:text-foreground",
+            : "text-foreground",
         )}
         title={row.id}
         onClick={() => onOpen?.(row.id)}

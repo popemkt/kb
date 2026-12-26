@@ -65,6 +65,13 @@ const SPAN_LABELS: Readonly<Record<CalendarViewSpan, string>> = {
   month: "Month",
 };
 
+/**
+ * The density of a day's lines, its rows and the add row under them alike:
+ * label type, and no room after the glyph column, so an add row's plus stands
+ * where a chip's words start and its own words close after it.
+ */
+const DAY_LINES = "[--type-body:var(--type-label)] [--kb-text-inset:0px]";
+
 /** What every day and the list need to draw and take rows. */
 interface CalendarFrame {
   readonly frame: FrameSubject;
@@ -136,7 +143,7 @@ export function CalendarView({
   return (
     <div
       ref={attach}
-      className={cn("@container my-2", breakoutClass)}
+      className={cn("@container my-2", DAY_LINES, breakoutClass)}
       data-calendar-view="true"
       data-frame-id={frameId}
       data-span={params.span}
@@ -624,11 +631,11 @@ const CalendarChip = memo(function CalendarChip({
           calendarChipClass,
           calendarChipInk,
           // The chip's inked edge is its mark: its line has no glyph column, so its words have the chip's width.
-          "gap-0 [--kb-glyph:0px] [--kb-text-inset:0px]",
-          // The row's text at the chip's density: its label type, clamped in a month's cell unless edited.
+          "gap-0 [--kb-glyph:0px]",
+          // Its lines closer than a row's, clamped in a month's cell unless edited.
           "!min-h-0 touch-auto items-center py-px pointer-coarse:!min-h-6",
           "[&_.node-content]:min-h-0 [&_.node-content]:px-0 [&_.node-content_*]:min-h-0",
-          "[&_.kb-text-row]:text-label [&_.kb-text-row]:leading-tight",
+          "[&_.kb-text-row]:leading-tight",
           isActive && "select-text",
           !isActive && lines === 2 && "[&_.kb-text-row]:line-clamp-2",
         )}

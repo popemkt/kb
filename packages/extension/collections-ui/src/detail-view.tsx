@@ -116,7 +116,7 @@ function DetailListRow({
     <div
       className={cn("rounded-sm", isShown && "bg-foreground/[0.04]")}
       data-detail-row={row.id}
-      data-shown={isShown ? "true" : undefined}
+      aria-current={isShown || undefined}
     >
       <NodeRow
         depth={0}

@@ -2,8 +2,8 @@
  * The line that adds one more, wherever a list, a view or a page ends in one
  * (DESIGN-UI.md → Outline layout, "A ghost row is an add row"): the place
  * a row is about to be, drawn as one. Its "+" is in the glyph column and its
- * words on the text column, always together, and it is one row tall, so it
- * stands on the columns of the rows above it.
+ * words on the text column, always together, and it is one row tall and in
+ * the rows' own type, so it stands on the columns of the rows above it.
  */
 import type { HTMLAttributes, ReactNode } from "react";
 import { PlusIcon } from "@phosphor-icons/react";
@@ -39,7 +39,7 @@ export function AddLine({ depth = 0, text, by = null, style, ...rest }: AddLineP
           <PlusIcon size={12} weight="bold" aria-hidden />
         </Reveal>
       }
-      text={<div className={cn("kb-text min-h-6", INK)}>{text}</div>}
+      text={<div className={cn("kb-text grid min-h-6 grid-cols-1 items-center", INK)}>{text}</div>}
     />
   );
 }

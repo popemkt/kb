@@ -118,6 +118,9 @@ const painted = (page: Page, colors: readonly string[]) =>
     colors,
   );
 
+/** One field set to the node `v`. */
+const linked = (field: string, v: string) => [{ field, value: { t: "ref", v } }];
+
 const facesOf = (element: Locator) =>
   element.evaluate((el) => {
     const { backgroundColor, color } = getComputedStyle(el);
@@ -152,6 +155,31 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect((await facesOf(palette.locator('[aria-selected="false"]').first())).ground).not.toBe(
         ground,
       );
+    });
+
+    test("a list with detail marks the row whose detail is shown", async ({ page }) => {
+      const post = async (input: Record<string, unknown>) => {
+        const response = await page.request.post("/api/action", {
+          data: { id: "node.add", input },
+        });
+        expect(((await response.json()) as { status: string }).status).toBe("succeeded");
+      };
+      await post({
+        id: "fc.view",
+        text: "",
+        parent: null,
+        props: linked("sys.f.view", "sys.view.collections.detail"),
+      });
+      await post({ id: "fc.list", text: "Notes", props: linked("sys.f.views", "fc.view") });
+      await post({ id: "fc.first", text: "First note", parent: "fc.list" });
+      await post({ id: "fc.second", text: "Second note", parent: "fc.list" });
+      await page.goto("/node/fc.list");
+      await expect(page.locator('[data-detail-page="fc.first"]')).toBeVisible();
+      const [ground = "", words = ""] = await painted(page, ["Highlight", "HighlightText"]);
+      const row = (id: string) => page.locator(`[data-detail-row="${id}"]`);
+      expect(await facesOf(row("fc.first"))).toEqual({ ground, words });
+      expect((await facesOf(row("fc.first").locator(".kb-text-row"))).words).toBe(words);
+      expect((await facesOf(row("fc.second"))).ground).not.toBe(ground);
     });
 
     test("a graph's words stand out from their ground, and its key keeps its colours", async ({

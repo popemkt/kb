@@ -368,9 +368,12 @@
     display: inline-block;
   }
 
-  /* Empty field placeholder — CSS-only, never part of editable content */
+  /* A field with no value: a dash in the ink of a mark, so what is filled
+     stands out; a screen reader says the word. CSS-only, never part of
+     editable content. */
   .empty-placeholder:empty::before {
-    content: "Empty";
+    content: "–" / "Empty";
+    color: var(--mark-foreground);
   }
 
   /* A value slot that says what it waits for (a new value: "Enter to add…"),

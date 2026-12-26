@@ -223,7 +223,7 @@ function PickerRowButton({
           ? "cursor-not-allowed text-faint-foreground"
           : active
             ? "bg-accent text-accent-foreground"
-            : "text-foreground hover:bg-foreground/[0.04]",
+            : "text-muted-foreground hover:bg-foreground/[0.04]",
       )}
       onMouseMove={() => {
         if (!active) onHover();
@@ -260,7 +260,7 @@ function PickerRowButton({
 function RowLead({ row, lead }: { row: PickerRow; lead: ReactNode }) {
   if (row.kind === "create")
     return (
-      <span className="shrink-0 opacity-60">
+      <span className={cn("shrink-0", SECOND_INK)}>
         <PlusIcon size={12} weight="bold" />
       </span>
     );
@@ -282,12 +282,15 @@ interface RowPart {
 
 const NO_MATCHES: readonly MatchRange[] = [];
 
+/** What a row says beside or under its label: a step quieter than the label, on the active row's ground too. */
+const SECOND_INK = "text-faint-foreground in-aria-selected:text-muted-foreground";
+
 /** The few muted words after a row's label, if it has any. */
 function RowNote({ row: { note }, placement }: RowPart) {
   if (note === undefined || note === "") return null;
   return (
     <span
-      className={cn("shrink-0 truncate text-caption", PLACED[placement].note)}
+      className={cn("shrink-0 truncate text-caption", SECOND_INK, PLACED[placement].note)}
       title={note}
       data-picker-note="true"
     >
@@ -303,7 +306,7 @@ function RowNote({ row: { note }, placement }: RowPart) {
 function RowHint({ row: { hint, hintMatches }, placement }: RowPart) {
   if (hint === undefined) return null;
   return (
-    <span className="truncate text-meta text-muted-foreground" title={hint} data-picker-hint="true">
+    <span className={cn("truncate text-meta", SECOND_INK)} title={hint} data-picker-hint="true">
       <MarkedText
         text={hint}
         matches={hintMatches ?? NO_MATCHES}

@@ -90,8 +90,9 @@ export function EntryChip({
         </span>
       </span>
       {times !== null && block ? (
-        // One line high, so an end that wraps to a second is out of sight.
-        <span className="-mr-1 flex max-h-lh flex-wrap overflow-hidden text-muted-foreground @max-[2rem]:hidden">
+        // One line high, so what wraps to a second is out of sight: the end, and the start too
+        // where it does not fit, as an item of no width leads the line.
+        <span className="-mr-1 flex max-h-lh flex-wrap overflow-hidden text-muted-foreground before:h-lh before:content-['']">
           <span>{times.start}</span>
           <span>–{times.end}</span>
         </span>

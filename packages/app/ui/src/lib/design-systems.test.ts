@@ -88,6 +88,7 @@ const PAIRS: readonly (readonly [text: string, ground: string])[] = [
   ["--secondary-foreground", "--secondary"],
   ["--accent-foreground", "--accent"],
   ["--muted-foreground", "--muted"],
+  ["--muted-foreground", "--accent"],
   ...["--muted-foreground", "--faint-foreground"].flatMap((ink) =>
     SURFACES.map((ground) => [ink, ground] as const),
   ),
@@ -158,6 +159,12 @@ describe("design systems: contrast (WCAG AA)", () => {
     const value = (token: string) => rgbOf(SHEETS.resolve(id, variant, token));
     const ratios = SURFACES.map((ground) => contrast(value("--mark-foreground"), value(ground)));
     expect(Math.min(...ratios)).toBeGreaterThanOrEqual(MARK);
+  });
+
+  it("in forced colours every ink is the device's, on the page and in what is chosen", () => {
+    const sheet = readFileSync(path.join(src, "forced-colors.css"), "utf8");
+    for (const paint of ["CanvasText", "HighlightText"])
+      expect(INKS.filter((ink) => !sheet.includes(`${ink}: ${paint} !important;`))).toEqual([]);
   });
 
   it.each(cases)("$id/$variant each ink stands a step from the next", ({ id, variant }) => {

@@ -128,14 +128,10 @@ function CaretValue({
   };
 
   const showEmpty = blank && !text;
-  // An open editor's placeholder is its own `:empty::before`, so what is
-  // typed over it is in the value's tone; the empty tone is the slot at rest.
   const tone =
-    showEmpty && !editing
-      ? "text-faint-foreground italic"
-      : rejected !== null
-        ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
-        : "text-muted-foreground";
+    rejected !== null
+      ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
+      : "text-muted-foreground";
   const textClass = cn(
     editableClass,
     "kb-md-view kb-text-row min-w-0 cursor-text",
@@ -616,7 +612,7 @@ export function DateSurface({
           editableClass,
           "cursor-text tabular-nums",
           shown === ""
-            ? "empty-placeholder text-faint-foreground italic"
+            ? "empty-placeholder"
             : rejected !== null
               ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
               : "text-muted-foreground",
@@ -875,10 +871,7 @@ export function RefSurface({
   if (refId) return <UnresolvedRefChip refId={refId} display={display} />;
   return (
     <span
-      className={cn(
-        editableClass,
-        "block cursor-text italic empty-placeholder text-faint-foreground",
-      )}
+      className={cn(editableClass, "block cursor-text empty-placeholder")}
       data-empty-placeholder="true"
       data-ref-slot="closed"
     />
@@ -932,10 +925,7 @@ export function OptionSurface({
   if (optionId) return <UnresolvedRefChip refId={optionId} display={display} />;
   return (
     <span
-      className={cn(
-        editableClass,
-        "block cursor-text italic empty-placeholder text-faint-foreground",
-      )}
+      className={cn(editableClass, "block cursor-text empty-placeholder")}
       data-empty-placeholder="true"
       data-ref-slot="closed"
     />

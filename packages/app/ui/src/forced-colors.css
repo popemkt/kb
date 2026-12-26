@@ -26,6 +26,7 @@
     --secondary-foreground: CanvasText !important;
     --muted-foreground: CanvasText !important;
     --faint-foreground: CanvasText !important;
+    --mark-foreground: CanvasText !important;
     --accent-foreground: CanvasText !important;
     --sidebar-foreground: CanvasText !important;
     --sidebar-accent-foreground: CanvasText !important;
@@ -52,12 +53,14 @@
    * theme's. */
   [aria-selected="true"],
   :is(a, button)[aria-current]:not([aria-current="false"]),
+  [aria-current="true"],
   [aria-pressed="true"],
   [aria-checked="true"]:not([role="switch"]) {
     forced-color-adjust: none;
     --foreground: HighlightText !important;
     --muted-foreground: HighlightText !important;
     --faint-foreground: HighlightText !important;
+    --mark-foreground: HighlightText !important;
     --destructive: HighlightText !important;
     --warning: HighlightText !important;
     --success: HighlightText !important;

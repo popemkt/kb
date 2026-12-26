@@ -1858,7 +1858,9 @@ the rows above it wherever it is:
   (`GhostRow`);
 - where a view of a frame ends: under a table, a list with detail, a board's
   group and a day, and in the place of the next card or lane (_Adding to a
-  frame_). Among cards it stands as far in as a card's own lines;
+  frame_). Among cards it stands as far in as a card's own lines. On a day,
+  whose rows have no glyph column, it is in their label type and its "+"
+  starts where their words do;
 - under a tag's fields, where its words are the input that names the field
   (`AddLine`).
 
@@ -9017,12 +9019,12 @@ Words and marks are drawn in one of four inks. Each is solid, and each is a
 step quieter than the one before it. None is ever taken by the share
 (`text-foreground/40`): how loud a share is depends on what lies under it.
 
-| ink                  | for                                                                                                          | least contrast |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ | -------------- |
-| `--foreground`       | what is read first: a row's words, a title, a name, the option chosen                                        | 4.5:1          |
-| `--muted-foreground` | second words: a field's value, an option not chosen, a line under a title                                    | 4.5:1          |
-| `--faint-foreground` | a label, a heading over a group, a hint, a count, a placeholder, "Empty", an option that cannot be taken now | 4.5:1          |
-| `--mark-foreground`  | what is seen and not read: an icon at rest, a separator, a padlock                                           | 3:1            |
+| ink                  | for                                                                                                   | least contrast |
+| -------------------- | ----------------------------------------------------------------------------------------------------- | -------------- |
+| `--foreground`       | what is read first: a row's words, a title, a name, the option chosen                                 | 4.5:1          |
+| `--muted-foreground` | second words: a field's value, an option not chosen, a line under a title                             | 4.5:1          |
+| `--faint-foreground` | a label, a heading over a group, a hint, a count, a placeholder, an option that cannot be taken now   | 4.5:1          |
+| `--mark-foreground`  | what is seen and not read: an icon at rest, a separator, a padlock, the dash of a field with no value | 3:1            |
 
 - **The role picks the ink.** A design system says how loud each ink is, so
   a page keeps its order in every look: the least contrast is held on every
@@ -9239,8 +9241,10 @@ only kb knows:
   it on or off (`useAppearance`).
 - **What is chosen is filled as the device fills a selection.** The rule
   reads what an element says of itself: `aria-selected`, `aria-pressed`,
-  `aria-checked`, or `aria-current` on a link or a button. Its words and the
-  marks inside it take the ink of that fill. A control that shows it is
+  `aria-checked`, or `aria-current`: on a link or a button whatever it says,
+  and on anything that says `true`, the current one of a set (the row whose
+  detail is shown). Its words and the marks inside it take the ink of that
+  fill. A control that shows it is
   chosen says so in one of these, and draws nothing of its own for forced
   colours.
 - **A colour that is data keeps its colour**: an empty box painted in place,

@@ -69,6 +69,16 @@ async function calendarOf(
   return page.locator(`[data-calendar-view][data-frame-id="${FRAME}"]`);
 }
 
+/** Where a day's line starts, by its glyph or else its words, and its words' size. */
+const lineOf = (row: Locator) =>
+  row.evaluate((el) => {
+    const said = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    const range = document.createRange();
+    if (said !== null) range.selectNodeContents(said);
+    const { left } = (el.querySelector("svg") ?? range).getBoundingClientRect();
+    return { left, size: getComputedStyle(said?.parentElement ?? el).fontSize };
+  });
+
 test("a month's chips take two lines at most, a busy day keeps its week's height, and a week lists rows whole", async ({
   page,
   request,
@@ -111,8 +121,13 @@ test("a month's chips take two lines at most, a busy day keeps its week's height
   // A week: seven tall columns, each row's text whole.
   await view.getByRole("button", { name: "Week", exact: true }).click();
   await expect(view.locator('[data-calendar-layout="week"]')).toBeVisible();
-  const wednesday = await settledBox(view.locator('[data-calendar-day="2026-11-11"]'));
+  const day = view.locator('[data-calendar-day="2026-11-11"]');
+  const wednesday = await settledBox(day);
   expect(wednesday.height).toBeGreaterThanOrEqual(320);
+  // It ends in an add row in its rows' type, whose plus starts where their words do.
+  expect(await lineOf(day.locator("[data-add-row]"))).toEqual(
+    await lineOf(day.locator("[data-calendar-chip]").first()),
+  );
   const whole = view.locator('[data-calendar-chip="cal.n.1"] .kb-text-row');
   expect(await whole.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   expect(await whole.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe("none");
@@ -179,7 +194,7 @@ test.describe("the routines calendar", () => {
           { field: routine("duration"), value: { t: "num", v: minutes } },
         ],
       });
-    for (const width of [1280, 640, 390]) {
+    for (const width of [1280, 900, 640, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/calendar/week/2026-11-12");
       const events = page.locator("[data-entry]");
@@ -192,7 +207,7 @@ test.describe("the routines calendar", () => {
           const parts = [...chip.querySelectorAll("span")].filter(
             (part) => part.childElementCount === 0 && part.textContent !== "",
           );
-          return parts.flatMap((part) => {
+          const seen = parts.flatMap((part) => {
             const { left, right, top } = part.getBoundingClientRect();
             const line = part.parentElement?.getBoundingClientRect();
             if (line === undefined || right === left || top > line.bottom - 1) return [];
@@ -200,8 +215,24 @@ test.describe("the routines calendar", () => {
             const whole = left >= box.left && right <= box.right + 0.5;
             return [{ text: part.textContent, whole, room: cut ? right - left : Infinity }];
           });
+          // Its start, and the room its line has: from the chip's own padding to its edge.
+          const [, start = ""] = /, (\d\d:\d\d)–/.exec(chip.getAttribute("aria-label") ?? "") ?? [];
+          const probe = chip.appendChild(document.createElement("i"));
+          probe.style.cssText = "position:absolute;white-space:nowrap;font-style:normal";
+          probe.textContent = start;
+          const needed = probe.getBoundingClientRect().width;
+          probe.remove();
+          const room = chip.clientWidth - Number.parseFloat(getComputedStyle(chip).paddingLeft);
+          return { seen, start, fits: needed <= room, lines: chip.clientHeight / needed };
         });
-        for (const { text, whole, room } of shown) {
+        const { seen, start, fits, lines } = shown;
+        // A chip with a second line says its start wherever that fits.
+        if (lines > 1.2)
+          expect(
+            seen.some(({ text }) => text === start),
+            `${start} at ${width}`,
+          ).toBe(fits);
+        for (const { text, whole, room } of seen) {
           expect(whole, `${text} at ${width}`).toBe(true);
           // Cut, it has room for a letter and its ellipsis.
           expect(room, `${text} at ${width}`).toBeGreaterThan(12);
