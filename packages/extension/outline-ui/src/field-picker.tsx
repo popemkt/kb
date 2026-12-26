@@ -20,6 +20,7 @@ import {
   notePick,
 } from "@kb/ui-sdk";
 import { fieldTargetsOf } from "./field-targets";
+import { useValueAnchor } from "./value-anchor";
 
 const inputClass = cn(
   "w-full flex-1 rounded-sm border-none bg-transparent px-1 outline-none",
@@ -188,11 +189,12 @@ export function PickerInput({
   /** Data attributes that say what the picker is for, for whoever finds it in the page. */
   marker?: Readonly<Record<`data-${string}`, string>>;
 }) {
-  const anchorRef = useRef<HTMLDivElement>(null);
+  const own = useRef<HTMLDivElement>(null);
+  const anchorRef = useValueAnchor(own);
   const keys = usePickerKeys({ rows, query, onPick, onCancel, onRemoveLast });
 
   return (
-    <div ref={anchorRef} className="relative min-w-[8rem] flex-1" {...marker}>
+    <div ref={own} className="relative min-w-[8rem] flex-1" {...marker}>
       <input
         type="text"
         value={query}

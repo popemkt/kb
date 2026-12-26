@@ -100,6 +100,18 @@
     }
   }
 
+  /* The ground of an action laid over words (`kb-laid-ground`) where it is not
+   * the page's bare one: under the tint of a table's row pointed at, or of a
+   * value the keys are on (their `bg-*` classes; card-values.e2e.ts holds
+   * these to them). Said to the actions alone, so pointing at a row styles
+   * them and not all it holds. */
+  tr:hover :is(.kb-value-actions, [data-row-actions]) {
+    --laid-ground: color-mix(in srgb, var(--foreground) 2%, var(--background));
+  }
+  [data-field-value]:has([data-value-slot]:focus) > .kb-value-actions {
+    --laid-ground: color-mix(in srgb, var(--primary) 8%, var(--background));
+  }
+
   /* A card of a board or a cards view (ViewCard in @kb/collections-ui) is
    * narrow: its values take the room of the label and of their actions. */
   .view-card {
@@ -405,8 +417,10 @@
    * The words of a linked row, whose chips stand beside them and not in
    * their first line: a column of its own, which an action may be laid over.
    * It keeps what its words need up to half the line, and grows into what
-   * the chips leave, so the chips after short words have the rest. A browser
-   * that cannot reckon with the words' width keeps the chips to the half.
+   * the chips leave, so the chips after short words have the rest. One an
+   * action is laid over keeps the half: at the end of short words' own width
+   * the action would lie on the words. A browser that cannot reckon with the
+   * words' width keeps the chips to the half.
    */
   .kb-row-words {
     flex: 1 1 0;
@@ -415,6 +429,9 @@
     @supports (width: calc-size(auto, size)) {
       min-width: calc-size(max-content, min(size, 50%));
 
+      &:has(> [data-row-actions]) {
+        min-width: 50%;
+      }
       & + .kb-text-trailing {
         min-width: 0;
         max-width: none;

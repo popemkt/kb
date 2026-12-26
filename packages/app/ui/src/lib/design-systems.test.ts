@@ -287,6 +287,8 @@ function compileUtility(utility: string): Resolved {
   if (/^(transparent|currentcolor|inherit)$/i.test(value)) return { kind: "none" };
   const ref =
     /^var\((--[\w-]+)\)$/.exec(value) ??
+    // A ground a style sheet may name where it is not the usual one: its usual one.
+    /^var\(--[\w-]+, var\((--[\w-]+)\)\)$/.exec(value) ??
     /^color-mix\(in oklab, var\((--[\w-]+)\) ([\d.]+)%, transparent\)$/.exec(value);
   const token = ref?.[1];
   if (token === undefined || !SHEETS.layer1.base.has(token)) return { kind: "unresolved", value };

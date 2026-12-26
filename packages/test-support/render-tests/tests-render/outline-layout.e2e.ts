@@ -389,6 +389,36 @@ test("a linked row's tags have the room its words leave, and long words keep hal
   expect((await drawn("lr.long")).share).toBeGreaterThanOrEqual(0.5);
 });
 
+test("on a phone, what a linked row offers lies beside its short words, not on them", async ({
+  page,
+  request,
+}) => {
+  const tags = ["errand", "waiting", "this-week"];
+  for (const name of tags) await invokeGrid(request, "tag.define", { name, id: `ua.${name}` });
+  await invokeGrid(request, "node.add", { id: "ua.place", text: "Zanzibar" });
+  await invokeGrid(request, "node.add", {
+    id: "ua.short",
+    text: "Zanzibar",
+    parent: "render.fixture.root",
+    tags: tags.map((name) => `ua.${name}`),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/node/ua.place");
+  await page.getByText(/^References/).click();
+  await page.getByText(/^Unlinked mentions/).click();
+  const row = page.locator('[data-node-row][data-node-id="ua.short"]');
+  await expect(row).toBeVisible();
+  const free = await row.evaluate((el) => {
+    const words = el.querySelector("[data-row-words]");
+    const link = words?.querySelector("button")?.getBoundingClientRect();
+    if (words === null || link === undefined) throw new Error("no action over the words");
+    const written = document.createRange();
+    written.selectNodeContents(words.firstElementChild ?? words);
+    return link.left - written.getBoundingClientRect().right;
+  });
+  expect(free).toBeGreaterThanOrEqual(0);
+});
+
 type ApiValue = { t: string; v: unknown };
 const ref = (v: string): ApiValue => ({ t: "ref", v });
 const str = (v: string): ApiValue => ({ t: "str", v });

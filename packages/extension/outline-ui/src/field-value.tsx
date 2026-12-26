@@ -49,6 +49,7 @@ import { longDateLabel, relativeDateLabel } from "./date-display";
 import { formatNumber } from "./number-format";
 import { urlLabel } from "./url-label";
 import { DateEditor } from "./date-editor";
+import { useValueAnchor } from "./value-anchor";
 
 const editableClass = cn("flex-1 outline-none rounded-sm px-1", KB_TEXT_CLASS);
 
@@ -337,7 +338,7 @@ function CaretEditor({
     nodes,
     nodeId: holder ?? "",
     textNodeId: holder ?? "",
-    anchorRef: editRef,
+    anchorRef: useValueAnchor(editRef),
     apply: lay,
   });
 

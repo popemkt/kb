@@ -135,15 +135,33 @@
   pointer-events: auto;
 }
 
+/* The ground of an action laid over words, on the `::before` of an isolated
+ * box: what is there (`--laid-ground`), else the page's, faded in over the
+ * `--laid-fade` before the box, so the words are read up to the action. It is
+ * a colour under a mask, since forced colours keep a colour and drop a
+ * gradient, and a press goes through it. */
+@utility kb-laid-ground {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--laid-fade));
+  z-index: -1;
+  background-color: var(--laid-ground, var(--background));
+  mask-image: linear-gradient(to right, transparent, var(--foreground) var(--laid-fade));
+  pointer-events: none;
+}
+
 /* A value's actions, laid over the end of its first line, as a row's are
  * (RowActions in @kb/ui-sdk), where their room is not kept
- * (`.kb-value-actions` in tokens.css). They stand on the page's ground, faded
- * in from the left; a press on it reaches the value. The ground is each
- * action's own, so one that is not shown covers nothing, and it reaches the
- * next one, so two that show have no gap between them. A value being edited
- * has its line whole: its actions stand under it. */
+ * (`.kb-value-actions` in tokens.css). They cover the value with the ground
+ * it stands on (`kb-laid-ground`), cut at its end as the value is; past the
+ * value, in the room its line has left (`100cqi`), they need none. The ground
+ * is each action's own, so one that is not shown covers nothing, and it
+ * reaches the next one, so two that show have no gap between them. A value
+ * being edited has its line whole: its actions stand under it, and a panel its
+ * editor opens stands under them (`useValueAnchor` in @kb/outline-ui). */
 @utility kb-actions-over {
   & > .kb-value-actions {
+    container-type: inline-size;
     width: 0;
 
     & > :has(> [data-icon-button]) {
@@ -151,16 +169,16 @@
       isolation: isolate;
 
       &::before {
-        content: "";
-        position: absolute;
-        z-index: -1;
-        inset: 0;
-        inset-inline-start: calc(-1 * --spacing(1));
-        background: linear-gradient(to right, transparent, var(--background) --spacing(1));
-        pointer-events: none;
+        @apply kb-laid-ground;
+        --laid-fade: --spacing(1);
+
+        right: 100cqi;
+        border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        corner-shape: var(--corner-shape);
       }
       &:not(:last-child)::before {
-        inset-inline-end: calc(-1 * var(--kb-action-gap));
+        right: calc(-1 * var(--kb-action-gap));
+        border-radius: 0;
       }
     }
   }

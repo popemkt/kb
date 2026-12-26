@@ -257,8 +257,13 @@ test("a small control a finger must hit is a finger wide, and takes no other's p
     props: [{ field: "render.touch.due", value: { t: "str", v: "2026-11-14" } }],
   });
   await page.goto(`/node/${row}`);
-  await page.locator('[data-field-values="render.touch.due"]').getByText("Nov 14").tap();
+  const due = page.locator('[data-field-values="render.touch.due"]');
+  await due.getByText("Nov 14").tap();
   const months = page.getByRole("button", { name: /^(?:Previous|Next) month$/ });
   await expect(months).toHaveCount(2);
   for (const width of await reach(months)) expect(width).toBeGreaterThanOrEqual(43);
+  // The calendar covers neither of the date's own.
+  const actions = due.getByRole("button", { name: /^(?:Remove this|Add a) value$/ });
+  await expect(actions).toHaveCount(2);
+  for (const width of await reach(actions)) expect(width).toBeGreaterThanOrEqual(24);
 });

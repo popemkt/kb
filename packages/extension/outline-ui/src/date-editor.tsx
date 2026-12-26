@@ -17,6 +17,7 @@ import {
   weekdayInitials,
 } from "./date-display.ts";
 import { calendarWeeks, dateMoveOf, sameDay } from "./date-calendar";
+import { useValueAnchor } from "./value-anchor";
 
 export interface DateEditorProps {
   /** What the input starts with: the stored date, or input the slot kept. */
@@ -37,15 +38,15 @@ export interface DateEditorProps {
  * PageUp/PageDown a month; the pointer picks a day. Every other key is the
  * value slot's, as on any value: Enter sets the date (and, at the end of a
  * many-valued field's, opens the next value), Tab sets it and moves on,
- * Escape leaves. The calendar is anchored below the input and flips above
- * it when there is no room.
+ * Escape leaves. The calendar stands below the value (`useValueAnchor`) and
+ * flips above it when there is no room.
  */
 export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateEditorProps) {
   const today = todayLocal();
   const [text, setText] = useState(initialText);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const place = useAnchoredPosition(inputRef, panelRef, true);
+  const place = useAnchoredPosition(useValueAnchor(inputRef), panelRef, true);
 
   const typed = parseDateInput(text, today);
   const preview = typed === null ? null : parseDay(typed);

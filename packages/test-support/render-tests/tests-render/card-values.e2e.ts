@@ -5,7 +5,9 @@
 // longer than the line, its tags stand whole on the next line, and a date is
 // whole while its actions are hidden. Shown, they stand whole at the end of its
 // line, on a card as in a row and in a table's cell, and showing them moves
-// nothing; a value that is edited keeps its line, its actions under it.
+// nothing; a value that is edited keeps its line, its actions under it and
+// what its editor opens under them. What they cover of a value is covered with
+// the ground the value stands on.
 import type { APIRequestContext, Locator } from "playwright/test";
 import { expect, settledBox, test } from "./harness-test.ts";
 
@@ -312,4 +314,116 @@ test("a text's actions lie over its end with no gap between, and stand under it 
   await page.reload();
   await expect(card.locator("[data-field-value]", { hasText: "planned" })).toBeVisible();
   await expect(card.locator("[data-field-value]", { hasText: "Because" })).toHaveCount(0);
+});
+
+test("a date's actions stand between it and its calendar", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(await cards(request, "sys.view.outline.board"));
+  const card = page.locator("[data-view-card]").first();
+  const item = card.locator("[data-field-value]", { hasText: "2020" });
+  await item.locator("[data-value-slot]").click();
+  const [calendar, field] = [page.getByRole("dialog", { name: "Calendar" }), card.locator("input")];
+  await expect(field).toBeFocused();
+  // Edited, the value says no year to find it by: it is the one with the field in it.
+  const edited = card.locator("[data-field-value]", { has: page.locator("input") });
+  const [date, panel] = [await settledBox(field), await settledBox(calendar)];
+  for (const name of ["Remove this value", "Add a value"]) {
+    const action = edited.getByLabel(name);
+    expect(await inReach(action, card), name).toEqual(WHOLE);
+    const { y, height } = await settledBox(action);
+    expect(y, name).toBeGreaterThanOrEqual(date.y + date.height - 1);
+    expect(y + height, name).toBeLessThanOrEqual(panel.y);
+  }
+  await edited.getByLabel("Remove this value").click();
+  await expect(card.locator('[data-field-values="cv.due"] [data-field-value]')).toHaveCount(0);
+});
+
+/**
+ * The ground an action covers a value with: how wide it is, and whether it is
+ * painted the colour that `on` shows, its own tint over all it stands on.
+ */
+const groundOf = (action: Locator, on: Locator) =>
+  on.elementHandle().then((stands) =>
+    action.evaluate((button, under) => {
+      const pen = document.createElement("canvas").getContext("2d");
+      const holder = button.parentElement;
+      if (pen === null || holder === null) throw new Error("no action to look at");
+      const painted = (colors: readonly string[]) => {
+        pen.clearRect(0, 0, 1, 1);
+        for (const color of colors) {
+          pen.fillStyle = color;
+          pen.fillRect(0, 0, 1, 1);
+        }
+        return [...pen.getImageData(0, 0, 1, 1).data];
+      };
+      const grounds: string[] = [];
+      for (let at: Element | null = under; at !== null; at = at.parentElement)
+        grounds.unshift(getComputedStyle(at).backgroundColor);
+      const { width, backgroundColor } = getComputedStyle(holder, "::before");
+      return {
+        width: Number.parseFloat(width),
+        // Two ways to one colour may round a step apart.
+        same: painted([backgroundColor]).every(
+          (part, i) => Math.abs(part - (painted(grounds)[i] ?? 0)) <= 1,
+        ),
+      };
+    }, stands),
+  );
+
+test("a value's actions cover it with the ground it stands on, and nothing past it", async ({
+  page,
+  request,
+}) => {
+  const path = await cards(request, "sys.view.outline.table");
+  const name = "an option whose name is longer than its column of the table is wide";
+  await add(request, { id: "cv.labels.longest", text: name, parent: "cv.labels" });
+  await add(request, {
+    id: "cv.wide",
+    text: "A job",
+    parent: "cv.frame",
+    props: [{ field: "cv.labels", value: ref("cv.labels.longest") }],
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(path);
+  const chip = (text: string) => page.locator("[data-field-value]", { hasText: text });
+  const plus = (text: string) => chip(text).locator("[data-add-value]");
+  // After a short chip the add stands in the row's own room, which needs no ground.
+  await chip("outside").locator("[data-option-chip]").hover();
+  await expect(plus("outside")).toBeVisible();
+  expect((await groundOf(plus("outside"), chip("outside"))).width).toBe(0);
+  // Over a long one's end it has the tint of the row pointed at, once that has faded in.
+  await chip(name).hover({ position: { x: 12, y: 10 } });
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== "running"),
+  );
+  expect(await groundOf(plus(name), chip(name))).toEqual({
+    width: expect.closeTo(24, 0),
+    same: true,
+  });
+});
+
+/** How far an element's box, or a part of it, is rounded at its end. */
+const corner = (el: Element, part?: string) => getComputedStyle(el, part).borderTopRightRadius;
+
+test("a value the keys are on keeps its tint and its ring's shape under its actions", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(await cards(request, "sys.view.outline.board"));
+  const item = page.locator("[data-view-card] [data-field-value]", { hasText: "Because" }).first();
+  const [slot, plus] = [item.locator("[data-value-slot]"), item.locator("[data-add-value]")];
+  await page.keyboard.press("Shift");
+  await slot.focus();
+  await settledBox(plus);
+  expect(await groundOf(plus, slot)).toEqual({ width: 24, same: true });
+  const cut = await slot.evaluate(corner);
+  expect(Number.parseFloat(cut)).toBeGreaterThan(0);
+  expect(await plus.locator("..").evaluate(corner, "::before")).toBe(cut);
+
+  // In the device's own colours, which drop a gradient, the value's end is covered too.
+  await page.emulateMedia({ forcedColors: "active" });
+  await slot.blur();
+  await slot.hover({ position: { x: 6, y: 8 } });
+  expect(await groundOf(plus, item)).toEqual({ width: 24, same: true });
 });

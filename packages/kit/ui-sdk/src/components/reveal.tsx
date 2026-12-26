@@ -88,8 +88,8 @@ export function Reveal({ by, touch, className, children, ...rest }: RevealProps)
 /**
  * A row's actions, laid over the right end of its first line, or of the part
  * of it they are drawn in: they take no width, so showing them never moves
- * the row's words. They stand on a ground of the page's own colour, faded in
- * from the left, so the words under them stay legible up to them. Only the
+ * the row's words. They stand on the page's ground, faded in from the left
+ * (`kb-laid-ground`), so the words under them stay legible up to them. Only the
  * actions take the pointer: a press on the fade, or beside them, still
  * reaches the row.
  */
@@ -109,11 +109,7 @@ export function RowActions({
       <Reveal
         by="node"
         touch={touch}
-        className={cn(
-          "relative isolate max-w-full pr-1",
-          "before:pointer-events-none before:absolute before:inset-y-0 before:-left-6 before:right-0 before:-z-10",
-          "before:bg-linear-to-r before:from-transparent before:to-background before:to-[1.5rem] before:content-['']",
-        )}
+        className="relative isolate max-w-full pr-1 before:kb-laid-ground before:[--laid-fade:1.5rem]"
         onClick={(e) => e.stopPropagation()}
       >
         {children}

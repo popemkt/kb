@@ -1932,10 +1932,13 @@ on the pointer.
   at rest is taken from the words, and a card is too narrow for that; where
   nothing hovers it would be kept for actions that cannot show. So in both they
   are laid over the end of the line, as a row's are, on one ground with no gap
-  between them (`kb-actions-over`).
+  between them (`kb-actions-over`). It is the ground the value stands on, the
+  tint of a table's row pointed at or of a value the keys are on included, and
+  it covers the value alone: past the value's end there is nothing to cover.
 - A value being edited keeps its line whole. Actions that would lie over what
   is typed stand on a line of their own under it, and a press on one leaves the
-  value's edit open.
+  value's edit open. What its editor opens, a date's calendar or a picker's
+  list, stands under the whole value, its actions too (`useValueAnchor`).
 - A chip's remove is a badge on the chip's corner, small to look at and 24px
   to press. The add stands after the last chip as far as its line has room,
   and over the chip's end where it has none, the badge beside it. So neither
@@ -1946,11 +1949,12 @@ on the pointer.
 **Row actions take no width** (`RowActions`). A row's own actions, such as
 Link on an unlinked mention or an outline row's view toolbar, are laid over
 the right end of its first line. They sit on the page's own ground, faded in
-from the left, so the words under them stay legible up to them. Showing them
-never moves or rewraps a word of the row. The fade takes no press, so a
-click or tap beside them still reaches the row. Where nothing hovers a row's
-view toolbar is one gear, which opens the bar, since the whole bar would
-cover the row's words. The alternatives we rejected:
+from the left, so the words under them stay legible up to them; a value's
+actions and a row's draw that ground the same way (`kb-laid-ground`), in forced
+colours too. Showing them never moves or rewraps a word of the row. The fade
+takes no press, so a click or tap beside them still reaches the row. Where
+nothing hovers a row's view toolbar is one gear, which opens the bar, since the
+whole bar would cover the row's words. The alternatives we rejected:
 
 - an inline button: it pushed the row's words aside;
 - a reserved actions gutter: it shortens every row to keep space for an
@@ -1976,8 +1980,10 @@ cover the row's words. The alternatives we rejected:
 - Tags after words (`.kb-text-trailing`: a row's, and a row that links to a
   node) end where the line ends, wrapped or not. The words keep half of it,
   however many tags there are. In a row that links to a node the tags take
-  all that shorter words leave (`.kb-row-words`); in an outline's row, where
-  the words' later lines run under the tags, they stop at the half.
+  all that shorter words leave (`.kb-row-words`), unless the words have an
+  action laid over their end, as Link is: they keep their half then, so the
+  action lies beside short words and not on them. In an outline's row, where
+  the words' later lines run under the tags, the tags stop at the half.
 
 ### Node pages
 

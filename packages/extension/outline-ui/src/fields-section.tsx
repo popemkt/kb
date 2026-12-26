@@ -490,9 +490,7 @@ function ValueItem({
       className={cn("group/value flex min-w-0 items-start", inline && "max-w-full")}
       data-field-value="true"
     >
-      <div className={cn("min-w-0", !inline && "flex-auto")} data-value-box="">
-        {children}
-      </div>
+      <div className={cn("min-w-0", !inline && "flex-auto")}>{children}</div>
       <span
         className="kb-value-actions"
         // Pressing one leaves the focus where it is: a value being edited goes
