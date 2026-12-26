@@ -47,12 +47,7 @@ export function RefAddPopover({
     setOpen(false);
   };
 
-  const keys = usePickerKeys({
-    rows,
-    query: filter,
-    onPick: commit,
-    onCancel: () => setOpen(false),
-  });
+  const keys = usePickerKeys({ rows, query: filter, onPick: commit });
 
   useEffect(() => {
     if (!open) return;

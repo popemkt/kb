@@ -562,11 +562,7 @@ export function NodeTextHost({
         return;
       }
 
-      if (triggers.keyDown(e)) {
-        // D14: Escape dismisses the popover only — stay editing, keep caret.
-        if (e.key === "Escape") e.stopPropagation();
-        return;
-      }
+      if (triggers.keyDown(e)) return;
 
       setCursor(getCaretSerializedOffset(editorRef.current));
       onKeyDown(e);

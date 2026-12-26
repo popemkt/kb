@@ -22,6 +22,13 @@ interface DismissParts {
   readonly trigger: DismissInside | null;
 }
 
+/**
+ * What dismissed a popover. Either closes it; one over something being typed
+ * tells them apart, as Escape puts the words back and a press elsewhere keeps
+ * them.
+ */
+export type DismissedBy = "escape" | "press";
+
 /** Whether `target` lies within any of `inside`. */
 function within(inside: readonly DismissInside[], target: EventTarget | null): boolean {
   return inside.some((one) =>
@@ -38,7 +45,7 @@ function within(inside: readonly DismissInside[], target: EventTarget | null): b
  */
 interface Layer {
   readonly holds: (target: EventTarget | null) => boolean;
-  readonly dismiss: () => void;
+  readonly dismiss: (by: DismissedBy) => void;
   /** What had focus as it opened, which Escape gives focus back to. */
   readonly opener: Element | null;
 }
@@ -59,14 +66,31 @@ function onKey(e: KeyboardEvent): void {
   if (top === undefined || e.key !== "Escape" || isCompositionKey(e)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  top.dismiss();
+  top.dismiss("escape");
   if (top.opener?.isConnected === true) asInstance(top.opener, HTMLElement)?.focus();
 }
 
 /** A press dismisses every popover above the one it lands in: all of them, when it lands in none. */
-function onPress(e: PointerEvent): void {
-  const landed = layers.findLastIndex((layer) => layer.holds(e.target));
-  for (const layer of layers.slice(landed + 1).toReversed()) layer.dismiss();
+function pressAt(target: EventTarget | null): void {
+  const landed = layers.findLastIndex((layer) => layer.holds(target));
+  for (const layer of layers.slice(landed + 1).toReversed()) layer.dismiss("press");
+}
+
+const onPress = (e: PointerEvent): void => pressAt(e.target);
+
+/**
+ * The window lost the keyboard. Where a frame has it, a press there reached
+ * no listener here and the keys it hears will reach none: the press is one
+ * on the frame, and a frame whose page can be listened to passes Escape on.
+ */
+function onBlur(): void {
+  // Asked once the focus has landed: Firefox names the frame only then.
+  setTimeout(() => {
+    const frame = document.activeElement?.closest("iframe") ?? null;
+    if (frame === null) return;
+    pressAt(frame);
+    frame.contentDocument?.addEventListener("keydown", onKey, true);
+  });
 }
 
 /** Put `layer` on top, listening while any popover is open; answers how to take it off. */
@@ -74,6 +98,7 @@ function openLayer(layer: Layer): () => void {
   if (layers.length === 0) {
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("blur", onBlur);
   }
   layers.push(layer);
   return () => {
@@ -81,6 +106,7 @@ function openLayer(layer: Layer): () => void {
     if (layers.length > 0) return;
     window.removeEventListener("keydown", onKey, true);
     window.removeEventListener("pointerdown", onPress, true);
+    window.removeEventListener("blur", onBlur);
   };
 }
 
@@ -95,12 +121,13 @@ function openLayer(layer: Layer): () => void {
  * close it. Both are
  * heard on the window ahead of everything else (capture), so no handler
  * under the press or the key can keep them from the popover. Every
- * popover, menu and picker that floats over the page dismisses through here.
+ * popover, menu and picker that floats over the page dismisses through here,
+ * so Escape has one reader and the stack one order.
  */
 export function useDismiss(
   open: boolean,
   { inside, trigger }: DismissParts,
-  dismiss: () => void,
+  dismiss: (by: DismissedBy) => void,
 ): void {
   // What the last commit rendered, for the stack's callbacks to read.
   const latest = useRef({ inside, trigger, dismiss });
@@ -123,7 +150,7 @@ export function useDismiss(
           target,
         );
       },
-      dismiss: () => latest.current.dismiss(),
+      dismiss: (by) => latest.current.dismiss(by),
       opener: opener.current,
     });
   }, [open]);

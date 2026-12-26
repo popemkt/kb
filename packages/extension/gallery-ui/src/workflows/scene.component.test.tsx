@@ -61,6 +61,18 @@ const click = (el: HTMLElement | null) => act(() => el?.click());
 
 let dom: InstalledDom;
 
+/** Escape, pressed where focus is. */
+const escape = () =>
+  act(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }) as unknown as Event,
+    );
+  });
+
 /** Type `text` into the scene's field as a person does: the caret ends where they stopped. */
 function type(text: string): void {
   const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="The scene"]');
@@ -162,6 +174,27 @@ describe("Scene", () => {
     );
     expect(q('[role="dialog"]')).toBeNull();
     expect(part("Lighting")?.textContent).toContain("film noir lighting");
+  });
+
+  test("Escape puts away what # offers, until the term changes", () => {
+    type("a pagoda at dawn, #");
+    expect(q('[role="listbox"]')).not.toBeNull();
+    escape();
+    expect(q('[role="listbox"]')).toBeNull();
+    expect(currentDraft().description).toBe("a pagoda at dawn, #");
+    type("a pagoda at dawn, #gold");
+    expect(q('[data-gallery-suggestion="golden hour"]')).not.toBeNull();
+  });
+
+  test("Escape forgets a new style's name first, then closes the sheet it is named in", () => {
+    click(part("Lighting"));
+    click(q("[data-gallery-new-style]"));
+    expect(q('input[aria-label="A new style under Lighting"]')).not.toBeNull();
+    escape();
+    expect(q('input[aria-label="A new style under Lighting"]')).toBeNull();
+    expect(q('[role="dialog"][aria-label="Choose Lighting"]')).not.toBeNull();
+    escape();
+    expect(q('[role="dialog"]')).toBeNull();
   });
 
   test("pins references, the most like the pinned ones first", () => {

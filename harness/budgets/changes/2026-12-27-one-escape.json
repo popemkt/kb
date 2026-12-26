@@ -1,0 +1,8 @@
+{
+  "reason": "One Escape closes whatever is open over the page (DESIGN-UI.md → Popovers dismiss one way): the search, the lists under what is typed, a view's bar and the floating sidebar join the one dismiss stack, the node menu knows whether its step was picked from its commands, and the stack hears a press and Escape where a frame has the keyboard. The row's menus, the page's head and the shell draw them, so none can load later.",
+  "raise": {
+    "page-eager": {
+      "bytes": 709
+    }
+  }
+}

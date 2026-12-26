@@ -180,7 +180,6 @@ export function NodeCommandPalette({ onClose }: NodeCommandPaletteProps) {
     query,
     scope: step ?? "commands",
     onPick: handleSelect,
-    onCancel: onClose,
   });
 
   /** ⌘K again: the words typed are searched for in everything, from any step. */

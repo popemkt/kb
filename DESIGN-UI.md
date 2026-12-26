@@ -2540,7 +2540,9 @@ a line to draw. Debug fields draw every field as a row, and no line.
   day, ⇧↑/⇧↓ a week, PageUp/PageDown a month); every other key is the
   slot's, as on any value: Enter sets the date and, at the end of a
   many-valued field's, opens the next value, Tab sets it and moves on,
-  Escape leaves it.
+  Escape leaves it. The calendar is part of the value being edited, not a
+  popover over it, so it opens and closes with the edit: Escape puts the
+  date back, and a press elsewhere keeps the one typed.
 - **checkbox** is a checkbox, not a switch. kb draws one box
   (`CheckMark`), its edge an ink of 3:1, and the browser's is never shown: a
   setting that is on or off, in a dialog or a panel, is `@kb/ui-sdk`'s
@@ -2772,8 +2774,9 @@ value back, and the node stays. `@`, `#`, `>`
 and `/` are the outline's: its rows pass them to their text host beside
 `[[`. A trigger with nothing to
 offer is closed, so its keys stay the text's: `@` or `#` before a space, a
-sentence that goes on after `@`, and `> ` starting a quote are typed as text. Escape closes the picker and keeps the text, until
-the query changes. The table is the text host's own, not a plugin point;
+sentence that goes on after `@`, and `> ` starting a quote are typed as text. Its
+list is a popover: Escape, or a press elsewhere, closes it and keeps the
+text, until the query changes. The table is the text host's own, not a plugin point;
 when a second family needs a trigger of its own, it becomes one.
 
 **Named gaps.** A ref value's bullet follows on a plain click (a value's
@@ -4145,7 +4148,9 @@ The rules that hold everywhere, so no surface re-invents them:
 - **The palette behaves like a dialog.** `components/palette/command-palette.tsx`
   records `document.activeElement` when it opens and restores focus when it
   closes. `Tab` goes round its own controls, and those of the node menu and
-  every modal, never out to the page behind (`keepTabIn`). It and the node
+  every modal, never out to the page behind (`keepTabIn`). It is dismissed
+  as every popover is, its scrim being what a press closes it by, so it
+  closes ahead of a popover it was opened over. It and the node
   menu are mounted only while they are open, and read the graph then, so a
   closed one costs a write nothing. ⌘K reads the names of the graph's nodes
   (`PaletteIndex`) once its first rows are shown, ahead of the first query.
@@ -4165,12 +4170,12 @@ The rules that hold everywhere, so no surface re-invents them:
   it when a keyboard opens (`interactive-widget=resizes-content`). ⌘K stands
   in the same area: 15vh down on a wide screen, 8px from the edges of a narrow
   one, which it may fill.
-- **Popovers dismiss one way.** Every popover, menu and picker that floats
-  over the page — the canvas's comment thread, solid picker,
-  view menu, shortcuts sheet and node picker; the graph's settings and
-  perspective picker; the node menu; the outline's frame filter; the
-  ontology picker, the add-a-ref picker and the pane switcher — dismisses
-  through `@kb/ui-sdk`'s `useDismiss`, never a listener of its own. The
+- **Popovers dismiss one way.** Whatever is opened over the page for a
+  moment is a popover: a menu, a picker, a modal, ⌘K, the list under a text
+  or an input being typed in (`PickerList` as a popover), the sheet a part
+  of a gallery scene opens in, the sidebar where it floats. Every one dismisses
+  through `@kb/ui-sdk`'s `useDismiss`, never a listener of its own, so one
+  Escape closes it, wherever the keyboard is. The
   open popovers are a stack, the last opened on top. Escape dismisses the
   one on top, reaches nothing else (no listener below the window, and none
   on the window after the popover's, which it stops immediately; a window
@@ -4179,20 +4184,29 @@ The rules that hold everywhere, so no surface re-invents them:
   to what had it as that one opened (read in the commit that opens it,
   before an input it renders takes focus). A press dismisses every popover above the one it
   lands in, so a press in a popover opened from another leaves both open,
-  and one on the page dismisses them all. A popover names its parts
+  and one on the page dismisses them all. A popover is told which of the two
+  dismissed it (`DismissedBy`), as a tag's "Add field" box asks: Escape
+  forgets the name typed there, and leaving the box adds it. A popover names its parts
   (`{inside, trigger}`): what counts as itself, its panel, and its
-  trigger, the control whose own click toggles it (an element, or a
-  selector for triggers such as the outline's filter buttons), or null for
+  trigger, the control whose own click closes it (a button that toggles it,
+  a scrim; an element, or a selector for triggers such as the outline's
+  filter buttons), or null for
   one nothing toggles (an inspector, a sheet a key opens). The trigger is
   the popover's own, so a press on it dismisses nothing and its click
   closes an open popover exactly once, rather than the press closing it and
   the click opening it again. A trigger lives with its popover. Both are heard on the window in the capture phase, so no
-  handler under a press or a key keeps them from it. One contract holds it over every popover:
+  handler under a press or a key keeps them from it. A frame keeps both from
+  the window, so a press that puts the keyboard in a frame is a press where
+  the frame stands, and a frame in a popover is listened to for Escape where
+  its page can be (one from the page's own origin). One contract holds it over every popover:
   `@kb/ui-test-kit`'s `dismissContract`, which each package runs over the
   popovers it renders, keyed by each one's file, every mount saying its
   trigger, so a press and click on it is held to closing it exactly once; the harness's
   `popover-dismiss-coverage` check fails when a file calls `useDismiss` and
-  no suite names it.
+  no suite names it. Two things a person opens are not popovers. What edits
+  a value in its place (a date with its calendar) keeps or puts back the
+  value, as any value does. A dock is a tool window, open until its toggle or
+  its own close, where it floats too.
 - **A scrollbar takes no room.** The browser's own are hidden (`index.css`),
   so a panel is exactly as wide when its content overflows as when it does
   not, on every platform, and nothing moves as a list grows. kb draws one
@@ -5172,7 +5186,9 @@ projection of the graph. A plugin contributes it to `DockPoint`
 draws one toggle per dock in the workspace header, in `order`, and the open
 dock in the row beside the page. At most one dock is open (`openDock` in the
 ui store, transient). Below 768px the open dock floats over the page, as the
-sidebar does. Unloading the plugin removes its toggle and its window.
+sidebar does; unlike the sidebar, which is there to go somewhere from, it is
+worked in beside the page, so it stays until its toggle or its own close.
+Unloading the plugin removes its toggle and its window.
 
 A page overlay is chrome too, with no toggle: something a plugin mounts once
 for the whole page, beside every pane, such as a popover host that portals to
@@ -6454,7 +6470,8 @@ which also lists the workflows judged and not built.
     nothing beside it. Its field is the look's brief, where `#` completes
     a style as Compose does and takes it; `#` alone offers a style of each
     part to start from (`hashOffers`), and a library with no styles says
-    so, so the keystroke is never silent. Its parts are the library's axes
+    so, so the keystroke is never silent; Escape puts the offer away, as
+    for any list under what is typed. Its parts are the library's axes
     (`axesOf`, the subject aside, since the field is the subject), plus
     References, the look's pins. Each part is a card showing what fills it
     with its example picture, or "Auto" while nothing does, which is no
@@ -6462,7 +6479,8 @@ which also lists the workflows judged and not built.
     always does. A part opens one picker: its facets as tabs, their
     styles as picture cards with their descriptions, which toggle and
     leave it open, and a first tile that names a new style under the
-    tab's facet (`addStyle`). References offers the library's visuals,
+    tab's facet (`addStyle`); Escape forgets that name before it closes the
+    picker. References offers the library's visuals,
     the pinned first, then those most like them (`moreLike`). Above the
     dock, the scene so far as pictures. Its prompt and exports are the
     look panel's.

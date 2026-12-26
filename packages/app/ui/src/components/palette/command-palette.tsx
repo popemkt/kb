@@ -22,6 +22,7 @@ import {
   rowName,
   schemaOf,
   textOr,
+  useDismiss,
   useFocusReturn,
   useNothingHovers,
   usePickerKeys,
@@ -119,6 +120,8 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   const touched = useNothingHovers();
   const [query, setQuery] = useState(() => useUiStore.getState().globalPaletteQuery);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLButtonElement>(null);
   const graphIndex = paletteIndexOf(wireNodes);
   /*
    * Read as it opens: the node it acts on (the selected row, else the page's
@@ -165,6 +168,8 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
    */
   useFocusReturn();
   useLayoutEffect(() => inputRef.current?.focus(), []);
+  // The scrim's own click closes it, so the press never goes on to the page under it.
+  useDismiss(true, { inside: [panelRef], trigger: scrimRef }, onClose);
 
   // The first query is over every node's name, so they are read once the
   // first rows are shown, while the person reaches for a key.
@@ -210,7 +215,6 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
     rows,
     query,
     onPick: (row, alternate) => void pick(row, alternate),
-    onCancel: onClose,
   });
   const active = rows[keys.activeIndex];
 
@@ -244,12 +248,14 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
       aria-label="Search and open"
     >
       <button
+        ref={scrimRef}
         type="button"
         className="kb-scrim fixed inset-0 bg-scrim/30 backdrop-blur-[2px]"
         aria-label="Dismiss palette"
         onClick={onClose}
       />
       <div
+        ref={panelRef}
         className={cn(
           "kb-surface-enter relative z-10 flex max-h-full w-full max-w-[520px] flex-col overflow-hidden rounded-xl",
           "border border-border bg-popover shadow-modal",

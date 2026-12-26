@@ -190,7 +190,6 @@ function OptionPanel<T extends string>({
     query,
     columns,
     onPick: (row) => pick(row?.id),
-    onCancel: onClose,
   });
   return (
     <div

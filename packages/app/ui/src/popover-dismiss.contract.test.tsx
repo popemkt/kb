@@ -5,7 +5,9 @@
  * menu; and
  * those the shell hosts for its kits and families, which need its stores
  * to open: the ontology picker, a choice out of many and the outline's
- * frame filter; and the page head's folded crumbs.
+ * frame filter; the page head's folded crumbs; the global search; the
+ * sidebar where it floats; and the list a text or an input being typed in
+ * opens under itself.
  */
 import { act } from "react";
 import {
@@ -14,10 +16,12 @@ import {
   useOutlineStore,
   ViewSettingsPopoverHost,
 } from "@kb/outline-ui";
-import { EnumSelect, OntologyPicker } from "@kb/ui-sdk";
+import { EnumSelect, OntologyPicker, PickerList } from "@kb/ui-sdk";
 import { dismissContract, renderPopover, UntilDismissed } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { PaneSwitcher } from "@/components/layout/pane-switcher";
+import { CommandPalette } from "@/components/palette/command-palette";
+import { Sidebar } from "@/components/sidebar/sidebar";
 import { ExtensionActions } from "@/components/prefs/extension-card";
 import { RefAddPopover } from "@/components/ontology/ref-add-popover";
 import { useGraphStore } from "@/stores/graph.store";
@@ -51,6 +55,58 @@ dismissContract({
       find("[data-option-panel]"),
       trigger('button[aria-haspopup="listbox"]'),
     ),
+  // The list under a text or an input that is being typed in.
+  "packages/kit/ui-sdk/src/components/picker-list.tsx": (host) => {
+    const input = document.createElement("input");
+    document.body.append(input);
+    return renderPopover(
+      host,
+      <UntilDismissed>
+        {(dismiss) => (
+          <PickerList
+            placement="popover"
+            anchorRef={{ current: input }}
+            rows={[]}
+            emptyText="No matches"
+            activeIndex={0}
+            onPick={noop}
+            onDismiss={dismiss}
+          />
+        )}
+      </UntilDismissed>,
+      find('[data-picker-list="popover"]'),
+      null,
+    );
+  },
+  "packages/app/ui/src/components/palette/command-palette.tsx": (host) =>
+    renderPopover(
+      host,
+      <UntilDismissed>{(dismiss) => <CommandPalette onClose={dismiss} />}</UntilDismissed>,
+      () => document.querySelector('[role="combobox"][aria-label="Search and open"]'),
+      // ⌘K opens it, and it covers the page: its scrim is what a press closes it by.
+      null,
+    ),
+  // On a narrow screen the sidebar floats over the page.
+  "packages/app/ui/src/components/sidebar/sidebar.tsx": (host) => {
+    const wide = window.innerWidth;
+    Object.assign(window, { innerWidth: 400 });
+    useUiStore.setState({ sidebarOverlayOpen: true });
+    const shown = renderPopover(
+      host,
+      <Sidebar />,
+      find("aside[aria-hidden=false]"),
+      // The header's toggle opens it; its scrim is what closes it.
+      null,
+    );
+    return {
+      ...shown,
+      trigger: trigger("[data-sidebar-scrim]"),
+      unmount: () => {
+        shown.unmount();
+        Object.assign(window, { innerWidth: wide });
+      },
+    };
+  },
   "packages/app/ui/src/components/layout/pane-switcher.tsx": (host) =>
     renderPopover(
       host,

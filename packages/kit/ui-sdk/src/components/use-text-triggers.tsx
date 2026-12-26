@@ -100,8 +100,6 @@ export function useTextTriggers({
     scope: open?.trigger.id,
     pickOnTab: true,
     onPick: (row) => void pickRow(row),
-    // D14: Escape dismisses the picker without blurring or leaving edit mode.
-    onCancel: () => setDismissed(open?.open.query ?? null),
   });
 
   const resume = useCallback(() => setDismissed(null), []);
@@ -119,6 +117,8 @@ export function useTextTriggers({
           activeIndex={picker.activeIndex}
           onHover={picker.setActiveIndex}
           onPick={(row) => void pickRow(row)}
+          // D14: it closes and the text goes on being edited.
+          onDismiss={() => setDismissed(open.open.query)}
           {...(open.trigger.createLabel === undefined
             ? {}
             : { createLabel: open.trigger.createLabel })}

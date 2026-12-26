@@ -151,7 +151,7 @@ export function FieldPicker({
  * offers and what a pick does are the caller's; it decides nothing.
  *
  * Its keys are its own: the outline behind it never also acts on them.
- * Leaving the input closes it, as Escape does.
+ * Leaving the input closes it, as Escape does (the list's, `PickerList`).
  */
 export function PickerInput({
   query,
@@ -191,7 +191,17 @@ export function PickerInput({
 }) {
   const own = useRef<HTMLDivElement>(null);
   const anchorRef = useValueAnchor(own);
-  const keys = usePickerKeys({ rows, query, onPick, onCancel, onRemoveLast });
+  const keys = usePickerKeys({ rows, query, onPick, onRemoveLast });
+  /**
+   * It closes once, by what closed it first: Escape gives the focus back while
+   * the input is still drawn, and that blur is no second end.
+   */
+  const closed = useRef(false);
+  const close = () => {
+    if (closed.current) return;
+    closed.current = true;
+    onCancel();
+  };
 
   return (
     <div ref={own} className="relative min-w-[8rem] flex-1" {...marker}>
@@ -208,7 +218,7 @@ export function PickerInput({
           e.stopPropagation();
           keys.handleKeyDown(e);
         }}
-        onBlur={onCancel}
+        onBlur={close}
       />
       <PickerList
         placement="popover"
@@ -217,6 +227,7 @@ export function PickerInput({
         activeIndex={keys.activeIndex}
         onHover={keys.setActiveIndex}
         onPick={onPick}
+        onDismiss={close}
         createLabel={createLabel}
         leadOf={leadOf}
         emptyText={query.trim() === "" ? "Nothing to pick yet" : "No matches"}

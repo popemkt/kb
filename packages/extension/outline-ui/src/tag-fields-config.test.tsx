@@ -280,6 +280,59 @@ describe("TagFieldsConfigView", () => {
     }
   });
 
+  it("Escape closes the list and forgets what was typed, so leaving the box adds nothing", async () => {
+    const dom = installDomGlobals();
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const onAdd = vi.fn();
+    const send = (event: InstanceType<typeof dom.window.Event>) =>
+      act(async () => void input()?.dispatchEvent(event as unknown as Event));
+    const input = () => host.querySelector("input");
+    const list = () => host.querySelector('[role="listbox"]');
+    const type = async (text: string) => {
+      Reflect.set(dom.window.HTMLInputElement.prototype, "value", text, input());
+      await send(new dom.window.Event("input", { bubbles: true }));
+      // React, loaded before this DOM, reads a changed value on the next key.
+      await send(new dom.window.KeyboardEvent("keyup", { bubbles: true }));
+    };
+    const aim = () => send(new dom.window.FocusEvent("focusin", { bubbles: true }));
+    const leave = () => send(new dom.window.FocusEvent("focusout", { bubbles: true }));
+    try {
+      await act(async () =>
+        root.render(
+          createElement(TagFieldsConfigView, {
+            template: [],
+            suggestions: [{ id: "f_severity", name: "severity" }],
+            shipped: new Set<string>(),
+            onAdd,
+            onRemove: () => undefined,
+            onMove: () => undefined,
+            onFollow: () => undefined,
+            schema: schemaFor(nodes),
+          }),
+        ),
+      );
+      await aim();
+      await type("sev");
+      expect(list()).not.toBeNull();
+      await send(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(list()).toBeNull();
+      expect(input()?.value).toBe("");
+      await leave();
+      expect(onAdd).not.toHaveBeenCalled();
+      // Left with something typed, it is added.
+      await aim();
+      await type("sev");
+      await leave();
+      expect(onAdd.mock.calls).toEqual([["sev"]]);
+    } finally {
+      act(() => root.unmount());
+      delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+      dom.restore();
+    }
+  });
+
   it("explains what fields do when the tag has none", () => {
     const html = view({ template: [] });
     expect(html).toContain("(0)");

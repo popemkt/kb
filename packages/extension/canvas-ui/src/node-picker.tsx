@@ -44,7 +44,6 @@ export function NodePicker({ onPick, onClose }: NodePickerProps) {
     onPick: (row) => {
       if (row?.kind === "item") onPick(row.id);
     },
-    onCancel: onClose,
   });
 
   // The whole sheet is the picker's: its backdrop takes a press without closing

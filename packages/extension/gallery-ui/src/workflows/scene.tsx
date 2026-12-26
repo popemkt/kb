@@ -6,7 +6,8 @@
  * - **The field.** The look's description. `#` in it completes a style
  *   from the library, as Compose completes a term, and takes it; `#`
  *   alone already offers a style of each part, so the keystroke is never
- *   silent, and a library with no styles says so.
+ *   silent, and a library with no styles says so. What it offers is
+ *   dismissed as every popover is, until the term changes.
  * - **The parts.** One card per axis of the library (`axesOf`: camera,
  *   lighting, style, motion, …), each showing what fills it with its
  *   example picture, or "Auto" while nothing does: an empty part is left to
@@ -20,7 +21,7 @@
  * Its prompt, palette and exports (the 3D art direction among them) are the
  * look panel's, beside it, as for every workflow.
  */
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   axisStyles,
   examplesOf,
@@ -30,7 +31,7 @@ import {
   type StyleEntry,
   type WorkflowParams,
 } from "@kb/gallery";
-import { cn } from "@kb/ui-sdk";
+import { cn, useDismiss } from "@kb/ui-sdk";
 import { pinToDraft, toggleDraftStyle, updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
 import { addStyle } from "../styles-api";
@@ -56,7 +57,13 @@ function SceneField({ frame }: { readonly frame: ComposerFrame }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
-  const typing = hashTermAt(draft.description, caret);
+  const offered = useRef<HTMLDivElement>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const term = hashTermAt(draft.description, caret);
+  const typing = term?.term === dismissed ? null : term;
+  useDismiss(typing !== null, { inside: [offered, field], trigger: null }, () =>
+    setDismissed(term?.term ?? null),
+  );
   const hits = typing === null ? [] : hashOffers(frame.library, typing.term, new Set(draft.styles));
   const browsing = typing !== null && typing.term.trim() === "";
   const take = (style: StyleEntry) => {
@@ -84,6 +91,7 @@ function SceneField({ frame }: { readonly frame: ComposerFrame }) {
           updateDraft((d) => ({ ...d, description: e.target.value }));
           setCaret(e.target.selectionStart);
           setActive(0);
+          setDismissed(null);
         }}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={(e) => {
@@ -100,7 +108,12 @@ function SceneField({ frame }: { readonly frame: ComposerFrame }) {
         }}
       />
       {typing !== null && (
-        <div role="listbox" aria-label="Styles" className="flex flex-wrap items-center gap-1 px-1">
+        <div
+          ref={offered}
+          role="listbox"
+          aria-label="Styles"
+          className="flex flex-wrap items-center gap-1 px-1"
+        >
           {hits.map((s, i) => (
             <button
               key={s.id}
@@ -205,7 +218,7 @@ function ReferencesCard({
   );
 }
 
-/** The sheet a part opens in: over the scene, closed by Done, Escape or a click outside. */
+/** The sheet a part opens in, over the scene: Done closes it, and it is dismissed as every popover is. */
 function Sheet({
   label,
   count,
@@ -217,17 +230,20 @@ function Sheet({
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const sheet = useRef<HTMLElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  useDismiss(true, { inside: [sheet], trigger: scrim }, onClose);
   return (
     <>
-      <div className="absolute inset-0 z-10 bg-background/60" onClick={onClose} aria-hidden />
+      <div
+        ref={scrim}
+        className="absolute inset-0 z-10 bg-background/60"
+        onClick={onClose}
+        data-gallery-sheet-scrim
+        aria-hidden
+      />
       <section
+        ref={sheet}
         role="dialog"
         aria-label={`Choose ${label}`}
         className="absolute inset-2 z-20 flex min-h-0 flex-col rounded-lg border border-border bg-popover shadow-lifted"
@@ -250,7 +266,11 @@ function Sheet({
   );
 }
 
-/** The first tile of a part's picker: a new style, named here, under the facet shown. */
+/**
+ * The first tile of a part's picker: a new style, named here, under the facet
+ * shown. Naming is dismissed before the sheet it is in: Escape forgets the
+ * name, and a press elsewhere keeps it for when the tile is opened again.
+ */
 function NewStyleTile({
   facet,
   facetText,
@@ -260,6 +280,11 @@ function NewStyleTile({
 }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
+  const tile = useRef<HTMLDivElement>(null);
+  useDismiss(naming, { inside: [tile], trigger: null }, (by) => {
+    setNaming(false);
+    if (by === "escape") setName("");
+  });
   if (!naming)
     return (
       <button
@@ -282,7 +307,10 @@ function NewStyleTile({
     });
   };
   return (
-    <div className="flex min-h-40 flex-col justify-center gap-2 rounded-lg border border-primary/40 p-2">
+    <div
+      ref={tile}
+      className="flex min-h-40 flex-col justify-center gap-2 rounded-lg border border-primary/40 p-2"
+    >
       <input
         autoFocus
         value={name}
@@ -292,10 +320,6 @@ function NewStyleTile({
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") add();
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            setNaming(false);
-          }
         }}
       />
       <button type="button" className="text-label text-primary" onClick={add}>
