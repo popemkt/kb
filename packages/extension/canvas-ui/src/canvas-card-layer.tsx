@@ -30,7 +30,7 @@ import type { CanvasSelection } from "./canvas-selection";
 import type { ResizeCorner } from "./canvas-pointer";
 import { cardBoxStyle } from "./canvas-card-box";
 import type { FaceLayout } from "./canvas-face";
-import { hasText } from "@kb/ui-sdk";
+import { hasText, useAppearance } from "@kb/ui-sdk";
 import { inkStyle, outlineRadius, wordsStyle } from "./canvas-dom-paint";
 import { itemInWindow, type FloorWindow } from "./canvas-visible";
 import { liftShadow } from "./canvas-chrome";
@@ -259,8 +259,10 @@ interface CanvasItemProps {
 /**
  * One item: its shadow, and its body (a solid's top view) under its face,
  * both taking the pointer for it, drawn at its style's opacity and cut to
- * its clip. Drawn again only when one of those changes: an item another
- * gesture or another node moved is left as it is.
+ * its clip. Drawn again only when one of those changes, or the design system
+ * its corners are measured in (`outlineRadius`): an item another gesture or
+ * another node moved is left as it is. It is drawn again where it stands, so
+ * an editor open in it stays open.
  */
 const CanvasItem = memo(function CanvasItem({
   card,
@@ -270,6 +272,7 @@ const CanvasItem = memo(function CanvasItem({
   actions,
 }: CanvasItemProps) {
   const { opacity } = itemPaint(card);
+  useAppearance();
   return (
     <CanvasClipped clip={clip}>
       <CanvasLiftShadow card={card} />

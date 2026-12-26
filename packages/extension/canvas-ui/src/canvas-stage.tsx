@@ -24,8 +24,6 @@ interface CanvasStageProps {
   selection: CanvasSelection;
   pan: { x: number; y: number };
   zoom: number;
-  /** The design system painting the page (`useAppearance`): an item's corners are measured in it as it is drawn. */
-  designSystem: string;
   /** A press pans, whatever it lands on: Space is held, or the hand tool is armed. */
   panning: boolean;
   toolState: ToolState;
@@ -181,7 +179,6 @@ export function CanvasStage({
   selection,
   pan,
   zoom,
-  designSystem,
   panning,
   toolState,
   editingEdgeLabel,
@@ -275,7 +272,6 @@ export function CanvasStage({
         <CanvasMarquee rect={marqueeRect} />
 
         <CanvasCardLayer
-          key={designSystem}
           doc={doc}
           selection={selection}
           editing={editing}

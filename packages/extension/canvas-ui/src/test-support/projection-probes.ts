@@ -426,7 +426,6 @@ function stageProps(current: CanvasDoc, scene: ProbeScene, pan: Point, zoom: num
     selection: scene.selection,
     pan,
     zoom,
-    designSystem: "kb",
     panning: false,
     onModalPress: () => false,
     toolState: { tool: "select" as const },
