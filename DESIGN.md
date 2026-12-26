@@ -354,8 +354,8 @@ metafile output fails the collector. This check does not change release layout.
 
 A budget is a reviewed ceiling on a size that may grow: a package's public
 surface (`surface`), the CLI's eager graph (`cli-closure`), what every visit
-to the page downloads (`page-eager`: its eager bundle's `bytes`, and its
-query engine's `worker`). It is not debt, so it is not a ratchet lane, and the
+to the page downloads (`page-eager`: its eager bundle's `bytes` and
+`files`, and its query engine's `worker`). It is not debt, so it is not a ratchet lane, and the
 ledger holds no copy of what it measures; the measure is computed where it
 is checked, and the ceiling is the one statement of the limit.
 

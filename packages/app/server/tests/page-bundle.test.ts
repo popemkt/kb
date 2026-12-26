@@ -45,7 +45,7 @@ const ENGINE_WORKER = /^index\.worker-.*\.js$/;
  * the harness's ledger states and answers (DESIGN.md → Budgets). Its history
  * is the base's reason and the change files.
  */
-function budget(key: "bytes" | "worker"): number {
+function budget(key: "bytes" | "files" | "worker"): number {
   const ask = Bun.spawnSync(
     ["bun", join(CHECKOUT, "harness/src/budgets.ts"), "limit", "page-eager", key],
     { cwd: CHECKOUT, stdout: "pipe", stderr: "pipe" },
@@ -78,7 +78,7 @@ describe("what every visit downloads", () => {
   }, 120_000);
   afterAll(() => rm(out, { recursive: true, force: true }));
 
-  test("the eager bundle carries only what a page runs, inside its byte budget", async () => {
+  test("the eager bundle carries only what a page runs, in few files, inside its byte budget", async () => {
     const chunks = eagerChunks(await readFile(join(out, "index.html"), "utf8"));
     expect(chunks.length, "index.html loads an entry and preloads its chunks").toBeGreaterThan(1);
 
@@ -97,6 +97,7 @@ describe("what every visit downloads", () => {
     expect(withServed, "an eager chunk carries what only a page half may name").toEqual([]);
     // What is measured is what ships, wherever the checkout lives.
     expect(withCheckout, "an eager chunk names the checkout's path").toEqual([]);
+    expect(chunks.length, "the eager set's files").toBeLessThanOrEqual(budget("files"));
     expect(bytes, `the eager set is ${bytes} bytes`).toBeLessThanOrEqual(budget("bytes"));
   });
 

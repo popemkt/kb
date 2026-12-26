@@ -41,6 +41,35 @@ function compactRawSheets(): Plugin {
   };
 }
 
+/**
+ * What every page loads comes in two files (DESIGN-UI.md → Delivery): kb's
+ * own code, and the libraries, which a release that moves only kb's code can
+ * leave as they are. Left to itself the bundler cuts it by which lazy pages
+ * share a module, into dozens of files, each a request and a compression of
+ * its own.
+ *
+ * `$initial` is what the entry imports, however little of it is used, so
+ * zod's words in other languages are left out by name: only an extension's
+ * page half may name them (`src/page-modules.ts`), and they come with it.
+ * Nothing the entry runs reads them, so no group has to follow what its
+ * modules import.
+ */
+const pageFile = (name: string, test: (id: string) => boolean) => ({
+  name,
+  tags: ["$initial" as const],
+  test,
+});
+const PAGE_FILES = {
+  includeDependenciesRecursively: false,
+  groups: [
+    pageFile("kb", (id) => !id.includes("/node_modules/")),
+    pageFile(
+      "libraries",
+      (id) => id.includes("/node_modules/") && !id.includes("/zod/v4/locales/"),
+    ),
+  ],
+};
+
 export default defineConfig({
   // Own lint/check block is required: without it, `vp` walks up to
   // the root vite.config.ts and inherits `lint.ignorePatterns: ["ui/**"]`,
@@ -64,6 +93,7 @@ export default defineConfig({
     // server keeps every file under it for good (DESIGN-UI.md → Delivery),
     // so whatever is written here must be named by its digest.
     assetsDir: "static",
+    rolldownOptions: { output: { codeSplitting: PAGE_FILES } },
   },
   resolve: {
     alias: {

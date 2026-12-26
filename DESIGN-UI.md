@@ -469,6 +469,13 @@ be kept, never how it is sent.
   The hub keeps each node's JSON while the node stands, so after an edit it
   writes out the nodes the edit changed and joins the rest (`session.ts`).
   It does not check them against the wire's schema, which the page does.
+- **In few files.** What every page loads is two scripts beside the
+  bundler's own: kb's code, and the libraries (`PAGE_FILES`,
+  `packages/app/ui/vite.config.ts`). What only some pages use is a chunk of
+  its own, asked for by the page, the setting or the gesture that uses it:
+  a scene, a renderer, a chart's engine, Settings, a family that is off.
+  The `page-eager` budget holds the number of files, their bytes and the
+  bytes of the query engine's worker (`page-bundle.test.ts`).
 - **Compressed when it is text.** A `200` whose type is script, style,
   markup, JSON or SVG and whose body is at least 1 KiB goes out in a coding
   the request's `Accept-Encoding` weighs highest (its q-values, `*` for a

@@ -1,0 +1,6 @@
+{
+  "reason": "What every page loads comes in kb's own file, the libraries' and the bundler's runtime rather than in 83 (DESIGN-UI.md → Delivery, \"In few files\"): the glue between them goes, and each compresses whole.",
+  "raise": {
+    "page-eager": { "bytes": -35900, "files": 3 }
+  }
+}
