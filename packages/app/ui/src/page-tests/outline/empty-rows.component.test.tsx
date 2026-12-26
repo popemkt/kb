@@ -9,7 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { present } from "@kb/model";
-import { outlineInstanceKey, syncUiPlugins } from "@kb/ui-sdk";
+import { outlineInstanceKey, syncUiPlugins, WORKSPACE_ROOT_ID } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import {
   createTransientNode,
@@ -33,6 +33,7 @@ afterAll(() => syncUiPlugins([]));
 const ROW = "n.root-b";
 const store = () => useOutlineStore.getState();
 const keyOf = (id: string) => outlineInstanceKey(id, outlineNodes());
+const rows = () => outlineNodes().get(WORKSPACE_ROOT_ID)?.children;
 const textOf = (id: string) => outlineNodes().get(id)?.text;
 const ids = () =>
   useGraphStore
@@ -164,6 +165,21 @@ describe("the outline's rows", () => {
     expect(textOf("n.root-a")).toBe("earlier");
     expect(ids()).toEqual(before);
     expect(useUiStore.getState().toasts).toEqual([]);
+  });
+
+  it("leaves a row deleted below it its place, though it had words when that went", async () => {
+    const before = rows();
+    await MADE["Enter at the start"]?.();
+    const made = present(store().getPreviousVisibleInstance(keyOf(ROW))?.nodeId, "the new row");
+    await edit(made, 0);
+    await act(async () => void (await mutations.setNodeText(made, "words")));
+    await act(async () => void (await mutations.deleteNode(ROW)));
+    await act(async () => void (await mutations.setNodeText(made, "")));
+    await edit("n.root-c", 0);
+    await vi.waitFor(() => expect(rows()).toEqual(before?.filter((id) => id !== ROW)));
+    await act(async () => void (await mutations.undo()));
+    await settle();
+    expect(rows()).toEqual(before);
   });
 
   it("Enter at the start leaves the row all it is, and the caret in it", async () => {

@@ -319,11 +319,11 @@ const step = (n: number) => ({
   inverse: [{ id: "node.update", input: { n } }] as ActionRequest[],
 });
 
-/** An undo that puts a row back at `position`, which counts the empty rows `counts`. */
-const place = (position: number, counts?: readonly string[]) => ({
+/** An undo that puts a row back at `position`, counted over the rows `among`. */
+const place = (position: number, among: readonly string[]) => ({
   id: "node.update",
   input: { id: "other", parent: "page", position },
-  ...(counts === undefined ? {} : { counts }),
+  among,
 });
 
 describe("the write history", () => {
@@ -399,13 +399,21 @@ describe("the write history", () => {
     expect(graph().undoStack[0]?.inverse).toBe(kept);
   });
 
-  it("puts a row back one place nearer the start once an empty row its place counted has gone", () => {
-    const undo = { inverse: [place(3, ["row", "blank"]), place(2, ["blank"]), place(1)] };
+  it("puts a row back one place nearer the start once a row its place counted has gone", () => {
+    const undo = {
+      inverse: [
+        place(3, ["row", "a", "blank", "other"]),
+        place(1, ["a", "other", "row"]),
+        place(1, ["a", "other"]),
+      ],
+    };
     graph().recordUndo(undo);
     graph().forgetNode("row");
-    expect(undo.inverse).toEqual([place(2, ["blank"]), place(2, ["blank"]), place(1)]);
+    const [first, ...rest] = undo.inverse;
+    expect(first).toEqual(place(2, ["a", "blank", "other"]));
+    expect(rest).toEqual([place(1, ["a", "other", "row"]), place(1, ["a", "other"])]);
     graph().forgetNode("blank");
-    expect(undo.inverse).toEqual([place(1), place(1), place(1)]);
+    expect(undo.inverse[0]).toEqual(place(1, ["a", "other"]));
   });
 
   it("puts a row back whole where it held something, though the row of its id has gone empty since", () => {
