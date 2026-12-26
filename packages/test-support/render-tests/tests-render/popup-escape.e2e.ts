@@ -91,7 +91,8 @@ test("when an extension that drives pages from the keyboard takes the Escape", a
       true,
     );
   });
-  // No hand is as quick as this one: a person's Escape comes once the key before it is answered.
+  // No hand is as quick as this one: a person's Escape comes once the key or
+  // the press before it is answered, which Chromium's timers say a frame later.
   const answered = () => page.evaluate(() => new Promise((done) => setTimeout(done, 20)));
   const row = await rowOf(page);
   await row.locator(".node-content").click();
@@ -112,9 +113,10 @@ test("when an extension that drives pages from the keyboard takes the Escape", a
   await expect(row).toBeFocused();
 
   const search = page.getByRole("dialog", { name: "Search and open" });
-  await closesOnEscape(page, search, () =>
-    page.getByRole("button", { name: "Open search palette" }).click(),
-  );
+  await closesOnEscape(page, search, async () => {
+    await page.getByRole("button", { name: "Open search palette" }).click();
+    await answered();
+  });
 });
 
 test("no Escape is heard when somebody else moves the row being written in", async ({
