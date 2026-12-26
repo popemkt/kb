@@ -70,5 +70,5 @@ test("an event's repeat reads in words, and edits as its rule", async ({
   await page.keyboard.type("FREQ=DAILY");
   await page.keyboard.press("Enter");
   await expect(shown).toHaveText("Daily");
-  expect(await ruleOf(request, gym.id)).toBe("FREQ=DAILY");
+  await expect.poll(() => ruleOf(request, gym.id)).toBe("FREQ=DAILY");
 });
