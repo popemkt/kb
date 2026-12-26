@@ -42,7 +42,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Warn ratchet | docs/waves/2026-09-03/briefs/g2-strict-stack.md | repo | Warn-lane counts are frozen per rule whole-repo and held to the ledger at the fork point with main: a rise against it fails, a drop prompts a re-snapshot, a rule at zero must be promoted. A newly enabled rule cannot arrive pre-forgiven, and a regenerated snapshot cannot raise the ledger. | harness | — |
 | A hidden action takes no press | DESIGN-UI.md#a-quiet-action-shows-and-presses-together | every UI package | An action hidden until hover or a tap draws through the kit's Reveal, so it takes a press only while it can be seen, on a mouse and on a finger alike. | lint | — |
 | Code-unit cohesion (L1/L2/L3) | DESIGN.md#testing-doctrine | repo | Boundaries and branching gate; size uses a backstop and ratcheted sensors; semantic cohesion is a reviewer verdict. | lint | — |
-| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component, no focus mark of a component's own (a ring, an outline, a border or a shadow under a focus variant), no see-through panel (popover, card or sidebar), and no see-through ink (words or a mark in a share of a colour). Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
+| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component, no focus mark of a component's own (a ring, an outline, a border or a shadow under a focus variant), no see-through panel (popover, card or sidebar), no fade of a component's own for what cannot act (an opacity under a disabled condition), and no see-through ink (words or a mark in a share of a colour). Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
 | Domain typing — parse unknown at the boundary | DESIGN.md#domain-typing--effect-schema | repo | Every boundary parses unknown into the domain type. A cast or a non-null assertion on a domain value means the schema is too loose; tighten the schema instead. | lint | — |
 | Abstraction before addition (Rule 1) | AGENTS.md#rule-1--abstraction-before-addition | repo | Every change lands in the shape it would have had if the requirement had always existed; when the model does not fit, the model gets fixed, not special-cased. | prose | — |
 | Admission gate | AGENTS.md#gate-run-first | repo | Every commit is admitted through the one pre-commit gate; a missing tool is restored, never worked around. | prose | — |
@@ -926,14 +926,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The Bun boundary must carry the option through a typing seam to give Unix requests the same deadline as TCP requests.
 - **closes** — When Bun declares idleTimeout on UnixServeOptions, pass it directly to Bun.serve and recheck the 35-second response on TCP and Unix sockets.
 - **node** — `01M7X56KZ3QCBQTZ4KMEE7PNGA`
-
-### GAP: buttons that cannot act fade by five different amounts
-
-- **expected** — One amount a button that cannot act fades by, owned by the kit's Button or one utility, and no `disabled:opacity-*` written at a call site.
-- **current** — Each button names its own: 16 sites fade to 40%, 21 to 50%, one each to 35% and 30%, and the agent composer's send button changes its ground and ink instead.
-- **impact** — Two buttons side by side that cannot act may look as if one could be pressed sooner than the other, and a new button has five answers to copy from.
-- **closes** — Give the fade one home (a `kb-idle` utility or the Button component), move every site to it, and have the design-tokens lint refuse `disabled:opacity-*` elsewhere.
-- **node** — `01MAR6S2DXE5VA385M46F2QGPP`
 
 ### GAP: canvas 3D-only face tones are local literals in canvas-card-face.ts
 
@@ -2236,9 +2228,9 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: words and icons faded by an opacity are outside the contrast guard
 
 - **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's, and a chip's while the pointer is on it, alone.
-- **current** — These fade what they hold: a chip's action (tag-chip.tsx, 40 and 70%), the caret of pane-switcher.tsx (50%), a command's glyph (command-glyph.tsx, 50%), a format that cannot be copied (copy-as-dialog.tsx, 50%), a routine's done and skipped entries (entry-chip.tsx, 60 and 50%; agenda-view.tsx, 60%), resolved comment threads (canvas-comments.tsx, 45%; canvas-comment-list.tsx, 60%), an empty facet (facet-rail.tsx, 45%) and count (count-chip.tsx, 45%), the call map (call-map.tsx, 70 and 35%), the Atlas's badges (badge-layer.tsx, 75%), and an unreachable setup step (setup-wizard.tsx, 60%). The guard reads the ink's class and does not see the opacity over it.
+- **current** — These fade what they hold: a chip's action (tag-chip.tsx, 40 and 70%), the caret of pane-switcher.tsx (50%), a command's glyph (command-glyph.tsx, 50%), a routine's done and skipped entries (entry-chip.tsx, 60 and 50%; agenda-view.tsx, 60%), resolved comment threads (canvas-comments.tsx, 45%; canvas-comment-list.tsx, 60%), an empty facet (facet-rail.tsx, 45%) and count (count-chip.tsx, 45%), the call map (call-map.tsx, 70 and 35%), and the Atlas's badges (badge-layer.tsx, 75%). The guard reads the ink's class and does not see the opacity over it.
 - **impact** — Such words can fall under AA in any look and nothing goes red.
-- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity-* into its ink except under disabled: and a chip's hover:.
+- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity-* into its ink except a chip's hover:; kb-idle, what cannot act, is no opacity-* and stays out of it.
 - **node** — `01MAQRH52Y86DMW6Y7Z5T7X46H`
 
 ### GAP: writes that wait for kb live only in the tab that made them
@@ -2716,6 +2708,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The visual contract of a bullet is untestable without rendering, and it is the single most-read affordance in the outline.
 - **closes** — Extract bulletAppearance(node, state) returning a small record, and drive both the element and its classes from it.
 - **node** — `01M1MGCMX698XJ0VDCSVQBGSQB`
+
+### GAP: buttons that cannot act fade by five different amounts
+
+- **expected** — One amount a button that cannot act fades by, owned by the kit's Button or one utility, and no `disabled:opacity-*` written at a call site.
+- **current** — Fixed: `kb-idle` (packages/app/ui/src/index.css) is the one fade, 40%, worn under the condition that says a control cannot act (`disabled:kb-idle`), and a disabled fieldset fades what it holds once; every site wears it, the agent composer's send button and the setup steps out of reach included; design-tokens/no-raw-design-value refuses any opacity under a `disabled` condition.
+- **impact** — Two buttons side by side that cannot act may look as if one could be pressed sooner than the other, and a new button has five answers to copy from.
+- **closes** — Give the fade one home (a `kb-idle` utility or the Button component), move every site to it, and have the design-tokens lint refuse `disabled:opacity-*` elsewhere.
+- **node** — `01MAR6S2DXE5VA385M46F2QGPP`
 
 ### GAP: canvas and graph each read which ref fields a relation can be typed as
 

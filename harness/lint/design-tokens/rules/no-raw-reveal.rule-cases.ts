@@ -9,9 +9,8 @@ const errors = [{ messageId: "rawReveal" }];
 
 tester.run("design-tokens/no-raw-reveal", noRawRevealRule, {
   valid: [
-    // Hidden with no box to show it: a fade the code turns on, a spent control.
+    // Hidden with no box to show it: a fade the code turns on.
     { code: `const c = <div className={cn("transition-opacity", fading && "opacity-0")} />;` },
-    { code: `const c = <button className="text-ui disabled:opacity-0" />;` },
     // A box's hover dims, brightens or hides what is seen at rest.
     { code: `const c = <b className="opacity-40 group-hover/node:opacity-70" />;` },
     { code: `const c = <b className={cn("opacity-60", "group-hover/tag:opacity-0")} />;` },

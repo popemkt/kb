@@ -209,7 +209,7 @@ export function ItemInspector({
         <fieldset
           disabled={item.locked === true}
           aria-label="Place"
-          className="m-0 min-w-0 border-0 p-0 disabled:opacity-50"
+          className="m-0 min-w-0 border-0 p-0 disabled:kb-idle"
         >
           {in3d && <HeightRow item={item} onChange={onChange} />}
           {/* A flat billboard faces the camera whatever way it is turned. */}

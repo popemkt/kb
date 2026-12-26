@@ -150,7 +150,7 @@ function Reflect({
         title={
           frame.model === null ? `Reflect ${MODEL_NEEDS}` : "Have your model break it into axes"
         }
-        className="rounded-md border border-primary/40 px-3 py-1 text-meta text-primary hover:bg-primary/10 disabled:opacity-50"
+        className="rounded-md border border-primary/40 px-3 py-1 text-meta text-primary hover:bg-primary/10 disabled:kb-idle"
         onClick={() => void reflect()}
       >
         {busy ? "Reflecting…" : "Reflect"}

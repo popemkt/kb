@@ -9,7 +9,6 @@
  */
 import { useState } from "react";
 import { searchUrlOf, type ImageSource, type SourceResult } from "@kb/gallery";
-import { cn } from "@kb/ui-sdk";
 import { saveResult, searchSource, type SearchPage } from "./gallery-api";
 
 const FIELD =
@@ -51,7 +50,7 @@ function ResultCard({
         <button
           type="button"
           disabled={saving !== "idle"}
-          className="self-start rounded-md border border-border px-1.5 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
+          className="self-start rounded-md border border-border px-1.5 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle"
           onClick={save}
         >
           {saving === "saved" ? "Saved" : saving === "saving" ? "Saving…" : "Save"}
@@ -94,7 +93,7 @@ function ApiSource({
         <button
           type="button"
           disabled={busy || query.trim() === ""}
-          className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
+          className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle"
           onClick={() => search(query)}
         >
           {busy ? "Searching…" : "Search"}
@@ -123,7 +122,7 @@ function ApiSource({
         <button
           type="button"
           disabled={busy}
-          className="text-label text-faint-foreground hover:text-muted-foreground"
+          className="text-label text-faint-foreground hover:text-muted-foreground disabled:kb-idle"
           onClick={() => search(asked, page.next)}
         >
           More from {source.text} for “{asked}”
@@ -168,10 +167,7 @@ export function SourcesPanel({
               target="_blank"
               rel="noopener noreferrer"
               aria-disabled={query.trim() === ""}
-              className={cn(
-                "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5",
-                query.trim() === "" && "pointer-events-none opacity-50",
-              )}
+              className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 aria-disabled:pointer-events-none aria-disabled:kb-idle"
             >
               {source.text} ↗
             </a>

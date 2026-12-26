@@ -37,7 +37,7 @@ export function OntologyListPage() {
         <button
           type="button"
           disabled={busy}
-          className="shrink-0 rounded-md border border-foreground/10 px-3 py-1.5 text-meta text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
+          className="shrink-0 rounded-md border border-foreground/10 px-3 py-1.5 text-meta text-muted-foreground hover:bg-foreground/5 disabled:kb-idle"
           onClick={() => void onNew()}
         >
           New ontology

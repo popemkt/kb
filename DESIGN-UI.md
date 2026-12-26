@@ -9074,12 +9074,17 @@ step quieter than the one before it. None is ever taken by the share
   shows at 60% and comes up whole when it is pointed at. At rest a chip's ink
   is whole, its mark's too. While the pointer is on it, its name may stand
   under 4.5:1: the owner chose the fade over an edge drawn in the ink.
-- **A button that cannot act now keeps its ink and fades whole**, so it stands
-  apart from the working one beside it. A quieter ink would say a quieter
-  button. How far it fades is each button's own `disabled:opacity-*`, and the
-  agent composer's send button takes another ground and ink instead
-  (GAP [[01MAR6S2DXE5VA385M46F2QGPP]]). A picker's option that cannot be
-  taken has words to read, its name and why, and is faint instead.
+- **A control that cannot act now keeps its ink and fades whole**, to 40%, so
+  it stands apart from the working one beside it. A quieter ink would say a
+  quieter button. The amount is one utility's, worn under the condition that
+  says so: `disabled:kb-idle`, or `has-disabled:kb-idle` on the box around a
+  select. Several controls off for one reason are a `<fieldset disabled>`,
+  which fades with its words, and nothing in it fades again. One that is only
+  spent, with nothing to say until it is needed, hides and keeps its place
+  (`disabled:invisible`). One that still takes a press, to say what it needs,
+  does not fade, since a fade would take its focus ring with it. A picker's
+  option that cannot be taken has words to read, its name and why, and is
+  faint instead.
 
 ### Type scale
 
@@ -9325,6 +9330,8 @@ system:
 - a Tailwind palette colour (`bg-amber-500`, `text-white`);
 - a focus mark of a component's own: a ring, an outline, a border or a shadow
   under a focus variant (`focus-visible:ring-2`, `focus-within:border-primary`);
+- a fade of a component's own for what cannot act: any opacity under a
+  `disabled` condition (`disabled:opacity-50`, `has-disabled:opacity-50`);
 - a see-through panel, a surface that words are read on (`bg-popover/95`,
   `bg-card/90`, `bg-sidebar/80`). The page's own ground may be a share: it is
   a scrim, and what is read stands on a panel over it;

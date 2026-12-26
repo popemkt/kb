@@ -184,7 +184,7 @@ function Field({
     <fieldset
       disabled={reason !== undefined}
       title={reason}
-      className="mb-2.5 flex flex-col gap-1 disabled:opacity-40"
+      className="mb-2.5 flex flex-col gap-1 disabled:kb-idle"
     >
       <span className="text-label text-faint-foreground">{label}</span>
       {children}

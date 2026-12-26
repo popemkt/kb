@@ -22,7 +22,7 @@ export function Button({
       type="button"
       className={cn(
         "rounded-sm px-2 py-1 text-label font-medium transition duration-100",
-        "disabled:cursor-default disabled:opacity-40",
+        "disabled:cursor-default disabled:kb-idle",
         VARIANTS[variant],
         className,
       )}

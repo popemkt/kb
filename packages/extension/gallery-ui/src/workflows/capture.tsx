@@ -22,7 +22,7 @@ import { complete } from "./complete";
 import { NoComposer } from "./no-composer";
 
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle";
 const FIELD =
   "w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground";
 
@@ -287,7 +287,7 @@ function TriageCard({
         <button
           type="button"
           disabled={pinned}
-          className="rounded-md border border-primary/40 px-2 py-0.5 text-label text-primary hover:bg-primary/10 disabled:opacity-50"
+          className="rounded-md border border-primary/40 px-2 py-0.5 text-label text-primary hover:bg-primary/10 disabled:kb-idle"
           onClick={() => pinToDraft(visual)}
         >
           {pinned ? "Pinned to the look" : "Pin to the look"}

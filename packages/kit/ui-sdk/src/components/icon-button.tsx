@@ -59,7 +59,7 @@ export function IconButton({
       className={cn(
         "flex shrink-0 cursor-pointer items-center justify-center rounded-sm",
         "text-mark-foreground transition duration-100",
-        "hover:bg-foreground/[0.06] hover:text-muted-foreground",
+        "enabled:hover:bg-foreground/[0.06] enabled:hover:text-muted-foreground disabled:kb-idle",
         "aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground",
         box,
         className,

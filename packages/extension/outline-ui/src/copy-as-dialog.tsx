@@ -39,30 +39,33 @@ function ignoredBy(format: OutlineFormatId, option: "fieldsAndTags" | "indent"):
   return null;
 }
 
+/** An option of the copy, off while the format chosen has no use for it: `off` says why. */
+function Option({ off, children }: { readonly off: string | null; readonly children: ReactNode }) {
+  return (
+    <fieldset disabled={off !== null} title={off ?? undefined} className="disabled:kb-idle">
+      {children}
+    </fieldset>
+  );
+}
+
+/** What an option is called, and the control beside it. */
+const OPTION_LINE = "flex items-center justify-between gap-2 text-ui text-muted-foreground";
+
 /** One choice among a few, each a pressed button. */
 function Segmented<T extends string>({
   label,
   options,
   value,
   onChange,
-  disabled,
 }: {
   readonly label: string;
   readonly options: readonly { readonly id: T; readonly label: string }[];
   readonly value: T;
   readonly onChange: (value: T) => void;
-  readonly disabled?: string | null;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2" title={disabled ?? undefined}>
-      <span
-        className={cn(
-          "text-ui text-muted-foreground",
-          (disabled ?? null) === null ? null : "opacity-50",
-        )}
-      >
-        {label}
-      </span>
+    <div className={OPTION_LINE}>
+      <span>{label}</span>
       <div role="radiogroup" aria-label={label} className="flex gap-0.5">
         {options.map((option) => (
           <button
@@ -70,13 +73,12 @@ function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={option.id === value}
-            disabled={disabled !== null && disabled !== undefined}
             onClick={() => onChange(option.id)}
             className={cn(
-              "rounded-md px-2 py-0.5 text-label font-medium transition-colors duration-100 disabled:opacity-50",
+              "rounded-md px-2 py-0.5 text-label font-medium transition-colors duration-100",
               option.id === value
                 ? "bg-foreground/[0.08] text-foreground"
-                : "text-faint-foreground hover:bg-foreground/[0.04] hover:text-muted-foreground",
+                : "text-faint-foreground enabled:hover:bg-foreground/[0.04] enabled:hover:text-muted-foreground",
             )}
           >
             {option.label}
@@ -91,21 +93,15 @@ function Check({
   label,
   checked,
   onChange,
-  disabled,
 }: {
   readonly label: string;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
-  readonly disabled?: string | null;
 }) {
-  const off = disabled !== null && disabled !== undefined;
   return (
-    <label
-      title={disabled ?? undefined}
-      className="flex items-center justify-between gap-2 text-ui text-muted-foreground"
-    >
-      <span className={off ? "opacity-50" : undefined}>{label}</span>
-      <Checkbox checked={checked} disabled={off} onChange={onChange} />
+    <label className={OPTION_LINE}>
+      <span>{label}</span>
+      <Checkbox checked={checked} onChange={onChange} />
     </label>
   );
 }
@@ -261,25 +257,27 @@ export default function CopyAsDialog({
             checked={choice.children}
             onChange={(children) => set({ children })}
           />
-          <Check
-            label="Include fields and tags"
-            checked={choice.fieldsAndTags}
-            onChange={(fieldsAndTags) => set({ fieldsAndTags })}
-            disabled={ignoredBy(choice.format, "fieldsAndTags")}
-          />
+          <Option off={ignoredBy(choice.format, "fieldsAndTags")}>
+            <Check
+              label="Include fields and tags"
+              checked={choice.fieldsAndTags}
+              onChange={(fieldsAndTags) => set({ fieldsAndTags })}
+            />
+          </Option>
           <Segmented
             label="References as"
             options={REF_FORMS}
             value={choice.refs}
             onChange={(refs) => set({ refs })}
           />
-          <Segmented
-            label="Indent with"
-            options={INDENTS}
-            value={choice.indent}
-            onChange={(indent) => set({ indent })}
-            disabled={ignoredBy(choice.format, "indent")}
-          />
+          <Option off={ignoredBy(choice.format, "indent")}>
+            <Segmented
+              label="Indent with"
+              options={INDENTS}
+              value={choice.indent}
+              onChange={(indent) => set({ indent })}
+            />
+          </Option>
         </Section>
       </div>
     </Dialog>

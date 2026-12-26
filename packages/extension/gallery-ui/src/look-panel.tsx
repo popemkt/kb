@@ -34,11 +34,11 @@ import { paletteOfPictures } from "./palette-canvas";
 import { saveLook } from "./save-look";
 
 const LINK =
-  "text-label text-faint-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-faint-foreground";
+  "text-label text-faint-foreground hover:text-foreground disabled:kb-idle disabled:hover:text-faint-foreground";
 const FIELD =
   "w-full rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground";
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle";
 
 function Head({
   label,

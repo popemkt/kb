@@ -31,7 +31,7 @@ import { NoComposer } from "./no-composer";
 
 const HEADING = "text-label font-medium tracking-wide text-faint-foreground uppercase";
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle";
 
 function Pick({ frame }: { readonly frame: ComposerFrame }) {
   const [text, setText] = useState("");

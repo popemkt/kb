@@ -75,7 +75,7 @@ describe("GraphToolbar capabilities", () => {
     expect((zoomIn as HTMLButtonElement).disabled).toBe(true);
     // In a working button's ink and faded, so it does not pass for a quieter working one.
     expect(zoomIn?.className).toBe(container.querySelector('[aria-label="Search"]')?.className);
-    expect(zoomIn?.classList.contains("disabled:opacity-40")).toBe(true);
+    expect(zoomIn?.classList.contains("disabled:kb-idle")).toBe(true);
     act(() => {
       (zoomIn as HTMLButtonElement).click();
     });

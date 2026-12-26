@@ -135,6 +135,18 @@
   pointer-events: auto;
 }
 
+/* What cannot act now (DESIGN-UI.md → Design tokens → Inks): it keeps its ink
+ * and fades whole, always by this much, so no two of them look nearer to
+ * working than each other. Worn under the condition that says so
+ * (`disabled:kb-idle`). A fieldset fades what it holds with it, so nothing
+ * in one fades again. */
+@utility kb-idle {
+  opacity: 40%;
+  fieldset:disabled & {
+    opacity: 100%;
+  }
+}
+
 /* The ground of an action laid over words, on the `::before` of an isolated
  * box: what is there (`--laid-ground`), else the page's, faded in over the
  * `--laid-fade` before the box, so the words are read up to the action. It is

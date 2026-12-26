@@ -149,6 +149,23 @@ test("a tag's pill fades under the pointer, and its remove comes up", async ({ p
   await expect(chip).toHaveCSS("box-shadow", "none");
 });
 
+test("what cannot act fades by one amount, and once, its words with it", async ({ page }) => {
+  await page.goto(`/node/${ROOT}`);
+  await opacityOf(page.locator("header button:disabled").first()).toBe(40);
+
+  await page.locator('[role="treeitem"]').nth(1).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+Shift+c");
+  const dialog = page.getByRole("dialog", { name: "Copy as…" });
+  const box = dialog.getByRole("checkbox", { name: "Include fields and tags" });
+  await dialog.getByRole("radio", { name: /^Markdown/ }).click();
+  await opacityOf(box).toBe(100);
+  await dialog.getByRole("radio", { name: /^Plain text/ }).click();
+  await expect(box).toBeDisabled();
+  await opacityOf(box).toBe(40);
+  await opacityOf(dialog.getByText("Include fields and tags")).toBe(40);
+});
+
 test("a fold opens by the app's caret, not the browser's", async ({ page }) => {
   await page.goto(`/node/${ROOT}`);
   await expect(page.locator("[data-main-region]").first()).toContainText(/\S/);
