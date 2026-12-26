@@ -76,11 +76,12 @@ function RootRows({ root, view }: { root: OutlineNode; view: FrameViewKey | null
 }
 
 /**
- * The ghost row under a page's rows, which adds one at the end, drawn at rest
- * so the page always shows where to write. The page's background is not a
- * create target, only the row is (F14), and its handler is its own, with no
- * guard (F1). For a finger it is as tall to hit as a finger needs, reaching
- * down into the page's space, and drawn as the one row it is.
+ * The ghost row under a page's rows, which adds one at the end. On a page
+ * with no rows yet it is the first row's place, and is drawn at rest. The
+ * page's background is not a create target, only the row is (F14), and its
+ * handler is its own, with no guard (F1). For a finger it is as tall to hit
+ * as a finger needs, reaching down into the page's space, and drawn as the
+ * one row it is.
  */
 function CreateStrip({ parentId }: { readonly parentId: string }) {
   const empty = useOutlineNode(parentId)?.children.length === 0;
@@ -89,7 +90,7 @@ function CreateStrip({ parentId }: { readonly parentId: string }) {
     <GhostRow
       depth={0}
       label="New node"
-      atRest
+      atRest={empty}
       onAdd={create}
       className="pointer-coarse:pb-[calc(2.75rem-var(--kb-row-h))]"
       data-create-child-zone={parentId}

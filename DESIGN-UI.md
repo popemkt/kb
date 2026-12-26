@@ -1893,11 +1893,11 @@ It says "New node" wherever it adds a node, and its tooltip says where that
 node goes ("Add to Doing").
 
 In an outline it never stands under rows that are already there: Enter at the
-end of the last one adds the next. A page's own is always drawn, so where to
-write next is never a secret. Any other is drawn at rest only where it is the
-first row of a query's empty results; elsewhere its "+" and its words are quiet
-(`Reveal`), shown while the line is pointed at or holds focus. The line is the
-button and holds its place either way, so showing them moves nothing.
+end of the last one adds the next. It is drawn at rest only where it is the
+first row of an empty page or of a query's empty results; elsewhere, a page's
+own included, its "+" and its words are quiet (`Reveal`), shown while the line
+is pointed at or holds focus. The line is the button and holds its place
+either way, so showing them moves nothing.
 
 For a finger the page's own is at least 44px tall to hit. The target reaches
 down past the drawn line, in space of its own, so the line stays one row tall
@@ -2034,7 +2034,8 @@ References.
   - **Enter in its title** ends the title's edit and opens a first row
     above whatever the page holds, as Tana's title does: a transient row
     (Outline editor), pruned if left empty.
-  - **Its ghost row** adds a row at the end, and is always drawn
+  - **Its ghost row** adds a row at the end. It is drawn at rest while the
+    page holds no rows, and when it is pointed at after that
     ([A ghost row is an add row](#a-ghost-row-is-an-add-row)). Typing with no
     row selected does the same (Outline editor, "The outline holds the
     keyboard"). Nothing is written until the person asks.
