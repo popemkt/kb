@@ -14,6 +14,7 @@ import {
   canvasDepth,
   canvasElevation,
   canvasTop,
+  drawsGround,
   imageItem,
   isFileNode,
   isKbNode,
@@ -437,7 +438,8 @@ describe("shapes and presets", () => {
         const { ink } = itemPaint({ ...item, color: "1", style: { fill } });
         for (const tone of [ink.words, ink.hint]) {
           expect([item.id, fill, tone.amount]).toEqual([item.id, fill, 1]);
-          expect(tone.of === "ground").toBe(fill === "solid");
+          // A file's card is a plain one, whatever fill its style names (`drawsGround`).
+          expect(tone.of === "ground").toBe(fill === "solid" && drawsGround(item));
         }
       }
     }
