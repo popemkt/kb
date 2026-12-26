@@ -7490,7 +7490,7 @@ A PR for a backdrop reports a score against each criterion.
   backdrop's presentation asks (`space`, at most 24vw, at least its
   `minSpace` where it names one) and never less than what it holds. It
   holds the head's first row, the breadcrumbs, so the backdrop reaches up
-  behind them and the title stands under the space,
+  behind them, and the page is its content: the title stands under the space,
   where the backdrop's composition expects it (the title sits `space` below
   the space's top whether or not the breadcrumbs are there). Any page head
   renders it with its colour and its node, and names no backdrop. It draws
@@ -7512,22 +7512,26 @@ A PR for a backdrop reports a score against each criterion.
   ground hugging each glyph and icon (`.kb-over-backdrop` in `tokens.css`),
   tight enough that a letter's edge always stands on the page's own colour
   and gone a few pixels on, so nothing is laid over the backdrop and it
-  stays as alive as it was. While a backdrop is drawn, everything that
-  follows the head's space wears it: a title, its tags, its fields, the
-  rows. It inherits, so a new thing on a page has it without asking, a
-  control's text included (a browser's own stylesheet gives a button no text
-  shadow). An icon has no text shadow: it is edged with the page's ground
-  under its fill, and the mark after a link stands on a spot of it. The halo
-  ends where the backdrop does not reach: past the twentieth row under the
-  page or under one open row, which lies below the tallest backdrop's foot
+  stays as alive as it was. While a backdrop is drawn, the page under the
+  head's space wears it: a title, its tags, its fields, the rows. It
+  inherits, so a new thing on a page has it without asking, a control's text
+  included (a browser's own stylesheet gives a button no text shadow). An
+  icon has no text shadow: it is edged with the page's ground under its
+  fill, and the mark after a link stands on a spot of it. The halo ends
+  where the backdrop does not reach: past the twentieth row under the page
+  or under one open row, which lies below the tallest backdrop's foot
   (`backdrop-point.contract.test.tsx`), so a long page scrolls at the cost
   it had; and on a ground of its own (`kb-no-halo`), where a glow of the
-  page's colour would only blotch it. A table, a calendar and a card draw one,
-  and so does the choice that is on. A chip and a piece of code are tints:
-  over a backdrop the tint is laid on the page's ground (`--tint-ground`) and
-  lets no picture through, so their words read as they do anywhere. A halo is
-  painted for ink of no opacity too, so words that wait for a hover are hidden
-  with `opacity`, never with a see-through ink.
+  page's colour would only blotch it. A table, a calendar and a card draw
+  one, and so does the choice that is on. A chip and a piece of code are
+  tints: over a backdrop the tint is laid on the page's ground
+  (`--tint-ground`) and lets no picture through, so their words read as they
+  do anywhere. A halo is painted for ink of no opacity too, so words that
+  wait for a hover are hidden with `opacity`, never with a see-through ink.
+  The page says what wears the halo and each list says which of its rows do
+  not (`backdropClassAt`), and no rule works it out from what stands
+  before a thing or from its place in a list: such a rule has the browser
+  style the whole page again for each row added (`restyle-reach.e2e.ts`).
 - **The head's top row** wears the same halo. `backdrop.head` chooses what
   else stands behind it: `shadow` (default), nothing, or `fade`, a
   region-wide gradient of the page's ground (`HeadBand`), which alone would

@@ -134,7 +134,7 @@ interface Word {
 
 /** What the crumb row holds, and what follows the head's space: all that stands over the backdrop. */
 const CRUMBS = "nav.breadcrumbs";
-const AFTER = ".kb-over-backdrop ~ *";
+const AFTER = ".kb-page-head-space + .kb-over-backdrop";
 
 /** Each run of text `within` shows above `foot`: its words, its ink as painted, and its box. */
 function wordsShown({ within, foot }: { within: string; foot: number }): Word[] {

@@ -7,7 +7,8 @@
  *   `lib/graph-read`).
  * - Expanding or collapsing re-renders the toggled row and mounts or unmounts
  *   its subtree; its siblings stay as they were.
- * - A row added renders with its parent, and no row beside it.
+ * - A row added renders with its parent, and one row more: the one it moves
+ *   below what a page's backdrop reaches (`backdropClassAt`).
  * - Moving the selection re-renders the two rows it moves between.
  * - No row asks for `[[` candidates while no popup is open.
  *
@@ -17,6 +18,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { backdropClassAt } from "@kb/appearance-kit";
 import { isQueryNode, present } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
@@ -179,16 +181,27 @@ describe("outline update cost", () => {
     expect(rendered).toHaveLength(CHILDREN + 1);
   });
 
-  it("renders only the row added and its parent, and no row beside it", async () => {
+  it("renders the row added, its parent, and the row it moves clear of a page's backdrop", async () => {
+    const reached = Array.from({ length: CHILDREN }, (_, at) => at).findIndex(
+      (at) => backdropClassAt(at) !== undefined,
+    );
+    const clear = () =>
+      [...container.querySelectorAll(".kb-clear-of-backdrop")].map((el) =>
+        el.getAttribute("data-node-id"),
+      );
     const kids = Array.from({ length: CHILDREN }, (_, i) => `n.kid-${i}`);
+    expect(clear()).toEqual(kids.slice(reached));
+
     const grown = [...kids.slice(0, 4), "n.kid-new", ...kids.slice(4)];
     await act(async () => {
       useGraphStore
         .getState()
         .applyTx([wire("n.kid-new", "New"), wire("n.parent", "Parent", grown)], [], { rev: 2 });
     });
-    expect(rowCount()).toBeGreaterThan(CHILDREN + 1);
-    expect(new Set(renderedRows())).toEqual(new Set(["n.parent", "n.kid-new"]));
+    expect(clear()).toEqual(grown.slice(reached));
+    expect(new Set(renderedRows())).toEqual(
+      new Set(["n.parent", "n.kid-new", present(grown[reached], "the row that crosses")]),
+    );
   });
 
   it("re-renders only the rows the selection moves between", async () => {

@@ -311,15 +311,14 @@
    * another, keep a letter's edge on the page's own ground however bright the
    * picture under it is, and a wide soft one quiets the picture just behind
    * the word; nothing further off is touched. The head's first row wears it,
-   * and all that follows the head's space.
+   * and the page under the head's space.
    * Text inherits it, a control's too (the browser's own stylesheet gives a
    * button, an input, a select and a textarea none). An icon, a shape filled
    * with the ink, is edged with the page's ground under its fill, which is as
    * strong round a thin arrow as round a letter. A link's outward mark is no
    * text and no icon, so its link lays a spot of that ground behind it.
    */
-  .kb-head-halo,
-  .kb-over-backdrop ~ * {
+  .kb-over-backdrop {
     --halo-glow: color-mix(in srgb, var(--background) 60%, transparent);
     --halo:
       0 0 1px var(--background), 0 0 1px var(--background), 0 0 1px var(--background),
@@ -330,8 +329,7 @@
       center / 1.2em 1.2em no-repeat;
     --tint-ground: var(--background);
     text-shadow: var(--halo);
-  }
-  :is(.kb-head-halo, .kb-over-backdrop ~ *) {
+
     & :where(button, input, select, textarea) {
       text-shadow: var(--halo);
     }
@@ -350,20 +348,12 @@
   /*
    * What the backdrop cannot reach draws none, so it costs nothing to paint:
    * what stands on a ground of its own (a table, a calendar, a card, the
-   * choice that is on), and the rows past the twentieth under one row or the
-   * page, with all they hold, which lie below the tallest backdrop's foot
-   * (`backdrop-point.contract.test.tsx`).
+   * choice that is on), and the rows of a list that lie below the tallest
+   * backdrop's foot, with all they hold (`backdropClassAt`).
    */
-  :is(.kb-over-backdrop ~ *, .kb-over-backdrop ~ * *):is(
-    .bg-background,
-    .bg-card,
-    .bg-popover,
-    .bg-primary,
-    .bg-secondary,
-    .bg-muted,
-    .bg-accent
-  ),
-  .kb-over-backdrop ~ * .node-block:nth-child(n + 21) {
+  .kb-over-backdrop
+    :is(.bg-background, .bg-card, .bg-popover, .bg-primary, .bg-secondary, .bg-muted, .bg-accent),
+  .kb-clear-of-backdrop {
     --tint-ground: transparent;
     @apply kb-no-halo;
   }

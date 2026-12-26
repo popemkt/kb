@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { backdropClassAt } from "@kb/appearance-kit";
 import {
   childInstanceKey,
   frameRows,
@@ -39,12 +40,20 @@ export function ListFrameView({ params }: ViewProps<ParamsOf<typeof OutlineListV
   // Every row mounts, on screen or not: load cost is linear in expanded rows
   // (DESIGN-UI.md → Outline editor).
   // GAP [[01M41062Z83M38GYHC276XJ8RF]]
-  return rows.map((child) => {
+  return rows.map((child, at) => {
     // At the outline's root, a row takes its instance in this outline's host.
     const key =
       instanceKey === undefined
         ? outlineInstanceKey(child.id, nodes, host)
         : childInstanceKey(instanceKey, child.id);
-    return <NodeBlock key={key} nodeId={child.id} instanceKey={key} depth={depth} />;
+    return (
+      <NodeBlock
+        key={key}
+        nodeId={child.id}
+        instanceKey={key}
+        depth={depth}
+        className={backdropClassAt(at)}
+      />
+    );
   });
 }

@@ -215,6 +215,15 @@
     /* At rest too, so a control whose colours ease does not fade its ring in from its ink. */
     @apply border-border outline-ring;
   }
+  /* A thing eases only what it names. The browser's own word is "all", so the
+   * short duration reduced motion gives everything (below) had every element
+   * under a changed ink ease it, and each row such a change went through had
+   * the browser style its whole list again when a row was added. */
+  *,
+  ::before,
+  ::after {
+    transition-property: none;
+  }
   /* A box rounded on the radius scale is cut to the design system's corner
    * (round, bevel, scoop…). A full radius is a shape, not a step, so a dot
    * stays a dot; a radius set any other way keeps its round corner. */

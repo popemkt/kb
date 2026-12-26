@@ -44,6 +44,7 @@ import type { Backdrop, BackdropPresentation, BackdropProps } from "../lib/appea
 
 import { cornerTop } from "../lib/backdrop-corner-place.ts";
 import { HostContext, type HeadDeclaration, type HostPort } from "../lib/backdrop-host.ts";
+import { OVER_BACKDROP_CLASS } from "../lib/backdrop-reach.ts";
 import { BackdropCorner } from "./backdrop-corner.tsx";
 
 /**
@@ -137,24 +138,26 @@ function placementOf({ span, offset }: BackdropPresentation): {
 /**
  * The page-head slot (DESIGN-UI.md → Page-head backdrops → One slot): the
  * head's space, at the top of the page, holding the head's first row (the
- * breadcrumbs) over the chosen backdrop. A head renders it with its colour
- * and the node it shows, and names no backdrop: which one, how strong and
- * which way are settings (`usePageBackdrop`), the node's own, then core's.
+ * breadcrumbs) over the chosen backdrop, and the page under it. A page
+ * renders it with its colour and the node it shows, and names no backdrop:
+ * which one, how strong and which way are settings (`usePageBackdrop`), the
+ * node's own, then core's.
  * It draws nothing itself. It declares the head and its space to its
  * pane's host (`PageBackdropHost`), which draws the backdrop in that space,
  * so layout places it with the page, and a backdrop is not mounted again
  * when the page under it changes.
  *
  * The space is as tall as the backdrop's presentation asks, and never less
- * than what it holds. While a backdrop is drawn, the rows it holds
- * (`HeadBand`) and all that follows the space (`.kb-over-backdrop`) wear a
- * halo of the page's ground, so they read over any backdrop. Canvas and graph
+ * than what it holds. While a backdrop is drawn, the row it holds
+ * (`HeadBand`) and the page under it wear a halo of the page's ground
+ * (`OVER_BACKDROP_CLASS`), so they read over any backdrop. Canvas and graph
  * pages have no head yet, so nothing declares a backdrop there. GAP [[01M54CEKJJXNDPYNT55AR6KEV8]]
  */
 export function PageBackdrop({
   color,
   node,
   className,
+  head,
   children,
 }: {
   readonly color: string;
@@ -162,6 +165,8 @@ export function PageBackdrop({
   /** The space's own class: its padding below what it holds, say. */
   readonly className?: string;
   /** What the head shows over the top of its backdrop: its breadcrumbs. */
+  readonly head?: ReactNode;
+  /** The page under the head's space, over the backdrop as far as that reaches. */
   readonly children?: ReactNode;
 }) {
   const declare = useContext(HostContext)?.declare ?? null;
@@ -176,53 +181,55 @@ export function PageBackdrop({
       : declare({ color, node, choice, space: element });
   }, [declare, color, node, choice]);
   const presentation = choice.backdrop?.value.presentation;
+  const drawn = presentation !== undefined;
   return (
-    <div
-      ref={space}
-      className={cn(
-        "kb-page-head-space relative",
-        presentation !== undefined && "kb-over-backdrop",
-        className,
-      )}
-      data-page-head-space="true"
-      style={
-        presentation === undefined
-          ? undefined
-          : {
-              minHeight:
-                presentation.minSpace === undefined
-                  ? `min(${presentation.space}px, 24vw)`
-                  : `clamp(${presentation.minSpace}px, 24vw, ${presentation.space}px)`,
-            }
-      }
-    >
+    <>
+      <div
+        ref={space}
+        className={cn("kb-page-head-space relative", className)}
+        data-page-head-space="true"
+        style={
+          presentation === undefined
+            ? undefined
+            : {
+                minHeight:
+                  presentation.minSpace === undefined
+                    ? `min(${presentation.space}px, 24vw)`
+                    : `clamp(${presentation.minSpace}px, 24vw, ${presentation.space}px)`,
+              }
+        }
+      >
+        {head === undefined ? null : (
+          <HeadBand scrim={drawn} look={choice.head}>
+            {head}
+          </HeadBand>
+        )}
+      </div>
       {children === undefined ? null : (
-        <HeadBand scrim={presentation !== undefined} head={choice.head}>
-          {children}
-        </HeadBand>
+        <div className={drawn ? OVER_BACKDROP_CLASS : undefined}>{children}</div>
       )}
-    </div>
+    </>
   );
 }
 
 /** The head's first row over its backdrop: its words wear the halo, and the `fade` head draws a fade under them too. */
 function HeadBand({
   scrim,
-  head,
+  look,
   children,
 }: {
   readonly scrim: boolean;
-  readonly head: BackdropHead;
+  readonly look: BackdropHead;
   readonly children: ReactNode;
 }) {
-  const breakout = useBreakoutShift(scrim && head === "fade");
+  const breakout = useBreakoutShift(scrim && look === "fade");
   return (
     <div
-      className={cn("relative w-fit max-w-full", scrim && "kb-head-halo")}
+      className={cn("relative w-fit max-w-full", scrim && OVER_BACKDROP_CLASS)}
       data-head-band="true"
-      data-head-style={head}
+      data-head-style={look}
     >
-      {scrim && head === "fade" ? (
+      {scrim && look === "fade" ? (
         <div
           ref={breakout}
           aria-hidden="true"

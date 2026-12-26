@@ -5,6 +5,7 @@ import {
   Bullet,
   bulletClickIntent,
   type CarryPress,
+  cn,
   guideLineStyle,
   isProjectedRow,
   isRowOpen,
@@ -56,6 +57,8 @@ interface NodeBlockProps {
    * the row is a projected row is read from it (`isProjectedRow`).
    */
   instanceKey?: string;
+  /** The row's class from its place in its list (`backdropClassAt`). */
+  className?: string | undefined;
 }
 
 /** The node a row shows (`shownNode`), and its id even before the row's node loads. */
@@ -73,6 +76,7 @@ export const NodeBlock = memo(function NodeBlock({
   nodeId,
   depth,
   instanceKey: instanceKeyProp,
+  className,
 }: NodeBlockProps) {
   // The row depends on the nodes it reads — its own, the one it shows, the
   // definitions its fields and tags name — not on the whole graph.
@@ -202,7 +206,7 @@ export const NodeBlock = memo(function NodeBlock({
 
   const block = (
     <div
-      className="node-block relative"
+      className={cn("node-block relative", className)}
       data-node-block="true"
       data-node-id={nodeId}
       data-instance-key={instanceKey}
@@ -299,14 +303,7 @@ export const NodeBlock = memo(function NodeBlock({
               depth={depth}
               view={frameViewKey}
               frameInstanceKey={instanceKey}
-              renderNode={({ nodeId: rid, instanceKey: rInstanceKey, depth: rDepth }) => (
-                <NodeBlock
-                  key={rInstanceKey}
-                  nodeId={rid}
-                  instanceKey={rInstanceKey}
-                  depth={rDepth}
-                />
-              )}
+              renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
             />
           )}
 

@@ -60,9 +60,7 @@ function RootRows({ root, view }: { root: OutlineNode; view: FrameViewKey | null
       nodeId={root.id}
       depth={-1}
       view={view}
-      renderNode={({ nodeId, instanceKey, depth }) => (
-        <NodeBlock key={instanceKey} nodeId={nodeId} instanceKey={instanceKey} depth={depth} />
-      )}
+      renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
     />
   ) : (
     <FrameViewSlot frameId={root.id} depth={0} />
@@ -149,23 +147,23 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
           color={nodeTagColors(root)[0] ?? "var(--primary)"}
           node={root}
           className="pb-2"
+          head={<Breadcrumbs root={rootProp} />}
         >
-          <Breadcrumbs root={rootProp} />
+          <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
+
+          {rootRows}
+
+          {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
+          <PageSections>
+            {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
+            <LazyPart key={rootNodeId}>
+              {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
+              {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
+              <ReferencesSection nodeId={rootNodeId} />
+            </LazyPart>
+            <NodeSections nodeId={rootNodeId} />
+          </PageSections>
         </PageBackdrop>
-        <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
-
-        {rootRows}
-
-        {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
-        <PageSections>
-          {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
-          <LazyPart key={rootNodeId}>
-            {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-            {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
-            <ReferencesSection nodeId={rootNodeId} />
-          </LazyPart>
-          <NodeSections nodeId={rootNodeId} />
-        </PageSections>
         {leads ? <OutlinePageKeys /> : null}
       </div>
     );
@@ -173,13 +171,11 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
 
   return (
     <div className="outline-editor px-2">
-      <PageBackdrop color="var(--primary)">
-        <Breadcrumbs root={rootProp} />
+      <PageBackdrop color="var(--primary)" head={<Breadcrumbs root={rootProp} />}>
+        {rootRows}
+
+        <CreateStrip parentId={WORKSPACE_ROOT_ID} />
       </PageBackdrop>
-
-      {rootRows}
-
-      <CreateStrip parentId={WORKSPACE_ROOT_ID} />
       {leads ? <OutlinePageKeys /> : null}
     </div>
   );

@@ -42,6 +42,7 @@ export {
   PageBackdrop,
   PageBackdropHost,
 } from "./components/page-backdrop.tsx";
+export { backdropClassAt } from "./lib/backdrop-reach.ts";
 export { BackdropCard } from "./components/backdrop-card.tsx";
 export { ThemeArt } from "./components/theme-art.tsx";
 export { chooseDesignSystem, shownDesignSystem } from "./lib/design-system.ts";

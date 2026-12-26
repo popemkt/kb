@@ -15,6 +15,7 @@
  * query being written) included; only a definition (`queryDefOf`) runs.
  */
 import type { ReactNode } from "react";
+import { backdropClassAt } from "@kb/appearance-kit";
 import {
   hasText,
   indentStyle,
@@ -44,6 +45,8 @@ interface QueryResultItem {
   nodeId: string;
   instanceKey: string;
   depth: number;
+  /** The row's class from its place among the results (`backdropClassAt`). */
+  className: string | undefined;
 }
 
 interface QueryResultsSectionProps {
@@ -255,12 +258,13 @@ export function QueryResultsSection({
           No results
         </StatusLine>
       ) : (
-        ids.map((id) => {
+        ids.map((id, at) => {
           const key = projectedRowKey(nodeId, id);
           return renderNode({
             nodeId: id,
             instanceKey: key,
             depth: depth + 1,
+            className: backdropClassAt(at),
           });
         })
       )}
