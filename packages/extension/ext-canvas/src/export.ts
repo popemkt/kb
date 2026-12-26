@@ -9,7 +9,7 @@
 import { Effect } from "effect";
 import { z } from "zod";
 import type { ExtensionAction, KbCtx } from "@kb/contracts";
-import { canvasSvg, canvasWorld, isNativeEdgeBound, stringifyCanvasDoc } from "@kb/canvas";
+import { stringifyCanvasDoc, type CanvasDoc } from "@kb/canvas";
 import { CanvasIdSchema } from "./schemas.ts";
 import { readCanvasEffect, readableEffect, type CanvasFail } from "./write.ts";
 
@@ -36,20 +36,17 @@ const exportOutput = z.object({
   text: z.string(),
 });
 
+/** `doc` as SVG. The painter loads with the first canvas exported as one, not with every command. */
+const svgText = Effect.fn("ext.canvas.export.svg")(function* (doc: CanvasDoc) {
+  const { svgFile } = yield* Effect.promise(() => import("./svg-file.ts"));
+  return svgFile(doc, yield* readableEffect());
+});
+
 const canvasExportEffect = Effect.fn("ext.canvas.export")(function* (
   input: z.infer<typeof exportInput>,
 ): Effect.fn.Return<z.infer<typeof exportOutput>, CanvasFail, KbCtx> {
   const doc = yield* readCanvasEffect(input.canvasId);
-  const readable = yield* readableEffect();
-  const byId = new Map(readable.map((node) => [node.id, node]));
-  const text =
-    input.format === "json-canvas"
-      ? stringifyCanvasDoc(doc)
-      : canvasSvg(doc, {
-          textOf: canvasWorld(readable).textOf,
-          bound: (edge) =>
-            isNativeEdgeBound(edge, (nodeId, fieldId) => byId.get(nodeId)?.props[fieldId]),
-        });
+  const text = input.format === "json-canvas" ? stringifyCanvasDoc(doc) : yield* svgText(doc);
   return {
     canvasId: input.canvasId,
     format: input.format,

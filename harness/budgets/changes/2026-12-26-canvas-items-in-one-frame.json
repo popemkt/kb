@@ -1,5 +1,5 @@
 {
-  "reason": "The canvas model says for every item what its frame is and what one with nothing to show says, and the SVG export cuts a picture to its card. The page and the command load the whole of @kb/canvas at once, as they did.",
+  "reason": "The canvas model says for every item what its frame is and what one with nothing to show says, and the SVG export cuts a picture to its card.",
   "raise": {
     "page-eager": {
       "bytes": 339
