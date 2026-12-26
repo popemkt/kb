@@ -26,7 +26,7 @@ import {
   outlineNodes,
   QueryResultsSection,
   useOutlineStore,
-  ViewToolbar,
+  ViewControl,
 } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { useGraphStore } from "@/stores/graph.store";
@@ -165,7 +165,7 @@ describe("the query builder", () => {
     await act(async () => {
       root.render(
         <>
-          <ViewToolbar frameId={QUERY} view={OutlineListView} />
+          <ViewControl frameId={QUERY} view={OutlineListView} by={null} />
           <QueryResultsSection
             nodeId={QUERY}
             depth={0}

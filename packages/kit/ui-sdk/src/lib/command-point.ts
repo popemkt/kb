@@ -50,7 +50,7 @@ interface PrefsCommandApi {
 interface UiCommandApi {
   /** Open or close ⌘K, opened with `query` typed. */
   setGlobalPaletteOpen: (open: boolean, query?: string) => void;
-  setViewSettingsFrameId: (id: string | null) => void;
+  showViewToolbar: (frameId: string, shown: boolean) => void;
 }
 
 /** What commands read and drive on the workspace (its panes and their arrangement). */

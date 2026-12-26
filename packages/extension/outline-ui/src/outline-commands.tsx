@@ -1,9 +1,9 @@
 /**
  * The outline's own commands, contributed through `CommandPoint`: the
  * `sys.command` nodes "Expand all" and "Collapse all" open or close every
- * row under the zoom, which only the outline holds, and "Edit query" opens
- * a query node's builder from the node menu, the keyboard's way to what its
- * view control opens; and for a node a tag opens in a view, "Show …" /
+ * row under the zoom, which only the outline holds, and "Edit query" and
+ * "Show view toolbar" open a node's query builder and its view toolbar from
+ * the node menu, the keyboard's way to what its view control opens; and for a node a tag opens in a view, "Show …" /
  * "Hide …" for each display option its opening offers (the preview, the
  * properties), the node's own toggle of it, leading the menu after "Open
  * in …"; and "Copy as…", which opens its dialog over the rows. The registry
@@ -13,6 +13,7 @@ import {
   CopyIcon,
   EyeSlashIcon,
   NotePencilIcon,
+  SlidersHorizontalIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
   RowsIcon,
@@ -46,6 +47,7 @@ import {
 import { openCopyAs } from "./copy-as-state";
 import { describe } from "./description-state";
 import { outlineNodes, useOutlineStore } from "./outline.store";
+import { viewToolbarId } from "./view-toolbar-shown";
 import { queryBuilderOpen, setQueryBuilderOpen } from "./query-builder/open";
 import { displayShownOf, setDisplayShown } from "./row-opening";
 
@@ -118,6 +120,26 @@ function displayCommand(option: DisplayOption): Command {
   };
 }
 
+/** Whether the menu's node has its view toolbar on the page. */
+const toolbarOnPage = (ctx: { readonly target: { readonly nodeId: string | null } }): boolean =>
+  ctx.target.nodeId !== null && document.getElementById(viewToolbarId(ctx.target.nodeId)) !== null;
+
+/** Whether the menu's node has rows under it for a view to show: children, or a query's results. */
+const hasRows = (ctx: CommandContext): boolean =>
+  targetQuery(ctx) !== null ||
+  (ctx.target.nodeId !== null &&
+    (ctx.outline.nodes.get(ctx.target.nodeId)?.children.length ?? 0) > 0);
+
+/** Open the row the menu is on, so what is drawn under it is seen. */
+function openRowOf(nodeId: string): void {
+  const store = useOutlineStore.getState();
+  const key =
+    store.selectedNodeId === nodeId && store.selectedInstanceKey !== null
+      ? store.selectedInstanceKey
+      : outlineInstanceKey(nodeId, outlineNodes());
+  if (!store.isOpen(key)) store.toggleCollapse(key);
+}
+
 export const OUTLINE_COMMANDS: readonly Command[] = [
   {
     id: SYSTEM_IDS.cmdExpandAll,
@@ -144,13 +166,22 @@ export const OUTLINE_COMMANDS: readonly Command[] = [
       nodeAction(ctx, (nodeId) => {
         const open = !queryBuilderOpen(nodeId, targetQuery(ctx));
         setQueryBuilderOpen(nodeId, open);
-        // The builder is drawn under the row the menu is on: closed, it is opened to show it.
-        const store = useOutlineStore.getState();
-        const key =
-          store.selectedNodeId === nodeId && store.selectedInstanceKey !== null
-            ? store.selectedInstanceKey
-            : outlineInstanceKey(nodeId, outlineNodes());
-        if (open && !store.isOpen(key)) store.toggleCollapse(key);
+        if (open) openRowOf(nodeId);
+      }),
+  },
+  {
+    id: "outline.view-toolbar",
+    menu: nodeMenu("view", 29),
+    chrome: (ctx) => ({
+      label: toolbarOnPage(ctx) ? "Hide view toolbar" : "Show view toolbar",
+      icon: <SlidersHorizontalIcon size={14} />,
+    }),
+    when: (ctx) => hasRows(ctx) || toolbarOnPage(ctx),
+    run: (ctx) =>
+      nodeAction(ctx, (nodeId) => {
+        const show = !toolbarOnPage(ctx);
+        browserHost().viewToolbars.show(nodeId, show);
+        if (show) openRowOf(nodeId);
       }),
   },
   ...DISPLAY_OPTIONS.map(displayCommand),

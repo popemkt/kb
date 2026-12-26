@@ -227,9 +227,9 @@ export function useDebugFieldIds(): ReadonlySet<string> {
   return useHostValue((host) => host.debugFields.ids());
 }
 
-/** The frame whose filter popover is open, if any. */
-export function useViewSettingsFrame(): string | null {
-  return useHostValue((host) => host.viewSettingsFrame());
+/** Whether a person showed frame `frameId`'s view toolbar, or hid it; undefined while they did neither. */
+export function useViewToolbarChosen(frameId: string): boolean | undefined {
+  return useHostValue((host) => host.viewToolbars.chosen()[frameId]);
 }
 
 /** Whether the node palette is open. */

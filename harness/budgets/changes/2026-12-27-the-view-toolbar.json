@@ -1,0 +1,6 @@
+{
+  "reason": "The view toolbar stands in the page (outline-ui's view-toolbar*, view-control, and @kb/ui-sdk's ChoiceMenu) where the settings popover did, and is drawn with the page's first rows while a view is filtered or sorted, so it loads with them. Of the growth, measured from main, most is the pictures of its settings: ten icons the page did not have, each in Phosphor's six weights.",
+  "raise": {
+    "page-eager": { "bytes": 11594 }
+  }
+}

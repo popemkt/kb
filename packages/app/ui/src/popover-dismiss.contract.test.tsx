@@ -4,24 +4,17 @@
  * one way): the add-a-ref picker, the pane switcher and an extension's
  * menu; and
  * those the shell hosts for its kits and families, which need its stores
- * to open: the ontology picker, a choice out of many and the outline's
- * frame filter; and the page head's folded crumbs.
+ * to open: the ontology picker, a choice out of many and a button's menu
+ * of choices; and the page head's folded crumbs.
  */
-import { act } from "react";
-import {
-  FoldedCrumbs,
-  NodeCommandPalette,
-  useOutlineStore,
-  ViewSettingsPopoverHost,
-} from "@kb/outline-ui";
-import { EnumSelect, OntologyPicker } from "@kb/ui-sdk";
+import { FoldedCrumbs, NodeCommandPalette, useOutlineStore } from "@kb/outline-ui";
+import { ChoiceMenu, EnumSelect, OntologyPicker } from "@kb/ui-sdk";
 import { dismissContract, renderPopover, UntilDismissed } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { PaneSwitcher } from "@/components/layout/pane-switcher";
 import { ExtensionActions } from "@/components/prefs/extension-card";
 import { RefAddPopover } from "@/components/ontology/ref-add-popover";
 import { useGraphStore } from "@/stores/graph.store";
-import { useUiStore } from "@/stores/ui.store";
 
 const noop = () => {};
 const find = (selector: string) => () => document.querySelector(selector);
@@ -123,28 +116,17 @@ dismissContract({
       null,
     );
   },
-  "packages/extension/outline-ui/src/view-settings-popover.tsx": async (host) => {
-    useGraphStore.getState().hydrateFromWire(fixtureGraph.nodes, fixtureGraph.rev, "fixtures");
-    const frame = fixtureGraph.nodes[0]?.id ?? "";
-    // The filter opens beside the frame it filters: here, the frame's row.
-    const row = document.createElement("div");
-    row.setAttribute("data-node-block", "true");
-    row.setAttribute("data-node-id", frame);
-    document.body.append(row);
-    const shown = renderPopover(
+  "packages/kit/ui-sdk/src/components/choice-menu.tsx": (host) =>
+    renderPopover(
       host,
-      <ViewSettingsPopoverHost />,
-      find('[data-testid="view-settings-popover"]'),
-      // Each frame's filter button opens its own frame's filter; the suite opens it by the store.
-      null,
-    );
-    await act(async () => useUiStore.getState().setViewSettingsFrameId(frame));
-    return {
-      ...shown,
-      unmount: () => {
-        useUiStore.getState().setViewSettingsFrameId(null);
-        shown.unmount();
-      },
-    };
-  },
+      <ChoiceMenu
+        label="Sort"
+        stepOf={() => ({ items: [{ id: "o1", label: "One" }] })}
+        onPick={() => "close"}
+      >
+        Sort
+      </ChoiceMenu>,
+      find("[data-choice-menu]"),
+      trigger('button[aria-label="Sort"]'),
+    ),
 });

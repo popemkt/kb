@@ -103,8 +103,8 @@ interface UiState {
   nodePaletteOpen: boolean;
   /** The picker step the node palette opened at (`PaletteStepPoint`), or null for its commands. */
   nodePaletteStep: string | null;
-  /** W7.1: open filter popover for this frame (toolbar ⚙ / palette Filter…). */
-  viewSettingsFrameId: string | null;
+  /** The view toolbars a person showed (true) or hid (false) this session, by frame id. */
+  viewToolbars: Readonly<Record<string, boolean>>;
   /**
    * The dock open at the workspace's right edge (`DockPoint`), by its
    * contribution id; null when none is. One at a time, and transient.
@@ -118,7 +118,7 @@ interface UiState {
   setSidebarOverlayOpen: (open: boolean) => void;
   setGlobalPaletteOpen: (open: boolean, query?: string) => void;
   setNodePaletteOpen: (open: boolean, step?: string) => void;
-  setViewSettingsFrameId: (frameId: string | null) => void;
+  showViewToolbar: (frameId: string, shown: boolean) => void;
   setOpenDock: (dock: string | null) => void;
   /**
    * What has happened on the page, counted (`BrowserHost.events`). An error
@@ -150,7 +150,7 @@ export const useUiStore = create<UiState>((set) => ({
   globalPaletteQuery: "",
   nodePaletteOpen: false,
   nodePaletteStep: null,
-  viewSettingsFrameId: null,
+  viewToolbars: {},
   openDock: null,
   events: NO_EVENTS,
 
@@ -174,7 +174,8 @@ export const useUiStore = create<UiState>((set) => ({
       nodePaletteStep: nodePaletteOpen ? (step ?? null) : null,
       globalPaletteOpen: nodePaletteOpen ? false : s.globalPaletteOpen,
     })),
-  setViewSettingsFrameId: (viewSettingsFrameId) => set({ viewSettingsFrameId }),
+  showViewToolbar: (frameId, shown) =>
+    set((s) => ({ viewToolbars: { ...s.viewToolbars, [frameId]: shown } })),
   setOpenDock: (openDock) => set({ openDock }),
 
   noteEvent: (event) => set((s) => ({ events: { ...s.events, [event]: s.events[event] + 1 } })),

@@ -54,18 +54,12 @@ async function calendarOf(
     });
 
   await page.goto(`/node/${FRAME}`);
-  const toolbar = page.locator(`[data-view-toolbar][data-frame-id="${FRAME}"]`).first();
-  const gear = page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).first();
-  await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await pressQuiet(gear);
+  await pressQuiet(page.locator(`[data-view-button][data-frame-id="${FRAME}"]`));
+  const toolbar = page.locator(`[data-view-toolbar="${FRAME}"]`);
   await toolbar.locator('[data-mode-button="calendar"]').click();
-  await toolbar.locator('[data-view-settings-button="true"]').click();
-  const popover = page.getByTestId("view-settings-popover");
-  await popover.locator('[data-qb-slot="date field"]').click();
-  await page.keyboard.type("Due");
-  await expect(page.locator('[role="option"]').filter({ hasText: /^\s*Due\s*$/ })).toBeVisible();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Escape");
+  await toolbar.getByRole("button", { name: "Date", exact: true }).click();
+  await page.locator("[data-choice-menu]").getByRole("option", { name: "Due" }).click();
+  await expect(toolbar.getByRole("button", { name: "Date: Due" })).toBeVisible();
   return page.locator(`[data-calendar-view][data-frame-id="${FRAME}"]`);
 }
 

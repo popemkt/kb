@@ -35,6 +35,8 @@ import { useOutlineNode, useOutlineNodes } from "./outline.store";
 import { FrameViewSlot } from "./frame-view-slot";
 import { GhostRow } from "./ghost-row";
 import { FAILED_ACTION, FailedLine, StatusLine } from "./status-line";
+import { RowTree } from "./row-tree";
+import { ViewToolbar } from "./view-toolbar";
 import { QueryPanel } from "./query-builder/query-panel";
 import { QueryValues } from "./query-values";
 import { setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
@@ -57,6 +59,8 @@ interface QueryResultsSectionProps {
   /** The view the query node shows its results in; null while none is provided. */
   view: FrameViewKey | null;
   frameInstanceKey?: string;
+  /** On the query's own page, the name of the tree its rows are; a row's results are in the tree around it. */
+  treeLabel?: string;
   /** How to render one result node. Inverted from QueryResultsSection so the
    * recursive node <-> query-results pair is not a static import cycle. */
   renderNode: (item: QueryResultItem) => ReactNode;
@@ -161,13 +165,32 @@ function countOf(
   return { t: hasText(error) ? "failed" : "pending" };
 }
 
+/** The rows in a tree named `label`, or as they are where a tree is around them already. */
+function InTree({
+  label,
+  empty,
+  children,
+}: {
+  readonly label: string | undefined;
+  readonly empty: boolean;
+  readonly children: ReactNode;
+}) {
+  if (label === undefined) return children;
+  return (
+    <RowTree label={label} empty={empty}>
+      {children}
+    </RowTree>
+  );
+}
+
 /** The results as a list, laid out as every frame view lays its rows: by what the view says. */
 function QueryList({
   nodeId,
   ids,
   depth,
+  treeLabel,
   renderNode,
-}: Pick<QueryResultsSectionProps, "nodeId" | "depth" | "renderNode"> & {
+}: Pick<QueryResultsSectionProps, "nodeId" | "depth" | "treeLabel" | "renderNode"> & {
   readonly ids: readonly string[];
 }) {
   const nodes = useOutlineNodes();
@@ -178,7 +201,7 @@ function QueryList({
       ? ids
       : frameRows({ frameId: nodeId, nodes, schema, view, rowIds: ids }).rendered.map((r) => r.id);
   return (
-    <>
+    <InTree label={treeLabel} empty={listed.length === 0}>
       {listed.length === 0 ? (
         <StatusLine depth={depth} className="text-faint-foreground">
           No results
@@ -194,7 +217,7 @@ function QueryList({
         )
       )}
       <AddResult queryId={nodeId} depth={depth} atRest={listed.length === 0} />
-    </>
+    </InTree>
   );
 }
 
@@ -203,6 +226,7 @@ export function QueryResultsSection({
   depth,
   view,
   frameInstanceKey,
+  treeLabel,
   renderNode,
 }: QueryResultsSectionProps) {
   const node = useOutlineNode(nodeId);
@@ -226,9 +250,13 @@ export function QueryResultsSection({
   const count = countOf(values, all, overBudget, error);
 
   const indent = indentStyle(depth + 1);
-  const panel = open ? (
-    <QueryPanel nodeId={nodeId} edn={text} count={count} depth={depth} read={read} />
-  ) : null;
+  // What is asked for, then how it is shown, over the results.
+  const panel = (
+    <>
+      {open && <QueryPanel nodeId={nodeId} edn={text} count={count} depth={depth} read={read} />}
+      <ViewToolbar frameId={nodeId} rowIds={ids} depth={depth + 1} />
+    </>
+  );
 
   if (hasText(error)) {
     return (
@@ -292,7 +320,13 @@ export function QueryResultsSection({
   return (
     <div className="query-results" data-query-results-for={nodeId}>
       {panel}
-      <QueryList nodeId={nodeId} ids={ids} depth={depth + 1} renderNode={renderNode} />
+      <QueryList
+        nodeId={nodeId}
+        ids={ids}
+        depth={depth + 1}
+        treeLabel={treeLabel}
+        renderNode={renderNode}
+      />
     </div>
   );
 }

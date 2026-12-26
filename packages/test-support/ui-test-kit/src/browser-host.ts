@@ -32,6 +32,9 @@ import {
   MAIN_PANE,
 } from "@kb/ui-sdk";
 
+/** No view toolbar shown or hidden by hand. */
+const NO_TOOLBARS = {};
+
 /** One pane's report, as a view last made it. */
 export interface HeldReport {
   readonly pane: string;
@@ -256,8 +259,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
       drop: () => {},
     },
     debugFields: { ids: () => NO_IDS, toggle: () => {} },
-    viewSettingsFrame: () => null,
-    setViewSettingsFrame: () => {},
+    viewToolbars: { chosen: () => NO_TOOLBARS, show: () => {} },
     nodePaletteOpen: () => false,
     nodePaletteStep: () => null,
     nodeCommands: () => [],

@@ -68,9 +68,11 @@ export interface BrowserHost extends NodeTextPort {
     readonly ids: () => ReadonlySet<string>;
     readonly toggle: (nodeId: string) => void;
   };
-  /** The frame whose filter popover is open, if any, and how to open one or close it. */
-  readonly viewSettingsFrame: () => string | null;
-  readonly setViewSettingsFrame: (frameId: string | null) => void;
+  /** Which frames' view toolbars a person showed or hid, and how to show or hide one. */
+  readonly viewToolbars: {
+    readonly chosen: () => Readonly<Record<string, boolean>>;
+    readonly show: (frameId: string, shown: boolean) => void;
+  };
   /** Whether the node palette is open (`setNodePaletteOpen` opens and closes it). */
   readonly nodePaletteOpen: () => boolean;
   /** The picker step the node palette was opened at, or null for its commands. */

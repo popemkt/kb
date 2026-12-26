@@ -1,5 +1,5 @@
 /**
- * What the view settings popover offers, over a graph: the rows' fields in
+ * What the view toolbar offers, over a graph: the rows' fields in
  * the order a person reaches for them, the columns shown now, and the page
  * sizes.
  */
@@ -7,7 +7,12 @@ import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { schemaOfGraph, wireToOutlineMap } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
-import { frameColumns, frameFieldCandidates, pageSizeOptions } from "./view-settings-fields";
+import {
+  frameColumns,
+  frameFieldCandidates,
+  frameFieldValues,
+  pageSizeOptions,
+} from "./view-settings-fields";
 
 const ref = (v: string) => [{ t: "ref" as const, v }];
 const hidden = [{ t: "ref" as const, v: SYSTEM_IDS.showNever }];
@@ -76,6 +81,30 @@ describe("the view settings' fields", () => {
         (c) => c.fieldId,
       ),
     ).toEqual(["f.zeta", "f.alpha"]);
+  });
+
+  it("offers a filter the options its field declares, then what else the rows hold", () => {
+    const held = wireToOutlineMap([
+      ...wires.filter((n) => n.id !== "f.status" && n.id !== "r1" && n.id !== "frame"),
+      { ...field("f.status", "status"), children: ["s.todo", "s.done"] },
+      node("s.todo", "Todo"),
+      node("s.done", "Done"),
+      node("n.away", "Away"),
+      node("frame", "Sprint", {}, ["r1", "r2"]),
+      node("r1", "row", { "f.status": ref("s.done"), "f.zeta": [{ t: "str", v: "b" }] }),
+      node("r2", "row", { "f.status": ref("n.away"), "f.zeta": [{ t: "str", v: "a" }] }),
+    ]);
+    const of = (id: string, rowIds?: readonly string[]) =>
+      frameFieldValues(id, held, schemaOfGraph(held), { frameId: "frame", rowIds });
+    // A node is kept by its id, so its name may change under the filter.
+    expect(of("f.status")).toEqual([
+      { id: "s.todo", label: "Todo" },
+      { id: "s.done", label: "Done" },
+      { id: "n.away", label: "Away" },
+    ]);
+    expect(of("f.zeta").map(({ label }) => label)).toEqual(["a", "b"]);
+    // A query's rows are its results.
+    expect(of("f.zeta", ["r1"]).map(({ label }) => label)).toEqual(["b"]);
   });
 
   it("offers the page sizes, with one a view node holds that is none of them", () => {

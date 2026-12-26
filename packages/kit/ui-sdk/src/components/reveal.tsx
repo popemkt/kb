@@ -93,22 +93,16 @@ export function Reveal({ by, touch, className, children, ...rest }: RevealProps)
  * actions take the pointer: a press on the fade, or beside them, still
  * reaches the row.
  */
-export function RowActions({
-  touch,
-  children,
-}: {
-  readonly touch: RevealTouch;
-  readonly children: ReactNode;
-}) {
+export function RowActions({ children }: { readonly children: ReactNode }) {
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-end @container/viewbar"
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-end"
       style={{ height: "var(--kb-row-h)" }}
       data-row-actions="true"
     >
       <Reveal
         by="node"
-        touch={touch}
+        touch="rest"
         className="relative isolate max-w-full pr-1 before:kb-laid-ground before:[--laid-fade:1.5rem]"
         onClick={(e) => e.stopPropagation()}
       >

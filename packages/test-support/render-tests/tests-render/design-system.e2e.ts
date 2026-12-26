@@ -13,7 +13,7 @@
 // must equal the ones the chosen card's sample resolves, and no two systems
 // may paint the root alike.
 import type { Page } from "playwright/test";
-import { expect, pressQuiet, test } from "./harness-test.ts";
+import { expect, test } from "./harness-test.ts";
 
 const TOKENS = ["--background", "--primary"] as const;
 const GALLERY = '[data-option-gallery="sys.f.design-system"]';
@@ -109,10 +109,8 @@ for (const scheme of ["light", "dark"] as const) {
   // The list is the browser's own, outside the page: what it is told is read, not what it drew.
   test(`the words of a select's list are read on its own ground (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.goto("/node/render.fixture.root");
-    await pressQuiet(page.locator("[data-view-toolbar-gear]").first());
-    await page.locator('[data-view-settings-button="true"]').first().click();
-    const option = page.getByTestId("view-settings-popover").locator("select option").first();
+    await page.goto("/settings");
+    const option = page.locator("[data-main-region] select option").first();
     const { ground, contrast } = await option.evaluate((el) => {
       const ink = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
       if (ink === null) throw new Error("no 2d canvas");

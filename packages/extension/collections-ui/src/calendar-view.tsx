@@ -540,7 +540,7 @@ function UndatedList({
           <button
             type="button"
             className="text-foreground underline underline-offset-2"
-            onClick={() => browserHost().setViewSettingsFrame(frame.frameId)}
+            onClick={() => browserHost().viewToolbars.show(frame.frameId, true)}
           >
             Choose a date field
           </button>
