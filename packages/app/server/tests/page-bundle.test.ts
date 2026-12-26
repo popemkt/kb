@@ -34,6 +34,9 @@ const ENGINE = /Query for unknown vars/;
 /** What only a page half can name of the page's own modules: zod's words in a language kb never asks it for. */
 const SERVED_WHOLE = /Ungültige Eingabe/;
 
+/** An icon in a weight kb never draws it in, as an entry of its Phosphor module's map. */
+const UNDRAWN = /\[["'`](?:thin|light)["'`],\s*[\w$.]+\.createElement\(/;
+
 /** What only a declaration says: the name a family's seed gives one of its nodes. */
 const DECLARED = /Light trails/;
 
@@ -85,16 +88,19 @@ describe("what every visit downloads", () => {
     let bytes = 0;
     const withEngine: string[] = [];
     const withServed: string[] = [];
+    const withUndrawn: string[] = [];
     const withCheckout: string[] = [];
     for (const chunk of chunks) {
       const code = await readFile(join(out, chunk), "utf8");
       bytes += Buffer.byteLength(code);
       if (ENGINE.test(code)) withEngine.push(chunk);
       if (SERVED_WHOLE.test(code)) withServed.push(chunk);
+      if (UNDRAWN.test(code)) withUndrawn.push(chunk);
       if (code.includes(CHECKOUT)) withCheckout.push(chunk);
     }
     expect(withEngine, "an eager chunk carries the query engine").toEqual([]);
     expect(withServed, "an eager chunk carries what only a page half may name").toEqual([]);
+    expect(withUndrawn, "an eager chunk carries an icon's weight kb never draws").toEqual([]);
     // What is measured is what ships, wherever the checkout lives.
     expect(withCheckout, "an eager chunk names the checkout's path").toEqual([]);
     expect(chunks.length, "the eager set's files").toBeLessThanOrEqual(budget("files"));

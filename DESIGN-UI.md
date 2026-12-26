@@ -474,8 +474,11 @@ be kept, never how it is sent.
   `packages/app/ui/vite.config.ts`). What only some pages use is a chunk of
   its own, asked for by the page, the setting or the gesture that uses it:
   a scene, a renderer, a chart's engine, Settings, a family that is off.
-  The `page-eager` budget holds the number of files, their bytes and the
-  bytes of the query engine's worker (`page-bundle.test.ts`).
+  An icon comes in the four weights kb draws, regular, bold, fill and
+  duotone, and a build that finds another asked for fails
+  (`drawnIconWeights`). The `page-eager` budget holds the number of files,
+  their bytes and the bytes of the query engine's worker
+  (`page-bundle.test.ts`).
 - **Compressed when it is text.** A `200` whose type is script, style,
   markup, JSON or SVG and whose body is at least 1 KiB goes out in a coding
   the request's `Accept-Encoding` weighs highest (its q-values, `*` for a
