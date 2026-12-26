@@ -7,6 +7,6 @@
 /** The control's edge, around the layouts side by side. */
 export const layoutSwitchClass = "flex items-center rounded-md border border-border p-0.5";
 
-/** One layout. The one beside it covers a ring outside its box, so it draws its ring inside. */
+/** One layout. The one beside it covers a ring outside its box, so it draws its ring inside. The one shown is a ground of its own. */
 export const layoutOptionClass =
-  "h-full rounded-sm text-label text-foreground -outline-offset-2 aria-pressed:bg-accent aria-pressed:shadow-edge not-aria-pressed:hover:bg-accent/60";
+  "h-full rounded-sm text-label text-foreground -outline-offset-2 aria-pressed:bg-accent aria-pressed:kb-no-halo aria-pressed:shadow-edge not-aria-pressed:hover:bg-accent/60";

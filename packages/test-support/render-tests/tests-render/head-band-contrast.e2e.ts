@@ -580,13 +580,13 @@ test("a chip and code stand on the page's ground and wear no halo; an icon and a
   });
   await page.goto(`/node/${DEEP}`);
   await expect(page.locator(FRAME)).toBeAttached();
-  const worn = (selector: string) =>
+  /** What an element wears; its ground is the most opaque from it out to the `box` around it. */
+  const worn = (selector: string, box = selector) =>
     page
       .locator(selector)
       .first()
-      .evaluate((el) => {
-        const { textShadow, stroke, paintOrder, backgroundColor, backgroundImage } =
-          getComputedStyle(el);
+      .evaluate((el, out) => {
+        const { textShadow, stroke, paintOrder, backgroundImage } = getComputedStyle(el);
         const pen = document.createElement("canvas").getContext("2d");
         if (pen === null) throw new Error("no 2d context");
         const alpha = (color: string) => {
@@ -596,13 +596,18 @@ test("a chip and code stand on the page's ground and wear no halo; an icon and a
           return pen.getImageData(0, 0, 1, 1).data[3];
         };
         const around = getComputedStyle(document.body).backgroundColor;
+        let ground = 0;
+        for (let at: Element | null = el; at !== null; at = at.parentElement) {
+          ground = Math.max(ground, alpha(getComputedStyle(at).backgroundColor) ?? 0);
+          if (at.matches(out)) break;
+        }
         return {
           shadow: textShadow !== "none",
-          ground: alpha(backgroundColor),
+          ground,
           spot: backgroundImage.includes(around),
           edge: paintOrder.startsWith("stroke") && stroke === around,
         };
-      });
+      }, box);
   for (const own of ["main [data-tag-chip]", "main .kb-md-code"])
     expect(await worn(own), own).toMatchObject({ shadow: false, ground: 255 });
   // A control in one, whose text shadow is no inheritance, has none either.
@@ -612,23 +617,47 @@ test("a chip and code stand on the page's ground and wear no halo; an icon and a
   expect(await worn("main .kb-md-link")).toMatchObject({ shadow: true, spot: true });
   expect(await worn("main .kb-text-row")).toMatchObject({ shadow: true });
 
-  // The page's own rows as a table stand on the table's ground, and wear none.
-  await action(request, "node.add", {
-    id: "render.head.table",
-    text: "",
-    parent: null,
-    props: [{ field: "sys.f.view", value: ref("sys.view.outline.table") }],
-  });
-  await action(request, "node.update", {
-    id: DEEP,
-    setProps: [{ field: "sys.f.views", value: ref("render.head.table") }],
-  });
-  await page.reload();
-  await expect(page.locator(FRAME)).toBeAttached();
+  /** The page's own rows as the view `kind`. */
+  const showAs = async (kind: string) => {
+    const view = `render.head.${kind}`;
+    await action(request, "node.add", {
+      id: view,
+      text: "",
+      parent: null,
+      props: [{ field: "sys.f.view", value: ref(kind) }],
+    });
+    await action(request, "node.update", {
+      id: DEEP,
+      unsetProps: [{ field: "sys.f.views" }],
+      setProps: [{ field: "sys.f.views", value: ref(view) }],
+    });
+    await page.reload();
+    await expect(page.locator(FRAME)).toBeAttached();
+  };
+
+  // As a table they stand on the table's ground, and wear none.
+  await showAs("sys.view.outline.table");
   await expect(page.locator("main [data-table-view] .kb-md-link")).toBeVisible();
   expect(await worn("main [data-table-view] .kb-text-row")).toMatchObject({ shadow: false });
   expect(await worn("main [data-table-view] .kb-md-link")).toMatchObject({
     shadow: false,
     spot: false,
+  });
+
+  // As a calendar, so do its days, the rows of no day, and the layout chosen. The layouts beside it wear one.
+  await showAs("sys.view.collections.calendar");
+  const calendar = "main [data-calendar-view]";
+  await expect(page.locator(`${calendar} [data-calendar-chip] .kb-md-link`)).toBeVisible();
+  for (const own of ["[data-calendar-day]", "[data-calendar-chip] .kb-text-row"])
+    expect(await worn(`${calendar} ${own}`, calendar), own).toMatchObject({
+      shadow: false,
+      ground: 255,
+    });
+  expect(await worn(`${calendar} [aria-label="Span"] [aria-pressed="true"]`)).toMatchObject({
+    shadow: false,
+    ground: 255,
+  });
+  expect(await worn(`${calendar} [aria-label="Span"] [aria-pressed="false"]`)).toMatchObject({
+    shadow: true,
   });
 });

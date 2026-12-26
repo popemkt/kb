@@ -217,7 +217,7 @@ function PickerRowButton({
       data-picker-id={row.kind === "item" ? row.id : undefined}
       data-picker-create={row.kind === "create" ? "true" : undefined}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left",
+        "group/option flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left",
         "transition-colors duration-75 pointer-coarse:min-h-11",
         disabled
           ? "cursor-not-allowed text-faint-foreground"
@@ -282,8 +282,12 @@ interface RowPart {
 
 const NO_MATCHES: readonly MatchRange[] = [];
 
-/** What a row says beside or under its label: a step quieter than the label, on the active row's ground too. */
-const SECOND_INK = "text-faint-foreground in-aria-selected:text-muted-foreground";
+/**
+ * What a row says beside or under its label: a step quieter than the label,
+ * on the active row's ground too. The row is named (`group/option`), since
+ * what a picker is opened in may be selected itself: a row being written.
+ */
+const SECOND_INK = "text-faint-foreground group-aria-selected/option:text-muted-foreground";
 
 /** The few muted words after a row's label, if it has any. */
 function RowNote({ row: { note }, placement }: RowPart) {

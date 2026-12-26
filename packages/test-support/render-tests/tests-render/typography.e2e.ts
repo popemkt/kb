@@ -202,6 +202,16 @@ test("what is read first is the loudest, and what is not there the quietest", as
   expect(await inkOf(chosen.locator("[data-picker-note]"))).toBe(muted);
   expect([muted, faint, mark]).not.toContain(await inkOf(chosen));
 
+  // So it is where the picker is opened in a row being written, which is selected itself.
+  await page.goto(`/node/${row}`);
+  await page.getByText("Errand done").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" #err");
+  const made = page.locator('[data-picker-create][aria-selected="false"]');
+  await expect(made).toBeVisible();
+  expect(await inkOf(made)).toBe(muted);
+  expect(await inkOf(made.locator("svg"))).toBe(faint);
+
   await page.goto(`/o/${ontology}`);
   const member = page.locator("[data-member-id]");
   await expect(member.first()).toBeVisible();
