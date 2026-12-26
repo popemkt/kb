@@ -67,6 +67,33 @@ test("a days-on load at the root draws today first, never the root", async ({ pa
   await expect(page.getByRole("button", { name: "Back", exact: true })).toBeDisabled();
 });
 
+test("what commits while the page's connection opens still reaches it", async ({
+  page,
+  request,
+}) => {
+  const text = "Renamed while the page connected";
+  // The page asks to be told of changes (`watch-tx`) only once its socket is
+  // open. A slow link is stood in for by a change made before that ask is
+  // handed on: the server has greeted the page and does not watch for it yet.
+  await page.routeWebSocket(/\/ws(\?|$)/u, (socket) => {
+    const server = socket.connectToServer();
+    /** Hand `message` on after `before`: a socket keeps its messages in order. */
+    const handOn = async (message: string | Buffer, before: Promise<void>): Promise<void> => {
+      await before;
+      if (String(message).includes('"watch-tx"')) {
+        await call(request, "node.update", { id: ROOT, text });
+      }
+      server.send(message);
+    };
+    let last = Promise.resolve();
+    socket.onMessage((message) => {
+      last = handOn(message, last);
+    });
+  });
+  await page.goto(`/node/${ROOT}`);
+  await expect(page.locator("[data-zoom-title]")).toHaveText(text);
+});
+
 test("a link names its own place, and wins over the landing", async ({ page, request }) => {
   await call(request, "extension.switch", { name: "days", on: true });
   await recordFrames(page);

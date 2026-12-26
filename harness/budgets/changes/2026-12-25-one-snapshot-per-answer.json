@@ -1,0 +1,8 @@
+{
+  "reason": "The replica knows a snapshot-required that only repeats the head it just installed (greeted and isInstalledHead in BrowserReplica), and stops fetching; its sync is what the page first loads.",
+  "raise": {
+    "page-eager": {
+      "bytes": 200
+    }
+  }
+}

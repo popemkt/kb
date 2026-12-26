@@ -101,7 +101,9 @@ a rev.
   (unknown until the receipt arrives). A held id shows its local image, and
   every other id shows its server image.
 - The **phase** is one of `live`, `catching-up(from)` (a `since(from)` is
-  outstanding) or `awaiting-snapshot(fetching, failures)`.
+  outstanding, asked of a snapshot just installed or not) or
+  `awaiting-snapshot(fetching, crossed, failures)` (`crossed`: a new socket
+  said hello while the fetch was in flight).
 
 **Transitions.** Each row is an event and each column a phase. "fetch" means
 `GET /api/graph`, and "fetch unless fetching" leaves an in-flight fetch alone.
@@ -111,9 +113,9 @@ a rev.
 | `tx`, rev ≤ `rev`           | ignore                             | ignore                                                       | ignore                                                        |
 | `tx`, rev = `rev`+1         | apply                              | apply, → `live`                                              | ignore: the snapshot and its `since` cover it                 |
 | `tx`, rev > `rev`+1         | `since(rev)`, → `catching-up(rev)` | `since(rev)` unless `from` = `rev`                           | ignore                                                        |
-| `hello`, head = `rev`       | stay                               | → `live`                                                     | fetch unless fetching                                         |
-| `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch unless fetching                                         |
-| `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`                                 | fetch unless fetching                                         |
+| `hello`, head = `rev`       | `since(rev)`, stay                 | `since(rev)` again, → `live`                                 | fetch, or mark the one in flight `crossed`                    |
+| `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch, or mark the one in flight `crossed`                    |
+| `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`; see "One snapshot per answer"  | fetch unless fetching                                         |
 | snapshot fetched            | ignore                             | ignore                                                       | install, `since(snapshot.rev)`, → `catching-up(snapshot.rev)` |
 | snapshot fetch failed       | —                                  | —                                                            | not fetching; retry after 500 ms, doubling to 10 s            |
 | retry due                   | —                                  | —                                                            | fetch unless fetching                                         |
@@ -130,9 +132,10 @@ its end, at the rev it ended on: the net change per id, so a burst of frames
 is one outline projection, not one per frame. An installed snapshot replaces
 whatever the burst had taken before it. `api/live.ts`, the one place live
 events enter the machine (socket messages, the fetched snapshot, a retry),
-queues them and hands them over as one burst per animation frame (on a timer
-in a hidden tab), so the live stream costs at most one store update per
-frame. Holding an event for a frame is latency to the machine, which the
+queues them and hands them over as one burst per animation frame, or after
+100 ms where no frame comes, so the live stream costs at most one store
+update per frame. A page nobody sees paints none: a hidden tab, or a page in
+a frame its host hides, which still reads as visible. Holding an event for a frame is latency to the machine, which the
 table already tolerates.
 
 **Install a snapshot.** The snapshot becomes the server image and `rev`
@@ -183,6 +186,18 @@ the server committed.
 - Only the server escalates to a snapshot. The browser fetches `/api/graph`
   only after the server answered `snapshot-required`. Dropping a hold asks
   `since` and nothing more.
+- No commit is lost while a connection opens. The server sends frames only
+  once it has read the socket's `watch-tx`, after its hello, so a hello at
+  the replica's own rev does not say that nothing follows. The `since(rev)`
+  asked at every hello is read after `watch-tx`, and brings what committed
+  before it. Where nothing did, no answer comes, so none is awaited.
+- One snapshot per answer. A server whose log does not cover its store
+  answers `snapshot-required` for every rev up to its head, until its next
+  commit. When that answers the `since` asked of a snapshot just installed,
+  and names its rev as the head, the snapshot is already that head's: the
+  phase becomes `live` and nothing is fetched. A snapshot whose fetch a hello
+  crossed may be the server's before this one, at the same rev with other
+  contents, so the answer to its `since` is fetched for.
 - `awaiting-snapshot` is left only by installing a snapshot. A hello at the
   replica's rev does not clear it, and a failed fetch is retried until one
   lands.
@@ -5976,8 +5991,8 @@ The days family's browser half (`@kb/days-ui`; the model is DESIGN.md →
   workspace shows its neutral "Opening your workspace…" state, never the
   root, so a load that opens on today paints today first; a navigation
   while it is asked (a sidebar row, Back) ends the wait where the person
-  went. The move replaces the root's
-  history entry, so Back leaves the page. Days answers once today's node
+  went, and leaves the call it asked under the same deadline. The move
+  replaces the root's history entry, so Back leaves the page. Days answers once today's node
   is in the page's replica, which on a slow machine or connection is when
   the live connection brings it. The wait is bounded by one deadline over
   the whole election, about 4 s: if days fails (the action refused today's node) or has not

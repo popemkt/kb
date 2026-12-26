@@ -273,7 +273,9 @@ function requireSession(): BrowserSession {
  * The one ordered network lane for this tab's writes (DESIGN-UI.md → Replica
  * sync → Push lane). The server is handed the writes in the order the tab
  * committed them, so it judges each against the graph the person saw when
- * they made it. A receipt that confirms the write settles its hold.
+ * they made it. A receipt that confirms the write settles its hold. A read
+ * that goes to the server takes a turn here too, and holds back what is
+ * behind it. GAP [[01MAMJNZ7X9XQXAHETEQE4MZR8]]
  */
 function send(invocation: ActionRequest, hold?: Hold): Promise<ActionResponse> {
   const result = pushTail.catch(() => undefined).then(() => postAction(invocation));

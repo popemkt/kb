@@ -58,8 +58,9 @@ function atRoot(): boolean {
  * answer comes. It settles at the answer, at the deadline
  * ({@link LANDING_BUDGET_MS} from when it is asked), or as soon as the page
  * moves: a person who leaves while it is asked stays where they went, and a
- * shell that waits on it to draw stops waiting. The move replaces the
- * root's history entry, so Back leaves the page rather than returning to a
+ * shell that waits on it to draw stops waiting. Leaving ends the wait, not
+ * the deadline, which still bounds the call left behind. The landing's own
+ * move replaces the root's history entry, so Back leaves the page rather than returning to a
  * root that would land again. A provider that fails, or has not answered by
  * the deadline, fails its call: the role faults it (for this role only, so
  * its family's other roles stand), the page stays home, and the person is
@@ -84,14 +85,14 @@ export async function land(): Promise<void> {
         failures.push(cause);
         throw cause;
       });
-    const answer = callPageRole(LandingRole, ask, NO_CANDIDATE_BUDGET).catch(() => null);
+    const answer = callPageRole(LandingRole, ask, NO_CANDIDATE_BUDGET)
+      .catch(() => null)
+      .finally(() => clearTimeout(deadline));
     const id = await Promise.race([answer, moved.promise]);
     if (id === "moved" || !atRoot()) return;
     if (id !== null) replacePath(nodePath(id));
     else if (failures.length > 0) toast(`Stayed home: ${failureText(failures[0])}`);
   } finally {
-    // A move ends the deadline too, leaving a stalled call pending. GAP [[01M7ZVVWGXA8E93YK4X099N7AQ]]
-    clearTimeout(deadline);
     stop();
   }
 }

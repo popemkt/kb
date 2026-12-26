@@ -370,6 +370,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Range fields (min, max, step) on number field nodes, read by the write check (valueFormError) and seeded on knob fields by knobFields.
 - **node** — `01M6RVVZTP0BF2364BF8J1BFQB`
 
+### GAP: a page takes a server at its own rev for the server it knew, whichever store it serves
+
+- **expected** — The hello names the store its rev counts, and a page whose graph is of another store fetches a snapshot
+- **current** — The hello carries rev and protocol only. A rev counts one store's transactions, so a server restarted over another store at the same rev, with a whole log, has nothing to send to since(rev), and the page keeps the graph it had
+- **impact** — A tab left open while another store is served at its address can show the first store's nodes until the next commit, when the revs happen to agree
+- **closes** — A store identity in the hello, compared by BrowserReplica.greeted, with a scenario of two stores at one rev
+- **node** — `01MAMTDBSGFZKFYBA1QNJ4B3SX`
+
 ### GAP: a page-head backdrop hears where the pointer is, never when it presses
 
 - **expected** — A press over a backdrop's frame reaches it as a declared cue (a press BackdropCue Studio can list and act out), from the head that owns the frame, which keeps every press meant for the head's own text and controls
@@ -417,6 +425,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — On a phone or tablet the bulk commands (tag, untag, set field, pin, delete, block moves) reach one row at a time
 - **closes** — The outline row touch recognizer the row drag and drop brings (item 2 of the Tana outline-editor line), its long press ending in extendSelection
 - **node** — `01M7CY02KHSSAAENWJ67EA1EPH`
+
+### GAP: a read that goes to the server holds back every write behind it
+
+- **expected** — A read sent to the server waits for the writes the tab committed before it and holds back nothing that follows it: the push lane orders the tab's writes.
+- **current** — Every action that runs on the server, reads included, takes a turn in the one lane, and the next is sent only once it is answered (send, packages/app/ui/src/session/runtime.ts). On each load location.list and two migration.list reads go ahead of what the landing asks.
+- **impact** — A slow read delays typed text and the landing. With migration.list slowed by 2.5 s, 4 of 4 loads at the root gave up on today after 4 s, and the landing's own request was never sent (measured 2026-12-25).
+- **closes** — A read waits for the lane's tail as it stands and does not become it. Proven by a runtime test in which a read that never answers holds back no later write, and a write before a read still reaches the server first.
+- **node** — `01MAMJNZ7X9XQXAHETEQE4MZR8`
 
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
@@ -654,14 +670,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a thread/message node model the bridge writes, and resume from it
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M40WSVNKVH3ZY8QE0GN5DY8X`
-
-### GAP: an abandoned landing call can stay pending for the page session
-
-- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
-- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
-- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
-- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
-- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
 
 ### GAP: an approval-required action cannot be invoked over MCP
 
@@ -2493,6 +2501,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Add one registry output parser for Effect-native and Promise handlers, map mismatch to an internal contract failure, and add invalid-output tests.
 - **rule** — Domain typing — parse unknown at the boundary
 - **node** — `01M1PJSSQYFV2E160JANGBPKCK`
+
+### GAP: an abandoned landing call can stay pending for the page session
+
+- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
+- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
+- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
+- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
+- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
 
 ### GAP: an empty number slot draws its editor starter, 0, as if it were a value
 

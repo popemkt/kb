@@ -23,10 +23,23 @@ export type SyncEvent =
 
 export type SyncPhase =
   | { readonly tag: "live" }
-  /** A `since(from)` is outstanding; a later gap from the same rev is the same question. */
-  | { readonly tag: "catching-up"; readonly from: number }
-  /** The server answered `snapshot-required`; only an installed snapshot leaves this. */
-  | { readonly tag: "awaiting-snapshot"; readonly fetching: boolean; readonly failures: number };
+  /**
+   * A `since(from)` is outstanding; a later gap from the same rev is the same
+   * question. `installed`: it was asked of the snapshot just installed at
+   * `from`, which is this socket's server's.
+   */
+  | { readonly tag: "catching-up"; readonly from: number; readonly installed: boolean }
+  /**
+   * The server answered `snapshot-required`; only an installed snapshot leaves
+   * this. `crossed`: a new socket said hello while the fetch was in flight, so
+   * what it brings may be the server's before it.
+   */
+  | {
+      readonly tag: "awaiting-snapshot";
+      readonly fetching: boolean;
+      readonly crossed: boolean;
+      readonly failures: number;
+    };
 
 /**
  * Where the machine's decisions land: the visible replica. `virtual`, the
@@ -56,6 +69,12 @@ export class Hold {
 }
 
 const LIVE: SyncPhase = { tag: "live" };
+const NOT_FETCHED = {
+  tag: "awaiting-snapshot",
+  fetching: false,
+  crossed: false,
+  failures: 0,
+} as const satisfies SyncPhase;
 const RETRY_INITIAL_MS = 500;
 const RETRY_MAX_MS = 10_000;
 
@@ -122,13 +141,11 @@ export class BrowserReplica {
         if (awaiting === null) this.frame(event);
         return;
       case "hello":
-        if (awaiting !== null) this.fetch(awaiting);
-        else if (event.rev === this.rev) this.phase = LIVE;
-        // A new socket has no question outstanding, so a mismatch is always asked.
-        else this.ask();
+        this.greeted(event.rev);
         return;
       case "snapshot-required":
-        this.fetch(awaiting ?? { tag: "awaiting-snapshot", fetching: false, failures: 0 });
+        if (this.isInstalledHead(event.head)) this.phase = LIVE;
+        else this.fetch(awaiting ?? NOT_FETCHED);
         return;
       case "retry":
         if (awaiting !== null) this.fetch(awaiting);
@@ -139,7 +156,7 @@ export class BrowserReplica {
         this.link()?.retryAfter(Math.min(RETRY_INITIAL_MS * 2 ** awaiting.failures, RETRY_MAX_MS));
         return;
       case "snapshot":
-        if (awaiting !== null) this.install(event.snapshot);
+        if (awaiting !== null) this.install(event.snapshot, !awaiting.crossed);
         return;
       case "reconcile":
         if (awaiting === null && !this.asked()) this.ask();
@@ -147,6 +164,35 @@ export class BrowserReplica {
       // Exhaustive over SyncEvent['op']; switch-exhaustiveness-check guards it
       // no default
     }
+  }
+
+  /**
+   * A new socket, whose server is at `head`. It is asked `since` whatever the
+   * head: it has no question outstanding, and what commits between its hello
+   * and its reading `watch-tx` is sent to nobody. At this rev there may be
+   * nothing to answer, so no answer is awaited. A snapshot already awaited
+   * stays awaited: the fetch of one in flight may be answered by the server
+   * before this one.
+   * GAP [[01MAMTDBSGFZKFYBA1QNJ4B3SX]] a hello names no store, so another at this rev is taken for this one
+   */
+  private greeted(head: number): void {
+    if (this.phase.tag === "awaiting-snapshot") {
+      if (this.phase.fetching) this.phase = { ...this.phase, crossed: true };
+      else this.fetch(this.phase);
+      return;
+    }
+    this.ask();
+    if (head === this.rev) this.phase = LIVE;
+  }
+
+  /**
+   * Whether `snapshot-required` at `head` answers the `since` of a snapshot
+   * just installed at that head. A server whose log does not cover its store
+   * answers so for every rev up to its head until the next commit: another
+   * snapshot would be the same one, and asked about again.
+   */
+  private isInstalledHead(head: number): boolean {
+    return this.phase.tag === "catching-up" && this.phase.installed && head === this.rev;
   }
 
   /** Hold what a local write touched until its push settles. `into` is joined while unsettled. */
@@ -193,7 +239,8 @@ export class BrowserReplica {
     this.show(this.release(this.confirmedBy(this.rev)));
   }
 
-  private install(snapshot: GraphSnapshot): void {
+  /** `ofSocket`: the snapshot is this socket's server's, not one's before it. */
+  private install(snapshot: GraphSnapshot, ofSocket: boolean): void {
     this.server.clear();
     for (const node of snapshot.nodes) this.server.set(node.id, node);
     this.virtual.clear();
@@ -209,7 +256,7 @@ export class BrowserReplica {
         else shown.delete(id);
       }
     }
-    this.phase = { tag: "catching-up", from: this.rev };
+    this.phase = { tag: "catching-up", from: this.rev, installed: ofSocket };
     // The snapshot is the whole visible replica: nothing taken before it stands.
     this.taken.clear();
     this.shownRev = this.rev;
@@ -237,7 +284,7 @@ export class BrowserReplica {
 
   private fetch(awaiting: Extract<SyncPhase, { tag: "awaiting-snapshot" }>): void {
     if (awaiting.fetching) return;
-    this.phase = { ...awaiting, fetching: true };
+    this.phase = { ...awaiting, fetching: true, crossed: false };
     this.link()?.fetchSnapshot();
   }
 
@@ -246,7 +293,7 @@ export class BrowserReplica {
   }
 
   private ask(): void {
-    this.phase = { tag: "catching-up", from: this.rev };
+    this.phase = { tag: "catching-up", from: this.rev, installed: false };
     this.link()?.since(this.rev);
   }
 

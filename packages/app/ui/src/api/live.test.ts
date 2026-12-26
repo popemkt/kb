@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GraphSnapshot } from "@kb/contracts";
 import { setFetchGraphSnapshot } from "@/api/graph";
 import { fixtureGraph } from "@/api/fixture-graph";
@@ -244,6 +244,55 @@ describe("live wiring: a gap is caught up, a snapshot is the fallback", () => {
     expect(outlineNodes().has("n.burst-4")).toBe(true);
     offGraph();
     offOutline();
+    client.disconnect();
+  });
+});
+
+describe("live wiring: a page that is given no frames", () => {
+  const { requestAnimationFrame: frames, cancelAnimationFrame: unframe } = globalThis;
+  let given: Map<number, FrameRequestCallback>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetStore();
+    given = new Map();
+    let last = 0;
+    globalThis.requestAnimationFrame = (run) => {
+      last += 1;
+      given.set(last, run);
+      return last;
+    };
+    globalThis.cancelAnimationFrame = (id) => void given.delete(id);
+    useGraphStore.getState().hydrateFromWire(fixtureGraph.nodes, 1, "api");
+  });
+  afterEach(() => {
+    globalThis.requestAnimationFrame = frames;
+    globalThis.cancelAnimationFrame = unframe;
+    vi.useRealTimers();
+  });
+
+  it("takes a burst after 100 ms, once: a frame that hides its page never runs one", () => {
+    const socket = new FakeWsSocket();
+    const client = createLiveClient({ url: "ws://test/ws", makeSocket: () => socket });
+    client.connect();
+    socket.accept();
+    socket.deliver({ op: "tx", rev: 2, upserts: [burstNode(2)], deletes: [] });
+    vi.advanceTimersByTime(99);
+    expect(outlineNodes().has("n.burst-2")).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(outlineNodes().has("n.burst-2")).toBe(true);
+    expect(given.size).toBe(0);
+    client.disconnect();
+  });
+
+  it("takes a burst with the frame when one comes, and nothing is left waiting", () => {
+    const socket = new FakeWsSocket();
+    const client = createLiveClient({ url: "ws://test/ws", makeSocket: () => socket });
+    client.connect();
+    socket.accept();
+    socket.deliver({ op: "tx", rev: 2, upserts: [burstNode(2)], deletes: [] });
+    for (const run of given.values()) run(0);
+    expect(outlineNodes().has("n.burst-2")).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
     client.disconnect();
   });
 });
