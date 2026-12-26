@@ -176,14 +176,15 @@ export interface PageWrites {
    * edited where it is drawn beside or under that one, which a row under a
    * query result or a reference names and its node alone does not. The new
    * row holds what `held` answers for it. The editor is told of the row
-   * before it opens it, as `createEmptyNode` tells it.
+   * before it opens it, as `createEmptyNode` tells it. Answers the new row,
+   * or null when none is made.
    */
   readonly splitNode: (
     id: string,
     cursor: number | "end",
     instanceKey?: string,
     held?: HeldBySplit,
-  ) => Promise<void>;
+  ) => Promise<string | null>;
   /**
    * Delete the node and its subtree. Answers whether it landed: false when
    * the commit refused it, so a caller that moves the selection past the row

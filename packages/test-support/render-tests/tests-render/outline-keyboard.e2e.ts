@@ -177,7 +177,7 @@ test("a checkbox is flipped by Space, Enter and a press on it, by no letter, and
   await expect(row(page, "ok.c")).toBeFocused();
 });
 
-test("a card dropped in another column, and a condition undone, leave the page the keyboard", async ({
+test("a card dropped in another column, and a condition undone, leave the page the keyboard @webkit", async ({
   page,
   request,
 }) => {
@@ -305,4 +305,37 @@ test("Enter after a reference picked goes on to the next row, and F2 edits the w
   await expect
     .poll(async () => (await held(request, "ok.ada")).text)
     .toBe("Ada Lovelace, Countess");
+});
+
+test("Enter opens the next row on Home too, and one Escape takes an empty one back", async ({
+  page,
+  request,
+}) => {
+  const ids = ["ok.top.a", "ok.top.b", "ok.top.c"];
+  for (const id of ids) await invoke(request, "node.add", { id, text: id, parent: null });
+  await page.goto(`/node/${PAGE}`);
+  await page.getByText("Home", { exact: true }).first().click();
+
+  /** The texts of the rows from the first of them on, as the page shows them. */
+  const texts = () =>
+    page.locator('[data-node-row="true"][data-node-id]').evaluateAll((rows) => {
+      const said = rows.map((each) => each.querySelector(".node-content")?.textContent ?? "");
+      return said.slice(said.indexOf("ok.top.a")).map((text) => text.replaceAll("\u200b", ""));
+    });
+  await edit(page, "ok.top.a");
+  await page.keyboard.press("Enter");
+  await expect.poll(texts).toEqual(["ok.top.a", "", "ok.top.b", "ok.top.c"]);
+
+  await page.keyboard.press("Escape");
+  await expect.poll(texts).toEqual(ids);
+  await expect(row(page, "ok.top.a")).toBeFocused();
+
+  // With no row selected, the keys go on below the row they were on last.
+  await page.keyboard.press("Escape");
+  await expect(row(page, "ok.top.a")).not.toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("two");
+  await expect.poll(texts).toEqual(["ok.top.a", "one", "two", "ok.top.b", "ok.top.c"]);
 });

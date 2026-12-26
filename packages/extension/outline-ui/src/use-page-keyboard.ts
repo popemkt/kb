@@ -14,6 +14,7 @@ import {
   holdKeyboard,
   ingestedOf,
   isCompositionKey,
+  isProjectedRow,
   keyChordEvent,
   nodeOfInstance,
   outlineInstanceKey,
@@ -25,7 +26,7 @@ import {
 } from "@kb/ui-sdk";
 import { SELECTION_CONTEXT_ID } from "@kb/outline";
 import { drawnAt } from "./drawn-at";
-import { createLastChild } from "./editing-writes";
+import { createLastChild, splitRow } from "./editing-writes";
 import { useIngestAt } from "./ingest";
 import { useOutlineHost } from "./outline-host";
 import { outlineHostOfInstance } from "./outline-hosts";
@@ -44,10 +45,26 @@ import { takesRows } from "./takes-rows";
 /** An outline's row, which the selection can be on. */
 const ROW = "[data-node-row='true'][data-instance-key]";
 
-/** Edit row `id` of host `host`, `text` typed at its end. */
+/** Edit row `id` of host `host`, `text` typed at its end, where it is open already or at its own place. */
 function writeIn(id: string, host: string, text: string): void {
-  const key = outlineInstanceKey(id, outlineNodes(), host);
-  useOutlineStore.getState().activateNode(id, "end", key, text);
+  const { activeNodeId, activeInstanceKey, activateNode } = useOutlineStore.getState();
+  const open = activeNodeId === id ? activeInstanceKey : null;
+  activateNode(id, "end", open ?? outlineInstanceKey(id, outlineNodes(), host), text);
+}
+
+/**
+ * The row page `pageId` is written on from, focused: below the row the
+ * keyboard was last on, as Enter at its end opens one, else the page's last.
+ * A projected row (a query's result) has no place of its own to go on below:
+ * beside its node is another page, which the person is not looking at.
+ */
+async function openRow(pageId: string, host: string): Promise<string | null> {
+  const last = restingRow(host);
+  const below =
+    last === null || isProjectedRow(last.instanceKey)
+      ? null
+      : await splitRow(last.nodeId, "end", last.instanceKey);
+  return below ?? createLastChild(pageId);
 }
 
 /** A text the focus left while it was edited, and where its caret was. */
@@ -117,7 +134,7 @@ export function usePageKeyboard(root: string | undefined) {
       return;
     }
     typed.current = text;
-    const id = await createLastChild(pageId);
+    const id = await openRow(pageId, host);
     const words = typed.current;
     typed.current = null;
     if (id !== null && words !== "") writeIn(id, host, words);
@@ -147,13 +164,14 @@ export function usePageKeyboard(root: string | undefined) {
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (e.target !== e.currentTarget || e.defaultPrevented) return;
     if (isCompositionKey(e.nativeEvent)) return;
+    const rows = () => useOutlineStore.getState().getVisibleInstances(host);
     const action = mapPageKey(
       keyChordEvent(e.nativeEvent),
       {
         titleKey: pageTitleInstanceKey(pageId, host),
-        restingRow: () => restingRow(host),
+        restingRow: () => restingRow(host) ?? rows()[0] ?? null,
         sectionLine: () => firstSectionLine(e.currentTarget),
-        lastRow: () => useOutlineStore.getState().getVisibleInstances(host).at(-1) ?? null,
+        lastRow: () => rows().at(-1) ?? null,
         takesRows: writable,
       },
       currentKeymap(SELECTION_CONTEXT_ID),
@@ -168,7 +186,7 @@ export function usePageKeyboard(root: string | undefined) {
     if (e.target !== e.currentTarget || !writable) return;
     const ingested = ingestedOf("paste", e.clipboardData);
     e.preventDefault();
-    const id = await createLastChild(pageId);
+    const id = await openRow(pageId, host);
     if (id !== null) ingestAt(id, "").offer(ingested, (text) => writeIn(id, host, text));
   };
 

@@ -1,0 +1,11 @@
+{
+  "reason": "An Escape something else took is heard anyway (packages/app/ui/src/lib/escape.ts, DESIGN-UI.md → One Escape is enough): it listens from the first moment of any page, so it cannot load later (1,289 bytes measured). What a person does that may move the focus is followed in one place for it and for the page's hold on the keyboard (followPersonInputs, @kb/ui-sdk).",
+  "raise": {
+    "page-eager": {
+      "bytes": 1300
+    },
+    "surface": {
+      "@kb/ui-sdk": 1
+    }
+  }
+}

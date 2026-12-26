@@ -67,7 +67,7 @@ export async function createFirstChild(parentId: string): Promise<string | null>
   return first === undefined ? createTransientNode(parentId, null) : createNodeBefore(first);
 }
 
-/** A transient last row of `parentId`, focused: where a page is written on from. */
+/** A transient last row of `parentId`, focused. */
 export function createLastChild(parentId: string): Promise<string | null> {
   return createTransientNode(parentId, outlineNodes().get(parentId)?.children.at(-1) ?? null);
 }
@@ -82,7 +82,11 @@ export async function createNodeBefore(
 }
 
 /** Enter: split row `id` at `cursor` (`PageWrites.splitNode`), or say why the new row could not be one there. */
-export function splitRow(id: string, cursor: number | "end", instanceKey: string): Promise<void> {
+export function splitRow(
+  id: string,
+  cursor: number | "end",
+  instanceKey: string,
+): Promise<string | null> {
   const node = outlineNodes().get(id);
   const shown = node === undefined ? id : shownNodeId(node);
   return browserHost().writes.splitNode(id, cursor, instanceKey, ({ under, text }) =>

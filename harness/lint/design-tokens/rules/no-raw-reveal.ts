@@ -12,8 +12,8 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
  * and shows on a box's hover or focus (`group-hover:opacity-100`), whether
  * it is one string or the strings of one call (`cn("opacity-0", …)`).
  *
- * A class list that hides with no box to show it (a fade the code turns on,
- * `disabled:opacity-0`), or that a box's hover hides or dims, passes.
+ * A class list that hides with no box to show it (a fade the code turns on),
+ * or that a box's hover hides or dims, passes.
  */
 
 /** A class that hides what wears it at rest. */

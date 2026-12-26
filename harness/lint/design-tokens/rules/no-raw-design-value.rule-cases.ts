@@ -56,6 +56,11 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       code: `const c = "focus-visible:opacity-100 focus:bg-primary/8 has-focus-visible:kb-ring -outline-offset-2 outline-none ring-2 ring-primary/60 hover:border-primary shadow-raised";`,
       filename: COMPONENT,
     },
+    // What cannot act fades by the one utility, and what hides hides; an opacity that says anything else is not this.
+    {
+      code: `const c = "disabled:kb-idle has-disabled:kb-idle aria-disabled:kb-idle disabled:invisible enabled:hover:bg-foreground/5 hover:opacity-70 opacity-40";`,
+      filename: COMPONENT,
+    },
     // A scrim is the page's ground, seen through: what is read stands on a panel over it.
     {
       code: `const c = "bg-background/60 bg-muted/30 bg-accent/60 bg-popover bg-card bg-sidebar";`,
@@ -82,6 +87,18 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       code: `const c = "focus-visible:inset-ring-2 focus:border-primary focus-visible:border-ring focus-visible:shadow-floating focus-within:border-primary focus-within:!border-ring group-focus-within/x:border-b-2 peer-focus:border [&:focus]:shadow-raised";`,
       filename: COMPONENT,
       errors: Array.from({ length: 9 }, () => at("rawFocusRing")),
+    },
+    {
+      name: "a fade of its own for what cannot act, by any condition that says so",
+      code: `const c = "disabled:opacity-40 has-disabled:opacity-50 aria-disabled:opacity-[0.35] group-disabled/x:opacity-30 data-[disabled]:opacity-50 has-[:disabled]:opacity-50 [&:disabled]:!opacity-50 md:disabled:opacity-0 enabled:opacity-100";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 9 }, () => at("rawIdleFade")),
+    },
+    {
+      name: "a fade of its own in a class list kept outside a component",
+      code: `const BUTTON = "rounded-md px-3 text-ui disabled:opacity-50";`,
+      filename: LIB,
+      errors: [at("rawIdleFade")],
     },
     {
       name: "a panel that lets what is behind it show through",

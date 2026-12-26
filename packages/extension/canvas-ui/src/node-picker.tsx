@@ -8,6 +8,7 @@ import {
   useNodes,
   useDismiss,
   usePickerKeys,
+  useVisibleFrame,
 } from "@kb/ui-sdk";
 
 interface NodePickerProps {
@@ -23,6 +24,7 @@ export function NodePicker({ onPick, onClose }: NodePickerProps) {
   const nodes = useNodes();
   const [q, setQ] = useState("");
   const sheet = useRef<HTMLDivElement>(null);
+  const frame = useVisibleFrame();
 
   // DISPLAY: a free-form canvas card picker offers content, a tag as any
   // node, not the store's scaffolding. Nothing here decides validity.
@@ -44,7 +46,6 @@ export function NodePicker({ onPick, onClose }: NodePickerProps) {
     onPick: (row) => {
       if (row?.kind === "item") onPick(row.id);
     },
-    onCancel: onClose,
   });
 
   // The whole sheet is the picker's: its backdrop takes a press without closing
@@ -54,9 +55,10 @@ export function NodePicker({ onPick, onClose }: NodePickerProps) {
   return createPortal(
     <div
       ref={sheet}
-      className="kb-scrim fixed inset-0 z-50 flex items-start justify-center bg-background/60 pt-[15vh] backdrop-blur-[1px]"
+      className="kb-scrim fixed z-50 flex items-start justify-center bg-background/60 pt-[15vh] pb-2 backdrop-blur-[1px]"
+      style={frame}
     >
-      <div className="w-full max-w-md rounded-lg border border-border bg-popover shadow-overlay">
+      <div className="flex max-h-full w-full max-w-md flex-col rounded-lg border border-border bg-popover shadow-overlay">
         <input
           autoFocus
           value={q}

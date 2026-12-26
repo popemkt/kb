@@ -27,6 +27,7 @@
     --muted-foreground: CanvasText !important;
     --faint-foreground: CanvasText !important;
     --mark-foreground: CanvasText !important;
+    --tag-ink-toward: CanvasText !important;
     --accent-foreground: CanvasText !important;
     --sidebar-foreground: CanvasText !important;
     --sidebar-accent-foreground: CanvasText !important;

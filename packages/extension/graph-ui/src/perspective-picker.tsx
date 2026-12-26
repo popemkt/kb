@@ -37,7 +37,7 @@ export function PerspectivePicker({
       <button
         ref={triggerRef}
         type="button"
-        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-muted-foreground transition-colors duration-100 hover:bg-foreground/5 hover:text-foreground"
+        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-muted-foreground transition-colors duration-100 enabled:hover:bg-foreground/5 enabled:hover:text-foreground disabled:kb-idle"
         aria-label="Perspective"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -113,7 +113,7 @@ export function PerspectivePicker({
               <button
                 type="submit"
                 disabled={!name.trim() || saving}
-                className="rounded-xs bg-foreground/[0.07] px-2 py-1 text-meta leading-4 disabled:opacity-40"
+                className="rounded-xs bg-foreground/[0.07] px-2 py-1 text-meta leading-4 disabled:kb-idle"
               >
                 {saving ? "Saving…" : "Save as new perspective"}
               </button>

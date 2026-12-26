@@ -11,7 +11,7 @@ export function RowActionButton(props: ButtonHTMLAttributes<HTMLButtonElement>) 
     <button
       {...props}
       type="button"
-      className="rounded-xs border border-border/60 bg-background px-2 py-0.5 text-caption font-medium text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground transition-colors duration-100 cursor-pointer"
+      className="rounded-xs border border-border/60 bg-background px-2 py-0.5 text-caption font-medium text-muted-foreground enabled:hover:bg-foreground/[0.08] enabled:hover:text-foreground disabled:kb-idle transition-colors duration-100 enabled:cursor-pointer"
     />
   );
 }

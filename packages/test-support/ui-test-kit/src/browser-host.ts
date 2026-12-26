@@ -64,7 +64,7 @@ type WireNode = ReturnType<BrowserHost["wireNodes"]>[number];
  * The reads a hook takes a snapshot of answer the same value until it
  * changes, as `useSyncExternalStore` requires.
  */
-const LIGHT = appearanceOf("kb", false);
+const LIGHT = appearanceOf("kb", false, "standard");
 const NO_WIRE: WireNode[] = [];
 const PREFS: Prefs = {
   theme: "light",
@@ -98,6 +98,14 @@ const done = (): Promise<void> => Promise.resolve();
 const refused = (): Promise<boolean> => Promise.resolve(false);
 const none = (): Promise<string | null> => Promise.resolve(null);
 
+/** A stand-in has no connection to lose, so its readings are asked again only as its manifest is. */
+const readingOf =
+  (host: () => BrowserHost): BrowserHost["serverReading"] =>
+  (read, publish) => {
+    const ask = () => read().then(publish);
+    return { ask, follow: () => host().subscribeManifest(() => void ask()) };
+  };
+
 const INERT_WRITES: PageWrites = {
   updateNodeContent: done,
   writeDocument: refused,
@@ -109,7 +117,7 @@ const INERT_WRITES: PageWrites = {
   addFieldTargetTag: done,
   removeFieldTargetTag: done,
   setFieldTargetQuery: done,
-  splitNode: done,
+  splitNode: none,
   deleteNode: refused,
   consumeDraft: refused,
   mergeNextIntoThis: done,
@@ -278,8 +286,10 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     runCommand: () => Promise.resolve(),
     replacementApproved: () => true,
     subscribeManifest: () => () => {},
+    serverReading: readingOf(() => host),
     // A stand-in has no server, so it knows of no action yet.
     actions: () => null,
+    servedModules: () => Promise.resolve({}),
     screen: {
       report: (pane, owner, report, carryOut) => held.set(pane, { pane, owner, report, carryOut }),
       release: (pane, owner) => {

@@ -153,9 +153,16 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // `node.add` refuses a node its `matching` query would not answer, in place of
 // making it and counting what it does not hold (`unmet`). An earlier page
 // shows the refusal, and reads a missing `unmet` as none: no new protocol.
+// `hello`, `manifest-changed` and an action's answer name the manifest the
+// server stands at. An earlier page ignores the name and reads the manifest at
+// every hello, and a page reads that of a server that gives none so too: no
+// new protocol.
+// `kb.manifest` leaves out the actions' schemas when it is asked to, and a
+// listing may come without them. An earlier server lists them all the same,
+// and an earlier page asks for them: no new protocol.
 const RECORDED = {
   protocol: 15,
-  fingerprint: "f94652aa45c794e7117e26e5183dc4c3f76c7615517af6c0f5228cac063b3822",
+  fingerprint: "d12026495c7be0f24296047cc078be657e12c49efa21d1ef98514d9bc3131afb",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

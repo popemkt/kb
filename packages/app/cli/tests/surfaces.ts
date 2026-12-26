@@ -310,7 +310,8 @@ async function postAction(
   });
   const response = ActionResponseSchema.parse(await res.json());
   if (response.status === "failed") return response;
-  const { rev: _rev, ...receipt } = response;
+  // Where the server stood is the answer's, not the receipt's.
+  const { rev: _rev, manifest: _manifest, ...receipt } = response;
   return receipt;
 }
 

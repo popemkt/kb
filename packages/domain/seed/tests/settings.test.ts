@@ -68,7 +68,7 @@ describe("settingsOf", () => {
     ]);
   });
 
-  test("core's seed: the design system, the backdrop's three and every motion field", () => {
+  test("core's seed: the design system, text contrast, the backdrop's three and every motion field", () => {
     const settings = read(systemSeedNodes(AT), CORE);
     const ids = settings.map((s) => s.field);
     expect(ids).toContain(SYSTEM_IDS.designSystemField);
@@ -83,5 +83,11 @@ describe("settingsOf", () => {
     const strength = settings.find((s) => s.field === SYSTEM_IDS.backdropStrengthField);
     expect(strength?.cardinality).toBe("one");
     expect(strength?.options.map((o) => o.label)).toEqual(["subtle", "soft", "vivid"]);
+    const contrast = settings.find((s) => s.field === SYSTEM_IDS.textContrastField);
+    expect(contrast).toMatchObject({ label: "text contrast", cardinality: "one" });
+    expect(contrast?.options.map((o) => o.label)).toEqual(["soft", "standard", "strong"]);
+    // Unset as it ships: the level is the device's until a person chooses one.
+    const core = systemSeedNodes(AT).find(({ id }) => id === CORE);
+    expect(core?.props).not.toHaveProperty([SYSTEM_IDS.textContrastField]);
   });
 });

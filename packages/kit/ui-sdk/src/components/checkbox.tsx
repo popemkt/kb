@@ -24,7 +24,7 @@ export function Checkbox({
       id={id}
       aria-checked={checked}
       disabled={disabled}
-      className="group/check shrink-0 rounded-xs disabled:opacity-50"
+      className="group/check shrink-0 rounded-xs disabled:kb-idle"
       onClick={() => onChange(!checked)}
     >
       <CheckMark checked={checked} />

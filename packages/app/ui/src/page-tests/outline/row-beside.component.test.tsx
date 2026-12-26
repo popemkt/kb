@@ -231,7 +231,7 @@ describe("a row made beside another by key", () => {
     },
     "New node on its page": async (frame) => {
       await draw(frame);
-      const strip = container.querySelector<HTMLElement>("[data-ghost-row][data-ghost-at-rest]");
+      const strip = container.querySelector<HTMLElement>(`[data-create-child-zone="${frame}"]`);
       await act(async () => present(strip, "the ghost row").click());
       await settle();
     },

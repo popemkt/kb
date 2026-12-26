@@ -20,7 +20,7 @@ function Host({
   hold: (keys: PickerKeys) => void;
 }) {
   const rows = pickerRows(candidates, { query: "" });
-  hold(usePickerKeys({ rows, query: "", onPick, onCancel: () => {} }));
+  hold(usePickerKeys({ rows, query: "", onPick }));
   return null;
 }
 

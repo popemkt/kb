@@ -2,9 +2,11 @@
 //
 // What a narrow screen shows stays on it: a page never slides sideways, and
 // a way out is never past the edge (DESIGN-UI.md → Fields → Where a field row
-// is drawn sets its label column; Scope never dead-ends).
+// is drawn sets its label column; Scope never dead-ends; A modal is one
+// component).
 import type { Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
+import { ScreenKeyboard } from "./screen-keyboard.ts";
 
 const TAG = "render.phone.tag";
 
@@ -32,9 +34,56 @@ async function refuseOne(page: Page): Promise<void> {
   });
 }
 
+// Safari on an iPhone zooms the page to words under 16px as they are edited,
+// and stays zoomed. A largest scale stops it there; another phone's browser
+// takes one for the pinch's.
+for (const { phone, userAgent, scale } of [
+  {
+    phone: "an iPhone is given a largest scale @webkit",
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    scale: "maximum-scale=1",
+  },
+  {
+    phone: "an Android phone is given none",
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+    scale: undefined,
+  },
+]) {
+  test.describe("the page's own scale", () => {
+    test.use({ userAgent });
+
+    test(phone, async ({ page }) => {
+      const asked = await page.locator("meta[name=viewport]").getAttribute("content");
+      expect(asked?.split(", ").find((part) => part.startsWith("maximum-scale"))).toBe(scale);
+    });
+  });
+}
+
 for (const width of [390, 360]) {
   test.describe(`at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } });
+
+    test("a dialog is whole above the keyboard on the screen @webkit", async ({ page }) => {
+      const keyboard = await ScreenKeyboard.on(page, { width, height: 844 });
+      const { id } = await invoke<{ id: string }>(page, "node.add", {
+        text: "Plan the trip",
+        parent: "render.fixture.root",
+      });
+      await page.goto(`/node/${id}`);
+      await expect(page.locator(`[data-frame-id="${id}"]`).first()).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+Shift+c");
+      const dialog = page.getByRole("dialog", { name: "Copy as…" });
+      await expect(dialog).toBeVisible();
+      const box = () => dialog.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+      expect((await box()).bottom).toBeCloseTo(844, 0);
+
+      const end = await keyboard.open(336);
+      await expect.poll(async () => (await box()).bottom).toBeCloseTo(end, 0);
+      expect((await box()).top, "its title is on the screen").toBeGreaterThan(0);
+      await expect(dialog.getByRole("button", { name: "Copy", exact: true })).toBeInViewport();
+    });
 
     for (const part of ["general", "appearance"]) {
       test(`Settings, ${part}, stays on the screen, its cards and its names whole`, async ({

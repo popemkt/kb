@@ -12,6 +12,8 @@
 // in light and in dark, the root's computed `--background` and `--primary`
 // must equal the ones the chosen card's sample resolves, and no two systems
 // may paint the root alike.
+import { TEXT_CONTRAST_OPTION_IDS, type TextContrast } from "@kb/appearance";
+import { SYSTEM_IDS } from "@kb/model";
 import type { Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 
@@ -186,5 +188,84 @@ for (const presentation of ["animated", "skipped"] as const) {
     const after = await measurement;
     expect([after.theme, after.swatchOf]).toEqual([id, id]);
     expect(after.root).toEqual(after.swatch);
+  });
+}
+
+/** What the four inks paint on the page, as sRGB bytes, loudest first, and the ground they stand on. */
+async function inks(page: Page) {
+  // The crossfade of a change lies over the page until it ends.
+  await page.evaluate(() => document.activeViewTransition?.finished);
+  return page.evaluate(() => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (context === null) throw new Error("no 2d canvas");
+    const probe = document.body.appendChild(document.createElement("span"));
+    const [ground = 0, ...drawn] = [
+      "--background",
+      "--foreground",
+      "--muted-foreground",
+      "--faint-foreground",
+      "--mark-foreground",
+    ].map((token) => {
+      probe.style.color = `var(${token})`;
+      context.fillStyle = getComputedStyle(probe).color;
+      context.fillRect(0, 0, 1, 1);
+      // kb's own inks are greys: one channel says how light each is.
+      return context.getImageData(0, 0, 1, 1).data[1] ?? 0;
+    });
+    probe.remove();
+    return {
+      level: document.documentElement.getAttribute("data-text-contrast"),
+      fromGround: drawn.map((ink) => Math.abs(ink - ground)),
+    };
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  // DESIGN-UI.md → Design tokens → Inks → Text contrast.
+  test(`text contrast moves the four inks, and follows the device until one is chosen (${scheme})`, async ({
+    page,
+    request,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme, contrast: "no-preference" });
+    await page.goto("/node/render.fixture.root");
+    const paintedAt = async (level: TextContrast) => {
+      await expect.poll(async () => (await inks(page)).level, { timeout: 20_000 }).toBe(level);
+      return (await inks(page)).fromGround;
+    };
+    const shipped = await paintedAt("standard");
+    await page.emulateMedia({ contrast: "more" });
+    await paintedAt("strong");
+
+    const painted = new Map<TextContrast, number[]>();
+    for (const level of ["soft", "standard", "strong"] as const) {
+      const value = { t: "ref", v: TEXT_CONTRAST_OPTION_IDS[level] };
+      const response = await request.post("/api/action", {
+        data: {
+          id: "node.update",
+          input: {
+            id: "sys.extension.core",
+            setProps: [{ field: SYSTEM_IDS.textContrastField, value }],
+          },
+        },
+      });
+      expect((await response.json()).status).toBe("succeeded");
+      painted.set(level, await paintedAt(level));
+    }
+    expect(painted.get("standard"), "the standard is what ships").toEqual(shipped);
+    for (const [quieter, louder] of [
+      ["soft", "standard"],
+      ["standard", "strong"],
+    ] as const) {
+      const above = painted.get(louder) ?? [];
+      const moved = (painted.get(quieter) ?? []).map((ink, i) => (above[i] ?? 0) - ink);
+      expect(
+        moved.every((by) => by > 0),
+        `every ink is further from the ground at ${louder} than at ${quieter}: ${moved.join(", ")}`,
+      ).toBe(true);
+    }
+
+    await page.emulateMedia({ forcedColors: "active" });
+    const forced = await inks(page);
+    expect(new Set(forced.fromGround).size, "whatever the level, the device's one ink").toBe(1);
   });
 }

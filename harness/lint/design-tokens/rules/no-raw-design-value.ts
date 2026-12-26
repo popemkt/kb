@@ -22,6 +22,11 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
  * - a focus mark of its own: a ring, an outline, a border or a shadow under
  *   a focus variant (`focus-visible:ring-2`, `focus-within:border-primary`),
  *   where the page's one rule draws the ring;
+ * - a fade of its own for what cannot act: any opacity under a `disabled`
+ *   condition (`disabled:opacity-50`, `has-disabled:opacity-50`,
+ *   `opacity-40 enabled:opacity-100`), where one utility owns the amount
+ *   (`disabled:kb-idle`). A control that hides while it cannot act does not
+ *   fade: it is `disabled:invisible`;
  * - a see-through panel, a surface that words are read on (`bg-popover/95`,
  *   `bg-card/90`, `bg-sidebar/80`). The page's own ground may be a share: it
  *   is a scrim, and what is read stands on a panel over it
@@ -55,6 +60,8 @@ const MESSAGES = {
     "`{{cls}}` is a Tailwind palette colour, outside the design system. Use a palette token (`text-warning`, `bg-scrim/30`, …).",
   rawFocusRing:
     "`{{cls}}` draws a focus mark of its own. Leave it to the one on `:focus-visible` (`index.css`); a box that draws the focus of what it holds takes `kb-ring` — DESIGN-UI.md → Design tokens → Focus.",
+  rawIdleFade:
+    "`{{cls}}` fades what cannot act by an amount of its own. Use `kb-idle` under the condition (`disabled:kb-idle`), or `disabled:invisible` for what hides — DESIGN-UI.md → Design tokens → Inks.",
   seeThroughPanel:
     "`{{cls}}` lets what is behind a panel show through its words. Use the surface whole (`bg-popover`, `bg-card`, `bg-sidebar`) — DESIGN-UI.md → Design tokens → Elevation.",
   seeThroughInk:
@@ -91,6 +98,8 @@ const PALETTE_COLOR = new RegExp(
 /** A ring, an outline, a border or a shadow under a focus variant, whatever else is asked for with it. */
 const FOCUS_RING =
   /(?:^|[:-])focus(?:-visible|-within)?\]?(?:\/[\w-]+)?:(?:[^:]+:)*!?(?:(?:inset-)?(?:ring|shadow)|outline|border)(?:-|!?$)/;
+/** Any opacity under a condition that asks whether a control can act: `disabled:`, `has-disabled:`, `data-[disabled]:`, `enabled:`. */
+const IDLE_FADE = /(?:dis|en)abled.*:!?opacity-/;
 const SEE_THROUGH_PANEL = /^bg-(?:popover|card|sidebar)\//;
 /** The colours the bridge exposes to `text-*`, by name; a type step's `/N` is its line height, and no ink. */
 const COLORS: ReadonlySet<string | undefined> = new Set(
@@ -126,6 +135,13 @@ function isSeeThroughInk(utility: string): boolean {
   if (/^\w/.test(color) && color !== "current" && !COLORS.has(color)) return false;
   const name = /--(?:color-)?([\w-]+)/.exec(color)?.[1] ?? color;
   return paints !== "fill" || INK.test(name);
+}
+
+/** What is wrong with a class for the condition it is under, whatever else is asked for with it. */
+function conditionProblem(token: string): MessageId | null {
+  if (FOCUS_RING.test(token)) return "rawFocusRing";
+  if (IDLE_FADE.test(token)) return "rawIdleFade";
+  return null;
 }
 
 function classProblem(utility: string): MessageId | null {
@@ -164,7 +180,7 @@ export const noRawDesignValueRule = defineRule({
       for (const token of text.split(/\s+/)) {
         if (token.length === 0) continue;
         const utility = utilityOf(token);
-        const messageId = FOCUS_RING.test(token) ? "rawFocusRing" : classProblem(utility);
+        const messageId = conditionProblem(token) ?? classProblem(utility);
         if (messageId !== null) context.report({ node, messageId, data: { cls: token } });
       }
       if (!isComponentModule(context.filename)) return;

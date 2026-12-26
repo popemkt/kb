@@ -5,7 +5,8 @@
  * answers *how you move through it*. The query stays with whoever owns the
  * input: a field's picker holds it in state, the `[[` autocomplete derives it
  * from the node's text, the node palette from its own input. Passing it in is
- * what lets all of them read this one hook.
+ * what lets all of them read this one hook. Escape is not here: it closes the
+ * picker's popover, whatever holds the keyboard (`useDismiss`).
  */
 import { useInsertionEffect, useLayoutEffect, useRef, useState } from "react";
 import { lookupChord, type Chord, type KeyChordEvent } from "@kb/keybindings";
@@ -23,8 +24,6 @@ export interface PickerKeysInput {
    * picker's alternate (`alternate`); a picker with none reads it as Enter.
    */
   onPick: (row: PickerRow | null, alternate: boolean) => void;
-  /** Escape. */
-  onCancel: () => void;
   /** Backspace on an empty query: take back the last value picked. */
   onRemoveLast?: () => void;
   /** Tab picks too (the `[[` autocomplete completes on Tab). */
@@ -57,7 +56,6 @@ type PickerIntent =
   | "left"
   | "pick"
   | "pickAlternate"
-  | "cancel"
   | "removeLast";
 
 interface PickerBinding {
@@ -79,7 +77,6 @@ const PICKER_KEYS: readonly PickerBinding[] = [
   { chord: { key: "Enter", alt: true }, intent: "pickAlternate" },
   { chord: { key: "Enter" }, intent: "pick" },
   { chord: { key: "Tab" }, intent: "pick" },
-  { chord: { key: "Escape" }, intent: "cancel" },
   { chord: { key: "Backspace", mod: false }, intent: "removeLast" },
 ];
 
@@ -87,7 +84,6 @@ export function usePickerKeys({
   rows,
   query,
   onPick,
-  onCancel,
   onRemoveLast,
   pickOnTab = false,
   scope = "",
@@ -126,7 +122,6 @@ export function usePickerKeys({
     left: () => wrap(-1),
     pick: () => pick(false),
     pickAlternate: () => pick(true),
-    cancel: onCancel,
     removeLast: () => onRemoveLast?.(),
   };
 
@@ -137,7 +132,6 @@ export function usePickerKeys({
     left: () => columns > 1 && rows.length > 0,
     pick: (pressed) => pressed !== "Tab" || pickOnTab,
     pickAlternate: () => true,
-    cancel: () => true,
     removeLast: () => onRemoveLast !== undefined && query === "",
   };
 

@@ -52,20 +52,18 @@ describe("shared outline components (W8b)", () => {
     expect(html).toContain("data-tag-chip");
   });
 
-  it("a chip keeps its ink whole, at rest and pointed at: it draws an edge, and never fades", () => {
+  it("a chip keeps its ink whole at rest, its mark's too, and the pointer fades the pill", () => {
     const chips = [
       createElement(TagChip, {
         tag: { id: "tag.todo", name: "todo", color: "#112233" },
         onClick: () => undefined,
-        onRemove: () => undefined,
       }),
       createElement(OptionChip, { id: "o.doing", label: "Doing", color: "#112233" }),
     ].map((chip) => renderToStaticMarkup(chip));
     for (const html of chips) {
       const classes = /<span[^>]*class="([^"]*\bkb-tag\b[^"]*)"/.exec(html)?.[1] ?? "";
-      expect(classes).toContain("hover:inset-ring-current");
-      expect(classes).not.toMatch(/(?:^|\s)hover:opacity/);
-      expect(html).not.toMatch(/[\s"]opacity-[1-9]/);
+      expect(classes).toContain("hover:opacity-70");
+      expect(html).not.toMatch(/[\s"]opacity-/);
     }
   });
 

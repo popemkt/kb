@@ -319,6 +319,13 @@ const step = (n: number) => ({
   inverse: [{ id: "node.update", input: { n } }] as ActionRequest[],
 });
 
+/** An undo that puts a row back at `position`, counted over the rows `among`. */
+const place = (position: number, among: readonly string[]) => ({
+  id: "node.update",
+  input: { id: "other", parent: "page", position },
+  among,
+});
+
 describe("the write history", () => {
   it("moves one entry between the stacks on undo and redo, and a new write drops redo", () => {
     graph().recordUndo(step(1));
@@ -390,6 +397,23 @@ describe("the write history", () => {
       { id: "node.restore", input: { nodes: [node("page", "words")], parent: null } },
     ]);
     expect(graph().undoStack[0]?.inverse).toBe(kept);
+  });
+
+  it("puts a row back one place nearer the start once a row its place counted has gone", () => {
+    const undo = {
+      inverse: [
+        place(3, ["row", "a", "blank", "other"]),
+        place(1, ["a", "other", "row"]),
+        place(1, ["a", "other"]),
+      ],
+    };
+    graph().recordUndo(undo);
+    graph().forgetNode("row");
+    const [first, ...rest] = undo.inverse;
+    expect(first).toEqual(place(2, ["a", "blank", "other"]));
+    expect(rest).toEqual([place(1, ["a", "other", "row"]), place(1, ["a", "other"])]);
+    graph().forgetNode("blank");
+    expect(undo.inverse[0]).toEqual(place(1, ["a", "other"]));
   });
 
   it("puts a row back whole where it held something, though the row of its id has gone empty since", () => {

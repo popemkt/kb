@@ -1,12 +1,11 @@
 import { fieldTypeValue, type FieldType } from "@kb/model";
-import { expect, settledBox, standUnder, test } from "./harness-test.ts";
+import { expect, settledBox, standUnder, test, uncaughtOn } from "./harness-test.ts";
 
 test("collapse holds the camera; mapped perspectives save as node references and survive reload", async ({
   page,
   request,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   const action = async (id: string, input: Record<string, unknown>) => {
     const response = await request.post("/api/action", { data: { id, input } });
     const receipt = await response.json();

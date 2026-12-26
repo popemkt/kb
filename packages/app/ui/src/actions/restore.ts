@@ -13,6 +13,7 @@ import type { WireNode } from "@kb/contracts";
 import { IndexedNodes, type NodeGraph, type PropEntry } from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
+import { placedAmong, type HistoryAction } from "@/lib/history-action";
 
 const saysSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -78,18 +79,33 @@ function groupIds(graph: NodeGraph, parent: string | null): string[] {
   return Array.from({ length: slots.length }, (_, i) => slots.at(i)?.id ?? []).flat();
 }
 
+/** Where a node sits: its place as action input, and the group its position is counted over. */
+interface Placement {
+  readonly place: { readonly parent: string | null; readonly position: number };
+  readonly among: readonly string[];
+}
+
+/** What a node that stays where it is is given. */
+const UNMOVED: Partial<Placement> = {};
+
 /**
- * Where a node sits in a graph, as action input: its parent (null: a root)
- * and its index in that sibling group. Restoring by position is how history
- * puts a node back; the rank it implies is the server's to derive, like any
- * other placement. Each group's positions are found once.
+ * Where a node sits in a graph: its parent (null: a root) and its index in
+ * that sibling group. Restoring by position is how history puts a node back;
+ * the rank it implies is the server's to derive, like any other placement.
+ * Each group is read once, and shared by what is placed in it.
  */
-function placements(graph: NodeGraph): (id: string) => { parent: string | null; position: number } {
-  const positions = new Map<string | null, Map<string, number>>();
+function placements(graph: NodeGraph): (id: string) => Placement {
+  const groups = new Map<
+    string | null,
+    { readonly ids: readonly string[]; readonly positions: Map<string, number> }
+  >();
   return (id) => {
     const parent = parentIn(graph, id);
-    const position = cached(positions, parent, () => firstIndexes(groupIds(graph, parent))).get(id);
-    return { parent, position: position ?? -1 };
+    const { ids, positions } = cached(groups, parent, () => {
+      const found = groupIds(graph, parent);
+      return { ids: found, positions: firstIndexes(found) };
+    });
+    return { place: { parent, position: positions.get(id) ?? -1 }, among: ids };
   };
 }
 
@@ -121,15 +137,12 @@ function placeKeys(graph: NodeGraph, other: NodeGraph): (id: string) => string {
  * derived for itself, a seed choice, is not the gesture's to take back, so it
  * stays.
  */
-export function restoreInvocations(
-  from: WireNode[],
-  to: WireNode[],
-): Array<{ id: string; input: unknown }> {
+export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAction[] {
   const fromById = new Map(from.map((node) => [node.id, node]));
   const toById = new Map(to.map((node) => [node.id, node]));
   const isMissing = (id: string | null): boolean =>
     id !== null && toById.has(id) && !fromById.has(id);
-  const actions: Array<{ id: string; input: unknown }> = [];
+  const actions: HistoryAction[] = [];
   const removed = from.filter((node) => !toById.has(node.id) && !isSeedChoiceId(node.id));
   const removedIds = new Set(removed.map((node) => node.id));
   // Clear properties while their field definitions still resolve. Keep the
@@ -160,8 +173,8 @@ export function restoreInvocations(
   const tops = missing
     .filter((node) => !isMissing(parentIn(toGraph, node.id)))
     .map((node) => ({ node, ...placementIn(node.id) }))
-    .toSorted((x, y) => x.position - y.position);
-  for (const { node, parent, position } of tops) {
+    .toSorted((x, y) => x.place.position - y.place.position);
+  for (const { node, place, among } of tops) {
     const nodes = [node];
     const seen = new Set([node.id]);
     // The list grows as it is walked: each node is followed by what was under it.
@@ -173,7 +186,7 @@ export function restoreInvocations(
         nodes.push(child);
       }
     }
-    actions.push({ id: "node.restore", input: { nodes, parent, position } });
+    actions.push(placedAmong({ id: "node.restore", input: { nodes, ...place } }, among));
   }
   const placeInFrom = placeKeys(fromGraph, toGraph);
   const placeInTo = placeKeys(toGraph, fromGraph);
@@ -185,18 +198,18 @@ export function restoreInvocations(
   for (const target of to) {
     const current = fromById.get(target.id);
     if (!current) continue;
+    const moved = placeInFrom(target.id) !== placeInTo(target.id) && !passed(current, target);
+    const { place, among } = moved ? placementIn(target.id) : UNMOVED;
     const input = {
       // A text is given back over the text the write left, never over one written since.
       ...(current.text === target.text ? {} : { text: target.text, expectedText: current.text }),
       ...propEdits(current, target, removedIds),
-      ...(placeInFrom(target.id) === placeInTo(target.id) || passed(current, target)
-        ? {}
-        : placementIn(target.id)),
+      ...place,
     };
     if (Object.keys(input).length === 0) continue;
     // One node.update, which removes before it adds: a restore is one
     // transaction, like every other replacement.
-    actions.push({ id: "node.update", input: { id: target.id, ...input } });
+    actions.push(placedAmong({ id: "node.update", input: { id: target.id, ...input } }, among));
   }
   return actions;
 }

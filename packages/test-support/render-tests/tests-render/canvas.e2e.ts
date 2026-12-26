@@ -2,7 +2,7 @@ import type { Locator } from "playwright/test";
 import { present } from "@kb/model";
 import { apart, expect, standUnder, test } from "./harness-test.ts";
 
-test("reference cards have usable handles and connection preview follows the cursor through zoom", async ({
+test("reference cards have usable handles and connection preview follows the cursor through zoom @webkit", async ({
   page,
   request,
 }, testInfo) => {

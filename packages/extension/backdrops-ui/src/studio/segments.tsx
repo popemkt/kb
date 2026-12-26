@@ -67,7 +67,7 @@ export function ToolButton({
       disabled={disabled}
       className={cn(
         segment(pressed === true),
-        "gap-1 disabled:opacity-35 disabled:hover:bg-transparent",
+        "gap-1 disabled:kb-idle disabled:hover:bg-transparent",
       )}
       onClick={onClick}
     >

@@ -134,7 +134,6 @@ export {
   extensionNamespace,
   extensionPagePath,
   installHostModules,
-  servedHostModule,
   provideAction,
   provideTemplate,
 } from "./extension.ts";

@@ -16,47 +16,37 @@ import { __unstable__loadDesignSystem } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { parseSync } from "oxc-parser";
 import { describe, expect, it } from "vitest";
-import {
-  INLINE_TEXT_CLASSES,
-  oklchToRgb,
-  TAG_PALETTE,
-  tagChipColors,
-  tagColorAlpha,
-} from "@kb/ui-sdk";
+import { TEXT_CONTRASTS, type TextContrast } from "@kb/appearance";
+import { INLINE_TEXT_CLASSES, TAG_PALETTE, tagChipColors, tagColorAlpha } from "@kb/ui-sdk";
 import { browserSources } from "@/test-support/browser-packages";
-import { PAGE_DESIGN_SYSTEMS, PAGE_SHEETS as SHEETS } from "@/test-support/design-systems";
+import { contrast, cssOklab, hexOklab, oklabRgb, rgbOf, type Rgb } from "@/test-support/css-paint";
+import {
+  PAGE_DESIGN_SYSTEMS,
+  PAGE_SHEETS as SHEETS,
+  sheetsOf,
+} from "@/test-support/design-systems";
 
 const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTRIBUTED_IDS = [...SHEETS.systems.keys()];
 
-/** An opaque sRGB colour, 0–255 per channel, as the browser paints it. */
-type Rgb = readonly [r: number, g: number, b: number];
-
-function rgbOf(color: string): Rgb {
-  const rgb = oklchToRgb(color);
-  if (rgb === null) throw new Error(`not an oklch colour: ${color}`);
-  if (rgb.alpha < 1) throw new Error(`translucent colour in a contrast pair: ${color}`);
-  return [rgb.r, rgb.g, rgb.b];
-}
-
-/** sRGB byte → linear light (WCAG 2 relative luminance). */
-function linear(byte: number): number {
-  const v = byte / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-}
-
-function luminance([r, g, b]: Rgb): number {
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-}
-
-function contrast(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x);
-  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
-}
-
 /** The least contrast of words (WCAG AA, body text), and of a mark: an icon, a separator, the focus ring (1.4.11). */
 const BODY = 4.5;
 const MARK = 3;
+
+/**
+ * What the inks keep at each level of text contrast (DESIGN-UI.md → Design
+ * tokens → Inks): `words` in `--foreground` and `--muted-foreground`,
+ * `hints` in `--faint-foreground`, and `marks` in any of them. Every other
+ * colour of words says something of its own (a link, a warning, a tag), so
+ * no level moves it and it keeps `BODY` and `MARK`.
+ */
+const LEAST: Readonly<
+  Record<TextContrast, { readonly words: number; readonly hints: number; readonly marks: number }>
+> = {
+  soft: { words: BODY, hints: MARK, marks: 2 },
+  standard: { words: BODY, hints: BODY, marks: MARK },
+  strong: { words: 7, hints: 7, marks: BODY },
+};
 
 /**
  * The inks a page is written in, loudest first (DESIGN-UI.md → Design tokens
@@ -72,14 +62,50 @@ const INKS = [
 ] as const;
 const STEP = 1.2;
 
+/** The words a system may give a surface of its own: the page's (`--foreground`), where it does not. */
+const SURFACE_WORDS: ReadonlySet<string> = new Set([
+  "--card-foreground",
+  "--popover-foreground",
+  "--secondary-foreground",
+  "--accent-foreground",
+  "--sidebar-foreground",
+  "--sidebar-accent-foreground",
+]);
+
+/** The least `ink` keeps at `level` where words (`BODY`) or a mark (`MARK`) are asked for. */
+function leastAt(level: TextContrast, ink: string, asked: number): number {
+  const ofThePage = (INKS as readonly string[]).includes(ink) || SURFACE_WORDS.has(ink);
+  if (!ofThePage) return asked;
+  if (asked === MARK) return LEAST[level].marks;
+  return ink === "--faint-foreground" ? LEAST[level].hints : LEAST[level].words;
+}
+
+/** What each token paints, given every token's value. */
+const painter =
+  (value: (token: string) => string) =>
+  (token: string): Rgb =>
+    oklabRgb(cssOklab(value(token), value));
+
+/** Every appearance the page can take: each design system, light and dark, at each level of text contrast. */
+const APPEARANCES = CONTRIBUTED_IDS.flatMap((id) =>
+  (["light", "dark"] as const).flatMap((variant) =>
+    TEXT_CONTRASTS.map((level) => ({
+      name: `${id}/${variant}/${level}`,
+      level,
+      value: (token: string) => SHEETS.resolve(id, variant, token, level),
+    })),
+  ),
+);
+
 /** The page's own surfaces, each of which may carry any ink. */
 const SURFACES = ["--background", "--card", "--popover", "--sidebar"] as const;
 
 /**
  * Text and the ground it is set on, each held to WCAG AA for body text,
- * 4.5:1. Every pair here is body-sized text somewhere — the accent colours
- * reference links (`.kb-md-ref`), the warning colour inline notices
- * (`text-warning`) — so none is graded at the 3:1 large-text/UI floor.
+ * 4.5:1, or to what its ink keeps at the level (`leastAt`). Every pair here
+ * is body-sized text somewhere — the accent colours reference links
+ * (`.kb-md-ref`), the warning colour inline notices (`text-warning`) — so
+ * none is graded at the 3:1 large-text/UI floor.
  */
 const PAIRS: readonly (readonly [text: string, ground: string])[] = [
   ["--foreground", "--background"],
@@ -88,7 +114,6 @@ const PAIRS: readonly (readonly [text: string, ground: string])[] = [
   ["--secondary-foreground", "--secondary"],
   ["--accent-foreground", "--accent"],
   ["--muted-foreground", "--muted"],
-  ["--muted-foreground", "--accent"],
   ...["--muted-foreground", "--faint-foreground"].flatMap((ink) =>
     SURFACES.map((ground) => [ink, ground] as const),
   ),
@@ -101,6 +126,12 @@ const PAIRS: readonly (readonly [text: string, ground: string])[] = [
   ["--sidebar-primary-foreground", "--sidebar-primary"],
   ["--lab-ink", "--lab-ground"],
 ];
+/**
+ * Second words on the accent, held at every level but soft (4.26:1 in kb's
+ * dark). No page writes them, only an icon stands there, and what does write
+ * them is found and measured below.
+ */
+const PAIRS_UNSOFTENED: typeof PAIRS = [...PAIRS, ["--muted-foreground", "--accent"]];
 
 /**
  * The grounds the focus ring stands on. It is drawn clear of the control
@@ -117,6 +148,27 @@ const RING_GROUNDS = [
   "--accent",
 ] as const;
 
+/** A system that says one ground and its four inks, by their lightness, and no dark set of them. */
+const oneGround = (id: string, ground: string, inks: readonly [string, number][]) => ({
+  key: { id, label: id },
+  stylesheet: `[data-theme="${id}"] { --background: ${ground};
+    ${inks.map(([ink, l]) => `--ink-${ink}: oklch(${l} 0 0);`).join(" ")} }`,
+});
+const ONE_GROUND = [
+  oneGround("night", "oklch(0.17 0.02 265)", [
+    ["foreground", 0.95],
+    ["muted", 0.76],
+    ["faint", 0.66],
+    ["mark", 0.57],
+  ]),
+  oneGround("day", "oklch(0.98 0 0)", [
+    ["foreground", 0.2],
+    ["muted", 0.42],
+    ["faint", 0.52],
+    ["mark", 0.62],
+  ]),
+];
+
 describe("design systems: contrast (WCAG AA)", () => {
   // The measure itself, from the rejecting side: a luminance or oklch
   // conversion that drifted would pass every pair above by accident.
@@ -129,47 +181,77 @@ describe("design systems: contrast (WCAG AA)", () => {
     expect(contrast(rgbOf("oklch(0.75 0 0)"), white)).toBeLessThan(BODY);
   });
 
-  const cases = CONTRIBUTED_IDS.flatMap((id) =>
-    (["light", "dark"] as const).map((variant) => ({ id, variant })),
-  );
-  it.each(cases)("$id/$variant text meets AA on its ground", ({ id, variant }) => {
-    const value = (token: string) => rgbOf(SHEETS.resolve(id, variant, token));
-    const failures = PAIRS.map(([text, ground]) => ({
-      name: `${id}/${variant} ${text} on ${ground}`,
-      ratio: contrast(value(text), value(ground)),
-    }))
-      .filter(({ ratio }) => ratio < BODY)
-      .map(({ name, ratio }) => `${name}: ${ratio.toFixed(2)}`);
+  it.each(APPEARANCES)("$name text keeps its least contrast on its ground", ({ level, value }) => {
+    const paint = painter(value);
+    const pairs = level === "soft" ? PAIRS : PAIRS_UNSOFTENED;
+    const failures = pairs
+      .map(([text, ground]) => ({
+        name: `${text} on ${ground}`,
+        ratio: contrast(paint(text), paint(ground)),
+        least: leastAt(level, text, BODY),
+      }))
+      .filter(({ ratio, least }) => ratio < least)
+      .map(({ name, ratio, least }) => `${name}: ${ratio.toFixed(2)} of ${least}`);
     expect(failures).toEqual([]);
   });
 
-  it.each(cases)("$id/$variant the focus ring is seen on every ground", ({ id, variant }) => {
-    // Opaque by construction: `rgbOf` refuses a ring that lets its ground through.
-    const value = (token: string) => rgbOf(SHEETS.resolve(id, variant, token));
+  it.each(TEXT_CONTRASTS)(
+    "a system with one ground keeps its words read in both, at %s",
+    (level) => {
+      const sheets = sheetsOf(ONE_GROUND);
+      for (const id of ["night", "day"])
+        for (const variant of ["light", "dark"] as const) {
+          const paint = painter((token) => sheets.resolve(id, variant, token, level));
+          const ratios = INKS.map((ink) => contrast(paint(ink), paint("--background")));
+          const { words, hints, marks } = LEAST[level];
+          for (const [i, least] of [words, words, hints, marks].entries())
+            expect(ratios[i], `${id} on a ${variant} page: ${INKS[i]}`).toBeGreaterThanOrEqual(
+              least,
+            );
+        }
+    },
+  );
+
+  it.each(APPEARANCES)("$name the focus ring is seen on every ground", ({ value }) => {
+    // Opaque by construction: a colour that lets its ground through is refused.
+    const paint = painter(value);
     const failures = RING_GROUNDS.map((ground) => ({
       ground,
-      ratio: contrast(value("--ring"), value(ground)),
+      ratio: contrast(paint("--ring"), paint(ground)),
     }))
       .filter(({ ratio }) => ratio < MARK)
       .map(({ ground, ratio }) => `--ring on ${ground}: ${ratio.toFixed(2)}`);
     expect(failures).toEqual([]);
   });
 
-  it.each(cases)("$id/$variant a mark's ink meets 3:1 on every surface", ({ id, variant }) => {
-    const value = (token: string) => rgbOf(SHEETS.resolve(id, variant, token));
-    const ratios = SURFACES.map((ground) => contrast(value("--mark-foreground"), value(ground)));
-    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(MARK);
+  it.each(APPEARANCES)("$name the focus ring is the look's accent", ({ value }) => {
+    const hueOf = (token: string) => {
+      const { a, b } = cssOklab(value(token), value);
+      return { chroma: Math.hypot(a, b), hue: (Math.atan2(b, a) * 180) / Math.PI };
+    };
+    const [ring, accent] = [hueOf("--ring"), hueOf("--primary")];
+    const turn = Math.abs(ring.hue - accent.hue);
+    expect(Math.min(turn, 360 - turn)).toBeLessThanOrEqual(10);
+    expect(ring.chroma).toBeGreaterThanOrEqual(accent.chroma / 2);
+  });
+
+  it.each(APPEARANCES)("$name a mark's ink is seen on every surface", ({ level, value }) => {
+    const paint = painter(value);
+    const ratios = SURFACES.map((ground) => contrast(paint("--mark-foreground"), paint(ground)));
+    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(LEAST[level].marks);
   });
 
   it("in forced colours every ink is the device's, on the page and in what is chosen", () => {
     const sheet = readFileSync(path.join(src, "forced-colors.css"), "utf8");
     for (const paint of ["CanvasText", "HighlightText"])
       expect(INKS.filter((ink) => !sheet.includes(`${ink}: ${paint} !important;`))).toEqual([]);
+    // What a chip's ink is pulled toward is one of the page's inks, which a level may set apart from them.
+    expect(sheet).toContain("--tag-ink-toward: CanvasText !important;");
   });
 
-  it.each(cases)("$id/$variant each ink stands a step from the next", ({ id, variant }) => {
-    const inks = INKS.map((token) => rgbOf(SHEETS.resolve(id, variant, token)));
-    const ground = rgbOf(SHEETS.resolve(id, variant, "--background"));
+  it.each(APPEARANCES)("$name each ink stands a step from the next", ({ value }) => {
+    const inks = INKS.map(painter(value));
+    const ground = painter(value)("--background");
     const loudness = inks.map((ink) => contrast(ink, ground));
     expect(loudness).toEqual(loudness.toSorted((a, b) => b - a));
     const near = inks
@@ -651,11 +733,16 @@ function setsOf(chain: readonly Layer[], surface: string, rgb: (t: string) => Rg
 }
 
 /** Every ink on every ground it can land on, below what its site keeps, as `site: ink on ground: ratio`. */
-function tintFailures(sites: readonly Site[], value: (token: string) => string): string[] {
+function tintFailures(
+  sites: readonly Site[],
+  value: (token: string) => string,
+  level: TextContrast = "standard",
+): string[] {
   const cache = new Map<string, Rgb>();
+  const paint = painter(value);
   const rgb = (token: string) => {
     let hit = cache.get(token);
-    if (hit === undefined) cache.set(token, (hit = rgbOf(value(token))));
+    if (hit === undefined) cache.set(token, (hit = paint(token)));
     return hit;
   };
   const failures = new Set<string>();
@@ -664,7 +751,8 @@ function tintFailures(sites: readonly Site[], value: (token: string) => string):
     for (const surface of SURFACES) {
       for (const { ink, ground, how } of setsOf(chain, surface, rgb)) {
         const ratio = contrast(over(rgb(ink.token), ink.alpha, ground), ground);
-        if (ratio < least) failures.add(`${at}: ${paintName(ink)} on ${how}: ${ratio.toFixed(2)}`);
+        if (ratio < leastAt(level, ink.token, least))
+          failures.add(`${at}: ${paintName(ink)} on ${how}: ${ratio.toFixed(2)}`);
       }
     }
   }
@@ -677,9 +765,6 @@ const KB_LIGHT = (token: string) => SHEETS.resolve(DEFAULT_ID, "light", token);
 
 describe("design systems: contrast on composited grounds (WCAG AA)", () => {
   const { sites, unresolved } = scanUi(uiModules());
-  const cases = CONTRIBUTED_IDS.flatMap((id) =>
-    (["light", "dark"] as const).map((variant) => ({ id, variant })),
-  );
 
   it("every colour class the UI writes paints a design-system token", () => {
     expect(unresolved).toEqual([]);
@@ -705,9 +790,12 @@ describe("design systems: contrast on composited grounds (WCAG AA)", () => {
     expect(tinted.length).toBeGreaterThan(20);
   });
 
-  it.each(cases)("$id/$variant text meets AA on every tint it sits on", ({ id, variant }) => {
-    expect(tintFailures(sites, (t) => SHEETS.resolve(id, variant, t))).toEqual([]);
-  });
+  it.each(APPEARANCES)(
+    "$name text keeps its least contrast on every tint it sits on",
+    ({ level, value }) => {
+      expect(tintFailures(sites, value, level)).toEqual([]);
+    },
+  );
 
   it("the red case: text under a guarded heavy tint fails, its unguarded state passes", () => {
     const fixture = new Map([
@@ -826,99 +914,12 @@ describe("design systems: contrast on composited grounds (WCAG AA)", () => {
  * is whatever `tagChipColors` returns, so the guard evaluates exactly those
  * CSS values — `color-mix()` in oklab, `var()` resolved in each system and
  * variant — for every palette entry, on every page surface.
+ *
+ * That is a chip at rest. Under the pointer the pill fades to 70%, and its
+ * name may stand under 4.5:1: the one exception to the floor, which is the
+ * owner's choice (DESIGN-UI.md → Design tokens → Inks). It has been read by
+ * then, and it is whole again as soon as the pointer leaves.
  */
-
-/** A colour in oklab with its alpha, the space `color-mix(in oklab, …)` interpolates in. */
-interface Oklab {
-  readonly l: number;
-  readonly a: number;
-  readonly b: number;
-  readonly alpha: number;
-}
-
-function hexOklab(hex: string): Oklab {
-  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
-  if (match === null) throw new Error(`not a 6-digit hex colour: ${hex}`);
-  const [r, g, b] = match.slice(1).map((byte) => linear(Number.parseInt(byte, 16)));
-  const lms = [
-    0.4122214708 * (r ?? 0) + 0.5363325363 * (g ?? 0) + 0.0514459929 * (b ?? 0),
-    0.2119034982 * (r ?? 0) + 0.6806995451 * (g ?? 0) + 0.1073969566 * (b ?? 0),
-    0.0883024619 * (r ?? 0) + 0.2817188376 * (g ?? 0) + 0.6299787005 * (b ?? 0),
-  ].map(Math.cbrt);
-  const [l, m, s] = [lms[0] ?? 0, lms[1] ?? 0, lms[2] ?? 0];
-  return {
-    l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-    alpha: 1,
-  };
-}
-
-function oklchOklab(value: string): Oklab {
-  const match = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(value);
-  if (match === null) throw new Error(`not an opaque oklch colour: ${value}`);
-  const [l, c, h] = match.slice(1).map(Number);
-  const radians = ((h ?? 0) * Math.PI) / 180;
-  return { l: l ?? 0, a: (c ?? 0) * Math.cos(radians), b: (c ?? 0) * Math.sin(radians), alpha: 1 };
-}
-
-/** The top-level comma-separated arguments of a CSS function's body. */
-function argsOf(body: string): string[] {
-  const args: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < body.length; i++) {
-    if (body[i] === "(") depth++;
-    else if (body[i] === ")") depth--;
-    else if (body[i] === "," && depth === 0) {
-      args.push(body.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  args.push(body.slice(start).trim());
-  return args;
-}
-
-/**
- * The colour a CSS value paints, for the forms a chip writes: hex, oklch,
- * `transparent`, `var(--token)` and `color-mix(in oklab, A [p], B [q])`,
- * premultiplied as CSS Color 5 specifies.
- */
-function cssOklab(value: string, token: (name: string) => string): Oklab {
-  const v = value.trim();
-  const ref = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
-  if (ref !== undefined) return cssOklab(token(ref), token);
-  if (v === "transparent") return { l: 0, a: 0, b: 0, alpha: 0 };
-  if (v.startsWith("#")) return hexOklab(v);
-  if (v.startsWith("oklch(")) return oklchOklab(v);
-  const mix = /^color-mix\(\s*in oklab\s*,(.*)\)$/s.exec(v)?.[1];
-  if (mix === undefined) throw new Error(`cannot evaluate colour: ${v}`);
-  const stops = argsOf(mix).map((arg) => {
-    const pct = /\s((?:var\(--[\w-]+\))|(?:[\d.]+%))$/.exec(arg);
-    if (pct === null) return { color: cssOklab(arg, token), weight: null };
-    const raw = pct[1] ?? "";
-    const amount = raw.startsWith("var(") ? token(raw.slice(4, -1)) : raw;
-    return {
-      color: cssOklab(arg.slice(0, pct.index), token),
-      weight: Number.parseFloat(amount) / 100,
-    };
-  });
-  const [x, y] = stops;
-  if (x === undefined || y === undefined || stops.length !== 2)
-    throw new Error(`color-mix takes two colours: ${v}`);
-  const px = x.weight ?? 1 - (y.weight ?? 0.5);
-  const py = y.weight ?? 1 - px;
-  const alpha = x.color.alpha * px + y.color.alpha * py;
-  const channel = (k: "l" | "a" | "b") =>
-    alpha === 0 ? 0 : (x.color[k] * x.color.alpha * px + y.color[k] * y.color.alpha * py) / alpha;
-  return { l: channel("l"), a: channel("a"), b: channel("b"), alpha };
-}
-
-function oklabRgb(color: Oklab): Rgb {
-  const chroma = Math.hypot(color.a, color.b);
-  const hue = ((Math.atan2(color.b, color.a) * 180) / Math.PI + 360) % 360;
-  return rgbOf(`oklch(${color.l} ${chroma} ${hue})`);
-}
 
 /** Each palette entry on each surface whose chip ink is below AA, as `colour on surface: ratio`. */
 function chipFailures(
@@ -946,19 +947,13 @@ function rawChip(color: string): { backgroundColor: string; color: string } {
 }
 
 describe("design systems: tag chips (WCAG AA)", () => {
-  const cases = CONTRIBUTED_IDS.flatMap((id) =>
-    (["light", "dark"] as const).map((variant) => ({ id, variant })),
-  );
-
   // What a tint is laid on (tokens.css): what is under it, and over a backdrop the page's ground.
   const GROUNDS = ["transparent", "var(--background)"];
 
-  it.each(cases)("$id/$variant every palette colour's chip ink meets AA", ({ id, variant }) => {
+  it.each(APPEARANCES)("$name every palette colour's chip ink meets AA", ({ value }) => {
     for (const ground of GROUNDS)
       expect(
-        chipFailures(tagChipColors, (t) =>
-          t === "--tint-ground" ? ground : SHEETS.resolve(id, variant, t),
-        ),
+        chipFailures(tagChipColors, (t) => (t === "--tint-ground" ? ground : value(t))),
         ground,
       ).toEqual([]);
   });

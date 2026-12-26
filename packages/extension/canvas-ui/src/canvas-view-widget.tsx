@@ -156,7 +156,7 @@ function AxisGizmo({
               "absolute flex items-center justify-center rounded-full font-semibold leading-none",
               "-translate-x-1/2 -translate-y-1/2 transition-transform hover:scale-115",
               end.sign === 1 ? "h-4 w-4 text-micro text-background" : "h-3 w-3 border-2",
-              end.view === null && "pointer-events-none",
+              "disabled:pointer-events-none disabled:kb-idle",
             )}
             style={{
               left: end.x,
@@ -166,7 +166,6 @@ function AxisGizmo({
                   ? axisInk(end.axis)
                   : `color-mix(in oklch, ${axisInk(end.axis)} 22%, transparent)`,
               borderColor: end.sign === 1 ? undefined : axisInk(end.axis),
-              opacity: end.view === null ? 0.35 : 1,
             }}
             onClick={() => {
               if (end.view !== null) onLook(end.view);

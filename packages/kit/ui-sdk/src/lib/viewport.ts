@@ -82,9 +82,9 @@ export function followVisibleArea(onChange: () => void): () => void {
   };
 }
 
-/** `visibleArea`, followed. */
-export function useVisibleArea(): VisibleArea {
-  const [area, setArea] = useState(visibleArea);
+/** `visibleArea`, followed, as the box of a `position: fixed` element that fills it. */
+export function useVisibleFrame() {
+  const [{ top, right, bottom, left }, setArea] = useState(visibleArea);
   useLayoutEffect(() => followVisibleArea(() => setArea(visibleArea())), []);
-  return area;
+  return { top, left, width: right - left, height: bottom - top };
 }

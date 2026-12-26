@@ -16,7 +16,7 @@ import type { Written } from "./use-canvas-comments";
 
 const ACTION = cn(
   "rounded-md px-2 py-1 text-meta text-faint-foreground hover:bg-foreground/5 hover:text-foreground",
-  "disabled:opacity-40 disabled:hover:bg-transparent",
+  "disabled:kb-idle disabled:hover:bg-transparent",
 );
 
 /** How wide the panel stands, CSS pixels. */

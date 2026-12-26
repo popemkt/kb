@@ -353,8 +353,9 @@ metafile output fails the collector. This check does not change release layout.
 ### Budgets
 
 A budget is a reviewed ceiling on a size that may grow: a package's public
-surface (`surface`), the CLI's eager graph (`cli-closure`), the page's eager
-bundle (`page-eager`). It is not debt, so it is not a ratchet lane, and the
+surface (`surface`), the CLI's eager graph (`cli-closure`), what every visit
+to the page downloads (`page-eager`: its eager bundle's `bytes` and
+`files`, and its query engine's `worker`). It is not debt, so it is not a ratchet lane, and the
 ledger holds no copy of what it measures; the measure is computed where it
 is checked, and the ceiling is the one statement of the limit.
 
@@ -1275,8 +1276,9 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   fact points at that declaration's node under `sys.extensions`
   (`sys.extension.<name>`), cardinality one. Its one carrier closes over
   the owners the host hands the index (`derivedWith({owners})`, fed by
-  `bundledDerived()` on every host that builds an index: the runtime's
-  open, the client, the page's replica), so an index handed none derives
+  `bundledSources()` on every host that builds an index: the runtime's
+  open, the client, the page's replica, which tells them to its engine
+  with the nodes), so an index handed none derives
   none, and a family node is never its own owner. It is never a prop:
   `node.get` shows nothing new, opening writes nothing, and a seed id that
   moves to another family's declaration answers its new owner on the next
@@ -2069,7 +2071,7 @@ children: [≥2 layouts], sizes?}`). A split inside a row is a column and
   from the catalog entry: it can name a host, whose default view it then
   is. The nodes a layout's panes open live inside that JSON, and are
   mentions of the layout all the same: core declares the field a carrier of
-  the reference relation (`refCarriers`, `layoutReferences`), so a node's
+  the reference relation (`refCarriers`, `LAYOUT_CARRIER`), so a node's
   References list every layout that shows it.
 - **A layout that contains itself stops at the first repeat.** Each pane
   of a dashboard draws its page through a slot shown for its location, and
@@ -3001,8 +3003,8 @@ same lane. One path to a client, whatever a node's provenance.
   | `[(/ 12 0 3) ?x]` | a function has no answer for some values, and the clause does not hold for them |
   | `[(quot 7 2 3) ?x]` | a call of too few arguments or too many is refused, and none is dropped |
   | `[(?p ?v)]` | a call names its function: a variable holds none |
-  | `[?n ?a _ _]` | a pattern has three places: a fact does not say which transaction it came with |
-  | `:in $ $old` | there is one graph, and no second source |
+  | `[?n ?a _ _]` | a pattern has three places: a fact does not say which transaction it came with (GAP [[01MASQV3F8CXQ39HRS0PHAKDJR]]) |
+  | `:in $ $old` | there is one graph, and no second source (GAP [[01MASQTYMYMRPVNNKW1NVGE4RE]]) |
   | `(or-join [[?n]] [?n :f/est 3] [?n :f/est 5]) [?n :node/id _]` | clauses wait for what they need, in whatever order they are written |
   | `(not [_ :f/est 99])` | an `or`, a `not` or a rule may name no variable, and is asked whether it holds |
   | `(up _ ?b)` | a rule is refused without what its head says has to be bound |
@@ -4536,8 +4538,9 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   selection. A server also follows changes
   proactively, reconciles its trusted schema and
   registry from one family snapshot, and announces that its manifest changed; old registries retire
-  only after their in-flight calls settle. Pages refresh the manifest on
-  connection and on that notification, then converge their plugin families.
+  only after their in-flight calls settle. Pages read the manifest again when
+  a connection or that notification names another one than they hold
+  ([Delivery](DESIGN-UI.md#delivery)), then converge their plugin families.
   Only the latest requested catalog may replace the current one. Install and
   update receipts report the live reload policy (`EXTENSION_RELOAD`).
   Trees live at `<data>/extensions/store/<hash-first-32>-<name>`, copied into
@@ -5261,7 +5264,9 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   `bundledDerived()` (`@kb/bundled`) is every bundled declaration's
   carriers on top of `CORE_DERIVED`, and every index a host builds is built
   with it — the server's (`openKbEffect`), the client's and the page's —
-  so References answer alike on both hosts.
+  so References answer alike on both hosts. The page's query engine runs in
+  a worker, which loads the carriers alone (`BUNDLED_CARRIERS`), not the
+  declarations; a test holds that list to what they declare.
 - **The seed is the root's fold, never a loaded registry.**
   `ensureSystemSeed(nodes, fold)` runs at open, before any registry
   exists. `openKbEffect` passes it the fold of the root's declarations
@@ -5661,7 +5666,7 @@ place that rule is applied. The `#canvas` tag
 declaration, [Extension families](#extension-families)).
 
 A canvas references what it shows. The family declares `sys.f.canvas` as
-a field that carries references (`refCarriers`, `canvasReferences` in
+a field that carries references (`refCarriers`, `CANVAS_CARRIER` in
 `@kb/canvas` `references.ts`): each card's `nodeId`, the node each item's
 `link` leads to, and both ends of each edge's `kbLink`. So the reference relation (`:node/mentions`, Data model → Refs) holds
 "this canvas references that node" exactly as it holds a `[[id]]` in
@@ -6181,7 +6186,7 @@ answers `{canvasId, items, edges, reported}`.
 | `render.views`                                                               | read  | list the docs view names available to `render.view`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `view.openings`                                                              | read  | every way a node opens, in order (its default, its view nodes, view types with its tags' defaults first), the default marked, each with its `ui.navigate` path                                                                                                                                                                                                                                                                                                                              |
 | `views.migrate`                                                              | write | rewrite a store written before view nodes to them and import `.kb/views` ([View nodes](#view-nodes))                                                                                                                                                                                                                                                                                                                                                                                        |
-| `kb.manifest`                                                                | read  | list every registered action as its manifest entry (MCP's `kb_manifest`), the view catalog and the extensions ([Extension families](#extension-families))                                                                                                                                                                                                                                                                                                                                   |
+| `kb.manifest`                                                                | read  | list every registered action as its manifest entry (MCP's `kb_manifest`), the view catalog and the extensions ([Extension families](#extension-families)). Each action says its input and output as JSON Schema, two thirds of the listing, unless the caller asks for none (`schemas: false`), as the page does                                                                                                                                                                            |
 | `extension.switch`                                                           | write | turn an extension that is not required on or off for this kb: the registry loads it, or leaves it out, from the next call ([Extension families](#extension-families))                                                                                                                                                                                                                                                                                                                                   |
 | `ext.docs.materialize` (alias `docs.materialize`)                            | write | render the docs views → write md (bundled extension)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `ext.docs.check` (alias `docs.check`)                                        | read  | materialize to memory, diff vs disk (bundled extension)                                                                                                                                                                                                                                                                                                                                                                                                                                     |

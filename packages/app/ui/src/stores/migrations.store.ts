@@ -11,10 +11,10 @@ import { create } from "zustand";
 import type { z } from "zod";
 import { MigrationListSchema } from "@kb/contracts";
 import { failureText } from "@kb/ui-sdk";
-import { latestRead } from "@/lib/latest-read";
-import { subscribeManifest } from "@/lib/manifest";
+import { servedManifest } from "@/lib/manifest";
 import { invoke } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
+import { serverReading } from "@/stores/server-reading";
 
 /** One migration as `migration.list` answers it. */
 export type MigrationRow = z.infer<typeof MigrationListSchema>["migrations"][number];
@@ -43,10 +43,14 @@ async function readList(): Promise<readonly MigrationRow[] | string> {
   }
 }
 
-/** Read the list again; only the latest reading publishes. */
-export const readMigrations = latestRead(readList, (reading) =>
-  useMigrationsStore.setState({ reading }),
+const list = serverReading(
+  readList,
+  (reading) => useMigrationsStore.setState({ reading }),
+  (reading) => typeof reading === "string",
 );
+
+/** Read the list again; only the latest reading publishes. */
+export const readMigrations = list.ask;
 
 /** The migrations of `reading` that are pending; none while it is unread or failed. */
 export function pendingOf(reading: MigrationsReading): readonly MigrationRow[] {
@@ -75,10 +79,11 @@ export function useMigrationWords(): string | null {
 }
 
 /**
- * Keep the reading current: read on mount and whenever the manifest is read
- * again (the families changed). While any family declares a migration, read
- * after each write as well, so a step taken on any surface moves the page.
- * With none declared, a write costs no reading.
+ * Keep the reading current: read once the page has a manifest, whose
+ * families declare the migrations, then as every reading of the server is
+ * (`serverReading`). While any family declares a migration, read after each
+ * write as well, so a step taken on any surface moves the page. With none
+ * declared, a write costs no reading.
  */
 export function useFollowMigrations(): void {
   const rev = useGraphStore((state) => state.rev);
@@ -87,8 +92,8 @@ export function useFollowMigrations(): void {
   );
   const seen = useRef(rev);
   useEffect(() => {
-    void readMigrations();
-    return subscribeManifest(() => void readMigrations());
+    if (servedManifest() !== null) void readMigrations();
+    return list.follow();
   }, []);
   useEffect(() => {
     if (seen.current === rev) return;

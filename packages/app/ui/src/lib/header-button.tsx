@@ -20,7 +20,7 @@ export function HeaderButton({ label, title = label, className, ...rest }: Heade
       aria-label={label}
       title={title}
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-md text-mark-foreground transition-colors duration-100 enabled:hover:bg-foreground/5 enabled:hover:text-muted-foreground disabled:opacity-40 pointer-coarse:size-11",
+        "flex size-6 shrink-0 items-center justify-center rounded-md text-mark-foreground transition-colors duration-100 enabled:hover:bg-foreground/5 enabled:hover:text-muted-foreground disabled:kb-idle pointer-coarse:size-11",
         className,
       )}
       {...rest}

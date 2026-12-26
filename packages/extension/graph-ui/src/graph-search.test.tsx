@@ -87,7 +87,11 @@ describe("the graph's search box", () => {
     container.remove();
   });
 
-  const draw = (renderer: RendererKey<unknown> = Force2dView) =>
+  const onClearSelection = vi.fn();
+  const draw = (
+    renderer: RendererKey<unknown> = Force2dView,
+    selectedNodeId: string | null = null,
+  ) =>
     act(() =>
       root.render(
         createElement(GraphCanvasFrame, {
@@ -100,9 +104,9 @@ describe("the graph's search box", () => {
             reset: () => {},
             focusNode,
           },
-          selectedNodeId: null,
+          selectedNodeId,
           selection: null,
-          onClearSelection: () => {},
+          onClearSelection,
           onOpenNode: () => {},
           onSearchChange,
           onArrive,
@@ -215,5 +219,30 @@ describe("the graph's search box", () => {
     expect(onSearchChange).toHaveBeenLastCalledWith(null);
     await press("/", window);
     expect(box()?.value).toBe("");
+  });
+
+  it("Escape from one of the box's own buttons closes it too", async () => {
+    draw();
+    await press("/", window);
+    await type("rule");
+    const next = container.querySelector<HTMLButtonElement>('button[aria-label="Next match"]');
+    act(() => next?.focus());
+    await press("Escape", next);
+    expect(box()).toBeNull();
+    expect(onClearSelection).not.toHaveBeenCalled();
+  });
+
+  it("Escape on the graph lets go of the selected node, then of the search", async () => {
+    draw(Force2dView, "n.rule");
+    await press("/", window);
+    await type("rule");
+    act(() => box()?.blur());
+    await press("Escape", document.body);
+    expect(onClearSelection).toHaveBeenCalledTimes(1);
+    expect(box()?.value).toBe("rule");
+    draw();
+    await press("Escape", document.body);
+    expect(box()).toBeNull();
+    expect(onSearchChange).toHaveBeenLastCalledWith(null);
   });
 });

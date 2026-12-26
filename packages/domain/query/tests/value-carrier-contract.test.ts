@@ -15,7 +15,6 @@ import {
   derivedWith,
   inThreadPort,
   RemoteIndex,
-  type DerivedRef,
   type ValueRefCarrier,
 } from "@kb/query";
 
@@ -26,11 +25,16 @@ function node(id: string, props: KbNode["props"] = {}): KbNode {
 const str = (v: string) => [{ t: "str" as const, v }];
 const typed = (type: string) => ({ [SYSTEM_IDS.fieldTypeField]: [{ t: "ref" as const, v: type }] });
 
+/** What a host gives an index of these: the carriers under test. */
+interface Sources {
+  readonly carriers: readonly ValueRefCarrier[];
+}
+
 /** A date value names the node `day.<date>`, in whichever field holds it, while that field is a date. */
 const DATES: ValueRefCarrier = {
   refsOf: (value, field) => (field.type === "date" && value.t === "str" ? [`day.${value.v}`] : []),
 };
-const DERIVED = derivedWith({ carriers: [DATES] });
+const DERIVED: Sources = { carriers: [DATES] };
 
 const MENTIONS =
   "[:find ?id ?target :where [?n :node/id ?id] [?n :node/mentions ?t] [?t :node/id ?target]]";
@@ -45,9 +49,9 @@ interface Subject {
 
 const sortedRows = (rows: unknown[][]) => rows.map((row) => row.join(" ")).toSorted();
 
-const INDEXES: Record<string, (nodes: KbNode[], derived: readonly DerivedRef[]) => Subject> = {
-  DataScript: (nodes, derived) => {
-    const index = new GraphIndex(nodes, { derived });
+const INDEXES: Record<string, (nodes: KbNode[], sources: Sources) => Subject> = {
+  DataScript: (nodes, sources) => {
+    const index = new GraphIndex(nodes, { derived: derivedWith(sources) });
     return {
       mentions: () => Promise.resolve(sortedRows(index.runDatalog(MENTIONS))),
       referencesOf: (n) => index.referencesOf(n),
@@ -55,11 +59,11 @@ const INDEXES: Record<string, (nodes: KbNode[], derived: readonly DerivedRef[]) 
       applyTx: (tx) => index.applyTx(tx),
     };
   },
-  remote: (nodes, derived) => {
+  remote: (nodes, sources) => {
     const index = new RemoteIndex(
       nodes,
-      derived,
-      () => inThreadPort({ derived }, () => performance.now(), queueMicrotask),
+      sources,
+      () => inThreadPort(sources, () => performance.now(), queueMicrotask),
       {
         set: (run, ms) => {
           const handle = setTimeout(run, ms);
@@ -181,7 +185,7 @@ for (const [name, make] of Object.entries(INDEXES))
     });
 
     test("a carrier that names one field reads that field only", async () => {
-      const only = derivedWith({ carriers: [{ ...DATES, field: "f.note" }] });
+      const only = { carriers: [{ ...DATES, field: "f.note" }] };
       const index = make(
         [
           node("f.due", typed(SYSTEM_IDS.ftDate)),
@@ -196,14 +200,14 @@ for (const [name, make] of Object.entries(INDEXES))
   });
 
 /** A date value names the nodes whose `f.key` is that date, whatever their ids. */
-const KEYED = derivedWith({
+const KEYED: Sources = {
   carriers: [
     {
       refsOf: (value, field) =>
         field.type === "date" && value.t === "str" ? [{ field: "f.key", value: value.v }] : [],
     },
   ],
-});
+};
 const keyed = (id: string, key?: string) =>
   node(id, key === undefined ? {} : { "f.key": str(key) });
 

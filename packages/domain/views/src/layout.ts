@@ -166,12 +166,15 @@ function pathIds(path: string): NodeId[] {
  * field as a carrier of that relation with it (`refCarriers`), so a node's
  * References list every layout that shows it.
  */
-export function layoutReferences(value: PropValue): NodeId[] {
+function layoutReferences(value: PropValue): NodeId[] {
   const layout = paramsFromProps(LayoutView, { [SYSTEM_IDS.layoutField]: [value] }, null, () => {});
   return Result.isSuccess(layout)
     ? layoutPanes(layout.success.root).flatMap(({ path }) => pathIds(path))
     : [];
 }
+
+/** The layout field as a carrier of the reference relation: what core declares. */
+export const LAYOUT_CARRIER = { field: SYSTEM_IDS.layoutField, refsOf: layoutReferences };
 
 /**
  * A node, shown in its default view, or through one view (`view`: a view node

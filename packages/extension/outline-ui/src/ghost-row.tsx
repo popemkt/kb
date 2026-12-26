@@ -9,7 +9,7 @@ import type { ComponentProps } from "react";
 import { AddRow } from "@kb/ui-sdk";
 import { useRowPart } from "./row-rest";
 
-/** `atRest`: a page's own, and the first row's place in an empty query; any other shows when it is pointed at. */
+/** `atRest`: the first row's place, on an empty page or in an empty query; any other shows when it is pointed at. */
 export function GhostRow({
   depth,
   atRest = false,

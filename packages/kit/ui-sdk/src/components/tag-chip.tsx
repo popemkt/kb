@@ -10,13 +10,13 @@ import { useRowTab } from "./row-tab";
 /**
  * A chip's box: the pill that fills the text line box (`.kb-tag`), tinted by
  * `tagChipColors`. Every chip that stands for a node — a tag, an option — is
- * this box, so they read as one kind of thing. The pointer draws an edge in
- * the chip's own ink: its name keeps the contrast it has at rest.
+ * this box, so they read as one kind of thing. At rest its ink is whole, and
+ * the pointer fades the pill (DESIGN-UI.md → Design tokens → Inks).
  */
 const CHIP_CLASS = cn(
   "inline-flex max-w-full items-center rounded-sm px-1.5 py-0",
   "kb-tag select-none whitespace-nowrap",
-  "inset-ring-1 inset-ring-transparent transition-shadow hover:inset-ring-current/40",
+  "transition-opacity hover:opacity-70",
 );
 
 /**
@@ -95,7 +95,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
             type="button"
             className={cn(
               "flex size-full items-center justify-center rounded-sm",
-              "inset-ring-1 inset-ring-transparent transition-shadow hover:inset-ring-current/40",
+              "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
             )}
             onClick={(e) => {
               e.stopPropagation();

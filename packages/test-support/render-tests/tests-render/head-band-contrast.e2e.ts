@@ -66,9 +66,11 @@ const NEAR = 2;
  * while the frame has not settled, so a loaded macOS runner (the harness for
  * the next test boots beside this one) does not fail it, and a frame that
  * never settles still does. Playwright's 5 s default is shorter than a
- * screenshot pair takes there (run 43987386291).
+ * screenshot pair takes there (run 43987386291). With no GPU, the Wolf
+ * medallion's first frame holds the next screenshot back for 19 s on four
+ * CPUs, and for more than 20 on a slower runner (run 52015393767).
  */
-const SETTLE = 20_000;
+const SETTLE = 60_000;
 
 const ref = (v: string) => ({ t: "ref", v });
 
@@ -511,6 +513,8 @@ const heads =
   bundledSeed("2026-01-01T00:00:00.000Z").find((node) => node.id === SYSTEM_IDS.backdropHeadField)
     ?.children ?? [];
 expect(heads).toHaveLength(2);
+// GAP [[01MAT8R4293275MJ59BDN8YV38]] With no GPU, a WebGPU backdrop is missing
+// from the screenshots, and its words are read over the page's plain ground.
 for (const head of heads) {
   for (const option of backdropOptions) {
     test(`head band ${head} ${option}: the words keep AA contrast over the backdrop`, async ({

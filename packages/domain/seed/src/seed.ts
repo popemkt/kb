@@ -13,6 +13,8 @@ import {
   MOTION_STYLES,
   motionEffectFieldId,
   motionOptionId,
+  TEXT_CONTRASTS,
+  TEXT_CONTRAST_OPTION_IDS,
   type MotionOptionSetting,
   type MotionSettings,
 } from "@kb/appearance";
@@ -610,6 +612,18 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     configuresCore,
   );
   /*
+   * The page's text contrast (DESIGN-UI.md → Design tokens → Inks → Text
+   * contrast): a setting of core's node beside the design system, an option
+   * set of levels, unset by default.
+   */
+  const textContrastOptions = TEXT_CONTRASTS.map((level) =>
+    mk(TEXT_CONTRAST_OPTION_IDS[level], level),
+  );
+  const textContrastField: KbNode = {
+    ...singleField(SYSTEM_IDS.textContrastField, "text contrast", "ref", configuresCore),
+    children: textContrastOptions.map((option) => option.id),
+  };
+  /*
    * How many backups of the store a machine keeps (DESIGN.md → Storage →
    * Backups): a setting of core's node, seeded with no value, so the
    * default applies until a person sets one.
@@ -779,6 +793,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     backdropArtField,
     backdropVariantField,
     designSystemField,
+    textContrastField,
+    ...textContrastOptions,
     backupsKeptField,
     backupPinField,
     ...migrationFields,

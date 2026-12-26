@@ -129,6 +129,8 @@ export class SubscriptionHub {
   /** This hub, among every hub a root has had: what keeps a version from naming two graphs. */
   private readonly instance = crypto.randomUUID();
   private kept: VersionedJson | null = null;
+  /** How often the manifest moved under this hub ({@link manifestChanged}). */
+  private manifests = 0;
   /**
    * Each node's JSON, from when the graph was sent with it. A write replaces
    * a node, so a graph sent after an edit writes out what the edit wrote and
@@ -174,11 +176,22 @@ export class SubscriptionHub {
     Effect.runFork(this.screens.dispose());
   }
 
+  /**
+   * The manifest this server stands at, by name: another one after each
+   * {@link manifestChanged}, and in another server process.
+   */
+  get manifest(): string {
+    return `${this.instance}.${this.manifests}`;
+  }
+
   /** Runtime definitions moved without a node delta; answers still follow the index. */
   manifestChanged(): Effect.Effect<void> {
-    return this.broadcast({ op: "manifest-changed" }).pipe(
-      Effect.andThen(this.publishRows(this.ctx.log.head)),
-    );
+    return Effect.suspend(() => {
+      this.manifests += 1;
+      return this.broadcast({ op: "manifest-changed", manifest: this.manifest }).pipe(
+        Effect.andThen(this.publishRows(this.ctx.log.head)),
+      );
+    });
   }
 
   /**
@@ -249,7 +262,12 @@ export class SubscriptionHub {
     this.forgetSubscriptions(clientId);
     this.clients.set(clientId, { send, deliver, caller, watchTx: false, subs: new Map() });
     const greeting: ServerMessage[] = [
-      { op: "hello", rev: this.ctx.log.head, protocol: WIRE_PROTOCOL },
+      {
+        op: "hello",
+        rev: this.ctx.log.head,
+        protocol: WIRE_PROTOCOL,
+        manifest: this.manifest,
+      },
       {
         op: "person",
         person: caller.person === null ? null : personOnWire(caller.person),

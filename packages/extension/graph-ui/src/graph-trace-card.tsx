@@ -140,7 +140,7 @@ function CardAction({
     <div className="flex gap-2 pt-0.5">
       <button
         type="button"
-        className="rounded-md bg-foreground/[0.06] px-2.5 py-1 text-label font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground disabled:opacity-50"
+        className="rounded-md bg-foreground/[0.06] px-2.5 py-1 text-label font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground disabled:kb-idle"
         disabled={disabled}
         onClick={onClick}
       >

@@ -23,7 +23,7 @@ import {
 } from "@kb/contracts";
 import { displayDefaultId, displaySettingIds, viewOptionId } from "@kb/model";
 import { definePlugin, type Plugin } from "@kb/plugin";
-import { dateDayReferences } from "./dated.ts";
+import { DATE_CARRIER } from "./dated.ts";
 import { DAYS_IDS } from "./ids.ts";
 import { daysSeed } from "./seed.ts";
 import { TODAY_ACTION } from "./today.ts";
@@ -87,7 +87,7 @@ export const daysExtension = defineExtension({
     ],
   },
   retires: RETIRED_DAY_PAGE.map((from) => ({ from })),
-  refCarriers: [{ refsOf: dateDayReferences }],
+  refCarriers: [DATE_CARRIER],
 });
 
 /**

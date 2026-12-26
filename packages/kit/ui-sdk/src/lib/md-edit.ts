@@ -274,11 +274,11 @@ export function isCanonicalInline(el: HTMLElement, text: string, refs: RefLook):
 export function readInlineInput(el: HTMLElement, refs: RefLook): { text: string; caret: number } {
   const text = serializeEditable(el);
   const caret = getCaretSerializedOffset(el);
-  if (!isCanonicalInline(el, text, refs)) {
+  if (isCanonicalInline(el, text, refs)) revealMarkupAtSelection(el);
+  else {
     renderInlineMarkdown(el, text, refs);
     setCaretSerializedOffset(el, caret);
   }
-  revealMarkupAtSelection(el);
   return { text, caret };
 }
 
@@ -315,15 +315,19 @@ export function insertLineBreak(el: HTMLElement): void {
   el.dispatchEvent(new view.Event("input", { bubbles: true }));
 }
 
-/**
- * Reveal the markup of every formatted segment the selection touches — a
- * caret at either edge of `**b**` counts — and hide the rest. Both sides are
- * measured as serialized offsets, so a caret resting in a hidden mark and one
- * resting in the text beside it agree.
- */
+/** Reveal the markup the selection touches ({@link revealMarkup}), wherever the browser moved it. */
 export function revealMarkupAtSelection(el: HTMLElement): void {
   const sel = window.getSelection();
-  const range = sel !== null && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+  revealMarkup(el, sel !== null && sel.rangeCount > 0 ? sel.getRangeAt(0) : null);
+}
+
+/**
+ * Reveal the markup of every formatted segment `range` touches — a caret at
+ * either edge of `**b**` counts — and hide the rest. Both sides are measured
+ * as serialized offsets, so a caret resting in a hidden mark and one resting
+ * in the text beside it agree.
+ */
+function revealMarkup(el: HTMLElement, range: Range | null): void {
   const inside = range !== null && el.contains(range.startContainer);
   const from = inside
     ? serializedOffsetOfBoundary(el, range.startContainer, range.startOffset)
@@ -496,26 +500,21 @@ export function selectedSpan(el: HTMLElement): { start: number; end: number } | 
 export function heldSelection(el: HTMLElement): () => void {
   const end = getCaretSerializedOffset(el);
   const start = selectedSpan(el)?.start ?? end;
-  return () => {
-    setCaretSerializedOffset(el, start);
-    const selection = el.ownerDocument.getSelection();
-    if (start === end || selection === null) return;
-    const { anchorNode, anchorOffset } = selection;
-    setCaretSerializedOffset(el, end);
-    const { focusNode, focusOffset } = selection;
-    if (anchorNode === null || focusNode === null) return;
-    selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
-  };
+  return () => selectSerialized(el, start, end);
 }
 
 function inMark(node: Text): boolean {
   return node.parentElement?.classList.contains(INLINE_TEXT_CLASSES.mark) === true;
 }
 
-/** A place the caret can rest; `plain` is text outside markup. */
+/** A place in the DOM the caret can rest. */
 interface CaretPlace {
   readonly container: Node;
   readonly offset: number;
+}
+
+/** One of the places at an offset; `plain` is text outside markup. */
+interface CaretCandidate extends CaretPlace {
   readonly plain: boolean;
 }
 
@@ -524,7 +523,7 @@ interface CaretPlace {
  * code that a line closes, where no line of the code stands but the closing
  * line does.
  */
-function placeIn(node: Text, offset: number): CaretPlace[] {
+function placeIn(node: Text, offset: number): CaretCandidate[] {
   const pastCode =
     offset === node.data.length &&
     node.data.endsWith("\n") &&
@@ -533,8 +532,28 @@ function placeIn(node: Text, offset: number): CaretPlace[] {
   return pastCode ? [] : [{ container: node, offset, plain: !inMark(node) }];
 }
 
+/** Place the caret at a serialized offset, and reveal the markup it lands in. */
+export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
+  selectSerialized(el, pos, pos);
+}
+
 /**
- * Place the caret at a serialized offset, skipping over pills.
+ * Select from one serialized offset to another, the markup there revealed
+ * first: WebKit settles where a caret types as it is put, and one put past a
+ * `**` still hidden types before it, inside the formatting it ends.
+ */
+function selectSerialized(el: HTMLElement, start: number, end: number): void {
+  const [from, to] = [caretPlaceAt(el, start), caretPlaceAt(el, end)];
+  const range = document.createRange();
+  range.setStart(from.container, from.offset);
+  range.setEnd(to.container, to.offset);
+  revealMarkup(el, range);
+  window.getSelection()?.setBaseAndExtent(from.container, from.offset, to.container, to.offset);
+}
+
+/**
+ * Where the caret rests at a serialized offset, past any pill; past the end,
+ * after the last content.
  *
  * An offset on a boundary has several DOM positions — the end of one text
  * node and the start of the next — and where the caret rests decides where
@@ -542,10 +561,10 @@ function placeIn(node: Text, offset: number): CaretPlace[] {
  * into the text beside a segment or inside its formatting, never into its
  * `**`, which would cost a rebuild for nothing.
  */
-export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
+function caretPlaceAt(el: HTMLElement, pos: number): CaretPlace {
   const state = { remaining: Math.max(0, pos), stop: false };
   /** Every DOM position at the offset, in document order. */
-  const candidates: CaretPlace[] = [];
+  const candidates: CaretCandidate[] = [];
 
   const visit = (node: Node): void => {
     if (state.stop) return;
@@ -600,18 +619,8 @@ export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
 
   for (const child of Array.from(el.childNodes)) visit(child);
 
-  const pick = candidates.find((c) => c.plain) ?? candidates[0];
-  if (pick) selectRange(pick.container, pick.offset);
-  // Past the end: park the caret after the last content.
-  else selectRange(el, el.childNodes.length);
-}
-
-function selectRange(container: Node, offset: number): void {
-  const sel = window.getSelection();
-  if (!sel) return;
-  const range = document.createRange();
-  range.setStart(container, offset);
-  range.collapse(true);
-  sel.removeAllRanges();
-  sel.addRange(range);
+  return (
+    candidates.find((c) => c.plain) ??
+    candidates[0] ?? { container: el, offset: el.childNodes.length }
+  );
 }

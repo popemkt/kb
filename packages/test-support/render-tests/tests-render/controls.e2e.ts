@@ -6,7 +6,7 @@
 // mark is still the mark's, and on a device that forces its own colours what
 // is chosen and what is a colour still say so.
 import type { Locator, Page } from "playwright/test";
-import { expect, ringLostOn, settledBox, test } from "./harness-test.ts";
+import { expect, focusByKeys, ringLostOn, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const HELD = "render.controls.held";
@@ -61,6 +61,17 @@ async function openWithBox(page: Page): Promise<Locator> {
   return box;
 }
 
+/** How much of an element is seen, in percent: its own opacity over that of everything it stands in. */
+const opacityOf = (element: Locator) =>
+  expect.poll(() =>
+    element.evaluate((el) => {
+      let share = 1;
+      for (let at: Element | null = el; at !== null; at = at.parentElement)
+        share *= Number(getComputedStyle(at).opacity);
+      return Math.round(share * 100);
+    }),
+  );
+
 /** One field set to the node `v`. */
 const linked = (field: string, v: string) => [{ field, value: { t: "ref", v } }];
 
@@ -70,8 +81,7 @@ test("a choice from a set shows that it opens, and that it has the focus", async
   const box = choice.locator("..");
   await expect(box.locator("svg")).toBeVisible();
   expect((await ringOf(box)).drawn).toMatch(/^none/);
-  await page.keyboard.press("Shift");
-  await choice.focus();
+  await focusByKeys(choice);
   expect(await ringOf(box)).toEqual({ drawn: "solid 2px", own: true });
 });
 
@@ -113,6 +123,44 @@ test.describe("the ring is whole", () => {
     });
     expect(await ringLostOn(control)).toEqual([]);
   });
+});
+
+test("a tag's pill fades under the pointer, and its remove comes up", async ({ page }) => {
+  const said = await page.request.post("/api/action", {
+    data: {
+      id: "node.add",
+      input: { id: "ch.row", text: "A row", parent: ROOT, tags: ["render.fixture.tag"] },
+    },
+  });
+  expect(((await said.json()) as { status: string }).status).toBe("succeeded");
+  await page.goto(`/node/${ROOT}`);
+  const chip = page.locator('[data-node-id="ch.row"] [data-tag-chip]').first();
+  const remove = chip.locator("[data-tag-remove]");
+  await opacityOf(chip).toBe(100);
+  await expect(remove).toHaveCSS("pointer-events", "none");
+  await chip.hover({ position: { x: 24, y: 8 } });
+  await opacityOf(chip).toBe(70);
+  await opacityOf(remove).toBe(42);
+  await remove.hover();
+  await opacityOf(remove).toBe(70);
+  await expect(chip).toHaveCSS("box-shadow", "none");
+});
+
+test("what cannot act fades by one amount, and once, its words with it", async ({ page }) => {
+  await page.goto(`/node/${ROOT}`);
+  await opacityOf(page.locator("header button:disabled").first()).toBe(40);
+
+  await page.locator('[role="treeitem"]').nth(1).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+Shift+c");
+  const dialog = page.getByRole("dialog", { name: "Copy as…" });
+  const box = dialog.getByRole("checkbox", { name: "Include fields and tags" });
+  await dialog.getByRole("radio", { name: /^Markdown/ }).click();
+  await opacityOf(box).toBe(100);
+  await dialog.getByRole("radio", { name: /^Plain text/ }).click();
+  await expect(box).toBeDisabled();
+  await opacityOf(box).toBe(40);
+  await opacityOf(dialog.getByText("Include fields and tags")).toBe(40);
 });
 
 test("a fold opens by the app's caret, not the browser's", async ({ page }) => {

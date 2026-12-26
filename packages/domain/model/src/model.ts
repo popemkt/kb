@@ -390,6 +390,11 @@ export const SYSTEM_IDS = {
    */
   designSystemField: "sys.f.design-system",
   /**
+   * How far the page's words stand from its ground (`text-contrast.ts`): a
+   * ref to one of its field's children. A setting of core's node.
+   */
+  textContrastField: "sys.f.text-contrast",
+  /**
    * How many backups of this store a machine keeps (DESIGN.md → Storage →
    * Backups): a number, a setting of core's node; unset is the default.
    */

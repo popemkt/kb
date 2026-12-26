@@ -6,15 +6,17 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { present } from "@kb/model";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { present, SYSTEM_IDS } from "@kb/model";
 import {
   asInstance,
   getCaretSerializedOffset,
   outlineHostOfPane,
   outlineInstanceKey,
   PaneContext,
+  projectedRowKey,
   syncUiPlugins,
+  WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import {
@@ -126,11 +128,73 @@ describe("the page's keyboard", () => {
     const before = rowsOf(PAGE);
     await press("Enter");
     expect(rowsOf(PAGE)).toHaveLength(before.length + 1);
+    expect(store().activeNodeId).toBe(rowsOf(PAGE).at(-1));
     await press("Escape");
-    await press("Escape");
-    await settle();
     expect(rowsOf(PAGE)).toEqual(before);
+    await press("Escape");
     expect(document.activeElement).toBe(column());
+  });
+
+  it("goes on below the row it was last on, by Enter and by typing", async () => {
+    await open();
+    const [first] = rowsOf(PAGE);
+    const letGoOf = async (id: string) => {
+      await act(async () => store().selectNode(id));
+      await press("Escape");
+      expect(store().selectedNodeId).toBeNull();
+    };
+    await letGoOf(present(first, "a first row"));
+    await press("Enter");
+    const made = present(store().activeNodeId, "the new row");
+    expect(rowsOf(PAGE).slice(0, 2)).toEqual([first, made]);
+    await press("Escape");
+    await letGoOf(present(first, "a first row"));
+    await press("a");
+    expect(rowsOf(PAGE).slice(0, 2)).toEqual([first, store().activeNodeId]);
+    expect(document.activeElement?.textContent).toBe("a");
+  });
+
+  describe("last on a query's result, whose node is on another page", () => {
+    const query = "n.found";
+    const found = `[:find ?id :where [?n :node/id ?id] [?n :node/id "n.root-b"]]`;
+    const pasted = async (text: string): Promise<void> => {
+      const event = new dom.Event("paste", { bubbles: true, cancelable: true });
+      const getData = (format: string) => (format === "text/plain" ? text : "");
+      Object.defineProperty(event, "clipboardData", {
+        value: { files: [], types: ["text/plain"], getData },
+      });
+      await act(async () => void column().dispatchEvent(event as unknown as Event));
+      await settle();
+    };
+
+    it.each<[string, () => Promise<void>, string]>([
+      ["typing", () => press("a"), "a"],
+      ["Enter", () => press("Enter"), ""],
+      ["a paste", () => pasted("said"), "said"],
+    ])("%s goes on at the end of the page the person is on", async (_how, write, text) => {
+      const props = { [SYSTEM_IDS.queryField]: [{ t: "str" as const, v: found }] };
+      const wires = fixtureGraph.nodes.map((node) =>
+        node.id === PAGE ? { ...node, children: [...node.children, query] } : node,
+      );
+      const like = present(fixtureGraph.nodes[0], "a node");
+      const added = { ...like, id: query, text: "Found", props, children: [] };
+      useGraphStore.getState().hydrateFromWire([...wires, added], 1, "fixtures");
+      useGraphStore.getState().zoomTo(PAGE);
+      await open();
+      await act(async () => store().toggleCollapse(keyOf(query)));
+      const key = projectedRowKey(query, "n.root-b");
+      await vi.waitFor(() => expect(store().getVisibleInstances().at(-1)?.instanceKey).toBe(key));
+      const others = rowsOf(WORKSPACE_ROOT_ID);
+      const rows = rowsOf(PAGE);
+      await act(async () => store().selectNode("n.root-b", key));
+      await press("Escape");
+      expect(document.activeElement).toBe(column());
+      await write();
+      // The node that was found is on another page, which stays as it was.
+      expect(rowsOf(WORKSPACE_ROOT_ID)).toEqual(others);
+      expect(rowsOf(PAGE)).toEqual([...rows, store().activeNodeId]);
+      expect(document.activeElement?.textContent).toBe(text);
+    });
   });
 
   it("comes back after Escape, and the arrows find the row that was left, else the ends", async () => {

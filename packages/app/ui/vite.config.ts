@@ -41,6 +41,80 @@ function compactRawSheets(): Plugin {
   };
 }
 
+/**
+ * Phosphor ships each icon in six weights, all in one module. kb draws four;
+ * these two would be downloaded with every icon and never drawn.
+ */
+const UNDRAWN_WEIGHTS: ReadonlySet<unknown> = new Set(["thin", "light"]);
+
+/**
+ * Leaves {@link UNDRAWN_WEIGHTS} out of each icon's module, and fails on a kb
+ * module that asks for one, since it would draw nothing.
+ */
+function drawnIconWeights(): Plugin {
+  return {
+    name: "kb:drawn-icon-weights",
+    enforce: "pre",
+    transform(code, id) {
+      if (!/\/@phosphor-icons\/react\/dist\/defs\/[^/]+\.js$/.test(id)) {
+        const asked = /\bweight\s*[=:]\s*\{?\s*"(\w+)"/g;
+        if (code.includes("@phosphor-icons/react"))
+          for (const [, weight] of code.matchAll(asked))
+            if (UNDRAWN_WEIGHTS.has(weight))
+              this.error(`${id} asks for an icon in ${weight}, which the page does not carry`);
+        return null;
+      }
+      // An icon's module is one map: `new Map([["thin", <element>], …])`.
+      const map = this.parse(code)
+        .body.flatMap((statement) =>
+          statement.type === "VariableDeclaration" ? statement.declarations : [],
+        )
+        .flatMap(({ init }) => (init?.type === "NewExpression" ? init.arguments : []))
+        .find((argument) => argument.type === "ArrayExpression");
+      if (map === undefined) return null;
+      const drawn = map.elements.flatMap((entry) => {
+        if (entry?.type !== "ArrayExpression") return [];
+        const [weight] = entry.elements;
+        const undrawn = weight?.type === "Literal" && UNDRAWN_WEIGHTS.has(weight.value);
+        return undrawn ? [] : [code.slice(entry.start, entry.end)];
+      });
+      return {
+        code: `${code.slice(0, map.start)}[${drawn.join(",")}]${code.slice(map.end)}`,
+        map: null,
+      };
+    },
+  };
+}
+
+/** zod's words in every language but English, which the page speaks (`src/main.tsx`). */
+const OTHER_LANGUAGES = /\/zod\/v4\/locales\/(?!en\.js$)/;
+
+/**
+ * What every page loads comes in two files (DESIGN-UI.md → Delivery): kb's
+ * own code, and the libraries, which a release that moves only kb's code can
+ * leave as they are. Left to itself the bundler cuts it by which lazy pages
+ * share a module, into dozens of files, each a request and a compression of
+ * its own.
+ *
+ * `$initial` is what the entry imports, however little of it is used, so
+ * zod's words in other languages are left out by name: only an extension's
+ * page half may name them (`src/page-modules.ts`), and they come with it.
+ * Nothing the entry runs reads them, so no group has to follow what its
+ * modules import.
+ */
+const pageFile = (name: string, test: (id: string) => boolean) => ({
+  name,
+  tags: ["$initial" as const],
+  test,
+});
+const PAGE_FILES = {
+  includeDependenciesRecursively: false,
+  groups: [
+    pageFile("kb", (id) => !id.includes("/node_modules/")),
+    pageFile("libraries", (id) => id.includes("/node_modules/") && !OTHER_LANGUAGES.test(id)),
+  ],
+};
+
 export default defineConfig({
   // Own lint/check block is required: without it, `vp` walks up to
   // the root vite.config.ts and inherits `lint.ignorePatterns: ["ui/**"]`,
@@ -57,13 +131,14 @@ export default defineConfig({
     // Prefer explicit `--no-fmt` in scripts; keep fmt off by default here too.
     fmt: false,
   },
-  plugins: [tailwindcss(), react(), compactRawSheets()],
+  plugins: [tailwindcss(), react(), compactRawSheets(), drawnIconWeights()],
   build: {
     // `/assets/*` is the kb media route (.kb/assets) on the server; keep the
     // bundler's hashed output out of that namespace or index.html 404s. The
     // server keeps every file under it for good (DESIGN-UI.md → Delivery),
     // so whatever is written here must be named by its digest.
     assetsDir: "static",
+    rolldownOptions: { output: { codeSplitting: PAGE_FILES } },
   },
   resolve: {
     alias: {

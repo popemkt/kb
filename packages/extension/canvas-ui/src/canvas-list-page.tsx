@@ -35,7 +35,7 @@ export function CanvasListPage() {
         <button
           type="button"
           disabled={busy}
-          className="rounded-md border border-border px-3 py-1.5 text-meta text-muted-foreground hover:bg-foreground/5 disabled:opacity-50"
+          className="rounded-md border border-border px-3 py-1.5 text-meta text-muted-foreground hover:bg-foreground/5 disabled:kb-idle"
           onClick={() => void onNew()}
         >
           New canvas

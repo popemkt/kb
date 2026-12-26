@@ -104,7 +104,7 @@ function MenuPanel({
       setStep(next.step);
     }
   };
-  const keys = usePickerKeys({ rows, query, scope: step ?? "", onPick: pick, onCancel: onClose });
+  const keys = usePickerKeys({ rows, query, scope: step ?? "", onPick: pick });
   // With no search box the panel itself has the keyboard.
   useEffect(() => {
     if (!searched) panel.current?.focus({ preventScroll: true });

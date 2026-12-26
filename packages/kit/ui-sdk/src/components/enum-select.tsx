@@ -91,7 +91,7 @@ function ShortSelect<T extends string>(props: EnumSelectProps<T>) {
   return (
     <span
       title={title}
-      className={cn(BOX, "relative has-focus-visible:kb-ring has-disabled:opacity-50", className)}
+      className={cn(BOX, "relative has-focus-visible:kb-ring has-disabled:kb-idle", className)}
     >
       <span aria-hidden className="contents">
         <Face {...props} />
@@ -140,7 +140,7 @@ function SearchedSelect<T extends string>(props: EnumSelectProps<T>) {
           e.preventDefault();
           setOpen(true);
         }}
-        className={cn(BOX, "disabled:opacity-50", className)}
+        className={cn(BOX, "disabled:kb-idle", className)}
       >
         <Face {...props} />
       </button>
@@ -190,7 +190,6 @@ function OptionPanel<T extends string>({
     query,
     columns,
     onPick: (row) => pick(row?.id),
-    onCancel: onClose,
   });
   return (
     <div

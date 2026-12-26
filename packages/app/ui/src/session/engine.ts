@@ -5,7 +5,7 @@
  * (DESIGN-UI.md → Replica queries). A host with no workers (a test's page)
  * provides the engine in its own thread instead (`provideEngine`).
  */
-import { bundledDerived } from "@kb/bundled";
+import { bundledSources } from "@kb/bundled";
 import type { KbNode } from "@kb/model";
 import {
   type EnginePort,
@@ -52,9 +52,10 @@ export const pageClock: AnswerClock = { now: () => Date.now(), set: pageTimers.s
 /**
  * The page's replica over `nodes`: the node set here, its engine behind the
  * port the page provides, deriving what the bundled families declare
- * (`bundledDerived`), as the server's index does, so References agree.
+ * (`bundledSources`), as the server's index does, so References agree.
+ * The engine is told who owns each seeded node with the nodes.
  */
 export function replicaOver(nodes: readonly KbNode[]): RemoteIndex {
   // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]] the page and client derive ownership from the bundled fold only
-  return new RemoteIndex(nodes, bundledDerived(), () => spawn(), pageTimers);
+  return new RemoteIndex(nodes, bundledSources(), () => spawn(), pageTimers);
 }

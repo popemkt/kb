@@ -184,7 +184,7 @@ function Field({
     <fieldset
       disabled={reason !== undefined}
       title={reason}
-      className="mb-2.5 flex flex-col gap-1 disabled:opacity-40"
+      className="mb-2.5 flex flex-col gap-1 disabled:kb-idle"
     >
       <span className="text-label text-faint-foreground">{label}</span>
       {children}
@@ -247,12 +247,11 @@ function Toggle({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label
-      title={reason}
-      className="mb-1.5 flex items-center justify-between gap-2 text-meta text-muted-foreground"
-    >
-      <span>{label}</span>
-      <Checkbox checked={checked} disabled={reason !== undefined} onChange={onChange} />
-    </label>
+    <fieldset disabled={reason !== undefined} title={reason} className="mb-1.5 disabled:kb-idle">
+      <label className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
+        <span>{label}</span>
+        <Checkbox checked={checked} onChange={onChange} />
+      </label>
+    </fieldset>
   );
 }

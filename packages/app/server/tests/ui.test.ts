@@ -185,7 +185,12 @@ describe("kb ui server", () => {
     });
 
     const hello = await waitFor(ws, (m) => m.op === "hello");
-    expect(hello).toEqual({ op: "hello", rev: 1, protocol: WIRE_PROTOCOL });
+    expect(hello).toEqual({
+      op: "hello",
+      rev: 1,
+      protocol: WIRE_PROTOCOL,
+      manifest: expect.any(String),
+    });
 
     const subQuery = '[:find ?id :where [?e :node/id ?id] [?e :node/text "ui-live-node"]]';
     ws.send(JSON.stringify({ op: "subscribe", id: "s1", query: subQuery }));
@@ -367,7 +372,12 @@ describe("kb ui server", () => {
       ws.addEventListener("error", () => reject(new Error("ws open failed")));
     });
     const hello = await waitFor(ws, (m) => m.op === "hello");
-    expect(hello).toEqual({ op: "hello", rev: 1, protocol: WIRE_PROTOCOL });
+    expect(hello).toEqual({
+      op: "hello",
+      rev: 1,
+      protocol: WIRE_PROTOCOL,
+      manifest: expect.any(String),
+    });
 
     const closed = new Promise<void>((resolve) => {
       ws.addEventListener("close", () => resolve());

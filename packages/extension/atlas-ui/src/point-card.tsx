@@ -10,7 +10,7 @@ import { Button, copyText, IconButton, isCompositionKey } from "@kb/ui-sdk";
 import { useEffect, useState } from "react";
 import type { Place } from "./marks";
 import { agentBrief, fillsByPlugin, reachCode, reachOf, type AtlasPoint, type Fill } from "./model";
-import { servedModules, type AtlasReading } from "./use-atlas";
+import type { AtlasReading } from "./use-atlas";
 
 /** Where a point's readers run, as a person says it. */
 const HOST_WORDS = {
@@ -257,7 +257,7 @@ export function PointCard({
   readonly onScreen: boolean;
 }) {
   const [coded, setCoded] = useState(false);
-  const reach = reachOf(point, servedModules());
+  const reach = reachOf(point, reading.served);
   const code = reachCode(point, reach);
   const taken = useTaken(reach);
   const added = [...fillsByPlugin(point, by)];

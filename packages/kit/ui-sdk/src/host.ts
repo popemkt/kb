@@ -117,16 +117,35 @@ export interface BrowserHost extends NodeTextPort {
   /**
    * Called whenever the page reads the server's manifest again: the server
    * composed something new, as when an extension is installed, trusted,
-   * switched or removed. What the server reports of its extensions
-   * (`extension.list`) is read again then.
+   * switched or removed.
    */
   readonly subscribeManifest: (listener: () => void) => () => void;
+  /**
+   * A reading of what the server composed, such as what it reports of its
+   * extensions (`extension.list`). `ask` reads it now, and only the latest
+   * asking is published. From `follow` until the stop it returns, it is read
+   * again whenever the page reads the manifest again, and, while the last
+   * answer `failed`, when kb is back (DESIGN-UI.md → Delivery). `read` never
+   * rejects: an answer says that it failed.
+   */
+  readonly serverReading: <A>(
+    read: () => Promise<A>,
+    publish: (answer: A) => void,
+    failed: (answer: A) => boolean,
+  ) => { readonly ask: () => Promise<void>; readonly follow: () => () => void };
   /**
    * The actions the server's manifest lists for the page's own calls, each
    * with what is decided about them (`kb.manifest`); null while no server
    * has answered. Read again when `subscribeManifest` calls.
    */
   readonly actions: () => readonly DecidedEntry[] | null;
+  /**
+   * What this page serves extensions, by the specifier a page half imports
+   * it with (`HOST_MODULES`): the very objects a half gets, so what one can
+   * reach is read from them rather than listed again. They load with the
+   * first ask.
+   */
+  readonly servedModules: () => Promise<Readonly<Record<string, unknown>>>;
   /** Where a view reports what it shows for its pane (`usePaneScreen`). */
   readonly screen: PaneScreenPort;
   /** The page's end of the sandbox bridge (DESIGN.md → Sandbox). */

@@ -1,11 +1,12 @@
 /**
  * Token colors, normalized to a form every renderer can parse.
  *
- * The palette is authored in oklch (`design-system.css`), and Chrome's computed
- * value for `color` preserves the authored color space rather than converting
- * to rgb. Canvas and GPU consumers (sigma's colour parser, three's `Color`,
- * the `alpha` option below) read only hex and `rgb()`/`rgba()`; an oklch
- * value would be dropped or thrown on.
+ * The palette is authored in oklch (`design-system.css`), an ink the page's
+ * text contrast moves is mixed in sRGB, and Chrome's computed value for
+ * `color` preserves the color space (`oklch()`, `color(srgb …)`) rather than
+ * converting to rgb. Canvas and GPU consumers (sigma's colour parser, three's
+ * `Color`, the `alpha` option below) read only hex and `rgb()`/`rgba()`;
+ * either would be dropped or thrown on.
  *
  * So this module always hands back `rgb()`/`rgba()` with integer channels.
  */
@@ -19,13 +20,18 @@ import {
 
 import { logWarn } from "./log";
 
-const CHANNEL = String.raw`-?[\d.]+%?`;
+const CHANNEL = String.raw`-?[\d.]+(?:e[-+]?\d+)?%?`;
 const OKLCH = new RegExp(
   String.raw`^oklch\(\s*(${CHANNEL}|none)\s+(${CHANNEL}|none)\s+(${CHANNEL}|none)\s*(?:\/\s*(${CHANNEL}|none)\s*)?\)$`,
   "i",
 );
 const RGB = new RegExp(
   String.raw`^rgba?\(\s*(${CHANNEL})[\s,]+(${CHANNEL})[\s,]+(${CHANNEL})\s*(?:[,/]\s*(${CHANNEL})\s*)?\)$`,
+  "i",
+);
+/** What `color-mix(in srgb, …)` computes to: each channel 0–1, past either end where the mixed colour is. */
+const SRGB = new RegExp(
+  String.raw`^color\(\s*srgb\s+(${CHANNEL}|none)\s+(${CHANNEL}|none)\s+(${CHANNEL}|none)\s*(?:\/\s*(${CHANNEL}|none)\s*)?\)$`,
   "i",
 );
 
@@ -43,7 +49,7 @@ function toByte(channel: number): number {
   return Math.round(gammaEncode(channel) * 255);
 }
 
-/** A single oklch component: plain number, or percentage of `full`. */
+/** A single component of a colour: plain number, or percentage of `full`. */
 function component(raw: string, full: number): number {
   const trimmed = raw.trim();
   if (trimmed === "none") return 0;
@@ -109,9 +115,11 @@ function parseHex(color: string): { r: number; g: number; b: number } | null {
 }
 
 function parseRgb(color: string): { r: number; g: number; b: number; alpha: number } | null {
-  const match = RGB.exec(color.trim());
+  const bytes = RGB.exec(color.trim());
+  const match = bytes ?? SRGB.exec(color.trim());
   if (!match) return null;
-  const channel = (raw: string) => component(raw, 255);
+  const channel = (raw: string) =>
+    bytes === null ? clamp01(component(raw, 1)) * 255 : component(raw, 255);
   const alphaRaw = match[4];
   const alpha = alphaRaw === undefined ? 1 : component(alphaRaw, 1);
   const [, rRaw, gRaw, bRaw] = match;

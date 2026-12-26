@@ -596,8 +596,9 @@ export const ManifestEntrySchema = z.object({
   callers: z.array(CallerKindSchema).optional(),
   /** The actions this one is a batch of, each with its own mode ({@link batchPartsOf}). */
   batchOf: z.array(z.object({ id: z.string(), mode: ActionModeSchema })).optional(),
-  inputSchema: z.unknown(),
-  outputSchema: z.unknown(),
+  /** What it takes and answers, as JSON Schema; absent from a listing asked to leave them out. */
+  inputSchema: z.unknown().optional(),
+  outputSchema: z.unknown().optional(),
   /**
    * The required inputs a call made in a tab session may leave out, each
    * with the reference that fills it and what that is on a pane

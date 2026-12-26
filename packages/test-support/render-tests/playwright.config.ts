@@ -1,6 +1,6 @@
 import { globSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "playwright/test";
+import { defineConfig, type PlaywrightTestConfig } from "playwright/test";
 import durations from "./render-durations.json" with { type: "json" };
 import { renderShard } from "./render-shards.ts";
 
@@ -12,6 +12,8 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
+const isCI = process.env.CI !== undefined && process.env.CI !== "";
+
 // Headless Chromium hides WebGPU behind `--enable-unsafe-webgpu`. With it, a
 // machine that has an adapter proves the WebGPU path; one without falls back
 // to WebGL2, and the specs read which (`gpu` in harness-test.ts). On Linux,
@@ -19,12 +21,36 @@ function escapeRegExp(text: string): string {
 // WebGPU and for ANGLE's WebGL alike; without these it draws in SwiftShader
 // even where a GPU is present. A Linux host with no GPU still falls back to
 // SwiftShader. macOS needs none of them: Metal is the default there.
-const isCI = process.env.CI !== undefined && process.env.CI !== "";
-
 const chromiumGpuArgs = [
   "--enable-unsafe-webgpu",
   ...(process.platform === "linux" ? ["--enable-features=Vulkan", "--use-angle=vulkan"] : []),
 ];
+
+type Use = NonNullable<PlaywrightTestConfig["use"]>;
+
+const CHROMIUM: Use = {
+  browserName: "chromium",
+  // Chromium's new headless mode, not the headless shell: the shell hands
+  // out a WebGPU adapter but cannot present to a canvas, so every WebGPU
+  // scene stalls until its device is lost.
+  channel: "chromium",
+  // Playwright hides scrollbars in headless Chromium by default; kept, the
+  // page lays out with classic scrollbars, as Chromium on Linux and Windows
+  // does for a person, so a gutter a scroller keeps shows in every spec.
+  launchOptions: { args: chromiumGpuArgs, ignoreDefaultArgs: ["--hide-scrollbars"] },
+};
+
+const webkit = process.env.KB_WEBKIT;
+
+/** Safari's engine. What it proves of Safari, and what it cannot: docs/ci.md → Safari. */
+const WEBKIT: Use = {
+  browserName: "webkit",
+  // Playwright's WebKit has no GPU here: a moving backdrop takes every frame
+  // a test waits for.
+  contextOptions: { reducedMotion: "reduce" },
+  // Where the WebKit Playwright downloads cannot start, one that can.
+  launchOptions: webkit === undefined ? {} : { executablePath: webkit },
+};
 
 /**
  * The specs that need the macOS runner (`macos` project); every other spec is
@@ -49,11 +75,28 @@ const chromiumGpuArgs = [
 const MACOS_SPECS =
   /\/(backdrop-load|backdrop-navigation|canvas3d[^/]*|design-system|lab|query-budget|query-builder|scrollbars|render-force3d|typography|unicorn-cold-start|view-settings)\.e2e\.ts$/;
 
-// The portable project is the complement of macos.
-const PROJECTS = [
-  { name: "macos", testMatch: MACOS_SPECS },
-  { name: "portable", testIgnore: MACOS_SPECS },
-] as const;
+interface Project {
+  readonly name: string;
+  readonly testMatch?: RegExp;
+  readonly testIgnore?: RegExp;
+  readonly grep?: RegExp;
+  readonly use: Use;
+}
+
+/**
+ * Chromium runs every spec: `macos` the ones named above, `portable` the
+ * rest. WebKit runs the tests tagged `@webkit` again, whichever spec they are
+ * in: one of each thing a person does that a browser has its own way of doing.
+ */
+const PROJECTS: readonly Project[] = [
+  { name: "macos", testMatch: MACOS_SPECS, use: CHROMIUM },
+  { name: "portable", testIgnore: MACOS_SPECS, use: CHROMIUM },
+  { name: "webkit", grep: /@webkit/, use: WEBKIT },
+];
+
+/** What each project's specs took on CI, in ms; a project of one shard needs none. */
+const measured: Readonly<Partial<Record<string, Readonly<Partial<Record<string, number>>>>>> =
+  durations;
 
 const config = defineConfig({
   testDir: "./tests-render",
@@ -71,17 +114,8 @@ const config = defineConfig({
   globalSetup: "./tests-render/global-setup.ts",
   use: {
     // Each test's `baseURL` is its own harness (`tests-render/harness-test.ts`).
-    browserName: "chromium",
-    // Chromium's new headless mode, not the headless shell: the shell hands
-    // out a WebGPU adapter but cannot present to a canvas, so every WebGPU
-    // scene stalls until its device is lost.
-    channel: "chromium",
     viewport: { width: 1280, height: 900 },
     deviceScaleFactor: 1,
-    // Playwright hides scrollbars in headless Chromium by default; kept, the
-    // page lays out with classic scrollbars, as Chromium on Linux and Windows
-    // does for a person, so a gutter a scroller keeps shows in every spec.
-    launchOptions: { args: chromiumGpuArgs, ignoreDefaultArgs: ["--hide-scrollbars"] },
   },
 });
 
@@ -94,14 +128,14 @@ if (shard !== undefined) {
   const cwd = fileURLToPath(new URL(testDir, import.meta.url));
   const files = globSync(testMatch, { cwd }).filter((file) => !file.startsWith("node_modules/"));
   config.projects = PROJECTS.map((project) => {
-    const projectFiles = files.filter((file) =>
-      "testMatch" in project
-        ? project.testMatch.test(`/${file}`)
-        : !project.testIgnore.test(`/${file}`),
+    const projectFiles = files.filter(
+      (file) =>
+        (project.testMatch?.test(`/${file}`) ?? true) &&
+        !(project.testIgnore?.test(`/${file}`) ?? false),
     );
     return {
       ...project,
-      testMatch: renderShard(projectFiles, durations[project.name], shard).map(
+      testMatch: renderShard(projectFiles, measured[project.name] ?? {}, shard).map(
         (file) => new RegExp(`/${escapeRegExp(file)}$`),
       ),
     };

@@ -11,7 +11,7 @@
  */
 import type { Page } from "playwright/test";
 import { FIXTURE_SIZE } from "./fixture.ts";
-import { expect } from "./harness-test.ts";
+import { expect, uncaughtOn } from "./harness-test.ts";
 
 const runtimeErrors = new WeakMap<Page, string[]>();
 
@@ -22,9 +22,7 @@ export const SETTLE = { timeout: 30_000, intervals: [250, 500] };
 
 /** Opens the graph page, keeping what it throws for {@link expectNoGraphErrors}. */
 export async function openGraph(page: Page) {
-  const errors: string[] = [];
-  runtimeErrors.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  runtimeErrors.set(page, uncaughtOn(page));
   await page.goto("/graph");
   await expect(page.locator("[data-renderer-switch]")).toBeVisible(PAGE_READY);
 }

@@ -79,7 +79,7 @@ function Composer() {
             aria-label="Send"
             title="Send"
             disabled={!canSend}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity duration-100 hover:opacity-90 disabled:bg-foreground/10 disabled:text-mark-foreground"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition duration-100 enabled:hover:bg-primary/90 disabled:kb-idle"
           >
             <ArrowUpIcon size={13} weight="bold" aria-hidden />
           </button>
@@ -158,7 +158,6 @@ export function AgentDock({ onClose }: { readonly onClose: () => void }) {
           icon={PlusIcon}
           size="md"
           disabled={empty}
-          className="disabled:pointer-events-none disabled:opacity-40"
           onClick={restartChat}
         />
         <IconButton label="Close the agent" icon={XIcon} size="md" onClick={onClose} />

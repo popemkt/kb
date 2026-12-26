@@ -825,15 +825,42 @@ const contrastOf = (page: Page, selector: string) =>
     return (Math.max(on, text) + 0.05) / (Math.min(on, text) + 0.05);
   });
 
+/** The add row a page (or a frame) of `id` keeps under its rows. */
+const ownAddRow = (id: string) => `[data-create-child-zone="${id}"]`;
+
 for (const width of [1280, 390]) {
   // DESIGN-UI.md → A ghost row is an add row.
-  test(`a page's own add row is read at rest at ${width}px`, async ({ page }) => {
+  test(`a page's own add row waits to be pointed at, and is read on an empty page, at ${width}px`, async ({
+    page,
+    request,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
+    const own = ownAddRow("render.fixture.root");
+    const words = `${own} >> text=New node`;
+    // Its "+" and its words, each hidden until the line is pointed at.
+    const quiet = page.locator(`${own} [data-reveal]`);
     await page.goto("/node/render.fixture.root");
     await expect(page.locator('[data-node-row="true"]').first()).toBeVisible();
-    // The page's own is the last: rows are above it, and nothing hovers it.
-    const words = "[data-ghost-row] >> nth=-1 >> text=New node";
-    await expect(page.locator(words)).toBeVisible();
+    // Under rows it holds its line, and says nothing until the pointer is on it.
+    await expect(quiet).toHaveCount(2);
+    for (const part of await quiet.all()) await expect(part).toHaveCSS("opacity", "0");
+    await page.locator(own).scrollIntoViewIfNeeded();
+    const line = await page.locator(own).boundingBox();
+    await page.locator(own).hover();
+    for (const part of await quiet.all()) await expect(part).toHaveCSS("opacity", "1");
     expect(await contrastOf(page, words)).toBeGreaterThanOrEqual(AA);
+    expect(await page.locator(own).boundingBox()).toEqual(line);
+
+    const id = `render.empty.page.${width}`;
+    const made = await request.post("/api/action", {
+      data: { id: "node.add", input: { id, text: "Nothing here yet", parent: null } },
+    });
+    expect((await made.json()).status).toBe("succeeded");
+    await page.mouse.move(0, 0);
+    await page.goto(`/node/${id}`);
+    const first = `${ownAddRow(id)} >> text=New node`;
+    await expect(page.locator(first)).toBeVisible();
+    await expect(page.locator(`${ownAddRow(id)} [data-reveal]`)).toHaveCount(0);
+    expect(await contrastOf(page, first)).toBeGreaterThanOrEqual(AA);
   });
 }

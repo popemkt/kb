@@ -158,8 +158,9 @@ export function planSplit(
   const right = node.text.slice(at);
   const content = contentOf(nodes, id);
   const firstChild = content !== null && content.children.length > 0 && opts.open;
-  const parent = firstChild ? content : findParentWire(nodes, id);
-  const position = firstChild ? 0 : parent ? parent.children.indexOf(id) + 1 : undefined;
+  const place = firstChild
+    ? { parent: content.id, position: 0 }
+    : placeBeside(nodes, id, "after", newId);
   const holds = held({ under: firstChild, text: right });
   if (holds === null) return null;
   // The new row is drawn under the row's instance, or beside it.
@@ -173,7 +174,7 @@ export function planSplit(
         input: {
           id: newId,
           text: right,
-          ...(parent ? { parent: parent.id, position } : { parent: null }),
+          ...place,
           ...heldInput(holds),
         },
       },
@@ -287,9 +288,8 @@ export function planOutdent(
   const [head] = ids;
   if (run === null || head === undefined) return { stays: "not-a-run" };
   if (run.parent === null) return { stays: "no-parent" };
-  const grand = findParentWire(nodes, run.parent.id)?.id ?? null;
-  const base = groupIds(nodes, grand, head).indexOf(run.parent.id) + 1;
-  return plan(...ids.map((id, j) => updateOf(id, { parent: grand, position: base + j })));
+  const { parent, position } = placeBeside(nodes, run.parent.id, "after", head);
+  return plan(...ids.map((id, j) => updateOf(id, { parent, position: position + j })));
 }
 
 /**
@@ -642,6 +642,22 @@ function groupIds(nodes: WireNode[], parent: string | null, id: string): string[
   return siblingSlots(nodes, parent, id).map((node) => node.id);
 }
 
+/**
+ * The place directly beside row `anchorId`, for the row `id` to take: its
+ * parent (null: the roots), and the position in that whole group.
+ */
+function placeBeside(
+  nodes: WireNode[],
+  anchorId: string,
+  side: "before" | "after",
+  id: string,
+): { parent: string | null; position: number } {
+  const parent = findParentWire(nodes, anchorId)?.id ?? null;
+  const anchor = groupIds(nodes, parent, id).indexOf(anchorId);
+  if (anchor < 0) throw new Error(`anchor not found: ${anchorId}`);
+  return { parent, position: side === "after" ? anchor + 1 : anchor };
+}
+
 /** What a row holds from the start when nothing is asked of it there. */
 const NOTHING_HELD: HeldFromStart = { tags: [], props: [] };
 
@@ -668,7 +684,7 @@ function addNode(
     props,
     held,
   }: {
-    parent?: string;
+    parent?: string | null;
     position?: number;
     props?: WireNode["props"];
     held?: HeldFromStart | undefined;
@@ -705,11 +721,7 @@ export function planInsertSibling(
   id: string,
   held?: HeldFromStart,
 ): PlannedMutation {
-  const parent = findParentWire(nodes, anchorId)?.id ?? null;
-  const anchor = groupIds(nodes, parent, id).indexOf(anchorId);
-  if (anchor < 0) throw new Error(`anchor not found: ${anchorId}`);
-  const position = side === "after" ? anchor + 1 : anchor;
-  return addNode(id, "", { ...(parent !== null ? { parent } : {}), position, held });
+  return addNode(id, "", { ...placeBeside(nodes, anchorId, side, id), held });
 }
 export const planInsertChild = (
   n: WireNode[],

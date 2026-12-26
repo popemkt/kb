@@ -128,7 +128,10 @@ const CORE_GROUPS: readonly {
     id: "theme",
     title: "Theme",
     caption: "this kb",
-    rows: [{ field: SYSTEM_IDS.designSystemField, label: "theme" }],
+    rows: [
+      { field: SYSTEM_IDS.designSystemField, label: "theme" },
+      { field: SYSTEM_IDS.textContrastField, label: "text contrast" },
+    ],
   },
   {
     id: "page-head",

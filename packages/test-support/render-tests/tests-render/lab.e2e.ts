@@ -7,7 +7,7 @@
 // only place the scene host, the pointer, the study switch and the fallback
 // meet a GPU.
 import type { Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, test, uncaughtOn } from "./harness-test.ts";
 
 /** The studies in switcher order (`LAB_SCENE_IDS`); the first test holds the page to it. */
 const STUDIES = ["embers", "sky", "glass", "river", "ocean", "light", "motion"] as const;
@@ -23,9 +23,7 @@ const STUDY_READY = { timeout: 30_000 };
 const runtimeErrors = new WeakMap<Page, string[]>();
 
 test.beforeEach(async ({ page }) => {
-  const errors: string[] = [];
-  runtimeErrors.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  runtimeErrors.set(page, uncaughtOn(page));
   // The lab is an optional extension: switch it on the way a user does, in
   // Settings' Extensions, and wait for the server to report it loaded.
   await page.goto("/settings/extensions");

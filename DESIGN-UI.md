@@ -280,6 +280,12 @@ query text, each as of a generation of the replica.
   `packages/app/server/tests/page-bundle.test.ts` fails when a chunk
   `index.html` loads carries the engine, or when those chunks pass their
   byte budget, `page-eager` (`DESIGN.md` → Budgets).
+  Every page downloads the worker too, so it is the engine and no more. It
+  is built with the code that reads what a family's values point at
+  (`BUNDLED_CARRIERS`, the declarations' `refCarriers`), and the page tells
+  it the rest as data: the nodes, and who owns each seeded one. No family's
+  declaration is in it, which the same test holds it to, with a budget of
+  its own (`page-eager`'s `worker`).
 - **Every run has a budget.** A query is given `QUERY_BUDGET_MS` from the
   moment the engine starts it. A run that overruns is stopped — the worker
   is terminated, a fresh one is loaded from the table, and the runs it had
@@ -370,10 +376,13 @@ be kept, never how it is sent.
   `Cache-Control: public, max-age=31536000, immutable`: a browser that has
   it never asks again. Every other `ui/dist` file (`index.html` and the SPA
   fallback, the public files, the sandbox frame's script) is `no-cache`
-  with a weak `ETag` from its size and mtime, so a reload revalidates it in
-  one round trip and gets `304` when it has not changed
-  (`staticCacheHeaders`, `assets.ts`). A repository extension's page half
-  is kept by its digest the same way (`EXTENSION_PAGE_HEADERS`, `http.ts`).
+  with a weak `ETag` that is a digest of its bytes, so a reload revalidates
+  it in one round trip and gets `304` when it has not changed
+  (`staticCacheHeaders`, `assets.ts`). A size and an mtime do not name a
+  build's file: a Nix store gives every file one mtime, and `index.html`
+  keeps its size from build to build. They only tell the server when to work
+  a digest out again. A repository extension's page half is kept by its
+  digest the same way (`EXTENSION_PAGE_HEADERS`, `http.ts`).
 - **A tab outlives its build.** A release replaces `ui/dist`, and a tab
   opened before it keeps working: it reloads only when it cannot.
   - _Earlier builds are still served._ When a server starts it keeps the
@@ -463,6 +472,18 @@ be kept, never how it is sent.
   The hub keeps each node's JSON while the node stands, so after an edit it
   writes out the nodes the edit changed and joins the rest (`session.ts`).
   It does not check them against the wire's schema, which the page does.
+- **In few files.** What every page loads is two scripts beside the
+  bundler's own: kb's code, and the libraries (`PAGE_FILES`,
+  `packages/app/ui/vite.config.ts`). What only some pages use is a chunk of
+  its own, asked for by the page, the setting or the gesture that uses it:
+  a scene, a renderer, a chart's engine, Settings, a family that is off.
+  An icon comes in the four weights kb draws, regular, bold, fill and
+  duotone, and a build that finds another asked for fails
+  (`drawnIconWeights`). zod comes with its English words, which the page
+  gives it as it starts (`main.tsx`), so a refused input says what was
+  expected; its other languages load only for a page half that may name them.
+  The `page-eager` budget holds the number of files, their bytes and the
+  bytes of the query engine's worker (`page-bundle.test.ts`).
 - **Compressed when it is text.** A `200` whose type is script, style,
   markup, JSON or SVG and whose body is at least 1 KiB goes out in a coding
   the request's `Accept-Encoding` weighs highest (its q-values, `*` for a
@@ -484,10 +505,33 @@ be kept, never how it is sent.
   `POST /api/action` receipt is encoded as a read is (the manifest is the
   largest JSON the page reads).
 
-- **Asked early.** `index.html` preloads `/api/graph`, so the snapshot
-  downloads beside the bundle rather than after it, and the boot asks for
-  `kb.manifest` beside the graph and follows it once the graph is in
-  (`components/App.tsx`).
+- **Asked early, and once.** `index.html` preloads `/api/graph`, so the
+  snapshot downloads beside the bundle rather than after it, and the boot
+  asks for `kb.manifest` beside the graph and follows it once the graph is
+  in (`components/App.tsx`). A load asks for the manifest once. The server
+  names the manifest it stands at in every action's answer, in each
+  connection's `hello` and in every `manifest-changed` (`protocol.ts`), and
+  the page asks again only when that is not the one it read
+  (`lib/manifest.ts`). A manifest that moves between the page's read and its
+  socket's opening is so told of by the `hello`. The name belongs to one
+  server process, so a page asks a server that was replaced, and not one it
+  only reconnects to. An answer names the manifest from before its call ran,
+  so what the page holds is never older than its name. A server that gives no
+  name is asked at each `hello`. The migrations are the manifest's families',
+  so the page asks for them once it has the manifest, and again when it moves
+  ([Settings](#settings)). The page asks for the listing without the actions'
+  JSON Schemas, which nothing on it reads.
+- **Asked again, when it failed.** What the page reads of what its server
+  composed is one kind of reading (`stores/server-reading.ts`; an extension's
+  page has it as `BrowserHost.serverReading`): the migrations, Settings'
+  report and marketplaces, the Atlas's and Backdrop Studio's reports, and the
+  browser halves of the families. It is asked again when the page reads the
+  manifest again. One that failed, because kb was away or a chunk did not
+  arrive, is also asked again when kb is back, which is what a waiting view
+  opens on: the live socket opening, or a moment later when it is open
+  already (`onReachable`, `stores/reload.ts`). What was read is not asked for
+  again, since a connection that only dropped moved nothing. One that fails
+  each time is asked once for each connection, not over and over.
 
 ## SubscriptionHub — the "other apps can subscribe" layer
 
@@ -611,10 +655,11 @@ or what the query asks, that an add row or Enter gave it (`@kb/model`'s
 `isEmptyRow`). Every empty row the session makes is marked, however it is
 made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
 either end of a text. When the caret or the selection moves to another row,
-when the selection is cleared, or when the page changes, `pruneLeft` takes
-away every marked row that is empty then, whatever the focus was on. The
-first Escape keeps the row, selected, and so does the keyboard on something
-drawn for it, such as one of its field values. Entering another pane keeps it
+when Escape leaves its text, when the selection is cleared, or when the page
+changes, `pruneLeft` takes away every marked row that is empty then, whatever
+the focus was on. One Escape is enough: the row goes, and the row beside it is
+selected as after any deletion. The keyboard on something drawn for the row,
+such as one of its field values, keeps it. Entering another pane keeps it
 until the next of those, since the press that enters the pane may be on the
 row, drawn there too. Starting an attachment keeps the node when focus moves during the
 upload. A node that existed before this session is never pruned.
@@ -622,7 +667,10 @@ upload. A node that existed before this session is never pruned.
 **Enter keeps the row a person is in.** At the start of a text it opens an
 empty row above, and the row keeps its id, tags, children and the caret. In an
 empty last row under another row it moves the row out a level, so pressing it
-again leaves a nested list rather than adding blanks to it.
+again leaves a nested list rather than adding blanks to it. The new row is
+always right beside the one it was pressed in, a top-level row's on the home
+outline included: every write that puts a row beside another reads the place
+from one function (`placeBeside`, `app/ui/src/actions/plan.ts`).
 
 **The outline holds the keyboard when none of its rows does.** A page opens
 with no row selected, however it is opened: a load, a link, a zoom in or out,
@@ -656,10 +704,16 @@ with it: a crumb, and the sidebar's Home, Today, Pinned and Recent
 | `↓`                   | selects the row last selected, if it is still drawn, else the first     |
 | `↑`                   | selects the last row                                                    |
 | `⌘,`                  | zooms out, as from a row                                                |
-| `Enter`               | opens an empty row at the page's end, which goes again if it is left so |
+| `Enter`               | opens an empty row, which goes again if it is left so                   |
 | a printable character | is typed into such a row, even one that is a selected row's key (`o`)   |
 | a paste               | lands in such a row as it lands in a row's text                         |
 | `Tab`                 | moves on, as in any page                                                |
+
+That row is below the one the keyboard was last on, while it is drawn, as
+Enter at its end opens one: a person who let go of a row goes on beside it,
+not at the end of a long page. On a page none of whose rows was used, and
+after a query's result, whose node has its place on another page, it is the
+page's last.
 
 A page that takes no rows of its own, such as a query's, answers only the
 arrows and `⌘,` (`mapPageKey`, `takesRows`). A key that selects a row brings
@@ -1351,10 +1405,13 @@ mode therefore swaps nothing visible: the row's text element becomes
 contentEditable over the same tree, a click lands where it was aimed
 (`offsetFromPoint` on the tree the editor edits), and only the segment the
 selection touches shows its delimiters, faint (Obsidian-style live preview;
-`revealMarkupAtSelection`). Typing that changes what the text means — the
-second `*` of `**`, breaking a link — rebuilds the tree around the caret
-(`isCanonicalInline`); typing inside a segment leaves the browser's DOM alone. A
-boundary caret rests outside hidden markup, so typing after `**b**` is plain.
+`revealMarkupAtSelection`). A caret kb puts shows them before it is put
+(`setCaretSerializedOffset`): Safari settles where a caret types as it is put,
+and past a `**` still hidden that is inside the bold. Typing that changes what
+the text means — the second `*` of `**`, breaking a link — rebuilds the tree
+around the caret (`isCanonicalInline`); typing inside a segment leaves the
+browser's DOM alone. A boundary caret rests outside hidden markup, so typing
+after `**b**` is plain.
 A line break is a `\n` in the text. A `<br>` reads as one only where a line
 follows it, and one that ends the text reads as nothing, in the text and in
 caret offsets alike, because it opens no line. That covers the box the tree
@@ -1909,11 +1966,12 @@ It says "New node" wherever it adds a node, and its tooltip says where that
 node goes ("Add to Doing").
 
 In an outline it never stands under rows that are already there: Enter at the
-end of the last one adds the next. A page's own is always drawn, so where to
-write next is never a secret. Any other is drawn at rest only where it is the
-first row of a query's empty results; elsewhere its "+" and its words are quiet
-(`Reveal`), shown while the line is pointed at or holds focus. The line is the
-button and holds its place either way, so showing them moves nothing.
+end of the last one adds the next. It is drawn at rest only where it is the
+first row of an empty page or of a query's empty results; elsewhere, a page's
+own included, its "+" and its words are quiet (`Reveal`), shown while the line
+is pointed at or holds focus, and always where nothing hovers, since a finger
+would find it only by adding a row. The line is the button and holds its
+place either way, so showing them moves nothing.
 
 For a finger the page's own is at least 44px tall to hit. The target reaches
 down past the drawn line, in space of its own, so the line stays one row tall
@@ -2048,7 +2106,8 @@ References.
   - **Enter in its title** ends the title's edit and opens a first row
     above whatever the page holds, as Tana's title does: a transient row
     (Outline editor), pruned if left empty.
-  - **Its ghost row** adds a row at the end, and is always drawn
+  - **Its ghost row** adds a row at the end. It is drawn at rest while the
+    page holds no rows, and when it is pointed at after that
     ([A ghost row is an add row](#a-ghost-row-is-an-add-row)). Typing with no
     row selected does the same (Outline editor, "The outline holds the
     keyboard"). Nothing is written until the person asks.
@@ -2571,7 +2630,9 @@ a line to draw. Debug fields draw every field as a row, and no line.
   day, ⇧↑/⇧↓ a week, PageUp/PageDown a month); every other key is the
   slot's, as on any value: Enter sets the date and, at the end of a
   many-valued field's, opens the next value, Tab sets it and moves on,
-  Escape leaves it.
+  Escape leaves it. The calendar is part of the value being edited, not a
+  popover over it, so it opens and closes with the edit: Escape puts the
+  date back, and a press elsewhere keeps the one typed.
 - **checkbox** is a checkbox, not a switch. kb draws one box
   (`CheckMark`), its edge an ink of 3:1, and the browser's is never shown: a
   setting that is on or off, in a dialog or a panel, is `@kb/ui-sdk`'s
@@ -2803,8 +2864,9 @@ value back, and the node stays. `@`, `#`, `>`
 and `/` are the outline's: its rows pass them to their text host beside
 `[[`. A trigger with nothing to
 offer is closed, so its keys stay the text's: `@` or `#` before a space, a
-sentence that goes on after `@`, and `> ` starting a quote are typed as text. Escape closes the picker and keeps the text, until
-the query changes. The table is the text host's own, not a plugin point;
+sentence that goes on after `@`, and `> ` starting a quote are typed as text. Its
+list is a popover: Escape, or a press elsewhere, closes it and keeps the
+text, until the query changes. The table is the text host's own, not a plugin point;
 when a second family needs a trigger of its own, it becomes one.
 
 **Named gaps.** A ref value's bullet follows on a plain click (a value's
@@ -2960,7 +3022,9 @@ rather than by navigation.
   picking one types the relation through `graph.relation.type` as the
   person's own gesture, so it never asks.
 - **Search goes to a node.** The toolbar search (`/` opens it; `Escape`
-  closes and forgets it) matches a node whose name holds the text, in any
+  anywhere in it closes and forgets it, and so does `Escape` on the graph
+  once no node is selected; a press on the graph leaves it, since the
+  matches are there to be looked at) matches a node whose name holds the text, in any
   case: the name the pickers rank best first, then the best connected
   (`graph-ui/src/graph-search.ts`). `Enter` goes to the next match and
   `⇧Enter` to the previous, round the end. Going to one selects it as a
@@ -4166,17 +4230,21 @@ The rules that hold everywhere, so no surface re-invents them:
 - **A modal is one component.** `Dialog` (`@kb/ui-sdk`) is a panel over
   the scrim, with its title and a close button, Tab kept inside it,
   dismissed as every popover is (`useDismiss`, below), and a sheet from the
-  bottom on a phone. Its header and its `actions` (the buttons it is for)
-  stay in view and only its body scrolls, so a dialog's primary action is
-  never below the fold; the action review still draws its answer buttons in
-  its body (GAP [[01M7HY51KS03P1CFM90JH4CS8Z]]). It is not the native `<dialog>`, whose top layer would
-  leave the popovers and pickers a modal opens, which render outside it,
-  inert behind it. The routines' editors, the action review, an
-  extension's removal confirmation and Copy as… are all it.
+  bottom on a phone, of what the person sees (`useVisibleFrame`), so it stands
+  above the keyboard on the screen. Its header and its `actions` (the buttons
+  it is for) stay in view and only its body scrolls, so a dialog's primary
+  action is never below the fold; the action review still draws its answer
+  buttons in its body (GAP [[01M7HY51KS03P1CFM90JH4CS8Z]]). It is not the
+  native `<dialog>`, whose top layer would leave the popovers and pickers a
+  modal opens, which render outside it, inert behind it. The routines'
+  editors, the action review, an extension's removal confirmation and Copy
+  as… are all it.
 - **The palette behaves like a dialog.** `components/palette/command-palette.tsx`
   records `document.activeElement` when it opens and restores focus when it
   closes. `Tab` goes round its own controls, and those of the node menu and
-  every modal, never out to the page behind (`keepTabIn`). It and the node
+  every modal, never out to the page behind (`keepTabIn`). It is dismissed
+  as every popover is, its scrim being what a press closes it by, so it
+  closes ahead of a popover it was opened over. It and the node
   menu are mounted only while they are open, and read the graph then, so a
   closed one costs a write nothing. ⌘K reads the names of the graph's nodes
   (`PaletteIndex`) once its first rows are shown, ahead of the first query.
@@ -4193,15 +4261,20 @@ The rules that hold everywhere, so no surface re-invents them:
   size changes, but what the person types in stays put and in sight: a menu
   above its row keeps its filter where it is as the list gets shorter, and no
   list covers the text it completes. The page also asks the browser to shrink
-  it when a keyboard opens (`interactive-widget=resizes-content`). ⌘K stands
-  in the same area: 15vh down on a wide screen, 8px from the edges of a narrow
-  one, which it may fill.
-- **Popovers dismiss one way.** Every popover, menu and picker that floats
-  over the page — the canvas's comment thread, solid picker,
-  view menu, shortcuts sheet and node picker; the graph's settings and
-  perspective picker; the node menu; the outline's frame filter; the
-  ontology picker, the add-a-ref picker and the pane switcher — dismisses
-  through `@kb/ui-sdk`'s `useDismiss`, never a listener of its own. The
+  it when a keyboard opens (`interactive-widget=resizes-content`, which Safari
+  does not know). It asks Safari on an iPhone for no scale past 1
+  (`maximum-scale`, `index.html`), or Safari zooms the page to words under
+  16px as they are edited and leaves it zoomed; a pinch there still zooms.
+  Any other phone's browser would take the pinch away, so it is not asked. ⌘K
+  stands in the same area: 15vh down on a wide screen, 8px from the edges of a
+  narrow one, which it may fill. So do a dialog and a canvas's node picker.
+- **Popovers dismiss one way.** Whatever is opened over the page for a
+  moment is a popover: a menu, a picker, a modal, ⌘K, the list under a text
+  or an input being typed in (`PickerList` as a popover), a view toolbar's
+  menu of choices, the sheet a part of a gallery scene opens in, the sidebar
+  where it floats. Every one dismisses
+  through `@kb/ui-sdk`'s `useDismiss`, never a listener of its own, so one
+  Escape closes it, wherever the keyboard is. The
   open popovers are a stack, the last opened on top. Escape dismisses the
   one on top, reaches nothing else (no listener below the window, and none
   on the window after the popover's, which it stops immediately; a window
@@ -4210,20 +4283,45 @@ The rules that hold everywhere, so no surface re-invents them:
   to what had it as that one opened (read in the commit that opens it,
   before an input it renders takes focus). A press dismisses every popover above the one it
   lands in, so a press in a popover opened from another leaves both open,
-  and one on the page dismisses them all. A popover names its parts
+  and one on the page dismisses them all. A popover is told which of the two
+  dismissed it (`DismissedBy`), as a tag's "Add field" box asks: Escape
+  forgets the name typed there, and leaving the box adds it. A popover names its parts
   (`{inside, trigger}`): what counts as itself, its panel, and its
-  trigger, the control whose own click toggles it (an element, or a
-  selector for triggers such as the outline's filter buttons), or null for
+  trigger, the control whose own click closes it (a button that toggles it,
+  a scrim; an element, or a selector for triggers such as the outline's
+  filter buttons), or null for
   one nothing toggles (an inspector, a sheet a key opens). The trigger is
   the popover's own, so a press on it dismisses nothing and its click
   closes an open popover exactly once, rather than the press closing it and
   the click opening it again. A trigger lives with its popover. Both are heard on the window in the capture phase, so no
-  handler under a press or a key keeps them from it. One contract holds it over every popover:
+  handler under a press or a key keeps them from it. A frame keeps both from
+  the window, so a press that puts the keyboard in a frame is a press where
+  the frame stands, and a frame in a popover is listened to for Escape where
+  its page can be (one from the page's own origin), from the moment it has
+  the keyboard and through every page it shows. One contract holds it over every popover:
   `@kb/ui-test-kit`'s `dismissContract`, which each package runs over the
   popovers it renders, keyed by each one's file, every mount saying its
   trigger, so a press and click on it is held to closing it exactly once; the harness's
   `popover-dismiss-coverage` check fails when a file calls `useDismiss` and
-  no suite names it.
+  no suite names it. Three things a person opens are not popovers. What edits
+  a value in its place (a date with its calendar) keeps or puts back the
+  value, as any value does. A dock is a tool window, open until its toggle or
+  its own close, where it floats too. A tool that is used on what is beside
+  it (the graph's search, a chart's spec, a frame's view toolbar) stays for a
+  press there, and Escape in it closes it.
+- **One Escape is enough.** Something else may take the first one, and the
+  page then hears it all the same (`packages/app/ui/src/lib/escape.ts`), as
+  a pressed one where the person was typing, so a popover, a row or a value
+  answers it as it always does. An input method takes it to end a
+  composition: where the word stays there was nothing to cancel and the
+  Escape is the page's, and where the word is thrown away it has done its
+  work. An extension that drives pages from the keyboard keeps the key and
+  takes the focus out of the text, which is all the page sees: a text that
+  loses the focus to nothing, by no key and no press the page heard, in a
+  window that is still the person's. A row the page draws at another place,
+  as when somebody else's edit reorders a table, loses it for a moment too,
+  and that is no Escape. A screen keyboard's "Done" looks the same and is
+  none either, so a device used by finger has only the first.
 - **A scrollbar takes no room.** The browser's own are hidden (`index.css`),
   so a panel is exactly as wide when its content overflows as when it does
   not, on every platform, and nothing moves as a list grows. kb draws one
@@ -4262,7 +4360,8 @@ The rules that hold everywhere, so no surface re-invents them:
   CJK or dead-key word commits it and splits no row. One predicate decides
   it, `isCompositionKey` (`@kb/ui-sdk`, `lib/keychord.ts`). Every keydown
   that acts on Enter or Escape asks it: node text, field values, a
-  popover's Escape, and the chat and comment boxes.
+  popover's Escape, and the chat and comment boxes. "One Escape is enough"
+  says when the Escape that ended one was the page's as well.
 - **Load failures are recoverable, not raw.** An initial graph/workspace error
   renders a human-readable state with a Retry action and the technical detail
   behind a disclosure, rather than dumping the error.
@@ -4365,7 +4464,10 @@ nothing hovers (a finger) its filter waits for a tap, as the keyboard would
 cover the commands. A row being edited stays so under it. Closed, it gives the
 focus back to what had it, as the global search does: the row, or the text,
 with the caret or what was selected in it as it was (`useFocusReturn`), so
-what is typed next goes on there. Leaving its page closes it. It lists the
+what is typed next goes on there. Escape at a picker step goes back to the
+commands when the step was picked from them; opened at a step (from `/`, ⌘K or
+a graph's connection), there are none behind it, so no crumb leads to them and
+Escape closes it. Leaving its page closes it. It lists the
 commands about that node: the shell's own, the rows the page derives from the
 graph (Open with…, View as…, Make default view…), and every `ui.commands`
 contribution (`CommandPoint`). Each says where it is offered (`menu`):
@@ -5188,7 +5290,9 @@ projection of the graph. A plugin contributes it to `DockPoint`
 draws one toggle per dock in the workspace header, in `order`, and the open
 dock in the row beside the page. At most one dock is open (`openDock` in the
 ui store, transient). Below 768px the open dock floats over the page, as the
-sidebar does. Unloading the plugin removes its toggle and its window.
+sidebar does; unlike the sidebar, which is there to go somewhere from, it is
+worked in beside the page, so it stays until its toggle or its own close.
+Unloading the plugin removes its toggle and its window.
 
 A page overlay is chrome too, with no toggle: something a plugin mounts once
 for the whole page, beside every pane, such as a popover host that portals to
@@ -5537,7 +5641,8 @@ every node by its key) reach it with nothing of its own.
 - **Its settings are edited as what they are.** The `{ }` toggle opens the
   spec as JSON, checked as it is typed by the chart's key (`paramsIssues`,
   strict, the check `view.propose` makes), each issue at its path, with the
-  query's column names beside it. Save writes `sys.f.chart` on the view node
+  query's column names beside it. The editor takes the keyboard; Escape in it
+  closes it and gives the keyboard back to the toggle. Save writes `sys.f.chart` on the view node
   the chart is drawn from (`ViewHost.viewNode`), through the same check;
   drawn from the view type alone (the switcher's "Chart"), it proposes a view
   node for its source and moves the pane to it. There is no chart builder
@@ -5819,11 +5924,11 @@ the settings. The record of why is
 - **One list of migrations.** The group and the header line read one
   reading of `migration.list`, the action `kb migrate` prints and MCP
   calls, so the page shows the set the CLI lists, with the same states
-  and the same pending (`stores/migrations.store.ts`). It is read when
-  the page loads, when the families change (the manifest is read again)
-  and when Extensions opens. While any family declares a migration, it is
-  also read after each write, so a step taken on any surface moves both.
-  With none declared, a write costs no reading.
+  and the same pending (`stores/migrations.store.ts`). It is read once
+  the page has its manifest and when Extensions opens, and follows the
+  server from then on ([Delivery](#delivery)). While any family declares a
+  migration, it is also read after each write, so a step taken on any
+  surface moves both. With none declared, a write costs no reading.
 - **A link into a part lands on its section.** A Settings path with a
   `#<address>` scrolls that section or group into view and opens its
   fold. The Migrations line uses it, as does the banner's link to a
@@ -5952,10 +6057,13 @@ the shell.
   names (`page`, which the `kb ui` server serves by the closure's digest;
   DESIGN.md → Core boundary & extensions), so `syncUiPlugins` converges on
   bundled and repository halves alike. That half is a bundle that reads
-  the page's own modules rather than carrying them (`HOST_MODULES`): the
-  page installs them once (`installHostModules`), so the half builds
-  against `@kb/ui-sdk` as `kb-ext-sdk/page`, holds the page's one React,
-  and runs with the page's power, which is the trust a person gave it.
+  the page's own modules rather than carrying them (`HOST_MODULES`), so
+  the half builds against `@kb/ui-sdk` as `kb-ext-sdk/page`, holds the
+  page's one React, and runs with the page's power, which is the trust a
+  person gave it. A half may name anything in those modules, so the page
+  holds them whole, in a chunk of their own (`page-modules.ts`) that it
+  loads before the first half: a page that runs no half downloads none of
+  what only a half could name.
   What it reads of the graph and calls is the shell's own, narrowed
   (`page-half.ts`): `useNode` and `useQuery` over the page's graph and
   replica, `invokeAction` over the page's one invoke path as the person,
@@ -6288,8 +6396,8 @@ What it shows is read, never kept beside the thing it describes:
 - **What a contribution is called** is what the point's `nameBy` finds: a
   label, or a node's text. Failing both, its id is said as words.
 - **How to reach it** is read from the modules this host serves extensions
-  (`servedHostModule`): the key an extension imports, or the point's name for
-  `uses` when a plugin declared it. **What it takes** is read from the SDK's
+  (`BrowserHost.servedModules`): the key an extension imports, or the point's
+  name for `uses` when a plugin declared it. **What it takes** is read from the SDK's
   own declarations (`@kb/ext-sdk`), the text an author's editor reads.
 
 It has two maps and a dock.
@@ -6467,7 +6575,8 @@ which also lists the workflows judged and not built.
     nothing beside it. Its field is the look's brief, where `#` completes
     a style as Compose does and takes it; `#` alone offers a style of each
     part to start from (`hashOffers`), and a library with no styles says
-    so, so the keystroke is never silent. Its parts are the library's axes
+    so, so the keystroke is never silent; Escape puts the offer away, as
+    for any list under what is typed. Its parts are the library's axes
     (`axesOf`, the subject aside, since the field is the subject), plus
     References, the look's pins. Each part is a card showing what fills it
     with its example picture, or "Auto" while nothing does, which is no
@@ -6475,7 +6584,8 @@ which also lists the workflows judged and not built.
     always does. A part opens one picker: its facets as tabs, their
     styles as picture cards with their descriptions, which toggle and
     leave it open, and a first tile that names a new style under the
-    tab's facet (`addStyle`). References offers the library's visuals,
+    tab's facet (`addStyle`); Escape forgets that name before it closes the
+    picker. References offers the library's visuals,
     the pinned first, then those most like them (`moreLike`). Above the
     dock, the scene so far as pictures. Its prompt and exports are the
     look panel's.
@@ -6986,7 +7096,8 @@ kb ships six; the last three are whole themes (Themes, below):
     `design-system.css` declares its values on `:root, [data-theme="kb"]`
     and its dark set on `.dark, .dark [data-theme="kb"]`, so the default's
     two blocks are layer 1's own. A value that is only another's name (a
-    title's face is the UI face, `--lab-accent` the accent) is declared
+    title's face is the UI face, `--lab-accent` the accent, `--foreground`
+    the ink the system says, [Inks](#inks)) is declared
     wherever a system starts, on `:root, [data-theme]`, so a card of one
     system on a page painted by another derives its own.
 
@@ -6997,7 +7108,8 @@ kb ships six; the last three are whole themes (Themes, below):
     appearance change like light and dark, so the point carries no
     per-system values beside the sheet.
 - **The painter.** `stores/design-system.store.ts` is the one owner of
-  `<html data-theme>` and of the systems' sheets on the page.
+  `<html data-theme>`, of `<html data-text-contrast>`
+  ([Text contrast](#text-contrast)) and of the systems' sheets on the page.
   - It adds every contributed system's sheet as a `<style>` element
     (`data-design-system="<id>"`) after every sheet already on the page.
     The bundle's own stylesheet comes first, so a system's base block beats
@@ -7009,13 +7121,14 @@ kb ships six; the last three are whole themes (Themes, below):
     carries the attribute.
   - A system whose plugin unloads takes its sheet with it, and a page it
     painted falls to the default.
-  - It sets `data-theme` to the system shown, and crossfades a change like
-    a theme change, whoever writes the choice.
-  - It records what it painted, the id and its sheet, in
+  - It sets `data-theme` to the system shown and `data-text-contrast` to the
+    level in force, and crossfades a change like a theme change, whoever
+    writes the choice.
+  - It records what it painted, the id, its sheet and the level, in
     `localStorage["kb-design-system"]`. A blocking script at the top of
     `<body>` in `index.html` paints that record before first paint, so a
-    non-default system does not flash the default while the page boots and
-    the graph loads. The script sits in `<body>` so that its sheet lands
+    non-default system or level does not flash the default while the page
+    boots and the graph loads. The script sits in `<body>` so that its sheet lands
     after the bundle's stylesheet, as the painter's does; the painter
     adopts the element. The record is derived from the last paint, and is
     never read as the choice.
@@ -7113,7 +7226,8 @@ kb ships six; the last three are whole themes (Themes, below):
     saved as red is red in every skin — so no sheet may set them) and
     **derived** tokens (a layer-1 value that is only `var(--other)`, such as
     `--lab-accent`, follows that token and is inherited unless restated). A
-    sheet sets no token layer 1 does not.
+    sheet sets no token layer 1 does not, and none a level of text contrast
+    moves: it says its inks (`--ink-*`), never the ones in force.
   - Every layer-1 token resolves for it in light and in dark, and every
     colour among them parses.
   - The painter adds its sheet after the page's own; choosing it, by core's
@@ -7127,12 +7241,16 @@ kb ships six; the last three are whole themes (Themes, below):
   families on by default into a kernel of its own, so a family's new
   system is checked with no list to update):
   - _contrast_ (`lib/design-systems.test.ts`): for every system and
-    variant, each text/ground pair (foreground on background, card,
+    variant, at every level of text contrast, each text/ground pair
+    (foreground on background, card,
     popover, secondary, accent, muted and sidebar surfaces; muted and faint
     text on every page surface; the accent as link text and as a fill;
     destructive and warning text; lab ink on lab ground) meets WCAG AA for
-    body text, 4.5:1, computed from the oklch values in the sheets. There is no exception list: a pair
-    below AA fails. The same bound holds on the grounds the UI composes:
+    body text, 4.5:1, or what its ink keeps at the level
+    ([Text contrast](#text-contrast)), computed from the oklch values in the
+    sheets and the level's mixes. There is no exception list: a pair
+    below its bound fails. The same bound holds on the grounds the UI
+    composes:
     every element holding text is read from the JSX (classes split by
     Tailwind's scanner), its ancestors' and its own `bg-*` tints are
     composited in sRGB over each page surface, and its ink is measured
@@ -7144,7 +7262,7 @@ kb ships six; the last three are whole themes (Themes, below):
     a colour class that paints no design-system token (a palette value
     such as `text-amber-600`) fails. Content one component mounts into
     another's element is declared in the guard's `MOUNTS`. An icon is a
-    site too, held to 3:1 as `--mark-foreground` is on every page
+    site too, held as `--mark-foreground` is on every page
     surface, and the four inks ([Inks](#inks)) are held in their order,
     each 1.2:1 or more from the next. A ground an element's `style`
     paints is data (a treemap's node), and out of the walk's reach. A
@@ -7154,8 +7272,9 @@ kb ships six; the last three are whole themes (Themes, below):
   - _tag chips_: a tag colour is data, so a chip paints inline styles that
     no class walk sees. The guard evaluates what `tagChipColors` returns
     (`color-mix()` in oklab, `var()` resolved per system and variant) for
-    every `TAG_PALETTE` entry on every page surface, at 4.5:1. The ink's
-    pull toward `--foreground` is each system's `--tag-ink-mix`.
+    every `TAG_PALETTE` entry on every page surface, at 4.5:1 and at every
+    level of text contrast. How far the ink is pulled toward the page's
+    words (`--tag-ink-toward`) is each system's `--tag-ink-mix`.
   - the lab's bloom bound (`lab-heat.test.ts`) and the 3D graph's light
     bound (`force3d-light.test.ts`) run over every system's accent and ink
     in both variants.
@@ -8985,9 +9104,9 @@ it as kb's own are, and a family switched off takes its backdrops out.
     (`extension.list`'s rows with an `origin`: own, linked or installed)
     are a section of their own below kb's, each card saying
     _from <extension>_; the scene's header says it too. The report is
-    read again whenever the page reads the server's manifest again
-    (`BrowserHost.subscribeManifest`), so installing, trusting, switching
-    or removing one is drawn, even when no plugin of the page moves.
+    a reading that follows the server (`BrowserHost.serverReading`,
+    [Delivery](#delivery)), so installing, trusting, switching or removing
+    one is drawn, even when no plugin of the page moves.
   - **Refused.** A backdrop the page's check refused (Page-head
     backdrops → Read once, checked) is a card with no picture where its
     own would be: its name, its extension, and why, so one malformed
@@ -9069,29 +9188,93 @@ Words and marks are drawn in one of four inks. Each is solid, and each is a
 step quieter than the one before it. None is ever taken by the share
 (`text-foreground/40`): how loud a share is depends on what lies under it.
 
-| ink                  | for                                                                                                   | least contrast |
-| -------------------- | ----------------------------------------------------------------------------------------------------- | -------------- |
-| `--foreground`       | what is read first: a row's words, a title, a name, the option chosen                                 | 4.5:1          |
-| `--muted-foreground` | second words: a field's value, an option not chosen, a line under a title                             | 4.5:1          |
-| `--faint-foreground` | a label, a heading over a group, a hint, a count, a placeholder, an option that cannot be taken now   | 4.5:1          |
-| `--mark-foreground`  | what is seen and not read: an icon at rest, a separator, a padlock, the dash of a field with no value | 3:1            |
+| ink                  | for                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--foreground`       | what is read first: a row's words, a title, a name, the option chosen                                 |
+| `--muted-foreground` | second words: a field's value, an option not chosen, a line under a title                             |
+| `--faint-foreground` | a label, a heading over a group, a hint, a count, a placeholder, an option that cannot be taken now   |
+| `--mark-foreground`  | what is seen and not read: an icon at rest, a separator, a padlock, the dash of a field with no value |
 
 - **The role picks the ink.** A design system says how loud each ink is, so
-  a page keeps its order in every look: the least contrast is held on every
-  ground the ink is drawn on, and two neighbours are at least 1.2:1 apart
-  (_contrast_, under Design systems).
+  a page keeps its order in every look. The least contrast each keeps is by
+  the level of [text contrast](#text-contrast) a person chose, and it is held
+  on every ground the ink is drawn on (_contrast_, under Design systems).
+- **What a system says, and what the page draws in, have two names.** A
+  system's sheet says its inks as `--ink-foreground`, `--ink-muted`,
+  `--ink-faint` and `--ink-mark`, and nothing else reads those. The page
+  draws in the four of the table, which layer 1 derives from them. The words
+  of a card, a floating panel and the sidebar (`--card-foreground`,
+  `--popover-foreground`, `--sidebar-foreground`) are `--foreground`, unless
+  a system gives one of them its own, as YoRHa does its sidebar.
 - **An icon that stands with its words takes their ink**: the caret beside a
   section's heading is as faint as the heading. An icon that stands alone,
   or leads words louder than itself, is a mark.
 - **Pointing at a thing takes its ink up**, by one step at least: a mark and
-  a hint to the muted ink, second words to the foreground. Nothing fades to
-  answer the pointer: a chip, whose ink is its tag's, draws an edge in it.
-- **A button that cannot act now keeps its ink and fades whole**, so it stands
-  apart from the working one beside it. A quieter ink would say a quieter
-  button. How far it fades is each button's own `disabled:opacity-*`, and the
-  agent composer's send button takes another ground and ink instead
-  (GAP [[01MAR6S2DXE5VA385M46F2QGPP]]). A picker's option that cannot be
-  taken has words to read, its name and why, and is faint instead.
+  a hint to the muted ink, second words to the foreground.
+- **A chip fades under the pointer**, the one thing that does. Its ink is its
+  tag's, which has no step up, so the whole pill goes to 70%. The remove in it
+  shows at 60% of what the pill does, and as much as the pill when it is
+  pointed at. At rest a chip's ink
+  is whole, its mark's too. While the pointer is on it, its name may stand
+  under 4.5:1: the owner chose the fade over an edge drawn in the ink.
+- **A control that cannot act now keeps its ink and fades whole**, to 40%, so
+  it stands apart from the working one beside it. A quieter ink would say a
+  quieter button. The amount is one utility's, worn under the condition that
+  says so: `disabled:kb-idle`, or `has-disabled:kb-idle` on the box around a
+  select. Several controls off for one reason are a `<fieldset disabled>`,
+  which fades with its words, and nothing in it fades again. One that is only
+  spent, with nothing to say until it is needed, hides and keeps its place
+  (`disabled:invisible`). One that still takes a press, to say what it needs,
+  does not fade, since a fade would take its focus ring with it. A picker's
+  option that cannot be taken has words to read, its name and why, and is
+  faint instead.
+
+#### Text contrast
+
+How far the words stand from the page is the person's: a setting of core's
+node, `sys.f.text-contrast`, with three options, `soft`, `standard` and
+`strong` (`sys.text-contrast.<level>`). Settings shows it under the theme. It
+belongs to the knowledge base, as the theme does, not to the device.
+
+One rule moves the four inks, and it is the same in every design system,
+light and dark. `design-system.css` states it once, after layer 1: a block
+per level, `[data-text-contrast="<level>"]`, mixes the ink the system says
+with something else, in sRGB, by one amount per ink. So a new system has
+the levels and says nothing about them, one that is dark on a light page
+too: what `strong` mixes toward is worked out from the system's own ground.
+
+| level      | mixes the inks toward                                                    | words | hints | marks |
+| ---------- | ------------------------------------------------------------------------ | ----- | ----- | ----- |
+| `soft`     | the page's ground, a mark the most and a row's words the least           | 4.5:1 | 3:1   | 2:1   |
+| `standard` | nothing: the inks as the system says them                                | 4.5:1 | 4.5:1 | 3:1   |
+| `strong`   | black, or white on a dark ground (`--ink-limit`): a row's words all the way | 7:1   | 7:1   | 4.5:1 |
+
+- **Words** are `--foreground` and `--muted-foreground`, **hints** are
+  `--faint-foreground`, **marks** are `--mark-foreground`, and an icon in any
+  of them. The least is held on every ground the ink is drawn on, tints
+  included.
+- **Soft goes under WCAG AA.** Its hints and labels keep 3:1 where AA asks
+  4.5:1 of text this small, and its marks keep 2:1 where AA asks 3:1. They
+  are seen, and a person chose them quiet. What a row says keeps AA.
+- **The order stays.** At every level each ink is louder than the next, by
+  1.2:1 or more.
+- **What says something of its own keeps its colour**: a link, a warning, a
+  filled button, a theme's own label ink, YoRHa's own sidebar words. A tag
+  chip's ink is pulled toward the page's words, `--tag-ink-toward`. It
+  follows them to `strong`, and at `soft` stays where the system says it,
+  since its colour already spends what the pull would give away. So a chip
+  keeps 4.5:1 at every level.
+- **Unset follows the device**: `standard`, or `strong` while the device asks
+  for more contrast (`prefers-contrast: more`, `moreContrast` in
+  `prefs.store.ts`). A level a person chose holds whatever the device asks.
+- **Forced colours win** ([Forced colours](#forced-colours)): every ink is
+  the device's, and a level changes nothing.
+- **What paints outside CSS follows it.** The level is part of the
+  appearance's `key`, so a canvas in 2D and 3D, the picture taken of it, a
+  graph's labels and a chart read the inks again. A mix computes to
+  `color(srgb …)`, which `toRenderableColor` reads as it reads `oklch()`. A
+  canvas exported as an SVG file carries the default system's inks at the
+  standard level, whatever is chosen (GAP [[01M54QTGRJYJZ7W5SXDP4356QW]]).
 
 ### Type scale
 
@@ -9270,9 +9453,12 @@ through, since it holds no words.
 What holds the keyboard focus wears one ring: 2px of `--ring`, a pixel clear
 of its box and cut to its corner. The page draws it on `:focus-visible`
 (`kb-ring`, `index.css`), so every control has it and none draws its own.
-`--ring` is opaque and at least 3:1 on every ground a control stands on, in
-every design system, light and dark. The contrast guard
-(`lib/design-systems.test.ts`) measures it.
+`--ring` is the look's accent: the hue of `--primary` and at least half its
+colour, so a selected row's ring and the tint inside it are one colour. It is
+opaque and at least 3:1 on every ground a control stands on, in every design
+system, light and dark. kb's own is a step quieter than its `--primary`, so a
+row that is only selected does not shout. The contrast guard
+(`lib/design-systems.test.ts`) measures both.
 
 - **A box around the element that holds the focus** wears the same ring by
   the same name: `has-focus-visible:kb-ring`. A box that holds buttons too
@@ -9334,6 +9520,8 @@ system:
 - a Tailwind palette colour (`bg-amber-500`, `text-white`);
 - a focus mark of a component's own: a ring, an outline, a border or a shadow
   under a focus variant (`focus-visible:ring-2`, `focus-within:border-primary`);
+- a fade of a component's own for what cannot act: any opacity under a
+  `disabled` condition (`disabled:opacity-50`, `has-disabled:opacity-50`);
 - a see-through panel, a surface that words are read on (`bg-popover/95`,
   `bg-card/90`, `bg-sidebar/80`). The page's own ground may be a share: it is
   a scrim, and what is read stands on a panel over it;

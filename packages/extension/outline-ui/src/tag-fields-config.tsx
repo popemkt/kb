@@ -98,7 +98,6 @@ export function TagFieldsConfigView({
     rows,
     query: draft,
     onPick: (row) => add(row === null ? draft : row.kind === "item" ? row.label : row.name),
-    onCancel: () => setDraft(""),
   });
 
   return (
@@ -132,10 +131,15 @@ export function TagFieldsConfigView({
           <div ref={anchorRef} className="relative">
             <input
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setPicking(true);
+              }}
               onFocus={() => setPicking(true)}
+              onClick={() => setPicking(true)}
               onKeyDown={(e) => {
-                keys.handleKeyDown(e);
+                // Closed, its rows are not picked from unseen.
+                if (picking) keys.handleKeyDown(e);
               }}
               onBlur={() => {
                 setPicking(false);
@@ -156,6 +160,11 @@ export function TagFieldsConfigView({
                 activeIndex={keys.activeIndex}
                 onHover={keys.setActiveIndex}
                 onPick={(row) => add(row.kind === "item" ? row.label : row.name)}
+                // A press elsewhere leaves the box, which adds what was typed.
+                onDismiss={(by) => {
+                  setPicking(false);
+                  if (by === "escape") setDraft("");
+                }}
                 createLabel={(name) => `Create field "${name}"`}
                 aria-label="Fields"
               />

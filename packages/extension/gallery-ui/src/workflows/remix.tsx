@@ -34,7 +34,7 @@ import {
 } from "./remix-model.ts";
 
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle";
 const FIELD =
   "w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground";
 const HEADING = "text-label text-faint-foreground";
@@ -81,7 +81,7 @@ function SourcePicker({
       aria-pressed={chosen.includes(node.id)}
       disabled={full && !chosen.includes(node.id)}
       className={cn(
-        "rounded-md border px-2 py-0.5 text-label disabled:opacity-40",
+        "rounded-md border px-2 py-0.5 text-label disabled:kb-idle",
         chosen.includes(node.id)
           ? "border-primary/40 bg-primary/10 text-primary"
           : "border-border text-muted-foreground hover:bg-foreground/5",
@@ -146,7 +146,7 @@ function CoverTile({
       aria-pressed={chosen}
       disabled={disabled}
       title={visual.text}
-      className="flex min-w-0 flex-col text-left disabled:opacity-40"
+      className="flex min-w-0 flex-col text-left disabled:kb-idle"
       onClick={onPick}
     >
       <span

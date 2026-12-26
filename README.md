@@ -97,7 +97,7 @@ bun run verify      # the gate: typecheck, format, harness (lint and dead code t
 bun run test        # bun test, every package but the browser ones
 bun run test:ui     # Vitest, the scope:browser packages
 bun run test:dst    # deterministic simulation sweep
-bun run test:render # real-browser render specs (bunx playwright install chromium first)
+bun run test:render # real-browser render specs (bunx playwright install chromium webkit first; on NixOS, docs/ci.md → Safari)
 ```
 
 `verify` is the one name for the toolchain gate; what it runs is its

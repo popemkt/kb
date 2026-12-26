@@ -148,7 +148,7 @@ function PresentBar({
   onPresent: (act: PresentAct) => void;
 }) {
   const { at, frames, frame } = presenting;
-  const step = "rounded-md p-1 text-faint-foreground hover:bg-foreground/5 disabled:opacity-30";
+  const step = "rounded-md p-1 text-faint-foreground hover:bg-foreground/5 disabled:kb-idle";
   return (
     <div
       className={cn(

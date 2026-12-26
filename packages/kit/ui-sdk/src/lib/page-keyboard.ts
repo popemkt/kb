@@ -6,9 +6,9 @@
  * focus from anything a person is using.
  */
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { isPrintableKey } from "@kb/keybindings";
 import { popoverOpen } from "../components/use-dismiss";
 import { asInstance } from "./dom";
+import { followPersonInputs } from "./person-inputs";
 import { nothingHovers } from "./viewport";
 
 const MARK = "data-page-keyboard";
@@ -17,15 +17,6 @@ const ROW = "[data-node-row='true']";
 
 /** What marks the element that holds its page's keyboard. */
 export const PAGE_KEYBOARD = { [MARK]: "true", tabIndex: -1 } as const;
-
-/** What a person does that may move the focus: a key, and a press from its start to its end. */
-const INPUTS = ["keydown", "pointerdown", "pointerup", "pointercancel"] as const;
-
-/** One of them being answered: whether it left the focus to be held, and the end of it. */
-interface Answer {
-  held: boolean;
-  done?: number;
-}
 
 /** Whether `el` holds its page's keyboard. */
 function holdsPageKeyboard(el: Element | null): boolean {
@@ -93,32 +84,28 @@ export function holdKeyboard(page: HTMLElement): () => void {
   const otherPane =
     (from?.closest(PANE) ?? null) !== null && page.closest(PANE)?.contains(from) === false;
   if (otherPane || focusIsFree(from)) focusPage(page);
-  let answering: Answer | null = null;
+  // Whether what is being answered has left the focus to be held.
+  let left = false;
   const hold = () => {
     if (!focusIsLost(doc.activeElement) || popoverOpen()) return;
-    if (answering !== null) answering.held = true;
+    if (inputs.answering()) left = true;
     else if (doc.getSelection()?.isCollapsed !== false) focusPage(page);
   };
-  const answer = (e: Event) => {
-    if (e instanceof view.KeyboardEvent && isPrintableKey(e.key) && !e.ctrlKey && !e.metaKey)
-      return;
-    view.clearTimeout(answering?.done);
-    const now: Answer = { held: e.type !== "keydown" || answering?.held === true };
-    answering = now;
-    if (e.type === "pointerdown") return;
-    now.done = view.setTimeout(() => {
-      answering = null;
-      if (now.held) hold();
-    });
-  };
-  for (const input of INPUTS) view.addEventListener(input, answer, true);
+  const inputs = followPersonInputs(view, {
+    began: (input) => {
+      left ||= input.type !== "keydown";
+    },
+    answered: () => {
+      if (left) hold();
+      left = false;
+    },
+  });
   view.addEventListener("focus", hold);
   const taken = new view.MutationObserver(hold);
   taken.observe(doc.body, { childList: true, subtree: true });
   return () => {
     taken.disconnect();
-    view.clearTimeout(answering?.done);
-    for (const input of INPUTS) view.removeEventListener(input, answer, true);
+    inputs.stop();
     view.removeEventListener("focus", hold);
   };
 }

@@ -4,10 +4,11 @@ import { UNTITLED } from "@kb/model";
 import { cn } from "../lib/cn";
 import { labelRuns, type MatchRange, pickerOptionId, type PickerRow } from "../lib/picker";
 import { useAnchoredPosition } from "./use-anchored-position";
+import { useDismiss, type DismissedBy } from "./use-dismiss";
 
 /**
  * Where a list stands. `popover` floats next to the input that owns the
- * query (anchored to `anchorRef` when given: fixed, flipped and clamped to
+ * query (anchored to `anchorRef`: fixed, flipped and clamped to
  * the viewport); `inline` is the list slot of a panel that is already a
  * popover; `page` is that of a panel over the whole page (⌘K), whose rows
  * are read more than recognised: on a narrow screen it is as tall as the
@@ -48,7 +49,26 @@ const PLACED: Readonly<
   },
 };
 
-export interface PickerListProps {
+/**
+ * What a list has by where it stands: one that floats is a popover of its
+ * own, over whatever its input is in, and says how it is closed; any other is
+ * part of a panel, which is.
+ */
+type PickerStand =
+  | {
+      readonly placement: "popover";
+      /** The input the list completes: a press in it is one in the list. */
+      readonly anchorRef: RefObject<HTMLElement | null>;
+      /** Close it: Escape, or a press elsewhere (`useDismiss`). */
+      readonly onDismiss: (by: DismissedBy) => void;
+    }
+  | {
+      readonly placement: Exclude<PickerPlacement, "popover">;
+      readonly anchorRef?: undefined;
+      readonly onDismiss?: undefined;
+    };
+
+interface PickerListContent {
   /** The list's DOM id, for the input that owns the query to name it and its active row (`pickerOptionId`). */
   id?: string;
   rows: readonly PickerRow[];
@@ -58,12 +78,10 @@ export interface PickerListProps {
   onPick: (row: PickerRow, alternate: boolean) => void;
   /** A mouse moved over a row moves the highlight to it. One at rest, under a list that opens or scrolls, does not. */
   onHover?: (index: number) => void;
-  placement: PickerPlacement;
   /** How many rows stand side by side, as tiles of a name each (`usePickerKeys`). */
   columns?: number;
   /** Its height, where the panel it is in sets one. */
   className?: string;
-  anchorRef?: RefObject<HTMLElement | null>;
   /** What the create row says for a name (`Create tag "x"`). */
   createLabel?: (name: string) => string;
   /** What leads a row's label: a glyph, or an option's live preview (`useOptionPreview`). A create row has a plus. */
@@ -74,6 +92,8 @@ export interface PickerListProps {
   hint?: string;
   "aria-label"?: string;
 }
+
+export type PickerListProps = PickerListContent & PickerStand;
 
 const defaultCreateLabel = (name: string): string => `Create “${name}”`;
 
@@ -98,6 +118,7 @@ export function PickerList({
   columns = 1,
   className,
   anchorRef,
+  onDismiss,
   createLabel = defaultCreateLabel,
   leadOf,
   emptyText,
@@ -107,8 +128,12 @@ export function PickerList({
   const listRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const noAnchor = useRef<HTMLElement | null>(null);
-  const anchored = placement === "popover" && anchorRef !== undefined;
-  const place = useAnchoredPosition(anchorRef ?? noAnchor, listRef, anchored);
+  const floats = anchorRef !== undefined;
+  const place = useAnchoredPosition(anchorRef ?? noAnchor, listRef, floats);
+  const drawn = rows.length > 0 || emptyText !== undefined;
+  useDismiss(floats && drawn, { inside: [listRef, anchorRef ?? noAnchor], trigger: null }, (by) =>
+    onDismiss?.(by),
+  );
   // The highlight stays in view as the keys move it. Only the list scrolls, never the page it is on.
   const activeId = rows[activeIndex]?.id;
   useLayoutEffect(() => {
@@ -122,7 +147,7 @@ export function PickerList({
     if (over > 0) list.scrollTop -= over;
     else if (under > 0) list.scrollTop += under;
   }, [activeIndex, activeId]);
-  if (rows.length === 0 && emptyText === undefined) return null;
+  if (!drawn) return null;
   // Picked rows carry a check; the column is reserved only when one does.
   const checks = rows.some((row) => row.kind === "item" && row.selected);
   return (
@@ -136,7 +161,7 @@ export function PickerList({
       className={cn(
         "text-ui",
         PLACED[placement].list,
-        placement === "popover" && place === undefined && "absolute left-1 top-full mt-1 max-h-60",
+        floats && place === undefined && "absolute left-1 top-full mt-1 max-h-60",
         columns > 1 && rows.length > 0 && "grid content-start gap-1",
         className,
       )}

@@ -30,6 +30,7 @@ import { EXAMPLE_SERVED_AT, servedAt as served } from "@/test-support/example-pa
 const { setPostAction } = await import("@/api/action");
 const { loadManifest } = await import("@/lib/manifest");
 const { BROWSER_EXTENSIONS, extensionsSettled, startUiPlugins } = await import("@/ui-plugins");
+const { useUiStore } = await import("@/stores/ui.store");
 
 const SERVED_AT = EXAMPLE_SERVED_AT;
 
@@ -45,8 +46,8 @@ let servedAt = SERVED_AT;
 
 /** Whether the server reports the example loaded. */
 let loaded = true;
-/** Whether the server reports the lab loaded (off in a store with no switch written). */
-let labOn = false;
+/** A family the server also reports loaded, though it is off in a store with no switch written. */
+let switchedOn: string | null = null;
 
 /** What the server reports: every bundled family as a store with no switch has it, and the example. */
 function reported() {
@@ -55,7 +56,7 @@ function reported() {
       extensionRow(
         declaration,
         "bundled",
-        (declaration.name === "lab" && labOn) || familyOn(declaration, NO_SWITCHES, () => {}),
+        declaration.name === switchedOn || familyOn(declaration, NO_SWITCHES, () => {}),
       ),
     ),
     extensionRow(
@@ -189,30 +190,42 @@ describe("a repository extension's page half (acceptance)", () => {
     expect(pageFootprint("example").length).toBe(FOOTPRINT);
   });
 
-  it("tries a browser entry that failed again, so one that was passing recovers without a reload", async () => {
-    const lab = BROWSER_EXTENSIONS.lab;
-    if (lab === null || lab === undefined) throw new Error("the lab has a browser entry");
-    const load = lab.load;
-    let tries = 0;
-    // The network drops the chunk once.
-    (lab as { load: typeof load }).load = () => {
-      tries += 1;
-      return tries === 1 ? Promise.reject(new Error("chunk dropped")) : load();
-    };
-    try {
-      labOn = true;
-      await follow();
-      expect(organisationOf("lab", [PAGE_FAMILY_KERNEL]).failures).toEqual([
-        expect.stringContaining("chunk dropped"),
-      ]);
-      await follow();
-      expect(tries).toBe(2);
-      expect(organisationOf("lab", [PAGE_FAMILY_KERNEL]).failures).toEqual([]);
-      expect(pageFootprint("lab").length).toBeGreaterThan(0);
-    } finally {
-      (lab as { load: typeof load }).load = load;
-      labOn = false;
-      await follow();
-    }
-  });
+  it.each([
+    ["the page reads its manifest again", "lab", () => loadManifest()],
+    [
+      "kb is back, its manifest the one the page has",
+      "gallery",
+      () => Promise.resolve(useUiStore.getState().setWsStatus("open")),
+    ],
+  ])(
+    "tries a browser entry that failed again when %s, without a reload",
+    async (_when, family, again) => {
+      const entry = BROWSER_EXTENSIONS[family];
+      if (entry === null || entry === undefined) throw new Error(`${family} has a browser entry`);
+      const load = entry.load;
+      let tries = 0;
+      // The network drops the chunk once.
+      (entry as { load: typeof load }).load = () => {
+        tries += 1;
+        return tries === 1 ? Promise.reject(new Error("chunk dropped")) : load();
+      };
+      try {
+        switchedOn = family;
+        await follow();
+        expect(organisationOf(family, [PAGE_FAMILY_KERNEL]).failures).toEqual([
+          expect.stringContaining("chunk dropped"),
+        ]);
+        await again();
+        await extensionsSettled();
+        expect(tries).toBe(2);
+        expect(organisationOf(family, [PAGE_FAMILY_KERNEL]).failures).toEqual([]);
+        expect(pageFootprint(family).length).toBeGreaterThan(0);
+      } finally {
+        (entry as { load: typeof load }).load = load;
+        useUiStore.getState().setWsStatus("closed");
+        switchedOn = null;
+        await follow();
+      }
+    },
+  );
 });

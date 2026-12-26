@@ -64,11 +64,13 @@ function MotionStudy() {
         <div className="bg-background">
           <WorkspaceState title="Opening your workspace…" loading />
         </div>
-        <div className="dark bg-background">
-          <WorkspaceState
-            title="Room for a little possibility"
-            description="A space for ideas to find each other."
-          />
+        <div className="dark">
+          <div data-theme="kb" className="bg-background">
+            <WorkspaceState
+              title="Room for a little possibility"
+              description="A space for ideas to find each other."
+            />
+          </div>
         </div>
       </div>
       <p className="mt-5 text-meta leading-relaxed text-muted-foreground">

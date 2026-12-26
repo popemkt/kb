@@ -13,6 +13,7 @@ import { servedManifest, subscribeManifest } from "@/lib/manifest";
 import { pageCatalog } from "@/lib/view-catalog";
 import { BrowserHostService, type BrowserHost } from "@kb/ui-sdk";
 import { hostSandboxFrame, invokeAsScript, isTrusted, setTrusted } from "@/lib/sandbox-host";
+import { servedModules } from "@/served-modules";
 import { invoke } from "@/session/runtime";
 import { reachedState, useGraphStore } from "@/stores/graph.store";
 import { pageRows, subscribePage } from "@/stores/page";
@@ -24,6 +25,7 @@ import { appearanceIn, usePrefsStore } from "@/stores/prefs.store";
 import { nodeTextPort } from "@/stores/node-text-port";
 import { refLookIn } from "@/stores/ref-look";
 import { paneScreenPort } from "@/stores/screen.store";
+import { serverReading } from "@/stores/server-reading";
 import { useUiStore } from "@/stores/ui.store";
 import { currentWorkspace, useWorkspaceStore } from "@/stores/workspace.store";
 
@@ -76,7 +78,7 @@ const host: BrowserHost = {
   isOpen: (instanceKey) => pageEditor().getState().isOpen(instanceKey),
   toggleCollapse: (instanceKey) => pageEditor().getState().toggleCollapse(instanceKey),
   wireNodes: () => useGraphStore.getState().wireNodes,
-  appearance: () => appearanceIn(useDesignSystemStore.getState().painted, usePrefsStore.getState()),
+  appearance: () => appearanceIn(useDesignSystemStore.getState(), usePrefsStore.getState()),
   prefs: () => usePrefsStore.getState(),
   refLook: () => refLookIn(useGraphStore.getState()),
   zoomTo: (id) => useGraphStore.getState().zoomTo(id),
@@ -117,7 +119,9 @@ const host: BrowserHost = {
   invoke,
   runCommand: runKeyCommand,
   subscribeManifest,
+  serverReading,
   actions: () => servedManifest()?.actions ?? null,
+  servedModules,
   screen: paneScreenPort,
   sandbox: { hostFrame: hostSandboxFrame, invokeAsScript, isTrusted, setTrusted },
 };

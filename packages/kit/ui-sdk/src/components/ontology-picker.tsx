@@ -38,7 +38,7 @@ export function OntologyPicker({
       <button
         ref={triggerRef}
         type="button"
-        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-muted-foreground transition-colors duration-100 hover:bg-foreground/5 hover:text-foreground"
+        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-muted-foreground transition-colors duration-100 enabled:hover:bg-foreground/5 enabled:hover:text-foreground disabled:kb-idle"
         aria-label="Ontology"
         aria-haspopup="listbox"
         aria-expanded={open}

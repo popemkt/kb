@@ -6,7 +6,7 @@ import { beforeAll } from "vitest";
 // a module the file mocks is mocked here too.
 beforeAll(async () => {
   const [
-    { bundledDerived, BUNDLED_DECLARATIONS },
+    { BUNDLED_CARRIERS, BUNDLED_DECLARATIONS },
     { inThreadPort },
     { provideEngine },
     { COLOR_TOKEN_FALLBACKS, colorTokenReader },
@@ -25,7 +25,7 @@ beforeAll(async () => {
     ]),
   );
   provideEngine(() =>
-    inThreadPort({ derived: bundledDerived() }, () => performance.now(), queueMicrotask),
+    inThreadPort({ carriers: BUNDLED_CARRIERS }, () => performance.now(), queueMicrotask),
   );
 });
 

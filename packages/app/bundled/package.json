@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
@@ -35,6 +36,7 @@
     "@kb/seed": "workspace:*",
     "@kb/themes": "workspace:*",
     "@kb/transistor": "workspace:*",
+    "@kb/views": "workspace:*",
     "@kb/yorha": "workspace:*",
     "@kb/zzz": "workspace:*"
   },

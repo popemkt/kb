@@ -123,6 +123,8 @@ export type EditingIntent =
       x: number | null;
     }
   | { type: "select"; nodeId: string; instanceKey: string }
+  /** Out of the row's text (`OutlineState.leaveText`). */
+  | { type: "leaveText"; nodeId: string; instanceKey: string }
   /** Onto a row's field values: its first going down, its last coming up. */
   | { type: "enterFields"; instanceKey: string; which: "first" | "last" }
   | Extract<SelectionKeyAction, { type: "stepOnto" }>
@@ -296,8 +298,8 @@ const EDITING_INTENTS = new Map<string, IntentOf>([
   ["zoom-out", (ctx) => ({ type: "zoomOut", host: ctx.host })],
   ["line-up", (ctx) => crossRowIntent(ctx, "ArrowUp")],
   ["line-down", (ctx) => crossRowIntent(ctx, "ArrowDown")],
-  // Popups handle Escape before delegating; bare Escape selects.
-  ["select", (ctx) => ({ type: "select", nodeId: ctx.nodeId, instanceKey: ctx.instanceKey })],
+  // Popups handle Escape before delegating; bare Escape leaves the text.
+  ["select", (ctx) => ({ type: "leaveText", nodeId: ctx.nodeId, instanceKey: ctx.instanceKey })],
 ]);
 
 /**

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join, normalize, resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { FileSystem, type File } from "effect/FileSystem";
@@ -78,22 +79,45 @@ export function frameAncestors(embedOrigins: readonly string[]): string {
   return `frame-ancestors ${["'self'", ...embedOrigins].join(" ")}`;
 }
 
+/** Each revalidated file's entity tag, by its real path, and the size and mtime it was worked out at. */
+const contentTags = new Map<string, { readonly at: string; readonly tag: string }>();
+
 /**
- * How long a client may keep a `ui/dist` file (DESIGN-UI.md → Delivery): a
- * digest-named file for good, anything else (index.html, the public files,
- * the sandbox frame's script) only after asking whether it changed, which
- * its `ETag` answers with a `304` when it has not.
+ * The entity tag of the file at `path`: a digest of its bytes, read again
+ * only when its size or mtime moved. Those two are no version themselves: a
+ * Nix store gives every file one mtime, and `index.html` keeps its size from
+ * one build to the next, as only the digests in it change. It is weak, since
+ * the file goes out in more than one coding (`delivery.ts`).
  */
-export function staticCacheHeaders(rel: string, info: File.Info): Record<string, string> {
+const contentTag = Effect.fn("kb.ui.contentTag")(function* (path: string, info: File.Info) {
+  const mtime = Option.match(info.mtime, { onNone: () => 0, onSome: (at) => at.getTime() });
+  const at = `${info.size}-${mtime}`;
+  const known = contentTags.get(path);
+  if (known?.at === at) return known.tag;
+  const fs = yield* FileSystem;
+  const bytes = yield* fs.readFile(path).pipe(Effect.orDie);
+  const tag = `W/"${createHash("sha256").update(bytes).digest("base64url")}"`;
+  contentTags.set(path, { at, tag });
+  return tag;
+});
+
+/**
+ * How long a client may keep the `ui/dist` file at `path`, `rel` in its
+ * build (DESIGN-UI.md → Delivery): a digest-named file for good, anything
+ * else (index.html, the public files, the sandbox frame's script) only
+ * after asking whether it changed, which its `ETag` answers with a `304`
+ * when it has not ({@link contentTag}).
+ */
+const staticCacheHeaders = Effect.fn("kb.ui.staticCacheHeaders")(function* (
+  rel: string,
+  path: string,
+  info: File.Info,
+): Effect.fn.Return<Record<string, string>, never, FileSystem> {
   if (rel.startsWith(DIGEST_NAMED_DIR)) {
     return { "Cache-Control": "public, max-age=31536000, immutable" };
   }
-  const mtime = Option.match(info.mtime, { onNone: () => 0, onSome: (at) => at.getTime() });
-  return {
-    "Cache-Control": "no-cache",
-    ETag: `W/"${Number(info.size).toString(36)}-${mtime.toString(36)}"`,
-  };
-}
+  return { "Cache-Control": "no-cache", ETag: yield* contentTag(path, info) };
+});
 
 /**
  * Serve a file from `ui/dist`, or SPA fallback to index.html, saying who
@@ -129,16 +153,16 @@ export const serveStaticEffect = Effect.fn("kb.ui.serveStatic")(function* (
     return plainStatus("forbidden", 403);
   }
 
+  /** The file at `path`, a real path, as `inDist` of its build. */
   const served = (path: string, inDist: string, info: File.Info) =>
-    HttpServerResponse.raw(Bun.file(path), {
-      status: 200,
-      headers: { ...framing, ...staticCacheHeaders(inDist, info) },
-    });
+    Effect.map(staticCacheHeaders(inDist, path, info), (kept) =>
+      HttpServerResponse.raw(Bun.file(path), { status: 200, headers: { ...framing, ...kept } }),
+    );
 
   if (yield* fs.exists(candidate).pipe(Effect.orDie)) {
     const contained = yield* containedFile(dist, candidate);
     if (contained.kind === "ok") {
-      return served(contained.path, rel, contained.info);
+      return yield* served(contained.path, rel, contained.info);
     }
     if (contained.kind === "forbidden") {
       return plainStatus("forbidden", 403);
@@ -152,12 +176,13 @@ export const serveStaticEffect = Effect.fn("kb.ui.serveStatic")(function* (
   // answers with HTML fails as a module that is broken, not as one missing.
   if (rel.startsWith(DIGEST_NAMED_DIR)) {
     const kept = builds === null ? null : yield* keptFile(builds, rel);
-    return kept === null ? plainStatus("not found", 404) : served(kept.path, rel, kept.info);
+    if (kept === null) return plainStatus("not found", 404);
+    return yield* served(kept.path, rel, kept.info);
   }
 
   // SPA fallback
-  const index = yield* fs.stat(indexHtml).pipe(Effect.orDie);
-  return served(indexHtml, "index.html", index);
+  const index = yield* fs.realPath(indexHtml).pipe(Effect.orDie);
+  return yield* served(index, "index.html", yield* fs.stat(index).pipe(Effect.orDie));
 });
 
 /** Promise facade for the WS-free HTTP path / tests. */

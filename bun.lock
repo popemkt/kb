@@ -55,6 +55,7 @@
         "@kb/seed": "workspace:*",
         "@kb/themes": "workspace:*",
         "@kb/transistor": "workspace:*",
+        "@kb/views": "workspace:*",
         "@kb/yorha": "workspace:*",
         "@kb/zzz": "workspace:*",
       },

@@ -60,7 +60,7 @@ function DetailActions({
         type="button"
         disabled={pinned}
         data-testid="gallery-pin"
-        className="rounded-md border border-primary/40 px-2 py-0.5 text-label text-primary hover:bg-primary/10 disabled:opacity-50"
+        className="rounded-md border border-primary/40 px-2 py-0.5 text-label text-primary hover:bg-primary/10 disabled:kb-idle"
         onClick={onPin}
       >
         {pinned ? "Pinned to the look" : "Pin to the look"}

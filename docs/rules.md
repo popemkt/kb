@@ -42,7 +42,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Warn ratchet | docs/waves/2026-09-03/briefs/g2-strict-stack.md | repo | Warn-lane counts are frozen per rule whole-repo and held to the ledger at the fork point with main: a rise against it fails, a drop prompts a re-snapshot, a rule at zero must be promoted. A newly enabled rule cannot arrive pre-forgiven, and a regenerated snapshot cannot raise the ledger. | harness | — |
 | A hidden action takes no press | DESIGN-UI.md#a-quiet-action-shows-and-presses-together | every UI package | An action hidden until hover or a tap draws through the kit's Reveal, so it takes a press only while it can be seen, on a mouse and on a finger alike. | lint | — |
 | Code-unit cohesion (L1/L2/L3) | DESIGN.md#testing-doctrine | repo | Boundaries and branching gate; size uses a backstop and ratcheted sensors; semantic cohesion is a reviewer verdict. | lint | — |
-| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component, no focus mark of a component's own (a ring, an outline, a border or a shadow under a focus variant), no see-through panel (popover, card or sidebar), and no see-through ink (words or a mark in a share of a colour). Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
+| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component, no focus mark of a component's own (a ring, an outline, a border or a shadow under a focus variant), no see-through panel (popover, card or sidebar), no fade of a component's own for what cannot act (an opacity under a disabled condition), and no see-through ink (words or a mark in a share of a colour). Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
 | Domain typing — parse unknown at the boundary | DESIGN.md#domain-typing--effect-schema | repo | Every boundary parses unknown into the domain type. A cast or a non-null assertion on a domain value means the schema is too loose; tighten the schema instead. | lint | — |
 | Abstraction before addition (Rule 1) | AGENTS.md#rule-1--abstraction-before-addition | repo | Every change lands in the shape it would have had if the requirement had always existed; when the model does not fit, the model gets fixed, not special-cased. | prose | — |
 | Admission gate | AGENTS.md#gate-run-first | repo | Every commit is admitted through the one pre-commit gate; a missing tool is restored, never worked around. | prose | — |
@@ -461,6 +461,22 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An isolated backdrop host behind BackdropPoint for repository extensions, with the frame meter and knob values passed across, held by the shared backdrop contract
 - **node** — `01M6WVFMGB5PP2AANF0E5R921V`
 
+### GAP: a query cannot ask which transaction a fact came from
+
+- **expected** — A pattern may name a fourth place, the transaction that asserted the fact (`[?n ?a ?v ?tx]`), and a transaction is read as anything else is: when it was made, by whom and through what.
+- **current** — `patternFrom` in @kb/datalog refuses a fourth place. A node carries when it was created and last updated; the transaction tail records who wrote what, but keeps only the newest transactions, and `graph.changes` reads it where a query does not.
+- **impact** — Who set a value, and when, is no question a query can ask, nor is what has changed since a day. A federated kb could not say which peer a fact arrived from, or settle two values by which is newer.
+- **closes** — The store keeps with each fact the transaction that asserted it for as long as the fact stands, not only while the tail holds the record, and the index answers for a transaction as for a node. The store contract and the datalog contract suite hold every backend and executor to it.
+- **node** — `01MASQV3F8CXQ39HRS0PHAKDJR`
+
+### GAP: a query reads one graph, so two kbs cannot be asked in one question
+
+- **expected** — A query can name more than one graph, each source a kb the person can read (another store on this machine, a peer), and an answer can say which graph a row came from. The form is DataScript's own, `:in $ $other` and `[$other ?n :node/text ?t]`, so a query that names one source keeps its meaning.
+- **current** — A query reads the graph it is run on. `overTheGraph` in @kb/datalog refuses a second source in `:in`, and a clause that names one; the compiled SQL and the index each read one store.
+- **impact** — Federation has no query: notes in two kbs cannot be searched or joined in one question. A reader asks each store in turn and joins the rows by hand, where an id names a node but not the kb that holds it.
+- **closes** — A source is an input the caller binds to a graph, and every clause carries the source it reads, `$` where it names none. The datalog contract suite holds every executor to it. A source needs a name that outlives a move, which is the store identity of GAP: a store has no identity of its own, so a backdrop cannot be unique per store.
+- **node** — `01MASQTYMYMRPVNNKW1NVGE4RE`
+
 ### GAP: A range of rows cannot be selected by touch
 
 - **expected** — A finger selects a range of outline rows as Shift+arrow and Shift-click do: a long press on a row starts a selection there, and a tap on another row while it lasts moves its head
@@ -815,7 +831,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 
 ### GAP: an exported canvas SVG carries the default design system's tokens
 
-- **expected** — An exported SVG carries the token values of the design system core's setting chooses.
+- **expected** — An exported SVG carries the token values of the design system core's setting chooses, at the level of text contrast it chooses.
 - **current** — ext.canvas.export runs on the server, where the design-system sheets (browser-only, themes-ui) are not readable; svg.ts tokenRule writes var() with the default system's values (COLOR_TOKEN_FALLBACKS).
 - **impact** — An export from a Paper or Terminal knowledge base looks like kb's default outside a page.
 - **closes** — Each system's sheet moves to the family's shared package (designSystems carrying the sheet), so the server reads core's setting and resolves the tokens.
@@ -853,12 +869,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the page's pickers filter seeded tags and fields by their owner family's switch (ownership is already derived from the bundled declarations), with a test that switching a family off removes its vocabulary from the pickers and switching it on restores it
 - **node** — `01M66PBRBD1S692MW017T9ERV3`
 
-### GAP: an undo puts a row back by a place that counts, or is under, an empty row that has since gone
+### GAP: an undo cannot put a row back under an empty row that has since gone
 
 - **expected** — Undo and redo put a row back between the siblings it stood between, whatever has come or gone in the group since: a placement in the page's history names its place by a neighbour or by the row's own rank. What stood in an empty row that is gone goes back where that row stood.
-- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) writes each placement as {parent, position}. When an empty row a gesture made goes away on being left, forgetNode (packages/app/ui/src/stores/graph.store.ts) takes that row's own writes out of the history, but the positions other entries hold in the same group still count it, and an entry that puts a row back under it still names it as the parent.
-- **impact** — After rows are moved or deleted beside an empty row that later goes away, undoing past those steps puts a row one place too far down, and the undo-all order is not the starting order. A row deleted from under a row made in the same session, which is then emptied and left, cannot be brought back by undo: the page says "Could not undo: what it changed has been changed since."
-- **closes** — Record a placement by neighbour or rank and have node.update and node.add take it, or correct both stacks when a row is forgotten: the positions in its group, and its own place in the stead of its id as a parent, read before the row is dropped. Unit tests of a move beside an empty row that goes and of a child deleted under one.
+- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) writes each placement as {parent, position}, and says which rows the position is counted over, so one that goes by itself is taken off the positions other entries hold (uncounted, packages/app/ui/src/lib/history-action.ts). An entry that puts a row back under an empty row that has gone still names that row as the parent.
+- **impact** — A row deleted from under a row made in the same session, which is then emptied and left, cannot be brought back by undo: the page says "Could not undo: what it changed has been changed since."
+- **closes** — Record a placement by neighbour or rank and have node.update and node.add take it, or, when a row is forgotten, put its own place in the stead of its id as a parent, read before the row is dropped. A unit test of a child deleted under an empty row that goes.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
 
@@ -926,14 +942,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The Bun boundary must carry the option through a typing seam to give Unix requests the same deadline as TCP requests.
 - **closes** — When Bun declares idleTimeout on UnixServeOptions, pass it directly to Bun.serve and recheck the 35-second response on TCP and Unix sockets.
 - **node** — `01M7X56KZ3QCBQTZ4KMEE7PNGA`
-
-### GAP: buttons that cannot act fade by five different amounts
-
-- **expected** — One amount a button that cannot act fades by, owned by the kit's Button or one utility, and no `disabled:opacity-*` written at a call site.
-- **current** — Each button names its own: 16 sites fade to 40%, 21 to 50%, one each to 35% and 30%, and the agent composer's send button changes its ground and ink instead.
-- **impact** — Two buttons side by side that cannot act may look as if one could be pressed sooner than the other, and a new button has five answers to copy from.
-- **closes** — Give the fade one home (a `kb-idle` utility or the Button component), move every site to it, and have the design-tokens lint refuse `disabled:opacity-*` elsewhere.
-- **node** — `01MAR6S2DXE5VA385M46F2QGPP`
 
 ### GAP: canvas 3D-only face tones are local literals in canvas-card-face.ts
 
@@ -2233,12 +2241,20 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A core read-only field value (the value views of @kb/outline-ui's value-views moved to the kit), drawn by useFieldEditor's fallback and by the read view.
 - **node** — `01M5MWXM43Y12KDBM4JG7X1VRX`
 
+### GAP: without a GPU, head-band-contrast reads a WebGPU backdrop's page with no backdrop on it
+
+- **expected** — Each head band test reads the words over the backdrop it names, on every runner that runs it.
+- **current** — On Linux with no GPU, Chromium draws a WebGPU backdrop in software and its screenshot shows the page without it, before and after the frame is drawn (measured on Silk, Floating geometry and the Wolf medallion; with a GPU the same page shows each). CI runs the spec on such runners, and the test passes over the plain ground.
+- **impact** — A head band whose words fall under AA contrast over a WebGPU backdrop can reach main with every check green.
+- **closes** — The test fails when the look with the band hidden shows only the page's ground, and the WebGPU backdrops run where one is drawn (the macos project), or Chromium shows a software-drawn WebGPU canvas.
+- **node** — `01MAT8R4293275MJ59BDN8YV38`
+
 ### GAP: words and icons faded by an opacity are outside the contrast guard
 
-- **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's alone.
-- **current** — These fade what they hold: a chip's action (tag-chip.tsx, 40 and 70%), the caret of pane-switcher.tsx (50%), a command's glyph (command-glyph.tsx, 50%), a format that cannot be copied (copy-as-dialog.tsx, 50%), a routine's done and skipped entries (entry-chip.tsx, 60 and 50%; agenda-view.tsx, 60%), resolved comment threads (canvas-comments.tsx, 45%; canvas-comment-list.tsx, 60%), an empty facet (facet-rail.tsx, 45%) and count (count-chip.tsx, 45%), the call map (call-map.tsx, 70 and 35%), the Atlas's badges (badge-layer.tsx, 75%), and an unreachable setup step (setup-wizard.tsx, 60%). The guard reads the ink's class and does not see the opacity over it.
+- **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's, and a chip's while the pointer is on it, alone.
+- **current** — These fade what they hold: a chip's action (tag-chip.tsx, 40 and 70%), the caret of pane-switcher.tsx (50%), a command's glyph (command-glyph.tsx, 50%), a routine's done and skipped entries (entry-chip.tsx, 60 and 50%; agenda-view.tsx, 60%), resolved comment threads (canvas-comments.tsx, 45%; canvas-comment-list.tsx, 60%), an empty facet (facet-rail.tsx, 45%) and count (count-chip.tsx, 45%), the call map (call-map.tsx, 70 and 35%), and the Atlas's badges (badge-layer.tsx, 75%). The guard reads the ink's class and does not see the opacity over it.
 - **impact** — Such words can fall under AA in any look and nothing goes red.
-- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity-* into its ink except under disabled:.
+- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity-* into its ink except a chip's hover:; kb-idle, what cannot act, is no opacity-* and stays out of it.
 - **node** — `01MAQRH52Y86DMW6Y7Z5T7X46H`
 
 ### GAP: writes that wait for kb live only in the tab that made them
@@ -2716,6 +2732,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The visual contract of a bullet is untestable without rendering, and it is the single most-read affordance in the outline.
 - **closes** — Extract bulletAppearance(node, state) returning a small record, and drive both the element and its classes from it.
 - **node** — `01M1MGCMX698XJ0VDCSVQBGSQB`
+
+### GAP: buttons that cannot act fade by five different amounts
+
+- **expected** — One amount a button that cannot act fades by, owned by the kit's Button or one utility, and no `disabled:opacity-*` written at a call site.
+- **current** — Fixed: `kb-idle` (packages/app/ui/src/index.css) is the one fade, 40%, worn under the condition that says a control cannot act (`disabled:kb-idle`), and a disabled fieldset fades what it holds once; every site wears it, the agent composer's send button and the setup steps out of reach included; design-tokens/no-raw-design-value refuses any opacity under a `disabled` condition.
+- **impact** — Two buttons side by side that cannot act may look as if one could be pressed sooner than the other, and a new button has five answers to copy from.
+- **closes** — Give the fade one home (a `kb-idle` utility or the Button component), move every site to it, and have the design-tokens lint refuse `disabled:opacity-*` elsewhere.
+- **node** — `01MAR6S2DXE5VA385M46F2QGPP`
 
 ### GAP: canvas and graph each read which ref fields a relation can be typed as
 

@@ -242,4 +242,24 @@ describe("chart view (component)", () => {
       { t: "str", v: JSON.stringify({ encoding: BAR.encoding, mark: "line" }) },
     ]);
   });
+
+  it("opens its spec with the keyboard in it, and Escape anywhere in it closes it", async () => {
+    await show({ source: "q.sizes", spec: BAR }, "v.chart");
+    const toggle = () => container.querySelector<HTMLButtonElement>("button[aria-pressed]");
+    for (const from of ["textarea", "button"]) {
+      await act(async () => {
+        toggle()?.focus();
+        toggle()?.click();
+      });
+      const editor = container.querySelector("[data-chart-editor]");
+      expect(document.activeElement).toBe(editor?.querySelector("textarea"));
+      await act(async () => {
+        editor
+          ?.querySelector(from)
+          ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(container.querySelector("[data-chart-editor]")).toBeNull();
+      expect(document.activeElement).toBe(toggle());
+    }
+  });
 });

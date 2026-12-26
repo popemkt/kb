@@ -201,7 +201,10 @@ export const EXTENSION_ROOTS: Readonly<Record<string, readonly ExtensionRoot[]>>
   "@kb/runtime": [{ file: "src/bundled.ts", hosts: ["server"] }],
   "@kb/cli": [{ file: "src/host-plugins.ts", hosts: ["server"] }],
   "@kb/ui": [{ file: "src/ui-plugins.ts", hosts: ["browser"] }],
-  "@kb/bundled": [{ file: "src/index.ts", hosts: [] }],
+  "@kb/bundled": [
+    { file: "src/index.ts", hosts: [] },
+    { file: "src/carriers.ts", hosts: [] },
+  ],
 };
 
 /**

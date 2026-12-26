@@ -9,7 +9,7 @@
 import { fileURLToPath } from "node:url";
 import { FIELD_TYPE_OPTION_IDS } from "@kb/model";
 import type { Locator, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, test, uncaughtOn } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const QUERY = "qb.query";
@@ -43,8 +43,7 @@ test("a query is built in the builder, and its results and count follow every co
   page,
   request,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   const action = async (id: string, input: Record<string, unknown>) => {
     const response = await request.post("/api/action", { data: { id, input } });
     const receipt = await response.json();
@@ -185,8 +184,7 @@ test("a query that says something is tucked away: its results are the content, i
   page,
   request,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   const action = async (id: string, input: Record<string, unknown>) => {
     const response = await request.post("/api/action", { data: { id, input } });
     const receipt = await response.json();
