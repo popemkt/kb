@@ -1,4 +1,5 @@
 import { isFreeItem, type CanvasNode } from "@kb/canvas";
+import { keyHint } from "@kb/ui-sdk";
 import { CORNER_HANDLE_SIZE, ROTATE_HANDLE } from "./canvas-chrome";
 import type { ResizeCorner } from "./canvas-pointer";
 export type CanvasCorner = ResizeCorner;
@@ -50,7 +51,7 @@ export function CanvasResizeHandles({
       ))}
       <div
         data-rotate
-        title="Rotate (⌘ for free angles)"
+        title={`Rotate (${keyHint({ mod: true })} for free angles)`}
         className="pointer-events-auto absolute left-1/2 z-30 flex -translate-x-1/2 cursor-grab flex-col items-center"
         style={{
           top: -ROTATE_HANDLE.height,

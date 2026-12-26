@@ -53,6 +53,7 @@ const REF_INK_VAR = "--kb-ref-ink";
  */
 export const INLINE_TEXT_CLASSES = {
   code: "kb-md-code",
+  fence: "kb-md-pre",
   link: "kb-md-link",
   ref: "kb-md-ref",
   mark: "kb-md-mark",
@@ -106,8 +107,31 @@ function mediaNode(seg: Extract<InlineSeg, { t: "media" }>): MdNode {
   });
 }
 
+/**
+ * Fenced code, in a node's text as in a document: verbatim and monospace. kb
+ * has no highlighter, so the language is named (`data-lang`), not coloured.
+ */
+export function fenceNode(lang: string, ...lines: MdNode[]): MdNode {
+  const attrs = { class: INLINE_TEXT_CLASSES.fence, ...(lang === "" ? {} : { "data-lang": lang }) };
+  return h("pre", attrs, ...lines);
+}
+
+/**
+ * The box of the line a trailing break opens: a break opens a line only if
+ * something follows it, so a caret after it has a place to be. Ending the
+ * text, it reads back as nothing ({@link breakSource}).
+ */
+const lastLine = (text: string): MdNode[] => (text.endsWith("\n") ? [h("br", {})] : []);
+
+/** Whether `span` is fenced code nothing closes: the text's last lines are its code. */
+const isOpenFence = (span: InlineSpan | undefined): boolean =>
+  span?.seg.t === "fence" && span.close === "";
+
 /** The element a formatted segment renders as, between its marks. */
-function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): MdNode {
+function contentNode(
+  span: InlineSpan,
+  seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>,
+): MdNode {
   switch (seg.t) {
     case "bold":
       return h("strong", {}, seg.v);
@@ -115,6 +139,8 @@ function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): MdN
       return h("em", {}, seg.v);
     case "codeSpan":
       return h("code", { class: INLINE_TEXT_CLASSES.code }, seg.v);
+    case "fence":
+      return fenceNode(seg.lang, seg.v, ...(isOpenFence(span) ? lastLine(seg.v) : []));
     case "link":
       // Defense in depth: the parser already filters unsafe protocols.
       return isSafeHref(seg.href)
@@ -162,20 +188,16 @@ function spanNode(span: InlineSpan, refs: RefLook): MdNode {
     "span",
     { class: INLINE_SEG_CLASS },
     ...mark(span.open),
-    contentNode(seg),
+    contentNode(span, seg),
     ...mark(span.close),
   );
 }
 
 /** `text`'s inline element tree: every source character is in it (see the module doc). */
 export function inlineNodes(text: string, refs: RefLook): MdNode[] {
-  const nodes = parseInlineSource(text)
-    .filter((span) => inlineSpanSource(span) !== "")
-    .map((span) => spanNode(span, refs));
-  // A trailing line break opens a line only if something follows it; this
-  // gives that line its box, so a caret after the break has a place to be.
-  // Ending the text, it reads back as nothing ({@link breakSource}).
-  return text.endsWith("\n") ? [...nodes, h("br", {})] : nodes;
+  const spans = parseInlineSource(text).filter((span) => inlineSpanSource(span) !== "");
+  const nodes = spans.map((span) => spanNode(span, refs));
+  return isOpenFence(spans.at(-1)) ? nodes : [...nodes, ...lastLine(text)];
 }
 
 function toDom(node: MdNode): Node {
@@ -280,6 +302,17 @@ export function insertAtSelection(el: HTMLElement, text: string): boolean {
   selection.removeAllRanges();
   selection.addRange(range);
   return true;
+}
+
+/**
+ * A line break typed into `el` at the selection, as any character is: the
+ * element hears it as input, so the surface that edits it reads and records
+ * it as its own typing, once.
+ */
+export function insertLineBreak(el: HTMLElement): void {
+  const view = el.ownerDocument.defaultView;
+  if (view === null || !insertAtSelection(el, "\n")) return;
+  el.dispatchEvent(new view.Event("input", { bubbles: true }));
 }
 
 /**
@@ -455,8 +488,49 @@ export function selectedSpan(el: HTMLElement): { start: number; end: number } | 
     : { start: Math.min(start, end), end: Math.max(start, end) };
 }
 
+/**
+ * What puts the selection inside `el` back where it is now, a caret or a span.
+ * It is held as offsets into the source, so it stands when `el` draws the text
+ * again meanwhile; in a text that is shorter by then, it goes to the end.
+ */
+export function heldSelection(el: HTMLElement): () => void {
+  const end = getCaretSerializedOffset(el);
+  const start = selectedSpan(el)?.start ?? end;
+  return () => {
+    setCaretSerializedOffset(el, start);
+    const selection = el.ownerDocument.getSelection();
+    if (start === end || selection === null) return;
+    const { anchorNode, anchorOffset } = selection;
+    setCaretSerializedOffset(el, end);
+    const { focusNode, focusOffset } = selection;
+    if (anchorNode === null || focusNode === null) return;
+    selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
+  };
+}
+
 function inMark(node: Text): boolean {
   return node.parentElement?.classList.contains(INLINE_TEXT_CLASSES.mark) === true;
+}
+
+/** A place the caret can rest; `plain` is text outside markup. */
+interface CaretPlace {
+  readonly container: Node;
+  readonly offset: number;
+  readonly plain: boolean;
+}
+
+/**
+ * The caret's place at `offset` in `node`: none past the last break of fenced
+ * code that a line closes, where no line of the code stands but the closing
+ * line does.
+ */
+function placeIn(node: Text, offset: number): CaretPlace[] {
+  const pastCode =
+    offset === node.data.length &&
+    node.data.endsWith("\n") &&
+    node.nextSibling === null &&
+    node.parentElement?.classList.contains(INLINE_TEXT_CLASSES.fence) === true;
+  return pastCode ? [] : [{ container: node, offset, plain: !inMark(node) }];
 }
 
 /**
@@ -470,8 +544,8 @@ function inMark(node: Text): boolean {
  */
 export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
   const state = { remaining: Math.max(0, pos), stop: false };
-  /** Every DOM position at the offset, in document order; `plain` is text outside markup. */
-  const candidates: { container: Node; offset: number; plain: boolean }[] = [];
+  /** Every DOM position at the offset, in document order. */
+  const candidates: CaretPlace[] = [];
 
   const visit = (node: Node): void => {
     if (state.stop) return;
@@ -481,7 +555,7 @@ export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
         state.remaining -= len;
         return;
       }
-      candidates.push({ container: node, offset: state.remaining, plain: !inMark(node) });
+      candidates.push(...placeIn(node, state.remaining));
       // Strictly inside this node: no other position is the same offset.
       if (state.remaining < len) state.stop = true;
       state.remaining = 0;

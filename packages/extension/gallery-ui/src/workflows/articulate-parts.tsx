@@ -17,14 +17,14 @@ import {
   type Chip,
   type Reflection,
 } from "@kb/gallery";
-import { cn } from "@kb/ui-sdk";
+import { cn, EnumSelect } from "@kb/ui-sdk";
 import { addDraftStyles, pinToDraft, toggleDraftStyle, updateDraft, useDraft } from "../draft";
 import type { ComposerFrame } from "../frame";
 import { addStyle } from "../styles-api";
 import { Thumb } from "../thumb";
 
 const SECTION = "flex flex-col gap-2";
-const HEADING = "text-label font-medium tracking-wide text-foreground/50 uppercase";
+const HEADING = "text-label font-medium tracking-wide text-faint-foreground uppercase";
 
 function ChipButton({
   frame,
@@ -56,14 +56,14 @@ function ChipButton({
         "flex min-h-9 items-center gap-1.5 rounded-md border py-0.5 pr-2 pl-2 text-meta has-[img]:pl-0.5",
         chosen
           ? "border-primary/40 bg-primary/10 text-primary"
-          : "border-border text-foreground/70 hover:bg-foreground/5",
+          : "border-border text-muted-foreground hover:bg-foreground/5",
         chip.style === null && "border-dashed",
       )}
       onClick={pick}
     >
       <Thumb frame={frame} visual={example} />
       {chip.text}
-      {chip.style === null && <span className="text-label text-foreground/40">+</span>}
+      {chip.style === null && <span className="text-label text-mark-foreground">+</span>}
     </button>
   );
 }
@@ -96,11 +96,11 @@ function AxisRow({
   return (
     <div data-gallery-axis={axis.id} className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <span className="text-meta text-foreground/80">{axis.label}</span>
+        <span className="text-meta text-muted-foreground">{axis.label}</span>
         {terms !== undefined && offered.length > 0 && (
           <button
             type="button"
-            className="text-label text-foreground/45 hover:text-foreground/75"
+            className="text-label text-faint-foreground hover:text-muted-foreground"
             onClick={() => setAll((a) => !a)}
           >
             {all ? "fewer" : `all ${offered.length}`}
@@ -173,14 +173,14 @@ function ReactCard({
   return (
     <figure data-gallery-react={visual} className="flex w-36 shrink-0 flex-col gap-1">
       <Thumb frame={frame} visual={visual} size="h-36 w-36" />
-      <figcaption className="truncate text-label text-foreground/60">
+      <figcaption className="truncate text-label text-faint-foreground">
         {node?.text ?? visual}
       </figcaption>
       <div className="flex gap-1">
         <button
           type="button"
           title="More like this: pin it and take its styles"
-          className="flex-1 rounded-md border border-border py-0.5 text-label text-foreground/75 hover:bg-primary/10"
+          className="flex-1 rounded-md border border-border py-0.5 text-label text-muted-foreground hover:bg-primary/10"
           onClick={() => {
             addDraftStyles(own);
             pinToDraft(visual);
@@ -191,26 +191,23 @@ function ReactCard({
         <button
           type="button"
           title="Not this: offer less like it"
-          className="flex-1 rounded-md border border-border py-0.5 text-label text-foreground/55 hover:bg-foreground/5"
+          className="flex-1 rounded-md border border-border py-0.5 text-label text-faint-foreground hover:bg-foreground/5"
           onClick={onNo}
         >
           Not this
         </button>
       </div>
       {axes.length > 0 && (
-        <select
+        <EnumSelect
           value=""
-          aria-label={`Take one axis from ${node?.text ?? "it"}`}
-          className="rounded-md border border-border bg-transparent px-1 py-0.5 text-label text-foreground/60"
-          onChange={(e) => take(e.target.value)}
-        >
-          <option value="">Take only its…</option>
-          {axes.map((axis) => (
-            <option key={axis.id} value={axis.id}>
-              {axis.label.toLowerCase()}
-            </option>
-          ))}
-        </select>
+          label={`Take one axis from ${node?.text ?? "it"}`}
+          className="rounded-md border border-border bg-transparent px-1 py-0.5 text-label text-faint-foreground"
+          options={[
+            { value: "", label: "Take only its…" },
+            ...axes.map((axis) => ({ value: axis.id, label: axis.label.toLowerCase() })),
+          ]}
+          onChange={take}
+        />
       )}
     </figure>
   );
@@ -234,7 +231,7 @@ export function ReactStrip({ frame }: { readonly frame: ComposerFrame }) {
     <section className={SECTION} aria-label="React">
       <h2 className={HEADING}>React to references</h2>
       {offered.length === 0 ? (
-        <p className="text-label text-foreground/45">
+        <p className="text-label text-faint-foreground">
           Nothing left to offer from the library: find more online, or save some through Capture.
         </p>
       ) : (
@@ -266,7 +263,7 @@ export function EitherOr({ frame }: { readonly frame: ComposerFrame }) {
         <h2 className={HEADING}>This or that?</h2>
         <button
           type="button"
-          className="text-label text-foreground/45 hover:text-foreground/75"
+          className="text-label text-faint-foreground hover:text-muted-foreground"
           onClick={() => setRound((r) => r + 1)}
         >
           Other pairs
@@ -279,13 +276,13 @@ export function EitherOr({ frame }: { readonly frame: ComposerFrame }) {
             data-gallery-either={axis.id}
             className="flex flex-wrap items-center gap-2"
           >
-            <span className="w-28 shrink-0 text-meta text-foreground/60">{axis.label}</span>
+            <span className="w-28 shrink-0 text-meta text-faint-foreground">{axis.label}</span>
             {pair.map((style, i) => (
               <span key={style.id} className="flex items-center gap-2">
-                {i === 1 && <span className="text-label text-foreground/35">or</span>}
+                {i === 1 && <span className="text-label text-faint-foreground">or</span>}
                 <button
                   type="button"
-                  className="flex min-h-9 items-center gap-1.5 rounded-md border border-border py-0.5 pr-2 pl-2 text-meta text-foreground/75 hover:bg-primary/10 has-[img]:pl-0.5"
+                  className="flex min-h-9 items-center gap-1.5 rounded-md border border-border py-0.5 pr-2 pl-2 text-meta text-muted-foreground hover:bg-primary/10 has-[img]:pl-0.5"
                   onClick={() => toggleDraftStyle(style.id)}
                 >
                   <Thumb frame={frame} visual={examples.get(style.id)} />

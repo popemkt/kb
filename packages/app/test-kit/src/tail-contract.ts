@@ -34,22 +34,34 @@ const PROPERTIES: ReadonlyArray<
           actor: "agent",
           session: "tab.a",
           via: "job:a",
+          callId: "call-a",
         });
         yield* tail.append(upsert("n-b", "b"), { at: AT });
         const [full, bare] = tail.entries();
         expect(full).toMatchObject({ rev: 1, at: AT, origin: "client-a", actor: "agent" });
-        expect(full).toMatchObject({ session: "tab.a", via: "job:a" });
+        expect(full).toMatchObject({ session: "tab.a", via: "job:a", callId: "call-a" });
         expect(Object.keys(bare ?? {}).toSorted()).toEqual(["at", "ops", "rev"]);
       }),
   ],
   [
-    "an identified reaction actor survives append, paging and replacement",
+    "it holds the calls its records name, and no other",
+    (tail) =>
+      Effect.gen(function* () {
+        expect(tail.holdsCall("call-a")).toBe(false);
+        yield* tail.append(upsert("n-a", "a"), { at: AT, callId: "call-a" });
+        yield* tail.append(upsert("n-b", "b"), { at: AT });
+        expect(tail.entries()[0]?.callId).toBe("call-a");
+        expect(tail.holdsCall("call-a")).toBe(true);
+        expect(tail.holdsCall("call-b")).toBe(false);
+      }),
+  ],
+  [
+    "an identified reaction actor survives append and paging",
     (tail) =>
       Effect.gen(function* () {
         const actor = { kind: "reaction", id: "ext.router.route" } as const;
         yield* tail.append(upsert("n-reaction", "reacted"), { at: AT, actor });
         expect(tail.entries()[0]?.actor).toEqual(actor);
-        yield* tail.adopt(tail.entries());
         expect(tail.since(0)[0]?.actor).toEqual(actor);
       }),
   ],

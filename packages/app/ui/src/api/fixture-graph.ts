@@ -21,7 +21,7 @@ const SEED = new Map(bundledSeed(ISO).map((seed) => [seed.id, seed]));
 /**
  * A system field as the seed declares it.
  *
- * The offline graph chooses which system fields it carries; what each one
+ * The demo graph chooses which system fields it carries; what each one
  * *is* — its name and props, its declared value type among them — is the
  * seed's, so a declaration added there reaches this graph without a second
  * copy kept in step by hand. Children are left out: the option nodes they
@@ -47,14 +47,14 @@ function seedTree(id: string): WireNode[] {
 }
 
 /**
- * The offline graph, in `GraphSnapshot` shape.
+ * The demo graph, in `GraphSnapshot` shape.
  *
  * This is product code, not test data, which is why it sits beside
- * `api/graph.ts` rather than under `fixtures/`. `loadGraph` serves it when
- * `VITE_USE_FIXTURES` is set or the server is unreachable at cold boot, and
- * the store records `loadSource: "fixtures"` — the flag `actions/mutations`
- * reads to keep every write local. The `fixtures/` folder next door is
- * test-only seeds, which no production module may import.
+ * `api/graph.ts` rather than under `fixtures/`. `loadGraph` serves it to a
+ * page built with `VITE_USE_FIXTURES`, and to no other, and the store records
+ * `loadSource: "fixtures"`, which keeps every write in the page. The
+ * `fixtures/` folder next door is test-only seeds, which no production module
+ * may import.
  *
  * The test suites seed from it as well: one demo workspace, described once.
  */
@@ -150,15 +150,10 @@ export const fixtureGraph: GraphSnapshot = {
     ...seedTree(SYSTEM_IDS.ontologyTag),
     node({
       id: "lens.all-mentions", // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
-      text: "All mentions",
+      text: "All connections",
       props: {
         "sys.f.view": [{ t: "ref", v: "sys.view.graph.force2d" }], // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
         "sys.f.lens.cluster-by": [{ t: "str", v: "parent" }], // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
-        // GAP [[01M7WXS470A29JEH2DHDGEWJD6]]
-        "sys.f.lens.edge-kinds": [
-          { t: "str", v: "mention" },
-          { t: "str", v: "child" },
-        ],
       },
     }),
     node({

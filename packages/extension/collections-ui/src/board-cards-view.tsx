@@ -2,7 +2,6 @@ import { memo, useCallback, useMemo, useState, type ComponentType } from "react"
 import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
 import {
   EDGE_FADE_CLASS,
-  useEdgeFade,
   fieldsSectionProps,
   browserHost,
   Bullet,
@@ -11,6 +10,7 @@ import {
   type FieldContext,
   type FieldEditorProps,
   frameRows,
+  groupWhere,
   type FrameSubject,
   isProjectedRow,
   isReferenceRow,
@@ -33,9 +33,8 @@ import {
 } from "@kb/ui-sdk";
 import { laysOutLanes, localIdOf, type ParamsOf, type ViewFilter } from "@kb/views";
 import { CollectionBoardView, CollectionCardsView } from "@kb/collections";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 import { useViewBreakout, type ViewBreakout } from "./breakout";
-import { groupWhere } from "./group-where";
 
 /**
  * The two column views over one component: the board groups its cards into a
@@ -140,16 +139,7 @@ export function BoardCardsView({
     widthPref: widthPrefProp,
     mounted: frameNode !== undefined || rowIds !== undefined,
   });
-  const { attach, className: breakoutClass, data: breakoutData } = breakout;
-  // The board's and the lanes' scroller: measured to break out, and to fade an edge that hides more.
-  const fade = useEdgeFade();
-  const scroller = useCallback(
-    (element: HTMLElement | null) => {
-      attach(element);
-      fade(element);
-    },
-    [attach, fade],
-  );
+  const { attach, scroller, className: breakoutClass, data: breakoutData } = breakout;
 
   if (!frameNode && !rowIds) return null;
 
@@ -161,7 +151,6 @@ export function BoardCardsView({
         frame={frame}
         filters={view.params.filters}
         context={context}
-        scroller={scroller}
         breakout={breakout}
       />
     );
@@ -200,8 +189,8 @@ export function BoardCardsView({
               draggable={false}
             />
           ))}
-          <div className="self-start">
-            <AddRow frame={frame} filters={view.params.filters} label="Add a card" />
+          <div className={cn(AMONG_CARDS, "self-start py-2")}>
+            <FrameAddRow frame={frame} filters={view.params.filters} label="Add a card" />
           </div>
         </div>
       ) : (
@@ -247,12 +236,14 @@ export function BoardCardsView({
                       onDragEnd={handleCardDragEnd}
                     />
                   ))}
-                  <AddRow
-                    frame={frame}
-                    filters={view.params.filters}
-                    where={groupWhere(groupFieldId, col.value)}
-                    label={`Add to ${col.label || "All"}`}
-                  />
+                  <div className={AMONG_CARDS}>
+                    <FrameAddRow
+                      frame={frame}
+                      filters={view.params.filters}
+                      where={groupWhere(groupFieldId, col.value)}
+                      label={`Add to ${col.label || "All"}`}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -262,6 +253,9 @@ export function BoardCardsView({
     </div>
   );
 }
+
+/** As far in as a card's own lines, for the add row that stands among cards. */
+const AMONG_CARDS = "border border-transparent px-2";
 
 /**
  * A frame's rows as lanes (DESIGN-UI.md → Lanes): side by side, each the
@@ -275,16 +269,13 @@ function Lanes({
   frame,
   filters,
   context,
-  scroller,
-  breakout: { className, data },
+  breakout: { scroller, className, data },
 }: {
   rows: readonly OutlineNode[];
   keyFor: (nodeId: string) => string;
   frame: FrameSubject;
   filters: readonly ViewFilter[];
   context: FieldContext;
-  /** The lanes' scroller ref: measured to break out, and to fade an edge that hides more. */
-  scroller: (element: HTMLElement | null) => void;
   breakout: ViewBreakout;
 }) {
   return (
@@ -299,7 +290,7 @@ function Lanes({
     >
       <div className="flex items-start gap-3 min-w-max pb-2">
         {rows.length === 0 && (
-          <p className="w-64 rounded-md border border-dashed border-foreground/15 px-3 py-4 text-ui text-foreground/45">
+          <p className="w-64 rounded-md border border-dashed border-foreground/15 px-3 py-4 text-ui text-faint-foreground">
             Each child of this node gets a lane here.
           </p>
         )}
@@ -312,8 +303,9 @@ function Lanes({
             context={context}
           />
         ))}
-        <div className="w-40 shrink-0">
-          <AddRow frame={frame} filters={filters} label="Add a lane" />
+        {/* As far in as a lane's own head. */}
+        <div className="w-40 shrink-0 border border-transparent px-1 py-0.5">
+          <FrameAddRow frame={frame} filters={filters} label="Add a lane" />
         </div>
       </div>
     </div>
@@ -399,8 +391,8 @@ function GroupHeader({
     <button
       type="button"
       className={cn(
-        "flex w-full items-center gap-1 px-2 py-1.5 text-left text-label font-medium text-foreground/35",
-        "rounded-t-md outline-none hover:text-foreground/60 focus-visible:ring-2 focus-visible:ring-primary/60",
+        "flex w-full items-center gap-1 px-2 py-1.5 text-left text-label font-medium text-faint-foreground",
+        "rounded-t-md -outline-offset-2 hover:text-muted-foreground",
         !collapsed && "border-b border-foreground/[0.06]",
       )}
       aria-expanded={!collapsed}
@@ -414,7 +406,7 @@ function GroupHeader({
     >
       <Caret size={10} weight="bold" aria-hidden="true" />
       <span className="truncate">{label}</span>
-      <span className="text-foreground/25" data-group-count="true">
+      <span className="text-faint-foreground" data-group-count="true">
         {count}
       </span>
     </button>

@@ -1,0 +1,6 @@
+{
+  "reason": "A section whose query did not finish says so where its rows would be and offers to ask again (DESIGN-UI.md → Replica queries): @kb/ui-sdk exports useAnsweredPart, which the References and instances sections read their rows with, and the type QueryFailure, which they draw.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 2 }
+  }
+}

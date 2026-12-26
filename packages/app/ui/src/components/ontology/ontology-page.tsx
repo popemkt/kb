@@ -23,6 +23,8 @@ import {
   tagPalette,
   textOr,
   useAnswered,
+  IconButton,
+  Reveal,
 } from "@kb/ui-sdk";
 import { MemberRow } from "@/components/ontology/member-row";
 import { RefAddPopover } from "@/components/ontology/ref-add-popover";
@@ -86,7 +88,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       .filter((n) => isTagNode(n))
       .map((n) => ({
         id: n.id,
-        label: nodeName(n.id, (ref) => byId.get(ref)) || n.id,
+        label: nodeName(n.id, (ref) => byId.get(ref)),
         note: taken.has(n.id) ? "included" : undefined,
         disabled: taken.has(n.id),
       }))
@@ -107,7 +109,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
         );
         return {
           id: n.id,
-          label: nodeName(n.id, (ref) => byId.get(ref)) || n.id,
+          label: nodeName(n.id, (ref) => byId.get(ref)),
           note: taken.has(n.id) ? "extended" : cycles ? "would cycle" : undefined,
           disabled: taken.has(n.id) || cycles,
         };
@@ -129,7 +131,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       <section className="flex flex-col gap-2">
         <DefinitionRow label="include">
           {includeTags.length === 0 ? (
-            <EmptyHint>no tags yet — every instance of a tag joins</EmptyHint>
+            <EmptyHint>no tags yet</EmptyHint>
           ) : (
             includeTags.map((tagId) => (
               <Chip
@@ -152,7 +154,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
 
         <DefinitionRow label="extends">
           {extendsIds.length === 0 ? (
-            <EmptyHint>no parents — extending an ontology inherits its members</EmptyHint>
+            <EmptyHint>no parents</EmptyHint>
           ) : (
             extendsIds.map((parentId) => (
               <Chip
@@ -195,7 +197,6 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             value={closure}
             onChange={(v) => void browserHost().writes.ontologySetClosure(ontologyId, v)}
           />
-          <span className="text-label text-foreground/30">pull whole subtrees of members in</span>
         </DefinitionRow>
       </section>
 
@@ -215,7 +216,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
       <section>
         <SectionTitle count={members.length}>Members</SectionTitle>
         {members.length === 0 ? (
-          <p className="px-1.5 py-1 text-meta text-foreground/35">
+          <p className="px-1.5 py-1 text-meta text-faint-foreground">
             Nothing here yet. Include a tag, extend another ontology, or pin nodes from the outline.
           </p>
         ) : (
@@ -252,9 +253,6 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
               />
             ))}
           </div>
-          <p className="mt-1 px-1.5 text-label text-foreground/30">
-            Excluded nodes keep their tags — they are hidden from this ontology only.
-          </p>
         </section>
       ) : null}
     </div>
@@ -277,7 +275,7 @@ function OntologyTitle({ id, text }: { id: string; text: string }) {
 
   return (
     <div className="flex items-center gap-2">
-      <span aria-hidden className="text-ui text-foreground/35">
+      <span aria-hidden className="text-ui text-mark-foreground">
         ⬡
       </span>
       <input
@@ -285,7 +283,7 @@ function OntologyTitle({ id, text }: { id: string; text: string }) {
         aria-label="Ontology name"
         placeholder="Untitled ontology"
         spellCheck={false}
-        className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-title font-medium text-foreground/85 outline-none placeholder:text-faint-foreground hover:bg-foreground/[0.03] focus:bg-foreground/[0.04]"
+        className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-title font-medium text-foreground outline-none placeholder:text-faint-foreground hover:bg-foreground/[0.03] focus:bg-foreground/[0.04]"
         onFocus={() => setEditing(true)}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -327,19 +325,22 @@ function DefinitionRow({
     <div className={cn("flex gap-3", align === "center" ? "items-center" : "items-start")}>
       <span
         className={cn(
-          "w-16 shrink-0 text-label kb-label text-foreground/30",
+          "w-16 shrink-0 text-label kb-label text-faint-foreground",
           align === "start" && "pt-1",
         )}
       >
         {label}
       </span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
+      {/* To a finger, far enough apart that a chip's × has its own press. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pointer-coarse:gap-x-3">
+        {children}
+      </div>
     </div>
   );
 }
 
 function EmptyHint({ children }: { children: React.ReactNode }) {
-  return <span className="text-label text-foreground/25">{children}</span>;
+  return <span className="text-label text-faint-foreground">{children}</span>;
 }
 
 function Chip({
@@ -363,24 +364,19 @@ function Chip({
       }
     >
       <span className="truncate">{label}</span>
-      <button
-        type="button"
-        aria-label={removeLabel}
-        title={removeLabel}
-        className="ml-0.5 flex h-3 w-3 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity group-hover/chip:opacity-60 hover:!opacity-100 focus-visible:opacity-100"
-        onClick={onRemove}
-      >
-        <XIcon size={9} weight="bold" />
-      </button>
+      {/* Into the chip's own end padding, so the chip is no wider for a button of the shared size. */}
+      <Reveal by="chip" touch="rest" className="-mr-1.5 shrink-0">
+        <IconButton icon={XIcon} label={removeLabel} onClick={onRemove} />
+      </Reveal>
     </span>
   );
 }
 
 function SectionTitle({ children, count }: { children: React.ReactNode; count: number }) {
   return (
-    <h2 className="mb-1 flex items-center gap-1.5 px-1.5 text-label font-medium kb-label text-foreground/30">
+    <h2 className="mb-1 flex items-center gap-1.5 px-1.5 text-label font-medium kb-label text-faint-foreground">
       {children}
-      <span className="font-normal normal-case tracking-normal text-foreground/25">{count}</span>
+      <span className="font-normal normal-case tracking-normal text-faint-foreground">{count}</span>
     </h2>
   );
 }
@@ -404,8 +400,8 @@ function Segmented<T extends string>({
           className={cn(
             "rounded-sm px-2 py-0.5 text-label font-medium transition-colors duration-100",
             o.key === value
-              ? "bg-background text-foreground/75 shadow-raised"
-              : "text-foreground/35 hover:text-foreground/60",
+              ? "bg-background text-foreground shadow-raised"
+              : "text-faint-foreground hover:text-muted-foreground",
           )}
           onClick={() => onChange(o.key)}
         >

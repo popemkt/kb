@@ -1,10 +1,10 @@
 import { Effect } from "effect";
-import { lazy } from "react";
 import { MapTrifoldIcon } from "@phosphor-icons/react";
 import { ATLAS_PATH, AtlasView, atlasExtension, atlasPlugin, matchAtlas } from "@kb/atlas";
 import { familyTags } from "@kb/contracts";
 import { definePlugin } from "@kb/plugin";
 import {
+  lazy,
   BrowserHostService,
   DockPoint,
   provideRoute,

@@ -26,10 +26,14 @@ function planned(plan: PlannedMutation | BlockStays): PlannedMutation {
   return plan;
 }
 
+/** A split nothing refuses. */
+const split = (...args: Parameters<typeof planSplit>): PlannedMutation =>
+  present(planSplit(...args), "the split");
+
 describe("outline action input builders", () => {
   it("split keeps the expanded-first-child decision in the UI", () => {
     expect(
-      planSplit(fixtureGraph.nodes, "n.root-a", 4, "new", {
+      split(fixtureGraph.nodes, "n.root-a", 4, "new", {
         open: true,
       }).actions,
     ).toEqual([
@@ -44,14 +48,14 @@ describe("outline action input builders", () => {
   it("a split at the end of a row writes only the new row", () => {
     const text = fixtureGraph.nodes.find((node) => node.id === "n.root-b")?.text ?? "";
     expect(
-      planSplit(fixtureGraph.nodes, "n.root-b", text.length, "new", {
+      split(fixtureGraph.nodes, "n.root-b", text.length, "new", {
         open: false,
       }).actions.map((action) => action.id),
     ).toEqual(["node.add"]);
   });
 
   it("delete delegates cascade semantics to node.update", () => {
-    expect(planDelete(fixtureGraph.nodes, "n.root-a").actions).toEqual([
+    expect(planDelete("n.root-a").actions).toEqual([
       { id: "node.delete", input: { id: "n.root-a", descendants: "cascade" } },
     ]);
   });
@@ -234,7 +238,6 @@ describe("editing a frame's view", () => {
           id: "v.new",
           text: "",
           parent: SYSTEM_IDS.viewsList,
-          position: 2,
           props: [{ field: SYSTEM_IDS.viewField, value: ref(viewOptionId("outline.board")) }],
         },
       },
@@ -249,6 +252,16 @@ describe("editing a frame's view", () => {
           ],
         },
       },
+    ]);
+  });
+
+  it("makes the Views list again first when the person deleted it", () => {
+    const listless = graph([]).filter((n) => n.id !== SYSTEM_IDS.viewsList);
+    const plan = present(planEditFrameView(listless, "f", toBoard, "v.new"), "edit");
+    expect(plan.actions.map((a) => [a.id, a.input])).toEqual([
+      ["node.add", { id: SYSTEM_IDS.viewsList, text: "Views", parent: null }],
+      ["node.add", expect.objectContaining({ id: "v.new", parent: SYSTEM_IDS.viewsList })],
+      ["node.update", expect.objectContaining({ id: "f" })],
     ]);
   });
 });
@@ -295,20 +308,20 @@ describe("splitting a contextual reference", () => {
 
   // Only the new row is written: the reference itself is not touched.
   it("opens the target's first child when the reference is expanded and the target has children", () => {
-    expect(planSplit(graph, "r", "end", "new", { open: true }).actions).toEqual([
+    expect(split(graph, "r", "end", "new", { open: true }).actions).toEqual([
       { id: "node.add", input: { id: "new", text: "", parent: "t", position: 0 } },
     ]);
   });
 
   it("opens a sibling after a reference whose target is gone, expanded or not", () => {
     const dangling = wire("r", { [SYSTEM_IDS.refTargetField]: [ref("gone")] });
-    expect(planSplit([parent, dangling], "r", "end", "new", { open: true }).actions).toEqual([
+    expect(split([parent, dangling], "r", "end", "new", { open: true }).actions).toEqual([
       { id: "node.add", input: { id: "new", text: "", parent: "p", position: 1 } },
     ]);
   });
 
   it("opens a sibling after the reference when the reference is collapsed", () => {
-    expect(planSplit(graph, "r", "end", "new", { open: false }).actions).toEqual([
+    expect(split(graph, "r", "end", "new", { open: false }).actions).toEqual([
       { id: "node.add", input: { id: "new", text: "", parent: "p", position: 1 } },
     ]);
   });

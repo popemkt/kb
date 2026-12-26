@@ -1,0 +1,99 @@
+/**
+ * Forced colours (DESIGN-UI.md → Design tokens → Forced colours): a person's
+ * device chose the palette (Windows high contrast), and the browser paints
+ * every word, ground and border with it. What only this app knows is said
+ * here, once, for every component:
+ *
+ *   1. what each token is in that palette, so a canvas, which the browser
+ *      does not repaint, draws with it too;
+ *   2. what is chosen, which everywhere else is a tint, and a tint is gone;
+ *   3. what is a colour because the colour is what it says.
+ */
+@media (forced-colors: active) {
+  /* 1. Over whichever design system paints the page. */
+  :root {
+    --background: Canvas !important;
+    --card: Canvas !important;
+    --popover: Canvas !important;
+    --secondary: Canvas !important;
+    --muted: Canvas !important;
+    --accent: Canvas !important;
+    --sidebar: Canvas !important;
+    --sidebar-accent: Canvas !important;
+    --foreground: CanvasText !important;
+    --card-foreground: CanvasText !important;
+    --popover-foreground: CanvasText !important;
+    --secondary-foreground: CanvasText !important;
+    --muted-foreground: CanvasText !important;
+    --faint-foreground: CanvasText !important;
+    --mark-foreground: CanvasText !important;
+    --accent-foreground: CanvasText !important;
+    --sidebar-foreground: CanvasText !important;
+    --sidebar-accent-foreground: CanvasText !important;
+    --border: CanvasText !important;
+    --input: CanvasText !important;
+    --sidebar-border: CanvasText !important;
+    --graph-edge: color-mix(in oklch, CanvasText 45%, transparent) !important;
+    --destructive: CanvasText !important;
+    --warning: CanvasText !important;
+    --success: CanvasText !important;
+    --info: CanvasText !important;
+    --primary: Highlight !important;
+    --primary-foreground: HighlightText !important;
+    --sidebar-primary: Highlight !important;
+    --sidebar-primary-foreground: HighlightText !important;
+    --ring: Highlight !important;
+    --art-chrome: none !important;
+    --art-scrim: none !important;
+  }
+
+  /* 2. Filled as the device fills a selection, its words and glyphs with it.
+   * What is all colour (a swatch) keeps it, and is marked round its edge; so
+   * does an empty box inside (a status dot). A theme's sample inside is that
+   * theme's. */
+  [aria-selected="true"],
+  :is(a, button)[aria-current]:not([aria-current="false"]),
+  [aria-current="true"],
+  [aria-pressed="true"],
+  [aria-checked="true"]:not([role="switch"]) {
+    forced-color-adjust: none;
+    --foreground: HighlightText !important;
+    --muted-foreground: HighlightText !important;
+    --faint-foreground: HighlightText !important;
+    --mark-foreground: HighlightText !important;
+    --destructive: HighlightText !important;
+    --warning: HighlightText !important;
+    --success: HighlightText !important;
+    --info: HighlightText !important;
+    border-color: Highlight !important;
+    &:not(:empty) {
+      background-color: Highlight !important;
+    }
+    &,
+    & *:not([data-theme], [data-theme]:not(:root) *) {
+      color: HighlightText !important;
+      text-shadow: none !important;
+    }
+    & *:not(:empty, [data-theme], [data-theme]:not(:root) *) {
+      border-color: currentColor;
+      background-color: transparent;
+    }
+  }
+
+  /* So is what the accent fills: its words are read on the fill, not on a plate of the page's ground. */
+  .bg-primary {
+    forced-color-adjust: none;
+  }
+
+  /* A match inside a line of words is one of them: its weight marks it. */
+  mark {
+    color: CanvasText !important;
+  }
+
+  /* 3. A swatch, a legend's dot, a bullet: an empty box painted in place.
+   * And a theme's sample, which shows that theme. */
+  [style*="background"]:empty,
+  [data-theme]:not(:root) {
+    forced-color-adjust: none;
+  }
+}

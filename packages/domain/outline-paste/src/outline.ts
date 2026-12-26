@@ -26,7 +26,7 @@ export interface OutlineDialect {
 }
 
 /** Tana Paste: `- ` items only, every line one. */
-const STRICT: OutlineDialect = { bullets: ["-"], bareLines: false, marks: true };
+export const STRICT: OutlineDialect = { bullets: ["-"], bareLines: false, marks: true };
 /** Markdown and Logseq: `-`, `*` or `+`, and the lines under an item that have none. */
 export const LOOSE: OutlineDialect = { bullets: ["-", "*", "+"], bareLines: true, marks: true };
 /** Plain text: every line an item, nested by indent, its words only. */
@@ -60,15 +60,59 @@ export interface OutlineItem {
   children: OutlineItem[];
 }
 
+/** A mark as its line reads: a `#tag`, or a `name:: value` line with its values. */
+type OutlineMark =
+  | { readonly kind: "tag"; readonly line: number; readonly name: string }
+  | ({ readonly kind: "field" } & OutlineField);
+
+/**
+ * Whether a mark names something where the outline is read. A reader handed
+ * one leaves a mark that does not, and a mark its line cannot hold, as the words
+ * it is written in; without one every mark is read, and one its line cannot
+ * hold is refused.
+ */
+export type NamesSomething = (mark: OutlineMark) => boolean;
+
+/** A mark left as words: its line, and the words it stayed. */
+interface OutlineWords {
+  readonly kind: OutlineMark["kind"];
+  readonly line: number;
+  readonly text: string;
+}
+
 export type OutlineParse =
-  | { ok: true; items: OutlineItem[] }
+  | {
+      ok: true;
+      items: OutlineItem[];
+      /** The marks left as words, in order: none unless the reader was handed a {@link NamesSomething}. */
+      words: readonly OutlineWords[];
+    }
   | { ok: false; line: number; reason: string };
 
-/** A line of the outline, placed in the tree being built. */
-type Open =
-  | { kind: "item"; indent: string; childIndent?: string; item: OutlineItem }
-  | { kind: "field"; indent: string; childIndent?: string; field: OutlineField }
-  | { kind: "value"; indent: string; childIndent?: string };
+/** How marks are read: the dialect, what they may name, and the ones left as words so far. */
+interface MarkReading {
+  readonly dialect: OutlineDialect;
+  readonly names: NamesSomething | undefined;
+  readonly words: OutlineWords[];
+}
+
+/** A line of an outline and the lines under it, in order, none of its marks read yet. */
+interface Line {
+  /** 1-based line in the source. */
+  readonly line: number;
+  /** What it says, its indent and its bullet taken off. */
+  readonly content: string;
+  /** Whether it has an item mark; one without (the loosened grammar) says more about the line it is under. */
+  readonly bulleted: boolean;
+  readonly under: Line[];
+}
+
+/** A bulleted line more may still go under, and the one indent every bulleted line under it has. */
+interface Open {
+  readonly indent: string;
+  childIndent?: string;
+  readonly line: Line;
+}
 
 class OutlineSyntaxError extends Error {
   readonly line: number;
@@ -94,9 +138,9 @@ function isBlank(ch: string | undefined): boolean {
  * text or after whitespace, so `C#`, `a#b` and a URL's `/#fragment` stay text,
  * and a `#` followed by a space (a markdown heading) is not a tag. A `#`
  * inside a `[[ref]]` is part of that ref. `#[[name]]` names a tag whose name
- * has spaces in it.
+ * has spaces in it. One that names nothing stays where it is, as `#name`.
  */
-function splitTags(content: string): { text: string; tags: string[] } {
+function splitTags(content: string, line: number, { names, words }: MarkReading) {
   const spans = mentionSpans(content);
   const tags: string[] = [];
   let out = "";
@@ -110,8 +154,14 @@ function splitTags(content: string): { text: string; tags: string[] } {
     const end = bracketed?.end ?? (bare === undefined ? undefined : i + 1 + bare.length);
     const name = bracketed?.id ?? bare;
     if (end === undefined || name === undefined) continue;
-    tags.push(name);
-    out += content.slice(at, i > 0 ? i - 1 : i);
+    if (names?.({ kind: "tag", line, name }) ?? true) {
+      tags.push(name);
+      out += content.slice(at, i > 0 ? i - 1 : i);
+    } else {
+      const text = `#${bracketed?.label ?? name}`;
+      words.push({ kind: "tag", line, text });
+      out += content.slice(at, i) + text;
+    }
     at = end;
     i = end - 1;
   }
@@ -131,7 +181,7 @@ function rejectDates(text: string, line: number): void {
   }
 }
 
-/** Where a line of `indent` sits: the open line it nests under, or null for a top-level item. */
+/** Where a bulleted line of `indent` sits: the open line it nests under, or null for a top-level one. */
 function placeLine(stack: Open[], indent: string, rootIndent: string, line: number): Open | null {
   while (stack.length > 0) {
     const top = stack.at(-1);
@@ -156,132 +206,18 @@ function placeLine(stack: Open[], indent: string, rootIndent: string, line: numb
   return parent;
 }
 
-function openItem(
-  content: string,
-  indent: string,
-  line: number,
-  dialect: OutlineDialect,
-): Open & { kind: "item" } {
-  if (!dialect.marks) {
-    return {
-      kind: "item",
-      indent,
-      item: { line, text: content.trim(), tags: [], fields: [], children: [] },
-    };
-  }
-  if (content.startsWith("%%")) {
-    throw new OutlineSyntaxError(
-      line,
-      `Tana directives are not supported (only a first-line ${OUTLINE_HEADER} header is)`,
-    );
-  }
-  rejectDates(content, line);
-  const { text, tags } = splitTags(content);
-  return { kind: "item", indent, item: { line, text, tags, fields: [], children: [] } };
-}
-
-function openField(match: RegExpExecArray, indent: string, line: number): Open & { kind: "field" } {
-  const name = (match[1] ?? "").trim();
-  const inline = (match[2] ?? "").trim();
-  rejectDates(inline, line);
-  const field: OutlineField = { line, name, values: inline === "" ? [] : [{ line, raw: inline }] };
-  return { kind: "field", indent, field };
-}
-
-/** The item a bare line belongs to: the nearest open line above it with a shorter indent, which must be an item. */
-function bareLineOwner(stack: readonly Open[], indent: string, line: number): OutlineItem {
-  const owner = stack.findLast(
-    (open) => open.indent.length < indent.length && indent.startsWith(open.indent),
-  );
-  if (owner === undefined)
-    throw new OutlineSyntaxError(line, 'expected an item starting with "- "');
-  if (owner.kind !== "item") {
-    throw new OutlineSyntaxError(line, "a line without a bullet cannot belong to a field");
-  }
-  return owner.item;
-}
-
 /** The item mark `body` starts with, among the dialect's, or null when it has none. */
 function bulletOf(body: string, dialect: OutlineDialect): string | null {
   return dialect.bullets.find((bullet) => body === bullet || body.startsWith(`${bullet} `)) ?? null;
 }
 
 /**
- * A line with no bullet, under an item (the loosened grammar): one of its
- * property lines, `name:: value`, else a further line of its text.
+ * The outline's lines, each under the line it nests under. A line without a
+ * bullet (the loosened grammar) goes under the nearest open line above it with
+ * a shorter indent, and no line goes under it.
  */
-function readBareLine(
-  stack: readonly Open[],
-  indent: string,
-  body: string,
-  line: number,
-  fields: OutlineField[],
-): void {
-  const owner = bareLineOwner(stack, indent, line);
-  const property = FIELD_RE.exec(body);
-  if (property === null) {
-    owner.text = owner.text === "" ? body : `${owner.text}\n${body}`;
-    return;
-  }
-  const { field } = openField(property, indent, line);
-  owner.fields.push(field);
-  fields.push(field);
-}
-
-/** A `- value` line under a field line: one more of its values. */
-function readFieldValue(
-  parent: Open & { kind: "field" },
-  content: string,
-  isField: boolean,
-  line: number,
-): void {
-  if (isField) throw new OutlineSyntaxError(line, "a field value cannot itself be a field");
-  const value = content.trim();
-  if (value === "") throw new OutlineSyntaxError(line, "a field value cannot be empty");
-  rejectDates(value, line);
-  parent.field.values.push({ line, raw: value });
-}
-
-/**
- * A bulleted line under `parent` (null at the top level): a value of the
- * field above it, a field of the item above it, or an item. Answers the
- * line, open for the lines under it.
- */
-function readBulletLine(
-  parent: Open | null,
-  {
-    content,
-    indent,
-    line,
-  }: { readonly content: string; readonly indent: string; readonly line: number },
-  dialect: OutlineDialect,
-  into: { readonly items: OutlineItem[]; readonly fields: OutlineField[] },
-): Open {
-  if (parent?.kind === "value") {
-    throw new OutlineSyntaxError(line, "a field value cannot have children");
-  }
-  const fieldMatch = dialect.marks ? FIELD_RE.exec(content) : null;
-  if (parent?.kind === "field") {
-    readFieldValue(parent, content, fieldMatch !== null, line);
-    return { kind: "value", indent };
-  }
-  if (fieldMatch !== null) {
-    if (parent === null) {
-      throw new OutlineSyntaxError(line, "a field line needs an item above it to belong to");
-    }
-    const open = openField(fieldMatch, indent, line);
-    parent.item.fields.push(open.field);
-    into.fields.push(open.field);
-    return open;
-  }
-  const open = openItem(content, indent, line, dialect);
-  (parent === null ? into.items : parent.item.children).push(open.item);
-  return open;
-}
-
-function parseLines(source: string, dialect: OutlineDialect): OutlineItem[] {
-  const items: OutlineItem[] = [];
-  const fields: OutlineField[] = [];
+function nestLines(source: string, dialect: OutlineDialect): Line[] {
+  const top: Line[] = [];
   const stack: Open[] = [];
   let rootIndent: string | undefined;
   let seenContent = false;
@@ -298,22 +234,116 @@ function parseLines(source: string, dialect: OutlineDialect): OutlineItem[] {
     const body = raw.slice(indent.length).trimEnd();
     const bullet = dialect.bullets.length === 0 ? "" : bulletOf(body, dialect);
     if (bullet === null) {
-      if (!dialect.bareLines || rootIndent === undefined) {
+      const owner = dialect.bareLines
+        ? stack.findLast(
+            (open) => open.indent.length < indent.length && indent.startsWith(open.indent),
+          )
+        : undefined;
+      if (owner === undefined) {
         throw new OutlineSyntaxError(line, 'expected an item starting with "- "');
       }
-      readBareLine(stack, indent, body, line, fields);
+      owner.line.under.push({ line, content: body, bulleted: false, under: [] });
       continue;
     }
     rootIndent ??= indent;
     const parent = placeLine(stack, indent, rootIndent, line);
     const content = bullet === "" ? body : body.slice(bullet.length + 1);
-    stack.push(readBulletLine(parent, { content, indent, line }, dialect, { items, fields }));
+    const read: Line = { line, content, bulleted: true, under: [] };
+    (parent === null ? top : parent.line.under).push(read);
+    stack.push({ indent, line: read });
   }
-  const empty = fields.find((field) => field.values.length === 0);
-  if (empty !== undefined) {
-    throw new OutlineSyntaxError(empty.line, `field ${empty.name} has no value`);
+  return top;
+}
+
+/** The value a line under a field line is. */
+function readValue(value: Line): OutlineValue {
+  const raw = value.content.trim();
+  if (!value.bulleted) {
+    throw new OutlineSyntaxError(value.line, "a line without a bullet cannot belong to a field");
   }
-  return items;
+  if (FIELD_RE.test(value.content)) {
+    throw new OutlineSyntaxError(value.line, "a field value cannot itself be a field");
+  }
+  if (raw === "") throw new OutlineSyntaxError(value.line, "a field value cannot be empty");
+  rejectDates(raw, value.line);
+  const [under] = value.under;
+  if (under !== undefined) {
+    throw new OutlineSyntaxError(
+      under.line,
+      under.bulleted
+        ? "a field value cannot have children"
+        : "a line without a bullet cannot belong to a field",
+    );
+  }
+  return { line: value.line, raw };
+}
+
+/** The field a `name:: value` line is, its value inline, in the lines under it, or both. */
+function readField(match: RegExpExecArray, { line, under }: Line, owned: boolean): OutlineField {
+  if (!owned) {
+    throw new OutlineSyntaxError(line, "a field line needs an item above it to belong to");
+  }
+  const name = (match[1] ?? "").trim();
+  const inline = (match[2] ?? "").trim();
+  rejectDates(inline, line);
+  const values = [...(inline === "" ? [] : [{ line, raw: inline }]), ...under.map(readValue)];
+  if (values.length === 0) throw new OutlineSyntaxError(line, `field ${name} has no value`);
+  return { line, name, values };
+}
+
+/** The field a line is, `owned` when an item is above it to belong to; null when it is none, or stays words. */
+function fieldOf(line: Line, owned: boolean, { dialect, names, words }: MarkReading) {
+  const match = dialect.marks ? FIELD_RE.exec(line.content) : null;
+  if (match === null) return null;
+  if (names === undefined) return readField(match, line, owned);
+  const field = refusable(() => readField(match, line, owned));
+  if (!(field instanceof OutlineSyntaxError) && names({ kind: "field", ...field })) return field;
+  words.push({ kind: "field", line: line.line, text: line.content.trim() });
+  return null;
+}
+
+/** The item a bulleted line is, with what the lines under it say: fields, children, and further lines of its text. */
+function readItem({ line, content, under }: Line, reading: MarkReading): OutlineItem {
+  const { dialect, names } = reading;
+  if (dialect.marks && names === undefined) {
+    if (content.startsWith("%%")) {
+      throw new OutlineSyntaxError(
+        line,
+        `Tana directives are not supported (only a first-line ${OUTLINE_HEADER} header is)`,
+      );
+    }
+    rejectDates(content, line);
+  }
+  const head = dialect.marks
+    ? splitTags(content, line, reading)
+    : { text: content.trim(), tags: [] };
+  const item: OutlineItem = { line, ...head, fields: [], children: [] };
+  for (const child of under) {
+    const field = fieldOf(child, true, reading);
+    if (field !== null) item.fields.push(field);
+    else if (child.bulleted) item.children.push(readItem(child, reading));
+    else item.text = item.text === "" ? child.content : `${item.text}\n${child.content}`;
+  }
+  return item;
+}
+
+/** The items the lines of an outline are. */
+function readItems(lines: readonly Line[], reading: MarkReading): OutlineItem[] {
+  return lines.map((line) => {
+    // At the top level no field is one: strictly it is refused, else its line is an item.
+    fieldOf(line, false, reading);
+    return readItem(line, reading);
+  });
+}
+
+/** What `read` answers, or the refusal it raised. */
+function refusable<T>(read: () => T): T | OutlineSyntaxError {
+  try {
+    return read();
+  } catch (err) {
+    if (err instanceof OutlineSyntaxError) return err;
+    throw err;
+  }
 }
 
 /**
@@ -321,16 +351,19 @@ function parseLines(source: string, dialect: OutlineDialect): OutlineItem[] {
  * and why. Blank lines are skipped; a line's indent (spaces, tabs, or both)
  * nests it under the nearest line above with a shorter indent that it
  * extends, and every child of one line shares one indent. `dialect` says how
- * strictly (Tana Paste's, by default).
+ * strictly (Tana Paste's, by default). Handed `names`, it refuses no mark, only
+ * lines that do not nest.
  */
-export function parseOutline(source: string, dialect: OutlineDialect = STRICT): OutlineParse {
-  try {
-    return { ok: true, items: parseLines(source, dialect) };
-  } catch (err) {
-    if (err instanceof OutlineSyntaxError)
-      return { ok: false, line: err.line, reason: err.message };
-    throw err;
-  }
+export function parseOutline(
+  source: string,
+  dialect: OutlineDialect = STRICT,
+  names?: NamesSomething,
+): OutlineParse {
+  const words: OutlineWords[] = [];
+  const items = refusable(() => readItems(nestLines(source, dialect), { dialect, names, words }));
+  return items instanceof OutlineSyntaxError
+    ? { ok: false, line: items.line, reason: items.message }
+    : { ok: true, items, words };
 }
 
 /** The field names an outline writes, in order of first appearance. */

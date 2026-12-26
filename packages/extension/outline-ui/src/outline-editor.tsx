@@ -1,10 +1,15 @@
-import { lazy, Suspense, useCallback, useContext, useEffect } from "react";
+import { useCallback, useContext, useEffect } from "react";
 import {
   browserHost,
   isTextEntry,
+  lazy,
+  LazyPart,
   nodeTagColors,
   OpenNodeContext,
   type OutlineNode,
+  rowName,
+  schemaOf,
+  schemaZoomKind,
   useFrameView,
   useNodePaletteOpen,
   usePageGraph,
@@ -13,16 +18,16 @@ import {
 } from "@kb/ui-sdk";
 import { PageBackdrop } from "@kb/appearance-kit";
 import { isQueryNode } from "@kb/model";
-import type { FrameViewKey } from "@kb/views";
-import { useOutlineNode, outlineNodes } from "./outline.store";
-import { createTransientNode } from "./editing-writes";
+import { projectsRows, type FrameViewKey } from "@kb/views";
+import { leaveOutlinePage, useOutlineNode } from "./outline.store";
+import { createLastChild } from "./editing-writes";
 import { Breadcrumbs } from "./breadcrumbs";
 import { FrameViewSlot } from "./frame-view-slot";
 import { NodeBlock } from "./node-block";
 import { QueryResultsSection } from "./query-results";
 import { NodeCommandPalette } from "./node-command-palette";
 import { NodeSections } from "./node-sections";
-import { SchemaSection } from "./schema-section";
+import { PageSections } from "./page-sections";
 import { ZoomedRootHeader } from "./zoomed-root-header";
 import { useSelectionKeymap } from "./use-selection-keymap";
 import { CopyAsHost } from "./copy-as";
@@ -31,6 +36,12 @@ import { setOutlineHost } from "./outline-hosts";
 import { useLeadsOutlines, useOutlineHost } from "./outline-host";
 import { takesRows } from "./takes-rows";
 import { GhostRow } from "./ghost-row";
+import { RowTree } from "./row-tree";
+
+/** What only a definition's page draws, loaded when one is open. */
+const SchemaSection = lazy(() =>
+  import("./schema-section").then((module) => ({ default: module.SchemaSection })),
+);
 
 const ReferencesSection = lazy(() =>
   import("./references-section").then((module) => ({ default: module.ReferencesSection })),
@@ -42,36 +53,45 @@ const ReferencesSection = lazy(() =>
  * are its results, as under a query row, and they are not children to add to.
  */
 function RootRows({ root, view }: { root: OutlineNode; view: FrameViewKey | null }) {
-  if (!isQueryNode(root)) return <FrameViewSlot frameId={root.id} depth={0} />;
-  return (
+  const schema = usePageGraph(schemaOf);
+  const isQuery = isQueryNode(root);
+  const rows = isQuery ? (
     <QueryResultsSection
       nodeId={root.id}
       depth={-1}
       view={view}
-      renderNode={({ nodeId, instanceKey, depth }) => (
-        <NodeBlock key={instanceKey} nodeId={nodeId} instanceKey={instanceKey} depth={depth} />
-      )}
+      renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
     />
+  ) : (
+    <FrameViewSlot frameId={root.id} depth={0} />
+  );
+  // A table's or a board's cells are its own to walk; rows are a tree.
+  if (projectsRows(view)) return rows;
+  const label = root.id === WORKSPACE_ROOT_ID ? "Home" : rowName(root, schema);
+  return (
+    <RowTree label={label} empty={!isQuery && root.children.length === 0}>
+      {rows}
+    </RowTree>
   );
 }
 
 /**
- * The ghost row under a page's rows, which adds one at the end. The page's
- * background is not a create target, only the row is (F14), and its handler
- * is its own, with no guard (F1). On a page with no rows yet it is the first
- * row's place, and says so at rest.
+ * The ghost row under a page's rows, which adds one at the end, drawn at rest
+ * so the page always shows where to write. The page's background is not a
+ * create target, only the row is (F14), and its handler is its own, with no
+ * guard (F1). For a finger it is as tall to hit as a finger needs, reaching
+ * down into the page's space, and drawn as the one row it is.
  */
 function CreateStrip({ parentId }: { readonly parentId: string }) {
   const empty = useOutlineNode(parentId)?.children.length === 0;
-  const create = useCallback(() => {
-    void createTransientNode(parentId, outlineNodes().get(parentId)?.children.slice(-1)[0] ?? null);
-  }, [parentId]);
+  const create = useCallback(() => void createLastChild(parentId), [parentId]);
   return (
     <GhostRow
       depth={0}
       label="New node"
-      atRest={empty}
+      atRest
       onAdd={create}
+      className="pointer-coarse:pb-[calc(2.75rem-var(--kb-row-h))]"
       data-create-child-zone={parentId}
       data-create-empty={empty || undefined}
     />
@@ -93,6 +113,8 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   const host = useOutlineHost();
   const slotChain = useSlotChain();
   const open = useContext(OpenNodeContext);
+  // Before the host is told of its next page: the one it leaves is still its own.
+  useEffect(() => () => leaveOutlinePage(host, rootProp), [host, rootProp]);
   useEffect(() => {
     setOutlineHost(host, { root: rootProp ?? null, chain: slotChain, open });
     return () => setOutlineHost(host, null);
@@ -102,7 +124,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
   if (!root) {
     return (
       <div
-        className="px-2 py-8 text-ui text-foreground/50"
+        className="px-2 py-8 text-ui text-faint-foreground"
         role="status"
         aria-live="polite"
         aria-busy="true"
@@ -112,6 +134,7 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
     );
   }
 
+  const definition = schemaZoomKind(root);
   const rootRows = <RootRows root={root} view={rootView?.key ?? null} />;
 
   if (rootNodeId !== WORKSPACE_ROOT_ID) {
@@ -124,20 +147,23 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
           color={nodeTagColors(root)[0] ?? "var(--primary)"}
           node={root}
           className="pb-2"
+          head={<Breadcrumbs root={rootProp} />}
         >
-          <Breadcrumbs root={rootProp} />
+          <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
+
+          {rootRows}
+
+          {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
+          <PageSections>
+            {/* One boundary, so what follows the rows appears once, in its place; it is this node's. */}
+            <LazyPart key={rootNodeId}>
+              {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
+              {definition !== null && <SchemaSection nodeId={rootNodeId} kind={definition} />}
+              <ReferencesSection nodeId={rootNodeId} />
+            </LazyPart>
+            <NodeSections nodeId={rootNodeId} />
+          </PageSections>
         </PageBackdrop>
-        <ZoomedRootHeader node={root} view={rootView?.key ?? null} />
-
-        {rootRows}
-
-        {takesRows(root, rootView?.key ?? null) && <CreateStrip parentId={rootNodeId} />}
-        {/* GAP [[01M7ZKJGQ06YDE93NSCCP49VR0]] drawn beside ui.node-sections, not contributed to it */}
-        <SchemaSection nodeId={rootNodeId} />
-        <Suspense fallback={null}>
-          <ReferencesSection key={rootNodeId} nodeId={rootNodeId} />
-        </Suspense>
-        <NodeSections nodeId={rootNodeId} />
         {leads ? <OutlinePageKeys /> : null}
       </div>
     );
@@ -145,13 +171,11 @@ export function OutlineEditor({ root: rootProp }: { readonly root?: string | und
 
   return (
     <div className="outline-editor px-2">
-      <PageBackdrop color="var(--primary)">
-        <Breadcrumbs root={rootProp} />
+      <PageBackdrop color="var(--primary)" head={<Breadcrumbs root={rootProp} />}>
+        {rootRows}
+
+        <CreateStrip parentId={WORKSPACE_ROOT_ID} />
       </PageBackdrop>
-
-      {rootRows}
-
-      <CreateStrip parentId={WORKSPACE_ROOT_ID} />
       {leads ? <OutlinePageKeys /> : null}
     </div>
   );
@@ -171,7 +195,7 @@ function OutlinePageKeys() {
   useRowCopy();
   return (
     <>
-      <NodeCommandPalette open={nodePaletteOpen} onClose={() => setNodePaletteOpen(false)} />
+      {nodePaletteOpen ? <NodeCommandPalette onClose={() => setNodePaletteOpen(false)} /> : null}
       <CopyAsHost />
     </>
   );

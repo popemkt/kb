@@ -8,7 +8,12 @@ import {
   type RefLook,
 } from "../lib/md-edit.ts";
 import {
-  emptyTextHistory,
+  beginTextHistory,
+  caretAfter,
+  type CaretSpot,
+  changeEnd,
+  type EditingSince,
+  type PageEntry,
   type PageHistory,
   recordPageStep,
   recordTextEdit,
@@ -31,7 +36,7 @@ export interface TextHistoryControl {
    * Record a pick (`TextTrigger`): the page's undo entry `entry`, one write
    * of the page's, which took the text from `before` to `after`.
    */
-  readonly recordPick: (before: TextState, after: TextState, entry: unknown) => void;
+  readonly recordPick: (before: TextState, after: TextState, entry: PageEntry) => void;
 }
 
 /** The page's side of the row's history: its stacks, and its own undo and redo. */
@@ -42,30 +47,63 @@ export interface PageSide {
    * `state` (null: as the page leaves it); answers the row's text after it.
    */
   readonly step: (direction: "undo" | "redo", state: TextState | null) => Promise<string | null>;
+  /**
+   * Take back, or make again, the page's last write and go to `spot`, where
+   * the write was made or put the caret; false when it was refused.
+   */
+  readonly follow: (direction: "undo" | "redo", spot: CaretSpot) => Promise<boolean>;
 }
 
-/** A row whose host was drawn away while it was edited: its history, and its text then. */
+/** A history that goes on in another host: the row it is, and its text then (null: as the page leaves it). */
 interface Carried {
   readonly row: string;
   readonly history: TextHistory;
-  readonly text: string;
+  readonly text: string | null;
 }
 
 /**
- * The row whose host was drawn away while it was edited. A write that draws
- * the row at another instance (an indent) unmounts its host as it applies,
- * and the row's editing goes on in the host drawn there (`keepEditing`),
- * which takes the history up, so ⌘Z still reaches what was done before,
- * the write included. Leaving the row (Escape, a click elsewhere) ends its
- * history instead, and the next row to be edited takes up only its own.
+ * The history the next host takes up. A write that draws the row at another
+ * instance (an indent) unmounts its host as it applies, and the row's
+ * editing goes on in the host drawn there (`keepEditing`), which takes the
+ * history up, so ⌘Z still reaches what was done before, the write included.
+ * An undo of a gesture made in another row goes on in that row (`follow`).
+ * Leaving the row (Escape, a click elsewhere) ends its history instead, and
+ * the next row to be edited takes up only its own.
  */
 let carried: Carried | null = null;
 
-/** The history row `row` was drawn away with, when its text is still `text`. */
-function takeUp(row: string, text: string): TextHistory | null {
+/** The row edited last, and what its history reached back to. */
+let since: EditingSince | null = null;
+
+/** The history row `row` begins with, its text being `text`: the one handed to it, or a new one. */
+function begin(row: string, text: string, page: PageHistory): TextHistory {
   const held = carried;
   carried = null;
-  return held?.row === row && held.text === text ? held.history : null;
+  const history =
+    held?.row === row && (held.text === null || held.text === text)
+      ? held.history
+      : beginTextHistory(row, page, since);
+  since = { row, base: history.base, last: page.undo.at(-1) ?? null };
+  return history;
+}
+
+/** Hand the browser's own undo and redo of the text (the Edit menu) to `step`. */
+function useHistoryInput(
+  editorRef: RefObject<HTMLDivElement | null>,
+  editing: boolean,
+  step: TextHistoryControl["step"],
+): void {
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!editing || !el) return undefined;
+    const onBeforeInput = (e: InputEvent) => {
+      if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return;
+      e.preventDefault();
+      step(e.inputType === "historyUndo" ? "undo" : "redo");
+    };
+    el.addEventListener("beforeinput", onBeforeInput);
+    return () => el.removeEventListener("beforeinput", onBeforeInput);
+  }, [editorRef, editing, step]);
 }
 
 /**
@@ -104,35 +142,33 @@ export function useTextHistory({
   const history = useRef<TextHistory | null>(null);
   const last = useRef<TextState | null>(null);
   const mark = useCallback(() => page.history().undo.at(-1) ?? null, [page]);
-  /** The history editing starts from, the text being `text`: the row's, carried, or a new one. */
-  const begin = useCallback(
-    (text: string) => takeUp(row, text) ?? emptyTextHistory(mark()),
-    [row, mark],
-  );
+  /** The history has gone on to another row (`follow`), so this host hands none on. */
+  const followed = useRef(false);
 
   useLayoutEffect(() => {
     const el = editorRef.current;
     if (!editing || !el) {
       history.current = null;
       last.current = null;
+      followed.current = false;
       return;
     }
-    if (history.current === null) history.current = begin(content);
+    if (history.current === null) history.current = begin(row, content, page.history());
     const state = { text: content, caret: getCaretSerializedOffset(el) };
     const prev = last.current;
     last.current = state;
     if (prev !== null && prev.text !== content) {
       history.current = recordTextEdit(history.current, prev, Date.now(), mark());
     }
-  }, [editorRef, editing, content, mark, begin]);
+  }, [editorRef, editing, content, mark, row, page]);
 
-  // The host drawn away while the row is edited: hand its history on. When
-  // editing stops first, the history has ended already (null).
+  // The host drawn away while the row is edited: hand its history on, by its
+  // own text, or by the page's when a page step it is taking drew it away.
+  // When editing stops first, the history has ended already (null).
   useLayoutEffect(
     () => () => {
-      const text = last.current?.text;
-      if (history.current !== null && text !== undefined) {
-        carried = { row, history: history.current, text };
+      if (history.current !== null && !followed.current) {
+        carried = { row, history: history.current, text: last.current?.text ?? null };
       }
     },
     [row],
@@ -152,7 +188,7 @@ export function useTextHistory({
   const step = useCallback(
     (direction: "undo" | "redo") => {
       const el = editorRef.current;
-      if (!el || history.current === null) return;
+      if (!el || history.current === null || followed.current) return;
       const current = { text: serializeEditable(el), caret: getCaretSerializedOffset(el) };
       const stacks = page.history();
       const result =
@@ -160,6 +196,19 @@ export function useTextHistory({
           ? undoTextEdit(history.current, current, stacks)
           : redoTextEdit(history.current, current, stacks);
       if (!result) return;
+      const spot = result.page ? caretAfter(direction, stacks[direction]) : undefined;
+      if (spot !== undefined && spot.nodeId !== row) {
+        followed.current = true;
+        // A row it goes back to select is not edited, so no history goes on there.
+        carried =
+          spot.at === undefined ? null : { row: spot.nodeId, history: result.history, text: null };
+        void page.follow(direction, spot).then((taken) => {
+          if (taken) return;
+          followed.current = false;
+          carried = null;
+        });
+        return;
+      }
       history.current = result.history;
       // The restored text arrives back as `content`; it is not a new edit.
       if (result.state !== null) lay(el, result.state);
@@ -170,33 +219,23 @@ export function useTextHistory({
       }
       void page.step(direction, result.state).then((text) => {
         if (result.state !== null || text === null || editorRef.current !== el) return;
-        lay(el, { text, caret: Math.min(current.caret, text.length) });
+        const ended = text === current.text ? current.caret : changeEnd(current.text, text);
+        lay(el, { text, caret: spot?.at ?? ended });
       });
     },
-    [editorRef, onRestore, page, lay],
+    [editorRef, onRestore, page, lay, row],
   );
 
   const shown = useCallback((state: TextState) => {
     last.current = state;
   }, []);
 
-  const recordPick = useCallback((before: TextState, after: TextState, entry: unknown) => {
+  const recordPick = useCallback((before: TextState, after: TextState, entry: PageEntry) => {
     if (history.current !== null) {
       history.current = recordPageStep(history.current, before, after, entry);
     }
   }, []);
 
-  useEffect(() => {
-    const el = editorRef.current;
-    if (!editing || !el) return undefined;
-    const onBeforeInput = (e: InputEvent) => {
-      if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return;
-      e.preventDefault();
-      step(e.inputType === "historyUndo" ? "undo" : "redo");
-    };
-    el.addEventListener("beforeinput", onBeforeInput);
-    return () => el.removeEventListener("beforeinput", onBeforeInput);
-  }, [editorRef, editing, step]);
-
+  useHistoryInput(editorRef, editing, step);
   return useMemo(() => ({ step, shown, recordPick }), [step, shown, recordPick]);
 }

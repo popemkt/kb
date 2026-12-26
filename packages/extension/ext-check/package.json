@@ -13,15 +13,16 @@
   "dependencies": {
     "@kb/check": "workspace:*",
     "@kb/contracts": "workspace:*",
+    "@kb/datalog": "workspace:*",
     "@kb/model": "workspace:*",
     "@kb/plugin": "workspace:*",
-    "@kb/query": "workspace:*",
     "@kb/views": "workspace:*",
     "effect": "catalog:",
     "unbash": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@kb/query": "workspace:*",
     "@types/bun": "catalog:"
   },
   "nx": {

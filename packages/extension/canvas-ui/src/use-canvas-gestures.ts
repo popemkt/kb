@@ -42,12 +42,10 @@ import {
   clampZoom,
   clientToCanvas,
   wheelZoomFactor,
-  fitView,
   hitTest,
   panOfView,
   viewOfPan,
   zoomViewAt,
-  type CanvasHitItem,
   type FlatViewportControls,
 } from "./canvas-camera.ts";
 
@@ -59,8 +57,7 @@ interface CanvasGestureContext {
   panning: boolean;
   toolState: ToolState;
   dispatchPointer: (event: CanvasPointerEvent) => PointerResult;
-  schedulePersist: (doc: CanvasDoc) => void;
-  flushPersist: (doc: CanvasDoc) => Promise<void>;
+  editDoc: (doc: CanvasDoc) => void;
   setPickerOpen: Dispatch<SetStateAction<boolean>>;
   /** Open the chooser a tool placed with something chosen first opens (`pickTool`). */
   choose: (chooser: CanvasChooser) => void;
@@ -80,7 +77,7 @@ type StageGestureContext = Pick<
   | "dispatchPointer"
   | "docRef"
   | "pointerRef"
-  | "schedulePersist"
+  | "editDoc"
   | "setSelection"
   | "setToolState"
   | "panning"
@@ -169,20 +166,6 @@ function useViewportControls({
   CanvasGestureContext,
   "docRef" | "dispatchPointer" | "pan" | "pointerRef" | "setZoom" | "zoom"
 >) {
-  const frame = useCallback(
-    (items: readonly CanvasHitItem[]) => {
-      const stageEl = document.querySelector("[data-canvas-viewport]");
-      if (!stageEl) return;
-      const rect = stageEl.getBoundingClientRect();
-      const fitted = fitView(items, rect, viewOfPan(pan, zoom, rect));
-      if (fitted === null) return;
-      const framed = panOfView(fitted, rect);
-      dispatchPointer({ type: "pan/set", pan: framed.pan });
-      setZoom(framed.zoom);
-    },
-    [dispatchPointer, pan, setZoom, zoom],
-  );
-
   const screenToWorld = useCallback(
     (clientX: number, clientY: number, el: HTMLElement) => {
       const rect = el.getBoundingClientRect();
@@ -228,7 +211,6 @@ function useViewportControls({
     },
     // The top view's pan and zoom are the page's alone: nothing to save.
     settle: () => {},
-    frame,
   };
   const onWheel = (e: WheelEvent, element: HTMLElement) => {
     if (e.ctrlKey || e.metaKey) {
@@ -291,7 +273,7 @@ function createCardGestures(dispatchPointer: CanvasGestureContext["dispatchPoint
 function createToolPress({
   dispatchPointer,
   docRef,
-  schedulePersist,
+  editDoc,
   setSelection,
   setToolState,
   toolState,
@@ -327,7 +309,7 @@ function createToolPress({
       });
       return true;
     }
-    schedulePersist(pressed.doc);
+    editDoc(pressed.doc);
     setSelection(selNode(pressed.node.id));
     if (isTextNode(pressed.node)) edit(pressed.node.id);
     return true;
@@ -357,7 +339,7 @@ function createStageGestures(
   screenToWorld: ScreenToWorld,
   cardAt: CardAt,
 ) {
-  const { dispatchPointer, docRef, schedulePersist, setSelection, panning, toolState } = context;
+  const { dispatchPointer, docRef, editDoc, setSelection, panning, toolState } = context;
   const pressTool = createToolPress(context);
   const onPointerDownStage = (e: React.PointerEvent<HTMLDivElement>) => {
     const screen = viewportPoint(e.clientX, e.clientY, e.currentTarget);
@@ -384,7 +366,7 @@ function createStageGestures(
     if (toolState.tool !== "select") return;
     const world = screenToWorld(e.clientX, e.clientY, e.currentTarget);
     const card = draftItem("text", ulid(), world, null, false);
-    schedulePersist(placeItems(docRef.current, [card]));
+    editDoc(placeItems(docRef.current, [card]));
     setSelection(selNode(card.id));
     // tldraw's: the text a double-click makes is typed into at once, as the text tool's is.
     context.edit(card.id);
@@ -428,18 +410,18 @@ function createStageGestures(
 
 function createAddKbNode({
   docRef,
-  flushPersist,
+  editDoc,
   placementPoint,
   setPickerOpen,
   setSelection,
 }: Pick<
   CanvasGestureContext,
-  "docRef" | "flushPersist" | "placementPoint" | "setPickerOpen" | "setSelection"
+  "docRef" | "editDoc" | "placementPoint" | "setPickerOpen" | "setSelection"
 >) {
   const addKbNode = (nodeId: string) => {
     setPickerOpen(false);
     const card = presetItem("kb-node", placementPoint(), ulid(), nodeId);
-    void flushPersist(placeItems(docRef.current, [card]));
+    editDoc(placeItems(docRef.current, [card]));
     setSelection(selNode(card.id));
   };
   return addKbNode;

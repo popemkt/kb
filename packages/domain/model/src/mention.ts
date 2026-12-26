@@ -4,8 +4,8 @@ import type { NodeId } from "./model.ts";
 /**
  * The references a text makes, read from the inline grammar (`inline.ts`,
  * the reference token's one statement): `:node/mentions` and the text writes
- * see exactly the refs the page draws, so a token inside inline code is
- * code, not a mention.
+ * see exactly the refs the page draws, so a token inside inline or fenced
+ * code is code, not a mention.
  *
  * The `[[` completion scan in `@kb/ui-sdk`'s `lib/refs.ts` is a different
  * concept and does not belong here: it looks for an *open* token — a `[[`
@@ -26,7 +26,7 @@ export interface MentionSpan {
 }
 
 /** Every token in `text`, in order, with repeats. */
-// GAP [[01M9K1J9V5PWENRKDZ95G07E6X]] a markdown document's fenced code is read for mentions too
+// GAP [[01M9K1J9V5PWENRKDZ95G07E6X]] code fenced inside a document's quote or nested list is read for mentions too
 export function mentionSpans(text: string): MentionSpan[] {
   if (!text.includes("[[")) return [];
   const out: MentionSpan[] = [];

@@ -17,10 +17,10 @@ import type * as KbCanvas from "@kb/canvas";
 import type { CanvasDoc, CanvasEdge, CanvasGroupNode, CanvasNode } from "@kb/canvas";
 import type * as CardBox from "./canvas-card-box";
 import type * as Visible from "./canvas-visible";
-import type { OutlineNode } from "@kb/ui-sdk";
+import { appearanceOf, syncUiPlugins, TIMING_FALLBACK, type OutlineNode } from "@kb/ui-sdk";
+import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { EMPTY_SELECTION, selectNode, type CanvasSelection } from "./canvas-selection";
 import { canvasWorld } from "@kb/canvas";
-import { TIMING_FALLBACK } from "@kb/ui-sdk";
 import { viewOfPan } from "./canvas-camera";
 import { CanvasCameraRig } from "./canvas-camera-rig";
 import type { CanvasComments } from "./use-canvas-comments";
@@ -112,13 +112,22 @@ interface Shown {
   readonly zoom?: number;
   readonly selection?: CanvasSelection;
   readonly nodes?: ReadonlyMap<string, OutlineNode>;
+  /** The item whose editor is open. */
+  readonly editing?: string;
 }
 
 let root: Root;
 let container: HTMLElement;
 
 /** Draw the stage as `shown` says, every handler made anew as a page makes them. */
-function show({ doc, pan = { x: 0, y: 0 }, zoom = 1, selection = EMPTY_SELECTION, nodes }: Shown) {
+function show({
+  doc,
+  pan = { x: 0, y: 0 },
+  zoom = 1,
+  selection = EMPTY_SELECTION,
+  nodes,
+  editing,
+}: Shown) {
   act(() =>
     root.render(
       createElement(CanvasStage, {
@@ -151,11 +160,37 @@ function show({ doc, pan = { x: 0, y: 0 }, zoom = 1, selection = EMPTY_SELECTION
         onDoubleClickStage: () => {},
         handleCardPointerDown: () => {},
         handleEdgeClick: () => {},
-        editing: null,
+        editing: editing ?? null,
         onEdit: () => {},
       }),
     ),
   );
+}
+
+/** The page's host, which says what `restyle` last painted the page in. */
+let painted = appearanceOf("kb", false);
+const host = testBrowserHost({ appearance: () => painted });
+
+/** The node a node's card shows. */
+const shownNode: OutlineNode = {
+  id: "word",
+  text: "First words",
+  parentId: null,
+  children: [],
+  collapsed: true,
+  props: {},
+  createdAt: "",
+  updatedAt: "",
+  tags: [],
+};
+
+/** Paint the page in the design system `skin`, which cuts its corners as `corner` says. */
+function restyle(skin: string, corner: string): void {
+  const page = document.documentElement;
+  page.setAttribute("data-theme", skin);
+  page.style.setProperty("--corner-shape", corner);
+  painted = appearanceOf(skin, false);
+  act(() => host.setNodes([shownNode]));
 }
 
 /** What the next `act` draws: the ids drawn while `change` runs. */
@@ -213,9 +248,11 @@ beforeAll(() => {
     HTMLElement: win.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   });
+  syncUiPlugins([testHostPlugin(host)]);
 });
 
 beforeEach(() => {
+  restyle("kb", "round");
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -235,6 +272,37 @@ describe("what the 2D stage draws again", () => {
       show({ doc, pan: { x: -80, y: 24 }, zoom: 1.1 });
     });
     expect(moved).toEqual({ items: [], edges: [] });
+  });
+
+  it("another design system draws every item again, its corners measured in it", () => {
+    const doc = row(3);
+    show({ doc });
+    const { items, edges } = drawnBy(() => restyle("yorha.theme", "square"));
+    expect(items).toEqual(["n0", "n1", "n2"]);
+    expect(edges).toEqual([]);
+  });
+
+  it.each<[string, CanvasNode]>([
+    ["a text card", { ...smallCard("t", 0, 0), type: "text", text: "First words" }],
+    ["a shape", { ...smallCard("s", 0, 0), type: "shape", shape: "rect", label: "First words" }],
+    ["a node's card", { ...smallCard("k", 0, 0), type: "kb-node", nodeId: shownNode.id }],
+  ])("%s being edited stays in its editor when the design system changes", (_, item) => {
+    show({ doc: { nodes: [item], edges: [] }, editing: item.id });
+    const outline = () => container.querySelector("[data-outline-path]")?.getAttribute("d");
+    const round = outline();
+    // What is typed is the editor's until its edit ends, and so is the caret in it.
+    const editor = document.activeElement;
+    expect(editor?.matches("input, textarea, [contenteditable=true]")).toBe(true);
+    const field = container.querySelector<HTMLInputElement>("input, textarea");
+    if (field === null) editor?.append(" typed");
+    else field.setSelectionRange(5, 5);
+
+    restyle("yorha.theme", "square");
+
+    expect(outline()).not.toBe(round);
+    expect(document.activeElement).toBe(editor);
+    if (field === null) expect(editor?.textContent).toBe("First words typed");
+    else expect(field.selectionStart).toBe(5);
   });
 
   it("a moved item draws itself and the edges at its ends, and nothing else", () => {

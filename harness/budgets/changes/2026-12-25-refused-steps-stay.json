@@ -1,0 +1,8 @@
+{
+  "reason": "A step of the undo history that is refused keeps its place and is tried again (DESIGN-UI.md → Undo/redo is action-level): 1149 bytes over the limit in the page's eager set, where a step is taken in its keystroke.",
+  "raise": {
+    "page-eager": {
+      "bytes": 1150
+    }
+  }
+}

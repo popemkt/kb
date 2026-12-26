@@ -18,11 +18,11 @@ export function node(
   return { props: {}, children: [], ...partial };
 }
 
-/** The seeded all-mentions perspective at every lens default, with `patch` over it. */
+/** The seeded perspective at every lens default, with `patch` over it. */
 export function perspective(patch: Partial<LensPerspective> = {}): LensPerspective {
   return {
     id: GRAPH_IDS.lensAllMentions,
-    label: "All mentions",
+    label: "All connections",
     query: "",
     renderer: "sys.view.graph.force2d",
     colorBy: "tag",

@@ -1,0 +1,8 @@
+{
+  "reason": "The head's space names itself to the halo while a backdrop is drawn (kb-over-backdrop, DESIGN-UI.md → The words over a backdrop read), which is drawn with the page.",
+  "raise": {
+    "page-eager": {
+      "bytes": 24
+    }
+  }
+}

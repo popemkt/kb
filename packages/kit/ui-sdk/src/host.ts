@@ -16,13 +16,16 @@ import type { ActionInvocation, ActionReceipt, DecidedEntry, WireNode } from "@k
 import type { CommandTarget, NodeCommandListing, PaletteSurface } from "./lib/command-point";
 import type { NodeTextPort } from "./components/node-text-port";
 import type { RefLook } from "./lib/md-edit";
+import { asInstance } from "./lib/dom";
 import type { PageGraphPort } from "./lib/page-graph";
+import { focusIsFree, focusPageIn } from "./lib/page-keyboard";
 import type { PageWrites } from "./lib/page-writes";
 import type { PaneScreenPort } from "./lib/pane-screen";
 import { currentService } from "./lib/plugins.ts";
 import type { PageEvents } from "./lib/page-activity.ts";
 import type { Appearance, Prefs } from "./lib/theme";
 import type { OutlineNode } from "./lib/types";
+import { nothingHovers } from "./lib/viewport";
 import type { HostedFrame, SandboxEvents, SandboxPorts, SandboxRun } from "./sandbox";
 import type { KeyCatalog } from "./lib/tag-opening";
 
@@ -82,6 +85,10 @@ export interface BrowserHost extends NodeTextPort {
   ) => readonly NodeCommandListing[];
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
   readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
+  /** Open every row above each of these nodes, so each is drawn. */
+  readonly expandAncestors: (...nodeIds: readonly string[]) => void;
+  /** The focused pane: the one a navigation moves, whose page the keyboard is on. */
+  readonly focusedPane: () => string;
   /** Send a pane to a path. */
   readonly navigatePane: (pane: string, path: string) => void;
   /**
@@ -157,9 +164,21 @@ export function browserHost(): BrowserHost {
  */
 export function keepEditing(nodeId: string, caret: number): void {
   const resume = () => {
-    const held = document.activeElement;
-    if (held === null || held === document.body) browserHost().activateNode(nodeId, caret);
+    if (focusIsFree(document.activeElement)) browserHost().activateNode(nodeId, caret);
   };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(resume);
   else resume();
+}
+
+/**
+ * The person asked for the page a navigation just opened in the focused pane,
+ * from something outside it (a sidebar row): the keyboard goes there with
+ * them. A page still on its way takes it when it is drawn, the focus being
+ * nowhere by then.
+ */
+export function followToPage(): void {
+  if (nothingHovers()) return;
+  const pane = CSS.escape(browserHost().focusedPane());
+  if (focusPageIn(document.querySelector(`[data-pane="${pane}"]`))) return;
+  asInstance(document.activeElement, HTMLElement)?.blur();
 }

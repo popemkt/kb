@@ -33,13 +33,13 @@ function StyleRow({
       title={description === "" ? undefined : description}
       className={cn(
         "flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-left text-meta",
-        chosen ? "bg-primary/10 text-primary" : "text-foreground/70 hover:bg-foreground/5",
+        chosen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-foreground/5",
         !chosen && count === 0 && "opacity-45",
       )}
       onClick={onToggle}
     >
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="shrink-0 text-label text-foreground/40 tabular-nums">{count}</span>
+      <span className="shrink-0 text-label text-faint-foreground tabular-nums">{count}</span>
     </button>
   );
 }
@@ -64,7 +64,7 @@ function FacetGroup({
     : facet.styles;
   return (
     <section className="flex flex-col gap-0.5" data-gallery-facet={facet.text}>
-      <h3 className="px-2 pt-3 pb-1 text-label font-medium tracking-wide text-foreground/45 uppercase">
+      <h3 className="px-2 pt-3 pb-1 text-label font-medium tracking-wide text-faint-foreground uppercase">
         {facet.text}
       </h3>
       {listed.map((id) => (
@@ -80,7 +80,7 @@ function FacetGroup({
       {facet.styles.length > FOLDED && (
         <button
           type="button"
-          className="px-2 py-0.5 text-left text-label text-foreground/45 hover:text-foreground/70"
+          className="px-2 py-0.5 text-left text-label text-faint-foreground hover:text-muted-foreground"
           onClick={() => setOpen(!open)}
         >
           {open ? "Show fewer" : `Show all ${facet.styles.length}`}
@@ -107,11 +107,11 @@ export function FacetRail({
   return (
     <aside data-testid="gallery-facets" className="flex min-h-0 w-full flex-col px-2 pb-6">
       <div className="flex items-center justify-between px-2 pt-3">
-        <span className="text-ui font-medium text-foreground/80">Facets</span>
+        <span className="text-ui font-medium text-foreground">Facets</span>
         {chosen.size > 0 && (
           <button
             type="button"
-            className="text-label text-foreground/45 hover:text-foreground/75"
+            className="text-label text-faint-foreground hover:text-muted-foreground"
             onClick={onClear}
           >
             Clear {chosen.size}

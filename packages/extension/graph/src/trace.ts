@@ -10,6 +10,7 @@
  * Dijkstra on that pair gives the k paths, cheapest first.
  */
 import type { LensEdge } from "./edges.ts";
+import { Heap } from "./heap.ts";
 import {
   adjacencyOf,
   degreeOf,
@@ -25,7 +26,7 @@ export interface TraceHop {
   readonly edge: LensEdge;
 }
 
-export interface TracePath {
+interface TracePath {
   /** From the first node to the last, both ends included. */
   readonly nodes: readonly string[];
   readonly hops: readonly TraceHop[];
@@ -36,15 +37,12 @@ export interface TracePath {
 /** Why a trace found nothing: one node at both ends, no path within the hops, or the visit cap before any path. */
 export const TRACE_REASON_CODES = ["same-node", "unreached", "capped"] as const;
 
-export interface TraceReason {
-  readonly code: (typeof TRACE_REASON_CODES)[number];
-  readonly message: string;
-}
+export type TraceReasonCode = (typeof TRACE_REASON_CODES)[number];
 
 export interface TraceResult {
   readonly paths: readonly TracePath[];
   /** Set exactly when there are no paths. */
-  readonly reason: TraceReason | null;
+  readonly reason: TraceReasonCode | null;
   /** What cut the walk short; the paths found before it still stand. */
   readonly warnings: readonly string[];
 }
@@ -74,13 +72,7 @@ export function trace(
   options: TraceOptions = {},
 ): TraceResult {
   const opts = { ...TRACE_DEFAULTS, ...options };
-  if (from === to) {
-    return {
-      paths: [],
-      reason: { code: "same-node", message: `${from} is both ends` },
-      warnings: [],
-    };
-  }
+  if (from === to) return { paths: [], reason: "same-node", warnings: [] };
   const walk: Walk = {
     adjacency: adjacencyOf(projection.edges),
     to,
@@ -95,16 +87,7 @@ export function trace(
   const paths = found.map((nodes) => pathOf(walk.adjacency, nodes));
   if (paths.length > 0) return { paths, reason: null, warnings };
   // A capped walk proves nothing about the rest of the graph, so it does not say "no path".
-  const reason: TraceReason = walk.capped
-    ? {
-        code: "capped",
-        message: `stopped after visiting ${opts.visitCap} nodes before finding a path from ${from} to ${to}`,
-      }
-    : {
-        code: "unreached",
-        message: `no path of at most ${opts.maxHops} hops joins ${from} to ${to}`,
-      };
-  return { paths, reason, warnings };
+  return { paths, reason: walk.capped ? "capped" : "unreached", warnings };
 }
 
 interface Walk {
@@ -267,52 +250,4 @@ function key(nodes: readonly string[]): string {
 /** The undirected pair `a`–`b`, one key whichever end is named first. */
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
-}
-
-/** A binary min-heap under `compare`. */
-class Heap<T> {
-  readonly #items: T[] = [];
-  readonly compare: (a: T, b: T) => number;
-  constructor(compare: (a: T, b: T) => number) {
-    this.compare = compare;
-  }
-
-  push(item: T): void {
-    const items = this.#items;
-    items.push(item);
-    for (let i = items.length - 1; i > 0;) {
-      const parent = (i - 1) >> 1;
-      const [child, up] = [items[i], items[parent]];
-      if (child === undefined || up === undefined || this.compare(child, up) >= 0) break;
-      items[i] = up;
-      items[parent] = child;
-      i = parent;
-    }
-  }
-
-  pop(): T | undefined {
-    const items = this.#items;
-    const top = items[0];
-    const last = items.pop();
-    if (items.length === 0 || last === undefined) return top;
-    items[0] = last;
-    for (let i = 0; ;) {
-      const [l, r] = [2 * i + 1, 2 * i + 2];
-      let least = i;
-      const at = (n: number) => items[n];
-      const lower = (a: number, b: number) => {
-        const [x, y] = [at(a), at(b)];
-        return x !== undefined && y !== undefined && this.compare(x, y) < 0;
-      };
-      if (l < items.length && lower(l, least)) least = l;
-      if (r < items.length && lower(r, least)) least = r;
-      if (least === i) break;
-      const [a, b] = [items[i], items[least]];
-      if (a === undefined || b === undefined) break;
-      items[i] = b;
-      items[least] = a;
-      i = least;
-    }
-    return top;
-  }
 }

@@ -6,7 +6,6 @@
 
 ### todo
 
-- ⌘K with nothing typed leads with ~13 node commands (the 'Open with: …' run is long), pushing recents and navigation down: cap them to a few with 'more…', or rank them under recents while the query is empty
 - canvas C2: media cards (assets) + frictionless quick-add — draw.io feel
 - Check out ideas from this, how did it handle transaction and stuff https://news.ycombinator.com/item?id=49440174
 - Check out Memgraph optimization: how does it optimize its in-memory virtualization layer (and other deployment modes) similar to our architecture
@@ -24,6 +23,7 @@
 
 ### done
 
+- ⌘K with nothing typed leads with ~13 node commands (the 'Open with: …' run is long), pushing recents and navigation down: cap them to a few with 'more…', or rank them under recents while the query is empty
 - 0 · action mode (read/write + approval) on ActionDefinition, in manifest; contract: every surface same actions + same receipt
 - 1 · view types declare settings schemas; fold ViewMode + GRAPH_RENDERERS into ViewPoint (restructure)
 - 10 · chart view type storing a Vega-Lite spec
@@ -97,7 +97,7 @@
 - Overnight plans (2026-10-17): canvas tldraw parity first, then locations, agent providers, family footprints, trace and label — start only after O3–O5. Index: docs/brainstorms/2026-10-17-kb-overnight-plans.md
 - oxlint 1.83 → 1.86 with @oxlint/plugins and oxc-parser
 - Query builder: a query that comes back with no results says which condition removed the last node
-- Query builder: a query that does not lift says which clause, and text that does not parse says its line and column
+- Query builder: a query that does not lift says which clause
 - Query builder: the hop limit of is under / is above is shown, not edited, and numbers and dates have no between
 - Remove the write lock's older-writer reading (the pid's field form, the empty-file grace, the live-pid check) once one release with the flock lock has shipped and no older kb can still write a store
 - safe minors and patches + bun audit fix (35 advisories, 15 high: rerun bun audit for the full list); drop root overrides that repeat the catalog's vite/vitest
@@ -123,6 +123,7 @@
 - Fix pre-existing test:render failure: projection.e2e "collapse holds the camera; mapped perspectives save…" fails on main (seen at a988d219, reported by the trace builder 2026-10-17); test:render is not in the gate, so nothing else catches it
 - Flaky test: locations contract 'opening a closed root through the real serve' (locations-contract.test.ts:400) fails ~1 in 3 — order() returns two ids minted in the same instant in swapped order; tie-ordering is not deterministic
 - Investigate the layers DeepSeek Harness adds on top of Cordis (DESIGN.md names it as the kernel's model): what it layers on, what kb lacks, what is worth taking
+- Neighbourhood as one or-join query: or is in the IR subset now, so neighbourhoodQuery's two directions and queryNeighbourhood's union over edges can be one query
 - node.addTree · add a whole outline in one transaction (kb add --outline <file>, and the same action for MCP and the agent). Model the format on Tana Paste (%%tana%%, nested '- ' items, #tag, field:: value, ref); also look at Logseq/Roam paste and OPML import as prior art. All-or-nothing, one tx; returns the created ids
 - O0 · plan doc + queue entries
 - O1 · split outline.store by concept: graph replica, write history, navigation → core store; editor state stays the outline's
@@ -144,4 +145,3 @@
 ### (no status)
 
 - Make head-band-contrast.e2e.ts cheaper: it is 495 s of the macOS render shards' ~1,360 s (Validate 48706210569), the longest file in the critical path of every PR. Each case photographs the band in four looks over every backdrop × head × page × scheme; measure before cutting (fewer round trips per case, or one page per backdrop), keeping what each assertion reads.
-- Neighbourhood as one or-join query: or is in the IR subset now, so neighbourhoodQuery's two directions and queryNeighbourhood's union over edges can be one query

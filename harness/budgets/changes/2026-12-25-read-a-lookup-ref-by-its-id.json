@@ -1,0 +1,8 @@
+{
+  "reason": "An input that is a lookup ref is read as the node it names, one that is no list where :in takes a list is refused, and a run's read set holds the id of every lookup ref.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1013
+    }
+  }
+}

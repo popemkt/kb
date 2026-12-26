@@ -27,6 +27,7 @@ import {
   type CanvasView,
   type CanvasViewportControls,
   type ViewSize,
+  type ViewStage,
 } from "./canvas-camera.ts";
 import { posesAgree } from "@kb/canvas";
 import { easeAt, type Timing } from "@kb/ui-sdk";
@@ -145,7 +146,7 @@ export class CanvasCameraRig {
    * once under the hand, zoom about the middle of the viewport, or fly to
    * frame some items, to a preset, or through the other lens.
    */
-  controls(size: () => ViewSize, settled: () => void): CanvasViewportControls {
+  controls(size: () => ViewStage, settled: () => void): CanvasViewportControls {
     return {
       panBy: (dx, dy) => this.panBy(dx, dy),
       zoomAt: (factor, at) => this.zoomAt(factor, at, size()),

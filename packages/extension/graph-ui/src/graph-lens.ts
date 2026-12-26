@@ -35,6 +35,7 @@ import {
   UNTAGGED_COLOR,
 } from "@kb/ui-sdk";
 import { nodeName, SYSTEM_IDS } from "@kb/model";
+import { pictureOf } from "./graph-picture";
 
 /**
  * A node as the graph draws it: the kit's node-link node (`NodeLinkNode`),
@@ -101,10 +102,12 @@ export function firstTagOf(
  * The graphs: the view nodes whose view is a renderer, by the query that says
  * so (`familyViewNodesQuery`), in label order. None until that query is answered.
  */
-export function listPerspectiveNodes(run: EdnRunner, wireNodes: readonly WireNode[]): WireNode[] {
-  const ids = new Set(queryFamilyViewNodes(run, "graph.renderer"));
-  return wireNodes
-    .filter((node) => ids.has(node.id))
+export function listPerspectiveNodes<T extends Pick<WireNode, "id" | "text">>(
+  run: EdnRunner,
+  graph: { readonly get: (id: string) => T | undefined },
+): T[] {
+  return [...new Set(queryFamilyViewNodes(run, "graph.renderer"))]
+    .flatMap((id) => graph.get(id) ?? [])
     .toSorted((a, b) => a.text.localeCompare(b.text) || a.id.localeCompare(b.id));
 }
 
@@ -112,7 +115,7 @@ export function listPerspectiveNodes(run: EdnRunner, wireNodes: readonly WireNod
  * Decode a graph view node (`@kb/graph`'s `decodePerspective`), with what it
  * had to ignore reported through the ui log seam, naming the node.
  */
-export function parsePerspective(node: WireNode): LensPerspective {
+export function parsePerspective(node: Pick<WireNode, "id" | "text" | "props">): LensPerspective {
   return decodePerspective(node, lensReport(node.id));
 }
 
@@ -133,7 +136,7 @@ export function lensReport(subject = ""): (warning: string) => void {
 /** parentOf map from children[] within an optional id set. */
 export function buildParentMap(
   wireNodes: readonly WireNode[],
-  nodeSet?: Set<string>,
+  nodeSet?: ReadonlySet<string>,
 ): Map<string, string> {
   const parentOf = new Map<string, string>();
   for (const n of wireNodes) {
@@ -231,20 +234,17 @@ function resolveNodeSet(
   perspective: LensPerspective,
   opts: ExtractLensOptions = {},
 ): { nodeSet: Set<string>; queryError: string | null } {
-  const includeSystem = opts.includeSystemNodes === true;
-  const restrictTo = opts.restrictTo;
+  const { includeSystemNodes: includeSystem = false, restrictTo } = opts;
   const candidates = visibleNodes(wireNodes, { includeSystem }).filter(
     (n) => !restrictTo || restrictTo.has(n.id),
   );
   const all = new Set(candidates.map((n) => n.id));
+  const drawn = (ids: Set<string>) =>
+    rootedSet(wireNodes, tracedSet(wireNodes, ids, perspective), perspective);
   const edn = perspective.query.trim();
-  if (!edn) return { nodeSet: tracedSet(wireNodes, all, perspective), queryError: null };
+  if (!edn) return { nodeSet: drawn(all), queryError: null };
   try {
-    const rows = run(edn);
-    return {
-      nodeSet: tracedSet(wireNodes, idsFromQueryRows(rows, all), perspective),
-      queryError: null,
-    };
+    return { nodeSet: drawn(idsFromQueryRows(run(edn), all)), queryError: null };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logWarn("[graph-lens] lens.query failed:", msg);
@@ -291,7 +291,26 @@ function tracedSet(
   return new Set(paths.flatMap((path) => path.nodes));
 }
 
-function degreeMap(nodeIds: Iterable<string>, edges: LensEdge[]): Map<string, number> {
+/** The lens a picture is drawn under: a saved trace is drawn whole, so no hop bound cuts its paths. */
+function drawnLens(perspective: LensPerspective): LensPerspective {
+  const { traceFrom, traceTo } = perspective;
+  return traceFrom === null || traceTo === null ? perspective : { ...perspective, hops: null };
+}
+
+/**
+ * A bounded walk starts at its focus whatever node that is, as a trace keeps
+ * its ends: one the graph elides, or the query does not name.
+ */
+function rootedSet(
+  nodes: readonly WireNode[],
+  nodeSet: Set<string>,
+  { focus, hops }: LensPerspective,
+): Set<string> {
+  if (focus === null || hops === null || !nodes.some((node) => node.id === focus)) return nodeSet;
+  return nodeSet.add(focus);
+}
+
+function degreeMap(nodeIds: Iterable<string>, edges: readonly LensEdge[]): Map<string, number> {
   const deg = new Map<string, number>();
   for (const id of nodeIds) deg.set(id, 0);
   for (const e of edges) {
@@ -299,27 +318,6 @@ function degreeMap(nodeIds: Iterable<string>, edges: LensEdge[]): Map<string, nu
     deg.set(e.target, (deg.get(e.target) ?? 0) + 1);
   }
   return deg;
-}
-
-// The highest-degree nodes win, so with many tags drawn the cap keeps the tag
-// hubs and drops what they join. GAP [[01M80WQRH65A6A8JT5JQCMS76K]]
-function applyMaxNodesCap(
-  nodeIds: string[],
-  degrees: Map<string, number>,
-  maxNodes: number,
-): { keep: Set<string>; dropped: number } {
-  if (nodeIds.length <= maxNodes) {
-    return { keep: new Set(nodeIds), dropped: 0 };
-  }
-  const ranked = [...nodeIds].toSorted((a, b) => {
-    const d = (degrees.get(b) ?? 0) - (degrees.get(a) ?? 0);
-    if (d !== 0) return d;
-    return a.localeCompare(b);
-  });
-  const keep = new Set(ranked.slice(0, maxNodes));
-  const dropped = nodeIds.length - maxNodes;
-  logWarn(`[graph-lens] max-nodes=${maxNodes}: dropped ${dropped} lowest-degree nodes`);
-  return { keep, dropped };
 }
 
 export function resolveColor(
@@ -368,14 +366,16 @@ export function extractLensGraph(
   opts: ExtractLensOptions = {},
 ): GraphLens {
   const byId = new Map(wireNodes.map((n) => [n.id, n]));
-  const { nodeSet, queryError } = resolveNodeSet(run, wireNodes, perspective, opts);
-  const kinds = new Set(perspective.edgeKinds);
-  const rawEdges = collectEdges(wireNodes, nodeSet, kinds);
-  const candidateIds = [...nodeSet];
-  const degrees = degreeMap(candidateIds, rawEdges);
-  const { keep, dropped } = applyMaxNodesCap(candidateIds, degrees, perspective.maxNodes);
-  const edges = rawEdges.filter((e) => keep.has(e.source) && keep.has(e.target));
-  const finalDegrees = degreeMap(keep, edges);
+  const lens = drawnLens(perspective);
+  const { nodeSet, queryError } = resolveNodeSet(run, wireNodes, lens, opts);
+  const {
+    nodes: keep,
+    edges,
+    dropped,
+  } = pictureOf(nodeSet, collectEdges(wireNodes, nodeSet, new Set(perspective.edgeKinds)), lens);
+  if (dropped > 0)
+    logWarn(`[graph-lens] max-nodes=${perspective.maxNodes}: left out ${dropped} nodes`);
+  const degrees = degreeMap(keep, edges);
 
   const parentOf = buildParentMap(wireNodes, keep);
   const palette = tagPalette(wireNodes);
@@ -385,10 +385,10 @@ export function extractLensGraph(
     if (!wire) continue;
     const color = resolveColor(wire, byId, perspective.colorBy, parentOf, palette);
     const cluster = resolveCluster(wire, byId, parentOf, perspective.clusterBy);
-    const weight = resolveMeasure(wire, perspective.sizeBy, finalDegrees.get(id) ?? 0);
+    const weight = resolveMeasure(wire, perspective.sizeBy, degrees.get(id) ?? 0);
     const size = perspective.sizeBy.startsWith("prop:")
       ? Math.max(3, Math.min(20, 3 + Math.sqrt(weight) * 2.5))
-      : resolveSize(perspective.sizeBy, finalDegrees.get(id) ?? 0, wire.children.length);
+      : resolveSize(perspective.sizeBy, degrees.get(id) ?? 0, wire.children.length);
     const category = resolveCluster(
       wire,
       byId,
@@ -427,10 +427,15 @@ export function extractLensGraph(
       clusterLabel: cluster.label,
       tags: wireTags,
       tagIds,
-      degree: finalDegrees.get(id) ?? 0,
+      degree: degrees.get(id) ?? 0,
     });
   }
-  return { nodes: nodes.toSorted((a, b) => a.id.localeCompare(b.id)), edges, dropped, queryError };
+  return {
+    nodes: nodes.toSorted((a, b) => a.id.localeCompare(b.id)),
+    edges: [...edges],
+    dropped,
+    queryError,
+  };
 }
 
 /**
@@ -441,7 +446,7 @@ export function extractLensGraph(
 export const lensGraphs: NodeLinkGraphs = {
   ofView: (run, wireNodes, viewId) => {
     const perspective = resolvePerspective(
-      listPerspectiveNodes(run, wireNodes).map(parsePerspective),
+      listPerspectiveNodes(run, new Map(wireNodes.map((n) => [n.id, n]))).map(parsePerspective),
       viewId,
     );
     return perspective === null ? null : extractLensGraph(run, wireNodes, perspective);

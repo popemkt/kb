@@ -25,7 +25,7 @@ export function CanvasPreview({ canvasId }: { readonly canvasId: string }) {
   }, [nodes, canvasId]);
   if (src === null) {
     return (
-      <div className="flex h-full items-center justify-center text-label text-foreground/40">
+      <div className="flex h-full items-center justify-center text-label text-faint-foreground">
         Empty canvas
       </div>
     );

@@ -1,0 +1,4 @@
+{
+  "reason": "A row asks what each row above it shows and no more (GraphRows.shownIdOf, DESIGN-UI.md → Outline editor), so a row added renders without the rows beside it. The read, and its record in the page's tracked view, load with the rows.",
+  "raise": { "page-eager": { "bytes": 212 } }
+}

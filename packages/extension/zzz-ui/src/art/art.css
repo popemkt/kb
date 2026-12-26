@@ -263,6 +263,9 @@
 
 /* ── ZZZ: the Broadcast page head ──────────────────────────────────────── */
 
+/* Every piece stands below the head's crumb row (its top 44px, the frame's
+ * 6 to 50px here and 10 to 54px in Hollow), which a long path fills. */
+
 .kb-broadcast {
   position: absolute;
   inset: 0;
@@ -271,10 +274,10 @@
 
 .kb-broadcast-slab {
   position: absolute;
-  top: 26px;
+  top: 66px;
   right: 7%;
   width: 54%;
-  height: 112px;
+  height: 82px;
   border: 3px solid var(--scrim);
   background:
     radial-gradient(
@@ -289,10 +292,10 @@
 }
 
 .kb-broadcast-slab-back {
-  top: 12px;
+  top: 53px;
   right: 3%;
   width: 30%;
-  height: 70px;
+  height: 62px;
   background:
     repeating-linear-gradient(
       -50deg,
@@ -307,8 +310,8 @@
   position: absolute;
   left: 2%;
   right: 4%;
-  top: 104px;
-  height: 30px;
+  top: 112px;
+  height: 28px;
   display: flex;
   align-items: center;
   padding-left: 30%;
@@ -323,10 +326,10 @@
   rotate: -1.5deg;
 }
 
-/* In the crumb row's right half, under a long path's later crumbs. GAP [[01M7FAKNVRP32XMNHK3D98SAW8]] */
+/* Hung on the slab's top edge. */
 .kb-broadcast-tab {
   position: absolute;
-  top: 6px;
+  top: 54px;
   right: 40%;
   padding: 2px 12px;
   border: 2px solid var(--scrim);
@@ -341,14 +344,13 @@
   transform: skewX(-16deg);
 }
 
-/* Below the head's crumb row (its top 44px), which the art leaves clear. */
 .kb-broadcast-tv {
   position: absolute;
   left: 7%;
-  top: 46px;
-  width: 172px;
-  height: 124px;
-  padding: 11px 30px 11px 11px;
+  top: 58px;
+  width: 156px;
+  height: 112px;
+  padding: 10px 27px 10px 10px;
   border: 3px solid var(--scrim);
   border-radius: 22px;
   corner-shape: round;
@@ -489,8 +491,8 @@
 .kb-broadcast-antenna::after {
   content: "";
   position: absolute;
-  /* Short enough that its tips stay under the crumbs' letters. */
-  top: -14px;
+  /* Short enough that its tips stay out of the crumb row. */
+  top: -10px;
   left: 50%;
   width: 3px;
   height: 18px;
@@ -507,32 +509,31 @@
   rotate: 22deg;
 }
 
-/* A narrow head (bb's side panel, a phone): the set shrinks, so the TV
- * stays above the title. The breadcrumbs now stand over the head's top, and
- * the set's top reaches under them. GAP [[01M7355M039ESNZV6N85EV8BQ2]] */
+/* A narrow head (bb's side panel, a phone): the set shrinks, so all of it
+ * stands between the crumb row and the title. */
 @container (max-width: 640px) {
   .kb-broadcast-tv {
-    top: 12px;
-    width: 116px;
-    height: 84px;
-    padding: 7px 20px 7px 7px;
+    top: 58px;
+    width: 106px;
+    height: 74px;
+    padding: 6px 19px 6px 6px;
     border-radius: 16px;
     box-shadow: 4px 4px 0 0 var(--scrim);
   }
   .kb-broadcast-slab {
-    top: 18px;
-    height: 72px;
+    top: 62px;
+    height: 56px;
   }
   .kb-broadcast-slab-back {
-    top: 8px;
-    height: 48px;
+    top: 53px;
+    height: 42px;
   }
   .kb-broadcast-strip {
-    top: 70px;
-    height: 24px;
+    top: 102px;
+    height: 22px;
   }
   .kb-broadcast-tab {
-    top: 2px;
+    top: 52px;
   }
 }
 
@@ -563,10 +564,10 @@
 /* The panel's hard offset shadow follows its torn outline. */
 .kb-hollow-panel {
   position: absolute;
-  top: 28px;
+  top: 66px;
   right: 5%;
   width: 56%;
-  height: 112px;
+  height: 86px;
   filter: drop-shadow(7px 7px 0 var(--scrim));
 }
 
@@ -723,12 +724,12 @@
 }
 
 .kb-hollow-spark:nth-of-type(1) {
-  top: 40px;
+  top: 76px;
   right: 30%;
 }
 
 .kb-hollow-spark:nth-of-type(2) {
-  top: 112px;
+  top: 126px;
   right: 18%;
   width: 10px;
   --kb-spark: var(--chart-5);
@@ -736,7 +737,7 @@
 }
 
 .kb-hollow-spark:nth-of-type(3) {
-  top: 54px;
+  top: 84px;
   right: 9%;
   width: 18px;
   --kb-spark: var(--chart-1);
@@ -744,7 +745,7 @@
 }
 
 .kb-hollow-spark:nth-of-type(4) {
-  top: 100px;
+  top: 118px;
   right: 34%;
   width: 9px;
   --kb-spark-delay: calc(var(--motion-ambient-period) * -0.8);
@@ -768,8 +769,8 @@
   position: absolute;
   left: 38%;
   right: 1%;
-  top: 132px;
-  height: 22px;
+  top: 142px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -793,7 +794,7 @@
 
 .kb-hollow-tab {
   position: absolute;
-  top: 14px;
+  top: 58px;
   left: 42%;
   padding: 2px 12px;
   border: 2px solid var(--scrim);
@@ -814,10 +815,10 @@
 .kb-hollow-tiles {
   position: absolute;
   left: 6%;
-  top: 44px;
+  top: 64px;
   display: grid;
   grid-template-columns: repeat(3, 54px);
-  grid-auto-rows: 40px;
+  grid-auto-rows: 37px;
   gap: 7px;
   rotate: -3deg;
   filter: drop-shadow(5px 5px 0 var(--scrim));
@@ -865,15 +866,14 @@
     );
 }
 
-/* A narrow head (bb's side panel, a phone): everything shrinks and rises,
- * so the art stays above the title. The breadcrumbs now stand over the
- * head's top, and the art's top reaches under them. GAP [[01M7355M039ESNZV6N85EV8BQ2]] */
+/* A narrow head (bb's side panel, a phone): everything shrinks, so all of it
+ * stands between the crumb row and the title. */
 @container (max-width: 640px) {
   .kb-hollow-panel {
-    top: 22px;
+    top: 64px;
     right: 3%;
     width: 60%;
-    height: 74px;
+    height: 60px;
     filter: drop-shadow(4px 4px 0 var(--scrim));
   }
   .kb-hollow-eye {
@@ -881,18 +881,18 @@
   }
   .kb-hollow-tape {
     left: 34%;
-    top: 86px;
-    height: 18px;
+    top: 117px;
+    height: 16px;
   }
   .kb-hollow-tab {
-    top: 10px;
+    top: 57px;
     left: 40%;
     padding: 1px 8px;
     font-size: var(--type-label);
   }
   .kb-hollow-tiles {
     left: 4%;
-    top: 30px;
+    top: 64px;
     grid-template-columns: repeat(3, 32px);
     grid-auto-rows: 24px;
     gap: 5px;
@@ -905,11 +905,11 @@
   }
   .kb-hollow-spark:nth-of-type(1),
   .kb-hollow-spark:nth-of-type(3) {
-    top: 30px;
+    top: 72px;
   }
   .kb-hollow-spark:nth-of-type(2),
   .kb-hollow-spark:nth-of-type(4) {
-    top: 76px;
+    top: 104px;
   }
 }
 

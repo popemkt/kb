@@ -1,7 +1,7 @@
 import { GraphMappings } from "./graph-mappings";
 import { useRef, useState } from "react";
 import { setLensProp } from "./lens-writes";
-import { cn, useContributions, useDismiss, ViewOptionsGlyph } from "@kb/ui-sdk";
+import { Checkbox, cn, useContributions, useDismiss, ViewOptionsGlyph } from "@kb/ui-sdk";
 import { declaredOptionId } from "@kb/model";
 import {
   LENS_LABEL_DENSITIES,
@@ -54,8 +54,8 @@ export function GraphSettings({ perspective }: GraphSettingsProps) {
         ref={triggerRef}
         type="button"
         className={cn(
-          "flex h-7 w-7 items-center justify-center rounded-md text-foreground/50 transition-colors hover:bg-foreground/[0.06] hover:text-foreground/80",
-          open && "bg-foreground/[0.08] text-foreground/80",
+          "flex h-7 w-7 items-center justify-center rounded-md text-mark-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground",
+          open && "bg-foreground/[0.08] text-foreground",
         )}
         title="Graph options"
         aria-label="Graph options"
@@ -67,10 +67,10 @@ export function GraphSettings({ perspective }: GraphSettingsProps) {
       </button>
       {open ? (
         <div
-          className="absolute right-0 top-9 z-40 max-h-[calc(100vh-10rem)] w-72 overflow-y-auto rounded-lg border border-border bg-popover/95 p-3 shadow-overlay backdrop-blur-sm"
+          className="absolute right-0 top-9 z-40 max-h-[calc(100vh-10rem)] w-72 overflow-y-auto rounded-lg border border-border bg-popover p-3 shadow-overlay"
           data-testid="graph-settings-panel"
         >
-          <p className="mb-2 text-label font-semibold kb-label text-foreground/40">Options</p>
+          <p className="mb-2 text-label font-semibold kb-label text-faint-foreground">Options</p>
 
           <GraphMappings perspective={perspective} />
 
@@ -186,10 +186,10 @@ function Field({
       title={reason}
       className="mb-2.5 flex flex-col gap-1 disabled:opacity-40"
     >
-      <span className="text-label text-foreground/50">{label}</span>
+      <span className="text-label text-faint-foreground">{label}</span>
       {children}
       {caption !== undefined ? (
-        <span className="text-caption text-foreground/55">{caption}</span>
+        <span className="text-caption text-faint-foreground">{caption}</span>
       ) : null}
     </fieldset>
   );
@@ -222,8 +222,8 @@ function Choice<K extends string>({
             className={cn(
               "rounded-xs px-2 py-0.5 text-label capitalize",
               value === option.key
-                ? "bg-foreground/[0.1] font-semibold text-foreground/80"
-                : "text-foreground/45 hover:bg-foreground/[0.05]",
+                ? "bg-foreground/[0.1] font-semibold text-foreground"
+                : "text-faint-foreground hover:bg-foreground/[0.05]",
             )}
             onClick={() => onPick(option.key)}
           >
@@ -249,15 +249,10 @@ function Toggle({
   return (
     <label
       title={reason}
-      className="mb-1.5 flex items-center justify-between gap-2 text-meta text-foreground/70"
+      className="mb-1.5 flex items-center justify-between gap-2 text-meta text-muted-foreground"
     >
       <span>{label}</span>
-      <input
-        type="checkbox"
-        disabled={reason !== undefined}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
+      <Checkbox checked={checked} disabled={reason !== undefined} onChange={onChange} />
     </label>
   );
 }

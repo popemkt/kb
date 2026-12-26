@@ -80,7 +80,7 @@
 }
 
 /* Working: the connection's dot breathes while it is reaching the server. */
-:root[data-fx~="workingGlow"] .kb-status-dot[data-status="connecting"] {
+:root[data-fx~="workingGlow"] .kb-status-dot[data-status="busy"] {
   animation: kb-working-glow calc(4 * var(--motion-duration-reveal)) ease-in-out infinite;
 }
 

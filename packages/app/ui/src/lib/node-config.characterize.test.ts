@@ -24,7 +24,7 @@ import { DEFAULT_RENDERER, type LensPerspective, GRAPH_IDS } from "@kb/graph";
 const ISO = "2026-08-08T05:00:00.000Z";
 
 /** A graph view node: its view is the 2D renderer unless `props` names another. */
-function perspectiveNode(props: Record<string, PropValue[]>, text = "All mentions"): WireNode {
+function perspectiveNode(props: Record<string, PropValue[]>, text = "All connections"): WireNode {
   return {
     id: "lens.all-mentions",
     text,
@@ -55,13 +55,13 @@ function migratedPerspective(props: Record<string, PropValue[]>): WireNode {
 /** Everything the decoder falls back to when a perspective carries no lens props. */
 const ALL_DEFAULTS: LensPerspective = {
   id: "lens.all-mentions",
-  label: "All mentions",
+  label: "All connections",
   query: "",
   renderer: DEFAULT_RENDERER,
   colorBy: "tag",
   labelBy: "text",
   sizeBy: "degree",
-  edgeKinds: ["mention", "child"],
+  edgeKinds: ["mention", "child", "ref-prop"],
   maxNodes: 500,
   clusterBy: "parent",
   focus: null,
@@ -114,7 +114,12 @@ describe("parsePerspective — stored nodes", () => {
         "sys.f.lens.renderer": [{ t: "str", v: "force2d" }],
       }),
     );
-    expect(parsed).toEqual({ ...ALL_DEFAULTS, clusterBy: "parent" });
+    // It stores its own kinds, so it keeps them: typed relations are the default's, not its.
+    expect(parsed).toEqual({
+      ...ALL_DEFAULTS,
+      clusterBy: "parent",
+      edgeKinds: ["mention", "child"],
+    });
   });
 
   it("falls back for every field when the node carries no lens props", () => {

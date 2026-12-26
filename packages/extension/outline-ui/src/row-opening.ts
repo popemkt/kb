@@ -54,10 +54,7 @@ export function useRowOpening(node: OutlineNode | undefined): RowOpening | null 
     return {
       ...opening,
       label: opening.key.label,
-      icon:
-        Icon === undefined
-          ? null
-          : createElement(Icon, { size: 12, weight: opening.picker?.iconWeight }),
+      icon: Icon === undefined ? null : createElement(Icon, { size: 12 }),
       shown,
       revealed: new Set(shown.properties ? template : []),
     };

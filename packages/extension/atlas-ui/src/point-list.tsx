@@ -69,14 +69,14 @@ export function PointList({
                       onMouseLeave={() => onHover(null)}
                       onClick={() => onOpen(opened ? null : name)}
                       className={cn(
-                        "flex w-full items-center gap-2.5 px-3 py-1.5 text-left hover:bg-foreground/[0.04]",
+                        "flex w-full items-center gap-2.5 px-3 py-1.5 text-left -outline-offset-2 hover:bg-foreground/[0.04]",
                         looked && "bg-foreground/[0.04]",
                       )}
                     >
                       {number === undefined ? null : (
                         <PointNumber number={number} active={looked || opened} />
                       )}
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-medium text-foreground/85">
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-meta font-medium text-foreground">
                         <span className="truncate">{point.about.title}</span>
                         {reading.isAdded(point.declaredBy) ? (
                           <PuzzlePieceIcon

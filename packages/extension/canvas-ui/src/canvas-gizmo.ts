@@ -57,15 +57,22 @@ export interface SceneGizmo {
   reach(): ScreenRect | null;
 }
 
+/** One of the canvas's axes. */
+export type CanvasAxis = "x" | "y" | "z";
+
 /**
  * Each canvas axis's colour, X red, Y green, Z blue, as every 3D tool draws
- * them: the view widget's ends and a modal transform's guide lines.
+ * them: the view widget's ends, a modal transform's guide lines, and the
+ * gizmo's handles, which read the token's own colour (`CardLook.axes`).
  */
-export const AXIS_INK: { readonly [A in "x" | "y" | "z"]: string } = {
-  x: "var(--axis-x)",
-  y: "var(--axis-y)",
-  z: "var(--axis-z)",
-};
+export const AXIS_TOKENS = {
+  x: "--axis-x",
+  y: "--axis-y",
+  z: "--axis-z",
+} as const satisfies { readonly [A in CanvasAxis]: string };
+
+/** An axis's colour (`AXIS_TOKENS`) as CSS. */
+export const axisInk = (axis: CanvasAxis): string => `var(${AXIS_TOKENS[axis]})`;
 
 /** A gizmo with no handles: before the scene is up, and wherever nothing is selected. */
 export const NO_GIZMO: SceneGizmo = {

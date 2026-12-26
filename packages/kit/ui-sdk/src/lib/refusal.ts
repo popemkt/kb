@@ -13,6 +13,7 @@
  * refusal reads the same from the outline, a field, a canvas or an
  * extension's page.
  */
+import { Predicate } from "effect";
 import { writeRefusalOf, type NodeId, type WriteRefusal } from "@kb/model";
 import type { NodeIndex } from "@kb/query";
 import { BrowserHostService } from "../host";
@@ -77,17 +78,31 @@ interface Failure {
   readonly details?: unknown;
 }
 
+/** Whether a call failed because a node it names is not there: `id`, when that is asked, else any. */
+export function isMissing(failure: Failure, id?: string): boolean {
+  const { details } = failure;
+  if (failure.code !== "not_found" || !Predicate.isObject(details)) return false;
+  return id === undefined ? typeof details["id"] === "string" : details["id"] === id;
+}
+
 /**
  * What a failed receipt says to a person: a refused write worded for them
  * ({@link personRefusal}, named from the page's graph, or by ids where no
- * page hosts the caller), anything else as its message.
+ * page hosts the caller), a node that is gone without its id, which says
+ * nothing to them, and anything else as its message, or as the `reason` of
+ * the one call of a batch it was refused for.
  */
 export function failureText(failure: Failure): string {
-  const refusal = failure.code === "forbidden" ? writeRefusalOf(failure.details) : null;
-  return refusal === null
-    ? failure.message
-    : personRefusal(
-        refusal,
-        refusalNames(currentService(BrowserHostService)?.graph.state().index ?? null),
-      );
+  const { details } = failure;
+  const refusal = failure.code === "forbidden" ? writeRefusalOf(details) : null;
+  if (isMissing(failure)) return "The node it was for is not there any more.";
+  if (refusal === null) {
+    return Predicate.isObject(details) && "reason" in details && typeof details.reason === "string"
+      ? details.reason
+      : failure.message;
+  }
+  return personRefusal(
+    refusal,
+    refusalNames(currentService(BrowserHostService)?.graph.state().index ?? null),
+  );
 }

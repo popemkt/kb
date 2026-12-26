@@ -1,0 +1,8 @@
+{
+  "reason": "The arrows go from a page's last row on into the lines its sections draw, and back: reading those lines off the page answers the key as it is pressed (`section-lines.ts`), and the element that holds the sections, drawn with a page, hears the keys on them and folds a heading or a row (`page-sections.tsx`).",
+  "raise": {
+    "page-eager": {
+      "bytes": 2700
+    }
+  }
+}

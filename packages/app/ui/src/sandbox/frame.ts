@@ -38,7 +38,10 @@ import { workerEngine } from "@kb/sandbox-worker";
 // turn can hold it up to its deadline; running it in a blob Worker inside the
 // frame, behind the same engine port, closes it (DESIGN.md → Sandbox → Gaps).
 const ENGINES: Readonly<Record<RunInput["engine"], SandboxEngine>> = {
-  quickjs: quickjsEngine,
+  // The build that embeds its WebAssembly: this frame's CSP allows no connection to fetch one.
+  quickjs: quickjsEngine(() =>
+    import("@jitl/quickjs-singlefile-browser-release-sync").then((build) => build.default),
+  ),
   worker: workerEngine,
 };
 

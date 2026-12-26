@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { Result } from "effect";
 import { ChartView, type ChartSpec } from "@kb/chart";
 import { issueText, paramsIssues } from "@kb/views";
-import { Button, cn } from "@kb/ui-sdk";
+import { Button, cn, commandKey } from "@kb/ui-sdk";
 
 /** The spec as a person reads it: indented JSON. */
 function specText(spec: ChartSpec): string {
@@ -61,14 +61,14 @@ export function SpecEditor({
       data-chart-editor="true"
     >
       <div className="flex items-center gap-2 px-3 pt-2 pb-1.5">
-        <p className="text-label font-medium kb-label text-foreground/45">Vega-Lite spec</p>
+        <p className="text-label font-medium kb-label text-faint-foreground">Vega-Lite spec</p>
         {columns.length > 0 ? (
           <p className="min-w-0 truncate text-label text-muted-foreground">
             Fields:{" "}
             {columns.map((column, i) => (
               <span key={column}>
                 {i > 0 ? ", " : ""}
-                <code className="font-mono text-foreground/70">{column}</code>
+                <code className="font-mono text-muted-foreground">{column}</code>
               </span>
             ))}
           </p>
@@ -93,8 +93,7 @@ export function SpecEditor({
         aria-invalid={checked.issues !== undefined}
         spellCheck={false}
         className={cn(
-          "mx-3 min-h-24 flex-1 resize-none rounded-sm border bg-background p-2 font-mono text-label leading-relaxed text-foreground outline-none",
-          "focus-visible:ring-2 focus-visible:ring-primary/40",
+          "mx-3 min-h-24 flex-1 resize-none rounded-sm border bg-background p-2 font-mono text-label leading-relaxed text-foreground",
           checked.issues === undefined ? "border-foreground/10" : "border-destructive/50",
         )}
         defaultValue={initial}
@@ -110,7 +109,7 @@ export function SpecEditor({
       <ul className="min-h-7 px-3 py-1.5 text-meta" aria-live="polite">
         {checked.issues === undefined ? (
           <li className="text-muted-foreground">
-            {changed ? "A valid spec. ⌘S saves it." : "The spec this chart draws."}
+            {changed ? `A valid spec. ${commandKey("S")} saves it.` : "The spec this chart draws."}
           </li>
         ) : (
           checked.issues.map((issue) => (

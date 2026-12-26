@@ -1,4 +1,4 @@
-import { lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { HexagonIcon, PlusIcon } from "@phosphor-icons/react";
 import { OntologyScopeBar } from "@/components/ontology/ontology-scope-bar";
 import {
@@ -10,6 +10,8 @@ import {
 } from "@kb/views";
 import { isOntologyNode } from "@kb/model";
 import {
+  lazy,
+  useGraphRead,
   useSchema,
   nameIn,
   browserHost,
@@ -142,8 +144,8 @@ export function OntologyListSurface() {
 
 export function OntologySection({ route }: { readonly route: MatchedRoute | null }) {
   const scope = paramsOf(route, OntologyScopeView);
-  const wireNodes = useGraphStore((s) => s.wireNodes);
-  const ontologies = useMemo(() => listOntologyItems(wireNodes), [wireNodes]);
+  const { schema } = useGraphRead();
+  const ontologies = useMemo(() => listOntologyItems(schema), [schema]);
   const [creating, setCreating] = useState(false);
   const onNew = async () => {
     if (creating) return;

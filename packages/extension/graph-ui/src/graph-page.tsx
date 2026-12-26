@@ -13,6 +13,7 @@ import {
   ontologyPath,
   useAppearance,
   useAnswered,
+  useGraphRead,
   usePageGraph,
   useWireNodes,
   ViewSlot,
@@ -45,6 +46,7 @@ import { paramsFromProps } from "@kb/views";
 import { GraphFrameContext, graphViewKey, type GraphFrame } from "./graph-frame";
 import { useRenderer } from "./use-renderers";
 import { useGraphTrace } from "./graph-trace";
+import { connectionCount } from "./graph-connections";
 import { useRelated } from "./graph-related";
 import { graphPath } from "./routes";
 
@@ -87,12 +89,9 @@ function useIncludeSystemNodes(): readonly [boolean, () => void] {
  * The perspectives on offer and the one the path names (or the default), with
  * the path rewritten to name it once the list is as of now.
  */
-function useActivePerspective(
-  wireNodes: readonly WireNode[],
-  perspectiveId: string | null,
-  ontologyId: string | null,
-) {
-  const listed = useAnswered((run) => listPerspectiveNodes(run, wireNodes), [wireNodes]);
+function useActivePerspective(perspectiveId: string | null, ontologyId: string | null) {
+  const { schema } = useGraphRead();
+  const listed = useAnswered((run) => listPerspectiveNodes(run, schema), [schema]);
   const perspectiveNodes = listed.value;
   const perspectives = useMemo(() => perspectiveNodes.map(parsePerspective), [perspectiveNodes]);
 
@@ -194,6 +193,11 @@ function useGraphPicking(
   const selection = selectedNode ? selectionFromNode(selectedNode) : null;
   const traced = useGraphTrace(active, lensGraph, wireNodes, selectedId);
   const related = useRelated(active, lensGraph, wireNodes, selectedId);
+  const connections = useMemo(() => {
+    if (active === null || selectedId === null) return 0;
+    const drawn = new Set(lensGraph.nodes.map((node) => node.id));
+    return connectionCount(wireNodes, drawn, active, selectedId);
+  }, [active, lensGraph.nodes, wireNodes, selectedId]);
   const { trace, pick: pickTraceEnd, clear: clearTrace } = traced;
   // While a trace waits for its end, the next node selected is that end.
   const setSelection = useCallback(
@@ -203,6 +207,8 @@ function useGraphPicking(
     },
     [pickTraceEnd],
   );
+  // Search going to a node selects it as a click does, but ends no trace: the trace card offers to.
+  const arrive = useCallback((id: string) => setSelectedId(id), []);
   const [savingTrace, setSavingTrace] = useState(false);
   const saveTrace = useCallback(
     async (name: string) => {
@@ -232,7 +238,17 @@ function useGraphPicking(
     clearTrace();
   }, [clearTrace]);
 
-  return { selection, setSelection, clearSelection, traced, related, saveTrace, savingTrace };
+  return {
+    selection,
+    setSelection,
+    arrive,
+    clearSelection,
+    traced,
+    related,
+    connections,
+    saveTrace,
+    savingTrace,
+  };
 }
 
 /** The renderer's settings, read off the perspective node through its key. */
@@ -328,7 +344,6 @@ export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPag
   const { zoomTo } = browserHost();
   const [includeSystemNodes, toggleSys] = useIncludeSystemNodes();
   const { listSettled, perspectiveNodes, perspectives, active } = useActivePerspective(
-    wireNodes,
     perspectiveId,
     ontologyId,
   );
@@ -394,11 +409,13 @@ export default function GraphPage({ perspectiveId, ontologyId = null }: GraphPag
             onClearSelection={picking.clearSelection}
             onOpenNode={onNodeOpen}
             onSearchChange={setSearchHighlight}
+            onArrive={picking.arrive}
             onFilterChange={setFilterIds}
             queryError={lensGraph.queryError}
             perspective={active}
             trace={traced}
             related={picking.related}
+            connections={picking.connections}
             onSaveTrace={(name) => void picking.saveTrace(name)}
             savingTrace={picking.savingTrace}
           >
@@ -430,6 +447,13 @@ interface GraphPageHeaderProps {
   readonly lensGraph: GraphLens;
 }
 
+/** Which nodes a picture over its cap keeps (`pictureOf`), as its count tells a person. */
+function keptOf({ focus, hops }: Pick<LensPerspective, "focus" | "hops">): string {
+  return focus === null || hops === null
+    ? "The best connected nodes, each with some of what it joins"
+    : "The nodes nearest the focus";
+}
+
 /** The page's header: which perspective, which ontology, which renderer, and what is drawn. */
 function GraphPageHeader({
   ontologyId,
@@ -441,11 +465,11 @@ function GraphPageHeader({
   onToggleSys,
   lensGraph,
 }: GraphPageHeaderProps) {
-  const wireNodes = useWireNodes();
+  const { schema } = useGraphRead();
   const { zoomTo } = browserHost();
   // An ontology decides WHICH nodes, a perspective decides how they look —
   // orthogonal, so both pickers sit in the header together (r5 §1.4).
-  const ontologies = useMemo(() => listOntologyItems(wireNodes), [wireNodes]);
+  const ontologies = useMemo(() => listOntologyItems(schema), [schema]);
   return (
     <header className="kb-chrome flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-foreground/[0.06] px-4 py-2">
       {/* Under an ontology its own header names the scope and switches its views. */}
@@ -494,16 +518,19 @@ function GraphPageHeader({
       >
         System nodes
       </button>
-      <span className="text-label text-faint-foreground">
+      <span
+        className="text-label text-faint-foreground"
+        title={lensGraph.dropped > 0 && active ? keptOf(active) : undefined}
+      >
         {lensGraph.dropped > 0
-          ? `top ${lensGraph.nodes.length} of ${lensGraph.nodes.length + lensGraph.dropped} nodes by degree`
+          ? `${lensGraph.nodes.length} of ${lensGraph.nodes.length + lensGraph.dropped} nodes`
           : `${lensGraph.nodes.length} nodes`}{" "}
         · {lensGraph.edges.length} edges
       </span>
       {lensGraph.dropped > 0 && active ? (
         <button
           type="button"
-          className="rounded-md bg-foreground/[0.06] px-2 py-0.5 text-caption font-medium text-foreground/60 transition-colors hover:bg-foreground/[0.1] hover:text-foreground/80"
+          className="rounded-md bg-foreground/[0.06] px-2 py-0.5 text-caption font-medium text-faint-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground"
           onClick={() => zoomTo(active.id)}
         >
           edit max-nodes

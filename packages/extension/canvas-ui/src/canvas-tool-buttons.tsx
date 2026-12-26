@@ -7,14 +7,8 @@ import type { CanvasProjectionKind, CanvasTool } from "@kb/canvas";
 
 import { cn } from "@kb/ui-sdk";
 import { CANVAS_PROJECTIONS } from "./canvas-projections";
-import { shortcutHint } from "./canvas-keymap";
+import { withHint } from "./canvas-keymap";
 import { PROJECTION_ICONS, TOOL_LOOKS, toolButtonClass } from "./canvas-tool-looks";
-
-/** A tool's name, with the key that picks it when it has one. */
-function toolLabel(tool: CanvasTool): string {
-  const hint = shortcutHint({ type: "tool", tool });
-  return hint === "" ? TOOL_LOOKS[tool].label : `${TOOL_LOOKS[tool].label} (${hint})`;
-}
 
 export function ToolButton({
   ref,
@@ -35,8 +29,8 @@ export function ToolButton({
   onDoubleClick: () => void;
   children?: ReactNode;
 }) {
-  const { icon } = TOOL_LOOKS[tool];
-  const label = toolLabel(tool);
+  const { icon, label: name } = TOOL_LOOKS[tool];
+  const label = withHint(name, { type: "tool", tool });
   return (
     <button
       ref={ref}
@@ -45,7 +39,7 @@ export function ToolButton({
       aria-label={label}
       aria-pressed={active}
       data-tool={tool}
-      className={cn(toolButtonClass(compact), active && "bg-foreground/8 text-foreground/90")}
+      className={cn(toolButtonClass(compact), active && "bg-foreground/8 text-foreground")}
       onClick={onClick}
       onDoubleClick={(e) => {
         e.preventDefault();

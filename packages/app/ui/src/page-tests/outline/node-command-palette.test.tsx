@@ -1,10 +1,9 @@
 /**
  * The node ⌘K menu must not lie about the node it is pointed at.
  *
- * `isTag` was `targetNode.tags.some(t => t.id === "sys.tag")`, and `resolveTags`
- * never emits `sys.tag` (a "#tag" chip on a tag's own page is nonsense), so the
- * flag was permanently false and "Make supertag" was offered on nodes that
- * already were supertags. Same rule as everywhere else: read the kind slot.
+ * A tag's own page shows no "#tag" chip, so a node's chips cannot say that it
+ * is a tag: asked of them, "Make supertag" would be offered on a node that is
+ * one already. The menu reads the kind slot, as everywhere else.
  *
  * The pin and debug rows are toggles, so their labels are asserted in both
  * states — a command whose label does not move is indistinguishable from one
@@ -24,12 +23,16 @@ import {
   browserHost,
   frameRows,
   frameViewOf,
+  getCaretSerializedOffset,
   isPinned,
+  keyHint,
   outlinePath,
   MAIN_OUTLINE_HOST,
   outlineHostOfPane,
   pageTitleInstanceKey,
   providedFrameViews,
+  renderInlineMarkdown,
+  setCaretSerializedOffset,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
@@ -41,6 +44,7 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 import { singlePane } from "@kb/views";
 import { layoutUiPlugin } from "@/components/layout/plugin";
 import { settingsUiPlugin } from "@/components/prefs/settings-plugin";
+import { paletteIndexOf } from "@/lib/palette-index";
 import { SETTINGS_PATH } from "@/lib/settings-trigger";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
 import { useGraphStore } from "@/stores/graph.store";
@@ -139,6 +143,7 @@ const childrenOf = (id: string) =>
 function seed() {
   resetOutlineStore();
   useUiStore.getState().setNodePaletteOpen(false);
+  useUiStore.getState().setGlobalPaletteOpen(false);
   useGraphStore.getState().hydrateFromWire(graph(), 1, "fixtures");
   useDebugFieldsStore.setState({ ids: new Set() });
 }
@@ -148,6 +153,31 @@ const references = (id: string) =>
   useGraphStore
     .getState()
     .wireNodes.filter((n) => n.props[SYSTEM_IDS.refTargetField]?.[0]?.v === id && n.id !== id);
+
+/** Type `text` into `input`, as React hears it. */
+async function typeInto(dom: Window, input: Element | null, text: string): Promise<void> {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      text,
+    );
+    // React met no DOM when it loaded, so it reads a text change on a key.
+    input?.dispatchEvent(new dom.KeyboardEvent("keyup", { bubbles: true }) as unknown as Event);
+  });
+}
+
+/** Press `init.key` in `input`. */
+async function press(
+  dom: Window,
+  input: Element | null,
+  init: Pick<KeyboardEventInit, "key" | "ctrlKey" | "altKey">,
+): Promise<void> {
+  await act(async () => {
+    input?.dispatchEvent(
+      new dom.KeyboardEvent("keydown", { bubbles: true, ...init }) as unknown as Event,
+    );
+  });
+}
 
 describe("node command palette", () => {
   let dom: Window;
@@ -195,9 +225,12 @@ describe("node command palette", () => {
     anchor(nodeId);
     useOutlineStore.setState({ selectedNodeId: nodeId, selectedInstanceKey: `row/${nodeId}` });
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
   }
+
+  const menuInput = () =>
+    dom.document.querySelector('[role="dialog"] input') as unknown as Element | null;
 
   const labels = () =>
     [...dom.document.querySelectorAll('[data-palette-list="true"] button')].map((b) =>
@@ -212,6 +245,48 @@ describe("node command palette", () => {
   it("does not offer Make supertag on a node that already is one", async () => {
     await open("t.super");
     expect(labels()).not.toContain("Make supertag");
+  });
+
+  it.each([
+    { how: "Enter on words no command answers", words: "quarterly", key: { key: "Enter" } },
+    { how: "⌘K again", words: "Pin", key: { key: "k", ctrlKey: true } },
+  ])("searches everything for the words typed: $how", async ({ words, key }) => {
+    await open("n.plain");
+    await typeInto(dom, menuInput(), words);
+    expect(labels()).toContain(`Search everything for “${words}”`);
+    await press(dom, menuInput(), key);
+    const { globalPaletteOpen, globalPaletteQuery } = useUiStore.getState();
+    expect({ globalPaletteOpen, globalPaletteQuery }).toEqual({
+      globalPaletteOpen: true,
+      globalPaletteQuery: words,
+    });
+  });
+
+  it("where nothing hovers, its filter waits for a tap or a key, and a step does not", async () => {
+    const hoverless = { matches: true, addEventListener() {}, removeEventListener() {} };
+    const media = vi.spyOn(dom, "matchMedia").mockReturnValue(hoverless as never);
+    try {
+      await open("n.plain");
+      const focused = () => dom.document.activeElement;
+      expect(focused().getAttribute("role")).toBe("dialog");
+      // A key on a tablet's keyboard goes to the filter.
+      await press(dom, focused() as unknown as Element, { key: "ArrowDown" });
+      expect(focused()).toBe(menuInput());
+      await act(async () => root.render(null));
+      await open("n.plain");
+      expect(focused()).not.toBe(menuInput());
+      await pick("Add tag");
+      expect(focused()).toBe(menuInput());
+    } finally {
+      media.mockRestore();
+    }
+  });
+
+  it("closes when what it was opened on is not on the page", async () => {
+    const closed = vi.fn();
+    useOutlineStore.setState({ selectedNodeId: "n.plain", selectedInstanceKey: "row/n.plain" });
+    await act(async () => root.render(<NodeCommandPalette onClose={closed} />));
+    expect(closed).toHaveBeenCalled();
   });
 
   it("labels the pin row from the node's current state", async () => {
@@ -238,7 +313,7 @@ describe("node command palette", () => {
   /** Open the menu over a range of rows, anchored at its head, the last. */
   async function openOver(nodeIds: readonly string[]) {
     // Closed first, so it opens on its commands, as a fresh ⌘. does.
-    await act(async () => root.render(<NodeCommandPalette open={false} onClose={() => {}} />));
+    await act(async () => root.render(null));
     const head = nodeIds.at(-1) ?? "";
     anchor(head);
     useOutlineStore.setState({
@@ -247,7 +322,7 @@ describe("node command palette", () => {
       selectedNodeIds: nodeIds,
     });
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
   }
 
@@ -271,6 +346,7 @@ describe("node command palette", () => {
       "Add tag",
       "Add field",
       "Set field…",
+      "Search everything…",
       "Copy node IDs",
       "Copy as…",
       "Move to…",
@@ -310,19 +386,7 @@ describe("node command palette", () => {
   it("makes a tag by the name typed and tags the row with it, as one write", async () => {
     await open("n.plain");
     await pick("Add tag");
-    const input = present(
-      dom.document.querySelector('[role="dialog"] input'),
-      "picker input",
-    ) as unknown as HTMLInputElement;
-    await act(async () => {
-      input.focus();
-      Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")?.set?.call(
-        input,
-        "brandnew",
-      );
-      // React met no DOM when it loaded, so it reads a text change on a key.
-      input.dispatchEvent(new dom.KeyboardEvent("keyup", { bubbles: true }) as unknown as Event);
-    });
+    await typeInto(dom, menuInput(), "brandnew");
     const create = present(
       dom.document.querySelector<InstanceType<typeof dom.HTMLElement>>(
         '[role="dialog"] [data-picker-create="true"]',
@@ -338,10 +402,10 @@ describe("node command palette", () => {
         ).id,
       ),
     );
-    // The definition and the tagging are one write: one undo step, sent as one call (`oneWrite`).
+    // The definition and the tagging are one write, and one undo step.
     const { undoStack } = useGraphStore.getState();
     expect(undoStack).toHaveLength(1);
-    expect(undoStack.at(-1)?.redo.map((a) => a.id)).toEqual(["tag.define", "node.update"]);
+    expect(undoStack.at(-1)?.inverse.map((a) => a.id)).toEqual(["node.delete", "node.update"]);
   });
 
   it("removes a tag from the rows of a range that carry it", async () => {
@@ -376,7 +440,9 @@ describe("node command palette", () => {
     expect(labels()).toContain("Inbox");
     expect(labels()).not.toContain("Plain node");
     expect(labels()).not.toContain("A saved query");
-    expect(dom.document.body.textContent).toContain("⌥↵ leave a reference");
+    expect(dom.document.body.textContent).toContain(
+      `${keyHint({ alt: true }, "↵")} leave a reference`,
+    );
     await pick("Inbox");
     await vi.waitFor(() => expect(childrenOf("n.inbox")).toEqual(["n.plain", "n.query"]));
     expect(useGraphStore.getState().undoStack).toHaveLength(1);
@@ -412,7 +478,7 @@ describe("node command palette", () => {
     await pick("Move and leave reference…");
     expect(labels()).toContain("Inbox");
     expect(labels()).not.toContain("Plain node");
-    expect(dom.document.body.textContent).toContain("⌥↵ move only");
+    expect(dom.document.body.textContent).toContain(`${keyHint({ alt: true }, "↵")} move only`);
     await pick("Inbox");
     await vi.waitFor(() => expect(childrenOf("n.inbox")).toEqual(["n.plain", "n.query"]));
     expect(references("n.plain")).toHaveLength(before.plain + 1);
@@ -642,7 +708,7 @@ describe("node command palette", () => {
       });
       useOutlineStore.setState({ selectedNodeId: "n.noted", selectedInstanceKey: "row/n.noted" });
       await act(async () => {
-        root.render(<NodeCommandPalette open onClose={() => {}} />);
+        root.render(<NodeCommandPalette onClose={() => {}} />);
       });
       expect(labels()).toContain("Add value…");
       await pick("Add value…");
@@ -681,9 +747,72 @@ describe("node command palette", () => {
     anchor("t.super", key);
     useOutlineStore.setState({ activeNodeId: "t.super", activeInstanceKey: key });
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
     expect(labels()).toContain("Make your own tag that extends this");
+  });
+
+  it("gives the caret back to the text it was opened from, or what was selected there", async () => {
+    const editor = dom.document.createElement("div") as unknown as HTMLElement;
+    editor.contentEditable = "true";
+    editor.tabIndex = -1;
+    dom.document.body.appendChild(editor as unknown as never);
+    const draw = (text: string) =>
+      renderInlineMarkdown(editor, text, { ink: () => null, name: (id, label) => label ?? id });
+    draw("Plain **node** here");
+    const range = () => dom.document.getSelection().getRangeAt(0);
+    const held = async (before: () => void, while_: () => void = () => {}) => {
+      editor.focus();
+      before();
+      await open("n.plain");
+      dom.document.getSelection().removeAllRanges();
+      expect(dom.document.activeElement).not.toBe(editor);
+      while_();
+      await act(async () => root.render(null));
+      expect(dom.document.activeElement).toBe(editor);
+    };
+
+    await held(() => setCaretSerializedOffset(editor, 9));
+    expect(getCaretSerializedOffset(editor)).toBe(9);
+    // Drawn again meanwhile, as when a command wrote the row.
+    await held(
+      () => setCaretSerializedOffset(editor, 3),
+      () => draw("Plain **node**, tagged"),
+    );
+    expect(getCaretSerializedOffset(editor)).toBe(3);
+    const text = editor.firstChild as unknown as Text;
+    await held(() =>
+      dom.document.getSelection().setBaseAndExtent(text as never, 1, text as never, 4),
+    );
+    expect(range().toString()).toBe("lai");
+  });
+
+  it("keeps Tab going round its own controls, never out to the page", async () => {
+    await open("n.plain");
+    const focused = () => present(dom.document.activeElement, "the focus");
+    /** Press Tab at the focus; whether the menu moved it on, which the browser does not here. */
+    const tab = (shiftKey = false) => {
+      const pressed = new dom.KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => void focused().dispatchEvent(pressed));
+      return pressed.defaultPrevented;
+    };
+    // The commands: the filter is the one control, and keeps the keys.
+    const filter = focused();
+    expect(filter.tagName).toBe("INPUT");
+    expect([tab(), tab(true)]).toEqual([true, true]);
+    expect(focused()).toBe(filter);
+    // A step: from the filter round to the way back to the commands, and back.
+    await pick("Add tag");
+    expect(focused().tagName).toBe("INPUT");
+    expect(tab()).toBe(true);
+    expect(focused().textContent).toBe("Commands");
+    expect(tab(true)).toBe(true);
+    expect(focused().tagName).toBe("INPUT");
   });
 
   it("opens at the step it was opened at", async () => {
@@ -691,7 +820,7 @@ describe("node command palette", () => {
     useOutlineStore.setState({ selectedNodeId: "n.plain", selectedInstanceKey: "row/n.plain" });
     useUiStore.getState().setNodePaletteOpen(true, "outline.add-tag");
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
     expect(dom.document.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(
       "Add tag",
@@ -869,22 +998,79 @@ describe("the global palette on a page", () => {
 
   async function openPalette() {
     await act(async () => {
-      root.render(<CommandPalette open onClose={() => {}} />);
+      root.render(<CommandPalette onClose={() => {}} />);
     });
   }
 
-  /** A row of the palette by its text, and what it marks as its target. */
-  const row = (text: string) => {
-    const button = [...dom.document.querySelectorAll("[data-palette-row]")].find(
-      (b) => b.querySelector(".flex-1")?.textContent === text,
-    );
-    return present(button, `palette row ${text}`) as unknown as HTMLElement;
-  };
+  const paletteInput = () =>
+    dom.document.querySelector(
+      '[aria-label="Search and open"] input',
+    ) as unknown as HTMLInputElement | null;
 
-  it("lists the page's node's commands, marked with the node", async () => {
+  /** Search it: with nothing typed it shows where the person has been. */
+  const search = (text: string) => typeInto(dom, paletteInput(), text);
+
+  /** Each row it shows: its element, its text, and the note that says whose it is. */
+  const shownRows = () =>
+    [...dom.document.querySelectorAll('[role="option"]')].map((option) => ({
+      element: option as unknown as HTMLElement,
+      text: option.querySelector("[title]")?.getAttribute("title"),
+      note: option.querySelector("[data-picker-note]")?.textContent,
+    }));
+
+  const row = (text: string) =>
+    present(
+      shownRows().find((shown) => shown.text === text),
+      `palette row ${text}`,
+    );
+
+  it("reads the nodes' names once it is shown, ahead of a query", async () => {
+    vi.useFakeTimers();
+    try {
+      const names = vi.spyOn(paletteIndexOf(useGraphStore.getState().wireNodes), "nodes");
+      await openPalette();
+      const opening = names.mock.calls.length;
+      vi.advanceTimersByTime(100);
+      expect(names).toHaveBeenCalledTimes(opening + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("finds the page's node's commands, marked with the node", async () => {
     await openPalette();
-    const extend = row("Make your own tag that extends this");
-    expect(extend.lastElementChild?.textContent).toBe("project");
+    await search("extends this");
+    expect(row("Make your own tag that extends this").note).toBe("project");
+  });
+
+  it("with nothing typed, leads to the node menu of the page's node", async () => {
+    await openPalette();
+    await act(async () => row("Commands for project…").element.click());
+    expect(useUiStore.getState().nodePaletteOpen).toBe(true);
+    expect(pageEditor().getState().selectedNodeId).toBe("t.super");
+  });
+
+  it("opens with the words the node menu handed it", async () => {
+    useUiStore.getState().setGlobalPaletteOpen(true, "Plain node");
+    await openPalette();
+    expect(paletteInput()?.value).toBe("Plain node");
+    expect(shownRows()[0]?.text).toBe("Plain node");
+  });
+
+  it("names the row the keys are on, and says what found nothing", async () => {
+    await openPalette();
+    await search("Plain node");
+    const named = paletteInput()?.getAttribute("aria-activedescendant") ?? "";
+    expect(dom.document.getElementById(named)?.getAttribute("aria-selected")).toBe("true");
+    await search("zzz qqq");
+    expect(shownRows()).toEqual([]);
+    expect(container.textContent).toContain("No node has all of: zzz qqq");
+  });
+
+  it("shows no node's id", async () => {
+    await openPalette();
+    await search("Plain node");
+    expect(row("Plain node").element.textContent).not.toContain("n.plain");
   });
 
   it("acts on the node a pane is opened at, as on the zoom", async () => {
@@ -901,9 +1087,8 @@ describe("the global palette on a page", () => {
     );
     try {
       await openPalette();
-      expect(row("Make your own tag that extends this").lastElementChild?.textContent).toBe(
-        "project",
-      );
+      await search("extends this");
+      expect(row("Make your own tag that extends this").note).toBe("project");
     } finally {
       useWorkspaceStore.setState({ layout: before.layout, focused: before.focused });
     }
@@ -911,43 +1096,27 @@ describe("the global palette on a page", () => {
 
   it("lists a global command once, as the node's face of it", async () => {
     await openPalette();
-    // Searched for: the palette shows its first rows only.
-    const input = present(
-      dom.document.querySelector('[aria-label="Search and open"] input'),
-      "palette input",
-    ) as unknown as HTMLInputElement;
-    await act(async () => {
-      input.focus();
-      Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")?.set?.call(
-        input,
-        "Filter",
-      );
-      // React met no DOM when it loaded, so it reads a text change on a key.
-      input.dispatchEvent(new dom.KeyboardEvent("keyup", { bubbles: true }) as unknown as Event);
-    });
-    const filters = [...dom.document.querySelectorAll("[data-palette-row]")].filter(
-      (b) => b.querySelector(".flex-1")?.textContent === "Filter…",
-    );
-    expect(filters.map((b) => b.lastElementChild.textContent)).toEqual(["project"]);
+    await search("Filter");
+    const filters = shownRows().filter(({ text }) => text === "Filter…");
+    expect(filters.map(({ note }) => note)).toEqual(["project"]);
   });
 
   it("lists no node's commands where its menu cannot open, and the global ones stand", async () => {
     // A page that shows its node with no title: a canvas, a graph.
     title.remove();
     await openPalette();
-    const texts = [...dom.document.querySelectorAll("[data-palette-row]")].map(
-      (b) => b.querySelector(".flex-1")?.textContent,
-    );
-    expect(texts).not.toContain("Make your own tag that extends this");
-    expect(row("Filter…").lastElementChild?.textContent).toBe("cmd");
+    expect(shownRows().map(({ text }) => text)).not.toContain("Commands for project…");
+    await search("extends this");
+    expect(shownRows()).toEqual([]);
+    await search("Filter");
+    expect(row("Filter…").note).toBeUndefined();
   });
 
   it("runs one on the page's node", async () => {
     const defineTag = vi.spyOn(browserHost().writes, "defineTag").mockResolvedValue(null);
     await openPalette();
-    await act(async () => {
-      row("Make your own tag that extends this").click();
-    });
+    await search("extends this");
+    await act(async () => row("Make your own tag that extends this").element.click());
     expect(defineTag).toHaveBeenCalledWith("my project", ["t.super"]);
   });
 
@@ -973,24 +1142,10 @@ describe("the global palette on a page", () => {
       const add = vi.spyOn(browserHost().writes, "addMatchingNode");
       try {
         await openPalette();
-        const input = present(
-          dom.document.querySelector('[aria-label="Search and open"] input'),
-          "palette input",
-        );
         const text = 'Project "notes"';
-        await act(async () => {
-          Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, "value")?.set?.call(
-            input,
-            text,
-          );
-          input.dispatchEvent(new dom.KeyboardEvent("keyup", { bubbles: true }));
-        });
-        expect(container.textContent).toContain("Alt+Enter");
-        await act(async () => {
-          input.dispatchEvent(
-            new dom.KeyboardEvent("keydown", { key: "Enter", altKey: true, bubbles: true }),
-          );
-        });
+        await search(text);
+        expect(container.textContent).toContain(`${keyHint({ alt: true }, "Enter")} to save`);
+        await press(dom, paletteInput(), { key: "Enter", altKey: true });
         await vi.waitFor(() => {
           const { rootNodeId: id, wireNodes } = useGraphStore.getState();
           expect(wireNodes.find((node) => node.children.includes(id))?.id).toBe(parent);
@@ -1007,9 +1162,8 @@ describe("the global palette on a page", () => {
 
   it("hands a command that asks for a step to the node menu at the page's title", async () => {
     await openPalette();
-    await act(async () => {
-      row("Add tag").click();
-    });
+    await search("Add tag");
+    await act(async () => row("Add tag").element.click());
     expect(pageEditor().getState().selectedNodeId).toBe("t.super");
     expect(pageEditor().getState().selectedInstanceKey).toBe(
       pageTitleInstanceKey("t.super", MAIN_OUTLINE_HOST),

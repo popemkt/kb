@@ -15,6 +15,7 @@
 import { createContext, useContext, type ComponentType } from "react";
 import type { Condition } from "@kb/query";
 import type { ViewFilter } from "@kb/views";
+import type { FrameRowsInput } from "./frame-rows";
 import type { OutlineNode, TagBadge } from "./types";
 
 /**
@@ -56,6 +57,8 @@ export interface FrameSubject {
   readonly depth: number;
   /** How many pages of the frame's rows are revealed (`frameRows`' `pages`). */
   readonly pages: number;
+  /** The rows drawn whatever page they fall on (`frameRows`' `made`). */
+  readonly made: NonNullable<FrameRowsInput["made"]>;
   /** Reveal one more page of the frame's rows. */
   readonly revealMorePages: () => void;
   /**

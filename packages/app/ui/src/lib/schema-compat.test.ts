@@ -1,12 +1,12 @@
 /**
- * Every EDN string the UI runs, pinned against DatascriptIndex on the
+ * Every EDN string the UI runs, pinned against GraphIndex on the
  * fixture graph. Commit 1 compared this replica to the deleted fork; the
  * counts below are that table, now a regression suite for the one schema.
  */
 import { describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import {
-  DatascriptIndex,
+  GraphIndex,
   derivedWith,
   LIST_ALL_NODES_QUERY,
   LIST_FIELDS_QUERY,
@@ -70,8 +70,8 @@ const UI_EDN: Array<{ id: string; source: string; edn: string }> = [
   },
 ];
 
-describe("UI datalog on DatascriptIndex", () => {
-  const index = new DatascriptIndex(fixtureGraph.nodes, { derived: derivedWith({}) });
+describe("UI datalog on GraphIndex", () => {
+  const index = new GraphIndex(fixtureGraph.nodes, { derived: derivedWith({}) });
 
   const table = UI_EDN.map((q) => ({
     id: q.id,
@@ -119,9 +119,7 @@ describe("UI datalog on DatascriptIndex", () => {
     );
     mentioned.text = "See [[n.root-a|Ship]] for context";
     const rows = sortRows(
-      new DatascriptIndex(nodes, { derived: derivedWith({}) }).runDatalog(
-        backlinksQuery("n.root-a"),
-      ),
+      new GraphIndex(nodes, { derived: derivedWith({}) }).runDatalog(backlinksQuery("n.root-a")),
     );
     expect(rows.map((r) => r[0])).toContain("n.root-b");
   });

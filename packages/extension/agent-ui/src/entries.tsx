@@ -26,8 +26,8 @@ function Prose({ text, className }: { text: string; className?: string }) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-caption kb-label text-foreground/35">{label}</span>
-      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-caption text-foreground/60">
+      <span className="text-caption kb-label text-faint-foreground">{label}</span>
+      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-caption text-muted-foreground">
         {children}
       </pre>
     </div>
@@ -39,14 +39,14 @@ function StatusGlyph({ entry }: { entry: ToolEntry }) {
     return (
       <CircleNotchIcon
         size={13}
-        className="shrink-0 text-foreground/40 motion-safe:animate-spin"
+        className="shrink-0 text-mark-foreground motion-safe:animate-spin"
         aria-label="Running"
       />
     );
   }
   if (entry.state === "stopped") {
     return (
-      <MinusCircleIcon size={13} className="shrink-0 text-foreground/30" aria-label="Stopped" />
+      <MinusCircleIcon size={13} className="shrink-0 text-mark-foreground" aria-label="Stopped" />
     );
   }
   if (entry.state === "awaiting") {
@@ -79,26 +79,26 @@ function ToolCard({ entry }: { entry: ToolEntry }) {
     <div className="rounded-md border border-foreground/[0.08] bg-foreground/[0.02]">
       <button
         type="button"
-        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <StatusGlyph entry={entry} />
-        <span className="min-w-0 truncate text-meta font-medium text-foreground/75">
+        <span className="min-w-0 truncate text-meta font-medium text-foreground">
           {entry.title}
         </span>
-        <code className="min-w-0 truncate font-mono text-caption text-foreground/35">
+        <code className="min-w-0 truncate font-mono text-caption text-faint-foreground">
           {entry.action}
         </code>
         <span className="flex-1" />
         <CaretRightIcon
           size={11}
           weight="bold"
-          className={cn("shrink-0 text-foreground/30 transition-transform", open && "rotate-90")}
+          className={cn("shrink-0 text-mark-foreground transition-transform", open && "rotate-90")}
         />
       </button>
       {failure === null && note === null ? null : (
-        <p className="px-2.5 pb-1.5 text-label text-foreground/50">
+        <p className="px-2.5 pb-1.5 text-label text-faint-foreground">
           {note === null ? null : <span>{note} </span>}
           {failure === null ? null : <span>{failure.message}</span>}
         </p>
@@ -127,13 +127,15 @@ function RunsWith({ configuration }: { configuration: NonNullable<ApprovalAsk["c
   if (configuration.length === 0) return null;
   return (
     <div className="mt-2 flex flex-col gap-1.5" aria-label="What it runs with">
-      <span className="text-label text-foreground/50">It configures what the agent runs with:</span>
+      <span className="text-label text-faint-foreground">
+        It configures what the agent runs with:
+      </span>
       {configuration.map(({ node, label, settings }) => (
         <dl key={node} className="rounded-sm bg-foreground/[0.04] px-2 py-1.5 text-caption">
-          <dt className="font-medium text-foreground/75">{label}</dt>
+          <dt className="font-medium text-foreground">{label}</dt>
           {settings.map(({ field, label: fieldLabel, values }) => (
-            <dd key={field} className="flex gap-1.5 text-foreground/65">
-              <span className="shrink-0 text-foreground/45">{fieldLabel}</span>
+            <dd key={field} className="flex gap-1.5 text-muted-foreground">
+              <span className="shrink-0 text-faint-foreground">{fieldLabel}</span>
               <span className="min-w-0 break-all font-mono">{values.join(", ")}</span>
             </dd>
           ))}
@@ -163,9 +165,9 @@ function ApprovalCard({
     >
       <div className="flex items-center gap-2">
         <HandPalmIcon size={14} className="shrink-0 text-primary" />
-        <span className="text-meta font-medium text-foreground/85">Approve {entry.title}?</span>
+        <span className="text-meta font-medium text-foreground">Approve {entry.title}?</span>
       </div>
-      <p className="mt-1 text-label text-foreground/50">
+      <p className="mt-1 text-label text-faint-foreground">
         The agent wants to run <code className="font-mono">{entry.action}</code>, which needs your
         approval.
       </p>
@@ -187,11 +189,11 @@ export function Entry({
     case "user":
       return (
         <div className="ml-8 self-end rounded-lg bg-foreground/[0.05] px-3 py-1.5">
-          <Prose text={entry.text} className="text-foreground/85" />
+          <Prose text={entry.text} className="text-foreground" />
         </div>
       );
     case "agent":
-      return <Prose text={entry.text} className="text-foreground/85" />;
+      return <Prose text={entry.text} className="text-foreground" />;
     case "tool":
       return entry.state === "awaiting" ? (
         <ApprovalCard entry={entry} decide={decide} />
@@ -203,7 +205,7 @@ export function Entry({
         <p
           className={cn(
             "flex items-center gap-1.5 text-label",
-            entry.tone === "error" ? "text-foreground/60" : "text-foreground/35",
+            entry.tone === "error" ? "text-muted-foreground" : "text-faint-foreground",
           )}
         >
           {entry.tone === "error" ? (

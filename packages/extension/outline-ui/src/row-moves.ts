@@ -3,9 +3,10 @@
  * moves anywhere"), the one both Move to… and a drag make: the rows go as
  * one write (`PageWrites.moveNodes`), and the selection goes with them where
  * they are drawn, to the references they left, or else to the row before
- * where they were, as after Delete, a toast saying where they went.
+ * where they were, as after Delete. It then says where they went
+ * (`aboutToWrite`), which a page that shows them there need not.
  */
-import { browserHost, type MovePlace, nameIn, textOr, toast } from "@kb/ui-sdk";
+import { aboutToWrite, browserHost, type MovePlace, nameIn, textOr } from "@kb/ui-sdk";
 import { useOutlineStore } from "./outline.store";
 
 /**
@@ -29,24 +30,18 @@ export async function moveRows(
     fallback = store.getPreviousVisibleInstance(fallback.instanceKey);
   }
   fallback ??= store.getNextVisibleInstance(rows.lastKey);
+  const say = aboutToWrite();
   const made = await browserHost().writes.moveNodes(ids, place, leaveReferences);
   if (made === null) return;
   const after = useOutlineStore.getState();
-  const [first] = made.references;
-  const last = made.references.at(-1);
-  if (first !== undefined && last !== undefined) {
-    after.selectRange(first, last);
-    return;
-  }
-  after.selectRange(head, tail);
-  if (useOutlineStore.getState().selectedRows().length > 0) return;
-  // Not drawn where they went: the selection stays near where they were,
-  // and a toast says where they went.
-  if (fallback === null) after.selectNode(null);
-  else after.selectNode(fallback.nodeId, fallback.instanceKey);
+  // The references they left are where they were; else the rows, where they went.
+  after.selectRange(made.references[0] ?? head, made.references.at(-1) ?? tail);
+  const shown = made.references.length > 0 || useOutlineStore.getState().selectedRows().length > 0;
+  // Not drawn where they went: the selection stays near where they were.
+  if (!shown) after.selectNode(fallback?.nodeId ?? null, fallback?.instanceKey);
   const where =
     place.parent === null
       ? "the top level"
       : textOr(nameIn(browserHost().schema(), place.parent), "a node");
-  toast(`${ids.length === 1 ? "Moved" : `Moved ${ids.length} nodes`} to ${where}`, "info");
+  say(`${ids.length === 1 ? "Moved" : `Moved ${ids.length} nodes`} to ${where}`, shown);
 }

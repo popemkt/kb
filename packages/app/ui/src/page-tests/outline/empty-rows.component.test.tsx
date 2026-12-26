@@ -1,0 +1,221 @@
+/**
+ * The empty rows a session makes (DESIGN-UI.md → Outline editor, "A row left
+ * empty goes"): however one was made and however it was left, none stays in
+ * the graph, and the history steps over it without an error. And where the
+ * selection goes when a write takes its rows away. Driven through the keys.
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { Window } from "happy-dom";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { present } from "@kb/model";
+import { outlineInstanceKey, syncUiPlugins } from "@kb/ui-sdk";
+import { installDomGlobals } from "@kb/ui-test-kit";
+import {
+  createTransientNode,
+  outlineNodes,
+  outlineProjection,
+  releaseOutlineKeyboard,
+  useOutlineStore,
+} from "@kb/outline-ui";
+import { mutations } from "@/actions/mutations";
+import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
+import { ForestOutline } from "@/test-support/forest-outline";
+import { outlineUiPlugin } from "@/test-support/outline-plugin";
+import { resetOutlineStore } from "@/test-support/outline-store";
+import { syncPagePlugins } from "@/test-support/page-plugins";
+import { rankedFixture } from "@/test-support/ranked-fixture";
+
+beforeAll(() => syncPagePlugins([outlineUiPlugin]));
+afterAll(() => syncUiPlugins([]));
+
+const ROW = "n.root-b";
+const store = () => useOutlineStore.getState();
+const keyOf = (id: string) => outlineInstanceKey(id, outlineNodes());
+const textOf = (id: string) => outlineNodes().get(id)?.text;
+const ids = () =>
+  useGraphStore
+    .getState()
+    .wireNodes.map(({ id }) => id)
+    .toSorted();
+const edited = () => present(document.activeElement, "the row edited");
+/** Let the writes a gesture made land, and the rows draw. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+
+async function press(key: string, mods: KeyboardEventInit = {}): Promise<void> {
+  await act(async () => {
+    edited().dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods }),
+    );
+  });
+  await settle();
+}
+const edit = async (id: string, at: number) => {
+  await act(async () => store().activateNode(id, at, keyOf(id)));
+  await settle();
+};
+const select = (id: string) => act(async () => store().selectNode(id, keyOf(id)));
+
+const MADE: Record<string, () => Promise<void>> = {
+  "New node": async () => {
+    await act(async () => void (await createTransientNode("n.root-a", null)));
+    await settle();
+  },
+  "Enter at the end": async () => {
+    await edit(ROW, textOf(ROW)?.length ?? 0);
+    await press("Enter");
+  },
+  "Enter at the start": async () => {
+    await edit(ROW, 0);
+    await press("Enter");
+  },
+  o: async () => {
+    await select(ROW);
+    await press("o");
+  },
+  "Shift+O": async () => {
+    await select(ROW);
+    await press("O", { shiftKey: true });
+  },
+};
+const LEFT: Record<string, () => Promise<void>> = {
+  "another row": () => edit("n.root-c", 0),
+  "Escape twice": async () => {
+    await press("Escape");
+    await press("Escape");
+  },
+  "another page": () => act(async () => outlineProjection.leave()),
+};
+
+describe("the outline's rows", () => {
+  let dom: Window;
+  let restore: (() => void) | undefined;
+  let container: HTMLElement;
+  let root: Root;
+
+  beforeAll(() => {
+    const fresh = installDomGlobals();
+    dom = fresh.window;
+    restore = fresh.restore;
+  });
+  afterAll(() => restore?.());
+
+  beforeEach(async () => {
+    resetOutlineStore();
+    useUiStore.setState({ toasts: [] });
+    useGraphStore.getState().hydrateFromWire(rankedFixture(), 1, "fixtures");
+    await store().expandAllInScope();
+    container = dom.document.createElement("div") as unknown as HTMLElement;
+    dom.document.body.appendChild(container as unknown as never);
+    root = createRoot(container);
+    await act(async () => root.render(<ForestOutline />));
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  describe.each(Object.entries(MADE))("made by %s", (_made, make) => {
+    it.each(Object.entries(LEFT))("goes with %s", async (_left, leave) => {
+      const before = ids();
+      await make();
+      expect(ids()).toHaveLength(before.length + 1);
+      await leave();
+      await vi.waitFor(() => expect(ids()).toEqual(before));
+    });
+  });
+
+  it("stays, selected, for the first Escape", async () => {
+    await MADE["Enter at the end"]?.();
+    const made = present(store().activeNodeId, "the new row");
+    await press("Escape");
+    expect(store()).toMatchObject({ activeNodeId: null, selectedNodeId: made });
+    expect(ids()).toContain(made);
+  });
+
+  it("stays while the keyboard is on something drawn for it", async () => {
+    await MADE["Enter at the end"]?.();
+    const made = present(store().activeNodeId, "the new row");
+    await act(async () => releaseOutlineKeyboard(made));
+    await settle();
+    expect(ids()).toContain(made);
+    // Then left for another row, it goes.
+    await edit("n.root-c", 0);
+    await vi.waitFor(() => expect(ids()).not.toContain(made));
+  });
+
+  it("is a step an undo and a redo go on past, without a word", async () => {
+    const before = ids();
+    await edit(ROW, textOf(ROW)?.length ?? 0);
+    await act(async () => void (await mutations.setNodeText("n.root-a", "earlier")));
+    await press("Enter");
+    await edit("n.root-c", 0);
+    await vi.waitFor(() => expect(ids()).toEqual(before));
+    await act(async () => void (await mutations.undo()));
+    await settle();
+    expect(textOf("n.root-a")).not.toBe("earlier");
+    await act(async () => void (await mutations.redo()));
+    await settle();
+    expect(textOf("n.root-a")).toBe("earlier");
+    expect(ids()).toEqual(before);
+    expect(useUiStore.getState().toasts).toEqual([]);
+  });
+
+  it("Enter at the start leaves the row all it is, and the caret in it", async () => {
+    const { text, children } = present(outlineNodes().get("n.root-a"), "root a");
+    await edit("n.root-a", 0);
+    await press("Enter");
+    expect(outlineNodes().get("n.root-a")).toMatchObject({ text, children });
+    expect(store().activeNodeId).toBe("n.root-a");
+    const above = store().getPreviousVisibleInstance(keyOf("n.root-a"));
+    expect(textOf(above?.nodeId ?? "")).toBe("");
+  });
+
+  it("Enter in an empty last row under a row moves it out a level", async () => {
+    const parent = present(outlineNodes().get("n.child-a2"), "a row under root a");
+    const last = present(parent.children.at(-1), "its last row");
+    await edit(last, textOf(last)?.length ?? 0);
+    await press("Enter");
+    const made = present(store().activeNodeId, "the new row");
+    expect(outlineNodes().get(made)?.parentId).toBe(parent.id);
+    await press("Enter");
+    expect(store().activeNodeId).toBe(made);
+    expect(outlineNodes().get(made)?.parentId).toBe("n.root-a");
+    expect(outlineNodes().get(parent.id)?.children).toEqual(parent.children);
+    // At the page's own level there is nowhere further out: Enter goes on down the page.
+    await press("Enter");
+    await press("Enter");
+    expect(outlineNodes().get(store().activeNodeId ?? "")?.parentId).toBe(
+      outlineNodes().get("n.root-a")?.parentId,
+    );
+  });
+
+  describe("the selection, once its rows are gone", () => {
+    const beside = (id: string) => ({
+      before: store().getPreviousVisibleInstance(keyOf(id))?.nodeId,
+      after: store().getNextVisibleInstance(keyOf(id))?.nodeId,
+    });
+
+    it("goes to the row before, whoever deleted them", async () => {
+      const { before } = beside("n.root-b");
+      await select("n.root-b");
+      await press("Delete");
+      expect(store().selectedNodeId).toBe(before);
+      const next = beside(before ?? "").before;
+      // The node menu, the slash menu and an agent write through no step of the selection's.
+      await act(async () => void (await mutations.deleteNode(before ?? "")));
+      expect(store().selectedNodeId).toBe(next);
+    });
+
+    it("goes to the row after them when nothing is before", async () => {
+      const first = present(store().getVisibleInstances()[0], "the first row");
+      await select(first.nodeId);
+      const kept = store()
+        .getVisibleInstances()
+        .find((row) => !row.instanceKey.startsWith(first.instanceKey));
+      await act(async () => void (await mutations.deleteNode(first.nodeId)));
+      expect(store().selectedNodeId).toBe(kept?.nodeId);
+    });
+  });
+});

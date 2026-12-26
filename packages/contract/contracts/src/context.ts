@@ -1,7 +1,6 @@
 import { CORE_POINT_DEFINITIONS } from "./point-definitions.ts";
 import { Context } from "effect";
-import { z } from "zod";
-import { schemaToJsonSchema } from "@kb/model";
+import { requiresKey } from "@kb/model";
 import { Point, type Contribution } from "@kb/plugin";
 import type { ActionDefinition } from "./actions.ts";
 import type { PaneScreen } from "./screen.ts";
@@ -71,8 +70,6 @@ export const CurrentContextReferences = Context.Reference<ContextReferences>(
   { defaultValue: () => NO_CONTEXT },
 );
 
-const RequiredKeysSchema = z.object({ required: z.array(z.string()).optional() });
-
 /**
  * Why a definition's `context` cannot be registered, or `null` when it can:
  * each key it fills must be one its input requires, so a call that works
@@ -84,12 +81,8 @@ export function contextRefusal(
   def: ActionDefinition,
   references: ContextReferences,
 ): string | null {
-  const declared = Object.entries(def.context ?? {});
-  if (declared.length === 0) return null;
-  const parsed = RequiredKeysSchema.safeParse(schemaToJsonSchema(def.inputSchema, "input"));
-  const required = new Set(parsed.success ? (parsed.data.required ?? []) : []);
-  for (const [key, reference] of declared) {
-    if (!required.has(key)) {
+  for (const [key, reference] of Object.entries(def.context ?? {})) {
+    if (!requiresKey(def.inputSchema, key)) {
       return `action ${def.id} has a session fill ${key}, which its input does not require; only a required input can be filled`;
     }
     if (references.of(reference) === undefined) {

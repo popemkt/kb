@@ -1,0 +1,8 @@
+{
+  "reason": "A collection may stand inside a row that is taken apart: @kb/query's datalog/plan.ts takes its items after the row.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 476
+    }
+  }
+}

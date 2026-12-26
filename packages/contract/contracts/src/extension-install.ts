@@ -113,7 +113,10 @@ export class ExtensionStorage extends Context.Service<
     changes(root: string): Stream.Stream<void>;
     read(root: string, scope: ExtensionScope): Effect.Effect<ExtensionLockRead, DomainError>;
     cached(selection: SourceSelection): Effect.Effect<CachedTree | null, DomainError>;
+    /** The tree, every file read and checked against the hash that names it. */
     tree(address: SourceAddress): Effect.Effect<CachedTree | null, DomainError>;
+    /** Where the tree's files stand: while it answers the same, what {@link tree} said holds. Null when that has to be asked. */
+    standing(address: SourceAddress): Effect.Effect<string | null>;
     mutate<A, E, R>(
       body: (transaction: ExtensionTransaction) => Effect.Effect<A, E, R>,
     ): Effect.Effect<A, E | DomainError, R>;

@@ -237,6 +237,38 @@ describe("initPrefs cross-tab sync", () => {
     }
   });
 
+  it("tells canvas renderers when the device puts its own colours over the page", () => {
+    const previousWindow = g.window;
+    const listeners = new Map<string, (event: { matches: boolean }) => void>();
+    g.window = {
+      ...fakeWindow(),
+      matchMedia: (media: string) => ({
+        matches: false,
+        addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
+          listeners.set(media, listener);
+        },
+      }),
+    };
+    try {
+      prefs.initPrefs();
+      const look = () => prefs.appearanceIn("kb", prefs.usePrefsStore.getState());
+      const own = look();
+      expect(own.designSystem).toBe("kb");
+      present(
+        listeners.get("(forced-colors: active)"),
+        "forced colours listener",
+      )({
+        matches: true,
+      });
+      expect(look().designSystem).toBe("forced-colors");
+      expect(look().key).not.toBe(own.key);
+      expect(look()).toBe(look());
+    } finally {
+      g.window = previousWindow;
+      prefs.usePrefsStore.setState({ forcedColors: false });
+    }
+  });
+
   it("storage event updates store state and re-applies html attrs", () => {
     (g.localStorage as Storage).setItem(
       prefs.PREFS_STORAGE_KEY,

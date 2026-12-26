@@ -46,6 +46,7 @@ import {
   type CanvasViewPresetName,
   type CanvasViewTarget,
 } from "@kb/contracts";
+import { clearRooms } from "@kb/ui-sdk";
 
 export interface CanvasPoint {
   x: number;
@@ -145,10 +146,10 @@ export interface CanvasViewportControls {
   toggleLens(): void;
 }
 
-/** What the 2D canvas's own camera answers: the rest is a way into 3D. */
+/** What the 2D canvas's pan and zoom answer by themselves; a look (`lookFromTop`) is the rest. */
 export type FlatViewportControls = Omit<
   CanvasViewportControls,
-  "look" | "toggleLens" | "faceOn" | "show"
+  "look" | "toggleLens" | "frame" | "faceOn" | "show"
 >;
 
 /** Where an orthographic eye stands behind the focus plane, canvas units (any far point will do). */
@@ -490,23 +491,100 @@ export function clientToCanvas(
   return at === null ? local : { x: at.x, y: at.y };
 }
 
-/** Padding a frame keeps around the framed items, screen pixels. */
+/** A viewport, and what stands over it: what a frame is fitted to. */
+export interface ViewStage extends ViewSize {
+  /** The boxes of what stands over it (the tools, the dock, a bar), in its own pixels; a picture has none. */
+  readonly covered?: () => readonly ScreenRect[];
+}
+
+/** Padding a frame keeps from the stage's edges, screen pixels. */
 const FIT_PAD = 40;
+/** What a frame keeps between the items and what stands over the stage, screen pixels. */
+const COVER_GAP = 16;
+/** An extent no larger than this, canvas units, is none. */
+const FLAT = 1e-6;
+/** A room clear of what stands over the stage is taken while it is worth at least this much of the whole stage. */
+const LEAST_SHARE = 0.5;
+
+/** `stage` inside its padding, whole. */
+const wholeRoom = ({ width, height }: ViewSize): ScreenRect => ({
+  left: FIT_PAD,
+  top: FIT_PAD,
+  right: width - FIT_PAD,
+  bottom: height - FIT_PAD,
+});
+
+const areaOf = (room: ScreenRect) => (room.right - room.left) * (room.bottom - room.top);
+
+/** The rooms of `stage` clear of what stands over it, inside its padding. */
+const roomsOn = (stage: ViewStage) =>
+  clearRooms(wholeRoom(stage), stage.covered?.() ?? [], COVER_GAP);
 
 /**
- * `from` refocused and rezoomed to frame `items` with {@link FIT_PAD} to
- * spare, never enlarging past 1:1; null when there is nothing to frame. Its
+ * Where a canvas's own corner stands as it opens on `stage`: the corner of
+ * the stage inside its padding, or as little off it as clears what stands
+ * over the stage. A sliver of the stage is no room to open in.
+ */
+export function openingCorner(stage: ViewStage): CanvasPoint {
+  const whole = wholeRoom(stage);
+  const off = (room: ScreenRect) => room.left - whole.left + (room.top - whole.top);
+  const [nearest = whole] = roomsOn(stage)
+    .filter((room) => areaOf(room) >= areaOf(whole) * LEAST_SHARE)
+    .toSorted((a, b) => off(a) - off(b));
+  return { x: nearest.left, y: nearest.top };
+}
+
+/** Where something `extent` long stands from `start` to `end`: as near `middle` as fits, in the middle of what it does not fit. */
+function restAt(start: number, end: number, extent: number, middle: number): number {
+  if (extent >= end - start) return (start + end) / 2;
+  return Math.max(start + extent / 2, Math.min(middle, end - extent / 2));
+}
+
+/**
+ * How large on `stage` something of `extent` (at 1:1) is shown, and where
+ * its middle stands: in the room clear of what stands over the stage that
+ * shows it largest, as near the stage's middle as that room allows; in the
+ * whole stage, under what stands there, where no room is worth it
+ * ({@link LEAST_SHARE}). Never enlarged past 1:1.
+ */
+function placeOn(stage: ViewStage, extent: ViewSize): { zoom: number; at: CanvasPoint } {
+  const ratio = (room: number, length: number) => (length > FLAT ? room / length : Infinity);
+  const middle = { x: stage.width / 2, y: stage.height / 2 };
+  const placed = (room: ScreenRect) => {
+    const zoom = Math.min(
+      1,
+      ratio(room.right - room.left, extent.width),
+      ratio(room.bottom - room.top, extent.height),
+    );
+    const shown = clampZoom(zoom);
+    const at = {
+      x: restAt(room.left, room.right, extent.width * shown, middle.x),
+      y: restAt(room.top, room.bottom, extent.height * shown, middle.y),
+    };
+    return { zoom, at, off: Math.hypot(at.x - middle.x, at.y - middle.y) };
+  };
+  const whole = placed(wholeRoom(stage));
+  const [best = whole] = roomsOn(stage)
+    .map(placed)
+    .filter(({ zoom }) => zoom >= whole.zoom * LEAST_SHARE)
+    .toSorted((a, b) => b.zoom - a.zoom || a.off - b.off);
+  return { zoom: clampZoom(best.zoom), at: best.at };
+}
+
+/**
+ * `from` refocused and rezoomed to frame `items` in `stage`, clear of what
+ * stands over it ({@link placeOn}); null when there is nothing to frame. Its
  * orbit and field of view are kept, so a frame in 3D stays in 3D, and the
  * items' extent is measured across the screen as that orbit sees it: from the
  * top their footprint, from the front their width and height above the floor.
  */
 export function fitView(
   items: readonly CanvasHitItem[],
-  size: ViewSize,
+  stage: ViewStage,
   from: CanvasView,
 ): CanvasView | null {
   if (items.length === 0) return null;
-  const { right, down } = frameOf(from, size);
+  const { right, down } = frameOf(from, stage);
   const axes = viewAxes(from);
   const low = [Infinity, Infinity, Infinity];
   const high = [-Infinity, -Infinity, -Infinity];
@@ -526,14 +604,12 @@ export function fitView(
       upDown.max = Math.max(upDown.max, v);
     }
   }
-  const fits = [
-    { extent: across.max - across.min, room: size.width - FIT_PAD * 2 },
-    { extent: upDown.max - upDown.min, room: size.height - FIT_PAD * 2 },
-  ].filter(({ extent }) => extent > 1e-6);
-  if (fits.length === 0) return null;
-  const zoom = clampZoom(Math.min(1, ...fits.map(({ extent, room }) => room / extent)));
+  const extent = { width: across.max - across.min, height: upDown.max - upDown.min };
+  if (extent.width <= FLAT && extent.height <= FLAT) return null;
+  const { zoom, at } = placeOn(stage, extent);
   const mid = (i: 0 | 1 | 2) => ((low[i] ?? 0) + (high[i] ?? 0)) / 2;
-  return { ...from, x: mid(0), y: mid(1), z: mid(2), zoom };
+  const middled = { ...from, x: mid(0), y: mid(1), z: mid(2), zoom };
+  return panView(middled, at.x - stage.width / 2, at.y - stage.height / 2);
 }
 
 /** Under this much pitch, radians, a view is from the top, and its yaw only turns the screen. */
@@ -551,21 +627,21 @@ const FROM_TOP = 1e-3;
  */
 export function faceOnView(
   item: CanvasHitItem,
-  size: ViewSize,
+  stage: ViewStage,
   from: CanvasView,
 ): CanvasView | null {
-  if (faceStands(item)) return fitView([item], size, from);
+  if (faceStands(item)) return fitView([item], stage, from);
   const m = boxFrame(item).matrix;
   const up = m[8] < 0 ? -1 : 1;
   const normal = { x: m[2] * up, y: m[5] * up, z: m[8] * up };
   const pitch = Math.acos(Math.min(1, normal.z));
   const yaw = pitch < FROM_TOP ? Math.atan2(m[3], m[0]) : Math.atan2(-normal.x, normal.y);
-  return fitView([item], size, { ...from, yaw, pitch: clampPitch(pitch) });
+  return fitView([item], stage, { ...from, yaw, pitch: clampPitch(pitch) });
 }
 
 /**
- * The view a camera target names, from `from` (the showing camera) on a
- * viewport of `size` (`CanvasViewTarget` in `@kb/contracts`): a pose
+ * The view a camera target names, from `from` (the showing camera) on
+ * `stage` (`CanvasViewTarget` in `@kb/contracts`): a pose
  * exactly; else turned to the preset, if one is named, and framing the
  * items, if any are — a frame alone, with no preset, looked at face-on, as
  * "go to frame" does. Null when an item it names is not in `items`, or
@@ -574,7 +650,7 @@ export function faceOnView(
 export function viewOfTarget(
   target: CanvasViewTarget,
   items: readonly CanvasNode[],
-  size: ViewSize,
+  stage: ViewStage,
   from: CanvasView,
 ): CanvasView | null {
   if (target.pose !== undefined) return target.pose;
@@ -590,9 +666,9 @@ export function viewOfTarget(
     isGroupNode(only) &&
     target.preset === undefined
   ) {
-    return faceOnView(only, size, from);
+    return faceOnView(only, stage, from);
   }
-  return fitView(found, size, turned);
+  return fitView(found, stage, turned);
 }
 
 /** Whether `view` looks straight down with the screen along x and y: what the 2D view can show. */

@@ -4,7 +4,8 @@
  * decoded, so every resolution surface — ontology membership, ref-target
  * constraints, CLI receipts — reads the same bytes the same way.
  */
-import { SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
+import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
+import { own } from "./own.ts";
 
 /**
  * Structural minimum both `KbNode` and `WireNode` satisfy — the reason one
@@ -19,9 +20,10 @@ export interface NodeLike {
 
 /** Ref values of a multi-valued ref field, in stored order. */
 export function refValuesOf(node: Pick<NodeLike, "props"> | undefined, fieldId: string): NodeId[] {
-  return (node?.props[fieldId] ?? [])
-    .filter((v) => v.t === "ref" && typeof v.v === "string")
-    .map((v) => v.v);
+  const refs: NodeId[] = [];
+  for (const v of own(node?.props, fieldId) ?? [])
+    if (v.t === "ref" && typeof v.v === "string") refs.push(v.v);
+  return refs;
 }
 
 /** First non-empty str value of a single-valued str field. */
@@ -29,7 +31,7 @@ export function strValueOf(
   node: Pick<NodeLike, "props"> | undefined,
   fieldId: string,
 ): string | null {
-  for (const v of node?.props[fieldId] ?? []) {
+  for (const v of own(node?.props, fieldId) ?? []) {
     if (v.t !== "str" || typeof v.v !== "string") continue;
     const trimmed = v.v.trim();
     if (trimmed) return trimmed;
@@ -56,6 +58,29 @@ export function typeRefsOf(node: Pick<NodeLike, "props"> | undefined): NodeId[] 
 }
 
 /**
+ * Whether a row is empty: it has no text but spaces, no children, and no
+ * value but its tags and those it was made with (`madeWith`: its group's
+ * value, what its query asks), which it has before anything is written in it.
+ * The one meaning of it, for a row that goes when it is left empty and for
+ * one a paste takes the place of.
+ */
+export function isEmptyRow(
+  node: Pick<NodeLike, "text" | "props" | "children">,
+  madeWith: readonly { readonly field: NodeId; readonly value: PropValue }[] = [],
+): boolean {
+  const made = (field: NodeId, value: PropValue) =>
+    madeWith.some((one) => one.field === field && sameValue(one.value, value));
+  return (
+    node.text.trim() === "" &&
+    node.children.length === 0 &&
+    Object.entries(node.props).every(
+      ([field, values]) =>
+        field === SYSTEM_IDS.typeField || values.every((value) => made(field, value)),
+    )
+  );
+}
+
+/**
  * The tags among `nodes` whose text is `name`, by id: how a reader that
  * knows a tag only by its name (`rule`, `gap`) finds it. Names are not
  * unique, so there may be several.
@@ -77,10 +102,22 @@ export function definesKind(node: Pick<NodeLike, "props"> | undefined): boolean 
   return typeRefsOf(node).some((kind) => kind === SYSTEM_IDS.tag || kind === SYSTEM_IDS.field);
 }
 
+/** Whether a chip may show `id`: it is a tag, and not a kind itself (`sys.tag`, `sys.field`). */
+export function isChipTag(
+  id: NodeId,
+  nodeOf: (id: NodeId) => Pick<NodeLike, "props"> | undefined,
+): boolean {
+  return (
+    id !== SYSTEM_IDS.tag &&
+    id !== SYSTEM_IDS.field &&
+    typeRefsOf(nodeOf(id)).includes(SYSTEM_IDS.tag)
+  );
+}
+
 /**
  * DISPLAY: the tags a node's `#tag` chips show, by id — its kind slot
- * ({@link typeRefsOf}) less the kinds themselves (`sys.tag`, `sys.field`),
- * and only refs to a tag. A chip saying "#tag" on a tag's own page would be
+ * ({@link typeRefsOf}), only the refs a chip may show ({@link isChipTag}).
+ * A chip saying "#tag" on a tag's own page would be
  * nonsense, which is the whole reason this list is not the graph: read it
  * back as membership and every supertag looks untagged. The page's chips
  * and an export that writes what a person reads both read this.
@@ -89,10 +126,5 @@ export function chipTagsOf(
   node: Pick<NodeLike, "props"> | undefined,
   nodeOf: (id: NodeId) => Pick<NodeLike, "props"> | undefined,
 ): NodeId[] {
-  return typeRefsOf(node).filter(
-    (id) =>
-      id !== SYSTEM_IDS.tag &&
-      id !== SYSTEM_IDS.field &&
-      typeRefsOf(nodeOf(id)).includes(SYSTEM_IDS.tag),
-  );
+  return typeRefsOf(node).filter((id) => isChipTag(id, nodeOf));
 }

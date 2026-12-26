@@ -13,7 +13,7 @@ import type { FieldType, Writable } from "@kb/model";
 import type { FrameViewKey, ViewConfig, ViewFilter, ViewKey } from "@kb/views";
 import type { OutlineFormatId } from "@kb/outline-paste";
 import type { RefCreation } from "./refs";
-import type { PageHistory } from "./text-history";
+import type { CaretSpot, PageHistory } from "./text-history";
 import type { PropValue } from "./types";
 
 /** Where moved rows land: under `parent` (null: the top level), after the sibling `after` (null: first; absent: at the end). */
@@ -36,61 +36,131 @@ export interface ViewProposal {
  * path has told the person already, as it tells every refused write, so a
  * caller does not tell it again.
  */
-export type ProposedView = { readonly id: string } | { readonly refused: string };
+type ProposedView = { readonly id: string } | { readonly refused: string };
 
-/** What `addMatchingNode` gives the node it mints: `node.add`'s place and carriers. */
-export interface MatchingAdd {
-  readonly parent?: string;
-  /** A query node whose requirements it takes (`node.add`'s `matching`). */
-  readonly matching?: string;
+/** What `PageWrites.addTree` made: the ids, in tree order, and the words of it that stayed text. */
+export interface AddedTree {
+  readonly ids: readonly string[];
+  readonly text: readonly { readonly kind: "tag" | "field" | "ref"; readonly text: string }[];
+}
+
+/** The tags and values a new node holds from the start, in the write that makes it. */
+export interface HeldFromStart {
   readonly tags: readonly string[];
   readonly props: readonly { readonly field: string; readonly value: PropValue }[];
+}
+
+/**
+ * What a row a split makes holds from the start, told where it goes, `under`
+ * the row split or beside it, and the text it takes: null when it could be
+ * no row there, which is said, and then nothing is split.
+ */
+export type HeldBySplit = (row: {
+  readonly under: boolean;
+  readonly text: string;
+}) => HeldFromStart | null;
+
+/** An empty row (`isEmptyRow`) that a tree takes the place of, and what it was made with. */
+export interface TakenRow {
+  readonly id: string;
+  readonly madeWith: HeldFromStart["props"];
+}
+
+/** What `addMatchingNode` gives the node it mints: `node.add`'s place and carriers. */
+export interface MatchingAdd extends HeldFromStart {
+  readonly parent?: string;
+  /** Its text; empty when left out, for the person to write. */
+  readonly text?: string;
+}
+
+/**
+ * How long the page waits for the next write of a run (typed text, a
+ * document's edits) before it sends the last one.
+ */
+export const RUN_PAUSE_MS = 280;
+
+/** A document one field of a node holds, as its editor writes it whole (a canvas's): `PageWrites.writeDocument`. */
+export interface DocumentWrite {
+  readonly nodeId: string;
+  readonly fieldId: string;
+  /** What the field held when the edit was made. */
+  readonly from: readonly PropValue[];
+  readonly to: PropValue;
+  /**
+   * `theirs`, what another writer left in the field meanwhile, with the edit
+   * from `from` to `to` made on it.
+   */
+  readonly rebase: (
+    from: readonly PropValue[],
+    to: PropValue,
+    theirs: readonly PropValue[],
+  ) => PropValue;
+  /** What the same act writes on another node: a relation the edit made or removed. */
+  readonly also?: {
+    readonly nodeId: string;
+    readonly set?: readonly { readonly field: string; readonly value: PropValue }[];
+    readonly unset?: readonly { readonly field: string; readonly value?: PropValue }[];
+  };
 }
 
 export interface PageWrites {
   /**
    * A keystroke's text: local text action first; coalesce its ordered remote
-   * confirmation. It records no undo step: while a row is edited, its text
-   * undo is the editor's own.
+   * confirmation. While a row is edited its text undo is the editor's own;
+   * once it is left, what was typed is a step of the page's history.
    */
   readonly updateNodeContent: (id: string, content: string) => Promise<void>;
   /**
+   * One edit of a document: made here at once, and sent as the last of its
+   * run, as typed text is. It is no step of the page's undo, since the
+   * document's editor keeps its own. When the server's field holds something
+   * other than `from` by then, the edit is made again on that (`rebase`).
+   * Answers whether it was made here.
+   */
+  readonly writeDocument: (write: DocumentWrite) => Promise<boolean>;
+  /**
    * A command's text, written whole outside the editor (Remove reference…):
    * one write and one undo step, as every other command's write is. Answers
-   * whether it was written. Pass the source text for edits made from a
-   * particular reading of the node.
+   * whether it was written. `expectedText` is the text it was worked out
+   * from, when that was read before the write: another one by then refuses it.
    */
   readonly setNodeText: (id: string, text: string, expectedText?: string) => Promise<boolean>;
-  readonly createNodeAfter: (afterId: string) => Promise<void>;
   /**
    * Add a node made with no chosen place (⌘K "Add node" with nothing
    * selected, a picker's new top-level target): it goes under the capture
-   * target (`captureTarget`), the top level when no family provides one.
+   * target (`capturePlace`), the top level when no family provides one.
    */
   readonly captureNode: (text: string, newId?: string) => Promise<boolean>;
-  readonly addChildNode: (parentId: string, text: string, newId?: string) => Promise<boolean>;
+  /** Add a node under `parentId` (null: the top level), after its children. */
+  readonly addChildNode: (
+    parentId: string | null,
+    text: string,
+    newId?: string,
+  ) => Promise<boolean>;
   /**
-   * Mint a real empty node at once (root, first child, or after sibling)
-   * and activate it at offset 0, through the plan's focus. Returns its id,
-   * or null when refused. Whether an empty minted row is pruned when focus
-   * leaves it is the editor's rule, not the write's (the outline's
-   * `createTransientNode`, r1 §3.3).
+   * Mint a real empty node at once (root, first child, or after sibling),
+   * holding `held` (DESIGN-UI.md → Adding to a frame), and activate it at
+   * offset 0, through the plan's focus. Returns its id, or null when refused.
+   * The editor is told of the row before it opens it (`markTransient`);
+   * whether one left empty is pruned is the editor's rule, not the write's.
    */
   readonly createEmptyNode: (
     parentId: string,
     afterSiblingId: string | null,
+    held?: HeldFromStart,
   ) => Promise<string | null>;
-  /** Mint an empty sibling directly ABOVE the anchor and activate it ('O' key). */
-  readonly createEmptyNodeBefore: (beforeId: string) => Promise<string | null>;
+  /** The same, directly ABOVE the anchor, among its siblings ('O' key). */
+  readonly createEmptyNodeBefore: (
+    beforeId: string,
+    held?: HeldFromStart,
+  ) => Promise<string | null>;
   /**
-   * Mint a real empty node that carries what it was asked for, as one
-   * `node.add` (one undo step): under `parent`, else where
-   * `matching`'s query places it, else where captures go (DESIGN-UI.md →
-   * Adding to a frame). Its id and how many of the query's conditions it
-   * does not hold, or null when refused. The caller opens it where it draws
-   * it, which only the caller knows.
+   * Mint a node, empty unless named, that carries what it was asked for, as one
+   * `node.add` (one undo step): under `parent`, else where captures go
+   * (DESIGN-UI.md → Adding to a frame). Its id, or null when refused. The
+   * caller opens it where it draws it, which only the caller knows.
    */
-  readonly addMatchingNode: (add: MatchingAdd) => Promise<{ id: string; unmet: number } | null>;
+  readonly addMatchingNode: (add: MatchingAdd) => Promise<string | null>;
   readonly addTagField: (tagId: string, fieldId: string) => Promise<void>;
   readonly removeTagField: (tagId: string, fieldId: string) => Promise<void>;
   readonly setTagColor: (tagId: string, color: string | null) => Promise<void>;
@@ -100,22 +170,33 @@ export interface PageWrites {
   readonly setFieldTargetQuery: (fieldId: string, edn: string | null) => Promise<void>;
   /**
    * Split the row's text at `cursor` into it and a new row (`"end"`: only
-   * the new row), and edit the new row. `instanceKey` is the row instance
-   * the caret was in: the new row is edited where it is drawn beside or
-   * under that one, which a row under a query result or a reference names
-   * and its node alone does not.
+   * the new row), and edit the new row; at the start of its text the row
+   * keeps its text and the caret, and the new row is an empty one above it.
+   * `instanceKey` is the row instance the caret was in: the new row is
+   * edited where it is drawn beside or under that one, which a row under a
+   * query result or a reference names and its node alone does not. The new
+   * row holds what `held` answers for it. The editor is told of the row
+   * before it opens it, as `createEmptyNode` tells it.
    */
-  readonly splitNode: (id: string, cursor: number | "end", instanceKey?: string) => Promise<void>;
+  readonly splitNode: (
+    id: string,
+    cursor: number | "end",
+    instanceKey?: string,
+    held?: HeldBySplit,
+  ) => Promise<void>;
   /**
    * Delete the node and its subtree. Answers whether it landed: false when
-   * the commit refused it, so a caller that moves the selection or the caret
-   * past the row moves it only when the row went. A gesture that consumes
-   * an empty draft supplies its parent and typed text as commit preconditions.
+   * the commit refused it, so a caller that moves the selection past the row
+   * moves it only when the row went. `caret` is where the caret goes once the
+   * row is gone.
    */
-  readonly deleteNode: (
-    id: string,
-    draft?: { readonly parent: string | null; readonly text: string },
-  ) => Promise<boolean>;
+  readonly deleteNode: (id: string, caret?: CaretSpot) => Promise<boolean>;
+  /**
+   * Delete a line whose text was a gesture's draft (`>` and a field's name),
+   * which its undo brings back empty. The write is done, and is a step, once
+   * the server has taken it.
+   */
+  readonly consumeDraft: (id: string) => Promise<boolean>;
   /**
    * Merge the next row into this one (Delete at the end of a row).
    */
@@ -172,9 +253,10 @@ export interface PageWrites {
    */
   readonly proposeView: (proposal: ViewProposal) => Promise<ProposedView>;
   /**
-   * The page's undo and redo stacks now, newest last, each entry an identity
-   * that stays the same as it moves between them: what a row's own history
-   * ties its steps to (`lib/text-history.ts`).
+   * The page's undo and redo stacks now, newest last: every write of the
+   * page's, and what was typed in every row but the one being edited. Each
+   * entry is an identity that stays the same as it moves between them: what
+   * a row's own history ties its steps to (`lib/text-history.ts`).
    */
   readonly history: () => PageHistory;
   /** D19: undo through inverse invocations of the same shared actions. */
@@ -227,16 +309,18 @@ export interface PageWrites {
    */
   readonly toggleChecks: (nodeIds: readonly string[]) => Promise<boolean>;
   /**
-   * Pin / unpin a node for the sidebar's Pinned section.
+   * Pin / unpin `nodeIds` together for the sidebar's Pinned section: the
+   * ones not pinned are pinned while any is not, else each is unpinned.
    *
    * Pinning is *listing* (see lib/pinned): the toggle adds or removes a
-   * contextual reference under the seeded `pinned` node, and nothing here is
-   * bespoke — `node.add` with one ref prop, `deleteNode` for the row.
+   * contextual reference under the seeded `pinned` node, which it makes again
+   * when the person deleted it, and nothing here is bespoke — `node.add`
+   * with one ref prop, `node.delete` for the row.
    *
    * Nothing is written to the target, so pinning a system node writes no
    * system node: pointing a reference at one is the person's.
    */
-  readonly togglePin: (nodeId: string) => Promise<boolean>;
+  readonly togglePins: (nodeIds: readonly string[]) => Promise<boolean>;
   /**
    * W6a: store a file's bytes as an asset through `asset.upload`, the one
    * way bytes enter `.kb/assets/`; the `assets/…` path that markdown and a
@@ -253,14 +337,21 @@ export interface PageWrites {
    * Add a tree of nodes, written as text in outline format `format`
    * (DESIGN.md → Outline formats), through `node.addTree`, in one
    * transaction: under `parent` (null, the top level) at `position`
-   * (omitted, the end). The ids it made, in tree order; a write that fails
-   * rejects with what failed.
+   * (omitted, the end). A tag, a field or a reference that is not here stays
+   * text (`unresolved: "text"`). `over` is an empty row that the tree
+   * takes the place of: once the tree is taken it goes, unless it holds
+   * something by then. One undo step takes all of it back. Null when it is
+   * refused, here or by the server, which the write has said.
    */
   readonly addTree: (
     tree: string,
     format: OutlineFormatId,
-    place: { readonly parent: string | null; readonly position?: number },
-  ) => Promise<readonly string[]>;
+    place: {
+      readonly parent: string | null;
+      readonly position?: number;
+      readonly over?: TakenRow;
+    },
+  ) => Promise<AddedTree | null>;
   /** W4: root node tagged #query with a starter sys.f.query definition. */
   readonly newQueryNode: (text?: string) => Promise<string | null>;
   /** Mint an ontology node (#ontology) and return its id. */

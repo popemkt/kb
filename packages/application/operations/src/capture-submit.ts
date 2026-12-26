@@ -23,10 +23,10 @@ import {
   strValueOf,
   syncDomain,
   type DomainError,
-  type KbNode,
   type NodeId,
   type NodeGraph,
   type PropEntry,
+  type StoredGraph,
 } from "@kb/model";
 import { ASSET_MAX_BYTES, prepareAsset, sanitizeExt } from "./assets.ts";
 import { captureCredential, captureStore } from "./capture-devices.ts";
@@ -132,13 +132,13 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
     return yield* domainError("invalid_input", "capture has no text, URL or files");
   }
 
-  const plan = Effect.fn("capture.submit.plan")(function* (nodes: readonly KbNode[]) {
-    const device = credential === undefined ? undefined : captureCredential(nodes, credential);
+  const plan = Effect.fn("capture.submit.plan")(function* (stored: StoredGraph) {
+    const device = credential === undefined ? undefined : captureCredential(stored, credential);
     if (credential !== undefined && device === undefined) {
       return yield* domainError("forbidden", "capture device credential is invalid or revoked");
     }
     const binding = yield* digestText(canonicalJson({ digest, deviceId: device?.id ?? null }));
-    const earlier = recordsIn(nodes, CAPTURE_IDS.receipts).find(
+    const earlier = recordsIn(stored, CAPTURE_IDS.receipts).find(
       (record) => strValueOf(record, CAPTURE_IDS.key) === captureId,
     );
     if (earlier !== undefined) {
@@ -153,8 +153,8 @@ export const captureSubmitEffect = Effect.fn("capture.submit")(function* (input:
       return { receipt: { captureId, nodeId, store: store.key }, upserts: [], deletes: [] };
     }
 
-    const place = yield* placeOf(input.target?.parent, nodes);
-    const { graph, upserts } = placedGraph(nodes, place.upserts);
+    const place = yield* placeOf(input.target?.parent, stored);
+    const { graph, upserts } = placedGraph(stored, place.upserts);
     const at = yield* currentIso;
     const nodeId = yield* freshId;
     const props = yield* urlProps(graph, url);

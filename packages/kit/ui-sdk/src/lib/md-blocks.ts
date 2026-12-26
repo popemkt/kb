@@ -11,7 +11,7 @@
  * already holds it to.
  */
 import { parseBlocks, type Block, type BlockAlign } from "@kb/model";
-import { inlineNodes, type MdNode, type RefLook } from "./md-edit";
+import { fenceNode, inlineNodes, type MdNode, type RefLook } from "./md-edit";
 
 /**
  * The classes a document is drawn with (`tokens.css`, the role layer).
@@ -19,7 +19,6 @@ import { inlineNodes, type MdNode, type RefLook } from "./md-edit";
  */
 export const DOCUMENT_CLASSES = {
   doc: "kb-md-doc",
-  fence: "kb-md-pre",
   table: "kb-md-table",
   front: "kb-md-front",
 } as const;
@@ -77,15 +76,7 @@ function blockNode(block: Block, refs: RefLook): MdNode {
     case "paragraph":
       return el("p", {}, inlineNodes(block.text, refs));
     case "fence":
-      // Verbatim and monospace; kb has no highlighter, so the language is named, not coloured.
-      return el(
-        "pre",
-        {
-          class: DOCUMENT_CLASSES.fence,
-          ...(block.lang === "" ? {} : { "data-lang": block.lang }),
-        },
-        [block.text],
-      );
+      return fenceNode(block.lang, block.text);
     case "quote":
       return el(
         "blockquote",

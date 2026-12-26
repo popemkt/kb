@@ -6,6 +6,7 @@
  * or draws one: the upload's whitelist, markdown media, a canvas's
  * pictures.
  */
+import { own } from "./own.ts";
 
 /** The kinds of media kb renders, in the order an extension is asked about. */
 const MEDIA_KINDS = ["image", "video", "audio"] as const;
@@ -60,10 +61,7 @@ function extensionsOf(kind: AssetMediaKind): ReadonlySet<string> {
 /** The media type a path names by its extension (case-blind); null for one kb has none for. */
 export function assetMediaType(path: string): string | null {
   const ext = /\.([a-z0-9]{1,12})$/i.exec(path.trim())?.[1]?.toLowerCase();
-  // `Object.hasOwn`, so an extension such as `.constructor` names nothing.
-  return ext !== undefined && Object.hasOwn(ASSET_MEDIA_TYPES, ext)
-    ? (ASSET_MEDIA_TYPES[ext] ?? null)
-    : null;
+  return own(ASSET_MEDIA_TYPES, ext ?? "") ?? null;
 }
 
 /** The kind of media an extension (with or without its dot) is; null for one kb does not render. */

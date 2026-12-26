@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { bundledDerived, bundledSeed } from "@kb/bundled";
 import { SYSTEM_IDS, type ClockSample, type KbNode, type StoreTx } from "@kb/model";
 const writeOut = (line: string): void => void process.stdout.write(`${line}\n`);
-import { DatascriptIndex, lowerIr, printEdn, type Condition } from "@kb/query";
+import { GraphIndex, lowerIr, printEdn, type Condition } from "@kb/query";
 import { benchmarkEnabled } from "@kb/test-kit";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -235,7 +235,7 @@ function replay(name: string, nodes: KbNode[]): void {
   const anchors = anchorsOf(nodes);
   const queries = workload(anchors);
   const txs = editsOf(nodes, anchors, EDITS);
-  const index = new DatascriptIndex(nodes, { derived: bundledDerived(), clock: () => CLOCK });
+  const index = new GraphIndex(nodes, { derived: bundledDerived(), clock: () => CLOCK });
   for (const edn of queries) index.answerDatalog(edn);
   const runsBefore = index.runs;
   let asked = 0;

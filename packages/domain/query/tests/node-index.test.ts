@@ -1,15 +1,15 @@
 /**
  * A `NodeIndex` is one contract with two implementations: the `NodeTable`
  * a host keeps beside a query engine that runs elsewhere, and the
- * `DatascriptIndex` that keeps its datoms over one. Driven by the same
+ * `GraphIndex` that keeps its datoms over one. Driven by the same
  * transactions, every point read answers the same from both, and so does
  * the generation a reader keys its cache on. A derived attribute's point
  * read (`related`) is what its datoms state.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
-import { DatascriptIndex, derivedWith, type NodeIndex } from "@kb/query";
+import { applyTx, SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
+import { GraphIndex, derivedWith, type NodeIndex } from "@kb/query";
 import { NodeTable } from "../src/index/node-table.ts";
 
 const IDS = ["a", "b", "c", "d", "e", "f"] as const;
@@ -56,16 +56,10 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
     weight: 4,
     arbitrary: fc.record({
       kind: fc.constant("tx" as const),
-      // Upserting and deleting one id in one transaction is outside what an index defines.
-      tx: fc
-        .record({
-          upserts: uniqueNodes,
-          deletes: fc.uniqueArray(fc.constantFrom(...IDS), { maxLength: 2 }),
-        })
-        .map(({ upserts, deletes }) => ({
-          upserts,
-          deletes: deletes.filter((id) => !upserts.some((n) => n.id === id)),
-        })),
+      tx: fc.record({
+        upserts: uniqueNodes,
+        deletes: fc.uniqueArray(fc.constantFrom(...IDS), { maxLength: 2 }),
+      }),
     }),
   },
   {
@@ -99,7 +93,7 @@ function reads(index: NodeIndex) {
 }
 
 /** What `index`'s datalog says `id` points at by `attr`, sorted. */
-const targets = (index: DatascriptIndex, id: string, attr: string) =>
+const targets = (index: GraphIndex, id: string, attr: string) =>
   index
     .runDatalog(
       `[:find ?to :in $ ?id :where [?n :node/id ?id] [?n ${attr} ?t] [?t :node/id ?to]]`,
@@ -109,12 +103,12 @@ const targets = (index: DatascriptIndex, id: string, attr: string) =>
     .toSorted();
 
 describe("NodeIndex contract", () => {
-  test("NodeTable and DatascriptIndex answer every point read alike", () => {
+  test("NodeTable and GraphIndex answer every point read alike", () => {
     fc.assert(
       fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
         const derived = derivedWith({ owners: OWNERS });
         const table = new NodeTable(start, derived);
-        const index = new DatascriptIndex(start, { derived });
+        const index = new GraphIndex(start, { derived });
         expect(reads(table)).toEqual(reads(index));
         for (const step of steps) {
           apply(table, step);
@@ -125,10 +119,33 @@ describe("NodeIndex contract", () => {
     );
   });
 
+  test("its stored nodes are what the store's transactions leave, and a list of them stays as it was given", () => {
+    fc.assert(
+      fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
+        const derived = derivedWith({ owners: OWNERS });
+        for (const index of [new NodeTable(start, derived), new GraphIndex(start, { derived })]) {
+          let store: KbNode[] = start;
+          for (const step of steps) {
+            const list = index.storedNodes();
+            const was = [...list];
+            apply(index, step);
+            // Deletes first, then upserts: a node deleted and written in one transaction stands.
+            if (step.kind === "tx") store = [...applyTx(store, step.tx).values()];
+            else if (step.kind === "rebuild") store = step.nodes;
+            expect([...index.stored.values()]).toEqual(store);
+            expect(index.storedNodes()).toEqual(store);
+            for (const id of IDS) expect(index.stored.has(id)).toBe(store.some((n) => n.id === id));
+            expect(list).toEqual(was);
+          }
+        }
+      }),
+    );
+  });
+
   test("a derived attribute's point read is what its datoms state", () => {
     fc.assert(
       fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
-        const index = new DatascriptIndex(start, { derived: derivedWith({ owners: OWNERS }) });
+        const index = new GraphIndex(start, { derived: derivedWith({ owners: OWNERS }) });
         for (const step of steps) apply(index, step);
         for (const id of IDS)
           for (const attr of DERIVED_ATTRS)
@@ -188,7 +205,7 @@ describe("NodeIndex contract", () => {
     const derived = derivedWith({ owners: OWNERS });
     const indexes: NodeIndex[] = [
       new NodeTable(nodes, derived),
-      new DatascriptIndex(nodes, { derived }),
+      new GraphIndex(nodes, { derived }),
     ];
     for (const index of indexes) {
       expect(index.search("SHIP").map((n) => n.id)).toEqual(["t1"]);

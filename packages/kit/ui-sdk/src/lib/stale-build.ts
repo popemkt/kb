@@ -12,13 +12,16 @@
  * - **The fallback: a chunk that did not arrive.** Vite's
  *   `vite:preloadError`, which every dynamic import of the bundle raises
  *   ({@link watchForNewBuild}), and a view's error boundary, which asks
- *   ({@link reloadForNewBuild}) before it shows a crash.
+ *   ({@link missingChunk}) before it shows a crash. It is a sign of a new
+ *   build only when the server answers (`reachable`): while it does not,
+ *   no chunk arrives, and the view waits for the server instead.
  *
  * Either way the reload waits until the page is idle — nothing it holds
- * would be lost — and the page writes down what it comes back to (the
- * route, where each pane is scrolled, the caret) before it goes, saying so
- * meanwhile (`announce`). What idle, carrying and announcing mean is the
- * shell's to say; this module only orders them.
+ * would be lost, and the server is there to load it again — and the page
+ * writes down what it comes back to (the route, where each pane is
+ * scrolled, the caret) before it goes, saying so meanwhile (`announce`).
+ * What idle, reachable, carrying and announcing mean is the shell's to say;
+ * this module only orders them.
  *
  * Both reload through one guard: once per build. A build is the `src` of
  * the module script the page's `index.html` loads. The tab's session
@@ -43,8 +46,14 @@ export interface BuildEnv {
   readonly build: string | null;
   readonly storage: Pick<Storage, "getItem" | "setItem">;
   readonly reload: () => void;
-  /** Resolves once a reload would lose nothing the page holds. */
+  /** Resolves once a reload would lose nothing the page holds and would land: the server answers. */
   readonly idle: () => Promise<void>;
+  /** Whether the page has lost the server, as its live connection knows without asking. */
+  readonly away: () => boolean;
+  /** Whether the server answers the page now; an answer that is late is none. */
+  readonly reachable: () => Promise<boolean>;
+  /** Hear each time the page meets the server again; returns the unsubscribe. */
+  readonly onReachable: (back: () => void) => () => void;
   /** Write down what the page comes back to after the reload. */
   readonly carry: () => void;
   /** Tell the person where a reload stands. */
@@ -67,11 +76,27 @@ const CHUNK_MISSING = [
   "Unable to preload CSS", // Vite's preload of a chunk's stylesheet
 ];
 
+/** A chunk that was not asked for, since the server is away ({@link askForChunk}). */
+class ServerAway extends Error {
+  constructor() {
+    super("kb is not reachable");
+    this.name = "ServerAway";
+  }
+}
+
+/** Whether `error`, or anything it was caused by, is one of `found`. */
+function causedBy(error: unknown, found: (at: Error) => boolean): boolean {
+  for (let at = error, depth = 0; at instanceof Error && depth < 8; at = at.cause, depth++)
+    if (found(at)) return true;
+  return false;
+}
+
 /** Whether `error`, or anything it was caused by, is a chunk that did not arrive. */
 export function isMissingChunk(error: unknown): boolean {
-  for (let at = error, depth = 0; at instanceof Error && depth < 8; at = at.cause, depth++)
-    if (CHUNK_MISSING.some((words) => at.message.includes(words))) return true;
-  return false;
+  return causedBy(
+    error,
+    (at) => at instanceof ServerAway || CHUNK_MISSING.some((words) => at.message.includes(words)),
+  );
 }
 
 /** No built page (a test, the dev server's page): nothing to follow, nothing to reload. */
@@ -80,6 +105,9 @@ const NO_PAGE: BuildEnv = {
   storage: { getItem: () => null, setItem: () => {} },
   reload: () => {},
   idle: () => Promise.resolve(),
+  away: () => false,
+  reachable: () => Promise.resolve(true),
+  onReachable: () => () => {},
   carry: () => {},
   announce: () => {},
 };
@@ -176,12 +204,39 @@ export function followServerProtocol(served: number | undefined, env: BuildEnv =
 }
 
 /**
- * Reloads the page, once it is idle, when `error` is a missing chunk and
- * this build has not been reloaded for yet; true when it will, so the
- * caller shows that the page is being updated rather than that it crashed.
+ * What a chunk that did not arrive says: the server does not answer
+ * (`unreachable`), so the view opens once it does; its build is gone
+ * (`updating`), so the page reloads into the new one; or neither
+ * (`failed`), so the failure is shown as one.
  */
-export function reloadForNewBuild(error: unknown, env: BuildEnv = page): boolean {
-  return isMissingChunk(error) && reloadWhenIdle(env);
+export type MissingChunk = "unreachable" | "updating" | "failed";
+
+/**
+ * Reads the failure `error` when it is a missing chunk, and reloads the
+ * page once it is idle when the server answers and this build has not been
+ * reloaded for yet.
+ */
+export async function missingChunk(error: unknown, env: BuildEnv = page): Promise<MissingChunk> {
+  if (!isMissingChunk(error)) return "failed";
+  const away = causedBy(error, (at) => at instanceof ServerAway);
+  if (away || !(await env.reachable())) return "unreachable";
+  return reloadWhenIdle(env) ? "updating" : "failed";
+}
+
+/**
+ * Load a chunk with `load`, its dynamic import, unless the page has lost the
+ * server: then it fails without asking. A browser may keep a module that did
+ * not arrive as failed for as long as the page lives (Chromium does), so one
+ * asked of a server that is away could not be had by asking again.
+ */
+export async function askForChunk<T>(load: () => Promise<T>): Promise<T> {
+  if (page.away() && !(await page.reachable())) throw new ServerAway();
+  return load();
+}
+
+/** Hear each time the page meets the server again (`BuildEnv.onReachable`); returns the unsubscribe. */
+export function onServerBack(back: () => void): () => void {
+  return page.onReachable(back);
 }
 
 /**
@@ -189,7 +244,7 @@ export function reloadForNewBuild(error: unknown, env: BuildEnv = page): boolean
  * From then on a hello and a view's boundary decide for `env`, and Vite's
  * failed preloads on `target` reload for it. Returns the uninstall. A
  * preload's failure still reaches its import: a page waiting on it sees why
- * it did not arrive, and its boundary says the page is being updated.
+ * it did not arrive, and its boundary says what comes next.
  */
 export function watchForNewBuild(
   target: Pick<Window, "addEventListener" | "removeEventListener"> = window,
@@ -198,7 +253,7 @@ export function watchForNewBuild(
   page = env;
   decided = null;
   const onPreloadError = (event: Event): void => {
-    reloadForNewBuild((event as Event & { payload?: unknown }).payload, env);
+    void missingChunk((event as Event & { payload?: unknown }).payload, env);
   };
   target.addEventListener("vite:preloadError", onPreloadError);
   return () => {

@@ -62,6 +62,16 @@ describe("the via a call is made for", () => {
     });
     expect(callWithin(run, { id: "node.get", input: {}, via: "job:b" })?.via).toBe("job:a");
   });
+
+  test("a call made inside another carries that call's callId, or none, whatever it names", () => {
+    const named = { id: "node.get", input: {}, callId: "its-own" };
+    const outer = running({ id: "node.add", input: {}, actor: "agent", callId: "outer" });
+    expect(callWithin(outer, named)?.callId).toBe("outer");
+    expect(
+      callWithin(running({ id: "node.add", input: {}, actor: "agent" }), named)?.callId,
+    ).toBeUndefined();
+    expect(callWithin(null, { ...named, actor: "human" }).callId).toBe("its-own");
+  });
 });
 
 describe("a via prefix", () => {

@@ -14,7 +14,8 @@
  */
 import { acceptsValueKind, fieldTypeOf, shownRefusedValue, type FieldType } from "./field-type.ts";
 import type { NodeLike } from "./node-like.ts";
-import type { NodeId, PropValue } from "./model.ts";
+import { sameValue, type NodeId, type PropValue } from "./model.ts";
+import { own } from "./own.ts";
 import { parseDateInput, parseDay, type LocalDate } from "./local-date.ts";
 import { parseSecretRef } from "./secret-ref.ts";
 import { addressScheme, isLinkAddress } from "./link-address.ts";
@@ -103,7 +104,7 @@ export function parseTypedValue(
       return Number.isFinite(n) ? ok({ t: "num", v: n }) : refuse(`not a number: ${raw}`);
     }
     case "checkbox": {
-      const v = CHECKBOX_VALUES[raw];
+      const v = own(CHECKBOX_VALUES, raw);
       return v === undefined ? refuse(`expected true|false: ${raw}`) : ok({ t: "bool", v });
     }
     case "url": {
@@ -212,7 +213,7 @@ export function conformsToType(type: FieldType, value: PropValue): boolean {
 export function valueConformanceError(
   fieldId: NodeId,
   value: PropValue,
-  nodes: ReadonlyMap<NodeId, Pick<NodeLike, "props">>,
+  nodes: Pick<ReadonlyMap<NodeId, Pick<NodeLike, "props">>, "get" | "has">,
 ): string | null {
   const type = fieldTypeOf(nodes.get(fieldId)?.props, (id) => nodes.get(id));
   if (!acceptsValueKind(type, value)) {
@@ -225,6 +226,17 @@ export function valueConformanceError(
     return `field ${fieldId} refs missing node ${value.v}`;
   }
   return null;
+}
+
+/**
+ * `values` with `value` added, as a field that holds many holds it (DESIGN.md
+ * → Data model, "A field holds a reference once"): the list as it was when it
+ * holds that reference already, since a node is related to another or is
+ * not; a literal after the others, even one equal to one of them.
+ */
+export function withValue(values: readonly PropValue[], value: PropValue): PropValue[] {
+  const held = value.t === "ref" && values.some((one) => sameValue(one, value));
+  return held ? [...values] : [...values, value];
 }
 
 /**

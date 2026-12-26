@@ -8,31 +8,12 @@
  * native `<dialog>`: that one's top layer would leave the pickers and
  * popovers a modal opens, which render outside it, inert behind it.
  */
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { XIcon } from "@phosphor-icons/react";
 import { cn } from "../lib/cn";
+import { keepTabIn } from "../lib/keep-tab-in";
 import { IconButton } from "./icon-button";
 import { useDismiss } from "./use-dismiss";
-
-const FOCUSABLE =
-  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]';
-
-/** Tab and Shift+Tab go round the panel's controls, never out to the page behind it. */
-function keepFocusIn(event: KeyboardEvent<HTMLElement>): void {
-  if (event.key !== "Tab") return;
-  const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
-  const first = controls[0];
-  const last = controls.at(-1);
-  if (first === undefined || last === undefined) return;
-  const active = document.activeElement;
-  if (event.shiftKey && (active === first || !event.currentTarget.contains(active))) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
 
 export function Dialog({
   title,
@@ -62,7 +43,7 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        onKeyDown={keepFocusIn}
+        onKeyDown={keepTabIn}
         className={cn(
           "flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-xl border border-border bg-popover text-popover-foreground shadow-modal sm:max-w-md sm:rounded-xl",
           className,

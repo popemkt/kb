@@ -1,0 +1,8 @@
+{
+  "reason": "LIST_NAMES, what kb calls the Pinned and Views lists: the seed plants them under these names, and the page's write that makes a deleted one again reads the same ones. The page's eager set does not grow.",
+  "raise": {
+    "surface": {
+      "@kb/model": 1
+    }
+  }
+}

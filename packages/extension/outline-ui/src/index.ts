@@ -23,6 +23,7 @@ export { outlineFrameSubject } from "./outline-frame";
 export { NodeBlock } from "./node-block";
 export { NodeCommandPalette } from "./node-command-palette";
 export { formatNumber, numberEditText } from "./number-format";
+export { OutlineColumn } from "./outline-column";
 export { OutlineEditor } from "./outline-editor";
 export { setOutlineHost } from "./outline-hosts";
 export {
@@ -31,12 +32,12 @@ export {
   outlineProjection,
   outlineSource,
   type OutlineStateData,
+  releaseOutlineKeyboard,
   useOutlineNode,
   useOutlineStore,
 } from "./outline.store";
-export { notePick, recentPicks } from "./picker-recency";
 export { QueryResultsSection } from "./query-results";
-export { unlinkedMentionRows } from "./unlinked-mentions-model";
+export { unlinkedMentionsOf } from "./unlinked-mentions-model";
 export { useNodeKeyDown } from "./use-node-keydown";
 export { useSelectionKeymap } from "./use-selection-keymap";
 export { ValueSlot } from "./value-slot";

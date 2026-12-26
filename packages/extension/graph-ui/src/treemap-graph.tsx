@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hierarchy, treemap } from "d3-hierarchy";
+import { cn } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
-import { graphNodeAlpha } from "./graph-dim";
+import { graphEmphasisAlpha, type GraphEmphasis } from "./graph-interaction";
 import { selectionFromNode } from "./graph-selection";
 import type { ParamsOf } from "@kb/views";
 import type { TreemapView } from "@kb/graph";
 import type { RendererProps } from "./graph-adapters";
+import { CLEAR_OF_CHROME } from "./graph-room";
 
 interface AreaNode {
   label: string;
@@ -63,12 +65,22 @@ export function TreemapGraph({
       .paddingTop((d) => (d.depth === 1 ? 26 : 8))
       .round(true)(root);
   }, [lensGraph.nodes, size]);
+  // An area has no links to light, so a selection dims nothing here; it is only never dimmed itself.
+  const emphasis: GraphEmphasis = {
+    selectedNodeId: selection?.nodeId ?? null,
+    highlightIds: searchHighlight ?? undefined,
+    filterIds: filterIds ?? undefined,
+  };
   const omitted = lensGraph.nodes.filter(
     (n) => !(Number.isFinite(n.weight) && (n.weight ?? 0) > 0),
   );
 
   return (
-    <div className="absolute inset-0 flex flex-col px-3 pb-16 pt-16" data-testid="treemap-graph">
+    <div
+      className="absolute inset-0 flex flex-col pb-16"
+      style={CLEAR_OF_CHROME}
+      data-testid="treemap-graph"
+    >
       <div ref={rootRef} className="relative min-h-0 flex-1" onClick={() => setSelection(null)}>
         {layout.children?.map((group) => (
           <div
@@ -82,7 +94,7 @@ export function TreemapGraph({
             }}
           >
             <p
-              className="truncate px-2 pt-1 text-label font-medium text-foreground/55"
+              className="truncate px-2 pt-1 text-label font-medium text-faint-foreground"
               title={group.data.label}
             >
               {group.data.label}
@@ -103,7 +115,12 @@ export function TreemapGraph({
               aria-label={node.label}
               aria-pressed={selected}
               title={`${node.label} · ${node.weight}`}
-              className="kb-graph-move absolute overflow-hidden rounded-md border border-border p-2 text-left text-foreground hover:border-foreground/40 hover:shadow-raised focus-visible:outline-2 focus-visible:outline-ring"
+              className={cn(
+                "kb-graph-move absolute overflow-hidden text-left text-foreground hover:shadow-raised",
+                // A tile no wider than its two edges is drawn without them, or it would be drawn larger than its share.
+                Math.min(width, height) > 2 &&
+                  "rounded-md border border-border hover:border-foreground/40",
+              )}
               style={{
                 left: cell.x0,
                 top: cell.y0,
@@ -111,12 +128,7 @@ export function TreemapGraph({
                 height,
                 backgroundColor: `color-mix(in srgb, ${node.color} 22%, var(--background))`,
                 boxShadow: selected ? `inset 0 0 0 2px ${node.color}` : undefined,
-                opacity: graphNodeAlpha({
-                  includedByFilter: !filterIds || filterIds.has(node.id),
-                  includedBySearch: !searchHighlight || searchHighlight.has(node.id),
-                  includedByFocus: true,
-                  includedByTrace: true,
-                }),
+                opacity: graphEmphasisAlpha(node.id, emphasis, null),
               }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -124,25 +136,31 @@ export function TreemapGraph({
               }}
               onDoubleClick={() => onNodeOpen(node.id)}
             >
-              {settings.showLabels && width > 54 && height > 34 ? (
-                <span className="block truncate text-meta leading-4 font-medium">{node.label}</span>
-              ) : null}
-              {width > 70 && height > 60 ? (
-                <span className="block text-label tabular-nums text-foreground/50">
-                  {node.weight}
+              {width > 54 && height > 34 ? (
+                <span className="block p-2">
+                  {settings.showLabels ? (
+                    <span className="block truncate text-meta leading-4 font-medium">
+                      {node.label}
+                    </span>
+                  ) : null}
+                  {width > 70 && height > 60 ? (
+                    <span className="block text-label tabular-nums text-muted-foreground">
+                      {node.weight}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
             </button>
           );
         })}
         {(layout.value ?? 0) <= 0 ? (
-          <p className="absolute inset-0 flex items-center justify-center text-note leading-5 text-foreground/50">
+          <p className="absolute inset-0 flex items-center justify-center text-note leading-5 text-faint-foreground">
             No positive values to map. Choose Uniform or another area source in Graph options.
           </p>
         ) : null}
       </div>
       {omitted.length ? (
-        <p className="px-2 text-label text-foreground/45">
+        <p className="px-2 text-label text-faint-foreground">
           {omitted.length} nodes have zero or missing area. Choose Uniform to show every node.
         </p>
       ) : null}

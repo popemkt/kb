@@ -10,15 +10,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import { DEFAULT_EDGE_KINDS, DEFAULT_MAX_NODES, GRAPH_IDS, type LensPerspective } from "@kb/graph";
 import { extractLensGraph } from "./graph-lens";
 import { GraphCanvasFrame } from "./graph-canvas-frame";
 import meta, { QueryError } from "./graph-canvas-frame.stories";
 
 /** The datalog of `nodes`, read as the page reads its query answers. */
-function runOver(nodes: ConstructorParameters<typeof DatascriptIndex>[0]): EdnRunner {
-  const index = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+function runOver(nodes: ConstructorParameters<typeof GraphIndex>[0]): EdnRunner {
+  const index = new GraphIndex(nodes, { derived: derivedWith({}) });
   return (edn) => index.runDatalog(edn);
 }
 
@@ -28,7 +28,7 @@ const NODES: WireNode[] = [
 
 const PERSPECTIVE: LensPerspective = {
   id: GRAPH_IDS.lensAllMentions,
-  label: "All mentions",
+  label: "All connections",
   query: "[:find ?id :where [?n :node/id",
   renderer: "sys.view.graph.force2d",
   colorBy: "tag",

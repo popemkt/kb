@@ -1,0 +1,8 @@
+{
+  "reason": "A floating panel can stand beside its button and be kept in view there (useAnchoredPosition, @kb/ui-sdk), which the canvas's tool pickers use.",
+  "raise": {
+    "page-eager": {
+      "bytes": 238
+    }
+  }
+}

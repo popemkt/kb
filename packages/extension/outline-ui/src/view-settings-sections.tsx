@@ -141,11 +141,14 @@ function ColumnsSetting({ frameId, display }: { frameId: string; display: readon
     void browserHost().writes.setFrameSetting(frameId, "display", next);
   return (
     <PrefFieldRow icon={ColumnsIcon} label="fields">
-      <div className="flex flex-wrap items-center gap-1" data-view-columns={frameId}>
+      <div
+        className="flex flex-wrap items-center gap-1 pointer-coarse:gap-x-3"
+        data-view-columns={frameId}
+      >
         {columns.map((column) => (
           <span
             key={column.fieldId}
-            className="inline-flex items-center gap-0.5 rounded-sm bg-foreground/[0.06] py-0.5 pr-0.5 pl-1.5 text-meta text-foreground/75"
+            className="inline-flex items-center gap-0.5 rounded-sm bg-foreground/[0.06] py-0.5 pr-0.5 pl-1.5 text-meta text-foreground kb-finger-targets"
             data-view-column={column.fieldId}
           >
             {column.label}
@@ -171,7 +174,7 @@ function ColumnsSetting({ frameId, display }: { frameId: string; display: readon
         {display.length > 0 ? (
           <button
             type="button"
-            className="rounded-sm px-1 text-meta text-foreground/40 hover:text-foreground/70"
+            className="rounded-sm px-1 text-meta text-faint-foreground hover:text-muted-foreground"
             title="Show the fields the rows' tags declare"
             onClick={() => write([])}
           >
@@ -263,7 +266,7 @@ function CalcSetting({
           const chosen = calc[column.fieldId];
           return (
             <span key={column.fieldId} className="flex items-center gap-1 text-meta">
-              <span className="text-foreground/55">{column.label}</span>
+              <span className="text-faint-foreground">{column.label}</span>
               <ChoiceSlot
                 name={`${column.label} calculation`}
                 label={chosen === undefined ? "" : CALCULATION_LABELS[chosen]}

@@ -22,7 +22,8 @@ describe("NodeRow a11y (i10 item 5)", () => {
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('data-node-row="true"');
-    expect(html).toContain("focus-visible:ring-2");
+    // It keeps the page's focus ring.
+    expect(html).not.toContain("outline-none");
   });
 
   it("non-interactive rows stay plain divs", () => {
@@ -37,10 +38,25 @@ describe("NodeRow a11y (i10 item 5)", () => {
     expect(html).not.toContain("tabindex");
   });
 
+  it("wears its caller's class, whether or not it can be activated", () => {
+    for (const onRowClick of [undefined, () => undefined]) {
+      const html = renderToStaticMarkup(
+        createElement(NodeRow, {
+          depth: 0,
+          className: "min-w-0 flex-1 leading-6",
+          ...(onRowClick === undefined ? {} : { onRowClick }),
+          bullet: createElement("span", null, "•"),
+          content: createElement("span", null, "hello"),
+        }),
+      );
+      expect(html).toContain("min-w-0 flex-1 leading-6");
+    }
+  });
+
   it("active row is marked in data, with no border drawn around it", () => {
     // The owner rejected the active-content ring i10 added: editing a node must
-    // not draw a box around it. Keyboard focus is still shown by the
-    // focus-visible ring on the row itself (asserted above).
+    // not draw a box around it. Keyboard focus is still shown by the page's
+    // focus ring on the row itself (asserted above).
     const html = renderToStaticMarkup(
       createElement(NodeRow, {
         depth: 0,

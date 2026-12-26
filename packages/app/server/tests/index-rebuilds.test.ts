@@ -16,7 +16,7 @@ import { openKb, kbRuntimeLayer } from "@kb/runtime";
 import { reloadEffect } from "@kb/operations";
 import { JsonlStore } from "@kb/store-jsonl";
 import { ingestExternalWrite } from "../src/server.ts";
-import { DatascriptIndex, type KbIndex } from "@kb/query";
+import { GraphIndex, type KbIndex } from "@kb/query";
 import type { KbNode } from "@kb/model";
 import { handleHttpRequest } from "../src/http.ts";
 import { SubscriptionHub } from "../src/session.ts";
@@ -27,13 +27,13 @@ const TX_AT = "2026-01-01T00:00:00.000Z";
 
 /** The counter lives on the implementation; the port does not promise one. */
 function rebuildsOf(index: KbIndex): number {
-  if (!(index instanceof DatascriptIndex)) throw new Error("expected a DatascriptIndex");
+  if (!(index instanceof GraphIndex)) throw new Error("expected a GraphIndex");
   return index.rebuilds;
 }
 
 /**
- * Builds counted as a reader meets them: the index builds its DataScript db
- * on first use, so a query is what pays for a build that is owed.
+ * Rebuilds counted as a reader meets them: after a query, so one an index put
+ * off until it was read is counted too.
  */
 function rebuildsByAQuery(index: KbIndex): number {
   index.runDatalog("[:find ?id :where [?n :node/id ?id]]");

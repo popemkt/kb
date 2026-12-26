@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { CanvasNode } from "@kb/canvas";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type CanvasNode, isTextNode } from "@kb/canvas";
+import { toastHolding } from "@kb/ui-sdk";
 import { faceOnView, type ViewSize } from "./canvas-camera";
 import type { CanvasCameraRig } from "./canvas-camera-rig";
 import { hasEditor } from "./canvas-face-overlay";
@@ -43,8 +44,18 @@ export function useFaceEditing(context: FaceEditingContext) {
   useEffect(() => {
     if (!in3d) comeBack.current = null;
   }, [in3d]);
+  /** The item being edited, as it was last drawn; null while no editor is open. */
+  const written = useRef<CanvasNode | null>(null);
+  /** Its item deleted by somebody else, an open editor leaves the words the item had by then. */
+  const holdWords = useEffectEvent((last: CanvasNode) => {
+    if (byId.has(last.id) || !isTextNode(last) || last.text.trim() === "") return;
+    const held = { of: last.id, what: "Text", text: last.text } as const;
+    toastHolding("The card you were writing in was deleted.", held);
+  });
   // The editor closed (or its item went): the camera comes back from the face.
   useEffect(() => {
+    if (item === undefined && written.current !== null) holdWords(written.current);
+    written.current = item ?? null;
     if (item !== undefined) return;
     const back = comeBack.current;
     comeBack.current = null;

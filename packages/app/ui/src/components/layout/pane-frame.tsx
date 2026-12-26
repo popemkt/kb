@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   cn,
+  focusPageIn,
   matchRoute,
   NotFound,
   RoutePoint,
@@ -13,6 +14,8 @@ import {
   ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
+import { pageEditor } from "@/stores/page-editor";
+import { scrollRegions } from "@/stores/pane-scroll";
 
 const NOT_FOUND = <NotFound what="Page" back={{ label: "Home", path: "/" }} />;
 
@@ -52,6 +55,15 @@ function ScrollRegion({
         scroll && "pb-40",
       )}
       data-main-region={scroll ? "scroll" : "fixed"}
+      onClick={(e) => {
+        // The region's own space, beside the page and after its end, is the
+        // page's to a person: a click there lets go of the row they were in.
+        // A drag that selected text and ended there is no click on it.
+        if (e.target !== e.currentTarget) return;
+        if (document.getSelection()?.isCollapsed === false) return;
+        pageEditor().getState().selectNode(null);
+        focusPageIn(e.currentTarget);
+      }}
     >
       {children}
     </main>
@@ -109,10 +121,21 @@ function RouteBody({ route, subject }: { route: ResolvedRoute; subject: string |
  * a repeat the slot refuses rather than a page drawn forever.
  */
 export function PaneFrame({ path, subject }: { readonly path: string; readonly subject?: string }) {
+  const pane = useRef<HTMLDivElement>(null);
+  // The region outlives the page it scrolled, so a page that follows another
+  // starts at its top; Back and Forward go on from there to where it was left
+  // (`pane-scroll`).
+  const shown = useRef(path);
+  useLayoutEffect(() => {
+    if (pane.current === null || shown.current === path) return;
+    shown.current = path;
+    scrollRegions(pane.current)[0]?.scrollTo({ top: 0, left: 0 });
+  }, [path]);
   const route = matchRoute(useContributions(RoutePoint), path);
   const body = route === null ? NOT_FOUND : <RouteBody route={route} subject={subject} />;
   return (
     <div
+      ref={pane}
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
       data-pane-path={path}
       {...pointMark(RoutePoint, ViewPoint)}

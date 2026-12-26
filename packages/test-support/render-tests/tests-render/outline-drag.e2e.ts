@@ -5,9 +5,10 @@
 // ghost follows the pointer and a line shows where it lands; the drop moves
 // it there as one write the server stores, one undo putting it back. Past a
 // row's text start it lands as that row's child; a range goes together;
-// Escape puts it down; a finger drags as a mouse does; the page scrolls
-// near its edges.
+// Escape puts it down; the page scrolls near its edges. A finger drags a row
+// only once it has held it, so a swipe that starts on a bullet scrolls.
 import type { APIRequestContext, Locator, Page } from "playwright/test";
+import { Fingers } from "./fingers.ts";
 import { expect, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
@@ -74,6 +75,20 @@ async function pickUp(page: Page, id: string, to: () => Promise<Point>): Promise
 
 const ghost = (page: Page) => page.locator('[data-row-drag-ghost="true"]');
 const line = (page: Page) => page.locator('[data-row-drop-line="true"]');
+/** The row's menu, which a finger's hold opens. */
+const menu = (page: Page) => page.locator('[data-palette-list="true"]');
+
+/** How far the scroller that row `id` stands in has scrolled. */
+const scrolledFrom = (page: Page, id: string) =>
+  row(page, id).evaluate((el) => {
+    for (let at = el.parentElement; at !== null; at = at.parentElement) {
+      const { overflowY } = getComputedStyle(at);
+      if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight) {
+        return at.scrollTop;
+      }
+    }
+    return document.scrollingElement?.scrollTop ?? 0;
+  });
 
 test.beforeEach(async ({ page }) => {
   // The fixture's tab opens at the harness's URL and goes live there. Left
@@ -195,31 +210,95 @@ test("a range of rows dragged goes together, in order", async ({ page, request }
   }
 });
 
-test("a finger drags a row as a mouse does", async ({ page, request }) => {
-  const ids = [await add(request, "Touched first"), await add(request, "Touched last")];
-  const [first = "", last = ""] = ids;
-  await page.goto(`/node/${ROOT}`);
-  await expect(row(page, last)).toBeVisible();
+test.describe("a finger", () => {
+  test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
 
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-  await bullet(page, last).scrollIntoViewIfNeeded();
-  const from = await centre(bullet(page, last));
-  const to = await onRow(page, first, -12, 4);
-  const touch = (
-    type: "touchStart" | "touchMove" | "touchEnd",
-    points: { x: number; y: number }[],
-  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
-  await touch("touchStart", [from]);
-  for (let i = 1; i <= 8; i += 1) {
-    await touch("touchMove", [
-      { x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 },
-    ]);
+  /** Longer than a hold (`LONG_PRESS_MS`). */
+  const HOLD_MS = 600;
+
+  /** Thirty rows on a phone, the page scrolled to its middle; the row there and the one two above it. */
+  async function phone(page: Page, request: APIRequestContext) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const ids: string[] = [];
+    for (let i = 0; i < 30; i += 1) ids.push(await add(request, `Touched ${i}`));
+    const [above = "", , held = ""] = ids.slice(14);
+    await page.goto(`/node/${ROOT}`);
+    await expect(row(page, held)).toBeAttached();
+    await row(page, held).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const from = await centre(bullet(page, held));
+    const to = await onRow(page, above, -12, 4);
+    return { ids, above, held, from, to, fingers: await Fingers.on(page) };
   }
-  await expect(ghost(page)).toContainText("Touched last");
-  await touch("touchEnd", []);
 
-  await expect.poll(() => orderOf(request, ids)).toEqual([last, first]);
+  test("that swipes from a bullet scrolls the page, and moves nothing", async ({
+    page,
+    request,
+  }) => {
+    const { ids, held, from, fingers } = await phone(page, request);
+    const before = await scrolledFrom(page, held);
+    await fingers.touch(from);
+    await fingers.slide([from], [{ x: from.x, y: from.y - 160 }]);
+    await expect(ghost(page)).toHaveCount(0);
+    await fingers.lift();
+    await expect.poll(() => scrolledFrom(page, held)).toBeGreaterThan(before + 80);
+    // Past the time a hold takes, too: the press was the page's from its first move.
+    await page.waitForTimeout(HOLD_MS);
+    await expect(menu(page)).toHaveCount(0);
+    expect(await orderOf(request, ids)).toEqual(ids);
+  });
+
+  test("that holds a bullet, then moves, drags the row, and the page stays still", async ({
+    page,
+    request,
+  }) => {
+    const { ids, above, held, from, to, fingers } = await phone(page, request);
+    const before = await scrolledFrom(page, held);
+    await fingers.touch(from);
+    await expect(menu(page)).toBeVisible();
+    await fingers.slide([from], [to]);
+    await expect(menu(page)).toHaveCount(0);
+    await expect(ghost(page)).toContainText("Touched 16");
+    await expect(line(page)).toBeVisible();
+    expect(await scrolledFrom(page, held)).toBe(before);
+    await fingers.lift();
+
+    const landed = ids.filter((id) => id !== held);
+    landed.splice(landed.indexOf(above), 0, held);
+    await expect.poll(() => orderOf(request, ids)).toEqual(landed);
+    await expect(ghost(page)).toHaveCount(0);
+    await expect(menu(page)).toHaveCount(0);
+    // The row is still on screen, and there is no key to undo with: the drop says so.
+    const said = page.locator('[data-kind="info"]');
+    await expect(said).toContainText("Moved to Fixture root");
+    await said.getByRole("button", { name: "Undo" }).tap();
+    await expect.poll(() => orderOf(request, ids)).toEqual(ids);
+  });
+
+  test("that holds a bullet and lifts leaves the row's menu open", async ({ page, request }) => {
+    const { ids, held, from, fingers } = await phone(page, request);
+    await fingers.touch(from);
+    await expect(menu(page)).toBeVisible();
+    await fingers.lift();
+    await page.waitForTimeout(HOLD_MS);
+    await expect(menu(page)).toBeVisible();
+    await expect(row(page, held)).toHaveAttribute("aria-selected", "true");
+    expect(await orderOf(request, ids)).toEqual(ids);
+  });
+
+  test("the platform takes away mid-drag puts the row down where it was", async ({
+    page,
+    request,
+  }) => {
+    const { ids, from, to, fingers } = await phone(page, request);
+    await fingers.touch(from);
+    await expect(menu(page)).toBeVisible();
+    await fingers.slide([from], [to]);
+    await expect(line(page)).toBeVisible();
+    await fingers.cancel();
+    await expect(ghost(page)).toHaveCount(0);
+    await expect(line(page)).toHaveCount(0);
+    expect(await orderOf(request, ids)).toEqual(ids);
+  });
 });
 
 test("near the bottom of the page, a drag scrolls it", async ({ page, request }) => {
@@ -229,22 +308,11 @@ test("near the bottom of the page, a drag scrolls it", async ({ page, request })
   await page.goto(`/node/${ROOT}`);
   await expect(row(page, first)).toBeVisible();
 
-  /** How far the outline's scroller has scrolled. */
-  const scrolled = () =>
-    row(page, first).evaluate((el) => {
-      for (let at = el.parentElement; at !== null; at = at.parentElement) {
-        const { overflowY } = getComputedStyle(at);
-        if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight) {
-          return at.scrollTop;
-        }
-      }
-      return document.scrollingElement?.scrollTop ?? 0;
-    });
   await bullet(page, first).scrollIntoViewIfNeeded();
-  const before = await scrolled();
+  const before = await scrolledFrom(page, first);
   const from = await centre(bullet(page, first));
   await pickUp(page, first, () => Promise.resolve({ x: from.x, y: 470 }));
-  await expect.poll(scrolled).toBeGreaterThan(before);
+  await expect.poll(() => scrolledFrom(page, first)).toBeGreaterThan(before);
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });

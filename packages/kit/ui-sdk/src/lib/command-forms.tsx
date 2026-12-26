@@ -6,7 +6,6 @@
  * the call, so an extension that contributes them runs none of its own
  * code when a person picks.
  */
-import { nodeName } from "@kb/model";
 import type { ReactNode } from "react";
 import type { Icon } from "@phosphor-icons/react";
 import type { ContributionEntry } from "@kb/plugin";
@@ -23,7 +22,7 @@ import {
   type NodeMenuGroup,
   type PaletteStep,
 } from "./command-point.ts";
-import type { PickerCandidate } from "./picker";
+import { nodeCandidates } from "./refs";
 import { savedQueryIds } from "./saved-query";
 
 /** The icon a form names, if it names one. */
@@ -118,12 +117,10 @@ export function providePaletteStep(
     placeholder: form.placeholder,
     icon: drawn(icon, 12),
     candidates: ({ nodes, anchorId }) =>
-      [...(savedQueryIds(form.candidates) ?? [])]
-        .flatMap((nodeId): PickerCandidate[] => {
-          if (!nodes.has(nodeId) || nodeId === anchorId) return [];
-          return [{ id: nodeId, label: nodeName(nodeId, (other) => nodes.get(other)) || nodeId }];
-        })
-        .toSorted((a, b) => a.label.localeCompare(b.label)),
+      nodeCandidates(nodes, {
+        allowed: new Set(savedQueryIds(form.candidates)),
+        exclude: (nodeId) => nodeId === anchorId,
+      }),
     ...(form.limit === undefined ? {} : { limit: form.limit }),
     commit: ({ targetNodeId, pickedId }) =>
       invokeAction({ ...commit, input: callInput(commit, { id: targetNodeId, picked: pickedId }) }),

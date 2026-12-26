@@ -6,12 +6,19 @@
  * store-coupled components are covered by the logic tests in
  * lib/query-node.test.ts + instance-identity.component.test.tsx).
  */
-import { answersOver, DatascriptIndex } from "@kb/ui-test-kit";
+import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import { describe, expect, it } from "vitest";
 import { present, SYSTEM_IDS } from "@kb/model";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Bullet, derivedWith, type OutlineNode, resultNodeIds, wireToOutlineMap } from "@kb/ui-sdk";
+import {
+  Bullet,
+  derivedWith,
+  type NodeMap,
+  type OutlineNode,
+  resultNodeIds,
+  wireToOutlineMap,
+} from "@kb/ui-sdk";
 import { fixtureGraph } from "@/api/fixture-graph";
 import type { WireNode } from "@kb/contracts";
 
@@ -34,7 +41,7 @@ function queryWire(): WireNode {
   };
 }
 
-function outlineMap(): Map<string, OutlineNode> {
+function outlineMap(): NodeMap {
   return wireToOutlineMap([...fixtureGraph.nodes, queryWire()]);
 }
 
@@ -45,7 +52,7 @@ function renderBullet(node: OutlineNode, isRef: boolean): string {
 describe("result row render (W4)", () => {
   it("query rows resolve to real nodes and render dashed ref bullets", async () => {
     const nodes = outlineMap();
-    const db = new DatascriptIndex([...fixtureGraph.nodes, queryWire()], {
+    const db = new GraphIndex([...fixtureGraph.nodes, queryWire()], {
       derived: derivedWith({}),
     });
     const queries = answersOver(db);

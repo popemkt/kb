@@ -22,6 +22,7 @@ import {
   type ActionReceipt,
   type SurfaceWire,
 } from "@kb/contracts";
+import type { DomainError } from "@kb/model";
 import { captureCredential, captureDeviceDigest, reloadEffect } from "@kb/operations";
 import {
   actionDefinitionEffect,
@@ -34,15 +35,12 @@ import { SANDBOX_FRAME_HEADERS, SANDBOX_FRAME_PATH, sandboxFrameDocument } from 
 import type { HeldRequest } from "@kb/listener";
 import { canonicalRoot } from "@kb/workspace-fs";
 import * as assets from "./assets.ts";
-import { deliver } from "./delivery.ts";
+import { deliver, JSON_CONTENT_TYPE, VersionedJson } from "./delivery.ts";
 import { HTTP_WIRE, type Caller } from "./guard.ts";
 import { refusalLine, serverInvoke } from "./invoke.ts";
 import { listSavedQueriesEffect } from "./saved-queries.ts";
 import { serverRuntimeLayer } from "./screens.ts";
 import type { SubscriptionHub } from "./session.ts";
-
-/** Match Bun/Web `Response.json` Content-Type exactly. */
-const JSON_CONTENT_TYPE = "application/json;charset=utf-8";
 
 export interface UiHttpDeps {
   root: string;
@@ -81,6 +79,15 @@ function internalFailure(err: unknown): HttpServerResponse.HttpServerResponse {
   return jsonResponse({ status: "failed", code: "internal", message }, { status: 500 });
 }
 
+/**
+ * kb has no store to answer a call from (it was moved away, or cannot be
+ * read), so the call was neither done nor refused: to the caller kb is away
+ * (`api/reach.ts`), and a page keeps what it wrote until kb is back.
+ */
+function storeAway(err: DomainError): HttpServerResponse.HttpServerResponse {
+  return jsonResponse({ status: "failed", code: err.code, message: err.message }, { status: 503 });
+}
+
 function invalidInput(message: string): HttpServerResponse.HttpServerResponse {
   return jsonResponse(
     { status: "failed", id: "unknown", code: "invalid_input", message },
@@ -88,24 +95,7 @@ function invalidInput(message: string): HttpServerResponse.HttpServerResponse {
   );
 }
 
-/**
- * JSON its owner keeps as text, at a version: sent as it is, naming the
- * version as its entity tag, and revalidated on every use (`no-cache`), so a
- * client that holds this version is answered `304` and one that does not
- * gets the text without it being serialised again (`deliver` keeps its
- * encoding).
- */
-class KeptJson {
-  readonly json: string;
-  readonly version: string;
-
-  constructor(json: string, version: string) {
-    this.json = json;
-    this.version = version;
-  }
-}
-
-/** A read of the API: a `GET` that answers JSON, as a value or as text its owner keeps. */
+/** A read of the API: a `GET` that answers JSON, as a value or at a version its owner names. */
 type JsonRead = (deps: UiHttpDeps) => Effect.Effect<unknown, never, FileSystem>;
 
 /** Compose the action runtime at the point where a route invokes an action. */
@@ -113,24 +103,9 @@ function provideActions<A, E>(deps: UiHttpDeps, effect: Effect.Effect<A, E, Acti
   return effect.pipe(Effect.provide(serverRuntimeLayer(deps.ctx, deps.hub.screens, deps.hosted)));
 }
 
-function readResponse(body: unknown): HttpServerResponse.HttpServerResponse {
-  if (!(body instanceof KeptJson)) return jsonResponse(body);
-  return HttpServerResponse.text(body.json, {
-    contentType: JSON_CONTENT_TYPE,
-    headers: { etag: `"${body.version}"`, "cache-control": "no-cache" },
-  });
-}
-
 /** The API's reads, by path. */
 const JSON_READS: ReadonlyMap<string, JsonRead> = new Map<string, JsonRead>([
-  [
-    "/api/graph",
-    ({ hub }) =>
-      Effect.sync(() => {
-        const { json, version } = hub.graph;
-        return new KeptJson(json, version);
-      }),
-  ],
+  ["/api/graph", ({ hub }) => Effect.sync(() => hub.graph)],
   [
     "/api/manifest",
     (deps) =>
@@ -269,7 +244,7 @@ const captureResponse = Effect.fn("kb.ui.capture")(function* (
   if (denied !== null) return refuse(denied);
   const token = caller.capture?.token;
   const digest = token === undefined ? undefined : yield* captureDeviceDigest(ctx.root, token);
-  if (digest !== undefined && captureCredential(ctx.nodes, digest) === undefined) {
+  if (digest !== undefined && captureCredential(ctx.index.stored, digest) === undefined) {
     return refuse("capture device credential is invalid or revoked");
   }
   const receipt = yield* serverInvoke(ctx, invocation).pipe(
@@ -309,7 +284,8 @@ const handleHttpRequestEffect = Effect.fn("kb.ui.request")(
 
     const read = req.method === "GET" ? JSON_READS.get(url.pathname) : undefined;
     if (read !== undefined) {
-      return readResponse(yield* read(deps));
+      const body = yield* read(deps);
+      return body instanceof VersionedJson ? body : jsonResponse(body);
     }
 
     // The request guard (`guard.ts`) has already refused another site's
@@ -320,7 +296,12 @@ const handleHttpRequestEffect = Effect.fn("kb.ui.request")(
     }
 
     if (url.pathname === "/api/action" && req.method === "POST") {
-      return yield* provideActions(deps, postActionResponse(req, wire, deps));
+      return yield* provideActions(
+        deps,
+        postActionResponse(req, wire, deps).pipe(
+          Effect.catch((err) => Effect.succeed(storeAway(err))),
+        ),
+      );
     }
 
     const file =
@@ -370,7 +351,7 @@ export function handleHttpRequest(
   return Effect.runPromise(
     handleHttpRequestEffect(req, wire, deps).pipe(
       Effect.provide(bunFileSystemLayer),
-      Effect.flatMap((response) => deliver(req, response)),
+      Effect.flatMap((answer) => deliver(req, answer)),
       Effect.provideService(WriteLockTaken, () => held?.committing()),
     ),
     held === undefined ? undefined : { signal: held.signal },

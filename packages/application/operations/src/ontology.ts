@@ -57,7 +57,7 @@ export const ontologyMembersEffect = Effect.fn("ontology.members")(function* (
 > {
   const ctx = yield* KbCtx;
   const engine = yield* QueryEngineService;
-  const node = ctx.nodes.find((n) => n.id === input.id);
+  const node = ctx.index.stored.get(input.id);
   if (!node) {
     return yield* domainError("not_found", `node not found: ${input.id}`, {
       id: input.id,

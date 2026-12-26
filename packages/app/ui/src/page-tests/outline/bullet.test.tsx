@@ -32,6 +32,7 @@ import {
   WORKSPACE_ROOT_ID,
   type OutlineNode,
   type TagBadge,
+  commandKey,
 } from "@kb/ui-sdk";
 import { useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
@@ -321,7 +322,7 @@ describe("reference-row bullet click parity", () => {
 
   it("promises a toggle on a collapsible reference row", async () => {
     const bullet = await renderRefRow();
-    expect(bullet.getAttribute("title")).toBe("Click to toggle, Cmd+click to focus");
+    expect(bullet.getAttribute("title")).toBe(`Click to toggle, ${commandKey("click")} to focus`);
   });
 
   it("a plain click expands the reference row in place, never zooms", async () => {
@@ -349,6 +350,8 @@ describe("reference-row bullet click parity", () => {
   });
 
   describe("the bullet's menu gesture opens the node menu on its row", () => {
+    const ghost = () => dom.document.querySelector('[data-row-drag-ghost="true"]');
+
     afterEach(() => {
       vi.useRealTimers();
       useUiStore.getState().setNodePaletteOpen(false);
@@ -388,8 +391,22 @@ describe("reference-row bullet click parity", () => {
       expect(later.defaultPrevented).toBe(false);
     });
 
-    it("a finger held still, then moved, keeps the menu and picks nothing up", async () => {
+    it("the next press after a hold is its own, however soon it comes", async () => {
       const bullet = await renderRefRow();
+      vi.useFakeTimers();
+      const press = { bubbles: true, cancelable: true, pointerType: "touch" };
+      fire(bullet, new dom.PointerEvent("pointerdown", press) as never);
+      act(() => void vi.advanceTimersByTime(500));
+      fire(bullet, new dom.PointerEvent("pointerup", press) as never);
+      // A tap on Undo, say, sooner than the lift's click could still arrive.
+      fire(container, new dom.PointerEvent("pointerdown", press) as never);
+      const tap = new dom.MouseEvent("click", { bubbles: true, cancelable: true });
+      container.dispatchEvent(tap as unknown as Event);
+      expect(tap.defaultPrevented).toBe(false);
+    });
+
+    it("a finger held still, then moved, puts the menu away and drags the row", async () => {
+      const bullet = await renderRefRow(treeKey());
       vi.useFakeTimers();
       const press = { bubbles: true, cancelable: true, pointerType: "touch", button: 0 };
       fire(
@@ -397,17 +414,26 @@ describe("reference-row bullet click parity", () => {
         new dom.PointerEvent("pointerdown", { ...press, clientX: 4, clientY: 4 }) as never,
       );
       act(() => void vi.advanceTimersByTime(500));
-      expect(isOpenOnRow()).toBe(true);
+      expect(useUiStore.getState().nodePaletteOpen).toBe(true);
+      expect(ghost()).toBeNull();
       const travelled = { ...press, clientX: 4, clientY: 60 };
       // A touch is captured by what it pressed: its moves and its lift go to the bullet.
       fire(bullet, new dom.PointerEvent("pointermove", travelled) as never);
-      expect(dom.document.querySelector('[data-row-drag-ghost="true"]')).toBeNull();
+      expect(ghost()).not.toBeNull();
+      expect(useUiStore.getState().nodePaletteOpen).toBe(false);
+      // The page does not scroll under a held finger.
+      const scroll = new dom.Event("touchmove", { bubbles: true, cancelable: true });
+      bullet.dispatchEvent(scroll as unknown as Event);
+      expect(scroll.defaultPrevented).toBe(true);
       fire(bullet, new dom.PointerEvent("pointerup", travelled) as never);
-      // The menu's hold on the lift's click ends.
+      expect(ghost()).toBeNull();
+      // Its lift's click is the drag's: it toggles nothing.
+      clickBullet(bullet);
+      expect(rowClosed("n.root-a")).toBe(true);
       act(() => void vi.advanceTimersByTime(400));
     });
 
-    it("a finger that travels before it is held picks the row up, and lifts with no tap", async () => {
+    it("a finger that travels before it is held is the page's: no menu, no drag", async () => {
       const bullet = await renderRefRow(treeKey());
       vi.useFakeTimers();
       const press = { bubbles: true, cancelable: true, pointerType: "touch", button: 0 };
@@ -417,16 +443,32 @@ describe("reference-row bullet click parity", () => {
       );
       act(() => void vi.advanceTimersByTime(100));
       const travelled = { ...press, clientX: 4, clientY: 60 };
-      // A touch is captured by what it pressed: its moves and its lift go to the bullet.
       fire(bullet, new dom.PointerEvent("pointermove", travelled) as never);
-      expect(dom.document.querySelector('[data-row-drag-ghost="true"]')).not.toBeNull();
-      fire(bullet, new dom.PointerEvent("pointerup", travelled) as never);
-      expect(dom.document.querySelector('[data-row-drag-ghost="true"]')).toBeNull();
-      // Its lift's click is the drag's: it toggles nothing, and no menu opened.
-      clickBullet(bullet);
+      const scroll = new dom.Event("touchmove", { bubbles: true, cancelable: true });
+      bullet.dispatchEvent(scroll as unknown as Event);
+      expect(scroll.defaultPrevented).toBe(false);
       act(() => void vi.advanceTimersByTime(500));
+      expect(ghost()).toBeNull();
       expect(useUiStore.getState().nodePaletteOpen).toBe(false);
-      expect(rowClosed("n.root-a")).toBe(true);
+      fire(bullet, new dom.PointerEvent("pointercancel", travelled) as never);
+    });
+
+    it("a pen drags at once, and the page does not scroll under it", async () => {
+      const bullet = await renderRefRow(treeKey());
+      const press = { bubbles: true, cancelable: true, pointerType: "pen", button: 0 };
+      fire(
+        bullet,
+        new dom.PointerEvent("pointerdown", { ...press, clientX: 4, clientY: 4 }) as never,
+      );
+      const scroll = new dom.Event("touchmove", { bubbles: true, cancelable: true });
+      bullet.dispatchEvent(scroll as unknown as Event);
+      expect(scroll.defaultPrevented).toBe(true);
+      const travelled = { ...press, clientX: 4, clientY: 60 };
+      fire(bullet, new dom.PointerEvent("pointermove", travelled) as never);
+      expect(ghost()).not.toBeNull();
+      expect(useUiStore.getState().nodePaletteOpen).toBe(false);
+      fire(bullet, new dom.PointerEvent("pointercancel", travelled) as never);
+      expect(ghost()).toBeNull();
     });
 
     it("a projected row's bullet picks nothing up: it has no place of its own to leave", async () => {
@@ -440,7 +482,7 @@ describe("reference-row bullet click parity", () => {
         bullet,
         new dom.PointerEvent("pointermove", { ...press, clientX: 4, clientY: 60 }) as never,
       );
-      expect(dom.document.querySelector('[data-row-drag-ghost="true"]')).toBeNull();
+      expect(ghost()).toBeNull();
       fire(
         bullet,
         new dom.PointerEvent("pointerup", { ...press, clientX: 4, clientY: 60 }) as never,

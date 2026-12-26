@@ -1,0 +1,8 @@
+{
+  "reason": "compactStage and useStageSize, how a page measures the frame it floats its chrome over and calls it compact, moved from @kb/canvas-ui to the kit so the graph's frame reads the one answer the canvas does.",
+  "raise": {
+    "surface": {
+      "@kb/ui-sdk": 2
+    }
+  }
+}

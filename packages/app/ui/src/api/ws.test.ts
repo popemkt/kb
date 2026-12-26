@@ -112,6 +112,18 @@ describe("KbWsClient", () => {
     expect(h.server.received("watch-tx")).toEqual([{ op: "watch-tx", enabled: true }]);
   });
 
+  it("stays closed through every try to reconnect, and opens when one does", () => {
+    const h = makeHarness();
+    h.client.connect();
+    h.server.accept(0);
+    h.server.drop();
+    expect(h.client.status).toBe("closed");
+    vi.advanceTimersByTime(100);
+    expect(h.client.status).toBe("closed");
+    h.server.accept(0);
+    expect(h.client.status).toBe("open");
+  });
+
   it("carries the graph stream to the replica without reading it", () => {
     const h = makeHarness();
     h.client.connect();

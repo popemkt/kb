@@ -1,6 +1,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "../lib/cn";
+import { useRowTab } from "./row-tab";
 
 /**
  * How big an icon button is: its box and the glyph inside it, together.
@@ -35,8 +36,9 @@ interface IconButtonProps extends Omit<
  * Every icon-only control draws this box, so a remove "×" and an add "+"
  * side by side are the same size, the same box and the same hover — they
  * used to be two hand-rolled buttons with a box and a glyph each, and sat a
- * pixel apart at two sizes. A caller's `className` places the button (or
- * reveals it on its group's hover); it never restyles the box.
+ * pixel apart at two sizes. A caller's `className` places the button; it never restyles
+ * the box. A button its box shows on hover stands in a `Reveal`, which gives
+ * it a finger's width to press.
  */
 export function IconButton({
   label,
@@ -48,6 +50,7 @@ export function IconButton({
   ...rest
 }: IconButtonProps) {
   const { box, glyph } = SIZES[size];
+  const tab = useRowTab();
   return (
     <button
       type="button"
@@ -55,15 +58,13 @@ export function IconButton({
       title={title ?? label}
       className={cn(
         "flex shrink-0 cursor-pointer items-center justify-center rounded-sm",
-        // `transition` covers opacity too, so a caller that reveals the button
-        // on hover fades it in without restating the transition.
-        "text-foreground/40 transition duration-100",
-        "hover:bg-foreground/[0.06] hover:text-foreground/70",
-        "aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground/80",
-        "outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+        "text-mark-foreground transition duration-100",
+        "hover:bg-foreground/[0.06] hover:text-muted-foreground",
+        "aria-pressed:bg-foreground/[0.08] aria-pressed:text-foreground",
         box,
         className,
       )}
+      tabIndex={tab}
       data-icon-button={size}
       {...rest}
     >

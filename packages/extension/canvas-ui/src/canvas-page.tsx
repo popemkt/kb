@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   type CanvasDoc,
   type CanvasItemLink,
@@ -32,13 +32,13 @@ import {
 } from "@kb/canvas";
 
 import {
+  lazy,
   browserHost,
   cn,
   navigate,
   NotFound,
   useAppearance,
   useAnswered,
-  useGeneration,
   useNodes,
   useReplicaQueries,
   useSchema,
@@ -46,6 +46,8 @@ import {
   createViewLayout,
   type PointerKind,
   createViewEvents,
+  compactStage,
+  useStageSize,
 } from "@kb/ui-sdk";
 import { useCanvasProjection } from "./use-canvas-projection";
 import { CanvasOverlays } from "./canvas-overlays";
@@ -53,8 +55,6 @@ import { CanvasShortcutsSheet } from "./canvas-shortcuts-sheet";
 import { CanvasStage } from "./canvas-stage";
 import { CanvasViewWidget } from "./canvas-view-widget";
 import { CanvasDock } from "./canvas-dock";
-import { compactStage } from "./canvas-stage-layout";
-import { useStageSize } from "./use-stage-size";
 import { CanvasStylePanel } from "./canvas-style-panel";
 import { CanvasLaserLayer } from "./canvas-laser-layer";
 import { useCanvasCamera } from "./use-canvas-camera";
@@ -137,7 +137,6 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
   const nodes = useNodes();
   const schema = useSchema();
   const queries = useReplicaQueries();
-  const rev = useGeneration();
   const canvasNode = nodes.get(canvasId);
 
   const [pointerState, setPointerState] = useReducer(
@@ -156,12 +155,11 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
     doc,
     docRef,
     cancelPreview,
-    schedulePersist,
+    editDoc,
     previewDoc,
-    flushPersist,
     undo: undoCanvasDoc,
     redo: redoCanvasDoc,
-  } = useCanvasDoc({ canvasId, canvasNode, nodes, rev, isInteracting });
+  } = useCanvasDoc({ canvasId, canvasNode, isInteracting });
   const { camera, setCamera } = useCanvasCamera({ canvasId, viewNode, nodes });
   const appearance = useAppearance();
   const { pan, marqueeRect, snapGuides } = pointerState;
@@ -244,10 +242,9 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
       }
       if (!next.doc) return;
       if (next.persist === "silent") previewDoc(next.doc);
-      else if (next.persist === "flush") void flushPersist(next.doc);
-      else if (next.persist === "history") schedulePersist(next.doc);
+      else if (next.persist === "history") editDoc(next.doc);
     },
-    [cancelPreview, flushPersist, schedulePersist, previewDoc, setSelection],
+    [cancelPreview, editDoc, previewDoc, setSelection],
   );
 
   /** Where the pointer last was over either projection: where a modal transform begins. */
@@ -303,7 +300,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
   };
   const pictures = useCanvasPictures({
     docRef,
-    schedulePersist,
+    editDoc,
     setSelection,
     upload: (file) => browserHost().writes.uploadAsset(file),
     camera: projection.camera,
@@ -361,8 +358,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
     panning,
     toolState,
     dispatchPointer,
-    schedulePersist,
-    flushPersist,
+    editDoc,
     setPickerOpen,
     choose,
     edit: openEditor,
@@ -501,7 +497,8 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
     const at =
       act === "start" ? 0 : Math.max(0, Math.min(frames.length - 1, (presenting ?? 0) + step));
     const frame = act === "stop" ? undefined : frames[at];
-    setPresentId(frame?.id ?? null);
+    // Its bar stands, and the selection's are gone, before the slide is framed clear of them.
+    flushSync(() => setPresentId(frame?.id ?? null));
     if (frame !== undefined) viewport.faceOn(frame);
   };
   const applyIntent = useCanvasKeyboard({
@@ -522,7 +519,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
     byId,
     docRef,
     selRef,
-    schedulePersist,
+    editDoc,
     undoCanvasDoc,
     redoCanvasDoc,
     setSelection,
@@ -545,7 +542,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
     docRef,
     nodes: schema,
     queries,
-    flushPersist,
+    editDoc,
     setSelection,
   });
 
@@ -591,7 +588,8 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
 
       <div
         ref={stageRef}
-        className="relative min-h-0 flex flex-1"
+        // A press here takes items and tools, never their words: what is text to select says so (`select-text`).
+        className="relative min-h-0 flex flex-1 select-none"
         onDragOver={pictures.onDragOver}
         onDrop={pictures.onDrop}
       >
@@ -658,10 +656,10 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
             onEdgeLabelCommit={(edge, label) => {
               const updated = { ...edge, label: label || undefined };
               if (!label) delete updated.label;
-              schedulePersist(upsertCanvasEdge(docRef.current, updated));
+              editDoc(upsertCanvasEdge(docRef.current, updated));
             }}
             onCardSelect={(card) => setSelection(selNode(card.id))}
-            onCardChange={(card) => schedulePersist(upsertCanvasNode(docRef.current, card))}
+            onCardChange={(card) => editDoc(upsertCanvasNode(docRef.current, card))}
             onResizeStart={startResize}
             onRotateStart={startRotate}
             onPortDown={startEdge}
@@ -735,7 +733,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
           rig={projection.rig}
           size={() => projection.camera().size}
           onEdit={faces.onEdit}
-          onChange={(item) => schedulePersist(upsertCanvasNode(docRef.current, item))}
+          onChange={(item) => editDoc(upsertCanvasNode(docRef.current, item))}
         />
         <CanvasDock
           compact={compact}
@@ -763,12 +761,12 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
             world={world}
             pages={pages.filter((page) => page.id !== canvasId)}
             onFollow={follow}
-            onItemChange={(item) => schedulePersist(editItem(docRef.current, item))}
+            onItemChange={(item) => editDoc(editItem(docRef.current, item))}
             refFields={refFields}
             onModeChange={(mode) => void onModeChange(mode)}
             onFieldChange={(fieldId) => void onFieldChange(fieldId)}
-            onDelete={() => void onDeleteEdge()}
-            onEdgeChange={(edge) => schedulePersist(upsertCanvasEdge(docRef.current, edge))}
+            onDelete={onDeleteEdge}
+            onEdgeChange={(edge) => editDoc(upsertCanvasEdge(docRef.current, edge))}
           />
           <CanvasCommentList
             comments={comments}
@@ -839,7 +837,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
           onBringToFront={() => applyIntent({ type: "order", order: "front" })}
           onSendToBack={() => applyIntent({ type: "order", order: "back" })}
           onDeleteSelection={() => {
-            schedulePersist(deleteSelected(docRef.current, selection));
+            editDoc(deleteSelected(docRef.current, selection));
             setSelection(EMPTY_SELECTION);
           }}
           onPickNode={addKbNode}

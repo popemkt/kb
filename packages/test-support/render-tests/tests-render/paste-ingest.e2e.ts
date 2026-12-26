@@ -87,6 +87,37 @@ test("a pasted list becomes nodes after the row, nested as it nests", async ({ p
     .toEqual(["A host row", ["one", ["nested"]], "two"]);
 });
 
+test("a list that names tags, fields and nodes kb does not have lands, and says so", async ({
+  page,
+  request,
+}) => {
+  const row = await editNewRow(page, request, "Issues");
+  await paste(
+    page,
+    row,
+    "- Fix login #123\n  - owner:: Sam\n- Colours #design\n- See [[Project Apollo]]",
+  );
+  await expect
+    .poll(() => rowsFrom(request, row))
+    .toEqual([
+      "Issues",
+      ["Fix login #123", ["owner:: Sam"]],
+      "Colours #design",
+      "See Project Apollo",
+    ]);
+  await expect(
+    page.getByText(
+      "Pasted 4 nodes. #123 and #design are not tags here; owner:: Sam fits no field here; Project Apollo is not a link here, so they stayed as text.",
+    ),
+  ).toBeVisible();
+  // The row with rows under it lands open, and the caret is at the end of the last row.
+  await expect(page.getByText("owner:: Sam", { exact: true })).toBeVisible();
+  const last = (await stored(request, ROOT)).children.at(-1) ?? "";
+  await expect(page.locator(`[data-node-id="${last}"][data-active="true"]`)).toBeVisible();
+  await page.keyboard.type("!");
+  await expect.poll(async () => (await stored(request, last)).text).toBe("See Project Apollo!");
+});
+
 test("a list pasted into an empty row takes its place", async ({ page, request }) => {
   const before = (await stored(request, ROOT)).children.length;
   const row = await editNewRow(page, request, "");

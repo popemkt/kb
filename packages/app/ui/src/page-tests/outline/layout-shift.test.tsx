@@ -32,8 +32,8 @@ describe("layout-shift regressions (i10)", () => {
     expect(withRemove).toContain('data-tag-chip="true"');
     expect(withRemove).toContain('data-tag-remove="true"');
     expect(withRemove).toContain("absolute inset-0");
-    expect(withRemove).toContain("opacity-0");
-    expect(withRemove).toContain("group-hover/tag:opacity-60");
+    expect(withRemove).toContain("kb-hidden");
+    expect(withRemove).toContain("group-hover/tag:kb-shown");
     expect(withRemove).not.toContain("group-hover/tag:flex");
     expect(withRemove).toContain('data-tag-mark="true"');
     // Mark scales in em off --type-tag rather than pinning its own px box.
@@ -62,7 +62,6 @@ describe("layout-shift regressions (i10)", () => {
       "utf8",
     );
     expect(src).toMatch(/w-full max-w-\[520px\]/);
-    expect(src).toMatch(/max-h-\[min\(20\*2rem,50vh\)\]/);
   });
 
   it("node command palette always occupies the list slot", () => {

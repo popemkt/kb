@@ -147,17 +147,15 @@ describe("a node's description line", () => {
     );
   const focused = () => dom.window.document.activeElement;
 
-  async function press(key: string, init: { shiftKey?: boolean } = {}) {
-    await act(async () => {
-      editable().dispatchEvent(
-        new dom.window.KeyboardEvent("keydown", {
-          key,
-          ...init,
-          bubbles: true,
-          cancelable: true,
-        }) as unknown as Event,
-      );
-    });
+  async function press(key: string, init: { shiftKey?: boolean } = {}): Promise<Event> {
+    const event = new dom.window.KeyboardEvent("keydown", {
+      key,
+      ...init,
+      bubbles: true,
+      cancelable: true,
+    }) as unknown as Event;
+    await act(async () => void editable().dispatchEvent(event));
+    return event;
   }
 
   /**
@@ -223,10 +221,12 @@ describe("a node's description line", () => {
     expect(focused()).toBe(row());
   });
 
-  it("goes on to the row's first field value when Tab leaves it empty", async () => {
+  it("leaves Tab to the page, and goes when Tab leaves it empty", async () => {
     await openEmpty();
-    await press("Tab");
-    await focusOut();
+    const tab = await press("Tab");
+    expect(tab.defaultPrevented).toBe(false);
+    // The browser moves the focus on, to the next stop: the row's first value here.
+    await focusOut(fieldValue());
     expect(focused()).toBe(fieldValue());
     expect(line()).toBeNull();
   });

@@ -137,14 +137,14 @@ describe("a highlighter's stroke", () => {
 
   test("is wide, translucent and yellow unless its paint names a colour; its ends round", () => {
     const [pen, mark] = [itemPaint(plain), itemPaint(marker)];
-    expect(mark.chrome?.outline?.width).toBeGreaterThan(4 * (pen.chrome?.outline?.width ?? 0));
+    expect(mark.chrome.outline?.width).toBeGreaterThan(4 * (pen.chrome.outline?.width ?? 0));
     expect(mark.opacity).toBeLessThan(pen.opacity);
-    expect(mark.chrome?.stroke.of).toEqual({ kind: "palette", id: "3" });
-    expect(itemPaint({ ...marker, color: "5" }).chrome?.stroke.of).toEqual({
+    expect(mark.chrome.stroke.of).toEqual({ kind: "palette", id: "3" });
+    expect(itemPaint({ ...marker, color: "5" }).chrome.stroke.of).toEqual({
       kind: "palette",
       id: "5",
     });
-    expect([pen.chrome?.round, mark.chrome?.round]).toEqual([true, true]);
+    expect([pen.chrome.round, mark.chrome.round]).toEqual([true, true]);
   });
 
   test("goes behind what lies with it, and in its frame stays over the frame", () => {

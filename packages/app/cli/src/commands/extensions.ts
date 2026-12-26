@@ -59,13 +59,13 @@ import {
 import {
   invokeCliEffect,
   ACTION_INVOKE_WIRE,
-  EXIT_OK,
   cliAction,
   kbAction,
   report,
   outputLines,
   type GlobalOpts,
 } from "../command.ts";
+import { EXIT_OK } from "../exit.ts";
 import { formatMode } from "../format.ts";
 
 const FootprintOutput = z.object({ rows: z.array(FootprintRowSchema) });

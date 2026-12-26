@@ -12,6 +12,7 @@ import { create } from "zustand";
 import {
   getPath,
   inScope,
+  isSpent,
   navigate,
   type OutlineLocation,
   outlineLocationOf,
@@ -21,6 +22,7 @@ import {
   subscribePath,
   type GraphChange,
   EMPTY_PROJECTION,
+  type PageEntry,
   type PageGraphState,
   type PageProjection,
   PageProjectionService,
@@ -34,11 +36,11 @@ import {
   type QueryAnswers,
   ReplicaQueries,
 } from "@kb/ui-sdk";
+import type { GraphLoadSource } from "@/api/graph";
 import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
 import { resolveScope } from "@/lib/ontology-scope";
-import { mergeTx } from "@/lib/tx";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
 import { useUiStore } from "@/stores/ui.store";
@@ -65,10 +67,52 @@ function answersOver(index: RemoteIndex): QueryAnswers {
   return queries;
 }
 
-/** One write, as the inverse-invocation pair that undoes and redoes it. */
-interface UndoEntry {
-  undo: ActionRequest[];
-  redo: ActionRequest[];
+/**
+ * One write of the page's in its history: the actions that take it back, and,
+ * once it is taken back, those that make it again. The entry is the write's
+ * identity: it stays the same as it moves between the stacks. A row's own
+ * history reads where the person was and the caret went (`PageEntry`).
+ */
+export interface UndoEntry extends PageEntry {
+  inverse: readonly ActionRequest[];
+  /**
+   * It was refused when it was last tried, and the person was told. It keeps
+   * its place and is tried again, since what refused it may be taken back by
+   * then. `now`: refused as it was tried, so a press tries it first and goes on
+   * past it when it is refused again. `later`: refused by the server, after the
+   * press that tried it was over, so no press can both try it and go on: the
+   * next one goes past it untried, and the one after tries it.
+   */
+  refused?: "now" | "later" | undefined;
+}
+
+/** Which way a press goes through the history. */
+export type HistoryDirection = "undo" | "redo";
+
+/** What one press of undo or redo tries, in this order: the steps `again`, then `entry`. */
+export interface HistoryStep {
+  /**
+   * The newest step not refused before, or null. It is counted as taken from
+   * the press on (it is in the other stack), so the next press finds the one
+   * before it.
+   */
+  readonly entry: UndoEntry | null;
+  /** The steps newer than `entry` that were refused before and are to be tried again, newest first. */
+  readonly again: readonly UndoEntry[];
+  /** The stack as the press found it, which says where a step goes back to. */
+  readonly found: readonly UndoEntry[];
+}
+
+/** The steps of a stack that stand: what a row's own history reads of the page's. */
+export const standing = (stack: readonly UndoEntry[]): UndoEntry[] =>
+  stack.filter((entry) => entry.refused === undefined);
+
+/** Typing in one node's text, made while `mark` was the history's last entry (null: it had none). */
+interface Typing {
+  readonly nodeId: string;
+  readonly mark: UndoEntry | null;
+  readonly before: string;
+  readonly after: string;
 }
 
 /**
@@ -83,8 +127,8 @@ interface GraphState extends PageGraphState {
   /** The replica: its node set here, its engine in a worker (`replicaOver`). */
   readonly index: RemoteIndex | null;
   rev: number;
-  loadSource: "api" | "fixtures" | null;
-  loadError: string | null;
+  /** Whose graph this is; null while the page has not loaded. */
+  loadSource: GraphLoadSource | null;
   /** Non-fatal resolution warnings (cycle, bad EDN, unknown ref, cap). */
   ontologyWarnings: string[];
   /** rootNodeId to return to when the scope is left. */
@@ -96,7 +140,7 @@ interface GraphState extends PageGraphState {
   hydrateFromWire: (
     nodes: WireNode[],
     rev: number,
-    source: "api" | "fixtures",
+    source: GraphLoadSource,
     virtual?: readonly string[],
   ) => void;
   /** Apply node-level delta (optimistic edits + WS tx); `virtual` is the virtual set, when it moved. */
@@ -123,10 +167,32 @@ interface GraphState extends PageGraphState {
   search: (query: string) => Array<{ id: string; text: string }>;
   /** Push an undo entry (trims redo tail). */
   recordUndo: (entry: UndoEntry) => void;
-  /** Pop undoStack and move the same inverse-invocation pair to redoStack. */
-  applyUndo: () => UndoEntry | null;
-  /** Pop redoStack and move the same inverse-invocation pair to undoStack. */
-  applyRedo: () => UndoEntry | null;
+  /** What a press of `direction` tries (`HistoryStep`); null when there is nothing to try. */
+  beginStep: (direction: HistoryDirection) => HistoryStep | null;
+  /** `entry`, refused before, was taken after all: it goes to the other stack. */
+  stepOver: (direction: HistoryDirection, entry: UndoEntry) => void;
+  /** `entry` was not taken: it goes back to its place among `found`, the stack it was tried from. */
+  stepBack: (direction: HistoryDirection, entry: UndoEntry, found: HistoryStep["found"]) => void;
+  /**
+   * Record a keystroke's text. It waits outside the history while the row is
+   * edited, whose own text undo covers it (`joinTyping`).
+   */
+  recordTyping: (typed: Typing) => void;
+  /**
+   * Put the typing of every row but `edited`, the node whose text is being
+   * edited now (null: none), into the history where it was done.
+   */
+  joinTyping: (edited: string | null) => void;
+  /** Whether `edited`'s text was typed in since the history's last entry, and that is still there. */
+  typedLast: (edited: string | null) => boolean;
+  /** Drop the entry of a write that was refused itself: there is nothing to take back or make again. */
+  dropUndo: (entry: UndoEntry) => void;
+  /**
+   * Leave `id` out of the history: the empty row a gesture made has gone
+   * again with nothing in it (`PageGraphPort.drop`), so taking the gesture
+   * back, or making it again, does the rest of what it did, if anything.
+   */
+  forgetNode: (id: string) => void;
 }
 
 /** Data half of `GraphState` — every member that is not a function. */
@@ -142,7 +208,6 @@ export const initialGraphState: GraphStateData = {
   queries: null,
   rev: 0,
   loadSource: null,
-  loadError: null,
   rootNodeId: WORKSPACE_ROOT_ID,
   homeRootId: WORKSPACE_ROOT_ID,
   ontologyId: null,
@@ -184,19 +249,8 @@ export function providePageProjection(next: PageProjection): void {
  */
 export function withdrawPageProjection(leaving: PageProjection): void {
   if (pageProjection() !== leaving) return;
-  leavePage(leaving);
+  leaving.leave();
   installed.withdraw(leaving);
-}
-
-/**
- * The page is about to leave where it stands: `projection` lets go of its
- * focus, and the empty row it minted there, if any, is pruned while the page
- * still shows it — a transaction of this store's own, which the projection
- * follows like any other.
- */
-function leavePage(projection: PageProjection = pageProjection()): void {
-  const minted = projection.leave(now());
-  if (minted !== null) applyTx([], [minted]);
 }
 
 /** What the page shows of the graph now (`shownNodesOf`), each row at its default collapse. */
@@ -267,11 +321,12 @@ export function replaceGraph(next: GraphStateData): void {
 function hydrateFromWire(
   wireNodes: WireNode[],
   rev: number,
-  source: "api" | "fixtures",
+  source: GraphLoadSource,
   virtual: readonly string[] = [],
 ): void {
   // A fresh load starts unscoped; App re-applies the URL scope after.
   now().index?.close();
+  typing = [];
   const served = new Set(virtual);
   const index = replicaOver(wireNodes.filter((node) => !served.has(node.id)));
   const queries = answersOver(index);
@@ -286,12 +341,11 @@ function hydrateFromWire(
     arrived: () => useUiStore.getState().noteEvent("arrivals"),
   });
   moveTo("load", {
-    wireNodes,
+    wireNodes: [...index.allNodes()],
     index,
     queries,
     rev,
     loadSource: source,
-    loadError: null,
     rootNodeId: WORKSPACE_ROOT_ID,
     homeRootId: WORKSPACE_ROOT_ID,
     ontologyId: null,
@@ -308,41 +362,39 @@ function applyTx(
   deletes: string[],
   opts?: { rev?: number; virtual?: readonly WireNode[] },
 ): void {
-  const prev = now();
   ingestBrowserTx({ upserts, deletes }, opts?.virtual);
-  const wireNodes = mergeTx(prev.wireNodes, upserts, deletes);
-  const scope = scopeFields(wireNodes, prev.ontologyId, prev.queries);
-  const next = { wireNodes, ontologyId: prev.ontologyId, ...scope };
-  moveTo("tx", {
-    ...next,
-    rev: opts?.rev ?? prev.rev,
-    rootNodeId: clampedRoot(next, prev),
-  });
+  followIndex("tx", opts?.rev);
 }
 
 function syncFromIndex(): void {
+  followIndex("sync");
+}
+
+/**
+ * Move to the node set the index holds, once a write or a snapshot has
+ * reached it: what the page shows is every node the index answers over, its
+ * virtual ones included, in the index's order, which a write keeps.
+ */
+function followIndex(change: "tx" | "sync" | "resync", rev?: number): void {
   const prev = now();
   if (prev.index === null) return;
-  // What the page shows is every node the index answers over, its virtual ones included.
   const wireNodes = [...prev.index.allNodes()];
   const scope = scopeFields(wireNodes, prev.ontologyId, prev.queries);
   const next = { wireNodes, ontologyId: prev.ontologyId, ...scope };
-  moveTo("sync", { ...next, rootNodeId: clampedRoot(next, prev) });
+  moveTo(change, { ...next, rev: rev ?? prev.rev, rootNodeId: clampedRoot(next, prev) });
 }
 
 function refreshFromWire(wireNodes: WireNode[], rev: number, virtual?: readonly WireNode[]): void {
-  const prev = now();
-  if (prev.index !== null) installBrowserNodes(wireNodes, virtual);
-  const scope = scopeFields(wireNodes, prev.ontologyId, prev.queries);
-  const next = { wireNodes, ontologyId: prev.ontologyId, ...scope };
-  moveTo("resync", { ...next, rev, rootNodeId: clampedRoot(next, prev) });
+  if (now().index === null) return;
+  installBrowserNodes(wireNodes, virtual);
+  followIndex("resync", rev);
 }
 
 // Where the page stands: the scope and the zoom.
 
 function setOntologyScope(id: string | null): void {
   if (now().ontologyId === id) return;
-  leavePage();
+  pageProjection().leave();
   moveTo("scope", scopeMove(now(), id));
 }
 
@@ -416,18 +468,17 @@ function reach(id: string): boolean {
 
 /** Leave the scope by `move` (`reachMove`), saying so. */
 function leaveScopeBy(move: Partial<GraphStateData>): void {
-  leavePage();
+  pageProjection().leave();
   moveTo("scope", move);
   toast("Left the ontology to follow that node");
 }
 
 /**
  * Stand the page at `rootNodeId`: the projection lets go of where the page
- * is, then lands at where it will be, then this store moves, in one write.
+ * is, then this store moves, in one write.
  */
-function standAt(at: "zoom" | "home", rootNodeId: string): void {
-  leavePage();
-  pageProjection().arrive(at, { ...now(), rootNodeId });
+function standAt(rootNodeId: string): void {
+  pageProjection().leave();
   useGraphStore.setState({ rootNodeId });
 }
 
@@ -460,7 +511,7 @@ function zoomHome(): void {
 function standAtLocation(at: OutlineLocation): void {
   const { rootNodeId, homeRootId } = now();
   const target = at.zoom ?? homeRootId;
-  if (target !== rootNodeId) standAt(at.zoom === null ? "home" : "zoom", target);
+  if (target !== rootNodeId) standAt(target);
 }
 
 /**
@@ -536,26 +587,169 @@ function recordUndo(entry: UndoEntry): void {
   }));
 }
 
-function applyUndo(): UndoEntry | null {
-  const st = now();
-  const entry = st.undoStack[st.undoStack.length - 1];
-  if (!entry) return null;
-  useGraphStore.setState((s) => ({
-    undoStack: s.undoStack.slice(0, -1),
-    redoStack: [...s.redoStack.slice(-(UNDO_DEPTH - 1)), entry],
-  }));
-  return entry;
+/** The stack a press of `direction` takes from, and the one what it takes goes to. */
+function stacks(direction: HistoryDirection): { from: UndoEntry[]; to: UndoEntry[] } {
+  const { undoStack, redoStack } = now();
+  return direction === "undo"
+    ? { from: undoStack, to: redoStack }
+    : { from: redoStack, to: undoStack };
 }
 
-function applyRedo(): UndoEntry | null {
-  const st = now();
-  const entry = st.redoStack[st.redoStack.length - 1];
-  if (!entry) return null;
+function setStacks(direction: HistoryDirection, from: UndoEntry[], to: UndoEntry[]): void {
+  const [left, gained] = [from.slice(-UNDO_DEPTH), to.slice(-UNDO_DEPTH)];
+  useGraphStore.setState(
+    direction === "undo"
+      ? { undoStack: left, redoStack: gained }
+      : { undoStack: gained, redoStack: left },
+  );
+}
+
+function beginStep(direction: HistoryDirection): HistoryStep | null {
+  const { from: found, to } = stacks(direction);
+  const at = found.findLastIndex((entry) => entry.refused === undefined && !isSpent(entry));
+  const newer = found
+    .slice(at + 1)
+    .filter((entry) => entry.refused !== undefined && !isSpent(entry));
+  const again = newer.filter((entry) => at < 0 || entry.refused === "now");
+  // Those this press goes past are the next one's to try.
+  for (const entry of newer) entry.refused = "now";
+  // A step with nothing to write goes along with the one below it, unasked.
+  const taken = found.slice(Math.max(at, 0)).filter((entry) => !newer.includes(entry));
+  if (taken.length > 0) {
+    const left = found.filter((entry) => !taken.includes(entry));
+    setStacks(direction, left, [...to, ...taken.toReversed()]);
+  }
+  const entry = found[at] ?? null;
+  return entry === null && again.length === 0 ? null : { entry, again: again.toReversed(), found };
+}
+
+function stepOver(direction: HistoryDirection, entry: UndoEntry): void {
+  const { from, to } = stacks(direction);
+  setStacks(
+    direction,
+    from.filter((held) => held !== entry),
+    [...to, entry],
+  );
+}
+
+function stepBack(
+  direction: HistoryDirection,
+  entry: UndoEntry,
+  found: HistoryStep["found"],
+): void {
+  const { from, to } = stacks(direction);
+  const below = new Set(found.slice(0, found.indexOf(entry)));
+  const left = from.filter((held) => held !== entry);
+  const at = left.findLastIndex((held) => below.has(held)) + 1;
+  setStacks(
+    direction,
+    left.toSpliced(at, 0, entry),
+    to.filter((held) => held !== entry),
+  );
+}
+
+/**
+ * The typing not in the history yet, in order. It is no state of the store's:
+ * nothing draws it, and a keystroke tells no one of it.
+ */
+let typing: readonly Typing[] = [];
+
+function recordTyping(typed: Typing): void {
+  const at = typing.findLastIndex((run) => run.nodeId === typed.nodeId && run.mark === typed.mark);
+  const run = typing[at];
+  // Typing goes on from the text it left; from another text, someone else wrote between.
+  typing =
+    run?.after === typed.before
+      ? typing.with(at, { ...run, after: typed.after })
+      : [...typing, typed];
+}
+
+function joinTyping(edited: string | null): void {
+  const left = typing.filter((run) => run.nodeId !== edited);
+  if (left.length === 0) return;
+  typing = typing.filter((run) => run.nodeId === edited);
+  const undoStack = [...now().undoStack];
+  /** The last entry put after each mark: the next run goes after it. */
+  const placed = new Map<UndoEntry | null, UndoEntry>();
+  for (const { nodeId: id, mark, before: text, after: expectedText } of left) {
+    // Typed and taken back again: there is nothing to undo.
+    if (text === expectedText) continue;
+    const entry = { inverse: [{ id: "node.update", input: { id, text, expectedText } }] };
+    const after = placed.get(mark) ?? mark;
+    const at = after === null ? -1 : undoStack.indexOf(after);
+    // An entry that is gone says nothing of where: the typing is the last thing done.
+    undoStack.splice(after !== null && at === -1 ? undoStack.length : at + 1, 0, entry);
+    placed.set(mark, entry);
+  }
+  if (placed.size === 0) return;
+  useGraphStore.setState({ undoStack: undoStack.slice(-UNDO_DEPTH), redoStack: [] });
+}
+
+function typedLast(edited: string | null): boolean {
+  const last = standing(now().undoStack).at(-1) ?? null;
+  return typing.some(
+    (run) => run.nodeId === edited && run.mark === last && run.before !== run.after,
+  );
+}
+
+function dropUndo(entry: UndoEntry): void {
+  // A press may have taken it already: with nothing to write, it goes back nowhere (`takeStep`).
+  entry.inverse = [];
   useGraphStore.setState((s) => ({
-    redoStack: s.redoStack.slice(0, -1),
-    undoStack: [...s.undoStack.slice(-(UNDO_DEPTH - 1)), entry],
+    undoStack: s.undoStack.filter((held) => held !== entry),
+    redoStack: s.redoStack.filter((held) => held !== entry),
   }));
-  return entry;
+}
+
+/** Whether `row`, as an action names it or puts it back, is node `id`. */
+const isNode = (row: unknown, id: string): row is object =>
+  typeof row === "object" && row !== null && "id" in row && row.id === id;
+
+/** Whether `row`, as an action says it, has words in it or rows under it. */
+const isFilled = (row: object): boolean =>
+  ("text" in row && row.text !== "") ||
+  ("children" in row && Array.isArray(row.children) && row.children.length > 0);
+
+/**
+ * What is left of `action` once the empty row `id` is gone, or null when
+ * nothing is: the row is not added, changed, moved or deleted, nor put back
+ * empty (`node.restore`). Put back with something in it, it is not the row
+ * that went, and nothing of what it held may be lost.
+ */
+function leftOf(action: ActionRequest, id: string): ActionRequest | null {
+  const { input } = action;
+  if (typeof input !== "object" || input === null) return action;
+  if (!("nodes" in input && Array.isArray(input.nodes))) return isNode(input, id) ? null : action;
+  const put: readonly unknown[] = input.nodes;
+  const nodes = put.filter((node) => !isNode(node, id) || isFilled(node));
+  if (nodes.length === put.length) return action;
+  return nodes.length === 0 ? null : { ...action, input: { ...input, nodes } };
+}
+
+/** Whether `action` puts words in node `id`, or a row under it. */
+function fillsNode({ input }: ActionRequest, id: string): boolean {
+  if (typeof input !== "object" || input === null) return false;
+  if ("parent" in input && input.parent === id) return true;
+  return isNode(input, id) && isFilled(input);
+}
+
+function forgetNode(id: string): void {
+  typing = typing.filter((run) => run.nodeId !== id);
+  const { undoStack, redoStack } = now();
+  // An entry is its write's identity, which the rows' own histories hold: it stays, saying less.
+  // GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] a place another entry holds may still count the row, or be under it
+  const forget = (entry: UndoEntry) => {
+    const left = entry.inverse.map((action) => leftOf(action, id));
+    // One that says nothing of the row keeps what it says: a step on its way knows it by that (`takeStep`).
+    if (left.every((action, at) => action === entry.inverse[at])) return;
+    entry.inverse = left.filter((action) => action !== null);
+  };
+  for (const entry of undoStack) forget(entry);
+  // What would move words or rows into it again has nowhere to put them: made by half, it would lose them.
+  for (const entry of redoStack) {
+    if (entry.inverse.some((action) => fillsNode(action, id))) entry.inverse = [];
+    else forget(entry);
+  }
 }
 
 export const useGraphStore = create<GraphState>()(() => ({
@@ -571,8 +765,14 @@ export const useGraphStore = create<GraphState>()(() => ({
   leaveScope,
   search,
   recordUndo,
-  applyUndo,
-  applyRedo,
+  beginStep,
+  stepOver,
+  stepBack,
+  recordTyping,
+  joinTyping,
+  typedLast,
+  dropUndo,
+  forgetNode,
 }));
 
 // The projection a plugin provides is the one this store tells.

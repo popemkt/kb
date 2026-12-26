@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { CANVAS_IDS } from "@kb/canvas";
 import type { GraphSnapshot, WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
 import { setFetchGraphSnapshot } from "@/api/graph";
@@ -39,7 +40,8 @@ const ONTO = "o.infra";
  *            "caddy"
  *  pinned:   "tunnel notes"
  *  query:    "old vpn doc"
- *  outside:  "shopping list", "acl file"
+ *  outside:  "shopping list", which is in the Pinned list, "acl file", and
+ *            the canvas "office map"
  *  seeded:   the view types, which name the default the scope opens in
  */
 function snapshot(): GraphSnapshot {
@@ -61,6 +63,11 @@ function snapshot(): GraphSnapshot {
       node("n.oldvpn", "old vpn doc"),
       node("n.shopping", "shopping list"),
       ...viewOptionNodes,
+      node(SYSTEM_IDS.pinnedRoot, "Pinned", {}, ["n.pin"]),
+      node("n.pin", "", { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "n.shopping" }] }),
+      node("n.office", "office map", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: CANVAS_IDS.canvasTag }],
+      }),
       node(ONTO, "Infrastructure", {
         [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.ontologyTag }],
         [SYSTEM_IDS.ontoIncludeField]: [{ t: "ref", v: SVC }],
@@ -253,6 +260,24 @@ describe("ontology scope (acceptance)", () => {
     expect(graph.edges).toEqual([
       { source: "n.tailscaled", target: "n.caddy", kind: "child", weight: 1 },
     ]);
+  });
+
+  it("keeps the sidebar's pins and canvases inside a scope that holds none of them", async () => {
+    const pinned = () => container.querySelector('[role="group"][aria-label="Pinned"]');
+    const canvas = () => container.querySelector('button[title="office map"]');
+    expect(pinned()?.textContent).toBe("Pinnedshopping list");
+    expect(canvas()).not.toBeNull();
+
+    await goto("/o/o.infra/outline");
+    expect(outlineNodes().has("n.shopping")).toBe(false);
+    expect(pinned()?.textContent).toBe("Pinnedshopping list");
+    expect(canvas()).not.toBeNull();
+
+    // Following a pin that is no member leaves the scope.
+    const pin = pinned()?.querySelector<HTMLElement>('button[title="shopping list"]');
+    await act(async () => present(pin, "the pin").click());
+    await settle();
+    expect(useGraphStore.getState()).toMatchObject({ ontologyId: null, rootNodeId: "n.shopping" });
   });
 
   it("leaving the ontology renders non-members exactly as before", async () => {

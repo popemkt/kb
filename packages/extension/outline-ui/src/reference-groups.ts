@@ -1,5 +1,5 @@
-import { type SchemaIndex, WORKSPACE_ROOT_ID } from "@kb/ui-sdk";
-import { rowBreadcrumbs } from "./backlinks";
+import { type SchemaIndex, type TagBadge, WORKSPACE_ROOT_ID } from "@kb/ui-sdk";
+import { type BacklinkRow, rowBreadcrumbs } from "./backlinks";
 import type { Crumb } from "./crumbs";
 
 /**
@@ -15,6 +15,56 @@ export interface ReferenceGroup<Row> {
   readonly crumbs: readonly Crumb[];
   /** The rows, in the order the place holds them. */
   readonly rows: readonly Row[];
+}
+
+/**
+ * References through one field: the nodes that hold this one as their
+ * `field` (DESIGN-UI.md → References).
+ */
+export interface RelationGroup {
+  readonly field: string;
+  /** How they relate to the node, from its side ("as rule", "influenced by"). */
+  readonly label: string;
+  /** The tags every row carries, which the heading says once for them all. */
+  readonly tags: readonly TagBadge[];
+  /** The rows, the newest edit first, each with the tags the others do not share. */
+  readonly rows: readonly BacklinkRow[];
+}
+
+/**
+ * `rows` by the field each points here through, the field most of them use
+ * first. A row that points here through two fields is in both groups.
+ */
+export function groupByRelation(
+  rows: readonly BacklinkRow[],
+  schema: SchemaIndex,
+): RelationGroup[] {
+  const byField = new Map<string, { label: string; members: BacklinkRow[] }>();
+  for (const row of rows)
+    for (const { field, label } of row.relations) {
+      const group = byField.get(field) ?? { label, members: [] };
+      group.members.push(row);
+      byField.set(field, group);
+    }
+
+  const editedAt = (row: BacklinkRow) => schema.get(row.id)?.updatedAt ?? "";
+  return [...byField]
+    .map(([field, { label, members }]): RelationGroup => {
+      const [first, ...others] = members;
+      const tags = (first?.tags ?? []).filter((tag) =>
+        others.every((row) => row.tags.some(({ id }) => id === tag.id)),
+      );
+      const shared = new Set(tags.map(({ id }) => id));
+      return {
+        field,
+        label,
+        tags,
+        rows: members
+          .map((row) => ({ ...row, tags: row.tags.filter(({ id }) => !shared.has(id)) }))
+          .toSorted((a, b) => editedAt(b).localeCompare(editedAt(a)) || a.id.localeCompare(b.id)),
+      };
+    })
+    .toSorted((a, b) => b.rows.length - a.rows.length || a.label.localeCompare(b.label));
 }
 
 /** The latest edit among `ids`, as the ISO stamp compares. */

@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { HouseIcon } from "@phosphor-icons/react";
 import { HomeView } from "@kb/views";
 import {
+  followToPage,
   type MatchedRoute,
   paramsOf,
   schemaOf,
@@ -33,7 +34,10 @@ export function HomeSection({ route }: { readonly route: MatchedRoute | null }) 
         label="Home"
         icon={<HouseIcon size={14} />}
         active={paramsOf(route, HomeView) !== null && rootNodeId === homeRootId}
-        onClick={() => useGraphStore.getState().zoomHome()}
+        onClick={() => {
+          useGraphStore.getState().zoomHome();
+          followToPage();
+        }}
       />
     </SidebarSection>
   );

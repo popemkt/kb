@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { isScaffolding, nodeName } from "@kb/model";
+import { isScaffolding } from "@kb/model";
 import {
+  nodeCandidates,
   PickerList,
   pickerRows,
   useNodes,
   useDismiss,
   usePickerKeys,
-  type PickerCandidate,
 } from "@kb/ui-sdk";
 
 interface NodePickerProps {
@@ -24,20 +24,18 @@ export function NodePicker({ onPick, onClose }: NodePickerProps) {
   const [q, setQ] = useState("");
   const sheet = useRef<HTMLDivElement>(null);
 
-  const candidates = useMemo(() => {
-    const out: PickerCandidate[] = [];
-    for (const n of nodes.values()) {
-      // DISPLAY: a free-form canvas card picker offers content, a tag as any
-      // node, not the store's scaffolding. Nothing here decides validity.
-      if (isScaffolding(n)) continue;
-      out.push({
-        id: n.id,
-        label: nodeName(n.id, (id) => nodes.get(id)) || "∅",
-        note: n.id.slice(0, 8),
-      });
-    }
-    return out;
-  }, [nodes]);
+  // DISPLAY: a free-form canvas card picker offers content, a tag as any
+  // node, not the store's scaffolding. Nothing here decides validity.
+  const candidates = useMemo(
+    () =>
+      nodeCandidates(nodes, {
+        exclude: (id) => {
+          const node = nodes.get(id);
+          return node === undefined || isScaffolding(node);
+        },
+      }),
+    [nodes],
+  );
   const rows = useMemo(() => pickerRows(candidates, { query: q, limit: 40 }), [candidates, q]);
 
   const keys = usePickerKeys({

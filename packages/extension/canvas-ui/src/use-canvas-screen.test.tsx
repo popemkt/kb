@@ -31,6 +31,8 @@ const doc: CanvasDoc = {
 };
 
 const SIZE = { width: 800, height: 600 };
+/** A panel over the stage's left half, which a look keeps clear of and a picture has none of. */
+const COVERED = { ...SIZE, covered: () => [{ left: 0, top: 0, right: 400, bottom: 600 }] };
 /** Where each camera target was shown: the views the viewport was pointed at. */
 let shownViews: CanvasView[] = [];
 /** The views pictures were drawn from. */
@@ -85,7 +87,7 @@ function report(shown: "2d" | "3d", settled3d: CanvasView | null) {
       stage,
       selection: EMPTY_SELECTION,
       setSelection: () => {},
-      camera: () => ({ view: viewOfPan({ x: 10, y: 20 }, 1, SIZE), size: SIZE }),
+      camera: () => ({ view: viewOfPan({ x: 10, y: 20 }, 1, SIZE), size: COVERED }),
       viewport,
       capture: (view) => {
         drawnViews.push(view);
@@ -128,7 +130,8 @@ describe("a camera target", () => {
 
   it("frames the items it names, through the showing camera", () => {
     expect(look({ items: ["far"] })).toEqual({ outcome: "applied" });
-    expect(shownViews[0]).toMatchObject({ x: 5050, y: 25, yaw: 0, pitch: 0 });
+    // Off the panel: the item's middle, x 5050, stands 66 right of the stage's.
+    expect(shownViews[0]).toMatchObject({ x: 5050 - 66, y: 25, yaw: 0, pitch: 0 });
   });
 
   it("looks at a frame alone face-on, as go to frame does: a wall from in front", () => {

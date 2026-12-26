@@ -99,6 +99,11 @@
             "name": "@phosphor-icons/react",
             "importNames": ["GearIcon", "GearSixIcon", "GearFineIcon"],
             "message": "The gear is Settings' alone and SettingsTrigger is its one way in (DESIGN-UI.md → Settings → One way in); a view's own options wear ViewOptionsGlyph."
+          },
+          {
+            "name": "react",
+            "importNames": ["lazy"],
+            "message": "React.lazy keeps a failed load for good; @kb/ui-sdk's lazy asks again once the server is back (DESIGN-UI.md → Delivery → A tab outlives its build)."
           }
         ]
       }
@@ -123,6 +128,17 @@
     "node/no-process-env": "error",
     "react/rules-of-hooks": "error",
     "react/button-has-type": "error",
+    "react/forbid-elements": [
+      "error",
+      {
+        "forbid": [
+          {
+            "element": "select",
+            "message": "Every choice from a closed set is EnumSelect (@kb/ui-sdk): it says that it opens and that it has the focus, and is searched past ten (DESIGN-UI.md → Cross-surface polish)."
+          }
+        ]
+      }
+    ],
     "react/no-danger": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
     "anti-slop/no-reflect-apply": "error",
@@ -132,6 +148,7 @@
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/no-service-constructor-imports": "error",
     "design-tokens/no-raw-design-value": "error",
+    "design-tokens/no-raw-reveal": "error",
     "react/refs": "warn",
     "react/exhaustive-effect-dependencies": "warn",
     "react/set-state-in-effect": "warn",
@@ -161,7 +178,8 @@
         "eslint/max-nested-callbacks": "off",
         "typescript/no-extraneous-class": "off",
         "react/no-children-prop": "off",
-        "design-tokens/no-raw-design-value": "off"
+        "design-tokens/no-raw-design-value": "off",
+        "design-tokens/no-raw-reveal": "off"
       }
     },
     {

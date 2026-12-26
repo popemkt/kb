@@ -1,0 +1,11 @@
+{
+  "reason": "StoreState answers which nodes hold a field, so a commit guard asks for the nodes it is about and does not filter the graph.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1062
+    },
+    "page-eager": {
+      "bytes": 505
+    }
+  }
+}

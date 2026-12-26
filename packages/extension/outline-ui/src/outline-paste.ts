@@ -4,10 +4,9 @@
  * the row, through `node.addTree` (DESIGN.md → Outline formats). Anything
  * else pasted is the text host's: text in the row.
  *
- * Only a list is claimed of text another program put. Outline paste reads
- * `#tag`, `field:: value` and `[[ref]]` in an item's text, and refuses a
- * tag, a field or a ref that is not there; a paragraph of prose has no way
- * to say a `#` is only text, so it is never read as an outline.
+ * Only a list is claimed of text another program put: a paragraph's lines
+ * are one text, not rows. A `#tag`, a `field:: value` or a `[[ref]]` in an item
+ * that names nothing here stays text in its row (`PageWrites.addTree`).
  */
 import { mentionSpans } from "@kb/model";
 import { outlineFormat, type OutlineItem } from "@kb/outline-paste";
@@ -25,11 +24,18 @@ export const PASTED_LIST =
   String.raw`(?:%%tana%%[ \t]*(?:\r?\n|$))?` +
   String.raw`(?:[ \t]*(?:[-*+](?:[ \t][^\r\n]*)?)?[ \t]*(?:\r?\n|$))+$`;
 
-/** The outline's paste of a list: its items, read by the Markdown codec, as nodes after the row. */
+/** Whether `list` nests as the Markdown codec reads it, whatever its marks name. */
+const nests = (list: string) => outlineFormat("md").read?.(list, () => false).ok === true;
+
+/**
+ * The outline's paste of a list: its items, read by the Markdown codec, as
+ * nodes after the row. It declines lines whose indents nest under nothing, as
+ * a selection cut out of a longer list may leave, and they paste as text.
+ */
 export const PASTE_LIST: IngestHandler = {
   match: { gestures: ["paste"], types: ["text/plain"], pattern: PASTED_LIST },
   priority: 0,
-  ingest: ({ text }) => ({ tree: text, format: "md" }),
+  ingest: ({ text }) => (nests(text) ? { tree: text, format: "md" } : null),
 };
 
 /** Every id `items` names: each tag and field (written by id) and each reference in a text or a value. */

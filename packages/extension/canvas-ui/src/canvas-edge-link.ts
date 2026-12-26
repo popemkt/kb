@@ -12,7 +12,7 @@
  * reducer takes its edge ids, so a plan is a function of its inputs.
  */
 import { relationFieldFit, relationFieldsFor, type RelationFieldChoice } from "@kb/model";
-import type { EdnRunner, PropValue, SchemaIndex } from "@kb/ui-sdk";
+import type { DocumentWrite, EdnRunner, SchemaIndex } from "@kb/ui-sdk";
 import type { CanvasEdge, CanvasNode, KbLinkMode } from "@kb/canvas";
 import { planNativeBind } from "./canvas-api";
 
@@ -32,16 +32,11 @@ export interface EdgeRelinkContext {
   bindingId: string;
 }
 
-interface EdgePropWrite {
-  propTargetId: string;
-  setProps?: { field: string; value: PropValue }[];
-}
-
 export type EdgeRelinkPlan =
   /** The request does not apply to this edge; nothing is written, nothing said. */
   | { kind: "none" }
   | { kind: "reject"; reason: string }
-  | { kind: "write"; edge: CanvasEdge; props?: EdgePropWrite };
+  | { kind: "write"; edge: CanvasEdge; also?: DocumentWrite["also"] };
 
 const NEEDS_FIELD = "Pick a ref field before enabling native mode";
 const NOT_ALLOWED = "Target not allowed for this ref field";
@@ -103,8 +98,8 @@ function bindsTo(fieldId: string, target: string, ctx: EdgeFieldContext): boolea
 
 /**
  * The tail both changes share: a native link only stands if the field can
- * type a relation to the target (`bindsTo`), and it carries the prop write that binds them — skipped when the
- * triple is already there.
+ * type a relation to the target (`bindsTo`), and it carries the prop write that
+ * binds them — skipped when the triple is already there.
  */
 function planNativeLink(
   edge: CanvasEdge,
@@ -114,14 +109,11 @@ function planNativeLink(
   if (!bindsTo(link.fieldId, link.targetNodeId, ctx)) {
     return { kind: "reject", reason: NOT_ALLOWED };
   }
-  const bind = planNativeBind(ctx.nodes, link.sourceNodeId, link.fieldId, link.targetNodeId);
+  const { sourceNodeId, fieldId, targetNodeId } = link;
   return {
     kind: "write",
     edge: { ...edge, kbLink: link },
-    props: {
-      propTargetId: link.sourceNodeId,
-      setProps: bind.skip ? undefined : bind.setProps,
-    },
+    also: planNativeBind(ctx.nodes, sourceNodeId, fieldId, targetNodeId),
   };
 }
 

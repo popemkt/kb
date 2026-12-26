@@ -84,10 +84,9 @@ function FieldName({
   return (
     <span
       className={cn(
-        "flex min-h-6 shrink-0 items-start self-start overflow-hidden pt-px",
+        "flex min-h-6 shrink-0 items-start self-start overflow-hidden",
         // Same type scale as node text — only the tint differs (Tana).
-        "kb-text",
-        debug ? "text-foreground/25" : "text-faint-foreground",
+        "kb-text text-faint-foreground",
       )}
       style={FIELD_LABEL}
       data-field-name=""
@@ -97,19 +96,23 @@ function FieldName({
         {label}
       </span>
       {debug && fieldId !== undefined && (
-        <span className="ml-1 truncate font-mono text-caption text-foreground/25">{fieldId}</span>
+        <span className="ml-1 truncate font-mono text-caption">{fieldId}</span>
       )}
     </span>
   );
 }
 
 /** Whether a name too long for its column wraps: the surface's to say, cut short unless it does. */
-const FIELD_NAME_SPACE = { whiteSpace: "var(--kb-field-name-space, nowrap)" } as const;
+const FIELD_NAME_SPACE = {
+  whiteSpace: "var(--kb-field-name-space, nowrap)",
+  // A name of one long word wraps inside it.
+  overflowWrap: "anywhere",
+} as const;
 
 /** The glyph of a row with no field node behind it: the icon button's box, drawn still. */
 function InertGlyph({ icon: Glyph }: { icon: Icon }) {
   return (
-    <span className="flex h-6 w-6 items-center justify-center text-foreground/25">
+    <span className="flex h-6 w-6 items-center justify-center text-mark-foreground">
       <Glyph size={13} aria-hidden />
     </span>
   );

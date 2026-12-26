@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { admitKeybindings, provideKeybinding } from "@kb/keybindings";
+import {
+  admitKeybindings,
+  type Keymap,
+  type KeyChordEvent,
+  provideKeybinding,
+} from "@kb/keybindings";
 import { EDITING_BINDINGS, SELECTION_BINDINGS } from "@kb/outline";
 
 import {
@@ -13,6 +18,12 @@ const ANYONE = () => true;
 
 /** A host that approves only the outline, kb's own, replacing. */
 const onlyKbs = (owner: string) => owner === "outline";
+
+/** The intent `press` runs in `keymap`, or null. */
+function intentOf(keymap: Keymap, press: KeyChordEvent): string | null {
+  const run = keymap.resolve(press)?.value.run;
+  return run !== undefined && "intent" in run ? run.intent : null;
+}
 
 /**
  * The outline's keys are bindings like any plugin's, held by the page's one
@@ -41,6 +52,10 @@ describe("the outline's keybindings", () => {
     [EDITING_KEY_CONTEXT, { key: "ArrowDown", metaKey: true }, "expand"],
     [EDITING_KEY_CONTEXT, { key: "ArrowDown", ctrlKey: true }, "expand"],
     [EDITING_KEY_CONTEXT, { key: "ArrowUp", metaKey: true }, "collapse-or-leave"],
+    [EDITING_KEY_CONTEXT, { key: "ArrowUp", ctrlKey: true }, "collapse-or-leave"],
+    [EDITING_KEY_CONTEXT, { key: "ArrowUp", metaKey: true, shiftKey: true }, "move-up"],
+    [EDITING_KEY_CONTEXT, { key: "ArrowUp", ctrlKey: true, shiftKey: true }, "move-up"],
+    [EDITING_KEY_CONTEXT, { key: "ArrowDown", ctrlKey: true, shiftKey: true }, "move-down"],
     [EDITING_KEY_CONTEXT, { key: "Enter", shiftKey: true }, "soft-break"],
     [EDITING_KEY_CONTEXT, { key: "Enter", metaKey: true, shiftKey: true }, "create-before"],
     [EDITING_KEY_CONTEXT, { key: "Enter", ctrlKey: true, shiftKey: true }, "create-before"],
@@ -56,6 +71,35 @@ describe("the outline's keybindings", () => {
     expect(binding !== undefined && "intent" in binding.value.run && binding.value.run.intent).toBe(
       intent,
     );
+  });
+
+  // One row, two modes: a press that means a shared intent in one means it in
+  // the other, or nothing there. A press each mode reads its own way (Enter
+  // splits a row's text, and edits a selected row) runs an intent only it has.
+  it("reads a press of an intent both modes have the same way in both", () => {
+    const editing = admitKeybindings(EDITING_KEY_CONTEXT, outlineKeybindings(), ANYONE);
+    const selection = admitKeybindings(SELECTION_KEY_CONTEXT, outlineKeybindings(), ANYONE);
+    const shared = new Set(
+      EDITING_KEY_CONTEXT.intents.filter((intent) =>
+        SELECTION_KEY_CONTEXT.intents.includes(intent),
+      ),
+    );
+    expect([...shared]).toEqual(expect.arrayContaining(["move-up", "move-down", "indent", "zoom"]));
+    const keys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Tab", ".", ","];
+    const differing = keys.flatMap((key) =>
+      Array.from({ length: 16 }, (_, bits) => ({
+        key,
+        metaKey: (bits & 1) !== 0,
+        ctrlKey: (bits & 2) !== 0,
+        shiftKey: (bits & 4) !== 0,
+        altKey: (bits & 8) !== 0,
+      })).flatMap((press) => {
+        const [a, b] = [intentOf(editing, press), intentOf(selection, press)];
+        const agree = a === null || b === null || a === b || !(shared.has(a) || shared.has(b));
+        return agree ? [] : [{ ...press, editing: a, selection: b }];
+      }),
+    );
+    expect(differing).toEqual([]);
   });
 
   it("runs only intents its context names", () => {

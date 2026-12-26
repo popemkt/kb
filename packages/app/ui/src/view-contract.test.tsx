@@ -52,6 +52,7 @@ import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { BROWSER_EXTENSIONS, CORE_UI_PLUGINS } from "@/ui-plugins";
 import { BUNDLED_DECLARATIONS } from "@kb/bundled";
 import { loadExamplePageHalf } from "@/test-support/example-page-half";
+import { until } from "@/test-support/until";
 
 /** The example repository extension's page half, and the declaration its server half folds. */
 const EXAMPLE = await loadExamplePageHalf();
@@ -184,17 +185,6 @@ function drawnAt(placement: Placement): Drawn {
   return placement === "row" ? { placement, row: SAMPLE_ROW } : { placement };
 }
 
-/** Let effects and promises run until `ready` holds, or fail after a while. */
-async function until(ready: () => boolean, ms = 3000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!ready()) {
-    if (Date.now() > deadline) throw new Error("the slot never settled");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-  }
-}
-
 /** A view that shows the row it was handed, or `none`. */
 function RowProbe({ host }: ViewProps<unknown>): ReactElement {
   return (
@@ -292,14 +282,7 @@ describe("view contract", () => {
    * never committed, so it has not subscribed to the kernel yet; the
    * shell's `WorkspaceBoundary` is one shared loading surface on purpose.
    */
-  async function settle(ms = 5000): Promise<void> {
-    const deadline = Date.now() + ms;
-    while (shown("[data-contract-suspended]") && Date.now() < deadline) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-    }
-  }
+  const settle = () => until(() => !shown("[data-contract-suspended]"));
 
   it("finds the views it runs over", () => {
     expect(VIEWS.length).toBeGreaterThan(0);

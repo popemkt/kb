@@ -38,7 +38,7 @@ export const GRAPH_SOURCE_VALUES = {
   mention: { id: "sys.graph.source.mentions", label: "Text references", kind: "relationship" },
   "ref-prop": {
     id: "sys.graph.source.references",
-    label: "All reference fields",
+    label: "All reference fields but the tag",
     kind: "relationship",
   },
 } as const;

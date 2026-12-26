@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BACKDROP_BUDGETS, QUIET_ACTIVITY } from "@kb/ui-sdk";
+import type { BackdropProps } from "@kb/appearance-kit";
+import type { UnicornScene } from "./unicorn-scene";
+import type * as UnicornSceneModule from "./unicorn-scene";
+
+const scene: UnicornScene = {
+  paused: false,
+  isInView: true,
+  interactivity: { mouse: { disabled: true } },
+  destroy: () => {},
+};
+vi.mock("./unicorn-scene", async (importOriginal) => ({
+  ...(await importOriginal<typeof UnicornSceneModule>()),
+  createUnicornScene: () => Promise.resolve(scene),
+}));
+
+const { UnicornWashBackdrop } = await import("./unicorn-backdrop");
+
+const props = (pointer: BackdropProps["pointer"]): BackdropProps => ({
+  color: "red",
+  node: undefined,
+  strength: "subtle",
+  direction: "down",
+  art: null,
+  variant: null,
+  opacity: 0.7,
+  activity: QUIET_ACTIVITY,
+  pointer,
+  knobs: {},
+  budget: BACKDROP_BUDGETS.canvas,
+});
+
+describe("the Unicorn backdrop", () => {
+  let show: (isIntersecting: boolean) => void;
+  let asked = 0;
+  let due = new Map<number, FrameRequestCallback>();
+  const frame = () => {
+    const now = due;
+    due = new Map();
+    for (const run of now.values()) run(0);
+  };
+
+  beforeEach(() => {
+    asked = 0;
+    due = new Map();
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
+      due.set((asked += 1), run);
+      return asked;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => due.delete(id));
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(tell: (entries: { isIntersecting: boolean }[]) => void) {
+          show = (isIntersecting) => tell([{ isIntersecting }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks for frames only while it plays: scrolled out of view, none, the runtime's own loop included", async () => {
+    // The runtime's loop, by its rule: it ends when no scene is in view, and is started again by name.
+    let loops = 1;
+    vi.stubGlobal("UnicornStudio", { useNativeScroll: () => (loops = 1) });
+    const runtimeLooks = () => {
+      if (!scene.isInView) loops = 0;
+    };
+    let at: { x: number; y: number } | null = { x: 1, y: 1 };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<UnicornWashBackdrop {...props({ now: () => at })} />));
+    for (let i = 0; i < 3; i += 1) frame();
+    expect(scene.paused).toBe(false);
+    expect(scene.interactivity.mouse.disabled).toBe(false);
+    expect(due.size).toBe(1);
+
+    show(false);
+    runtimeLooks();
+    expect(scene.paused).toBe(true);
+    expect(loops).toBe(0);
+    const before = asked;
+    for (let i = 0; i < 5; i += 1) frame();
+    expect(asked).toBe(before);
+
+    show(true);
+    at = null;
+    frame();
+    runtimeLooks();
+    expect(scene.paused).toBe(false);
+    expect(loops).toBe(1);
+    expect(scene.interactivity.mouse.disabled).toBe(true);
+    act(() => root.unmount());
+    expect(due.size).toBe(0);
+  });
+});

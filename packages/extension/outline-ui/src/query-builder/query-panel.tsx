@@ -18,7 +18,8 @@
  */
 import { useState } from "react";
 import type { WireNode } from "@kb/contracts";
-import { readQuery, readsAsEdn } from "@kb/query";
+import { ednFault } from "@kb/datalog";
+import { readQuery } from "@kb/query";
 import { browserHost, cn, EdnEditor, type GraphRead, indentStyle, usePageGraph } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { NodeField } from "../fields-section";
@@ -98,11 +99,10 @@ function Tab({
       aria-selected={selected}
       data-qb-tab={tab}
       className={cn(
-        "rounded-sm border px-2 py-px text-label outline-none",
-        "focus-visible:ring-2 focus-visible:ring-primary/60",
+        "rounded-sm border px-2 py-px text-label",
         selected
           ? "border-border bg-foreground/[0.05] text-foreground"
-          : "border-transparent text-foreground/45 hover:text-foreground/70",
+          : "border-transparent text-faint-foreground hover:text-muted-foreground",
       )}
       onClick={() => onSelect(tab)}
     >
@@ -132,7 +132,7 @@ export function QueryPanel({ nodeId, edn, count, depth, read }: QueryPanelProps)
   const [draft, setDraft] = useState(edn);
   const wireNodes: readonly WireNode[] = usePageGraph((s) => s.wireNodes);
   const node = read.outline.get(nodeId);
-  const unparsable = tab === "edn" && draft !== edn && !readsAsEdn(draft);
+  const fault = tab === "edn" && draft !== edn ? ednFault(draft) : null;
 
   return (
     <div
@@ -152,7 +152,7 @@ export function QueryPanel({ nodeId, edn, count, depth, read }: QueryPanelProps)
             EDN
           </Tab>
         </div>
-        <CountChip count={count} stale={unparsable} />
+        <CountChip count={count} stale={fault !== null} />
       </div>
       {tab === "conditions" ? (
         <div role="tabpanel" aria-label="Conditions">
@@ -172,6 +172,11 @@ export function QueryPanel({ nodeId, edn, count, depth, read }: QueryPanelProps)
             onCommit={(text) => writeQuery(nodeId, text)}
             onDraft={setDraft}
           />
+          {fault !== null && (
+            <p className="text-meta text-warning" data-qb-fault="true">
+              Not read yet: {fault}.
+            </p>
+          )}
           {node !== undefined && (
             <NodeField
               nodeId={nodeId}

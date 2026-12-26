@@ -45,7 +45,7 @@ export function PerfReadout({
   const warning = budgetWarning(reading, budget);
   return (
     <p
-      className="flex items-center gap-2 text-label tabular-nums text-foreground/45"
+      className="flex items-center gap-2 text-label tabular-nums text-faint-foreground"
       data-perf-readout=""
     >
       {backend === null ? null : <span>{backend}</span>}

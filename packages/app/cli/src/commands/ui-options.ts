@@ -5,7 +5,7 @@
  * with `kb ui`, never with another command.
  */
 import { CommanderError } from "commander";
-import { EXIT_USAGE } from "../arguments.ts";
+import { EXIT_USAGE } from "../exit.ts";
 
 /** A TCP port, 0 meaning any free one; anything else is a usage error, never NaN. */
 export const toPort = (value: string): number => {

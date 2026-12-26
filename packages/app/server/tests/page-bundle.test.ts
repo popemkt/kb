@@ -1,6 +1,6 @@
 /**
  * The page's eager bundle: what `index.html` loads on every visit, its
- * entry script and each chunk it modulepreloads. DataScript is the query
+ * entry script and each chunk it modulepreloads. The query engine is its
  * worker's alone (DESIGN-UI.md → Replica queries), so no eager chunk may
  * carry it; and the whole set stays inside a byte budget, so a win on the
  * page's first load stays won (DESIGN-UI.md → Delivery).
@@ -11,7 +11,7 @@
  * as the page ships it: a production build, which names no path of the
  * checkout, so the measure is the same wherever the checkout lives.
  *
- * Red case: export `DatascriptIndex` from `@kb/ui-sdk`'s index again (its namespace
+ * Red case: export `GraphIndex` from `@kb/ui-sdk`'s index again (its namespace
  * is the page's `kb-ext-sdk` host module, so every export of it is live).
  */
 import { describe, expect, test } from "bun:test";
@@ -23,8 +23,8 @@ import { UI_ROOT } from "../src/paths.ts";
 /** The checkout the page is built from: no byte of what it ships may depend on where it lives. */
 const CHECKOUT = resolve(UI_ROOT, "..", "..", "..");
 
-/** DataScript is compiled ClojureScript: its runtime names `cljs.core` throughout, and nothing else of kb's does. */
-const DATASCRIPT = /cljs\.core/;
+/** What only the query engine says: the refusal its planner gives a variable nothing binds. */
+const ENGINE = /Query for unknown vars/;
 
 /**
  * The eager set's raw bytes may not pass the `page-eager` budget's `bytes`
@@ -48,7 +48,7 @@ function eagerChunks(html: string): string[] {
 }
 
 describe("the page's eager bundle", () => {
-  test("carries no DataScript, and stays inside its byte budget", async () => {
+  test("carries no query engine, and stays inside its byte budget", async () => {
     const out = await mkdtemp(join(tmpdir(), "kb-page-bundle-"));
     try {
       // The build the page ships (`bun run build` sets no NODE_ENV, so Vite's
@@ -66,15 +66,15 @@ describe("the page's eager bundle", () => {
       expect(chunks.length, "index.html loads an entry and preloads its chunks").toBeGreaterThan(1);
 
       let bytes = 0;
-      const withDataScript: string[] = [];
+      const withEngine: string[] = [];
       const withCheckout: string[] = [];
       for (const chunk of chunks) {
         const code = await readFile(join(out, chunk), "utf8");
         bytes += Buffer.byteLength(code);
-        if (DATASCRIPT.test(code)) withDataScript.push(chunk);
+        if (ENGINE.test(code)) withEngine.push(chunk);
         if (code.includes(CHECKOUT)) withCheckout.push(chunk);
       }
-      expect(withDataScript, "an eager chunk carries DataScript").toEqual([]);
+      expect(withEngine, "an eager chunk carries the query engine").toEqual([]);
       // What is measured is what ships, wherever the checkout lives.
       expect(withCheckout, "an eager chunk names the checkout's path").toEqual([]);
       expect(bytes, `the eager set is ${bytes} bytes`).toBeLessThanOrEqual(eagerBudgetBytes());

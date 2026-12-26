@@ -1,7 +1,14 @@
 import { create } from "zustand";
 import type { Person } from "@kb/contracts";
 import type { WsStatus } from "@/api/ws";
-import { QUIET_ACTIVITY, setToastSink, type PageEvents, type ReloadState } from "@kb/ui-sdk";
+import {
+  QUIET_ACTIVITY,
+  setToastSink,
+  type PageEvents,
+  type ReloadState,
+  type HeldText,
+  type ToastAction,
+} from "@kb/ui-sdk";
 
 export interface Toast {
   id: number;
@@ -9,25 +16,59 @@ export interface Toast {
   text: string;
   /** How many times this same message arrived while it was on screen. */
   count: number;
+  /** What it offers to do: the latest arrival's. */
+  action?: ToastAction | undefined;
 }
 
-/** At most this many toasts show at once; the oldest yields. */
+/** At most this many toasts that leave by themselves show at once; the oldest yields. */
 export const TOAST_LIMIT = 3;
 const TOAST_MS = 6000;
 
 /**
  * The toast list after `incoming` arrives. A message already on screen is not
  * stacked a second time: it moves to the newest slot with its count raised
- * (and a fresh id, so its timer restarts). The list keeps the newest
- * `TOAST_LIMIT`.
+ * (and a fresh id, so its timer restarts). The list keeps every toast that
+ * holds words (`ToastAction.holds`, `withHeld`), and the newest `TOAST_LIMIT`
+ * of the rest.
  */
-export function withToast(
-  toasts: readonly Toast[],
-  incoming: { id: number; kind: Toast["kind"]; text: string },
-): Toast[] {
-  const same = (t: Toast) => t.kind === incoming.kind && t.text === incoming.text;
+export function withToast(toasts: readonly Toast[], incoming: Omit<Toast, "count">): Toast[] {
+  const held = incoming.action?.holds;
+  if (held !== undefined) return withHeld(toasts, incoming, held);
+  const same = (t: Toast) =>
+    t.kind === incoming.kind && t.action?.holds === undefined && t.text === incoming.text;
   const count = (toasts.find(same)?.count ?? 0) + 1;
-  return [...toasts.filter((t) => !same(t)), { ...incoming, count }].slice(-TOAST_LIMIT);
+  const all = [...toasts.filter((t) => !same(t)), { ...incoming, count }];
+  const passing = new Set(all.filter((t) => t.action?.holds === undefined).slice(-TOAST_LIMIT));
+  return all.filter((t) => t.action?.holds !== undefined || passing.has(t));
+}
+
+/**
+ * The list after `incoming`, which holds `held`, arrives. It takes the place of
+ * the toasts of the same thing of the node whose words it has, or of the same
+ * document, which holds all the ones before it did. When one of them has all
+ * of its words and more, offers those: the page may say a row was deleted from
+ * the text it went back to, after the server refused what was typed since.
+ */
+function withHeld(
+  toasts: readonly Toast[],
+  incoming: Omit<Toast, "count">,
+  { of, what, text }: HeldText,
+): Toast[] {
+  const heldBy = ({ action }: Toast) =>
+    action?.holds?.of === of && action.holds.what === what ? action.holds.text : null;
+  const whole = what === "Document";
+  const fuller = whole ? undefined : toasts.find((t) => heldBy(t)?.includes(text) === true);
+  const words = fuller?.action?.holds?.text ?? text;
+  const stay = toasts.filter((t) => {
+    const theirs = heldBy(t);
+    return theirs === null || !(whole || words.includes(theirs));
+  });
+  return [...stay, { ...incoming, action: fuller?.action ?? incoming.action, count: 1 }];
+}
+
+/** Whether a toast on screen holds what nothing else still has, which a page that goes would lose. */
+export function toastHolds(): boolean {
+  return useUiStore.getState().toasts.some((t) => t.action?.holds !== undefined);
 }
 
 interface UiState {
@@ -57,6 +98,8 @@ interface UiState {
    */
   sidebarOverlayOpen: boolean;
   globalPaletteOpen: boolean;
+  /** What ⌘K opened with typed: the words another palette handed over, or "". */
+  globalPaletteQuery: string;
   nodePaletteOpen: boolean;
   /** The picker step the node palette opened at (`PaletteStepPoint`), or null for its commands. */
   nodePaletteStep: string | null;
@@ -73,7 +116,7 @@ interface UiState {
   setExtensionWatch: (folder: string | null) => void;
   setReload: (state: ReloadState) => void;
   setSidebarOverlayOpen: (open: boolean) => void;
-  setGlobalPaletteOpen: (open: boolean) => void;
+  setGlobalPaletteOpen: (open: boolean, query?: string) => void;
   setNodePaletteOpen: (open: boolean, step?: string) => void;
   setViewSettingsFrameId: (frameId: string | null) => void;
   setOpenDock: (dock: string | null) => void;
@@ -84,7 +127,7 @@ interface UiState {
   events: PageEvents;
   /** Count one change from elsewhere shown, or one turn the agent finished. */
   noteEvent: (event: "arrivals" | "turns") => void;
-  pushToast: (kind: Toast["kind"], text: string) => void;
+  pushToast: (kind: Toast["kind"], text: string, action?: ToastAction) => void;
   dismissToast: (id: number) => void;
 }
 
@@ -104,6 +147,7 @@ export const useUiStore = create<UiState>((set) => ({
   reload: "none",
   sidebarOverlayOpen: false,
   globalPaletteOpen: false,
+  globalPaletteQuery: "",
   nodePaletteOpen: false,
   nodePaletteStep: null,
   viewSettingsFrameId: null,
@@ -118,9 +162,10 @@ export const useUiStore = create<UiState>((set) => ({
   setExtensionWatch: (extensionWatch) => set({ extensionWatch }),
   setReload: (reload) => set({ reload }),
   setSidebarOverlayOpen: (sidebarOverlayOpen) => set({ sidebarOverlayOpen }),
-  setGlobalPaletteOpen: (globalPaletteOpen) =>
+  setGlobalPaletteOpen: (globalPaletteOpen, query = "") =>
     set((s) => ({
       globalPaletteOpen,
+      globalPaletteQuery: globalPaletteOpen ? query : "",
       nodePaletteOpen: globalPaletteOpen ? false : s.nodePaletteOpen,
     })),
   setNodePaletteOpen: (nodePaletteOpen, step) =>
@@ -134,12 +179,13 @@ export const useUiStore = create<UiState>((set) => ({
 
   noteEvent: (event) => set((s) => ({ events: { ...s.events, [event]: s.events[event] + 1 } })),
 
-  pushToast: (kind, text) => {
+  pushToast: (kind, text, action) => {
     const id = ++toastSeq;
     set((s) => ({
-      toasts: withToast(s.toasts, { id, kind, text }),
+      toasts: withToast(s.toasts, { id, kind, text, action }),
       events: kind === "error" ? { ...s.events, errors: s.events.errors + 1 } : s.events,
     }));
+    if (action?.holds !== undefined) return;
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
     }, TOAST_MS);
@@ -154,6 +200,6 @@ export const useUiStore = create<UiState>((set) => ({
  * reach a store, and every code path that can render a toast has already
  * imported this module — App renders `<Toasts/>` from it.
  */
-setToastSink((message, kind) => {
-  useUiStore.getState().pushToast(kind, message);
+setToastSink((message, kind, action) => {
+  useUiStore.getState().pushToast(kind, message, action);
 });

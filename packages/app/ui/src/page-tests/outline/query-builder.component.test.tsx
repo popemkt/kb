@@ -265,7 +265,7 @@ describe("the query builder", () => {
       root.render(
         <>
           <div data-menu-anchor={instanceKey} />
-          <NodeCommandPalette open onClose={() => {}} />
+          <NodeCommandPalette onClose={() => {}} />
         </>,
       );
     });
@@ -481,6 +481,28 @@ describe("the query builder", () => {
     expect(stored()).toContain('"t.todo"');
   });
 
+  it("shows the rows of an answer that names no node, and counts them as rows", async () => {
+    await mount(`[:find ?stage (count ?n) :where [?n :f/f.status ?s] [?s :node/text ?stage]]`);
+    const table = present($("[data-query-values] table"), "table of values");
+    const [head, ...body] = [...table.querySelectorAll("tr")].map((row) =>
+      [...row.children].map((cell) => cell.textContent).join(" | "),
+    );
+    expect(head).toBe("stage | count_n");
+    expect(new Set(body)).toEqual(new Set(["Doing | 1", "Done | 1"]));
+    expect(count()).toBe("2 rows");
+    // The rows are no nodes: there is none to open, and none to add.
+    expect(results()).toEqual([]);
+    expect($("[data-add-row]")).toBeNull();
+    expect(container.textContent).not.toContain("No results");
+  });
+
+  it("has no results when the only node an answer names is the query itself", async () => {
+    await mount(`[:find ?id :where [?n :node/id ?id] [?n :node/text "Open work"]]`);
+    expect($("[data-query-values]")).toBeNull();
+    expect(container.textContent).toContain("No results");
+    expect(count()).toBe("0 nodes");
+  });
+
   it("the EDN tab writes the text as typed, and the last tab used is kept for the node", async () => {
     await mount(DEFAULT_QUERY_EDN);
     await click(present($('[data-qb-tab="edn"]'), "EDN tab"));
@@ -555,7 +577,7 @@ describe("the query builder", () => {
     expect(count()).toBe("2 nodes");
   });
 
-  it("while the EDN tab holds text that does not parse, the count is the last one, dimmed", async () => {
+  it("while the EDN tab holds text that does not parse, it says where, and the count is the last one, dimmed", async () => {
     await mount(TODO_EDN);
     await click(present($('[data-qb-tab="edn"]'), "EDN tab"));
     const editor = ednEditor();
@@ -566,6 +588,10 @@ describe("the query builder", () => {
     const chip = present($("[data-qb-count]"), "count");
     expect(chip.getAttribute("data-qb-count")).toBe("stale");
     expect(chip.textContent).toBe("2 nodes");
+    const fault = () => container.querySelector("[data-qb-fault]")?.textContent;
+    expect(fault()).toBe("Not read yet: line 1, column 1: this '[' is never closed.");
+    await type("[:find ?id :where [?n :node/id ?id]]", editor);
+    expect(fault()).toBeUndefined();
   });
 
   it("a run over its budget is counted as too long, never as a number", async () => {
@@ -632,7 +658,7 @@ describe("the query builder", () => {
     expect(stored()).toBe(TODO_EDN);
   });
 
-  it("Shift-Tab from a typed operand goes to the slot before it", async () => {
+  it("↑ from the start of a typed operand goes to the slot before it", async () => {
     await mount(
       '[:find ?id :where [?n :node/id ?id] [?n :node/text ?x1] [(kb/includes-ci? ?x1 "Ship")]]',
     );
@@ -642,7 +668,8 @@ describe("the query builder", () => {
       "the operand's editor",
     );
     expect($('[data-qb-editing="text"]')?.contains(typing)).toBe(true);
-    await key(typing, "Tab", { shiftKey: true });
+    dom.window.getSelection().collapse(typing as unknown as never, 0);
+    await key(typing, "ArrowUp");
     expect(dom.window.document.activeElement).toBe(slot("condition"));
     expect(slot("condition").getAttribute("aria-label")).toBe("condition: text");
   });

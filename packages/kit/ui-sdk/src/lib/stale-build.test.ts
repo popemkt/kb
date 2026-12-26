@@ -4,9 +4,11 @@ import { RetryableError } from "./kept-load";
 import {
   type BuildEnv,
   type ReloadState,
+  askForChunk,
   followServerProtocol,
   isMissingChunk,
-  reloadForNewBuild,
+  missingChunk,
+  onServerBack,
   reloadNow,
   watchForNewBuild,
 } from "./stale-build.ts";
@@ -26,6 +28,8 @@ function tab(build: string | null, storage = new Map<string, string>()) {
   const did: string[] = [];
   const announced: ReloadState[] = [];
   const idle = Promise.withResolvers<void>();
+  /** Whether the server answers, and who hears that it is back. */
+  const server = { up: true, back: new Set<() => void>() };
   const env: BuildEnv = {
     build,
     storage: {
@@ -34,11 +38,22 @@ function tab(build: string | null, storage = new Map<string, string>()) {
     },
     reload: () => did.push("reload"),
     idle: () => idle.promise,
+    away: () => !server.up,
+    reachable: () => Promise.resolve(server.up),
+    onReachable: (back) => {
+      server.back.add(back);
+      return () => void server.back.delete(back);
+    },
     carry: () => did.push("carry"),
     announce: (state) => announced.push(state),
   };
   const stop = watchForNewBuild(new EventTarget(), env);
-  return { env, storage, did, announced, becomeIdle: () => idle.resolve(), stop };
+  /** The server goes away, or comes back and the page meets it. */
+  const serve = (up: boolean): void => {
+    server.up = up;
+    if (up) for (const back of server.back) back();
+  };
+  return { env, storage, did, announced, becomeIdle: () => idle.resolve(), serve, stop };
 }
 
 /** Let the idle promise's continuation run. */
@@ -99,7 +114,7 @@ describe("the protocol the server says it speaks", () => {
     followServerProtocol(undefined, t.env);
     const dev = tab(null);
     followServerProtocol(WIRE_PROTOCOL + 1, dev.env);
-    expect(reloadForNewBuild(missing(), dev.env)).toBe(false);
+    expect(await missingChunk(missing(), dev.env)).toBe("failed");
     t.becomeIdle();
     dev.becomeIdle();
     await settle();
@@ -122,8 +137,10 @@ describe("a chunk that did not arrive", () => {
 
   it("reloads once the page is idle, and shares one reload with the protocol and every other failure", async () => {
     const t = tab("/static/index-h6.js");
-    expect(reloadForNewBuild(missing(), t.env)).toBe(true);
-    expect(reloadForNewBuild(missing("https://kb/static/graph-page-x.js"), t.env)).toBe(true);
+    expect(await missingChunk(missing(), t.env)).toBe("updating");
+    expect(await missingChunk(missing("https://kb/static/graph-page-x.js"), t.env)).toBe(
+      "updating",
+    );
     followServerProtocol(WIRE_PROTOCOL + 1, t.env);
     expect(t.announced).toEqual(["waiting"]);
     t.becomeIdle();
@@ -132,14 +149,14 @@ describe("a chunk that did not arrive", () => {
     t.stop();
   });
 
-  it("leaves any other failure alone", () => {
+  it("leaves any other failure alone", async () => {
     const t = tab("/static/index-a.js");
-    expect(reloadForNewBuild(new Error("webgl kaboom"), t.env)).toBe(false);
+    expect(await missingChunk(new Error("webgl kaboom"), t.env)).toBe("failed");
     expect(t.announced).toEqual([]);
     t.stop();
   });
 
-  it("asks the person when storage refuses, since a reload it cannot record could loop", () => {
+  it("asks the person when storage refuses, since a reload it cannot record could loop", async () => {
     const t = tab("/static/index-b.js");
     const refusing: BuildEnv = {
       ...t.env,
@@ -151,7 +168,7 @@ describe("a chunk that did not arrive", () => {
       },
     };
     watchForNewBuild(new EventTarget(), refusing);
-    expect(reloadForNewBuild(missing(), refusing)).toBe(false);
+    expect(await missingChunk(missing(), refusing)).toBe("failed");
     expect(t.announced).toEqual(["stuck"]);
   });
 
@@ -167,14 +184,14 @@ describe("a chunk that did not arrive", () => {
       },
     };
     watchForNewBuild(new EventTarget(), full);
-    expect(reloadForNewBuild(missing(), full)).toBe(true);
+    expect(await missingChunk(missing(), full)).toBe("updating");
     t.becomeIdle();
     await settle();
     expect(t.did).toEqual([]);
     expect(t.announced).toEqual(["waiting", "stuck"]);
     // Asked once: a later need neither reloads nor asks again.
     followServerProtocol(WIRE_PROTOCOL + 1, full);
-    expect(reloadForNewBuild(missing(), full)).toBe(false);
+    expect(await missingChunk(missing(), full)).toBe("failed");
     await settle();
     expect(t.did).toEqual([]);
     expect(t.announced).toEqual(["waiting", "stuck"]);
@@ -203,6 +220,59 @@ describe("a chunk that did not arrive", () => {
     target.dispatchEvent(preloadError(missing()));
     await settle();
     expect(unwatched.did).toEqual([]);
+  });
+});
+
+describe("a chunk asked of a server that is away", () => {
+  it("says so, and neither announces an update nor reloads, however long the page is idle", async () => {
+    const t = tab("/static/index-g.js");
+    t.serve(false);
+    t.becomeIdle();
+    expect(await missingChunk(missing(), t.env)).toBe("unreachable");
+    await settle();
+    expect(t.did).toEqual([]);
+    expect(t.announced).toEqual([]);
+    expect(t.storage.size).toBe(0);
+
+    // Back, with the chunk still missing: now it is of an older build.
+    t.serve(true);
+    expect(await missingChunk(missing(), t.env)).toBe("updating");
+    expect(t.announced[0]).toBe("waiting");
+    t.stop();
+  });
+
+  it("tells whoever waits each time the server is back, until they stop", () => {
+    const t = tab("/static/index-i.js");
+    let told = 0;
+    const stop = onServerBack(() => void told++);
+    t.serve(false);
+    expect(told).toBe(0);
+    t.serve(true);
+    expect(told).toBe(1);
+    stop();
+    t.serve(true);
+    expect(told).toBe(1);
+    t.stop();
+  });
+
+  it("does not ask an away server for a chunk, since the browser would keep the failure", async () => {
+    const t = tab("/static/index-j.js");
+    let asked = 0;
+    const load = () => {
+      asked += 1;
+      return Promise.resolve("chunk");
+    };
+    await expect(askForChunk(load)).resolves.toBe("chunk");
+    t.serve(false);
+    const failure = await askForChunk(load).catch((error: unknown) => error);
+    expect(asked).toBe(1);
+    // The view it was for waits, however soon the server answers again.
+    t.serve(true);
+    expect(isMissingChunk(failure)).toBe(true);
+    expect(await missingChunk(new RetryableError(failure, () => {}), t.env)).toBe("unreachable");
+    await expect(askForChunk(load)).resolves.toBe("chunk");
+    expect(t.announced).toEqual([]);
+    t.stop();
   });
 });
 

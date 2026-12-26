@@ -40,7 +40,7 @@ import {
   refusalOf,
   sealedPart,
 } from "./interception.ts";
-import { CurrentCommitFrame, commitFrame } from "./commit-frame.ts";
+import { CurrentCommitFrame, commitFrame, onceOnly } from "./commit-frame.ts";
 import { callWithin, scriptRefusal } from "@kb/sandbox";
 import { fillFromSession, withContextHint } from "./context-fill.ts";
 /**
@@ -273,6 +273,7 @@ export const invokeWith = Effect.fnUntraced(function* <R>(
   return yield* invokeCall(actions, ctx, asked, scope).pipe(
     Effect.onExit(() => held.drain),
     Effect.provideService(CurrentCommitFrame, held.frame),
+    onceOnly(asked, held.frame, ctx.store),
   );
 });
 

@@ -27,6 +27,7 @@ import {
   pageFootprint,
   subscribeUiKernel,
   toast,
+  wordsOf,
   uiKernelReader,
   failureText,
 } from "@kb/ui-sdk";
@@ -100,7 +101,7 @@ async function readServer(): Promise<ServerReport | string> {
       return `extension.footprint answered in another shape: ${rows.error.message}`;
     return { report: listed.report, footprint: rows.data.rows };
   } catch (error) {
-    return `the server could not be asked: ${error instanceof Error ? error.message : String(error)}`;
+    return `the server could not be asked: ${wordsOf(error)}`;
   }
 }
 
@@ -307,7 +308,7 @@ export function useMarketplaces(): MarketplaceReading {
         readMarketplaces()
           .then((markets) => ({ markets }))
           .catch((error: unknown) => ({
-            problem: error instanceof Error ? error.message : String(error),
+            problem: wordsOf(error),
           })),
       (next) => {
         if (!live) return;

@@ -2,20 +2,32 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, writeFile, copyFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { z } from "zod";
 import { KB_SOURCE_BIN, extensionModule, writeTrustedExtension } from "@kb/test-kit";
 
 const repository = join(import.meta.dir, "../../../..");
 let scratch: string;
 let release: string;
+/** The Nix package's `lib/kb`: the compiled program. */
+let program: string;
 beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), "kb-startup-contract-"));
   release = join(scratch, "release with spaces");
+  program = join(scratch, "program with spaces");
   const lib = join(release, "lib/kb");
   await mkdir(lib, { recursive: true });
   await mkdir(join(release, "bin"));
-  // The release and Nix packages' own build, so the contract covers the chunked layout.
-  const built = Bun.spawnSync(["sh", join(repository, "bin/build-cli"), lib], { stderr: "pipe" });
-  if (built.exitCode !== 0) throw new Error(built.stderr.toString());
+  // The packages' own builds: the release's JavaScript and the Nix package's program.
+  await Promise.all(
+    [[lib], ["--program", program]].map(async (args) => {
+      const build = Bun.spawn(["sh", join(repository, "bin/build-cli"), ...args], {
+        stdout: "ignore",
+        stderr: "pipe",
+      });
+      const why = await new Response(build.stderr).text();
+      if ((await build.exited) !== 0) throw new Error(why);
+    }),
+  );
   await copyFile(join(repository, "bin/kb-bun"), join(lib, "launch"));
   await copyFile(
     join(repository, "packages/infrastructure/child-process/src/kb-launch-flags.txt"),
@@ -27,11 +39,15 @@ beforeAll(async () => {
   await writeFile(join(release, "bin/kb"), launcher + "\n", { mode: 0o700 });
   await writeFile(
     join(scratch, "nix-kb"),
-    '#!/bin/sh\nset -eu\nKB_PKG_ROOT="$KB_FIXTURE_RELEASE_ROOT/lib/kb"\nexport KB_PKG_ROOT\nexec "$KB_PKG_ROOT/launch" "$KB_BUN" "$KB_PKG_ROOT/launch-flags" "$KB_PKG_ROOT/cli.js" "$@"\n',
+    '#!/bin/sh\nset -eu\nKB_PKG_ROOT="$KB_FIXTURE_PROGRAM_ROOT"\nexport KB_PKG_ROOT\nunset BUN_OPTIONS\nexec "$KB_BUN" --aot-program-file "$KB_PKG_ROOT/kb.aot" "$@"\n',
     { mode: 0o700 },
   );
-});
+  // Compiling takes about ten seconds on an idle machine.
+}, 120_000);
 afterAll(() => rm(scratch, { recursive: true, force: true }));
+const OpenedSchema = z.object({ output: z.object({ url: z.string() }) });
+const PresenceSchema = z.object({ pid: z.number() });
+const RenderedSchema = z.object({ output: z.object({ content: z.string() }) });
 interface Fixture {
   root: string;
   marker: string;
@@ -61,7 +77,9 @@ async function fixture(name: string): Promise<Fixture> {
   const env: Record<string, string | undefined> = {
     ...process.env,
     KB_BUN: process.execPath,
-    KB_FIXTURE_RELEASE_ROOT: release,
+    KB_FIXTURE_PROGRAM_ROOT: program,
+    // A checkout has no package to name; an empty one spares its server building the UI.
+    KB_PKG_ROOT: join(root, "no-package"),
     KB_HOME: join(root, "home"),
   };
   const optionsPreload = join(scratch, `options-${name.replaceAll(" ", "-")}.ts`);
@@ -88,40 +106,57 @@ async function run(command: readonly string[], on: Fixture) {
   return { exit: await child.exited, out, error };
 }
 describe("KB startup contract", () => {
-  const adapters = [
-    "checkout",
-    "release",
-    "nix",
-    ...(process.env.KB_NIX_TEST_BIN === undefined ? [] : ["built nix artifact"]),
-  ] as const;
-  for (const adapter of adapters) {
-    test(`${adapter}: repository dotenv and bunfig preload cannot configure kb`, async () => {
-      const on = await fixture(adapter);
-      const executable =
-        adapter === "checkout"
-          ? KB_SOURCE_BIN
-          : adapter === "release"
-            ? join(release, "bin/kb")
-            : adapter === "nix"
-              ? join(scratch, "nix-kb")
-              : (process.env.KB_NIX_TEST_BIN ?? "missing-nix-test-artifact");
-      const result = await run(
-        [
-          executable,
-          "--root",
-          on.root,
-          "--json",
-          "action-invoke",
-          JSON.stringify({ id: "ext.bootstrap.probe", input: {} }),
-        ],
+  const adapters: Readonly<Record<string, () => string>> = {
+    checkout: () => KB_SOURCE_BIN,
+    release: () => join(release, "bin/kb"),
+    nix: () => join(scratch, "nix-kb"),
+    ...(process.env.KB_NIX_TEST_BIN === undefined
+      ? {}
+      : { "built nix artifact": () => process.env.KB_NIX_TEST_BIN ?? "" }),
+  };
+  for (const [adapter, executable] of Object.entries(adapters)) {
+    const invoke = (on: Fixture, id: string, input: unknown) =>
+      run(
+        [executable(), "--root", on.root, "--json", "action-invoke", JSON.stringify({ id, input })],
         on,
       );
+    test(`${adapter}: repository dotenv and bunfig preload cannot configure kb`, async () => {
+      const on = await fixture(adapter);
+      const result = await invoke(on, "ext.bootstrap.probe", {});
       expect(result.exit, result.error).toBe(0);
       expect(JSON.parse(result.out)).toMatchObject({
         status: "succeeded",
         output: { sentinel: null },
       });
       expect(await Bun.file(on.marker).exists()).toBe(false);
+    });
+    test(`${adapter}: a kb starts the same kb again, to serve a root`, async () => {
+      const on = await fixture(`${adapter} serves`);
+      const result = await invoke(on, "ext.locations.open", { path: on.root });
+      const presence = Bun.file(join(on.root, ".kb/ui.json"));
+      try {
+        expect(result.exit, result.error).toBe(0);
+        const opened = OpenedSchema.parse(JSON.parse(result.out));
+        expect((await fetch(`${opened.output.url}/api/graph`)).status).toBe(200);
+        expect(await Bun.file(on.marker).exists()).toBe(false);
+      } finally {
+        if (await presence.exists()) process.kill(PresenceSchema.parse(await presence.json()).pid);
+      }
+    });
+    test(`${adapter}: a view's code runs in the sandbox, from whatever directory kb starts in`, async () => {
+      const on = await fixture(`${adapter} draws`);
+      const added = await invoke(on, "node.add", { id: "n.host", text: "Host" });
+      expect(added.exit, added.error).toBe(0);
+      const proposed = await invoke(on, "view.propose", {
+        view: "code.view",
+        params: { code: 'kb.draw(["b", {}, 6 * 7]);', grant: { reads: "none", actions: [] } },
+        host: "n.host",
+        id: "v.code",
+      });
+      expect(proposed.exit, proposed.error).toBe(0);
+      const page = await invoke(on, "render.view", { id: "v.code" });
+      expect(page.exit, page.error).toBe(0);
+      expect(RenderedSchema.parse(JSON.parse(page.out)).output.content).toContain("<b>42</b>");
     });
   }
   test("the hostile cwd really autoloads dotenv and a preload without the launch contract", async () => {

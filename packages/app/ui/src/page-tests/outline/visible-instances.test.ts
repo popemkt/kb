@@ -136,8 +136,11 @@ describe("visible instances", () => {
 
     // The reader's choice for the result outlives the reference beside it.
     store().toggleCollapse(result);
+    store().selectNode("n.root-a", reference);
     store().toggleReference("n.q1", "n.root-a");
     expect(drawnKeys()).not.toContain(reference);
+    // Closed over the row in use, it leaves the one it was opened under in use.
+    expect(store().selectedInstanceKey).toBe("tree/n.q1");
     expect(drawnKeys()).toContain(`${result}/n.child-a1`);
   });
 

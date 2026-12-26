@@ -1,0 +1,8 @@
+{
+  "reason": "A query's :in, :with and :keys are held to how they are written, a source may have a name of its own, and :where may be left out: @kb/query's datalog/program.ts.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1646
+    }
+  }
+}

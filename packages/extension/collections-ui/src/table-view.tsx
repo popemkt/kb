@@ -6,14 +6,18 @@ import {
   copyText,
   bulletClickIntent,
   cn,
+  EDGE_FADE_CLASS,
   type FieldContext,
   type FieldEditorProps,
   frameRows,
   type FrameSubject,
   type NodeMap,
   NodeRow,
+  Reveal,
   nodeTarget,
+  OutlineLine,
   type OutlineNode,
+  pressKeepsKeyboard,
   type SchemaIndex,
   resolveRowChrome,
   resolveTableColumns,
@@ -29,7 +33,7 @@ import {
   useIsOpen,
   useIsSelected,
 } from "@kb/ui-sdk";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 import { useViewBreakout } from "./breakout";
 import { fieldTypeOf, SYSTEM_IDS } from "@kb/model";
 import {
@@ -64,7 +68,7 @@ export function TableView({
   context: contextProp,
   widthPref: widthPrefProp,
 }: TableViewProps) {
-  const { frameId, rowKey, rowIds, pages, revealMorePages, RowText } = frame;
+  const { frameId, rowKey, rowIds, pages, made, revealMorePages, RowText } = frame;
   const Field = useFieldEditor();
   const graph = useGraphRead();
   const nodes = nodesProp ?? graph.outline;
@@ -89,8 +93,9 @@ export function TableView({
         view: { key: CollectionTableView, params: settings },
         rowIds,
         pages,
+        made,
       }),
-    [frameId, nodes, schema, settings, rowIds, pages],
+    [frameId, nodes, schema, settings, rowIds, pages, made],
   );
   const columns = useMemo(
     () => resolveTableColumns(settings, rows.ordered, schema, debugColumns),
@@ -146,7 +151,7 @@ export function TableView({
   );
 
   const {
-    attach,
+    scroller,
     className: breakoutClass,
     data: breakoutData,
   } = useViewBreakout({
@@ -160,9 +165,10 @@ export function TableView({
 
   return (
     <div
-      ref={attach}
+      ref={scroller}
       className={cn(
         "table-view kb-text overflow-x-auto my-2 rounded-md border border-foreground/[0.06] bg-background",
+        EDGE_FADE_CLASS,
         // w-full is a utility, so it would beat the breakout's width.
         breakoutClass ?? "w-full",
       )}
@@ -173,52 +179,25 @@ export function TableView({
       <table className="w-full text-left border-collapse" style={{ minWidth: "max-content" }}>
         <thead>
           <tr className="border-b border-foreground/[0.06] bg-foreground/[0.02]">
-            <th
-              className="group relative px-2 py-1.5 text-label font-medium text-foreground/35 select-none"
-              style={{
-                width: `${localColwidth[NAME_COLUMN] ?? settings.colwidth[NAME_COLUMN] ?? 220}px`,
-              }}
-            >
-              <div
-                className="flex items-center gap-1 cursor-pointer hover:text-foreground/70"
-                onClick={() => handleHeaderSortClick(NAME_COLUMN)}
-              >
-                <span>Name</span>
-                <SortIndicator sort={settings.sort} fieldId={NAME_COLUMN} />
-              </div>
-              <ResizeHandle
-                onMouseDown={(e) =>
-                  handleResizeStart(
-                    NAME_COLUMN,
-                    localColwidth[NAME_COLUMN] ?? settings.colwidth[NAME_COLUMN] ?? 220,
-                    e,
-                  )
-                }
+            <ColumnHead
+              fieldId={NAME_COLUMN}
+              width={localColwidth[NAME_COLUMN] ?? settings.colwidth[NAME_COLUMN] ?? 220}
+              sort={settings.sort}
+              onSort={handleHeaderSortClick}
+              onResize={handleResizeStart}
+              label="Name"
+            />
+            {columns.map((col) => (
+              <ColumnHead
+                key={col.fieldId}
+                fieldId={col.fieldId}
+                width={localColwidth[col.fieldId] ?? settings.colwidth[col.fieldId] ?? 160}
+                sort={settings.sort}
+                onSort={handleHeaderSortClick}
+                onResize={handleResizeStart}
+                label={col.label}
               />
-            </th>
-
-            {columns.map((col) => {
-              const currentWidth =
-                localColwidth[col.fieldId] ?? settings.colwidth[col.fieldId] ?? 160;
-              return (
-                <th
-                  key={col.fieldId}
-                  className="group relative px-2 py-1.5 text-label font-medium text-foreground/35 select-none"
-                  style={{ width: `${currentWidth}px` }}
-                >
-                  <div
-                    className="flex items-center gap-1 cursor-pointer hover:text-foreground/70"
-                    onClick={() => handleHeaderSortClick(col.fieldId)}
-                  >
-                    <span className="truncate">{col.label}</span>
-                    <SortIndicator sort={settings.sort} fieldId={col.fieldId} />
-                  </div>
-                  <ResizeHandle
-                    onMouseDown={(e) => handleResizeStart(col.fieldId, currentWidth, e)}
-                  />
-                </th>
-              );
-            })}
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -258,7 +237,7 @@ export function TableView({
         <div className="p-2 border-t border-foreground/[0.06] text-center">
           <button
             type="button"
-            className="text-label text-foreground/50 hover:text-foreground/80 font-medium px-3 py-1 rounded-xs bg-foreground/[0.04] hover:bg-foreground/[0.08] cursor-pointer"
+            className="text-label text-faint-foreground hover:text-foreground font-medium px-3 py-1 rounded-xs bg-foreground/[0.04] hover:bg-foreground/[0.08] cursor-pointer"
             onClick={revealMorePages}
           >
             Show more ({rows.ordered.length - displayedChildren.length} remaining)
@@ -266,9 +245,54 @@ export function TableView({
         </div>
       )}
       <div className="p-1">
-        <AddRow frame={frame} filters={settings.filters} label="Add a row" />
+        <FrameAddRow frame={frame} filters={settings.filters} label="Add a row" />
       </div>
     </div>
+  );
+}
+
+/**
+ * A column's head: its name, which sorts by it, and the handle that sets its
+ * width. The name starts where the words of the column's cells start, so a
+ * head stands in the same columns they do: the Name column's cells are lines
+ * of the outline, after a bullet; a field's are values, a text inset in.
+ */
+function ColumnHead({
+  fieldId,
+  label,
+  width,
+  sort,
+  onSort,
+  onResize,
+}: {
+  fieldId: string;
+  label: string;
+  width: number;
+  sort: readonly SortSpec[];
+  onSort: (fieldId: string) => void;
+  onResize: (fieldId: string, width: number, e: React.MouseEvent) => void;
+}) {
+  const head = (
+    <div
+      className="flex h-6 cursor-pointer items-center gap-1 hover:text-foreground"
+      onClick={() => onSort(fieldId)}
+    >
+      <span className="truncate">{label}</span>
+      <SortIndicator sort={sort} fieldId={fieldId} />
+    </div>
+  );
+  return (
+    <th
+      className="group/column relative py-0.5 text-label font-medium text-muted-foreground select-none"
+      style={{ width: `${width}px` }}
+    >
+      {fieldId === NAME_COLUMN ? (
+        <OutlineLine depth={0} className="px-1" text={head} />
+      ) : (
+        <div className="px-3">{head}</div>
+      )}
+      <ResizeHandle onMouseDown={(e) => onResize(fieldId, width, e)} />
+    </th>
   );
 }
 
@@ -328,6 +352,7 @@ const TableRow = memo(function TableRow({
               collapsed={!open}
               collapsible={chrome.isExpandable}
               isRef={chrome.bulletIsRef}
+              onMouseDown={pressKeepsKeyboard}
               onClick={(e) => {
                 const intent = bulletClickIntent(e, true);
                 if (intent === "toggle") browserHost().toggleCollapse(childKey);
@@ -389,15 +414,17 @@ function CalcCell({
   const cell = "px-2 py-1 align-top text-meta";
   if (calc === undefined) {
     return (
-      <td className={cell} data-calc-cell={column.fieldId}>
-        <button
-          type="button"
-          className="rounded-xs px-1 text-foreground/0 outline-none transition-colors hover:text-foreground/45 focus-visible:text-foreground/45 focus-visible:ring-2 focus-visible:ring-primary/60"
-          aria-label={`Calculate ${column.label}`}
-          onClick={choose}
-        >
-          Calculate
-        </button>
+      <td className={cn("group/column", cell)} data-calc-cell={column.fieldId}>
+        <Reveal by="column" touch="rest">
+          <button
+            type="button"
+            className="rounded-xs px-1 text-faint-foreground pointer-coarse:min-h-6 hover:text-foreground"
+            aria-label={`Calculate ${column.label}`}
+            onClick={choose}
+          >
+            Calculate
+          </button>
+        </Reveal>
       </td>
     );
   }
@@ -413,7 +440,7 @@ function CalcCell({
       <span className="inline-flex items-baseline gap-1">
         <button
           type="button"
-          className="rounded-xs px-0.5 text-foreground/35 outline-none hover:text-foreground/60 focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="rounded-xs px-1 text-faint-foreground hover:text-muted-foreground"
           aria-label={`${CALCULATION_LABELS[calc]} of ${column.label}: change`}
           onClick={choose}
         >
@@ -421,7 +448,7 @@ function CalcCell({
         </button>
         <button
           type="button"
-          className="rounded-xs px-0.5 font-medium text-foreground/75 tabular-nums outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-default disabled:hover:bg-transparent"
+          className="rounded-xs px-0.5 font-medium text-foreground tabular-nums hover:bg-foreground/[0.06] disabled:cursor-default disabled:hover:bg-transparent"
           aria-label={`${CALCULATION_LABELS[calc]} of ${column.label}: ${shown}, copy`}
           title="Copy"
           data-calc-result="true"
@@ -439,7 +466,7 @@ function SortIndicator({ sort, fieldId }: { sort: readonly SortSpec[]; fieldId: 
   const spec = sort.find((s) => s.fieldId === fieldId);
   if (!spec) return null;
   return (
-    <span className="text-micro font-bold text-foreground/70">
+    <span className="text-micro font-bold text-muted-foreground">
       {spec.dir === "asc" ? "▲" : "▼"}
     </span>
   );
@@ -447,11 +474,13 @@ function SortIndicator({ sort, fieldId }: { sort: readonly SortSpec[]; fieldId: 
 
 function ResizeHandle({ onMouseDown }: { onMouseDown: (e: React.MouseEvent) => void }) {
   return (
-    <div
-      className="absolute top-0 right-0 bottom-0 w-2 cursor-col-resize opacity-0 group-hover:opacity-100 flex items-center justify-center"
-      onMouseDown={onMouseDown}
-    >
-      <div className="w-0.5 h-3 bg-foreground/20 rounded-full" />
-    </div>
+    <Reveal by="column" touch="focus" className="absolute top-0 right-0 bottom-0">
+      <div
+        className="flex h-full w-2 cursor-col-resize items-center justify-center"
+        onMouseDown={onMouseDown}
+      >
+        <div className="w-0.5 h-3 bg-foreground/20 rounded-full" />
+      </div>
+    </Reveal>
   );
 }

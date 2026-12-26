@@ -19,6 +19,7 @@ import {
   type NodeMap,
   type OutlineNode,
   type PageGraphState,
+  type DocumentWrite,
   type PageWrites,
   type PaneCarryOut,
   type PaneReport,
@@ -28,6 +29,7 @@ import {
   type SchemaIndex,
   schemaOfGraph,
   WORKSPACE_ROOT_ID,
+  MAIN_PANE,
 } from "@kb/ui-sdk";
 
 /** One pane's report, as a view last made it. */
@@ -95,8 +97,8 @@ const none = (): Promise<string | null> => Promise.resolve(null);
 
 const INERT_WRITES: PageWrites = {
   updateNodeContent: done,
+  writeDocument: refused,
   setNodeText: refused,
-  createNodeAfter: done,
   addTagField: done,
   removeTagField: done,
   setTagColor: done,
@@ -106,6 +108,7 @@ const INERT_WRITES: PageWrites = {
   setFieldTargetQuery: done,
   splitNode: done,
   deleteNode: refused,
+  consumeDraft: refused,
   mergeNextIntoThis: done,
   mergeWithPrevious: done,
   indentNodes: done,
@@ -146,7 +149,7 @@ const INERT_WRITES: PageWrites = {
   undo: refused,
   redo: refused,
   makeSupertag: refused,
-  togglePin: refused,
+  togglePins: refused,
   toggleChecks: refused,
   attachFileToNode: refused,
   addTree: () => Promise.reject(new Error("the test host adds no tree")),
@@ -161,6 +164,19 @@ const INERT_WRITES: PageWrites = {
   newQueryNode: none,
   defineOntology: none,
 };
+
+/**
+ * `node` as a document write leaves it, the one write a host makes, since an
+ * editor reads its document back; null when the write is refused.
+ */
+function documentWritten(
+  node: OutlineNode | undefined,
+  { fieldId, from, to }: DocumentWrite,
+): OutlineNode | null {
+  const values = node?.props[fieldId] ?? [];
+  if (node === undefined || JSON.stringify(values) !== JSON.stringify(from)) return null;
+  return { ...node, props: { ...node.props, [fieldId]: [to] } };
+}
 
 /** A test host over an empty graph, with `overrides` in place of its members. */
 export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrowserHost {
@@ -209,6 +225,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
       caret = instanceKey === undefined ? null : { instanceKey, at: cursorPos ?? 0 };
       notify();
     },
+    expandAncestors: () => {},
     pendingCaret: (instanceKey) => (caret?.instanceKey === instanceKey ? caret : null),
     placeCaret: () => {},
     consumeCaret: (instanceKey) => {
@@ -244,9 +261,17 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     nodePaletteOpen: () => false,
     nodePaletteStep: () => null,
     nodeCommands: () => [],
+    focusedPane: () => MAIN_PANE,
     navigatePane: () => {},
     viewCatalog: () => ({ keyOf: () => null }),
-    writes: INERT_WRITES,
+    writes: {
+      ...INERT_WRITES,
+      writeDocument: (write) => {
+        const node = documentWritten(nodes.get(write.nodeId), write);
+        if (node !== null) host.setNodes(new Map(nodes).set(node.id, node).values());
+        return Promise.resolve(node !== null);
+      },
+    },
     invoke: (id) => noCall(id),
     runCommand: () => Promise.resolve(),
     replacementApproved: () => true,

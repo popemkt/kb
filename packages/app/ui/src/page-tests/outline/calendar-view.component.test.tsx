@@ -3,13 +3,13 @@
  * of a date field, the undated ones in a list beside them, the walk reaching
  * exactly the rows drawn. A row moves to a day by drag or by ⌘⇧←/→, one write
  * each, a range's rows each a day from their own, and the calendar opens at a day the keys move a row past the days
- * shown. "+ Add" in a day adds a row holding that day. Today is pinned, so no
+ * shown. The add row in a day adds a row holding that day. Today is pinned, so no
  * test reads the wall clock.
  */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { outlineInstanceKey, providedFrameViews, schemaOf, syncUiPlugins } from "@kb/ui-sdk";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS, type PropValue } from "@kb/model";
@@ -80,7 +80,7 @@ function walked(): string[] {
     views: providedFrameViews().map((view) => view.key),
     chain: [],
     pages: {},
-    expansion: new Map(),
+    expansion: new Set(),
     references: new Set(),
     details: {},
     days: frameDays,
@@ -261,14 +261,17 @@ describe("a calendar over a date field", () => {
     expect(dueOf("a1") ?? []).toEqual([]);
   });
 
-  it("adds a row holding the day from the day's + Add", async () => {
+  it("adds a row holding the day from the day's add row", async () => {
     await show(WEEK);
     const add = present(
       container.querySelector<HTMLElement>('[data-add-row][aria-label="Add to Tue, Nov 10"]'),
-      "the day's + Add",
+      "the day's add row",
     );
-    expect(add.tagName).toBe("BUTTON");
-    await act(async () => add.click());
+    expect(add.getAttribute("role")).toBe("button");
+    await act(async () => {
+      add.click();
+      await vi.dynamicImportSettled();
+    });
     const children = wire().find((n) => n.id === "plan")?.children ?? [];
     const added = present(
       children.find((id) => !["a1", "a2", "a3", "a4"].includes(id)),

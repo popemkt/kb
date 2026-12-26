@@ -29,8 +29,8 @@ export function Tabs<T extends string>({
           className={cn(
             "shrink-0 rounded-md px-2 py-0.5 text-meta",
             shown === tab.id
-              ? "bg-foreground/10 text-foreground/85"
-              : "text-foreground/55 hover:text-foreground/80",
+              ? "bg-foreground/10 text-foreground"
+              : "text-faint-foreground hover:text-muted-foreground",
           )}
           onClick={() => onPick(tab.id)}
         >

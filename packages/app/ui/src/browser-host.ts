@@ -7,13 +7,13 @@
 import { coreExtension } from "@kb/operations";
 import { familyTags, replacesWithoutApproval } from "@kb/contracts";
 import { definePlugin, rootPluginName } from "@kb/plugin";
-import { mutations } from "@/actions/mutations";
+import { dropEmptyRow, mutations } from "@/actions/mutations";
 import { listNodeCommands } from "@/lib/commands";
 import { servedManifest, subscribeManifest } from "@/lib/manifest";
 import { pageCatalog } from "@/lib/view-catalog";
 import { BrowserHostService, type BrowserHost } from "@kb/ui-sdk";
 import { hostSandboxFrame, invokeAsScript, isTrusted, setTrusted } from "@/lib/sandbox-host";
-import { invoke, invokeSettled } from "@/session/runtime";
+import { invoke } from "@/session/runtime";
 import { reachedState, useGraphStore } from "@/stores/graph.store";
 import { pageRows, subscribePage } from "@/stores/page";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
@@ -25,7 +25,7 @@ import { nodeTextPort } from "@/stores/node-text-port";
 import { refLookIn } from "@/stores/ref-look";
 import { paneScreenPort } from "@/stores/screen.store";
 import { useUiStore } from "@/stores/ui.store";
-import { useWorkspaceStore } from "@/stores/workspace.store";
+import { currentWorkspace, useWorkspaceStore } from "@/stores/workspace.store";
 
 /**
  * The stores the host's reads answer from, beside the page itself (its graph,
@@ -53,6 +53,10 @@ const host: BrowserHost = {
     const unsubscribes = [
       subscribePage(listener),
       ...SOURCES.map((store) => store.subscribe(listener)),
+      // Of the workspace a read answers only which pane is focused, not its sizes.
+      useWorkspaceStore.subscribe((now, was) => {
+        if (now.focused !== was.focused) listener();
+      }),
     ];
     return () => {
       for (const unsubscribe of unsubscribes) unsubscribe();
@@ -82,9 +86,9 @@ const host: BrowserHost = {
     subscribe: (listener) => useGraphStore.subscribe(listener),
     reach: (id) => useGraphStore.getState().reach(id),
     reached: reachedState,
-    drop: (id) => {
-      void invokeSettled({ id: "node.delete", input: { id } }).then(({ receipt }) => {
-        if (receipt.status === "failed") useUiStore.getState().pushToast("error", receipt.message);
+    drop: (id, madeWith) => {
+      void dropEmptyRow(id, madeWith).then((gone) => {
+        if (gone !== null) useGraphStore.getState().forgetNode(id);
       });
     },
   },
@@ -99,6 +103,11 @@ const host: BrowserHost = {
   nodeCommands: (target, palette) => listNodeCommands(pageCommandContext(target, palette)),
   activateNode: (nodeId, cursorPos, instanceKey) =>
     pageEditor().getState().activateNode(nodeId, cursorPos, instanceKey),
+  expandAncestors: (...nodeIds) =>
+    pageEditor()
+      .getState()
+      .expandAncestors(...nodeIds),
+  focusedPane: () => currentWorkspace().focused,
   navigatePane: (pane, path) => useWorkspaceStore.getState().navigatePane(pane, path),
   viewCatalog: pageCatalog,
   replacementApproved,

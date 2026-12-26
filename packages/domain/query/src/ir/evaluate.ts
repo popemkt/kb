@@ -3,14 +3,13 @@
  * implementation (`conditions.ts`), until a view's narrowing runs in datalog
  * with its frame's query. GAP [[01M5E7RM5EQ2TSJZSMM330T5DH]]
  *
- * It answers what `compile(lowerIr(conditions))` answers on kb's index, row
- * by row, over the values as the index stores them (`datoms.ts`): a ref to a
- * node that exists is that node, a dangling one is its id as text, a date is
- * its text. The shared contract property (`evaluate.test.ts`) holds the two
- * to one answer. Where DataScript orders values of different kinds against
- * each other (a number field compared with a date), this answers false.
+ * It answers what `lowerIr(conditions)` answers on kb's index, row by row,
+ * over the values as a query reads them: a ref to a node that exists is that
+ * node, a dangling one is its id as text, a date is its text, and values of
+ * different kinds are in no order. The shared contract property
+ * (`evaluate.test.ts`) holds the two to one answer.
  */
-import type { ClockSample, KbNode, NodeId } from "@kb/model";
+import { own, type ClockSample, type KbNode, type NodeGraph, type NodeId } from "@kb/model";
 import { graphReadsIn, type DerivedRef } from "../index/derived.ts";
 import {
   canonicalConditions,
@@ -24,7 +23,7 @@ import {
   type ConditionValue,
   type NarrowingCondition,
 } from "./conditions.ts";
-import { kbFunctions } from "./kb-functions.ts";
+import { kbFunctions, TEXT_FUNCTIONS } from "./kb-functions.ts";
 
 /** What the evaluator reads of the graph a node is in. */
 export interface ConditionGraph {
@@ -33,7 +32,7 @@ export interface ConditionGraph {
   /**
    * The nodes `node` points at by a derived attribute (`DerivedRef`):
    * `:node/mentions`, the nodes it references; `:node/is`, each tag it is.
-   * Every carrier of the attribute, existing targets only, as its datoms.
+   * Every carrier of the attribute, existing targets only, as its facts.
    */
   readonly related: (node: KbNode, attr: DerivedRef["attr"]) => ReadonlySet<NodeId>;
   /** The run's one clock sample, for the date rows; without one, a date row fails naming its function. */
@@ -46,7 +45,7 @@ export interface ConditionGraph {
  * once per attribute.
  */
 export function conditionGraph(
-  nodes: ReadonlyMap<NodeId, KbNode>,
+  nodes: Pick<NodeGraph, "get" | "has" | "values">,
   derived: readonly DerivedRef[],
   clock?: ClockSample,
 ): ConditionGraph {
@@ -81,7 +80,7 @@ type Datum =
   | { readonly t: "bool"; readonly v: boolean };
 
 function datumsOf(node: KbNode, field: string, graph: ConditionGraph): Datum[] {
-  return (node.props[field] ?? []).map((pv): Datum => {
+  return (own(node.props, field) ?? []).map((pv): Datum => {
     if (pv.t === "ref")
       return graph.node(pv.v) === undefined ? { t: "str", v: pv.v } : { t: "ref", id: pv.v };
     if (pv.t === "date") return { t: "str", v: pv.v };
@@ -147,14 +146,15 @@ function windowOf(
   row: Extract<ConditionRow, { kind: "instant-within" | "date-within" }>,
   graph: ConditionGraph,
 ): [string, string] {
-  const fns = kbFunctions(graph.clock);
+  const { clock } = graph;
+  const fns = kbFunctions(clock && (() => clock), "this run was given none");
   if (row.kind === "instant-within") {
-    return [String(fns["kb/instant-days-ago"](row.days)), String(fns["kb/instant-now"]())];
+    return [String(fns["kb/instant-days-ago"].run(row.days)), String(fns["kb/instant-now"].run())];
   }
-  const today = String(fns["kb/today"]());
+  const today = String(fns["kb/today"].run());
   return row.direction === "next"
-    ? [today, String(fns["kb/date-in-days"](row.days))]
-    : [String(fns["kb/date-in-days"](0 - row.days)), today];
+    ? [today, String(fns["kb/date-in-days"].run(row.days))]
+    : [String(fns["kb/date-in-days"].run(0 - row.days)), today];
 }
 
 const within = (v: string, [lo, hi]: [string, string]) => lo <= v && v <= hi;
@@ -181,9 +181,9 @@ const EVALUATIONS: { readonly [K in ConditionRow["kind"]]: Evaluation<K> } = {
   "field-is-not": (row, node, graph) =>
     !matchesRow({ kind: "field-is", field: row.field, values: row.values }, node, graph),
   "field-contains": (row, node, graph) => {
-    const contains = kbFunctions(undefined)[includesFn(row.exactCase)];
+    const contains = TEXT_FUNCTIONS[includesFn(row.exactCase)];
     return datumsOf(node, row.field, graph).some(
-      (d) => d.t === "str" && contains(d.v, row.text) === true,
+      (d) => d.t === "str" && contains.run(d.v, row.text),
     );
   },
   "field-compares": (row, node, graph) => {
@@ -195,7 +195,7 @@ const EVALUATIONS: { readonly [K in ConditionRow["kind"]]: Evaluation<K> } = {
     );
   },
   "text-contains": (row, node) =>
-    kbFunctions(undefined)[includesFn(row.exactCase)](node.text, row.text) === true,
+    TEXT_FUNCTIONS[includesFn(row.exactCase)].run(node.text, row.text),
   "instant-within": (row, node, graph) =>
     within(row.attr === "created" ? node.createdAt : node.updatedAt, windowOf(row, graph)),
   "date-within": (row, node, graph) => {
@@ -244,10 +244,10 @@ function matchesAnywhere(
   graph: ConditionGraph,
 ): boolean {
   if (text === "") return true;
-  const contains = kbFunctions(undefined)[includesFn(exactCase)];
-  if (contains(node.text, text) === true) return true;
+  const contains = TEXT_FUNCTIONS[includesFn(exactCase)];
+  if (contains.run(node.text, text)) return true;
   return Object.values(node.props).some((values) =>
-    values.some((pv) => contains(valueLabel(pv, graph), text) === true),
+    values.some((pv) => contains.run(valueLabel(pv, graph), text)),
   );
 }
 

@@ -17,14 +17,15 @@ import {
   type PropValue,
   type RefCreation,
   useAnswersOf,
+  notePick,
 } from "@kb/ui-sdk";
 import { fieldTargetsOf } from "./field-targets";
-import { notePick } from "./picker-recency";
+import { useValueAnchor } from "./value-anchor";
 
 const inputClass = cn(
   "w-full flex-1 rounded-sm border-none bg-transparent px-1 outline-none",
   KB_TEXT_CLASS,
-  "text-foreground/70 placeholder:text-faint-foreground",
+  "text-muted-foreground placeholder:text-faint-foreground",
 );
 
 /**
@@ -32,7 +33,7 @@ const inputClass = cn(
  * the field's allowed targets (`refSearchOf`: its option set, its tag, its
  * query, or the outline), with the list showing from the moment it opens.
  *
- * - **Type to filter**, fuzzily, the matched letters marked (`pickerRows`).
+ * - **Type to filter**, the matched letters marked (`pickerRows`).
  *   With nothing typed, an option set keeps its own order; other fields
  *   offer the recently picked first, then the most used.
  * - **Already picked is checked.** In a many-valued field Enter (or a click)
@@ -43,7 +44,7 @@ const inputClass = cn(
  *   (`sys.f.acyclic`, as a tag's `extends` does) is shown, noted, and
  *   refused (`closesCycleOf`) — refused as an addition only: one already
  *   held stays checked and can be taken back.
- * - **Create** the query as a new node, as the last row, wherever the
+ * - **Create** the query as a new node, after the rows it matches, wherever the
  *   field's declaration says a new target goes (`refCreationOf`) — a new
  *   option under the field, a node with the field's tag — and never for a
  *   query-constrained field, whose members kb cannot promise.
@@ -188,11 +189,12 @@ export function PickerInput({
   /** Data attributes that say what the picker is for, for whoever finds it in the page. */
   marker?: Readonly<Record<`data-${string}`, string>>;
 }) {
-  const anchorRef = useRef<HTMLDivElement>(null);
+  const own = useRef<HTMLDivElement>(null);
+  const anchorRef = useValueAnchor(own);
   const keys = usePickerKeys({ rows, query, onPick, onCancel, onRemoveLast });
 
   return (
-    <div ref={anchorRef} className="relative min-w-[8rem] flex-1" {...marker}>
+    <div ref={own} className="relative min-w-[8rem] flex-1" {...marker}>
       <input
         type="text"
         value={query}

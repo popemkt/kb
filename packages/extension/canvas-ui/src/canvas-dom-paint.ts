@@ -31,11 +31,12 @@ export function inkStyle(tone: Tone): CSSProperties & { readonly [INK_PROPERTY]:
   return { [INK_PROPERTY]: toneCss(tone), color: `var(${INK_PROPERTY})` };
 }
 
+/** The radius an item's outline is rounded by, in the design system that is showing. */
+export const outlineRadius = (item: CanvasNode): number => cornerRadius(item, readCornerRadii());
+
 /** An item's outline as SVG path data in its own box: what its chrome draws and its footprint clips. */
 export function outlinePath(item: CanvasNode): string {
-  return svgPathData(
-    itemOutline(item, item.width, item.height, cornerRadius(item, readCornerRadii())),
-  );
+  return svgPathData(itemOutline(item, item.width, item.height, outlineRadius(item)));
 }
 
 /**

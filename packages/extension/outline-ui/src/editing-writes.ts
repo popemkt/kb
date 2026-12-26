@@ -1,39 +1,61 @@
 /**
  * The outline's own gestures over the page's write path: the writes are the
- * write path's (`mutations`), and what the outline adds is its rule for the
- * row the gesture leaves — an empty row it mints is transient, pruned when
- * focus leaves it still empty (Tana, r1 §3.3), and "the row above" is the one
- * the outline draws above (r1 D09).
+ * write path's (`mutations`), and what the outline adds is what it draws: a
+ * row is made only where its view shows it, holding what the view asks
+ * there, and "the row above" is the one the outline draws above (r1 D09).
  */
 import { queryDefOf } from "@kb/model";
-import { requirementsOf } from "@kb/query";
-import type { ViewFilter } from "@kb/views";
+import { heldUnder, planFrameRow } from "./frame-add";
 import { outlineNodes, outlineSource, useOutlineStore } from "./outline.store";
 import {
   browserHost,
+  frameViewOf,
   rowTextOf,
-  schemaOf,
-  toast,
+  shownNodeId,
   type FrameSubject,
+  type HeldFromStart,
   type RowCondition,
+  WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 
-/** The minted id, marked transient; null when the write was refused. */
-function transient(id: string | null): string | null {
-  if (id !== null) useOutlineStore.getState().markTransient(id);
-  return id;
+/**
+ * What a row with `text` made at a place holds from the start: what the view
+ * that lays the place out asks of its rows there, as the add row there fills it
+ * (DESIGN-UI.md → Adding to a frame). Beside the row drawn at `instanceKey`
+ * that is its filter and its group's value (`VisibleInstance.beside`); under
+ * `parentId`, with no row named, its filter. Null, with a toast that says
+ * why, when such a row would not be shown there.
+ */
+function heldThere(
+  parentId: string,
+  instanceKey: string | undefined,
+  text: string,
+): HeldFromStart | null {
+  const { instanceAt, frameViews } = useOutlineStore.getState();
+  if (instanceKey !== undefined)
+    return heldUnder(parentId, instanceAt(instanceKey)?.beside ?? [], text);
+  const views = frameViews().map((view) => view.key);
+  const view = frameViewOf(outlineNodes().get(parentId), browserHost().schema(), views);
+  return heldUnder(parentId, view?.params.filters ?? [], text);
 }
+
+/** The node row `id` is under. */
+const parentOf = (id: string): string => outlineNodes().get(id)?.parentId ?? WORKSPACE_ROOT_ID;
 
 /**
  * Tana transient create: mint a real empty node (root, first child, or after
- * sibling), focused at offset 0, and mark it transient. Replaces the
- * detached ghost row entirely.
+ * sibling, beside its instance when that is named), focused at offset 0. The
+ * write marks it transient (`markTransient`). Null when none is made.
  */
 export async function createTransientNode(
   parentId: string,
   afterSiblingId: string | null,
+  instanceKey?: string,
 ): Promise<string | null> {
-  return transient(await browserHost().writes.createEmptyNode(parentId, afterSiblingId));
+  const held = heldThere(parentId, instanceKey, "");
+  return held === null
+    ? null
+    : browserHost().writes.createEmptyNode(parentId, afterSiblingId, held);
 }
 
 /**
@@ -45,9 +67,27 @@ export async function createFirstChild(parentId: string): Promise<string | null>
   return first === undefined ? createTransientNode(parentId, null) : createNodeBefore(first);
 }
 
-/** A transient sibling directly ABOVE the anchor, focused ('O' key). */
-export async function createNodeBefore(beforeId: string): Promise<string | null> {
-  return transient(await browserHost().writes.createEmptyNodeBefore(beforeId));
+/** A transient last row of `parentId`, focused: where a page is written on from. */
+export function createLastChild(parentId: string): Promise<string | null> {
+  return createTransientNode(parentId, outlineNodes().get(parentId)?.children.at(-1) ?? null);
+}
+
+/** A transient sibling directly ABOVE the anchor, focused ('O' key), beside its instance when that is named. */
+export async function createNodeBefore(
+  beforeId: string,
+  instanceKey?: string,
+): Promise<string | null> {
+  const held = heldThere(parentOf(beforeId), instanceKey, "");
+  return held === null ? null : browserHost().writes.createEmptyNodeBefore(beforeId, held);
+}
+
+/** Enter: split row `id` at `cursor` (`PageWrites.splitNode`), or say why the new row could not be one there. */
+export function splitRow(id: string, cursor: number | "end", instanceKey: string): Promise<void> {
+  const node = outlineNodes().get(id);
+  const shown = node === undefined ? id : shownNodeId(node);
+  return browserHost().writes.splitNode(id, cursor, instanceKey, ({ under, text }) =>
+    under ? heldThere(shown, undefined, text) : heldThere(parentOf(id), instanceKey, text),
+  );
 }
 
 /**
@@ -86,41 +126,24 @@ async function answered(queryId: string): Promise<void> {
   if (edn !== undefined && queries !== null) await queries.ask(edn);
 }
 
-/** The one narrowing row a view's filter adds to the query vocabulary. */
-type AnywhereFilter = Extract<ViewFilter, { kind: "anywhere-contains" }>;
-
 /**
  * A row where a frame view asks for one (`FrameSubject.addRow`, DESIGN-UI.md
- * → Adding to a frame): empty, carrying what `where` requires
- * (`requirementsOf`, read over the whole graph's fields and options) and the
- * frame's own part: the query it matches, or the frame as its parent. It is
- * transient like any row the outline mints, and opens its text at the
- * instance the frame draws it at (`rowKey`): a query's result shows once the
- * query answers it, so the bare id names no row drawn yet. A toast says when
- * something asked could not be written, so the row may not show where it was
- * asked.
+ * → Adding to a frame): empty, carrying what makes it a row of the frame
+ * there (`planFrameRow`), or none and a toast that says why. It is transient
+ * like any row the outline mints, and opens its text at the instance the
+ * frame draws it at (`rowKey`): a query's result shows once the query answers
+ * it, so the bare id names no row drawn yet.
  */
 export async function addFrameRow(
   frame: Pick<FrameSubject, "frameId" | "isQuerySource" | "rowKey">,
   where: readonly RowCondition[],
 ): Promise<string | null> {
-  const schema = schemaOf(browserHost().graph.state());
-  const req = requirementsOf<AnywhereFilter>(where, (id) => schema.get(id));
-  const parent = req.parent ?? (frame.isQuerySource ? undefined : frame.frameId);
-  const added = await browserHost().writes.addMatchingNode({
-    tags: req.tags,
-    props: req.props,
-    ...(parent === undefined ? {} : { parent }),
-    ...(frame.isQuerySource ? { matching: frame.frameId } : {}),
-  });
-  if (added === null) return null;
-  useOutlineStore.getState().markTransient(added.id);
+  const add = await planFrameRow({ frame, where });
+  const id = add === null ? null : await browserHost().writes.addMatchingNode(add);
+  if (add === null || id === null) return null;
+  const { markTransient, activateNode } = useOutlineStore.getState();
+  markTransient(id, add.props);
   if (frame.isQuerySource) await answered(frame.frameId);
-  useOutlineStore.getState().activateNode(added.id, 0, frame.rowKey(added.id));
-  if (added.unmet + req.unmet.length > 0) {
-    toast(
-      "Added, but not everything this view asks for could be filled in, so it may not show here",
-    );
-  }
-  return added.id;
+  activateNode(id, 0, frame.rowKey(id));
+  return id;
 }

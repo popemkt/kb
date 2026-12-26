@@ -16,6 +16,7 @@
  * before).
  */
 import {
+  asElement,
   asInstance,
   FIELDS_SECTION_SELECTOR,
   fieldsSectionForSelector,
@@ -26,7 +27,7 @@ import {
 export interface SlotControl {
   /** Take the focus, at rest: the slot is selected, its editor closed. */
   focus: () => void;
-  /** Open the editor with the caret at the end of the value. */
+  /** Open the editor with the caret at the end of the value; a box has none, and takes the focus. */
   editAtEnd: () => void;
   /**
    * Add a value to the slot's field: the field's next one (`addValue`) when
@@ -45,26 +46,34 @@ export function registerSlot(el: Element, control: SlotControl): () => void {
 }
 
 const SLOT = "[data-value-slot]";
+/** The values of one field, as its stack draws them. */
+const FIELD_VALUES = "[data-field-values]";
+/** One value of a field with its actions, as its stack draws it. */
+const FIELD_VALUE = "[data-field-value]";
 
-/** The value slots of the fields section a slot sits in, in drawn order. */
-function sectionSlots(slot: Element): HTMLElement[] {
-  const section = slot.closest(FIELDS_SECTION_SELECTOR);
-  if (section === null) return [];
-  return [...section.querySelectorAll(SLOT)].flatMap((el) => {
+/** The value slots drawn in `within`, in drawn order. */
+function slotsIn(within: Element): HTMLElement[] {
+  return [...within.querySelectorAll(SLOT)].flatMap((el) => {
     const html = asInstance(el, HTMLElement);
     return html === undefined ? [] : [html];
   });
 }
 
-/** Where a slot sits among its section's values, or -1. */
-export function slotIndex(slot: Element): number {
-  return sectionSlots(slot).findIndex((el) => el === slot);
+/** The value slots of the fields section a slot sits in. */
+function sectionSlots(slot: Element): HTMLElement[] {
+  const section = slot.closest(FIELDS_SECTION_SELECTOR);
+  return section === null ? [] : slotsIn(section);
 }
 
-/** The slot at `index` in the fields section `section`, or null. */
-export function slotAt(section: Element, index: number): HTMLElement | null {
-  const first = section.querySelector(SLOT);
-  return first === null ? null : (sectionSlots(first)[index] ?? null);
+/** Where a slot sits among its field's values, or -1 when no field draws it. */
+export function slotIndex(slot: Element): number {
+  const stack = slot.closest(FIELD_VALUES);
+  return stack === null ? -1 : slotsIn(stack).findIndex((el) => el === slot);
+}
+
+/** The slot of value `index` in a field's values `stack`, or null. */
+export function slotAt(stack: Element, index: number): HTMLElement | null {
+  return slotsIn(stack)[index] ?? null;
 }
 
 /** The first value slot of field `fieldId`'s row in the fields section `section`, or null. */
@@ -99,6 +108,24 @@ export function arriveAt(slot: Element, how: "rest" | "edit" | "add"): void {
   if (how === "edit") control.editAtEnd();
   else if (how === "add") control.add();
   else control.focus();
+}
+
+/**
+ * A press on a field's blank space is on the value before it (DESIGN-UI.md →
+ * Field values): the value of its line, else the field's last, opens with
+ * the caret at its end. A press on a value, or on an action beside one, is
+ * theirs, and one that ends a drag over the values' words leaves them
+ * selected.
+ */
+export function pressBlank(stack: HTMLElement, target: EventTarget): void {
+  const pressed = asElement(target);
+  // An open picker is the field's in React and stands elsewhere on the page.
+  if (pressed === undefined || !stack.contains(pressed)) return;
+  if (stack.ownerDocument.getSelection()?.isCollapsed === false) return;
+  const line = pressed === stack ? stack : pressed.closest(FIELD_VALUE);
+  if (line === null || pressed.closest(`${SLOT}, button`) !== null) return;
+  const slot = [...line.querySelectorAll(SLOT)].at(-1);
+  if (slot !== undefined) arriveAt(slot, "edit");
 }
 
 /**

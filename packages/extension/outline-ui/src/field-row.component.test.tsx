@@ -9,10 +9,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
-import type { FollowHow, FollowTarget } from "@kb/ui-sdk";
+import {
+  FieldRow,
+  type FollowHow,
+  type FollowTarget,
+  schemaOfGraph,
+  syncUiPlugins,
+} from "@kb/ui-sdk";
+import { outlineValueKindsPlugin } from "./slot-kind";
 import { fieldGlyphOf } from "./value-views";
 import { TagFieldsConfigView } from "./tag-fields-config";
-import { FieldRow } from "@kb/ui-sdk";
 
 describe("a field row's glyph", () => {
   let dom: InstalledDom;
@@ -21,11 +27,13 @@ describe("a field row's glyph", () => {
   let followed: Array<[FollowTarget, FollowHow]>;
 
   beforeAll(() => {
+    syncUiPlugins([outlineValueKindsPlugin]);
     dom = installDomGlobals();
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   });
 
   afterAll(() => {
+    syncUiPlugins([]);
     delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
     dom.restore();
   });
@@ -65,7 +73,7 @@ describe("a field row's glyph", () => {
     expect(button.tagName).toBe("BUTTON");
     expect(button.getAttribute("aria-label")).toBe("Configure field status");
     expect(button.getAttribute("title")).toBe("Configure field status");
-    expect(button.getAttribute("tabindex")).toBeNull();
+    expect(button.getAttribute("tabindex")).toBe("0");
     expect(button.getAttribute("data-icon-button")).toBe("md");
   });
 
@@ -104,6 +112,7 @@ describe("a field row's glyph", () => {
         onRemove: () => undefined,
         onMove: () => undefined,
         onFollow: () => undefined,
+        schema: schemaOfGraph(new Map()),
       }),
     );
     expect(html).toContain('aria-label="Configure field owner"');

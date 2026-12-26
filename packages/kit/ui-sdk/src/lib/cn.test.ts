@@ -4,7 +4,9 @@ import { cn, ELEVATIONS, TYPE_STEPS } from "./cn";
 describe("cn knows the design system's scales", () => {
   it("a type step is a font size, not a colour", () => {
     for (const step of TYPE_STEPS) {
-      expect(cn(`text-${step}`, "text-foreground/50")).toBe(`text-${step} text-foreground/50`);
+      expect(cn(`text-${step}`, "text-muted-foreground")).toBe(
+        `text-${step} text-muted-foreground`,
+      );
     }
   });
 

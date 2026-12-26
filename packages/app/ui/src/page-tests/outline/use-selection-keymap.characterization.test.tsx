@@ -301,6 +301,31 @@ describe("selection-mode dispatcher (characterization)", () => {
     );
   });
 
+  it("Enter on a reference mints the next row, and F2 edits the words it shows", async () => {
+    const wires = structuredClone(fixtureGraph.nodes).map((w) =>
+      w.id === "n.root-b" ? { ...w, children: ["n.ref-a"] } : w,
+    );
+    useGraphStore
+      .getState()
+      .hydrateFromWire(
+        [...wires, ...REF_SEED_WIRES, ctxRefWire("n.ref-a", "n.root-a")],
+        fixtureGraph.rev,
+        "fixtures",
+      );
+    const shown = node("n.root-a")?.text;
+    act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-b")));
+    selectAndMount("n.ref-a");
+    await press("Enter");
+    const minted = String(useOutlineStore.getState().activeNodeId);
+    expect(node("n.root-b")?.children).toEqual(["n.ref-a", minted]);
+    expect(node(minted)?.text).toBe("");
+    expect(node("n.root-a")?.text).toBe(shown);
+
+    act(() => useOutlineStore.getState().selectNode("n.ref-a", rowKey("n.ref-a")));
+    await press("F2");
+    expect(useOutlineStore.getState().activeNodeId).toBe("n.ref-a");
+  });
+
   it("createAfter: o on a leaf mints the next sibling", async () => {
     act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
     selectAndMount("n.child-a1");
@@ -334,12 +359,15 @@ describe("selection-mode dispatcher (characterization)", () => {
     ]);
   });
 
-  it("append: a printable key edits at the end with the character added", async () => {
-    const before = node("n.root-b")?.text ?? "";
+  it("append: a printable key edits at the end, handing the character to the row's editor", async () => {
+    const before = node("n.root-b")?.text;
     selectAndMount("n.root-b");
     await press("x");
-    expect(node("n.root-b")?.text).toBe(`${before}x`);
-    expect(useOutlineStore.getState().activeNodeId).toBe("n.root-b");
+    const s = useOutlineStore.getState();
+    expect(s.activeNodeId).toBe("n.root-b");
+    expect(s.pendingCaret).toEqual({ instanceKey: s.activeInstanceKey, at: "end", insert: "x" });
+    // The keys write nothing: the row's one writer is its text host.
+    expect(node("n.root-b")?.text).toBe(before);
   });
 
   it("delete: Backspace removes the row and selects its predecessor", async () => {

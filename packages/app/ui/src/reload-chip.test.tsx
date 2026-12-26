@@ -18,10 +18,12 @@ describe("the reload chip", () => {
     container = dom.window.document.createElement("div") as unknown as HTMLElement;
     dom.window.document.body.append(container as never);
     root = createRoot(container);
+    useUiStore.getState().setWsStatus("open");
   });
   afterEach(() => {
     act(() => root.unmount());
     useUiStore.getState().setReload("none");
+    useUiStore.getState().setWsStatus("idle");
     dom.restore();
   });
 
@@ -40,6 +42,15 @@ describe("the reload chip", () => {
     expect(container.textContent).toBe("kb was updatedReload now");
     show("reloading");
     expect(container.querySelector("button")).toBeNull();
+  });
+
+  it("offers no reload while there is no server to load from", () => {
+    show("waiting");
+    const button = () => container.querySelector("button");
+    expect(button()?.disabled).toBe(false);
+    act(() => useUiStore.getState().setWsStatus("closed"));
+    expect(button()?.disabled).toBe(true);
+    expect(button()?.title).toBe("kb is not reachable");
   });
 
   it("takes no focus when pressed, so the caret stays in its row to be carried", () => {

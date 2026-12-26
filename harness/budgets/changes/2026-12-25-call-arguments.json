@@ -1,0 +1,9 @@
+{
+  "reason": "Each function a query may call states the arguments it takes, beside its code, and a call with too few or too many is refused by name (ir/call.ts).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1563,
+      "modules": 1
+    }
+  }
+}

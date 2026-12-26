@@ -15,7 +15,19 @@ const at = (messageId: string) => ({ messageId });
 
 tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
   valid: [
-    { code: `const c = "text-label font-medium text-foreground/50";`, filename: COMPONENT },
+    { code: `const c = "text-label font-medium text-faint-foreground";`, filename: COMPONENT },
+    // A share of a colour is a ground's, a border's, an underline's or a caret's; a stroke's hairline is a token.
+    {
+      code: `const c = "bg-foreground/5 border-primary/40 stroke-border decoration-foreground/40 caret-foreground/70";`,
+      filename: COMPONENT,
+    },
+    // A shape is a ground in a surface's colour, in a hue, and in a colour that is data.
+    {
+      code: `const c = "fill-popover/70 fill-(--popover)/70 fill-muted fill-primary/15 fill-success/10 fill-destructive/10 fill-(--node-hue)/20";`,
+      filename: COMPONENT,
+    },
+    // A type step's `/N` is its line height.
+    { code: `const c = "text-label/5 text-meta/[1.4]";`, filename: COMPONENT },
     {
       code: `const c = <div className="text-meta leading-4 shadow-overlay rounded-xs" />;`,
       filename: COMPONENT,
@@ -39,6 +51,16 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
     // Colour data outside components (the tag-colour hash) is not UI styling.
     { code: `const PALETTE = ["#ef4444", "#f97316"];`, filename: LIB },
     { code: `const PALETTE = ["#ef4444", "#f97316"];`, filename: HALF_LIB },
+    // The page draws the focus ring: a control gives its own words a stronger ink, and moves the ring.
+    {
+      code: `const c = "focus-visible:opacity-100 focus:bg-primary/8 has-focus-visible:kb-ring -outline-offset-2 outline-none ring-2 ring-primary/60 hover:border-primary shadow-raised";`,
+      filename: COMPONENT,
+    },
+    // A scrim is the page's ground, seen through: what is read stands on a panel over it.
+    {
+      code: `const c = "bg-background/60 bg-muted/30 bg-accent/60 bg-popover bg-card bg-sidebar";`,
+      filename: COMPONENT,
+    },
     // A '#' that is not a colour: tag text, anchors.
     { code: `const t = "#todo and #gap"; const h = "#section-2";`, filename: COMPONENT },
   ],
@@ -48,6 +70,24 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       code: `const c = "px-2 text-[11px] text-[0.8rem] text-[calc(1em+2px)] text-[120%]";`,
       filename: COMPONENT,
       errors: Array.from({ length: 4 }, () => at("arbitraryTextSize")),
+    },
+    {
+      name: "a focus ring of a component's own, as a ring and as an outline",
+      code: `const c = "focus-visible:ring-2 focus-visible:ring-primary/60 focus:ring-1 focus-visible:outline focus-visible:outline-primary focus:outline-none group-focus-visible/row:ring-2 has-[:focus-visible]:ring-2 has-focus-visible:outline-2";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 9 }, () => at("rawFocusRing")),
+    },
+    {
+      name: "a focus mark by any other means: an inner ring, a border, a shadow",
+      code: `const c = "focus-visible:inset-ring-2 focus:border-primary focus-visible:border-ring focus-visible:shadow-floating focus-within:border-primary focus-within:!border-ring group-focus-within/x:border-b-2 peer-focus:border [&:focus]:shadow-raised";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 9 }, () => at("rawFocusRing")),
+    },
+    {
+      name: "a panel that lets what is behind it show through",
+      code: `const c = "bg-popover/95 hover:bg-popover/80 bg-card/90 bg-sidebar/80";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 4 }, () => at("seeThroughPanel")),
     },
     {
       name: "arbitrary font size behind variants, in JSX",
@@ -102,6 +142,30 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       code: `const c = "bg-black/30";`,
       filename: LIB,
       errors: [at("paletteColor")],
+    },
+    {
+      name: "words and marks in a share of an ink, of an accent, of whatever is inherited, or of nothing",
+      code: `const c = "text-foreground/40 text-muted-foreground/80 text-primary/80 fill-foreground/70 text-current/60 text-transparent text-foreground/0";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 7 }, () => at("seeThroughInk")),
+    },
+    {
+      name: "a mark drawn as a shape in a share of an ink, or as a line in a share of any colour",
+      code: `const c = "fill-muted-foreground/60 fill-current/60 stroke-primary/40 stroke-foreground/40 stroke-current/40";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 5 }, () => at("seeThroughInk")),
+    },
+    {
+      name: "a see-through ink named by its variable",
+      code: `const c = "text-(--foreground)/40 text-(color:--foreground)/40 text-[color:var(--foreground)]/40 text-[var(--color-primary)]/[0.4] fill-(--foreground)/40 stroke-[var(--foreground)]/40 text-[color:transparent]";`,
+      filename: COMPONENT,
+      errors: Array.from({ length: 7 }, () => at("seeThroughInk")),
+    },
+    {
+      name: "a see-through ink behind variants, with an arbitrary share, and outside a component",
+      code: `const c = "hover:text-foreground/70 group-hover/x:text-foreground/[0.35]! placeholder:text-foreground/50";`,
+      filename: LIB,
+      errors: Array.from({ length: 3 }, () => at("seeThroughInk")),
     },
     {
       name: "hex colour literal and arbitrary hex class in a component",

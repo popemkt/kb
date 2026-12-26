@@ -9,7 +9,7 @@
  * holds is still listed, by the server's entry, so the page can name it and
  * say it cannot draw it here.
  *
- * Until a server answers — an offline page on its fixtures, or before the
+ * Until a server answers — a page on its demo graph, or before the
  * manifest arrives — the page is its own server, and its kernel's views are
  * the catalog its own actions run against.
  */

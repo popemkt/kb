@@ -1,5 +1,5 @@
 /**
- * The graph's seed: the lens fields, and the default "All mentions" graph — a
+ * The graph's seed: the lens fields, and the default "All connections" graph — a
  * view node whose view is the 2D renderer (DESIGN.md → Kinds, roles and
  * options → View nodes). Core's migrations name two of the graph's frozen
  * ids by their spelling; these tests hold the spellings to the graph's.
@@ -27,8 +27,15 @@ function refs(node: KbNode, field: string): string[] {
   return (node.props[field] ?? []).filter((v) => v.t === "ref").map((v) => v.v);
 }
 
+/** What a store whose reference-fields option reads `text` calls it once the seed has run. */
+function relabelled(text: string): string | undefined {
+  const id = "sys.graph.source.references";
+  const stored = bundledSeed().map((n) => (n.id === id ? { ...n, text } : n));
+  return ensureSystemSeed(stored, bundledFold()).nodes.find((n) => n.id === id)?.text;
+}
+
 describe("the graph's seed", () => {
-  test("seeds the lens fields, and All mentions as a view node naming the 2D renderer", () => {
+  test("seeds the lens fields, and All connections as a view node naming the 2D renderer", () => {
     const seed = bundledSeed();
     const byId = new Map(seed.map((n) => [n.id, n]));
 
@@ -61,17 +68,15 @@ describe("the graph's seed", () => {
     expect(targetQueryOf(renderer)).toBe(viewFamilyTargetQuery("graph.renderer"));
     expect(renderer.children).toEqual([]);
 
-    const graph = present(byId.get(GRAPH_IDS.lensAllMentions), "All mentions");
+    const graph = present(byId.get(GRAPH_IDS.lensAllMentions), "All connections");
     expect(GRAPH_IDS.lensAllMentions.startsWith("sys.")).toBe(false);
-    expect(graph.text).toBe("All mentions");
+    expect(graph.text).toBe("All connections");
     expect(refs(graph, SYSTEM_IDS.typeField)).toEqual([]);
     expect(refs(graph, SYSTEM_IDS.viewField)).toEqual([viewOptionId("graph.force2d")]);
     expect(graph.props[GRAPH_IDS.lensRendererField]).toBeUndefined();
     expect(refs(graph, GRAPH_IDS.lensClusterByField)).toEqual(["sys.graph.source.parent"]);
-    expect(refs(graph, GRAPH_IDS.lensEdgeKindsField)).toEqual([
-      "sys.graph.source.mentions",
-      "sys.graph.source.containment",
-    ]);
+    // It stores no kinds, so it draws the one default, typed relations with it.
+    expect(graph.props[GRAPH_IDS.lensEdgeKindsField]).toBeUndefined();
   });
 
   test("the lens fields declare their value type and cardinality", () => {
@@ -98,31 +103,35 @@ describe("the graph's seed", () => {
   });
 
   test("the seed fills a lens key a stored perspective lacks, and keeps one it carries", () => {
-    // An older store: All mentions predates its edge kinds, and its owner
-    // ungrouped it.
-    const stored = bundledSeed().map((n) => {
-      if (n.id !== GRAPH_IDS.lensAllMentions) return n;
-      const { [GRAPH_IDS.lensEdgeKindsField]: _absent, ...props } = n.props;
-      return {
-        ...n,
-        props: { ...props, [GRAPH_IDS.lensClusterByField]: [{ t: "str" as const, v: "none" }] },
-      };
-    });
+    // An older store: All connections predates its grouping, and its owner
+    // renamed it and chose its kinds.
+    const kinds = [{ t: "ref" as const, v: "sys.graph.source.containment" }];
     const seeded = present(
       bundledSeed().find((n) => n.id === GRAPH_IDS.lensAllMentions),
-      "All mentions",
+      "All connections",
     );
+    const { [GRAPH_IDS.lensClusterByField]: grouping, ...props } = seeded.props;
+    const older = {
+      ...seeded,
+      text: "Contents",
+      props: { ...props, [GRAPH_IDS.lensEdgeKindsField]: kinds },
+    };
+    const stored = bundledSeed().map((n) => (n.id === seeded.id ? older : n));
 
     const result = ensureSystemSeed(stored, bundledFold());
     const kept = present(
       result.nodes.find((n) => n.id === GRAPH_IDS.lensAllMentions),
-      "All mentions",
+      "All connections",
     );
-    expect(seeded.props[GRAPH_IDS.lensEdgeKindsField]).toHaveLength(2);
-    expect(kept.props[GRAPH_IDS.lensEdgeKindsField]).toEqual(
-      seeded.props[GRAPH_IDS.lensEdgeKindsField],
-    );
-    expect(kept.props[GRAPH_IDS.lensClusterByField]).toEqual([{ t: "str", v: "none" }]);
+    expect(present(grouping, "the seeded grouping")).toHaveLength(1);
+    expect(kept.props[GRAPH_IDS.lensClusterByField]).toEqual(grouping);
+    expect(kept.props[GRAPH_IDS.lensEdgeKindsField]).toEqual(kinds);
+    expect(kept.text).toBe("Contents");
+  });
+
+  test("an option the seed renamed takes its new label, unless a person renamed it", () => {
+    expect(relabelled("All reference fields")).toBe("All reference fields but the tag");
+    expect(relabelled("Every field")).toBe("Every field");
   });
 
   test("core's migrations name the graph's ids as the graph spells them", () => {
@@ -137,7 +146,7 @@ describe("the graph's seed", () => {
     const at = "2026-08-08T00:00:00.000Z";
     const legacy: KbNode = {
       id: LEGACY_LENS_ALL_MENTIONS,
-      text: "All mentions (edited)",
+      text: "All connections (edited)",
       props: { [SYSTEM_IDS.viewField]: [{ t: "ref", v: viewOptionId("graph.tree") }] },
       children: [],
       createdAt: at,
@@ -148,8 +157,8 @@ describe("the graph's seed", () => {
     expect(result.deletes).toEqual([LEGACY_LENS_ALL_MENTIONS]);
     const byId = new Map(result.nodes.map((n) => [n.id, n]));
     expect(byId.has(LEGACY_LENS_ALL_MENTIONS)).toBe(false);
-    const kept = present(byId.get(GRAPH_IDS.lensAllMentions), "All mentions");
-    expect(kept.text).toBe("All mentions (edited)");
+    const kept = present(byId.get(GRAPH_IDS.lensAllMentions), "All connections");
+    expect(kept.text).toBe("All connections (edited)");
     // The owner's renderer survives the seed's fill-absent pass.
     expect(refs(kept, SYSTEM_IDS.viewField)).toEqual([viewOptionId("graph.tree")]);
   });

@@ -41,8 +41,6 @@ export {
   SHORTCUT_IDS,
   keyboardSchemaNodes,
   keyboardNodes,
-  keyboardShortcutIds,
-  keyboardCommandIds,
   chordData,
   shortcutGroupId,
   keyTargetNodeId,

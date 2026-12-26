@@ -1,0 +1,8 @@
+{
+  "reason": "A canvas edge that binds a relation writes it by the model's `projectPropEdits`, as `node.update` does, in place of a prop write of its own: @kb/model exports the type its edits are given in, PropEdits.",
+  "raise": {
+    "surface": {
+      "@kb/model": 1
+    }
+  }
+}

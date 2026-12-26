@@ -91,7 +91,7 @@ export function PaneSwitcher({
         type="button"
         className={cn(
           "flex min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left",
-          "outline-none hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-primary/50",
+          "hover:bg-foreground/[0.05]",
         )}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -138,12 +138,12 @@ function SwitcherMenu({
       ref={panel}
       role="menu"
       aria-label="Show in this pane"
-      className="kb-surface-enter z-50 w-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-ui text-popover-foreground shadow-overlay"
-      style={style ?? { position: "fixed", visibility: "hidden" }}
+      className="kb-surface-enter fixed z-50 w-60 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-ui text-popover-foreground shadow-overlay"
+      style={style}
     >
       {sections.map((section) => (
         <div key={section.title} className="py-0.5">
-          <p className="truncate px-2 pb-0.5 pt-1 text-label kb-label text-foreground/35">
+          <p className="truncate px-2 pb-0.5 pt-1 text-label kb-label text-faint-foreground">
             {section.title}
           </p>
           {section.choices.map((choice) => (
@@ -153,9 +153,9 @@ function SwitcherMenu({
               role="menuitemradio"
               aria-checked={choice.path === path}
               className={cn(
-                "flex w-full items-center rounded-sm px-2 py-1 text-left outline-none",
+                "flex w-full items-center rounded-sm px-2 py-1 text-left",
                 "hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06]",
-                choice.path === path ? "text-foreground" : "text-foreground/65",
+                choice.path === path ? "text-foreground" : "text-muted-foreground",
               )}
               onClick={() => onChoose(choice.path)}
             >

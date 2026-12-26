@@ -13,7 +13,7 @@ export function OutlineSnippet({ params }: ViewProps<OutlineSnippetParams>) {
   const rows = useMemo(() => snippetRows(nodes, params), [nodes, params]);
   if (rows.length === 0)
     return (
-      <p className="px-1 py-0.5 text-meta text-foreground/50" data-snippet-missing="true">
+      <p className="px-1 py-0.5 text-meta text-faint-foreground" data-snippet-missing="true">
         This node is not in the outline.
       </p>
     );
@@ -25,7 +25,7 @@ export function OutlineSnippet({ params }: ViewProps<OutlineSnippetParams>) {
           data-snippet-row={row.id}
           className={cn(
             INDENT[row.depth] ?? INDENT[2],
-            row.depth === 0 ? "font-medium text-foreground/85" : "text-foreground/65",
+            row.depth === 0 ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
           {row.text}

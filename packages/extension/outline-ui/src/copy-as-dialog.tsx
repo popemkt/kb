@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { extensionNodeId, type RefForm } from "@kb/model";
 import { copyChoiceOf, copyChoiceValues } from "@kb/outline";
 import { OUTLINE_FORMATS, type ExportOptions, type OutlineFormatId } from "@kb/outline-paste";
-import { browserHost, Button, cn, Dialog, writeFlavours } from "@kb/ui-sdk";
+import { browserHost, Button, Checkbox, cn, Dialog, writeFlavours } from "@kb/ui-sdk";
 import { copyFlavours } from "./row-copy";
 
 /** Where each format goes, said under it. */
@@ -57,7 +57,7 @@ function Segmented<T extends string>({
     <div className="flex items-center justify-between gap-2" title={disabled ?? undefined}>
       <span
         className={cn(
-          "text-ui text-foreground/70",
+          "text-ui text-muted-foreground",
           (disabled ?? null) === null ? null : "opacity-50",
         )}
       >
@@ -76,7 +76,7 @@ function Segmented<T extends string>({
               "rounded-md px-2 py-0.5 text-label font-medium transition-colors duration-100 disabled:opacity-50",
               option.id === value
                 ? "bg-foreground/[0.08] text-foreground"
-                : "text-foreground/50 hover:bg-foreground/[0.04] hover:text-foreground/75",
+                : "text-faint-foreground hover:bg-foreground/[0.04] hover:text-muted-foreground",
             )}
           >
             {option.label}
@@ -98,21 +98,14 @@ function Check({
   readonly onChange: (checked: boolean) => void;
   readonly disabled?: string | null;
 }) {
+  const off = disabled !== null && disabled !== undefined;
   return (
     <label
       title={disabled ?? undefined}
-      className={cn(
-        "flex items-center justify-between gap-2 text-ui text-foreground/70",
-        (disabled ?? null) === null ? null : "opacity-50",
-      )}
+      className="flex items-center justify-between gap-2 text-ui text-muted-foreground"
     >
-      <span>{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled !== null && disabled !== undefined}
-        onChange={(e) => onChange(e.target.checked)}
-      />
+      <span className={off ? "opacity-50" : undefined}>{label}</span>
+      <Checkbox checked={checked} disabled={off} onChange={onChange} />
     </label>
   );
 }
@@ -128,7 +121,7 @@ function Section({
 }) {
   return (
     <section className={cn("flex flex-col gap-1.5", className)}>
-      <h3 className="text-meta font-medium text-foreground/50">{title}</h3>
+      <h3 className="text-meta font-medium text-faint-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -242,7 +235,7 @@ export default function CopyAsDialog({
                 )}
               >
                 <span className="text-ui font-medium text-foreground">{candidate.label}</span>
-                <span className="text-meta text-foreground/50">{WHERE[candidate.id]}</span>
+                <span className="text-meta text-faint-foreground">{WHERE[candidate.id]}</span>
               </button>
             ))}
           </div>

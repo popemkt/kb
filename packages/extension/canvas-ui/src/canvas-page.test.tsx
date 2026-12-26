@@ -12,25 +12,23 @@ import {
   type ScriptHostProps,
 } from "@kb/ui-sdk";
 import type { KbEvent, SandboxAnchors } from "@kb/sandbox";
-import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
+import { testHostPlugin } from "@kb/ui-test-kit";
+import { canvasHost } from "./test-support/canvas-host";
 import { canvasKeysPlugin } from "./test-support/canvas-keys";
 
-const { persistCanvasDoc, createCanvasNode } = vi.hoisted(() => ({
-  persistCanvasDoc: vi
-    .fn<(canvasId: string, doc: CanvasDoc, opts?: unknown) => Promise<boolean>>()
-    .mockResolvedValue(true),
+const { createCanvasNode } = vi.hoisted(() => ({
   createCanvasNode: vi.fn<(text?: string, parent?: string) => Promise<string | null>>(),
 }));
 
 vi.mock("./canvas-api", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, persistCanvasDoc, createCanvasNode };
+  return { ...actual, createCanvasNode };
 });
 
 import { CanvasPage } from "./canvas-page";
 
 // The canvas reads its node through the page's host: here, a test host.
-const host = testBrowserHost();
+const { host, written } = canvasHost();
 beforeAll(() => syncUiPlugins([testHostPlugin(host), canvasKeysPlugin]));
 afterAll(() => syncUiPlugins([]));
 
@@ -92,7 +90,7 @@ function rightClick(target: EventTarget): boolean {
   return event.defaultPrevented;
 }
 
-/** Past the canvas's persist debounce. */
+/** Past the pause a run of edits is written in. */
 const settle = () => act(async () => new Promise((done) => setTimeout(done, 350)));
 
 describe("CanvasPage pointer interactions", () => {
@@ -120,7 +118,7 @@ describe("CanvasPage pointer interactions", () => {
   });
 
   beforeEach(() => {
-    persistCanvasDoc.mockClear();
+    written.length = 0;
     host.setNodes([canvasNode]);
     container = dom.document.createElement("div") as unknown as HTMLDivElement;
     dom.document.body.appendChild(container as unknown as never);
@@ -307,9 +305,9 @@ describe("CanvasPage pointer interactions", () => {
     dispatchPointer(fromPort, "pointerdown", { button: 0, clientX: 165, clientY: 140 });
     dispatchPointer(pointerSurface, "pointermove", { button: 0, clientX: 300, clientY: 130 });
     dispatchPointer(pointerSurface, "pointerup", { button: 0, clientX: 300, clientY: 130 });
-    await act(async () => Promise.resolve());
+    await settle();
 
-    const withEdge = persistCanvasDoc.mock.calls.find(([, doc]) => doc.edges.length === 1)?.[1];
+    const withEdge = written.find((doc) => doc.edges.length === 1);
     expect(withEdge).toBeDefined();
     expect(withEdge?.edges[0]).toMatchObject({
       fromNode: "a",
@@ -323,9 +321,9 @@ describe("CanvasPage pointer interactions", () => {
         new KeyboardEvent("keydown", { bubbles: true, key: "z", metaKey: true }),
       );
     });
-    await act(async () => Promise.resolve());
+    await settle();
 
-    const lastPersist = present(persistCanvasDoc.mock.calls.at(-1), "undo persistence")[1];
+    const lastPersist = present(written.at(-1), "undo persistence");
     expect(lastPersist.edges).toEqual([]);
     expect(lastPersist.nodes.find((node) => node.id === "a")).toMatchObject({
       x: 40,
@@ -365,7 +363,7 @@ describe("CanvasPage pointer interactions", () => {
     dispatchPointer(pointerSurface, "pointermove", { button: 0, clientX: 137, clientY: 100 });
     dispatchPointer(pointerSurface, "pointerup", { button: 0, clientX: 137, clientY: 100 });
     await settle();
-    const carried = persistCanvasDoc.mock.calls.at(-1)?.[1];
+    const carried = written.at(-1);
     expect(carried?.nodes.map((n) => [n.id, n.x])).toEqual([
       ["f", 37],
       ["a", 57],
@@ -390,12 +388,57 @@ describe("CanvasPage pointer interactions", () => {
       );
     });
     await settle();
-    const apart = persistCanvasDoc.mock.calls.at(-1)?.[1];
+    const apart = written.at(-1);
     expect(apart?.nodes.map((n) => [n.id, n.parent])).toEqual([
       ["a", undefined],
       ["b", undefined],
     ]);
     expect(selected()).toEqual(["a", "b"]);
+  });
+
+  it("a press selects a card whatever it shows, and a modified one adds it or takes it away", async () => {
+    const size = { width: 200, height: 72 };
+    const known: OutlineNode = { ...canvasNode, id: "n.known", text: "Known", props: {} };
+    const cards: CanvasDoc = {
+      nodes: [
+        { id: "a", type: "kb-node", nodeId: known.id, x: 0, y: 0, ...size },
+        { id: "b", type: "kb-node", nodeId: known.id, x: 0, y: 100, ...size },
+        { id: "gone", type: "kb-node", nodeId: "n.gone", x: 0, y: 200, ...size },
+        { id: "picture", type: "file", file: "assets/01ABC.png", x: 0, y: 300, ...size },
+        { id: "future", type: "x-future", x: 0, y: 400, ...size },
+      ],
+      edges: [],
+    };
+    host.setNodes([holding(cards), known]);
+    await act(async () => {
+      root.render(<CanvasPage canvasId="canvas" />);
+    });
+    const surface = present(container.querySelector("[data-canvas-viewport]"), "viewport");
+    /** A click as the browser makes one, on what the card shows, beside its words. */
+    const click = (id: string, init: PointerEventInit = {}) => {
+      const card = `[data-card-id="${id}"] .group\\/card`;
+      const target = present(
+        container.querySelector(`${card} [data-node-row]`) ?? container.querySelector(card),
+        `card ${id}`,
+      );
+      const at = { button: 0, clientX: 60, clientY: 60, ...init };
+      dispatchPointer(target, "pointerdown", at);
+      dispatchPointer(surface, "pointerup", at);
+      act(() => {
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+      });
+      return [...container.querySelectorAll<HTMLElement>("[data-card-id][data-selected]")].map(
+        (el) => el.dataset.cardId,
+      );
+    };
+    // A press drags no text into a selection: not the stage's words, nor those of what stands over it.
+    expect(surface.closest(".select-none")?.querySelector('[role="toolbar"]')).not.toBeNull();
+    for (const { id } of cards.nodes) expect(click(id)).toEqual([id]);
+
+    expect(click("a")).toEqual(["a"]);
+    expect(click("b", { shiftKey: true })).toEqual(["a", "b"]);
+    expect(click("gone", { shiftKey: true })).toEqual(["a", "b", "gone"]);
+    expect(click("b", { shiftKey: true })).toEqual(["a", "gone"]);
   });
 
   it("present mode ends with its frame, and a frame made later does not bring it back", async () => {
@@ -439,7 +482,7 @@ describe("CanvasPage pointer interactions", () => {
     expect(bar()).toBeNull();
     key({ key: "ArrowRight", shiftKey: true });
     await settle();
-    const last = persistCanvasDoc.mock.calls.at(-1)?.[1];
+    const last = written.at(-1);
     expect(last?.nodes.find((n) => n.id === "b")?.x).toBe(510);
   });
 
@@ -462,7 +505,7 @@ describe("CanvasPage pointer interactions", () => {
     dispatchPointer(frame, "pointerdown", { button: 0, clientX: 200, clientY: 200 });
     dispatchPointer(surface, "pointerup", { button: 0, clientX: 200, clientY: 200 });
     await settle();
-    const placed = persistCanvasDoc.mock.calls.at(-1)?.[1].nodes.at(-1);
+    const placed = written.at(-1)?.nodes.at(-1);
     expect(placed).toMatchObject({ type: "shape", shape: "rect", parent: "f", width: 160 });
     // A drag draws one out from where it went down to where it is let go.
     key({ key: "o" });
@@ -471,7 +514,7 @@ describe("CanvasPage pointer interactions", () => {
     dispatchPointer(surface, "pointermove", { button: 0, clientX: 180, clientY: 160 });
     dispatchPointer(surface, "pointerup", { button: 0, clientX: 180, clientY: 160 });
     await settle();
-    const drawn = persistCanvasDoc.mock.calls.at(-1)?.[1].nodes.at(-1);
+    const drawn = written.at(-1)?.nodes.at(-1);
     expect(drawn).toMatchObject({ shape: "ellipse", parent: "f", width: 80, height: 60 });
   });
 
@@ -489,12 +532,12 @@ describe("CanvasPage pointer interactions", () => {
     dispatchPointer(surface, "pointermove", { button: 0, clientX: 300, clientY: 100 });
     dispatchPointer(surface, "pointerup", { button: 0, clientX: 300, clientY: 100 });
     await settle();
-    const written = persistCanvasDoc.mock.calls.at(-1)?.[1];
-    expect(written?.edges).toEqual([
+    const kept = written.at(-1);
+    expect(kept?.edges).toEqual([
       expect.objectContaining({ fromNode: "a", toNode: "b", fromSide: "right", toSide: "left" }),
     ]);
     // The preview drawn on the way is gone: the edge is all that was written.
-    expect(written?.nodes.map((n) => n.id)).toEqual(["a", "b"]);
+    expect(kept?.nodes.map((n) => n.id)).toEqual(["a", "b"]);
   });
 
   it("a right-click opens the context menu on what it lands on; its rows are the keymap's commands", async () => {
@@ -518,13 +561,13 @@ describe("CanvasPage pointer interactions", () => {
     act(() => row("Delete")?.click());
     expect(menu()).toBeNull();
     await settle();
-    expect(persistCanvasDoc.mock.calls.at(-1)?.[1].nodes.map((n) => n.id)).toEqual(["a"]);
+    expect(written.at(-1)?.nodes.map((n) => n.id)).toEqual(["a"]);
     // On empty canvas: what is done to the canvas.
     expect(rightClick(surface)).toBe(true);
     expect(row("Delete")).toBeUndefined();
     act(() => row("Undo")?.click());
     await settle();
-    expect(persistCanvasDoc.mock.calls.at(-1)?.[1].nodes.map((n) => n.id)).toEqual(["a", "b"]);
+    expect(written.at(-1)?.nodes.map((n) => n.id)).toEqual(["a", "b"]);
     // Over words being typed the menu is the browser's.
     const cardA = present(container.querySelector('[data-card-id="a"] .group\\/card'), "card a");
     expect(rightClick(cardA)).toBe(true);
@@ -649,7 +692,7 @@ describe("CanvasPage pointer interactions", () => {
       await write("room here");
       expect(invoke.mock.lastCall?.[1]).toMatchObject({ text: "room here", at: {} });
       await settle();
-      expect(persistCanvasDoc).not.toHaveBeenCalled();
+      expect(written).toEqual([]);
     });
 
     it("a comment kb does not take keeps its words and says why, and is sent once", async () => {
@@ -832,7 +875,7 @@ describe("CanvasPage pointer interactions", () => {
       // A plain press follows it: b is shown and selected, and nothing is written.
       press({});
       expect(shownB()).not.toBeNull();
-      expect(persistCanvasDoc).not.toHaveBeenCalled();
+      expect(written).toEqual([]);
     });
   });
   it("a modal grab follows the pointer, and a press confirms or cancels it, reaching nothing", async () => {
@@ -855,8 +898,7 @@ describe("CanvasPage pointer interactions", () => {
       expect(readout()).not.toBeNull();
     };
     const menu = () => rightClick(cardA);
-    const persistedA = () =>
-      persistCanvasDoc.mock.calls.at(-1)?.[1].nodes.find((node) => node.id === "a");
+    const persistedA = () => written.at(-1)?.nodes.find((node) => node.id === "a");
     const contextMenu = () => container.querySelector('[data-testid="canvas-context-menu"]');
 
     // The right button cancels, its context menu swallowed; so does a Ctrl-click (macOS's).
@@ -874,7 +916,7 @@ describe("CanvasPage pointer interactions", () => {
       });
       expect(contextMenu()).toBeNull();
       await settle();
-      expect(persistCanvasDoc).not.toHaveBeenCalled();
+      expect(written).toEqual([]);
     }
 
     // A plain left press confirms, and it neither selects nor carries what is under it.

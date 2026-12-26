@@ -30,11 +30,36 @@ export async function settledBox(locator: Locator): Promise<Box> {
         last.key = key;
         return still;
       },
-      { intervals: [100, 250] },
+      // A page may still be drawing its cards on a busy machine.
+      { intervals: [100, 250], timeout: 15_000 },
     )
     .toBe(true);
   if (last.box === null) throw new Error("the element has no box");
   return last.box;
+}
+
+/** Whether two boxes on the page have no part in common. */
+export const apart = (a: Box, b: Box): boolean =>
+  a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+async function boxes(parts: Locator): Promise<Box[]> {
+  const found = await Promise.all((await parts.all()).map((part) => part.boundingBox()));
+  return found.filter((box) => box !== null);
+}
+
+/** The boxes of the `parts` that one of `over` stands on: a canvas's cards or a graph's tiles, and the stage's chrome. */
+export async function standUnder(parts: Locator, over: Locator): Promise<Box[]> {
+  const covers = await boxes(over);
+  return (await boxes(parts)).filter((part) => covers.some((cover) => !apart(part, cover)));
+}
+
+/**
+ * Press an action its box shows only once it is pointed at (`Reveal`), as a
+ * mouse does: over it first, which shows it, then down.
+ */
+export async function pressQuiet(action: Locator): Promise<void> {
+  await action.hover({ force: true });
+  await action.click();
 }
 
 export interface GpuFacts {
@@ -137,3 +162,42 @@ export const test = base.extend<
     await provide({ webgpu, backend: webgpu ? "WebGPU" : "WebGL2" });
   },
 });
+
+/**
+ * What takes a part of the ring `control` wears when the keyboard gives it the
+ * focus: a box that cuts what stands outside it, the window's edge, or the
+ * neighbour drawn after it.
+ */
+export async function ringLostOn(control: Locator): Promise<string[]> {
+  await settledBox(control);
+  await control.page().keyboard.press("Shift");
+  await control.focus();
+  return control.evaluate((el) => {
+    const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(el);
+    if (outlineStyle !== "solid") return ["no ring"];
+    const out = Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset);
+    const box = el.getBoundingClientRect();
+    const ring = {
+      left: box.left - out,
+      top: box.top - out,
+      right: box.right + out,
+      bottom: box.bottom + out,
+    };
+    const holds = (left: number, top: number, right: number, bottom: number) =>
+      ring.left >= left - 0.5 &&
+      ring.top >= top - 0.5 &&
+      ring.right <= right + 0.5 &&
+      ring.bottom <= bottom + 0.5;
+    const lost = holds(0, 0, innerWidth, innerHeight) ? [] : ["the window"];
+    for (let at = el.parentElement; at !== null; at = at.parentElement) {
+      if (getComputedStyle(at).overflow === "visible") continue;
+      const cut = at.getBoundingClientRect();
+      const [left, top] = [cut.left + at.clientLeft, cut.top + at.clientTop];
+      if (!holds(left, top, left + at.clientWidth, top + at.clientHeight)) lost.push(at.className);
+    }
+    const next = el.nextElementSibling?.getBoundingClientRect();
+    if (next && next.left < ring.right - 0.5 && next.top < ring.bottom - 0.5)
+      if (next.bottom > ring.top + 0.5 && next.right > ring.left + 0.5) lost.push("its neighbour");
+    return lost;
+  });
+}

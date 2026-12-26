@@ -1,0 +1,12 @@
+{
+  "reason": "kb's own datalog engine (@kb/query's datalog/) in place of the datascript package: the CLI's eager graph loses 427,952 bytes and gains 5 modules (the engine is 11 small modules where the DataScript index was 6), and the page's eager set loses the find types, the compiler and the functions only it used (1,636 bytes).",
+  "raise": {
+    "cli-closure": {
+      "bytes": -427000,
+      "modules": 5
+    },
+    "page-eager": {
+      "bytes": -1600
+    }
+  }
+}

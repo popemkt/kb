@@ -453,6 +453,17 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     expect(html).toContain('aria-label="Calculate score"');
   });
 
+  it("hides Calculate as every quiet action is hidden, so a press on blank space is not its", () => {
+    useGraphStore.getState().hydrateFromWire(calcGraph({}), 1, "fixtures");
+    const quiet =
+      /<td[^>]*group\/column[^>]*data-calc-cell[^>]*><span class="([^"]*)" data-reveal="column"[^>]*><button[^>]*aria-label="Calculate status"/.exec(
+        tableHtml(),
+      )?.[1];
+    expect(quiet).toContain("kb-hidden");
+    // Where nothing hovers it is drawn.
+    expect(quiet).toContain("[@media(hover:none)]:kb-shown");
+  });
+
   it("calculates over every row the filter leaves, past the page drawn", () => {
     useGraphStore.getState().hydrateFromWire(
       calcGraph({
@@ -495,9 +506,16 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     const { useUiStore } = await import("@/stores/ui.store");
     const win = new Window({ url: "https://kb.test/" });
     const g = globalThis as typeof globalThis & { window: Window; document: Document };
-    const prev = { window: g.window, document: g.document, clipboard: navigator.clipboard };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      ResizeObserver: g.ResizeObserver,
+      clipboard: navigator.clipboard,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    // The table measures its scroller's edges (`useEdgeFade`).
+    g.ResizeObserver = win.ResizeObserver;
     const writes: string[] = [];
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -536,6 +554,7 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: prev.clipboard });
       g.window = prev.window;
       g.document = prev.document;
+      g.ResizeObserver = prev.ResizeObserver;
     }
   });
 
@@ -552,9 +571,15 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, { CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') } });
     const host = win.document.createElement("div");
     win.document.body.appendChild(host);
@@ -578,6 +603,7 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
       useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
       g.window = prev.window;
       g.document = prev.document;
+      g.HTMLElement = prev.HTMLElement;
       g.CSS = prev.CSS;
     }
   });

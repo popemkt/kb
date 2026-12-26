@@ -1,11 +1,12 @@
 // Deliberately .e2e.ts: Bun's recursive unit-test discovery must not load it.
 //
-// What rows hold, read and copied, and Recent (DESIGN-UI.md → Outline
-// editor, "What rows hold, read and copied"; Node-scoped commands, "Recent
-// is screen state"), end to end in a browser: Count words says what a range
-// holds, Copy node ID puts its ids on the clipboard, and the sidebar's
-// Recent lists the nodes zoomed to, newest first, across a reload, with
-// nothing written to the store.
+// Typing over a selected row, what rows hold, read and copied, and Recent
+// (DESIGN-UI.md → Outline editor, "A caret intent opens a row", "What rows
+// hold, read and copied"; Node-scoped commands, "Recent is screen state"),
+// end to end in a browser: letters typed over a selected row join its text in
+// the order they were pressed, Count words says what a range holds, Copy node
+// ID puts its ids on the clipboard, and the sidebar's Recent lists the nodes
+// zoomed to, newest first, across a reload, with nothing written to the store.
 import type { APIRequestContext, Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 
@@ -50,6 +51,50 @@ async function runFromMenu(page: Page, label: string): Promise<void> {
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+const textOf = async (request: APIRequestContext, id: string): Promise<string> =>
+  (await invoke<{ node: { text: string } }>(request, "node.get", { id })).node.text;
+
+test("letters typed over a selected row go at the end of its text, in order", async ({
+  page,
+  request,
+}) => {
+  const other = await add(request, "Alice");
+  const rows = await Promise.all(
+    ["", "plain", `see [[${other}|Alice]]`, "is **bold**"].map(async (text) => ({
+      text,
+      id: await add(request, text),
+    })),
+  );
+  // A contextual reference types into the text it shows: its target's.
+  const target = await add(request, "Bob");
+  const { id: reference } = await invoke<{ id: string }>(request, "node.add", {
+    text: "",
+    parent: ROOT,
+    props: [{ field: "sys.f.ref.target", value: { t: "ref", v: target } }],
+  });
+  await page.goto(`/node/${ROOT}`);
+
+  for (const { id, written, text } of [
+    ...rows.map((made) => ({ ...made, written: made.id })),
+    { id: reference, written: target, text: "Bob" },
+  ]) {
+    await selectDown(page, id, 0);
+    await page.keyboard.type("abc");
+    await expect.poll(() => textOf(request, written)).toBe(`${text}abc`);
+    // Undo takes the letters back (one burst in one step, a burst a slow
+    // machine broke in more), and the row stays edited with its caret where
+    // they went in.
+    await expect(async () => {
+      await page.keyboard.press("ControlOrMeta+z");
+      expect(await textOf(request, written)).toBe(text);
+    }).toPass();
+    await page.keyboard.type("d");
+    await expect.poll(() => textOf(request, written)).toBe(`${text}d`);
+    await page.keyboard.press("Escape");
+  }
+  expect(await textOf(request, reference)).toBe("");
 });
 
 test("Count words says the words, characters and nodes of a range and what is under it", async ({

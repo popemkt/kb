@@ -1,0 +1,6 @@
+{
+  "reason": "A page's list opens as a query node (DESIGN-UI.md → References): @kb/ui-sdk exports openAsQuery, the one write the outline's headings and the search palette's Alt+Enter save a query through.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 1 }
+  }
+}

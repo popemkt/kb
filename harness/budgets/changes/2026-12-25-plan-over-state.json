@@ -1,0 +1,11 @@
+{
+  "reason": "The plan graph lays what a plan wrote over the session's StoreState, which gains the lookups by name and by parent it asks.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 779
+    },
+    "page-eager": {
+      "bytes": 456
+    }
+  }
+}

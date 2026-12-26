@@ -1,0 +1,8 @@
+{
+  "reason": "Every empty row the session makes goes once it is left, the undo history forgets it, and a deletion selects the row beside the ones that went (1,261 bytes measured): the outline store follows the graph with it, so it is in the eager row.",
+  "raise": {
+    "page-eager": {
+      "bytes": 1300
+    }
+  }
+}

@@ -14,7 +14,9 @@
  */
 import { nodeName, refName } from "./display-text.ts";
 import { valueSource } from "./field-value.ts";
+import { graphemes } from "./graphemes.ts";
 import type { KbNode, NodeId, PropValue } from "./model.ts";
+import { own } from "./own.ts";
 import { changedFields, type NodeWrite } from "./tx.ts";
 
 /** What a write does to its node, in the order a reading groups them. */
@@ -74,8 +76,8 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
     (field): WritePart => ({
       part: field,
       label: nodeName(field, lookup) || field,
-      before: (before?.props[field] ?? []).map(valued),
-      after: (after?.props[field] ?? []).map(valued),
+      before: (own(before?.props, field) ?? []).map(valued),
+      after: (own(after?.props, field) ?? []).map(valued),
     }),
   );
   const children: WritePart[] =
@@ -95,13 +97,6 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
     kind,
     parts: [...text, ...fields, ...children],
   };
-}
-
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** `text`'s characters as a reader sees them, so a cut never splits one (an emoji, an accent). */
-export function graphemes(text: string): string[] {
-  return Array.from(GRAPHEMES.segment(text), (part) => part.segment);
 }
 
 /** A run of a part's text: kept on both sides, or only before (removed) or after (added). */

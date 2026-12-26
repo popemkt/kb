@@ -267,6 +267,18 @@ describe("palette command routing (characterization)", () => {
     expect(usePrefsStore.getState().width).toBe("centered");
   });
 
+  it("undo and redo step through the page's writes, and say when there is none", async () => {
+    await run(SYSTEM_IDS.cmdUndo);
+    await run(SYSTEM_IDS.cmdRedo);
+    expect(toasts()).toEqual(["Nothing to undo", "Nothing to redo"]);
+    await mutations.deleteNode("n.root-b");
+    expect(node("n.root-b")).toBeUndefined();
+    await run(SYSTEM_IDS.cmdUndo);
+    expect(node("n.root-b")).toBeDefined();
+    await run(SYSTEM_IDS.cmdRedo);
+    expect(node("n.root-b")).toBeUndefined();
+  });
+
   it("debug-show-fields toggles the selected row's flag", async () => {
     useOutlineStore.setState({ selectedNodeId: "n.root-b" });
     await run(SYSTEM_IDS.cmdDebugShowFields);

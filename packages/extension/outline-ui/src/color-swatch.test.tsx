@@ -43,6 +43,10 @@ describe("ColorSwatchEditor (i10 item 4)", () => {
     for (const hex of TAG_PALETTE) {
       expect(html).toContain(hex);
     }
+    // The button is a line square; the colour in it is smaller.
+    const swatches = html.match(/<button[^>]*aria-label="Set color [^>]*>/g) ?? [];
+    expect(swatches).toHaveLength(TAG_PALETTE.length);
+    for (const swatch of swatches) expect(swatch).toMatch(/\bsize-6\b/);
   });
 
   it("ValueSlot routes sys.f.color to the swatch editor", () => {

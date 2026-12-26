@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { Effect } from "effect";
 import { definePlugin } from "@kb/plugin";
-import { syncUiPlugins } from "@kb/ui-sdk";
+import { commandKey, keyHint, syncUiPlugins } from "@kb/ui-sdk";
 import { KeybindingPoint } from "@kb/contracts";
 import { provideKeybinding } from "@kb/keybindings";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
@@ -13,7 +13,15 @@ import {
   type CanvasMenuName,
   ZOOM_STEP,
 } from "@kb/canvas";
-import { canvasKeymap, hintOf, menuRows, mapCanvasKey } from "./canvas-keymap";
+import {
+  canvasKeymap,
+  chordHint,
+  heldChords,
+  hintOf,
+  menuRows,
+  mapCanvasKey,
+  withHint,
+} from "./canvas-keymap";
 
 import { canvasKeysPlugin } from "./test-support/canvas-keys";
 
@@ -323,9 +331,25 @@ describe("the command menus", () => {
     }
     const cut = menuRows("selection")[1]?.[0];
     expect(cut?.intent).toEqual({ type: "cut" });
-    expect(cut?.hint).toBe("⌘X");
+    expect(cut?.hint).toBe(commandKey("X"));
   });
 });
+
+/** What tooltips say on a machine whose browser names itself `userAgent`. */
+function saysOn(userAgent: string): string[] {
+  vi.stubGlobal("navigator", { userAgent });
+  try {
+    return [
+      withHint("Ungroup", { type: "ungroup" }),
+      withHint("Follow", { type: "followLink" }),
+      withHint("Open", { type: "page", step: -1 }, { type: "page", step: 1 }),
+      withHint("Back view", { type: "look", preset: "back" }),
+      withHint("Move here"),
+    ];
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
 
 describe("the canvas's key contexts", () => {
   test.each(["rest", "transform", "present"] as const)(
@@ -396,7 +420,7 @@ describe("another plugin's canvas keys", () => {
 
   test("take a held chord only by naming its holder, and the hints follow the keymap", () => {
     const copy = CANVAS_SHORTCUTS.find(({ name }) => name === "copy");
-    expect(copy && hintOf(copy)).toBe("⌘C");
+    expect(copy && hintOf(copy)).toBe(commandKey("C"));
     withKeys(
       keys(
         provideKeybinding("draw", {
@@ -428,6 +452,31 @@ describe("another plugin's canvas keys", () => {
         expect(copy && hintOf(copy)).toBe("");
       },
     );
+  });
+
+  test("a tooltip names the keys that ask for what it does, as this machine writes them", () => {
+    expect(saysOn("Macintosh; Intel Mac OS X 10_15_7")).toEqual([
+      "Ungroup (⌘⇧G)",
+      "Follow (⌘↵)",
+      "Open (⌥← · ⌥→)",
+      "Back view (⌃Num1)",
+      "Move here",
+    ]);
+    expect(saysOn("X11; Linux x86_64")).toEqual([
+      "Ungroup (Ctrl Shift G)",
+      "Follow (Ctrl ↵)",
+      "Open (Alt ← · Alt →)",
+      "Back view (Ctrl Num1)",
+      "Move here",
+    ]);
+  });
+
+  test("a chord's hint is what to press: a capital with Shift, a modifier by its own name", () => {
+    const redo = CANVAS_SHORTCUTS.find(({ name }) => name === "redo");
+    const hints = new Set(redo && heldChords(redo).map(chordHint));
+    expect([...hints]).toEqual([keyHint({ mod: true, shift: true }, "Z"), commandKey("Y")]);
+    expect(chordHint({ key: "Control" })).toBe(keyHint({ ctrl: true }));
+    expect(chordHint({ key: "Meta" })).toBe(keyHint({ meta: true }));
   });
 
   test("a chord replaced by its place and its character takes its hint with it (the hint probe)", () => {
@@ -492,7 +541,7 @@ for (const name of ["nudge", "nudge.ten"]) {
       );
       withKeys(keys(...replacements), () => {
         expect(canvasKeymap("rest").refused).toEqual([]);
-        expect(hintOf(entry)).toBe(all ? "" : `${name === "nudge.ten" ? "⇧" : ""}←→↓`);
+        expect(hintOf(entry)).toBe(all ? "" : keyHint({ shift: name === "nudge.ten" }, "←→↓"));
       });
     });
   }

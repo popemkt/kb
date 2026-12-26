@@ -1,0 +1,7 @@
+{
+  "reason": "A delete or a move says what it did where nothing hovers, with Undo beside it (DESIGN-UI.md → Outline editor): @kb/ui-sdk exports aboutToWrite and deleteNodes, which every delete and move in the outline goes through, and the type ToastAction, which the app draws. Two commands, sys.cmd.undo and sys.cmd.redo, are seeded, which is 110 bytes of the CLI eager graph.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 3 },
+    "cli-closure": { "bytes": 110 }
+  }
+}

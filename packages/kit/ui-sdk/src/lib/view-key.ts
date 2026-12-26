@@ -5,21 +5,20 @@
  * `lib/plugins.ts`; the contract of both is stated once, in DESIGN-UI.md → UI
  * points: routes and views.
  */
-import type { Icon, IconWeight } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import type { ViewKey } from "@kb/views";
 
 /**
  * How a picker shows a view of a family: part of the view's contribution, not
  * of its key, because it is presentation. The picker names it by its key's
  * `label`, the name the seed gives its option. `order` is where it sits among
- * its family (lower first); `glyph` is the toolbar's text mark and `icon`
- * the menu's.
+ * its family (lower first). `icon` is its one picture, in the toolbar, the
+ * node menu and a row's way to open: no two views of a family share one,
+ * since a narrow toolbar draws nothing else.
  */
 export interface ViewPicker {
   readonly order: number;
-  readonly glyph?: string;
   readonly icon?: Icon;
-  readonly iconWeight?: IconWeight;
 }
 
 /** One view of a family as a picker lists it: its key, and how it is named. */

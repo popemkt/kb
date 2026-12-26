@@ -70,7 +70,9 @@ function addEffect(
         parent,
         position: opts.position,
         tags: opts.tag,
-        props: opts.prop.map((arg) => parsePropArg(arg, declaredTypes(ctx.nodes), { today })),
+        props: opts.prop.map((arg) =>
+          parsePropArg(arg, declaredTypes(ctx.index.stored), { today }),
+        ),
         matching: opts.matching,
         id: opts.id,
         createFields: opts.create === true,
@@ -124,7 +126,7 @@ export function nodeCommands(program: Command): void {
     .option("--prop <field=value>", "prop (repeatable)", collect, [])
     .option(
       "--matching <query-id>",
-      "give it what the query's conditions require (tags, values, a child-of's parent)",
+      "give it what the query's conditions require (tags, values, a child-of's parent); refused if the query would still not answer it",
     )
     .option("--id <id>", "explicit node id")
     .option("--create", "mint missing fields", false)
@@ -151,7 +153,9 @@ export function nodeCommands(program: Command): void {
             mapSet({
               id,
               field,
-              value: parseFieldValue(value, declaredTypes(ctx.nodes)(field), field, { today }),
+              value: parseFieldValue(value, declaredTypes(ctx.index.stored)(field), field, {
+                today,
+              }),
               createFields: opts.create === true,
               force: opts.force === true,
             }),
@@ -180,7 +184,9 @@ export function nodeCommands(program: Command): void {
                 value:
                   value === undefined
                     ? undefined
-                    : parseFieldValue(value, declaredTypes(ctx.nodes)(field), field, { today }),
+                    : parseFieldValue(value, declaredTypes(ctx.index.stored)(field), field, {
+                        today,
+                      }),
                 force: opts.force === true,
               }),
               globals,

@@ -1,4 +1,4 @@
-import type { NodeMap, OutlineNode } from "@kb/ui-sdk";
+import { type NodeMap, type OutlineNode, schemaOfGraph } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { describe, expect, test } from "vitest";
 import {
@@ -9,13 +9,7 @@ import {
   type CanvasDoc,
   type CanvasEdge,
 } from "@kb/canvas";
-import {
-  edgeUnbound,
-  hasPropRef,
-  listCanvasNavItems,
-  planNativeBind,
-  syncDocOnRev,
-} from "./canvas-api.ts";
+import { edgeUnbound, hasPropRef, listCanvasNavItems, planNativeBind } from "./canvas-api.ts";
 
 /** An outline node with nothing but an id, a text and props. */
 function outline(id: string, text: string, props: OutlineNode["props"] = {}): OutlineNode {
@@ -43,7 +37,7 @@ describe("the Canvases section", () => {
       ],
       ["x", outline("x", "plain")],
     ]);
-    expect(listCanvasNavItems(nodes)).toEqual([{ id: "cv1", label: "My canvas" }]);
+    expect(listCanvasNavItems(schemaOfGraph(nodes))).toEqual([{ id: "cv1", label: "My canvas" }]);
   });
 });
 
@@ -215,60 +209,10 @@ describe("one-shot bind", () => {
       ],
     ]);
     expect(hasPropRef(nodes, "s", "f", "t")).toBe(true);
-    expect(planNativeBind(nodes, "s", "f", "t")).toEqual({ skip: true });
-    expect(planNativeBind(nodes, "s", "f", "other").skip).toBe(false);
-    expect(planNativeBind(nodes, "s", "f", "other").setProps).toEqual([
-      { field: "f", value: { t: "ref", v: "other" } },
-    ]);
-  });
-});
-
-describe("drag/dirty live-sync guard", () => {
-  test("syncDocOnRev skips when busy; applies foreign doc when idle", () => {
-    const foreign: CanvasDoc = {
-      nodes: [
-        {
-          id: "c1",
-          type: "text",
-          text: "from-store",
-          x: 1,
-          y: 2,
-          width: 10,
-          height: 10,
-        },
-      ],
-      edges: [],
-    };
-    const nodes = new Map<string, OutlineNode>([
-      [
-        "canvas",
-        {
-          id: "canvas",
-          text: "Board",
-          parentId: null,
-          children: [],
-          collapsed: false,
-          props: {
-            [CANVAS_IDS.canvasField]: [{ t: "str", v: stringifyCanvasDoc(foreign) }],
-          },
-          createdAt: "",
-          updatedAt: "",
-          tags: [],
-        },
-      ],
-    ]);
-    const applied: CanvasDoc[] = [];
-    syncDocOnRev("canvas", nodes, {
-      adopt: (d) => applied.push(d),
-      isBusy: () => true,
+    expect(planNativeBind(nodes, "s", "f", "t")).toBeUndefined();
+    expect(planNativeBind(nodes, "s", "f", "other")).toEqual({
+      nodeId: "s",
+      set: [{ field: "f", value: { t: "ref", v: "other" } }],
     });
-    expect(applied).toEqual([]);
-
-    syncDocOnRev("canvas", nodes, {
-      adopt: (d) => applied.push(d),
-      isBusy: () => false,
-    });
-    expect(applied).toHaveLength(1);
-    expect(applied[0]?.nodes[0]).toMatchObject({ text: "from-store", x: 1 });
   });
 });

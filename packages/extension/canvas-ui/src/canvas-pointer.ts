@@ -223,7 +223,7 @@ export interface PointerResult {
   selection?: CanvasSelection;
   /** An item to open for typing once this is written: the text card a draft placed. */
   edit?: string;
-  persist?: "history" | "silent" | "flush" | "cancel";
+  persist?: "history" | "silent" | "cancel";
   guides: readonly SnapGuide[];
 }
 

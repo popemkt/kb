@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { NodeLike } from "@kb/model";
 import { DAYS_IDS } from "../src/ids";
-import { JOURNAL_TEXT, planDay, type NewPeriodNode } from "../src/plan";
+import { JOURNAL_TEXT, planDay as planOver, type NewPeriodNode } from "../src/plan";
 
 function minter() {
   let n = 0;
@@ -14,6 +14,15 @@ function node(id: string, props: NodeLike["props"] = {}, text = id): NodeLike {
 
 const keyed = (id: string, key: string, text = id) =>
   node(id, { [DAYS_IDS.keyField]: [{ t: "str", v: key }] }, text);
+
+/** A day's plan over `nodes`. */
+function planDay(nodes: ReadonlyMap<string, NodeLike>, day: string, fresh: () => string) {
+  return planOver(
+    { has: (id) => nodes.has(id), get: (id) => nodes.get(id), holding: () => nodes.values() },
+    day,
+    fresh,
+  );
+}
 
 /** Apply a plan's nodes to the graph, as committing it would. */
 function apply(nodes: Map<string, NodeLike>, make: readonly NewPeriodNode[]) {

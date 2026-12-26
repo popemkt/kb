@@ -27,7 +27,6 @@ export const EXAMPLE_IDS = {
   project: "ex.project",
   people: "ex.people",
 
-  statusOptionTag: "ex.tag.status-option",
   statusTodo: "ex.status.todo",
   statusDoing: "ex.status.doing",
   statusDone: "ex.status.done",
@@ -76,63 +75,48 @@ export function exampleSeedNodes(at: string = nowIso()): KbNode[] {
     children: string[] = [],
   ): KbNode => ({ id, text, props, children, createdAt: at, updatedAt: at });
 
-  const tag = (id: string, text: string, fieldIds: string[] = [], children: string[] = []) =>
-    mk(
-      id,
-      text,
-      {
-        ...typed(SYSTEM_IDS.tag),
-        ...(fieldIds.length > 0
-          ? {
-              [SYSTEM_IDS.fieldsField]: fieldIds.map((v) => ({
-                t: "ref" as const,
-                v,
-              })),
-            }
-          : {}),
-      },
-      children,
-    );
+  const tag = (id: string, text: string, fieldIds: string[]) =>
+    mk(id, text, {
+      ...typed(SYSTEM_IDS.tag),
+      [SYSTEM_IDS.fieldsField]: fieldIds.map((v) => ({ t: "ref" as const, v })),
+    });
 
   const field = (
     id: string,
     text: string,
     type: Parameters<typeof fieldTypeValue>[0],
-    targetTag?: string,
+    { targetTag, options = [] }: { targetTag?: string; options?: string[] } = {},
   ) =>
-    mk(id, text, {
-      ...typed(SYSTEM_IDS.field),
-      [SYSTEM_IDS.fieldTypeField]: [fieldTypeValue(type)],
-      ...(targetTag !== undefined && targetTag !== ""
-        ? { [SYSTEM_IDS.targetTagField]: [{ t: "ref" as const, v: targetTag }] }
-        : {}),
-    });
+    mk(
+      id,
+      text,
+      {
+        ...typed(SYSTEM_IDS.field),
+        [SYSTEM_IDS.fieldTypeField]: [fieldTypeValue(type)],
+        ...(targetTag === undefined
+          ? {}
+          : { [SYSTEM_IDS.targetTagField]: [{ t: "ref" as const, v: targetTag }] }),
+      },
+      options,
+    );
 
   const nodes: KbNode[] = [
-    // An option list is just tagged nodes, and a "field with options" is just a
-    // ref field pointed at their tag. Add an option by adding a node.
-    //
-    // The options are children of the tag that defines the list, so they live
-    // on its page instead of cluttering the top-level outline with three loose
-    // rows — a tag node is not part of the outline forest, so its children are
-    // reached by opening it.
-    tag(
-      EXAMPLE_IDS.statusOptionTag,
-      "status-option",
-      [],
-      [EXAMPLE_IDS.statusTodo, EXAMPLE_IDS.statusDoing, EXAMPLE_IDS.statusDone],
-    ),
-    mk(EXAMPLE_IDS.statusTodo, "todo", typed(EXAMPLE_IDS.statusOptionTag)),
-    mk(EXAMPLE_IDS.statusDoing, "doing", typed(EXAMPLE_IDS.statusOptionTag)),
-    mk(EXAMPLE_IDS.statusDone, "done", typed(EXAMPLE_IDS.statusOptionTag)),
+    // A field's options are nodes under it (DESIGN.md → Kinds, roles and
+    // options). Add an option by adding a node there. A field is not part of
+    // the outline forest, so its options are reached by opening it.
+    mk(EXAMPLE_IDS.statusTodo, "todo"),
+    mk(EXAMPLE_IDS.statusDoing, "doing"),
+    mk(EXAMPLE_IDS.statusDone, "done"),
 
     // One field of every type, so each editor is reachable from the start.
-    field(EXAMPLE_IDS.statusField, "status", "ref", EXAMPLE_IDS.statusOptionTag),
+    field(EXAMPLE_IDS.statusField, "status", "ref", {
+      options: [EXAMPLE_IDS.statusTodo, EXAMPLE_IDS.statusDoing, EXAMPLE_IDS.statusDone],
+    }),
     field(EXAMPLE_IDS.dueField, "due", "date"),
     field(EXAMPLE_IDS.estimateField, "estimate", "number"),
     field(EXAMPLE_IDS.linkField, "link", "url"),
     field(EXAMPLE_IDS.blockedField, "blocked", "checkbox"),
-    field(EXAMPLE_IDS.ownerField, "owner", "ref", EXAMPLE_IDS.personTag),
+    field(EXAMPLE_IDS.ownerField, "owner", "ref", { targetTag: EXAMPLE_IDS.personTag }),
 
     // Supertags templating those fields onto whatever carries them.
     tag(EXAMPLE_IDS.taskTag, "task", [

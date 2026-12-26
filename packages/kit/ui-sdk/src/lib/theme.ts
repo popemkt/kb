@@ -17,7 +17,10 @@ export type WidthPref = (typeof WIDTHS)[number];
  * they listen to.
  */
 export interface Appearance {
-  /** The id of the design system painting the page (`DesignSystemPoint`). */
+  /**
+   * The id of the design system painting the page (`DesignSystemPoint`), or
+   * `forced-colors` while the device's own palette is over it.
+   */
   readonly designSystem: string;
   readonly dark: boolean;
   /** Changes exactly when any field above does. */

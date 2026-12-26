@@ -5,7 +5,7 @@
  */
 import type { KbNode } from "@kb/model";
 import { nodeMentions } from "@kb/query";
-import type { EdgeKind } from "./lens.ts";
+import { drawsEdgeKind, type EdgeKind } from "./edge-kinds.ts";
 
 /** What the projection reads of a node: a stored node and a wire node both are one. */
 export type LensSource = Pick<KbNode, "id" | "text" | "props" | "children">;
@@ -18,97 +18,78 @@ export interface LensEdge {
   weight: number;
 }
 
-/**
- * The edges among `nodeSet` of the kinds in `kinds`, read from `nodes`: an
- * edge whose ends are not both in the set, or that loops onto its source, is
- * not drawn.
- */
 /** An edge's identity: its kind and its ends, the one key `collectEdges` keeps unique. */
 export function edgeKey(edge: Pick<LensEdge, "kind" | "source" | "target">): string {
   return `${edge.kind}:${edge.source}->${edge.target}`;
 }
 
+/**
+ * The edges among `nodeSet` of the kinds in `kinds`, read from `nodes`,
+ * mentions first, then children, then typed relations: an edge whose ends
+ * are not both in the set, or that loops onto its source, is not drawn.
+ *
+ * The three edge kinds are provenance lenses over one relation, so each is
+ * read from its own carrier: text tokens (the node's text and its text
+ * values, `nodeMentions`), the children array, and ref prop values.
+ * `:node/mentions` is deliberately NOT used: it is carrier-independent, so
+ * querying it would double every ref-prop edge as a mention as well.
+ *
+ * The one place two carriers meet is a mention the source has also typed (it
+ * holds the target in a ref field): one connection, not two, so the mention
+ * folds into the first typed relation to that target, raising its weight. A
+ * lens that draws mentions but not that field keeps the mention as it is,
+ * because nothing here says what it means.
+ */
 export function collectEdges(
   nodes: readonly LensSource[],
   nodeSet: ReadonlySet<string>,
   kinds: ReadonlySet<EdgeKind>,
 ): LensEdge[] {
-  const edges: LensEdge[] = [];
-  const weights = new Map<string, number>();
-  const push = (source: string, target: string, kind: EdgeKind) => {
-    if (!nodeSet.has(source) || !nodeSet.has(target)) return;
-    if (source === target) return;
-    const key = edgeKey({ kind, source, target });
-    const existing = weights.get(key);
-    if (existing !== undefined) {
-      weights.set(key, existing + 1);
-      const edge = edges.find((e) => e.source === source && e.target === target && e.kind === kind);
-      if (edge) edge.weight = existing + 1;
-      return;
-    }
-    weights.set(key, 1);
-    edges.push({ source, target, kind, weight: 1 });
-  };
-
-  /*
-   * The three edge kinds are provenance lenses over one relation, so each is
-   * read from its own carrier: text tokens here (the node's text and its
-   * text values, `nodeMentions`), the children array below, ref prop values
-   * after that. `:node/mentions` is deliberately NOT used — it is
-   * carrier-independent (see ds/datoms), so querying it would double every
-   * ref-prop edge as a mention as well. The one place two carriers meet is
-   * a typed mention, folded at the end.
-   */
-  if (kinds.has("mention")) {
-    for (const n of nodes) {
-      if (!nodeSet.has(n.id)) continue;
-      for (const to of new Set(nodeMentions(n))) {
-        push(n.id, to, "mention");
+  const mentions: LensEdge[] = [];
+  const children: LensEdge[] = [];
+  const relations: LensEdge[] = [];
+  const typed = [...kinds].some((kind) => kind === "ref-prop" || kind.startsWith("prop:"));
+  for (const node of nodes) {
+    if (!nodeSet.has(node.id)) continue;
+    const own: LensEdge[] = [];
+    if (typed)
+      for (const [field, values] of Object.entries(node.props)) {
+        const kind: EdgeKind = `prop:${field}`;
+        if (drawsEdgeKind(kinds, kind))
+          own.push(...edgesTo(node.id, refTargets(values), kind, nodeSet));
       }
+    for (const edge of own) relations.push(edge);
+    if (kinds.has("child"))
+      for (const edge of edgesTo(node.id, node.children, "child", nodeSet)) children.push(edge);
+    if (!kinds.has("mention")) continue;
+    for (const mention of edgesTo(node.id, [...new Set(nodeMentions(node))], "mention", nodeSet)) {
+      const relation = own.find((edge) => edge.target === mention.target);
+      if (relation === undefined) mentions.push(mention);
+      else relation.weight += mention.weight;
     }
   }
-
-  if (kinds.has("child")) {
-    for (const n of nodes) {
-      if (!nodeSet.has(n.id)) continue;
-      for (const child of n.children) {
-        push(n.id, child, "child");
-      }
-    }
-  }
-
-  if (kinds.has("ref-prop") || [...kinds].some((kind) => kind.startsWith("prop:"))) {
-    for (const n of nodes) {
-      if (!nodeSet.has(n.id)) continue;
-      for (const [field, values] of Object.entries(n.props)) {
-        if (!kinds.has("ref-prop") && !kinds.has(`prop:${field}`)) continue;
-        for (const pv of values) {
-          if (pv.t === "ref") push(n.id, pv.v, `prop:${field}`);
-        }
-      }
-    }
-  }
-
-  return foldTypedMentions(edges);
+  return [...mentions, ...children, ...relations];
 }
 
-/**
- * A mention the source has also typed (it holds the target in a ref field)
- * is one connection, not two: the mention folds into the first typed
- * relation to that target, raising its weight by the mention's. A lens that draws mentions but not that field keeps the
- * mention as it is, because nothing here says what it means.
- */
-function foldTypedMentions(edges: LensEdge[]): LensEdge[] {
-  const mentions = new Map<string, LensEdge>();
-  for (const edge of edges)
-    if (edge.kind === "mention") mentions.set(`${edge.source}->${edge.target}`, edge);
-  const folded = new Set<LensEdge>();
-  for (const edge of edges) {
-    if (!edge.kind.startsWith("prop:")) continue;
-    const mention = mentions.get(`${edge.source}->${edge.target}`);
-    if (mention === undefined || folded.has(mention)) continue;
-    folded.add(mention);
-    edge.weight += mention.weight;
+/** One edge from `source` to each of `targets` in the set but itself, its weight how often it is named. */
+function edgesTo(
+  source: string,
+  targets: readonly string[],
+  kind: EdgeKind,
+  nodeSet: ReadonlySet<string>,
+): Iterable<LensEdge> {
+  const drawn = targets.filter((target) => target !== source && nodeSet.has(target));
+  if (drawn.length <= 1) return drawn.map((target) => ({ source, target, kind, weight: 1 }));
+  const edges = new Map<string, LensEdge>();
+  for (const target of drawn) {
+    const edge = edges.get(target);
+    if (edge === undefined) edges.set(target, { source, target, kind, weight: 1 });
+    else edge.weight += 1;
   }
-  return folded.size === 0 ? edges : edges.filter((edge) => !folded.has(edge));
+  return edges.values();
+}
+
+/** The nodes a field's values refer to, in order, with repeats. */
+function refTargets(values: LensSource["props"][string]): string[] {
+  return values.flatMap((value) => (value.t === "ref" ? [value.v] : []));
 }

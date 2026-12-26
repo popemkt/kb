@@ -1,14 +1,14 @@
 /**
- * What a test asks datalog of in its own thread. The page never holds a
- * DataScript handle: it asks its engine through its query answers, and the
- * engine runs in a worker (`@kb/ui-sdk` → query seam), so the page SDK does
- * not carry one and the page's bundle carries no DataScript. A test builds
- * the index the engine holds here instead (`DatascriptIndex`), or the engine
+ * What a test asks datalog of in its own thread. The page never holds an
+ * index: it asks its engine through its query answers, and the engine runs
+ * in a worker (`@kb/ui-sdk` → query seam), so neither the page SDK nor the
+ * page's bundle carries one. A test builds
+ * the index the engine holds here instead (`GraphIndex`), or the engine
  * itself behind an in-thread port (`inThreadPort`).
  */
 import { answerOf, type KbIndex, ReplicaQueries } from "@kb/ui-sdk";
 
-export { DatascriptIndex, inThreadPort } from "@kb/query";
+export { GraphIndex, inThreadPort } from "@kb/query";
 
 /**
  * The page's query answers over an index in this thread, for a test: each

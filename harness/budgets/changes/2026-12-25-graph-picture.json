@@ -1,0 +1,11 @@
+{
+  "reason": "A neighbourhood walks the links it draws, so the kit no longer asks for one by query (queryNeighbourhood, one name fewer). In @kb/graph, which the CLI composes, the edge kinds and the heap its walks take their next node from are a module each (2 modules, 297 bytes fewer): the kinds are read apart from the lens settings, and the heap by trace and by the graph's node cap.",
+  "raise": {
+    "surface": {
+      "@kb/ui-sdk": -1
+    },
+    "cli-closure": {
+      "modules": 2
+    }
+  }
+}

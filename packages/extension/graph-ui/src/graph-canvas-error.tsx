@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { logError } from "@kb/ui-sdk";
+import { Button, logError, WorkspaceState } from "@kb/ui-sdk";
 
 interface GraphCanvasErrorBoundaryProps {
   children: ReactNode;
@@ -56,6 +56,7 @@ export class GraphCanvasErrorBoundary extends Component<
   }
 }
 
+/** A graph that cannot draw, said where its picture would be, as an empty one is. */
 export function GraphCanvasError({
   message,
   onRetry,
@@ -66,23 +67,14 @@ export function GraphCanvasError({
   title?: string;
 }) {
   return (
-    <div
-      role="alert"
-      data-testid="graph-canvas-error"
-      className="flex h-full min-h-0 flex-col items-start justify-center gap-3 p-6"
-    >
-      <h2 className="text-ui font-medium text-foreground/80">{title}</h2>
-      <p className="max-w-md whitespace-pre-wrap text-ui text-foreground/50">{message}</p>
-      {onRetry ? (
-        <button
-          type="button"
-          data-testid="graph-canvas-error-retry"
-          onClick={onRetry}
-          className="rounded-md border border-border bg-foreground/[0.04] px-3 py-1.5 text-meta text-foreground/70 transition-colors hover:bg-foreground/[0.08] hover:text-foreground/85"
-        >
-          Try again
-        </button>
-      ) : null}
+    <div role="alert" data-testid="graph-canvas-error" className="h-full">
+      <WorkspaceState title={title} description={message}>
+        {onRetry ? (
+          <Button data-testid="graph-canvas-error-retry" onClick={onRetry}>
+            Try again
+          </Button>
+        ) : null}
+      </WorkspaceState>
     </div>
   );
 }

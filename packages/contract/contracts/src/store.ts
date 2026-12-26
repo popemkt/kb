@@ -16,7 +16,9 @@ import type { TxRecord, TxTail } from "./tx-log.ts";
  * file's bytes, the SQLite store reads the change counter its triggers keep.
  * It names the state, not the reader: every instance over one root gives one
  * state one name, so a fingerprint read in one process is a condition another
- * can commit on. A string because equality is the whole interface.
+ * can commit on, and two states that differ never share a name, so a store
+ * that was replaced is not taken for the one it was. A string because
+ * equality is the whole interface.
  */
 export type StoreFingerprint = string;
 
@@ -58,6 +60,15 @@ export interface StoreCommit {
  * into R is not a port: the concrete store provides its own FileSystem, so a
  * consumer of {@link EffectStore} needs nothing but the store. `loadEffect` is
  * a value, not a nullary function — an Effect is already the deferred call.
+ *
+ * A store can go: be removed, converted to another backend, or have another
+ * file put in its place, while an instance has it. A commit that succeeds is
+ * in the store that is there, never in one that is not. An instance whose
+ * store is gone refuses every load and commit in words
+ * ({@link goneStoreError}), its {@link fingerprint} is null, and it never
+ * makes the store anew; what is there now is opened by a new instance. A
+ * store that is one readable file may take another in its place for a hand
+ * edit, which is a state like any other.
  */
 export interface EffectStore {
   readonly path: string;
@@ -132,6 +143,65 @@ export interface EffectStore {
     record: TxRecord,
     expected?: StoreFingerprint,
   ): Effect.Effect<StoreCommit, DomainError>;
+}
+
+/**
+ * A whole store as a copy of it carries it: every node as the store holds
+ * it, and what its tail still records, revs and all, with whether those
+ * records describe the store ({@link TxTail.isCurrent}).
+ */
+export interface StoreImage {
+  readonly nodes: readonly KbNode[];
+  readonly txs: readonly KbTx[];
+  readonly txsCurrent: boolean;
+}
+
+/**
+ * A store that is files under a root: what copying, backing up and
+ * converting one asks of its adapter beyond the port (DESIGN.md → Storage →
+ * A copy is not an edit).
+ */
+export interface RootStore extends EffectStore {
+  /**
+   * Take `image` into this store, which holds no node, as it stands: nothing
+   * is checked, ranked or recorded, since a copy writes nothing new, and the
+   * tail becomes the image's, marked with this store's own fingerprint. One
+   * act inside the adapter's exclusion; a store that holds nodes by then is
+   * another writer's, so it is left alone and the failure is a `conflict`.
+   */
+  fillEffect(image: StoreImage): Effect.Effect<void, DomainError>;
+  /**
+   * Remove this store, every file of it, inside the adapter's exclusion, so
+   * a writer waiting for its turn finds the store gone. Only while it is in
+   * the state `expected` names, when one is given, as a conditional commit.
+   */
+  removeEffect(expected?: StoreFingerprint): Effect.Effect<void, DomainError>;
+}
+
+/**
+ * The one refusal of a store that was at `path` and is not there any more
+ * ({@link EffectStore}); `keptAt` is where the adapter kept what it held.
+ * GAP [[01MAQ6JB5HHNQE0889WS560FH4]]: a running host does not go on to the
+ * store that is there now.
+ */
+export function goneStoreError(path: string, keptAt?: string): DomainError {
+  const kept = keptAt === undefined ? "" : ` What it held is kept in ${keptAt}.`;
+  return domainError(
+    "not_found",
+    `the store at ${path} is not there any more: it was removed, replaced or changed to another backend. Nothing was read or written; start kb again to open what is there now.${kept}`,
+    { path },
+  );
+}
+
+/** The one refusal of a {@link RootStore.fillEffect} whose store holds nodes already. */
+export function filledStoreError(path: string): DomainError {
+  return domainError(
+    "conflict",
+    `${path} was written while it was copied into; it is left as it was`,
+    {
+      path,
+    },
+  );
 }
 
 /**

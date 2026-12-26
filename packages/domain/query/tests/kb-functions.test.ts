@@ -1,15 +1,14 @@
 /**
- * The kb functions: compiled to function inputs (compile stays pure), bound
- * by the executor over one clock sample per run, and answering in the run's
- * time zone. Semantic examples run on kb's index with the clock pinned.
+ * The kb functions: answered over one clock sample per run, in the run's time
+ * zone. Semantic examples run on kb's index with the clock pinned. Each is
+ * called as the language's own functions are, and as DESIGN.md writes it.
  */
-// oxlint-disable-next-line typescript/triple-slash-reference -- datascript ships no types; the shim lives beside the module that imports it
-/// <reference path="../src/datascript.d.ts" />
-import * as d from "datascript";
-import { DatalogError, DatascriptIndex, derivedWith, parseEdn } from "@kb/query";
-import { compile } from "../src/ir/compile.ts";
-import type { ClockSample, KbNode } from "@kb/model";
+import { readFileSync } from "node:fs";
+import { callForm, DatalogError } from "@kb/datalog";
+import { GraphIndex, derivedWith, parseEdn } from "@kb/query";
+import type { ClockSample, KbNode, PropValue } from "@kb/model";
 import { describe, expect, test } from "bun:test";
+import { kbFunctions } from "../src/ir/kb-functions.ts";
 
 /** 2026-10-20T22:30:00Z: already the 21st in Amsterdam (UTC+2), still the 20th in UTC. */
 const NOW = Date.UTC(2026, 9, 20, 22, 30);
@@ -25,7 +24,8 @@ function node(id: string, extra: Partial<KbNode> = {}): KbNode {
   };
 }
 
-const due = (v: string) => ({ due: [{ t: "str" as const, v }] });
+const str = (v: string): PropValue => ({ t: "str", v });
+const due = (v: string) => ({ due: [str(v)] });
 
 const NODES = [
   node("overdue", { props: due("2026-10-19") }),
@@ -38,20 +38,20 @@ const NODES = [
   node("future", { text: "x", createdAt: "2026-10-30T00:00:00.000Z" }),
 ];
 
-/** An index whose clock is pinned at `NOW` in `timeZone`, counting the samples taken. */
-function pinned(timeZone: string): { index: DatascriptIndex; samples: () => number } {
+/** An index over `nodes` whose clock is pinned at `NOW` in `timeZone`, counting the samples taken. */
+function pinned(timeZone: string, nodes = NODES): { index: GraphIndex; samples: () => number } {
   let samples = 0;
   const clock = (): ClockSample => {
     samples += 1;
     return { nowMs: NOW, timeZone };
   };
   return {
-    index: new DatascriptIndex(NODES, { derived: derivedWith({}), clock }),
+    index: new GraphIndex(nodes, { derived: derivedWith({}), clock }),
     samples: () => samples,
   };
 }
 
-function ids(index: DatascriptIndex, edn: string): unknown[] {
+function ids(index: GraphIndex, edn: string): unknown[] {
   expect(parseEdn(edn).kind).toBe("query");
   return index
     .runDatalog(edn)
@@ -60,52 +60,6 @@ function ids(index: DatascriptIndex, edn: string): unknown[] {
 }
 
 const q = (where: string) => `[:find ?id :where [?n :node/id ?id] ${where}]`;
-
-const ci = (a: unknown, b: unknown) =>
-  typeof a === "string" && typeof b === "string" && a.toLowerCase().includes(b.toLowerCase());
-
-describe("DataScript 1.8.1 calls a function passed as an input", () => {
-  const db = d.init_db([
-    [1, ":t", "Hello"],
-    [2, ":t", "world"],
-  ]);
-
-  test("in predicate position", () => {
-    expect(
-      d.q('[:find ?t :in $ ?__kb_fn_x :where [?e ":t" ?t] [(?__kb_fn_x ?t "HEL")]]', db, ci),
-    ).toEqual([["Hello"]]);
-  });
-
-  test("in binding position", () => {
-    const rows = d.q(
-      '[:find ?t ?out :in $ ?__kb_fn_y :where [?e ":t" ?t] [(?__kb_fn_y 7) ?out]]',
-      db,
-      (n: number) => n + 1,
-    );
-    const sorted = (rows as [string, number][]).toSorted(([a], [b]) => a.localeCompare(b));
-    expect(sorted).toEqual([
-      ["Hello", 8],
-      ["world", 8],
-    ]);
-  });
-});
-
-describe("compile names the function inputs and builds none", () => {
-  test("each kb function is one :in slot after the others, in first-use order", () => {
-    const ir = parseEdn(
-      '[:find ?id :in $ ?x :where [?n :node/id ?id] [?n :node/text ?t] [(kb/includes-ci? ?t ?x)] [(kb/today) ?d] [(kb/includes-ci? ?t "a")]]',
-    );
-    const compiled = compile(ir);
-    expect(compiled.functions).toEqual(["kb/includes-ci?", "kb/today"]);
-    expect(compiled.query).toContain(":in $ ?x ?__kb_fn_includes-ci_q ?__kb_fn_today :where");
-    expect(compiled.query).toContain("[(?__kb_fn_includes-ci_q ?t ?x)]");
-    expect(compiled.query).not.toContain("kb/");
-  });
-
-  test("a query without kb functions has none", () => {
-    expect(compile(parseEdn("[:find ?n :where [?n :node/text _]]")).functions).toBeUndefined();
-  });
-});
 
 describe("civil dates are read in the run's time zone", () => {
   test("kb/today is the zone's today", () => {
@@ -181,17 +135,6 @@ describe("a kb function inside or-join and not-join", () => {
     ).toEqual(["ams-today", "future", "in-14", "in-15", "overdue", "utc-today"]);
   });
 
-  test("nested, and only once per vector", () => {
-    const compiled = compile(
-      parseEdn(
-        '[:find ?id :where [?n :node/id ?id] (not-join [?n] (or-join [?n] (and [?n :node/text ?x] [(kb/includes-ci? ?x "a")] [(kb/includes-ci? ?x "b")]) [?n :node/text "c"]))]',
-      ),
-    );
-    expect(compiled.query).toContain(
-      "(not-join [?n ?__kb_fn_includes-ci_q] (or-join [?n ?__kb_fn_includes-ci_q]",
-    );
-  });
-
   test("a clocked function, in or-join and in not-join, reads the run's one sample", () => {
     const { index, samples } = pinned("UTC");
     expect(
@@ -244,15 +187,13 @@ describe("kb/includes? keeps case, and is total", () => {
     expect(ids(index, q('[?n :node/text ?x] [(kb/includes? ?x "RETRO")]'))).toEqual(["fresh"]);
   });
 
-  test("false for a value that is not a string, where clojure.string/includes? throws", () => {
+  test("false for a value that is not a string, as clojure.string/includes? is", () => {
     const { index } = pinned("UTC");
-    const numbers = new DatascriptIndex([node("n", { props: { est: [{ t: "num", v: 3 }] } })], {
+    const numbers = new GraphIndex([node("n", { props: { est: [{ t: "num", v: 3 }] } })], {
       derived: derivedWith({}),
     });
     expect(ids(numbers, q('[?n :f/est ?v] [(kb/includes? ?v "3")]'))).toEqual([]);
-    expect(() =>
-      numbers.runDatalog(q('[?n :f/est ?v] [(clojure.string/includes? ?v "3")]')),
-    ).toThrow(DatalogError);
+    expect(ids(numbers, q('[?n :f/est ?v] [(clojure.string/includes? ?v "3")]'))).toEqual([]);
     expect(ids(index, q('[?n :node/created-at _] [(kb/includes? 3 "3")]'))).toEqual([]);
   });
 });
@@ -274,7 +215,7 @@ describe("one clock sample per run, and none without a clocked function", () => 
   });
 
   test("an index without a clock answers unclocked queries and refuses a clocked one by name", () => {
-    const bare = new DatascriptIndex(NODES, { derived: derivedWith({}) });
+    const bare = new GraphIndex(NODES, { derived: derivedWith({}) });
     expect(ids(bare, q('[?n :node/text ?x] [(kb/includes-ci? ?x "RETRO")]'))).toEqual([
       "fresh",
       "stale",
@@ -301,7 +242,7 @@ describe("a day offset is a whole number", () => {
 
 describe("how long a clocked answer holds", () => {
   const at = (nowMs: number, timeZone: string) =>
-    new DatascriptIndex([node("a")], {
+    new GraphIndex([node("a")], {
       derived: derivedWith({}),
       clock: (): ClockSample => ({ nowMs, timeZone }),
     });
@@ -335,5 +276,87 @@ describe("how long a clocked answer holds", () => {
       "[:find ?t ?d :where [(kb/instant-now) ?t] [(kb/today) ?d]]",
     );
     expect(both.holdsUntilMs).toBe(Date.UTC(2026, 2, 11));
+  });
+});
+
+describe("a kb function is called as any other", () => {
+  const { index } = pinned("Europe/Amsterdam", [
+    node("a", { text: "Draft plan", props: { ...due("2026-10-21"), est: [{ t: "num", v: 3 }] } }),
+    node("b", {
+      text: "retro notes",
+      props: { ...due("2026-11-04"), est: [{ t: "num", v: 5 }] },
+      createdAt: "2026-10-18T09:00:00.000Z",
+    }),
+    // A field that holds a text, a number, a boolean and a node; and one whose every value is a text.
+    node("c", {
+      text: "Other, see [[a]]",
+      props: { mix: [str("x"), { t: "num", v: 3 }, { t: "bool", v: true }, { t: "ref", v: "a" }] },
+    }),
+    node("d", {
+      text: "",
+      props: { mix: [str("a"), str("3"), str("")], est: [{ t: "num", v: 0 }] },
+    }),
+    node("a1", { text: "step one" }),
+    node("a3", { text: "Step three" }),
+  ]);
+
+  test.each<[string, unknown[][], ...string[]]>([
+    ['[:find ?v :where [?n :node/id "a"] [(kb/includes? 3 "3") ?v]]', [[false]]],
+    ['[:find ?v :where [?n :node/id "a"] [(kb/includes-ci? "Step" "sTEP") ?v]]', [[true]]],
+    ['[:find ?v :where [?n :node/id "a"] [(kb/includes-ci? "STRASSE" "straße") ?v]]', [[false]]],
+    ['[:find ?n :where [?n :f/mix ?v] [(kb/includes? ?v "x")]]', [["c"]]],
+    ['[:find ?n :where [?n :f/mix ?v] [(kb/includes-ci? ?v "X")]]', [["c"]]],
+    ['[:find ?n :where [?n :node/text ?t] [(kb/includes-ci? ?t "STEP")]]', [["a1"], ["a3"]]],
+    ['[:find ?d :where [?n :node/id "a"] [(kb/today) ?d]]', [["2026-10-21"]]],
+    ["[:find ?n :where [?n :f/due ?d] [(kb/today) ?d]]", [["a"]]],
+    ["[:find ?n :where [?n :f/due ?d] [(kb/date-in-days 14) ?d]]", [["b"]]],
+    [
+      "[:find ?n :where [?n :node/created-at ?c] [(kb/instant-days-ago 7) ?from] [(<= ?from ?c)]]",
+      [["b"]],
+    ],
+    ["[:find ?n :where [?n :f/due ?d] [(kb/today)]]", [["a"], ["b"]]],
+    [
+      "[:find ?v :in $ % :where [?a :f/est _] (r ?a ?v)]",
+      [[false], [true]],
+      '[[(r ?a ?t) [?a :node/text ?s] [(kb/includes-ci? ?s "a") ?t]]]',
+    ],
+  ])("%s", (edn, rows, ...inputs) => {
+    expect(index.runDatalog(edn, ...inputs)).toEqual(rows);
+  });
+
+  test.each([
+    ['[:find ?d :where [?n :node/id "a"] [(kb/date-in-days 1.5) ?d]]', "whole number of days"],
+    [
+      '[:find ?n :where [?n :node/text ?t] [(kb/includes? ?t "step" "one")]]',
+      "'kb/includes?' is written (kb/includes? s sub), and got 3 arguments",
+    ],
+    ['[:find ?x :where [(kb/include? "ab" "a") ?x]]', "did you mean 'kb/includes?'?"],
+  ])("%s is refused", (edn, says) => {
+    expect(() => index.runDatalog(edn)).toThrow(DatalogError);
+    expect(() => index.runDatalog(edn)).toThrow(says);
+  });
+});
+
+describe("a kb function takes the arguments it is written with", () => {
+  const { index } = pinned("UTC");
+  const forms = Object.entries(kbFunctions(undefined, "")).map(([name, fn]) => ({
+    form: callForm(name, fn),
+    call: (args: readonly string[]) => () =>
+      index.runDatalog(`[:find ?out :where [(${[name, ...args].join(" ")}) ?out]]`),
+    args: fn.args === "" ? [] : fn.args.split(" ").map(() => "1"),
+  }));
+
+  test.each(forms)("$form", ({ form, args, call }) => {
+    expect(call(args)).not.toThrow();
+    expect(call([...args, "1"])).toThrow(`is written ${form}`);
+    if (args.length > 0) expect(call(args.slice(1))).toThrow(`is written ${form}`);
+  });
+
+  test("and DESIGN.md lists each, as it is written", () => {
+    const design = readFileSync(new URL("../../../../DESIGN.md", import.meta.url), "utf8");
+    const [, from = ""] = design.split("- **kb functions**");
+    const [said = ""] = from.split("- **One clock sample");
+    const listed = Array.from(said.matchAll(/`(\([^`]+\))`/g), ([, form = ""]) => form);
+    expect(listed.toSorted()).toEqual(forms.map(({ form }) => form).toSorted());
   });
 });

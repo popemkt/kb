@@ -15,7 +15,7 @@ export const MENU_SURFACE =
 
 /** A menu row's look. */
 export const MENU_ROW = cn(
-  "flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left outline-none",
+  "flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left",
   "hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06] disabled:opacity-40",
 );
 

@@ -3,15 +3,26 @@
  * existed and were tested, but no component called them, so the CLI was the
  * only path. These lock the affordance and its reuse rule in place.
  */
-import { type NodeMap, type OutlineNode, type SchemaIndex, schemaOfGraph } from "@kb/ui-sdk";
+import {
+  type NodeMap,
+  type OutlineNode,
+  type SchemaIndex,
+  schemaOfGraph,
+  syncUiPlugins,
+} from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { renderToStaticMarkup } from "react-dom/server";
+import { outlineValueKindsPlugin } from "./slot-kind";
 import { TagFieldsConfigView } from "./tag-fields-config";
 import { movedTemplate, resolveTagFields, type TagFieldRef } from "./tag-fields";
+
+// The outline's kinds of the built-in field types, which a field's glyph is read from.
+beforeAll(() => syncUiPlugins([outlineValueKindsPlugin]));
+afterAll(() => syncUiPlugins([]));
 
 /** The real outline shape, narrowed — not a lookalike that can drift from it. */
 type TestNode = Pick<OutlineNode, "text" | "props">;
@@ -71,6 +82,15 @@ const nodes = new Map<string, TestNode>([
   ],
 ]);
 
+/** A field of `type`. */
+const typed = (type: string): TestNode => ({
+  text: type,
+  props: {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: `sys.ft.${type}` }],
+  },
+});
+
 const view = (over: Partial<Parameters<typeof TagFieldsConfigView>[0]> = {}) =>
   renderToStaticMarkup(
     createElement(TagFieldsConfigView, {
@@ -81,6 +101,7 @@ const view = (over: Partial<Parameters<typeof TagFieldsConfigView>[0]> = {}) =>
       onRemove: () => undefined,
       onMove: () => undefined,
       onFollow: () => undefined,
+      schema: schemaFor(nodes),
       ...over,
     }),
   );
@@ -183,6 +204,7 @@ describe("TagFieldsConfigView", () => {
             onRemove: () => undefined,
             onMove,
             onFollow: () => undefined,
+            schema: schemaFor(nodes),
           }),
         );
       });
@@ -194,6 +216,19 @@ describe("TagFieldsConfigView", () => {
       delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
       dom.restore();
     }
+  });
+
+  it("leads each field with its own type's glyph, as a node that has the field does", () => {
+    const types = ["text", "number", "date", "checkbox", "ref"];
+    const html = view({
+      template: types.map((type) => ({ id: `f_${type}`, name: type })),
+      schema: schemaFor(new Map(types.map((type) => [`f_${type}`, typed(type)]))),
+    });
+    const glyphs = [...html.matchAll(/data-field-configure="f_\w+".*?<path d="([^"]+)"/g)].map(
+      ([, path]) => path,
+    );
+    expect(glyphs).toHaveLength(types.length);
+    expect(new Set(glyphs).size).toBe(types.length);
   });
 
   it("offers the add-field input that was missing entirely", () => {
@@ -224,6 +259,7 @@ describe("TagFieldsConfigView", () => {
             onRemove: () => undefined,
             onMove: () => undefined,
             onFollow: () => undefined,
+            schema: schemaFor(nodes),
           }),
         );
       });

@@ -234,3 +234,14 @@ export function layoutForest(
     height: Math.max(100, best.height) + 40,
   };
 }
+
+/**
+ * A tree link: a horizontal S from the end of the parent's name (its dot,
+ * while names are hidden) to the child's dot, so no link is drawn through a
+ * name.
+ */
+export function treeLink(source: TreePoint, target: TreePoint): string {
+  const from = source.y + (source.data.lines.length > 0 ? source.data.width : 0);
+  const mid = (from + target.y) / 2;
+  return `M${from},${source.x}C${mid},${source.x} ${mid},${target.x} ${target.y},${target.x}`;
+}

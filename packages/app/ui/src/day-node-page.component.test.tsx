@@ -9,7 +9,7 @@
  * rooted at the day, with the days family's page entry loaded beside the
  * page's host and the outline's.
  */
-import { Suspense, act, createElement } from "react";
+import { Suspense, act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { bundledPlugin, type WireNode } from "@kb/contracts";
@@ -18,14 +18,21 @@ import { daysUiPlugin } from "@kb/days-ui";
 import { present, SYSTEM_IDS } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
 import { OutlineEditor } from "@kb/outline-ui";
-import { NodeSectionPoint, syncUiPlugins } from "@kb/ui-sdk";
+import {
+  currentContributions,
+  NodeSectionPoint,
+  SidebarSectionPoint,
+  syncUiPlugins,
+} from "@kb/ui-sdk";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { NodeView } from "@kb/views";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
+import { until } from "@/test-support/until";
 
 const AT = "2026-10-03T00:00:00.000Z";
 
@@ -72,15 +79,6 @@ const eventsSection = definePlugin({
     }),
 });
 
-async function settle(ready: () => boolean): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
-}
-
 describe("day page (component)", () => {
   let dom: InstalledDom;
   let container: HTMLDivElement;
@@ -122,7 +120,7 @@ describe("day page (component)", () => {
       ),
     );
     // The outline, then each section's body, which may be a chunk of its own.
-    await settle(() => {
+    await until(() => {
       if (container.querySelector("[data-zoomed-root-header]") === null) return false;
       return [...container.querySelectorAll("[data-node-section]")].every(
         (section) => section.textContent !== section.querySelector("h2")?.textContent,
@@ -149,13 +147,14 @@ describe("day page (component)", () => {
     syncPagePlugins([outlineUiPlugin, days]);
     await show();
     expect(headings()).toEqual(["Made or edited this day"]);
-    // What is dated the day is a reference, naming the field that dates it.
+    // What is dated the day is a reference, listed under the field that dates it.
     // References open from their one closed line.
     const references = await vi.waitFor(() =>
       present(container.querySelector(`[data-references-for="${DAY.id}"]`), "References"),
     );
     await act(async () => references.querySelector<HTMLButtonElement>("h2 button")?.click());
-    expect(references.textContent).toContain("due →Call the plumber");
+    expect(references.textContent).toContain("as due(1)");
+    expect(references.textContent).toContain("Call the plumber");
     expect(references.textContent).not.toContain("File taxes");
     expect(section("days.touched-day")).not.toContain("Call the plumber");
     // Every fixture node was made and edited on another day.
@@ -168,5 +167,27 @@ describe("day page (component)", () => {
     await show();
     expect(headings()).toEqual(["Events", "Made or edited this day"]);
     expect(container.textContent).toContain(`events on ${DAY.id}`);
+  });
+
+  it("the Today row is this day's until the day turns, and leaves it with the next write", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 12, 23, 59) });
+    try {
+      syncPagePlugins([outlineUiPlugin, days]);
+      const route = { view: NodeView, params: { node: DAY.id } };
+      const rows = currentContributions(SidebarSectionPoint).map(({ id, value }) =>
+        createElement(value.Component, { key: id, route }),
+      );
+      act(() => root.render(createElement(Fragment, null, rows)));
+      const isOpen = () =>
+        present(container.querySelector("button[title=Today]"), "the Today row").classList.contains(
+          "text-foreground",
+        );
+      expect(isOpen()).toBe(true);
+      vi.setSystemTime(new Date(2026, 10, 13, 0, 1));
+      act(() => useGraphStore.getState().applyTx([{ ...DUE, text: "typed" }], []));
+      expect(isOpen()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

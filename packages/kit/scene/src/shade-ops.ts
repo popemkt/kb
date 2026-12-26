@@ -41,6 +41,8 @@ export interface ShadeOps<V, S> {
   readonly maxColor: (a: V, b: V) => V;
   /** The least of a colour's three channels. */
   readonly minChannel: (v: V) => S;
+  /** How light a linear colour is, 0 (black) to 1 (white). */
+  readonly luminance: (v: V) => S;
   readonly white: V;
   readonly black: V;
 }
@@ -49,6 +51,9 @@ function smooth(from: number, to: number, t: number): number {
   const x = Math.max(0, Math.min(1, (t - from) / (to - from)));
   return x * x * (3 - 2 * x);
 }
+
+/** Each channel's share of a linear colour's lightness (Rec. 709). */
+const LUMA: Rgb = [0.2126, 0.7152, 0.0722];
 
 const each = (f: (c: 0 | 1 | 2) => number): Rgb => [f(0), f(1), f(2)];
 
@@ -71,6 +76,7 @@ export const NUMBER_OPS: ShadeOps<Rgb, number> = {
   minColor: (a, b) => each((c) => Math.min(a[c], b[c])),
   maxColor: (a, b) => each((c) => Math.max(a[c], b[c])),
   minChannel: (v) => Math.min(v[0], v[1], v[2]),
+  luminance: (v) => v[0] * LUMA[0] + v[1] * LUMA[1] + v[2] * LUMA[2],
   white: [1, 1, 1],
   black: [0, 0, 0],
 };

@@ -1,14 +1,23 @@
 /**
- * Immutable undo/redo ring buffer for CanvasDoc snapshots.
+ * Undo and redo of a canvas's edits (DESIGN-UI.md → Undo/redo), as steps
+ * over the document as it stands: a step takes back what its edit changed,
+ * and leaves what someone else changed since.
  * Pure — no React deps; unit-tested standalone.
  */
-import { stringifyCanvasDoc, type CanvasDoc } from "@kb/canvas";
+import type { CanvasDoc } from "@kb/canvas";
 import { UNDO_DEPTH } from "@kb/ui-sdk";
+import { rebaseCanvasDoc } from "./canvas-rebase.ts";
+
+/** One edit made here: the document it was made on, and the one it left. */
+interface CanvasStep {
+  readonly from: CanvasDoc;
+  readonly to: CanvasDoc;
+}
 
 export interface CanvasHistory {
-  past: CanvasDoc[];
+  past: readonly CanvasStep[];
   present: CanvasDoc;
-  future: CanvasDoc[];
+  future: readonly CanvasStep[];
 }
 
 export function initHistory(doc: CanvasDoc): CanvasHistory {
@@ -21,41 +30,25 @@ export function initHistory(doc: CanvasDoc): CanvasHistory {
  */
 export function pushHistory(h: CanvasHistory, next: CanvasDoc): CanvasHistory {
   if (next === h.present) return h;
-  const past = [...h.past, h.present];
-  if (past.length > UNDO_DEPTH) past.shift();
+  const past = [...h.past, { from: h.present, to: next }].slice(-UNDO_DEPTH);
   return { past, present: next, future: [] };
 }
 
-/**
- * `h` having taken in `stored`, the document the store holds now. A change
- * of content made elsewhere — another tab's, an agent's canvas verb, each
- * one canvas write — is one step, which undo takes back as it takes back
- * the person's own. A document this canvas wrote itself (`sent`, as
- * stored) is its own write echoing back, late: the canvas has moved on, so
- * it changes nothing.
- */
-// GAP [[01M42Q9JB86BVSVHSQRZ5HW07X]]
-export function adoptStored(
-  h: CanvasHistory,
-  stored: CanvasDoc,
-  sent: (content: string) => boolean,
-): CanvasHistory {
-  const content = stringifyCanvasDoc(stored);
-  if (content === stringifyCanvasDoc(h.present) || sent(content)) return h;
-  return pushHistory(h, stored);
-}
+/** `present` with the edit from `from` to `to` made on it. */
+const edited = (present: CanvasDoc, from: CanvasDoc, to: CanvasDoc): CanvasDoc =>
+  present === from ? to : rebaseCanvasDoc(from, to, present);
 
 export function undo(h: CanvasHistory): CanvasHistory {
-  const past = [...h.past];
-  const prev = past.pop();
-  if (prev === undefined) return h;
-  return { past, present: prev, future: [h.present, ...h.future] };
+  const step = h.past.at(-1);
+  if (step === undefined) return h;
+  const present = edited(h.present, step.to, step.from);
+  return { past: h.past.slice(0, -1), present, future: [step, ...h.future] };
 }
 
 export function redo(h: CanvasHistory): CanvasHistory {
-  const [next, ...rest] = h.future;
-  if (!next) return h;
-  return { past: [...h.past, h.present], present: next, future: rest };
+  const [step, ...future] = h.future;
+  if (step === undefined) return h;
+  return { past: [...h.past, step], present: edited(h.present, step.from, step.to), future };
 }
 export function canUndo(h: CanvasHistory): boolean {
   return h.past.length > 0;

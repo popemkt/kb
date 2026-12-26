@@ -25,7 +25,13 @@ interface EnumSelectProps<T extends string> {
   value: T;
   options: readonly EnumOption<T>[];
   onChange: (next: T) => void;
+  /** What is chosen, where no `<label>` says it. */
+  label?: string;
+  /** Its frame and its place: nothing, the bare value; a form's field, the class its inputs wear. */
   className?: string;
+  /** Its tooltip. */
+  title?: string;
+  disabled?: boolean;
   testId?: string;
   /** The element's id, so a `<label htmlFor>` names it. */
   id?: string;
@@ -39,7 +45,8 @@ const SCANNED = 10;
  * `<select>`; more than a person scans open in a panel with a search box, as
  * a grid of their names or as a list that says what each one is.
  * How many there are decides, so a set that grows past it needs no change
- * where it is asked for.
+ * where it is asked for. Both are drawn as one control: the choice in words,
+ * the caret that says it opens, and the page's focus ring around them.
  *
  * The option list is also the decoder: the list that rendered the options is
  * the list that resolves the change, so `onChange` receives a member of the
@@ -59,27 +66,58 @@ function choose<T extends string>({ options, onChange }: EnumSelectProps<T>, val
   if (picked !== undefined) onChange(picked.value);
 }
 
-function ShortSelect<T extends string>(props: EnumSelectProps<T>) {
-  const { value, options, className, testId, id } = props;
+/** The box both forms are drawn in: its words, then its caret. */
+const BOX = "inline-flex items-center gap-1.5 text-left";
+
+/** What the box holds: the option chosen, cut where it does not fit, and the caret. */
+function Face<T extends string>({ value, options }: EnumSelectProps<T>) {
   return (
-    <select
-      id={id}
-      className={className}
-      value={value}
-      data-testid={testId}
-      onChange={(e) => choose(props, e.target.value)}
+    <>
+      <span className="min-w-0 flex-1 truncate">
+        {options.find((option) => option.value === value)?.label}
+      </span>
+      <CaretDownIcon size={10} className="shrink-0 text-faint-foreground" aria-hidden />
+    </>
+  );
+}
+
+/**
+ * The platform's select, laid unseen over the face: it takes the press and
+ * the focus and opens the platform's own list, and what is seen is the one
+ * face, since no two browsers draw a select's words and arrow alike.
+ */
+function ShortSelect<T extends string>(props: EnumSelectProps<T>) {
+  const { value, options, label, className, title, disabled, testId, id } = props;
+  return (
+    <span
+      title={title}
+      className={cn(BOX, "relative has-focus-visible:kb-ring has-disabled:opacity-50", className)}
     >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+      <span aria-hidden className="contents">
+        <Face {...props} />
+      </span>
+      {/* oxlint-disable-next-line react/forbid-elements -- the one select every choice is drawn with */}
+      <select
+        id={id}
+        aria-label={label}
+        disabled={disabled}
+        className="absolute inset-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-default"
+        value={value}
+        data-testid={testId}
+        onChange={(e) => choose(props, e.target.value)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </span>
   );
 }
 
 function SearchedSelect<T extends string>(props: EnumSelectProps<T>) {
-  const { value, options, className, testId, id } = props;
+  const { label, className, title, disabled, testId, id } = props;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
@@ -92,6 +130,9 @@ function SearchedSelect<T extends string>(props: EnumSelectProps<T>) {
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={label}
+        title={title}
+        disabled={disabled}
         data-testid={testId}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
@@ -99,12 +140,9 @@ function SearchedSelect<T extends string>(props: EnumSelectProps<T>) {
           e.preventDefault();
           setOpen(true);
         }}
-        className={cn("inline-flex items-center gap-1.5 text-left", className)}
+        className={cn(BOX, "disabled:opacity-50", className)}
       >
-        <span className="min-w-0 flex-1 truncate">
-          {options.find((option) => option.value === value)?.label}
-        </span>
-        <CaretDownIcon size={10} className="shrink-0 opacity-60" aria-hidden />
+        <Face {...props} />
       </button>
       {open
         ? createPortal(
@@ -132,7 +170,7 @@ function OptionPanel<T extends string>({
   const columns = tiled ? (narrow ? 2 : 3) : 1;
   const panel = useRef<HTMLDivElement>(null);
   const place = useAnchoredPosition(trigger, panel, true);
-  useFocusReturn(true);
+  useFocusReturn();
   useDismiss(true, { inside: [panel], trigger }, onClose);
   const rows = useMemo(
     () =>

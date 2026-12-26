@@ -51,7 +51,7 @@ function pictures() {
   function Probe() {
     const hook = useCanvasPictures({
       docRef: { current: doc },
-      schedulePersist: (next) => written.push(next),
+      editDoc: (next) => written.push(next),
       setSelection: () => {},
       upload: async (file) => {
         uploads.push(file.name);

@@ -13,7 +13,7 @@ import { FoldedCrumbs } from "./folded-crumbs";
 import { useOutlineStore, useOutlineNodes } from "./outline.store";
 
 const SEPARATOR = (
-  <CaretRightIcon size={10} weight="bold" className="shrink-0 text-foreground/40" aria-hidden />
+  <CaretRightIcon size={10} weight="bold" className="shrink-0 text-mark-foreground" aria-hidden />
 );
 
 /**

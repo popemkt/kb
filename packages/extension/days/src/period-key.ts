@@ -131,7 +131,7 @@ const leftBy = (writes: readonly NodeWrite[]) =>
 /**
  * The nodes `writes` could leave with a key that is no period of theirs:
  * those whose key or tags they change, or, when they move what a tag
- * extends, every node after the commit (`held` is every node before it).
+ * extends, every holder after the commit (`held` is every one before it).
  */
 function judgedBy(writes: readonly NodeWrite[], held: Iterable<NodeLike>): NodeLike[] {
   if (!writes.some(movesAncestry)) return leftBy(writes.filter(changesKeyOrTags));
@@ -143,8 +143,8 @@ function judgedBy(writes: readonly NodeWrite[], held: Iterable<NodeLike>): NodeL
  * Why `writes` may not land: a node they leave holding a period key that
  * is not a day, week or year, or a key not in its period's form, read over
  * the graph as it would be after the commit (`nodeOf`); null when every
- * key they touch is one. `held` is every node before the commit, which a
- * write that moves a tag's ancestry has judged again.
+ * key they touch is one. `held` is every node that held a key before the
+ * commit, which a write that moves a tag's ancestry has judged again.
  */
 export function periodKeyRefusal(
   writes: readonly NodeWrite[],
@@ -170,7 +170,11 @@ export const periodKeyGuard: Omit<ActionGuard, "match"> = {
       );
       const nodeOf = (id: string): NodeLike | undefined =>
         written.has(id) ? written.get(id) : call.nodeOf(id);
-      const refusal = periodKeyRefusal(call.writes, nodeOf, call.ctx.nodes);
+      const refusal = periodKeyRefusal(
+        call.writes,
+        nodeOf,
+        call.ctx.index.stored.holding(DAYS_IDS.keyField),
+      );
       return refusal === null
         ? { decision: "allow" as const }
         : { decision: "deny" as const, rule: "days.period-key", message: refusal };

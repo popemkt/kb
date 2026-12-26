@@ -61,26 +61,29 @@ for (const width of [320, 375, 768]) {
   });
 }
 
-test("'…' opens the folded crumbs from the keyboard, and a row opens its node", async ({
-  page,
-  request,
-}) => {
-  const day = await dayNode(request);
-  await page.setViewportSize({ width: 320, height: 700 });
-  await page.goto(`/node/${day}`);
-  const folded = crumbs(page).locator('button[aria-haspopup="menu"]');
-  // Reached from the keyboard, it names what it folds, as it does on hover.
-  await folded.focus();
-  await expect(folded).toHaveAttribute("title", /^Daily notes › 2026/u);
-  await page.keyboard.press("Enter");
-  const menu = page.getByRole("menu", { name: "Folded crumbs" });
-  await expect(menu.getByRole("menuitem").first()).toBeFocused();
-  await expect(menu.getByRole("menuitem").first()).toHaveText("Daily notes");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(menu).toHaveCount(0);
-  await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText("2026");
-});
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`'…' opens the folded crumbs from the keyboard, and a row opens its node (motion: ${motion})`, async ({
+    page,
+    request,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    const day = await dayNode(request);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`/node/${day}`);
+    const folded = crumbs(page).locator('button[aria-haspopup="menu"]');
+    // Reached from the keyboard, it names what it folds, as it does on hover.
+    await folded.focus();
+    await expect(folded).toHaveAttribute("title", /^Daily notes › 2026/u);
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "Folded crumbs" });
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await expect(menu.getByRole("menuitem").first()).toHaveText("Daily notes");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(menu).toHaveCount(0);
+    await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText("2026");
+  });
+}
 
 test("a long current name is cut with an ellipsis, not scrolled", async ({ page, request }) => {
   const day = await dayNode(request);

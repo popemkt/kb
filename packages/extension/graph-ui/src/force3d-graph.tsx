@@ -15,13 +15,9 @@ import { attachScene, readScenePalette } from "@kb/scene";
 import type { GraphCameraControls } from "./graph-camera-controls";
 import { selectionFromNode, type GraphSelection } from "./graph-selection";
 import { DEFAULT_GRAPH_THEME, variant, type GraphTheme } from "./graph-themes";
+import type { GraphHover } from "./graph-hover";
 import { GraphTooltip } from "./graph-tooltip";
-import {
-  mountForce3d,
-  type Force3dHover,
-  type Force3dScene,
-  type Force3dSettings,
-} from "./force3d-scene.ts";
+import { mountForce3d, type Force3dScene, type Force3dSettings } from "./force3d-scene.ts";
 
 export interface Force3dGraphProps extends GraphEmphasis {
   nodes: LensNode[];
@@ -95,7 +91,7 @@ function useMountedScene(
   reducedMotion: boolean,
   handlers: {
     readonly onMounted: (scene: Force3dScene | null) => void;
-    readonly onHover: (hover: Force3dHover | null) => void;
+    readonly onHover: (hover: GraphHover | null) => void;
     readonly onError: (error: Error) => void;
   },
 ): void {
@@ -154,7 +150,7 @@ export default function Force3dGraph(props: Force3dGraphProps) {
   const host = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
   const [scene, setScene] = useState<Force3dScene | null>(null);
-  const [hover, setHover] = useState<Force3dHover | null>(null);
+  const [hover, setHover] = useState<GraphHover | null>(null);
   const [error, setError] = useState<Error | null>(null);
   if (error !== null) throw error;
   useMountedScene(host, props, reducedMotion, {
@@ -196,7 +192,7 @@ export default function Force3dGraph(props: Force3dGraphProps) {
     <div className="relative h-full w-full min-h-0">
       <div ref={host} className="absolute inset-0" data-testid="force3d-graph" />
       {hover !== null && hovered !== undefined && showsHoverCard(selectedNodeId) ? (
-        <GraphTooltip node={hovered} x={hover.x} y={hover.y} />
+        <GraphTooltip node={hovered} at={hover} />
       ) : null}
     </div>
   );

@@ -25,6 +25,7 @@ export {
   useGeneration,
   useGraphRead,
   useAnswered,
+  useAnsweredPart,
   useAnswers,
   useReplicaQueries,
   useIsActive,
@@ -37,6 +38,7 @@ export {
   useOpenNode,
   usePageActivity,
   usePageGraph,
+  usePaneFocused,
   usePaneScreen,
   usePrefs,
   useQueryRows,
@@ -45,7 +47,13 @@ export {
   useWireNodes,
 } from "./hooks";
 
-export { browserHost, type BrowserHost, BrowserHostService, keepEditing } from "./host";
+export {
+  browserHost,
+  type BrowserHost,
+  BrowserHostService,
+  followToPage,
+  keepEditing,
+} from "./host";
 // What a repository extension's page half reads and calls (`kb-ext-sdk/page`).
 export {
   invokeAction,
@@ -61,6 +69,9 @@ export { useSandboxPorts, useSandboxTrust, type SandboxTrust } from "./sandbox-r
 export { SandboxFrame } from "./components/sandbox-frame";
 export { ActionReviewDialog } from "./components/action-review-dialog";
 export { ActionApproval } from "./components/action-approval";
+export { AddLine, AddRow } from "./components/add-row";
+export { CheckMark } from "./components/check-mark";
+export { Checkbox } from "./components/checkbox";
 export { ActionReviewPoint, type ApprovalView } from "./lib/action-review";
 export { SandboxApprovalCard } from "./components/sandbox-approval-card";
 // A view's scripts: its event channel, and the host the family that keeps
@@ -101,6 +112,7 @@ export {
   currentContributions,
   currentView,
   currentService,
+  Refused,
   pointReader,
   providedFrameViews,
   pageFootprint,
@@ -159,10 +171,11 @@ export { useSlotChain } from "./components/slot-chain";
 export { ViewSlot } from "./components/view-slot";
 
 export { HoldStill } from "./components/hold-still";
-export { deferred } from "./components/deferred";
+export { deferred, lazy } from "./components/deferred";
+export { LazyPart } from "./components/lazy-part";
 
 // The primitives.
-export { Bullet } from "./components/bullet";
+export { Bullet, BulletMark } from "./components/bullet";
 export { EdnEditor } from "./components/edn-editor";
 export { type EnumOption, EnumSelect } from "./components/enum-select";
 export { FieldRow } from "./components/field-row";
@@ -179,6 +192,7 @@ export { MD_FROM_ATTR } from "./lib/md-blocks";
 export { NodeLinkRow } from "./components/node-link-row";
 export { NodeSectionPoint, useNodeSections, type NodeSectionProps } from "./lib/node-sections";
 export { NodeRow } from "./components/node-row";
+export { RowTabProvider, useRowTab } from "./components/row-tab";
 export { OutlineLine } from "./components/outline-line";
 export { menuAnchor, menuAnchorOf } from "./lib/menu-anchor";
 export {
@@ -193,16 +207,17 @@ export { NotFound } from "./components/not-found";
 export { PickerList } from "./components/picker-list";
 export { SearchField } from "./components/search-field";
 export { useTextTriggers } from "./components/use-text-triggers";
+export { Reveal, RowActions } from "./components/reveal";
 export { PrefFieldRow } from "./components/pref-field-row";
 export { POPOVER_VALUE_CLASS, PopoverShell } from "./components/popover-shell";
 export { OntologyPicker } from "./components/ontology-picker";
 export { type SidebarNavItem, SidebarRow, SidebarSection } from "./components/sidebar-row";
 export { OptionChip, TagChip, TagChipGroup } from "./components/tag-chip";
 export { ViewOptionsGlyph } from "./components/view-options-glyph";
-export { useAnchoredPosition } from "./components/use-anchored-position";
+export { anchorAt, useAnchoredPosition } from "./components/use-anchored-position";
 export { useDismiss } from "./components/use-dismiss";
 export { useRevealMarkup } from "./components/use-reveal-markup";
-export { ViewErrorBoundary } from "./components/view-error-boundary";
+export { ServerAway, ViewError, ViewErrorBoundary } from "./components/view-error-boundary";
 export { WorkspaceBoundary } from "./components/workspace-boundary";
 export { WorkspaceState } from "./components/workspace-state";
 export { ViewNotLoaded, ViewUnavailable } from "./components/view-unavailable";
@@ -221,7 +236,7 @@ export {
   shownNodeId,
   showsAncestor,
 } from "./lib/contextual-ref";
-export { failureText, personRefusal, refusalNames } from "./lib/refusal";
+export { failureText, isMissing, personRefusal, refusalNames } from "./lib/refusal";
 export {
   clearAllowedRefIdsCache,
   emptyValueForType,
@@ -246,10 +261,8 @@ export {
   type NodeLinkNode,
 } from "./lib/node-link";
 export {
-  forestRootIds,
   formatPropValue,
   isRowOpen,
-  opensByDefault,
   loadExpansion,
   loadIdSet,
   resolveProps,
@@ -257,8 +270,9 @@ export {
   type ExpansionChanges,
   saveIdSet,
   type Expansion,
-  wireToOutlineMap,
 } from "./lib/graph-view";
+export { forestRootIds, wireToOutlineMap } from "./lib/graph-projection";
+export { changedRows } from "./lib/graph-rows";
 export {
   canvasInstanceKey,
   childInstanceKey,
@@ -279,16 +293,21 @@ export {
   projectedRowKey,
   projectedRowOf,
 } from "./lib/instance-key";
-export { isPinned, listPinnedNavItems, pinnedRefIds, pinnedRefIdsFor } from "./lib/pinned";
+export { isPinned, listPinnedNavItems, pinnedRefIdsFor } from "./lib/pinned";
 export { rowsAbout } from "./lib/selection";
 export {
   closesCycleOf,
+  fieldUses,
   formatRefToken,
   nodeCandidates,
+  placeOf,
   type RefCreation,
+  REFERENCE_PICKS,
+  referenceCandidates,
   refCreationOf,
   refSearchOf,
   refUses,
+  selfAndAbove,
 } from "./lib/refs";
 export {
   fieldCarriersQuery,
@@ -309,9 +328,9 @@ export {
 } from "./lib/frame-view";
 export {
   applyViewFilters,
-  EMPTY_GROUP_KEY,
   flattenBoardOrder,
   groupChildrenForBoard,
+  groupWhere,
   resolveTableColumns,
   sortChildrenForTable,
   type GroupSteps,
@@ -321,8 +340,8 @@ export { frameRows, type FrameRowsInput } from "./lib/frame-rows";
 export { UNDO_DEPTH } from "./lib/undo-depth";
 export {
   type PageCaptureTarget,
+  capturePlace,
   CaptureTargetService,
-  captureTarget,
   pageCapturePlanner,
   topLevelCapture,
 } from "./lib/capture-target";
@@ -342,8 +361,10 @@ export {
   leadsNowhere,
 } from "./lib/date-target";
 export {
+  type LinkTarget,
+  linkTargetOf,
+  linkTo,
   type OpenTrigger,
-  refTrigger,
   type TextTrigger,
   type TriggerPick,
 } from "./lib/text-triggers";
@@ -382,13 +403,19 @@ export {
   type PageProjection,
   PageProjectionService,
 } from "./lib/page-ports";
-export type {
-  MatchingAdd,
-  MovePlace,
-  PageWrites,
-  ProposedView,
-  ViewProposal,
+export {
+  type HeldBySplit,
+  type HeldFromStart,
+  type MatchingAdd,
+  type MovePlace,
+  type AddedTree,
+  type DocumentWrite,
+  type PageWrites,
+  RUN_PAUSE_MS,
+  type TakenRow,
+  type ViewProposal,
 } from "./lib/page-writes";
+export { isSpent, type CaretSpot, type PageEntry } from "./lib/text-history";
 export {
   type FieldContext,
   fieldContextOf,
@@ -420,7 +447,6 @@ export {
   type NodeIndex,
   queryBacklinks,
   queryFamilyViewNodes,
-  queryNeighbourhood,
   queryRecords,
   type QueryRecords,
   RemoteIndex,
@@ -431,6 +457,7 @@ export {
   type AnswerClock,
   type QueryAnswer,
   type QueryAnswers,
+  type QueryFailure,
   ReplicaQueries,
 } from "./lib/replica-queries";
 export { useAnswersOf, useLastSettled } from "./lib/use-replica-queries";
@@ -491,10 +518,13 @@ export {
 export { type GraphLabelFace, graphLabelFont, wrapGraphLabel } from "./lib/graph-label";
 export { GLYPH_COLUMN, guideLineStyle, HANGING_GLYPH, indentStyle } from "./lib/indent";
 export { keptLoad } from "./lib/kept-load";
-export { isCompositionKey, keyChordEvent } from "./lib/keychord";
+export { openAsQuery } from "./lib/open-as-query";
+export { keepTabIn } from "./lib/keep-tab-in";
+export { commandKey, isCompositionKey, keyChordEvent, keyHint } from "./lib/keychord";
 export { currentKeymap, type KeyCall, keyCallOf, runKeyCall, tellKeymaps } from "./lib/keybindings";
 export {
   ATTACH_FILE,
+  ingestedOf,
   ingestPort,
   PASTE_KB_TEXT,
   PASTE_TEXT,
@@ -502,11 +532,13 @@ export {
   type Ingested,
   type IngestHandler,
   type IngestPort,
+  type MadeRows,
 } from "./lib/ingest";
 export { logError, logWarn } from "./lib/log";
 export {
   getCaretSerializedOffset,
   INLINE_TEXT_CLASSES,
+  insertLineBreak,
   KB_REF_ID_ATTR,
   readInlineInput,
   type RefLook,
@@ -528,13 +560,14 @@ export {
 } from "./lib/pane-screen";
 export {
   CREATE_ROW_ID,
-  labelRuns,
-  matchCandidate,
   orderCandidates,
   type PickerCandidate,
+  pickerOptionId,
   type PickerRow,
   pickerRows,
 } from "./lib/picker";
+export { notePick, recentPicks } from "./lib/picker-recency";
+export { recentNodes, recordRecent, useRecent } from "./lib/recents";
 export {
   LONG_PRESS_MS,
   pastSlop,
@@ -542,9 +575,11 @@ export {
   POINTER_SLOPS,
   type PointerKind,
 } from "./lib/pointer-slop";
+export type { CarryPress } from "./lib/press-gesture";
 
 export {
   canGo,
+  historyEntry,
   getPath,
   go,
   navigate,
@@ -616,12 +651,25 @@ export {
   type Timing,
   TIMING_FALLBACK,
 } from "./lib/timing";
-export { setToastSink, toast } from "./lib/toast";
+export { aboutToWrite, deleteNodes } from "./lib/said-writes";
+export { setToastSink, toast, type HeldText, type ToastAction, wordsOf } from "./lib/toast";
+export { toastHolding, toastRowDeleted, useHeldDraft } from "./lib/lost-text";
 export { copyText, putFlavours, writeFlavours, type ClipboardFlavours } from "./lib/copy";
 export { useFocusReturn, usePickerKeys } from "./lib/use-picker";
-export { useNarrowViewport } from "./lib/viewport";
+export {
+  focusIsFree,
+  focusPage,
+  focusPageIn,
+  holdKeyboard,
+  PAGE_KEYBOARD,
+  pressKeepsKeyboard,
+  takeFocus,
+} from "./lib/page-keyboard";
+export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
+export { clearRooms, coveredBy, STAGE_CHROME } from "./lib/stage-room";
+export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";
-export { EDGE_FADE_CLASS, type ScrollEdges, scrollEdgesOf, useEdgeFade } from "./lib/edge-fade";
+export { EDGE_FADE_CLASS, useEdgeFade } from "./lib/edge-fade";
 export { useLoadSeed } from "./lib/load-seed";
 export { tagOpeningOf, tagRowViewOf, type TagOpening } from "./lib/tag-opening";
 

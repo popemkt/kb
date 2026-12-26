@@ -6,8 +6,8 @@
 // node and read back by the view. Screenshots of the popover over a board
 // and over a table are written beside the run.
 import { FIELD_TYPE_OPTION_IDS } from "@kb/model";
-import type { Locator, Page } from "playwright/test";
-import { expect, settledBox, test } from "./harness-test.ts";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
+import { expect, pressQuiet, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const FRAME = "vs.frame";
@@ -19,6 +19,38 @@ const settled = (page: Page) =>
   page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== "running"),
   );
+
+/** Where the first words inside `box` start, in px from the window's left edge. */
+const wordsAt = (box: Locator) =>
+  box.evaluate((element) => {
+    const words = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
+      /\S/u.test(node.textContent ?? "") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    );
+    const range = document.createRange();
+    range.selectNodeContents(words.nextNode() ?? element);
+    return range.getBoundingClientRect().left;
+  });
+
+/** Open the page of `FRAME`, a node made with `props`, and answer its toolbar. */
+async function barOf(page: Page, request: APIRequestContext, props: readonly object[] = []) {
+  await request.post("/api/action", {
+    data: { id: "node.add", input: { id: FRAME, text: "Reading notes", parent: ROOT, props } },
+  });
+  await page.goto(`/node/${FRAME}`);
+  return page.locator(`[data-view-toolbar][data-frame-id="${FRAME}"]`);
+}
+
+/** Each button of `toolbar` takes a finger, and those named are in sight whole. */
+async function inReach(toolbar: Locator, ...names: readonly string[]) {
+  await expect(toolbar).toBeVisible();
+  for (const button of await toolbar.getByRole("button").all()) {
+    expect((await settledBox(button)).width).toBeGreaterThanOrEqual(44);
+  }
+  for (const name of names) {
+    const button = toolbar.getByRole("button", { name, exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+}
 
 /** Open the slot named `name` and take the candidate labelled `label`. */
 async function pick(scope: Locator, page: Page, name: string, label: string) {
@@ -98,7 +130,7 @@ test("a frame's group, fields and page size are set from its view settings", asy
   const gear = page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).first();
   // The zoomed header tucks the toolbar behind a gear until it is opened.
   await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await gear.click();
+  if (await gear.isVisible()) await pressQuiet(gear);
   await toolbar.locator('[data-mode-button="board"]').click();
 
   // A board with no group field lays its rows out as lanes; the popover groups it.
@@ -117,6 +149,13 @@ test("a frame's group, fields and page size are set from its view settings", asy
     "group by: status",
   );
   await expect(page.getByText("Doing", { exact: true }).first()).toBeVisible();
+  // Every setting's name is drawn whole.
+  const cut = await popover
+    .locator("[data-field-name] > span")
+    .evaluateAll((names) =>
+      names.filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.textContent),
+    );
+  expect(cut).toEqual([]);
   await settled(page);
   await page.screenshot({ path: testInfo.outputPath("view-settings-board.png") });
   await page.keyboard.press("Escape");
@@ -124,7 +163,7 @@ test("a frame's group, fields and page size are set from its view settings", asy
 
   // A table: its fields and page size.
   await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await gear.click();
+  if (await gear.isVisible()) await pressQuiet(gear);
   await toolbar.locator('[data-mode-button="table"]').click();
   await toolbar.locator('[data-view-settings-button="true"]').click();
   await expect(sections).toBeVisible();
@@ -136,6 +175,16 @@ test("a frame's group, fields and page size are set from its view settings", asy
   await expect(
     page.locator("th, [role='columnheader']").filter({ hasText: "owner" }).first(),
   ).toBeVisible();
+  // A head's name starts where the words of its column's cells start.
+  const table = page.locator(`[data-table-view][data-frame-id="${FRAME}"]`);
+  const row = table.locator('tr[data-node-id="vs.n.a"]');
+  for (const [head, cell] of [
+    ["Name", row.locator(".kb-text-row").first()],
+    ["owner", row.locator('[data-field="vs.f.owner"]')],
+  ] as const) {
+    const named = await wordsAt(table.locator("th").filter({ hasText: head }));
+    expect(Math.abs(named - (await wordsAt(cell))), head).toBeLessThan(1);
+  }
   await columns.getByRole("button", { name: "Remove field status" }).click();
   await expect(columns.locator("[data-view-column]")).toHaveCount(1);
   await expect(columns.locator('[data-view-column="vs.f.owner"]')).toBeVisible();
@@ -149,6 +198,13 @@ test("a frame's group, fields and page size are set from its view settings", asy
   await settled(page);
   await page.screenshot({ path: testInfo.outputPath("view-settings-table.png") });
   await popover.screenshot({ path: testInfo.outputPath("view-settings-popover.png") });
+
+  // A table wider than its window fades where it goes on, and one that fits does not.
+  await page.keyboard.press("Escape");
+  await expect(table).not.toHaveAttribute("data-more-end", "");
+  await page.setViewportSize({ width: 320, height: 780 });
+  await expect(table).toHaveAttribute("data-more-end", "");
+  expect(await table.evaluate((el) => getComputedStyle(el).maskImage)).toContain("gradient");
 
   // Each choice is the frame's view node's: read back from the store.
   const response = await request.post("/api/action", {
@@ -177,7 +233,7 @@ test.describe("in a narrow pane", () => {
     const toolbar = page.locator(`[data-view-toolbar][data-frame-id="${FRAME}"]`).first();
     const gear = page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).first();
     await expect(toolbar.or(gear)).toBeVisible();
-    if (await gear.isVisible()) await gear.click();
+    if (await gear.isVisible()) await pressQuiet(gear);
     await toolbar.locator('[data-mode-button="table"]').click();
 
     const title = await settledBox(page.locator('[data-zoom-title="true"]').first());
@@ -202,5 +258,48 @@ test.describe("in a narrow pane", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
     );
+  });
+
+  test("a filter's value is typed in the room its name leaves, and nothing slides", async ({
+    page,
+    request,
+  }) => {
+    const toolbar = await barOf(page, request);
+    await pressQuiet(page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`));
+    await toolbar.getByRole("button", { name: "View settings" }).click();
+    const popover = page.getByTestId("view-settings-popover");
+    const value = popover.getByPlaceholder("value");
+    await value.focus();
+    await page.keyboard.type("a value much longer than the box it is typed in, to its end");
+    await page.keyboard.press("Tab");
+    const slid = await popover.evaluate((el) =>
+      [el, ...el.querySelectorAll("*")]
+        .filter((box) => box.tagName !== "INPUT")
+        .map((box) => box.scrollLeft),
+    );
+    expect(Math.max(...slid)).toBe(0);
+    const [box, shell] = [await settledBox(value), await settledBox(popover)];
+    expect(box.x + box.width).toBeLessThan(shell.x + shell.width);
+  });
+
+  test.describe("to a finger", () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test("its buttons are 44px wide, and its settings and × stay in sight", async ({
+      page,
+      request,
+    }) => {
+      const toolbar = await barOf(page, request);
+      await page.locator(`[data-view-toolbar-gear][data-frame-id="${FRAME}"]`).tap();
+      await inReach(toolbar, "View settings", "Collapse view options");
+      await toolbar.getByRole("button", { name: "Collapse view options" }).tap();
+      await expect(toolbar).toHaveCount(0);
+    });
+
+    test("a query's Query button stays in sight beside its settings", async ({ page, request }) => {
+      const edn = '[:find ?id :where [?n :node/id ?id] [?n :node/id "none"]]';
+      const query = { field: "sys.f.query", value: { t: "str", v: edn } };
+      await inReach(await barOf(page, request, [query]), "Query", "View settings");
+    });
   });
 });

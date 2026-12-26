@@ -47,7 +47,7 @@ function hydrate(nodes: WireNode[] = ontologyWire()): void {
 beforeEach(() => resetGraphStore());
 
 describe("the replica", () => {
-  it("builds a DatascriptIndex replica on hydrate", () => {
+  it("builds a GraphIndex replica on hydrate", () => {
     seed();
     const ix = present(graph().index, "index");
     expect(ix.getNode("n.root-a")).toBeDefined();
@@ -282,7 +282,7 @@ describe("ontology scope", () => {
 
 /** The ids a projection of the scope holds: what `inScope` must answer for. */
 function projected(s: GraphStateData): Set<string> {
-  return new Set(wireToOutlineMap(scopedWireOf(s), s.wireNodes).keys());
+  return new Set(wireToOutlineMap(scopedWireOf(s)).keys());
 }
 
 function expectInScopeMatchesProjection(): void {
@@ -315,29 +315,107 @@ describe("what a scope shows", () => {
   });
 });
 
-const pair = (n: number) => ({
-  undo: [{ id: "node.update", input: { n } }] as ActionRequest[],
-  redo: [{ id: "node.update", input: { n: -n } }] as ActionRequest[],
+const step = (n: number) => ({
+  inverse: [{ id: "node.update", input: { n } }] as ActionRequest[],
 });
 
 describe("the write history", () => {
-  it("moves one pair between the stacks on undo and redo, and a new write drops redo", () => {
-    graph().recordUndo(pair(1));
-    graph().recordUndo(pair(2));
-    expect(graph().applyUndo()).toEqual(pair(2));
-    expect(graph().redoStack).toEqual([pair(2)]);
-    expect(graph().applyRedo()).toEqual(pair(2));
-    expect(graph().undoStack).toEqual([pair(1), pair(2)]);
-    graph().applyUndo();
-    graph().recordUndo(pair(3));
+  it("moves one entry between the stacks on undo and redo, and a new write drops redo", () => {
+    graph().recordUndo(step(1));
+    graph().recordUndo(step(2));
+    expect(graph().beginStep("undo")?.entry).toEqual(step(2));
+    expect(graph().redoStack).toEqual([step(2)]);
+    expect(graph().beginStep("redo")?.entry).toEqual(step(2));
+    expect(graph().undoStack).toEqual([step(1), step(2)]);
+    graph().beginStep("undo");
+    graph().recordUndo(step(3));
     expect(graph().redoStack).toEqual([]);
-    expect(graph().applyRedo()).toBeNull();
+    expect(graph().beginStep("redo")).toBeNull();
+  });
+
+  it("finds the newest step that stands, and those refused before that are newer, to try again first", () => {
+    const [one, two, three] = [
+      step(1),
+      { ...step(2), refused: "now" as const },
+      { ...step(3), refused: "now" as const },
+    ];
+    for (const entry of [one, two, three]) graph().recordUndo(entry);
+    expect(graph().beginStep("undo")).toMatchObject({ entry: one, again: [three, two] });
+    expect(graph().undoStack).toEqual([two, three]);
+    // None stands now, but each may be taken by the time it is asked again.
+    expect(graph().beginStep("undo")).toMatchObject({ entry: null, again: [three, two] });
+    graph().stepOver("undo", two);
+    expect(graph().undoStack).toEqual([three]);
+    expect(graph().redoStack).toEqual([one, two]);
+  });
+
+  it("goes past a step the server refused once, and tries it on the press after", () => {
+    const refused = { ...step(3), refused: "later" as const };
+    for (const entry of [step(1), step(2), refused]) graph().recordUndo(entry);
+    expect(graph().beginStep("undo")).toMatchObject({ entry: step(2), again: [] });
+    expect(graph().beginStep("undo")).toMatchObject({ entry: step(1), again: [step(3)] });
+    // With no other step to take, a press tries it whenever it was refused.
+    refused.refused = "later";
+    expect(graph().beginStep("undo")).toMatchObject({ entry: null, again: [step(3)] });
+    expect(graph().undoStack).toEqual([refused]);
+  });
+
+  it("puts a step that was not taken back in its place, under what was written since", () => {
+    const [one, two, three, four] = [step(1), step(2), step(3), step(4)];
+    for (const entry of [one, two, three]) graph().recordUndo(entry);
+    const last = graph().beginStep("undo");
+    const before = graph().beginStep("undo");
+    graph().recordUndo(four);
+    graph().stepBack("undo", two, before?.found ?? []);
+    expect(graph().undoStack).toEqual([one, two, four]);
+    graph().stepBack("undo", three, last?.found ?? []);
+    expect(graph().undoStack).toEqual([one, two, three, four]);
+    expect(graph().redoStack).toEqual([]);
+  });
+
+  it("leaves an empty row that has gone out of the steps, and keeps a step that says nothing of it", () => {
+    const row = node("row", "");
+    const kept = [{ id: "node.update", input: { id: "other", text: "x" } }];
+    const undo = {
+      inverse: [
+        { id: "node.delete", input: { id: "row" } },
+        { id: "node.restore", input: { nodes: [node("page", "words"), row], parent: null } },
+        { id: "node.restore", input: { nodes: [row], parent: "page" } },
+      ],
+    };
+    graph().recordUndo({ inverse: kept });
+    graph().recordUndo(undo);
+    graph().forgetNode("row");
+    expect(undo.inverse).toEqual([
+      { id: "node.restore", input: { nodes: [node("page", "words")], parent: null } },
+    ]);
+    expect(graph().undoStack[0]?.inverse).toBe(kept);
+  });
+
+  it("puts a row back whole where it held something, though the row of its id has gone empty since", () => {
+    const words = [{ id: "node.restore", input: { nodes: [node("row", "words")], parent: null } }];
+    graph().recordUndo({ inverse: words });
+    graph().forgetNode("row");
+    expect(graph().undoStack[0]?.inverse).toBe(words);
+  });
+
+  it.each([
+    ["words", { id: "node.update", input: { id: "row", text: "two" } }],
+    ["a row", { id: "node.update", input: { id: "two", parent: "row" } }],
+    ["a deleted row", { id: "node.restore", input: { nodes: [node("two", "")], parent: "row" } }],
+  ])("makes nothing again of a step that puts %s in a row that has gone", (_, fills) => {
+    graph().recordUndo({ inverse: [fills, { id: "node.delete", input: { id: "three" } }] });
+    // What was done is still taken back; made again by half, it would lose what it moved.
+    const taken = graph().beginStep("undo");
+    graph().forgetNode("row");
+    expect(taken?.entry?.inverse).toEqual([]);
+    expect(graph().beginStep("redo")).toBeNull();
   });
 
   it("keeps at most UNDO_DEPTH entries, the oldest dropped first", () => {
-    for (let n = 0; n < UNDO_DEPTH + 10; n += 1) graph().recordUndo(pair(n));
+    for (let n = 0; n < UNDO_DEPTH + 10; n += 1) graph().recordUndo(step(n));
     expect(graph().undoStack).toHaveLength(UNDO_DEPTH);
-    expect(graph().undoStack[0]).toEqual(pair(10));
+    expect(graph().undoStack[0]).toEqual(step(10));
   });
 });
 
@@ -347,9 +425,8 @@ const revOf = (state: PageGraphState): number =>
 
 describe("the editing projection", () => {
   /** What the stand-in projection holds of its own: a store, as the page's projection has. */
-  const useFollowed = create<{ rev: number; root: string; changes: GraphChange[] }>()(() => ({
+  const useFollowed = create<{ rev: number; changes: GraphChange[] }>()(() => ({
     rev: -1,
-    root: "",
     changes: [] as GraphChange[],
   }));
 
@@ -361,8 +438,7 @@ describe("the editing projection", () => {
         readonly prev: PageGraphState;
         readonly next: PageGraphState;
       }
-    | { readonly member: "leave"; readonly from: PageGraphState }
-    | { readonly member: "arrive"; readonly at: "zoom" | "home"; readonly to: PageGraphState };
+    | { readonly member: "leave" };
   let told: Array<{ readonly told: Told; readonly held: GraphStateData }> = [];
 
   /** Record what was told, beside the state the store held when it was told. */
@@ -374,36 +450,23 @@ describe("the editing projection", () => {
       record({ member: "follow", change, prev, next });
       useFollowed.setState((s) => ({ rev: revOf(next), changes: [...s.changes, change] }));
     },
-    leave: (from) => {
-      record({ member: "leave", from });
-      return null;
-    },
-    arrive: (at, to) => {
-      record({ member: "arrive", at, to });
-      useFollowed.setState({ root: to.rootNodeId });
-    },
+    leave: () => record({ member: "leave" }),
   };
 
   beforeEach(() => {
     told = [];
-    useFollowed.setState({ rev: -1, root: "", changes: [] });
+    useFollowed.setState({ rev: -1, changes: [] });
     providePageProjection(projection);
   });
   afterEach(() => withdrawPageProjection(projection));
 
   /** Every notification either store sends, as the pair of states it lets a reader see. */
   function watch(): {
-    seen: Array<{ rev: number; followed: number; root: string; landed: string }>;
+    seen: Array<{ rev: number; followed: number }>;
     stop: () => void;
   } {
-    const seen: Array<{ rev: number; followed: number; root: string; landed: string }> = [];
-    const look = () =>
-      seen.push({
-        rev: graph().rev,
-        followed: useFollowed.getState().rev,
-        root: graph().rootNodeId,
-        landed: useFollowed.getState().root,
-      });
+    const seen: Array<{ rev: number; followed: number }> = [];
+    const look = () => seen.push({ rev: graph().rev, followed: useFollowed.getState().rev });
     const offGraph = useGraphStore.subscribe(look);
     const offFollowed = useFollowed.subscribe(look);
     return {
@@ -445,34 +508,13 @@ describe("the editing projection", () => {
     expect(seen.at(-1)).toMatchObject({ rev: 9, followed: 9 });
   });
 
-  it("a zoom hands leave the page it leaves and arrive the page it stands at", () => {
+  it("a zoom and the way home let go of the page while the store still stands at it", () => {
     seed();
     told = [];
-    const { seen, stop } = watch();
     graph().zoomTo("n.root-a");
-    stop();
-    expect(told.map(({ told: t }) => t.member)).toEqual(["leave", "arrive"]);
-    const [leave, arrive] = told;
-    if (leave?.told.member !== "leave" || arrive?.told.member !== "arrive") throw new Error();
-    expect(leave.told.from).toBe(leave.held);
-    expect(leave.told.from.rootNodeId).toBe(WORKSPACE_ROOT_ID);
-    expect(arrive.told.at).toBe("zoom");
-    expect(arrive.told.to).toMatchObject({ rootNodeId: "n.root-a", wireNodes: graph().wireNodes });
-    expect(graph().rootNodeId).toBe(arrive.told.to.rootNodeId);
-    // No reader sees the page at the new root before the projection landed there.
-    for (const look of seen) if (look.root === "n.root-a") expect(look.landed).toBe("n.root-a");
-  });
-
-  it("going home hands arrive the home it stands at", () => {
-    seed();
-    graph().zoomTo("n.root-a");
-    told = [];
     graph().zoomHome();
-    const [leave, arrive] = told;
-    if (leave?.told.member !== "leave" || arrive?.told.member !== "arrive") throw new Error();
-    expect(leave.told.from.rootNodeId).toBe("n.root-a");
-    expect(arrive.told.at).toBe("home");
-    expect(arrive.told.to.rootNodeId).toBe(WORKSPACE_ROOT_ID);
+    expect(told.map(({ told: t }) => t.member)).toEqual(["leave", "leave"]);
+    expect(told.map(({ held }) => held.rootNodeId)).toEqual([WORKSPACE_ROOT_ID, "n.root-a"]);
     expect(graph().rootNodeId).toBe(WORKSPACE_ROOT_ID);
   });
 

@@ -74,7 +74,7 @@ function walk(): string[] {
     views: providedFrameViews().map((view) => view.key),
     chain: [],
     pages: {},
-    expansion: new Map(),
+    expansion: new Set(),
     references: new Set(),
     details: useOutlineStore.getState().frameDetails,
     days: {},
@@ -137,7 +137,7 @@ describe("a list with detail", () => {
     expect(page().getAttribute("aria-label")).toBe("Second note");
     expect(page().textContent).toContain("note");
     expect(page().textContent).toContain("Inside second");
-    expect(container.querySelector('[data-detail-row="n2"]')?.getAttribute("data-shown")).toBe(
+    expect(container.querySelector('[data-detail-row="n2"]')?.getAttribute("aria-current")).toBe(
       "true",
     );
     // Selecting a row of the page keeps the page: only the list's rows choose it.

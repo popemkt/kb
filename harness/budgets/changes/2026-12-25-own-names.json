@@ -1,0 +1,9 @@
+{
+  "reason": "A field, tag or function named from outside is read and written as the record's own, so one named like an object's method is a name like any other (own.ts).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 151,
+      "modules": 1
+    }
+  }
+}

@@ -98,6 +98,11 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test-support/setup.ts"],
+    // The setup loads the app's host for every file, and a page its lazy
+    // chunks: seconds on a host running every suite at once. What is ready
+    // ends at once, so only what never comes takes this long.
+    hookTimeout: 60_000,
+    testTimeout: 60_000,
     // A design system's sheet is imported as text (`?raw`) and is what the
     // design-system contract reads, so the runner keeps raw CSS imports as
     // the build does rather than blanking them as it blanks stylesheets.

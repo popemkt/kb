@@ -47,7 +47,12 @@ describe("a choice from a closed set", () => {
   const draw = (count: number) =>
     act(async () =>
       root.render(
-        <EnumSelect value="o0" options={optionsOf(count)} onChange={(next) => chosen.push(next)} />,
+        <EnumSelect
+          label="Which one"
+          value="o0"
+          options={optionsOf(count)}
+          onChange={(next) => chosen.push(next)}
+        />,
       ),
     );
   it("is the platform's menu up to ten options, and searched past them", async () => {
@@ -57,6 +62,17 @@ describe("a choice from a closed set", () => {
     expect(document.querySelector("select")).toBeNull();
     await open();
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(11);
+  });
+
+  it.each([10, 11])("is drawn as one control, however it opens (%i options)", async (count) => {
+    await draw(count);
+    const control = document.querySelector<HTMLElement>('select, [role="combobox"]');
+    if (control === null) throw new Error("no control to choose with");
+    expect(control.getAttribute("aria-label")).toBe("Which one");
+    // What is seen is the box: the control itself, or the box laid under the platform's one.
+    const box = control.matches("select") ? control.parentElement : control;
+    expect(box?.querySelector(".truncate")?.textContent).toBe("Option 0");
+    expect(box?.querySelectorAll("svg")).toHaveLength(1);
   });
 
   it("opens as a grid of names, moved through by the line", async () => {
@@ -76,6 +92,20 @@ describe("a choice from a closed set", () => {
     expect(chosen).toEqual(["o10"]);
     expect(document.querySelector("[data-option-panel]")).toBeNull();
   });
+
+  it.each(["Escape", "Enter"])(
+    "types into the search box as it opens, and gives the focus back when %s closes it",
+    async (key) => {
+      await draw(11);
+      const trigger = document.querySelector<HTMLElement>("[aria-haspopup]");
+      trigger?.focus();
+      await open();
+      expect(document.activeElement).toBe(document.querySelector("[data-option-panel] input"));
+      await press(key);
+      expect(document.querySelector("[data-option-panel]")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    },
+  );
 
   it("says what each option is when asked for the list, one below the other", async () => {
     await draw(11);

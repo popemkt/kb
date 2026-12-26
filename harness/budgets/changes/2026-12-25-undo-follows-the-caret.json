@@ -1,0 +1,11 @@
+{
+  "reason": "Undo and redo from the row a structural key moved the caret to: 1,416 bytes measured in the page's eager set, where both answer in the keystroke. Each entry carries where the caret was and went, and a row's own text history opens with the entry that led to it. @kb/ui-sdk exports the two types a write and the page's history say it in, CaretSpot and PageEntry.",
+  "raise": {
+    "page-eager": {
+      "bytes": 1400
+    },
+    "surface": {
+      "@kb/ui-sdk": 2
+    }
+  }
+}

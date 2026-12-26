@@ -6,7 +6,13 @@
  * renames, so a store holding a bad name stays editable.
  */
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, docsViewProps, txIntegrityError, type KbNode } from "../src/index.ts";
+import {
+  SYSTEM_IDS,
+  docsViewProps,
+  StoreState,
+  txIntegrityError,
+  type KbNode,
+} from "../src/index.ts";
 import { bundledSeed } from "@kb/bundled";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -24,7 +30,7 @@ function docsView(id: string, text: string): KbNode {
 }
 
 const write = (before: KbNode[], ...upserts: KbNode[]) =>
-  txIntegrityError(before, { upserts, deletes: [] });
+  txIntegrityError(StoreState.of(before), { upserts, deletes: [] });
 
 describe("a docs view's name", () => {
   test("is a workspace name", () => {

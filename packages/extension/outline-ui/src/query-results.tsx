@@ -9,20 +9,22 @@
  *
  * The results and the count are one read of one answer (`useQueryRows`):
  * the count is how many distinct result nodes the answer names, before the
- * node's limit, and a run over its budget is counted as nothing. The
+ * node's limit, and a run over its budget is counted as nothing. An answer
+ * whose rows name no node is its rows (`QueryValues`), counted as rows. The
  * builder can be opened on every query node, one whose EDN is empty (a
  * query being written) included; only a definition (`queryDefOf`) runs.
  */
-import type { HTMLAttributes, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { backdropClassAt } from "@kb/appearance-kit";
 import {
-  cn,
   hasText,
   indentStyle,
-  OutlineLine,
+  type NodeMap,
   projectedRowKey,
   resultNodeIds,
   useGraphRead,
   useQueryRows,
+  useRowTab,
 } from "@kb/ui-sdk";
 import { queryDefOf, queryTextOf } from "@kb/model";
 import { projectsRows, type FrameViewKey } from "@kb/views";
@@ -30,7 +32,9 @@ import { addFrameRow } from "./editing-writes";
 import { useOutlineNode, useOutlineNodes } from "./outline.store";
 import { FrameViewSlot } from "./frame-view-slot";
 import { GhostRow } from "./ghost-row";
+import { FAILED_ACTION, FailedLine, StatusLine } from "./status-line";
 import { QueryPanel } from "./query-builder/query-panel";
+import { QueryValues } from "./query-values";
 import { setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
 import type { QueryCount } from "./query-builder/count-chip";
 
@@ -41,6 +45,8 @@ interface QueryResultItem {
   nodeId: string;
   instanceKey: string;
   depth: number;
+  /** The row's class from its place among the results (`backdropClassAt`). */
+  className: string | undefined;
 }
 
 interface QueryResultsSectionProps {
@@ -89,23 +95,6 @@ function AddResult({
   );
 }
 
-/** A line that says where the results are, on the results' text column. */
-function StatusLine({
-  depth,
-  children,
-  className,
-  ...rest
-}: { depth: number; children: ReactNode; className?: string } & HTMLAttributes<HTMLDivElement>) {
-  return (
-    <OutlineLine
-      {...rest}
-      depth={depth}
-      textClassName={cn("py-0.5 text-meta", className)}
-      text={children}
-    />
-  );
-}
-
 /**
  * Why a query has no results to show. A query that fails is the one most in
  * need of its editor, so while the builder is tucked away the error is the
@@ -122,24 +111,52 @@ function QueryError({
   error: string;
   open: boolean;
 }) {
+  const tab = useRowTab();
   return (
-    <StatusLine depth={depth} className="text-destructive">
-      {error}
-      {!open && (
-        <button
-          type="button"
-          className="ml-2 rounded-xs text-foreground/60 underline underline-offset-2 hover:text-foreground"
-          data-query-edit-from-error={nodeId}
-          onClick={(e) => {
-            e.stopPropagation();
-            setQueryBuilderOpen(nodeId, true);
-          }}
-        >
-          Edit query
-        </button>
-      )}
-    </StatusLine>
+    <FailedLine
+      depth={depth}
+      message={error}
+      action={
+        !open && (
+          <button
+            type="button"
+            tabIndex={tab}
+            className={FAILED_ACTION}
+            data-query-edit-from-error={nodeId}
+            onClick={(e) => {
+              e.stopPropagation();
+              setQueryBuilderOpen(nodeId, true);
+            }}
+          >
+            Edit query
+          </button>
+        )
+      }
+    />
   );
+}
+
+/**
+ * The rows of an answer whose rows name no node: values, to read as they
+ * are. An answer that names a node which is not a result (the query itself)
+ * is not one.
+ */
+function valuesOf(rows: unknown[][] | null, nodes: NodeMap): unknown[][] | null {
+  if (rows === null || rows.length === 0) return null;
+  return resultNodeIds(rows, nodes, { limit: 1 }).length === 0 ? rows : null;
+}
+
+/** How much the answer holds: its rows when they are values, else the nodes they name. */
+function countOf(
+  values: unknown[][] | null,
+  ids: readonly string[] | null,
+  overBudget: boolean,
+  error: string | null,
+): QueryCount {
+  if (values !== null) return { t: "rows", n: values.length };
+  if (ids !== null) return { t: "nodes", n: ids.length };
+  if (overBudget) return { t: "over-budget" };
+  return { t: hasText(error) ? "failed" : "pending" };
 }
 
 export function QueryResultsSection({
@@ -166,14 +183,8 @@ export function QueryResultsSection({
 
   const all = rows === null ? null : resultNodeIds(rows, nodes, { excludeId: nodeId });
   const ids = all === null ? [] : all.slice(0, def?.limit ?? undefined);
-  const count: QueryCount =
-    all !== null
-      ? { t: "nodes", n: all.length }
-      : overBudget
-        ? { t: "over-budget" }
-        : hasText(error)
-          ? { t: "failed" }
-          : { t: "pending" };
+  const values = valuesOf(rows, nodes);
+  const count = countOf(values, all, overBudget, error);
 
   const indent = indentStyle(depth + 1);
   const panel = open ? (
@@ -193,9 +204,22 @@ export function QueryResultsSection({
     return (
       <div className="query-results" data-query-results-for={nodeId} aria-busy="true">
         {panel}
-        <StatusLine depth={depth + 1} className="text-foreground/50" aria-live="polite">
+        <StatusLine depth={depth + 1} className="text-faint-foreground" aria-live="polite">
           Loading results…
         </StatusLine>
+      </div>
+    );
+  }
+
+  if (values !== null && def !== null) {
+    return (
+      <div className="query-results" data-query-results-for={nodeId}>
+        {panel}
+        <QueryValues
+          edn={def.edn}
+          rows={values.slice(0, def.limit ?? undefined)}
+          depth={depth + 1}
+        />
       </div>
     );
   }
@@ -206,7 +230,7 @@ export function QueryResultsSection({
         {panel}
         {ids.length === 0 ? (
           <>
-            <StatusLine depth={depth + 1} className="text-foreground/50">
+            <StatusLine depth={depth + 1} className="text-faint-foreground">
               No results yet
             </StatusLine>
             <AddResult queryId={nodeId} depth={depth + 1} atRest />
@@ -230,16 +254,17 @@ export function QueryResultsSection({
     <div className="query-results" data-query-results-for={nodeId}>
       {panel}
       {ids.length === 0 ? (
-        <StatusLine depth={depth + 1} className="text-foreground/50">
+        <StatusLine depth={depth + 1} className="text-faint-foreground">
           No results
         </StatusLine>
       ) : (
-        ids.map((id) => {
+        ids.map((id, at) => {
           const key = projectedRowKey(nodeId, id);
           return renderNode({
             nodeId: id,
             instanceKey: key,
             depth: depth + 1,
+            className: backdropClassAt(at),
           });
         })
       )}

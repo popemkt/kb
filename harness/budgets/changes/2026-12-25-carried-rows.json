@@ -1,0 +1,7 @@
+{
+  "reason": "The page's rows are carried from one snapshot to the next by the nodes that changed. The page reads through them from its first row, so the carry is eager. @kb/model adds isChipTag, the one answer to whether a chip shows a kind, which chipTagsOf and the carry both read. @kb/ui-sdk adds changedRows, the rows that differ between two versions of one graph's rows, which the outline and its references section read.",
+  "raise": {
+    "page-eager": { "bytes": 3300 },
+    "surface": { "@kb/model": 1, "@kb/ui-sdk": 1 }
+  }
+}

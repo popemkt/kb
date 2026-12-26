@@ -52,7 +52,7 @@ function MotionStudy() {
         <button
           type="button"
           onClick={() => setTake((value) => value + 1)}
-          className="shrink-0 rounded-full border border-border px-4 py-2 text-meta text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          className="shrink-0 rounded-full border border-border px-4 py-2 text-meta text-foreground transition-colors hover:bg-muted"
         >
           Replay arrival
         </button>

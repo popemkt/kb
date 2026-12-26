@@ -1,6 +1,8 @@
 import { present } from "./present.ts";
 import type { KbNode, NodeId } from "./model.ts";
+import type { StoredGraph } from "./store-state.ts";
 import type { StoreTx } from "./tx.ts";
+import { TxOver } from "./tx-over.ts";
 
 /**
  * Sibling ranks: variable-length base-36 fractions (DESIGN.md → Sibling
@@ -267,16 +269,15 @@ function repairGroup(members: readonly RankSlot[]): Map<NodeId, string> {
   return out;
 }
 
-/**
- * What a commit's rank settling reads of the state it lands on: a node by
- * id, its parent, and the forest roots in visible order. A store's kept state
- * (`StoreState`) answers it, so settling reads the groups it touches and
- * nothing else.
- */
-export interface RankBase {
-  get(id: NodeId): KbNode | undefined;
-  parentOf(id: NodeId): NodeId | undefined;
-  roots(): Slots<KbNode>;
+/** Whether a sibling group is well ranked: {@link repairGroup} would change nothing in it. */
+export function isWellRanked(members: Slots<RankSlot>): boolean {
+  let low: string | undefined;
+  for (let i = 0; i < members.length; i++) {
+    const own = usableRank(members.at(i));
+    if (own === undefined || (low !== undefined && own <= low)) return false;
+    low = own;
+  }
+  return true;
 }
 
 /**
@@ -291,30 +292,21 @@ export interface RankBase {
  * group is touched when the tx upserts one of its members, or the parent
  * whose children array it is. Untouched groups are left exactly as stored.
  *
- * The state is read through `base` with `tx` laid over it (deletes first,
- * then upserts, as `applyTx` applies them), so what settling costs is
- * the groups it touches — and the roots, when it touches them — not the
- * store.
+ * The state is read with `tx` laid over it ({@link TxOver}), and a group
+ * the state holds well ranked is settled again only when the tx moves a
+ * member or a rank in it, so what settling costs is what the tx changes, not
+ * the size of the groups it writes in, and never the store.
  */
-export function rankTx(base: RankBase, tx: StoreTx): StoreTx {
+export function rankTx(base: StoredGraph, tx: StoreTx): StoreTx {
   if (tx.upserts.length === 0) return tx;
-  const next = overlay(base, tx);
-
-  const groups = new Set<NodeId | null>();
-  for (const node of tx.upserts) {
-    groups.add(next.parentOf(node.id) ?? null);
-    if (node.children.length > 0) groups.add(node.id);
-  }
+  const next = new TxOver(base, tx);
 
   const ranks = new Map<NodeId, string>();
-  for (const parent of groups) {
+  for (const parent of groupsToSettle(next)) {
     const members =
       parent === null
-        ? next.roots()
-        : (next.get(parent)?.children ?? []).flatMap((id) => {
-            const member = next.get(id);
-            return member === undefined ? [] : [member];
-          });
+        ? next.roots().toSorted(compareRootOrder)
+        : (next.get(parent)?.children ?? []).flatMap((id) => next.get(id) ?? []);
     for (const [id, rank] of repairGroup(members)) ranks.set(id, rank);
   }
   if (ranks.size === 0) return tx;
@@ -323,63 +315,37 @@ export function rankTx(base: RankBase, tx: StoreTx): StoreTx {
     const rank = ranks.get(node.id);
     return rank === undefined ? node : { ...node, order: rank };
   });
-  const written = new Set(upserts.map((node) => node.id));
   for (const [id, rank] of ranks) {
     const node = next.get(id);
-    if (node !== undefined && !written.has(id)) upserts.push({ ...node, order: rank });
+    if (node !== undefined && !next.written.has(id)) upserts.push({ ...node, order: rank });
   }
   return { upserts, deletes: tx.deletes };
 }
 
-/** `base` with `tx` applied, read lazily: what {@link rankTx} settles against. */
-function overlay(
-  base: RankBase,
-  tx: StoreTx,
-): {
-  get(id: NodeId): KbNode | undefined;
-  parentOf(id: NodeId): NodeId | undefined;
-  roots(): KbNode[];
-} {
-  const deleted = new Set(tx.deletes);
-  const upserted = new Map<NodeId, KbNode>();
-  for (const node of tx.upserts) upserted.set(node.id, node);
-  /** Each child an upsert names, by the upsert naming it: those parents are the tx's word. */
-  const claimed = new Map<NodeId, NodeId>();
-  for (const node of upserted.values())
-    for (const child of node.children) claimed.set(child, node.id);
-
-  const get = (id: NodeId): KbNode | undefined =>
-    upserted.get(id) ?? (deleted.has(id) ? undefined : base.get(id));
-  const parentOf = (id: NodeId): NodeId | undefined => {
-    const claimant = claimed.get(id);
-    if (claimant !== undefined) return claimant;
-    // A stored parent still holds the child unless the tx rewrote or removed it.
-    const stored = base.parentOf(id);
-    return stored === undefined || upserted.has(stored) || deleted.has(stored) ? undefined : stored;
+/**
+ * The sibling groups the transaction touches and may leave badly ranked, by
+ * parent (null: the roots). One the base holds well ranked stays so while its
+ * members, their order and their ranks are what they were.
+ */
+function groupsToSettle(next: TxOver): Set<NodeId | null> {
+  const { base, written } = next;
+  const sameChildren = ({ id, children }: KbNode): boolean => {
+    const was = base.get(id)?.children;
+    return was?.length === children.length && was.every((child, i) => child === children[i]);
   };
-  const roots = (): KbNode[] => {
-    const candidates = new Set<NodeId>();
-    const stored = base.roots();
-    for (let i = 0; i < stored.length; i++) {
-      const root = stored.at(i);
-      if (root !== undefined) candidates.add(root.id);
-    }
-    // What the tx can make a root: a node it writes, a child its rewrite of
-    // a parent dropped, and a child of a node it deletes.
-    for (const node of upserted.values()) {
-      candidates.add(node.id);
-      for (const child of base.get(node.id)?.children ?? []) candidates.add(child);
-    }
-    for (const id of deleted)
-      for (const child of base.get(id)?.children ?? []) candidates.add(child);
-    const out: KbNode[] = [];
-    for (const id of candidates) {
-      const node = get(id);
-      if (node !== undefined && parentOf(id) === undefined) out.push(node);
-    }
-    return out.toSorted(compareRootOrder);
-  };
-  return { get, parentOf, roots };
+  // The roots are the one group a node joins without itself or its parent being written there.
+  const rootsGrow = next.released().next().done !== true;
+  const groups = new Set<NodeId | null>();
+  for (const node of written.values()) {
+    const was = base.get(node.id);
+    const parent = next.parentOf(node.id) ?? null;
+    const stays =
+      was !== undefined && was.order === node.order && (base.parentOf(node.id) ?? null) === parent;
+    if (!stays || (parent === null && rootsGrow) || !base.isRanked(parent)) groups.add(parent);
+    if (node.children.length > 0 && !(sameChildren(node) && base.isRanked(node.id)))
+      groups.add(node.id);
+  }
+  return groups;
 }
 
 /**

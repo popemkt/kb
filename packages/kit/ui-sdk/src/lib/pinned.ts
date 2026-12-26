@@ -36,8 +36,11 @@ import type { SidebarNavItem } from "../components/sidebar-row";
 import type { NodeMap, OutlineNode } from "./types";
 import { contextualTargetOf, nodeName, SYSTEM_IDS } from "@kb/model";
 
-/** Child ids of the Pinned list, in stored order. Empty when it is unseeded. */
-export function pinnedRefIds(nodes: NodeMap): string[] {
+/** What the list is read from: the page's nodes, or the stored ones a write is planned over. */
+type ListNodes = ReadonlyMap<string, Pick<OutlineNode, "children" | "props">>;
+
+/** Child ids of the Pinned list, in stored order. Empty when the person deleted it. */
+export function pinnedRefIds(nodes: ListNodes): string[] {
   return nodes.get(SYSTEM_IDS.pinnedRoot)?.children ?? [];
 }
 
@@ -48,7 +51,7 @@ export function pinnedRefIds(nodes: NodeMap): string[] {
  * state the outline can reach directly — and unpinning has to clear all of
  * them, not the first one a scan happened to find.
  */
-export function pinnedRefIdsFor(nodes: NodeMap, targetId: string): string[] {
+export function pinnedRefIdsFor(nodes: ListNodes, targetId: string): string[] {
   return pinnedRefIds(nodes).filter((id) => contextualTargetOf(nodes.get(id)) === targetId);
 }
 

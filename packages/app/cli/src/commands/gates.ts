@@ -16,11 +16,11 @@ import { writeErr } from "@kb/runtime";
 import {
   invokeCliEffect,
   ACTION_INVOKE_WIRE,
-  EXIT_FAILED,
   kbAction,
   report,
   type GlobalOpts,
 } from "../command.ts";
+import { EXIT_FAILED } from "../exit.ts";
 import { readTextArgEffect } from "../input.ts";
 
 const call = (ctx: KbContext, id: string, input: unknown) =>

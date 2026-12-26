@@ -1,6 +1,6 @@
 import { ArrowUUpLeftIcon, PushPinIcon, PushPinSlashIcon, XIcon } from "@phosphor-icons/react";
 import { describeReason } from "@kb/model";
-import { useSchema, rowTitle, cn, IconButton, MdView } from "@kb/ui-sdk";
+import { useSchema, rowTitle, cn, IconButton, MdView, Reveal } from "@kb/ui-sdk";
 import type { MemberRowModel } from "@/lib/ontology-scope";
 import { useFollow } from "@/stores/follow";
 import { useRefLook } from "@/stores/ref-look";
@@ -54,13 +54,7 @@ export function MemberRow({
       data-member-id={row.id}
       data-member-excluded={excluded ? "true" : undefined}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "shrink-0 text-caption leading-none",
-          excluded ? "text-foreground/20" : "text-foreground/35",
-        )}
-      >
+      <span aria-hidden className="shrink-0 text-caption leading-none text-mark-foreground">
         {excluded ? "◌" : "⬤"}
       </span>
 
@@ -69,8 +63,8 @@ export function MemberRow({
         className={cn(
           "flex min-w-0 flex-1 text-left",
           excluded
-            ? "text-foreground/35 line-through decoration-foreground/20"
-            : "text-foreground/80 hover:text-foreground",
+            ? "text-faint-foreground line-through decoration-foreground/20"
+            : "text-foreground",
         )}
         title={row.id}
         onClick={() => onOpen?.(row.id)}
@@ -87,16 +81,13 @@ export function MemberRow({
       </button>
 
       <span
-        className={cn(
-          "shrink-0 truncate text-label",
-          excluded ? "text-foreground/25" : "text-foreground/35",
-        )}
+        className="shrink-0 truncate text-label text-faint-foreground"
         data-member-provenance="true"
       >
         {provenance}
       </span>
 
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover/member:opacity-100 focus-within:opacity-100">
+      <Reveal by="member" touch="rest" className="shrink-0 gap-0.5">
         {excluded ? (
           <IconButton
             label={`Restore ${row.label}`}
@@ -132,12 +123,12 @@ export function MemberRow({
             />
           </>
         )}
-      </div>
+      </Reveal>
 
       {row.pinned && !excluded ? (
         <span
           aria-hidden
-          className="shrink-0 text-caption text-foreground/25 group-hover/member:hidden"
+          className="shrink-0 text-caption text-mark-foreground group-hover/member:hidden [@media(hover:none)]:hidden"
           title="Pinned"
         >
           <PushPinIcon size={11} weight="fill" />

@@ -19,8 +19,7 @@ import { outlinePath } from "./canvas-dom-paint";
 /**
  * The outline, filled and stroked in its tones (`itemPaint`); a selected one
  * in the primary over a soft halo. Drawn only; what takes the pointer is the
- * item's own layer. An item that draws no ground of its own draws nothing
- * here.
+ * item's own layer.
  */
 export function ItemOutline({
   item,
@@ -34,7 +33,6 @@ export function ItemOutline({
   children?: ReactNode;
 }) {
   const { chrome } = paint;
-  if (chrome === null) return null;
   const d = outlinePath(item);
   const { outline } = chrome;
   const width = outline?.width ?? 0;

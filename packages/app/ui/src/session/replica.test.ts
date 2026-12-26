@@ -444,6 +444,7 @@ function run(row: Row) {
     [...visible.values()],
     row.rev,
     {
+      stands: () => true,
       apply: (tx) => {
         for (const id of tx.deletes) visible.delete(id);
         for (const n of tx.upserts) visible.set(n.id, n);
@@ -510,6 +511,7 @@ describe("a burst of events is one view apply", () => {
       [node("n.a", "a"), node("n.b", "b")],
       0,
       {
+        stands: () => true,
         apply: (tx, rev) =>
           applied.push({ upserts: tx.upserts.map((n) => n.text), deletes: tx.deletes, rev }),
         install: () => {},
@@ -545,6 +547,7 @@ describe("a change made elsewhere is an arrival", () => {
       [node("n.a", "a")],
       0,
       {
+        stands: () => true,
         apply: () => {},
         install: () => {},
         local: () => undefined,

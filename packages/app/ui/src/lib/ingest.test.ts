@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /**
  * A text host's paste and drop port (DESIGN-UI.md → Paste and drop): what a
  * claim makes is written at the row through the page's writes; what every
@@ -10,8 +11,11 @@ import {
   PASTE_TEXT,
   setToastSink,
   syncUiPlugins,
+  type AddedTree,
   type Ingested,
   type IngestHandler,
+  type MadeRows,
+  type PropValue,
 } from "@kb/ui-sdk";
 import { testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 
@@ -140,7 +144,7 @@ describe("a pasted outline's place", () => {
       ...base.writes,
       addTree: (tree, format, place) => {
         added.push({ tree, format, place });
-        return Promise.resolve(["n.made"]);
+        return Promise.resolve({ ids: ["n.made"], text: [] });
       },
     },
   });
@@ -180,10 +184,10 @@ describe("a pasted outline's place", () => {
 });
 
 /**
- * A paste into an empty row: the row goes only once the server took the
- * tree, and only while it still holds nothing; the caret goes to the last
- * row the server answered once that row reaches the page (GAP
- * 01M7XMM97Q7Q251R5GGZGACGC9, closed).
+ * A paste into an empty row: the tree takes the row's place
+ * (`actions/paste.test.ts`), and the caret goes to the last row the server
+ * answered once that row reaches the page (GAP 01M7XMM97Q7Q251R5GGZGACGC9,
+ * closed).
  */
 describe("a pasted outline's source row", () => {
   const AT = "2026-11-11T00:00:00.000Z";
@@ -200,21 +204,23 @@ describe("a pasted outline's source row", () => {
     priority: 0,
     ingest: ({ text }) => ({ tree: text, format: "md" }),
   };
-  const deleted: unknown[] = [];
+  const places: unknown[] = [];
   let shown: ReturnType<typeof wire>[] = [];
-  let accept: PromiseWithResolvers<readonly string[]>;
+  let accept: PromiseWithResolvers<AddedTree>;
   const base = testBrowserHost();
   /** Each row the caret was put in, and where in its text. */
   const carets: Array<readonly [string, number | undefined]> = [];
+  /** Each row the page was asked to draw, the rows above it open. */
+  const opened: string[] = [];
   const host = testBrowserHost({
     wireNodes: () => shown,
+    expandAncestors: (...ids) => void opened.push(...ids),
     activateNode: (nodeId, at) => void carets.push([nodeId, at]),
     writes: {
       ...base.writes,
-      addTree: () => accept.promise,
-      deleteNode: (id, draft) => {
-        deleted.push({ id, draft });
-        return Promise.resolve(true);
+      addTree: (_tree, _format, place) => {
+        places.push(place);
+        return accept.promise;
       },
     },
   });
@@ -223,52 +229,95 @@ describe("a pasted outline's source row", () => {
     shown = nodes;
     host.setNodes([]);
   };
-  const paste = () =>
+  const paste = (made?: MadeRows) =>
     ingestPort(
       () => [outline],
       () => ({ nodeId: "n.source", text: "" }),
+      made,
     ).offer({ ...pasted, text: "- one" }, refuseText);
 
   beforeAll(() => syncUiPlugins([testHostPlugin(host)]));
   afterAll(() => syncUiPlugins([]));
   beforeEach(() => {
-    deleted.length = 0;
+    places.length = 0;
     carets.length = 0;
+    opened.length = 0;
     accept = Promise.withResolvers();
     show(wire("n.parent", "parent", ["n.source"]), wire("n.source", ""));
   });
 
-  it("stays when the server refuses the tree", async () => {
-    setToastSink(() => {});
+  it("is given to the tree as the row it takes the place of", () => {
     expect(paste()).toBe(true);
-    accept.reject(new Error("refused"));
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(deleted).toEqual([]);
+    expect(places).toEqual([
+      { parent: "n.parent", position: 0, over: { id: "n.source", madeWith: [] } },
+    ]);
   });
 
-  it("stays when the person typed into it before the server answered", async () => {
-    expect(paste()).toBe(true);
-    show(wire("n.parent", "parent", ["n.source"]), wire("n.source", "typed meanwhile"));
-    accept.resolve(["n.made"]);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(deleted).toEqual([]);
-  });
-
-  it("goes once accepted, under the commit's empty-line check", async () => {
-    expect(paste()).toBe(true);
-    accept.resolve(["n.made"]);
-    await expect
-      .poll(() => deleted)
-      .toEqual([{ id: "n.source", draft: { parent: "n.parent", text: "" } }]);
+  it("is one with the values it was made with alone, and none with any other", () => {
+    const doing: PropValue = { t: "ref", v: "o.doing" };
+    const madeWith = [{ field: "f.status", value: doing }];
+    const made: MadeRows = { madeWith: () => madeWith, retain: () => undefined };
+    const row = { ...wire("n.source", ""), props: { "f.status": [doing] } };
+    show(wire("n.parent", "parent", ["n.source"]), row);
+    paste(made);
+    paste();
+    expect(places).toEqual([
+      { parent: "n.parent", position: 0, over: { id: "n.source", madeWith } },
+      { parent: "n.parent", position: 1 },
+    ]);
   });
 
   it("gives the caret to the server's last row once that row reaches the page", async () => {
     expect(paste()).toBe(true);
-    accept.resolve(["n.server-made"]);
-    await expect.poll(() => deleted.length).toBe(1);
+    accept.resolve({ ids: ["n.server-made"], text: [] });
+    await new Promise((resolve) => setTimeout(resolve, 10));
     expect(carets).toEqual([]);
     show(wire("n.parent", "parent", ["n.server-made"]), wire("n.server-made", "one"));
     // At the end of its text, as typing on would continue it.
     await expect.poll(() => carets).toEqual([["n.server-made", 3]]);
   });
+
+  it("draws every row it made, and tells which of its words stayed text", async () => {
+    const told: [string, string][] = [];
+    setToastSink((message, kind) => told.push([message, kind]));
+    show(
+      wire("n.parent", "parent", ["n.a"]),
+      wire("n.a", "a #123", ["n.b"]),
+      wire("n.b", "b #design"),
+    );
+    expect(paste()).toBe(true);
+    accept.resolve({
+      ids: ["n.a", "n.b"],
+      text: [
+        { kind: "tag", text: "#123" },
+        { kind: "tag", text: "#design" },
+      ],
+    });
+    await expect.poll(() => carets).toEqual([["n.b", 9]]);
+    expect(opened).toEqual(["n.a", "n.b"]);
+    expect(told).toEqual([
+      ["Pasted 2 nodes. #123 and #design are not tags here, so they stayed as text.", "info"],
+    ]);
+  });
+
+  it.each([
+    { went: "typed on in the same row", by: "keydown", caret: [] },
+    { went: "dictated on in the same row", by: "beforeinput", caret: [] },
+    { went: "pressed another row", by: "pointerdown", caret: [] },
+    {
+      went: "done nothing, though the page moved the focus,",
+      by: "focusin",
+      caret: [["n.made", 3]],
+    },
+  ])(
+    "moves the caret for a person who has $went before the server answered to: $caret",
+    async ({ by, caret }) => {
+      expect(paste()).toBe(true);
+      document.body.dispatchEvent(new Event(by, { bubbles: true }));
+      accept.resolve({ ids: ["n.made"], text: [] });
+      show(wire("n.parent", "parent", ["n.made"]), wire("n.made", "one"));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(carets).toEqual(caret);
+    },
+  );
 });

@@ -1,0 +1,8 @@
+{
+  "reason": "A trace says why it found nothing by the names of its ends, never their ids: the words are in @kb/graph, which the CLI's kb trace reads (351 bytes).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 351
+    }
+  }
+}

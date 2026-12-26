@@ -28,8 +28,9 @@ import {
   present,
   relationFieldFit,
   relationMisfit,
-  resolveFieldId,
-  type KbNode,
+  type StoredGraph,
+  resolveFieldIn,
+  StoreState,
 } from "@kb/model";
 import {
   CANVAS_ALIGN_EDGES,
@@ -96,7 +97,7 @@ import {
   readableEffect,
   readableQueryEffect,
   readCanvasEffect,
-  withPropOps,
+  withPropEdits,
   type CanvasFail,
   type CanvasWrite,
 } from "./write.ts";
@@ -475,7 +476,7 @@ const arrangeOutput = z.object({
 
 /** What a node's first value of `fieldId` orders a layer by: a number, else its words. */
 function layerValue(
-  nodes: ReadonlyMap<string, KbNode>,
+  nodes: Pick<StoredGraph, "get">,
   nodeId: string | undefined,
   fieldId: string,
 ): CanvasLayerValue | undefined {
@@ -490,12 +491,11 @@ const canvasArrangeEffect = Effect.fn("ext.canvas.arrange")(function* (
   input: z.infer<typeof arrangeInput>,
 ): Effect.fn.Return<z.infer<typeof arrangeOutput>, CanvasFail, WriteEnv> {
   const { layout, order, flip, field } = input;
-  const written = yield* commitCanvasEffect(input.canvasId, (graph) =>
+  const written = yield* commitCanvasEffect(input.canvasId, (stored) =>
     Effect.gen(function* () {
       const before = yield* readCanvasEffect(input.canvasId);
       const fieldId =
-        field === undefined ? undefined : yield* canvasStep(() => resolveFieldId(graph, field));
-      const nodes = new Map(graph.map((node) => [node.id, node]));
+        field === undefined ? undefined : yield* canvasStep(() => resolveFieldIn(stored, field));
       const doc = yield* canvasStep(() => {
         requireItems(before, input.ids);
         if (order !== undefined) return orderItems(before, input.ids, order);
@@ -508,7 +508,7 @@ const canvasArrangeEffect = Effect.fn("ext.canvas.arrange")(function* (
           ...(input.axis === undefined ? {} : { axis: input.axis }),
           ...(fieldId === undefined
             ? {}
-            : { layerOf: (item: CanvasNode) => layerValue(nodes, item.nodeId, fieldId) }),
+            : { layerOf: (item: CanvasNode) => layerValue(stored, item.nodeId, fieldId) }),
         });
       });
       return { doc };
@@ -579,7 +579,7 @@ const bindableFieldEffect = Effect.fn("ext.canvas.connect.bind")(function* (
   const readable = yield* readableEffect();
   const runQuery = yield* readableQueryEffect();
   return yield* canvasStep(() => {
-    const fieldId = resolveFieldId(readable, field);
+    const fieldId = resolveFieldIn(StoreState.of(readable), field);
     if (target === undefined) return fieldId;
     const byId = new Map(readable.map((node) => [node.id, node]));
     const fieldNode = byId.get(fieldId);
@@ -591,20 +591,20 @@ const bindableFieldEffect = Effect.fn("ext.canvas.connect.bind")(function* (
 });
 
 function bindWrite(
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   edge: CanvasEdge,
   fieldId: string | undefined,
 ): Pick<CanvasWrite, "also"> {
   const link = edge.kbLink;
   if (fieldId === undefined || link === undefined) return {};
-  const source = nodes.find((node) => node.id === link.sourceNodeId);
+  const source = stored.get(link.sourceNodeId);
   const held = (source?.props[fieldId] ?? []).some(
     (value) => value.t === "ref" && value.v === link.targetNodeId,
   );
   if (held) return {};
-  const set = [{ field: fieldId, value: { t: "ref" as const, v: link.targetNodeId } }];
+  const setProps = [{ field: fieldId, value: { t: "ref" as const, v: link.targetNodeId } }];
   return {
-    also: (at) => [withPropOps(nodes, link.sourceNodeId, { set }, at)],
+    also: (at) => [withPropEdits(stored, link.sourceNodeId, { setProps }, at)],
   };
 }
 
@@ -631,7 +631,7 @@ const canvasConnectEffect = Effect.fn("ext.canvas.connect")(function* (
   const bind = input.bind;
   const id = yield* freshId;
   const bindingId = yield* freshId;
-  const written = yield* commitCanvasEffect(input.canvasId, (nodes) =>
+  const written = yield* commitCanvasEffect(input.canvasId, (stored) =>
     Effect.gen(function* () {
       const before = yield* readCanvasEffect(input.canvasId);
       const arrival = before.nodes.find((item) => item.id === input.to)?.nodeId;
@@ -646,7 +646,7 @@ const canvasConnectEffect = Effect.fn("ext.canvas.connect")(function* (
           ...(fieldId === undefined ? {} : { bindField: fieldId }),
         }),
       );
-      return { doc, edge, fieldId, ...bindWrite(nodes, edge, fieldId) };
+      return { doc, edge, fieldId, ...bindWrite(stored, edge, fieldId) };
     }),
   );
   const { edge, fieldId } = written.planned;
@@ -757,13 +757,13 @@ const canvasPromoteEffect = Effect.fn("ext.canvas.promote")(function* (
   const nodeId = input.nodeId ?? (yield* freshId);
   // The node and the card that shows it are one transaction: a failed canvas
   // write leaves no node behind, and the pair is one step of history.
-  const written = yield* commitCanvasEffect(input.canvasId, (nodes) =>
+  const written = yield* commitCanvasEffect(input.canvasId, (stored) =>
     Effect.gen(function* () {
       const before = yield* readCanvasEffect(input.canvasId);
       // A locked card is promoted too: it changes what the card shows, not where
       // it stands, as the inspector's words and node stay editable on one.
       const text = yield* canvasStep(() => promotableText(before, input.id));
-      const planned = yield* planAddEffect(nodes, { text }, nodeId);
+      const planned = yield* planAddEffect(stored, { text }, nodeId);
       const doc = yield* canvasStep(() => promoteItem(before, input.id, nodeId));
       return { doc, also: () => planned.upserts };
     }),

@@ -72,7 +72,7 @@ export function BackdropCorner({
           type="button"
           {...contributionMark([BackdropActionPoint, id])}
           style={{ height: CORNER_HEIGHT }}
-          className="flex items-center gap-1.5 rounded-md border border-foreground/10 bg-popover/85 px-2.5 text-meta text-foreground/75 shadow-lifted backdrop-blur-md hover:text-foreground focus-visible:outline focus-visible:outline-primary"
+          className="flex items-center gap-1.5 rounded-md border border-foreground/10 bg-popover px-2.5 text-meta text-muted-foreground shadow-lifted hover:text-foreground"
           onClick={() => {
             onClose();
             run(backdrop);

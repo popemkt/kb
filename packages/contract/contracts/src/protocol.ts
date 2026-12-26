@@ -24,7 +24,7 @@ import { ScreenAckSchema, ScreenCommandSchema, ScreenStateSchema } from "./scree
  * The wire's fingerprint is recorded with it in
  * `packages/app/server/tests/wire-protocol.test.ts`.
  */
-export const WIRE_PROTOCOL = 14;
+export const WIRE_PROTOCOL = 15;
 
 /**
  * Which kb this is, as `kb --version --json` prints it: its version, and the
@@ -35,16 +35,24 @@ export const WIRE_PROTOCOL = 14;
 export const KbVersionSchema = z.object({ version: z.string(), protocol: z.number().int() });
 export type KbVersion = z.infer<typeof KbVersionSchema>;
 
+/**
+ * The schema of what a store holds and kb reads only in part: `shape`, and
+ * beside it the keys a later kb wrote, carried as they are. A type names the
+ * keys kb knows, as `KbNode` does.
+ */
+const kept = <S extends z.core.$ZodShape>(shape: S): z.ZodObject<S> => z.looseObject(shape);
+
 /** A prop value as the wire carries it. */
-export const PropValueSchema = z.union([
-  z.object({ t: z.literal("str"), v: z.string() }),
-  z.object({ t: z.literal("num"), v: z.number() }),
-  z.object({ t: z.literal("bool"), v: z.boolean() }),
-  z.object({ t: z.literal("date"), v: z.string() }),
-  z.object({ t: z.literal("ref"), v: z.string() }),
+export const PropValueSchema = z.discriminatedUnion("t", [
+  kept({ t: z.literal("str"), v: z.string() }),
+  kept({ t: z.literal("num"), v: z.number() }),
+  kept({ t: z.literal("bool"), v: z.boolean() }),
+  kept({ t: z.literal("date"), v: z.string() }),
+  kept({ t: z.literal("ref"), v: z.string() }),
 ]);
 
-export const WireNodeSchema = z.object({
+/** A node as the wire carries it: as the store holds it, every key of it. */
+export const WireNodeSchema = kept({
   id: z.string(),
   text: z.string(),
   props: z.record(z.string(), z.array(PropValueSchema)),
@@ -187,7 +195,7 @@ export const ServerMessageSchema = z.discriminatedUnion("op", [
     embedding: EmbeddingSchema.optional(),
   }),
   /** Node-level delta after a store change (from any surface: UI, CLI,
-   * MCP, agents). Clients transact this into their local DataScript. */
+   * MCP, agents). Clients apply it to their own index. */
   z.object({
     op: z.literal("tx"),
     rev: z.number().int(),

@@ -12,6 +12,9 @@
  * A backdrop no declaration lists, or one the slot passes over, or one only
  * kb's own family could contribute, fails here.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -57,6 +60,7 @@ import {
   BACKDROP_CUE_LABELS,
   decodeBackdrop,
   BackdropPoint,
+  backdropClassAt,
   provideBackdrop,
   type BackdropProps,
 } from "@kb/appearance-kit";
@@ -77,12 +81,18 @@ import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { useGraphStore } from "@/stores/graph.store";
 import { providePageEditor } from "@/stores/page-editor";
+import { PAGE_SHEETS } from "@/test-support/design-systems";
 import { HeadFrame, PaneWithHead } from "@/test-support/page-head";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { BROWSER_EXTENSIONS } from "@/ui-plugins";
 import { loadExamplePageHalf } from "@/test-support/example-page-half";
+import { until } from "@/test-support/until";
 
 const AT = "2026-01-01T00:00:00.000Z";
+const TOKENS = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "tokens.css"),
+  "utf8",
+);
 const CORE = extensionNodeId("core");
 
 /** A plugin's own backdrop: it shows what it was handed, so the slot's props can be read back. */
@@ -218,15 +228,6 @@ function settingsOf(
   };
 }
 
-/** Wait, inside act, until `landed` holds (a lazy chunk has loaded), for at most a second. */
-async function settle(landed: () => boolean): Promise<void> {
-  for (let tries = 0; tries < 100 && !landed(); tries += 1) {
-    await act(async () => {
-      await new Promise((done) => setTimeout(done, 10));
-    });
-  }
-}
-
 /** Every backdrop the page's kernel holds now. */
 const backdrops = () => currentContributions(BackdropPoint);
 
@@ -307,6 +308,24 @@ describe("every contributed page-head backdrop", () => {
           );
         }
       }
+    }
+  });
+
+  it("ends above the first outline row that wears no halo", () => {
+    // The narrowest page: a head keeps 24vw of space over its rows there, and its frame no less height.
+    const narrowest = 0.24 * 320;
+    const reached = Array.from({ length: 100 }, (_, at) => backdropClassAt(at)).findIndex(Boolean);
+    expect(reached).toBeGreaterThan(0);
+    const row = Number(/--kb-row-h:\s*calc\((\d+)px \* var\(--density\)\)/.exec(TOKENS)?.[1]);
+    const dense = Math.min(
+      ...[...PAGE_SHEETS.systems.keys()].map((id) =>
+        Number(PAGE_SHEETS.resolve(id, "light", "--density")),
+      ),
+    );
+    for (const { value } of backdrops()) {
+      const { space, minSpace = 0, height, offset } = value.presentation;
+      const above = Math.max(minSpace, Math.min(space, narrowest));
+      expect(offset + height - above, value.key.id).toBeLessThanOrEqual(reached * row * dense);
     }
   });
 
@@ -703,7 +722,7 @@ describe("every contributed page-head backdrop", () => {
       root = createRoot(container);
       act(() => root.render(createElement(SettingsPage, { part: "appearance" })));
       // The gallery and its cards load behind lazy(): wait, inside act, until the cards have landed.
-      await settle(
+      await until(
         () =>
           container.querySelectorAll(
             `[data-setting="${SYSTEM_IDS.backdropField}"] [data-option-card]`,
@@ -759,7 +778,7 @@ describe("every contributed page-head backdrop", () => {
       const own = createRoot(host);
       try {
         act(() => own.render(createElement(BackdropPreview, { id: PLAIN_KEY.id, size: "card" })));
-        await settle(() => host.querySelector("[data-plain]") !== null);
+        await until(() => host.querySelector("[data-plain]") !== null);
         const drawn = host.querySelector<HTMLElement>("[data-plain]");
         expect(drawn?.closest('[data-motion="reduced"]')).not.toBeNull();
         expect(drawn?.dataset.still).toBe("true");

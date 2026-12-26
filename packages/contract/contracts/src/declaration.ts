@@ -5,8 +5,6 @@ import {
   shortcutGroupId,
   keyTargetNodeId,
   keyboardIn,
-  keyboardShortcutIds,
-  keyboardCommandIds,
   type KeyboardDefinition,
 } from "@kb/keybindings";
 import type { PointDefinition } from "./point-definitions.ts";
@@ -215,8 +213,9 @@ interface HostPart {
 
 /** A family's declaration, as written in its shared package. */
 export function defineExtension(declaration: ExtensionDeclaration): ExtensionDeclaration {
-  const keyboard = declaration.keyboard;
+  const { name, keyboard, files } = declaration;
   if (keyboard === undefined) return declaration;
+  let filed: ExtensionDeclaration["files"];
   return {
     ...declaration,
     keyboard: {
@@ -233,20 +232,22 @@ export function defineExtension(declaration: ExtensionDeclaration): ExtensionDec
         },
       })),
     },
-    seed: (at) => [
-      ...(declaration.seed?.(at) ?? []),
-      ...keyboardNodes(declaration.name, keyboard, at),
-    ],
-    files: {
-      ...declaration.files,
-      [extensionNodeId(declaration.name)]: [
-        ...(declaration.files?.[extensionNodeId(declaration.name)] ?? []),
-        ...keyboardCommandIds(declaration.name, keyboard),
-      ],
-      [SHORTCUT_IDS.parent]: [
-        ...(declaration.files?.[SHORTCUT_IDS.parent] ?? []),
-        ...keyboardShortcutIds(declaration.name, keyboard),
-      ],
+    seed: (at) => {
+      const { shortcuts, commands } = keyboardNodes(name, keyboard, at);
+      return [...(declaration.seed?.(at) ?? []), ...shortcuts, ...commands];
+    },
+    /** Derived when a seed is first folded, not by every process that loads the declaration. */
+    get files() {
+      if (filed !== undefined) return filed;
+      const { shortcuts, commands } = keyboardNodes(name, keyboard, "");
+      const own = extensionNodeId(name);
+      const list = SHORTCUT_IDS.parent;
+      filed = {
+        ...files,
+        [own]: [...(files?.[own] ?? []), ...commands.map(({ id }) => id)],
+        [list]: [...(files?.[list] ?? []), ...shortcuts.map(({ id }) => id)],
+      };
+      return filed;
     },
   };
 }

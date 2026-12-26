@@ -1,73 +1,36 @@
 import { useState } from "react";
-import type { CanvasFileNode } from "@kb/canvas";
-import { assetSrcUrl, cn } from "@kb/ui-sdk";
-import { classifyCardPointer } from "./card-pointer";
+import { pictureBox, type CanvasFileNode } from "@kb/canvas";
+import { assetSrcUrl } from "@kb/ui-sdk";
+import { BareCard, CardFrame, type CardHold } from "./canvas-card-frame";
+import { outlineRadius } from "./canvas-dom-paint";
 import type { FaceLayout } from "./canvas-face";
-import { CanvasCardHandles } from "./canvas-card-handles";
-import type { CanvasCorner } from "./canvas-resize-handles";
 
 interface ImageCardProps extends Pick<FaceLayout, "box"> {
   card: CanvasFileNode;
-  selected: boolean;
-  onSelect: () => void;
-  onMoveStart: (e: React.PointerEvent) => void;
-  onResizeStart: (e: React.PointerEvent, corner: CanvasCorner) => void;
-  onRotateStart: (e: React.PointerEvent) => void;
-  onPortDown: (side: "left" | "right" | "top" | "bottom", e: React.PointerEvent) => void;
+  hold: CardHold;
 }
 
 /**
- * An image item: its picture filling its face, served from the asset route
+ * An image item: its picture filling its card, served from the asset route
  * as markdown media is (`assetSrcUrl`). It has no editor. An asset that is
- * gone — the assets folder is backup-owned and never committed — shows as
- * missing rather than as a broken picture.
+ * gone — the assets folder is backup-owned and never committed — is said to
+ * be missing rather than shown as a broken picture.
  */
-export function ImageCard({
-  card,
-  box,
-  selected,
-  onSelect,
-  onMoveStart,
-  onResizeStart,
-  onRotateStart,
-  onPortDown,
-}: ImageCardProps) {
+export function ImageCard({ card, box, hold }: ImageCardProps) {
   const src = assetSrcUrl(card.file);
   const [failed, setFailed] = useState<string | null>(null);
+  if (failed === src) return <BareCard card={card} box={box} hold={hold} />;
+  const { x, y, width, height, radius } = pictureBox(card, outlineRadius(card));
   return (
-    <div
-      className={cn(
-        "group/card absolute rounded-md border bg-background shadow-raised",
-        selected ? "border-primary/70 ring-2 ring-primary/15" : "border-foreground/12",
-      )}
-      style={box}
-      onPointerDown={(e) => {
-        if (classifyCardPointer(e.target, undefined) === "chrome") return;
-        e.stopPropagation();
-        onSelect();
-        onMoveStart(e);
-      }}
-    >
-      {failed === src ? (
-        <div className="flex h-full w-full items-center justify-center px-2 text-label text-foreground/40">
-          missing image
-        </div>
-      ) : (
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          className="pointer-events-none h-full w-full rounded-md object-cover"
-          onError={() => setFailed(src)}
-        />
-      )}
-      <CanvasCardHandles
-        card={card}
-        selected={selected}
-        onPortDown={onPortDown}
-        onResizeStart={onResizeStart}
-        onRotateStart={onRotateStart}
+    <CardFrame card={card} box={box} hold={hold}>
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        className="pointer-events-none absolute object-cover"
+        style={{ left: x, top: y, width, height, borderRadius: radius }}
+        onError={() => setFailed(src)}
       />
-    </div>
+    </CardFrame>
   );
 }

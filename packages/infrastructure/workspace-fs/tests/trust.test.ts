@@ -28,7 +28,7 @@ function on<A>(
   machine: string,
   use: (trust: CodeTrust["Service"]) => Effect.Effect<A, DomainError>,
 ) {
-  const layer = codeTrustLayer(machine).pipe(Layer.provide(BunFileSystem.layer));
+  const layer = codeTrustLayer(() => machine).pipe(Layer.provide(BunFileSystem.layer));
   return Effect.runPromise(
     Effect.gen(function* () {
       return yield* use(yield* CodeTrust);
@@ -110,7 +110,7 @@ describe("code trust on disk", () => {
       await Effect.runPromise(Effect.gen(function* () {
         const trust = yield* CodeTrust;
         for (const digest of ${JSON.stringify(digests)}.slice(${start},${start + 6})) yield* trust.trust(digest);
-      }).pipe(Effect.provide(codeTrustLayer("mac-1").pipe(Layer.provide(BunFileSystem.layer)))));
+      }).pipe(Effect.provide(codeTrustLayer(()=>"mac-1").pipe(Layer.provide(BunFileSystem.layer)))));
     `,
         ],
         {
@@ -139,6 +139,22 @@ describe("code trust on disk", () => {
   test("a record made on another machine trusts nothing here", async () => {
     await on("mac-1", (t) => t.trust(A));
     expect(await on("mac-2", (t) => t.trusted([A]))).toEqual([]);
+  });
+
+  test("a machine renamed while the port is held is the one named now", async () => {
+    let name = "mac-1";
+    const layer = codeTrustLayer(() => name).pipe(Layer.provide(BunFileSystem.layer));
+    const held = Effect.gen(function* () {
+      const trust = yield* CodeTrust;
+      yield* trust.trust(A);
+      name = "mac-2";
+      const afterRename = yield* trust.trusted([A]);
+      yield* trust.trust(A);
+      return [afterRename, yield* trust.trusted([A])];
+    }).pipe(Effect.provide(layer));
+    expect(await Effect.runPromise(held)).toEqual([[], [A]]);
+    // What a port made now reads is what the held one wrote.
+    expect(await on("mac-2", (t) => t.trusted([A]))).toEqual([A]);
   });
 
   test("untrusting drops this machine's record alone", async () => {

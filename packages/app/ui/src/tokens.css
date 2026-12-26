@@ -40,17 +40,112 @@
   --tag-weight: var(--font-weight-ui, 500);
   /* A field row's label column, from the text column to the value column. */
   --kb-field-label: 120px;
-  /* How far into a horizontal scroller an edge that hides more fades. */
+  /* A card's label column: a card is narrow, so its values get the room. */
+  --kb-card-label: 92px;
+  /* How far into a scroller an edge that hides more fades. */
   --kb-edge-fade: calc(48px * var(--density));
-  /* Settings' label column: a setting's name is a sentence, drawn whole. */
+  /* Settings' label column, where the screen is wide: a setting's name is a sentence, drawn whole. */
   --kb-setting-label: 200px;
+  /* A view's settings' label column: a setting's name there is a word or two. */
+  --kb-view-setting-label: 136px;
+  /* What a tint that words stand on (a chip's, a code pill's) is laid on: whatever is under it. */
+  --tint-ground: transparent;
 }
 
 @layer components {
-  /* A setting's row: its name column is Settings' own, and a name too long
-   * for it wraps instead of being cut short (FieldName in @kb/ui-sdk). */
+  /* Where a value's remove and add stand (ValueItem in @kb/outline-ui), on
+   * every surface: at the end of the value's first line, inside its own
+   * column, never past the row's end or in the next cell. Nothing here asks
+   * whether they show: no width, margin or place changes with the pointer.
+   * Each keeps its width there, unless they are laid over the value. */
+  .kb-value-actions {
+    --kb-action-gap: 0px;
+
+    position: relative;
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+
+    @media (pointer: coarse) {
+      --kb-action-gap: --spacing(6);
+    }
+
+    & > * {
+      flex: none;
+      margin-inline-start: var(--kb-action-gap);
+    }
+  }
+
+  /* Chips stand side by side, and room kept for the add would cut their
+   * names or send the last of them to a line of its own. So a chip's actions
+   * lie over its end, its remove on its corner, and the add of the last one
+   * stands after it as far as its line has room. They go with the chip: while
+   * the picker stands in its place there are none. */
+  [data-layout="inline"] > * {
+    @apply kb-actions-over;
+
+    &:has([data-add-value]) {
+      flex-grow: 1;
+      & > .kb-value-actions {
+        flex-grow: 1;
+        max-width: --spacing(7);
+        @media (pointer: coarse) {
+          max-width: --spacing(13);
+        }
+      }
+    }
+
+    &:has([data-editing]) > .kb-value-actions {
+      display: none;
+    }
+  }
+
+  /* The ground of an action laid over words (`kb-laid-ground`) where it is not
+   * the page's bare one: under the tint of a table's row pointed at, or of a
+   * value the keys are on (their `bg-*` classes; card-values.e2e.ts holds
+   * these to them). Said to the actions alone, so pointing at a row styles
+   * them and not all it holds. */
+  tr:hover :is(.kb-value-actions, [data-row-actions]) {
+    --laid-ground: color-mix(in srgb, var(--foreground) 2%, var(--background));
+  }
+  [data-field-value]:has([data-value-slot]:focus) > .kb-value-actions {
+    --laid-ground: color-mix(in srgb, var(--primary) 8%, var(--background));
+  }
+
+  /* A card of a board or a cards view (ViewCard in @kb/collections-ui) is
+   * narrow: its values take the room of the label and of their actions. */
+  .view-card {
+    --kb-field-label: var(--kb-card-label);
+
+    & [data-layout="stack"] > * {
+      @apply kb-actions-over;
+    }
+  }
+
+  /* Where nothing hovers, an action shows only once its field holds the
+   * focus, so room kept for one at rest is room no value could use. */
+  @media (hover: none) {
+    [data-layout="stack"] > * {
+      @apply kb-actions-over;
+    }
+  }
+
+  /* The Settings page: every row's name, a setting's and a device's alike,
+   * stands in one column, Settings' own, and wraps where it is too long
+   * (FieldName in @kb/ui-sdk). On a narrow screen the column is a field's
+   * ordinary one, which leaves the values their room. */
   .kb-setting {
-    --kb-field-label: var(--kb-setting-label);
+    --kb-field-name-space: normal;
+
+    @media (width >= 48rem) {
+      --kb-field-label: var(--kb-setting-label);
+    }
+  }
+
+  /* A view's settings (ViewSettingsPopoverHost in @kb/outline-ui): their
+   * names are drawn whole too, in the column a popover has room for. */
+  .kb-view-settings {
+    --kb-field-label: var(--kb-view-setting-label);
     --kb-field-name-space: normal;
   }
 
@@ -80,6 +175,12 @@
     word-break: break-all;
   }
 
+  /* Text held to some lines cuts what stands outside it, so what is focused in
+   * it draws the page's ring (`kb-ring`) inside its own box. */
+  :is(.kb-text-clamp, [class*="line-clamp-"]) :focus-visible {
+    outline-offset: -2px;
+  }
+
   .kb-chip,
   .kb-tag {
     font-size: var(--type-tag);
@@ -105,29 +206,53 @@
     font-variation-settings: var(--display-variation);
   }
 
-  /* A horizontal scroller fades the edges past which more of its content
-   * lies, so a board's columns are seen to go on. `useEdgeFade`
-   * (`@kb/ui-sdk`, which names this class as `EDGE_FADE_CLASS`) measures
-   * which edges hide more and marks them; an edge with nothing past it has
-   * no fade. The mask reads only alpha, so the ink is any opaque one. */
+  /* A scroller fades the edges past which more of its content lies, so what
+   * is cut there is seen to go on. `useEdgeFade` (`@kb/ui-sdk`, which names
+   * this class as `EDGE_FADE_CLASS`) measures which edges hide more and marks
+   * them; an edge with nothing past it has no fade. A fade takes at most a
+   * fifth of the box, so a small one, a day of a month, keeps its words. What
+   * the keys or a link bring into view stops clear of it; what is pressed
+   * stays under the pointer (`data-pressed`). The mask reads only alpha, so
+   * the ink is any opaque one. */
   .kb-edge-fade {
+    --edge-fade: min(var(--kb-edge-fade), 20%);
     --edge-fade-start: 0px;
     --edge-fade-end: 0px;
+    --edge-fade-above: 0px;
+    --edge-fade-below: 0px;
+  }
+  .kb-edge-fade:not([data-pressed]) {
+    scroll-padding: var(--edge-fade);
   }
   .kb-edge-fade[data-more-start] {
-    --edge-fade-start: var(--kb-edge-fade);
+    --edge-fade-start: var(--edge-fade);
   }
   .kb-edge-fade[data-more-end] {
-    --edge-fade-end: var(--kb-edge-fade);
+    --edge-fade-end: var(--edge-fade);
   }
-  .kb-edge-fade:is([data-more-start], [data-more-end]) {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      var(--foreground) var(--edge-fade-start),
-      var(--foreground) calc(100% - var(--edge-fade-end)),
-      transparent
-    );
+  .kb-edge-fade[data-more-above] {
+    --edge-fade-above: var(--edge-fade);
+  }
+  .kb-edge-fade[data-more-below] {
+    --edge-fade-below: var(--edge-fade);
+  }
+  .kb-edge-fade:is([data-more-start], [data-more-end], [data-more-above], [data-more-below]) {
+    mask-image:
+      linear-gradient(
+        to right,
+        transparent,
+        var(--foreground) var(--edge-fade-start),
+        var(--foreground) calc(100% - var(--edge-fade-end)),
+        transparent
+      ),
+      linear-gradient(
+        to bottom,
+        transparent,
+        var(--foreground) var(--edge-fade-above),
+        var(--foreground) calc(100% - var(--edge-fade-below)),
+        transparent
+      );
+    mask-composite: intersect;
   }
 
   /* A section label: small capitals over a group (References, Pinned, a
@@ -141,9 +266,12 @@
     -webkit-text-fill-color: var(--label-ink);
   }
 
-  /* The command palette's mark, before its input (`--palette-mark`). */
+  /* The command palette's mark, before its input (`--palette-mark`). The
+   * mark and its bar each bring the space before them, so where a system
+   * draws neither the input starts on the column of the names under it. */
   .kb-palette-mark::before {
     content: var(--palette-mark);
+    margin-inline-start: 0.5rem;
   }
 
   .kb-palette-mark::after {
@@ -193,44 +321,122 @@
     );
   }
   /*
-   * A page head's halo (`HeadBand`): the page's ground hugging each glyph
-   * of the head's rows over a backdrop. A tight ring keeps the letter's
-   * edge, a wider soft one quiets the backdrop just behind the word. Text
-   * inherits the shadow; a control is given it too, since the browser's own
-   * stylesheet gives a button, an input, a select and a textarea none. Icons
-   * take the same ring as a filter.
+   * The halo of what stands over a page's backdrop (`PageBackdrop`): the
+   * page's ground hugging each glyph and icon. Tight rings, laid over one
+   * another, keep a letter's edge on the page's own ground however bright the
+   * picture under it is, and a wide soft one quiets the picture just behind
+   * the word; nothing further off is touched. The head's first row wears it,
+   * and the page under the head's space.
+   * Text inherits it, a control's too (the browser's own stylesheet gives a
+   * button, an input, a select and a textarea none). An icon, a shape filled
+   * with the ink, is edged with the page's ground under its fill, which is as
+   * strong round a thin arrow as round a letter. A link's outward mark is no
+   * text and no icon, so its link lays a spot of that ground behind it.
    */
-  .kb-head-halo {
-    --head-halo-ring: color-mix(in srgb, var(--background) 85%, transparent);
-    --head-halo-glow: color-mix(in srgb, var(--background) 55%, transparent);
+  .kb-over-backdrop {
+    --halo-glow: color-mix(in srgb, var(--background) 60%, transparent);
+    --halo:
+      0 0 1px var(--background), 0 0 1px var(--background), 0 0 1px var(--background),
+      0 0 3px var(--background), 0 0 3px var(--background), 0 0 6px var(--background),
+      0 0 14px var(--halo-glow);
+    --icon-halo: var(--background);
+    --link-halo: radial-gradient(closest-side, var(--background) 70%, transparent) right -0.2em
+      center / 1.2em 1.2em no-repeat;
+    --tint-ground: var(--background);
+    text-shadow: var(--halo);
+
+    & :where(button, input, select, textarea) {
+      text-shadow: var(--halo);
+    }
+    /* In the units of an icon's own 256 square, half of it outside the shape. */
+    & :where(svg[fill="currentColor"]) {
+      overflow: visible;
+      stroke: var(--icon-halo);
+      stroke-width: 40;
+      stroke-linejoin: round;
+      paint-order: stroke;
+    }
+    & :where(.kb-md-link) {
+      background: var(--link-halo);
+    }
   }
-  .kb-head-halo,
-  .kb-head-halo :where(button, input, select, textarea) {
-    text-shadow:
-      0 0 1px var(--head-halo-ring),
-      0 0 4px var(--head-halo-ring),
-      0 0 14px var(--head-halo-glow);
+  /*
+   * What the backdrop cannot reach draws none, so it costs nothing to paint:
+   * what stands on a ground of its own (a table, a calendar, a card, the
+   * choice that is on), and the rows of a list that lie below the tallest
+   * backdrop's foot, with all they hold (`backdropClassAt`).
+   */
+  .kb-over-backdrop
+    :is(.bg-background, .bg-card, .bg-popover, .bg-primary, .bg-secondary, .bg-muted, .bg-accent),
+  .kb-clear-of-backdrop {
+    --tint-ground: transparent;
+    @apply kb-no-halo;
   }
-  .kb-head-halo svg {
-    filter: drop-shadow(0 0 1.5px var(--head-halo-ring)) drop-shadow(0 0 6px var(--head-halo-glow));
+  /*
+   * A chip and a piece of code are a ground of their own too: a tint. Over a
+   * backdrop the tint is laid on the page's ground (`--tint-ground`), so
+   * their words read as they do anywhere, and a glow of the page's ground
+   * round each letter would only blotch it.
+   */
+  .kb-tag,
+  .kb-md-code,
+  .kb-md-pre {
+    @apply kb-no-halo;
   }
+  /* A node's tags, side by side (TagChipGroup in @kb/ui-sdk). A line of
+   * chips is one line of text tall, so chips stand on the middle of the line
+   * they share with words and wrap in the text's own rhythm. */
+  .kb-tag-group {
+    row-gap: calc(var(--kb-text-line) - var(--tag-h));
+    padding-block: calc((var(--kb-text-line) - var(--tag-h)) / 2);
+  }
+
   /*
    * Trailing chips ride the first line of the node text and let later lines
    * run full width (Tana). A float — not a flex sibling — is what makes that
    * true: a flex sibling narrows every line of a wrapped node, including the
    * ones the chip never touches. The float is only as tall as one line box,
-   * so exactly one line is displaced.
+   * so exactly one line is displaced; a node with enough tags to wrap grows
+   * the float and displaces a second, which is the truthful outcome rather
+   * than pills over the text.
+   *
+   * The words keep at least half their line. The chips are as wide as they
+   * need up to that, and end where the line ends, wrapped or not.
    */
   .kb-text-trailing {
     float: right;
+    max-width: 50%;
     margin-left: 0.375rem;
-    /* Content-sized on purpose. One row of pills is shorter than one line box
-     * (--tag-h < --kb-text-line), so exactly one line yields; a node carrying
-     * enough tags to wrap grows the float and displaces a second line, which
-     * is the truthful outcome rather than pills overlapping the text. The
-     * remainder of the line box is split top and bottom so a single row of
-     * pills sits centred on the line it displaces. */
-    margin-top: calc((var(--kb-text-line) - var(--tag-h)) / 2);
+
+    & > .kb-tag-group {
+      justify-content: flex-end;
+    }
+  }
+
+  /*
+   * The words of a linked row, whose chips stand beside them and not in
+   * their first line: a column of its own, which an action may be laid over.
+   * It keeps what its words need up to half the line, and grows into what
+   * the chips leave, so the chips after short words have the rest. One an
+   * action is laid over keeps the half: at the end of short words' own width
+   * the action would lie on the words. A browser that cannot reckon with the
+   * words' width keeps the chips to the half.
+   */
+  .kb-row-words {
+    flex: 1 1 0;
+    min-width: 0;
+
+    @supports (width: calc-size(auto, size)) {
+      min-width: calc-size(max-content, min(size, 50%));
+
+      &:has(> [data-row-actions]) {
+        min-width: 50%;
+      }
+      & + .kb-text-trailing {
+        min-width: 0;
+        max-width: none;
+      }
+    }
   }
 }
 
@@ -246,14 +452,14 @@
 
 .kb-md-seg[data-md-reveal] > .kb-md-mark {
   display: inline;
-  opacity: 0.4;
+  color: var(--faint-foreground);
 }
 
 /* W2 inline md — inherit .kb-text line-height; tint code; primary refs */
 .kb-md-code {
   font-family: var(--app-font-mono);
   font-size: 0.92em;
-  background: color-mix(in oklch, var(--foreground) 8%, transparent);
+  background: color-mix(in oklch, var(--foreground) 8%, var(--tint-ground));
   border-radius: var(--radius-xs);
   padding: 0.05em 0.28em;
 }
@@ -393,7 +599,7 @@
 .kb-md-doc blockquote {
   padding-inline-start: 0.85em;
   border-inline-start: 3px solid color-mix(in oklch, var(--foreground) 18%, transparent);
-  color: color-mix(in oklch, var(--foreground) 70%, transparent);
+  color: var(--muted-foreground);
 }
 
 .kb-md-doc hr {
@@ -401,6 +607,8 @@
   border-top: var(--border-width) solid var(--border);
 }
 
+/* Fenced code, in a node's text as in a document. A context that holds the
+ * text to one line (`.kb-text-clamp`) reads it as the words of that line. */
 .kb-md-pre {
   position: relative;
   font-family: var(--app-font-mono);
@@ -409,7 +617,7 @@
   white-space: pre;
   overflow-x: auto;
   padding: 0.6em 0.85em;
-  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  background: color-mix(in oklch, var(--foreground) 6%, var(--tint-ground));
   @apply rounded-sm;
 }
 
@@ -420,7 +628,18 @@
   top: 0.3em;
   right: 0.6em;
   font-size: var(--type-caption);
-  color: color-mix(in oklch, var(--foreground) 40%, transparent);
+  color: var(--faint-foreground);
+}
+
+.kb-text-clamp .kb-md-pre {
+  display: inline;
+  padding: 0;
+  font-size: 1em;
+  white-space: nowrap;
+
+  &::before {
+    content: none;
+  }
 }
 
 .kb-md-table {
@@ -453,7 +672,7 @@
 
 .kb-md-front {
   font-size: var(--type-meta);
-  color: color-mix(in oklch, var(--foreground) 50%, transparent);
+  color: var(--faint-foreground);
 }
 
 .kb-md-front > summary {

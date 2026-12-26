@@ -136,6 +136,9 @@ describe("renderInlineMarkdown — one DOM for reading and editing", () => {
     "unmatched ** and ` and [[",
     "line one\nline **two**",
     "ends in a break\n",
+    "see\n```ts\nconst a = `b`;\n```\nthen",
+    "```\nstill typed\n",
+    "```\n```\n",
   ];
 
   it("reads every text back byte for byte", () => {
@@ -287,6 +290,40 @@ describe("editing in place", () => {
     expect(readInlineInput(el, PLAIN_INK).text).toBe("a **bc**");
     expect(el.querySelector("strong")).toBe(strong);
     el.remove();
+  });
+
+  it("draws a fence once, from the first character of its code to its closing line", () => {
+    const text = "```ts\nif [[ a ]]\n  `b`\n```";
+    const el = mounted("");
+    for (let end = 1; end <= text.length; end += 1) {
+      renderInlineMarkdown(el, text.slice(0, end), PLAIN_INK);
+      setCaretSerializedOffset(el, end);
+      expect(getCaretSerializedOffset(el)).toBe(end);
+      const drawn = [...el.querySelectorAll<HTMLElement>("pre, code, a")];
+      expect(drawn.map((node) => `${node.tagName} ${node.dataset["lang"]}`)).toEqual(
+        end <= "```ts\n".length ? [] : ["PRE ts"],
+      );
+    }
+    el.remove();
+  });
+
+  it("gives the caret the line it is on in a fence: the code's last, or the closing one", () => {
+    // Nothing closes it yet: the line a break opened has its box, inside the code.
+    const open = mounted("```\na\n");
+    expect(present(open.querySelector("pre"), "fence").innerHTML).toBe("a\n<br>");
+    expect(open.lastElementChild?.className).toBe("kb-md-seg");
+    setCaretSerializedOffset(open, 6);
+    expect(where()).toBe("a\n@2");
+    open.remove();
+    // Closed: past the code's last break the closing line starts, not another line of code.
+    const closed = mounted("```\na\n```\nb");
+    setCaretSerializedOffset(closed, 6);
+    expect(where()).toBe("```\n@0");
+    setCaretSerializedOffset(closed, 5);
+    expect(where()).toBe("a\n@1");
+    setCaretSerializedOffset(closed, 10);
+    expect(where()).toBe("b@0");
+    closed.remove();
   });
 
   it("ignores which segments are revealed and the host element's own attributes", () => {
@@ -452,13 +489,13 @@ function elementTags(nodes: readonly MdNode[]): string[] {
 // GAP [[01M7HSNPHW2Z613ZR7CC8CM5TW]]: two tables, held to one answer here.
 describe("rich text copy draws what the editor draws", () => {
   it("writes emphasis and code as the editor's elements", () => {
-    const text = "**bold** *italic* `code`";
+    const text = "```ts\nfenced <code>\n```\n**bold** *italic* `code`";
     const written = [
       ...inlineHtml(text, { refs: "label", indent: "spaces", nodeOf: () => undefined }).matchAll(
         /<([a-z]+)>/g,
       ),
     ].map((match) => match[1]);
     expect(written).toEqual(elementTags(inlineNodes(text, PLAIN_INK)));
-    expect(written).toHaveLength(3);
+    expect(written.join(" ")).toBe("pre strong em code");
   });
 });

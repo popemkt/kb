@@ -6,13 +6,10 @@ export function sqliteStorePath(root: string): string {
 }
 
 /**
- * Every file this adapter owns under a root, database first, then the
- * write-ahead log, then the shared-memory index.
- *
- * One list, two readers: a migration deletes all three so that "is a sqlite
- * store present?" has one answer the moment it returns, and the gitignore
- * check names the same files. Spelling `-wal` at each call site is how one of
- * them ends up missing it.
+ * Every file a store is under a root, database first, then the write-ahead
+ * log and its shared-memory index: what a removal takes. What is kept of a
+ * store another file took the place of (`database-file.ts`) is not among
+ * them: it is that store's, and may be all there is of it.
  */
 export function sqliteStoreFiles(root: string): readonly string[] {
   const db = sqliteStorePath(root);

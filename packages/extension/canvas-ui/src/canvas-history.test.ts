@@ -1,15 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { stringifyCanvasDoc, type CanvasDoc } from "@kb/canvas";
+import type { CanvasDoc, CanvasTextNode } from "@kb/canvas";
 import { UNDO_DEPTH } from "@kb/ui-sdk";
-import {
-  adoptStored,
-  canRedo,
-  canUndo,
-  initHistory,
-  pushHistory,
-  redo,
-  undo,
-} from "./canvas-history.ts";
+import { canRedo, canUndo, initHistory, pushHistory, redo, undo } from "./canvas-history.ts";
 
 const d0: CanvasDoc = { nodes: [], edges: [] };
 const d1: CanvasDoc = {
@@ -36,7 +28,7 @@ describe("canvas history", () => {
     let h = initHistory(d0);
     h = pushHistory(h, d1);
     expect(h.present).toBe(d1);
-    expect(h.past).toEqual([d0]);
+    expect(h.past).toEqual([{ from: d0, to: d1 }]);
     expect(canUndo(h)).toBe(true);
     expect(canRedo(h)).toBe(false);
   });
@@ -111,31 +103,36 @@ describe("how far back undo reaches", () => {
     );
     const h = docs.slice(1).reduce(pushHistory, initHistory(docs[0] ?? d0));
     expect(h.past).toHaveLength(UNDO_DEPTH);
-    expect(h.past[0]).toBe(docs[4]);
+    expect(h.past[0]?.from).toBe(docs[4]);
   });
 });
 
-/** A canvas that has written nothing. */
-const none = () => false;
+const item = (id: string, text = "", x = 0): CanvasTextNode => ({
+  id,
+  type: "text",
+  text,
+  x,
+  y: 0,
+  width: 100,
+  height: 60,
+});
+const doc = (...nodes: CanvasDoc["nodes"]): CanvasDoc => ({ nodes, edges: [] });
 
-describe("what the store holds, taken in", () => {
-  test("a late echo of the canvas's own write changes nothing: an undo past it holds", () => {
-    // Wrote d1 then d2, then undid back to d1; d2's echo arrives late.
-    const undone = undo(pushHistory(initHistory(d1), d2));
-    const sent = new Set([stringifyCanvasDoc(d1), stringifyCanvasDoc(d2)]);
-    const h = adoptStored(undone, d2, (content) => sent.has(content));
-    expect(h).toBe(undone);
-    expect(h.future).toHaveLength(1);
+describe("a step over a document someone else edited since", () => {
+  /** Two edits made here: the words of `a`, then its place. */
+  const written = pushHistory(initHistory(d1), doc(item("a", "mine")));
+  const moved = pushHistory(written, doc(item("a", "mine", 40)));
+
+  test("takes back its own edit and no more, each way", () => {
+    const theirs = { ...moved, present: doc(item("a", "mine", 40), item("agent", "theirs")) };
+    const back = undo(theirs);
+    expect(back.present).toEqual(doc(item("a", "mine"), item("agent", "theirs")));
+    expect(undo(back).present).toEqual(doc(item("a"), item("agent", "theirs")));
+    expect(redo(redo(undo(back))).present).toEqual(theirs.present);
   });
 
-  test("an edit made elsewhere — an agent's verb — is one step, which undo takes back", () => {
-    const h = adoptStored(initHistory(d1), d2, none);
-    expect(h.present).toBe(d2);
-    expect(undo(h).present).toBe(d1);
-  });
-
-  test("the store echoing what is shown changes nothing", () => {
-    const h = initHistory(d1);
-    expect(adoptStored(h, { ...d1, nodes: [...d1.nodes] }, none)).toBe(h);
+  test("leaves what they wrote of the words it takes back", () => {
+    const theirs = { ...written, present: doc(item("a", "mine, and theirs")) };
+    expect(undo(theirs).present).toEqual(doc(item("a", ", and theirs")));
   });
 });

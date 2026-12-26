@@ -9,7 +9,7 @@ import {
 import { ROUTINE_TAGS, type CalendarIssue, type CalendarMode } from "@kb/routines";
 import { nodesOfKind } from "@kb/model";
 import { cn, navigate } from "@kb/ui-sdk";
-import { titleOf } from "@kb/calendar-kit";
+import { layoutOptionClass, layoutSwitchClass, titleOf } from "@kb/calendar-kit";
 import { useCalendarClock } from "./clock";
 import { BUTTON_CLASS, ICON_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from "./buttons";
 import type { CalendarModel } from "./model";
@@ -52,11 +52,7 @@ function LayoutGroup({
   readonly onMode: (mode: CalendarMode) => void;
 }) {
   return (
-    <div
-      className="flex h-8 items-center rounded-md border border-border p-0.5"
-      role="group"
-      aria-label="Layout"
-    >
+    <div className={cn(layoutSwitchClass, "h-8")} role="group" aria-label="Layout">
       {modes.map((each) => (
         <button
           key={each}
@@ -64,10 +60,7 @@ function LayoutGroup({
           aria-pressed={each === mode}
           title={`${MODE_LABELS[each]} (${each.slice(0, 1)})`}
           onClick={() => onMode(each)}
-          className={cn(
-            "h-full rounded-sm px-2.5 text-label text-foreground",
-            each === mode ? "bg-accent shadow-edge" : "hover:bg-accent/60",
-          )}
+          className={cn(layoutOptionClass, "px-2.5")}
         >
           {MODE_LABELS[each]}
         </button>

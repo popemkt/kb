@@ -1,0 +1,12 @@
+{
+  "reason": "The datalog engine asks its host for a graph's facts and is lent its functions (DESIGN.md → Query layer), so the port, the order of entities, and what kb adds to the language (its functions' names, its listed children) are modules of their own; and each kb function says itself until when its answer holds, which the page's own matcher carries with the function.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 306,
+      "modules": 4
+    },
+    "page-eager": {
+      "bytes": 461
+    }
+  }
+}

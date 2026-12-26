@@ -1,6 +1,5 @@
-import { lazy } from "react";
 import type { BackdropStudioParams } from "@kb/backdrops";
-import { ViewErrorBoundary, type ViewProps } from "@kb/ui-sdk";
+import { lazy, ViewErrorBoundary, type ViewProps } from "@kb/ui-sdk";
 
 /** The studio and every scene it shows stay in their own chunks: the main bundle must not grow. */
 const StudioPage = lazy(() => import("./studio-page"));

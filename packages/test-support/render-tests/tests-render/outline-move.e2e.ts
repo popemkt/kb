@@ -58,7 +58,7 @@ async function moveTo(page: Page, where: string): Promise<void> {
   await page.keyboard.press("Enter");
   const step = page.getByRole("dialog", { name: "Move to" });
   await expect(step).toBeVisible();
-  await expect(step).toContainText("⌥↵ leave a reference");
+  await expect(step).toContainText(/(⌥|Alt )↵ leave a reference/);
   await page.keyboard.type(where);
   await expect(step.getByRole("option").first()).toContainText(where);
 }
@@ -138,7 +138,7 @@ test("Move and leave reference… leaves one on Enter, one undo taking both back
   await page.keyboard.type("leave reference");
   await page.keyboard.press("Enter");
   const step = page.getByRole("dialog", { name: "Move and leave reference" });
-  await expect(step).toContainText("⌥↵ move only");
+  await expect(step).toContainText(/(⌥|Alt )↵ move only/);
   await page.keyboard.type("Shelf for named moves");
   await expect(step.getByRole("option").first()).toContainText("Shelf for named moves");
   await page.keyboard.press("Enter");

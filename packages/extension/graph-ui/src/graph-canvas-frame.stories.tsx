@@ -87,6 +87,7 @@ const meta = {
     onClearSelection: noop,
     onOpenNode: noop,
     onSearchChange: noop,
+    onArrive: noop,
     onFilterChange: noop,
   },
 } satisfies Meta<typeof GraphCanvasFrame>;
@@ -99,6 +100,18 @@ export const Idle: Story = {
     nodes,
     children: <FakeCanvas />,
   },
+};
+
+/** A compact frame, a phone's width: the legend stands folded. */
+export const Compact: Story = {
+  ...Idle,
+  decorators: [
+    (Story) => (
+      <div style={{ position: "relative", height: 480, width: 390 }}>
+        <Story />
+      </div>
+    ),
+  ],
 };
 
 /** No nodes at all: the legend hides itself (`buckets.length <= 1`), the

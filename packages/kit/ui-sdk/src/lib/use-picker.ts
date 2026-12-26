@@ -7,8 +7,9 @@
  * from the node's text, the node palette from its own input. Passing it in is
  * what lets all of them read this one hook.
  */
-import { useLayoutEffect, useState } from "react";
+import { useInsertionEffect, useLayoutEffect, useRef, useState } from "react";
 import { lookupChord, type Chord, type KeyChordEvent } from "@kb/keybindings";
+import { heldSelection } from "./md-edit.ts";
 import type { PickerRow } from "./picker";
 
 export interface PickerKeysInput {
@@ -154,15 +155,23 @@ export function usePickerKeys({
 }
 
 /**
- * A picker that opens over the page takes the focus while it is open and
- * gives it back where it was when it closes: the row, or the editor, it was
- * opened from. Call it before the effect that focuses the picker's input,
- * so the origin is read first.
+ * A picker that opens over the page is mounted while it is open. It takes
+ * the focus then and gives it back where it was when it closes: the row it was
+ * opened from, or the editor, its caret where it stood (`heldSelection`), so
+ * what is typed next goes on there. The place is read in the commit's mutation
+ * phase, as `useDismiss` reads it: before an `autoFocus` input or a layout
+ * effect of the picker takes the focus.
  */
-export function useFocusReturn(open: boolean): void {
-  useLayoutEffect(() => {
-    if (!open) return undefined;
+export function useFocusReturn(): void {
+  const back = useRef(() => {});
+  useInsertionEffect(() => {
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => origin?.focus({ preventScroll: true });
-  }, [open]);
+    const putBack = origin?.isContentEditable === true ? heldSelection(origin) : null;
+    back.current = () => {
+      origin?.focus({ preventScroll: true });
+      // Gone from the page, or no editor any more, it holds no caret.
+      if (origin?.isContentEditable === true) putBack?.();
+    };
+  }, []);
+  useLayoutEffect(() => () => back.current(), []);
 }

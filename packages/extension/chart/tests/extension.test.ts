@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { ViewKeyPoint, type KbContext } from "@kb/contracts";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
 import { makeKernel } from "@kb/plugin";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import {
   CHART_IDS,
   ChartView,
@@ -36,8 +36,8 @@ function counted() {
     updatedAt: AT,
   };
   let runs = 0;
-  class Counting extends DatascriptIndex {
-    override runDatalog(...args: Parameters<DatascriptIndex["runDatalog"]>) {
+  class Counting extends GraphIndex {
+    override runDatalog(...args: Parameters<GraphIndex["runDatalog"]>) {
       runs += 1;
       return super.runDatalog(...args);
     }

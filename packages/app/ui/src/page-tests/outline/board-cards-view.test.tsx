@@ -209,7 +209,7 @@ describe("W7.1 BoardCardsView + toolbar", () => {
     expect(listHtml).not.toContain('data-view-toolbar="true"');
     expect(listHtml).toContain('data-view-toolbar-gear="true"');
     expect(listHtml).toMatch(/data-view-control="true"/);
-    expect(listHtml).toMatch(/opacity-0[^"]*group-hover\/header:opacity-100/);
+    expect(listHtml).toMatch(/kb-hidden[^"]*group-hover\/header:kb-shown/);
   });
 
   it("board groups by view.group field with No status column", () => {
@@ -331,7 +331,7 @@ describe("W7.1 BoardCardsView + toolbar", () => {
       views: frameViewKeys(),
       chain: [],
       pages: {},
-      expansion: new Map(),
+      expansion: new Set(),
       references: new Set(),
       details: {},
       days: {},
@@ -384,9 +384,15 @@ describe("Filter… host visibility", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, {
       CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') },
     });
@@ -426,6 +432,7 @@ describe("Filter… host visibility", () => {
     });
     g.window = prev.window;
     g.document = prev.document;
+    g.HTMLElement = prev.HTMLElement;
     g.CSS = prev.CSS;
   });
 
@@ -441,9 +448,15 @@ describe("Filter… host visibility", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, {
       CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') },
     });
@@ -470,6 +483,7 @@ describe("Filter… host visibility", () => {
     });
     g.window = prev.window;
     g.document = prev.document;
+    g.HTMLElement = prev.HTMLElement;
     g.CSS = prev.CSS;
   });
 });
@@ -563,9 +577,15 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
       document: Document;
       CSS: typeof CSS;
     };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
+    const prev = {
+      window: g.window,
+      document: g.document,
+      CSS: g.CSS,
+      HTMLElement: g.HTMLElement,
+    };
     g.window = win as unknown as Window & typeof globalThis.window;
     g.document = win.document as unknown as Document;
+    g.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
     Object.assign(g, { CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') } });
     const host = win.document.createElement("div");
     win.document.body.appendChild(host);
@@ -587,6 +607,7 @@ describe("a board's groups (DESIGN-UI.md → Groups)", () => {
       useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
       g.window = prev.window;
       g.document = prev.document;
+      g.HTMLElement = prev.HTMLElement;
       g.CSS = prev.CSS;
     }
 

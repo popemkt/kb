@@ -1,0 +1,8 @@
+{
+  "reason": "What a query's variable can be bound to is a module of its own, @kb/query's datalog/values.ts, out of the relations, the functions and the rows, which each read it.",
+  "raise": {
+    "cli-closure": {
+      "modules": 1
+    }
+  }
+}

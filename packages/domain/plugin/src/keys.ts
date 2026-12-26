@@ -190,8 +190,8 @@ export function pointKey<C>(name: string, spec: PointSpec, declarer?: string): P
   pointKeys.add(key);
   return key;
 }
-export function isPointKey(key: PointKey<unknown>): boolean {
-  return pointKeys.has(key);
+export function isPointKey(key: unknown): boolean {
+  return typeof key === "object" && key !== null && pointKeys.has(key);
 }
 
 /** A service, single point, or one keyed point cell, read through its elected provider. */

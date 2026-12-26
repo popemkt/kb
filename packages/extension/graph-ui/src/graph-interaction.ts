@@ -1,9 +1,9 @@
 import type { LensEdge } from "@kb/graph";
-import { graphNodeAlpha } from "./graph-dim";
 
 /** One meaning of search, filtering, the selected node's neighbourhood and a trace. */
 export interface GraphEmphasis {
   selectedNodeId?: string | null;
+  /** What a search matches, best first; absent while nothing is searched for. */
   highlightIds?: Set<string>;
   filterIds?: Set<string>;
   /** The nodes of a trace's paths (`@kb/graph`'s `traceOf`): lit in place, the rest dimmed. */
@@ -39,17 +39,56 @@ export function graphNeighborhood(
   return ids;
 }
 
+/** What is dimmed keeps its own colour at this alpha, in every theme. */
+const DIMMED = 0.2;
+
+/** What the focus lights: the paths of a drawn trace, else the neighbourhood of the node in focus. */
+const focusLight = (state: GraphEmphasis, neighborhood: Set<string> | null) =>
+  state.traceIds ?? neighborhood;
+
+/**
+ * How present a node is. The legend's filter leaves out whatever else asks
+ * for it. Within the filter a node is lit by a search that matches it or by
+ * the focus, and everything is while neither asks: going to a match lights
+ * its neighbours too, though the search does not match them.
+ */
 export function graphEmphasisAlpha(
   id: string,
   state: GraphEmphasis,
   neighborhood: Set<string> | null,
 ): number {
-  return graphNodeAlpha({
-    includedByFilter: !state.filterIds || state.filterIds.has(id),
-    includedBySearch: !state.highlightIds || state.highlightIds.has(id),
-    includedByFocus: !neighborhood || neighborhood.has(id),
-    includedByTrace: !state.traceIds || state.traceIds.has(id),
-  });
+  if (state.filterIds?.has(id) === false) return DIMMED;
+  const focus = focusLight(state, neighborhood);
+  if (state.highlightIds === undefined && focus === null) return 1;
+  const lit =
+    id === state.selectedNodeId || state.highlightIds?.has(id) === true || focus?.has(id) === true;
+  return lit ? 1 : DIMMED;
+}
+
+/** How many of a search's matches are named in place. */
+const NAMED_MATCHES = 12;
+
+/** The matches a search names, best first, before any other node; null while nothing is searched for. */
+export function namedMatches({ highlightIds }: GraphEmphasis): ReadonlySet<string> | null {
+  return highlightIds === undefined ? null : new Set([...highlightIds].slice(0, NAMED_MATCHES));
+}
+
+/**
+ * Whether a node may be named: any, until a search is on; then its first
+ * matches and what the focus lights, so the names shown are the ones asked for.
+ */
+export function mayBeNamed(
+  id: string,
+  state: GraphEmphasis,
+  matches: ReadonlySet<string> | null,
+  neighborhood: Set<string> | null,
+): boolean {
+  return (
+    matches === null ||
+    matches.has(id) ||
+    id === state.selectedNodeId ||
+    focusLight(state, neighborhood)?.has(id) === true
+  );
 }
 
 export function isGraphShortcutTarget(target: EventTarget | null): boolean {

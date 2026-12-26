@@ -1,9 +1,8 @@
-import { lazy } from "react";
 import { familyTags } from "@kb/contracts";
 import { Effect } from "effect";
 import { ChartView, chartExtension, chartPlugin, starterChartSpec } from "@kb/chart";
 import { definePlugin } from "@kb/plugin";
-import { BrowserHostService, CommandPoint, provideView, ViewPoint } from "@kb/ui-sdk";
+import { lazy, BrowserHostService, CommandPoint, provideView, ViewPoint } from "@kb/ui-sdk";
 import { addChartCommand } from "./add-chart";
 
 /**

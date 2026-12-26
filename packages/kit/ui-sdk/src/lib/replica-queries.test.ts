@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { KbNode } from "@kb/model";
-import { answerOf, DatascriptIndex, derivedWith } from "@kb/query";
+import { answerOf, GraphIndex, derivedWith } from "@kb/query";
 import {
   type AnswerClock,
   type QueryAnswer,
+  QueryFailure,
   type QueryRequest,
   type QueryTransport,
   ReplicaQueries,
@@ -62,7 +63,7 @@ const IDS = "[:find ?id :where [?n :node/id ?id]]";
  * A transport over a real index whose answers the test releases by hand, so
  * it can see what the page holds while a query is out.
  */
-function heldTransport(index: DatascriptIndex) {
+function heldTransport(index: GraphIndex) {
   const out: Array<{ request: QueryRequest; release: () => void }> = [];
   const transport: QueryTransport = {
     run: (request) =>
@@ -92,7 +93,7 @@ function idsOf(answer: QueryAnswer | null): string[] {
 
 describe("the page's query answers", () => {
   it("asks a query once however many read it before it is answered", async () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     const held = heldTransport(index);
     const queries = new ReplicaQueries(held.transport, () => index.generation, wall);
     expect(queries.read(IDS)).toEqual({ answer: null, current: false });
@@ -106,7 +107,7 @@ describe("the page's query answers", () => {
   });
 
   it("keeps the last answer, not current, until the replica's next one arrives", async () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     const held = heldTransport(index);
     const queries = new ReplicaQueries(held.transport, () => index.generation, wall);
     queries.watch(IDS);
@@ -124,7 +125,7 @@ describe("the page's query answers", () => {
   });
 
   it("asks a query no one watches again only when it is read", async () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     const held = heldTransport(index);
     const queries = new ReplicaQueries(held.transport, () => index.generation, wall);
     queries.read(IDS);
@@ -140,7 +141,7 @@ describe("the page's query answers", () => {
   });
 
   it("a new answer with the same rows keeps the rows the page has", async () => {
-    const index = new DatascriptIndex([node("a"), node("b")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a"), node("b")], { derived: derivedWith({}) });
     // Rows that cross a worker arrive as new arrays.
     const queries = new ReplicaQueries(
       { run: async (request) => structuredClone(answerOf(index, request, clock)) },
@@ -160,7 +161,7 @@ describe("the page's query answers", () => {
   });
 
   it("a read is the same object until its answer or currency moves", async () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     const held = heldTransport(index);
     const queries = new ReplicaQueries(held.transport, () => index.generation, wall);
     queries.read(IDS);
@@ -170,7 +171,7 @@ describe("the page's query answers", () => {
   });
 
   it("a runner throws a refused query as the engine threw it", async () => {
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     const queries = new ReplicaQueries(
       { run: async (request) => answerOf(index, request, clock) },
       () => index.generation,
@@ -181,8 +182,51 @@ describe("the page's query answers", () => {
     expect(() => queries.runner()(bad)).toThrow(expect.objectContaining({ name: "DatalogError" }));
   });
 
+  it("a failure asks its query again, and only while it stands", async () => {
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
+    let asked = 0;
+    const queries = new ReplicaQueries(
+      {
+        run: async (request) => {
+          asked += 1;
+          if (asked > 2) return answerOf(index, request, clock);
+          return { kind: "over-budget", budgetMs: 3000, generation: index.generation };
+        },
+      },
+      () => index.generation,
+      wall,
+    );
+    const failed = (): QueryFailure => {
+      try {
+        queries.runner()(IDS);
+      } catch (error) {
+        if (error instanceof QueryFailure) return error;
+      }
+      throw new Error("the query did not fail");
+    };
+    await queries.ask(IDS);
+    // As of now it stays failed however often it is read.
+    expect(failed().name).toBe("QueryOverBudget");
+    await turn();
+    expect(asked).toBe(1);
+
+    const first = failed();
+    first.retry();
+    // Until it is answered it reads as never answered.
+    expect(queries.runner()(IDS)).toEqual([]);
+    await turn();
+    expect(asked).toBe(2);
+    failed().retry();
+    await turn();
+    expect(queries.runner()(IDS)).toEqual([["a"]]);
+    // It has been answered since: an old failure asks nothing.
+    first.retry();
+    await turn();
+    expect([asked, queries.runner()(IDS)]).toEqual([3, [["a"]]]);
+  });
+
   it("settles a reader that chains its queries, as an in-process runner reads it", async () => {
-    const index = new DatascriptIndex([node("a", "b"), node("b", "c"), node("c", "done")], {
+    const index = new GraphIndex([node("a", "b"), node("b", "c"), node("c", "done")], {
       derived: derivedWith({}),
     });
     const queries = new ReplicaQueries(
@@ -204,7 +248,7 @@ describe("the page's query answers", () => {
   });
 
   it("settles only the queries a reader's awaits names, reading the rest as they stand", async () => {
-    const index = new DatascriptIndex([node("a", "b")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a", "b")], { derived: derivedWith({}) });
     const other = textOf("a");
     const queries = new ReplicaQueries(
       {
@@ -227,7 +271,7 @@ describe("the page's query answers", () => {
   it("a clocked answer lapses at the next local midnight, and a watched one is asked again", async () => {
     // 2026-03-10T22:00:00Z: 23:00 in Amsterdam, an hour before its midnight.
     const hand = handClock(Date.UTC(2026, 2, 10, 22));
-    const index = new DatascriptIndex([node("a")], {
+    const index = new GraphIndex([node("a")], {
       derived: derivedWith({}),
       clock: () => ({ nowMs: hand.nowMs(), timeZone: "Europe/Amsterdam" }),
     });
@@ -264,7 +308,7 @@ describe("the page's query answers", () => {
 
   it("a query that reads no clock holds until the graph moves, however long", async () => {
     const hand = handClock(Date.UTC(2026, 2, 10, 22));
-    const index = new DatascriptIndex([node("a")], { derived: derivedWith({}) });
+    const index = new GraphIndex([node("a")], { derived: derivedWith({}) });
     const queries = new ReplicaQueries(
       { run: async (request) => answerOf(index, request, clock) },
       () => index.generation,
@@ -277,7 +321,7 @@ describe("the page's query answers", () => {
 
   it("an answer that read an instant is asked again on the refresh cadence", async () => {
     const hand = handClock(Date.UTC(2026, 2, 10, 12));
-    const index = new DatascriptIndex([node("a")], {
+    const index = new GraphIndex([node("a")], {
       derived: derivedWith({}),
       clock: () => ({ nowMs: hand.nowMs(), timeZone: "UTC" }),
     });

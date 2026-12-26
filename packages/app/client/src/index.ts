@@ -8,12 +8,11 @@ import {
   domainError,
   isDomainError,
   KbNodeSchema,
-  nodeParseOptions,
   type DomainError,
 } from "@kb/model";
 import { bundledDerived } from "@kb/bundled";
 import { persistEffect } from "@kb/operations";
-import { DatascriptIndex, type KbIndex } from "@kb/query";
+import { GraphIndex, type KbIndex } from "@kb/query";
 import { selectStore, sessionOver, bunFileSystemLayer } from "@kb/runtime";
 import type { KbClient, QueryResult, Snapshot } from "./api.d.ts";
 
@@ -29,7 +28,6 @@ export class KbClientError extends Error {
   }
 }
 
-/** Unknown node keys are preserved, as they are on every other path into the store. */
 const decodeCommit = Schema.decodeUnknownEffect(
   Schema.Struct({
     expectedRevision: Schema.NonEmptyString,
@@ -37,7 +35,6 @@ const decodeCommit = Schema.decodeUnknownEffect(
     deletes: Schema.mutable(Schema.Array(Schema.String)),
     origin: Schema.optionalKey(Schema.String),
   }),
-  nodeParseOptions,
 );
 
 /** Reads that see a writer land mid-read retry; this many in a row is a busy store. */
@@ -162,7 +159,7 @@ function run<A>(effect: Effect.Effect<A, DomainError>): Promise<A> {
 function clientOver(root: string, store: EffectStore, clock: () => ClockSample): KbClient {
   const held: HeldIndex = {
     // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]] the page and client derive ownership from the bundled fold only
-    index: new DatascriptIndex([], { derived: bundledDerived(), clock }),
+    index: new GraphIndex([], { derived: bundledDerived(), clock }),
     revision: null,
   };
   const gate = Semaphore.makeUnsafe(1);

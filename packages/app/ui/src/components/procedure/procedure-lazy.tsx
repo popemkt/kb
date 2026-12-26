@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazy } from "@kb/ui-sdk";
 import type { ViewProps } from "@kb/ui-sdk";
 import type { ProcedureParams } from "@kb/views";
 const Body = lazy(() =>

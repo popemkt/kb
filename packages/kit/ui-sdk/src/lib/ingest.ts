@@ -17,11 +17,13 @@
  * canvas card's port handles attachments and text paste.
  */
 import type { ContributionEntry } from "@kb/plugin";
+import { excerptOf, isEmptyRow } from "@kb/model";
 import type { OutlineFormatId } from "@kb/outline-paste";
 import { browserHost } from "../host";
 import { isImageFile } from "./image-files";
+import type { AddedTree, HeldFromStart, TakenRow } from "./page-writes";
 import { KB_TEXT_TYPE } from "./text-copy";
-import { toast } from "./toast";
+import { toast, wordsOf } from "./toast";
 
 /** How data came into the text. */
 export type IngestGesture = "paste" | "drop";
@@ -171,9 +173,7 @@ export function claimOf(
     try {
       outcome = handler.ingest(ingested, site);
     } catch (error) {
-      toast(
-        `A ${ingested.gesture} handler failed and was skipped: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      toast(`A ${ingested.gesture} handler failed and was skipped: ${wordsOf(error)}`);
       continue;
     }
     if (outcome !== null) return { handler, outcome };
@@ -194,17 +194,29 @@ function placeOf(id: string): { readonly parent: string | null; readonly positio
   return { parent: null };
 }
 
-/** A row that holds nothing: no text, no fields or tags, no children. */
-function holdsNothing(id: string, text: string): boolean {
+/** What a surface knows of the rows a person made there empty, to be written. */
+export interface MadeRows {
+  /** The values row `id` was made with; none when it was not made there. */
+  readonly madeWith: (id: string) => HeldFromStart["props"];
+  /** Row `id` is to stay: something is on its way into it. */
+  readonly retain: (id: string) => void;
+}
+
+/** A surface that makes no row of its own. */
+const NONE_MADE: MadeRows = { madeWith: () => [], retain: () => undefined };
+
+/**
+ * The row at `site`, when it is an empty one (`isEmptyRow`) with the text its
+ * editor shows, which the graph may not hold yet; else null.
+ */
+function emptyRowAt({ nodeId, text }: IngestSite, made: MadeRows): TakenRow | null {
   const node = browserHost()
     .wireNodes()
-    .find((n) => n.id === id);
-  return (
-    text.trim() === "" &&
-    node !== undefined &&
-    node.children.length === 0 &&
-    Object.keys(node.props).length === 0
-  );
+    .find((n) => n.id === nodeId);
+  const madeWith = made.madeWith(nodeId);
+  return node !== undefined && isEmptyRow({ ...node, text }, madeWith)
+    ? { id: nodeId, madeWith }
+    : null;
 }
 
 /** The row `id`'s text as the page holds it now, or undefined when it is gone. */
@@ -230,31 +242,84 @@ function reached(id: string): Promise<void> {
   });
 }
 
+/** `words` as a sentence lists them, each once and clipped, the rest of a long list counted. */
+function listed(words: readonly string[], most = 3): string {
+  const once = [...new Set(words)].map((word) => excerptOf(word.replaceAll(/\s+/gu, " ")));
+  const over = once.length - most;
+  const shown = over > 1 ? [...once.slice(0, most), `${over} more`] : once;
+  return shown.length < 2 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+}
+
+/** What words left as text say of themselves, by kind: one, and several. */
+const NOT_HERE = {
+  tag: ["is not a tag here", "are not tags here"],
+  field: ["fits no field here", "fit no field here"],
+  ref: ["is not a link here", "are not links here"],
+} as const;
+
+/** What a paste made and which of its words stayed text, as the person is told it. */
+export function pastedNotice(made: number, text: AddedTree["text"]): string {
+  const kinds = (["tag", "field", "ref"] as const).flatMap((kind) => {
+    const words = new Set(text.filter((left) => left.kind === kind).map((left) => left.text));
+    if (words.size === 0) return [];
+    return [`${listed([...words])} ${NOT_HERE[kind][words.size === 1 ? 0 : 1]}`];
+  });
+  const stayed = new Set(text.map((left) => left.text)).size === 1 ? "it stayed" : "they stayed";
+  return `Pasted ${made} ${made === 1 ? "node" : "nodes"}. ${kinds.join("; ")}, so ${stayed} as text.`;
+}
+
+/** What a person does to go on (dictated text presses no key): from then the caret is theirs to place. */
+const GOES_ON = ["keydown", "beforeinput", "pointerdown"] as const;
+
+/**
+ * Do `work`, telling it whether the person has gone on since it began. Where
+ * the focus is does not say: the page moves it itself, off a row that went.
+ */
+async function whileThere<A>(work: (there: () => boolean) => Promise<A>): Promise<A> {
+  const gone = new AbortController();
+  for (const act of GOES_ON)
+    window.addEventListener(act, () => gone.abort(), { capture: true, signal: gone.signal });
+  try {
+    return await work(() => !gone.signal.aborted);
+  } finally {
+    gone.abort();
+  }
+}
+
 /**
  * Add `tree` after the row `site` names, in one transaction, and put the
- * caret at the end of the last node it made. A row that held nothing was
- * where the person meant the tree to go: it gives the tree its place, and
- * goes once the server has taken the tree, if it still holds nothing then;
- * the commit checks that again (`deleteNode`'s draft). The caret goes to the
- * last row the server answered when that row reaches the page. A top-level
- * row's tree goes to the top level, at its end, never to the capture target.
+ * caret at the end of the last node it made, every row above it that the tree
+ * made open. A tag, a field or a reference the tree names that is not here
+ * stays text, and the person is told which. An empty row was
+ * where the person meant the tree to go: the tree takes its place (`addTree`'s
+ * `over`). The caret goes to the last row the server answered when that row
+ * reaches the page, unless the person has gone on meanwhile: a server that is
+ * away answers when it is back. A top-level row's tree goes to the top level,
+ * at its end, never to the capture target.
  */
-async function addTreeAt(tree: string, format: OutlineFormatId, site: IngestSite): Promise<void> {
+async function addTreeAt(
+  tree: string,
+  format: OutlineFormatId,
+  site: IngestSite,
+  made: MadeRows,
+  there: () => boolean,
+): Promise<void> {
   const host = browserHost();
-  const empty = holdsNothing(site.nodeId, site.text);
+  const over = emptyRowAt(site, made);
   const { parent, position } = placeOf(site.nodeId);
-  const ids = await host.writes.addTree(tree, format, {
+  const added = await host.writes.addTree(tree, format, {
     parent,
-    ...(position === undefined ? {} : { position: empty ? position : position + 1 }),
+    ...(position === undefined ? {} : { position: over === null ? position + 1 : position }),
+    ...(over === null ? {} : { over }),
   });
-  const textThen = textNow(site.nodeId);
-  if (empty && textThen !== undefined && holdsNothing(site.nodeId, textThen)) {
-    await host.writes.deleteNode(site.nodeId, { parent, text: textThen });
-  }
+  if (added === null) return;
+  const { ids, text } = added;
+  if (text.length > 0) toast(pastedNotice(ids.length, text), "info");
   const last = ids.at(-1);
   if (last === undefined) return;
   await reached(last);
-  host.activateNode(last, textNow(last)?.length);
+  host.expandAncestors(...ids);
+  if (there()) host.activateNode(last, textNow(last)?.length);
 }
 
 /**
@@ -265,24 +330,28 @@ async function commitIngest(
   outcome: IngestOutcome,
   site: IngestSite,
   insertText: InsertText,
-  retainNode: ((id: string) => void) | undefined,
+  made: MadeRows,
 ): Promise<void> {
   if ("text" in outcome) return insertText(outcome.text);
-  if ("tree" in outcome) return addTreeAt(outcome.tree, outcome.format, site);
-  retainNode?.(site.nodeId);
+  if ("tree" in outcome) {
+    const { tree, format } = outcome;
+    return whileThere((there) => addTreeAt(tree, format, site, made, there));
+  }
+  made.retain(site.nodeId);
   await browserHost().writes.attachFileToNode(site.nodeId, outcome.attach);
 }
 
 /**
  * A text host's port onto `handlers`, at the row `site` names when a
  * gesture comes: the claim is decided at once, and what it makes is written
- * there after. A surface with transient rows can retain the attachment's
- * target as soon as the claim is made, before the upload awaits.
+ * there after. A surface where a person makes empty rows says what it knows
+ * of them (`made`): the row an attachment goes into is kept as soon as the
+ * claim is made, before the upload awaits.
  */
 export function ingestPort(
   handlers: () => readonly IngestHandler[],
   site: () => IngestSite,
-  retainNode?: (id: string) => void,
+  made: MadeRows = NONE_MADE,
 ): IngestPort {
   return {
     accepts: (gesture, types) => handlers().some(({ match }) => takes(match, gesture, types)),
@@ -290,10 +359,8 @@ export function ingestPort(
       const at = site();
       const claim = claimOf(handlers(), ingested, at);
       if (claim === null) return false;
-      void commitIngest(claim.outcome, at, insertText, retainNode).catch((error: unknown) => {
-        toast(
-          `Nothing was made of that ${ingested.gesture}: ${error instanceof Error ? error.message : String(error)}`,
-        );
+      void commitIngest(claim.outcome, at, insertText, made).catch((error: unknown) => {
+        toast(`Nothing was made of that ${ingested.gesture}: ${wordsOf(error)}`);
       });
       return true;
     },

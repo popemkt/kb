@@ -7,6 +7,8 @@
  *   `lib/graph-read`).
  * - Expanding or collapsing re-renders the toggled row and mounts or unmounts
  *   its subtree; its siblings stay as they were.
+ * - A row added renders with its parent, and one row more: the one it moves
+ *   below what a page's backdrop reaches (`backdropClassAt`).
  * - Moving the selection re-renders the two rows it moves between.
  * - No row asks for `[[` candidates while no popup is open.
  *
@@ -16,11 +18,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { backdropClassAt } from "@kb/appearance-kit";
 import { isQueryNode, present } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
-  nodeCandidates,
   outlineInstanceKey,
+  referenceCandidates,
   resolveRowChrome,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
@@ -37,8 +40,8 @@ import { outlineUiPlugin } from "@/test-support/outline-plugin";
 // The `[[` popup asks from inside the kit (`NodeTextHost`), so the mock names the
 // module that answers, not the barrel that re-exports it.
 vi.mock("../../../../../kit/ui-sdk/src/lib/refs", async (importOriginal) => {
-  const actual = await importOriginal<Pick<typeof UiSdk, "nodeCandidates">>();
-  return { ...actual, nodeCandidates: vi.fn(actual.nodeCandidates) };
+  const actual = await importOriginal<Pick<typeof UiSdk, "referenceCandidates">>();
+  return { ...actual, referenceCandidates: vi.fn(actual.referenceCandidates) };
 });
 
 // A row asks for its chrome through the kit's entry, so the mock names the entry.
@@ -118,7 +121,7 @@ describe("outline update cost", () => {
     await act(async () => {
       root.render(<FrameViewSlot frameId={WORKSPACE_ROOT_ID} depth={0} />);
     });
-    vi.mocked(nodeCandidates).mockClear();
+    vi.mocked(referenceCandidates).mockClear();
     vi.mocked(resolveRowChrome).mockClear();
   });
 
@@ -178,6 +181,29 @@ describe("outline update cost", () => {
     expect(rendered).toHaveLength(CHILDREN + 1);
   });
 
+  it("renders the row added, its parent, and the row it moves clear of a page's backdrop", async () => {
+    const reached = Array.from({ length: CHILDREN }, (_, at) => at).findIndex(
+      (at) => backdropClassAt(at) !== undefined,
+    );
+    const clear = () =>
+      [...container.querySelectorAll(".kb-clear-of-backdrop")].map((el) =>
+        el.getAttribute("data-node-id"),
+      );
+    const kids = Array.from({ length: CHILDREN }, (_, i) => `n.kid-${i}`);
+    expect(clear()).toEqual(kids.slice(reached));
+
+    const grown = [...kids.slice(0, 4), "n.kid-new", ...kids.slice(4)];
+    await act(async () => {
+      useGraphStore
+        .getState()
+        .applyTx([wire("n.kid-new", "New"), wire("n.parent", "Parent", grown)], [], { rev: 2 });
+    });
+    expect(clear()).toEqual(grown.slice(reached));
+    expect(new Set(renderedRows())).toEqual(
+      new Set(["n.parent", "n.kid-new", present(grown[reached], "the row that crosses")]),
+    );
+  });
+
   it("re-renders only the rows the selection moves between", async () => {
     const nodes = outlineNodes();
     await act(async () => {
@@ -196,13 +222,13 @@ describe("outline update cost", () => {
       useGraphStore.getState().applyTx([changed], [], { rev: 2 });
     });
     expect(container.textContent).toContain("Kid three");
-    expect(nodeCandidates).not.toHaveBeenCalled();
+    expect(referenceCandidates).not.toHaveBeenCalled();
 
     // The popup opening is what asks: the test is not blind to the call.
     const key = outlineInstanceKey("n.typing", outlineNodes());
     await act(async () => {
       useOutlineStore.getState().activateNode("n.typing", 2, key);
     });
-    expect(nodeCandidates).toHaveBeenCalled();
+    expect(referenceCandidates).toHaveBeenCalled();
   });
 });

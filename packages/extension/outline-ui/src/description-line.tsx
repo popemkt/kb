@@ -104,7 +104,7 @@ export function DescriptionLine({
     addSlot: () => undefined,
     addValue: () => undefined,
     leave: (way) => leave(rowId, instanceKey, host, line.current, way),
-    claimKeyboard: releaseOutlineKeyboard,
+    claimKeyboard: () => releaseOutlineKeyboard(rowId),
     // The line holds one value: a written description is its one slot, at rest.
     focusSlot: () => {
       const slot = line.current?.querySelector("[data-value-slot]");
@@ -148,5 +148,5 @@ export function DescriptionLine({
 
 /** A description no one here may write (a system node's), drawn as words. */
 function ReadOnlyDescription({ text }: { readonly text: string }) {
-  return <div className="kb-text kb-text-row px-1 text-foreground/70">{text}</div>;
+  return <div className="kb-text kb-text-row px-1 text-muted-foreground">{text}</div>;
 }

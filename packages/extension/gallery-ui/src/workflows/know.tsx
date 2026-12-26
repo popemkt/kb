@@ -10,7 +10,7 @@
  */
 import { useMemo, useState } from "react";
 import { orderedStyles, type StyleEntry, type WorkflowParams } from "@kb/gallery";
-import { cn } from "@kb/ui-sdk";
+import { cn, EnumSelect } from "@kb/ui-sdk";
 import { DetailPanel } from "../detail-panel";
 import { addDraftStyles, pinToDraft, toggleDraftStyle, updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
@@ -55,7 +55,7 @@ function Term({ frame }: { readonly frame: ComposerFrame }) {
         autoFocus
         placeholder="Type a style: golden hour, low angle, cel-shaded…"
         aria-label="Name a style"
-        className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-ui text-foreground/85"
+        className="w-full rounded-md border border-border bg-transparent px-3 py-2 text-ui text-foreground"
         onChange={(e) => setTerm(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || term.trim() === "") return;
@@ -79,20 +79,20 @@ function Term({ frame }: { readonly frame: ComposerFrame }) {
                 "rounded-md border px-2 py-0.5 text-meta",
                 i === 0
                   ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-border text-foreground/70",
+                  : "border-border text-muted-foreground",
               )}
               onClick={() => take(s.id)}
             >
-              {s.text} <span className="text-label text-foreground/40">{why(s)}</span>
+              {s.text} <span className="text-label text-faint-foreground">{why(s)}</span>
             </button>
           ))}
           {hits.length === 0 && had.length > 0 && (
-            <span className="text-label text-foreground/55">
+            <span className="text-label text-faint-foreground">
               Already in the look: {had.map((s) => s.text).join(", ")}
             </span>
           )}
           {hits.length === 0 && had.length === 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-label text-foreground/55">
+            <div className="flex flex-wrap items-center gap-2 text-label text-faint-foreground">
               <span>Not in the library.</span>
               <button type="button" className="underline" onClick={toBrief}>
                 Add “{term.trim()}” to the brief
@@ -100,18 +100,13 @@ function Term({ frame }: { readonly frame: ComposerFrame }) {
               {frame.library.facets.length > 0 && (
                 <span className="flex items-center gap-1">
                   or make it a style under
-                  <select
+                  <EnumSelect
                     value={facet}
-                    aria-label="Facet"
+                    label="Facet"
                     className="rounded-md border border-border bg-transparent px-1"
-                    onChange={(e) => setFacet(e.target.value)}
-                  >
-                    {frame.library.facets.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.text}
-                      </option>
-                    ))}
-                  </select>
+                    options={frame.library.facets.map((f) => ({ value: f.id, label: f.text }))}
+                    onChange={setFacet}
+                  />
                   <button
                     type="button"
                     className="underline"
@@ -161,7 +156,7 @@ function References({ frame }: { readonly frame: ComposerFrame }) {
   }[match];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p data-testid="know-said" className="px-1 py-2 text-label text-foreground/50">
+      <p data-testid="know-said" className="px-1 py-2 text-label text-faint-foreground">
         {said}
       </p>
       {shown.length > 0 && (
@@ -194,7 +189,7 @@ function Know({ frame }: { readonly frame: ComposerFrame }) {
         <button
           type="button"
           aria-expanded={online}
-          className="text-label text-foreground/55 hover:text-foreground/85"
+          className="text-label text-faint-foreground hover:text-foreground"
           onClick={() => setOnline((o) => !o)}
         >
           {online ? "Hide the online sources" : "Find more online"}

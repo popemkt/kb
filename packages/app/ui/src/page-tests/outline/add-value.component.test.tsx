@@ -112,6 +112,24 @@ describe("adding a value", () => {
     expect(container.textContent).not.toContain("value");
   });
 
+  it("a press on the blank space beside a value is the value's: its caret, at the end", async () => {
+    await render();
+    const value = present(container.querySelector<HTMLElement>("[data-field-value]"), "value");
+    await act(async () => value.click());
+    expect(editor().textContent).toBe("one");
+    expect(held()).toEqual([{ t: "str", v: "one" }]);
+  });
+
+  it("a drag over the words that ends in the blank space selects them, and opens nothing", async () => {
+    await render();
+    const value = present(container.querySelector<HTMLElement>("[data-field-value]"), "value");
+    document.getSelection()?.selectAllChildren(value);
+    await act(async () => value.click());
+    expect(container.querySelector('[contenteditable="true"]')).toBeNull();
+    expect(document.getSelection()?.toString()).toContain("one");
+    document.getSelection()?.removeAllRanges();
+  });
+
   it("Enter at the end of a value opens the next; Enter on that empty one closes it", async () => {
     await render();
     await act(async () => {
@@ -157,7 +175,7 @@ describe("adding a value", () => {
     // The placeholder is the editor's own `:empty::before`; the text typed
     // over it is in the value's tone from the first key.
     expect(editor().classList.contains("italic")).toBe(false);
-    expect(editor().classList.contains("text-foreground/70")).toBe(true);
+    expect(editor().classList.contains("text-muted-foreground")).toBe(true);
   });
 
   it("a typed value emptied is taken out, not kept blank", async () => {

@@ -1,6 +1,6 @@
 import { Effect, Predicate, Schema, type Stream } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import { watch } from "node:fs";
+import { rmSync, watch } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   canonicalJson,
@@ -8,6 +8,7 @@ import {
   decodeStoredNode,
   domainError,
   ensureDomainError,
+  isDomainError,
   rankTx,
   writesOf,
   StoreState,
@@ -21,14 +22,17 @@ import { durableReplaceFile } from "@kb/file-write";
 import {
   fingerprintChanges,
   KeptState,
+  filledStoreError,
+  goneStoreError,
   staleCommitError,
-  type EffectStore,
+  type RootStore,
   type StoreCommit,
   type StoreFingerprint,
+  type StoreImage,
   type TxRecord,
 } from "@kb/contracts";
 import { JsonlTxTail, txTailPath } from "./tx-tail.ts";
-import { contentMark, storeMark } from "./content-mark.ts";
+import { contentMark, NodesFile } from "./content-mark.ts";
 
 function mapFsError(err: unknown): DomainError {
   const message =
@@ -74,18 +78,19 @@ const decodeNodes = Effect.fn("decodeNodes")(function* (body: string, path: stri
   });
 });
 
-/**
- * The store's bytes, the one read both a load and a commit start from. A file
- * that is not there yet is the empty store, the same answer {@link storeMark}
- * gives it.
- */
+/** The store's bytes, the one read both a load and a commit start from. */
 const readBody = Effect.fn("readBody")(function* (
-  path: string,
+  file: NodesFile,
 ): Effect.fn.Return<string, DomainError, FileSystem> {
   const fs = yield* FileSystem;
-  const exists = yield* fs.exists(path).pipe(Effect.mapError(mapFsError));
-  if (!exists) return "";
-  return yield* fs.readFileString(path).pipe(Effect.mapError(mapFsError));
+  return yield* fs.readFileString(file.path).pipe(
+    Effect.tap(() => Effect.sync(() => file.found())),
+    // A store nothing has written yet holds nothing.
+    Effect.catchReason("PlatformError", "NotFound", () =>
+      file.gone() ? Effect.fail(goneStoreError(file.path)) : Effect.succeed(""),
+    ),
+    Effect.mapError((err) => (isDomainError(err) ? err : mapFsError(err))),
+  );
 }, Effect.provide(BunFileSystem.layer));
 
 /**
@@ -120,7 +125,7 @@ interface Kept {
  * Effect-native I/O: {@link JsonlStore.loadEffect}/{@link JsonlStore.commitEffect}.
  * The Bun FileSystem is provided here, not asked of callers.
  */
-export class JsonlStore implements EffectStore {
+export class JsonlStore implements RootStore {
   readonly closeEffect = Effect.void;
   readonly path: string;
   readonly backupPath: string;
@@ -133,24 +138,27 @@ export class JsonlStore implements EffectStore {
   readonly changes: Stream.Stream<StoreFingerprint | null>;
   readonly txTail: JsonlTxTail;
   readonly #kept = new KeptState<Kept>();
+  readonly #file: NodesFile;
 
-  constructor(root: string) {
-    this.path = join(root, ".kb", "nodes.jsonl");
+  /** The store under `root`; `here` when it was found there already, else as it is found now. */
+  constructor(root: string, here?: boolean) {
+    this.path = jsonlStorePath(root);
+    this.#file = new NodesFile(this.path, here);
     this.backupPath = `${this.path}.bak`;
-    this.loadEffect = Effect.flatMap(readBody(this.path), (body) =>
+    this.loadEffect = Effect.flatMap(readBody(this.#file), (body) =>
       Effect.tap(decodeNodes(body, this.path), (nodes) =>
         Effect.sync(() => {
           this.#kept.keep(contentMark(body), { state: StoreState.of(nodes), lines: null });
         }),
       ),
     );
-    this.fingerprint = Effect.sync(() => storeMark(this.path));
+    this.fingerprint = Effect.sync(() => this.#file.mark());
     this.changes = fingerprintChanges({
       directories: [dirname(this.path)],
       watch,
       fingerprint: this.fingerprint,
     });
-    this.txTail = new JsonlTxTail(this.path, txTailPath(root));
+    this.txTail = new JsonlTxTail(this.#file, txTailPath(root));
   }
 
   commitEffect(
@@ -158,9 +166,8 @@ export class JsonlStore implements EffectStore {
     record: TxRecord,
     expected?: StoreFingerprint,
   ): Effect.Effect<StoreCommit, DomainError> {
-    const path = this.path;
-    const backupPath = this.backupPath;
-    const txTail = this.txTail;
+    const { path, backupPath, txTail } = this;
+    const file = this.#file;
     const keeping = this.#kept;
     return txTail
       .withWriter(
@@ -168,7 +175,7 @@ export class JsonlStore implements EffectStore {
           // Under the lock, and from the one read the merge absorbs: `base` names
           // exactly the file this commit merged into, which is what the caller
           // needs to know it saw.
-          const current = yield* readBody(path);
+          const current = yield* readBody(file);
           const base = contentMark(current);
           const stale = staleCommitError(expected, base);
           if (stale !== null) return yield* stale;
@@ -207,12 +214,62 @@ export class JsonlStore implements EffectStore {
             catch: ensureDomainError,
           });
 
+          file.found();
           keeping.keep(fingerprint, { state: kept.state, lines });
           return { base, fingerprint, tx: applied, record: committed, writes };
         }),
       )
       .pipe(Effect.provide(BunFileSystem.layer));
   }
+
+  fillEffect(image: StoreImage): Effect.Effect<void, DomainError> {
+    const { path, backupPath, txTail } = this;
+    const file = this.#file;
+    return txTail
+      .withWriter(
+        Effect.gen(function* () {
+          if ((yield* decodeNodes(yield* readBody(file), path)).length > 0)
+            return yield* filledStoreError(path);
+          const body = canonicalJsonlOf(linesOf(image.nodes));
+          // The nodes last: until their file is there, the root holds no store.
+          return yield* Effect.try({
+            try: () => {
+              txTail.replace(image.txs, image.txsCurrent ? contentMark(body) : "");
+              durableReplaceFile({ path, backupPath, body });
+              file.found();
+            },
+            catch: ensureDomainError,
+          });
+        }),
+      )
+      .pipe(Effect.provide(BunFileSystem.layer));
+  }
+
+  removeEffect(expected?: StoreFingerprint): Effect.Effect<void, DomainError> {
+    const { path, backupPath, txTail } = this;
+    const file = this.#file;
+    return txTail
+      .withWriter(
+        Effect.gen(function* () {
+          const stale = staleCommitError(expected, contentMark(yield* readBody(file)));
+          if (stale !== null) return yield* stale;
+          return yield* Effect.try({
+            try: () => {
+              // The nodes first: once their file is gone, the root holds no store.
+              for (const owned of [path, backupPath, ...txTail.files])
+                rmSync(owned, { force: true });
+            },
+            catch: ensureDomainError,
+          });
+        }),
+      )
+      .pipe(Effect.provide(BunFileSystem.layer));
+  }
+}
+
+/** The file whose presence selects this adapter. */
+export function jsonlStorePath(root: string): string {
+  return join(root, ".kb", "nodes.jsonl");
 }
 
 /** Each node's line in the store's file, by id. */

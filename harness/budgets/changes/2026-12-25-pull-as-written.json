@@ -1,0 +1,8 @@
+{
+  "reason": "A pull is held to how it is written, whatever is wrong in it is said, and * leaves out what the pattern names: @kb/query's datalog/program.ts and pull.ts. With the steps before it that let an attribute be read from its other end and hold an input to its binding, which named no bytes of their own.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 2367
+    }
+  }
+}

@@ -300,10 +300,13 @@ export function SettingsPage({ part }: { readonly part?: SettingsPart }) {
   const status = <ReportStatus report={report} reread={reread} />;
   return (
     <div
-      className="mx-auto grid max-w-5xl gap-x-8 px-4 py-6 md:grid-cols-[10rem_minmax(0,1fr)]"
+      className="kb-setting mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-x-8 px-4 py-6 md:grid-cols-[10rem_minmax(0,1fr)]"
       data-testid="settings-page"
     >
-      <nav aria-label="Settings parts" className="mb-4 flex gap-1 md:mb-0 md:flex-col">
+      <nav
+        aria-label="Settings parts"
+        className="-mx-2.5 mb-4 flex gap-1 md:mx-0 md:mb-0 md:flex-col"
+      >
         {SETTINGS_PARTS.map((id) => (
           <button
             key={id}
@@ -335,7 +338,7 @@ export function SettingsPage({ part }: { readonly part?: SettingsPart }) {
           placeholder="Filter settings…"
           value={query}
           data-testid="settings-filter"
-          className="mb-3 w-full rounded-md border border-border bg-transparent px-2.5 py-1 text-ui text-foreground placeholder:text-faint-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mb-3 w-full rounded-md border border-border bg-transparent px-2.5 py-1 text-ui text-foreground placeholder:text-faint-foreground"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape" && query !== "") {
@@ -934,7 +937,10 @@ function advancedSections(report: PanelReport | string | null): readonly Section
               key: file,
               words: `${file} ${error}`,
               node: (
-                <p className="py-1 text-meta text-destructive" data-testid={`refused-${file}`}>
+                <p
+                  className="py-1 text-meta wrap-anywhere text-destructive"
+                  data-testid={`refused-${file}`}
+                >
                   <span className="font-mono">{file}</span>: {error}
                 </p>
               ),

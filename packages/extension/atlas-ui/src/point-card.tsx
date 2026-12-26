@@ -59,13 +59,13 @@ function Added({
   return (
     <li className="text-label text-muted-foreground">
       {onPlugin === undefined ? (
-        <span className="font-medium text-foreground/80">{label}</span>
+        <span className="font-medium text-foreground">{label}</span>
       ) : (
         <button
           type="button"
           title={`Show only what ${label} adds`}
           onClick={() => onPlugin(plugin)}
-          className="font-medium text-foreground/80 underline-offset-2 hover:underline"
+          className="font-medium text-foreground underline-offset-2 hover:underline"
         >
           {label}
         </button>
@@ -87,7 +87,7 @@ function Added({
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="text-foreground/70 underline underline-offset-2"
+            className="text-muted-foreground underline underline-offset-2"
           >
             +{rest}
           </button>
@@ -116,7 +116,7 @@ function useTaken(reach: ReturnType<typeof reachOf>): string | null {
 
 function Code({ children }: { readonly children: string }) {
   return (
-    <pre className="max-h-72 overflow-auto rounded-md bg-foreground/[0.04] px-2.5 py-2 font-mono text-caption text-foreground/80">
+    <pre className="max-h-72 overflow-auto rounded-md bg-foreground/[0.04] px-2.5 py-2 font-mono text-caption text-foreground">
       {children}
     </pre>
   );
@@ -187,7 +187,7 @@ function AddLine({
         </span>
       ) : (
         <>
-          <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 focus-within:border-primary">
+          <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 has-focus-visible:kb-ring">
             <PlusIcon size={12} className="shrink-0 text-faint-foreground" aria-hidden />
             <input
               value={wish}
@@ -263,7 +263,7 @@ export function PointCard({
   const added = [...fillsByPlugin(point, by)];
   return (
     <div className="flex flex-col gap-3.5 px-3 pb-4 pt-1">
-      <p className="text-meta text-foreground/80">{point.about.summary}</p>
+      <p className="text-meta text-muted-foreground">{point.about.summary}</p>
       {onScreen ? null : <Seen point={point} onShow={onShow} />}
       {added.length === 0 ? null : (
         <ul className="flex flex-col gap-1.5">

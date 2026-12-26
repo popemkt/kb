@@ -7,6 +7,9 @@
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
 import { FIELD_SHOWS, FIELD_SHOW_OPTION_IDS, type FieldShow } from "./field-show.ts";
 import { seededField } from "./seed-builders.ts";
+import { typeRefsOf, type NodeLike } from "./node-like.ts";
+import type { NodeLookup } from "./ref-chain.ts";
+import { templateFieldsOf } from "./tag-kinds.ts";
 
 /** What this module reads of a field node: its props. */
 type FieldProps = Readonly<Record<string, readonly PropValue[]>> | undefined;
@@ -80,4 +83,19 @@ export function pinnedFirst<T>(
 ): T[] {
   const pinned = (item: T) => isFieldPinned(nodeOf(fieldOf(item))?.props);
   return [...items.filter(pinned), ...items.filter((item) => !pinned(item))];
+}
+
+/**
+ * The fields `node` has, in the one order they are listed in everywhere:
+ * those its tags bring, held or not, in their templates' order
+ * (`templateFieldsOf`), then the others it holds, by id, with the pinned
+ * ones first (`pinnedFirst`). It is worked out from the graph alone, never
+ * from the order the values were written in, so no field changes its place
+ * as a value is given, emptied, edited or read again.
+ */
+export function fieldsInOrder(node: Pick<NodeLike, "props">, nodeOf: NodeLookup): NodeId[] {
+  const templated = templateFieldsOf(typeRefsOf(node), nodeOf);
+  const brought = new Set(templated);
+  const others = Object.keys(node.props).filter((field) => !brought.has(field));
+  return pinnedFirst([...templated, ...others.toSorted()], (field) => field, nodeOf);
 }

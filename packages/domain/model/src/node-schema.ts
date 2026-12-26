@@ -1,13 +1,15 @@
 import { Schema } from "effect";
-import type { ParseOptions } from "effect/SchemaAST";
 import { ActorSchema, PersonRefSchema } from "./actor.ts";
+import { decodedForm } from "./decoded-form.ts";
+import type { KbNode } from "./model.ts";
+import type { KbTx } from "./tx.ts";
 
 /**
  * Internal Effect Schema for JSONL node rows.
  * Surfaces/extensions keep zod + Standard Schema; this validates persistence only.
  *
- * Decode with {@link nodeParseOptions}: unknown own properties are preserved so a
- * load→commit round-trip cannot silently drop fields the pre-Schema loader kept.
+ * {@link KbNodeSchema} keeps the keys it does not know, wherever a node is
+ * decoded: a node a later kb wrote is written back whole by whoever edits it.
  * Known KbNode fields stay typed; extras exist only at runtime.
  *
  * PropValue `t`/`v` are correlated (discriminated by `t`) to match the wire
@@ -54,6 +56,10 @@ export const PropValueSchema = Schema.Union([
 /**
  * Mutable on purpose: `KbNode` is the in-memory node the session mutates, and
  * a decode that produced its deep-readonly twin would only be castable back.
+ *
+ * The schema says itself that unknown keys are kept, a node's own and a
+ * value's, so a node read inside another record (a tail's transaction, a
+ * plan's writes) keeps them whatever that record does with its own.
  */
 export const KbNodeSchema = Schema.Struct({
   id: Schema.String,
@@ -65,28 +71,35 @@ export const KbNodeSchema = Schema.Struct({
   order: Schema.optionalKey(Schema.NonEmptyString),
   createdAt: Schema.String,
   updatedAt: Schema.String,
-});
+}).annotate({ parseOptions: { onExcessProperty: "preserve" } });
 
-/** Parse options for JSONL node decode (preserve excess own keys). */
-export const nodeParseOptions: ParseOptions = {
-  onExcessProperty: "preserve",
-};
+const decodeBySchema = Schema.decodeUnknownSync(KbNodeSchema);
+const decoded = /* @__PURE__ */ decodedForm(KbNodeSchema);
 
 /**
- * Decode one stored node. Every adapter's load path goes through this, so
- * unknown-key preservation and correlated `PropValue` validation cannot drift
- * between backends: JSONL calls it per line and adds the line number, sqlite
- * calls it per row and adds the row id. Sync and throwing on purpose — the
- * callers already wrap their whole load in one `Effect.try` so they can attach
- * the location the failure came from.
+ * Decode one stored node, from parsed JSON. Every adapter's load path goes
+ * through this, and so does each node a transaction tail recorded
+ * ({@link decodeStoredTx}), so unknown-key preservation and correlated
+ * `PropValue` validation cannot drift between backends: JSONL calls it per
+ * line and adds the line number, sqlite calls it per row and adds the row id.
+ * Sync and throwing on purpose — the callers already wrap their whole load in
+ * one `Effect.try` so they can attach the location the failure came from.
+ *
+ * Nearly every node a store holds is one kb wrote, which decodes to itself:
+ * such a node is taken as it is (`decodedForm`, read off
+ * {@link KbNodeSchema}), its values not copied. The schema's decode answers for
+ * every other (one with keys this kb does not know, one whose values' keys are
+ * in another order, one to refuse) and says why it refuses it.
  */
-export const decodeStoredNode = Schema.decodeUnknownSync(KbNodeSchema, nodeParseOptions);
+export function decodeStoredNode(raw: unknown): KbNode {
+  return decoded(raw) ?? decodeBySchema(raw);
+}
 
 /**
  * The stored form of one recorded transaction — `KbTx` as a store's tx tail
- * writes it. Here rather than in `tx.ts` because this file is where the
- * persistence decoders live, and both tails read it: the JSONL tail per line,
- * the SQLite tail per row.
+ * writes it, its nodes left to {@link decodeStoredNode}. Here rather than in
+ * `tx.ts` because this file is where the persistence decoders live, and both
+ * tails read it: the JSONL tail per line, the SQLite tail per row.
  */
 const KbTxSchema = Schema.Struct({
   // Finite for the same reason a `num` prop is: a rev that serialised to
@@ -98,22 +111,28 @@ const KbTxSchema = Schema.Struct({
   person: Schema.optionalKey(PersonRefSchema),
   session: Schema.optionalKey(Schema.String),
   via: Schema.optionalKey(Schema.String),
+  callId: Schema.optionalKey(Schema.String),
   ops: Schema.Struct({
-    upserts: Schema.mutable(Schema.Array(KbNodeSchema)),
+    upserts: Schema.Array(Schema.Unknown),
     deletes: Schema.mutable(Schema.Array(Schema.String)),
   }),
 });
 
+const decodeRecord = Schema.decodeUnknownSync(KbTxSchema, { onExcessProperty: "ignore" });
+
 /**
  * Decode one recorded transaction.
  *
- * Excess keys are dropped rather than preserved, the opposite of
- * {@link decodeStoredNode}: a tail record's extra keys are the *adapter's* own
- * bookkeeping (the store mark it was written at), and a `KbTx` that carried
- * them would put them on the wire in every `tx` frame. The nodes inside `ops`
- * still decode through {@link KbNodeSchema}, so an upsert in the tail is the
- * same node an upsert in the store is.
+ * The record's own excess keys are dropped, where a node's are kept: they are
+ * the *adapter's* bookkeeping (the store mark it was written at), and a `KbTx`
+ * that carried them would put them on the wire in every `tx` frame. A node in
+ * `ops` is a stored node, every key of it: a session that catches up from the
+ * tail writes back what it did not know to read.
  */
-export const decodeStoredTx = Schema.decodeUnknownSync(KbTxSchema, {
-  onExcessProperty: "ignore",
-});
+export function decodeStoredTx(raw: unknown): KbTx {
+  const { ops, ...record } = decodeRecord(raw);
+  return {
+    ...record,
+    ops: { upserts: ops.upserts.map((node) => decodeStoredNode(node)), deletes: ops.deletes },
+  };
+}

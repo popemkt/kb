@@ -28,6 +28,7 @@ describe("a Unicorn scene's start", () => {
   const scene = {
     initializing: true,
     paused: false,
+    isInView: true,
     interactivity: { mouse: { disabled: true } },
     destroy: () => {},
   };

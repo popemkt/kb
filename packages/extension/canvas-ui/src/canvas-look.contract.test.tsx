@@ -11,6 +11,9 @@
  * - its opacity;
  * - the face and type step its own words are set in, aligned across the
  *   line and placed up and down its box;
+ * - a card's frame: its outline, rounded by the card radius, and its ground,
+ *   whatever the card shows — a node, a page, a picture, or that it has
+ *   nothing to show;
  *
  * for every value of every look, and for each kind's defaults; a face that
  * stands in front of its solid (`faceStands`) as a label sets its words,
@@ -33,6 +36,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  bareWords,
+  CORNER_RADII_FALLBACKS,
+  cornerRadius,
   edgeHead,
   edgeRoute,
   faceStands,
@@ -271,6 +277,21 @@ const doc: CanvasDoc = {
       height: 72,
     },
     { id: "bare", type: "link", url: "https://kb.test/", x: 840, y: 440, width: 200, height: 72 },
+    // A picture, and the cards with nothing to show: a node that is gone, a file that is no picture, a kind kb does not know. Their looks are not theirs to say.
+    {
+      id: "picture",
+      type: "file",
+      file: "assets/01ABC.png",
+      color: "1",
+      style: { fill: "solid", dash: "dotted", opacity: 0.5 },
+      x: 1100,
+      y: 0,
+      width: 200,
+      height: 140,
+    },
+    { id: "gone", type: "kb-node", nodeId: "n.gone", x: 1100, y: 160, width: 240, height: 72 },
+    { id: "plan", type: "file", file: "notes/plan.md", x: 1100, y: 260, width: 240, height: 72 },
+    { id: "future", type: "x-future", x: 1100, y: 360, width: 240, height: 72 },
     // A stroke drawn by hand runs smooth through its points; a highlighter's is wide and faint.
     {
       id: "scribble",
@@ -313,6 +334,9 @@ const doc: CanvasDoc = {
 /** What the look contract reads an item's look by: its own words, or the line it is, where it lies. */
 const looked = (item: CanvasNode) => (ownsWords(item) || isPathNode(item)) && !faceStands(item);
 
+/** An item whose words are not its own: a card, which every painter outlines, rounds and grounds alike. */
+const isCard = (item: CanvasNode) => !ownsWords(item) && !isPathNode(item);
+
 /** What a standing face's label carries of its look: its words, their ink, its opacity. */
 const labelled = (look: DrawnLook | null) =>
   look === null ? null : { words: look.words, ink: look.ink, opacity: look.opacity };
@@ -333,10 +357,10 @@ const colorOf = (tone: Tone) => hexOf(toneColor(PROBE_LOOK, tone));
 function modelLook(item: CanvasNode): DrawnLook {
   const paint = itemPaint(item);
   const { chrome, words } = paint;
-  const outline = chrome?.outline ?? null;
+  const { outline } = chrome;
   return {
     outline:
-      outline === null || chrome === null
+      outline === null
         ? null
         : {
             pattern: outline.pattern,
@@ -344,7 +368,7 @@ function modelLook(item: CanvasNode): DrawnLook {
             color: colorOf(chrome.stroke),
             round: chrome.round,
           },
-    ground: chrome === null || chrome.ground === null ? null : colorOf(chrome.ground),
+    ground: chrome.ground === null ? null : colorOf(chrome.ground),
     ink: words === null ? null : colorOf(paint.ink.words),
     opacity: paint.opacity,
     words:
@@ -503,10 +527,7 @@ function expectMarksAsModel(drawn: DrawnLine["marks"], item: CanvasNode): void {
     const got = drawn[i];
     alongside(shape(got?.points ?? []), shape(outline), `${item.id} mark ${i}`);
     // A mark is inked as its outline is, drawn or not.
-    const stroke = paint.chrome?.stroke;
-    expect(got?.color, `${item.id} mark ${i} ink`).toBe(
-      stroke === undefined ? undefined : colorOf(stroke),
-    );
+    expect(got?.color, `${item.id} mark ${i} ink`).toBe(colorOf(paint.chrome.stroke));
   });
 }
 
@@ -518,7 +539,7 @@ function expectMarksAsModel(drawn: DrawnLine["marks"], item: CanvasNode): void {
  */
 function expectShapeMarksAsModel(probe: LookProbe, shown: CanvasDoc): void {
   for (const item of shown.nodes.filter(isShapeNode)) {
-    if (faceStands(item) || itemPaint(item).chrome?.outline === null) continue;
+    if (faceStands(item) || itemPaint(item).chrome.outline === null) continue;
     expectMarksAsModel(probe.lineOf(item.id)?.marks ?? [], item);
   }
 }
@@ -637,6 +658,32 @@ describe("canvas look contract", () => {
         const said = probe.textOf(item.id) ?? "";
         expect(said, item.id).toContain(title);
         expect(said, item.id).toContain(host);
+      }
+      probe.dispose();
+    });
+
+    it("draws every card on one frame: its outline and ground, rounded by the card radius", async () => {
+      const probe = await mount(scene);
+      const cards = doc.nodes.filter(isCard);
+      expect(cards.map((item) => item.id)).toEqual(
+        expect.arrayContaining(["page", "picture", "gone", "plan", "future"]),
+      );
+      for (const item of cards) {
+        const { outline, ground, opacity } = modelLook(item);
+        expect(probe.paintOf(item.id), item.id).toMatchObject({ outline, ground, opacity });
+        const radius = cornerRadius(item, CORNER_RADII_FALLBACKS);
+        const model = outlinePoints(itemOutline(item, item.width, item.height, radius));
+        const drawn = probe.lineOf(item.id)?.line ?? [];
+        alongside(closed(drawn), closed(model.map(([x, y]) => ({ x, y }))), item.id);
+      }
+      probe.dispose();
+    });
+
+    it("says what a card with nothing to show is", async () => {
+      const probe = await mount(scene);
+      for (const id of ["gone", "plan", "future"]) {
+        const item = doc.nodes.find((n) => n.id === id);
+        expect(probe.textOf(id)).toBe(item === undefined ? null : bareWords(item));
       }
       probe.dispose();
     });

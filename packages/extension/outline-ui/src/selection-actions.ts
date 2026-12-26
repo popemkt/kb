@@ -10,15 +10,16 @@
  * no row here fails the build, so adding an action adds a row rather than a
  * branch.
  */
+import { bringIntoView } from "./drawn-at";
 import { createNodeBefore, createTransientNode, toggleRowChecks } from "./editing-writes";
 import {
   asOneWrite,
   browserHost,
   childInstanceKey,
+  deleteNodes,
   nodeOfInstance,
   rowTextReadOnlyReason,
   runKeyCall,
-  rowTextOf,
   shownNode,
   shownNodeId,
   toast,
@@ -26,7 +27,8 @@ import {
 } from "@kb/ui-sdk";
 import { lockGestureRefusal, nodeLockOf, selectionRoots } from "@kb/model";
 import type { SelectionKeyAction } from "./selection-keymap";
-import { outlineSource, useOutlineStore, outlineNodes } from "./outline.store";
+import { useOutlineStore, outlineNodes } from "./outline.store";
+import { stepOnto } from "./section-lines";
 import { enterFields } from "./value-slot-nav";
 import { zoomIntoRow, zoomOut } from "./outline-zoom";
 import { outlineHostOfInstance } from "./outline-hosts";
@@ -37,20 +39,17 @@ type SelectionSteps = {
   [T in SelectionKeyAction["type"]]: (action: ActionOf<T>) => void;
 };
 
-function scrollRowIntoView(nodeId: string): void {
-  requestAnimationFrame(() => {
-    document
-      .querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-  });
+/** Move the selection by `move`, and the page with it as far as shows where it went. */
+function showing(move: (store: ReturnType<typeof useOutlineStore.getState>) => void): void {
+  const { getState } = useOutlineStore;
+  move(getState());
+  const { selectedInstanceKey: key } = getState();
+  if (key !== null) bringIntoView(key, { block: "nearest" });
 }
 
 function selectParent({ nodeId }: ActionOf<"selectParent">): void {
-  const store = useOutlineStore.getState();
   const parent = outlineNodes().get(nodeId)?.parentId ?? null;
-  if (parent === null) return;
-  store.selectNode(parent);
-  scrollRowIntoView(parent);
+  if (parent !== null) showing((store) => store.selectNode(parent));
 }
 
 /** The children a row shows — its shown node's (`lib/contextual-ref`). */
@@ -62,9 +61,8 @@ function shownChildren(nodeId: string): readonly string[] {
 /** The first child as drawn under this row instance, not at its own place. */
 function selectFirstChild({ nodeId, instanceKey }: ActionOf<"selectFirstChild">): void {
   const first = shownChildren(nodeId)[0];
-  if (first !== undefined) {
-    useOutlineStore.getState().selectNode(first, childInstanceKey(instanceKey, first));
-  }
+  if (first === undefined) return;
+  showing((store) => store.selectNode(first, childInstanceKey(instanceKey, first)));
 }
 
 /** 'o': directly below = first child when expanded, else next sibling (D07). */
@@ -78,7 +76,7 @@ function createAfter({ nodeId, instanceKey }: ActionOf<"createAfter">): void {
     void createNodeBefore(first);
     return;
   }
-  void createTransientNode(node?.parentId ?? WORKSPACE_ROOT_ID, nodeId);
+  void createTransientNode(node?.parentId ?? WORKSPACE_ROOT_ID, nodeId, instanceKey);
 }
 
 /**
@@ -109,14 +107,10 @@ function handleReadOnlyEdit(nodeId: string): boolean {
   return true;
 }
 
-/** A printable character: activate at text end with the character appended. */
+/** A printable character: edit the row at the end of its text, the character typed there. */
 function append({ nodeId, instanceKey, char }: ActionOf<"append">): void {
   if (handleReadOnlyEdit(nodeId)) return;
-  const store = useOutlineStore.getState();
-  const { text, textNodeId } = rowTextOf(outlineSource(), nodeId);
-  const nextText = text + char;
-  store.activateNode(nodeId, nextText.length, instanceKey);
-  void browserHost().writes.updateNodeContent(textNodeId, nextText);
+  useOutlineStore.getState().activateNode(nodeId, "end", instanceKey, char);
 }
 
 /**
@@ -204,21 +198,15 @@ function moveToGroup({ instanceKey, side }: ActionOf<"moveToGroup">): void {
   );
   const opens = head?.group?.[side]?.opens;
   if (head?.group !== undefined && opens !== undefined) store.showDay(head.group.frameId, opens);
-  if (head !== null) scrollRowIntoView(head.nodeId);
+  if (head !== null) bringIntoView(head.instanceKey, { block: "nearest" });
 }
 
 /**
- * Delete the rows the selection acts on, as one write, then take the focus
- * to the visible row before them, else the one after. A refused delete
- * leaves the rows where they were, and the selection on them.
+ * Delete the rows the selection acts on, as one write. The selection goes to
+ * the row beside them as the outline follows the write (`rowBeside`); a
+ * refused delete leaves the rows where they were, and the selection on them.
  */
-function deleteRow({ nodeId, instanceKey }: ActionOf<"delete">): void {
-  const store = useOutlineStore.getState();
-  const rows = store.selectedRows();
-  const first = rows[0]?.instanceKey ?? instanceKey;
-  const last = rows.at(-1)?.instanceKey ?? instanceKey;
-  const prev = store.getPreviousVisibleInstance(first);
-  const next = store.getNextVisibleInstance(last);
+function deleteRow({ nodeId }: ActionOf<"delete">): void {
   const { ids } = topRows(nodeId);
   const nodes = outlineNodes();
   const schema = browserHost().schema();
@@ -232,22 +220,13 @@ function deleteRow({ nodeId, instanceKey }: ActionOf<"delete">): void {
   ) {
     return;
   }
-  void asOneWrite(browserHost().writes, ids, (writes) =>
-    Promise.all(ids.map((id) => writes.deleteNode(id))),
-  ).then(() => {
-    if (ids.some((id) => outlineNodes().has(id))) return;
-    const pick = prev ?? next;
-    if (pick) {
-      useOutlineStore.getState().selectNode(pick.nodeId, pick.instanceKey);
-      return;
-    }
-    useOutlineStore.getState().selectNode(null);
-  });
+  void deleteNodes(browserHost().writes, ids);
 }
 
 const SELECTION_STEPS: SelectionSteps = {
-  select: ({ nodeId, instanceKey }) => useOutlineStore.getState().selectNode(nodeId, instanceKey),
-  extend: ({ direction }) => useOutlineStore.getState().extendSelection(direction),
+  select: ({ nodeId, instanceKey }) => showing((store) => store.selectNode(nodeId, instanceKey)),
+  stepOnto: ({ line }) => stepOnto(line),
+  extend: ({ direction }) => showing((store) => store.extendSelection(direction)),
   enterFields: ({ instanceKey, which }) => void enterFields(instanceKey, which),
   clear: () => useOutlineStore.getState().selectNode(null),
   edit: ({ nodeId, instanceKey }) => {
@@ -282,7 +261,7 @@ const SELECTION_STEPS: SelectionSteps = {
     }
   },
   createAfter,
-  createBefore: ({ nodeId }) => void createNodeBefore(nodeId),
+  createBefore: ({ nodeId, instanceKey }) => void createNodeBefore(nodeId, instanceKey),
   append,
   delete: deleteRow,
   runAction: (step) => void runKeyCall(step),

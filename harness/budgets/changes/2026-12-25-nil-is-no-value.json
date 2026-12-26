@@ -1,0 +1,8 @@
+{
+  "reason": "A clause, or a call that reads the graph, refuses nil by name: @kb/query's datalog/program.ts and plan.ts.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 317
+    }
+  }
+}

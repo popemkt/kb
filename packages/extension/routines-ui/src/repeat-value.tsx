@@ -34,7 +34,7 @@ export function RepeatSurface(props: ValueSurfaceProps) {
     <div className="flex min-w-0 flex-1 items-start">
       <span
         className={cn(
-          "min-w-0 flex-1 cursor-text rounded-sm px-1 text-foreground/70",
+          "min-w-0 flex-1 cursor-text rounded-sm px-1 text-muted-foreground",
           KB_TEXT_CLASS,
         )}
         title={rule}

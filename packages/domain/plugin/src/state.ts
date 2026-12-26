@@ -70,7 +70,12 @@ export interface State {
   readonly subscribers: Set<() => void>;
   roleSelections: Map<string, string>;
   readonly roleSession: RoleSession;
+  /** Goes up with every change, as it is made. */
   version: number;
+  /** The version the subscribers were last told of. */
+  told: number;
+  /** How many moves are under way. */
+  moving: number;
 }
 
 /**
@@ -84,9 +89,45 @@ export function visible(state: State, owner: string): boolean {
   return entry.parent === null || visible(state, entry.parent);
 }
 
+/** A change outside any move, a held plugin contributing late, is a move of its own. */
 export function changed(state: State): void {
   state.version++;
-  for (const listener of state.subscribers) listener();
+  if (state.moving === 0) tell(state);
+}
+
+/**
+ * Every subscriber hears, one after the other. What one of them throws is
+ * its own: it is logged, and takes neither the move nor another subscriber
+ * with it.
+ */
+function tell(state: State): void {
+  state.told = state.version;
+  for (const listener of state.subscribers) {
+    try {
+      listener();
+    } catch (error) {
+      Effect.runFork(Effect.logError("A subscriber of the plugin kernel failed.", error));
+    }
+  }
+}
+
+/**
+ * Make `changes` one move: whatever they change, the subscribers are told
+ * once, when they are done, and not at all when nothing changed. Changes
+ * made while another move is under way join it.
+ */
+export function asOneMove<A, E>(state: State, changes: Effect.Effect<A, E>): Effect.Effect<A, E> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => {
+      state.moving++;
+    }),
+    () => changes,
+    () =>
+      Effect.sync(() => {
+        state.moving--;
+        if (state.moving === 0 && state.told !== state.version) tell(state);
+      }),
+  );
 }
 
 /** A context belongs to one activation, including across service-driven reapplication. */

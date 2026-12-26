@@ -20,7 +20,10 @@ import type { GraphFrame } from "@kb/graph-ui";
 
 /** The 2D adapter, as the mocked module holds it: what it is handed is all these tests read. */
 interface Adapters {
-  readonly Force2dAdapter: (props: { readonly frame: GraphFrame }) => ReactNode;
+  readonly Force2dAdapter: (props: {
+    readonly frame: GraphFrame;
+    readonly settings: { readonly edgeLabels: boolean };
+  }) => ReactNode;
 }
 
 vi.mock("sigma", () => ({ default: class {} }));
@@ -28,11 +31,14 @@ vi.mock("sigma/rendering", () => ({ EdgeArrowProgram: class {} }));
 
 /** The node ids each drawing of the 2D renderer was handed, in order. */
 const drawn = vi.hoisted(() => [] as string[][]);
+/** Whether each drawing was asked to name its links. */
+const named = vi.hoisted(() => [] as boolean[]);
 vi.mock("../../../../../extension/graph-ui/src/graph-adapters", async (importOriginal) => {
   const real = await importOriginal<Adapters>();
   return {
     ...real,
     Force2dAdapter: (props: Parameters<typeof real.Force2dAdapter>[0]) => {
+      named.push(props.settings.edgeLabels);
       drawn.push(props.frame.lensGraph.nodes.map((node) => node.id).toSorted());
       return createElement("div", { "data-testid": "force2d-drawn" });
     },
@@ -41,6 +47,7 @@ vi.mock("../../../../../extension/graph-ui/src/graph-adapters", async (importOri
 
 import { browserHostUiPlugin } from "@/browser-host";
 import { bundledSeed } from "@kb/bundled";
+import { until } from "@/test-support/until";
 
 const AT = "2026-09-30T00:00:00.000Z";
 const node = (id: string, patch: Partial<WireNode> = {}): WireNode => ({
@@ -72,15 +79,6 @@ function storedFor(host: string, props: WireNode["props"]): NeighbourhoodParams 
       lensReport(),
     ),
   );
-}
-
-async function settle(ready: () => boolean): Promise<void> {
-  for (let i = 0; i < 100 && !ready(); i++) {
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-  }
-  if (!ready()) throw new Error("the neighbourhood never drew");
 }
 
 describe("graph.neighbourhood", () => {
@@ -131,7 +129,7 @@ describe("graph.neighbourhood", () => {
         />,
       ),
     );
-    await settle(() => drawn.length > 0);
+    await until(() => drawn.length > 0);
     return drawn.at(-1) ?? [];
   }
 
@@ -156,6 +154,33 @@ describe("graph.neighbourhood", () => {
       [GRAPH_IDS.lensEdgeKindsField]: [{ t: "ref", v: "sys.graph.source.mentions" }],
     });
     expect(await draw(fromA)).toEqual(["n.a", "n.d"]);
+  });
+
+  it("shown with nothing set, joins a typed relation to it, and names its links while they are few", async () => {
+    const typed = (count: number): WireNode[] => [
+      ...GRAPH,
+      node("f.rule", { props: { "sys.f.type": [{ t: "ref", v: "sys.field" }] } }),
+      node("n.rule"),
+      ...Array.from({ length: count }, (_, i) =>
+        node(`n.gap${String(i).padStart(2, "0")}`, {
+          props: { "f.rule": [{ t: "ref", v: "n.rule" }] },
+        }),
+      ),
+    ];
+    useGraphStore.getState().hydrateFromWire(typed(2), 2, "fixtures");
+    expect(await draw(storedFor("n.rule", {}))).toEqual(["n.gap00", "n.gap01", "n.rule"]);
+    expect(named.at(-1)).toBe(true);
+    act(() => useGraphStore.getState().hydrateFromWire(typed(61), 3, "fixtures"));
+    expect(await draw(storedFor("n.rule", {}))).toHaveLength(62);
+    expect(named.at(-1)).toBe(false);
+    // Its own setting decides, however many there are.
+    const saying = (v: boolean) =>
+      storedFor("n.rule", { [GRAPH_IDS.lensEdgeLabelsField]: [{ t: "bool", v }] });
+    await draw(saying(true));
+    expect(named.at(-1)).toBe(true);
+    act(() => useGraphStore.getState().hydrateFromWire(typed(2), 4, "fixtures"));
+    await draw(saying(false));
+    expect(named.at(-1)).toBe(false);
   });
 
   it("draws its focus, not its host, when the view node names one", async () => {

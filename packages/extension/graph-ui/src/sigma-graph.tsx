@@ -19,6 +19,8 @@ import {
   graphEmphasisAlpha,
   graphFocus,
   graphNeighborhood,
+  mayBeNamed,
+  namedMatches,
   showsHoverCard,
   type GraphEmphasis,
 } from "./graph-interaction.ts";
@@ -32,6 +34,7 @@ import { setGraphLabelPaint } from "./sigma-labels.ts";
 import { SigmaBullets } from "./sigma-bullets";
 import { DEFAULT_GRAPH_THEME, restingLink, type GraphTheme } from "./graph-themes";
 import { withGraphAlpha } from "./graph-dim";
+import type { GraphHover } from "./graph-hover";
 import { GraphTooltip } from "./graph-tooltip";
 import { sigmaEmphasis, type SigmaEmphasis } from "./sigma-emphasis";
 import {
@@ -67,8 +70,15 @@ export interface SigmaGraphProps extends GraphEmphasis {
   edgeLabel?: (edge: LensEdge) => string;
 }
 
-/** Above this many nodes, label density thins with the square root of the count. */
+/** The node count past which a graph asks for fewer names, by its square root; under it, for more the fewer nodes it has. */
 const LABEL_CROWD = 400;
+
+/** How many names a part of the picture asks for by each density: in a graph of `LABEL_CROWD` nodes, and at `most` in a smaller one. */
+const LABELS_ASKED = {
+  low: { each: 0.25, most: 1 },
+  medium: { each: 0.65, most: Infinity },
+  high: { each: 1, most: Infinity },
+} as const satisfies Record<LensLabelDensity, { each: number; most: number }>;
 
 /** A single Sigma lifecycle owns both force and cluster interaction. */
 export function SigmaGraph(props: SigmaGraphProps) {
@@ -108,7 +118,7 @@ export function SigmaGraph(props: SigmaGraphProps) {
     live.current = props;
     isolatedRef.current = isolated;
   });
-  const [tooltip, setTooltip] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<GraphHover | null>(null);
 
   const emphasis = useRef<SigmaEmphasis | null>(null);
   const refresh = useCallback(() => {
@@ -117,9 +127,13 @@ export function SigmaGraph(props: SigmaGraphProps) {
     const state = live.current;
     const active = graphFocus(state.selectedNodeId, hovered.current);
     const neighborhood = graphNeighborhood(active, state.edges);
+    const matches = namedMatches(state);
     const graph = sigma.getGraph();
     emphasis.current?.retarget({
       active,
+      recede: active !== null && state.traceIds === undefined,
+      named: (id) => mayBeNamed(id, state, matches, neighborhood),
+      matches,
       narrowed:
         active !== null ||
         state.highlightIds !== undefined ||
@@ -161,12 +175,13 @@ export function SigmaGraph(props: SigmaGraphProps) {
     );
     const unwire = wireSigmaInput(sigma, el, {
       target: () => live.current,
+      frame: mounted.frame,
       hulls: mounted.hulls,
       layout: () => layoutRef.current,
       hovered,
       markCamera,
       refresh,
-      setTooltip,
+      setHover,
       isolate: (key) => setIsolated((previous) => (previous === key ? null : key)),
     });
     return () => {
@@ -289,12 +304,9 @@ export function SigmaGraph(props: SigmaGraphProps) {
     bullets.current.setPage(ink, ground);
     sigma.setSetting("defaultNodeType", NODE_PROGRAMS[look.form]);
     sigma.setSetting("renderLabels", showLabels);
-    // Density-aware: the busier the graph, the fewer labels per grid cell.
-    const crowd = Math.min(1, Math.sqrt(LABEL_CROWD / Math.max(1, nodes.length)));
-    sigma.setSetting(
-      "labelDensity",
-      (labelDensity === "low" ? 0.25 : labelDensity === "high" ? 1 : 0.65) * crowd,
-    );
+    const share = LABEL_CROWD / Math.max(1, nodes.length);
+    const { each, most } = LABELS_ASKED[labelDensity];
+    sigma.setSetting("labelDensity", Math.min(most, each * Math.max(share, Math.sqrt(share))));
     sigma.setSetting("hideEdgesOnMove", nodes.length > 1500);
     // Link labels are the edges' own attribute, keyed as the topology pass keys them.
     edges.forEach((e) => {
@@ -327,7 +339,7 @@ export function SigmaGraph(props: SigmaGraphProps) {
   useEffect(() => {
     refresh();
   }, [selectedNodeId, highlightIds, filterIds, traceIds, isolated, refresh]);
-  const meta = tooltip ? nodes.find((n) => n.id === tooltip.id) : null;
+  const meta = hover ? nodes.find((n) => n.id === hover.id) : null;
   return (
     <div
       className="relative h-full w-full min-h-0 kb-workspace-reveal"
@@ -347,8 +359,8 @@ export function SigmaGraph(props: SigmaGraphProps) {
           {nodes.find((n) => n.clusterKey === isolated)?.clusterLabel ?? "Selected group"} ×
         </button>
       ) : null}
-      {tooltip && meta && showsHoverCard(selectedNodeId) ? (
-        <GraphTooltip node={meta} x={tooltip.x} y={tooltip.y} />
+      {hover && meta && showsHoverCard(selectedNodeId) ? (
+        <GraphTooltip node={meta} at={hover} />
       ) : null}
     </div>
   );

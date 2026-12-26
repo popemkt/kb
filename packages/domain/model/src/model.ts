@@ -32,6 +32,9 @@ export type PropValue =
   | { t: "date"; v: string }
   | { t: "ref"; v: NodeId };
 
+/** Whether two values are one: the same kind, holding the same. */
+export const sameValue = (a: PropValue, b: PropValue): boolean => a.t === b.t && a.v === b.v;
+
 /** Everything is a node — fields and tags included. */
 export interface KbNode {
   id: NodeId;
@@ -167,6 +170,8 @@ export const SYSTEM_IDS = {
   cmdDebugShowFields: "sys.cmd.debug-show-fields",
   cmdExpandAll: "sys.cmd.expand-all",
   cmdCollapseAll: "sys.cmd.collapse-all",
+  cmdUndo: "sys.cmd.undo",
+  cmdRedo: "sys.cmd.redo",
   cmdGoBack: "sys.cmd.go-back",
   cmdGoForward: "sys.cmd.go-forward",
   /**
@@ -431,6 +436,16 @@ export const SYSTEM_IDS = {
 } as const;
 
 /**
+ * The names of the lists kb files a person's own nodes in. The seed writes
+ * them, and a write that files a node in one the person deleted makes it
+ * again under its name.
+ */
+export const LIST_NAMES = {
+  [SYSTEM_IDS.pinnedRoot]: "Pinned",
+  [SYSTEM_IDS.viewsList]: "Views",
+} as const;
+
+/**
  * The states a migration's record goes through: previewed, applied, then
  * verified or failed, then kept or rolled back. A rolled-back migration is
  * offered again, as one never run is.
@@ -532,7 +547,9 @@ export interface ClockSample {
 /**
  * TIME OWNER, for synchronous readers — a sampler over the `Clock` and the
  * `DateTime.CurrentTimeZone` in scope when it is made (the host's own zone
- * when none is provided); each call is one {@link ClockSample}. A host that
+ * when none is provided, read with the first sample and kept: naming it takes
+ * milliseconds, which a sampler nobody calls does not spend); each call is
+ * one {@link ClockSample}. A host that
  * builds a query index inside Effect yields this and hands the sampler over,
  * so the index never reads a wall clock of its own and the harness's `Clock`
  * pins it.
@@ -540,8 +557,11 @@ export interface ClockSample {
 export const clockSampler: Effect.Effect<() => ClockSample> = Effect.gen(function* () {
   const clock = yield* Clock.Clock;
   const zone = yield* Effect.serviceOption(DateTime.CurrentTimeZone);
-  const timeZone = DateTime.zoneToString(Option.getOrElse(zone, DateTime.zoneMakeLocal));
-  return () => ({ nowMs: clock.currentTimeMillisUnsafe(), timeZone });
+  let timeZone: string | undefined;
+  return () => ({
+    nowMs: clock.currentTimeMillisUnsafe(),
+    timeZone: (timeZone ??= DateTime.zoneToString(Option.getOrElse(zone, DateTime.zoneMakeLocal))),
+  });
 });
 
 /**

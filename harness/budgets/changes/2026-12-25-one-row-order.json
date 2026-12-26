@@ -1,0 +1,8 @@
+{
+  "reason": "An answer's rows stand in one order, which the graph and the query decide: @kb/query's datalog/rows.ts puts a run's bindings in it, over nodes that know where their ids stand.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 3544
+    }
+  }
+}

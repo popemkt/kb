@@ -50,7 +50,7 @@ function Tile({
         )}
       >
         {cover === null ? (
-          <span className="flex h-full items-center justify-center text-label text-foreground/35">
+          <span className="flex h-full items-center justify-center text-label text-faint-foreground">
             No image
           </span>
         ) : (
@@ -64,7 +64,7 @@ function Tile({
           />
         )}
       </span>
-      <span className="truncate pt-1 text-label text-foreground/60">{visual.text}</span>
+      <span className="truncate pt-1 text-label text-faint-foreground">{visual.text}</span>
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   cameraLookingFrom,
   posesAgree,
@@ -8,7 +8,9 @@ import {
 } from "@kb/canvas";
 import {
   faceOnView,
+  fitView,
   isTopView,
+  openingCorner,
   panOfView,
   poseOfView,
   presetView,
@@ -20,11 +22,11 @@ import {
   type CanvasView,
   type CanvasViewportControls,
   type FlatViewportControls,
-  type ViewSize,
+  type ViewStage,
 } from "./canvas-camera.ts";
 import { CanvasCameraRig } from "./canvas-camera-rig";
 import type { CanvasPointerEvent, PointerResult } from "./canvas-pointer";
-import { logError, prefersReducedMotion, readTiming } from "@kb/ui-sdk";
+import { compactStage, coveredBy, logError, prefersReducedMotion, readTiming } from "@kb/ui-sdk";
 import { CanvasHandover, type HandoverCanvas } from "./canvas-handover";
 
 /**
@@ -56,9 +58,33 @@ const UNMOUNTED: HandoverCanvas = {
   arrived: () => {},
 };
 
-function sizeOf(stage: HTMLDivElement | null): ViewSize {
+/** The stage as the camera has it: its size now, and what stands over it when a frame asks. */
+function stageOf(stage: HTMLDivElement | null): ViewStage {
   if (stage === null) return { width: 1, height: 1 };
-  return { width: Math.max(1, stage.clientWidth), height: Math.max(1, stage.clientHeight) };
+  return {
+    width: Math.max(1, stage.clientWidth),
+    height: Math.max(1, stage.clientHeight),
+    covered: () => coveredBy(stage),
+  };
+}
+
+/**
+ * Sets the canvas's corner as its stage first stands: off the tools down a
+ * wide one's left edge (a compact one's stand along its bottom), and before
+ * it is painted, so nothing is seen to move.
+ */
+function useOpening(
+  stage: React.RefObject<HTMLDivElement | null>,
+  open: (corner: CanvasPoint) => void,
+): void {
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    // A page not shown yet has a stage of no size: it opens once it is.
+    if (opened.current || stage.current === null || stage.current.clientWidth === 0) return;
+    opened.current = true;
+    const at = stageOf(stage.current);
+    if (!compactStage(at)) open(openingCorner(at));
+  });
 }
 
 /** A hold on a count: taken now, let go once, however often the answer is called. */
@@ -77,7 +103,7 @@ function holdOnce(setHeld: (change: (held: number) => number) => void) {
 /** What the 2D view's looks read and do: the page's camera, and its ways in and across. */
 interface FlatLooks {
   readonly current: () => CanvasView;
-  readonly size: () => ViewSize;
+  readonly size: () => ViewStage;
   /** The lens the canvas was last seen through in depth. */
   readonly depthLens: () => CanvasLens;
   /** Enter 3D looking from a view: the handover flies there from the top. */
@@ -106,6 +132,10 @@ function lookFromTop(flat: FlatViewportControls, page: FlatLooks): CanvasViewpor
   return {
     ...flat,
     show,
+    frame: (items) => {
+      const framed = fitView(items, page.size(), page.current());
+      if (framed !== null) show(framed);
+    },
     faceOn: (item) => {
       const facing = faceOnView(item, page.size(), inDepth());
       if (facing !== null) show(facing);
@@ -119,7 +149,11 @@ export function useCanvasProjection(context: ProjectionContext) {
   const { camera, pan, zoom, stage, setCamera, setZoom, dispatchPointer } = context;
   const [rig] = useState(
     () =>
-      new CanvasCameraRig(viewOfPan(pan, zoom, sizeOf(null)), readTiming(), prefersReducedMotion()),
+      new CanvasCameraRig(
+        viewOfPan(pan, zoom, stageOf(null)),
+        readTiming(),
+        prefersReducedMotion(),
+      ),
   );
   const [handover] = useState(() => new CanvasHandover(rig, readTiming(), UNMOUNTED));
   /** The 3D view as it last came to rest: what the screen state reports. */
@@ -136,7 +170,7 @@ export function useCanvasProjection(context: ProjectionContext) {
     const pose = camera?.pose;
     handover.bind({
       flat: () => ({ pan, zoom }),
-      size: () => sizeOf(stage.current),
+      size: () => stageOf(stage.current),
       pose: () => pose,
       face,
       arrived: (arrivedZoom) => {
@@ -151,7 +185,9 @@ export function useCanvasProjection(context: ProjectionContext) {
   useEffect(() => handover.want(target), [handover, target]);
 
   const in3d = state.shown === "3d";
-  const size = () => sizeOf(stage.current);
+  const size = () => stageOf(stage.current);
+
+  useOpening(stage, (corner) => face(corner, zoom));
 
   /** A 3D gesture came to rest: the pose is saved, and the header shows its zoom. */
   const onViewSettled = () => {

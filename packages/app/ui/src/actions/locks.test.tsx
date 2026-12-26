@@ -180,7 +180,7 @@ describe("locks on the browser page", () => {
 
     // Untagged child under the locked expense -> add, edit, delete all succeed.
     useUiStore.setState({ toasts: [] });
-    await mutations.createNodeAfter("n.exp-child");
+    await mutations.createEmptyNode("n.exp", "n.exp-child");
     expect(present(outlineNodes().get("n.exp"), "n.exp").children).toHaveLength(2);
     useUiStore.setState({ toasts: [] });
     await mutations.updateNodeContent("n.exp-child", "Edited personal note");

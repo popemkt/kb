@@ -60,10 +60,10 @@ describe("value kinds", () => {
     expect(toggledValue({ t: "str", v: "true" })).toEqual({ t: "bool", v: true });
   });
 
-  it("only the pickers open when an unset slot is focused", () => {
-    const opening = Object.entries(EDITOR_MODES)
-      .filter(([, m]) => m.opensOnFocusWhenEmpty)
+  it("Tab stops at the value, but for the kinds that draw a control of their own", () => {
+    const own = Object.entries(EDITOR_MODES)
+      .filter(([, m]) => m.tabStop === "editor")
       .map(([mode]) => mode);
-    expect(opening).toEqual(["picker"]);
+    expect(own).toEqual(["toggle", "swatch"]);
   });
 });

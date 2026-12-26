@@ -1,6 +1,7 @@
 import { GraphSnapshotSchema, type GraphSnapshot } from "@kb/contracts";
-import { fixtureGraph } from "@/api/fixture-graph";
+import { reach, Unreached } from "@/api/reach";
 
+/** Whose graph a page holds: kb's, or its own demo graph, whose writes stay in the page. */
 export type GraphLoadSource = "api" | "fixtures";
 
 export interface GraphLoadResult {
@@ -15,18 +16,21 @@ export function fixturesForced(): boolean {
   return import.meta.env.VITE_USE_FIXTURES === "1" || import.meta.env.VITE_USE_FIXTURES === "true";
 }
 
-function validatedFixtures(): GraphSnapshot {
+/**
+ * The page's own demo graph. It is loaded, and folded out of the seed, only
+ * for a page that shows it: one a server answers never builds it.
+ */
+async function demoGraph(): Promise<GraphSnapshot> {
+  const { fixtureGraph } = await import("@/api/fixture-graph");
   return GraphSnapshotSchema.parse(fixtureGraph);
 }
 
 async function defaultFetchGraphSnapshot(): Promise<GraphSnapshot> {
-  if (fixturesForced()) {
-    return validatedFixtures();
-  }
-
-  const res = await fetch("/api/graph");
+  const res = await reach("/api/graph");
   if (!res.ok) throw new Error(`GET /api/graph → ${res.status}`);
-  const json: unknown = await res.json();
+  const json: unknown = await res.json().catch((cause: unknown) => {
+    throw new Unreached(cause);
+  });
   return GraphSnapshotSchema.parse(json);
 }
 
@@ -37,25 +41,16 @@ export function setFetchGraphSnapshot(fn: FetchGraphSnapshotFn | null): void {
   fetchGraphSnapshotImpl = fn ?? defaultFetchGraphSnapshot;
 }
 
-/**
- * Strict GET /api/graph — throws on failure, never returns demo fixtures.
- * Use for mid-session resync / optimistic recovery. Fixture mode is honored
- * only when VITE_USE_FIXTURES is forced.
- */
+/** kb's graph now (GET /api/graph). It rejects when none came ({@link Unreached} when kb did not answer). */
 export function fetchGraphSnapshot(): Promise<GraphSnapshot> {
   return fetchGraphSnapshotImpl();
 }
 
-/** Cold-boot load: GET /api/graph, fall back to fixtures when offline. */
+/**
+ * The graph a page opens on: kb's, or the demo graph of a page built to show
+ * it. It rejects when kb's did not come: nothing stands in for a person's graph.
+ */
 export async function loadGraph(): Promise<GraphLoadResult> {
-  if (fixturesForced()) {
-    return { snapshot: validatedFixtures(), source: "fixtures" };
-  }
-
-  try {
-    const snapshot = await fetchGraphSnapshot();
-    return { snapshot, source: "api" };
-  } catch {
-    return { snapshot: validatedFixtures(), source: "fixtures" };
-  }
+  if (fixturesForced()) return { snapshot: await demoGraph(), source: "fixtures" };
+  return { snapshot: await fetchGraphSnapshot(), source: "api" };
 }

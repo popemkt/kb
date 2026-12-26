@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, type KbNode, type NodeWrite } from "@kb/model";
+import { StoreState, SYSTEM_IDS, type KbNode, type NodeWrite } from "@kb/model";
 import { DAYS_IDS } from "../src/ids";
 import { periodTagOf, periodTagRefusal } from "../src/period-tag";
 import { planDay } from "../src/plan";
@@ -74,7 +74,7 @@ describe("planDay with period tag settings", () => {
       tag("my-week", DAYS_IDS.weekTag),
       family({ [DAYS_IDS.dayTagField]: ref("my-day"), [DAYS_IDS.weekTagField]: ref("my-week") }),
     );
-    const plan = planDay(g, "2026-11-10", () => "fresh");
+    const plan = planDay(StoreState.of(g.values()), "2026-11-10", () => "fresh");
     expect(plan.make.map((m) => [m.key, m.tag])).toEqual([
       [null, null],
       ["2026", DAYS_IDS.yearTag],

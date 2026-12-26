@@ -150,8 +150,8 @@ describe("field display: show and pinned", () => {
       "f.source": [{ t: "str", v: "the brief" }],
       "f.archived": [{ t: "str", v: "2026" }],
     });
-    // A value the node holds comes before the slots its tag templates.
-    expect(drawn()).toEqual(["f.priority", "f.source", "f.status"]);
+    // Each in its place in its tag's template, whichever holds a value.
+    expect(drawn()).toEqual(["f.priority", "f.status", "f.source"]);
     expect(chipNames()).toEqual(["archived"]);
   });
 

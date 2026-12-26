@@ -45,7 +45,7 @@ function ResetButton({
   return (
     <button
       type="button"
-      className="rounded-sm p-0.5 text-foreground/45 hover:text-foreground/80 focus-visible:outline focus-visible:outline-primary disabled:opacity-0"
+      className="rounded-sm p-0.5 text-mark-foreground hover:text-foreground disabled:opacity-0"
       aria-label={`Reset ${label} to its default`}
       title="Reset to default"
       disabled={!held}
@@ -61,7 +61,7 @@ function GroupRows({ group, drafts }: { group: KnobGroup; drafts: Drafts }) {
   const values = knobValues(group.knobs, group.holder, props);
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1 text-label font-medium text-foreground/45">{group.title}</legend>
+      <legend className="mb-1 text-label font-medium text-faint-foreground">{group.title}</legend>
       {group.knobs.map((knob) => {
         const field = knobFieldId(group.holder, knob.id);
         const draft: KnobValue | undefined = drafts.drafts[field];
@@ -112,13 +112,13 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
   return (
     <section
       aria-label="Knobs"
-      className="pointer-events-auto flex w-80 max-w-full flex-col gap-3 rounded-lg border border-foreground/10 bg-popover/85 p-3 text-meta shadow-floating backdrop-blur-md"
+      className="pointer-events-auto flex w-80 max-w-full flex-col gap-3 rounded-lg border border-foreground/10 bg-popover p-3 text-meta shadow-floating"
       data-studio-panel=""
     >
       <header className="flex items-center gap-1.5">
         <button
           type="button"
-          className="flex flex-1 items-center gap-1.5 rounded-sm text-left font-medium text-foreground/80 hover:text-foreground focus-visible:outline focus-visible:outline-primary"
+          className="flex flex-1 items-center gap-1.5 rounded-sm text-left font-medium text-muted-foreground hover:text-foreground"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((v) => !v)}
         >
@@ -132,7 +132,7 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
         {!collapsed ? (
           <button
             type="button"
-            className="rounded-sm px-1.5 text-label text-foreground/50 hover:text-foreground/80 focus-visible:outline focus-visible:outline-primary disabled:opacity-40"
+            className="rounded-sm px-1.5 text-label text-faint-foreground hover:text-muted-foreground disabled:opacity-40"
             disabled={!anyHeld}
             onClick={() => {
               for (const { holder, knobs } of shown)
@@ -146,7 +146,7 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
       {collapsed ? null : (
         <>
           {shown.length === 0 ? (
-            <p className="text-foreground/50">This backdrop has no knobs.</p>
+            <p className="text-faint-foreground">This backdrop has no knobs.</p>
           ) : (
             <div className="flex max-h-[52vh] flex-col gap-3 overflow-y-auto pr-1">
               {shown.map((group) => (
@@ -154,7 +154,7 @@ export function KnobPanel({ groups }: { readonly groups: readonly KnobGroup[] })
               ))}
             </div>
           )}
-          <p className="text-label leading-snug text-foreground/40">
+          <p className="text-label leading-snug text-faint-foreground">
             Saved for every page that shows it. Agents set the same values with <code>kb set</code>.
           </p>
         </>

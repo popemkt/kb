@@ -84,6 +84,6 @@ describe("query results: the replica's error answer (component)", () => {
     });
     expect(container.textContent).not.toContain("Loading results…");
     const shown = container.querySelector('[data-query-results-for="n.bad"] .text-destructive');
-    expect(shown?.textContent).toContain("Unexpected EOF");
+    expect(shown?.textContent).toContain("the query, line 1, column 1: this '[' is never closed");
   });
 });

@@ -1,0 +1,9 @@
+{
+  "reason": "The engine answers name, namespace, keyword, set, hash-map, re-seq, pr-str and print-str, tells sets and maps by what they hold, and says why a name is left out or which one it was likely meant to be (unknown-name.ts).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 5078,
+      "modules": 1
+    }
+  }
+}

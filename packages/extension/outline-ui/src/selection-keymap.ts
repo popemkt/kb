@@ -3,7 +3,7 @@
  * Active only when a node is selected and not being edited.
  */
 import { keyCallOf, type KeyCall } from "@kb/ui-sdk";
-import type { KeyChordEvent, Keymap } from "@kb/keybindings";
+import { isPrintableKey, type KeyChordEvent, type Keymap } from "@kb/keybindings";
 import type { InstanceRef, VisibleInstance, VisibleLane } from "./visible-instances";
 
 /** Selection mode reads the same event shape every keymap reads. */
@@ -11,6 +11,8 @@ export type SelectionKeyEvent = KeyChordEvent;
 
 export type SelectionKeyAction =
   | { type: "select"; nodeId: string; instanceKey: string }
+  /** Onto a line drawn under the page's rows, in one of its sections (`section-lines`). */
+  | { type: "stepOnto"; line: HTMLElement }
   /** Move the selection's head a row, keeping its anchor: a range. */
   | { type: "extend"; direction: "up" | "down" }
   | { type: "clear" }
@@ -37,7 +39,7 @@ export type SelectionKeyAction =
   | { type: "expandSubtree"; instanceKey: string }
   | { type: "collapseSubtree"; instanceKey: string }
   | { type: "createAfter"; nodeId: string; instanceKey: string }
-  | { type: "createBefore"; nodeId: string }
+  | { type: "createBefore"; nodeId: string; instanceKey: string }
   | { type: "delete"; nodeId: string; instanceKey: string }
   | { type: "append"; nodeId: string; instanceKey: string; char: string }
   /** Onto a row's field values: its first going down, its last coming up. */
@@ -45,10 +47,14 @@ export type SelectionKeyAction =
   | KeyCall;
 
 export interface SelectionNodeInfo {
+  /** Whether the row can open: it has rows, results or fields to show (`OutlineNode.collapsed`). */
+  canOpen: boolean;
   /** Whether the row is closed where it is drawn. */
   collapsed: boolean;
   childIds: string[];
   parentId: string | null;
+  /** Whether the row is a reference: its place is its own, its words are the node's it points at. */
+  isReference: boolean;
 }
 
 export interface SelectionKeyContext {
@@ -57,6 +63,10 @@ export interface SelectionKeyContext {
   activeNodeId: string | null;
   getPreviousVisibleInstance: (instanceKey: string) => VisibleInstance | null;
   getNextVisibleInstance: (instanceKey: string) => VisibleInstance | null;
+  /** The page's title, when the row is the page's first and has one before it. */
+  titleBefore: (instanceKey: string) => InstanceRef | null;
+  /** The line a section of the page draws beside this row, where the outline has none. */
+  sectionLineBeside?: (instanceKey: string, step: -1 | 1) => HTMLElement | null;
   /** The row of node `id` drawn at `instanceKey`. */
   getNode?: (id: string, instanceKey: string) => SelectionNodeInfo | undefined;
   /** How many field values a row instance shows; a vertical move passes through them. */
@@ -70,15 +80,16 @@ const CONTROL = "button, a[href], [role='button'], [role='checkbox'], [role='swi
 
 /**
  * True when the key's target owns its keys, so the selection does not take
- * them (DESIGN-UI.md → Two keymaps, one row): a text entry, or a control the
- * keyboard stops at, such as a tag's box or a hidden field's chip. Chrome
- * the keyboard skips (the bullet, `tabIndex` -1) and the selected row itself
- * leave their keys to the selection.
+ * them (DESIGN-UI.md → Two keymaps, one row): a text entry, a dialog the
+ * focus rests on, or a control the keyboard stops at, such as a tag's box or
+ * a hidden field's chip. Chrome the keyboard skips (the bullet, `tabIndex`
+ * -1) and the selected row itself leave their keys to the selection.
  */
 export function ownsItsKeys(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.getAttribute("role") === "dialog") return true;
   if (target.isContentEditable || target.closest("[contenteditable='true']") !== null) return true;
   const control = target.closest<HTMLElement>(CONTROL);
   return control !== null && control.tabIndex >= 0;
@@ -96,29 +107,45 @@ interface SelectionTarget {
 /** An intent as its binding runs it: the action it means for the selection, or null. */
 type IntentOf = (target: SelectionTarget) => SelectionKeyAction | null;
 
-function selectInstance(instance: InstanceRef | null): SelectionKeyAction | null {
+function selectInstance(
+  instance: InstanceRef | null,
+): Extract<SelectionKeyAction, { type: "select" }> | null {
   return instance === null
     ? null
     : { type: "select", nodeId: instance.nodeId, instanceKey: instance.instanceKey };
 }
 
+/** Onto `line`, drawn by a section of the page, or nothing. */
+export function stepOnto(
+  line: HTMLElement | null | undefined,
+): Extract<SelectionKeyAction, { type: "stepOnto" }> | null {
+  return line === null || line === undefined ? null : { type: "stepOnto", line };
+}
+
 /**
  * ArrowDown: onto the selected row's own field values when it shows any
- * (they are drawn between it and the next row), else the next row.
+ * (they are drawn between it and the next row), else the next row, the page's
+ * or, after its last, its sections'.
  */
 function downOrIntoFields({ ctx, instanceKey }: SelectionTarget): SelectionKeyAction | null {
   if (ctx.fieldSlotsOf(instanceKey) > 0)
     return { type: "enterFields", instanceKey, which: "first" };
-  return selectInstance(ctx.getNextVisibleInstance(instanceKey));
+  return (
+    selectInstance(ctx.getNextVisibleInstance(instanceKey)) ??
+    stepOnto(ctx.sectionLineBeside?.(instanceKey, 1))
+  );
 }
 
-/** ArrowUp: onto the field values of the row above when it shows any, else that row. */
+/** ArrowUp: onto the field values of the row above when it shows any, else that row, else the page's title. */
 function upOrIntoFields({ ctx, instanceKey }: SelectionTarget): SelectionKeyAction | null {
   const above = ctx.getPreviousVisibleInstance(instanceKey);
   if (above !== null && ctx.fieldSlotsOf(above.instanceKey) > 0) {
     return { type: "enterFields", instanceKey: above.instanceKey, which: "last" };
   }
-  return selectInstance(above);
+  return (
+    selectInstance(above ?? ctx.titleBefore(instanceKey)) ??
+    stepOnto(ctx.sectionLineBeside?.(instanceKey, -1))
+  );
 }
 
 /** The lane a row instance sits in, or null. */
@@ -141,7 +168,7 @@ function closeOrClimb(target: SelectionTarget): SelectionKeyAction | null {
   if (lane !== null) return selectInstance(lane.before);
   const { nodeId, instanceKey, info } = target;
   if (!info) return null;
-  if (!info.collapsed && info.childIds.length > 0) return { type: "collapse", nodeId, instanceKey };
+  if (info.canOpen && !info.collapsed) return { type: "collapse", nodeId, instanceKey };
   return info.parentId !== null ? { type: "selectParent", nodeId } : null;
 }
 
@@ -151,19 +178,27 @@ function openOrDescend(target: SelectionTarget): SelectionKeyAction | null {
   if (lane !== null) return selectInstance(lane.after);
   const { nodeId, instanceKey, info } = target;
   if (!info) return null;
-  if (info.collapsed && info.childIds.length > 0) return { type: "expand", nodeId, instanceKey };
+  if (info.canOpen && info.collapsed) return { type: "expand", nodeId, instanceKey };
   return info.childIds.length > 0 ? { type: "selectFirstChild", nodeId, instanceKey } : null;
 }
 
-/** Enter: into a lane's first row, on the head of a lane that shows rows; else edit the row. */
-function editOrEnterLane(target: SelectionTarget): SelectionKeyAction | null {
-  const { ctx, nodeId, instanceKey } = target;
+/** The words the row shows edited, a reference's target's included. */
+const editText: IntentOf = ({ nodeId, instanceKey }) => ({ type: "edit", nodeId, instanceKey });
+
+/**
+ * Enter: into a lane's first row, on the head of a lane that shows rows; on
+ * a reference, the next row, as in a list, since the words are another
+ * node's (`editText` is their way in); else edit the row.
+ */
+function enter(target: SelectionTarget): SelectionKeyAction | null {
+  const { ctx, nodeId, instanceKey, info } = target;
   if (headedLane(target) !== null) {
     const first = ctx.getNextVisibleInstance(instanceKey);
     if (first !== null && laneOf(ctx, first.instanceKey)?.head.instanceKey === instanceKey)
       return selectInstance(first);
   }
-  return { type: "edit", nodeId, instanceKey };
+  if (info?.isReference === true) return { type: "createAfter", nodeId, instanceKey };
+  return editText(target);
 }
 
 /** Escape: out to the lane's head, on a row inside a lane; else clear the selection. */
@@ -201,7 +236,8 @@ const SELECTION_INTENTS = new Map<string, IntentOf>([
   ["down", downOrIntoFields],
   ["close-or-climb", closeOrClimb],
   ["open-or-descend", openOrDescend],
-  ["edit", editOrEnterLane],
+  ["edit", enter],
+  ["edit-text", editText],
   [
     "toggle-collapse",
     ({ nodeId, instanceKey }) => ({ type: "toggleCollapse", nodeId, instanceKey }),
@@ -210,9 +246,10 @@ const SELECTION_INTENTS = new Map<string, IntentOf>([
   ["outdent", ({ nodeId }) => ({ type: "outdent", nodeId })],
   ["indent", ({ nodeId }) => ({ type: "indent", nodeId })],
   ["create-after", ({ nodeId, instanceKey }) => ({ type: "createAfter", nodeId, instanceKey })],
-  ["create-before", ({ nodeId }) => ({ type: "createBefore", nodeId })],
+  ["create-before", ({ nodeId, instanceKey }) => ({ type: "createBefore", nodeId, instanceKey })],
   ["delete", ({ nodeId, instanceKey }) => ({ type: "delete", nodeId, instanceKey })],
   ["clear", clearOrLeaveLane],
+  // GAP [[01MAP90ZJEMRQPYV021CN84M1Z]] on a reference it types into the node referenced, renaming it
   [
     "append",
     ({ nodeId, instanceKey, key }) => ({ type: "append", nodeId, instanceKey, char: key }),
@@ -245,4 +282,47 @@ export function mapSelectionKey(
     instanceKey: selectedInstanceKey,
     info: ctx.getNode?.(selectedNodeId, selectedInstanceKey),
   });
+}
+
+/** What a key means with no row selected: a row to select, text to write on a new last row, or the page above. */
+export type PageKeyAction =
+  | Extract<SelectionKeyAction, { type: "select" | "stepOnto" | "zoomOut" }>
+  | { type: "write"; text: string };
+
+/** The page as its keys see it, no row of it being selected. */
+export interface PageKeyContext {
+  /** The page as a row instance: its title's. */
+  readonly titleKey: string;
+  /** The row the keyboard was last on, while it is drawn, else the first (`restingRow`). */
+  readonly restingRow: () => InstanceRef | null;
+  /** The first line its sections draw, which `down` goes to when the page has no row. */
+  readonly sectionLine: () => HTMLElement | null;
+  readonly lastRow: () => InstanceRef | null;
+  /** Whether a row may be written at the page's end: not under a query's results. */
+  readonly takesRows: boolean;
+}
+
+/**
+ * Map a keydown on the page itself, no row of it being selected, to what it
+ * does, under the same keymap the selection's keys come from (DESIGN-UI.md →
+ * The outline holds the keyboard): down and up select a row, Enter opens a
+ * new last row, a character is typed into one, and zooming out goes to the
+ * page above. Every character is typed, one that is a selected row's key (`o`)
+ * as well: there is no row for it to act on. Space scrolls and Tab leaves, as
+ * the browser has them.
+ */
+export function mapPageKey(
+  ev: SelectionKeyEvent,
+  ctx: PageKeyContext,
+  keymap: Keymap,
+): PageKeyAction | null {
+  const run = keymap.resolve(ev)?.value.run;
+  const intent = run !== undefined && "intent" in run ? run.intent : null;
+  if (intent === "down") return selectInstance(ctx.restingRow()) ?? stepOnto(ctx.sectionLine());
+  if (intent === "up") return selectInstance(ctx.lastRow());
+  if (intent === "zoom-out") return { type: "zoomOut", instanceKey: ctx.titleKey };
+  const chorded = ev.metaKey === true || ev.ctrlKey === true || ev.altKey === true;
+  if (!ctx.takesRows || chorded) return null;
+  if (intent === "edit") return { type: "write", text: "" };
+  return isPrintableKey(ev.key) && ev.key !== " " ? { type: "write", text: ev.key } : null;
 }

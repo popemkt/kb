@@ -21,7 +21,6 @@ export {
   POINT_TIERS,
 } from "./keys.ts";
 export { memberAt } from "./points.ts";
-export { syncPlugins } from "./sync.ts";
 
 export type {
   PointAbout,

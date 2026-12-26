@@ -23,6 +23,12 @@ storeContract("SqliteStore", {
       db.run("BEGIN IMMEDIATE");
     `,
   },
+  // What is in the write-ahead log goes into the database file.
+  settle: (path) => {
+    const db = new Database(path);
+    db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+    db.close(false);
+  },
 });
 reactionContract("SqliteStore", (root) => new SqliteStore(root));
 

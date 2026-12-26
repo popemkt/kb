@@ -169,7 +169,9 @@ export const edgeKinds = z
       .refine(isEdgeKind, { message: 'expected mention, child, ref-prop or "prop:<field id>"' }),
   )
   .optional()
-  .describe("The relationships walked; default mention, child and ref-prop (every ref field)");
+  .describe(
+    'The relationships walked: mention, child, ref-prop (every ref field but the tag) and "prop:<field id>" (one field; prop:sys.f.type is the tag); default all of them',
+  );
 export const includeSystem = z
   .boolean()
   .optional()

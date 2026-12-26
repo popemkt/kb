@@ -11,17 +11,18 @@
  * a branch's own list, so it exists in a person's tree and never in the
  * canonical form (`canonicalConditions`).
  */
-import { alphaEquivalent } from "./alpha.ts";
-import type {
-  Clause,
-  Ir,
-  IrQuery,
-  PatternClause,
-  PredicateArg,
-  PredicateClause,
-  PredicateName,
-  Term,
-} from "./ir.ts";
+import {
+  alphaEquivalent,
+  type Clause,
+  type Ir,
+  type IrQuery,
+  type PatternClause,
+  type PredicateArg,
+  type PredicateClause,
+  type Term,
+} from "@kb/datalog";
+import { arranged } from "./arrange.ts";
+import type { KbFunctionName } from "./kb-dialect.ts";
 
 /**
  * A value a field is compared with: a node (a ref to it), a literal, or a
@@ -264,7 +265,10 @@ const pattern = (entity: string, attr: string, value: Term): PatternClause => ({
   value,
 });
 
-const call = (fn: PredicateName, args: PredicateArg[], bind?: string): PredicateClause => ({
+/** The functions the vocabulary's rows call. */
+type Called = KbFunctionName | CompareOp;
+
+const call = (fn: Called, args: PredicateArg[], bind?: string): PredicateClause => ({
   kind: "predicate",
   fn,
   args,
@@ -311,9 +315,7 @@ export function labelNumber(label: string): number | undefined {
  */
 function valueBranches(field: string, value: ConditionValue, vars: Vars): Clause[][] {
   const attr = fieldAttr(field);
-  // The node first, then the value: bound the other way, a value that is a
-  // string (a text, a dangling ref) reaches `[?v :node/id …]`'s entity slot,
-  // and DataScript throws.
+  // The node, then the value: the canonical form's order, which `lift` reads.
   const byNode = (nodeAttr: string, text: string): Clause[] => {
     const x = vars.next("v");
     return [pattern(x, nodeAttr, str(text)), pattern(SUBJECT, attr, v(x))];
@@ -349,8 +351,8 @@ function valueBranches(field: string, value: ConditionValue, vars: Vars): Clause
 /** A window `[lo, hi]` over `value`: two bound functions and two `<=`. */
 function windowOf(
   value: string,
-  lo: [PredicateName, PredicateArg[]],
-  hi: [PredicateName, PredicateArg[]],
+  lo: [Called, PredicateArg[]],
+  hi: [Called, PredicateArg[]],
   vars: Vars,
 ): Clause[] {
   const s1 = vars.next("s");
@@ -464,14 +466,14 @@ function lowerConditions(conditions: readonly Condition[], vars: Vars): Clause[]
  * The query a condition list asks, in its canonical form:
  * `[:find ?id :where [?n :node/id ?id] …]`, `?n` bound first so every
  * negation finds it bound, every `or` and `not` the `-join` form over `[?n]`
- * (DataScript requires a plain `or`'s branches to share their variables) and
+ * (a plain `or`'s branches must share their variables) and
  * every branch its own variables. Total over any tree: it lowers
  * `canonicalConditions(conditions)`, so an empty group is never lowered.
  */
 export function lowerIr(conditions: readonly Condition[]): IrQuery {
   return {
     kind: "query",
-    find: [{ kind: "var", name: ID, type: "node-ref" }],
+    find: [{ kind: "var", name: ID }],
     where: [
       pattern(SUBJECT, ":node/id", v(ID)),
       ...lowerConditions(canonicalConditions(conditions), new Vars()),
@@ -521,7 +523,7 @@ function edgeOf(attr: string): ConditionEdge | undefined {
 
 const asPattern = (c: Clause | undefined): PatternClause | undefined =>
   c?.kind === "pattern" ? c : undefined;
-const asCall = (c: Clause | undefined, fn?: PredicateName): PredicateClause | undefined =>
+const asCall = (c: Clause | undefined, fn?: Called): PredicateClause | undefined =>
   c?.kind === "predicate" && (fn === undefined || c.fn === fn) ? c : undefined;
 
 /** `[(lo…) ?s1] [(hi…) ?s2] [(<= ?s1 ?x)] [(<= ?x ?s2)]` at `at`: the two bound calls. */
@@ -553,7 +555,7 @@ const dayCount = (fn: PredicateClause): number | undefined => {
 function testOf(
   clause: Clause | undefined,
   x: string,
-): { fn: PredicateName; operand: PredicateArg } | undefined {
+): { fn: string; operand: PredicateArg } | undefined {
   const test = asCall(clause);
   const [subject, operand] = test?.args ?? [];
   if (test === undefined || test.bind !== undefined || test.args.length !== 2) return undefined;
@@ -562,7 +564,7 @@ function testOf(
 
 /** A `contains` test: the text and whether case counts. */
 function containsOf(
-  test: { fn: PredicateName; operand: PredicateArg } | undefined,
+  test: { fn: string; operand: PredicateArg } | undefined,
 ): { text: string; exactCase: boolean } | undefined {
   if (test === undefined || test.operand.t !== "str") return undefined;
   if (test.fn !== "kb/includes?" && test.fn !== "kb/includes-ci?") return undefined;
@@ -573,7 +575,7 @@ const COMPARE_OPS: ReadonlySet<string> = new Set(["<", "<=", ">", ">="] satisfie
 const isCompareOp = (fn: string): fn is CompareOp => COMPARE_OPS.has(fn);
 
 function compareOf(
-  test: { fn: PredicateName; operand: PredicateArg } | undefined,
+  test: { fn: string; operand: PredicateArg } | undefined,
 ): { op: CompareOp; value: Extract<ConditionValue, { t: "str" | "num" }> } | undefined {
   if (test === undefined || !isCompareOp(test.fn)) return undefined;
   const { operand } = test;
@@ -809,13 +811,14 @@ function liftConjunction(cur: Cursor): Condition[] | undefined {
 }
 
 /**
- * The conditions `ir` is, all or nothing: proposed by structure (variable
- * names are free; a hand-written `[?tag :node/id "todo"] [?task :node/is
- * ?tag]` is "has tag #todo"), then accepted only when lowering them gives
- * a query alpha-equivalent to `ir`, so lifting a query and writing it back
- * never changes what it asks (property 6). Anything else — a raw query, a
- * find or input the builder does not write, a clause outside the
- * vocabulary — answers why it does not lift.
+ * The conditions `ir` is, all or nothing: read from it arranged as `lowerIr`
+ * writes (`arranged`: the order its clauses were typed in and the names of
+ * its variables are free; a hand-written `[?tag :node/id "todo"] [?task
+ * :node/is ?tag]` is "has tag #todo"), proposed by structure, then accepted
+ * only when lowering them gives a query alpha-equivalent to that, so lifting
+ * a query and writing it back never changes what it asks (property 6).
+ * Anything else — a raw query, a find or input the builder does not write, a
+ * clause outside the vocabulary — answers why it does not lift.
  */
 export function lift(ir: Ir): Lifted {
   if (ir.kind === "raw") return { lifted: false, reason: "the query is outside the IR subset" };
@@ -823,15 +826,16 @@ export function lift(ir: Ir): Lifted {
   if (ir.find.length !== 1 || find?.kind !== "var" || ir.in !== undefined) {
     return { lifted: false, reason: "its :find or :in is not the builder's [:find ?id]" };
   }
-  const [head, ...rest] = ir.where;
-  if (head?.kind !== "pattern" || head.attr !== ":node/id" || !isVarTerm(head.value, find.name)) {
-    return { lifted: false, reason: "its first clause does not bind the result node's id" };
+  const asked = arranged(ir);
+  const [head, ...rest] = asked.where;
+  if (head?.kind !== "pattern" || head.attr !== ":node/id" || head.value.t !== "var") {
+    return { lifted: false, reason: "no clause binds the result node's id" };
   }
   const proposed = liftConjunction({ clauses: rest, subject: head.entity });
   if (proposed === undefined)
     return { lifted: false, reason: "a clause is outside the vocabulary" };
   const conditions = canonicalConditions(proposed);
-  if (!alphaEquivalent(lowerIr(conditions), ir)) {
+  if (!alphaEquivalent(lowerIr(conditions), asked)) {
     return { lifted: false, reason: "written back, it would ask something else" };
   }
   return { lifted: true, conditions };

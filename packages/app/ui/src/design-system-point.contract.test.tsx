@@ -55,6 +55,7 @@ import {
 import { useGraphStore } from "@/stores/graph.store";
 import { PAGE_FAMILIES, sheetsOf } from "@/test-support/design-systems";
 import { syncPagePlugins } from "@/test-support/page-plugins";
+import { until } from "@/test-support/until";
 
 const VARIANTS: readonly Variant[] = ["light", "dark"];
 
@@ -221,6 +222,12 @@ describe("every contributed design system", () => {
     for (const { key } of contributed()) expect(contractFailures(sheets, key.id)).toEqual([]);
   });
 
+  it("derives what it does not restate from its own values, a sample on another's page included", () => {
+    const derived = [...LAYER1.base.keys()].filter(isDerived);
+    expect(derived).toContain("--app-font-display");
+    expect([...LAYER1.everySystem.keys()].toSorted()).toEqual(derived.toSorted());
+  });
+
   it("is added to the page after every sheet already on it", () => {
     const after = [...document.head.children].findIndex((element) => element.id === "bundled");
     for (const { key, stylesheet } of contributed()) {
@@ -325,17 +332,14 @@ describe("every contributed design system", () => {
       document.body.appendChild(container);
       root = createRoot(container);
       act(() => root.render(createElement(SettingsPage, { part: "appearance" })));
-      // A card loads behind lazy(): wait, inside act, until every card has landed.
+      // A card loads behind lazy().
       // Its own setting's cards: the backdrop field's are a gallery too, and may land first.
-      const landed = () =>
-        container.querySelectorAll(
-          `[data-setting="${SYSTEM_IDS.designSystemField}"] [data-option-card]`,
-        ).length > 0;
-      for (let tries = 0; tries < 100 && !landed(); tries += 1) {
-        await act(async () => {
-          await new Promise((done) => setTimeout(done, 10));
-        });
-      }
+      await until(
+        () =>
+          container.querySelector(
+            `[data-setting="${SYSTEM_IDS.designSystemField}"] [data-option-card]`,
+          ) !== null,
+      );
     });
     afterAll(() => {
       act(() => root.unmount());

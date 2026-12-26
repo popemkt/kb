@@ -1,0 +1,8 @@
+{
+  "reason": "The CLI's exit codes are one module, exit.ts, which its entry can read without the command table.",
+  "raise": {
+    "cli-closure": {
+      "modules": 1
+    }
+  }
+}

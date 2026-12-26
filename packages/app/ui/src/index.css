@@ -19,12 +19,22 @@
 @import "./tokens.css";
 @import "./motion.css";
 @import "./motion-fx.css";
+@import "./forced-colors.css";
 /* The page's other browser packages (the kit, each family's UI half) are
  * compiled from source into this bundle, so their classes are scanned too. */
 @source "../../../kit";
 @source "../../../extension/*-ui/src/**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
+
+/* The shell's header where it has no room for words (DESIGN-UI.md → Shell →
+ * The header fits every width): a side panel's or a phone's, whatever the
+ * window's own width. */
+@custom-variant narrow-header {
+  @container header (width < 40rem) {
+    @slot;
+  }
+}
 
 @theme inline {
   --font-sans: var(--app-font);
@@ -56,7 +66,6 @@
   --shadow-overlay: var(--elevation-overlay);
   --shadow-modal: var(--elevation-modal);
 
-  --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -82,6 +91,7 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-faint-foreground: var(--faint-foreground);
+  --color-mark-foreground: var(--mark-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
@@ -113,9 +123,124 @@
   --spacing: calc(0.25rem * var(--density));
 }
 
+/* The two states of an action its box shows on hover or focus: not to be seen
+ * and not to be pressed, or both. One utility each, so no site can take the
+ * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. */
+@utility kb-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+@utility kb-shown {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The ground of an action laid over words, on the `::before` of an isolated
+ * box: what is there (`--laid-ground`), else the page's, faded in over the
+ * `--laid-fade` before the box, so the words are read up to the action. It is
+ * a colour under a mask, since forced colours keep a colour and drop a
+ * gradient, and a press goes through it. */
+@utility kb-laid-ground {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--laid-fade));
+  z-index: -1;
+  background-color: var(--laid-ground, var(--background));
+  mask-image: linear-gradient(to right, transparent, var(--foreground) var(--laid-fade));
+  pointer-events: none;
+}
+
+/* A value's actions, laid over the end of its first line, as a row's are
+ * (RowActions in @kb/ui-sdk), where their room is not kept
+ * (`.kb-value-actions` in tokens.css). They cover the value with the ground
+ * it stands on (`kb-laid-ground`), cut at its end as the value is; past the
+ * value, in the room its line has left (`100cqi`), they need none. The ground
+ * is each action's own, so one that is not shown covers nothing, and it
+ * reaches the next one, so two that show have no gap between them. A value
+ * being edited has its line whole: its actions stand under it, and a panel its
+ * editor opens stands under them (`useValueAnchor` in @kb/outline-ui). */
+@utility kb-actions-over {
+  & > .kb-value-actions {
+    container-type: inline-size;
+    width: 0;
+
+    & > :has(> [data-icon-button]) {
+      position: relative;
+      isolation: isolate;
+
+      &::before {
+        @apply kb-laid-ground;
+        --laid-fade: --spacing(1);
+
+        right: 100cqi;
+        border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        corner-shape: var(--corner-shape);
+      }
+      &:not(:last-child)::before {
+        right: calc(-1 * var(--kb-action-gap));
+        border-radius: 0;
+      }
+    }
+  }
+
+  &:has([data-editing]) {
+    flex-wrap: wrap;
+
+    & > .kb-value-actions {
+      width: 100%;
+    }
+  }
+}
+
+/* Off: the halo of what stands over a backdrop (`.kb-over-backdrop` in
+ * tokens.css), for what has a ground of its own under its words. */
+@utility kb-no-halo {
+  --halo: none;
+  --icon-halo: none;
+  --link-halo: none;
+  text-shadow: none;
+}
+
+/* The one focus ring (DESIGN-UI.md → Design tokens → Focus): 2px of the
+ * design system's `--ring`, a pixel clear of the box, so it stands on the
+ * ground around the control and not on the control's own fill. */
+@utility kb-ring {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Icon buttons, each 44px wide by its line's height to a finger: the box
+ * drawn stays, what it adds is not seen, and two side by side stand far
+ * enough apart that neither takes the other's press. */
+@utility kb-finger-targets {
+  @media (pointer: coarse) {
+    > [data-icon-button] + [data-icon-button] {
+      margin-left: 24px;
+    }
+    > [data-icon-button] {
+      position: relative;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -2px -12px;
+      }
+    }
+  }
+}
+
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    /* At rest too, so a control whose colours ease does not fade its ring in from its ink. */
+    @apply border-border outline-ring;
+  }
+  /* A thing eases only what it names. The browser's own word is "all", so the
+   * short duration reduced motion gives everything (below) had every element
+   * under a changed ink ease it, and each row such a change went through had
+   * the browser style its whole list again when a row was added. */
+  *,
+  ::before,
+  ::after {
+    transition-property: none;
   }
   /* A box rounded on the radius scale is cut to the design system's corner
    * (round, bevel, scoop…). A full radius is a shape, not a step, so a dot
@@ -144,6 +269,12 @@
     font: inherit;
   }
 
+  /* The browser makes a fieldset at least as wide as its longest line, so a
+   * group of controls would push past its panel instead of truncating. */
+  fieldset {
+    min-width: 0;
+  }
+
   /* Native controls in the design system's colours: a checkbox, a radio, a
    * range and a progress bar fill with the accent, and in dark a select's
    * list, a number's spinner and a date picker are drawn dark. The scheme is
@@ -156,12 +287,45 @@
   .dark :is(input, select, textarea) {
     color-scheme: dark;
   }
+  /* A select's list takes its words' colour from the select and, where the
+   * browser draws the list itself (Linux and Windows), stands on white when the
+   * select has no ground of its own: light words on white in dark. */
+  option,
+  optgroup {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
 
-  /* Keyboard focus: one solid ring in the design system's ring colour, cut
-   * to its corner shape (the browser's two-tone ring ignored both). */
+  /* A fold says that it opens with the app's caret, which turns as it does,
+   * and not the browser's triangle. One that draws its own is `list-none`. */
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:not(.list-none)::before {
+    content: "";
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    margin-inline-end: 6px;
+    vertical-align: -0.1em;
+    background-color: currentColor;
+    /* Phosphor's caret-right, the caret every other fold wears. */
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition: rotate var(--motion-duration-quick) var(--motion-settle);
+  }
+  details[open] > summary:not(.list-none)::before {
+    rotate: 90deg;
+  }
+
+  /* Keyboard focus, on whatever holds it: no component draws a ring. What the
+   * focus scrolls into view brings its ring with it. */
   :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
+    @apply kb-ring;
+    scroll-margin: 4px;
   }
 
   /* Selected text: a tint of the design system's `--selection`. */
@@ -233,9 +397,12 @@
     display: inline-block;
   }
 
-  /* Empty field placeholder — CSS-only, never part of editable content */
+  /* A field with no value: a dash in the ink of a mark, so what is filled
+     stands out; a screen reader says the word. CSS-only, never part of
+     editable content. */
   .empty-placeholder:empty::before {
-    content: "Empty";
+    content: "–" / "Empty";
+    color: var(--mark-foreground);
   }
 
   /* A value slot that says what it waits for (a new value: "Enter to add…"),
@@ -244,7 +411,7 @@
   .editable[contenteditable="true"][data-placeholder]:empty::before {
     content: attr(data-placeholder);
     font-style: italic;
-    opacity: 0.35;
+    color: var(--faint-foreground);
   }
 
   .editable[contenteditable="true"]:focus {

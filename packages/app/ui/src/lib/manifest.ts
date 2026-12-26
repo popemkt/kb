@@ -5,9 +5,9 @@
  * (`lib/view-catalog.ts`), and its extensions are the ones the server
  * reports (`ui-plugins.ts`).
  *
- * Until a server answers — an offline page on its fixtures, or before the
- * manifest arrives — there is no manifest, and each reader falls back to the
- * page being its own server.
+ * Until a server answers — a page on its demo graph, or before the manifest
+ * arrives — there is no manifest, and each reader falls back to the page
+ * being its own server.
  */
 import type { DecidedEntry, ExtensionRow } from "@kb/contracts";
 import { kbManifestDef } from "@kb/operations";
@@ -53,9 +53,9 @@ export type ManifestRead = { readonly manifest: ServedManifest } | { readonly pr
 /**
  * Ask the server what it loaded, without following the answer or saying
  * anything about it yet. The boot asks this beside the graph, and only
- * once the graph came from a server does it follow the answer, or log why
- * there is none ({@link loadManifest}); offline, the read is dropped
- * unheard (`components/App.tsx`).
+ * once the graph came does it follow the answer, or log why there is none
+ * ({@link loadManifest}); without a graph, the read is dropped unheard
+ * (`components/App.tsx`).
  */
 export async function readManifest(): Promise<ManifestRead> {
   const response = await postAction({ id: kbManifestDef.id, input: {} }).catch(

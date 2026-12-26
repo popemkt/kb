@@ -13,12 +13,15 @@ import {
   withDepth,
   withElevation,
   withRotation,
+  type CanvasIntent,
   type CanvasItemFlag,
   type CanvasItemLink,
   type CanvasNode,
   type CanvasWorld,
 } from "@kb/canvas";
+import { Checkbox } from "@kb/ui-sdk";
 import { DockMore, DockPanel } from "./canvas-dock";
+import { withHint } from "./canvas-keymap";
 import { LinkRow } from "./item-link-row";
 import type { CanvasPageTab } from "./canvas-page-strip";
 import { textOfLink } from "./item-link-text";
@@ -51,10 +54,10 @@ function HeightRow({ item, onChange }: Pick<ItemInspectorProps, "item" | "onChan
   return (
     <div className="flex flex-col gap-1.5 px-2.5 pb-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-meta text-foreground/50">Height</span>
+        <span className="text-meta text-faint-foreground">Height</span>
         <button
           type="button"
-          className="rounded-md px-1.5 py-0.5 text-label text-foreground/55 hover:bg-foreground/5 hover:text-foreground/85"
+          className="rounded-md px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5 hover:text-foreground"
           onClick={() => onChange(withDepth(item, depth > 0 ? 0 : EXTRUDE_DEPTH))}
         >
           {depth > 0 ? "Flatten" : "Extrude"}
@@ -83,15 +86,19 @@ function HeightRow({ item, onChange }: Pick<ItemInspectorProps, "item" | "onChan
   );
 }
 
-/** How the inspector names an item's switch, and what it says it does. */
-const FLAG_ROWS: { readonly [F in CanvasItemFlag]: { label: string; hint: string } } = {
+/** How the inspector names an item's switch, what it says it does, and what a key that flips it asks for. */
+const FLAG_ROWS: {
+  readonly [F in CanvasItemFlag]: { label: string; hint: string; asks: readonly CanvasIntent[] };
+} = {
   billboard: {
     label: "Face the camera",
     hint: "In 3D its face turns to you from any side, as a label does",
+    asks: [],
   },
   locked: {
     label: "Locked",
-    hint: "Held where it is: nothing drags, turns, arranges or deletes it, and its height and turn are read-only (⇧L)",
+    hint: "Held where it is: nothing drags, turns, arranges or deletes it, and its height and turn are read-only",
+    asks: [{ type: "lock" }],
   },
 };
 
@@ -101,16 +108,16 @@ function FlagRow({
   flag,
   onChange,
 }: Pick<ItemInspectorProps, "item" | "onChange"> & { flag: CanvasItemFlag }) {
-  const { label, hint } = FLAG_ROWS[flag];
+  const { label, hint, asks } = FLAG_ROWS[flag];
   return (
-    <label className="flex items-center justify-between px-2.5 pb-1.5" title={hint}>
-      <span className="text-meta text-foreground/50">{label}</span>
-      <input
-        type="checkbox"
-        aria-label={label}
-        className="h-3.5 w-3.5 accent-primary"
+    <label
+      className="flex items-center justify-between px-2.5 pb-1.5"
+      title={withHint(hint, ...asks)}
+    >
+      <span className="text-meta text-faint-foreground">{label}</span>
+      <Checkbox
         checked={item[flag] === true}
-        onChange={(e) => onChange(withFlag(item, flag, e.target.checked))}
+        onChange={(on) => onChange(withFlag(item, flag, on))}
       />
     </label>
   );
@@ -137,7 +144,7 @@ function RotationRow({
   const axes = in3d ? (["x", "y", "z"] as const) : (["z"] as const);
   return (
     <div className="flex flex-col gap-1.5 px-2.5 pb-1.5">
-      <span className="text-meta text-foreground/50">Rotation</span>
+      <span className="text-meta text-faint-foreground">Rotation</span>
       <div className="flex gap-2">
         {axes.map((axis) => (
           <NumberField

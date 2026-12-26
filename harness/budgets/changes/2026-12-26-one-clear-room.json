@@ -1,0 +1,6 @@
+{
+  "reason": "@kb/ui-sdk says what is clear of the controls over a stage: the mark a control wears (STAGE_CHROME), what the marked ones cover (coveredBy) and the rooms left beside them (clearRooms), in place of the canvas's own and the graph's own (DESIGN-UI.md → Canvas, Graph).",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 3 }
+  }
+}

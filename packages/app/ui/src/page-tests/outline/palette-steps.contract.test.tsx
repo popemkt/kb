@@ -159,7 +159,7 @@ describe("node-palette steps", () => {
     dom.document.body.appendChild(row);
     useOutlineStore.setState({ selectedNodeId: nodeId, selectedInstanceKey: `row/${nodeId}` });
     await act(async () => {
-      root.render(<NodeCommandPalette open onClose={() => {}} />);
+      root.render(<NodeCommandPalette onClose={() => {}} />);
     });
   }
 

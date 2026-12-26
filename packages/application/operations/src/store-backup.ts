@@ -188,9 +188,11 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
   const expected = replaced.fingerprint;
   const tx = yield* roots.useBackup(replaced, (before) => {
     const planned = diffTx(before, nodes);
-    return persistEffect(ctx, planned, { systemWrites: "system", expected }).pipe(
-      Effect.as(planned),
-    );
+    return persistEffect(ctx, planned, {
+      systemWrites: "system",
+      expected,
+      restores: "state",
+    }).pipe(Effect.as(planned));
   });
   return {
     restored,

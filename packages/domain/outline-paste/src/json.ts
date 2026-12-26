@@ -50,7 +50,7 @@ export function readJson(source: string): OutlineParse {
       children: (item.children ?? []).map(toItem),
     };
   };
-  return { ok: true, items: decoded.success.map(toItem) };
+  return { ok: true, items: decoded.success.map(toItem), words: [] };
 }
 
 /** The tree as JSON, each text and value with its references in their form, empty lists left out. */

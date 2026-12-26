@@ -1,8 +1,9 @@
 import { useMemo } from "react";
-import { browserHost, useWireNodes } from "@kb/ui-sdk";
+import { Checkbox, EnumSelect, useWireNodes } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { graphBindingOptions, type GraphBindingOption } from "./graph-bindings";
 import {
+  isEdgeKind,
   sourceValue,
   type LensPerspective,
   TreeView,
@@ -14,7 +15,7 @@ import {
   type GraphSourceKind,
 } from "@kb/graph";
 import type { WireNode } from "@kb/contracts";
-import { setLensProp } from "./lens-writes";
+import { setLensEdgeKinds, setLensProp } from "./lens-writes";
 import { useRenderer } from "./use-renderers";
 
 /**
@@ -61,29 +62,24 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
   const channels = useRenderer(perspective.renderer)?.renderer.channels ?? [];
   return (
     <div className="mb-3 space-y-3 border-b border-border pb-3">
-      <p className="text-label text-foreground/45">
+      <p className="text-label text-faint-foreground">
         Map the same graph through different relationships and fields.
       </p>
       {channels.map((channel) => {
         if (channel === "relationships")
           return (
             <fieldset key={channel} className="space-y-1">
-              <legend className="mb-1 text-label text-foreground/55">Relationships</legend>
-              <div className="max-h-32 space-y-1 overflow-y-auto">
+              <legend className="mb-1 text-label text-faint-foreground">Relationships</legend>
+              <div className="-m-0.75 max-h-32 space-y-1 overflow-y-auto p-0.75">
                 {optionsFor(GRAPH_IDS.lensEdgeKindsField).map((option) => (
                   <label key={option.value} className="flex items-center gap-2 text-meta leading-4">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={perspective.edgeKinds.some((k) => k === option.value)}
-                      onChange={(e) => {
-                        const next = e.target.checked
+                      onChange={(on) => {
+                        const next = on
                           ? [...perspective.edgeKinds, option.value]
                           : perspective.edgeKinds.filter((k) => k !== option.value);
-                        void browserHost().writes.replaceField(
-                          perspective.id,
-                          GRAPH_IDS.lensEdgeKindsField,
-                          (next.length ? next : ["none"]).map(sourceValue),
-                        );
+                        void setLensEdgeKinds(perspective.id, next.filter(isEdgeKind));
                       }}
                     />
                     {option.label}
@@ -91,7 +87,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
                 ))}
               </div>
               {perspective.renderer === TreeView.option ? (
-                <p className="text-caption text-foreground/45">
+                <p className="pt-1 text-caption text-faint-foreground">
                   A spanning tree shows each node once, including cyclic relationships.
                 </p>
               ) : null}
@@ -99,36 +95,31 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
           );
         const config = CHANNELS[channel];
         const current = perspective[config.key] ?? "text";
+        const listed = optionsFor(config.field);
+        const label =
+          channel === "size" && perspective.renderer === TreemapView.option
+            ? "Area by"
+            : config.label;
         return (
-          <label key={channel} className="block text-label text-foreground/55">
-            {channel === "size" && perspective.renderer === TreemapView.option
-              ? "Area by"
-              : config.label}
-            <select
-              aria-label={
-                channel === "size" && perspective.renderer === TreemapView.option
-                  ? "Area by"
-                  : config.label
-              }
-              className="mt-1 block w-full rounded-xs border border-border bg-popover px-1.5 py-1 text-meta leading-4 text-foreground"
+          <label key={channel} className="block text-label text-faint-foreground">
+            {label}
+            <EnumSelect
+              label={label}
+              className="mt-1 w-full rounded-xs border border-border bg-popover px-1.5 py-1 text-meta leading-4 text-foreground"
               value={current}
-              onChange={(e) =>
-                void setLensProp(perspective.id, config.field, sourceValue(e.target.value))
+              options={
+                listed.some((o) => o.value === current)
+                  ? listed
+                  : [...listed, { value: current, label: `Current: ${current}` }]
               }
-            >
-              {optionsFor(config.field).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-              {!optionsFor(config.field).some((o) => o.value === current) ? (
-                <option value={current}>Current: {current}</option>
-              ) : null}
-            </select>
+              onChange={(source) =>
+                void setLensProp(perspective.id, config.field, sourceValue(source))
+              }
+            />
           </label>
         );
       })}
-      <label className="block text-label text-foreground/55">
+      <label className="block text-label text-faint-foreground">
         Node query (Datalog)
         <textarea
           key={perspective.id + perspective.query}
@@ -145,7 +136,7 @@ export function GraphMappings({ perspective }: { perspective: LensPerspective })
           }}
         />
       </label>
-      <label className="flex items-center justify-between text-label text-foreground/55">
+      <label className="flex items-center justify-between text-label text-faint-foreground">
         Node limit
         <input
           key={perspective.id + perspective.maxNodes}

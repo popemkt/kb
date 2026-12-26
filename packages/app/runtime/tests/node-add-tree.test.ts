@@ -75,6 +75,9 @@ function outlineOf(groups: number, size: number): string {
   return lines.join("\n");
 }
 
+/** `rows` as text without the ids a run minted, which refs between them name. */
+const bare = (rows: unknown) => JSON.stringify(rows).replaceAll(/01[0-9A-Z]{24}/gu, "id");
+
 const OUTLINE = [
   "%%tana%%",
   "- Launch #project",
@@ -220,6 +223,187 @@ describe("node.addTree", () => {
         expect(await readFile(join(root, ".kb", "nodes.jsonl"), "utf8")).toBe(before);
       });
     }
+  });
+
+  describe("unresolved: text keeps what is not here as the text it is written in", () => {
+    /** The rows under `ids` as `text #tags {field: values}` with what is under each. */
+    interface Landed {
+      text: string;
+      tags?: string[];
+      fields?: Record<string, unknown[]>;
+      children?: Landed[];
+    }
+    const landed = (ctx: Kb, id: string): Landed => {
+      const { text, props, children } = node(ctx, id);
+      const { [SYSTEM_IDS.typeField]: tags, ...fields } = props;
+      const values = Object.entries(fields).map(([f, held]) => [f, held.map((v) => v.v)] as const);
+      return {
+        text,
+        ...(tags === undefined ? {} : { tags: tags.map((tag) => String(tag.v)) }),
+        ...(values.length === 0 ? {} : { fields: Object.fromEntries(values) }),
+        ...(children.length === 0 ? {} : { children: children.map((c) => landed(ctx, c)) }),
+      };
+    };
+    const paste = async (outline: string, extra: Record<string, unknown> = {}) => {
+      const { ctx } = await seeded();
+      const output = (await succeed(
+        invoke(ctx, {
+          id: "node.addTree",
+          input: { outline, format: "md", parent: "n.host", unresolved: "text", ...extra },
+        }),
+      )) as { ids: string[]; text?: { kind: string; line: number; text: string }[] };
+      const made = new Set(output.ids);
+      const rows = node(ctx, "n.host").children.filter((id) => made.has(id));
+      return { ctx, rows: rows.map((id) => landed(ctx, id)), text: output.text };
+    };
+
+    const kept: ReadonlyArray<readonly [string, string, Landed[], [string, number, string][]]> = [
+      [
+        "an unknown tag stays where it is, and a known one is a tag",
+        "- Fix #123 in login #project\n- Buy #[[deep sea]] chairs",
+        [{ text: "Fix #123 in login", tags: ["t.project"] }, { text: "Buy #deep sea chairs" }],
+        [
+          ["tag", 1, "#123"],
+          ["tag", 2, "#deep sea"],
+        ],
+      ],
+      [
+        "an id that is no tag's is not one",
+        "- see #pinned\n- b\n  - views:: 3",
+        [{ text: "see #pinned" }, { text: "b", children: [{ text: "views:: 3" }] }],
+        [
+          ["tag", 1, "#pinned"],
+          ["field", 3, "views:: 3"],
+        ],
+      ],
+      [
+        "an unknown field is a row, its values the rows under it; a known one is a field",
+        "- Chairs\n  - colour:: red\n  - estimate:: 3\n  - seen by::\n    - Ada\n    - Bo",
+        [
+          {
+            text: "Chairs",
+            fields: { estimate: [3] },
+            children: [
+              { text: "colour:: red" },
+              { text: "seen by::", children: [{ text: "Ada" }, { text: "Bo" }] },
+            ],
+          },
+        ],
+        [
+          ["field", 2, "colour:: red"],
+          ["field", 4, "seen by::"],
+        ],
+      ],
+      [
+        "a field line with no row above it is a row",
+        "- estimate:: 3\n- owner:: Sam",
+        [{ text: "estimate:: 3" }, { text: "owner:: Sam" }],
+        [
+          ["field", 1, "estimate:: 3"],
+          ["field", 2, "owner:: Sam"],
+        ],
+      ],
+      [
+        "an unbulleted unknown field is a further line of its row",
+        "- Chairs\n  colour:: red\n  estimate:: 3",
+        [{ text: "Chairs\ncolour:: red", fields: { estimate: [3] } }],
+        [["field", 2, "colour:: red"]],
+      ],
+      [
+        "a value its field cannot hold leaves the line as a row",
+        "- a\n  - estimate:: lots\n  - owner:: Sam\n  - owner:: First",
+        [
+          {
+            text: "a",
+            children: [
+              { text: "estimate:: lots" },
+              { text: "owner:: Sam" },
+              { text: "owner:: First" },
+            ],
+          },
+        ],
+        [
+          ["field", 2, "estimate:: lots"],
+          ["field", 3, "owner:: Sam"],
+          ["field", 4, "owner:: First"],
+        ],
+      ],
+      [
+        "a ref that names nothing, or two rows, is its words; one that names a row is a ref",
+        "- Launch [[Project Apollo]]\n- x\n- x\n- see [[x]] and [[nowhere|there]] and [[n.first]]\n- a\n  - note:: ask [[Ada]]",
+        [
+          { text: "Launch Project Apollo" },
+          { text: "x" },
+          { text: "x" },
+          { text: "see x and there and [[n.first]]" },
+          { text: "a", fields: { note: ["ask Ada"] } },
+        ],
+        [
+          ["ref", 1, "Project Apollo"],
+          ["ref", 4, "x"],
+          ["ref", 4, "there"],
+          ["ref", 6, "Ada"],
+        ],
+      ],
+      [
+        "what the strict grammar refuses in a mark is text too",
+        "- %%view:table%% list\n- due [[date:2026-01-02]]\n- a\n  - note::\n  - note:: x\n    - y:: z",
+        [
+          { text: "%%view:table%% list" },
+          { text: "due date:2026-01-02" },
+          {
+            text: "a",
+            children: [{ text: "note::" }, { text: "note:: x", children: [{ text: "y:: z" }] }],
+          },
+        ],
+        [
+          ["ref", 2, "date:2026-01-02"],
+          ["field", 4, "note::"],
+          ["field", 5, "note:: x"],
+          ["field", 6, "y:: z"],
+        ],
+      ],
+    ];
+    for (const [name, outline, rows, text] of kept) {
+      test(name, async () => {
+        const got = await paste(outline);
+        expect(got.rows).toEqual(rows);
+        expect(got.text?.map((left) => [left.kind, left.line, left.text])).toEqual(text);
+      });
+    }
+
+    test("an outline that all resolves lands as it does without it, and lists nothing", async () => {
+      const got = await paste(OUTLINE, { format: "tana" });
+      expect(got.text).toBeUndefined();
+      const { ctx } = await seeded();
+      const { ids } = (await succeed(
+        invoke(ctx, { id: "node.addTree", input: { outline: OUTLINE, parent: "n.host" } }),
+      )) as { ids: string[] };
+      const strict = node(ctx, "n.host").children.filter((id) => ids.includes(id));
+      expect(bare(got.rows)).toBe(bare(strict.map((id) => landed(ctx, id))));
+    });
+
+    test("a ref between the pasted rows is a ref to the row", async () => {
+      const { ctx, rows } = await paste("- Ada #nope\n- Bo\n- ask [[Bo]]");
+      const bo = ctx.nodes.find((n) => n.text === "Bo")?.id;
+      expect(rows[2]).toEqual({ text: `ask [[${bo}|Bo]]` });
+    });
+
+    test("with createFields a missing field is made, not left as text", async () => {
+      const got = await paste("- a #nope\n  - colour:: red", { createFields: true });
+      expect(got.text).toEqual([{ kind: "tag", line: 1, text: "#nope" }]);
+      const colour = got.ctx.nodes.find((n) => n.text === "colour")?.id ?? "";
+      expect(got.rows).toEqual([{ text: "a #nope", fields: { [colour]: ["red"] } }]);
+    });
+
+    test("lines that do not nest are refused still, since no text says where they go", async () => {
+      const { ctx } = await seeded();
+      const receipt = await invoke(ctx, {
+        id: "node.addTree",
+        input: { outline: "- a\n    - b\n  - c", parent: "n.host", unresolved: "text" },
+      });
+      expect(receipt).toMatchObject({ status: "failed", details: { line: 3 } });
+    });
   });
 
   test("planning reads the stored graph once, however many items the outline has", async () => {

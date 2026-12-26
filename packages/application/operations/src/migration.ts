@@ -600,8 +600,9 @@ export const migrationPreviewEffect = Effect.fn("migration.preview")(function* (
   yield* roots.useBackup(protectedBackup, () =>
     persistPlannedEffect(
       ctx,
-      (nodes) =>
+      (stored) =>
         Effect.gen(function* () {
+          const nodes = [...stored.values()];
           // Read on the state this commit lands on: the backup is of exactly it.
           if ((yield* (yield* KbStore).fingerprint) !== protectedBackup.fingerprint)
             return yield* domainError(
@@ -673,8 +674,9 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
   let applied: { record: MigrationRecord; plan: Plan } | undefined;
   yield* persistPlannedEffect(
     ctx,
-    (nodes) =>
+    (stored) =>
       Effect.gen(function* () {
+        const nodes = [...stored.values()];
         const previewed = yield* recordIn(nodes, id, ["previewed"], "be applied");
         const plan = yield* planOf(id, migration, nodes, previewed.at);
         if (plan.digest !== previewed.digest)
@@ -737,8 +739,9 @@ export const migrationVerifyEffect = Effect.fn("migration.verify")(function* (
   let verified: MigrationRecord | undefined;
   yield* persistPlannedEffect(
     ctx,
-    (nodes) =>
+    (stored) =>
       Effect.gen(function* () {
+        const nodes = [...stored.values()];
         const applied = yield* recordIn(
           nodes,
           id,
@@ -802,8 +805,9 @@ export const migrationKeepEffect = Effect.fn("migration.keep")(function* (
   let kept: MigrationRecord | undefined;
   yield* persistPlannedEffect(
     ctx,
-    (nodes) =>
+    (stored) =>
       Effect.gen(function* () {
+        const nodes = [...stored.values()];
         const held = yield* recordIn(nodes, id, ["verified", "failed"], "be kept");
         kept = { ...held, state: "kept" };
         return { upserts: recordWrite(nodes, id, migration.title, kept, now), deletes: [] };
@@ -848,9 +852,9 @@ export const migrationRollbackEffect = Effect.fn("migration.rollback")(function*
   const record = { ...held, state: "rolled-back" } as const;
   yield* persistPlannedEffect(
     ctx,
-    (nodes) =>
+    (stored) =>
       Effect.succeed({
-        upserts: recordWrite(nodes, id, migration.title, record, now),
+        upserts: recordWrite([...stored.values()], id, migration.title, record, now),
         deletes: [],
       }),
     { systemWrites: "system" },

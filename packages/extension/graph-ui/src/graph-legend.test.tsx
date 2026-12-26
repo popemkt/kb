@@ -24,6 +24,8 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
 });
+const legend = (nodes: LensNode[], compact: boolean, onFilterChange = vi.fn()) =>
+  act(() => root.render(createElement(GraphLegend, { nodes, compact, onFilterChange })));
 const node = (id: string, tag: string): LensNode => ({
   id,
   label: id,
@@ -36,8 +38,7 @@ const node = (id: string, tag: string): LensNode => ({
 });
 it("keeps same-name tag nodes distinct and refreshes membership when live nodes change", () => {
   const filter = vi.fn();
-  const render = (nodes: LensNode[]) =>
-    act(() => root.render(createElement(GraphLegend, { nodes, onFilterChange: filter })));
+  const render = (nodes: LensNode[]) => legend(nodes, false, filter);
   render([node("a", "tag.a"), node("b", "tag.b")]);
   const choices = container.querySelectorAll("button[aria-pressed]");
   expect(choices.length).toBe(2);
@@ -52,4 +53,26 @@ it("keeps same-name tag nodes distinct and refreshes membership when live nodes 
   render([node("b", "tag.b")]);
   expect(filter).toHaveBeenLastCalledWith(null);
   expect(container.querySelector("button[aria-pressed]")).toBeNull();
+});
+
+it("stands folded in a compact frame until opened, and keeps the fold a person chose", () => {
+  const nodes = [node("a", "tag.a"), node("b", "tag.b")];
+  const open = () => container.querySelectorAll("button[aria-pressed]").length > 0;
+  legend(nodes, false);
+  expect(open()).toBe(true);
+  // One never touched follows the frame, both ways.
+  legend(nodes, true);
+  expect(open()).toBe(false);
+  legend(nodes, false);
+  expect(open()).toBe(true);
+  legend(nodes, true);
+  void act(() =>
+    present(container.querySelector('[aria-label="Expand legend"]'), "legend title").dispatchEvent(
+      new dom.MouseEvent("click", { bubbles: true }) as unknown as MouseEvent,
+    ),
+  );
+  expect(open()).toBe(true);
+  legend(nodes, false);
+  legend(nodes, true);
+  expect(open()).toBe(true);
 });

@@ -44,6 +44,16 @@ describe("the focus disc labels keep clear of", () => {
   });
 });
 
+/** One node's label, in `group`. */
+const labelled = (group: Group, onFaceLoaded: () => void = () => {}) => {
+  const nodes: LensNode[] = [
+    { id: "n", label: "a node", color: "#888", size: 3, clusterKey: "r", tags: [], degree: 1 },
+  ];
+  const palette = { ground: "#000", edge: "#000", hue: "#888", ink: "#fff", accent: "#f80" };
+  const style = contributedTheme("matte").labels;
+  return new LabelLayer(group, topologyOf(nodes, []), palette, style, onFaceLoaded);
+};
+
 describe("a 3D label and its node's arrival", () => {
   const g = globalThis as Record<string, unknown>;
   const saved = new Map<string, unknown>();
@@ -77,26 +87,33 @@ describe("a 3D label and its node's arrival", () => {
     }
   });
 
+  it("is painted again once the face it was painted in has loaded", async () => {
+    const { promise: ready, resolve: loaded } = Promise.withResolvers<void>();
+    const fonts = { status: "loading", ready };
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    const group = new Group();
+    let asked = 0;
+    const layer = labelled(group, () => {
+      asked += 1;
+    });
+    layer.want(new Set([0]), null);
+    const first = group.children[0];
+    fonts.status = "loaded";
+    loaded();
+    await fonts.ready;
+    expect(asked).toBe(1);
+    expect(group.children).toEqual([]);
+    layer.want(new Set([0]), null);
+    expect(group.children[0]).not.toBe(first);
+    layer.dispose();
+    Reflect.deleteProperty(document, "fonts");
+  });
+
   it("shows only once its node has arrived, as in 2D (graph-arrival)", () => {
-    const nodes: LensNode[] = [
-      { id: "n", label: "a node", color: "#888", size: 3, clusterKey: "r", tags: [], degree: 1 },
-    ];
-    const topology = topologyOf(nodes, []);
-    const layer = new LabelLayer(
-      new Group(),
-      topology,
-      {
-        ground: "#000",
-        edge: "#000",
-        hue: "#888",
-        ink: "#fff",
-        accent: "#f80",
-      },
-      contributedTheme("matte").labels,
-    );
+    const layer = labelled(new Group());
     const camera = webgpuCamera();
     layer.resize(camera, SIZE.height);
-    layer.want(new Set([0]));
+    layer.want(new Set([0]), null);
     const fades = {
       dim: new EmphasisFade(1, 0.2),
       glow: new EmphasisFade(1, 0.2, 0),
@@ -104,12 +121,12 @@ describe("a 3D label and its node's arrival", () => {
       focus: new EmphasisFade(1, 0.2, 0),
     };
     const shown = (arrival: number) => {
-      const labelled = {
+      const nodes = {
         positions: new Float32Array([0, 0, 0]),
         arrival: new Float32Array([arrival]),
         radius: () => 4,
       };
-      layer.frame(labelled, camera, SIZE, fades);
+      layer.frame(nodes, camera, SIZE, fades);
       return layer.visibleCount();
     };
     expect(shown(0.3)).toBe(0);

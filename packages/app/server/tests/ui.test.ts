@@ -378,7 +378,7 @@ describe("kb ui server", () => {
     await run(handle.stop);
     handle = null;
 
-    expect(fetch(`${url}/api/graph`)).rejects.toThrow();
+    await expect(fetch(`${url}/api/graph`)).rejects.toThrow();
   });
 
   test("malformed action body is 400 invalid_input", async () => {

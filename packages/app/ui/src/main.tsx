@@ -2,8 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/components/App";
 import { startScrollbars } from "@/lib/scrollbars";
+import { guardWaitingWrites } from "@/stores/connection";
 import { startDesignSystems } from "@/stores/design-system.store";
 import { initPrefs } from "@/stores/prefs.store";
+import { keepEntryScroll } from "@/stores/pane-scroll";
 import { followPageBuild, restoreCarried } from "@/stores/reload";
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import "./index.css";
@@ -28,7 +30,9 @@ preloadInterLatin();
 // comes back where it was (`stores/reload`). The dev server's page is no
 // build.
 if (!import.meta.env.DEV) followPageBuild();
+guardWaitingWrites();
 restoreCarried();
+keepEntryScroll();
 initPrefs();
 startDesignSystems();
 // The motion painter paints once the graph has arrived, so it loads with

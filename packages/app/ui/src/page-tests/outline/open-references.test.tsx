@@ -156,8 +156,8 @@ describe("a reference in the text opens in place", () => {
     );
   });
 
-  it("opens again though the target is open by default, as one with only an empty field is", async () => {
-    // Tagged with a template, with no value for it: a slot to fill, and nothing to hide.
+  it("opens again over a target with only an empty field to show", async () => {
+    // Tagged with a template, with no value for it: a slot to fill is all it shows.
     const wires = rankedFixture().map((wire) =>
       wire.id === ROW ? { ...wire, text: "See [[n.slot]]" } : wire,
     );
@@ -187,7 +187,7 @@ describe("a reference in the text opens in place", () => {
       "fixtures",
     );
     const key = openReferenceKey(ROW, "n.slot");
-    expect(outlineNodes().get("n.slot")?.collapsed).toBe(false);
+    expect(outlineNodes().get("n.slot")?.collapsed).toBe(true);
     await draw();
     await altClick(pill("n.slot"));
     await act(async () => useOutlineStore.getState().toggleCollapse(key));
@@ -252,12 +252,12 @@ describe("a reference in the text opens in place", () => {
   describe("from the node menu", () => {
     async function openMenu(): Promise<void> {
       // Closed first, so it opens on its commands, as a fresh ⌘K does.
-      await act(async () => root.render(<NodeCommandPalette open={false} onClose={() => {}} />));
+      await act(async () => root.render(null));
       const anchor = dom.document.createElement("div");
       anchor.setAttribute("data-menu-anchor", rowKey());
       dom.document.body.appendChild(anchor);
       useOutlineStore.setState({ selectedNodeId: ROW, selectedInstanceKey: rowKey() });
-      await act(async () => root.render(<NodeCommandPalette open onClose={() => {}} />));
+      await act(async () => root.render(<NodeCommandPalette onClose={() => {}} />));
     }
 
     const labels = () =>
@@ -289,7 +289,7 @@ describe("a reference in the text opens in place", () => {
       await act(async () => void (await mutations.addChildNode("n.root-a", "Earlier write")));
       // That write focused the row it made; the menu opens on this row again.
       useOutlineStore.setState({ activeNodeId: null, activeInstanceKey: null });
-      const before = useGraphStore.getState().undoStack.length;
+      const before = mutations.history().undo.length;
       await openMenu();
       await pick("Remove reference…");
       await pick("Search jumps");

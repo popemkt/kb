@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import fc from "fast-check";
 import type { KbNode } from "@kb/model";
-import { answered, DatascriptIndex, derivedWith, engineOf, type EdnRunner } from "@kb/query";
+import { answered, GraphIndex, derivedWith, engineOf, type EdnRunner } from "@kb/query";
 
 function node(id: string, children: string[] = []): KbNode {
   return {
@@ -65,7 +65,7 @@ describe("answered", () => {
             kids.set(parent, [...(kids.get(parent) ?? []), `n${i + 1}`]);
           }
           const ids = ["n0", ...parents.map((_, i) => `n${i + 1}`)];
-          const index = new DatascriptIndex(
+          const index = new GraphIndex(
             ids.map((id) => node(id, kids.get(id) ?? [])),
             { derived: derivedWith({}) },
           );
@@ -86,7 +86,7 @@ describe("answered", () => {
           reads += 1;
           return 7;
         },
-        engineOf(new DatascriptIndex([], { derived: derivedWith({}) })),
+        engineOf(new GraphIndex([], { derived: derivedWith({}) })),
       ),
     );
     expect([value, reads]).toEqual([7, 1]);

@@ -1,0 +1,11 @@
+{
+  "reason": "The outline's column holds the page's keyboard when none of its rows does, and a jump waits for the page it opens (5,766 bytes measured): a page just opened answers its first key, so none of it can load later. @kb/ui-sdk shares PAGE_KEYBOARD, focusIsFree, focusPage, focusPageIn, followToPage, ingestedOf and usePaneFocused with the outline, days, the sidebar and the pane frame.",
+  "raise": {
+    "page-eager": {
+      "bytes": 5800
+    },
+    "surface": {
+      "@kb/ui-sdk": 7
+    }
+  }
+}

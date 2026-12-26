@@ -104,4 +104,13 @@ describe("a refused write, worded for a person", () => {
     expect(failureText({ code: "not_found", message: "no such node" })).toBe("no such node");
     expect(failureText({ message: "it failed" })).toBe("it failed");
   });
+
+  it("is the reason alone where one call of a batch was refused", () => {
+    expect(
+      failureText({
+        message: "call 0: The text changed.",
+        details: { reason: "The text changed." },
+      }),
+    ).toBe("The text changed.");
+  });
 });

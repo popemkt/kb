@@ -6,13 +6,10 @@ import {
   type CanvasVolume,
   itemPaint,
 } from "@kb/canvas";
-import { pressCardBody } from "./card-pointer";
 import type { FaceLayout } from "./canvas-face";
-import { hasText, textOr } from "@kb/ui-sdk";
-import { ItemOutline } from "./canvas-item-outline";
+import { hasText, textOr, useHeldDraft } from "@kb/ui-sdk";
+import { CardFrame, type CardHold } from "./canvas-card-frame";
 import { inkStyle, outlinePath, wordsStyle } from "./canvas-dom-paint";
-import { CanvasCardHandles } from "./canvas-card-handles";
-import type { CanvasCorner } from "./canvas-resize-handles";
 import {
   cancelLabelEdit,
   commitLabelEdit,
@@ -23,13 +20,8 @@ import {
 
 interface ShapeCardProps extends FaceLayout {
   card: CanvasShapeNode;
-  selected: boolean;
-  onSelect: () => void;
+  hold: CardHold;
   onLabelChange: (label: string) => void;
-  onMoveStart: (e: React.PointerEvent) => void;
-  onResizeStart: (e: React.PointerEvent, corner: CanvasCorner) => void;
-  onRotateStart: (e: React.PointerEvent) => void;
-  onPortDown: (side: "left" | "right" | "top" | "bottom", e: React.PointerEvent) => void;
 }
 
 /**
@@ -56,44 +48,27 @@ const TOP_VIEW_MARKS: { readonly [V in CanvasVolume]: (id: string) => React.Reac
   ),
 };
 
-/**
- * A shape's top view: its outline as its look draws it (`ItemOutline`),
- * with a solid's top-view mark. Drawn only; the footprint the pointer hits
- * is {@link ShapeCard}'s clipped layer.
- */
-function ShapeChrome({
-  card,
-  d,
-  selected,
-}: {
-  card: CanvasShapeNode;
-  d: string;
-  selected: boolean;
-}) {
-  const markId = useId();
-  const mark =
-    canvasDepth(card) > 0 ? TOP_VIEW_MARKS[CANVAS_SHAPES[card.shape].volume](markId) : null;
+/** What a solid's top view wears over its outline's ground (`TOP_VIEW_MARKS`), drawn along `d`; nothing for a flat shape. */
+function TopViewMark({ card, d }: { card: CanvasShapeNode; d: string }) {
+  const id = useId();
+  const mark = canvasDepth(card) > 0 ? TOP_VIEW_MARKS[CANVAS_SHAPES[card.shape].volume](id) : null;
+  if (mark === null) return null;
   return (
-    <ItemOutline item={card} paint={itemPaint(card)} selected={selected}>
-      {mark !== null && <defs>{mark}</defs>}
-      {mark !== null && <path d={d} fill={`url(#${markId})`} />}
-    </ItemOutline>
+    <>
+      <defs>{mark}</defs>
+      <path d={d} fill={`url(#${id})`} />
+    </>
   );
 }
 
 /**
- * A shape item in 2D: its top view, and its footprint as what the pointer
- * hits — the outline as a clip path, so the corners of an ellipse's or a
- * sphere's box are open canvas, exactly as the camera model's `hitTest`
- * says.
- */
-/**
  * The label's editor: a draft the page opens and closes (`editing`), which
  * starts from the label each time it opens; Enter or a blur commits it,
- * Escape drops it, and either tells the page it closed.
+ * Escape drops it, and either tells the page it closed. The shape deleted
+ * meanwhile, a toast holds it.
  */
 function useLabelEditor(
-  label: string,
+  { id, label = "" }: CanvasShapeNode,
   editing: boolean,
   onEdit: (editing: boolean) => void,
   onLabelChange: (label: string) => void,
@@ -137,42 +112,41 @@ function useLabelEditor(
     onEdit(false);
   }, [onEdit]);
 
+  useHeldDraft(id, "Text", () => {
+    const { draft, baseline } = editRef.current;
+    return editing && endEditRef.current === "idle" && draft !== baseline ? draft : null;
+  });
+
   const type = (draft: string) => setEdit((s) => typeLabelDraft(s, draft));
   return { open: editing && edit.editing, draft: edit.draft, type, commit, cancel };
 }
 
-export function ShapeCard({
-  card,
-  box,
-  editing,
-  onEdit,
-  selected,
-  onSelect,
-  onLabelChange,
-  onMoveStart,
-  onResizeStart,
-  onRotateStart,
-  onPortDown,
-}: ShapeCardProps) {
+/**
+ * A shape item in 2D: its top view, and its footprint as what the pointer
+ * hits — the outline as a clip path, so the corners of an ellipse's or a
+ * sphere's box are open canvas, exactly as the camera model's `hitTest`
+ * says.
+ */
+export function ShapeCard({ card, box, editing, onEdit, hold, onLabelChange }: ShapeCardProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const editor = useLabelEditor(card.label ?? "", editing, onEdit, onLabelChange, inputRef);
+  const editor = useLabelEditor(card, editing, onEdit, onLabelChange, inputRef);
   const d = outlinePath(card);
   const paint = itemPaint(card);
   return (
     // The box is only a frame: the footprint inside it is what the pointer hits.
-    <div
-      className="group/card pointer-events-none absolute"
-      style={box}
-      onPointerDown={(e) =>
-        pressCardBody(e, editor.open ? "input" : undefined, onSelect, onMoveStart)
-      }
+    <CardFrame
+      card={card}
+      box={box}
+      hold={hold}
+      openEditor={editor.open ? "input" : undefined}
+      className="pointer-events-none"
+      marks={<TopViewMark card={card} d={d} />}
       onDoubleClick={(e) => {
         e.stopPropagation();
-        onSelect();
+        hold.onSelect();
         onEdit(true);
       }}
     >
-      <ShapeChrome card={card} d={d} selected={selected} />
       <div
         data-footprint
         data-words
@@ -209,13 +183,6 @@ export function ShapeCard({
           </span>
         )}
       </div>
-      <CanvasCardHandles
-        card={card}
-        selected={selected}
-        onPortDown={onPortDown}
-        onResizeStart={onResizeStart}
-        onRotateStart={onRotateStart}
-      />
-    </div>
+    </CardFrame>
   );
 }

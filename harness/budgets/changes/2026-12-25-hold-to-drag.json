@@ -1,0 +1,6 @@
+{
+  "reason": "A held bullet hands its press on (DESIGN-UI.md → Outline editor, \"A drag\"): @kb/ui-sdk exports the type CarryPress, what the shared bullet gives the surface that carries its rows, so the drag starts from the same press the menu opens from.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 1 }
+  }
+}

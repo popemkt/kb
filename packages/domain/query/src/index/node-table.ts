@@ -1,16 +1,22 @@
 import {
   diffTx,
+  StoreState,
+  SYSTEM_IDS,
   tagAncestors,
+  typeRefsOf,
   type FieldType,
   type KbNode,
   type NodeId,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
-import { derivedTargets, nodeRefs, referenceFields } from "./datoms.ts";
 import {
+  derivedTargets,
   fieldTypesIn,
   keyHolders,
   keysOf,
+  nodeRefs,
+  referenceFields,
   type DerivedRef,
   type FieldTypes,
   type GraphReads,
@@ -27,54 +33,42 @@ function keyName(key: KeyRef): string {
 
 /**
  * What one transaction changed in the table, for a query engine kept over
- * it: the ids that appeared and vanished, and every node whose derived
- * facts must be restated — the upserts, each referrer of an id that
- * appeared or vanished, since a node's facts depend on whether its targets
- * exist, and each referrer of a field whose type changed, since a carrier
- * reads a value with its field's type (`FieldTypes`). A type changes when
- * anything its reading looked up does: the field's choice of option, or
- * the option node it chooses appearing, vanishing or naming another type.
- * And each referrer of a tag whose chain changed (`GraphReads.ancestors`),
- * since a node is each tag on its tags' chains: a tag on it changed what it
- * extends, appeared or vanished. And each node that asked who holds a key
- * (`GraphReads.holders`) whose holders changed: a node took the key, gave it
- * up, or was deleted.
+ * it: the ids that appeared and vanished, and every node the carriers read
+ * otherwise now ({@link GraphReads}): the upserts, and each node holding a
+ * field whose type changed, since a carrier reads a value with its field's
+ * type (`FieldTypes`). A type changes when anything its reading looked up
+ * does: the field's choice of option, or the option node it chooses
+ * appearing, vanishing or naming another type. And each node of a tag whose
+ * chain changed (`GraphReads.ancestors`), since a node is each tag on its
+ * tags' chains: a tag on it changed what it extends, appeared or vanished.
+ * And each node that asked who holds a key (`GraphReads.holders`) whose
+ * holders changed: a node took the key, gave it up, or was deleted. A node
+ * whose facts name an id that appeared or vanished is not listed: the engine
+ * knows which ids it looked up.
  */
 export interface NodeChange {
   readonly created: readonly NodeId[];
   readonly removed: readonly NodeId[];
   readonly restated: readonly KbNode[];
-  /** The nodes it upserted or deleted, as they stood before it: those it found. */
-  readonly was: readonly KbNode[];
   /** The nodes it upserted, as they now stand. */
   readonly now: readonly KbNode[];
 }
 
 /**
  * The node set an index answers over, and its point reads: the stored nodes
- * plus the virtual ones, who points at whom, and text search. It is the
+ * plus the virtual ones, what each points at, and text search. It is the
  * {@link NodeIndex} half of every index, with no query engine: a
- * `DatascriptIndex` keeps its datoms in step with one, and a host whose
+ * `GraphIndex` runs datalog over one, and a host whose
  * engine runs elsewhere reads its node set from one here.
  */
 export class NodeTable implements NodeIndex {
   #generation = 0;
-  /** stored + virtual, in the order `storedNodes` must reproduce */
-  #nodes = new Map<NodeId, KbNode>();
+  #stored = new StoreState();
+  /** The stored nodes as a list, once asked for; dropped by any write to them. */
+  #storedList: KbNode[] | null = null;
+  /** The nodes that are not the store's, by id: none has the id of a stored one. */
+  readonly #virtual = new Map<NodeId, KbNode>();
   readonly #text: TextSearch;
-  #virtual: KbNode[] = [];
-  #virtualIds = new Set<NodeId>();
-  /** node → the ids it points at */
-  #refsFrom = new Map<NodeId, Set<NodeId>>();
-  /** id → the nodes pointing at it, resolvable or not */
-  #refsTo = new Map<NodeId, Set<NodeId>>();
-  /**
-   * Whether the two maps above are yet to be read from the nodes. Only a
-   * change reads them (its referrers), so a table that is built and only
-   * read never reads every node's references.
-   */
-  #refsStale = true;
-  #storedCache: { generation: number; nodes: KbNode[] } | null = null;
   #derived: readonly DerivedRef[];
 
   constructor(
@@ -84,8 +78,8 @@ export class NodeTable implements NodeIndex {
   ) {
     this.#derived = derived;
     this.#text = new TextSearch(
-      () => this.#nodes.values(),
-      (id) => this.#nodes.get(id),
+      () => this.allNodes(),
+      (id) => this.getNode(id),
       textCandidates,
     );
     this.rebuild(nodes);
@@ -102,7 +96,7 @@ export class NodeTable implements NodeIndex {
    */
   #types = new ReadMemo<FieldType>(
     (field, nodeOf) => fieldTypesIn(nodeOf)(field),
-    (id) => this.#nodes.get(id),
+    (id) => this.getNode(id),
   );
 
   /**
@@ -115,13 +109,12 @@ export class NodeTable implements NodeIndex {
 
   /**
    * Each tag's chain (`tagAncestors`), with every tag the walk looked up:
-   * a change to any tag's `extends` on it reads it again, and the nodes
-   * pointing at the tag — those of it, and those of a tag that extends it,
-   * whose `:node/is` holds it — are restated (`change`).
+   * a change to any tag's `extends` on it reads it again, and the nodes of
+   * the tag, and of a tag that extends it, are restated (`change`).
    */
   #chains = new ReadMemo<readonly NodeId[]>(
     (tag, nodeOf) => tagAncestors(tag, nodeOf),
-    (id) => this.#nodes.get(id),
+    (id) => this.getNode(id),
     (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
   );
 
@@ -150,36 +143,25 @@ export class NodeTable implements NodeIndex {
     };
   }
 
-  /** The full index replaces its definition while keeping this node table. */
+  /** Read references by another definition: the nodes stand, and what was read of them by the last one goes. */
   setDerived(derived: readonly DerivedRef[]): void {
     this.#derived = derived;
-    this.rebuild(this.storedNodes());
+    this.#keyReaders = new Map();
+    this.#keysReadBy = new Map();
+    this.#generation += 1;
   }
 
   rebuild(nodes: ReadonlyArray<KbNode>): void {
-    const stored = new Set(nodes.map((n) => n.id));
-    this.#virtual = this.#virtual.filter((n) => !stored.has(n.id));
-    this.#virtualIds = new Set(this.#virtual.map((n) => n.id));
-    const merged = [...nodes, ...this.#virtual];
-    this.#nodes = new Map(merged.map((n) => [n.id, n]));
-    this.#refsFrom = new Map();
-    this.#refsTo = new Map();
+    this.#stored = StoreState.of(nodes);
+    this.#storedList = null;
+    for (const id of this.#virtual.keys()) if (this.#stored.has(id)) this.#virtual.delete(id);
     this.#types.clear();
     this.#chains.clear();
     this.#holders = new Map();
     this.#keyReaders = new Map();
     this.#keysReadBy = new Map();
-    this.#refsStale = true;
     this.#text.invalidate();
     this.#generation += 1;
-  }
-
-  /** Read every node's references, once after a rebuild, before a change needs its referrers. */
-  #readRefs(): void {
-    if (!this.#refsStale) return;
-    this.#refsStale = false;
-    for (const node of this.#nodes.values())
-      this.#setRefs(node.id, nodeRefs(node, this.#derived, this.readsOf(node.id)));
   }
 
   applyTx(tx: StoreTx): void {
@@ -193,10 +175,11 @@ export class NodeTable implements NodeIndex {
    * nothing brings it back.
    */
   change(tx: StoreTx): NodeChange | null {
-    const taken = new Set([...tx.upserts.map((n) => n.id), ...tx.deletes]);
     return this.#change(tx, () => {
-      if ([...taken].some((id) => this.#virtualIds.has(id)))
-        this.#setVirtual(this.#virtual.filter((n) => !taken.has(n.id)));
+      for (const id of tx.deletes) this.#virtual.delete(id);
+      for (const node of tx.upserts) this.#virtual.delete(node.id);
+      this.#stored.apply(tx);
+      this.#storedList = null;
     });
   }
 
@@ -212,49 +195,50 @@ export class NodeTable implements NodeIndex {
    * one, so a node of `nodes` under a stored id changes nothing.
    */
   changeVirtual(nodes: ReadonlyArray<KbNode>): NodeChange | null {
-    const next = nodes.filter((n) => !this.#nodes.has(n.id) || this.#virtualIds.has(n.id));
-    return this.#change(diffTx(this.#virtual, next), () => this.#setVirtual(next));
+    const next = nodes.filter((n) => !this.#stored.has(n.id));
+    const tx = diffTx([...this.#virtual.values()], next);
+    return this.#change(tx, () => {
+      for (const id of tx.deletes) this.#virtual.delete(id);
+      for (const node of tx.upserts) this.#virtual.set(node.id, node);
+    });
   }
 
-  /**
-   * Apply `tx` to the node set, settle which nodes are virtual
-   * (`settleVirtual`), and restate whatever the change reaches.
-   */
-  #change(tx: StoreTx, settleVirtual: () => void): NodeChange | null {
-    this.#readRefs();
-    const created = tx.upserts.filter((n) => !this.#nodes.has(n.id)).map((n) => n.id);
-    const removed = tx.deletes.filter((id) => this.#nodes.has(id));
-    if (created.length === 0 && removed.length === 0 && tx.upserts.length === 0) return null;
-    const touched = [...tx.upserts.map((n) => n.id), ...tx.deletes];
+  /** Move the nodes by `tx` (`apply`), and restate whatever the change reaches. */
+  #change(tx: StoreTx, apply: () => void): NodeChange | null {
+    // By id: a node written twice is what it is written last.
+    const written = new Map(tx.upserts.map((n) => [n.id, n]));
+    const created = [...written.keys()].filter((id) => this.getNode(id) === undefined);
+    const removed = tx.deletes.filter((id) => !written.has(id) && this.getNode(id) !== undefined);
+    if (written.size === 0 && removed.length === 0) return null;
+    const touched = [...new Set([...written.keys(), ...tx.deletes])];
     const typed = this.#types.forget(touched);
     const chained = this.#chains.forget(touched);
-    const keysWere = new Map(touched.map((id) => [id, this.#keysHeld(this.#nodes.get(id))]));
-    const was = touched.flatMap((id) => this.#nodes.get(id) ?? []);
+    const keysWere = new Map(touched.map((id) => [id, this.#keysHeld(this.getNode(id))]));
 
-    for (const id of removed) {
-      this.#setRefs(id, new Set());
-      this.#forgetKeyReads(id);
-    }
-    for (const node of tx.upserts) this.#nodes.set(node.id, node);
-    for (const id of removed) this.#nodes.delete(id);
+    apply();
     this.#text.change(touched);
     const rekeyed = this.#moveKeys(keysWere);
-    settleVirtual();
 
-    const restated = new Map<NodeId, KbNode>();
-    for (const node of tx.upserts) restated.set(node.id, node);
-    const retyped = this.#types.changed(typed);
-    const rechained = this.#chains.changed(chained);
-    const referrers = [...created, ...removed, ...retyped, ...rechained].flatMap((id) => [
-      ...(this.#refsTo.get(id) ?? []),
-    ]);
-    for (const referrer of [...referrers, ...rekeyed]) {
-      const node = this.#nodes.get(referrer);
-      if (node !== undefined) restated.set(referrer, node);
+    const restated = new Map<NodeId, KbNode>(written);
+    for (const field of this.#types.changed(typed))
+      for (const node of this.#having(field)) restated.set(node.id, node);
+    for (const tag of this.#chains.changed(chained))
+      for (const node of this.#having(SYSTEM_IDS.typeField))
+        if (typeRefsOf(node).includes(tag)) restated.set(node.id, node);
+    for (const reader of rekeyed) {
+      const node = this.getNode(reader);
+      if (node !== undefined) restated.set(reader, node);
     }
-    for (const node of restated.values()) this.#restate(node);
+    // What they asked before, they ask again when they are read again.
+    for (const id of [...removed, ...restated.keys()]) this.#forgetKeyReads(id);
     this.#generation += 1;
-    return { created, removed, restated: [...restated.values()], was, now: tx.upserts };
+    return { created, removed, restated: [...restated.values()], now: [...written.values()] };
+  }
+
+  /** The nodes with `field` among their props, and every virtual one, of which there are few. */
+  *#having(field: NodeId): IterableIterator<KbNode> {
+    yield* this.#stored.holding(field);
+    yield* this.#virtual.values();
   }
 
   referencesOf(node: KbNode): ReadonlySet<NodeId> {
@@ -262,63 +246,56 @@ export class NodeTable implements NodeIndex {
   }
 
   related(id: NodeId, attr: DerivedRef["attr"]): readonly NodeId[] {
-    const node = this.#nodes.get(id);
+    const node = this.getNode(id);
     const entry = this.#derived.find((each) => each.attr === attr);
     if (node === undefined || entry === undefined) return [];
     const targets = new Set(
       derivedTargets(node, entry, this.readsOf(null)).map((carried) => carried.id),
     );
-    return [...targets].filter((target) => this.#nodes.has(target));
+    return [...targets].filter((target) => this.getNode(target) !== undefined);
   }
 
   referenceFields(node: KbNode, target: NodeId): ReadonlySet<NodeId> {
     return referenceFields(node, target, this.#derived, this.readsOf(null));
   }
 
-  getNode(id: NodeId): KbNode | undefined {
-    return this.#nodes.get(id);
+  get stored(): StoredGraph {
+    return this.#stored;
   }
 
-  allNodes(): Iterable<KbNode> {
-    return this.#nodes.values();
+  getNode(id: NodeId): KbNode | undefined {
+    return this.#stored.get(id) ?? this.#virtual.get(id);
+  }
+
+  *allNodes(): IterableIterator<KbNode> {
+    yield* this.#stored.values();
+    yield* this.#virtual.values();
   }
 
   isVirtual(id: NodeId): boolean {
-    return this.#virtualIds.has(id);
+    return this.#virtual.has(id);
   }
 
   /** The virtual nodes still standing: those no stored node has since taken the id of. */
   virtualNodes(): readonly KbNode[] {
-    return this.#virtual;
+    return [...this.#virtual.values()];
   }
 
-  storedNodes(): Array<KbNode> {
-    if (this.#storedCache?.generation === this.#generation) return this.#storedCache.nodes;
-    const nodes: KbNode[] = [];
-    for (const node of this.#nodes.values()) {
-      if (!this.#virtualIds.has(node.id)) nodes.push(node);
-    }
-    this.#storedCache = { generation: this.#generation, nodes };
-    return nodes;
+  storedNodes(): KbNode[] {
+    this.#storedList ??= [...this.#stored.values()];
+    return this.#storedList;
   }
 
   search(text: string, limit?: number): Array<KbNode> {
     return this.#text.search(text, limit);
   }
 
-  /** Read `node`'s references again, its key reads with them. */
-  #restate(node: KbNode): void {
-    this.#forgetKeyReads(node.id);
-    this.#setRefs(node.id, nodeRefs(node, this.#derived, this.readsOf(node.id)));
-  }
-
   /** Who holds each value of `field`, indexed the first time a carrier asks. */
   #holdersOf(field: NodeId): Map<string, Set<NodeId>> {
     let values = this.#holders.get(field);
     if (values === undefined) {
-      values = new Map(
-        [...keyHolders(this.#nodes.values(), field)].map(([value, ids]) => [value, new Set(ids)]),
-      );
+      const held = keyHolders(this.#having(field), field);
+      values = new Map([...held].map(([value, ids]) => [value, new Set(ids)]));
       this.#holders.set(field, values);
     }
     return values;
@@ -357,7 +334,7 @@ export class NodeTable implements NodeIndex {
   #moveKeys(was: ReadonlyMap<NodeId, ReadonlyMap<string, KeyRef>>): Set<NodeId> {
     const readers = new Set<NodeId>();
     for (const [id, before] of was) {
-      const after = this.#keysHeld(this.#nodes.get(id));
+      const after = this.#keysHeld(this.getNode(id));
       for (const [name, key] of before) {
         if (after.has(name)) continue;
         this.#holders.get(key.field)?.get(key.value)?.delete(id);
@@ -373,23 +350,5 @@ export class NodeTable implements NodeIndex {
       }
     }
     return readers;
-  }
-
-  #setRefs(id: NodeId, refs: Set<NodeId>): void {
-    for (const target of this.#refsFrom.get(id) ?? []) {
-      this.#refsTo.get(target)?.delete(id);
-    }
-    if (refs.size === 0) this.#refsFrom.delete(id);
-    else this.#refsFrom.set(id, refs);
-    for (const target of refs) {
-      const referrers = this.#refsTo.get(target);
-      if (referrers === undefined) this.#refsTo.set(target, new Set([id]));
-      else referrers.add(id);
-    }
-  }
-
-  #setVirtual(nodes: KbNode[]): void {
-    this.#virtual = nodes;
-    this.#virtualIds = new Set(nodes.map((n) => n.id));
   }
 }

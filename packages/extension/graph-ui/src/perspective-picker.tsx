@@ -37,7 +37,7 @@ export function PerspectivePicker({
       <button
         ref={triggerRef}
         type="button"
-        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-foreground/70 transition-colors duration-100 hover:bg-foreground/5 hover:text-foreground/85"
+        className="flex h-6 max-w-xs items-center gap-1 rounded-md px-1.5 text-ui text-muted-foreground transition-colors duration-100 hover:bg-foreground/5 hover:text-foreground"
         aria-label="Perspective"
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -45,7 +45,7 @@ export function PerspectivePicker({
         onClick={() => setOpen((v) => !v)}
       >
         <span className="truncate">{active?.label ?? "perspective"}</span>
-        <CaretDownIcon size={12} className="shrink-0 text-foreground/40" />
+        <CaretDownIcon size={12} className="shrink-0 text-mark-foreground" />
       </button>
       {open ? (
         <div
@@ -53,7 +53,9 @@ export function PerspectivePicker({
           aria-label="Graph perspectives"
           className="absolute left-0 top-full z-40 mt-1 min-w-[200px] max-w-xs rounded-lg border border-border bg-popover p-1 shadow-overlay"
         >
-          <h2 className="px-1.5 pb-1 pt-0.5 text-meta kb-label text-foreground/30">Perspectives</h2>
+          <h2 className="px-1.5 pb-1 pt-0.5 text-meta kb-label text-faint-foreground">
+            Perspectives
+          </h2>
           <div role="listbox" aria-label="Saved perspectives" className="max-h-64 overflow-y-auto">
             {perspectives.map((p) => (
               <button
@@ -62,8 +64,8 @@ export function PerspectivePicker({
                 role="option"
                 aria-selected={p.id === activeId}
                 className={cn(
-                  "flex w-full items-center rounded-md px-1.5 py-1 text-left text-ui text-foreground/70 transition-colors duration-75 hover:bg-foreground/5 hover:text-foreground/85",
-                  p.id === activeId && "bg-foreground/[0.04] text-foreground/85",
+                  "flex w-full items-center rounded-md px-1.5 py-1 text-left text-ui text-muted-foreground transition-colors duration-75 hover:bg-foreground/5 hover:text-foreground",
+                  p.id === activeId && "bg-foreground/[0.04] text-foreground",
                 )}
                 onClick={() => {
                   onSelect(p.id);
@@ -98,7 +100,7 @@ export function PerspectivePicker({
                 })();
               }}
             >
-              <p className="text-label text-foreground/45">
+              <p className="text-label text-faint-foreground">
                 Save these mappings as a perspective node.
               </p>
               <input

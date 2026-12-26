@@ -1,12 +1,5 @@
 import { useEffect } from "react";
-import {
-  RoutePoint,
-  matchRoute,
-  rowName,
-  schemaOf,
-  useContributions,
-  WORKSPACE_ROOT_ID,
-} from "@kb/ui-sdk";
+import { RoutePoint, matchRoute, rowName, schemaOf, useContributions } from "@kb/ui-sdk";
 import { paneSubjectAt } from "@/lib/pane-subject";
 import { useGraphStore, useShownNode } from "@/stores/graph.store";
 
@@ -22,8 +15,8 @@ export function usePaneTitle(path: string): string {
   const zoom = useGraphStore((s) => s.rootNodeId);
   const schema = useGraphStore(schemaOf);
   const id = paneSubjectAt(routes, path, zoom);
-  const node = useShownNode(id === undefined || id === WORKSPACE_ROOT_ID ? null : id);
-  const text = id === WORKSPACE_ROOT_ID ? "Home" : node === undefined ? "" : rowName(node, schema);
+  const node = useShownNode(id ?? null);
+  const text = node === undefined ? "" : rowName(node, schema);
   if (route === null) return "Not found";
   return text !== "" ? text : route.view.label;
 }

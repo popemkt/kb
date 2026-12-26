@@ -7,12 +7,12 @@ import type { ExtensionLineDiff } from "@/lib/extension-line-diff";
 function SourceChanges({ diff }: { readonly diff: ExtensionLineDiff }) {
   return (
     <div className="space-y-2">
-      <p className="break-all text-label text-foreground/60">
+      <p className="break-all text-label text-faint-foreground">
         {diff.from === null ? "First approval" : `Baseline ${diff.from}`} · {diff.files.length}{" "}
         {diff.files.length === 1 ? "file" : "files"} changed · +{diff.added} −{diff.removed}
       </p>
       {diff.files.length === 0 && (
-        <p className="text-label text-foreground/60">No source changes.</p>
+        <p className="text-label text-faint-foreground">No source changes.</p>
       )}
       {diff.files.map((file) => (
         <details key={file.path} className="rounded-sm border border-foreground/10">
@@ -43,7 +43,7 @@ function SourceChanges({ diff }: { readonly diff: ExtensionLineDiff }) {
                 </pre>
               ) : (
                 <details key={part.at}>
-                  <summary className="cursor-pointer text-foreground/60">
+                  <summary className="cursor-pointer text-faint-foreground">
                     {part.count} unchanged lines
                   </summary>
                   <pre className="whitespace-pre-wrap break-all">{part.value}</pre>
@@ -85,26 +85,26 @@ export const TERM_LIST = "grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-1";
 export function ExtensionAbout({ manifest }: { readonly manifest: ExtensionManifest | undefined }) {
   return (
     <dl className={TERM_LIST} data-extension-about>
-      <dt className="text-foreground/60">Author</dt>
+      <dt className="text-faint-foreground">Author</dt>
       <Stated value={manifest?.author} />
-      <dt className="text-foreground/60">License</dt>
+      <dt className="text-faint-foreground">License</dt>
       <Stated value={manifest?.license} />
-      <dt className="text-foreground/60">Homepage</dt>
+      <dt className="text-faint-foreground">Homepage</dt>
       <Stated value={manifest?.homepage} link />
-      <dt className="text-foreground/60">Repository</dt>
+      <dt className="text-faint-foreground">Repository</dt>
       <Stated value={manifest?.repository} link />
       {(manifest?.replaces ?? []).map(({ role, priority, why }) => (
         <div key={role} className="contents" data-replacement-role={role}>
-          <dt className="text-foreground/60">Replaces</dt>
+          <dt className="text-faint-foreground">Replaces</dt>
           <dd>
             {role} · priority {priority ?? DEFAULT_REPLACEMENT_PRIORITY} · {why}
           </dd>
         </div>
       ))}
-      <dt className="col-span-2 mt-1 font-medium text-foreground/80">What it says it reaches</dt>
+      <dt className="col-span-2 mt-1 font-medium text-foreground">What it says it reaches</dt>
       {capabilityLines(manifest).map(({ label, text, said }) => (
         <div key={label} className="contents" data-capability={label} data-said={said}>
-          <dt className="text-foreground/60">{label}</dt>
+          <dt className="text-faint-foreground">{label}</dt>
           <dd className={said ? "min-w-0" : "text-faint-foreground"}>{text}</dd>
         </div>
       ))}
@@ -124,41 +124,41 @@ export function ExtensionEvidence({
     <div className="mt-2 space-y-3 text-label">
       <p className="text-ui font-medium">Review {row.label}</p>
       {row.manifest?.description !== undefined && (
-        <p className="text-foreground/80">{row.manifest.description}</p>
+        <p className="text-muted-foreground">{row.manifest.description}</p>
       )}
-      <p className="text-foreground/70">
+      <p className="text-muted-foreground">
         This code runs with your account's access and may be attached in any store on this machine.
         Only trust code you have reviewed.
       </p>
       <ExtensionAbout manifest={row.manifest} />
       {row.reach?.page === true && (
-        <p className="text-foreground/70">
+        <p className="text-muted-foreground">
           Its page half runs in the page with the page's full power today, whatever page tier it
           declares: what it says it reaches is its author's word, not a boundary.
         </p>
       )}
       <dl className="space-y-1">
-        <dt className="text-foreground/60">Source · {extensionSourceLabel(row)}</dt>
+        <dt className="text-faint-foreground">Source · {extensionSourceLabel(row)}</dt>
         <dd className="break-all font-mono">{row.source}</dd>
         {pin !== null && (
           <>
-            <dt className="text-foreground/60">GitHub pin</dt>
+            <dt className="text-faint-foreground">GitHub pin</dt>
             <dd className="break-all font-mono">
               {pin.repo}/{pin.path}@{pin.rev}
             </dd>
           </>
         )}
-        <dt className="text-foreground/60">Bundle digest</dt>
+        <dt className="text-faint-foreground">Bundle digest</dt>
         <dd className="break-all font-mono">{row.digest}</dd>
         {row.files !== undefined && (
           <>
-            <dt className="text-foreground/60">File set digest</dt>
+            <dt className="text-faint-foreground">File set digest</dt>
             <dd className="break-all font-mono">{row.files}</dd>
           </>
         )}
       </dl>
       {row.running !== undefined && (
-        <p className="break-all text-foreground/60">
+        <p className="break-all text-faint-foreground">
           Currently running approved digest: <code>{row.running.digest}</code>
         </p>
       )}
@@ -184,13 +184,13 @@ export function ExtensionEvidence({
           <p className="break-all">
             Node builtins: {row.reach.builtins.join(", ") || "none found"}
           </p>
-          <p className="mt-2 text-foreground/60">
+          <p className="mt-2 text-faint-foreground">
             Static reach describes imports; it does not restrict what trusted code can do.
           </p>
         </details>
       )}
       {diff === null ? (
-        <p className="text-foreground/60">
+        <p className="text-faint-foreground">
           Review this local folder in your editor. Linked and own folders do not have a cached
           source diff.
         </p>

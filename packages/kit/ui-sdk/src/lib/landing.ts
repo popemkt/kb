@@ -14,7 +14,7 @@ import { Role, Service, type PluginContext } from "@kb/plugin";
 import { nodePath } from "@kb/views";
 import { callPageRole } from "./plugins.ts";
 import { getPath, replacePath, subscribePath } from "./router";
-import { toast } from "./toast";
+import { toast, wordsOf } from "./toast";
 
 /** The node a page that loads at the root opens on, or null to stay home. */
 export type Landing = () => Promise<string | null>;
@@ -88,7 +88,7 @@ export async function land(): Promise<void> {
     const id = await Promise.race([answer, moved.promise]);
     if (id === "moved" || !atRoot()) return;
     if (id !== null) replacePath(nodePath(id));
-    else if (failures.length > 0) toast(`Stayed home: ${failureText(failures[0])}`);
+    else if (failures.length > 0) toast(`Stayed home: ${wordsOf(failures[0])}`);
   } finally {
     // A move ends the deadline too, leaving a stalled call pending. GAP [[01M7ZVVWGXA8E93YK4X099N7AQ]]
     clearTimeout(deadline);
@@ -98,10 +98,6 @@ export async function land(): Promise<void> {
 
 /** The role runner's budget per candidate: none, since the one deadline bounds them all. */
 const NO_CANDIDATE_BUDGET = Number.POSITIVE_INFINITY;
-
-function failureText(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
 
 /** This page load's asking where it opens, once asked. */
 let asked: Promise<void> | null = null;

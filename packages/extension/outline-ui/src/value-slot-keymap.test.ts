@@ -11,6 +11,7 @@ const editingCaret: ValueSlotKeyState = {
   caretAtStart: () => false,
   caretAtEnd: () => false,
   textEmpty: () => false,
+  hasValue: () => true,
 };
 const atRest: ValueSlotKeyState = { ...editingCaret, editing: false };
 
@@ -22,11 +23,37 @@ describe("a value slot at rest", () => {
     expect(valueSlotIntent({ key: "Tab", shiftKey: true }, atRest)).toBe("previous");
   });
 
-  it("opens on Enter, starts typing on a printable key, and a toggle flips on Space", () => {
+  it("leaves Tab to the page past the first and the last value, at rest and while editing", () => {
+    const tab = { key: "Tab" };
+    const back = { key: "Tab", shiftKey: true };
+    for (const state of [atRest, editingCaret]) {
+      const last = { ...state, hasValue: (delta: -1 | 1) => delta === -1 };
+      const first = { ...state, hasValue: (delta: -1 | 1) => delta === 1 };
+      expect(valueSlotIntent(tab, last)).toBeNull();
+      expect(valueSlotIntent(back, last)).not.toBeNull();
+      expect(valueSlotIntent(back, first)).toBeNull();
+      expect(valueSlotIntent(tab, first)).not.toBeNull();
+    }
+    // The arrows still go on to the rows from there.
+    expect(valueSlotIntent({ key: "ArrowDown" }, { ...atRest, hasValue: () => false })).toBe(
+      "next",
+    );
+  });
+
+  it("opens on Enter or F2, and starts typing on a printable key", () => {
     expect(valueSlotIntent({ key: "Enter" }, atRest)).toBe("edit");
     expect(valueSlotIntent({ key: "F2" }, atRest)).toBe("edit");
     expect(valueSlotIntent({ key: "x" }, atRest)).toBe("type");
-    expect(valueSlotIntent({ key: " " }, { ...atRest, toggles: true })).toBe("edit");
+    expect(valueSlotIntent({ key: " " }, atRest)).toBe("type");
+  });
+
+  it("flips a checkbox on Space and Enter alone: it has no editor to open or to type in", () => {
+    const box = { ...atRest, toggles: true };
+    expect(valueSlotIntent({ key: " " }, box)).toBe("toggle");
+    expect(valueSlotIntent({ key: "Enter" }, box)).toBe("toggle");
+    for (const key of ["F2", "x", "4"]) expect(valueSlotIntent({ key }, box)).toBeNull();
+    expect(valueSlotIntent({ key: "ArrowDown" }, box)).toBe("next");
+    expect(valueSlotIntent({ key: "Backspace" }, box)).toBe("remove");
   });
 
   it("takes the value out on Backspace or Delete, and goes back to the row on Escape", () => {

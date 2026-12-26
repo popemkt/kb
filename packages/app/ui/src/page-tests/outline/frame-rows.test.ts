@@ -141,6 +141,16 @@ describe("frameRows pagination", () => {
     expect(all.hasMore).toBe(false);
   });
 
+  it("renders a row just made whatever page it falls on, in its order", () => {
+    const nodes = graph("table", pagesize(2));
+    const rows = frameRows({ ...input(nodes), made: new Set(["r1", "r3"]) });
+    expect(rows.rendered.map((n) => n.id)).toEqual(["r0", "r1", "r3"]);
+    expect(rows.hasMore).toBe(true);
+    const all = frameRows({ ...input(nodes), pages: 2, made: new Set(["r4"]) });
+    expect(all.rendered).toHaveLength(5);
+    expect(all.hasMore).toBe(false);
+  });
+
   it("tracks pages, not an absolute count, so pagesize changes re-derive", () => {
     // Same revealed page count against a larger pagesize shows more rows —
     // an absolute reveal count would have stayed stale at the old limit.

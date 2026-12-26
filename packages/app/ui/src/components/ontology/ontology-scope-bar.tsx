@@ -39,20 +39,21 @@ export function OntologyScopeBar({
       data-ontology-scope-bar="true"
     >
       <span
-        className="flex h-5 items-center gap-1 rounded-sm bg-primary/[0.10] px-1.5 text-label font-medium text-primary"
+        className="flex h-5 min-w-0 items-center gap-1 rounded-sm bg-primary/[0.10] px-1.5 text-label font-medium text-primary"
         title={ontologyId}
       >
         <span aria-hidden>⬡</span>
         <span className="max-w-[16rem] truncate">{label}</span>
       </span>
 
-      <span className="text-label text-foreground/35">
+      {/* Where the bar is narrow the name keeps its room: the page heads its list with the count. */}
+      <span className="shrink-0 text-label text-muted-foreground max-md:hidden">
         {memberCount} {memberCount === 1 ? "member" : "members"}
       </span>
 
       {warnings.length > 0 ? (
         <span
-          className="flex items-center gap-1 text-label text-warning"
+          className="flex shrink-0 items-center gap-1 text-label text-warning"
           title={warnings.join("\n")}
           data-ontology-warnings={String(warnings.length)}
         >
@@ -63,7 +64,7 @@ export function OntologyScopeBar({
 
       <div className="flex-1" />
 
-      <div className="flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         {VIEWS.map((v) => (
           <button
             key={v.key}
@@ -72,8 +73,8 @@ export function OntologyScopeBar({
             className={cn(
               "rounded-md px-2 py-0.5 text-label font-medium transition-colors duration-100",
               v.key === view
-                ? "bg-foreground/[0.08] text-foreground/75"
-                : "text-foreground/35 hover:bg-foreground/[0.04] hover:text-foreground/60",
+                ? "bg-foreground/[0.08] text-foreground"
+                : "text-faint-foreground hover:bg-foreground/[0.04] hover:text-muted-foreground",
             )}
             onClick={() => navigate(ontologyPath(ontologyId, v.key))}
           >
@@ -84,7 +85,7 @@ export function OntologyScopeBar({
 
       <button
         type="button"
-        className="ml-1 rounded-md px-2 py-0.5 text-label text-foreground/40 transition-colors duration-100 hover:bg-foreground/[0.04] hover:text-foreground/70"
+        className="ml-1 shrink-0 rounded-md px-2 py-0.5 text-label text-faint-foreground transition-colors duration-100 hover:bg-foreground/[0.04] hover:text-muted-foreground"
         onClick={onExit}
       >
         Exit

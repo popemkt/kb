@@ -39,24 +39,27 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.525 0.125 58);
+  --primary: oklch(0.523 0.125 58);
   --header-sun: oklch(0.84 0.15 82);
   --primary-foreground: oklch(0.99 0.02 95);
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  /* Secondary text that is still read: a placeholder, a hint, a count, a
-   * field's label, a faded row. Lighter than --muted-foreground, held to
-   * AA (4.5:1) on the background, popover and sidebar by the contrast guard
-   * — the solid ink that replaces a translucent foreground. */
+  /* The inks under --foreground, each solid and a step quieter than the one
+   * before (DESIGN-UI.md → Design tokens → Inks). Words take the first two,
+   * held to 4.5:1: --muted-foreground is second words (a value, an option not
+   * chosen, a line under a title), --faint-foreground is a label, a hint, a
+   * count or a placeholder. --mark-foreground is what is seen and not read
+   * (an icon at rest, a separator), held to 3:1. */
+  --muted-foreground: oklch(0.423 0 0);
   --faint-foreground: oklch(0.51 0 0);
+  --mark-foreground: oklch(0.595 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.54 0.21 27);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: oklch(0.6 0 0);
   --chart-1: oklch(0.88 0.15 92);
   --chart-2: oklch(0.77 0.16 70);
   --chart-3: oklch(0.67 0.16 58);
@@ -76,13 +79,12 @@
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
   --warning: oklch(0.505 0.1 85);
   /* How far a tag chip's ink moves from the tag colour toward --foreground:
    * the least that puts every palette entry at AA on its own chip tint, with
    * a margin. lib/design-systems.test.ts measures it through tagChipColors. */
   --tag-ink-mix: 44%;
-  --success: oklch(0.7 0.15 140);
+  --success: oklch(0.59 0.15 140);
   --info: oklch(0.6 0.15 250);
   /* Theme-independent: the dimming layer behind a modal, and the knob of a
    * toggle, are the same in light and dark. */
@@ -100,14 +102,8 @@
   --canvas-color-blue: oklch(0.55 0.18 262);
   --canvas-color-pink: oklch(0.62 0.19 352);
   --canvas-color-grey: oklch(0.58 0 0);
-  /* The canvas's axes (its view widget): X red, Y green, Z blue, as every 3D
-   * tool draws them, from the document presets so each skin's light and dark
-   * tuning carries over. */
-  --axis-x: var(--canvas-color-1);
-  --axis-y: var(--canvas-color-4);
-  --axis-z: var(--canvas-color-5);
   /* Lab palette (@kb/lab-ui, Lab principles L1): one violet hue family
-   * and one accent, the app's own primary. Light: a lavender daylight. */
+   * and one accent (`--lab-accent`). Light: a lavender daylight. */
   --lab-ground: oklch(0.955 0.02 292);
   --lab-edge: oklch(0.87 0.04 290);
   --lab-hue: oklch(0.56 0.13 288);
@@ -115,7 +111,6 @@
   /* A graph link at rest (graph views, every renderer): its colour and alpha
    * together, set per ground so links read without crowding the nodes. */
   --graph-edge: oklch(0.35 0 0 / 0.42);
-  --lab-accent: var(--primary);
 
   /* Type scale. One step per size the UI sets; each utility `text-<step>`
    * sets font-size only, so leading stays with the element (DESIGN-UI.md →
@@ -153,18 +148,16 @@
   --app-font-serif: ui-serif, "New York", Charter, Cambria, serif;
   --font-weight-body: 400;
   --font-weight-ui: 500;
-  /* Display type: titles and the brand (`.kb-display`). Its face follows
-   * the UI face unless a system restates it; the variation settings move a
-   * variable face's own axes (weight, width), so a title keeps whatever
-   * weight its element sets and a system may still make it black. */
-  --app-font-display: var(--app-font);
+  /* Display type: titles and the brand (`.kb-display`), in
+   * `--app-font-display`. The variation settings move a variable face's own
+   * axes (weight, width), so a title keeps whatever weight its element sets
+   * and a system may still make it black. */
   --display-style: normal;
   --display-case: none;
   --display-tracking: 0em;
   --display-variation: normal;
-  /* Section labels (`.kb-label`): always capitals; the face, tracking,
-   * slant and axes are the system's. */
-  --app-font-label: var(--app-font);
+  /* Section labels (`.kb-label`): always capitals; the face
+   * (`--app-font-label`), tracking, slant and axes are the system's. */
   --label-style: normal;
   --label-tracking: 0.025em;
   --label-variation: normal;
@@ -174,7 +167,7 @@
   /* A mark the command palette shows before its input, and a bar after it
    * that fills in steps as the palette opens (Transistor's Turn()): none
    * here. */
-  --palette-mark: "";
+  --palette-mark: none;
   --palette-bar: none;
   --palette-bar-width: 0px;
 
@@ -189,11 +182,6 @@
   --scrim-filter: saturate(1);
   --corner-shape: round;
   --chip-skew: 0deg;
-  /* The tint of selected text and of a scroller's thumb; the shell mixes
-   * each with transparency (index.css). The accent and the ink here, so a
-   * system restates them only for a colour of its own. */
-  --selection: var(--primary);
-  --scrollbar-thumb: var(--foreground);
 
   /* Motion personality: the timing vocabulary every gesture picks from
    * (`motion.css`), which script motion reads too (`lib/timing.ts`, so
@@ -203,9 +191,7 @@
    * and a page is revealed by (`--motion-reveal`). The keyframes are
    * motion.css's shared vocabulary; a system names one, never defines it. */
   --motion-settle: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-spring: var(--motion-settle);
   --motion-duration-quick: 220ms;
-  --motion-duration-enter: var(--motion-duration-quick);
   --motion-duration-reveal: 280ms;
   --motion-duration-theme: 360ms;
   --motion-duration-arrive: 900ms;
@@ -217,6 +203,32 @@
   --motion-ambient-period: 12s;
   --motion-enter: kb-surface-enter;
   --motion-reveal: kb-workspace-reveal;
+}
+
+/**
+ * What a system says once by saying something else: each of these is another
+ * of its values until its sheet restates it. They are declared wherever a
+ * system starts, not only on the page, since a `var()` is worked out where it
+ * is declared: a sample of one system on a page painted by another
+ * (DesignSystemCard) derives its own.
+ */
+:root,
+[data-theme] {
+  /* The canvas's axes (its view widget): X red, Y green, Z blue, as every 3D
+   * tool draws them, from the document presets so each skin's light and dark
+   * tuning carries over. */
+  --axis-x: var(--canvas-color-1);
+  --axis-y: var(--canvas-color-4);
+  --axis-z: var(--canvas-color-5);
+  --lab-accent: var(--primary);
+  --app-font-display: var(--app-font);
+  --app-font-label: var(--app-font);
+  /* The tint of selected text and of a scroller's thumb; the shell mixes
+   * each with transparency (index.css). */
+  --selection: var(--primary);
+  --scrollbar-thumb: var(--foreground);
+  --motion-spring: var(--motion-settle);
+  --motion-duration-enter: var(--motion-duration-quick);
   /* A failure's surface (an error toast) enters as any surface does,
    * unless a system gives failure its own gesture (YoRHa's glitch). */
   --motion-alert: var(--motion-enter);
@@ -235,14 +247,15 @@
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted-foreground: oklch(0.765 0 0);
   --faint-foreground: oklch(0.664 0 0);
+  --mark-foreground: oklch(0.574 0 0);
   --accent: oklch(0.371 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: oklch(0.65 0 0);
   --chart-1: oklch(0.88 0.15 92);
   --chart-2: oklch(0.77 0.16 70);
   --chart-3: oklch(0.67 0.16 58);
@@ -255,7 +268,6 @@
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
   --warning: oklch(0.8 0.15 85);
   --tag-ink-mix: 18%;
   --success: oklch(0.65 0.15 145);

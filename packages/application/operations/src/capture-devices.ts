@@ -20,6 +20,7 @@ import {
   strValueOf,
   syncDomain,
   type KbNode,
+  type StoredGraph,
 } from "@kb/model";
 import { CAPTURE_IDS, digestText, recordsIn } from "./capture-model.ts";
 import { persistPlannedEffect } from "./session.ts";
@@ -35,8 +36,8 @@ export function captureDeviceDigest(root: string, secret: string) {
   return digestText(`${root}\0${secret}`);
 }
 
-export function captureCredential(nodes: readonly KbNode[], digest: string) {
-  return recordsIn(nodes, CAPTURE_IDS.devices).find(
+export function captureCredential(stored: StoredGraph, digest: string) {
+  return recordsIn(stored, CAPTURE_IDS.devices).find(
     (record) =>
       strValueOf(record, CAPTURE_IDS.expiry) === null &&
       strValueOf(record, CAPTURE_IDS.digest) === digest,
@@ -91,8 +92,8 @@ export const capturePairCodeEffect = Effect.fn("capture.pairCode")(function* () 
   const expiresAt = DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes: 10 }));
   const at = yield* currentIso;
   const id = yield* freshId;
-  const plan = Effect.fn("capture.pairCode.plan")(function* (nodes: readonly KbNode[]) {
-    const graph = IndexedNodes.of(nodes);
+  const plan = Effect.fn("capture.pairCode.plan")(function* (stored: StoredGraph) {
+    const graph = IndexedNodes.over(stored);
     const { written } = yield* syncDomain(() =>
       planNodeAdd(
         graph,
@@ -126,8 +127,8 @@ export const capturePairEffect = Effect.fn("capture.pair")(function* (
   const digest = yield* captureDeviceDigest(ctx.root, token);
   const store = yield* captureStore(ctx.root);
 
-  const plan = Effect.fn("capture.pair.plan")(function* (nodes: readonly KbNode[]) {
-    const record = recordsIn(nodes, CAPTURE_IDS.devices).find(
+  const plan = Effect.fn("capture.pair.plan")(function* (stored: StoredGraph) {
+    const record = recordsIn(stored, CAPTURE_IDS.devices).find(
       (node) => strValueOf(node, CAPTURE_IDS.digest) === code,
     );
     const expiresAt = strValueOf(record, CAPTURE_IDS.expiry);
@@ -159,8 +160,8 @@ export const captureRevokeEffect = Effect.fn("capture.revoke")(function* ({
 }: z.infer<typeof captureRevokeDef.inputSchema>) {
   yield* requireHostCli();
   const ctx = yield* KbCtx;
-  const plan = Effect.fn("capture.revoke.plan")(function* (nodes: readonly KbNode[]) {
-    const record = recordsIn(nodes, CAPTURE_IDS.devices).find(({ id }) => id === deviceId);
+  const plan = Effect.fn("capture.revoke.plan")(function* (stored: StoredGraph) {
+    const record = recordsIn(stored, CAPTURE_IDS.devices).find(({ id }) => id === deviceId);
     if (record === undefined)
       return yield* domainError("not_found", "capture device not found", { deviceId });
     const props = { ...record.props };

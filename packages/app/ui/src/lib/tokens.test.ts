@@ -53,6 +53,10 @@ describe("kb tokens", () => {
     expect(tokens).toMatch(/--kb-field-label:\s*120px/);
   });
 
+  it("lets a group of controls truncate: a fieldset is no wider than its panel", () => {
+    expect(stripComments(index)).toMatch(/\bfieldset\s*\{\s*min-width:\s*0;/);
+  });
+
   it("tag typography is one token on .kb-tag/.kb-chip (i10 item 3)", () => {
     expect(tokens).toMatch(/\.kb-chip,\s*\n\s*\.kb-tag\s*\{/);
     expect(tokens).toMatch(/font-size:\s*var\(--type-tag\)/);
@@ -105,9 +109,9 @@ describe("kb tokens", () => {
   });
 
   // The default only: Paper (@kb/themes-ui) chooses a serif on purpose.
-  it("legacy skin is gone from the default: no serif stack, gradients, or --kb palette bridges", () => {
+  it("legacy skin is gone from the default: no serif stack, washed page ground, or --kb palette bridges", () => {
     for (const css of [tokens, index, designSystem]) {
-      expect(css).not.toMatch(/radial-gradient/);
+      expect(css).not.toMatch(/\b(?:html|body)\b[^{}]*\{[^{}]*gradient\(/);
       expect(css).not.toMatch(/Iowan Old Style|Palatino|Georgia/);
       expect(css).not.toMatch(/--kb-bg|--kb-fg|--kb-accent|--kb-line/);
       expect(css).not.toMatch(/^\s*--bg:/m);
@@ -159,6 +163,16 @@ describe("kb tokens", () => {
       .join("\n");
     const dead = declared.filter((name) => !new RegExp(`${name}(?![\\w-])`).test(readers));
     expect(dead).toEqual([]);
+  });
+
+  it("every checkbox is kb's own square, never the browser's (Checkbox, CheckMark)", () => {
+    const native = pageSourceFiles().filter(
+      ({ file }) =>
+        file.endsWith(".tsx") &&
+        !file.endsWith(".test.tsx") &&
+        /<input\b[^>]*\btype="checkbox"/.test(stripComments(readFileSync(file, "utf8"))),
+    );
+    expect(native.map(({ rel }) => rel)).toEqual([]);
   });
 
   it("tokens declare body weight for Inter (Outfit 500 read heavy)", () => {

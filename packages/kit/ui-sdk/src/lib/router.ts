@@ -27,13 +27,24 @@ export function getPath(): string {
   return hasLocation() ? window.location.pathname || "/" : "/";
 }
 
-/** Each in-app entry carries its position, even across a page reload. */
-function pathIndex(): number {
+/** What kb keeps on each in-app entry, even across a page reload. */
+function entryState(): { readonly kbPathIndex?: unknown; readonly kbPushedAt?: unknown } {
   const state: unknown = hasLocation() ? window.history.state : null;
-  if (typeof state !== "object" || state === null || !("kbPathIndex" in state)) return 0;
-  const index = state.kbPathIndex;
+  return typeof state === "object" && state !== null ? state : {};
+}
+
+/** The entry's position among the in-app ones. */
+function pathIndex(): number {
+  const index = entryState().kbPathIndex;
   return typeof index === "number" && Number.isSafeInteger(index) && index >= 0 ? index : 0;
 }
+
+/**
+ * The page the history stands at: when its entry was made, and the path it
+ * shows. The same again when Back or Forward returns to it; a new entry in
+ * an old one's place is another.
+ */
+export const historyEntry = (): string => `${String(entryState().kbPushedAt)} ${getPath()}`;
 
 // The last entry known to this page starts at the entry it loaded.
 let lastIndex = pathIndex();
@@ -57,7 +68,8 @@ function writePath(method: "pushState" | "replaceState", to: string): void {
   const index = pathIndex();
   const push = method === "pushState";
   const next = push ? index + 1 : index;
-  window.history[method]({ ...(push ? {} : window.history.state), kbPathIndex: next }, "", to);
+  const state = push ? { kbPushedAt: Date.now() } : { ...window.history.state };
+  window.history[method]({ ...state, kbPathIndex: next }, "", to);
   if (push) lastIndex = next;
   notify();
 }

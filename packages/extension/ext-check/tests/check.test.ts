@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Stream } from "effect";
 import * as FileSystem from "effect/FileSystem";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import { canonicalJsonl, fieldTypeValue, SYSTEM_IDS, writesOf } from "@kb/model";
 import {
   kbCtxLayer,
@@ -72,6 +72,10 @@ class FixtureTail implements TxTail {
 
   committedSince(): null {
     return null;
+  }
+
+  holdsCall(callId: string): boolean {
+    return this.recorded.some((tx) => tx.callId === callId);
   }
 
   append(ops: StoreTx, record: TxRecord): Effect.Effect<KbTx> {
@@ -156,7 +160,7 @@ function fixtureContext(initial: readonly KbNode[]) {
         };
       }),
   };
-  const index = new DatascriptIndex(initial, { derived: derivedWith({}) });
+  const index = new GraphIndex(initial, { derived: derivedWith({}) });
   const log = new FixtureLog(tail);
   const ctx: KbContext = {
     root: ROOT,

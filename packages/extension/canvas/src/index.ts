@@ -12,11 +12,13 @@ export {
   canvasElevation,
   canvasRotation,
   canvasTop,
+  hasSurface,
   isFileNode,
   isGroupNode,
   isKbNode,
   isNativeEdgeBound,
   isPathNode,
+  bareWords,
   isPictureFile,
   isShapeNode,
   isTextNode,
@@ -125,6 +127,7 @@ export {
   cornerRadius,
   FLEX_PLACES,
   FONT_FACES,
+  pictureBox,
   SELECTED_OUTLINE,
   TEXT_ALIGNS,
   TONE_TOKENS,
@@ -190,7 +193,6 @@ export { boardOf, boardPages, canvasPages, nextPageName } from "./pages.ts";
 
 export {
   commentWrite,
-  isCommentNode,
   pinLost,
   pinnedItems,
   type CanvasThread,
@@ -230,10 +232,8 @@ export {
   isCanvasColor,
   drawsGround,
   ownsWords,
-  paintName,
   styleOf,
   withStyle,
-  writtenLooks,
 } from "./style.ts";
 export type { CanvasPaint, CanvasPaletteId } from "./style.ts";
 export {

@@ -1,0 +1,8 @@
+{
+  "reason": "Every write of the page says what it replaces and deletes, texts and field values, and the server refuses it when that has changed (2,039 bytes measured on the page, 569 of them for the values; in the CLI's graph one module and 2,955 bytes, of which the budget held 9). The page works it out as it commits, so none of it can load later, and the CLI judges it in the one path every write takes. @kb/model adds Seen, seenOf and seenError, which the page, the envelope and the commit share, TEXT_CHANGED, the words of both refusals of a text, and excerptOf, how a sentence quotes a text.",
+  "raise": {
+    "surface": { "@kb/model": 5 },
+    "cli-closure": { "bytes": 2946, "modules": 1 },
+    "page-eager": { "bytes": 2039 }
+  }
+}

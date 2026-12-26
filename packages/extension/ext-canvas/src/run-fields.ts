@@ -15,10 +15,10 @@ export const runFieldsEffect = Effect.fn("ext.canvas.run.fields")(function* (can
   const at = yield* currentIso;
   const fresh = { input: yield* freshId, output: yield* freshId };
   let fields: CanvasRunFields | undefined;
-  yield* (yield* GraphWrites).commit((nodes) =>
+  yield* (yield* GraphWrites).commit((stored) =>
     Effect.try({
       try: () => {
-        const plan = planCanvasRunFields(nodes, canvasId, fresh, at);
+        const plan = planCanvasRunFields(stored, canvasId, fresh, at);
         fields = plan.fields;
         return plan.tx;
       },

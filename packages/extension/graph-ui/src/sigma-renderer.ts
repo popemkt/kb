@@ -9,8 +9,8 @@
  */
 import Graph from "graphology";
 import Sigma from "sigma";
-import { EdgeArrowProgram } from "sigma/rendering";
-import { EdgeCurvedArrowProgram } from "@sigma/edge-curve";
+import { DEFAULT_EDGE_ARROW_HEAD_PROGRAM_OPTIONS, EdgeArrowProgram } from "sigma/rendering";
+import { createEdgeCurveProgram, DEFAULT_EDGE_CURVATURE } from "@sigma/edge-curve";
 import { createNodeBorderProgram } from "@sigma/node-border";
 import type { LensLinkStyle } from "@kb/graph";
 import { asInstance, graphLabelFont, pointerKind, type PointerKind } from "@kb/ui-sdk";
@@ -19,11 +19,14 @@ import { LINK_STYLES } from "./graph-link-styles";
 import type { FA2Controller } from "./fa2-layout";
 import { NodeDrag } from "./graph-drag";
 import { placedDrag, sigmaDragSurface } from "./sigma-drag";
+import { sigmaFrame, type SigmaFrame } from "./sigma-frame";
 import type { GraphCameraControls } from "./graph-camera-controls";
 import { selectionFromNode, type GraphSelection } from "./graph-selection";
+import { hoverReport, type GraphHover } from "./graph-hover";
 import {
   drawGraphLabel,
   drawGraphHover,
+  graphLinkLabels,
   placeGraphLabels,
   reserveInGraphLabels,
   resetGraphLabels,
@@ -57,8 +60,14 @@ export const NODE_PROGRAMS: Record<NodeForm, "ring" | "bullet"> = {
   bullet: "bullet",
 };
 
-/** The sigma edge program each link shape is drawn with. */
-const EDGE_PROGRAMS = { straight: EdgeArrowProgram, curved: EdgeCurvedArrowProgram } as const;
+/** The sigma edge program each link shape is drawn with; a curve's middle is halfway to its control point. */
+const EDGE_PROGRAMS = {
+  straight: EdgeArrowProgram,
+  curved: createEdgeCurveProgram({
+    arrowHead: DEFAULT_EDGE_ARROW_HEAD_PROGRAM_OPTIONS,
+    drawLabel: graphLinkLabels(DEFAULT_EDGE_CURVATURE / 2),
+  }),
+} as const;
 export const edgeProgram = (style: LensLinkStyle): keyof typeof EDGE_PROGRAMS =>
   LINK_STYLES[style].curved ? "curved" : "straight";
 
@@ -83,6 +92,7 @@ export interface SigmaMountOptions {
 
 export interface MountedSigma {
   readonly sigma: Sigma;
+  readonly frame: SigmaFrame;
   /** The cluster hulls drawn under the graph, when it is clustered. */
   readonly hulls: ReturnType<typeof clusterHulls> | null;
   readonly unmount: () => void;
@@ -103,6 +113,7 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
     labelDensity: 0.7,
     defaultDrawNodeLabel: drawGraphLabel,
     defaultDrawNodeHover: drawGraphHover,
+    defaultDrawEdgeLabel: graphLinkLabels(0),
     defaultNodeType: NODE_PROGRAMS[options.form],
     nodeProgramClasses: { ring: NodeRingProgram, bullet: createBulletProgram(options.bullets) },
     defaultEdgeType: edgeProgram(options.linkStyle),
@@ -113,6 +124,7 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
     itemSizesReference: "positions",
     zoomToSizeRatioFunction: (ratio) => ratio,
   });
+  const frame = sigmaFrame(sigma);
   // A glyph painted before the UI face has loaded is painted again once it has.
   let mounted = true;
   if ("fonts" in document)
@@ -132,12 +144,15 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
       if (r < MIN_BLOCKING_RADIUS) return;
       const at = sigma.framedGraphToViewport(display);
       const degree = typeof attrs.degree === "number" ? attrs.degree : 0;
-      out.push({ x: at.x - r - 1, y: at.y - r - 1, width: 2 * r + 2, height: 2 * r + 2, degree });
+      const side = 2 * r + 2;
+      out.push({ id, degree, x: at.x - r - 1, y: at.y - r - 1, width: side, height: side });
     });
   };
   sigma.on("beforeRender", () => {
     resetGraphLabels(
-      el.querySelectorAll<HTMLCanvasElement>("canvas.sigma-labels, canvas.sigma-hovers"),
+      el.querySelectorAll<HTMLCanvasElement>(
+        "canvas.sigma-labels, canvas.sigma-hovers, canvas.sigma-edgeLabels",
+      ),
       sampleNodes,
     );
   });
@@ -152,6 +167,7 @@ export function mountSigma(el: HTMLElement, options: SigmaMountOptions): Mounted
     (el as HTMLElement & { __kbSigma?: Sigma }).__kbSigma = sigma;
   return {
     sigma,
+    frame,
     hulls,
     unmount: () => {
       mounted = false;
@@ -202,6 +218,7 @@ interface SigmaPickTarget {
 
 export interface SigmaInput {
   readonly target: () => SigmaPickTarget;
+  readonly frame: SigmaFrame;
   readonly hulls: MountedSigma["hulls"];
   /** The force layout while one runs: a drag moves a node in it, else in the placed layout. */
   readonly layout: () => FA2Controller | null;
@@ -209,7 +226,7 @@ export interface SigmaInput {
   readonly hovered: { current: string | null };
   readonly markCamera: () => void;
   readonly refresh: () => void;
-  readonly setTooltip: (tooltip: { id: string; x: number; y: number } | null) => void;
+  readonly setHover: (hover: GraphHover | null) => void;
   /**
    * A click on the stage of a clustered graph: on a cluster's hull it isolates
    * that cluster, or lets it go when it is isolated; off every hull (null) it
@@ -224,25 +241,38 @@ export interface SigmaInput {
  * press that drags a node. Returns what takes it all back off.
  */
 export function wireSigmaInput(sigma: Sigma, el: HTMLElement, input: SigmaInput): () => void {
-  const { target, hulls, hovered, markCamera, refresh, setTooltip } = input;
+  const { target, hulls, hovered, markCamera, refresh } = input;
   const placed = placedDrag(sigma.getGraph());
-  const drag = new NodeDrag(() => input.layout() ?? placed, sigmaDragSurface(sigma));
+  const drag = new NodeDrag(() => input.layout() ?? placed, sigmaDragSurface(sigma, input.frame));
   let suppressClick = false;
   /** The node the last click landed on, which a double-click must land on again to open. */
   let clicked: string | null = null;
+  const report = hoverReport(input.setHover);
+  /** Where the hovered node is drawn now. */
+  const hover = () => {
+    const node = hovered.current;
+    const display = node === null ? undefined : sigma.getNodeDisplayData(node);
+    if (node === null || display === undefined) {
+      report(null);
+      return;
+    }
+    const { x, y } = sigma.framedGraphToViewport(display);
+    const host = sigma.getDimensions();
+    report({ id: node, x, y, radius: sigma.scaleSize(display.size), host });
+  };
+  sigma.on("afterRender", hover);
   el.addEventListener("pointerdown", markCamera);
   el.addEventListener("wheel", markCamera, { passive: true });
   sigma.on("enterNode", ({ node }) => {
     hovered.current = node;
     el.style.cursor = "pointer";
-    const display = sigma.getNodeDisplayData(node);
-    if (display) setTooltip({ id: node, ...sigma.framedGraphToViewport(display) });
+    hover();
     refresh();
   });
   sigma.on("leaveNode", () => {
     hovered.current = null;
     el.style.cursor = "default";
-    setTooltip(null);
+    hover();
     refresh();
   });
   const clickNode = (node: string, original: unknown) => {
@@ -297,7 +327,6 @@ export function wireSigmaInput(sigma: Sigma, el: HTMLElement, input: SigmaInput)
     const rect = el.getBoundingClientRect();
     const x = e.clientX - rect.left,
       y = e.clientY - rect.top;
-    if (hovered.current !== null) setTooltip({ id: hovered.current, x, y });
     if (e.target instanceof Node && el.contains(e.target)) hulls?.hover(x, y);
     drag.move(x, y);
   };

@@ -7,7 +7,7 @@
 // on a phone: the region's content box is its whole width, no text or control
 // it shows sits under the thumb, and the thumb and a wheel over it scroll it.
 import type { APIRequestContext, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, pressQuiet, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const ROWS = 60;
@@ -54,7 +54,9 @@ function gutterOf(page: Page) {
 
 /**
  * Every text run and control in the region whose box, within the region's
- * visible height, meets the strip its thumb is drawn over: each as its tag and the text it starts with.
+ * visible height, meets the strip its thumb is drawn over: each as its tag
+ * and the text it starts with. The page that holds the keyboard for its rows
+ * is no control: it is as wide as the region, and nobody presses it.
  */
 function underTrack(page: Page) {
   return page.evaluate(
@@ -82,7 +84,7 @@ function underTrack(page: Page) {
           found.push(`text in <${parent.tagName.toLowerCase()}>: ${text.slice(0, 30)}`);
       }
       const controls = region.querySelectorAll(
-        'a, button, input, select, textarea, [contenteditable="true"], [role="button"], [tabindex]',
+        'a, button, input, select, textarea, [contenteditable="true"], [role="button"], [tabindex]:not([data-page-keyboard])',
       );
       for (const control of controls) {
         if (control.checkVisibility(seen) && meets(control.getBoundingClientRect()))
@@ -205,7 +207,7 @@ test("dragging an open picker's thumb scrolls it and leaves it open", async ({ p
   const toolbar = page.locator(`[data-view-toolbar]${of}`).first();
   const gear = page.locator(`[data-view-toolbar-gear]${of}`).first();
   await expect(toolbar.or(gear)).toBeVisible();
-  if (await gear.isVisible()) await gear.click();
+  if (await gear.isVisible()) await pressQuiet(gear);
   await toolbar.locator('[data-view-settings-button="true"]').click();
   const settings = page.getByTestId("view-settings-popover");
   await settings.locator("select").selectOption("field-is");

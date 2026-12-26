@@ -8,6 +8,10 @@
 // on it, without the outline going home to reveal it. The harness's store
 // has days switched off, so the specs switch it on over the API, as a
 // person would.
+//
+// And the page a load draws is written without a mouse (DESIGN-UI.md →
+// Outline editor, "The outline holds the keyboard when none of its rows
+// does"): typing goes to a new row, and a page only looked at is not changed.
 import type { APIRequestContext, Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 
@@ -95,7 +99,7 @@ test("Enter on a ⌘K hit opens the node's page, the keyboard on it", async ({ p
   const search = page.getByRole("dialog", { name: "Search and open" });
   await expect(search).toBeVisible();
   await page.keyboard.type("Fixture node 17");
-  await expect(search.locator(`[data-palette-row="${LEAF}"]`)).toBeVisible();
+  await expect(search.locator(`[data-picker-id="${LEAF}"]`)).toBeVisible();
   await page.keyboard.press("Enter");
 
   await expect(page).toHaveURL(new RegExp(`/node/${LEAF.replaceAll(".", "\\.")}$`, "u"));
@@ -122,11 +126,11 @@ test("Enter on a ⌘K hit opens the node's page, the keyboard on it", async ({ p
     .toMatch(/^Fixture node 17 .*!$/u);
 });
 
-test("a ⌘K hit already open in another pane opens in the focused one, the keyboard on its title there", async ({
-  page,
-}) => {
-  // Two panes, the main one focused at node 3 and a second beside it
-  // already at the hit, as a person who opened it there left them.
+/**
+ * Open at node 3 in the main pane, focused, and at the leaf in a second one
+ * beside it, as a person who opened it there left them.
+ */
+async function twoPanes(page: Page): Promise<void> {
   await page.addInitScript(
     ({ leaf }) => {
       window.localStorage.setItem(
@@ -145,6 +149,12 @@ test("a ⌘K hit already open in another pane opens in the focused one, the keyb
     },
     { leaf: LEAF },
   );
+}
+
+test("a ⌘K hit already open in another pane opens in the focused one, the keyboard on its title there", async ({
+  page,
+}) => {
+  await twoPanes(page);
   await page.goto("/node/render.fixture.node.3");
   const main = page.locator('[data-pane="main"]');
   const beside = page.locator('[data-pane="p2"]');
@@ -154,7 +164,7 @@ test("a ⌘K hit already open in another pane opens in the focused one, the keyb
   await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByRole("dialog", { name: "Search and open" });
   await page.keyboard.type("Fixture node 17");
-  await expect(search.locator(`[data-palette-row="${LEAF}"]`)).toBeVisible();
+  await expect(search.locator(`[data-picker-id="${LEAF}"]`)).toBeVisible();
   await page.keyboard.press("Enter");
 
   // The focused pane moved to it, and its title, not the other pane's, holds the keyboard.
@@ -168,4 +178,106 @@ test("a ⌘K hit already open in another pane opens in the focused one, the keyb
   // And it stays there: nothing the other pane draws takes it back.
   await page.waitForTimeout(300);
   await expect(title).toBeFocused();
+});
+
+test("a press on a pane's empty space gives its page the keyboard, and closing it gives it back", async ({
+  page,
+}) => {
+  await twoPanes(page);
+  await page.goto("/node/render.fixture.node.3");
+  const main = page.locator('[data-pane="main"] [data-page-keyboard]');
+  const beside = page.locator('[data-pane="p2"] [data-page-keyboard]');
+  await expect(main).toBeFocused();
+  const room = await page.locator('[data-pane="p2"] [data-main-region]').boundingBox();
+  if (room === null) throw new Error("the second pane is not drawn");
+  await page.mouse.click(room.x + room.width / 2, room.y + room.height - 20);
+  await expect(beside).toBeFocused();
+  // One press on a row of the pane left opens it: entering a pane costs none.
+  await page.locator('[data-pane="main"] [data-ghost-row]').click();
+  await expect(page.locator('[data-pane="main"] [contenteditable="true"]')).toBeFocused();
+  await page.mouse.click(room.x + room.width / 2, room.y + room.height - 20);
+  await expect(beside).toBeFocused();
+  await page.keyboard.type("beside");
+  await expect(page.locator('[data-pane="p2"] [contenteditable="true"]')).toHaveText("beside");
+  await page.locator('[data-pane-tab="p2"]').hover();
+  await page
+    .locator('[data-pane-tab="p2"]')
+    .getByRole("button", { name: /^Close/u })
+    .click();
+  await expect(beside).toHaveCount(0);
+  await expect(main).toBeFocused();
+});
+
+/** What today's page holds, as the store has it. */
+async function todayRows(page: Page, request: APIRequestContext): Promise<string[]> {
+  const id = new URL(page.url()).pathname.slice("/node/".length);
+  const { node } = (await call(request, "node.get", { id })) as {
+    node: { children: { text: string }[] };
+  };
+  return node.children.map(({ text }) => text);
+}
+
+test("a page just loaded is written from the keyboard alone", async ({ page, request }) => {
+  await call(request, "extension.switch", { name: "days", on: true });
+  await page.goto("/");
+  await expect(page.locator("[data-page-keyboard]")).toBeFocused();
+  // Looked at and left: nothing is written.
+  const before = await todayRows(page, request);
+  await page.goto(`/node/${ROOT}`);
+  await expect(page.locator("[data-page-keyboard]")).toBeFocused();
+  await page.goto("/");
+  await expect(page.locator("[data-page-keyboard]")).toBeFocused();
+  expect(await todayRows(page, request)).toEqual(before);
+
+  await page.keyboard.type("a thought");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("another");
+  await expect.poll(() => todayRows(page, request)).toEqual([...before, "a thought", "another"]);
+
+  // Escape twice lets go of the row; down finds it again.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-page-keyboard]")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('[data-node-row="true"][data-selected="true"]')).toContainText(
+    "another",
+  );
+});
+
+test("a page asked for in the sidebar, or by a crumb, takes the keyboard with it", async ({
+  page,
+}) => {
+  await page.goto(`/outline/${ROOT}`);
+  const column = page.locator("[data-page-keyboard]");
+  await expect(column).toBeFocused();
+  const sidebar = page.getByRole("complementary");
+  await sidebar.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/u);
+  await expect(column).toBeFocused();
+  // Recent holds the page just left.
+  await sidebar.getByRole("button", { name: "Fixture root", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/outline/${ROOT.replaceAll(".", "\\.")}$`, "u"));
+  await expect(column).toBeFocused();
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  await crumbs.getByRole("button", { name: "Home" }).click();
+  await expect(page).toHaveURL(/\/$/u);
+  await expect(column).toBeFocused();
+});
+
+test("down from the title a ⌘K hit opened selects the page's first row", async ({ page }) => {
+  await page.goto("/node/render.fixture.node.3");
+  await expect(page.locator("[data-zoom-title]")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog", { name: "Search and open" });
+  await expect(search).toBeVisible();
+  await page.keyboard.type("Fixture root");
+  await expect(search.locator(`[data-picker-id="${ROOT}"]`)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-zoom-title]")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const first = page.locator('[data-node-row="true"]').first();
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAttribute("data-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("[data-zoom-title]")).toBeFocused();
 });

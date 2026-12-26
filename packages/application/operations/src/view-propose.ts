@@ -64,9 +64,9 @@ export const viewProposeEffect = Effect.fn("view.propose")(function* (
       views: catalog.items.map((known) => known.key.id),
     });
   const id = input.id ?? (yield* freshId);
-  const committed = yield* persistPlannedEffect(ctx, (nodes) =>
+  const committed = yield* persistPlannedEffect(ctx, (stored) =>
     Effect.map(
-      planViewProposal((nodeId) => ctx.index.getNode(nodeId), IndexedNodes.of(nodes), key, {
+      planViewProposal((nodeId) => ctx.index.getNode(nodeId), IndexedNodes.over(stored), key, {
         ...input,
         id,
       }),

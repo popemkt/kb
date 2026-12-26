@@ -187,6 +187,17 @@ export function isPictureFile(file: string): boolean {
 }
 
 /**
+ * What an item with nothing of its own to show says on its card: one whose
+ * node is gone, a picture whose asset is, a file that is no picture, or a
+ * kind kb does not know.
+ */
+export function bareWords(item: CanvasNode): string {
+  if (isKbNode(item)) return `missing ${item.nodeId}`;
+  if (!isFileNode(item)) return item.type;
+  return isPictureFile(item.file) ? "missing image" : item.file;
+}
+
+/**
  * A line drawn through points, kb's own item type: a line, or an arrow when
  * its ends wear heads. Its points are anchors of its box (0–1 across and
  * down it, `CanvasAnchor`), so it moves, resizes and turns as its box does.
@@ -737,6 +748,14 @@ export function withElevation<N extends CanvasNode>(node: N, z: number): N {
 /** How far an item rises from its base: 0, flat, when it has no depth (or a negative one). */
 export function canvasDepth(node: CanvasNode): number {
   return Math.max(0, node.depth ?? 0);
+}
+
+/**
+ * Whether `node` fills its box: anything but a line lying flat, which is only
+ * its stroke. What has no surface shows no box round it and casts no shadow.
+ */
+export function hasSurface(node: CanvasNode): boolean {
+  return !isPathNode(node) || canvasDepth(node) > 0;
 }
 
 /** `node` extruded to `depth` (never below 0); flat again, it carries no `depth`. */

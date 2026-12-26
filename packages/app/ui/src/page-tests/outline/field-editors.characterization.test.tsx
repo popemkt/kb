@@ -128,7 +128,7 @@ describe("every declared type routes to one editor (display)", () => {
   it("text shows the string plainly, url underlines it", () => {
     const text = editorHtml("text", { t: "str", v: "hello" });
     expect(text).toContain("hello");
-    expect(text).toContain("text-foreground/70");
+    expect(text).toContain("text-muted-foreground");
     expect(text).not.toContain("underline");
 
     const url = editorHtml("url", { t: "str", v: "https://example.com" });
@@ -344,11 +344,12 @@ describe("what a commit writes", () => {
 
   it("ref writes the picked id", async () => {
     await mount("ref", { t: "ref", v: "" });
-    const slot = present(container.querySelector('[data-ref-slot="closed"]'), "closed ref slot");
+    const slot = present(
+      container.querySelector<HTMLElement>('[data-ref-slot="closed"]'),
+      "closed ref slot",
+    );
     await act(async () => {
-      slot.dispatchEvent(
-        new dom.window.FocusEvent("focusin", { bubbles: true }) as unknown as Event,
-      );
+      slot.click();
     });
     const option = present(container.querySelector<HTMLElement>('[role="option"]'), "first option");
     // A row's mousedown only keeps the input focused; the click picks.
@@ -363,11 +364,12 @@ describe("what a commit writes", () => {
     // input; see the blind spot at the top of the file. What is observable here
     // is that the open state is a search box with its own placeholder.
     await mount("ref", { t: "ref", v: "" });
-    const slot = present(container.querySelector('[data-ref-slot="closed"]'), "closed ref slot");
+    const slot = present(
+      container.querySelector<HTMLElement>('[data-ref-slot="closed"]'),
+      "closed ref slot",
+    );
     await act(async () => {
-      slot.dispatchEvent(
-        new dom.window.FocusEvent("focusin", { bubbles: true }) as unknown as Event,
-      );
+      slot.click();
     });
     const input = present(container.querySelector("input"), "ref input");
     expect(input.getAttribute("placeholder")).toBe("Search or create\u2026");

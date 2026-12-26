@@ -23,6 +23,7 @@ import {
 import { definePlugin, type Plugin } from "@kb/plugin";
 import { graphActions } from "./actions.ts";
 import { GRAPH_IDS } from "./ids.ts";
+import { GRAPH_SOURCE_VALUES } from "./schema.ts";
 import { graphSeedNodes } from "./seed.ts";
 import {
   BULLET_THEME,
@@ -65,6 +66,12 @@ export const graphExtension = defineExtension({
   retires: [
     ...LEGACY_GRAPH_RETIREMENTS,
     { from: "sys.lens.all-mentions", to: GRAPH_IDS.lensAllMentions },
+    // An option's label the seed renamed in place: every reference field but the tag.
+    {
+      from: GRAPH_SOURCE_VALUES["ref-prop"].id,
+      to: GRAPH_SOURCE_VALUES["ref-prop"].id,
+      text: "All reference fields",
+    },
   ],
   declaredOptions: [
     {

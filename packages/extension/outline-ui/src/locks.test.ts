@@ -5,7 +5,7 @@
  *   mutating the node;
  * - Backspace/Delete (`delete`) and move actions (`indent`, `moveUp`) are
  *   disabled ahead of the write (no mutation, no toast);
- * - dragging a locked row's bullet (`pressRowBullet`) starts no drag.
+ * - dragging a locked row's bullet (`carryRow`) starts no drag.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -26,7 +26,7 @@ import {
 import { definePlugin } from "@kb/plugin";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { useOutlineStore } from "./outline.store";
-import { pressRowBullet } from "./row-drag";
+import { carryRow } from "./row-drag";
 import { applySelectionAction } from "./selection-actions";
 
 const AT = "2026-12-15T00:00:00.000Z";
@@ -180,17 +180,8 @@ describe("outline-ui lock gestures", () => {
     expect(indentNodes).not.toHaveBeenCalled();
 
     const addListener = vi.spyOn(dom.window, "addEventListener");
-    pressRowBullet(
-      {
-        button: 0,
-        altKey: false,
-        ctrlKey: false,
-        metaKey: false,
-        shiftKey: false,
-        clientX: 10,
-        clientY: 10,
-        pointerType: "mouse",
-      } as React.PointerEvent<HTMLElement>,
+    carryRow(
+      { pointerId: 1, kind: "mouse", x: 10, y: 10, element: document.body },
       "n.exp",
       "tree/n.parent/n.exp",
     );

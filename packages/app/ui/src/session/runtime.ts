@@ -20,14 +20,9 @@ import {
   kbStoreLayer,
   onWire,
 } from "@kb/contracts";
-import type { KbNode, StoreTx } from "@kb/model";
-import {
-  DatalogError,
-  type NodeIndex,
-  type QueryEngine,
-  QueryEngineService,
-  QueryError,
-} from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
+import { DatalogError } from "@kb/datalog"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
+import { excerptOf, seenOf, writesOf, type KbNode, type StoreTx } from "@kb/model";
+import { type NodeIndex, type QueryEngine, QueryEngineService, QueryError } from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { StoreTxLog } from "@kb/tx-log";
 import {
   interceptionFrom,
@@ -36,18 +31,26 @@ import {
   noteStoreSynced,
 } from "@kb/operations";
 import { reportLocalFailure, postAction, type ActionResponse } from "@/api/action";
-import { inTabSession } from "@/api/tab-session";
+import { Unreached } from "@/api/reach";
+import { inTabSession, mint } from "@/api/tab-session";
 import {
   answerMessage,
+  type HeldText,
   pageCapturePlanner,
   type QueryAnswer,
   type QueryAnswers,
+  RUN_PAUSE_MS,
   toast,
+  toastHolding,
+  toastRowDeleted,
+  wordsOf,
   uiKernelReader,
   failureText,
+  isMissing,
 } from "@kb/ui-sdk";
 import { livePageCatalog } from "@/lib/view-catalog";
 import { BrowserStore, type LocalCommitChange } from "./browser-store";
+import { type Again, PushLane, type Push } from "./push-lane";
 import { BrowserReplica, type Hold, type ReplicaLink } from "./replica";
 
 export type { LocalCommitChange } from "./browser-store";
@@ -76,7 +79,7 @@ interface BrowserSession {
 
 let session: BrowserSession | null = null;
 let link: ReplicaLink | null = null;
-let pushTail = Promise.resolve();
+let lane = new PushLane(postAction, mint);
 
 /**
  * Where an action can run is decided by what its handler needs, not by its
@@ -195,6 +198,7 @@ export function replaceBrowserSession(
       nodes,
       rev,
       {
+        stands: (tx) => store.stands(tx),
         apply: view.applyServerTx,
         install: view.installServerSnapshot,
         local: (id) => index.getNode(id),
@@ -275,17 +279,19 @@ function requireSession(): BrowserSession {
  * committed them, so it judges each against the graph the person saw when
  * they made it. A receipt that confirms the write settles its hold.
  */
-function send(invocation: ActionRequest, hold?: Hold): Promise<ActionResponse> {
-  const result = pushTail.catch(() => undefined).then(() => postAction(invocation));
-  pushTail = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  if (hold === undefined) return result;
+function send(invocation: ActionRequest, hold?: Hold, again?: Again): Promise<ActionResponse> {
+  // GAP [[01MANR3W6CE90Y9A5KABVCQ772]]: a read only the server runs holds up what is behind it.
+  return hold === undefined
+    ? lane.push(invocation, { waits: false }).answer
+    : confirmed(lane.push(invocation, { waits: true, again }), hold);
+}
+
+/** `push`'s answer, once its hold is settled by it, or dropped. */
+function confirmed(push: Push, hold: Hold): Promise<ActionResponse> {
   const { replica } = requireSession();
-  return result.then(
+  return push.answer.then(
     (response) => {
-      if (response.status === "succeeded" && confirmsMint(invocation, response.output))
+      if (response.status === "succeeded" && confirmsMint(push.invocation, response.output))
         replica.settle(hold, response.rev);
       else replica.drop(hold);
       return response;
@@ -311,51 +317,41 @@ function confirmsMint(invocation: ActionRequest, output: unknown): boolean {
 }
 
 /**
- * The lane's last write, when it coalesces and is not sent yet: the next
- * write of its key replaces what it sends, and its hold takes that write's
- * ids too. Only the last write lingers, so joining it never moves a write
- * past one the tab committed after it.
+ * The last write that coalesces: while it is the lane's last and is not
+ * sent, the next write of its key takes its place there, and its hold takes
+ * that write's ids too (`PushLane.rejoin`).
  */
-interface Lingering {
+interface Coalescing {
   readonly key: string;
-  invocation: ActionRequest;
+  readonly push: Push;
   readonly hold: Hold;
-  timer: ReturnType<typeof setTimeout>;
-  readonly response: PromiseWithResolvers<ActionResponse>;
   /** Its server answer, read once, whichever of the writes it carries asks. */
   readonly settled: Promise<ActionReceipt>;
 }
 
-/** How long a coalescing write waits for the next of its key: a pause in typing. */
-const COALESCE_MS = 280;
+let coalescing: Coalescing | null = null;
 
-let lingering: Lingering | null = null;
-
-/** Send the lingering write now, in its place in the lane, ahead of whatever is pushed next. */
-function release(): void {
-  const entry = lingering;
-  if (entry === null) return;
-  lingering = null;
-  clearTimeout(entry.timer);
-  entry.response.resolve(send(entry.invocation, entry.hold));
+/** The server is back: what waited for it is sent now (`api/live.ts`). */
+export function resumePushes(): void {
+  lane.resume();
 }
 
-/** Push a write: everything committed before it is sent first, then it. */
-function pushInvocation(invocation: ActionRequest, hold?: Hold): Promise<ActionResponse> {
-  release();
-  return send(invocation, hold);
-}
+/** What the lane holds and does, for the header and a tab about to close (`stores/connection.ts`). */
+export const pushes = {
+  state: () => lane.state(),
+  subscribe: (listener: () => void) => lane.subscribe(listener),
+};
 
 /** Wait until the ordered push lane drains. Test-only observation seam. */
 export function waitForBrowserPushes(): Promise<void> {
-  return pushTail;
+  return lane.drained();
 }
 
-/** @internal Forget lingering writes and the lane's tail between tests. */
+/** @internal Forget what is on the push lane between tests. */
 export function resetPushLaneForTests(): void {
-  if (lingering !== null) clearTimeout(lingering.timer);
-  lingering = null;
-  pushTail = Promise.resolve();
+  coalescing = null;
+  lane.clear();
+  lane = new PushLane(postAction, mint);
 }
 
 /**
@@ -366,13 +362,19 @@ export async function invokeLocal(invocation: ActionRequest): Promise<ActionRece
   return (await runLocal(invocation, pageCapturePlanner)).receipt;
 }
 
+/** What a call is told while the page has no graph to make it in. */
+const NOT_LOADED = "This page has not loaded kb yet. Try again when it has.";
+
 /** {@link invokeLocal}, asking `capture` where a node made with no chosen place goes. */
 function runLocal(
   invocation: ActionRequest,
   capture: CapturePlanner,
 ): Promise<{ readonly receipt: ActionReceipt; readonly commits: LocalCommitChange[] }> {
-  const current = requireSession();
+  const current = session;
   const commits: LocalCommitChange[] = [];
+  if (current === null) {
+    return Promise.resolve({ receipt: failed(invocation.id, "internal", NOT_LOADED), commits });
+  }
   const store = current.store.scoped((change) => commits.push(change));
   const call = invokeReceiptWith(
     localActions,
@@ -424,29 +426,129 @@ export async function commitLocal(invocation: ActionRequest): Promise<{
   return { receipt, touched, placed, commits };
 }
 
+type Failure = ReturnType<typeof failed>;
+
+/** What a write the server refused after the page made it says of itself; null says nothing. */
+export type RefusalWords = (failure: Failure) => string | null;
+
+/** What becomes of a write once it is pushed and the server refuses it. */
+export interface PushHow {
+  /** What to send in its place; without, or when that is nothing, the refusal stands. */
+  readonly again?: Again;
+  /** What a refusal that stands is told as, in place of the usual. */
+  readonly words?: RefusalWords | undefined;
+  /** What it saves when that is a whole document, which the usual words hold as one. */
+  readonly saves?: "Document";
+}
+
 /**
- * What became of a pushed write on the server, as its caller reads it. A
- * refusal is said once, here, as a change that was not saved: the replica has
- * already gone back to the server's image (`BrowserReplica.drop`).
+ * What became of a pushed write on the server, as its caller reads it: `made`
+ * is the local commit's receipt, `sent` the call as the lane sent it. A
+ * refusal is said once, here, as a change that was not saved unless the caller
+ * words it: the replica has already gone back to the server's image
+ * (`BrowserReplica.drop`).
  */
 function settledOf(
-  id: string,
+  made: Extract<ActionReceipt, { status: "succeeded" }>,
   push: Promise<ActionResponse>,
-  context: Readonly<Record<string, FilledInput>> | undefined,
+  sent: () => ActionRequest,
+  { words, saves }: PushHow,
 ): Promise<ActionReceipt> {
+  const { id, context } = made;
+  const refused = (failure: Failure): void => {
+    if (words === undefined) return sayUnsaved(failure, sent().input, saves);
+    const said = words(failure);
+    if (said !== null) toast(said);
+  };
   return push.then(
     (response): ActionReceipt => {
-      if (response.status === "failed") toast(`Not saved: ${failureText(response)}`);
-      return response.status === "succeeded" && context !== undefined
-        ? { ...response, context }
-        : response;
+      if (response.status === "failed") {
+        refused(response);
+        return response;
+      }
+      // A write the server had already is answered with no output: it is the one the tab read.
+      const output = response.output ?? made.output;
+      return { ...response, output, ...(context === undefined ? {} : { context }) };
     },
     (error: unknown): ActionReceipt => {
-      const message = error instanceof Error ? error.message : String(error);
-      toast(`Not saved: ${message}`);
-      return failed(id, "internal", message);
+      const failure = failed(id, "internal", wordsOf(error));
+      refused(failure);
+      return failure;
     },
   );
+}
+
+/** The words a value a field was given is written with: a text's, or a number's; none for a node or a box. */
+function writtenAs(value: unknown): string | null {
+  if (!Predicate.isObject(value)) return null;
+  const { t, v } = value;
+  return (t === "str" && typeof v === "string") || (t === "num" && typeof v === "number")
+    ? String(v)
+    : null;
+}
+
+/**
+ * The words a write of `input` was to save, in order: a row's text, a
+ * field's values as they are written, a tree's text, which is of the node it
+ * goes under; a batch's are its calls'.
+ */
+function wordsIn(input: unknown): HeldText[] {
+  if (!Predicate.isObject(input)) return [];
+  const { id, parent, text, outline, calls, setProps } = input;
+  if (Array.isArray(calls))
+    return calls.flatMap((call) => (Predicate.isObject(call) ? wordsIn(call["input"]) : []));
+  if (typeof outline === "string")
+    return [{ of: typeof parent === "string" ? parent : "", what: "Text", text: outline }];
+  if (typeof id !== "string") return [];
+  const held = (what: HeldText["what"], words: unknown): HeldText[] =>
+    typeof words === "string" && words !== "" ? [{ of: id, what, text: words }] : [];
+  const values = (Array.isArray(setProps) ? setProps : []).flatMap((entry: unknown) =>
+    Predicate.isObject(entry) ? held("Value", writtenAs(entry["value"])) : [],
+  );
+  return [...held("Text", text), ...values];
+}
+
+/** The words of a write of `input` as one toast holds them, a line each; null when it has none. */
+function heldOf(input: unknown): HeldText | null {
+  const words = wordsIn(input);
+  const [first] = words;
+  if (first === undefined) return null;
+  return { ...first, text: words.map(({ text }) => text).join("\n") };
+}
+
+/** Whether `input` was to make an empty row under a node that is not there any more (`failure`): no word is lost with it. */
+const wentWithItsParent = (failure: Failure, input: unknown): boolean =>
+  Predicate.isObject(input) &&
+  input["text"] === "" &&
+  typeof input["parent"] === "string" &&
+  isMissing(failure, input["parent"]);
+
+/** Say why a write of `input` is refused before the page makes it, holding its words, which are in no node. */
+export function sayRefused(failure: Failure, input: unknown): void {
+  const held = heldOf(input);
+  if (held === null) toast(failureText(failure));
+  else toastHolding(failureText(failure), held);
+}
+
+/**
+ * Say that a write of `input` was refused, and why (`failure`). The words it
+ * was to save are nowhere on the page now, so the toast holds them
+ * (`heldOf`), and says how a row's text begins; of one that `saves` a
+ * document, it holds that alone. Of an empty row that went with the node it
+ * was made under it says nothing: what is written in it is a write of its own.
+ */
+function sayUnsaved(failure: Failure, input: unknown, saves: PushHow["saves"]): void {
+  const why = failureText(failure);
+  const [first] = wordsIn(input);
+  const held =
+    saves === undefined || first === undefined ? heldOf(input) : { ...first, what: saves };
+  if (held === null) {
+    if (!wentWithItsParent(failure, input)) toast(`Not saved: ${why}`);
+    return;
+  }
+  if (isMissing(failure, held.of)) return toastRowDeleted(held);
+  const begins = held.what === "Text" ? `“${excerptOf(held.text)}”. ` : "";
+  return toastHolding(`Not saved: ${begins}${why}`, held);
 }
 
 /** An action's outcome: what the caller can act on now, and what became of it on the server. */
@@ -475,68 +577,91 @@ const done = (receipt: ActionReceipt): Invoked => ({
  * too: its `receipt` is the local commit, its `settled` is the server's
  * answer. Any other action goes to the server. Every lane gets the whole
  * envelope, so what the invocation declares reaches the invoke core that
- * decides it, locally and on the server.
+ * decides it, locally and on the server. `how` says what becomes of it when
+ * the server refuses it after the local commit.
  */
-export async function invokeSettled(invocation: ActionRequest): Promise<Invoked> {
+export async function invokeSettled(
+  invocation: ActionRequest,
+  how: PushHow = {},
+): Promise<Invoked> {
   const { id } = invocation;
   const local = localActions.get(id);
-  if (local === undefined) return done(await pushInvocation(invocation));
+  if (local === undefined) return done(await askServer(invocation));
   if (local.def.mode.kind === "read") return done(await invokeLocal(invocation));
   const { receipt, touched, placed, commits } = await commitLocal(invocation);
   if (receipt.status === "failed") return done(receipt);
   const hold = requireSession().replica.hold(touched);
   // What the local commit decided from this tab is pushed as given: what it
   // filled from the tab's screen, where it put nodes made with no chosen
-  // place, and the ids it created them with.
+  // place, the ids it created them with, and what it saw itself take the
+  // place of.
   const { context } = receipt;
   const filled = asPlaced(asFilled(invocation, context), placed);
-  const pushed = asMinted(filled, local.def.mints, receipt.output);
-  return { receipt, settled: settledOf(id, pushInvocation(pushed, hold), context), commits };
+  const pushed = asSeen(asMinted(filled, local.def.mints, receipt.output), commits);
+  const settled = settledOf(receipt, send(pushed, hold, how.again), () => pushed, how);
+  return { receipt, settled, commits };
+}
+
+/** Run an action only the server can: it fails at once while the server is away. */
+function askServer(invocation: ActionRequest): Promise<ActionReceipt> {
+  return send(invocation).catch((error: unknown): ActionReceipt => {
+    if (error instanceof Unreached) return failed(invocation.id, "internal", error.message);
+    throw error;
+  });
 }
 
 /**
- * {@link invokeSettled} for a write that coalesces: typed text, where each
- * keystroke is a local commit and the server needs only the last one of a
- * pause, judged against the text the first was typed over (`joined`). It is committed now, and its push lingers at the lane's end until
- * {@link COALESCE_MS} pass with no further write of the same `key`, or any
+ * {@link invokeSettled} for a write that coalesces (typed text, a canvas's
+ * document), where each is a local commit and the server needs only the last
+ * one of a pause, judged against what the first took the place of (`joined`).
+ * It is committed now, and its push lingers at the lane's end until
+ * {@link RUN_PAUSE_MS} pass with no further write of the same `key`, or any
  * other write is pushed or lingers, which sends it first.
  */
-export async function invokeCoalesced(invocation: ActionRequest, key: string): Promise<Invoked> {
-  const { receipt, touched } = await commitLocal(invocation);
+export async function invokeCoalesced(
+  typed: ActionRequest,
+  key: string,
+  how: PushHow = {},
+): Promise<Invoked> {
+  const { receipt, touched, commits } = await commitLocal(typed);
   if (receipt.status === "failed") return done(receipt);
-  const waiting = lingering?.key === key ? lingering : null;
-  const hold = requireSession().replica.hold(touched, waiting?.hold);
-  if (waiting !== null && waiting.hold === hold) {
-    clearTimeout(waiting.timer);
-    waiting.invocation = joined(waiting.invocation, invocation);
-    waiting.timer = setTimeout(release, COALESCE_MS);
-    return { receipt, settled: waiting.settled };
+  const invocation = asSeen(typed, commits);
+  const before = coalescing?.key === key && lane.joinable(coalescing.push) ? coalescing : null;
+  const hold = requireSession().replica.hold(touched, before?.hold);
+  if (before !== null && before.hold === hold) {
+    lane.rejoin(before.push, joined(before.push.invocation, invocation), RUN_PAUSE_MS);
+    return { receipt, settled: before.settled };
   }
-  // Whatever lingers was committed before this write, so it goes out first:
-  // another key's text, or this key's under a hold the replica no longer has.
-  release();
-  const response = Promise.withResolvers<ActionResponse>();
-  const settled = settledOf(invocation.id, response.promise, undefined);
-  lingering = {
-    key,
-    invocation,
-    hold,
-    timer: setTimeout(release, COALESCE_MS),
-    response,
-    settled,
-  };
+  const push = lane.push(invocation, { waits: true, linger: RUN_PAUSE_MS, again: how.again });
+  const settled = settledOf(receipt, confirmed(push, hold), () => push.invocation, how);
+  coalescing = { key, push, hold, settled };
   return { receipt, settled };
 }
 
 /**
- * What a run of coalesced writes sends: its last write, judged against the
- * text its first was typed over (`expectedText`). The server never saw the
- * keystrokes between, so it holds the first one's text or another writer's.
+ * What a run of coalesced writes sends: its last write, judged against what
+ * its first took the place of. The server never saw the writes between, so it
+ * holds what the first found or another writer's.
  */
 function joined(first: ActionRequest, last: ActionRequest): ActionRequest {
-  const base = Predicate.isObject(first.input) ? first.input["expectedText"] : undefined;
-  if (base === undefined || !Predicate.isObject(last.input)) return last;
-  return { ...last, input: { ...last.input, expectedText: base } };
+  return { ...last, seen: first.seen ?? last.seen };
+}
+
+/**
+ * `invocation` with what its local commit took the place of (`seenOf`): the
+ * text of each node it edited, the values of each field it changed and each
+ * node it deleted, as the person saw them. This is the one place it is said,
+ * for every write the page makes, whoever asks: the server refuses it when it
+ * would replace or delete what another writer has changed since.
+ */
+function asSeen(invocation: ActionRequest, commits: readonly LocalCommitChange[]): ActionRequest {
+  const seen = seenOf(
+    commits.flatMap(({ before, tx }) => {
+      const was = new Map(before.map((node) => [node.id, node]));
+      return writesOf(tx, (id) => was.get(id));
+    }),
+  );
+  return seen === undefined ? invocation : { ...invocation, seen };
 }
 
 /** Where the page's capture target put a call's node, or null when it was not asked. */

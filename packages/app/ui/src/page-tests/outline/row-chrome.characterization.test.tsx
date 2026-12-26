@@ -12,7 +12,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { outlineInstanceKey, projectedRowKey, syncUiPlugins, WORKSPACE_ROOT_ID } from "@kb/ui-sdk";
+import {
+  commandKey,
+  outlineInstanceKey,
+  projectedRowKey,
+  syncUiPlugins,
+  WORKSPACE_ROOT_ID,
+} from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
@@ -108,7 +114,7 @@ describe("row chrome", () => {
   const has = (selector: string) => container.querySelector(selector) !== null;
   const toggles = () =>
     container.querySelector("[data-node-id] [data-bullet-kind]")?.getAttribute("title") ===
-    "Click to toggle, Cmd+click to focus";
+    `Click to toggle, ${commandKey("click")} to focus`;
 
   it("a leaf: no children container, no toggle promise", async () => {
     await render("n.leaf");

@@ -3,13 +3,14 @@
  * into a texture in the graph face with a halo of the ground behind it, so it
  * stays legible over links and other nodes. Each frame the labels are placed
  * in screen space in the shared label priority (`byLabelPriority`: focus,
- * then degree) and a label that
+ * then a search's matches, then degree) and a label that
  * would overlap one already placed, fall off the frame, or sit behind the
  * camera is hidden — the same reservation the 2D renderers use. A label's
  * opacity follows its node's eased emphasis.
  *
  * Textures are made when a label is first needed and kept until the palette
- * or the graph changes; a hover never repaints one.
+ * or the graph changes, or the face they were painted in has loaded; a hover
+ * never repaints one.
  */
 import {
   CanvasTexture,
@@ -138,31 +139,56 @@ export class LabelLayer {
   private readonly right = new Vector3();
   private readonly screen: ScreenPoint = { x: 0, y: 0, depth: 0 };
   private pixelScale = 1;
+  private matches: ReadonlySet<string> | null = null;
   private readonly group: Group;
   private topology: Force3dTopology;
   private palette: ScenePalette;
   private style: GraphLabelStyle;
+  private readonly onFaceLoaded: () => void;
+  /** Labels were painted while a face was loading, so its arrival is waited for. */
+  private awaitingFace = false;
+  private disposed = false;
 
+  /** `onFaceLoaded`: labels painted before their face had loaded were let go, and are to be wanted again. */
   constructor(
     group: Group,
     topology: Force3dTopology,
     palette: ScenePalette,
     style: GraphLabelStyle,
+    onFaceLoaded: () => void,
   ) {
     this.group = group;
     this.topology = topology;
     this.palette = palette;
     this.style = style;
+    this.onFaceLoaded = onFaceLoaded;
   }
 
-  /** Which nodes carry a label now; others' sprites are hidden, not dropped. */
-  want(nodes: ReadonlySet<number>): void {
+  /** Painting in a face the page has not loaded asks for it: once it is here, the labels are painted again in it. */
+  private awaitFace(): void {
+    if (this.awaitingFace || !("fonts" in document) || document.fonts.status !== "loading") return;
+    this.awaitingFace = true;
+    void document.fonts.ready.then(() => {
+      this.awaitingFace = false;
+      if (this.disposed) return;
+      this.clear();
+      this.onFaceLoaded();
+    });
+  }
+
+  /**
+   * Which nodes carry a label now, and those a search names first (by id);
+   * others' sprites are hidden, not dropped.
+   */
+  want(nodes: ReadonlySet<number>, matches: ReadonlySet<string> | null): void {
+    this.matches = matches;
     const beside = this.style.placement === "right";
     for (const i of nodes) {
       if (this.labels.has(i)) continue;
       const node = this.topology.nodes[i];
       if (node === undefined) continue;
       const { map, width } = paint(node.label, this.palette, this.style);
+      this.awaitFace();
       const opacity = uniform(1);
       const material = new SpriteNodeMaterial({
         transparent: true,
@@ -223,7 +249,9 @@ export class LabelLayer {
     const away = beside ? this.right : this.up;
     const rank = (label: Label) => {
       const node = this.topology.nodes[label.node];
-      return { id: node?.id ?? "", degree: node?.degree ?? 0, focus: focus[label.node] ?? 0 };
+      const id = node?.id ?? "";
+      const matched = this.matches?.has(id) === true;
+      return { id, degree: node?.degree ?? 0, focus: focus[label.node] ?? 0, matched };
     };
     this.order.sort((a, b) => byLabelPriority(rank(a), rank(b)));
     this.occupied.length = 0;
@@ -263,13 +291,18 @@ export class LabelLayer {
     palette: ScenePalette,
     style: GraphLabelStyle = this.style,
   ): void {
-    this.dispose();
+    this.clear();
     this.topology = topology;
     this.palette = palette;
     this.style = style;
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.clear();
+  }
+
+  private clear(): void {
     for (const label of this.labels.values()) {
       this.group.remove(label.sprite);
       label.dispose();

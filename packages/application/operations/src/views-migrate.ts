@@ -56,8 +56,9 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
   };
   const planned = yield* persistPlannedEffect(
     ctx,
-    (before) => {
-      const migration = migrateToViewNodes([...before], options);
+    (stored) => {
+      const before = [...stored.values()];
+      const migration = migrateToViewNodes(before, options);
       const tx = migration.changed ? diffTx(before, migration.nodes) : { upserts: [], deletes: [] };
       return Effect.succeed({ ...tx, migration });
     },

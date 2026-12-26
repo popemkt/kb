@@ -1,12 +1,21 @@
 import type { ActionReceipt, ActionRequest } from "@kb/contracts";
 import type { PlannedMutation } from "@/actions/plan";
 import { toast, failureText } from "@kb/ui-sdk";
-import { commitLocal, invokeSettled, type LocalCommitChange } from "@/session/runtime";
+import {
+  commitLocal,
+  type Invoked,
+  invokeCoalesced,
+  invokeSettled,
+  type LocalCommitChange,
+  type PushHow,
+  type RefusalWords,
+  sayRefused,
+} from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
 
 export type RunOptimisticResult = {
   ok: boolean;
-  /** Why a write was refused, as the person was told. */
+  /** Why a write was refused, as the person is told. */
   refused?: string;
   focusId?: string;
   focusCursor?: number;
@@ -19,7 +28,7 @@ export type RunOptimisticResult = {
   outputs?: unknown[];
   /** Each atomic local store commit this plan made, in order. */
   commits?: readonly LocalCommitChange[];
-  /** The final result for a plan whose caller waits for server acceptance. */
+  /** Whether the server took every write, once it has answered. */
   confirmed?: Promise<boolean>;
 };
 
@@ -28,6 +37,7 @@ const BATCH_PARTS: ReadonlySet<string> = new Set([
   "node.add",
   "node.update",
   "node.delete",
+  "node.restore",
   "field.define",
   "tag.define",
 ]);
@@ -62,23 +72,37 @@ export function oneWrite(actions: readonly ActionRequest[]): ActionRequest[] {
   return out;
 }
 
-/** Run the canonical actions locally, as one write (`oneWrite`); the browser runtime owns ordered push. */
+export interface WriteHow extends PushHow {
+  /** The run it is one of (typed text, a document's edits), which is sent as its last. */
+  readonly run?: string;
+}
+
+/** Make one write as the page does: here, then on the server, when the page has one. */
+export async function writeHere(
+  action: ActionRequest,
+  { run, ...how }: WriteHow = {},
+): Promise<Invoked> {
+  if (useGraphStore.getState().loadSource === "api")
+    return run === undefined ? invokeSettled(action, how) : invokeCoalesced(action, run, how);
+  const { receipt, commits } = await commitLocal(action);
+  return { receipt, settled: Promise.resolve(receipt), commits };
+}
+
+/**
+ * Run the canonical actions locally, as one write (`oneWrite`); the browser
+ * runtime owns ordered push. `words` says a refusal, here or by the server
+ * later, in place of the usual ones, or that nothing is said of it here.
+ */
 export async function runOptimistic(
   plan: PlannedMutation,
-  opts?: { skipRemote?: boolean },
+  words?: RefusalWords,
 ): Promise<RunOptimisticResult> {
-  const skipRemote = opts?.skipRemote === true || useGraphStore.getState().loadSource !== "api";
   const replies: Promise<ActionReceipt>[] = [];
   const commits: LocalCommitChange[] = [];
   const write = async (action: ActionRequest): Promise<ActionReceipt> => {
-    if (skipRemote) {
-      const committed = await commitLocal(action);
-      commits.push(...committed.commits);
-      return committed.receipt;
-    }
-    const invoked = await invokeSettled(action);
+    const invoked = await writeHere(action, { words });
     if (invoked.commits !== undefined) commits.push(...invoked.commits);
-    if (plan.completion === "confirmed") replies.push(invoked.settled);
+    replies.push(invoked.settled);
     return invoked.receipt;
   };
 
@@ -87,19 +111,14 @@ export async function runOptimistic(
     // oxlint-disable-next-line eslint/no-await-in-loop -- plans are deliberately ordered (split and merge depend on prior writes)
     const receipt = await write(action);
     if (receipt.status === "failed") {
-      const refused = failureText(receipt);
-      toast(refused);
-      return { ok: false, refused };
+      const said = words?.(receipt) ?? null;
+      if (words === undefined) sayRefused(receipt, action.input);
+      else if (said !== null) toast(said);
+      return { ok: false, refused: said ?? failureText(receipt) };
     }
     outputs.push(receipt.output);
   }
 
-  const confirmed =
-    replies.length === 0
-      ? undefined
-      : Promise.all(replies).then((receipts) =>
-          receipts.every((receipt) => receipt.status === "succeeded"),
-        );
   return {
     ok: true,
     focusId: plan.focusId,
@@ -107,6 +126,8 @@ export async function runOptimistic(
     focusInstanceKey: plan.focusInstanceKey,
     outputs,
     commits,
-    confirmed,
+    confirmed: Promise.all(replies).then((receipts) =>
+      receipts.every((receipt) => receipt.status === "succeeded"),
+    ),
   };
 }

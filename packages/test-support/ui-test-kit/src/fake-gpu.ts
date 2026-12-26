@@ -35,12 +35,25 @@ class FakeRenderer {
   toneMapping = 0;
   pixelRatio = 1;
   loop: ((now: number) => void) | null = null;
+  /** three's own frame clock, which it starts with the renderer and leaves running. */
+  _animation = {
+    running: 0,
+    start: () => {
+      this._animation.running += 1;
+    },
+    stop: () => {
+      this._animation.running = 0;
+    },
+  };
   post?: FakePost;
   constructor() {
     gpu.live.add(this);
     gpu.last = this;
   }
   init() {
+    // As three fails where the browser gives it neither WebGPU nor WebGL.
+    if (gpu.none) return Promise.reject(new TypeError("Cannot read properties of null"));
+    this._animation.start();
     return Promise.resolve(this);
   }
   setPixelRatio(ratio: number) {
@@ -76,15 +89,20 @@ class FakeRenderer {
 
 export type { FakeRenderer };
 
-/** What the stand-ins saw: the live renderers, the last one made, and a switch to fail the first frame. */
+/** What the stand-ins saw: the live renderers, the last one made, and switches to fail the first frame and to give no GPU at all. */
 export const gpu = {
   live: new Set<FakeRenderer>(),
   last: null as FakeRenderer | null,
   failRender: false,
+  none: false,
 };
 
 /** The `three/webgpu` exports a suite replaces. */
 export const FAKE_WEBGPU = { WebGPURenderer: FakeRenderer, RenderPipeline: FakePost };
+
+/** Whether a stand-in renderer asks for frames: its loop, or three's own clock without one. */
+export const asksForFrames = (renderer: FakeRenderer): boolean =>
+  renderer.loop !== null || renderer._animation.running > 0;
 
 /** How many frames a stand-in renderer's post chain has drawn. */
 export const renders = (renderer: FakeRenderer): number => renderer.post?.renders ?? 0;
@@ -199,7 +217,7 @@ function fake2d(canvas: HTMLCanvasElement) {
           ? state.width
           : key in target
             ? target[key]
-            : /^[a-z]+[A-Z]|^(fill|stroke|scale|save|restore|translate|rotate|arc)/.test(key)
+            : /^[a-z]+[A-Z]|^(fill|stroke|clip|scale|save|restore|translate|rotate|arc)/.test(key)
               ? noop
               : undefined,
     set: (_target, key, value) => {

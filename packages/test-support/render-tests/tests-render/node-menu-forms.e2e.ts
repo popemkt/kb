@@ -8,7 +8,7 @@
 // calls kb's own `node.update` through the page's invoke path, which adds
 // the note picked to the row's `links` field.
 import type { APIRequestContext, Locator, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { expect, settledBox, test } from "./harness-test.ts";
 
 test.use({ harnessOptions: { example: true } });
 
@@ -88,3 +88,62 @@ test("a command and a step written as data link a row to the note picked", async
   // The pick is node.update's: the note is the row's link.
   await expect.poll(() => valuesOf(request, row, LINKS)).toEqual([{ t: "ref", v: alpha }]);
 });
+
+for (const screen of [
+  { name: "a phone", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  { name: "a side panel", viewport: { width: 420, height: 800 } },
+]) {
+  const { name, ...use } = screen;
+  test.describe(`on ${name}`, () => {
+    // Reduced motion too: a style that changes as the menu opens must not keep it from the focus.
+    test.use({ ...use, contextOptions: { reducedMotion: "reduce" } });
+
+    test("the menu of the lowest row in view is in view, down to Delete", async ({
+      page,
+      request,
+    }) => {
+      const parent = await add(request, { text: "A long list" });
+      const rows: string[] = [];
+      for (let i = 1; i <= 40; i++) {
+        const { id } = await invoke<{ id: string }>(request, "node.add", {
+          text: `Row ${i}`,
+          parent,
+        });
+        rows.push(id);
+      }
+      await page.goto(`/node/${parent}`);
+      const { width, height } = screen.viewport;
+      const block = (id: string) => page.locator(`[data-node-id="${id}"]`).first();
+      await expect(block(rows[0] ?? "")).toBeVisible();
+      let lowest = "";
+      for (const id of rows) {
+        const box = (await block(id).count()) === 0 ? null : await block(id).boundingBox();
+        if (box !== null && box.y + box.height <= height) lowest = id;
+      }
+      await block(lowest).locator(".bullet-container").first().click({ button: "right" });
+
+      const menu = page.getByRole("dialog", { name: "Node commands" });
+      await expect(menu).toBeVisible();
+      const box = await settledBox(menu);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+
+      // A finger is shown the commands; a keyboard is ready to filter them.
+      const filter = menu.getByRole("textbox");
+      await expect("hasTouch" in use ? menu : filter).toBeFocused();
+      // A key typed there is the filter's either way, never the row's the menu is about.
+      const typed = await settledBox(filter);
+      await page.keyboard.type("del");
+      await expect(filter).toHaveValue("del");
+      await expect(menu.getByRole("option", { name: "Add tag" })).toHaveCount(0);
+      // Fewer commands move the list's end, not the filter.
+      expect((await settledBox(filter)).y).toBe(typed.y);
+      await filter.fill("");
+
+      await menu.getByRole("option", { name: "Delete node" }).click();
+      await expect(block(lowest)).toHaveCount(0);
+    });
+  });
+}

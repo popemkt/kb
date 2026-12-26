@@ -1,7 +1,7 @@
 # `kb` — repo-native outliner datastore (design doc)
 
 A Bun/TS tool living in this repo that persists an outliner graph as
-git-friendly JSONL, exposes a datalog query layer (DataScript), and
+git-friendly JSONL, exposes a datalog query layer, and
 materializes markdown from queries. One action registry drives CLI and MCP.
 
 **What this actually is** (answering the "graph db?" question): yes — a tiny
@@ -9,7 +9,8 @@ graph database plus application features, which is exactly Tana's and Logseq's
 architecture. Logseq _is_ DataScript in memory (classic parses md → datoms; the
 new DB version persists datoms in SQLite). Tana is a proprietary node graph
 with supertags/fields/views as app features on top. We build the same shape,
-minimal: DataScript = graph engine; our node/field/tag model = app layer.
+minimal: a datalog engine over the nodes = graph engine; our node/field/tag
+model = app layer.
 Reactivity (TanstackDB-style live queries) is how Logseq's UI works —
 `d/listen!` on transactions → re-run affected queries. Irrelevant for a
 per-invocation CLI (fresh db each run); if we later add watch-mode or a server,
@@ -21,7 +22,7 @@ per-invocation CLI (fresh db each run); if we later add watch-mode or a server,
 | --------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Name      | **`kb`**                                            | confirmed                                                                                                                                                 |
 | Storage   | Backend-agnostic `Store`; **JSONL backend v1**      | exact round-trip, line-per-node git diffs. git-lfs rejected (stores blobs, doesn't make them mergeable); dolt-on-branch possible later as another backend |
-| Query     | **DataScript** in-memory, rebuilt per invocation    | real datalog; Cozo persistent backends are binary                                                                                                         |
+| Query     | **Datalog** in memory, on kb's own engine            | the dialect a person can already know (Datomic's, DataScript's), run over the nodes themselves: nothing to build before a question                       |
 | Surfaces  | **CLI + MCP over one action registry**              | action is the abstraction (harman pattern)                                                                                                                |
 | Runtime   | **Bun**, no build step                              | the production `kb` tool (CLI, `kb ui` server, MCP) runs under Bun and may use Bun APIs (`Bun.serve`, `Bun.file`, …) where appropriate                    |
 | Toolchain | **TypeScript 7 + Vite+ (`vp` 0.2.8)**               | vp owns lint/check/fmt/UI test; authoritative typecheck is `tsc --noEmit` — see [Runtime/tooling boundary](#runtimetooling-boundary)                      |
@@ -50,7 +51,7 @@ not one, and on any manifest that still declares `layer:*`.
 
 ```
 packages/
-  domain/          model  appearance  seed  plugin  query  views
+  domain/          model  appearance  seed  plugin  datalog  query  views
   contract/        contracts  sandbox  extension-source  ext-sdk
   infrastructure/  store-jsonl  store-sqlite  tx-log  workspace-fs  …
   application/     operations
@@ -122,6 +123,11 @@ One restriction the package graph cannot see is the **isomorphism fence** — a
 under a shared package's `src/`. `.oxlintrc.json` carries no boundary knowledge:
 it is categories plus the rules beyond them, and the only `overrides` are the
 test-file and `.d.ts` file classes.
+
+A package named in `STANDALONE`, beside the matrix too, is kept as a vendored
+library is: it reaches no other `@kb/*` package, in its manifest or by any
+import, a test's included. The datalog engine is the one
+([Query layer](#query-layer-horizontal)).
 
 ## Runtime/tooling boundary
 
@@ -416,29 +422,43 @@ source transport derive their environments from that one mechanism.
 
 ### Runtime launch contract
 
-A repository's files are not authority over kb's runtime or private data. Every
-supported macOS/Linux launcher passes the exact arguments in
-`packages/infrastructure/child-process/src/kb-launch-flags.txt`, shipped verbatim
-as `lib/kb/launch-flags`: Bun does not autoload dotenv files, and uses the explicit
-empty config `/dev/null` instead of a cwd `bunfig.toml`. `bin/kb-bun` is the shared
-adapter for the checkout, release tarball and repository Nix package; it clears
-`BUN_OPTIONS` before starting Bun. Runtime `selfLaunch` is the in-process adapter
-over the same flag file, and its child environment also clears `BUN_OPTIONS`. An external
-wrapper invoking Bun directly must prepend that file's arguments before `cli.js`.
+A repository's files are not authority over kb's runtime or private data: Bun
+reads no dotenv file and no `bunfig.toml` for kb, whatever directory it starts
+in. kb's CLI has one build, `bin/build-cli`, in two forms, and each keeps that
+its own way:
 
-The CLI entry compares `process.execArgv` with the embedded contract (no missing
-or extra arguments) before importing the CLI/runtime. A detectable unprotected
-launch exits 78 with `kb: unsafe Bun launch` and the required arguments. This
-cannot undo code a Bun preload ran before entry JS, or authenticate process state
-that already-executed code forged: the launchers provide prevention. Direct
-unprotected `bun cli.js` is unsupported. This repository ships Bun-target JS,
-not a standalone `--compile` executable.
+- **JavaScript** (`cli.js` and its chunks) runs on any Bun on any supported
+  platform. The checkout and the release archive run it through `bin/kb-bun`,
+  which passes the exact arguments in
+  `packages/infrastructure/child-process/src/kb-launch-flags.txt` (shipped
+  verbatim as `lib/kb/launch-flags`) and clears `BUN_OPTIONS`. An external
+  wrapper that starts Bun itself must do both.
+- **The program** (`kb.aot`) is the same CLI compiled to machine code by
+  `bun compile`. It runs only on the Bun and the platform it was built with,
+  so the Nix package, which pins both, ships it. Its flags are compiled in
+  from the same file, and it runs no preload. It may load code from disk,
+  which is how a root's trusted extensions run.
 
-`KB startup contract` runs the same hostile-cwd property over checkout, release
-and Nix-style launchers; Nix's install check adds its actual built artifact to
-that suite. It also proves that the hostile dotenv/preload fixture really runs
-without protection, and that missing or extra startup flags refuse before a
-store opens.
+`@kb/child-process` holds the contract for both: `thisLaunch` is how this
+process was started, `kbLaunchError` why it may not run so, and `kbCommand`
+the command that starts the same kb again, which is how a surface serves a
+root (`selfLaunch`). A package's launcher names its `lib/kb` in `KB_PKG_ROOT`:
+that is where kb finds the UI it serves, and the program finds itself.
+
+The CLI entry compares `process.execArgv` with the contract (no missing or
+extra arguments) before importing the CLI or its runtime. A detectable
+unprotected launch exits 78 with `kb: unsafe Bun launch` and the required
+arguments. This cannot undo code a Bun preload ran before entry JS, or
+authenticate process state that already-executed code forged: the launchers
+provide prevention.
+
+`KB startup contract` runs the same properties over every launcher (checkout,
+release and program): a hostile directory configures nothing, a kb starts the
+same kb again, and a view's code runs in the sandbox. Nix's install check adds
+its built artifact to that suite.
+It also proves that the hostile dotenv and preload fixture really runs without
+protection, and that missing or extra startup flags refuse before a store
+opens.
 
 ## Spec-first changes
 
@@ -514,14 +534,14 @@ Tests register resource cleanup with the runner before waiting.
 manufactures exactly the noise this doctrine forbids.
 
 **The mutation score is advisory.** Stryker runs weekly (`kb-mutation.yml`,
-re-testing changed code; monthly in full) over `@kb/model`, `@kb/query` and
-the CLI's argument mapper, with no `thresholds` block. A mutant is run
-against its own package's tests, the only ones that can see it (the lane's
-plan and why: `harness/src/mutation.ts`). The run seeds fast-check (`KB_FAST_CHECK_SEED`), so its
-survivor list is reproducible. It is a sensor a human reads to find a missing
-test, not a merge blocker: a gate that slow gets routed around, and a score is
-not a claim about any one change. The harness's `advisory-signals` check
-holds both halves.
+re-testing changed code; monthly in full) over `@kb/model`, `@kb/datalog`,
+`@kb/query` and the CLI's argument mapper, with no `thresholds` block. A
+mutant is run against its own package's tests, the only ones that can see it
+(the lane's plan and why: `harness/src/mutation.ts`). The run seeds fast-check
+(`KB_FAST_CHECK_SEED`), so its survivor list is reproducible. It is a sensor a
+human reads to find a missing test, not a merge blocker: a gate that slow gets
+routed around, and a score is not a claim about any one change. The harness's
+`advisory-signals` check holds both halves.
 
 **Size is a signal; boundaries and branching are the gate (L1/L2/L3).**
 
@@ -754,7 +774,7 @@ type PropValue =
   carriers: `sys.f.targetQuery` (general form — parameter-free EDN whose rows
   name node ids), `sys.f.targetTag` (sugar — union of the listed tags'
   instances), or **the field node's own children** (the option-set shape — no
-  field, no prop; the parent–child datom is the declaration). Precedence is
+  field, no prop; the parent–child edge is the declaration). Precedence is
   query → tag → children, and the first present carrier is the only one
   consulted: two declarations would answer one question twice. The children
   carrier is derived into EDN (`childrenTargetQuery`) and run through the same
@@ -975,14 +995,25 @@ type PropValue =
     row's collapse default and a table's columns ask. A table's columns
     and the view settings' field lists leave out *never* only, since a
     column serves every row and some rows are filled.
-  - **pinned** (`sys.f.pinned`, a checkbox, one). A pinned field comes
-    first wherever fields are listed for a node or a frame: a node's field
-    rows, the query builder's subjects and the view settings' fields
-    (filter, group, display). `pinnedFirst` is the one order: pinned
-    fields keep their order among themselves, as do the rest.
+  - **pinned** (`sys.f.pinned`, a checkbox, one). A pinned field comes first
+    wherever fields are listed for a node or a frame: a node's field rows, a
+    table's columns and a card's fields, the query builder's subjects and the
+    view settings' fields (filter, group, display). `pinnedFirst` is the one
+    order: pinned fields keep their order among themselves, as do the rest.
 
-  Both apply to a system field as much as a person's. No list in the page
-  names which system fields a person sees: a seed declares each field's
+  A node's fields are listed in one order, `fieldsInOrder`: the fields its
+  tags bring, held or not, in their templates' order (`templateFieldsOf`),
+  then the others it holds, by id, with the pinned ones first. It is worked
+  out from the graph alone, never from the order the values were written in,
+  so a field keeps its place when it is given a value, emptied, edited, or
+  read from disk again. A node's field rows and chips take it, and so do the
+  relations a reference is listed by, `node.get` (what `kb get` and an agent
+  read) and an export (`node.export`).
+  A table or a board that names no fields lists those its rows' tags bring,
+  the pinned ones first.
+
+  Show and pinned apply to a system field as much as a person's. No list in
+  the page names which system fields a person sees: a seed declares each field's
   show (`seededField`'s `show` option) by what the field holds, so a
   node's rows are what a person reads or edits there, and the node's text
   stays first.
@@ -1118,6 +1149,15 @@ type PropValue =
 set`, MCP and the UI all replace in one write), a many-valued field gains
   the value, and a replacement is never an unset and a set in two
   transactions. Every seeded setting declares `one`.
+  **A field holds a reference once** (`withValue`). A reference says that a
+  node is related to another, which it is or is not, so setting one the field
+  holds already changes nothing, whichever write says it: a tag named twice,
+  `kb set`, a picked value, an add that takes its parent's child tag. A
+  literal is what was written down, so an equal one is added and a list of
+  numbers may repeat. Only a write that sets a value applies this. A store
+  that holds a reference twice opens and reads as it is, nothing rewrites it,
+  and taking that value out takes both. A [merge](#merge) takes a node's
+  values whole from one side, so it never joins two lists.
   Values already stored are not rechecked, so a legacy store
   stays editable and a node's unrelated edit never fails over an old value;
   the cost is that a retype or a delete can strand values (a recorded gap). A
@@ -1147,8 +1187,8 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
      read by the inline grammar, the token's one statement
      (`@kb/model`'s `inline.ts`, `refTokenAt`; `mention.ts`'s
      `mentionSpans` is its refs), so a mention is exactly a ref the page
-     draws: a token inside inline code is code, and a ref binds tighter
-     than emphasis, so `**[[id]]**` is a ref between literal marks —
+     draws: a token inside inline or fenced code is code, and a ref binds
+     tighter than emphasis, so `**[[id]]**` is a ref between literal marks —
      whether the text is the node's own `text` or a `{t:"str"}` value it
      holds (`nodeMentions` in `@kb/query`): a text field's value is written,
      rendered and followed exactly like node text (DESIGN-UI.md → Field
@@ -1156,15 +1196,15 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   2. a `{t:"ref"}` **prop value** — a typed field pointing at a node.
 
   Each is a **carrier** (`RefCarrier`) of the derived attribute, and the
-  datom build reads them through one table: the derived ref attributes
+  index reads them through one table: the derived ref attributes
   (`DerivedRef`, `CORE_DERIVED` in `@kb/query`'s `index/derived.ts`), each
-  named once with its cardinality and the carriers that feed it. At build
-  time each distinct target any carrier names becomes one `:node/mentions`
-  ref datom on the source (deduplicated per source→target, since the
+  named once with its cardinality and the carriers that feed it. Each
+  distinct target any carrier names is one `:node/mentions` fact of the
+  source (deduplicated per source→target, since the
   attribute is cardinality-many) — same shape as Logseq `:block/refs`
   (parse-at-transact). A new way of pointing at a node is a carrier added to
-  that entry, and a new derived relation is an entry; the build has no
-  second pass beside the table. A family adds a carrier by declaring
+  that entry, and a new derived relation is an entry; there is no second
+  pass beside the table. A family adds a carrier by declaring
   values that carry references (`refCarriers`, `ValueRefCarrier`;
   Extension families), which `derivedWith` adds to the mention entry: one
   field's values (`field`, as canvas reads its document field) or every
@@ -1179,10 +1219,11 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   read of the graph beyond its node is one object, `GraphReads` (each
   field's type, who holds a key), handed over by the index, so the index
   knows when to read a node again: when it changes, when a target it names
-  starts or stops existing, when a field it holds changes type, and when a
-  key it asked about changes holders, a node taking it, giving it up or
-  being deleted (`NodeTable.change`, which indexes a key field the first
-  time a carrier asks about it). For the type:
+  starts or stops existing (the engine keeps, with what it read, the ids
+  it looked up: `NodeFacts` in `index/node-facts.ts`), when a field it holds
+  changes type, and when a key it asked about changes holders, a node
+  taking it, giving it up or being deleted (`NodeTable.change`, which
+  indexes a key field the first time a carrier asks about it). For the type:
   the node table remembers each field's type with every id its reading
   looked up, the field and the option it chooses (a person's own option
   may name the built-in type), so the option retyped, deleted or arriving
@@ -1204,7 +1245,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   through the `@kb/queries` alias rather than keeping a copy.)
 
   **Why both carriers, one attribute.** A ref prop _is_ a relationship. When
-  only text tokens produced the datom, `kb backlinks` and the UI's References
+  only text tokens made the reference, `kb backlinks` and the UI's References
   section silently missed every prop-borne reference — a status value did not
   know its tasks, a tag did not know its instances, and a contextual reference
   did not appear on the node it referenced. The alternative (ask twice and
@@ -1214,13 +1255,13 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   `mention` / `child` / `ref-prop` edge kinds label provenance, and each is
   therefore read from its own carrier (`collectEdges` in `@kb/graph`,
   `packages/extension/graph/src/edges.ts`, scans text tokens — `nodeMentions`,
-  the same reader the datoms use — children and ref props separately and
+  the same reader the index uses — children and ref props separately and
   never queries `:node/mentions`, which would double every prop edge). The
   field a reference comes through is the other lens: each carrier reads a
   reference with the field whose value holds it (none for the node's own
   text or its owner), and `NodeIndex.referenceFields(node, target)` answers
-  it from those same carriers, so the References row says "due →" for a
-  date as it says "owner →" for a ref, and no surface scans props for a
+  it from those same carriers, so References lists a node "as due" for a
+  date as it lists one "as owner" for a ref, and no surface scans props for a
   second copy of what a carrier reads. The
   one place two carriers meet is a **typed mention**: a source that both
   mentions a target and holds it in a ref field has said what the mention
@@ -1231,7 +1272,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
 - **`:node/owner` (who seeds a node), derived, never stored.** The second
   entry of the derived table: a seeded node's owner is the declaration whose
   seed holds its id (Extension families → the seed's provenance), and the
-  datom points at that declaration's node under `sys.extensions`
+  fact points at that declaration's node under `sys.extensions`
   (`sys.extension.<name>`), cardinality one. Its one carrier closes over
   the owners the host hands the index (`derivedWith({owners})`, fed by
   `bundledDerived()` on every host that builds an index: the runtime's
@@ -1293,9 +1334,9 @@ sys.extension.<name>` answers it.
   every surface that shows a node's words reads it. Its source is the
   node's title (`nodeTitleOf`, under tag behaviours above), which still
   holds markup. That markup is the inline grammar of node text, and
-  `@kb/model`'s `inline.ts` is its one home: emphasis, code, links, bare
-  urls, `assets/` media and references. The editor and every reader parse
-  with it. The source has two readings:
+  `@kb/model`'s `inline.ts` is its one home: emphasis, code (inline and
+  fenced), links, bare urls, `assets/` media and references. The editor and
+  every reader parse with it. The source has two readings:
   - **Rich**: the source drawn through the grammar, a reference as a
     pill. A surface uses it where it has room for a line of text: a row,
     the page's title, a text field's value.
@@ -1331,9 +1372,10 @@ sys.extension.<name>` answers it.
   A docs template's `renderText` reads every token as `:node/mentions`
   does, which is as the page draws it.
 
-- Datom mapping: `[id :node/text v]`, `[id :node/child child]` (+order),
-  `[id :f/<fieldId> v]` with ref values as entity refs → native datalog joins
-  and graph traversal.
+- As facts, which is how a query reads a node: `[id :node/text v]`,
+  `[id :node/child child]` (+order), `[id :f/<fieldId> v]`, a ref value being
+  the node it points at, so datalog joins and walks the graph
+  ([Query layer](#query-layer-horizontal)).
 
 ### Sibling ranks
 
@@ -1378,9 +1420,10 @@ current)` is the one derivation; it keeps a moved node's rank when it still
   from one read never leave two siblings on one rank: the second commit sees
   the first. Untouched groups are left exactly as stored. `storeContract`
   holds all of this for every backend. `rankTx` reads the state it settles
-  against through `RankBase` (a node by id, its parent, the roots in visible
-  order) with the transaction laid over it, so settling costs the groups it
-  touches — and the roots, when it touches them — not the store.
+  against with the transaction laid over it (`TxOver`), and the state knows
+  which groups are well ranked, so a group is settled again only when the
+  transaction moves a member or a rank in it, and an edit of a node's text
+  settles nothing.
 - **A merge settles ranks like a commit.** `mergeNodeSets` ends with the same
   `rankTx`, so two branches that each appended a root from one read never
   merge into a tie ([Merge](#merge)).
@@ -1412,28 +1455,42 @@ write throws rather than answering from a group that has moved. The port has no
 `delete`, because a plan only adds or moves nodes, and `node.delete` hands
 its ids to the commit.
 
-There are two adapters. `ScannedNodes` scans an array, as the array forms
-(`resolveFieldId`, `resolveTagId`, `siblingSlots`) do. `IndexedNodes` keeps
-indexes current as it is written. It holds each node's own working list of
-children, so filing a child appends to that list and the parent is rebuilt
-once, when it is next read, not once per child. That list is the only record
-of a node's children: the node itself is stored without them, and `get` is
-the one place the two are joined, so no read sees children the graph no
-longer holds. It holds the roots in order
-once asked, in a `SortedList` (a treap: a search tree on the visible order
-with each subtree's size), so placing a node at the roots, taking one out and
-reading a root by position each cost O(log R). Appending to one group within
-one plan steps each rank after the last (`rankBetween`'s tail step), whose growth is
-logarithmic ([Sibling ranks](#sibling-ranks)), so a plan of thousands of
-siblings under one parent keeps every rank usable and reads a constant number
-of neighbours per item.
+`IndexedNodes` is that graph, laid over a `StoreState`
+(`IndexedNodes.over`): it holds what the plan wrote, and reads the rest from
+the state, which it never writes. A plan therefore pays for the nodes it
+asks for and writes, not for the size of the store. The state is the
+session's own, not a copy, so a graph is good until that state moves, and
+every question after that throws.
 
-`node-graph.contract.test.ts` runs the same properties over both adapters,
-using random forests with dangling children, and random renames, retags,
-re-ranks, moves and additions by either write. The graph holds stored nodes
-only. The index's virtual nodes are saved queries, never fields or tags, so
-name resolution and a field's cardinality read the same as they would from
-the index.
+It holds each written node's own working list of children, so filing a child
+appends to that list and the parent is rebuilt once, when it is next read,
+not once per child. That list is the only record of a written node's
+children: the node itself is held without them, and `get` is the one place
+the two are joined, so no read sees children the graph no longer holds. The
+roots are the state's until a plan moves one. From then it holds them in a
+`SortedList` (a treap: a search tree on the visible order with each
+subtree's size), so placing a node at the roots, taking one out and reading
+a root by position each cost O(log R). Appending to one group within one
+plan steps each rank after the last (`rankBetween`'s tail step), whose
+growth is logarithmic ([Sibling ranks](#sibling-ranks)), so a plan of
+thousands of siblings under one parent keeps every rank usable and reads a
+constant number of neighbours per item.
+
+A commit's plan (`persistPlannedEffect`, `GraphWrites.commit`, a capture
+target) is handed the session's `StoreState` itself, and a plan that needs
+no graph of its own reads names, parents and nodes from it. When another
+call of the same session commits while a plan waits, that plan has read two
+states: whatever it answered is dropped, a refusal too, and it is made
+again. `node.batch` plans its calls over one working state that takes each
+call's writes, so its calls share one set of indexes.
+
+`node-graph.contract.test.ts` holds the graph to a naive reading of its
+nodes, over a fresh state and over one that was asked and then moved, using
+random forests with dangling children, and random renames, retags, re-ranks,
+moves and additions by either write. The graph holds stored nodes only. The
+index's virtual nodes are saved queries, never fields or tags, so name
+resolution and a field's cardinality read the same as they would from the
+index.
 
 ### Merge
 
@@ -1836,25 +1893,37 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   would be a dead seam.
 - **A neighbourhood is a lens narrowed to a focus and a hop bound.**
   `sys.f.lens.hops` (number, one) bounds it, `lens.focus` roots it, and
-  `lens.edge-kinds` says along what. Its nodes are the union of both
-  directions: `reach` is directed, so the neighbourhood runs
-  `@kb/query`'s `neighbourhoodQuery` once per edge and direction and unions
-  the rows. The union was written that way while `or` ran raw; it is in the
-  IR subset now, so one `or-join` query could carry it (todo
-  [[01M5E21B6ENDME71VJGR2VST4W]]). Even the union misses a path that
-  changes direction (a→b←c); a symmetric edge relation would be the true
-  undirected form.
+  `lens.edge-kinds` says along what. A neighbourhood walks the edges it
+  draws: the edges of those kinds among the visible nodes, outward from the
+  root, each taken either way. So every node in it has a drawn way to the
+  root of at most that many steps, one that changes direction (a→b←c)
+  included. The root is always in it, scaffolding or not.
+- **A graph's node cap keeps a connected picture.** A lens draws at most
+  `lens.max-nodes` nodes. Over that, the nodes kept are grown along the
+  edges the lens draws (`pictureOf` in `@kb/graph-ui`): outward from the focus
+  where the lens has a hop bound, nearest first, and else from the best
+  connected node, each next one the best connected of those joined to one
+  already kept. A node brings what it joins a tenth of the picture at a
+  time. Its second tenth waits until every node drawn has brought its first,
+  and then takes turns with the parts of the graph not begun yet, the best
+  connected first. So a capped graph is an overview: several hubs, each with
+  some of what it joins, and the links between them. A store with more tags
+  than the cap still draws edges, and a list with more children than the
+  cap is one hub of the picture and not all of it. A node nothing joins is
+  kept last.
 - **A graph is a view node whose view is a renderer.** Its `sys.f.view`
   names the renderer, and its lens props are that renderer's params; the
   graphs a surface lists are the view nodes whose view is in the renderer
-  family (`familyViewNodesQuery`). The seeded "All mentions" graph
-  (`lens.all-mentions`) is one. `lens.renderer` is kept for the one graph
+  family (`familyViewNodesQuery`). The seeded "All connections" graph
+  (`lens.all-mentions`) is one, and stores no edge kinds, so it draws the
+  default ones (Trace and suggest → The kinds). `lens.renderer` is kept for the one graph
   view that hosts another renderer — a neighbourhood — and targets the
   renderer views (`viewFamilyTargetQuery`).
 - **A view node the UI makes is filed in the Views list** (`views`, seeded,
   user-editable like the Pinned list, because every new view writes a child
-  into it). Being a view node is its `sys.f.view`, never membership in that
-  list; a view node filed anywhere else is as much one.
+  into it). Deleted, it is made again by the page's next new view, in that
+  view's own write. Being a view node is its `sys.f.view`, never membership in
+  that list; a view node filed anywhere else is as much one.
 - **A frame's view is the first frame view node it names.** Which of the
   frame views (list, table, board, cards, list with detail) shows a frame's children, and with
   which settings (`sys.f.view.sort`, `…display`, `…colwidth`, `…pagesize`,
@@ -2131,22 +2200,48 @@ That is a port promise, not an adapter habit: each adapter runs `rankTx` inside
 its exclusion and reports the result as `StoreCommit.tx`, which is what the
 tail records and what a session's index applies.
 
-**A commit reads what it lands on, not the whole store.** An adapter keeps the
-state it last read or wrote — a `StoreState` (`@kb/model`): the nodes, each
-node's parent and the roots, moved by the transactions it commits — under the
-fingerprint that names that state. A commit whose base is that fingerprint
-settles its ranks against the kept state instead of decoding every node. A
-commit on any other base brings the kept state forward through the
-transactions other writers committed since, when the adapter can show its tail
-recorded every write between (SQLite, below); a base it cannot explain — a
-hand edit, a compacted tail, an earlier kb's write — is read in full. A commit
-that fails keeps nothing. The kept state is never the truth: the
-fingerprint decides which state a commit lands on, so "a commit after another
-writer's merges into what it left and settles against it" is a contract
-property every adapter runs, and dropping the kept state costs one read.
+**A commit reads what it lands on, not the whole store.** The node set between
+commits is one thing, a `StoreState` (`@kb/model`): the nodes by id, each
+node's parent and the roots, moved by the transactions a store commits. What
+it knows beyond the nodes is read off them when first asked and kept by every
+write after. Only where a hand edit left a child listed twice, or one that is
+no node, are the places read again after each write, until one mends it. An
+index keeps one as the stored half of its nodes (`NodeIndex.stored`), which
+readers get without `apply` (`StoredGraph`), and an adapter keeps one of the
+state it last read or wrote, under the fingerprint that names that state. A
+commit whose base is that fingerprint settles its ranks against the kept state
+instead of decoding every node. A commit on any other base brings the kept
+state forward through the transactions other writers committed since, when the
+adapter can show its tail recorded every write between (SQLite, below); a base
+it cannot explain — a hand edit, a compacted tail, an earlier kb's write — is
+read in full. A commit that fails keeps nothing. The kept state is never the
+truth: the fingerprint decides which state a commit lands on, so "a commit
+after another writer's merges into what it left and settles against it" is a
+contract property every adapter runs, and dropping the kept state costs one
+read.
+
+**A write is checked against what it reaches.** The checks every commit
+passes (`txIntegrityError`) read the state with the transaction laid over it
+(`TxOver`: what applying it would leave, read in place). A `StoreState` knows
+whether its outline is a forest, asked once and kept by every write that keeps
+one, so a transaction is checked by the nodes it writes, the subtrees it
+deletes and the ancestors of what it places. Only a transaction that breaks
+the forest, or a set that was never one (a hand edit), is read whole, to name
+what is wrong. `forest.property.test.ts` holds the answer to the one a
+reading of every node gives.
+
+**A guard asks for the nodes it is about.** A `StoreState` also answers the
+nodes of a type by text (`typedNamed`), the nodes that list a child
+(`parentsOf`) and the nodes that hold a field (`holding`). A commit guard or
+an interceptor asks for these through `ctx.index.stored` and does not walk
+`ctx.nodes`, so it costs an unrelated write next to nothing. A guard runs on
+every commit, so one that walks the store makes every edit cost the store.
+`write-reach.test.ts` counts the nodes each kind of write reads, with every
+bundled family's guards on, and holds the count under one bound in a store
+of thousands.
 
 `storeBenchmark(name, makeStore)` sits beside it and is measured the same way:
-the 50k-node first write, cold load, datom build, query, `kb set`-shaped commit
+the 50k-node first write, cold load, index build, query, `kb set`-shaped commit
 and interactive edit, printed and never asserted on — measured gates belong to
 Phase 4. Its phases are port-level, so the two adapters produce two columns of
 one table instead of two tables. The JSONL adapter's old read-versus-decode
@@ -2161,10 +2256,34 @@ which a caller's `WriteLockDeadline` may bring forward but never extend.
 Conflicts retry with capped, jittered exponential backoff. A transaction
 authored independently of the graph is checked again against the refreshed
 graph. Writes derived from it run their planner again, including decisions
-about whether to write at all. An exhausted lock wait returns its conflict
-to the caller.
+about whether to write at all. When the store has moved since a write was
+planned, that conflict is answered before anything else is asked of the
+write: over another state a sound plan can look broken (it lists a sibling
+another writer has just deleted), so it is planned again, never refused for
+it. An exhausted lock wait returns its conflict to the caller.
 A caller that supplies its own expected fingerprint gets one attempt against
 that state. A refusal from the planner reaches the caller immediately.
+
+**A store can go.** It can be removed, converted to another backend, or have
+another file put in its place while a long-running `kb ui` or `kb mcp` has
+it. The port promises that a commit that succeeds is in the store that is
+there. An instance whose store is gone refuses every load and commit in
+words (`goneStoreError`), its fingerprint is null and its tail does not
+describe a store, and it never makes the store anew: the host is started
+again to open what is there now. A file that comes back is the store again,
+or is refused still where that cannot be so (below). Each adapter keeps the
+promise its own way, and `storeContract` runs it over a removal, a
+replacement, a conversion, one there and back, a store put back in its
+replacement's place, and a commit that waits for its turn while the store is
+removed. An instance knows that a store was there from the moment one was
+found at its path, and `selectStore` tells it so, so a store that goes while
+a command is starting is not made anew either.
+
+A host answers a call it has no store for as being away, never as a refusal,
+since nothing was judged: `kb ui` answers 503, before the call or after a
+failure the missing store explains, and the page keeps what was written until
+kb is back ([`DESIGN-UI.md`](DESIGN-UI.md) → Replica sync). The reason is
+written once in the server's log, where the person who started it reads it.
 
 A tool outside kb's surfaces reaches the graph through `@kb/client`
 (`packages/app/client/README.md`): a fresh read, a query over it, and a commit
@@ -2194,8 +2313,7 @@ file is the format git already understands.
 
 - **Performance is a stated requirement**, and what the code does today is:
   read the whole file into one string, split on newlines, decode each line
-  through `Schema`; single-pass datom build; durable whole-file replace
-  (below). A commit reads and hashes the whole file, since its `base` must name
+  through `Schema`; durable whole-file replace (below). A commit reads and hashes the whole file, since its `base` must name
   those bytes, and replaces it whole; when the bytes are the ones this store
   last read or wrote, it merges into its kept state (above) and serialises only
   the nodes it writes, each node's line kept beside that state. What is left
@@ -2280,18 +2398,26 @@ file is the format git already understands.
     lock, against the fingerprint of the bytes it is about to merge into.
 - **Load is all-or-nothing**: a malformed or schema-invalid line fails the load
   with a line-numbered error and returns no nodes; load never rewrites the file
-  (same fail-closed posture as the pre-Schema `JSON.parse` loader). Unknown own
-  JSON properties on otherwise-valid nodes are preserved across decode so a later
-  commit cannot silently drop them.
+  (same fail-closed posture as the pre-Schema `JSON.parse` loader).
+- **A node keeps the keys this kb does not know**, its own and its values',
+  so an older kb that edits a node a newer one wrote writes it back whole.
+  `KbNodeSchema` says so itself, not the caller that decodes with it, so it
+  holds wherever a node is read: a store's rows, a tail's recorded
+  transactions, a client's commit, a migration's plan. `storeContract` holds
+  every backend to it, with the node read from the tail. The wire carries a
+  node with them too (`WireNodeSchema`), so a page that puts a deleted
+  node back puts all of it back.
 - **Fingerprint is the SHA-256 of the file's bytes** (`content-mark.ts`). The
   question is about content, so the answer is too: a same-length write inside
   one mtime tick — invisible to the size+mtime stat this used to be — moves it,
-  and so does any byte a decoder would ignore. A missing file is the empty
-  store and carries the empty store's mark; a file that cannot be read has
-  none. Load and commit both start from one read, so the `base` a commit
-  reports names exactly the bytes it merged into. The cost is a hash where a
-  stat was: measured by the store benchmark at roughly +10% on a 50k-node
-  commit, and noise at this repo's size.
+  and so does any byte a decoder would ignore. A file that is missing is the
+  empty store, with the empty store's mark, until there was one; then the
+  store is gone and has none, as a file that cannot be read has none. Another
+  file in its place is a hand edit, and is read as one. Load and commit both
+  start from one read, so the `base` a commit reports names exactly the bytes
+  it merged into. The cost is a hash where a stat was: measured by the store
+  benchmark at roughly +10% on a 50k-node commit, and noise at this repo's
+  size.
 
 ### SqliteStore — `.kb/kb.sqlite`
 
@@ -2301,7 +2427,7 @@ different container.
 ```sql
 CREATE TABLE nodes (id TEXT PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
--- plus nodes_rev_{insert,update,delete}: AFTER triggers that bump meta.rev
+-- plus nodes_rev_{insert,update,delete}: AFTER triggers that move meta.rev
 ```
 
 - `body` is **the same `canonicalJson(node)` string the JSONL writes**, one row
@@ -2312,12 +2438,17 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   the model does. `id` is the primary key because it is the identity the model
   already has.
 - **Decode is the JSONL decoder.** `decodeStoredNode` lives in `@kb/model`
-  beside `KbNodeSchema` and `nodeParseOptions`, and both adapters call it; the
+  beside `KbNodeSchema`, and both adapters call it; the
   JSONL loader adds line numbers, the sqlite loader adds the row id. "How a
   stored node becomes a `KbNode`" is one function, so unknown-key preservation
   and correlated `PropValue` validation cannot drift between backends. Load is
   all-or-nothing here too: one bad row fails the whole load with an
-  `invalid_input` naming that row's id.
+  `invalid_input` naming that row's id. A node in the form kb writes decodes to
+  itself, so it is taken without being built again. That form is read off
+  `KbNodeSchema` once (`decodedForm`), never written beside it, and a node in
+  any other form goes to the schema's decode, which builds it or refuses it.
+  `node-schema.property.test.ts` holds the two to one answer. The tails decode
+  the nodes of a recorded transaction the same way.
 - `.kb/kb.sqlite` is the committed file, the way `nodes.jsonl` is; `-wal` and
   `-shm` are derived and gitignored. A session opens a read-only handle until
   its first write. Closing that handle leaves a crashed writer's WAL available
@@ -2332,9 +2463,12 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   for the whole deletes → upserts → tail-record transaction. A second lock beside
   it would be two mechanisms for one concept, and the weaker one would be the
   one that lies.
-- **Fingerprint is `meta.rev`, and the database keeps it.** Triggers on
-  `nodes` (one per insert, update and delete; schema 3) bump it, so it moves for
-  every writer — this store, another process, a hand-run `sqlite3` — and on
+- **Fingerprint is `meta.rev`, and the database keeps it.** It is a count of
+  row changes and, after it, a few digits drawn at random for each
+  (`12-9f3a61c0`; schema 10), since the count alone would name two states
+  alike once a store is copied, converted or checked out. Triggers on `nodes`
+  (one per insert, update and delete) move it, so it moves for every writer —
+  this store, another process, a hand-run `sqlite3` — and on
   every commit that touches a row, including one whose content is
   byte-identical to what was there, where JSONL's content hash deliberately
   does not. It is also the tail's `mark`: one name for the state, as on JSONL.
@@ -2345,6 +2479,18 @@ CREATE TABLE meta  (key TEXT PRIMARY KEY, value TEXT);   -- schema_version, rev
   way to see a foreign writer, is a per-connection counter and fails exactly
   that. Null when the file does not exist, so an
   unopened store compares equal to nothing.
+- **A database file that moved is a store that is gone** (`DatabaseFile`).
+  SQLite writes on to a database, or a write-ahead log, that was removed or
+  replaced under it and says nothing. So the connection asks whether both are
+  still the ones at their paths (a few stats) before each read, and once more
+  when a commit is finished, before it is acknowledged. When another file
+  took the place and the store's log is still beside it, SQLite would read
+  that log into the new file. The connection keeps what it held in
+  `kb.sqlite.bak` first, since the log may hold the last writes, and puts
+  them in the store's own file too when it has it open to write. Then it
+  removes the log, so the new file is read as it is. From then on the store
+  is gone for every instance that had it, even when its first file is put
+  back: their log is not there. A migration leaves `kb.sqlite.bak` alone.
 - **Each tail row names the mark it began on** (`tx.base`; schema 7), beside
   the `mark` it left. A commit whose base is not the mark its kept state names
   brings the state forward through the rows the tail can show it committed
@@ -2382,7 +2528,7 @@ Presence rather than a config key because there is nothing else to configure —
 the answer is a single bit, the file that holds the data is the least
 surprising place to keep it, and a config file that disagreed with the tree
 would be a second source of truth for which store is real. Presence reads
-only each adapter's file list (`sqliteStoreFiles`); the SQLite adapter and
+only each adapter's own path (`sqliteStorePath`); the SQLite adapter and
 `bun:sqlite` load when a root selects it (`loadSqliteStore`), so a command on a
 JSONL root parses neither. Both present is an
 error rather than a precedence rule: a precedence rule would silently pick one
@@ -2434,14 +2580,38 @@ because a platform cannot be trusted to say what changed:
 The consumer never names a file: the `kb ui` server runs the stream and
 ingests each element.
 
+### A copy is not an edit
+
+What a store holds may be what no write of today could make: a value naming
+a node that was deleted since, or a list a hand edit left with a child
+twice. Copying it is not writing it. So a copy (a backup, a migration
+between adapters) is taken as it stands: `RootStore.fillEffect`, which each
+file-backed adapter has beside the port, puts every node and the tail's
+records into a store that holds nothing, in one act inside the adapter's
+exclusion, and checks, ranks and records nothing. `copyStore(from, to)`, each
+end a root and a backend, reads one state, fills an empty target with it and
+reads the target back. It keeps the copy only when it holds what the source
+held and the source is still in that state.
+
+Putting a backup back is a commit on the live store, but of a state a store
+held, so it is not judged as a new write is (`PersistOptions.restores`):
+only the sibling ranks are settled, as by every commit. `storeContract` holds
+every backend to all of it, over any set of nodes at all: any state a store
+holds can be copied, backed up and restored.
+
 ### Migrating between adapters
 
-`kb store migrate --to <jsonl|sqlite>`: load every node from the store that is
-present, commit them into the other, then delete the source's files
+`kb store migrate --to <jsonl|sqlite>`: copy the store that is present into the
+other backend (`copyStore`, above), then remove the source's files
 (`nodes.jsonl` + `.bak`, or `kb.sqlite` + `-wal`/`-shm`) so that presence stays
 unambiguous the moment the command returns. It refuses when the target already
 exists — that is the "both present" state the selector rejects, and the
-migration is not entitled to resolve it.
+migration is not entitled to resolve it. The removal is the source's own act
+(`RootStore.removeEffect`): under its write lock, and only while it holds what
+was copied. A write that landed since keeps the source and takes the copy
+back, and a write still waiting for the lock finds the store gone, so none
+lands in neither. A removal that fails takes the copy back only when the
+source is still there, so one store is left either way.
 
 It is a CLI command in `@kb/cli`, not an action in `@kb/operations`, and the
 reason is structural rather than a preference: `@kb/operations` is
@@ -2451,11 +2621,8 @@ constructing _both concrete adapters_ and deleting _their_ files; written
 against `EffectStore` alone it cannot name a single one of those things. The
 one place that legitimately knows both adapters exist is the composition root,
 so `migrateStore` lives beside `selectStore` in `@kb/runtime` and the CLI
-command is a thin surface over it. Its copy — read one state, commit it into
-an empty target, refuse a source written meanwhile, carry the tail — is
-`copyStore(from, to)`, each end a root and a backend; migrating is that copy
-into the root's other backend, then the removal, and a backup is the same copy
-into another root.
+command is a thin surface over it. A backup is the same copy into another
+root.
 
 ### Backups
 
@@ -2582,6 +2749,12 @@ the same way. The tail is read past a rev by `graph.changes`, which a caller
 uses to find the writes made for its via; compaction bounds how far back it
 reaches, so a reader that wants every one keeps up.
 
+And `callId`: the call's own id, when its caller gave it one (Action registry
+→ A call that is repeated), in a column schema 9 added the same way, with an
+index over it. `TxTail.holdsCall(callId)` answers whether a record here was
+committed by that call, and it is the one field the invoke core decides by.
+The tail contract holds both tails and the memory tail to it.
+
 **Reading past a rev in pages.** `TxTail.since(rev, page?)` reads the records
 after a rev, oldest first, and a `TxPage` bounds one read: at most `limit`
 records and `maxBytes` of their recorded ops, but never fewer than one, so a
@@ -2637,18 +2810,17 @@ further behind than the tail reaches gets `"snapshot-required"`, which is the
 answer the port already had.
 
 **Rev allocation is the store's exclusion.** Graph commits, virtual
-appends and tail adoption take the same adapter-owned write exclusion. The
+appends and a copy's tail take the same adapter-owned write exclusion. The
 tail allocates a revision only after entering it. Tail readers can still open
 a store without writing.
 
-**Migration carries the tail.** `kb store migrate --to` reads the source tail,
-commits the nodes, then `adopt`s those records into the target — revs
-preserved, marks re-stamped to the target (the source marks describe a store
-that is about to be deleted). A migration changes nothing a client can see, so
-it must not be the thing that forces every client into a snapshot. A source
-with no tail leaves the target the one record its own migration commit made,
-which is the truthful answer: the whole graph arrived in one transaction and
-nothing before it is known.
+**A copy carries the tail.** The source's records go into the target with the
+nodes, revs preserved and marked with the target's own state (the source's
+marks describe another store). A copy changes nothing a client can see, so it
+must not be the thing that forces every client into a snapshot. Records that
+did not describe the source (it was edited by hand since) are carried without
+a mark, so they do not claim to describe the copy, and a source with no tail
+leaves a target with none.
 
 **One contract test.** `logContract(name, adapter)` in `@kb/test-kit`, beside
 `storeContract`, run by both adapters: the empty tail, a commit's record, rev
@@ -2681,30 +2853,189 @@ same lane. One path to a client, whatever a node's provenance.
   `conflict` receipt) are designed in
   `docs/waves/2026-08-23/reports/r8-zerolang.md` §1 and **parked** — no
   action input accepts `expect` today.
-- The index is `DatascriptIndex` in memory on both, and the transaction log is
+- The index is `GraphIndex` in memory on both, and the transaction log is
   `StoreTxLog` over the store's own tail on both — durable on both, and the one
   thing sqlite buys there is atomicity with the node write rather than an
-  ordering argument. An SQL-backed `KbIndex` still needs an IR → SQL compiler
-  and is still a gap.
+  ordering argument. An SQL-backed `KbIndex` still needs a compiler from
+  a query to SQL and is still a gap.
 
 ## Query layer (horizontal)
 
-- `datascript` npm. Every load rebuilds a DataScript database from the current
-  nodes, then queries that value.
+- **kb's own datalog engine** is a package that stands alone, `@kb/datalog`:
+  the language, from text to `Program`, and the runs. It knows entities,
+  attributes and values, and none of kb's nodes. A host hands it the facts of
+  a graph, one relation for each attribute (`Facts`), functions of its own
+  (`Host`), and what it adds to the language (`Dialect`): which of those
+  functions a stored query may call, and the two attributes that list an
+  entity's members in their order. One check says what the facts promise
+  (`brokenPromises`), and each host's tests run it. Its
+  [README](packages/domain/datalog/README.md) says how to be a host, and how to
+  test it alone, swap it or take it out. A source file named below with no
+  folder is the package's.
+- **kb is its host** in `@kb/query`: its facts are the nodes (`NodeFacts`,
+  `index/node-facts.ts`), and its functions the `kb/` ones. The engine has no
+  database of its own, so nothing is copied into one. A relation reads a
+  node's values off the node, and keeps who holds a value only once a query
+  has looked a value up; a transaction moves the relations some query has read
+  and no others. So opening a store builds nothing, the first query pays only
+  for what it reads, and a write costs what it touches.
 - `kb query '<edn datalog>'` for raw power; pull API via `kb get <id> --depth N`.
-- **One parser, one compiler.** Every datalog surface — `kb query`, `kb run`,
+- **One engine, two ways in.** Every datalog surface — `kb query`, `kb run`,
   MCP `graph_query`, `rows` subscriptions over `/ws`, the page's engine
-  worker — hands its EDN to `runDatalog` on a `DatascriptIndex`, which is
-  `compile(parseEdn(edn))` then DataScript. The subset `parseEdn` understands becomes the kb IR
-  (`@kb/query`'s `ir.ts`); anything else passes through as `raw`, unchanged.
+  worker — hands its EDN to `answerDatalog` on a `GraphIndex`. `parseEdn`
+  reads the subset below into the IR (`ir.ts`), the part kb stores, edits
+  and prints back; anything else is `raw`, kept as written. `programOf`
+  reads either, over the inputs it is asked with, into the one `Program` the
+  engine runs, so a query is planned and answered the same whichever it is.
+- **What is read** (`edn.ts`) is EDN, with the values a query can hold. A `#_`
+  drops the value after it; a character (`\a`, `\newline`) is the text of that
+  one character; and a number is one however it is written (`12N`, `1.5M`,
+  `0x1F`, and `3/2`, which is 1.5). What has no value here is refused by name:
+  a tag (`#inst`), `##Inf`, a number with a 0 in front, and what Clojure's
+  reader adds to EDN (`'x`, `::x`, `#"x"`). A text that is not one value is
+  told what is wrong and at which line and column, in the same words on every
+  surface; the query builder's EDN tab says them while a person types.
+- **Beside its clauses**, a query says what it is given and what a row is.
+  `:in` names the inputs, each once, and a query of what they bind needs no
+  `:where`. One of them may be a pull's pattern, `(pull ?n ?p)`, as a list
+  (`[":node/id", {":node/child": 2}]`) or as its text, or the `n` of
+  `(min n ?x)`. `$` is the graph; `:in $g` calls it `$g`, and there is no
+  second one. `:with` names variables `:find` does not, which keep rows apart.
+  `:keys`, `:strs` or `:syms`, one of the three, names the values of a row,
+  which is then an object.
+- **What an answer is.** The distinct bindings of what `:find` names that
+  make every clause true, by datalog's definition and whatever order the
+  clauses are written in: the planner (`plan.ts`) runs the clause that
+  narrows most next, asks a clause that binds nothing wanted only whether it
+  holds, and waits to run a call, a rule, a `not` or an `or` until what they
+  read is bound. Clauses no order can satisfy are a `DatalogError`.
+- **One order.** An answer's rows stand in one order, which the graph and the
+  query decide and nothing else does: not the plan, nor how the graph came to
+  be as it is, nor which host answers. So a limit keeps the same rows
+  everywhere, and an edit moves no row it does not say something about. Of
+  two rows, the first difference decides (`rows.ts`):
+  1. The place of a listed child, for each `children` clause of `:where`
+     itself, as written: its parent, by id, then where the parent lists it.
+  2. The nodes `:find` names, left to right, by id (code units, as ids are
+     compared everywhere). A name is a node's when a pattern of `:where`
+     itself reads a fact of it (`?n` in `[?n :attr v]`) or is given its
+     `:node/id`. They come before other values, so a column of texts or of a
+     field's values, wherever it is added, and an edit of one leave the rows
+     where they are.
+  3. The other values `:find` names, left to right: `false` before `true`,
+     numbers by size, texts by code unit, a vector by its length and then
+     item by item, and a set or a map as the vector of what it holds, which
+     it keeps in this order. Where kinds differ: nothing, booleans, numbers,
+     texts, nodes, vectors, sets, maps, patterns.
+
+  A row found more than once stands where it stands first, and a find of one
+  row or one value (`[?a ?b]`, `?x .`) is the first row. Rows with an
+  aggregate stand by what each agrees on, after the place of the first
+  listed child it sums up; the values it reads are in this order too, so
+  `collect` lists them so. Inside a pull, an attribute's values are in the
+  order their node states them, derived ones (`:node/mentions`) and the
+  nodes a reverse attribute finds (`:node/_child`) by id. A reader that
+  shows rows in an order of its own (a view's sort) sorts them, and the rows
+  it holds equal keep this one.
+- **Values.** A node is a value of its own kind, never equal to a number or
+  a text, and a caller gets it as its id. A ref to no node is its id as
+  text. A lookup ref, `[:node/id "x"]`, is the node it names where a clause
+  writes a value, and matches nothing when there is none. An input is read as
+  if written in its variable's place, an object as a map, null as nil. What
+  `:in` or a call's answer is taken apart into has to fit it: `[?a ?b]` takes
+  a list no shorter than itself, and `[?x ...]` a list, a set, a map as its
+  pairs, or nothing; either may stand inside the other. An input that does
+  not fit is refused, and so is the answer of a call of constants alone.
+  Texts, numbers and booleans compare within their kind; two values of
+  different kinds are not equal and in no order, so a comparison of them
+  does not hold and is not an error. A keyword is its text, `":node/id"`. A
+  vector, a set or a map is told from another by what it holds, and a caller
+  gets a set as a list and a map as an object. A function given what it has no answer
+  for (a number where it reads text, a division by zero) gives none, and the
+  clause does not hold; one written wrong (an unknown name, an argument too
+  few or too many) is a `DatalogError`, and is told how the call is written.
+- **Rules** (`%`) are tabled (`rules.ts`): a call keeps the rows found for its
+  arguments and is asked again when a call it reads gains one, so recursion
+  ends on any graph, cycles included, in either order of a rule's clauses. A
+  head names its arguments, each once. One a body only reads, as `(> ?a 2)`
+  does, has to be bound where the rule is asked, and `(up [?a] ?b)` says so of
+  `?a`, as `(or-join [[?a] ?b] …)` does. A rule that negates itself has no
+  answer to grow to and is refused.
+- **Pull.** `(pull ?n […])` answers a node as a tree of what the pattern
+  names: an attribute, from either end; `*`, each attribute the pattern does
+  not name itself; `{attr […]}`, the nodes it holds, each by a pattern of its
+  own; and `{attr ...}` or `{attr 2}`, each by the same pattern, as far as
+  they lead or so many times. What a node has one of, as its `:node/text`, is
+  answered as it is, and what it may have more of as a list. A recursion that
+  meets a node again under itself stops at its id. `(attr :as "name" :limit 2
+  :default 0)` says what the answer calls it, how many values are read (every
+  one, unless it says) and what stands where there is none; of two items
+  answered under one name, the later that finds something stands. An option
+  that is written wrong is refused.
+- **The dialect** is datalog as DataScript and Datomic write it: a query a
+  person writes from what they know of either is answered, and a form kb
+  does not take is refused by name. It was checked against DataScript 1.8.1,
+  whose own tests say 441 things of queries, rules, pulls and how each is
+  read that one graph of nodes can be asked. kb answers 361 of them as
+  DataScript does, counting a row of one value, and a field's list of one,
+  as that value; and each of the other 80 as a row here says. That is a
+  record of what was tested and no promise to follow DataScript, which kb
+  does not depend on. What kb promises is its own: a query a released kb
+  answered goes on being answered the same, a function that has shipped
+  stays, and one that has to change is a migration a person previews
+  ([Data-plane freedom](CLAUDE.md#data-plane-freedom)).
+
+  kb adds the attributes of a node (`:node/child`, `:node/mentions`,
+  `:node/is` …), one order of an answer's rows, `collect`, `(reach …)` and the
+  kb functions. Where the two differ, each with a case in the corpus that
+  `design.test.ts` holds this table to:
+
+  | in a query | here |
+  | --- | --- |
+  | `[(> ?n 0)]` | a node is no number, and an answer gives it as its id |
+  | `(pull ?n [:node/text]) :in $ ?n` | nor is a text a node: `[:node/id "a"]` names one, and as an input `[":node/id", "a"]`, which is answered as its id |
+  | `[[:node/id "zz"] :node/text ?t]` | a lookup ref that names no node matches nothing, and is not refused |
+  | `[(< 1 "a") ?v]` | values of two kinds are not equal and in no order, and `sum` and its like read the numbers alone |
+  | `[?n :f/est nil]` | nil is no value, and a clause that asks for it is refused |
+  | `[?n :f/parent ?n]` | a variable is one value, in one clause as in two |
+  | `[(/ 12 0 3) ?x]` | a function has no answer for some values, and the clause does not hold for them |
+  | `[(quot 7 2 3) ?x]` | a call of too few arguments or too many is refused, and none is dropped |
+  | `[(?p ?v)]` | a call names its function: a variable holds none |
+  | `[?n ?a _ _]` | a pattern has three places: a fact does not say which transaction it came with |
+  | `:in $ $old` | there is one graph, and no second source |
+  | `(or-join [[?n]] [?n :f/est 3] [?n :f/est 5]) [?n :node/id _]` | clauses wait for what they need, in whatever order they are written |
+  | `(not [_ :f/est 99])` | an `or`, a `not` or a rule may name no variable, and is asked whether it holds |
+  | `(up _ ?b)` | a rule is refused without what its head says has to be bound |
+  | `(nope ?a)` | a rule that is not given, or a variable nothing binds, is refused whatever the graph holds |
+  | `:limit 1` | a section the dialect does not have is refused, and not passed over |
+  | `?id .` | an answer is rows: one value is one row, and so is `[?id ?t]` |
+  | `[?c :node/_child ?p]` | a clause names an attribute from its other end too, as `missing?`, `get-else` and a pull do |
+  | `(pull ?n [:f/status])` | a node that is not followed is its id, and no map |
+  | `[:f/_est (:node/text :limit 1)]` | a pull is not held to what a field may hold |
+  | `(pull ?n [:f/many])` | a pull without a limit reads every value, and not the first 1000 |
+  | `{:f/parent ...}` | a recursion stops at a node it meets again under itself |
+  | `[* (:node/id :as "id")]` | an id is an attribute like another, so `*` leaves it out where it has an alias |
+  | `(:node/text :as "title") (:node/text :as "name")` | an attribute is answered under each alias it is given |
+  | `(:node/text :as 1)` | an alias is a text or a keyword |
+  | `((:f/count :limit 2) :default 0)` | a pull's options stand side by side, not around one another |
+  | `(:node/text :xform count)` | a pull has no `:xform`: a clause can compute from what it finds |
+  | `["*"]` | a text is a text, in a pull too: `*`, `...` and `limit` are written bare |
+- **Proof.** Each quirk of the dialect is a case of a `datalog-*corpus.ts`,
+  with the reason wherever kb answers otherwise than DataScript, whose answers
+  the cases were recorded from. The law is `datalog.test.ts`'s property: any
+  query over any graph answers what datalog's definition gives, in the one
+  order (`reference-datalog.ts`: every fact tried against every binding, no
+  index and no plan). That kb's graph is still such a graph after any edits is
+  `@kb/query`'s `facts.property.test.ts`.
 - The index definition (`IndexOptions`: derived references and clock) belongs
   to the query port. Adapters and hosts read that one type. A full query
-  index can replace its derived references with `setDerived`: it preserves
-  stored/virtual nodes and ids, rebuilds facts and point reads, advances its
+  index can replace its derived references with `setDerived`: it keeps its
+  stored and virtual nodes, forgets the facts and references it read by the
+  old definition, advances its
   generation and forgets cached answers. Session seed reconciliation belongs
   to the runtime, shared by opening and refreshing a running session.
 - **Two halves, one owner.** An index is its node set and point reads
-  (`NodeIndex`: `getNode`, `referencesOf`, `storedNodes`, text search, the
+  (`NodeIndex`: `getNode`, `referencesOf`, `stored`, text search, the
   generation), and the datalog engine over them (`KbIndex extends
   NodeIndex`). Every session holds the first half where its writes run
   (`KbContext<NodeIndex>`, the `KbCtx` service), so a write reads the nodes it
@@ -2724,36 +3055,59 @@ same lane. One path to a client, whatever a node's provenance.
   `[?p :node/child ?c] [?p :node/child-order ?o]`, one `children` clause
   that projects one row per child (its `?o` is not bound, so a find naming
   it has no column); calls `[(f arg…)]` and `[(f arg…) ?out]` to a closed
-  set, `PREDICATES`: `=`, `not=`, `<`, `<=`, `>`, `>=`,
+  set: `PREDICATES`, which is `=`, `not=`, `<`, `<=`, `>`, `>=`,
   `clojure.string/includes?`, `clojure.string/starts-with?`,
-  `clojure.string/ends-with?`, `missing?` (whose `$` and attribute keyword
-  are arguments of their own), and the kb functions (below); and
-  `(or …)`/`(or-join [?v…] …)`, whose branches are conjunctions written
-  `(and …)` when they are more than one form, and `(not …)`/`(not-join
-  [?v…] …)`, over the same clauses at any depth. Scope follows DataScript:
-  a plain `or`'s branches share the variables around them, an `or-join`
-  shares its join vector (what a branch says of a join variable reaches the
-  scope; its other variables stay private to the branch), a `not` or
-  `not-join` binds and types nothing outside it; a find column's type is
-  read from that scope (`ir/scope.ts`). The find spec is kept as written.
-- **kb functions** are the predicates DataScript lacks, namespaced `kb/` and
+  `clojure.string/ends-with?` and `missing?` (whose `$` and attribute keyword
+  are arguments of their own), and the functions the host's `Dialect` names,
+  which are the kb functions (below); and `(or …)`/`(or-join [?v…] …)`, whose
+  branches are conjunctions written `(and …)` when they are more than one
+  form, and `(not …)`/`(not-join [?v…] …)`, over the same clauses at any
+  depth. Scope (`scope.ts`): a plain `or`'s branches share the variables
+  around them, an `or-join` shares its join vector (what a branch says of a
+  join variable reaches the scope; its other variables stay private to the
+  branch), a `not` or `not-join` binds nothing outside it. The find spec is
+  kept as written.
+- **What a query may call**: the forms below and the kb functions after them,
+  written as here. An `[argument]` may be left out, an `argument…` is any
+  number of them, none included, and a `[key value]…` any number of pairs.
+  Each is stated once, beside its code (`functions.ts`, `aggregates.ts`), and
+  `design.test.ts` holds this table to it.
+
+  | written | answers |
+  | --- | --- |
+  | `(= x more…)` `(== x more…)` `(not= x more…)` `(!= x more…)` `(identical? a b)` | whether they are all one value; for `not=` and `!=`, whether they are not |
+  | `(< x more…)` `(<= x more…)` `(> x more…)` `(>= x more…)` `(compare a b)` `(min x more…)` `(max x more…)` | their order; `compare` is a number below, at or above 0, and `min` and `max` are the least and the greatest |
+  | `(+ n…)` `(- n more…)` `(* n…)` `(/ n more…)` `(quot n by)` `(rem n by)` `(mod n by)` `(inc n)` `(dec n)` | arithmetic, as Clojure folds it: `(/ 12 2 3)` is 2 and `(/ 2)` is 0.5 |
+  | `(zero? n)` `(pos? n)` `(neg? n)` `(even? n)` `(odd? n)` `(true? x)` `(false? x)` `(nil? x)` `(some? x)` `(not x)` `(and x…)` `(or x…)` | tests; only `false` and `nil` are false |
+  | `(identity x)` `(ground x)` `(untuple xs)` | the value itself, to bind it or take it apart |
+  | `(vector x…)` `(list x…)` `(tuple x…)` `(range [start] end [step])` `(set xs)` `(hash-map [key value]…)` | a vector, the set of what is in one, or a map of the pairs |
+  | `(count xs)` `(empty? xs)` `(not-empty xs)` `(contains? xs key)` `(get xs key [otherwise])` | about a text, a vector, a set or a map; the key of a text or a vector is a place in it, from 0, and of a set what it holds |
+  | `(str x…)` `(pr-str x…)` `(print-str x…)` `(subs s start [end])` `(clojure.string/blank? s)` `(clojure.string/includes? s sub)` `(clojure.string/starts-with? s sub)` `(clojure.string/ends-with? s sub)` `(clojure.string/lower-case s)` `(clojure.string/upper-case s)` `(clojure.string/trim s)` | texts; `pr-str` writes a value as EDN, `print-str` with its texts bare |
+  | `(keyword [ns] name)` `(name s)` `(namespace s)` | a keyword, and its parts: `(name :f/status)` is `"status"` |
+  | `(re-pattern pattern)` `(re-find pattern s)` `(re-matches pattern s)` `(re-seq pattern s)` | the first match, the whole text as one, or every match; with groups, a match is a vector. A pattern is a text, its flags in front (`"(?i)step"`) |
+  | `(missing? $ node attr)` `(get-else $ node attr otherwise)` `(get-some $ node attr more…)` | what a node holds, or by `:node/_child` what holds it; of several values, the least |
+  | in `:find`: `(count ?x)` `(count-distinct ?x)` `(distinct ?x)` `(collect ?x)` `(sum ?x)` `(avg ?x)` `(median ?x)` `(variance ?x)` `(stddev ?x)` `(min [n] ?x)` `(max [n] ?x)` | one value of each group: the variables found outside an aggregate |
+
+  Left out on purpose, and refused with the reason: `rand`, `rand-int` and
+  `sample`, since an answer is remembered and given again, so a question has
+  one; `complement`, since a function is no value; `type` and `meta`, since
+  a value has neither; `array-map`, `prn-str`, `println-str` and `-differ?`,
+  since another function says the same. Any other name is unknown, and the
+  refusal says the nearest one kb knows, if one is near.
+- **kb functions** are the predicates kb adds to datalog, namespaced `kb/` and
   written as ordinary calls, so a stored query reads as datalog:
   `(kb/includes? s sub)` and `(kb/includes-ci? s sub)` (substring, keeping
-  case and ignoring it, false unless both are strings, where
-  `clojure.string/includes?` throws on a value that is not one); `(kb/today)` and `(kb/date-in-days n)`, a civil date
+  case and ignoring it); `(kb/today)` and `(kb/date-in-days n)`, a civil date
   `YYYY-MM-DD` in the run's time zone, as date fields hold them; and
   `(kb/instant-now)` and `(kb/instant-days-ago n)`, an instant in UTC as
-  `currentIso` writes `created`/`edited`. Offsets are whole days. `compile`
-  rewrites each call to a function input, `?__kb_fn_<name>` appended to
-  `:in` after every other slot, and joined into the vector of every
-  `or-join` and `not-join` that calls it (a `-join` sees only the variables
-  it names), and reports which it named; it never builds them, so it stays
-  pure. Only that closed registry (`KB_FUNCTIONS`)
-  resolves a `kb/` name, so a stored query cannot call a host function kb
-  did not register; an unknown one keeps the query `raw`.
-- **One clock sample per run.** The executor builds the closures
-  (`kbFunctions(sample)`) over one `ClockSample` (`nowMs`, `timeZone`)
-  taken when the run starts, so every condition in a query agrees on "now".
+  `currentIso` writes `created`/`edited`. Offsets are whole days. Only that
+  closed registry (`KB_DIALECT`, `ir/kb-dialect.ts`) resolves a `kb/` name, so
+  a stored query cannot call a function kb did not register; an unknown one
+  keeps the query `raw`. The engine knows none of them by name: a run is
+  handed them (`kbFunctions`).
+- **One clock sample per run.** The index builds the functions for each run
+  (`kbFunctions`) over one `ClockSample` (`nowMs`, `timeZone`), taken when
+  the first of them asks, so every condition in a query agrees on "now".
   The sample comes from the index's `clock` (`IndexOptions`), which the host
   binds to Effect's `Clock` and `DateTime.CurrentTimeZone` through
   `@kb/model`'s `clockSampler`: the runtime's session (`sessionOver`, so the
@@ -2762,57 +3116,53 @@ same lane. One path to a client, whatever a node's provenance.
   clocked function takes no sample, and an index built without a clock
   refuses a clocked one by name. The server answers a thin client's query
   in its own zone (GAP [[01M5E2YBN75HF5C8HZPG62CAJH]]).
-- **A clocked answer holds for a while.** An answer that read the clock
-  says until when it holds (`answerDatalog`'s `holdsUntilMs`,
-  `holdsUntil`): until the sample's next local midnight when it read a
-  civil date, `INSTANT_REFRESH_MS` (a minute) on when it read an instant,
-  the earlier when both; an answer that read none holds until the graph
-  moves. A reader that keeps answers (the page's, `DESIGN-UI.md` → Replica
-  queries) asks again then.
+- **A clocked answer holds for a while.** A function a host lends the engine
+  may say until when its answer holds (`HostFunction.until`), and an answer
+  holds as long as the least of those it called (`answerDatalog`'s
+  `holdsUntilMs`). For kb's it is until the sample's next local midnight when
+  it read a civil date, `INSTANT_REFRESH_MS` (a minute) on when it read an
+  instant, the earlier when both; an answer that read none holds until the
+  graph moves. A reader that keeps answers (the page's, `DESIGN-UI.md` →
+  Replica queries) asks again then.
 - **A run's read set.** An index remembers each answer it gives
-  (`DatascriptIndex.answerDatalog`, by query text) with what the run that
-  made it read (`readSetOf`, `index/read-set.ts`), and runs the query again
-  only when a transaction since then touched that, or a clocked answer's
-  time is up. Every host's reader is served by it: the page's engine
-  worker, the server's `rows` subscriptions, the CLI.
-  - *What is read.* A read set is datom patterns, not rows: each clause the
-    run evaluated (`[?e :attr v]`, a `children` clause's
-    `:node/children`, a `reach` edge and the node test of its hops, a
-    `missing?` attribute, a pull's attributes), narrowed to the entities and
-    values its conjunction allows. `[?t :node/id "x"]` narrows `?t` to that
-    node; a predicate between a variable and constants (`=`, `not=`, `<` …,
-    the string tests, `kb/includes?`, `kb/includes-ci?`) narrows its values,
-    answering "may match" wherever JS and DataScript could disagree. So a
+  (`GraphIndex.answerDatalog`, by query text) with what the run that made it
+  read (`readSetOf`, `read-set.ts`), and runs the query again only when a
+  transaction since then touched that, or a clocked answer's time is up. Every
+  host's reader is served by it: the page's engine worker, the server's `rows`
+  subscriptions, the CLI.
+  - *What is read.* A read set is patterns of facts, not rows: each clause of
+    the query (`[?e :attr v]`, a `children` clause's
+    `:node/child`, a `reach` edge, a `missing?` attribute, a pull's
+    attributes), narrowed to the nodes and values the rest of its
+    conjunction allows. `[?t :node/id "x"]` narrows `?t` to that node; a
+    test between a variable and constants (`=`, `not=`, `<` …, the string
+    tests, `kb/includes?`, `kb/includes-ci?`) narrows its values. So a
     node's text, a children list, a tag's members (`sys.f.type` valued at the
     tag) and a node's backlinks (`:node/mentions` valued at it) are each a
     narrowed pattern.
   - *Negative reads.* Because the set is the clauses and not what they
     found, "no node has X" (`not`, `missing?`, a constant naming a node
-    that does not exist) is a pattern like any other, and the datom that
+    that does not exist) is a pattern like any other, and the fact that
     would make it true matches it.
-  - *Matching.* A transaction's change set is the datoms it adds and
-    retracts (an entity retracted whole is every datom it had), by
-    attribute; an answer whose read set one of them matches is forgotten.
-    The virtual set's delta (`withVirtual`, a saved-query file added,
-    edited or removed) is matched as a transaction is. A rebuild (a
-    first-seen attribute, `rebuild`) forgets every answer, and so does an attribute that holds a ref for the first
-    time: a run revives that attribute's values as nodes, whichever entity
-    holds them. A run that revives a field's value as a node reads every
-    node's id, since that value names a node only while the node lives.
-  - *Soundness.* DataScript runs a conjunction in written order, and a
-    string that reaches an entity slot makes the run throw, so a narrowing
-    applies only to the clauses after the one that makes it — except a
-    predicate's test, which also narrows the pattern just before it when
-    that pattern binds its variable. `[?n :node/id ?id]` is dropped when
-    another clause of its conjunction already has `?n` as its entity: an
-    entity's id datom comes and goes with all of its others. The law —
-    after any edits, a remembered answer is what a run over the same db
-    answers, errors included — is `read-set.test.ts`'s property, over the
-    builder's conditions, the repository's queries and hand-written edge
-    cases.
-  - *Everything.* A raw query, a caller's rules (`%`), a pull of `*`, of a
-    reverse attribute or of a nested pattern, or more than `MAX_READS` clauses reads everything:
-    any transaction forgets it. A query with inputs is never remembered.
+  - *Matching.* A transaction's change set is the facts it adds and
+    retracts, by attribute, and the index's relations report them as they
+    move; an answer whose read set one of them matches is forgotten. A value
+    whose place among its node's values changes is a changed fact too, since
+    an answer lists them in that order: a child moved under its parent. A ref
+    whose target appears or goes is a changed fact of the node that holds
+    it. The virtual set's delta (`withVirtual`, a saved-query file added,
+    edited or removed) is matched as a transaction is. Replacing the node
+    set (`rebuild`, `setDerived`) forgets every answer.
+  - *Soundness.* A narrowing holds wherever it is written, since a
+    conjunction has no order. `[?n :node/id ?id]` is dropped when another
+    clause of its conjunction already has `?n` as its entity: a node's id
+    comes and goes with all of its other facts. The law — after any edits, a
+    remembered answer is what a fresh run answers, errors included — is
+    `read-set.test.ts`'s property, over the builder's conditions, the
+    repository's queries and hand-written edge cases.
+  - *Everything.* A caller's rules (`%`), an attribute that is a variable, a
+    pull of `*`, or more than `MAX_READS` clauses reads everything: any
+    transaction forgets it. A query with inputs is never remembered.
   - *Bounds.* `KEPT_ANSWERS` (256) answers, least recently asked forgotten
     first, none over `KEPT_ROWS` rows; a read set is the size of its query.
     A live reader can retain its answer for the duration of the
@@ -2832,12 +3182,12 @@ same lane. One path to a client, whatever a node's provenance.
     edit, per query.
 - **Printed back canonically.** `printEdn` writes an IR as stored EDN, the
   inverse of `parseEdn` on the IR's canonical domain (`isCanonicalIr`: the
-  values `parseEdn` produces): the head on one line, each `:where` clause on
-  a line of its own in IR order, one space between forms, strings escaped
-  as EDN escapes them, numbers as `String(n)` prints them. Its laws are
-  `@kb/query`'s print-then-parse and parse-then-print properties. It is for
-  storage and for showing a person a query; `compile` is what runs one, and
-  a `raw` query is never printed.
+  values `parseEdn` produces): the head on one line, each `:where` clause on a
+  line of its own in IR order, one space between forms, strings escaped as EDN
+  escapes them, numbers as `String(n)` prints them. Its laws are
+  `@kb/datalog`'s print-then-parse and parse-then-print properties. It is for
+  storage and for showing a person a query; running one never prints it, and a
+  `raw` query is never printed.
 - **Conditions** (`ir/conditions.ts`) are what a person can say about which
   nodes a query answers, without writing datalog: one vocabulary over the
   IR, owned here and not by any UI. The subject of every condition is the
@@ -2860,13 +3210,18 @@ same lane. One path to a client, whatever a node's provenance.
   ?id] …]`: `?n` bound first so every negation finds it bound, every `or`
   and `not` the `-join` form over `[?n]` with variables of its own, a
   negated row `not-join` over its positive one, and a node value matched
-  from the node (`[?v :node/id "x"] [?n :f/status ?v]`): bound the other
-  way, a value that is a string — a text, a dangling ref — reaches the
-  entity slot, and DataScript throws. `lift` is all or nothing: it reads a
-  query by structure, whatever its variables are called, and accepts the
-  reading only when lowering it back is alpha-equivalent to the query
-  (`alphaEquivalent`: a scope-respecting bijection of variables, the same
-  clauses in the same order, the same constants), so lifting a query and
+  from the node (`[?v :node/id "x"] [?n :f/status ?v]`). `lift` is all or nothing: it reads a
+  query as `lowerIr` would write it (`arranged`, `ir/arrange.ts`): each
+  condition's clauses together and in the order its row lowers to, whatever
+  order they were typed in, a value nothing reads as `_`, a plain `or` or
+  `not` that shares only `?n` as the `-join` over it, and no clause that only
+  asks for what every node has (its text, its dates). The clauses of a
+  conjunction hold together in any order, so a query that runs answers the
+  same nodes arranged. Lift then reads it by structure, whatever its
+  variables are called, and accepts the
+  reading only when lowering it back is alpha-equivalent to the arranged
+  query (`alphaEquivalent`: a scope-respecting bijection of variables, the
+  same clauses in the same order, the same constants), so lifting a query and
   writing it back never changes what it asks; otherwise it says why.
   Different trees can lower to one query, so lift answers the canonical one
   (`canonicalConditions`: an `all-of` is spliced into its parent, an empty
@@ -2874,7 +3229,7 @@ same lane. One path to a client, whatever a node's provenance.
   branch, branches that are each one `is` on one field are one multi-value
   row, a `none-of` of one row with an operator form is that form). Its
   laws — lower then lift is the identity on canonical conditions, lift is
-  blind to renaming, lift loses nothing — are `@kb/query`'s
+  blind to renaming and to the order of the clauses, lift loses nothing — are `@kb/query`'s
   `conditions.test.ts` properties, with a semantic example per row on kb's
   index. The model has a second placement, a view's
   narrowing of its frame's rows ([View nodes](#view-nodes) → a view's
@@ -2882,43 +3237,36 @@ same lane. One path to a client, whatever a node's provenance.
   `ConditionGraph` (a node lookup, each derived relation as the index
   derives it — the references, what a node is — and the run's clock
   sample); `evaluate.test.ts` holds it to
-  `compile(lowerIr(…))` on generated graphs, node for node. The design and
+  the query `lowerIr(…)` on generated graphs, node for node. The design and
   its review:
   [`docs/brainstorms/2026-10-20-query-builder`](docs/brainstorms/2026-10-20-query-builder/README.md).
-- **What a match requires** (`ir/requirements.ts`, `requirementsOf`) is
+- **What a match requires** (`ir/requirements.ts`) is
   the conditions read the other way: not which nodes hold them, but what a
-  new node must carry to hold them. It reads the canonical list's top-level
+  new node must carry to hold them. `requirementsOf` reads the canonical
+  list's top-level
   rows, ANDed, and nothing else, because only those say one thing a write
   can do: `has-tag` gives the tag; `field-is` with one value gives the
   value (a node or a literal as it is; a `label` read by the field: one of
   its options or a node whose id it is, for a field that holds nodes, else
-  the literal of the field's type); `child-of` gives the parent. Every
-  other row and group (a negation, a choice between values or branches, a
-  range, a text match, a reach) is a condition a write cannot choose for a
-  person: it is counted as `unmet` and left alone, never guessed at. Two
-  rows that ask for different single values of a one-value field, or two
-  parents, are unmet too. `requirementsOf` is pure; its law, in
-  `requirements.test.ts`, is that a node made with what it gives holds
-  every condition it did not count unmet (`conditionsMatcher`).
+  the literal of the field's type); `child-of` gives the parent. It proposes
+  nothing for any other row or group, nor for two rows that ask for different
+  single values of a one-value field, or two parents. Then the node made with
+  that is asked whether it holds every condition (`unheld`, over
+  `conditionsMatcher`). It holds more than it was given: a negation, a field
+  left empty, a text or a value its own input has. A condition it does not
+  hold is one a write cannot choose for a person (a choice between values or
+  branches, a range, a text, a reach), so the node is not made and the
+  refusal names it: nothing is guessed at, and nothing is added that its query
+  would not answer. A query that shows more than the node (`[:find ?id ?text
+  …]`) is read by its first column, which its rows are (`readMatch`); one
+  whose conditions cannot be read is refused too. The laws, in
+  `requirements.test.ts`: a node made of tags, one value of each field and
+  one parent holds the conditions that ask for them, and `unheld` names
+  nothing exactly when the query answers the node.
   `node.add`'s `matching` (a query node) adds what its query requires,
-  so `kb add "…" --matching <query>`, an MCP call and the page's "+ Add"
+  so `kb add "…" --matching <query>`, an MCP call and the page's add row
   in a query's results or a view's group make one node one way
-  (DESIGN-UI.md → Adding to a frame). The receipt says how many
-  conditions were left unmet; a query that does not lift requires nothing
-  and is one unmet condition, so a caller can say the node may not show.
-- **A stored number stays a number.** DataScript still represents a ref
-  as its target's engine entity id. The index allocates entity ids from
-  outside the numbers held by the graph. It relocates a live entity and
-  rebuilds its datoms if a write takes that entity's number. This keeps
-  scalar comparisons and arithmetic in the engine, excludes numbers from
-  field-to-entity joins, and makes both look up the graph's stable node ids.
-  For a query in the IR subset only node-ref find positions are revived into
-  node ids: a variable the IR types as a node, or one bound as the value of
-  a field attr that holds refs somewhere in the data (the index's `refAttrs`).
-  A numeric field literal in the IR matches a scalar, so it also excludes
-  matching entity ids when that number is absent from the graph. An
-  aggregate stays numeric. A raw query still revives numeric results that
-  are live entity ids, which can include integers it computed itself.
+  (DESIGN-UI.md → Adding to a frame).
 - **Transitive reach** is a `:where` clause in that subset, written as a rule
   call so the EDN stays valid datalog:
 
@@ -2929,45 +3277,31 @@ same lane. One path to a client, whatever a node's provenance.
 
   `<edge>` is any node-valued attribute: `:node/mentions` (the reference
   relation, any carrier), `:node/owner` (who seeds it), `:node/is` (each
-  tag it is), `:node/child`, or
-  `:f/<fieldId>` for a ref field. A find position bound as the value of a
-  derived attribute is a node, as one bound by `:node/child` is.
-  A list headed `reach` with a keyword in the edge slot is this form. If it is
-  malformed (an end that is not a variable, a bound that is not a positive
-  integer, extra arguments) in a query the subset otherwise covers, that is a
-  `DatalogError` naming `reach` (`invalid_input`), not a `raw` fallback. In a
-  query that is `raw` anyway (below), it is raw like the rest. Without the
-  keyword it is an ordinary rule call.
+  tag it is), `:node/child`, or `:f/<fieldId>` for a ref field.
+  A list headed `reach` with a keyword in the edge slot is this form, in any
+  query. Malformed (an end that is not a variable, a bound that is not a
+  positive integer, extra arguments), it is a `DatalogError` naming `reach`
+  (`invalid_input`). Without the keyword it is an ordinary rule call.
   `?from` and `?to` are variables, and either end may be the bound one:
   `(reach ?me :f/parent ?anc)` walks up a lineage, `(reach ?d :f/parent ?me)`
   walks down it. Each step and each result is a node: a dangling ref (kept
   as its id string, see Data model), a string, a bool or a number stored
-  in the field is neither followed nor returned. A cycle terminates, because the unbounded form is a set fixpoint and the
-  bounded form counts hops. The compiler owns the recursive rules it emits
-  (private `__kb_reach_<n>` names, so a caller's own rule cannot collide):
-  `%` is added to `:in` when the query does not declare it, and when it does,
-  the emitted rules are appended to the rules string the caller passes there.
-  The engine is DataScript's recursive-rule evaluation, which is superlinear
-  in path length; a lineage of hundreds of hops is seconds, not milliseconds.
+  in the field is neither followed nor returned. It is a breadth-first walk
+  (`reach.ts`) that visits a node once, so a cycle terminates and a lineage
+  costs its length.
   Path reconstruction and a minimum hop count are not in the form: a path is
   not a datalog relation, and a hop counter on the unbounded form would not
   terminate on a cycle. Paths are the graph family's, over the edge
   projection ([Trace and suggest](#trace-and-suggest)). `reach` works
-  wherever a clause may stand, inside `or` and `not` too: the compiler
-  collects every one and emits its rules. It is recognised only in a query the
-  subset covers whole; one construct outside it (a function outside
-  `PREDICATES`, `_` as an entity, `:with`) makes the query `raw`, well-formed
-  or malformed `reach` included, and there `reach` is an ordinary rule call
-  that no rules define (GAP [[01M39X8RPQBWFVDNG77BB3ZCMH]]).
+  wherever a clause may stand, inside `or` and `not` too.
 
   ```bash
   kb query '[:find ?id :where [?r :node/id "n.root-a"] (reach ?r :node/mentions ?n) [?n :node/id ?id]]'
   ```
 
-- Query failures are typed at the action boundary: errors thrown by the
-  datascript engine on the caller's EDN become `DatalogError`
-  (→ `invalid_input`); defects in our own glue (normalization / result
-  revival) stay plain `Error` (→ `internal`) so internal bugs are never
+- Query failures are typed at the action boundary: a `DatalogError` is the
+  caller's query (→ `invalid_input`); any other error is a defect of the
+  engine's own and stays a plain `Error` (→ `internal`), so a bug is never
   hidden behind "invalid datalog".
 - **Saved queries are data, not code** (portability): `.kb/queries/*.edn`
   files, run via `kb run <name>` or the first-class `graph.run` action.
@@ -2993,7 +3327,7 @@ same lane. One path to a client, whatever a node's provenance.
 
 The graph family's reads of connections (`@kb/graph`), over the edge
 projection rather than the index: a path is not a datalog relation (Query
-layer), so neither is computed by DataScript. Plan and prior art:
+layer), so neither is computed by the query engine. Plan and prior art:
 `docs/brainstorms/2026-10-17-kb-trace-and-label/README.md`.
 
 - **The projection, walked.** `projectionOf(nodes, kinds)` is
@@ -3001,6 +3335,15 @@ layer), so neither is computed by DataScript. Plan and prior art:
   non-system targets of its `sys.f.type`, read whatever the kinds). Both
   reads walk its undirected view (`adjacencyOf`) and keep each edge whole,
   so a hop crosses an edge either way and still says which way it points.
+- **The kinds have one default.** Every graph draws text references,
+  containment and every reference field but the tag unless it stores its own
+  kinds (`DEFAULT_EDGE_KINDS`): the graph page, a neighbourhood and the
+  page's trace alike, so a relation one shows is one the others know. A tag
+  is already a node's colour, and as a link it makes a hub of every tag, so
+  it is a kind of its own (`prop:sys.f.type`) that `ref-prop` leaves out and
+  the settings offer beside the reference fields. A read that looks for
+  connections (`graph.trace`, `graph.suggest`, `graph.edges`) and names no
+  kinds takes every one, the tag included (`ALL_EDGE_KINDS`).
 - **The caller picks the nodes.** A read walks the nodes it is given
   (`within`) and the nodes it is anchored at (a trace's ends, a
   suggestion's subject) whatever they are, and its adjacency and every
@@ -3020,7 +3363,12 @@ layer), so neither is computed by DataScript. Plan and prior art:
   bound it; hitting the cap returns the paths found so far with a warning,
   and no path is a reason (`same-node`, `unreached`, or `capped` when the
   cap came before any path, which proves nothing about the rest), never a
-  failure.
+  failure. The read words the reason as it words a hop: by names, and a node
+  with no name is Untitled, never its id. The sentence names every limit the
+  walk was held to, so it is true as it stands: the steps, the kinds unless
+  all were walked, and that system nodes were left out when some were
+  ("Nothing connects Rule 1 and Chip remove by a reference field within 6
+  steps, not counting system nodes.").
   Where several edges join a pair the hop names the most specific: a typed
   relation over a mention over containment, one pointing the walk's way over
   one pointing back.
@@ -3084,9 +3432,9 @@ includeSystem?}` is the projection itself as a host answers it
 - **A saved trace is a graph view node.** Its lens params `lens.trace-from`,
   `lens.trace-to` (refs) and `lens.trace-paths` (a number, the trace's own
   default when absent) are extraction's, like the query, so every renderer
-  draws one: the node set is the union of the paths within the lens's other
-  narrowing. An unsaved trace is transient selection state (DESIGN-UI.md →
-  Graph).
+  draws one: the node set is the union of the paths among the nodes the
+  lens's query names, drawn whole, so no hop bound cuts them. An unsaved
+  trace is transient selection state (DESIGN-UI.md → Graph).
 - **The family's setting** `graph.suggest-relations` (a checkbox field that
   configures `sys.extension.graph`, off when absent, read by
   `suggestsRelations`) decides whether the UI offers relations to type.
@@ -3140,10 +3488,10 @@ a broken definition must never make a page unopenable. Same posture as
 `buildTreeForest` in the graph lens.
 
 **One resolver, three surfaces.** `@kb/model`'s `ontology.ts` is pure and
-isomorphic — no Node/Bun API, no `datascript` import; the EDN runner is
+isomorphic — no Node/Bun API, no query-engine import; the EDN runner is
 _injected_. CLI and MCP pass `@kb/query`, the browser passes its own
 `ds/query`, both reaching the same module through the `@kb/ontology` alias, so
-there is no fork (contrast `ds/datoms.ts`). Resolution is deterministic
+there is no fork. Resolution is deterministic
 (input node order, then prop order) and carries per-member provenance —
 `reasons: MemberReason[]` with `kind: "member" | "tag" | "query" | "extends" |
 "closure"` and an optional `via` — which is what the Members list renders.
@@ -3183,7 +3531,7 @@ scope.
 
 Harman-lite (zod) + Effect-native handlers for owned actions:
 
-- `ActionDefinition { id, title, description, mode, callers?, callerOutput?, requestEnvelope?, inputSchema, outputSchema, effect? }` — JSON Schemas from each schema's Standard JSON Schema converter or `z.toJSONSchema`, never hand-written; the inputSchema is published as the side a caller sends, the outputSchema as the side the action returns. Optional `effect` is the Effect-native handler seam for built-ins / bundled extensions.
+- `ActionDefinition { id, title, description, mode, callers?, callerOutput?, requestEnvelope?, inputSchema, outputSchema, effect? }` — JSON Schemas from each schema's Standard JSON Schema converter or `z.toJSONSchema`, never hand-written; the inputSchema is published as the side a caller sends, the outputSchema as the side the action returns. A part JSON Schema has no word for (a date, what a transform returns) is published as any value, so one action's schema never keeps the others from being listed. Optional `effect` is the Effect-native handler seam for built-ins / bundled extensions.
 - **Callers.** An action's `callers` declaration lists the caller kinds that
   may invoke it. Every invocation has a caller, stamped by its surface.
   Nested calls inherit their outer caller. The core checks admission before a
@@ -3580,6 +3928,61 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     the caller's claim about whose work a write was, never as proof. It is
     not `session` — a tab is where a call acts, a via is whose work it is —
     and not `origin`, which names the producing client.
+  - **A call that is repeated.** A caller that gets no answer cannot know
+    whether its call ran. It may give a call an id of its own (`callId`, at
+    most 64 characters) and send it again under that id. kb records the id
+    on what the call commits, and on what the calls inside it commit,
+    which carry it whatever id they name. A call whose id the store's tail
+    already holds succeeded: it is answered so, with no output, and nothing
+    runs (`isRepeat`, in the invoke core). The same is asked at the commit,
+    on the state the commit lands on, so two sendings that run at the same
+    time commit once. This holds across sessions and processes, since the
+    tail is the store's: a server started since the first sending knows it
+    too.
+    - It reaches as far back as the tail does, which is a caller waiting
+      for a server to come back, not an archive.
+    - A call that committed nothing is run again, whether it failed or had
+      nothing to write.
+    - A call that commits more than once is known by its first commit. When
+      the server dies between two of them, the repeat does not make the
+      second.
+
+    The page sends every write this way (DESIGN-UI.md → Replica sync → Push
+    lane).
+  - **What a call saw.** A write may be decided on a graph that has moved on
+    by the time it lands: a tab's, made while kb was away. A call may say
+    what its write takes the place of, as its caller saw it (`seen`, made
+    by `seenOf` in `@kb/model`):
+    - `texts`: each node it edits, with a digest of the text that had. A
+      text written as the caller read it is an edit too.
+    - `values`: each field it changes on a node that stays, with a digest of
+      every value that held, none where it was empty. A node written again
+      as it was says every field it has.
+    - `gone`: each node it deletes, with a digest of its text and its
+      values.
+
+    The commit is refused whole, as a `conflict` that names the node, and
+    the field when it is about one, when it would replace a text that is
+    another one now, take away a value its field did not hold then, or
+    delete a node that changed since or that the caller never saw, such as a
+    row another writer added under a deleted one. It is judged on the state
+    the write lands on (`persistPlannedEffect`), so a write racing it is
+    judged too.
+    - What the write does not take away does not count: a node's place, its
+      children (each is a node of its own), a text it leaves, a value it
+      leaves beside the one it adds or takes away, a row it would have
+      deleted that is gone or was moved out.
+    - A field the caller's own write did not change, and the action changes
+      as it lands (an interceptor's doing), is not judged.
+    - It is about the call's own write. A call made inside it is decided on
+      the graph as it finds it, and carries none.
+    - A call that says nothing is not judged: a command or an agent decides
+      on the graph it reads as it runs. A text read before the call was made
+      is said in the action's input
+      ([Conditional text edits](#conditional-text-edits)).
+
+    The page says it for every write it makes, from what its own commit
+    edited and deleted (DESIGN-UI.md → Replica sync → Push lane).
   - **What a session fills.** A call made in a tab session may leave out
     an input that means "this": the node the person is focused on, the
     canvas they have open. The action says which, on its definition:
@@ -4047,7 +4450,7 @@ only in the backup the restore takes first (`#gap`
 
 ### Core boundary & extensions
 
-Core ships mechanism only: store (JSONL), datalog (DataScript), the action
+Core ships mechanism only: store (JSONL), datalog, the action
 registry, subscription hub, render backbone (docs views, template resolution,
 `renderView`), and the CLI/MCP/UI surfaces. Policy — what markdown to write
 where, how rows become markdown, repo-specific output of any kind — lives in
@@ -4127,9 +4530,10 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   the three effective locks from any process, including locks created after
   subscription. It shares `STORE_CHANGES_POLL` with the store change contract,
   never creates directories/files, and does not watch linked folders. The
-  shared trust ledger has the same read-only change capability. A running
-  runtime keys root readings by the lock fingerprint on every call, so all
-  surfaces notice another process's selection. A server also follows changes
+  shared trust ledger has the same read-only change capability. Every call,
+  on every surface, runs on what the disk and the store say at that call
+  ("What a call reads again", below), so all of them notice another process's
+  selection. A server also follows changes
   proactively, reconciles its trusted schema and
   registry from one family snapshot, and announces that its manifest changed; old registries retire
   only after their in-flight calls settle. Pages refresh the manifest on
@@ -4139,8 +4543,9 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   Trees live at `<data>/extensions/store/<hash-first-32>-<name>`, copied into
   private temporary directories using exclusive regular-file writes, made
   read-only and renamed into place. A version-1 pin index reuses verified trees without
-  a second download. Every load rechecks the file-set hash; missing/tampered
-  trees are refused and a source-less install repairs them from their pins.
+  a second download. A tree is loaded only whole, checked against its
+  file-set hash; missing/tampered trees are refused and a source-less install
+  repairs them from their pins.
   `extension.install` resolves/fetches, stores, compiles without importing,
   refuses bundled names and escaping/unresolved imports, then writes its lock.
   It never trusts. One root owns its lock-selection snapshot and compiled file
@@ -4148,6 +4553,23 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   Admission imports only own code; it checks lock
   schemas, bundled names, store-relative links and present tree integrity
   without fetching, importing or executing installed/linked code.
+- **What a call reads again.** A call takes the registry its root has at that
+  moment, so a trust withdrawn, a lock changed, an extension switched off or
+  an installed tree edited, by any process, holds from the next call on. A
+  call that is running finishes on the registry it took, and one that was
+  replaced is released once the last such call has settled.
+  - **Asked every time.** The three locks, the trust record and each selected
+    tree are asked after on every call, by where they stand: the inode, the
+    size and the two times of each file (`file-state.ts` in
+    `@kb/workspace-fs`). What was read of a file is used again only while it
+    stands where it did, and never within two seconds of its last change, as
+    a clock too coarse could give the next change the same time. The switches
+    and settings are the session's own nodes.
+  - **Kept for the session.** The services no registry decides (the workspace
+    ports, the store, the graph, the other roots) are made once a session and
+    data directory. They hold nothing that is released: what one opens for a
+    call belongs to the scope that asked for it (`kbRuntimeLayer`).
+  - **Only kept.** Dropping any of it changes no answer.
 - **Watching the root's own extensions.** A lock moves when a selection does,
   so the readings above follow every installed and linked extension. The
   root's own `.kb/extensions/` has no lock: its files are read once per root
@@ -4358,7 +4780,8 @@ where, how rows become markdown, repo-specific output of any kind — lives in
     `eval`, `Function`, `getBuiltinModule`, `createRequire`, `Worker`,
     `import.meta.require` and `import.meta.resolve` (what a `require` the
     bundler does not follow becomes, a builtin's among them, so a builtin
-    needs `import`), `bun:ffi`, `bun:jsc`, and a timer given a string. It
+    needs `import`), `bun:ffi`, `bun:jsc`, and a timer given a string. An
+    import names a file, so one with a query (`./a.ts?x`) is refused too. It
     over-approximates: a match in a string or a comment is refused too,
     which an author fixes by rewording. It is not containment (above).
     `extension-trust.test.ts` pins each route: in the closure, or refused.
@@ -4386,7 +4809,9 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   and loads children. Everything it registers hangs off its Effect `Scope`,
   so unload closes the scope; a plugin waits as `pending` until what it
   requires exists, and returns to pending when a provider or declarer leaves. A failing
-  `apply` is atomic: nothing it registered survives.
+  `apply` is atomic: nothing it registered survives. One that throws, or
+  returns something other than an Effect, has failed too, and a plugin that
+  injects something other than keys is not loaded; neither stops the host.
 - **The kernel has no events.** A change to its plugins, services or
   contributions is observed one way: `subscribe` and `version`, read
   against `plugins()` and the points, which is how the page renders and how
@@ -4394,6 +4819,11 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   caller outside the kernel's own tests, so it was deleted rather than kept
   as a second notification path. A typed event key comes back with its
   first consumer, emitted by the kernel, not added beside `subscribe`.
+  Each call that changes the kernel is one move, however many plugins it
+  loads: subscribers are told once, when it ends, and see the kernel as it
+  settled. So converging on a set of plugins (`Kernel.sync`) reads the page
+  once and not once per plugin. What a subscriber throws is logged, and
+  fails neither the move nor another subscriber.
 - Actions and templates are two points of that kernel, `ActionPoint` and
   `TemplatePoint` in `@kb/contracts`. Core's actions are a plugin in the root
   namespace (bare ids like `node.add`); each extension is a plugin in
@@ -4757,7 +5187,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
     (Core boundary & extensions → A switch does not stop module code).
     The `kb ui` server composes the extensions it hosts (the agent) the
     same way: `composeHosted` converges its kernel on the ones `familyOn`
-    admits (`syncPlugins`, `@kb/plugin`, the convergence the page uses
+    admits (`Kernel.sync`, `@kb/plugin`, the convergence the page uses
     too), whenever its log carries a write to their switch and before each
     report, so switching the agent takes effect live and switching it back
     restores it. There is no flag: `kb ui` always hands the agent over,
@@ -4816,7 +5246,7 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
       this class.
     - _Read at apply._ A value a plugin reads only in `apply` holds until it
       is applied again. The one such value today is the switch, which every
-      host re-applies by unloading and loading the family (`syncPlugins`,
+      host re-applies by unloading and loading the family (`Kernel.sync`,
       the registry composed again per set of families on); `composeHosted`
       already converges on any write to an extension's node. A kernel
       `reconfigure(name)` for any other setting of this class, re-applying
@@ -4896,7 +5326,9 @@ enabled, source, origin}`: `origin` is how it came to be composed (`bundled`, `h
   uses those choices when it fills missing nodes and prop keys, and follows
   direct retirement aliases when it reads them (GAP
   [[01M7QBJAHEMMDACN92CF68XRP8]]). A choice prevents replanting while the
-  slot is absent. The owner can still write a value or restore the node.
+  slot is absent. The owner can still write a value or restore the node: an
+  undo of the removal restores it and leaves the choice, which is the
+  commit's record and not part of the gesture (`isSeedChoiceId`).
   Family writes that reconcile or migrate the seed do not record
   removal choices. Older stores continue to fill defaults that have no
   recorded choice. This does not rewrite any existing values.
@@ -5201,8 +5633,11 @@ Today's drift from this contract is marked where it sits:
 ### Canvas documents
 
 A `#canvas` node keeps its layout as one [JSON Canvas 1.0](https://jsoncanvas.org/spec/1.0/)
-document in `sys.f.canvas`, and `ext.canvas.tx.apply` is its one write path:
-the UI, the CLI and an agent all send the whole document after their change.
+document in `sys.f.canvas`, written whole. The canvas page writes it as every
+value on a page is written, with `node.update`
+(DESIGN-UI.md → [Replica sync](./DESIGN-UI.md#replica-sync), Push lane); the
+CLI and an agent send it through `ext.canvas.tx.apply`, or edit it by
+relation with the canvas verbs, and are answered with its lints.
 `@kb/canvas` (`packages/extension/canvas/src/doc.ts`) parses and writes it;
 item types and fields it does not know survive a round trip untouched, and
 so does a known field holding a value it cannot read (a `z` that is not a
@@ -5233,6 +5668,23 @@ a field that carries references (`refCarriers`, `canvasReferences` in
 words, and a node's References and `kb backlinks` list every canvas that
 shows it with no question of their own. A value that is no canvas document
 carries none.
+
+**Two writers.** Each edit on the canvas page says which document it was made
+from, as every write of the page says what it replaces ([Action
+registry](#action-registry) → What a call saw), so it never writes over one it
+has not shown. A document written elsewhere is shown at once, or when
+the gesture that holds the canvas ends. An edit that meets one, during a
+gesture, on its way to the server or after kb was away, is made again on it
+(`rebaseCanvasDoc`): each property of an item or an edge is as the one who
+changed it left it, and one both changed is as the page's edit has it. Words
+both changed (a text item's, a label) keep what each put in them; where both
+rewrote the same words, theirs come first and the page's follow on a line of
+their own. What one removed and the other changed stays. A card or a label
+removed while it is being written in goes, and a toast on the page holds its
+words. The page's undo takes back the page's own edits and leaves the other
+writer's ([DESIGN-UI.md](DESIGN-UI.md) → Canvas → Undo/redo).
+`ext.canvas.tx.apply` says no document it was made from, so it writes over
+what it has not read (GAP [[01M7YE61HDBDA0TRFCYBPRYE4W]]).
 
 **Pages** are nodes (`@kb/canvas` `pages.ts`). A board is a `#canvas` node
 whose parent is no canvas; its pages are itself and the canvases under it
@@ -5540,7 +5992,8 @@ a file is the caller's.
     DOM says them. The file's own `<style>` gives each token its
     default-system value (`COLOR_TOKEN_FALLBACKS`, `TYPE_STEP_FALLBACKS`), so
     it renders anywhere, and a page that defines the tokens repaints it.
-  - A card's words are its node's. A picture is referenced by its asset
+  - A card's words are its node's. A card with nothing to show says what it
+    is (`bareWords`). A picture is referenced by its asset
     path, not embedded, since the asset port does not read. Only kb's own
     pictures are drawn, by the rule the page draws by (`isPictureFile`:
     `assets/…` and an image extension); any other file is never fetched by
@@ -5715,6 +6168,7 @@ answers `{canvasId, items, edges, reported}`.
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `node.delete`                                                                | write | delete a node, its descendants with it unless `descendants: "reparent"` (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `node.restore`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--noderestore))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `graph.query`                                                                | read  | raw datalog → JSON rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -5756,12 +6210,43 @@ edit was based on. The shared planner refuses the whole edit with a
 the same condition again each time the store moves and the edit is
 planned again. A call in a batch reads the text left by its earlier calls.
 
+It is for a text read before the call was made: an agent's that read a node
+and then writes it, an undo step's, a command's that worked on the text for
+a while. What a call finds and replaces as it commits is not said here but
+in its `seen` ([Action registry](#action-registry) → What a call saw).
+
+### Putting a node back — `node.restore`
+
+`node.restore` takes a delete back. It takes `{nodes, parent, position?,
+force?}`: the node, then every node that was under it, each whole, as the
+store held it, and the place the node goes to. They come back as they were:
+their values, their dates, their ranks where those still fit, and the keys
+this kb does not know. Nothing is worked out of them, as `node.add` does of
+what it is told: no name is resolved, no child tag or filled field is added.
+A child that is not among `nodes` is left out of the list that names it,
+since it is gone or stands somewhere else.
+
+What the nodes held is not judged, since it is not written now. A store may
+hold what no write of today could make (a value that names a node deleted
+since, a field and an older node that uses it, a form an earlier kb wrote),
+and a delete of it must have a way back. Everything else about the write is
+judged as any write is: the outline stays a forest, no id is taken twice, the
+parent is there, and locks, the system-write rule and the commit guards hold.
+So a node that holds a value under someone else's lock comes back only inside
+the holder's own call, or once the holding extension is switched off. A value
+another call of the same batch adds is a new one, and is judged as one
+(`txIntegrityError`'s `restored`).
+
+kb keeps the ids a transaction deleted and not what they held, so it takes
+its caller's word for it. The action declares no `targets`, so a script
+cannot call it (Sandbox → Grants).
+
 ### Batches of writes — `node.batch`
 
 `node.batch` takes `{calls, ids?, force?}`, where each call has an
 `{action, input}` naming `node.add`, `node.update`, `node.delete`,
-`field.define` or `tag.define`. It commits the calls in one transaction.
-The outline uses it to tag, move or delete a multi-row selection
+`node.restore`, `field.define` or `tag.define`. It commits the calls in one
+transaction. The outline uses it to tag, move or delete a multi-row selection
 (DESIGN-UI.md → Outline editor, "A selection is a range of rows"). An agent
 can use it to retag query results, and a script can call it through
 `kb action-invoke`. Each call's
@@ -5774,24 +6259,24 @@ by its action's own definition planner (`fieldDefinitionInput`,
 `tagDefinitionInput`), so a tag made in a picker and the rows it tags are
 one transaction: a refused tagging leaves no tag behind.
 
-The calls are planned in order over one working copy of the nodes, each by
-its action's own planner, and each call's writes
-are applied to the copy before the next is planned, so a later call sees an
+The calls are planned in order over one working state of the nodes, each by
+its action's own planner, and it takes each call's writes
+before the next is planned, so a later call sees an
 earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
 `node.delete` does. A failure names its call (`call N:` in the message,
-`details.call`, 0-based), and any failure writes nothing. The result is
-committed once (`persistPlannedEffect`): one integrity check, one approval
-and guard decision over all of it, one transaction-tail record, one undo
-step. Over a store that moved while it was planned, the whole batch is
-planned again, as `node.addTree` is.
+`details.call`, 0-based), with the call's own message beside it
+(`details.reason`), which is what a page shows a person. Any failure writes
+nothing. The result is committed once (`persistPlannedEffect`): one integrity
+check, one approval and guard decision over all of it, one transaction-tail
+record, one undo step. Over a store that moved while it was planned, the
+whole batch is planned again, as `node.addTree` is.
 
 A `node.update` can name fields in `requireUnset` to require that they
-currently hold no values, or in `requireSet` to require that they hold one. A `node.delete` can specify `requireEmptyLine`
-with the draft's parent (null for a top-level row) and exact text. Its node must still have that
-parent and text, with no children or props. A failed precondition is a
-conflict, checked again over the current graph whenever the batch replans.
+currently hold no values, or in `requireSet` to require that they hold one.
+A failed precondition is a conflict, checked again over the current graph
+whenever the batch replans.
 
 The output is `{ ids }`, each call's node in call order. `ids` in the input
 is the same list, one id per call: a `node.add` that names no id of its own
@@ -5808,7 +6293,8 @@ the same handler.
 
 ### Outline paste — `node.addTree`
 
-`node.addTree` takes `{outline, format?, parent?, position?, ids?, force?}` and
+`node.addTree` takes `{outline, format?, parent?, position?, ids?,
+createFields?, unresolved?, force?}` and
 creates every item of the outline as one transaction. The text is read by
 the reader of `format` (`tana`, Tana Paste, when omitted), and every format
 that reads makes the same tree
@@ -5817,7 +6303,7 @@ follows holds whatever the text was written in. Each item is planned by
 `node.add`'s own planner (`planNodeAdd`): the same tag and field resolvers, value parser
 (`parseTypedValue`), cardinality, placement and sys.* guard. The plans fold
 over one working graph ([The plan graph](#the-plan-graph): `IndexedNodes`,
-indexed once and kept current as each step puts its upserts in), so each add
+kept current as each step puts its upserts in), so each add
 sees the ones before it. Planning therefore costs the outline's size, not the
 outline times the store, and each top-level item placed at the roots costs a
 binary search. Two things go
@@ -5831,6 +6317,28 @@ tree, the transaction tail gains one record, and undo takes it back in one
 step. A failure that belongs to a line writes nothing, and its message
 starts `outline line N:` (`details.line`). Only the commit's own checks, the
 integrity check and approval, answer for the outline as a whole.
+
+**`unresolved` says what a name that is not here does.** `"refuse"`, the
+default, refuses the whole outline: a caller that wrote `#design` meant a tag,
+and is told there is none. `"text"` is for text nobody wrote for kb, such as a
+list a person pastes: a tag, a field or a ref that names nothing stays the text
+it is written in, and the rest lands. Nothing is made for it.
+
+- A `#tag` stays where it is in its item's text. So does one that names a
+  node that is no tag.
+- A `name:: value` line stays a line: an item of its own, the lines under it
+  its children, or a further line of its item's text when it has no bullet. That holds for a
+  field that is not here, for a value its field cannot hold, and for a line no
+  field may be on (at the top level, with no value, under a value).
+- A ref becomes its words: its label, or its target as written. So does one
+  that two items share.
+- A directive (`%%…%%`) is text.
+
+What names something is read exactly as `"refuse"` reads it. The answer lists
+what stayed text under `text`: each one's `kind` (`tag`, `field`, `ref`), its
+line and its words. Lines that do not nest are refused either way, and so are
+the tags and fields of a JSON tree, which are not written in a text they could
+stay in. With `createFields` a missing field is made, not left.
 
 The optional `ids` supplies one id per item in tree order (an item, then its
 children). If omitted, the action mints them. The output gives these `ids`
@@ -5877,7 +6385,8 @@ The grammar is Tana Paste's format, a subset of Tana Paste:
   (`status:: doing`), as its picker names it, since the set is the field's
   own and closed; a text two of its options share is `ambiguous`. Text
   around a token is refused. **An unresolved ref fails the whole outline** (`not_found`), and
-  a name two items share fails it (`ambiguous`). No ref is guessed by
+  a name two items share fails it (`ambiguous`), unless `unresolved` is
+  `"text"`. No ref is guessed by
   searching existing nodes' text, and no ref creates a node.
 
 Kept as text, because kb gives none of them a meaning: todo checkboxes
@@ -5885,7 +6394,7 @@ Kept as text, because kb gives none of them a meaning: todo checkboxes
 `# `), inline markdown, and a `#tag` inside a field value. A `#` that does not
 start a word (`C#`, a URL's `/#frag`) is also text.
 
-Refused at their line:
+Refused at their line (unless `unresolved` is `"text"`, above):
 
 - Tana dates (`[[date:…]]`); write the date as a date field's value instead.
 - Other `%%…%%` directives.
@@ -5998,13 +6507,13 @@ or a query draws under it.
 - **Names.** `labels` writes what a person reads. A row is the node it
   shows: a contextual reference is its target, and is written as a leaf, as
   Count words counts it (DESIGN-UI.md → Outline editor, "What rows hold,
-  read and copied"). Its tags are the ones its chips show, and its fields
-  the ones it draws (`fieldShowOf` not `never`), pinned first, each by its
-  name (`#name`, `#[[two words]]`, `name:: value`). `ids` writes the source:
-  each node as stored, a contextual reference as the reference it is (its
-  `sys.f.ref.target` included), and every tag and field by id (`#[[id]]`,
-  `id:: value`). The two are one choice with `refs`: `ids` exactly when
-  `refs` is `id`.
+  read and copied"). Its tags are the ones its chips show, and its fields the
+  ones it draws (`fieldShowOf` not `never`), in the order it lists them
+  (`fieldsInOrder`), each by its name (`#name`, `#[[two words]]`,
+  `name:: value`). `ids` writes the source: each node as stored, a contextual
+  reference as the reference it is (its `sys.f.ref.target` included), and
+  every tag and field by id (`#[[id]]`, `id:: value`). The two are one choice
+  with `refs`: `ids` exactly when `refs` is `id`.
 - **Values** are written in the text form `parseTypedValue` reads back
   (`valueSource`, beside it in `field-value.ts`), so a value written is the
   value read. A ref value is written as a ref token, which the writer then
@@ -6133,9 +6642,21 @@ remains GAP [[01M413SP3QSSQJMKKDK3W3J6G8]].
 ## Surfaces
 
 - **CLI** (`commander`, `#!/usr/bin/env bun`): human commands + `kb action-invoke <json>`; `--json` everywhere. `kb --version --json` says which kb this is (`KbVersionSchema` in `@kb/contracts`: its version and the [wire protocol](DESIGN-UI.md#delivery) it serves), and the launcher answers it without loading the command table. Internal command orchestration is Effect (`resolveRootEffect` → `openKbEffect` → `runPlanEffect` / `invokeReceiptEffect`) with an `Effect.runPromise` + exit-code boundary at each Commander surface action (not a claim that the whole process has a single runPromise). Commander itself stays the argv contract.
+  - **When its output cannot be written, the command ends.** A reader that
+    closes stdout early (`kb … | head`) ends it quietly with exit 141, which
+    is what a shell reports of any program SIGPIPE ended. Any other failure,
+    such as a full disk, is one line on stderr and exit 1. The process's
+    entry answers this once (`endWithOutput`), so it holds for commander's
+    help and `kb mcp` too. A slow reader is waited for, and gets all of it.
+    When it is stderr that cannot be written, the command goes on and exits
+    as it would have, so `kb ui` outlives what read its log.
 - **MCP** (`kb mcp`, `@modelcontextprotocol/sdk` stdio): `kb.manifest` as an
   agent, read at each `tools/list` → one tool per action it may call → Effect
   handler (`callToolEffect` / resource Effects via `reloadEffect` + `invokeReceiptEffect`); tool hints from the mode ([Action registry](#action-registry)). SDK request handlers remain Promise-returning; CallTool maps Fail/Die to `isError`, resource Fail/Die to JSON-RPC `-32603`.
+  - **It ends with its client.** A client on stdio is done when it closes
+    stdin. `kb mcp` then answers every request it had read (one the client
+    cancelled gets no answer), closes the store and exits 0. A message larger
+    than the transport takes (10 MB) ends it with why, and exit 1.
   - **Over Streamable HTTP** (`kb mcp --listen <address>`, `app/mcp/src/http.ts`).
     It serves the same server over a second transport. One `McpSession`,
     the root opened once with its tools, answers every transport. stdio
@@ -7220,6 +7741,9 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   (`capture-zones.scenario.test.ts`); from `kb` or MCP it lands in the
   store's day. If
   days fails, the role's recovery demotes it and core's default answers.
+  When today's node is refused, or kb is away and the page does not hold
+  it, that one capture goes to the top level and a toast says why; the next
+  one asks days again.
   With days off, or core chosen on the role's node, a capture goes to the
   top level as before. The family's `captures`
   setting (`sys.f.days.captures`: `today` or `top level`; empty reads as
@@ -7234,8 +7758,8 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
 - **Date fields link to days.** The family declares a carrier over every
   field (`refCarriers`; [Refs](#data-model--everything-is-a-node)): a date
   value mentions its day's node, so the day's References and `kb backlinks
-  <day>` list every node dated it, with no stored link, and a References
-  row names the field that dates it ("due →"), as it names any field a
+  <day>` list every node dated it, with no stored link, and References
+  lists it under the field that dates it ("as due"), as under any field a
   reference comes through. A value dated before its day exists is
   mentioned once the day is made. The carrier names the day by its key
   (a `KeyRef` on `sys.f.days.key`), not by an id, so a day is mentioned
@@ -7388,9 +7912,11 @@ sends it more than 400 messages a second.
 
 ### Engines
 
-- **QuickJS-wasm for untrusted code** (quickjs-emscripten 0.32.0, MIT, the
-  `singlefile-browser` variant, which embeds its WebAssembly so a page with
-  no connection still loads it and a bundle needs no asset). Each run gets
+- **QuickJS-wasm for untrusted code** (quickjs-emscripten 0.32.0, MIT). The
+  host brings the WebAssembly in the form it can load: the page's frame has
+  no connection, so its build embeds it (`singlefile-browser`); a kb process
+  reads a `.wasm` file (`wasmfile`), which `bun compile` turns into machine
+  code. Each run gets
   its own WebAssembly instance; the guest's realm holds the language and
   the prelude and nothing of the host. QuickJS enforces the bounds itself:
   an interrupt handler ends a turn past its deadline (and remembers it, so
@@ -7667,7 +8193,7 @@ its result, not in what it costs to run (GAP-SANDBOX-QUERY-COST).
 
 ## Milestones
 
-- **M1 Core**: model, system-node seed, JsonlStore (+50k benchmark), DataScript adapter, contracts, registry, `node.*`, `graph.query`. bun tests.
+- **M1 Core**: model, system-node seed, JsonlStore (+50k benchmark), query index, contracts, registry, `node.*`, `graph.query`. bun tests.
 - **M2 CLI**: commander wiring, name resolver UX, saved queries (`kb run`), shorthands.
 - **M3 MCP**: stdio server, manifest-driven registration.
 - **M4 Materialize**: view specs, todos.md view, `docs.check` + pre-commit hook wiring.
@@ -7755,6 +8281,18 @@ are `CORE_POINT_DEFINITIONS`; a family's are exported by its shared package.
 The page keys and owners read those values, so host metadata can be read
 without importing page implementation code.
 
+A contribution is checked before it is taken, and one that is refused refuses
+its plugin whole. At every point the kernel asks that it is a contribution:
+an id, a value, and aliases that are ids. A point's `contract`, a Standard
+Schema, then decodes the value. The compiler holds what kb ships to its
+point's type. A repository extension is code no compiler read, and a host
+reads what it contributed on every call, so its authority also carries a
+contract for each `kb.*`, `action/*` and `tx/*` point it reaches
+(`extensionContracts` in `@kb/contracts`): the members that point's readers
+use. The extension is reported by its file, with the point, the contribution
+and the member that is wrong. Of the `ui.*` points, only colour tokens and
+value kinds have a contract (GAP [[01MAP57GS7JYRPC9187KXGKAY0]]).
+
 A spec may say what the point is for (`about`): its `title`, the `noun` for
 what a plugin contributes to it, a one-sentence `summary`, and, for a point a
 call goes through, the step it acts at (`at`, one of `CALL_STAGES`). A point
@@ -7797,10 +8335,9 @@ origin inspection, not proof that a particular target is registered and not a
 replacement grant. A native source without an implementation digest does not
 by itself authenticate an implementation for a persistent grant.
 
-Typed point-name references resolve through that same reader. A declaration's
-Standard Schema contract decodes contributions before admission; a failure
-refuses the plugin atomically. The extension report shows declarations, their
-specs, contributors, and waiting point requirements.
+Typed point-name references resolve through that same reader. The extension
+report shows declarations, their specs, contributors, and waiting point
+requirements.
 
 
 ### Capability admission
@@ -7886,6 +8423,10 @@ A render failure reports `kernel.fault(role, provider, cause)`, names the
 extension in a toast, and renders the next candidate. Service calls use
 `roleCall`: a defect or budget overrun faults the candidate and retries once
 with the next one; ordinary typed failures remain the caller's result.
+A page provider makes one by rejecting with `Refused`, whose message is for
+the person: it works, and what it asked for was refused, or kb is away. It
+keeps its place, so it answers again as soon as it can, and the caller says
+the words.
 A fault demotes only replacements. The bundled default is the floor: its
 failure stays in that rendered instance's error UI, or returns from that
 service call, and never hides the role globally. A replacement fault lasts

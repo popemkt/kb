@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Cause, Effect, Exit } from "effect";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -156,6 +156,22 @@ describe("migrateStore", () => {
     );
     expect(succeeded(exit)).toEqual(held);
     expect(held).toHaveLength(3);
+  });
+
+  test("a removal that fails half way leaves the root the one store that holds the graph", async () => {
+    const exit = await withRoot((root) =>
+      Effect.gen(function* () {
+        yield* new JsonlStore(root).commitEffect(
+          { upserts: [node("n-a", "a")], deletes: [] },
+          { at: AT },
+        );
+        // It goes after the nodes' own file, and a folder is not removed as a file is.
+        mkdirSync(join(root, ".kb", "nodes.jsonl.bak"));
+        expect(yield* Effect.isFailure(migrateStore(root, "sqlite"))).toBe(true);
+        return (yield* (yield* selectStore(root)).loadEffect).map((n) => n.id);
+      }),
+    );
+    expect(succeeded(exit)).toEqual(["n-a"]);
   });
 
   test("the transaction tail moves with the nodes, revs preserved", async () => {

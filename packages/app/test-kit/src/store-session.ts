@@ -9,13 +9,13 @@ import { Effect } from "effect";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EffectStore, KbContext } from "@kb/contracts";
+import type { EffectStore, KbContext, RootStore } from "@kb/contracts";
 import { canonicalJsonl, type DomainError, type KbNode, type StoreTx } from "@kb/model";
 import { persistEffect } from "@kb/operations";
 import { bunFileSystemLayer, kbRuntimeLayer, openKbEffect } from "@kb/runtime";
 
 /** How the suite gets an adapter under test for a scratch root. */
-export type StoreFactory = (root: string) => EffectStore;
+export type StoreFactory = (root: string) => RootStore;
 
 /** The stamp every contract commit carries, so nothing reads the wall clock. */
 export const CONTRACT_AT = "2026-01-01T00:00:00.000Z";

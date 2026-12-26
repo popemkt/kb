@@ -17,7 +17,6 @@ import { Cause, Effect } from "effect";
 import { runtimeFootprint, type FamilyKernel, type FootprintRow } from "@kb/contracts";
 import {
   makeKernel,
-  syncPlugins,
   type Contribution,
   type Kernel,
   type Plugin,
@@ -29,7 +28,7 @@ import {
 import { isFrameViewKey, type FrameViewKey, type ViewKey } from "@kb/views";
 import { roleSelections, type KbNode } from "@kb/model";
 import { roleComponent } from "./roles";
-import { toast } from "./toast";
+import { toast, wordsOf } from "./toast";
 import type { FamilyView } from "./view-key";
 import { familyViews, findView, ViewPoint, type View } from "./view-point.ts";
 
@@ -37,18 +36,15 @@ import { familyViews, findView, ViewPoint, type View } from "./view-point.ts";
 const uiKernel = makeKernel({ host: "page" });
 
 /**
- * Converge the UI kernel on exactly `plugins` (`syncPlugins`, the one
+ * Converge the UI kernel on exactly `plugins` (`Kernel.sync`, the one
  * convergence every host uses): a top-level plugin no longer listed unloads,
  * and its routes, views and sidebar section go with it, live. A plugin that
  * fails is reported and leaves nothing behind; the rest of the UI still
  * loads.
  */
 export function syncUiPlugins(plugins: readonly Plugin[]): void {
-  for (const { name, verb, cause } of Effect.runSync(syncPlugins(uiKernel, plugins))) {
-    const failure = Cause.squash(cause);
-    toast(
-      `UI plugin ${name} failed to ${verb}: ${failure instanceof Error ? failure.message : String(failure)}`,
-    );
+  for (const { name, verb, cause } of Effect.runSync(uiKernel.sync(plugins))) {
+    toast(`UI plugin ${name} failed to ${verb}: ${wordsOf(Cause.squash(cause))}`);
   }
 }
 
@@ -76,10 +72,27 @@ export function useRole<P extends object>(role: RoleKey<ComponentType<P>>): Comp
 }
 
 /**
+ * What a page role's provider rejects with when it works and has no answer
+ * this time: what it asked was refused, or kb is away. Its message is for
+ * the person. It is the role call's typed failure, so the provider keeps
+ * its place and the caller gets the words; any other rejection is a fault.
+ */
+export class Refused extends Error {
+  override readonly name = "Refused";
+}
+
+/** What a provider's promise comes to: its answer, its refusal, or the fault it is demoted for. */
+const answerOf = <A>(ask: () => Promise<A>): Effect.Effect<A, Refused> =>
+  Effect.tryPromise({ try: ask, catch: (cause) => cause }).pipe(
+    Effect.catch((cause) => (cause instanceof Refused ? Effect.fail(cause) : Effect.die(cause))),
+  );
+
+/**
  * Call a page service role's elected provider (`roleCall`): a replacement
  * that dies or overruns `budgetMs` is demoted and the next candidate tried,
- * down to the role's default. A call that fails there rejects; the role's
- * failure is the caller's to report, never a second default path.
+ * down to the role's default. A call that fails there rejects, and so does
+ * one its provider refused ({@link Refused}); the failure is the caller's to
+ * report.
  */
 export function callPageRole<C, A>(
   role: RoleKey<C>,
@@ -87,7 +100,7 @@ export function callPageRole<C, A>(
   budgetMs: number,
 ): Promise<A> {
   return Effect.runPromise(
-    roleCall(uiKernel, role, (provider) => Effect.promise(() => invoke(provider)), budgetMs),
+    roleCall(uiKernel, role, (provider) => answerOf(() => invoke(provider)), budgetMs),
   );
 }
 

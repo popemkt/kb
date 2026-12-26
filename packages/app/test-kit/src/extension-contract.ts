@@ -81,7 +81,7 @@ import {
 } from "@kb/seed";
 import { extensionSettingsEffect, familyFootprint } from "@kb/operations";
 import { makeKernel, type Kernel, type Plugin } from "@kb/plugin";
-import { DatascriptIndex, type KbIndex } from "@kb/query";
+import { GraphIndex, type KbIndex } from "@kb/query";
 import { STORE_BACKENDS, bunFileSystemLayer, createStore, kbRuntimeLayer } from "@kb/runtime";
 import { FRAME_VIEW_FAMILY, paramsFromProps } from "@kb/views";
 import { CONTRACT_AT, openSession, scratchRoot } from "./store-session.ts";
@@ -292,7 +292,7 @@ function ownershipPromises(declaration: ExtensionDeclaration, host: SwitchingHos
       seeded: false,
       deletes: [],
     });
-    const index = new DatascriptIndex(stored, { derived: derivedOf(after, afterFold) });
+    const index = new GraphIndex(stored, { derived: derivedOf(after, afterFold) });
     expect(ownedIn(index, receiver.name)).toContain(moved.id);
     expect(ownedIn(index, declaration.name)).not.toContain(moved.id);
   });

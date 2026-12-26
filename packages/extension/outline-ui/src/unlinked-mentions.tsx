@@ -1,4 +1,5 @@
 import { browserHost, NodeLinkRow } from "@kb/ui-sdk";
+import { RowActionButton } from "./row-action-button";
 import type { UnlinkedMentionRow } from "./unlinked-mentions-model";
 
 function linkMention({ node, linkedText }: UnlinkedMentionRow) {
@@ -28,16 +29,14 @@ export function MentionRow({
         tags={row.node.tags}
         depth={depth}
         action={
-          <button
-            type="button"
-            className="rounded-xs border border-border/60 bg-background px-2 py-0.5 text-caption font-medium text-foreground/70 hover:bg-foreground/[0.08] hover:text-foreground transition-colors duration-100 cursor-pointer"
+          <RowActionButton
             data-link-mention={row.node.id}
             title="Turn the matched words into a reference"
             disabled={!linkable}
             onClick={() => linkMention(row)}
           >
             Link
-          </button>
+          </RowActionButton>
         }
       />
     </div>

@@ -1,0 +1,40 @@
+/** What the columns of an answer are called, read off the query alone. */
+import { describe, expect, test } from "bun:test";
+import { findColumns } from "@kb/datalog";
+
+describe("findColumns", () => {
+  test("a variable is its name, an aggregate its function and variable", () => {
+    expect(findColumns("[:find ?id ?text :where [?n :node/id ?id] [?n :node/text ?text]]")).toEqual(
+      ["id", "text"],
+    );
+    expect(findColumns("[:find ?s (count ?n) :where [?n :f/status ?s]]")).toEqual(["s", "count_n"]);
+    expect(findColumns("[:find (pull ?e [:node/id]) :where [?e :node/id _]]")).toEqual(["pull_e"]);
+    expect(findColumns("[:find (pull ?e ?p) (max ?k ?v) :in $ ?p ?k :where [?e :x ?v]]")).toEqual([
+      "pull_e",
+      "max_v",
+    ]);
+  });
+
+  test("a query outside the IR subset is still named by its :find section", () => {
+    const edn =
+      "[:find ?id ?n :in $ :where [?e :node/id ?id] [?e :f/num ?n] [(> ?n 2)] (or [?e :a 1] [?e :b 2])]";
+    expect(findColumns(edn)).toEqual(["id", "n"]);
+  });
+
+  test("a repeated name gets a suffix, so every column is its own key", () => {
+    expect(findColumns("[:find ?a (count ?a) (count ?a) :where [?e :x ?a]]")).toEqual([
+      "a",
+      "count_a",
+      "count_a_2",
+    ]);
+  });
+
+  test("a result that is not rows, or no query, has no columns", () => {
+    expect(findColumns("[:find ?a . :where [?e :x ?a]]")).toBeNull();
+    expect(findColumns("[:find [?a ...] :where [?e :x ?a]]")).toBeNull();
+    expect(findColumns("[:find ?a :keys a :where [?e :x ?a]]")).toBeNull();
+    expect(findColumns("[:find ?a :strs a :where [?e :x ?a]]")).toBeNull();
+    expect(findColumns("{:find [?a]}")).toBeNull();
+    expect(findColumns("[:find ?a :where")).toBeNull();
+  });
+});

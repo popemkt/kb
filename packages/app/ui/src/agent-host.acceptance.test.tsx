@@ -19,6 +19,7 @@ import {
   type GraphSnapshot,
 } from "@kb/contracts";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { until } from "@/test-support/until";
 
 const { App } = await import("@/components/App");
 const { setFetchGraphSnapshot } = await import("@/api/graph");
@@ -63,15 +64,6 @@ async function answer(invocation: ActionRequest) {
     output: { actions: [], views: [], extensions },
     rev: 1,
   };
-}
-
-async function until(ready: () => boolean, ms = 3000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
 }
 
 describe("the agent's dock follows the server that hosts it (acceptance)", () => {

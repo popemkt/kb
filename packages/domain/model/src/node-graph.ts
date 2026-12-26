@@ -1,8 +1,9 @@
 import type { KbNode, NodeId } from "./model.ts";
 import { typeRefsOf } from "./node-like.ts";
-import { compareRootOrder, siblingSlots, type SiblingGroups, type Slots } from "./order.ts";
+import { compareRootOrder, type SiblingGroups, type Slots } from "./order.ts";
 import type { NamedNodes } from "./resolve.ts";
 import { SortedList } from "./sorted-list.ts";
+import { StoreState, type StoredGraph } from "./store-state.ts";
 
 /**
  * A node set a write plan reads and writes into (DESIGN.md → The plan
@@ -21,18 +22,14 @@ import { SortedList } from "./sorted-list.ts";
  * There is no `delete`: a plan only adds nodes or moves them, and
  * `node.delete` plans nothing over a graph — it hands its ids to the commit.
  *
- * Nothing a reader is handed can change the graph: a node is the graph's
- * copy, and a group is a read-only view. **A view is valid until the next
+ * Nothing a reader is handed can change the graph: a node is a value nobody
+ * writes into, and a group is a read-only view. **A view is valid until the next
  * write**: it reads the graph's own lists rather than a copy, so reading one
  * after a write would see a group that has moved under it, and it throws
  * instead. A reader that writes asks for the group again.
  *
- * Two implementations meet this one contract (`node-graph.contract.test.ts`
- * runs the same properties over both): {@link ScannedNodes} answers every
- * question by scanning an array, as the array forms (`resolveFieldId`,
- * `resolveTagId`, `siblingSlots`) do; {@link IndexedNodes} answers from
- * indexes kept current as it is written, so a plan that adds many nodes pays
- * for them once.
+ * {@link IndexedNodes} meets it from the indexes the session's state keeps,
+ * with what the plan wrote laid over them (`node-graph.contract.test.ts`).
  */
 export interface NodeGraph extends NamedNodes, SiblingGroups<KbNode> {
   get(id: NodeId): KbNode | undefined;
@@ -52,12 +49,9 @@ export interface NodeGraph extends NamedNodes, SiblingGroups<KbNode> {
   insertChild(parent: NodeId, child: NodeId, position: number | undefined, at: string): void;
 }
 
-const hasType = (node: KbNode, typeId: NodeId): boolean => typeRefsOf(node).includes(typeId);
-
 /**
  * A positional view over `length` members read by `at`, valid while
- * `written()` still returns `version`: the one shape both implementations
- * hand out, so a view read after a write fails the same way on each.
+ * `written()` still returns `version`.
  */
 function view<N>(
   length: number,
@@ -80,156 +74,122 @@ function view<N>(
   };
 }
 
-/** `list` with `child` at `position`, or at the end when it is omitted or past it. */
-function withChild(list: readonly NodeId[], child: NodeId, position: number | undefined): NodeId[] {
-  const at = position === undefined || position > list.length ? list.length : position;
-  return [...list.slice(0, at), child, ...list.slice(at)];
-}
-
-/** {@link NodeGraph} by scanning an array: every answer reads the whole set. */
-export class ScannedNodes implements NodeGraph {
-  #nodes: readonly KbNode[];
-  #version = 0;
-
-  /** Reads `nodes` as given; a write writes a copy, so the caller's array is never written. */
-  constructor(nodes: readonly KbNode[]) {
-    this.#nodes = nodes;
-  }
-
-  get(id: NodeId): KbNode | undefined {
-    return this.#nodes.find((n) => n.id === id);
-  }
-
-  has(id: NodeId): boolean {
-    return this.get(id) !== undefined;
-  }
-
-  typedNamed(typeId: NodeId, text: string): KbNode[] {
-    return this.#nodes.filter((n) => n.text === text && hasType(n, typeId));
-  }
-
-  parentOf(id: NodeId): NodeId | undefined {
-    return this.#nodes.find((n) => n.children.includes(id))?.id;
-  }
-
-  slots(parent: NodeId | null, excluding?: NodeId): Slots<KbNode> {
-    const group = siblingSlots(this.#nodes, parent, excluding);
-    return view(
-      group.length,
-      (i) => group[i],
-      this.#version,
-      () => this.#version,
-    );
-  }
-
-  values(): Iterable<KbNode> {
-    return this.#nodes;
-  }
-
-  put(node: KbNode): void {
-    const at = this.#nodes.findIndex((n) => n.id === node.id);
-    this.#nodes = at < 0 ? [...this.#nodes, node] : this.#nodes.with(at, node);
-    this.#version++;
-  }
-
-  insertChild(parent: NodeId, child: NodeId, position: number | undefined, at: string): void {
-    const node = this.get(parent);
-    if (node === undefined) return;
-    this.put({ ...node, children: withChild(node.children, child, position), updatedAt: at });
-  }
-}
-
 const nameKey = (typeId: NodeId, text: string): string => `${typeId}\u0000${text}`;
 
-/** What `IndexedNodes` stores of a node: everything but its children, which it keeps apart. */
+/** What `IndexedNodes` holds of a node it wrote: everything but its children, which it keeps apart. */
 type Shell = Omit<KbNode, "children">;
 
 /**
- * {@link NodeGraph} from indexes kept current as it is written: by id, by
- * type and text, by parent, each node's own working list of children, the
- * count of a parent's dangling children, and the roots — put in visible
- * order the first time they are asked for, and kept in it after.
+ * {@link NodeGraph} over a state already indexed ({@link StoreState}): what
+ * the plan wrote is held here, and everything else is read from the state it
+ * was made over, which it never writes. So a plan pays for what it writes
+ * and asks, not for the graph it writes into.
  *
- * A node is stored as two halves that never disagree: its shell (everything
- * but its children) and its children list, the only record of them. `get`
- * is the one place they are joined, and the joined node is kept until the
- * next write to either half, so no read can see children the graph no
- * longer holds.
+ * The state is read, not copied, so a graph is good until that state moves.
+ * After that every question throws, rather than answer half from before the
+ * move and half from after it; a plan made over a state that moved is
+ * planned again (`persistPlannedEffect`).
+ *
+ * A written node is held as two halves that never disagree: its shell
+ * (everything but its children) and its children list, the only record of
+ * them. `get` is the one place they are joined, and the joined node is kept
+ * until the next write to either half, so no read can see children the graph
+ * no longer holds.
  *
  * What a plan pays, per node it adds: filing it under a parent appends to
- * that parent's list (amortised O(1); a position mid-list moves the rest),
- * and reading a neighbour's rank reads one slot of a view. A parent's node
- * is joined once when it is next read, not once per child. Placing a node at
- * the forest roots, or reading a root by position, costs O(log R): the roots
- * are a {@link SortedList} in visible order.
+ * that parent's list, copied once (amortised O(1); a position mid-list moves
+ * the rest), and reading a neighbour's rank reads one slot of a view. A
+ * parent's node is joined once when it is next read, not once per child. The
+ * roots are the state's own until a write moves one; from then they are a
+ * {@link SortedList} in visible order, and placing a node there costs
+ * O(log R).
  */
 export class IndexedNodes implements NodeGraph {
-  /** Each node without its children. */
+  readonly #base: StoredGraph;
+  /** The base's version this graph was made over. */
+  readonly #over: number;
   readonly #shells = new Map<NodeId, Shell>();
-  /** Each node's children, written in place by `insertChild`: the only record of them. */
+  /** Each written node's children, written in place by `insertChild`: the only record of them. */
   readonly #children = new Map<NodeId, NodeId[]>();
-  /** Each node joined with its children, as last read; dropped by any write to either half. */
+  /** Each written node joined with its children, as last read; dropped by any write to either half. */
   readonly #joined = new Map<NodeId, KbNode>();
+  /** The nodes of a type and text, for each pair a write moved. */
   readonly #named = new Map<string, Set<NodeId>>();
-  readonly #parentOf = new Map<NodeId, NodeId>();
-  /** For each parent, how many of its children name no node. */
+  /** The parent of each node a write moved; null for a root. */
+  readonly #parentOf = new Map<NodeId, NodeId | null>();
+  /** For each parent asked about or written, how many of its children name no node. */
   readonly #dangling = new Map<NodeId, number>();
-  readonly #rootIds = new Set<NodeId>();
-  /** The roots in visible order, once asked for; kept in order by every write after that. */
+  /** The nodes that joined or left the roots, or were written there, while the roots are the base's. */
+  readonly #rootsMoved = new Set<NodeId>();
+  /** The roots in visible order, once a write moved one and they were asked for. */
   #ordered: SortedList<Shell> | null = null;
   /** Bumped by every write: a view handed out before it is no longer valid. */
   #version = 0;
 
+  private constructor(base: StoredGraph) {
+    this.#base = base;
+    this.#over = base.version;
+  }
+
+  /** A graph over `stored`, valid until `stored` next moves. */
+  static over(stored: StoredGraph): IndexedNodes {
+    return new IndexedNodes(stored);
+  }
+
+  /** A graph over a node set nobody has indexed. */
   static of(nodes: Iterable<KbNode>): IndexedNodes {
-    const graph = new IndexedNodes();
-    for (const node of nodes) graph.put(node);
-    return graph;
+    return new IndexedNodes(StoreState.of(nodes));
   }
 
   get(id: NodeId): KbNode | undefined {
+    this.#mustHold();
+    const shell = this.#shells.get(id);
+    if (shell === undefined) return this.#base.get(id);
     const joined = this.#joined.get(id);
     if (joined !== undefined) return joined;
-    const shell = this.#shells.get(id);
-    if (shell === undefined) return undefined;
     const node: KbNode = { ...shell, children: [...(this.#children.get(id) ?? [])] };
     this.#joined.set(id, node);
     return node;
   }
 
   has(id: NodeId): boolean {
-    return this.#shells.has(id);
+    this.#mustHold();
+    return this.#shells.has(id) || this.#base.has(id);
   }
 
   typedNamed(typeId: NodeId, text: string): KbNode[] {
-    const ids = this.#named.get(nameKey(typeId, text)) ?? [];
+    this.#mustHold();
+    const ids =
+      this.#named.get(nameKey(typeId, text)) ??
+      this.#base.typedNamed(typeId, text).map((node) => node.id);
     return [...ids].flatMap((id) => this.get(id) ?? []);
   }
 
   parentOf(id: NodeId): NodeId | undefined {
-    return this.#parentOf.get(id);
+    this.#mustHold();
+    const moved = this.#parentOf.get(id);
+    return moved === undefined ? this.#base.parentOf(id) : (moved ?? undefined);
   }
 
   slots(parent: NodeId | null, excluding?: NodeId): Slots<KbNode> {
-    const member = excluding !== undefined && this.has(excluding) ? excluding : undefined;
-    const excluded = member !== undefined && this.#parentOf.get(member) === (parent ?? undefined);
+    this.#mustHold();
     let ids: { readonly length: number; at(index: number): NodeId | undefined };
     if (parent === null) {
-      this.#ordered ??= new SortedList(
-        compareRootOrder,
-        [...this.#rootIds].flatMap((id) => this.#shells.get(id) ?? []).toSorted(compareRootOrder),
-      );
-      const roots = this.#ordered;
+      const roots = this.#roots();
       ids = { length: roots.length, at: (i) => roots.at(i)?.id };
     } else {
-      const list = this.#children.get(parent) ?? [];
-      ids = list;
-      if ((this.#dangling.get(parent) ?? 0) > 0) ids = list.filter((id) => this.has(id));
+      const list = this.#childrenOf(parent);
+      ids = this.#danglingIn(parent) > 0 ? list.filter((id) => this.has(id)) : list;
     }
-    if (excluded) {
-      const kept = Array.from({ length: ids.length }, (_, i) => ids.at(i)).filter(
-        (id) => id !== member,
+    if (
+      excluding !== undefined &&
+      this.has(excluding) &&
+      this.parentOf(excluding) === (parent ?? undefined)
+    ) {
+      const all = ids;
+      ids = Array.from({ length: all.length }, (_, i) => all.at(i)).filter(
+        (id) => id !== excluding,
       );
-      ids = kept;
     }
     const members = ids;
     return view(
@@ -244,78 +204,125 @@ export class IndexedNodes implements NodeGraph {
   }
 
   values(): Iterable<KbNode> {
-    return [...this.#shells.keys()].flatMap((id) => this.get(id) ?? []);
+    this.#mustHold();
+    const kept = [...this.#base.values()].filter((node) => !this.#shells.has(node.id));
+    return [...kept, ...[...this.#shells.keys()].flatMap((id) => this.get(id) ?? [])];
   }
 
   put(node: KbNode): void {
+    const old = this.get(node.id);
     this.#version++;
-    const old = this.#shells.get(node.id);
     this.#unroot(node.id);
-    if (old !== undefined) {
-      for (const typeId of typeRefsOf(old)) {
-        this.#named.get(nameKey(typeId, old.text))?.delete(old.id);
-      }
+    if (old === undefined) {
+      // A child some parent already listed now names a node.
+      const parent = this.parentOf(node.id);
+      if (parent !== undefined) this.#dangling.set(parent, this.#danglingIn(parent) - 1);
+    } else {
+      for (const typeId of typeRefsOf(old)) this.#namesOf(typeId, old.text).delete(old.id);
       const kept = new Set(node.children);
-      for (const child of this.#children.get(node.id) ?? []) {
-        if (kept.has(child) || this.#parentOf.get(child) !== node.id) continue;
-        this.#parentOf.delete(child);
+      for (const child of old.children) {
+        if (kept.has(child) || this.parentOf(child) !== node.id) continue;
+        this.#parentOf.set(child, null);
         this.#root(child);
       }
-    } else {
-      // A child some parent already named now names a node.
-      const parent = this.#parentOf.get(node.id);
-      if (parent !== undefined) this.#addDangling(parent, -1);
     }
     const { children, ...shell } = node;
     this.#shells.set(node.id, shell);
     this.#children.set(node.id, [...children]);
     this.#joined.delete(node.id);
-    for (const typeId of typeRefsOf(node)) {
-      const key = nameKey(typeId, node.text);
-      const ids = this.#named.get(key) ?? new Set<NodeId>();
-      ids.add(node.id);
-      this.#named.set(key, ids);
-    }
-    let dangling = 0;
-    for (const child of children) {
-      if (!this.#shells.has(child)) dangling++;
-      this.#unroot(child);
-      this.#parentOf.set(child, node.id);
-    }
-    this.#dangling.set(node.id, dangling);
-    if (!this.#parentOf.has(node.id)) this.#root(node.id);
+    this.#dangling.delete(node.id);
+    for (const typeId of typeRefsOf(node)) this.#namesOf(typeId, node.text).add(node.id);
+    for (const child of children) this.#file(child, node.id);
+    if (this.parentOf(node.id) === undefined) this.#root(node.id);
   }
 
   insertChild(parent: NodeId, child: NodeId, position: number | undefined, at: string): void {
-    const list = this.#children.get(parent);
-    const shell = this.#shells.get(parent);
-    if (list === undefined || shell === undefined) return;
+    const held = this.get(parent);
+    if (held === undefined) return;
+    const { children, ...shell } = held;
+    const list = this.#children.get(parent) ?? [...children];
+    const dangling = this.#danglingIn(parent) + (this.has(child) ? 0 : 1);
     this.#version++;
     if (position === undefined || position >= list.length) list.push(child);
     else list.splice(Math.max(0, position), 0, child);
+    this.#children.set(parent, list);
     this.#shells.set(parent, { ...shell, updatedAt: at });
     this.#joined.delete(parent);
+    this.#dangling.set(parent, dangling);
+    this.#file(child, parent);
+  }
+
+  /** The state this graph is over must stand where it stood: what it answers is half read from there. */
+  #mustHold(): void {
+    if (this.#base.version !== this.#over)
+      throw new Error("a plan graph was used after the state it was made over moved");
+  }
+
+  #childrenOf(id: NodeId): readonly NodeId[] {
+    return this.#children.get(id) ?? this.#base.get(id)?.children ?? [];
+  }
+
+  #danglingIn(parent: NodeId): number {
+    const known = this.#dangling.get(parent);
+    if (known !== undefined) return known;
+    // A forest lists only nodes, and nothing here deletes one.
+    const count =
+      this.#base.isForest && !this.#children.has(parent)
+        ? 0
+        : this.#childrenOf(parent).filter((child) => !this.has(child)).length;
+    this.#dangling.set(parent, count);
+    return count;
+  }
+
+  /** The nodes of `typeId` named `text`, as this graph's own set to write. */
+  #namesOf(typeId: NodeId, text: string): Set<NodeId> {
+    const key = nameKey(typeId, text);
+    let own = this.#named.get(key);
+    if (own === undefined) {
+      own = new Set(this.#base.typedNamed(typeId, text).map((node) => node.id));
+      this.#named.set(key, own);
+    }
+    return own;
+  }
+
+  #file(child: NodeId, parent: NodeId): void {
+    if (this.parentOf(child) === parent) return;
     this.#unroot(child);
     this.#parentOf.set(child, parent);
-    if (!this.#shells.has(child)) this.#addDangling(parent, 1);
   }
 
-  #addDangling(parent: NodeId, delta: number): void {
-    this.#dangling.set(parent, (this.#dangling.get(parent) ?? 0) + delta);
+  /** The roots in visible order: the base's own until a write moves one. */
+  #roots(): Slots<Shell> {
+    if (this.#ordered !== null) return this.#ordered;
+    const held = this.#base.roots();
+    if (this.#rootsMoved.size === 0) return held;
+    const kept: Shell[] = [];
+    for (let i = 0; i < held.length; i++) {
+      const root = held.at(i);
+      if (root !== undefined && !this.#rootsMoved.has(root.id)) kept.push(root);
+    }
+    this.#ordered = new SortedList(compareRootOrder, kept);
+    for (const id of this.#rootsMoved) {
+      const node = this.get(id);
+      if (node !== undefined && this.parentOf(id) === undefined) this.#ordered.insert(node);
+    }
+    return this.#ordered;
   }
 
-  /** Make `id` a root, if it is a stored node, in its place in the visible order. */
+  /** `id` is a root now, or one written again: put it in its place in the visible order. */
   #root(id: NodeId): void {
-    const shell = this.#shells.get(id);
-    if (shell === undefined || this.#rootIds.has(id)) return;
-    this.#rootIds.add(id);
-    this.#ordered?.insert(shell);
+    const node = this.get(id);
+    if (node === undefined) return;
+    if (this.#ordered === null) this.#rootsMoved.add(id);
+    else this.#ordered.insert(node);
   }
 
-  /** Take `id` out of the roots, finding it by the version the order holds. */
+  /** Take `id` out of the roots, if it is one, finding it by the version the order holds. */
   #unroot(id: NodeId): void {
-    if (!this.#rootIds.delete(id)) return;
-    const shell = this.#shells.get(id);
-    if (shell !== undefined) this.#ordered?.remove(shell, (root) => root.id === id);
+    if (this.parentOf(id) !== undefined) return;
+    const node = this.get(id);
+    if (node === undefined) return;
+    if (this.#ordered === null) this.#rootsMoved.add(id);
+    else this.#ordered.remove(node, (root) => root.id === id);
   }
 }

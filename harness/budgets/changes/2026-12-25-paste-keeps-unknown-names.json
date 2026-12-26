@@ -1,0 +1,15 @@
+{
+  "reason": "A paste whose tag, field or link is not here lands with that name as text: 3,206 bytes measured in the page's eager set, 3,361 in the CLI's. Both carry node.addTree with `unresolved: \"text\"` and the marks its answer lists (the page's replica runs it in the paste's own event), and the page the words of the toast that names what stayed text. @kb/model exports resolveTagIn, the tag's half of resolveFieldIn, and @kb/ui-sdk AddedTree, what the page's addTree answers.",
+  "raise": {
+    "page-eager": {
+      "bytes": 3000
+    },
+    "cli-closure": {
+      "bytes": 3300
+    },
+    "surface": {
+      "@kb/model": 1,
+      "@kb/ui-sdk": 1
+    }
+  }
+}

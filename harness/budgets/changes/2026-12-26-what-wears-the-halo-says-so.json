@@ -1,0 +1,7 @@
+{
+  "reason": "The page under a backdrop marks what wears the halo, and each list the rows that do not (backdropClassAt, DESIGN-UI.md → Page-head backdrops → The words over a backdrop read), in place of rules that had the browser style the whole page for each row added. The outline's lists take the class from the kit that draws the backdrop.",
+  "raise": {
+    "page-eager": { "bytes": 240 },
+    "surface": { "@kb/appearance-kit": 1 }
+  }
+}

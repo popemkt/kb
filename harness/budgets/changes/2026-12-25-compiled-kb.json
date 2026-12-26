@@ -1,0 +1,8 @@
+{
+  "reason": "kb starts in two forms, the release's JavaScript and the Nix package's compiled program, and one module says which this process is (`thisLaunch`, a `KbLaunch`), whether that start is safe and how to start the same kb again (`kbCommand`).",
+  "raise": {
+    "surface": {
+      "@kb/child-process": 3
+    }
+  }
+}

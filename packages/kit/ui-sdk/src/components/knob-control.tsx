@@ -17,6 +17,7 @@ import {
   type NumberKnob,
   type SeedKnob,
 } from "@kb/model";
+import { Checkbox } from "./checkbox";
 import { EnumSelect } from "./enum-select";
 
 /** What one kind's control is handed: its knob, the value now (none, its default), and where a move and a settled value go. */
@@ -65,7 +66,7 @@ function typedSeed(input: HTMLInputElement): KnobValue | undefined {
 function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <label htmlFor={id} className="min-w-0 flex-1 truncate text-foreground/55">
+      <label htmlFor={id} title={label} className="min-w-0 flex-1 truncate text-faint-foreground">
         {label}
       </label>
       {children}
@@ -89,7 +90,7 @@ function NumberControl({ id, knob, value, onChange, onCommit }: ControlProps<Num
         value={current}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-      <span className="w-12 text-right tabular-nums text-foreground/45">
+      <span className="w-12 text-right tabular-nums text-faint-foreground">
         {current}
         {knob.unit ?? ""}
       </span>
@@ -110,7 +111,7 @@ function ColorControl({ id, knob, value, onChange, onCommit }: ControlProps<Colo
         value={current}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span className="w-16 text-right font-mono text-label text-foreground/45">{current}</span>
+      <span className="w-16 text-right font-mono text-label text-faint-foreground">{current}</span>
     </>
   );
 }
@@ -130,7 +131,7 @@ function SeedControl({ id, knob, value, onChange, onCommit }: ControlProps<SeedK
         step={1}
         placeholder="each load"
         aria-describedby={`${id}-hint`}
-        className="w-24 rounded-sm border border-foreground/15 bg-transparent px-1.5 text-right tabular-nums text-foreground/70 outline-none focus-visible:border-primary"
+        className="w-24 rounded-sm border border-foreground/15 bg-transparent px-1.5 text-right tabular-nums text-muted-foreground"
         value={current ?? ""}
         onChange={(e) => {
           const typed = typedSeed(e.target);
@@ -139,7 +140,7 @@ function SeedControl({ id, knob, value, onChange, onCommit }: ControlProps<SeedK
       />
       <button
         type="button"
-        className="rounded-sm px-1 text-foreground/50 hover:text-foreground/80 focus-visible:outline focus-visible:outline-primary"
+        className="rounded-sm px-1 text-mark-foreground hover:text-foreground"
         aria-label={`${knob.label}: draw a new one`}
         onClick={() => {
           const drawn = Math.floor(Math.random() * 2 ** 31);
@@ -168,18 +169,16 @@ function Control(props: ControlProps<Knob>) {
       return <NumberControl {...props} knob={knob} />;
     case "boolean":
       return (
-        <input
+        <Checkbox
           id={id}
-          type="checkbox"
-          className="accent-primary"
           checked={typeof value === "boolean" ? value : knob.default}
-          onChange={(e) => chosen(e.target.checked)}
+          onChange={chosen}
         />
       );
     case "enum":
       return (
         <EnumSelect
-          className="rounded-sm bg-transparent text-foreground/70 outline-none"
+          className="rounded-sm px-1 text-muted-foreground"
           value={typeof value === "string" ? value : knob.default}
           options={knob.options.map((option) => ({ value: option.id, label: option.label }))}
           onChange={chosen}

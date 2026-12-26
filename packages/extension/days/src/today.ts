@@ -37,10 +37,10 @@ const todayEffect = Effect.fn("ext.days.today")(function* (
   input: z.infer<typeof todayInput>,
 ): Effect.fn.Return<z.infer<typeof todayOutput>, DomainError, KbCtx | GraphWrites> {
   const ctx = yield* KbCtx;
-  const day = input.day ?? (yield* storeToday(ctx.nodes));
+  const day = input.day ?? (yield* storeToday(ctx.index.stored));
   if (!isDayKey(day))
     return yield* domainError("invalid_input", `not a calendar date (YYYY-MM-DD): ${day}`);
-  const write = yield* (yield* GraphWrites).commit((nodes) => planToday(nodes, day));
+  const write = yield* (yield* GraphWrites).commit((stored) => planToday(stored, day));
   const { id, made } = present(write, "a day plan always answers");
   return { id, made: [...made] };
 });
