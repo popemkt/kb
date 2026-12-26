@@ -73,6 +73,13 @@ async function pickUp(page: Page, id: string, to: () => Promise<Point>): Promise
   await page.mouse.move(at.x, at.y, { steps: 8 });
 }
 
+/** Whether what the pointer passes can be selected now. */
+const selects = (page: Page) =>
+  page.evaluate(
+    () =>
+      getComputedStyle(document.documentElement).getPropertyValue("-webkit-user-select") !== "none",
+  );
+
 const ghost = (page: Page) => page.locator('[data-row-drag-ghost="true"]');
 const line = (page: Page) => page.locator('[data-row-drop-line="true"]');
 /** The row's menu, which a finger's hold opens. */
@@ -118,6 +125,7 @@ test("a row dragged above another lands before it, where the line was, and one u
   await pickUp(page, charlie, () => onRow(page, alpha, -12, 4));
   await expect(ghost(page)).toContainText("Charlie row");
   await expect(line(page)).toBeVisible();
+  expect(await selects(page)).toBe(false);
   // The line is on Alpha's top edge.
   const top = (await row(page, alpha).boundingBox())?.y ?? 0;
   const drawn = await line(page).boundingBox();
@@ -126,6 +134,7 @@ test("a row dragged above another lands before it, where the line was, and one u
 
   await expect(ghost(page)).toHaveCount(0);
   await expect(line(page)).toHaveCount(0);
+  expect(await selects(page)).toBe(true);
   await expect.poll(() => orderOf(request, ids)).toEqual([charlie, ...ids.slice(0, 2)]);
   // The row moved is the one selected, where it landed.
   await expect(row(page, charlie)).toHaveAttribute("aria-selected", "true");

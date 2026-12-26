@@ -345,7 +345,8 @@ class RowDrag {
       }
     }
     document.documentElement.style.cursor = "grabbing";
-    document.documentElement.style.userSelect = "none";
+    // The one name every browser has for it: WebKit knows no `user-select`.
+    document.documentElement.style.setProperty("-webkit-user-select", "none");
     this.frame = window.requestAnimationFrame(this.scroll);
   }
 
@@ -403,7 +404,7 @@ class RowDrag {
     this.picked = null;
     this.drop = null;
     document.documentElement.style.cursor = "";
-    document.documentElement.style.userSelect = "";
+    document.documentElement.style.removeProperty("-webkit-user-select");
   }
 
   private release(): void {
