@@ -81,10 +81,7 @@ const MADE: Record<string, () => Promise<void>> = {
 };
 const LEFT: Record<string, () => Promise<void>> = {
   "another row": () => edit("n.root-c", 0),
-  "Escape twice": async () => {
-    await press("Escape");
-    await press("Escape");
-  },
+  "one Escape": () => press("Escape"),
   "another page": () => act(async () => outlineProjection.leave()),
 };
 
@@ -126,12 +123,19 @@ describe("the outline's rows", () => {
     });
   });
 
-  it("stays, selected, for the first Escape", async () => {
-    await MADE["Enter at the end"]?.();
-    const made = present(store().activeNodeId, "the new row");
+  it("leaves the row it was opened from selected, for one Escape", async () => {
+    await edit("n.root-c", textOf("n.root-c")?.length ?? 0);
+    await press("Enter");
+    expect(store().activeNodeId).not.toBe("n.root-c");
     await press("Escape");
-    expect(store()).toMatchObject({ activeNodeId: null, selectedNodeId: made });
-    expect(ids()).toContain(made);
+    expect(store()).toMatchObject({ activeNodeId: null, selectedNodeId: "n.root-c" });
+  });
+
+  it("is no row with words in it, which Escape selects", async () => {
+    await edit("n.root-c", 0);
+    await press("Escape");
+    expect(store()).toMatchObject({ activeNodeId: null, selectedNodeId: "n.root-c" });
+    expect(ids()).toContain("n.root-c");
   });
 
   it("stays while the keyboard is on something drawn for it", async () => {

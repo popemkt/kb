@@ -537,13 +537,15 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
       cursor: number | "end",
       instanceKey?: string,
       held?: HeldBySplit,
-    ): Promise<void> {
+    ): Promise<string | null> {
       // An open row splits into its first child, as Tana does: open where it
       // is drawn, the row being edited when no instance is named.
       const page = pageEditor().getState();
       const row = instanceKey ?? (page.activeNodeId === id ? page.activeInstanceKey : null);
       const open = row === null ? pageRows().get(id)?.collapsed === false : page.isOpen(row);
-      await applyPlan(planSplit(wire(), id, cursor, ulid(), { open, instanceKey, held }));
+      const newId = ulid();
+      const planned = planSplit(wire(), id, cursor, newId, { open, instanceKey, held });
+      return (await applyPlan(planned)) ? newId : null;
     },
 
     async deleteNode(

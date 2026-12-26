@@ -611,10 +611,11 @@ or what the query asks, that an add row or Enter gave it (`@kb/model`'s
 `isEmptyRow`). Every empty row the session makes is marked, however it is
 made: New node, `o`, `Shift+O`, a view's add row, ⌘K's Add node, and Enter at
 either end of a text. When the caret or the selection moves to another row,
-when the selection is cleared, or when the page changes, `pruneLeft` takes
-away every marked row that is empty then, whatever the focus was on. The
-first Escape keeps the row, selected, and so does the keyboard on something
-drawn for it, such as one of its field values. Entering another pane keeps it
+when Escape leaves its text, when the selection is cleared, or when the page
+changes, `pruneLeft` takes away every marked row that is empty then, whatever
+the focus was on. One Escape is enough: the row goes, and the row beside it is
+selected as after any deletion. The keyboard on something drawn for the row,
+such as one of its field values, keeps it. Entering another pane keeps it
 until the next of those, since the press that enters the pane may be on the
 row, drawn there too. Starting an attachment keeps the node when focus moves during the
 upload. A node that existed before this session is never pruned.
@@ -622,7 +623,10 @@ upload. A node that existed before this session is never pruned.
 **Enter keeps the row a person is in.** At the start of a text it opens an
 empty row above, and the row keeps its id, tags, children and the caret. In an
 empty last row under another row it moves the row out a level, so pressing it
-again leaves a nested list rather than adding blanks to it.
+again leaves a nested list rather than adding blanks to it. The new row is
+always right beside the one it was pressed in, a top-level row's on the home
+outline included: every write that puts a row beside another reads the place
+from one function (`placeBeside`, `app/ui/src/actions/plan.ts`).
 
 **The outline holds the keyboard when none of its rows does.** A page opens
 with no row selected, however it is opened: a load, a link, a zoom in or out,
@@ -656,10 +660,15 @@ with it: a crumb, and the sidebar's Home, Today, Pinned and Recent
 | `↓`                   | selects the row last selected, if it is still drawn, else the first     |
 | `↑`                   | selects the last row                                                    |
 | `⌘,`                  | zooms out, as from a row                                                |
-| `Enter`               | opens an empty row at the page's end, which goes again if it is left so |
+| `Enter`               | opens an empty row, which goes again if it is left so                   |
 | a printable character | is typed into such a row, even one that is a selected row's key (`o`)   |
 | a paste               | lands in such a row as it lands in a row's text                         |
 | `Tab`                 | moves on, as in any page                                                |
+
+That row is below the one the keyboard was last on, while it is drawn, as
+Enter at its end opens one: a person who let go of a row goes on beside it,
+not at the end of a long page. On a page none of whose rows was used, it is
+the page's last.
 
 A page that takes no rows of its own, such as a query's, answers only the
 arrows and `⌘,` (`mapPageKey`, `takesRows`). A key that selects a row brings

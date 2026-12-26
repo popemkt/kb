@@ -54,6 +54,18 @@ describe("outline action input builders", () => {
     ).toEqual(["node.add"]);
   });
 
+  it("a split puts the new row right below its row, at the top level as under a parent", () => {
+    const placed = (id: string) => split(fixtureGraph.nodes, id, "end", "new", { open: false });
+    const roots = siblingSlots(fixtureGraph.nodes, null).map((n) => n.id);
+    expect(roots.at(-1)).not.toBe("n.root-a");
+    expect(placed("n.root-a").actions).toMatchObject([
+      { id: "node.add", input: { parent: null, position: roots.indexOf("n.root-a") + 1 } },
+    ]);
+    expect(placed("n.child-a1").actions).toMatchObject([
+      { id: "node.add", input: { parent: "n.root-a", position: 1 } },
+    ]);
+  });
+
   it("delete delegates cascade semantics to node.update", () => {
     expect(planDelete("n.root-a").actions).toEqual([
       { id: "node.delete", input: { id: "n.root-a", descendants: "cascade" } },

@@ -95,6 +95,7 @@ const EDITING_STEPS: EditingSteps = {
   moveCaretToRow: ({ nodeId, instanceKey, cursor, x }) =>
     useOutlineStore.getState().activateNode(nodeId, x === null ? cursor : { x }, instanceKey),
   select: ({ nodeId, instanceKey }) => useOutlineStore.getState().selectNode(nodeId, instanceKey),
+  leaveText: ({ nodeId, instanceKey }) => useOutlineStore.getState().leaveText(nodeId, instanceKey),
   enterFields: ({ instanceKey, which }) => void enterFields(instanceKey, which),
   stepOnto: ({ line }) => stepOnto(line),
   runAction: (step) => void runKeyCall(step),

@@ -126,11 +126,30 @@ describe("the page's keyboard", () => {
     const before = rowsOf(PAGE);
     await press("Enter");
     expect(rowsOf(PAGE)).toHaveLength(before.length + 1);
+    expect(store().activeNodeId).toBe(rowsOf(PAGE).at(-1));
     await press("Escape");
-    await press("Escape");
-    await settle();
     expect(rowsOf(PAGE)).toEqual(before);
+    await press("Escape");
     expect(document.activeElement).toBe(column());
+  });
+
+  it("goes on below the row it was last on, by Enter and by typing", async () => {
+    await open();
+    const [first] = rowsOf(PAGE);
+    const letGoOf = async (id: string) => {
+      await act(async () => store().selectNode(id));
+      await press("Escape");
+      expect(store().selectedNodeId).toBeNull();
+    };
+    await letGoOf(present(first, "a first row"));
+    await press("Enter");
+    const made = present(store().activeNodeId, "the new row");
+    expect(rowsOf(PAGE).slice(0, 2)).toEqual([first, made]);
+    await press("Escape");
+    await letGoOf(present(first, "a first row"));
+    await press("a");
+    expect(rowsOf(PAGE).slice(0, 2)).toEqual([first, store().activeNodeId]);
+    expect(document.activeElement?.textContent).toBe("a");
   });
 
   it("comes back after Escape, and the arrows find the row that was left, else the ends", async () => {

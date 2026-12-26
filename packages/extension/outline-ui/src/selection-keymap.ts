@@ -284,7 +284,7 @@ export function mapSelectionKey(
   });
 }
 
-/** What a key means with no row selected: a row to select, text to write on a new last row, or the page above. */
+/** What a key means with no row selected: a row to select, text to write on a new row, or the page above. */
 export type PageKeyAction =
   | Extract<SelectionKeyAction, { type: "select" | "stepOnto" | "zoomOut" }>
   | { type: "write"; text: string };
@@ -293,12 +293,12 @@ export type PageKeyAction =
 export interface PageKeyContext {
   /** The page as a row instance: its title's. */
   readonly titleKey: string;
-  /** The row the keyboard was last on, while it is drawn, else the first (`restingRow`). */
+  /** The row the keyboard was last on (`restingRow`), else the first. */
   readonly restingRow: () => InstanceRef | null;
   /** The first line its sections draw, which `down` goes to when the page has no row. */
   readonly sectionLine: () => HTMLElement | null;
   readonly lastRow: () => InstanceRef | null;
-  /** Whether a row may be written at the page's end: not under a query's results. */
+  /** Whether the page takes a new row: not under a query's results. */
   readonly takesRows: boolean;
 }
 
@@ -306,8 +306,8 @@ export interface PageKeyContext {
  * Map a keydown on the page itself, no row of it being selected, to what it
  * does, under the same keymap the selection's keys come from (DESIGN-UI.md →
  * The outline holds the keyboard): down and up select a row, Enter opens a
- * new last row, a character is typed into one, and zooming out goes to the
- * page above. Every character is typed, one that is a selected row's key (`o`)
+ * new row, a character is typed into one, and zooming out goes to the page
+ * above. Every character is typed, one that is a selected row's key (`o`)
  * as well: there is no row for it to act on. Space scrolls and Tab leaves, as
  * the browser has them.
  */

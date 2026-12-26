@@ -148,6 +148,11 @@ interface OutlineState {
   unregisterTextHost: (instanceKey: string) => void;
   deactivateNode: () => void;
   selectNode: (id: string | null, instanceKey?: string) => void;
+  /**
+   * Escape in the text of row `id`: the caret leaves it, and the row is
+   * selected, or, left empty, goes (`pruneLeft`) and the row beside it is.
+   */
+  leaveText: (id: string, instanceKey: string) => void;
   /** The keyboard is on something drawn for the row at `instanceKey`: Tab comes back to that row. */
   restAt: (instanceKey: string) => void;
   /**
@@ -417,14 +422,10 @@ function subscribeOutline(listener: () => void): () => void {
   };
 }
 
-/**
- * The row the keyboard goes on from in host `host` when nothing is selected:
- * the one it was last on while it is drawn there, else the first.
- */
+/** The row the keyboard was last on, while host `host` draws it. */
 export function restingRow(host: string): VisibleInstance | null {
   const { restingKey, getVisibleInstances } = useOutlineStore.getState();
-  const rows = getVisibleInstances(host);
-  return rows.find((row) => row.instanceKey === restingKey) ?? rows[0] ?? null;
+  return getVisibleInstances(host).find((row) => row.instanceKey === restingKey) ?? null;
 }
 
 /** The outline's rows, read by this component: it re-renders when they change. */
@@ -732,6 +733,11 @@ export const useOutlineStore = create<OutlineState>()((set, get) => {
         activeInstanceKey: null,
         pendingCaret: null,
       });
+    },
+
+    leaveText: (id, instanceKey) => {
+      get().selectNode(id, instanceKey);
+      pruneLeft([]);
     },
 
     extendSelection: (to) => {
@@ -1143,7 +1149,7 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
  * prune the rows this session made that are empty now (`isEmptyRow`; r1
  * §3.3), however they were made and wherever the focus was since. A row that
  * was there before the session is never one of them. The focus staying
- * on its row prunes nothing: the first Escape keeps an empty row, selected.
+ * on its row prunes nothing.
  * The removal is a graph write like any other, so the outline follows it as
  * it follows every write.
  */
