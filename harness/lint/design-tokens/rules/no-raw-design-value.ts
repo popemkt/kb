@@ -27,12 +27,14 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
  *   is a scrim, and what is read stands on a panel over it
  *   (`bg-background/60`);
  * - a see-through ink: words or a mark set in a share of a colour, by name
- *   or by its variable (`text-foreground/40`, `fill-primary/60`,
+ *   or by its variable (`text-foreground/40`, `fill-foreground/60`,
  *   `stroke-foreground/40`, `text-(--foreground)/40`), or in none of it
  *   (`text-transparent`), whose contrast is whatever lies under it. A
  *   ground, a border and an underline may be a share of one
- *   (`bg-foreground/5`, `fill-popover/70`, `decoration-primary/40`), and a
- *   hairline that is a stroke is `stroke-border`;
+ *   (`bg-foreground/5`, `decoration-primary/40`). So may a shape filled in
+ *   any colour that is not named an ink, as the area under a line is
+ *   (`fill-primary/15`, `fill-popover/70`). A hairline that is a stroke is
+ *   `stroke-border`;
  * - a hex colour literal (`#fff`, `bg-[#123456]`), in component modules only —
  *   `lib/` legitimately holds colour data such as the tag-colour hash.
  *
@@ -56,7 +58,7 @@ const MESSAGES = {
   seeThroughPanel:
     "`{{cls}}` lets what is behind a panel show through its words. Use the surface whole (`bg-popover`, `bg-card`, `bg-sidebar`) — DESIGN-UI.md → Design tokens → Elevation.",
   seeThroughInk:
-    "`{{cls}}` is a see-through ink. Use the ink of its role: `text-foreground`, `text-muted-foreground`, `text-faint-foreground`, or `text-mark-foreground` for an icon; for a hairline, `stroke-border`; to hide a control, `Reveal` — DESIGN-UI.md → Design tokens → Inks.",
+    "`{{cls}}` is a see-through ink. Use the ink of its role: `text-foreground`, `text-muted-foreground`, `text-faint-foreground`, or `text-mark-foreground` for an icon; for a shape that is a ground, a ground's colour (`fill-muted`, `fill-primary/15`); for a hairline, `stroke-border`; to hide a control, `Reveal` — DESIGN-UI.md → Design tokens → Inks.",
   hexColor:
     "`{{hex}}` is a raw colour. Components read colour from the design system: a palette utility, or `readTokenColor` on canvas.",
 } as const;
@@ -96,10 +98,9 @@ const COLORS: ReadonlySet<string | undefined> = new Set(
     .matchAll(/^\s*--color-([\w-]+):/gm)
     .map((m) => m[1]),
 );
-/** The colours a shape is filled with as a ground: a surface, or a control's. */
-const GROUNDS =
-  /^(?:background|card|popover|sidebar|secondary|muted|(?:sidebar-)?accent|input|scrim|knob)$/;
-/** What paints an ink, the colour, and the share of it: `text-primary/60`, `fill-(--foreground)/40`, `text-[color:var(--x)]/40`. */
+/** A colour that is an ink wherever it is used, as its name says: `foreground`, `muted-foreground`, or what is inherited. */
+const INK = /(?:^|-)foreground$|^current$/;
+/** What may paint an ink, the colour, and the share of it: `text-primary/60`, `fill-(--foreground)/40`, `text-[color:var(--x)]/40`. */
 const INK_SHARE = /^(text|fill|stroke)-([\w-]+|\(.+\)|\[.+\])\/[^/]+$/;
 const HEX = /(?:^|[\s[(,:"'])(#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4}))(?=$|[\s\]),;"'])/gi;
 
@@ -116,7 +117,7 @@ function utilityOf(token: string): string {
   return token.slice(start).replace(/^!|!$/g, "");
 }
 
-/** Words in a share of a colour or none of it, or a mark drawn as a shape or a line in a share. A shape filled as a ground is neither. */
+/** Words in a share of a colour or none of it, or a mark drawn in a share as a line, or as a shape in an ink. A shape in any other colour is a ground. */
 function isSeeThroughInk(utility: string): boolean {
   if (/^text-(?:transparent|\[(?:color:)?transparent\])$/.test(utility)) return true;
   const [, paints, color] = INK_SHARE.exec(utility) ?? [];
@@ -124,7 +125,7 @@ function isSeeThroughInk(utility: string): boolean {
   // A name that is no colour is a type step, and its `/N` its line height.
   if (/^\w/.test(color) && color !== "current" && !COLORS.has(color)) return false;
   const name = /--(?:color-)?([\w-]+)/.exec(color)?.[1] ?? color;
-  return paints !== "fill" || !GROUNDS.test(name);
+  return paints !== "fill" || INK.test(name);
 }
 
 function classProblem(utility: string): MessageId | null {

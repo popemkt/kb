@@ -9070,9 +9070,11 @@ step quieter than the one before it. None is ever taken by the share
 - **Pointing at a thing takes its ink up**, by one step at least: a mark and
   a hint to the muted ink, second words to the foreground. Nothing fades to
   answer the pointer: a chip, whose ink is its tag's, draws an edge in it.
-- **A button that cannot act now keeps its ink and fades whole**
-  (`disabled:opacity-40`), so it stands apart from the working one beside it.
-  A quieter ink would say a quieter button. A picker's option that cannot be
+- **A button that cannot act now keeps its ink and fades whole**, so it stands
+  apart from the working one beside it. A quieter ink would say a quieter
+  button. How far it fades is each button's own `disabled:opacity-*`, and the
+  agent composer's send button takes another ground and ink instead
+  (GAP [[01MAR6S2DXE5VA385M46F2QGPP]]). A picker's option that cannot be
   taken has words to read, its name and why, and is faint instead.
 
 ### Type scale
@@ -9320,10 +9322,11 @@ system:
   `bg-card/90`, `bg-sidebar/80`). The page's own ground may be a share: it is
   a scrim, and what is read stands on a panel over it;
 - a see-through ink: words or a mark in a share of a colour, by name or by its
-  variable (`text-foreground/40`, `fill-primary/60`, `stroke-foreground/40`,
+  variable (`text-foreground/40`, `fill-foreground/60`, `stroke-foreground/40`,
   `text-(--foreground)/40`), or in none of it (`text-transparent`). A ground,
-  a border, an underline and a caret may be a share of one, and a hairline
-  that is a stroke is `stroke-border`;
+  a border, an underline and a caret may be a share of one. So may a shape
+  filled in any colour not named an ink, as the area under a line is
+  (`fill-primary/15`). A hairline that is a stroke is `stroke-border`;
 - in `components/`, and in a `.tsx` module of a family's browser half, a hex
   colour literal.
 

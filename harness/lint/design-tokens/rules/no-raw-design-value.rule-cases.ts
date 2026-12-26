@@ -18,7 +18,12 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
     { code: `const c = "text-label font-medium text-faint-foreground";`, filename: COMPONENT },
     // A share of a colour is a ground's, a border's, an underline's or a caret's; a stroke's hairline is a token.
     {
-      code: `const c = "bg-foreground/5 border-primary/40 stroke-border fill-popover/70 fill-(--popover)/70 decoration-foreground/40 caret-foreground/70";`,
+      code: `const c = "bg-foreground/5 border-primary/40 stroke-border decoration-foreground/40 caret-foreground/70";`,
+      filename: COMPONENT,
+    },
+    // A shape is a ground in a surface's colour, in a hue, and in a colour that is data.
+    {
+      code: `const c = "fill-popover/70 fill-(--popover)/70 fill-muted fill-primary/15 fill-success/10 fill-destructive/10 fill-(--node-hue)/20";`,
       filename: COMPONENT,
     },
     // A type step's `/N` is its line height.
@@ -145,10 +150,10 @@ tester.run("design-tokens/no-raw-design-value", noRawDesignValueRule, {
       errors: Array.from({ length: 7 }, () => at("seeThroughInk")),
     },
     {
-      name: "a mark drawn as a shape or a line, in a share of any colour",
-      code: `const c = "fill-primary/60 fill-success/70 stroke-foreground/40 stroke-current/40";`,
+      name: "a mark drawn as a shape in a share of an ink, or as a line in a share of any colour",
+      code: `const c = "fill-muted-foreground/60 fill-current/60 stroke-primary/40 stroke-foreground/40 stroke-current/40";`,
       filename: COMPONENT,
-      errors: Array.from({ length: 4 }, () => at("seeThroughInk")),
+      errors: Array.from({ length: 5 }, () => at("seeThroughInk")),
     },
     {
       name: "a see-through ink named by its variable",

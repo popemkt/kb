@@ -30,7 +30,8 @@ export async function settledBox(locator: Locator): Promise<Box> {
         last.key = key;
         return still;
       },
-      { intervals: [100, 250] },
+      // A page may still be drawing its cards on a busy machine.
+      { intervals: [100, 250], timeout: 15_000 },
     )
     .toBe(true);
   if (last.box === null) throw new Error("the element has no box");

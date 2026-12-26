@@ -927,6 +927,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — When Bun declares idleTimeout on UnixServeOptions, pass it directly to Bun.serve and recheck the 35-second response on TCP and Unix sockets.
 - **node** — `01M7X56KZ3QCBQTZ4KMEE7PNGA`
 
+### GAP: buttons that cannot act fade by five different amounts
+
+- **expected** — One amount a button that cannot act fades by, owned by the kit's Button or one utility, and no `disabled:opacity-*` written at a call site.
+- **current** — Each button names its own: 16 sites fade to 40%, 21 to 50%, one each to 35% and 30%, and the agent composer's send button changes its ground and ink instead.
+- **impact** — Two buttons side by side that cannot act may look as if one could be pressed sooner than the other, and a new button has five answers to copy from.
+- **closes** — Give the fade one home (a `kb-idle` utility or the Button component), move every site to it, and have the design-tokens lint refuse `disabled:opacity-*` elsewhere.
+- **node** — `01MAR6S2DXE5VA385M46F2QGPP`
+
 ### GAP: canvas 3D-only face tones are local literals in canvas-card-face.ts
 
 - **expected** — Every tone a canvas face paints is resolved from canvas-style.ts.
