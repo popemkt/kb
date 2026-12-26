@@ -78,19 +78,33 @@ function pressAt(target: EventTarget | null): void {
 
 const onPress = (e: PointerEvent): void => pressAt(e.target);
 
+/** Hear Escape in the page `frame` shows, where it can be listened to. */
+const hearFrame = (frame: HTMLIFrameElement | undefined): void =>
+  frame?.contentDocument?.addEventListener("keydown", onKey, true);
+
+const onFrameLoad = (e: Event): void => hearFrame(asInstance(e.currentTarget, HTMLIFrameElement));
+
 /**
- * The window lost the keyboard. Where a frame has it, a press there reached
- * no listener here and the keys it hears will reach none: the press is one
- * on the frame, and a frame whose page can be listened to passes Escape on.
+ * Where a frame has the keyboard, a press there reached no listener here and
+ * the keys it hears will reach none: the press is one on the frame, and the
+ * page it shows, with any it shows after, passes Escape on.
+ */
+function takeFrame(): boolean {
+  const frame = document.activeElement?.closest("iframe") ?? null;
+  if (frame === null) return false;
+  pressAt(frame);
+  hearFrame(frame);
+  frame.addEventListener("load", onFrameLoad);
+  return true;
+}
+
+/**
+ * The window lost the keyboard, to a frame or to nothing here. Firefox names
+ * the frame only once the focus has landed. Where it is named already it is
+ * taken at once, as a key pressed next comes before a timer does.
  */
 function onBlur(): void {
-  // Asked once the focus has landed: Firefox names the frame only then.
-  setTimeout(() => {
-    const frame = document.activeElement?.closest("iframe") ?? null;
-    if (frame === null) return;
-    pressAt(frame);
-    frame.contentDocument?.addEventListener("keydown", onKey, true);
-  });
+  if (!takeFrame()) setTimeout(takeFrame);
 }
 
 /** Put `layer` on top, listening while any popover is open; answers how to take it off. */

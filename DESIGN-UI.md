@@ -4297,7 +4297,8 @@ The rules that hold everywhere, so no surface re-invents them:
   handler under a press or a key keeps them from it. A frame keeps both from
   the window, so a press that puts the keyboard in a frame is a press where
   the frame stands, and a frame in a popover is listened to for Escape where
-  its page can be (one from the page's own origin). One contract holds it over every popover:
+  its page can be (one from the page's own origin), from the moment it has
+  the keyboard and through every page it shows. One contract holds it over every popover:
   `@kb/ui-test-kit`'s `dismissContract`, which each package runs over the
   popovers it renders, keyed by each one's file, every mount saying its
   trigger, so a press and click on it is held to closing it exactly once; the harness's
