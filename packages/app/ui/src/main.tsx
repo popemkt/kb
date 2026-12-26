@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/components/App";
+import { startEscape } from "@/lib/escape";
 import { startScrollbars } from "@/lib/scrollbars";
 import { guardWaitingWrites } from "@/stores/connection";
 import { startDesignSystems } from "@/stores/design-system.store";
@@ -39,6 +40,7 @@ startDesignSystems();
 // it rather than with the page (DESIGN-UI.md → Motion options).
 void import("@/stores/motion.store").then(({ startMotion }) => startMotion());
 startScrollbars();
+startEscape();
 
 const el = document.getElementById("root");
 if (!el) throw new Error("#root missing");

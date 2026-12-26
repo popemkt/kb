@@ -665,6 +665,7 @@ export {
   pressKeepsKeyboard,
   takeFocus,
 } from "./lib/page-keyboard";
+export { followPersonInputs } from "./lib/person-inputs";
 export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
 export { clearRooms, coveredBy, STAGE_CHROME } from "./lib/stage-room";
 export { compactStage, useStageSize } from "./lib/stage-size";

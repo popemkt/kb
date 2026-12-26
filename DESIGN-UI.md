@@ -4220,6 +4220,17 @@ The rules that hold everywhere, so no surface re-invents them:
   its own close, where it floats too. A tool that is used on what is beside
   it (the graph's search, a chart's spec) stays for a press there, and Escape
   in it closes it.
+- **One Escape is enough.** Something else may take the first one, and the
+  page then hears it all the same (`packages/app/ui/src/lib/escape.ts`), as
+  a pressed one where the person was typing, so a popover, a row or a value
+  answers it as it always does. An input method takes it to end a
+  composition: where the word stays there was nothing to cancel and the
+  Escape is the page's, and where the word is thrown away it has done its
+  work. An extension that drives pages from the keyboard keeps the key and
+  takes the focus out of the text, which is all the page sees: a text that
+  loses the focus to nothing, by no key and no press the page heard, in a
+  window that is still the person's. A screen keyboard's "Done" looks the
+  same and is no Escape, so a device used by finger has only the first.
 - **A scrollbar takes no room.** The browser's own are hidden (`index.css`),
   so a panel is exactly as wide when its content overflows as when it does
   not, on every platform, and nothing moves as a list grows. kb draws one
@@ -4258,7 +4269,8 @@ The rules that hold everywhere, so no surface re-invents them:
   CJK or dead-key word commits it and splits no row. One predicate decides
   it, `isCompositionKey` (`@kb/ui-sdk`, `lib/keychord.ts`). Every keydown
   that acts on Enter or Escape asks it: node text, field values, a
-  popover's Escape, and the chat and comment boxes.
+  popover's Escape, and the chat and comment boxes. "One Escape is enough"
+  says when the Escape that ended one was the page's as well.
 - **Load failures are recoverable, not raw.** An initial graph/workspace error
   renders a human-readable state with a Retry action and the technical detail
   behind a disclosure, rather than dumping the error.

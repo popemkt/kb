@@ -31,6 +31,7 @@ async function closesOnEscape(page: Page, popup: Locator, open: () => Promise<vo
 /** Take the keyboard out of whatever has it, as a press on nothing does. */
 const looseFocus = (page: Page) =>
   page.evaluate(() => {
+    window.dispatchEvent(new PointerEvent("pointerup"));
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
 
@@ -72,6 +73,42 @@ test("in a row being typed in: the lists, and a command's step", async ({ page }
   });
   await page.keyboard.type("and on");
   await editing(page, "A row and on");
+});
+
+test("when an extension that drives pages from the keyboard takes the Escape", async ({ page }) => {
+  // It keeps the key from the page and takes the focus out of the text.
+  await page.addInitScript(() => {
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        const text = document.activeElement;
+        if (e.key !== "Escape" || !e.isTrusted || !(text instanceof HTMLElement)) return;
+        if (!text.isContentEditable && !(text instanceof HTMLInputElement)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        text.blur();
+      },
+      true,
+    );
+  });
+  const row = await rowOf(page);
+  await row.locator(".node-content").click();
+  await page.keyboard.press("End");
+  for (const trigger of ["/", "[["]) {
+    await closesOnEscape(page, page.getByRole("listbox"), () => page.keyboard.type(` ${trigger}`));
+    await page.keyboard.type("on");
+    await editing(page, `A row ${trigger}on`);
+    for (const _ of ` ${trigger}on`) await page.keyboard.press("Backspace");
+    await editing(page, "A row");
+  }
+  // With no popup open it is the row's: the row is selected, and the keys are its own.
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+
+  const search = page.getByRole("dialog", { name: "Search and open" });
+  await closesOnEscape(page, search, () =>
+    page.getByRole("button", { name: "Open search palette" }).click(),
+  );
 });
 
 test("over the page: a row's menu and the search", async ({ page }) => {
