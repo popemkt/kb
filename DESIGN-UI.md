@@ -1911,26 +1911,30 @@ hover anywhere else.
 - **A finger's target is wider than the button.** On a coarse pointer an icon
   button in a `Reveal`, or in any other group that is `kb-finger-targets` (a
   date picker's months, a chip's remove, a canvas page's way back), takes a
-  press 44px wide by its line's height. Neighbours stand that far apart, and a
-  value's words stand clear of it. Room kept at rest is taken from the words,
-  and a card is too narrow for that; where nothing hovers it would be kept for
-  actions that cannot show. So in both a value's actions are laid over the end
-  of its first line, as a row's are, until the value holds the focus
-  (`kb-actions-over`). The view toolbar's views scroll, which cuts what stands
-  out of them, so its buttons are drawn that wide.
+  press 44px wide by its line's height. Neighbours stand that far apart. The
+  view toolbar's views scroll, which cuts what stands out of them, so its
+  buttons are drawn that wide.
 
 **A value's remove and add stand inside its own column** (`.kb-value-actions`),
-in a row, on a card and in a table's cell alike, so neither is ever drawn past
-the row's end or against the next cell's value.
+at the end of the value's first line, in a row, on a card and in a table's cell
+alike, so neither is ever drawn past the row's end or against the next cell's
+value. Showing them moves nothing: no width, margin or place of a field depends
+on the pointer.
 
-- After a value on its line, each keeps its width while it is hidden, except
-  where they are laid over it, as above.
+- After a value on its line, each keeps its width while it is hidden. Room kept
+  at rest is taken from the words, and a card is too narrow for that; where
+  nothing hovers it would be kept for actions that cannot show. So in both they
+  are laid over the end of the line, as a row's are, on one ground with no gap
+  between them (`kb-actions-over`).
+- A value being edited keeps its line whole. Actions that would lie over what
+  is typed stand on a line of their own under it, and a press on one leaves the
+  value's edit open.
 - A chip's remove is a badge on the chip's corner, small to look at and 24px
-  to press. It goes with the chip: while the picker stands in the chip's
-  place there is none, and the picker's checked row takes the value out.
-- The add after chips takes no room until it shows, so it never cuts a chip's
-  name or sends a chip to the next line at rest. Shown on a line with no room
-  for both, it has the room and the chip's name is cut short.
+  to press. The add stands after the last chip as far as its line has room,
+  and over the chip's end where it has none, the badge beside it. So neither
+  cuts a chip's name, nor sends a chip to the next line. While the picker
+  stands in a chip's place it has no actions: the picker's checked row takes
+  the value out.
 
 **Row actions take no width** (`RowActions`). A row's own actions, such as
 Link on an unlinked mention or an outline row's view toolbar, are laid over

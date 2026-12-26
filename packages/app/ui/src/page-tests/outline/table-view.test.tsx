@@ -451,18 +451,17 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     expect(html).toContain('data-calc-row="true"');
     expect(html).toContain('aria-label="Calculate status"');
     expect(html).toContain('aria-label="Calculate score"');
-    // A quiet action: hidden it takes no press, and where nothing hovers it is drawn (`Reveal`).
-    const quiet =
-      /<span class="([^"]*)" data-reveal="column"><button[^>]*aria-label="Calculate status"/;
-    expect(quiet.exec(html)?.[1]).toContain("kb-hidden");
-    expect(quiet.exec(html)?.[1]).toContain("[@media(hover:none)]:kb-shown");
   });
 
   it("hides Calculate as every quiet action is hidden, so a press on blank space is not its", () => {
     useGraphStore.getState().hydrateFromWire(calcGraph({}), 1, "fixtures");
-    expect(tableHtml()).toMatch(
-      /<td[^>]*group\/column[^>]*data-calc-cell[^>]*><span[^>]*data-reveal="column"[^>]*><button[^>]*aria-label="Calculate status"/,
-    );
+    const quiet =
+      /<td[^>]*group\/column[^>]*data-calc-cell[^>]*><span class="([^"]*)" data-reveal="column"[^>]*><button[^>]*aria-label="Calculate status"/.exec(
+        tableHtml(),
+      )?.[1];
+    expect(quiet).toContain("kb-hidden");
+    // Where nothing hovers it is drawn.
+    expect(quiet).toContain("[@media(hover:none)]:kb-shown");
   });
 
   it("calculates over every row the filter leaves, past the page drawn", () => {

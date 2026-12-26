@@ -135,24 +135,41 @@
   pointer-events: auto;
 }
 
-/* A value's actions, laid over the end of its first line until the value
- * holds the focus, as a row's are (RowActions in @kb/ui-sdk): for a surface
- * too narrow to keep their room empty (`.kb-value-actions` in tokens.css). */
+/* A value's actions, laid over the end of its first line, as a row's are
+ * (RowActions in @kb/ui-sdk), where their room is not kept
+ * (`.kb-value-actions` in tokens.css). They stand on the page's ground, faded
+ * in from the left; a press on it reaches the value. The ground is each
+ * action's own, so one that is not shown covers nothing, and it reaches the
+ * next one, so two that show have no gap between them. A value being edited
+ * has its line whole: its actions stand under it. */
 @utility kb-actions-over {
-  position: relative;
-
   & > .kb-value-actions {
-    position: absolute;
-    top: 0;
-    right: 0;
-    display: flex;
-    gap: inherit;
-    pointer-events: none;
+    width: 0;
 
-    /* The ground is each action's own, so one that is not shown covers
-     * nothing of the value. */
-    & > * {
-      background: var(--background);
+    & > :has(> [data-icon-button]) {
+      position: relative;
+      isolation: isolate;
+
+      &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        inset-inline-start: calc(-1 * --spacing(1));
+        background: linear-gradient(to right, transparent, var(--background) --spacing(1));
+        pointer-events: none;
+      }
+      &:not(:last-child)::before {
+        inset-inline-end: calc(-1 * var(--kb-action-gap));
+      }
+    }
+  }
+
+  &:has([data-editing]) {
+    flex-wrap: wrap;
+
+    & > .kb-value-actions {
+      width: 100%;
     }
   }
 }

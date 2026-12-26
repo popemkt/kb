@@ -464,8 +464,9 @@ function useFieldHandle({
 }
 
 /**
- * One value in a stack, with the hover "×" that removes it: after a value on
- * its line, over the corner of a chip.
+ * One value in a stack, and its actions at the end of its first line
+ * (`.kb-value-actions`): the "×" that takes it out and, on the field's last
+ * value, the "+" that adds the next.
  */
 function ValueItem({
   layout,
@@ -486,32 +487,35 @@ function ValueItem({
   const inline = layout === "inline";
   return (
     <div
-      className={cn(
-        "group/value flex min-w-0 items-start",
-        inline ? "max-w-full" : "gap-1 pointer-coarse:gap-3",
-      )}
+      className={cn("group/value flex min-w-0 items-start", inline && "max-w-full")}
       data-field-value="true"
     >
-      <div className={cn("min-w-0", inline ? "relative" : "flex-1")} data-value-box="">
+      <div className={cn("min-w-0", !inline && "flex-auto")} data-value-box="">
         {children}
-        {inline && onRemove !== null && <ChipRemoveButton onRemove={onRemove} />}
       </div>
-      {/* After the value, or over its end where the surface says (`.kb-value-actions`). */}
-      <span className="kb-value-actions">
-        {onRemove !== null && !inline && (
-          <Reveal by="value" touch="focus" className="h-6 shrink-0">
-            <IconButton
-              label="Remove this value"
-              icon={XIcon}
-              // The keyboard's remove is Backspace on the value; this is the pointer's.
-              tabIndex={-1}
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-            />
-          </Reveal>
-        )}
+      <span
+        className="kb-value-actions"
+        // Pressing one leaves the focus where it is: a value being edited goes
+        // on, so its button is not moved from under the pointer.
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        {onRemove !== null &&
+          (inline ? (
+            <ChipRemoveButton onRemove={onRemove} />
+          ) : (
+            <Reveal by="value" touch="focus" className="h-6">
+              <IconButton
+                label="Remove this value"
+                icon={XIcon}
+                // The keyboard's remove is Backspace on the value; this is the pointer's.
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+              />
+            </Reveal>
+          ))}
         {onAdd !== null && <AddValueButton onAdd={onAdd} />}
       </span>
     </div>
@@ -521,17 +525,12 @@ function ValueItem({
 /**
  * A chip's remove: a badge over its corner, so chips sit as close as tags do.
  * It is part of the chip's anatomy, as a tag chip's "×" over its mark is,
- * rather than a button after the value. So it goes with the chip: while the
- * value's editor stands in the chip's place there is no corner to be on. The
- * badge is small, and the target round it is 24px.
+ * rather than a button after the value. The badge is small, and the target
+ * round it is 24px.
  */
 function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
   return (
-    <Reveal
-      by="value"
-      touch="focus"
-      className="absolute -right-1 -top-0.5 [[data-editing]~&]:hidden"
-    >
+    <Reveal by="value" touch="focus" className="-mt-0.5 mr-1 self-start last:-mr-1">
       <button
         type="button"
         tabIndex={-1}
@@ -554,14 +553,13 @@ function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
 }
 
 /**
- * The mouse's way to add a value: a "+" after the last value, on its line
- * and inside its column, shown while the field is hovered or holds the
- * focus. Adding is Enter at the end of a value, or the picker, for the
- * keyboard.
+ * The mouse's way to add a value: a "+" at the end of the last value's line,
+ * shown while the field is hovered or holds the focus. Adding is Enter at the
+ * end of a value, or the picker, for the keyboard.
  */
 function AddValueButton({ onAdd }: { onAdd: () => void }) {
   return (
-    <Reveal by="field" touch="focus" className="h-6 shrink-0 pointer-coarse:ml-3">
+    <Reveal by="field" touch="focus" className="h-6">
       <IconButton
         label="Add a value"
         icon={PlusIcon}

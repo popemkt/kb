@@ -131,15 +131,15 @@ test("a tap beside a value lands on the value, and shows its actions a finger wi
     expect(await moodsOf(request, row)).toEqual(["calm"]);
   }
 
+  // While its text is written the actions stand on the line under it, off its words.
   const width = (label: string) =>
-    page.evaluate(
-      ([name, y]) => {
-        const at = (x: number) =>
-          document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label") === name;
-        return Array.from({ length: window.innerWidth }, (_, x) => x).filter(at).length;
-      },
-      [label, words.y] as const,
-    );
+    stack.getByLabel(label).evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      const mine = (x: number) => el.contains(document.elementFromPoint(x, top + height / 2));
+      return Array.from({ length: window.innerWidth }, (_, x) => x).filter(mine).length;
+    });
+  const remove = present(await stack.getByLabel("Remove this value").boundingBox(), "its remove");
+  expect(remove.y).toBeGreaterThan(words.y);
   expect(await width("Remove this value")).toBeGreaterThanOrEqual(43);
   expect(await width("Add a value")).toBeGreaterThanOrEqual(24);
   await page.touchscreen.tap(

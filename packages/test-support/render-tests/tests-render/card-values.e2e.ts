@@ -3,14 +3,17 @@
 // A card is narrow, and what its values say comes first (DESIGN-UI.md →
 // Fields): a reference is read by its name, cut short only where the name is
 // longer than the line, its tags stand whole on the next line, and a date is
-// whole while its actions are hidden. Shown, they stand whole beside the value,
-// on a card as in a row and in a table's cell.
+// whole while its actions are hidden. Shown, they stand whole at the end of its
+// line, on a card as in a row and in a table's cell, and showing them moves
+// nothing; a value that is edited keeps its line, its actions under it.
 import type { APIRequestContext, Locator } from "playwright/test";
 import { expect, settledBox, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 const ref = (v: string) => ({ t: "ref", v });
 const str = (v: string) => ({ t: "str", v });
+/** A text longer than a card's line, by a whole sentence. */
+const WHY = "Because we said we would go there at least once before the summer";
 
 async function add(request: APIRequestContext, input: Record<string, unknown>) {
   const response = await request.post("/api/action", { data: { id: "node.add", input } });
@@ -35,6 +38,7 @@ async function cards(request: APIRequestContext, view: string): Promise<string> 
   for (const [id, text, type] of [
     ["cv.owner", "assignee", "sys.ft.ref"],
     ["cv.due", "deadline", "sys.ft.date"],
+    ["cv.why", "reason", "sys.ft.text"],
   ] as const)
     await add(request, {
       id,
@@ -72,6 +76,7 @@ async function cards(request: APIRequestContext, view: string): Promise<string> 
       { field: "sys.f.view.display", value: ref("cv.due") },
       { field: "sys.f.view.display", value: ref("cv.labels") },
       { field: "sys.f.view.display", value: ref("cv.stage") },
+      { field: "sys.f.view.display", value: ref("cv.why") },
     ],
   });
   await add(request, {
@@ -93,6 +98,7 @@ async function cards(request: APIRequestContext, view: string): Promise<string> 
           value: ref(owner === "cv.short" ? "cv.labels.outside" : "cv.labels.waiting"),
         },
         { field: "cv.stage", value: ref("cv.stage.planned") },
+        { field: "cv.why", value: str(WHY) },
       ],
     });
   return "/node/cv.frame";
@@ -219,4 +225,91 @@ test("an option's remove goes with its chip while the picker is in its place", a
   const stage = page.locator('[data-field-values="cv.stage"]');
   await expect(stage.locator("input")).toBeVisible();
   await expect(stage.locator("[aria-label='Remove this value']")).toBeHidden();
+});
+
+for (const [surface, view, box] of [
+  ["a row", null, "main"],
+  ["a card", "sys.view.outline.board", "[data-view-card]"],
+  ["a cell", "sys.view.outline.table", "tr"],
+] as const)
+  test(`pointing at a value moves nothing in ${surface}`, async ({ page, request }) => {
+    const path = await cards(request, view ?? "sys.view.outline.board");
+    // More labels than a narrow line holds, the last of them the longest.
+    await add(request, { id: "cv.labels.far", text: "far away", parent: "cv.labels" });
+    await add(request, {
+      id: "cv.many",
+      text: "A job with every label",
+      parent: "cv.frame",
+      props: [
+        { field: "cv.due", value: str("2020-09-28") },
+        { field: "cv.why", value: str(WHY) },
+        ...["cv.labels.outside", "cv.labels.far", "cv.labels.waiting"].map((label) => ({
+          field: "cv.labels",
+          value: ref(label),
+        })),
+      ],
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(view === null ? "/node/cv.many" : path);
+    const holder = page.locator(box, {
+      has: page.locator("[data-field-value]", { hasText: "far" }),
+    });
+    /** Every value, chip and field of the job: where in it each is, and how big. */
+    const places = () =>
+      holder.evaluate((el) => {
+        const from = el.getBoundingClientRect();
+        return [
+          ...el.querySelectorAll("[data-value-slot], [data-option-chip], [data-field-values]"),
+        ].map((part) => {
+          const { x, y, width, height } = part.getBoundingClientRect();
+          return [x - from.x, y - from.y, width, height].map(Math.round).join(" ");
+        });
+      });
+    await expect(holder.locator("[data-option-chip]")).toHaveCount(3);
+    await page.mouse.move(2, 2);
+    const rest = await places();
+    for (const item of await holder.locator("[data-field-value]").all()) {
+      await item.hover({ position: { x: 6, y: 8 } });
+      expect(await places(), await item.innerText()).toEqual(rest);
+    }
+  });
+
+test("a text's actions lie over its end with no gap between, and stand under it while it is edited", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(await cards(request, "sys.view.outline.board"));
+  const card = page.locator("[data-view-card]").first();
+  const item = card.locator("[data-field-value]", { hasText: "Because" });
+  const words = item.locator("[data-editable-text]");
+  const [remove, plus] = [
+    item.locator("[aria-label='Remove this value']"),
+    item.locator("[data-add-value]"),
+  ];
+  const slot = item.locator("[data-value-slot]");
+  const rest = await settledBox(words);
+
+  // Laid over the end of the first line: one unbroken ground, and the words keep their width.
+  await slot.hover({ position: { x: 6, y: 8 } });
+  const [first, second] = [await settledBox(remove), await settledBox(plus)];
+  expect(second.x - (first.x + first.width)).toBeLessThanOrEqual(0);
+  expect((await settledBox(words)).width).toBe(rest.width);
+  await slot.focus();
+  expect((await settledBox(words)).width).toBe(rest.width);
+
+  // Edited, the words have the whole line and what is typed is not covered.
+  await words.click({ position: { x: 20, y: 8 } });
+  await expect(item.locator("[contenteditable=true]")).toBeFocused();
+  const edited = await settledBox(words);
+  expect(edited.width).toBe(rest.width);
+  const under = await settledBox(remove);
+  expect(under.y).toBeGreaterThanOrEqual(edited.y + edited.height - 1);
+
+  // The press does not end the edit first and move the button away from the pointer.
+  await page.mouse.click(under.x + under.width / 2, under.y + under.height / 2);
+  await expect(card.locator("[data-field-value]", { hasText: "Because" })).toHaveCount(0);
+  await page.reload();
+  await expect(card.locator("[data-field-value]", { hasText: "planned" })).toBeVisible();
+  await expect(card.locator("[data-field-value]", { hasText: "Because" })).toHaveCount(0);
 });

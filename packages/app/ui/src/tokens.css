@@ -52,43 +52,49 @@
 
 @layer components {
   /* Where a value's remove and add stand (ValueItem in @kb/outline-ui), on
-   * every surface: after the value and inside its own column, never past the
-   * row's end or in the next cell. Each keeps its width there at rest, so
-   * showing it moves nothing. */
+   * every surface: at the end of the value's first line, inside its own
+   * column, never past the row's end or in the next cell. Nothing here asks
+   * whether they show: no width, margin or place changes with the pointer.
+   * Each keeps its width there, unless they are laid over the value. */
   .kb-value-actions {
-    display: contents;
-  }
-
-  /* Chips stand side by side, so room kept for the add would be taken from
-   * their names or send the last of them to a line of its own. The chip that
-   * carries the add has the rest of its line instead: hidden, the add lies
-   * over the end of that line, and shown, it stands after the chip, which
-   * gives up its end only where the line has no room for both. */
-  [data-layout="inline"] > :has([data-add-value]) {
-    --kb-add-room: calc(0.5rem + 20px);
+    --kb-action-gap: 0px;
 
     position: relative;
-    flex-grow: 1;
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
 
     @media (pointer: coarse) {
-      --kb-add-room: calc(1.25rem + 20px);
+      --kb-action-gap: --spacing(6);
     }
 
-    & > .kb-value-actions {
-      display: flex;
-      position: absolute;
-      right: 0;
+    & > * {
+      flex: none;
+      margin-inline-start: var(--kb-action-gap);
     }
+  }
 
-    .field-row:is(:hover, :focus-within) & {
+  /* Chips stand side by side, and room kept for the add would cut their
+   * names or send the last of them to a line of its own. So a chip's actions
+   * lie over its end, its remove on its corner, and the add of the last one
+   * stands after it as far as its line has room. They go with the chip: while
+   * the picker stands in its place there are none. */
+  [data-layout="inline"] > * {
+    @apply kb-actions-over;
+
+    &:has([data-add-value]) {
+      flex-grow: 1;
       & > .kb-value-actions {
-        position: static;
-        margin-inline: 0.5rem calc(-1 * var(--kb-add-room));
+        flex-grow: 1;
+        max-width: --spacing(7);
+        @media (pointer: coarse) {
+          max-width: --spacing(13);
+        }
       }
+    }
 
-      & > [data-value-box] {
-        max-width: calc(100% - var(--kb-add-room));
-      }
+    &:has([data-editing]) > .kb-value-actions {
+      display: none;
     }
   }
 
@@ -97,7 +103,7 @@
   .view-card {
     --kb-field-label: var(--kb-card-label);
 
-    & [data-layout="stack"] > :not(:focus-within) {
+    & [data-layout="stack"] > * {
       @apply kb-actions-over;
     }
   }
@@ -105,7 +111,7 @@
   /* Where nothing hovers, an action shows only once its field holds the
    * focus, so room kept for one at rest is room no value could use. */
   @media (hover: none) {
-    [data-layout="stack"] > :not(:focus-within) {
+    [data-layout="stack"] > * {
       @apply kb-actions-over;
     }
   }
