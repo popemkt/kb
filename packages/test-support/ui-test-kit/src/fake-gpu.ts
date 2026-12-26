@@ -217,7 +217,7 @@ function fake2d(canvas: HTMLCanvasElement) {
           ? state.width
           : key in target
             ? target[key]
-            : /^[a-z]+[A-Z]|^(fill|stroke|scale|save|restore|translate|rotate|arc)/.test(key)
+            : /^[a-z]+[A-Z]|^(fill|stroke|clip|scale|save|restore|translate|rotate|arc)/.test(key)
               ? noop
               : undefined,
     set: (_target, key, value) => {

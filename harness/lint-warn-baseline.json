@@ -66,7 +66,6 @@
     "cohesion": {
       "application/operations/src/interception.ts": 1,
       "extension/canvas-ui/src/canvas-camera.ts": 1,
-      "extension/canvas-ui/src/canvas-card-face.ts": 1,
       "extension/canvas-ui/src/canvas-transform-input.ts": 1,
       "extension/graph-ui/src/graph-lens.ts": 1,
       "extension/graph/src/lens.ts": 1,

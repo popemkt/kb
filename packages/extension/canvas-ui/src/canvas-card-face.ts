@@ -48,7 +48,7 @@ import {
   bareWords,
   itemPaint,
   isPictureFile,
-  PICTURE_INSET,
+  pictureBox,
   type CanvasTypeStep,
   type ChromePaint,
   type ItemPaint,
@@ -159,7 +159,7 @@ export interface CardLook {
   readonly body: number;
   /** The type steps a style's sizes set words at (`TYPE_STEPS`), pixels. */
   readonly steps: Readonly<Record<CanvasTypeStep, number>>;
-  /** `rounded-xl`, the card radius, and `rounded-md`, a shape's. */
+  /** The corner radii, a card's and a shape's (`readCornerRadii`). */
   readonly radius: number;
   readonly shapeRadius: number;
 }
@@ -179,6 +179,18 @@ function probeLength(property: "fontSize" | "borderTopLeftRadius", css: string, 
   return Number.isFinite(value) ? value : fallback;
 }
 
+/**
+ * A radius step as an outline is rounded by it. An outline's corner is
+ * drawn round, whatever `--corner-shape` cuts a box's to, so where that
+ * shape is square the outline has no radius at all.
+ */
+function probeRadius(step: string, fallback: number): number {
+  const view = typeof document === "undefined" ? null : document.defaultView;
+  const root = view?.getComputedStyle(document.documentElement);
+  if (root?.getPropertyValue("--corner-shape").trim() === "square") return 0;
+  return probeLength("borderTopLeftRadius", `var(${step})`, fallback);
+}
+
 let radiiRead: { readonly skin: string | null; readonly radii: CornerRadii } | undefined;
 
 /**
@@ -192,16 +204,8 @@ export function readCornerRadii(): CornerRadii {
     radiiRead = {
       skin,
       radii: {
-        radius: probeLength(
-          "borderTopLeftRadius",
-          "var(--radius-xl)",
-          CORNER_RADII_FALLBACKS.radius,
-        ),
-        shapeRadius: probeLength(
-          "borderTopLeftRadius",
-          "var(--radius-md)",
-          CORNER_RADII_FALLBACKS.shapeRadius,
-        ),
+        radius: probeRadius("--radius-xl", CORNER_RADII_FALLBACKS.radius),
+        shapeRadius: probeRadius("--radius-md", CORNER_RADII_FALLBACKS.shapeRadius),
       },
     };
   }
@@ -651,7 +655,7 @@ function paintPath(
 
 /**
  * An image: its picture covering its card inside the outline
- * (`PICTURE_INSET`) and rounded with it, cropped as the 2D `<img>` is
+ * (`pictureBox`) and rounded with it, cropped as the 2D `<img>` is
  * (`object-cover`); a card with nothing on it while it loads.
  */
 function paintImage(
@@ -662,13 +666,13 @@ function paintImage(
 ) {
   paintChrome(ctx, style, box, look, cardOutline(box, look));
   if (picture.state !== "ready") return;
-  const room = { width: box.width - 2 * PICTURE_INSET, height: box.height - 2 * PICTURE_INSET };
+  const room = pictureBox(box, look.radius);
   const { naturalWidth: width, naturalHeight: height } = picture.image;
   const scale = Math.max(room.width / Math.max(1, width), room.height / Math.max(1, height));
   const [w, h] = [width * scale, height * scale];
   ctx.save();
-  ctx.translate(PICTURE_INSET, PICTURE_INSET);
-  roundedRect(ctx, room.width, room.height, look.radius - PICTURE_INSET);
+  ctx.translate(room.x, room.y);
+  roundedRect(ctx, room.width, room.height, room.radius);
   ctx.clip();
   ctx.drawImage(picture.image, (room.width - w) / 2, (room.height - h) / 2, w, h);
   ctx.restore();

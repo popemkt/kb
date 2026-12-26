@@ -112,13 +112,21 @@ interface Shown {
   readonly zoom?: number;
   readonly selection?: CanvasSelection;
   readonly nodes?: ReadonlyMap<string, OutlineNode>;
+  readonly designSystem?: string;
 }
 
 let root: Root;
 let container: HTMLElement;
 
 /** Draw the stage as `shown` says, every handler made anew as a page makes them. */
-function show({ doc, pan = { x: 0, y: 0 }, zoom = 1, selection = EMPTY_SELECTION, nodes }: Shown) {
+function show({
+  doc,
+  pan = { x: 0, y: 0 },
+  zoom = 1,
+  selection = EMPTY_SELECTION,
+  nodes,
+  designSystem = "kb",
+}: Shown) {
   act(() =>
     root.render(
       createElement(CanvasStage, {
@@ -128,6 +136,7 @@ function show({ doc, pan = { x: 0, y: 0 }, zoom = 1, selection = EMPTY_SELECTION
         selection,
         pan,
         zoom,
+        designSystem,
         panning: false,
         toolState: { tool: "select" },
         editingEdgeLabel: null,
@@ -235,6 +244,14 @@ describe("what the 2D stage draws again", () => {
       show({ doc, pan: { x: -80, y: 24 }, zoom: 1.1 });
     });
     expect(moved).toEqual({ items: [], edges: [] });
+  });
+
+  it("another design system draws every item again, its corners measured in it", () => {
+    const doc = row(3);
+    show({ doc });
+    const { items, edges } = drawnBy(() => show({ doc, designSystem: "yorha.theme" }));
+    expect(items).toEqual(["n0", "n1", "n2"]);
+    expect(edges).toEqual([]);
   });
 
   it("a moved item draws itself and the edges at its ends, and nothing else", () => {

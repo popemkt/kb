@@ -645,6 +645,7 @@ export function CanvasPage({ canvasId, item: arrival, viewNode }: CanvasPageProp
             selection={selection}
             pan={pan}
             zoom={zoom}
+            designSystem={appearance.designSystem}
             panning={panning}
             toolState={toolState}
             editingEdgeLabel={editingEdgeLabel}

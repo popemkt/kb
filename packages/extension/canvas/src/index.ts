@@ -127,7 +127,7 @@ export {
   cornerRadius,
   FLEX_PLACES,
   FONT_FACES,
-  PICTURE_INSET,
+  pictureBox,
   SELECTED_OUTLINE,
   TEXT_ALIGNS,
   TONE_TOKENS,

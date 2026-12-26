@@ -3307,11 +3307,12 @@ manipulation feel professional rather than merely functional.
   something chosen first, as the card is with its node: `pickTool`). It
   lands centred, at its own aspect, its longer side at most 320, never
   larger than itself. The 2D face is an `<img>` from the asset route
-  (`assetSrcUrl`), covering its card inside the card's outline
-  (`PICTURE_INSET`) and rounded with it; the 3D face paints the same picture
+  (`assetSrcUrl`), covering its card inside the card's outline and rounded
+  with it (`pictureBox`); the 3D face paints the same picture
   into its texture (`canvas-face-pictures.ts`: one load per source, its
-  faces repainted when it settles, a source no face shows let go). A missing
-  asset says so in both (`bareWords`); assets are backup-owned and never
+  faces worked out and painted again when it settles, a source no face shows
+  let go). A missing asset says so in both, as soon as it is known
+  (`bareWords`); assets are backup-owned and never
   committed.
 - **Undo/redo.** `canvas-ui/src/canvas-history.ts` is an immutable ring buffer
   (`UNDO_DEPTH`, the one depth every undo ring shares, 200 steps) with reference-equality skip; `Cmd+Z` /
@@ -3820,7 +3821,10 @@ the view node switches every page showing the canvas through it.
   meets an item are all read from that outline's polygon
   (`footprintPolygon`), whatever the shape, concave or round. Both
   projections trace the one outline (the DOM as an SVG path and a clip path, the scene into faces and
-  meshes), and the corner radius comes from one rule (`cornerRadius`). The
+  meshes), and the corner radius comes from one rule (`cornerRadius`): what
+  a design system's corner is where it is round, none where its
+  `--corner-shape` is `square`, and the card's box, its outline, its picture
+  and its solid all take that one (`readCornerRadii`, `outlineRadius`). The
   mesh builders (`canvas-scene-solids.ts`, behind the 3D stage's chunk) are the three
   side, one per volume and typed by it, built at each item's size: a prism
   of the footprint with smooth sides round curves and creases at corners,
@@ -4067,6 +4071,8 @@ what it changed.
 - **A camera move draws no item and no edge again**, and a pan inside the
   stage's floor window (`floorWindow`) does not draw the layers either.
   The camera stays the page's state, so the stage itself is drawn.
+- **Another design system draws every item again**, since an item's corners
+  are measured in the one that is showing.
 - **A moved item draws itself and the edges at its ends**; a selection
   draws what it selects and lets go; an edit elsewhere in the document, or
   a write elsewhere in the store, draws nothing, framed items included.
@@ -7163,7 +7169,7 @@ above). What each of kb's themes is after, and where each idea lives, is
   | `--palette-mark`, `--palette-bar`, `--palette-bar-width`                                                                                                                                                 | a mark before the command palette's input (a `content` value) and a bar after it (a `background`, filled in eight steps as the palette opens), each bringing the space before it; none by default, and the input then starts on the column of the names under it                       | `.kb-palette-mark` (`command-palette.tsx`)                                              |
   | `--scrim-filter`                                                                                                                                                                                         | a backdrop filter a modal's scrim adds to its blur (Transistor's colourless frozen world); `saturate(1)` by default                                                                                                                                                                    | `.kb-scrim`                                                                             |
   | `--art-chrome`, `--art-scrim`                                                                                                                                                                            | `background` layers drawn over the chrome (header, sidebar, a view's bar; each layer may say how it is placed or attached, e.g. `fixed` to the window, and the bar keeps its own colour) and a `background-image` over a modal's scrim; `none` by default                              | `.kb-chrome`, `.kb-scrim`                                                               |
-  | `--corner-shape`                                                                                                                                                                                         | CSS `corner-shape` of every rounded utility but `rounded-full` (`round`, `bevel`, `scoop`); a browser without it draws round corners                                                                                                                                                   | `index.css` base                                                                        |
+  | `--corner-shape`                                                                                                                                                                                         | CSS `corner-shape` of every rounded utility but `rounded-full` (`round`, `square`, `bevel`, `scoop`); a browser without it draws round corners. A canvas item is outlined as a path, so there its corner is square or round                                                            | `index.css` base                                                                        |
   | `--chip-skew`                                                                                                                                                                                            | the lean of a tag chip                                                                                                                                                                                                                                                                 | `.kb-tag`                                                                               |
   | `--selection`, `--scrollbar-thumb`                                                                                                                                                                       | the tint of selected text and of a scroller's thumb, each mixed with transparency by the shell; `--primary` and `--foreground` by default (derived, so a system restates them only for a colour of its own: ZZZ's lime highlighter, Transistor's gold by day and sword-light by night) | `::selection` and the scrollbar rules (`index.css`, the scroll region's thumb included) |
   | `--motion-settle`, `--motion-spring`, `--motion-duration-{quick,enter,reveal,theme,arrive,follow}`, `--motion-stagger`, `--motion-ambient-period`, `--motion-enter`, `--motion-reveal`, `--motion-alert` | the motion personality: the ease (a cubic-bezier, which `lib/timing.ts` parses), the spring (any easing, `linear()` included), the durations, an ambient loop's least period, and which keyframes a surface's entry and a page's reveal play                                           | `motion.css`, `lib/timing.ts`, the art                                                  |

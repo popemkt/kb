@@ -24,6 +24,8 @@ interface CanvasStageProps {
   selection: CanvasSelection;
   pan: { x: number; y: number };
   zoom: number;
+  /** The design system painting the page (`useAppearance`): an item's corners are measured in it as it is drawn. */
+  designSystem: string;
   /** A press pans, whatever it lands on: Space is held, or the hand tool is armed. */
   panning: boolean;
   toolState: ToolState;
@@ -153,6 +155,25 @@ function useDrawnWindow(
   return useDeferredValue(crossed);
 }
 
+/**
+ * Hear the wheel over what `ref` holds natively. React hears it passively, so
+ * its preventDefault does not keep a ⌘-wheel or a pinch from zooming the page
+ * the canvas is in (bb's); heard here it does, as in the 3D stage.
+ */
+function useNativeWheel(
+  ref: React.RefObject<HTMLElement | null>,
+  onWheel: CanvasStageProps["onWheel"],
+) {
+  const actions = useStableActions({ onWheel });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return () => {};
+    const hear = (event: WheelEvent) => actions.onWheel(event, el);
+    el.addEventListener("wheel", hear, { passive: false });
+    return () => el.removeEventListener("wheel", hear);
+  }, [ref, actions]);
+}
+
 export function CanvasStage({
   doc,
   nodes,
@@ -160,6 +181,7 @@ export function CanvasStage({
   selection,
   pan,
   zoom,
+  designSystem,
   panning,
   toolState,
   editingEdgeLabel,
@@ -197,17 +219,7 @@ export function CanvasStage({
     onCardPointerDown: handleCardPointerDown,
     onEdit,
   });
-  const wheelActions = useStableActions({ onWheel });
-  // React hears the wheel passively, so its preventDefault does not keep a
-  // ⌘-wheel or a pinch from zooming the page the canvas is in (bb's): the
-  // stage hears it itself, not passively, as the 3D stage does.
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return () => {};
-    const onNativeWheel = (event: WheelEvent) => wheelActions.onWheel(event, el);
-    el.addEventListener("wheel", onNativeWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onNativeWheel);
-  }, [wheelActions]);
+  useNativeWheel(viewportRef, onWheel);
   const edgeActions = useStableActions({
     onEditingEdgeLabelChange,
     onEdgeLabelCommit,
@@ -263,6 +275,7 @@ export function CanvasStage({
         <CanvasMarquee rect={marqueeRect} />
 
         <CanvasCardLayer
+          key={designSystem}
           doc={doc}
           selection={selection}
           editing={editing}

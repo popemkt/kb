@@ -160,7 +160,22 @@ export function cornerRadius(item: CanvasNode, radii: CornerRadii): number {
 }
 
 /** How far a picture lies in from its card's edge, canvas units: inside the outline, which stays whole round it. */
-export const PICTURE_INSET = 1;
+const PICTURE_INSET = 1;
+
+/** Where a picture lies in a card of this size, whose outline is rounded by `radius`: inside the outline, its corners rounded with it. */
+export function pictureBox(
+  { width, height }: { readonly width: number; readonly height: number },
+  radius: number,
+) {
+  const within = (length: number) => Math.max(0, length - 2 * PICTURE_INSET);
+  return {
+    x: PICTURE_INSET,
+    y: PICTURE_INSET,
+    width: within(width),
+    height: within(height),
+    radius: Math.max(0, radius - PICTURE_INSET),
+  };
+}
 
 /** The design system's face for each font (`--app-font*`). */
 export const FONT_FACES = {

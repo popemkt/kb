@@ -19,7 +19,6 @@ import {
   topView,
   paintCss,
   itemPaint,
-  cornerRadius,
   isPictureFile,
 } from "@kb/canvas";
 import { KbNodeCard, TextCard } from "./canvas-card";
@@ -32,8 +31,7 @@ import type { ResizeCorner } from "./canvas-pointer";
 import { cardBoxStyle } from "./canvas-card-box";
 import type { FaceLayout } from "./canvas-face";
 import { hasText } from "@kb/ui-sdk";
-import { readCornerRadii } from "./canvas-card-face";
-import { inkStyle, wordsStyle } from "./canvas-dom-paint";
+import { inkStyle, outlineRadius, wordsStyle } from "./canvas-dom-paint";
 import { itemInWindow, type FloorWindow } from "./canvas-visible";
 import { liftShadow } from "./canvas-chrome";
 
@@ -84,7 +82,7 @@ function polygonsPath(polygons: readonly (readonly (readonly [number, number])[]
 
 /** An item's top view (`topView`) as path data: its pieces, filled nonzero to their union, and its rims. */
 function topViewPaths(card: CanvasNode): { readonly pieces: string; readonly rims: string } {
-  const view = topView({ ...card, shape: itemShape(card) }, cornerRadius(card, readCornerRadii()));
+  const view = topView({ ...card, shape: itemShape(card) }, outlineRadius(card));
   return { pieces: polygonsPath(view.pieces), rims: polygonsPath(view.rims) };
 }
 

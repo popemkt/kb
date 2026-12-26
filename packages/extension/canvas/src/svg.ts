@@ -36,7 +36,7 @@ import {
   CARD_BODY_STEP,
   CORNER_RADII_FALLBACKS,
   FONT_FACES,
-  PICTURE_INSET,
+  pictureBox,
   TONE_TOKENS,
   TYPE_STEPS,
   TYPE_STEP_FALLBACKS,
@@ -276,15 +276,9 @@ function cardWords(item: CanvasNode, source: SvgSource): string {
 /** Cuts what `clip-path` is said on to `shape`, an element of the drawing's units: the reference to say. */
 type Cut = (shape: string) => string;
 
-/** An image item's picture, covering its card inside its outline (`PICTURE_INSET`) and rounded with it. */
+/** An image item's picture, covering its card inside its outline (`pictureBox`). */
 function pictureElement(item: CanvasFileNode, cut: Cut): string {
-  const box = {
-    x: PICTURE_INSET,
-    y: PICTURE_INSET,
-    width: Math.max(0, item.width - 2 * PICTURE_INSET),
-    height: Math.max(0, item.height - 2 * PICTURE_INSET),
-  };
-  const rx = cornerRadius(item, CORNER_RADII_FALLBACKS) - PICTURE_INSET;
+  const { radius: rx, ...box } = pictureBox(item, cornerRadius(item, CORNER_RADII_FALLBACKS));
   return element("image", {
     href: item.file,
     ...box,

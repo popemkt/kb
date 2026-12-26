@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { bareWords, isKbNode, itemPaint, type CanvasNode, type CanvasSide } from "@kb/canvas";
 import { cn } from "@kb/ui-sdk";
 import { CanvasCardHandles } from "./canvas-card-handles";
-import { inkStyle } from "./canvas-dom-paint";
+import { inkStyle, outlineRadius } from "./canvas-dom-paint";
 import { ItemOutline } from "./canvas-item-outline";
 import type { CanvasCorner } from "./canvas-resize-handles";
 import { pressCardBody } from "./card-pointer";
@@ -59,12 +59,9 @@ export function CardFrame({
   const paint = itemPaint(card);
   return (
     <div
-      className={cn(
-        "group/card absolute",
-        paint.chrome.raised && "rounded-xl shadow-raised",
-        className,
-      )}
-      style={{ ...box, ...style }}
+      className={cn("group/card absolute", paint.chrome.raised && "shadow-raised", className)}
+      // Rounded as its outline is, by the same length: a `rounded-*` step's corner is cut to the look's shape.
+      style={{ borderRadius: paint.chrome.raised ? outlineRadius(card) : 0, ...box, ...style }}
       onPointerDown={(e) => pressCardBody(e, openEditor, onSelect, onMoveStart)}
       {...events}
     >

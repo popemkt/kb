@@ -6,9 +6,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { Window } from "happy-dom";
 import type { CanvasDoc, CanvasNode, CanvasPathNode } from "@kb/canvas";
-import { fakeCanvasContexts } from "@kb/ui-test-kit";
+import { fakeCanvasContexts, paintedOps } from "@kb/ui-test-kit";
 import type { CardLook } from "./canvas-card-face";
 import { ItemLayer } from "./canvas-scene-items";
+import { FakeImage } from "./test-support/fake-image";
 
 const look: CardLook = {
   face: "rgb(255, 255, 255)",
@@ -77,6 +78,7 @@ describe("card faces", () => {
       window: dom,
       document: dom.document,
       getComputedStyle: dom.getComputedStyle.bind(dom),
+      Image: FakeImage,
     };
     for (const [key, value] of Object.entries(globals)) {
       saved.set(key, g[key]);
@@ -101,6 +103,32 @@ describe("card faces", () => {
     expect(paints()).toBe(2);
     layer.sync(content([{ ...a, x: 40, text: "changed" }, b]));
     expect(paints()).toBe(3);
+    layer.dispose();
+  });
+
+  test("an image says its picture is missing as soon as that is known, with nothing else changed", () => {
+    const wake = vi.fn();
+    const layer = new ItemLayer(look, false, wake);
+    const picture = { type: "file", x: 0, y: 0, width: 200, height: 80 } as const;
+    layer.sync(
+      content([
+        { ...picture, id: "gone", file: "assets/gone.png" },
+        { ...picture, id: "there", file: "assets/there.png" },
+      ]),
+    );
+    const wordsOf = (id: string) => {
+      const canvas = layer.faceOf(id)?.canvas;
+      return (canvas === undefined ? [] : paintedOps(canvas)).flatMap((op) =>
+        op.op === "text" ? [op.text] : [],
+      );
+    };
+    expect(wordsOf("gone")).toEqual([]);
+    const loads = new Map(FakeImage.made.map((image) => [image.src.split("/").pop(), image]));
+    loads.get("gone.png")?.settle("error");
+    loads.get("there.png")?.settle("load");
+    expect(wake).toHaveBeenCalledTimes(2);
+    expect(wordsOf("gone")).toEqual(["missing image"]);
+    expect(wordsOf("there")).toEqual([]);
     layer.dispose();
   });
 

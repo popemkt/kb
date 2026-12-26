@@ -318,6 +318,8 @@ export class ItemLayer {
   private readonly turn = new Matrix4();
   /** Which way the camera looks, which a flat billboard faces. */
   private axes: CanvasAxes = TOP_AXES;
+  /** The nodes the cards show, as the last sync gave them. */
+  private nodes: CanvasSceneContent["nodes"] = new Map();
   private repaint: ReturnType<typeof setTimeout> | null = null;
   private readonly wake: () => void;
   order: readonly string[] = [];
@@ -349,6 +351,7 @@ export class ItemLayer {
   }
 
   sync(content: CanvasSceneContent): void {
+    this.nodes = content.nodes;
     const items = paintOrder(content.doc.nodes);
     const clips = itemClips(content.doc.nodes);
     const seen = new Set<string>();
@@ -447,13 +450,18 @@ export class ItemLayer {
     this.stale.delete(entry);
   }
 
-  /** The picture at `src` loaded or proved missing: each face showing it is painted with it now. */
+  /**
+   * The picture at `src` loaded or proved missing: what each item waiting for
+   * it shows is worked out again (`cardFaceOf`) and painted now, so one whose
+   * picture is missing says so.
+   */
   private pictureSettled(src: string): void {
     for (const entry of this.items.values()) {
-      const { face, selected } = entry.shows;
-      if (face.kind !== "image" || face.src !== src) continue;
-      entry.shows = { face: { ...face, picture: this.pictures.get(src) }, selected };
-      this.paint(entry, faceVersion(entry.shows.face, selected));
+      const { face: waiting, selected } = entry.shows;
+      if (waiting.kind !== "image" || waiting.src !== src) continue;
+      const face = cardFaceOf(entry.item, this.nodes, (at) => this.pictures.get(at));
+      entry.shows = { face, selected };
+      this.paint(entry, faceVersion(face, selected));
     }
     this.wake();
   }
