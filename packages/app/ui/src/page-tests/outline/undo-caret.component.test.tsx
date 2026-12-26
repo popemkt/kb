@@ -49,9 +49,11 @@ const read = (id: string = WORKSPACE_ROOT_ID): Read => [
   textOf(id),
   (outlineNodes().get(id)?.children ?? []).map((child) => read(child)),
 ];
-/** Every word of it, in no order. */
-const allWords = ([text, rows]: Read): string[] =>
-  [text, ...rows.flatMap(allWords)].filter((held) => held !== "").toSorted();
+/** It without its empty rows. */
+const filled = ([text, rows]: Read): Read => [
+  text,
+  rows.map(filled).filter(([held, under]) => held !== "" || under.length > 0),
+];
 /** The row edited, and where the caret is in its text. */
 const caret = () => {
   const el = document.activeElement;
@@ -327,13 +329,12 @@ describe("⌘Z while a row is edited", () => {
           const after = now();
           /**
            * An empty row made on the way goes once the caret has left it, and its steps with it.
-           * GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] a place a step of another row holds may still count it
            */
           const expectNow = (was: typeof before) => {
             const { undoStack, redoStack } = useGraphStore.getState();
             const went = [...undoStack, ...redoStack].some(isSpent);
             const held = ({ rows, edited: text }: typeof before) => [
-              went ? allWords(rows) : rows,
+              went ? filled(rows) : rows,
               text,
             ];
             expect(held(now())).toEqual(held(was));

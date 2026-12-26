@@ -101,6 +101,7 @@ const AddedTreeSchema = z.object({
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 import { restoreInvocations } from "@/actions/restore";
+import { requestsOf, type HistoryAction } from "@/lib/history-action";
 import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
 import { contextualTargetOf, isEmptyRow, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
@@ -167,7 +168,7 @@ function indexed(id: string): KbNode | undefined {
 function inverseOf(
   commits: readonly LocalCommitChange[],
   drafts: ReadonlyMap<string, string> = new Map(),
-): ActionRequest[] {
+): HistoryAction[] {
   return commits.toReversed().flatMap(({ before, after }) => {
     const restored = before.map((node) => {
       const text = drafts.get(node.id);
@@ -260,7 +261,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
     /** Taken again or back since, or its write refused: that write says what became of it. */
     const passed = () => step.inverse !== back;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
-    const result = await runOptimistic({ actions: [...inverse] }, (failure) => {
+    const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
       const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
       if (passed()) return null;
       if (step.refused === undefined) return said;

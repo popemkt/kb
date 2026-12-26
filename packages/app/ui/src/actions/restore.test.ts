@@ -83,6 +83,16 @@ describe("restoreInvocations", () => {
     ]);
   });
 
+  it("says which empty rows ahead a place counts, as they may go by themselves", () => {
+    const blank = { ...wire("e"), text: "" };
+    const before = [wire("p", ["e", "x", "b"]), blank, wire("x"), wire("b")];
+    const after = [wire("p", ["e", "b", "x"]), blank, wire("x"), wire("b")];
+    expect(restoreInvocations(after, before)).toMatchObject([
+      { id: "node.update", input: { id: "x", position: 1 }, counts: ["e"] },
+      { id: "node.update", input: { id: "b", position: 2 }, counts: ["e"] },
+    ]);
+  });
+
   it("moves back only the row that was moved among its siblings, not those it passed", () => {
     const [a, b, c] = [wire("a", [], "a0"), wire("b", [], "a1"), wire("c", [], "a2")];
     const moved = wire("c", [], "Zz");

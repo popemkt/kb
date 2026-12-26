@@ -40,6 +40,7 @@ import type { GraphLoadSource } from "@/api/graph";
 import { followProvided, portSlot } from "@/stores/port-slot";
 import type { ActionRequest, WireNode } from "@kb/contracts";
 import { nodeTitleOf } from "@kb/model";
+import { uncounted, type HistoryAction } from "@/lib/history-action";
 import { resolveScope } from "@/lib/ontology-scope";
 import { pageClock, replicaOver } from "@/session/engine";
 import { ingestBrowserTx, installBrowserNodes, replaceBrowserSession } from "@/session/runtime";
@@ -74,7 +75,7 @@ function answersOver(index: RemoteIndex): QueryAnswers {
  * history reads where the person was and the caret went (`PageEntry`).
  */
 export interface UndoEntry extends PageEntry {
-  inverse: readonly ActionRequest[];
+  inverse: readonly HistoryAction[];
   /**
    * It was refused when it was last tried, and the person was told. It keeps
    * its place and is tried again, since what refused it may be taken back by
@@ -713,10 +714,11 @@ const isFilled = (row: object): boolean =>
 /**
  * What is left of `action` once the empty row `id` is gone, or null when
  * nothing is: the row is not added, changed, moved or deleted, nor put back
- * empty (`node.restore`). Put back with something in it, it is not the row
- * that went, and nothing of what it held may be lost.
+ * empty (`node.restore`), and no place counts it. Put back with something in
+ * it, it is not the row that went, and nothing of what it held may be lost.
  */
-function leftOf(action: ActionRequest, id: string): ActionRequest | null {
+function leftOf(said: HistoryAction, id: string): HistoryAction | null {
+  const action = uncounted(said, id);
   const { input } = action;
   if (typeof input !== "object" || input === null) return action;
   if (!("nodes" in input && Array.isArray(input.nodes))) return isNode(input, id) ? null : action;
@@ -737,7 +739,7 @@ function forgetNode(id: string): void {
   typing = typing.filter((run) => run.nodeId !== id);
   const { undoStack, redoStack } = now();
   // An entry is its write's identity, which the rows' own histories hold: it stays, saying less.
-  // GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] a place another entry holds may still count the row, or be under it
+  // GAP [[01MAP90YHHYEYJP51P76BY3HHJ]] a place another entry holds may be under the row
   const forget = (entry: UndoEntry) => {
     const left = entry.inverse.map((action) => leftOf(action, id));
     // One that says nothing of the row keeps what it says: a step on its way knows it by that (`takeStep`).

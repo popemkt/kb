@@ -319,6 +319,13 @@ const step = (n: number) => ({
   inverse: [{ id: "node.update", input: { n } }] as ActionRequest[],
 });
 
+/** An undo that puts a row back at `position`, which counts the empty rows `counts`. */
+const place = (position: number, counts?: readonly string[]) => ({
+  id: "node.update",
+  input: { id: "other", parent: "page", position },
+  ...(counts === undefined ? {} : { counts }),
+});
+
 describe("the write history", () => {
   it("moves one entry between the stacks on undo and redo, and a new write drops redo", () => {
     graph().recordUndo(step(1));
@@ -390,6 +397,15 @@ describe("the write history", () => {
       { id: "node.restore", input: { nodes: [node("page", "words")], parent: null } },
     ]);
     expect(graph().undoStack[0]?.inverse).toBe(kept);
+  });
+
+  it("puts a row back one place nearer the start once an empty row its place counted has gone", () => {
+    const undo = { inverse: [place(3, ["row", "blank"]), place(2, ["blank"]), place(1)] };
+    graph().recordUndo(undo);
+    graph().forgetNode("row");
+    expect(undo.inverse).toEqual([place(2, ["blank"]), place(2, ["blank"]), place(1)]);
+    graph().forgetNode("blank");
+    expect(undo.inverse).toEqual([place(1), place(1), place(1)]);
   });
 
   it("puts a row back whole where it held something, though the row of its id has gone empty since", () => {
