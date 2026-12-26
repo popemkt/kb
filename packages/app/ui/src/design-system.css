@@ -34,26 +34,22 @@
 :root,
 [data-theme="kb"] {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* The four inks, each solid and a step quieter than the one before
+   * (DESIGN-UI.md → Design tokens → Inks). A system says how loud each is
+   * here; the page is drawn in --foreground, --muted-foreground,
+   * --faint-foreground and --mark-foreground, which follow these below. */
+  --ink-foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.523 0.125 58);
   --header-sun: oklch(0.84 0.15 82);
   --primary-foreground: oklch(0.99 0.02 95);
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.97 0 0);
-  /* The inks under --foreground, each solid and a step quieter than the one
-   * before (DESIGN-UI.md → Design tokens → Inks). Words take the first two,
-   * held to 4.5:1: --muted-foreground is second words (a value, an option not
-   * chosen, a line under a title), --faint-foreground is a label, a hint, a
-   * count or a placeholder. --mark-foreground is what is seen and not read
-   * (an icon at rest, a separator), held to 3:1. */
-  --muted-foreground: oklch(0.423 0 0);
-  --faint-foreground: oklch(0.51 0 0);
-  --mark-foreground: oklch(0.595 0 0);
+  --ink-muted: oklch(0.423 0 0);
+  --ink-faint: oklch(0.51 0 0);
+  --ink-mark: oklch(0.595 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.54 0.21 27);
@@ -75,7 +71,6 @@
    * on the outline's row metrics. 1 is the reference density. */
   --density: 1;
   --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.525 0.125 58);
   --sidebar-primary-foreground: oklch(0.99 0.02 95);
   --sidebar-accent: oklch(0.97 0 0);
@@ -223,6 +218,20 @@
   --axis-y: var(--canvas-color-4);
   --axis-z: var(--canvas-color-5);
   --lab-accent: var(--primary);
+  /* The inks the page is drawn in. Words take the first three, held to 4.5:1:
+   * --foreground is what is read first, --muted-foreground second words (a
+   * value, an option not chosen, a line under a title), --faint-foreground a
+   * label, a hint, a count or a placeholder. --mark-foreground is what is seen
+   * and not read (an icon at rest, a separator), held to 3:1. The words on a
+   * card, a panel that floats and the sidebar are the page's, unless a system
+   * gives one its own. */
+  --foreground: var(--ink-foreground);
+  --muted-foreground: var(--ink-muted);
+  --faint-foreground: var(--ink-faint);
+  --mark-foreground: var(--ink-mark);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
   --app-font-display: var(--app-font);
   --app-font-label: var(--app-font);
   /* The tint of selected text and of a scroller's thumb; the shell mixes
@@ -239,19 +248,17 @@
 .dark,
 .dark [data-theme="kb"] {
   --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
+  --ink-foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.77 0.16 70);
   --primary-foreground: oklch(0.28 0.07 46);
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.765 0 0);
-  --faint-foreground: oklch(0.664 0 0);
-  --mark-foreground: oklch(0.574 0 0);
+  --ink-muted: oklch(0.765 0 0);
+  --ink-faint: oklch(0.664 0 0);
+  --ink-mark: oklch(0.574 0 0);
   --accent: oklch(0.371 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
@@ -264,7 +271,6 @@
   --chart-4: oklch(0.56 0.15 49);
   --chart-5: oklch(0.47 0.12 46);
   --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.77 0.16 70);
   --sidebar-primary-foreground: oklch(0.28 0.07 46);
   --sidebar-accent: oklch(0.269 0 0);

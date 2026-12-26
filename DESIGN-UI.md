@@ -7057,7 +7057,8 @@ kb ships six; the last three are whole themes (Themes, below):
     `design-system.css` declares its values on `:root, [data-theme="kb"]`
     and its dark set on `.dark, .dark [data-theme="kb"]`, so the default's
     two blocks are layer 1's own. A value that is only another's name (a
-    title's face is the UI face, `--lab-accent` the accent) is declared
+    title's face is the UI face, `--lab-accent` the accent, `--foreground`
+    the ink the system says, [Inks](#inks)) is declared
     wherever a system starts, on `:root, [data-theme]`, so a card of one
     system on a page painted by another derives its own.
 
@@ -9151,6 +9152,13 @@ step quieter than the one before it. None is ever taken by the share
   a page keeps its order in every look: the least contrast is held on every
   ground the ink is drawn on, and two neighbours are at least 1.2:1 apart
   (_contrast_, under Design systems).
+- **What a system says, and what the page draws in, have two names.** A
+  system's sheet says its inks as `--ink-foreground`, `--ink-muted`,
+  `--ink-faint` and `--ink-mark`, and nothing else reads those. The page
+  draws in the four of the table, which layer 1 derives from them. The words
+  of a card, a floating panel and the sidebar (`--card-foreground`,
+  `--popover-foreground`, `--sidebar-foreground`) are `--foreground`, unless
+  a system gives one of them its own, as YoRHa does its sidebar.
 - **An icon that stands with its words takes their ink**: the caret beside a
   section's heading is as faint as the heading. An icon that stands alone,
   or leads words louder than itself, is a mark.

@@ -315,10 +315,13 @@ describe("every contributed design system", () => {
     });
 
     it("a colour that does not parse", () => {
-      const sheet = PLAIN_SHEET.replace(/--foreground: [^;]+;/, "--foreground: oklch(nope);");
-      expect(broken(sheet).some((failure) => failure.includes("--foreground is no colour"))).toBe(
-        true,
+      const sheet = PLAIN_SHEET.replace(
+        /--ink-foreground: [^;]+;/,
+        "--ink-foreground: oklch(nope);",
       );
+      expect(
+        broken(sheet).some((failure) => failure.includes("--ink-foreground is no colour")),
+      ).toBe(true);
     });
   });
 
