@@ -22,7 +22,6 @@ import {
   KB_REF_ID_ATTR,
   readInlineInput,
   renderInlineMarkdown,
-  revealMarkupAtSelection,
   selectedSpan,
   serializeEditable,
   setCaretSerializedOffset,
@@ -158,7 +157,6 @@ function seatCaret(el: HTMLElement, at: CaretAt, length: number): number {
       placed = adjusted;
     }
   }
-  revealMarkupAtSelection(el);
   return placed;
 }
 
@@ -422,7 +420,6 @@ export function NodeTextHost({
         pendingEcho.current = state.text === latest.current ? null : state.text;
         renderInlineMarkdown(el, state.text, refs);
         setCaretSerializedOffset(el, state.caret);
-        revealMarkupAtSelection(el);
         setCursor(state.caret);
         if (instanceKey !== undefined) placeCaret(instanceKey, state.caret);
       };

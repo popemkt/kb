@@ -19,7 +19,6 @@ import {
   readInlineInput,
   refLookOf,
   renderInlineMarkdown,
-  revealMarkupAtSelection,
   serializeEditable,
   setCaretSerializedOffset,
   TAG_PALETTE,
@@ -112,7 +111,6 @@ function CaretValue({
       el,
       caretAt === "end" || seed !== undefined ? start.length : Math.min(caretAt, start.length),
     );
-    revealMarkupAtSelection(el);
     // Entering is the only time the DOM is built from `text`: while editing,
     // the DOM is the text.
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- rebuilt on entry only
@@ -326,7 +324,6 @@ function CaretEditor({
       Math.max(span.end, getCaretSerializedOffset(el)) + pick.insert.length - was.length;
     renderInlineMarkdown(el, next, refs);
     setCaretSerializedOffset(el, caret);
-    revealMarkupAtSelection(el);
     setTyped({ text: next, caret });
     pick.landed?.();
   };

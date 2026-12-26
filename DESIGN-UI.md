@@ -1351,10 +1351,13 @@ mode therefore swaps nothing visible: the row's text element becomes
 contentEditable over the same tree, a click lands where it was aimed
 (`offsetFromPoint` on the tree the editor edits), and only the segment the
 selection touches shows its delimiters, faint (Obsidian-style live preview;
-`revealMarkupAtSelection`). Typing that changes what the text means — the
-second `*` of `**`, breaking a link — rebuilds the tree around the caret
-(`isCanonicalInline`); typing inside a segment leaves the browser's DOM alone. A
-boundary caret rests outside hidden markup, so typing after `**b**` is plain.
+`revealMarkupAtSelection`). A caret kb puts shows them before it is put
+(`setCaretSerializedOffset`): Safari settles where a caret types as it is put,
+and past a `**` still hidden that is inside the bold. Typing that changes what
+the text means — the second `*` of `**`, breaking a link — rebuilds the tree
+around the caret (`isCanonicalInline`); typing inside a segment leaves the
+browser's DOM alone. A boundary caret rests outside hidden markup, so typing
+after `**b**` is plain.
 A line break is a `\n` in the text. A `<br>` reads as one only where a line
 follows it, and one that ends the text reads as nothing, in the text and in
 caret offsets alike, because it opens no line. That covers the box the tree

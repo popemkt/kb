@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObjec
 import {
   getCaretSerializedOffset,
   renderInlineMarkdown,
-  revealMarkupAtSelection,
   serializeEditable,
   setCaretSerializedOffset,
   type RefLook,
@@ -180,7 +179,6 @@ export function useTextHistory({
       last.current = state;
       renderInlineMarkdown(el, state.text, refs);
       setCaretSerializedOffset(el, state.caret);
-      revealMarkupAtSelection(el);
     },
     [refs],
   );

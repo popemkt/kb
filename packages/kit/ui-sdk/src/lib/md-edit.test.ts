@@ -5,7 +5,7 @@
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
 import { present } from "@kb/model";
 import { inlineHtml } from "@kb/outline-paste";
@@ -238,12 +238,25 @@ describe("editing in place", () => {
       [10, ["`d`"]],
     ] as const) {
       setCaretSerializedOffset(el, at);
-      revealMarkupAtSelection(el);
       expect(revealed(el)).toEqual(shown);
     }
     window.getSelection()?.removeAllRanges();
     revealMarkupAtSelection(el);
     expect(revealed(el)).toEqual([]);
+    el.remove();
+  });
+
+  it("shows the markup a caret lands past before it puts the caret there", () => {
+    const el = mounted("a **b**");
+    const selection = present(window.getSelection(), "selection");
+    // WebKit decides where a caret types from what is drawn as it is put.
+    let shown: string[] = [];
+    vi.spyOn(selection, "setBaseAndExtent").mockImplementation(() => {
+      shown = revealed(el);
+    });
+    setCaretSerializedOffset(el, 7);
+    expect(shown).toEqual(["**b**"]);
+    vi.restoreAllMocks();
     el.remove();
   });
 
@@ -331,7 +344,6 @@ describe("editing in place", () => {
     el.setAttribute("contenteditable", "true");
     el.className = "kb-text";
     setCaretSerializedOffset(el, 1);
-    revealMarkupAtSelection(el);
     expect(revealed(el)).toEqual(["**b**"]);
     expect(isCanonicalInline(el, "**b**", PLAIN_INK)).toBe(true);
     el.remove();
