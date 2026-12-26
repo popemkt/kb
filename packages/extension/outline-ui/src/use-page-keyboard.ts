@@ -14,6 +14,7 @@ import {
   holdKeyboard,
   ingestedOf,
   isCompositionKey,
+  isProjectedRow,
   keyChordEvent,
   nodeOfInstance,
   outlineInstanceKey,
@@ -54,10 +55,16 @@ function writeIn(id: string, host: string, text: string): void {
 /**
  * The row page `pageId` is written on from, focused: below the row the
  * keyboard was last on, as Enter at its end opens one, else the page's last.
+ * A projected row (a query's result) has no place of its own to go on below:
+ * beside its node is another page, which the person is not looking at.
  */
-function openRow(pageId: string, host: string): Promise<string | null> {
+async function openRow(pageId: string, host: string): Promise<string | null> {
   const last = restingRow(host);
-  return last === null ? createLastChild(pageId) : splitRow(last.nodeId, "end", last.instanceKey);
+  const below =
+    last === null || isProjectedRow(last.instanceKey)
+      ? null
+      : await splitRow(last.nodeId, "end", last.instanceKey);
+  return below ?? createLastChild(pageId);
 }
 
 /** A text the focus left while it was edited, and where its caret was. */

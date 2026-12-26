@@ -695,8 +695,9 @@ with it: a crumb, and the sidebar's Home, Today, Pinned and Recent
 
 That row is below the one the keyboard was last on, while it is drawn, as
 Enter at its end opens one: a person who let go of a row goes on beside it,
-not at the end of a long page. On a page none of whose rows was used, it is
-the page's last.
+not at the end of a long page. On a page none of whose rows was used, and
+after a query's result, whose node has its place on another page, it is the
+page's last.
 
 A page that takes no rows of its own, such as a query's, answers only the
 arrows and `⌘,` (`mapPageKey`, `takesRows`). A key that selects a row brings
