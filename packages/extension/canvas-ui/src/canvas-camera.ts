@@ -46,6 +46,7 @@ import {
   type CanvasViewPresetName,
   type CanvasViewTarget,
 } from "@kb/contracts";
+import { clearRooms } from "@kb/ui-sdk";
 
 export interface CanvasPoint {
   x: number;
@@ -515,28 +516,9 @@ const wholeRoom = ({ width, height }: ViewSize): ScreenRect => ({
 
 const areaOf = (room: ScreenRect) => (room.right - room.left) * (room.bottom - room.top);
 
-/** The rooms of `stage` clear of what stands over it, each as large as it can be: to the left of a box, its right, above it or under it. */
-function clearRooms(stage: ViewStage): readonly ScreenRect[] {
-  let rooms: readonly ScreenRect[] = [wholeRoom(stage)];
-  for (const box of stage.covered?.() ?? []) {
-    const left = box.left - COVER_GAP;
-    const top = box.top - COVER_GAP;
-    const right = box.right + COVER_GAP;
-    const bottom = box.bottom + COVER_GAP;
-    rooms = rooms.flatMap((room) => {
-      const apart =
-        room.right <= left || room.left >= right || room.bottom <= top || room.top >= bottom;
-      if (apart) return [room];
-      return [
-        { ...room, right: left },
-        { ...room, left: right },
-        { ...room, bottom: top },
-        { ...room, top: bottom },
-      ].filter((part) => part.right > part.left && part.bottom > part.top);
-    });
-  }
-  return rooms;
-}
+/** The rooms of `stage` clear of what stands over it, inside its padding. */
+const roomsOn = (stage: ViewStage) =>
+  clearRooms(wholeRoom(stage), stage.covered?.() ?? [], COVER_GAP);
 
 /**
  * Where a canvas's own corner stands as it opens on `stage`: the corner of
@@ -546,7 +528,7 @@ function clearRooms(stage: ViewStage): readonly ScreenRect[] {
 export function openingCorner(stage: ViewStage): CanvasPoint {
   const whole = wholeRoom(stage);
   const off = (room: ScreenRect) => room.left - whole.left + (room.top - whole.top);
-  const [nearest = whole] = clearRooms(stage)
+  const [nearest = whole] = roomsOn(stage)
     .filter((room) => areaOf(room) >= areaOf(whole) * LEAST_SHARE)
     .toSorted((a, b) => off(a) - off(b));
   return { x: nearest.left, y: nearest.top };
@@ -582,7 +564,7 @@ function placeOn(stage: ViewStage, extent: ViewSize): { zoom: number; at: Canvas
     return { zoom, at, off: Math.hypot(at.x - middle.x, at.y - middle.y) };
   };
   const whole = placed(wholeRoom(stage));
-  const [best = whole] = clearRooms(stage)
+  const [best = whole] = roomsOn(stage)
     .map(placed)
     .filter(({ zoom }) => zoom >= whole.zoom * LEAST_SHARE)
     .toSorted((a, b) => b.zoom - a.zoom || a.off - b.off);

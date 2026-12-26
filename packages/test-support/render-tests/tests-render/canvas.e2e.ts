@@ -1,8 +1,6 @@
 import type { Locator } from "playwright/test";
 import { present } from "@kb/model";
-import { expect, test } from "./harness-test.ts";
-
-type Box = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
+import { apart, expect, standUnder, test } from "./harness-test.ts";
 
 test("reference cards have usable handles and connection preview follows the cursor through zoom", async ({
   page,
@@ -139,16 +137,6 @@ test("a canvas's name is level with what stands beside it, in its header and in 
   expect(await offMark()).toBeLessThan(1);
 });
 
-/** Whether two boxes on the page have no part in common. */
-const apart = (a: Box, b: Box) =>
-  a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-
-async function boxes(parts: Locator): Promise<Box[]> {
-  return Promise.all(
-    (await parts.all()).map(async (part) => present(await part.boundingBox(), "its box")),
-  );
-}
-
 test("a canvas opens, and is framed, clear of what stands over it", async ({ page, request }) => {
   const id = "render.canvas.clear";
   // A board five columns wide, more than the stage holds at its own size.
@@ -182,11 +170,7 @@ test("a canvas opens, and is framed, clear of what stands over it", async ({ pag
   const tools = present(await page.getByTestId("canvas-toolbar").boundingBox(), "the tools");
   // As it opens, its first card is beside the tools, not under them.
   expect(apart(present(await cards.first().boundingBox(), "the first card"), tools)).toBe(true);
-  /** Which of the cards something stands over. */
-  const under = async () => {
-    const over = await boxes(chrome);
-    return (await boxes(cards)).filter((card) => over.some((part) => !apart(card, part)));
-  };
+  const under = () => standUnder(cards, chrome);
   await page.keyboard.press("Shift+1");
   await expect(cards).toHaveCount(nodes.length);
   expect(await under()).toEqual([]);

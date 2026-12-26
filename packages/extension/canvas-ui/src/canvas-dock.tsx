@@ -17,9 +17,9 @@ import {
   type ReactNode,
 } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { cn } from "@kb/ui-sdk";
+import { cn, STAGE_CHROME } from "@kb/ui-sdk";
 import { DOCK_PANEL_WIDTH } from "./canvas-dock-size";
-import { dockBottomClass, STAGE_CHROME } from "./canvas-stage-layout";
+import { dockBottomClass } from "./canvas-stage-layout";
 
 /**
  * What the dock remembers while it is up, by name: which panels are folded

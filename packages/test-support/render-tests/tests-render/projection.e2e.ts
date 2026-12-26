@@ -1,5 +1,5 @@
 import { fieldTypeValue, type FieldType } from "@kb/model";
-import { expect, settledBox, test } from "./harness-test.ts";
+import { expect, settledBox, standUnder, test } from "./harness-test.ts";
 
 test("collapse holds the camera; mapped perspectives save as node references and survive reload", async ({
   page,
@@ -75,6 +75,25 @@ test("collapse holds the camera; mapped perspectives save as node references and
   const writing = page.locator('[data-treemap-node="render.fixture.node.2"]');
   await expect(research).toHaveAttribute("aria-label", "Ideas worth connecting");
   await expect(page.locator("[data-treemap-node]")).toHaveCount(2);
+  // An area cannot be panned out from under the legend, so none of it stands
+  // there; folded, the legend gives the area back.
+  const drawn = page.getByTestId("treemap-graph").locator("[data-treemap-node], p");
+  const chrome = page.getByTestId("graph-stage").locator("[data-stage-chrome]");
+  await expect(chrome).toHaveCount(2);
+  const clear = () => expect.poll(() => standUnder(drawn, chrome)).toEqual([]);
+  const areaOf = async () => {
+    const { width, height } = await settledBox(research);
+    return width * height;
+  };
+  await expect(page.getByRole("button", { name: "Collapse legend" })).toBeVisible();
+  const beside = await areaOf();
+  await clear();
+  await page.getByRole("button", { name: "Collapse legend" }).click();
+  await expect.poll(areaOf).toBeGreaterThan(beside);
+  await clear();
+  await page.getByRole("button", { name: "Expand legend" }).click();
+  await expect.poll(areaOf).toBe(beside);
+  await clear();
   await page.getByTitle("Dim Research", { exact: true }).click();
   await expect(research).toHaveCSS("opacity", "0.2");
   await expect(writing).toHaveCSS("opacity", "1");

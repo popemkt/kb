@@ -665,6 +665,7 @@ export {
   pressKeepsKeyboard,
 } from "./lib/page-keyboard";
 export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
+export { clearRooms, coveredBy, STAGE_CHROME } from "./lib/stage-room";
 export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";
 export { EDGE_FADE_CLASS, useEdgeFade } from "./lib/edge-fade";

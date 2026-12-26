@@ -37,6 +37,21 @@ export async function settledBox(locator: Locator): Promise<Box> {
   return last.box;
 }
 
+/** Whether two boxes on the page have no part in common. */
+export const apart = (a: Box, b: Box): boolean =>
+  a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+async function boxes(parts: Locator): Promise<Box[]> {
+  const found = await Promise.all((await parts.all()).map((part) => part.boundingBox()));
+  return found.filter((box) => box !== null);
+}
+
+/** The boxes of the `parts` that one of `over` stands on: a canvas's cards or a graph's tiles, and the stage's chrome. */
+export async function standUnder(parts: Locator, over: Locator): Promise<Box[]> {
+  const covers = await boxes(over);
+  return (await boxes(parts)).filter((part) => covers.some((cover) => !apart(part, cover)));
+}
+
 /**
  * Press an action its box shows only once it is pointed at (`Reveal`), as a
  * mouse does: over it first, which shows it, then down.

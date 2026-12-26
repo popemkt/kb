@@ -6,7 +6,7 @@ import {
   MinusIcon,
   PlusIcon,
 } from "@phosphor-icons/react";
-import { cn } from "@kb/ui-sdk";
+import { cn, STAGE_CHROME } from "@kb/ui-sdk";
 import { isGraphShortcutTarget } from "./graph-interaction";
 import type { LensPerspective, RendererCapabilities } from "@kb/graph";
 import { CAPABILITY_REASONS } from "./graph-capabilities";
@@ -88,6 +88,7 @@ export function GraphToolbar({
   const alone = compact && search.open;
   return (
     <div
+      {...STAGE_CHROME}
       className={cn(
         "flex items-center gap-1 rounded-lg border border-foreground/8 bg-popover p-1 shadow-floating",
         alone && "basis-full",

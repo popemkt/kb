@@ -77,7 +77,7 @@ export function TreemapGraph({
 
   return (
     <div
-      className="absolute inset-0 flex flex-col pr-3 pb-16"
+      className="absolute inset-0 flex flex-col pb-16"
       style={CLEAR_OF_CHROME}
       data-testid="treemap-graph"
     >

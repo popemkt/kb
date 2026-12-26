@@ -8,8 +8,8 @@ import {
 } from "@kb/canvas";
 import { familyOf, lastOf, type ToolState } from "./canvas-tool";
 
-import { cn, useAnchoredPosition, useDismiss } from "@kb/ui-sdk";
-import { STAGE_CHROME, STRIP_BOTTOM } from "./canvas-stage-layout";
+import { cn, STAGE_CHROME, useAnchoredPosition, useDismiss } from "@kb/ui-sdk";
+import { STRIP_BOTTOM } from "./canvas-stage-layout";
 import { CanvasToolSheet } from "./canvas-tool-sheet";
 import { shortcutHint } from "./canvas-keymap";
 import { ProjectionToggle, ToolButton } from "./canvas-tool-buttons";

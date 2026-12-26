@@ -2082,12 +2082,12 @@ schema)` is the one answer to "which node does this row show" — the target
   (`tree/…/ref/child`), so the same node shows at two places with two
   identities, exactly like a query result. The keymap's `ownsText` is the one
   place the text difference shows: Enter on a reference, edited or selected,
-  opens the next row instead of cutting the original's text (`planSplit(…,
-"end")`) or opening it, and the text-joining chords (Backspace at offset 0
-  merging up, Delete at the end merging the next row in) are claimed inert
-  when either string is not its row's own, because there is no string of the
-  row's to join. A reference a query draws is not in its place, so it has no
-  next row and Enter edits the original's text. From any other the original's
+  opens the next row instead of cutting the original's text
+  (`planSplit(…, "end")`) or opening it, and the text-joining chords
+  (Backspace at offset 0 merging up, Delete at the end merging the next row
+  in) are claimed inert when either string is not its row's own, because there
+  is no string of the row's to join. A reference a query draws is not in its
+  place, so it has no next row and Enter edits the original's text. From any other the original's
   text is edited by F2 on the selected row, by a click in the words, and by a
   character typed over the selected row, which goes at its end.
 - **A reference never expands into itself.** Showing the target's children
@@ -2928,9 +2928,10 @@ rather than by navigation.
 - **The chrome's top row** (`graph-canvas-frame.tsx`) holds the toolbar at
   its right end and the legend at its left; what does not fit beside the
   toolbar stands under it, so neither covers the other. A renderer that
-  pans draws under both; one that cannot (the treemap) starts its drawing in
-  the room they leave, below the legend or beside it, whichever is more
-  (`graph-room.ts`), and takes the rest back when the legend is folded. In a
+  pans draws under both; one that cannot (the treemap) draws in the largest
+  room they leave, below the legend or beside it (`graph-room.ts`, over the
+  kit's `clearRooms`, as a canvas is framed), and takes the rest back when
+  the legend is folded. In a
   compact frame (`compactStage`, see "The compact stage") an open search
   replaces the toolbar's buttons and takes the row's whole width, and the
   legend stands folded until a person opens it; the fold they chose holds
@@ -3379,7 +3380,9 @@ manipulation feel professional rather than merely functional.
   large as they can be, never past 1:1, 40px from the stage's edges and 16px
   from what stands over it, as near the stage's middle as that leaves. What
   stands over it is what is marked so (`STAGE_CHROME`: the tools, the dock's
-  head and panels, the bars), measured when the frame is asked for. Where
+  head and panels, the bars), measured when the frame is asked for, and the
+  rooms clear of it are the kit's one answer (`clearRooms`,
+  `lib/stage-room.ts`), which the graph's treemap reads too. Where
   that leaves room for less than half the size, the whole stage is used. A
   picture an agent takes has nothing over it, and is framed in all of it. A
   canvas opens at 1:1 with its corner 40px in from the stage's, or on a wide
@@ -7118,7 +7121,8 @@ kb ships six; the last three are whole themes (Themes, below):
     each 1.2:1 or more from the next. A ground an element's `style`
     paints is data (a treemap's node), and out of the walk's reach. A
     share of an ink would be measured as it is painted; the lint leaves
-    none ([Enforcement](#enforcement)), and no style sheet sets one.
+    none ([Enforcement](#enforcement)), and the one a style sheet sets is
+    art's, not words to read (ZZZ's marquee, `art/art.css`).
   - _tag chips_: a tag colour is data, so a chip paints inline styles that
     no class walk sees. The guard evaluates what `tagChipColors` returns
     (`color-mix()` in oklab, `var()` resolved per system and variant) for

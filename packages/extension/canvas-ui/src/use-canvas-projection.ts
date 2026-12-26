@@ -26,8 +26,7 @@ import {
 } from "./canvas-camera.ts";
 import { CanvasCameraRig } from "./canvas-camera-rig";
 import type { CanvasPointerEvent, PointerResult } from "./canvas-pointer";
-import { compactStage, logError, prefersReducedMotion, readTiming } from "@kb/ui-sdk";
-import { coveredBy } from "./canvas-stage-layout";
+import { compactStage, coveredBy, logError, prefersReducedMotion, readTiming } from "@kb/ui-sdk";
 import { CanvasHandover, type HandoverCanvas } from "./canvas-handover";
 
 /**

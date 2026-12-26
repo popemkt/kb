@@ -22,12 +22,16 @@ interface AddLineProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> 
   readonly depth?: number;
   /** What stands on the text column: the words, or an input that names what is added. */
   readonly text: ReactNode;
-  /** What shows the plus: the line's hover or focus, or null while it is drawn at rest. */
-  readonly by?: "ghost" | null;
 }
 
-/** The line, with what its text column is given: an input makes it a line to type in. */
-export function AddLine({ depth = 0, text, by = null, style, ...rest }: AddLineProps) {
+/** The line, its plus shown by the line's hover or focus (`by`), or null for one drawn at rest. */
+function Line({
+  depth = 0,
+  text,
+  by,
+  style,
+  ...rest
+}: AddLineProps & { readonly by: "ghost" | null }) {
   return (
     <OutlineLine
       {...rest}
@@ -42,6 +46,11 @@ export function AddLine({ depth = 0, text, by = null, style, ...rest }: AddLineP
       text={<div className={cn("kb-text grid min-h-6 grid-cols-1 items-center", INK)}>{text}</div>}
     />
   );
+}
+
+/** The line, with what its text column is given: an input makes it a line to type in. */
+export function AddLine(props: AddLineProps) {
+  return <Line {...props} by={null} />;
 }
 
 interface AddRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onClick"> {
@@ -63,7 +72,7 @@ export function AddRow({ onAdd, atRest = true, label, className, ...rest }: AddR
   // The line is the button and holds its place; what it says is drawn at rest, or shown by it.
   const by = atRest ? null : "ghost";
   return (
-    <AddLine
+    <Line
       role="button"
       {...rest}
       tabIndex={tab}

@@ -20,8 +20,8 @@ import { type CanvasSelection, selectionEmpty } from "./canvas-selection";
 import type { ToolState } from "./canvas-tool";
 
 import { GIZMO_MODES, type GizmoChoice } from "./canvas-gizmo";
-import { cn } from "@kb/ui-sdk";
-import { bottomBarClass, STAGE_CHROME } from "./canvas-stage-layout";
+import { cn, STAGE_CHROME } from "@kb/ui-sdk";
+import { bottomBarClass } from "./canvas-stage-layout";
 
 /** Where present mode stands: the frame shown, by its place among how many. */
 interface PresentingAt {
