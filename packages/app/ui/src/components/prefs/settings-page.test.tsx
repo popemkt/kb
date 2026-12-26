@@ -208,6 +208,17 @@ describe("Settings", () => {
     expect(note(MOTION_FIELD_IDS.style)?.textContent).toMatch(/^unset here · \S+ by default$/);
   });
 
+  it("draws text contrast beside the theme, by its name alone", () => {
+    show("appearance");
+    const rows = [...section("theme").querySelectorAll("[data-setting]")];
+    expect(rows.map((row) => row.getAttribute("data-setting"))).toEqual([
+      SYSTEM_IDS.designSystemField,
+      SYSTEM_IDS.textContrastField,
+    ]);
+    expect(rows[1]?.children).toHaveLength(1);
+    expect(rows[1]?.querySelector("[data-field-name]")?.textContent).toBe("text contrast");
+  });
+
   it("says what is in force for a page-head setting core's node leaves unset", () => {
     show("appearance");
     const strength = present(

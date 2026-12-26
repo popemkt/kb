@@ -57,7 +57,8 @@
   </head>
   <body>
     <!-- Blocking no-FOUC design system: the painter's record of its last paint
-         (kb-design-system, stores/design-system.store.ts), its id and its sheet.
+         (kb-design-system, stores/design-system.store.ts), its id, its sheet and
+         the level of text contrast.
          In <body>, so the sheet lands after the bundle's stylesheet in <head>
          and beats layer 1, as the painter's own sheet does. The painter adopts
          the element; a stale record paints until the page paints its choice. -->
@@ -67,6 +68,8 @@
           var painted = JSON.parse(localStorage.getItem("kb-design-system") || "null");
           if (!painted || typeof painted.id !== "string") return;
           document.documentElement.setAttribute("data-theme", painted.id);
+          if (painted.textContrast)
+            document.documentElement.setAttribute("data-text-contrast", painted.textContrast);
           if (typeof painted.stylesheet !== "string" || painted.stylesheet === "") return;
           var sheet = document.createElement("style");
           sheet.setAttribute("data-design-system", painted.id);

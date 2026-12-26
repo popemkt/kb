@@ -161,7 +161,13 @@ describe("kb tokens", () => {
       )
       .map((file) => stripComments(readFileSync(file, "utf8")))
       .join("\n");
-    const dead = declared.filter((name) => !new RegExp(`${name}(?![\\w-])`).test(readers));
+    // A value worked out from another reads it, and is itself held to being read.
+    const within = new Set(
+      [...stripComments(designSystem).matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]),
+    );
+    const dead = declared.filter(
+      (name) => !within.has(name) && !new RegExp(`${name}(?![\\w-])`).test(readers),
+    );
     expect(dead).toEqual([]);
   });
 

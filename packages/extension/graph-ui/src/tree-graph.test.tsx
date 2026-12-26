@@ -4,6 +4,7 @@ import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { present } from "@kb/model";
 import type { LensTreeNode } from "@kb/graph";
+import { appearanceOf } from "@kb/ui-sdk";
 import type { GraphCameraControls } from "./graph-camera-controls";
 import { TreeGraph } from "./tree-graph";
 
@@ -55,7 +56,7 @@ it("keeps zoom and the clicked branch at the same screen position through collap
             branch("sibling"),
           ]),
         ],
-        appearance: { designSystem: "kb", dark: false, key: "kb:light" },
+        appearance: appearanceOf("kb", false, "standard"),
         onControlsReady: (value) => {
           controls = value;
         },
@@ -119,7 +120,7 @@ const bigForest = (prefix: string, children = 10): LensTreeNode[] => [
 ];
 
 describe("the tree's fold belongs to the view", () => {
-  const appearance = { designSystem: "kb" as const, dark: false, key: "kb:light" };
+  const appearance = appearanceOf("kb", false, "standard");
   const show = (forest: LensTreeNode[], viewKey: string) =>
     act(async () => root.render(createElement(TreeGraph, { forest, viewKey, appearance })));
   const visible = (id: string) => container.querySelector(`[data-node-id="${id}"]`) !== null;

@@ -107,6 +107,7 @@ export function resolveDark(theme: ThemePref, systemDark: boolean): boolean {
 
 const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 const FORCED_COLORS = "(forced-colors: active)";
+const MORE_CONTRAST = "(prefers-contrast: more)";
 
 /** What the device answers `media` now. */
 function deviceSays(media: string): boolean {
@@ -151,6 +152,8 @@ interface PrefsState extends Prefs {
   systemDark: boolean;
   /** Live device signal: its own palette is over the page's (forced colours). */
   forcedColors: boolean;
+  /** Live device signal: it asks for more contrast, which text contrast answers while no level is chosen. */
+  moreContrast: boolean;
   setTheme: (theme: ThemePref) => void;
   setWidth: (width: WidthPref) => void;
   setSidebarOpen: (open: boolean) => void;
@@ -170,6 +173,7 @@ export const usePrefsStore = create<PrefsState>((set, get) => {
     ...readStored(),
     systemDark: systemPrefersDark(),
     forcedColors: deviceSays(FORCED_COLORS),
+    moreContrast: deviceSays(MORE_CONTRAST),
     setTheme: (theme) => {
       const dark = resolveDark(theme, systemPrefersDark());
       const changesAppearance =
@@ -188,19 +192,20 @@ export const usePrefsStore = create<PrefsState>((set, get) => {
 let lastAppearance: Appearance | null = null;
 
 /**
- * The page's appearance: the design system painting it (`designSystem`, the
- * painter's), or the device's own colours, in `state`'s light or dark. The
- * same object while its key holds, so a reader that compares by identity (a
+ * The page's appearance: what the painter painted (its design system and
+ * level of text contrast), or the device's own colours, in `state`'s light or
+ * dark. The same object while its key holds, so a reader that compares by identity (a
  * selector, `useSyncExternalStore`, a memo) sees a change only when there was
  * one.
  */
 export function appearanceIn(
-  designSystem: string,
+  { painted, textContrast }: { readonly painted: string; readonly textContrast: string },
   state: Pick<PrefsState, "theme" | "systemDark" | "forcedColors">,
 ): Appearance {
   const next = appearanceOf(
-    state.forcedColors ? "forced-colors" : designSystem,
+    state.forcedColors ? "forced-colors" : painted,
     resolveDark(state.theme, state.systemDark),
+    textContrast,
   );
   if (lastAppearance === null || lastAppearance.key !== next.key) {
     lastAppearance = next;
@@ -265,6 +270,9 @@ export function initPrefs() {
     });
     window.matchMedia(FORCED_COLORS).addEventListener("change", (e) => {
       usePrefsStore.setState({ forcedColors: e.matches });
+    });
+    window.matchMedia(MORE_CONTRAST).addEventListener("change", (e) => {
+      usePrefsStore.setState({ moreContrast: e.matches });
     });
   }
 

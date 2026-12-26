@@ -61,7 +61,7 @@ type WireNode = ReturnType<BrowserHost["wireNodes"]>[number];
  * The reads a hook takes a snapshot of answer the same value until it
  * changes, as `useSyncExternalStore` requires.
  */
-const LIGHT = appearanceOf("kb", false);
+const LIGHT = appearanceOf("kb", false, "standard");
 const NO_WIRE: WireNode[] = [];
 const PREFS: Prefs = {
   theme: "light",

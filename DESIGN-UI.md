@@ -7069,7 +7069,8 @@ kb ships six; the last three are whole themes (Themes, below):
     appearance change like light and dark, so the point carries no
     per-system values beside the sheet.
 - **The painter.** `stores/design-system.store.ts` is the one owner of
-  `<html data-theme>` and of the systems' sheets on the page.
+  `<html data-theme>`, of `<html data-text-contrast>`
+  ([Text contrast](#text-contrast)) and of the systems' sheets on the page.
   - It adds every contributed system's sheet as a `<style>` element
     (`data-design-system="<id>"`) after every sheet already on the page.
     The bundle's own stylesheet comes first, so a system's base block beats
@@ -7081,13 +7082,14 @@ kb ships six; the last three are whole themes (Themes, below):
     carries the attribute.
   - A system whose plugin unloads takes its sheet with it, and a page it
     painted falls to the default.
-  - It sets `data-theme` to the system shown, and crossfades a change like
-    a theme change, whoever writes the choice.
-  - It records what it painted, the id and its sheet, in
+  - It sets `data-theme` to the system shown and `data-text-contrast` to the
+    level in force, and crossfades a change like a theme change, whoever
+    writes the choice.
+  - It records what it painted, the id, its sheet and the level, in
     `localStorage["kb-design-system"]`. A blocking script at the top of
     `<body>` in `index.html` paints that record before first paint, so a
-    non-default system does not flash the default while the page boots and
-    the graph loads. The script sits in `<body>` so that its sheet lands
+    non-default system or level does not flash the default while the page
+    boots and the graph loads. The script sits in `<body>` so that its sheet lands
     after the bundle's stylesheet, as the painter's does; the painter
     adopts the element. The record is derived from the last paint, and is
     never read as the choice.
@@ -7185,7 +7187,8 @@ kb ships six; the last three are whole themes (Themes, below):
     saved as red is red in every skin — so no sheet may set them) and
     **derived** tokens (a layer-1 value that is only `var(--other)`, such as
     `--lab-accent`, follows that token and is inherited unless restated). A
-    sheet sets no token layer 1 does not.
+    sheet sets no token layer 1 does not, and none a level of text contrast
+    moves: it says its inks (`--ink-*`), never the ones in force.
   - Every layer-1 token resolves for it in light and in dark, and every
     colour among them parses.
   - The painter adds its sheet after the page's own; choosing it, by core's
@@ -7199,12 +7202,16 @@ kb ships six; the last three are whole themes (Themes, below):
   families on by default into a kernel of its own, so a family's new
   system is checked with no list to update):
   - _contrast_ (`lib/design-systems.test.ts`): for every system and
-    variant, each text/ground pair (foreground on background, card,
+    variant, at every level of text contrast, each text/ground pair
+    (foreground on background, card,
     popover, secondary, accent, muted and sidebar surfaces; muted and faint
     text on every page surface; the accent as link text and as a fill;
     destructive and warning text; lab ink on lab ground) meets WCAG AA for
-    body text, 4.5:1, computed from the oklch values in the sheets. There is no exception list: a pair
-    below AA fails. The same bound holds on the grounds the UI composes:
+    body text, 4.5:1, or what its ink keeps at the level
+    ([Text contrast](#text-contrast)), computed from the oklch values in the
+    sheets and the level's mixes. There is no exception list: a pair
+    below its bound fails. The same bound holds on the grounds the UI
+    composes:
     every element holding text is read from the JSX (classes split by
     Tailwind's scanner), its ancestors' and its own `bg-*` tints are
     composited in sRGB over each page surface, and its ink is measured
@@ -7216,7 +7223,7 @@ kb ships six; the last three are whole themes (Themes, below):
     a colour class that paints no design-system token (a palette value
     such as `text-amber-600`) fails. Content one component mounts into
     another's element is declared in the guard's `MOUNTS`. An icon is a
-    site too, held to 3:1 as `--mark-foreground` is on every page
+    site too, held as `--mark-foreground` is on every page
     surface, and the four inks ([Inks](#inks)) are held in their order,
     each 1.2:1 or more from the next. A ground an element's `style`
     paints is data (a treemap's node), and out of the walk's reach. A
@@ -7226,8 +7233,9 @@ kb ships six; the last three are whole themes (Themes, below):
   - _tag chips_: a tag colour is data, so a chip paints inline styles that
     no class walk sees. The guard evaluates what `tagChipColors` returns
     (`color-mix()` in oklab, `var()` resolved per system and variant) for
-    every `TAG_PALETTE` entry on every page surface, at 4.5:1. The ink's
-    pull toward `--foreground` is each system's `--tag-ink-mix`.
+    every `TAG_PALETTE` entry on every page surface, at 4.5:1 and at every
+    level of text contrast. How far the ink is pulled toward the page's
+    words (`--tag-ink-toward`) is each system's `--tag-ink-mix`.
   - the lab's bloom bound (`lab-heat.test.ts`) and the 3D graph's light
     bound (`force3d-light.test.ts`) run over every system's accent and ink
     in both variants.
@@ -9141,17 +9149,17 @@ Words and marks are drawn in one of four inks. Each is solid, and each is a
 step quieter than the one before it. None is ever taken by the share
 (`text-foreground/40`): how loud a share is depends on what lies under it.
 
-| ink                  | for                                                                                                   | least contrast |
-| -------------------- | ----------------------------------------------------------------------------------------------------- | -------------- |
-| `--foreground`       | what is read first: a row's words, a title, a name, the option chosen                                 | 4.5:1          |
-| `--muted-foreground` | second words: a field's value, an option not chosen, a line under a title                             | 4.5:1          |
-| `--faint-foreground` | a label, a heading over a group, a hint, a count, a placeholder, an option that cannot be taken now   | 4.5:1          |
-| `--mark-foreground`  | what is seen and not read: an icon at rest, a separator, a padlock, the dash of a field with no value | 3:1            |
+| ink                  | for                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `--foreground`       | what is read first: a row's words, a title, a name, the option chosen                                 |
+| `--muted-foreground` | second words: a field's value, an option not chosen, a line under a title                             |
+| `--faint-foreground` | a label, a heading over a group, a hint, a count, a placeholder, an option that cannot be taken now   |
+| `--mark-foreground`  | what is seen and not read: an icon at rest, a separator, a padlock, the dash of a field with no value |
 
 - **The role picks the ink.** A design system says how loud each ink is, so
-  a page keeps its order in every look: the least contrast is held on every
-  ground the ink is drawn on, and two neighbours are at least 1.2:1 apart
-  (_contrast_, under Design systems).
+  a page keeps its order in every look. The least contrast each keeps is by
+  the level of [text contrast](#text-contrast) a person chose, and it is held
+  on every ground the ink is drawn on (_contrast_, under Design systems).
 - **What a system says, and what the page draws in, have two names.** A
   system's sheet says its inks as `--ink-foreground`, `--ink-muted`,
   `--ink-faint` and `--ink-mark`, and nothing else reads those. The page
@@ -9180,6 +9188,52 @@ step quieter than the one before it. None is ever taken by the share
   does not fade, since a fade would take its focus ring with it. A picker's
   option that cannot be taken has words to read, its name and why, and is
   faint instead.
+
+#### Text contrast
+
+How far the words stand from the page is the person's: a setting of core's
+node, `sys.f.text-contrast`, with three options, `soft`, `standard` and
+`strong` (`sys.text-contrast.<level>`). Settings shows it under the theme. It
+belongs to the knowledge base, as the theme does, not to the device.
+
+One rule moves the four inks, and it is the same in every design system,
+light and dark. `design-system.css` states it once, after layer 1: a block
+per level, `[data-text-contrast="<level>"]`, mixes the ink the system says
+with something else, in sRGB, by one amount per ink. So a new system has
+the levels and says nothing about them.
+
+| level      | mixes the inks toward                                                    | words | hints | marks |
+| ---------- | ------------------------------------------------------------------------ | ----- | ----- | ----- |
+| `soft`     | the page's ground, a mark the most and a row's words the least           | 4.5:1 | 3:1   | 2:1   |
+| `standard` | nothing: the inks as the system says them                                | 4.5:1 | 4.5:1 | 3:1   |
+| `strong`   | black in light, white in dark (`--ink-limit`): a row's words all the way | 7:1   | 7:1   | 4.5:1 |
+
+- **Words** are `--foreground` and `--muted-foreground`, **hints** are
+  `--faint-foreground`, **marks** are `--mark-foreground`, and an icon in any
+  of them. The least is held on every ground the ink is drawn on, tints
+  included.
+- **Soft goes under WCAG AA.** Its hints and labels keep 3:1 where AA asks
+  4.5:1 of text this small, and its marks keep 2:1 where AA asks 3:1. They
+  are seen, and a person chose them quiet. What a row says keeps AA.
+- **The order stays.** At every level each ink is louder than the next, by
+  1.2:1 or more.
+- **What says something of its own keeps its colour**: a link, a warning, a
+  filled button, a theme's own label ink, YoRHa's own sidebar words. A tag
+  chip's ink is pulled toward the page's words, `--tag-ink-toward`. It
+  follows them to `strong`, and at `soft` stays where the system says it,
+  since its colour already spends what the pull would give away. So a chip
+  keeps 4.5:1 at every level.
+- **Unset follows the device**: `standard`, or `strong` while the device asks
+  for more contrast (`prefers-contrast: more`, `moreContrast` in
+  `prefs.store.ts`). A level a person chose holds whatever the device asks.
+- **Forced colours win** ([Forced colours](#forced-colours)): every ink is
+  the device's, and a level changes nothing.
+- **What paints outside CSS follows it.** The level is part of the
+  appearance's `key`, so a canvas in 2D and 3D, the picture taken of it, a
+  graph's labels and a chart read the inks again. A mix computes to
+  `color(srgb …)`, which `toRenderableColor` reads as it reads `oklch()`. A
+  canvas exported as an SVG file carries the default system's inks at the
+  standard level, whatever is chosen (GAP [[01M54QTGRJYJZ7W5SXDP4356QW]]).
 
 ### Type scale
 

@@ -168,7 +168,7 @@ function show({
 }
 
 /** The page's host, which says what `restyle` last painted the page in. */
-let painted = appearanceOf("kb", false);
+let painted = appearanceOf("kb", false, "standard");
 const host = testBrowserHost({ appearance: () => painted });
 
 /** The node a node's card shows. */
@@ -189,7 +189,7 @@ function restyle(skin: string, corner: string): void {
   const page = document.documentElement;
   page.setAttribute("data-theme", skin);
   page.style.setProperty("--corner-shape", corner);
-  painted = appearanceOf(skin, false);
+  painted = appearanceOf(skin, false, "standard");
   act(() => host.setNodes([shownNode]));
 }
 

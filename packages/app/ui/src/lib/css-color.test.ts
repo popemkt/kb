@@ -105,6 +105,13 @@ describe("toRenderableColor", () => {
     expect(toRenderableColor("oklch(1 0 0)", 1)).toBe("rgb(255, 255, 255)");
   });
 
+  it("reads what a mix in sRGB computes to, however small a channel and past either end", () => {
+    // `color-mix(in srgb, …)` as Chrome serializes it (an ink at a level of text contrast).
+    expect(toRenderableColor("color(srgb 0.105995 0.5 1)")).toBe("rgb(27, 128, 255)");
+    expect(toRenderableColor("color(srgb 1.03 -0.02 3.5e-8 / 0.5)")).toBe("rgba(255, 0, 0, 0.5)");
+    expect(toRenderableColor("oklch(0.5 1.2e-8 90)")).toBe(toRenderableColor("oklch(0.5 0 0)"));
+  });
+
   it("returns null for input it cannot parse", () => {
     expect(toRenderableColor("color(display-p3 1 0 0)")).toBeNull();
     expect(toRenderableColor("rebeccapurple")).toBeNull();

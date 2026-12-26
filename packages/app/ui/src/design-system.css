@@ -77,7 +77,7 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --warning: oklch(0.505 0.1 85);
-  /* How far a tag chip's ink moves from the tag colour toward --foreground:
+  /* How far a tag chip's ink moves from the tag colour toward the page's ink:
    * the least that puts every palette entry at AA on its own chip tint, with
    * a margin. lib/design-systems.test.ts measures it through tagChipColors. */
   --tag-ink-mix: 44%;
@@ -232,6 +232,10 @@
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
   --sidebar-foreground: var(--foreground);
+  /* What a tag's ink is moved toward, by --tag-ink-mix. */
+  --tag-ink-toward: var(--foreground);
+  /* The strongest ink the ground takes: a light one here, a dark one below. */
+  --ink-limit: oklch(0 0 0);
   --app-font-display: var(--app-font);
   --app-font-label: var(--app-font);
   /* The tint of selected text and of a scroller's thumb; the shell mixes
@@ -244,7 +248,6 @@
    * unless a system gives failure its own gesture (YoRHa's glitch). */
   --motion-alert: var(--motion-enter);
 }
-
 .dark,
 .dark [data-theme="kb"] {
   --background: oklch(0.145 0 0);
@@ -296,4 +299,36 @@
   --lab-hue: oklch(0.5 0.14 292);
   --lab-ink: oklch(0.93 0.03 290);
   --graph-edge: oklch(0.92 0 0 / 0.3);
+}
+
+.dark,
+.dark [data-theme] {
+  --ink-limit: oklch(1 0 0);
+}
+
+/**
+ * Text contrast (DESIGN-UI.md → Design tokens → Inks): what a level other
+ * than the standard makes of the four inks a system says, whichever system
+ * it is. Soft moves each toward the ground, strong toward the strongest ink
+ * the ground takes. They are mixed in sRGB, where one amount is as large a
+ * step on a light ground as on a dark one. `<html>` names the level in force
+ * (stores/design-system.store.ts), and a sample of a system on the page
+ * works out its own. A tag's ink, a colour that says something, follows the
+ * page's as it grows stronger and never softer. lib/design-systems.test.ts
+ * holds every level of every system to its least contrast.
+ */
+[data-text-contrast="soft"],
+:where([data-text-contrast="soft"]) [data-theme] {
+  --foreground: color-mix(in srgb, var(--ink-foreground), var(--background) 7%);
+  --muted-foreground: color-mix(in srgb, var(--ink-muted), var(--background) 7%);
+  --faint-foreground: color-mix(in srgb, var(--ink-faint), var(--background) 19%);
+  --mark-foreground: color-mix(in srgb, var(--ink-mark), var(--background) 27%);
+  --tag-ink-toward: var(--ink-foreground);
+}
+[data-text-contrast="strong"],
+:where([data-text-contrast="strong"]) [data-theme] {
+  --foreground: var(--ink-limit);
+  --muted-foreground: color-mix(in srgb, var(--ink-muted), var(--ink-limit) 54%);
+  --faint-foreground: color-mix(in srgb, var(--ink-faint), var(--ink-limit) 42%);
+  --mark-foreground: color-mix(in srgb, var(--ink-mark), var(--ink-limit) 26%);
 }

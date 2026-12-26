@@ -189,8 +189,8 @@ const TAG_CHIP_TINT = 10;
 
 /**
  * The one paint of a tag chip: a faint tint of the tag colour for its ground,
- * and for its ink the tag colour moved toward `--foreground` by
- * `--tag-ink-mix`. The raw colour as text on its own tint fails AA on every
+ * and for its ink the tag colour moved toward the page's (`--tag-ink-toward`)
+ * by `--tag-ink-mix`. The raw colour as text on its own tint fails AA on every
  * light ground (1.7:1 at worst), and a tag colour is data, so no one colour
  * could be picked for it; the mix darkens it on a light ground and lightens
  * it on a dark one, and each design system sets the amount that keeps the
@@ -206,12 +206,12 @@ export function tagChipColors(color: string): { backgroundColor: string; color: 
 }
 
 /**
- * A tag colour as text: moved toward `--foreground` by `--tag-ink-mix`, the
+ * A tag colour as text: moved toward the page's ink by `--tag-ink-mix`, the
  * amount each design system sets so the palette reads at 4.5:1 or better
  * (see `tagChipColors`, whose ink this is).
  */
 function tagInk(color: string): string {
-  return `color-mix(in oklab, ${color}, var(--foreground) var(--tag-ink-mix))`;
+  return `color-mix(in oklab, ${color}, var(--tag-ink-toward) var(--tag-ink-mix))`;
 }
 
 /**

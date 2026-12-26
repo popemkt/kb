@@ -8,14 +8,16 @@
  * design-system point's contract, contrast in `design-systems.test.ts`, the
  * lab's bloom bound in `lab-heat.test.ts`), so each reads the real CSS: layer
  * 1, and each system's sheet as its contribution carries it, rather than a
- * copy of its values. The caller hands in the CSS text; nothing here touches
- * the file system or the page.
+ * copy of its values, at any level of text contrast. The caller hands in the
+ * CSS text; nothing here touches the file system or the page.
  *
  * Every system is read the same way, the default included: its blocks are
  * the ones whose selector list names its id, wherever they sit. The default's
  * are layer 1's own (`:root, [data-theme="kb"]`), every other system's are in
  * its sheet.
  */
+import type { TextContrast } from "@kb/appearance";
+
 type Decls = ReadonlyMap<string, string>;
 interface Block {
   readonly selector: string;
@@ -48,6 +50,8 @@ const ROOT_BASE = ":root";
 const ROOT_DARK = ".dark";
 /** What it answers to wherever any system starts, a sample inside another's page included. */
 const EVERY_SYSTEM = "[data-theme]";
+/** What the page draws in at a level of text contrast (`<html data-text-contrast>`); the standard has no block. */
+const levelSelector = (level: TextContrast): string => `[data-text-contrast="${level}"]`;
 const NONE: Decls = new Map();
 
 function stripComments(css: string): string {
@@ -97,13 +101,24 @@ function setBy(blocks: readonly Block[], selector: string): Decls {
 export interface DesignSystemSheets {
   /**
    * Layer 1 as the page has it with no system named (its `:root` and `.dark`
-   * blocks), and what it sets again wherever a system starts (`[data-theme]`).
+   * blocks), what it sets again wherever a system starts (`[data-theme]`),
+   * and what each level of text contrast makes of the inks.
    */
-  readonly layer1: { readonly base: Decls; readonly dark: Decls; readonly everySystem: Decls };
+  readonly layer1: {
+    readonly base: Decls;
+    readonly dark: Decls;
+    readonly everySystem: Decls;
+    readonly contrast: Readonly<Record<TextContrast, Decls>>;
+  };
   /** Every system read, by id, in the order handed in. */
   readonly systems: ReadonlyMap<string, SystemSheet>;
-  /** A token's value for one system and variant, `var()` references followed. */
-  readonly resolve: (id: string, variant: Variant, token: string) => string;
+  /**
+   * A token's value for one system and variant, at a level of text contrast
+   * (the standard, where none is asked for): a value that is another
+   * token's is that token's; one worked out from others (`color-mix()`) is
+   * given as written.
+   */
+  readonly resolve: (id: string, variant: Variant, token: string, level?: TextContrast) => string;
 }
 
 /**
@@ -119,6 +134,11 @@ export function readDesignSystemSheets(
     base: setBy(layer1Blocks, ROOT_BASE),
     dark: setBy(layer1Blocks, ROOT_DARK),
     everySystem: setBy(layer1Blocks, EVERY_SYSTEM),
+    contrast: {
+      soft: setBy(layer1Blocks, levelSelector("soft")),
+      standard: NONE,
+      strong: setBy(layer1Blocks, levelSelector("strong")),
+    },
   };
   const read = new Map(
     systems.map(({ id, stylesheet }): [string, SystemSheet] => {
@@ -137,12 +157,18 @@ export function readDesignSystemSheets(
       ];
     }),
   );
-  const resolve = (id: string, variant: Variant, token: string): string => {
-    // Later layers win: layer 1, its dark set, the system, its dark set.
+  const resolve = (
+    id: string,
+    variant: Variant,
+    token: string,
+    level: TextContrast = "standard",
+  ): string => {
+    // Later layers win: layer 1, its dark set, the level of contrast, the system, its dark set.
     const own = read.get(id);
     const layers = [
       layer1.base,
       variant === "dark" ? layer1.dark : null,
+      layer1.contrast[level],
       own?.base,
       variant === "dark" ? own?.dark : null,
     ];

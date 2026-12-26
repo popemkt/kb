@@ -1,0 +1,10 @@
+{
+  "reason": "Core's text contrast setting (DESIGN-UI.md → Inks → Text contrast): its field and three options in the seed every command folds, and a module of @kb/appearance that names the levels, their options and the one in force, which the seed, the painter and the contrast guard read. The page's eager set is not raised.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 602,
+      "modules": 1
+    },
+    "surface": { "@kb/appearance": 4 }
+  }
+}

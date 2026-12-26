@@ -831,7 +831,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 
 ### GAP: an exported canvas SVG carries the default design system's tokens
 
-- **expected** — An exported SVG carries the token values of the design system core's setting chooses.
+- **expected** — An exported SVG carries the token values of the design system core's setting chooses, at the level of text contrast it chooses.
 - **current** — ext.canvas.export runs on the server, where the design-system sheets (browser-only, themes-ui) are not readable; svg.ts tokenRule writes var() with the default system's values (COLOR_TOKEN_FALLBACKS).
 - **impact** — An export from a Paper or Terminal knowledge base looks like kb's default outside a page.
 - **closes** — Each system's sheet moves to the family's shared package (designSystems carrying the sheet), so the server reads core's setting and resolves the tokens.

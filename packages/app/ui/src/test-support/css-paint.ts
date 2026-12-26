@@ -39,14 +39,13 @@ interface Oklab {
   readonly alpha: number;
 }
 
-export function hexOklab(hex: string): Oklab {
-  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
-  if (match === null) throw new Error(`not a 6-digit hex colour: ${hex}`);
-  const [r, g, b] = match.slice(1).map((byte) => linear(Number.parseInt(byte, 16)));
+/** An opaque sRGB colour, bytes per channel (fractions of one kept), in oklab. */
+function rgbOklab([red, green, blue]: Rgb): Oklab {
+  const [r, g, b] = [linear(red), linear(green), linear(blue)];
   const lms = [
-    0.4122214708 * (r ?? 0) + 0.5363325363 * (g ?? 0) + 0.0514459929 * (b ?? 0),
-    0.2119034982 * (r ?? 0) + 0.6806995451 * (g ?? 0) + 0.1073969566 * (b ?? 0),
-    0.0883024619 * (r ?? 0) + 0.2817188376 * (g ?? 0) + 0.6299787005 * (b ?? 0),
+    0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+    0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+    0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
   ].map(Math.cbrt);
   const [l, m, s] = [lms[0] ?? 0, lms[1] ?? 0, lms[2] ?? 0];
   return {
@@ -55,6 +54,13 @@ export function hexOklab(hex: string): Oklab {
     b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
     alpha: 1,
   };
+}
+
+export function hexOklab(hex: string): Oklab {
+  const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
+  if (match === null) throw new Error(`not a 6-digit hex colour: ${hex}`);
+  const [r = 0, g = 0, b = 0] = match.slice(1).map((byte) => Number.parseInt(byte, 16));
+  return rgbOklab([r, g, b]);
 }
 
 function oklchOklab(value: string): Oklab {
@@ -83,9 +89,10 @@ function argsOf(body: string): string[] {
 }
 
 /**
- * The colour a CSS value paints, for the forms a chip writes: hex, oklch,
- * `transparent`, `var(--token)` and `color-mix(in oklab, A [p], B [q])`,
- * premultiplied as CSS Color 5 specifies.
+ * The colour a CSS value paints, for the forms the page writes: hex, oklch,
+ * `transparent`, `var(--token)` and `color-mix(in <space>, A [p], B [q])`, in
+ * oklab (a chip) premultiplied as CSS Color 5 specifies, and in sRGB (an ink
+ * at a level of text contrast) between two opaque colours.
  */
 export function cssOklab(value: string, token: (name: string) => string): Oklab {
   const v = value.trim();
@@ -94,7 +101,7 @@ export function cssOklab(value: string, token: (name: string) => string): Oklab 
   if (v === "transparent") return { l: 0, a: 0, b: 0, alpha: 0 };
   if (v.startsWith("#")) return hexOklab(v);
   if (v.startsWith("oklch(")) return oklchOklab(v);
-  const mix = /^color-mix\(\s*in oklab\s*,(.*)\)$/s.exec(v)?.[1];
+  const [, space, mix] = /^color-mix\(\s*in (oklab|srgb)\s*,(.*)\)$/s.exec(v) ?? [];
   if (mix === undefined) throw new Error(`cannot evaluate colour: ${v}`);
   const stops = argsOf(mix).map((arg) => {
     const pct = /\s((?:var\(--[\w-]+\))|(?:[\d.]+%))$/.exec(arg);
@@ -111,6 +118,11 @@ export function cssOklab(value: string, token: (name: string) => string): Oklab 
     throw new Error(`color-mix takes two colours: ${v}`);
   const px = x.weight ?? 1 - (y.weight ?? 0.5);
   const py = y.weight ?? 1 - px;
+  if (space === "srgb") {
+    const [from, to] = [oklabRgb(x.color), oklabRgb(y.color)];
+    const at = (i: 0 | 1 | 2) => from[i] * px + to[i] * py;
+    return rgbOklab([at(0), at(1), at(2)]);
+  }
   const alpha = x.color.alpha * px + y.color.alpha * py;
   const channel = (k: "l" | "a" | "b") =>
     alpha === 0 ? 0 : (x.color[k] * x.color.alpha * px + y.color[k] * y.color.alpha * py) / alpha;
