@@ -218,12 +218,23 @@ const clientFailureResponse = Effect.fn("ui.clientFailureResponse")(function* (
   return jsonResponse({ reported: true });
 });
 
-/** A successful action carries the revision the page waits to apply. */
-function actionResponse(ctx: KbContext, receipt: ActionReceipt, headers?: Record<string, string>) {
+/**
+ * Answer `call`, one action's, with its receipt and, on success, where the
+ * server stood (`ActionResponse`): the revision the page waits to apply, and
+ * the manifest. That one is read before the call runs, so a manifest that
+ * moves meanwhile is another one to whoever read this answer, never missed.
+ */
+const answerCall = Effect.fnUntraced(function* <E, R>(
+  { ctx, hub }: UiHttpDeps,
+  call: Effect.Effect<ActionReceipt, E, R>,
+  headers?: Record<string, string>,
+) {
+  const { manifest } = hub;
+  const receipt = yield* call;
   const response: ActionResponse =
-    receipt.status === "succeeded" ? { ...receipt, rev: ctx.log.head } : receipt;
+    receipt.status === "succeeded" ? { ...receipt, rev: ctx.log.head, manifest } : receipt;
   return jsonResponse(response, { headers });
-}
+});
 
 function defaultCaller(wire: SurfaceWire): Caller {
   return { kind: wire.actor === "human" ? "person" : "program", wire, person: null };
@@ -231,10 +242,11 @@ function defaultCaller(wire: SurfaceWire): Caller {
 
 /** Only actions whose declaration admits this capture caller, on a wire that conveys no approval. */
 const captureResponse = Effect.fn("kb.ui.capture")(function* (
-  ctx: KbContext,
+  deps: UiHttpDeps,
   { id, input }: ActionRequest,
   caller: Caller,
 ) {
+  const { ctx } = deps;
   const refuse = (message: string) =>
     jsonResponse(failed(id, "forbidden", message), { status: 403 });
   yield* reloadEffect(ctx);
@@ -247,10 +259,10 @@ const captureResponse = Effect.fn("kb.ui.capture")(function* (
   if (digest !== undefined && captureCredential(ctx.index.stored, digest) === undefined) {
     return refuse("capture device credential is invalid or revoked");
   }
-  const receipt = yield* serverInvoke(ctx, invocation).pipe(
+  const call = serverInvoke(ctx, invocation).pipe(
     Effect.provideService(CaptureDeviceDigest, digest),
   );
-  return actionResponse(ctx, receipt, { "cache-control": "no-store" });
+  return yield* answerCall(deps, call, { "cache-control": "no-store" });
 });
 
 const postActionResponse = Effect.fn("kb.ui.postAction")(function* (
@@ -268,14 +280,14 @@ const postActionResponse = Effect.fn("kb.ui.postAction")(function* (
 
   const caller = deps.caller ?? defaultCaller(wire);
   if (isCaptureCaller(caller.kind)) {
-    return yield* captureResponse(deps.ctx, made.request, caller);
+    return yield* captureResponse(deps, made.request, caller);
   }
   const def = yield* actionDefinitionEffect(deps.ctx, made.request.id);
-  // The wire is the surface's; the person is this request's (`Caller`).
-  const receipt = yield* serverInvoke(deps.ctx, onWire(caller.wire, made.request, caller.person));
   const headers =
     def !== undefined && admitsCaptureCaller(def) ? { "cache-control": "no-store" } : undefined;
-  return actionResponse(deps.ctx, receipt, headers);
+  // The wire is the surface's; the person is this request's (`Caller`).
+  const call = serverInvoke(deps.ctx, onWire(caller.wire, made.request, caller.person));
+  return yield* answerCall(deps, call, headers);
 });
 
 const handleHttpRequestEffect = Effect.fn("kb.ui.request")(

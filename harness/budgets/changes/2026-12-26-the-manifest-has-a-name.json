@@ -1,0 +1,6 @@
+{
+  "reason": "The server names the manifest it stands at in each action's answer, a connection's hello and each manifest-changed, so the page asks for the manifest once a load (DESIGN-UI.md → Delivery, \"Asked early, and once\"): the wire's three optional fields, which the CLI reads too.",
+  "raise": {
+    "cli-closure": { "bytes": 146 }
+  }
+}

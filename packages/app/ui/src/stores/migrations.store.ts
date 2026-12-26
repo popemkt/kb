@@ -12,7 +12,7 @@ import type { z } from "zod";
 import { MigrationListSchema } from "@kb/contracts";
 import { failureText } from "@kb/ui-sdk";
 import { latestRead } from "@/lib/latest-read";
-import { subscribeManifest } from "@/lib/manifest";
+import { servedManifest, subscribeManifest } from "@/lib/manifest";
 import { invoke } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
 
@@ -75,10 +75,11 @@ export function useMigrationWords(): string | null {
 }
 
 /**
- * Keep the reading current: read on mount and whenever the manifest is read
- * again (the families changed). While any family declares a migration, read
- * after each write as well, so a step taken on any surface moves the page.
- * With none declared, a write costs no reading.
+ * Keep the reading current: read once the page has a manifest, whose
+ * families declare the migrations, and whenever it is read again (they
+ * changed). While any family declares a migration, read after each write as
+ * well, so a step taken on any surface moves the page. With none declared, a
+ * write costs no reading.
  */
 export function useFollowMigrations(): void {
   const rev = useGraphStore((state) => state.rev);
@@ -87,7 +88,7 @@ export function useFollowMigrations(): void {
   );
   const seen = useRef(rev);
   useEffect(() => {
-    void readMigrations();
+    if (servedManifest() !== null) void readMigrations();
     return subscribeManifest(() => void readMigrations());
   }, []);
   useEffect(() => {

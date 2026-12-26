@@ -249,6 +249,7 @@ test("a new action declaring device access is admitted with no server edit, and 
       id: "ext.device-echo.ping",
       output: { pong: "public" },
       rev: expect.any(Number),
+      manifest: expect.any(String),
     });
     expect(await (await ping({ note: "public" }, false)).json()).toEqual(plainBody);
 

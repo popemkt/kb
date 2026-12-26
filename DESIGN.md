@@ -4536,8 +4536,9 @@ where, how rows become markdown, repo-specific output of any kind — lives in
   selection. A server also follows changes
   proactively, reconciles its trusted schema and
   registry from one family snapshot, and announces that its manifest changed; old registries retire
-  only after their in-flight calls settle. Pages refresh the manifest on
-  connection and on that notification, then converge their plugin families.
+  only after their in-flight calls settle. Pages read the manifest again when
+  a connection or that notification names another one than they hold
+  ([Delivery](DESIGN-UI.md#delivery)), then converge their plugin families.
   Only the latest requested catalog may replace the current one. Install and
   update receipts report the live reload policy (`EXTENSION_RELOAD`).
   Trees live at `<data>/extensions/store/<hash-first-32>-<name>`, copied into

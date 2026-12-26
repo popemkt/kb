@@ -484,10 +484,21 @@ be kept, never how it is sent.
   `POST /api/action` receipt is encoded as a read is (the manifest is the
   largest JSON the page reads).
 
-- **Asked early.** `index.html` preloads `/api/graph`, so the snapshot
-  downloads beside the bundle rather than after it, and the boot asks for
-  `kb.manifest` beside the graph and follows it once the graph is in
-  (`components/App.tsx`).
+- **Asked early, and once.** `index.html` preloads `/api/graph`, so the
+  snapshot downloads beside the bundle rather than after it, and the boot
+  asks for `kb.manifest` beside the graph and follows it once the graph is
+  in (`components/App.tsx`). A load asks for the manifest once. The server
+  names the manifest it stands at in every action's answer, in each
+  connection's `hello` and in every `manifest-changed` (`protocol.ts`), and
+  the page asks again only when that is not the one it read
+  (`lib/manifest.ts`). A manifest that moves between the page's read and its
+  socket's opening is so told of by the `hello`. The name belongs to one
+  server process, so a page asks a server that was replaced, and not one it
+  only reconnects to. An answer names the manifest from before its call ran,
+  so what the page holds is never older than its name. A server that gives no
+  name is asked at each `hello`. The migrations are the manifest's families',
+  so the page asks for them once it has the manifest, and again when it moves
+  ([Settings](#settings)).
 
 ## SubscriptionHub — the "other apps can subscribe" layer
 
@@ -5867,9 +5878,9 @@ the settings. The record of why is
 - **One list of migrations.** The group and the header line read one
   reading of `migration.list`, the action `kb migrate` prints and MCP
   calls, so the page shows the set the CLI lists, with the same states
-  and the same pending (`stores/migrations.store.ts`). It is read when
-  the page loads, when the families change (the manifest is read again)
-  and when Extensions opens. While any family declares a migration, it is
+  and the same pending (`stores/migrations.store.ts`). It is read once
+  the page has its manifest, when the families change (the manifest is read
+  again) and when Extensions opens. While any family declares a migration, it is
   also read after each write, so a step taken on any surface moves both.
   With none declared, a write costs no reading.
 - **A link into a part lands on its section.** A Settings path with a
