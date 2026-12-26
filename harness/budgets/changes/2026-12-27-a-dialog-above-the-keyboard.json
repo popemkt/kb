@@ -1,0 +1,8 @@
+{
+  "reason": "A dialog stands in what the person sees, so above a phone's keyboard, by the frame ⌘K has (useVisibleFrame, DESIGN-UI.md → A modal is one component). The action review draws on any page, so the dialog is drawn with it.",
+  "raise": {
+    "page-eager": {
+      "bytes": 47
+    }
+  }
+}

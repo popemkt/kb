@@ -4158,13 +4158,15 @@ The rules that hold everywhere, so no surface re-invents them:
 - **A modal is one component.** `Dialog` (`@kb/ui-sdk`) is a panel over
   the scrim, with its title and a close button, Tab kept inside it,
   dismissed as every popover is (`useDismiss`, below), and a sheet from the
-  bottom on a phone. Its header and its `actions` (the buttons it is for)
-  stay in view and only its body scrolls, so a dialog's primary action is
-  never below the fold; the action review still draws its answer buttons in
-  its body (GAP [[01M7HY51KS03P1CFM90JH4CS8Z]]). It is not the native `<dialog>`, whose top layer would
-  leave the popovers and pickers a modal opens, which render outside it,
-  inert behind it. The routines' editors, the action review, an
-  extension's removal confirmation and Copy as… are all it.
+  bottom on a phone, of what the person sees (`useVisibleFrame`), so it stands
+  above the keyboard on the screen. Its header and its `actions` (the buttons
+  it is for) stay in view and only its body scrolls, so a dialog's primary
+  action is never below the fold; the action review still draws its answer
+  buttons in its body (GAP [[01M7HY51KS03P1CFM90JH4CS8Z]]). It is not the
+  native `<dialog>`, whose top layer would leave the popovers and pickers a
+  modal opens, which render outside it, inert behind it. The routines'
+  editors, the action review, an extension's removal confirmation and Copy
+  as… are all it.
 - **The palette behaves like a dialog.** `components/palette/command-palette.tsx`
   records `document.activeElement` when it opens and restores focus when it
   closes. `Tab` goes round its own controls, and those of the node menu and
@@ -4193,7 +4195,7 @@ The rules that hold everywhere, so no surface re-invents them:
   16px as they are edited and leaves it zoomed; a pinch there still zooms.
   Any other phone's browser would take the pinch away, so it is not asked. ⌘K
   stands in the same area: 15vh down on a wide screen, 8px from the edges of a
-  narrow one, which it may fill.
+  narrow one, which it may fill. So do a dialog and a canvas's node picker.
 - **Popovers dismiss one way.** Whatever is opened over the page for a
   moment is a popover: a menu, a picker, a modal, ⌘K, the list under a text
   or an input being typed in (`PickerList` as a popover), the bar behind a

@@ -26,7 +26,7 @@ import {
   useFocusReturn,
   useNothingHovers,
   usePickerKeys,
-  useVisibleArea,
+  useVisibleFrame,
   pointMark,
   CommandPoint,
   browserHost,
@@ -116,7 +116,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   const schema = useGraphStore(schemaOf);
   const loaded = useGraphStore((s) => s.loadSource !== null);
 
-  const { top, right, bottom, left } = useVisibleArea();
+  const frame = useVisibleFrame();
   const touched = useNothingHovers();
   const [query, setQuery] = useState(() => useUiStore.getState().globalPaletteQuery);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -242,7 +242,7 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   return (
     <div
       className="fixed z-50 flex items-start justify-center p-2 sm:pt-[15vh]"
-      style={{ top, left, width: right - left, height: bottom - top }}
+      style={frame}
       role="dialog"
       aria-modal="true"
       aria-label="Search and open"

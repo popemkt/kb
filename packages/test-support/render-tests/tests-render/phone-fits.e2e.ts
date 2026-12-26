@@ -2,9 +2,11 @@
 //
 // What a narrow screen shows stays on it: a page never slides sideways, and
 // a way out is never past the edge (DESIGN-UI.md → Fields → Where a field row
-// is drawn sets its label column; Scope never dead-ends).
+// is drawn sets its label column; Scope never dead-ends; A modal is one
+// component).
 import type { Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
+import { ScreenKeyboard } from "./screen-keyboard.ts";
 
 const TAG = "render.phone.tag";
 
@@ -62,6 +64,26 @@ for (const { phone, userAgent, scale } of [
 for (const width of [390, 360]) {
   test.describe(`at ${width}px`, () => {
     test.use({ viewport: { width, height: 844 } });
+
+    test("a dialog is whole above the keyboard on the screen", async ({ page }) => {
+      const keyboard = await ScreenKeyboard.on(page, { width, height: 844 });
+      const { id } = await invoke<{ id: string }>(page, "node.add", {
+        text: "Plan the trip",
+        parent: "render.fixture.root",
+      });
+      await page.goto(`/node/${id}`);
+      await expect(page.locator(`[data-frame-id="${id}"]`).first()).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+Shift+c");
+      const dialog = page.getByRole("dialog", { name: "Copy as…" });
+      await expect(dialog).toBeVisible();
+      const box = () => dialog.evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+      expect((await box()).bottom).toBeCloseTo(844, 0);
+
+      const end = await keyboard.open(336);
+      await expect.poll(async () => (await box()).bottom).toBeCloseTo(end, 0);
+      expect((await box()).top, "its title is on the screen").toBeGreaterThan(0);
+      await expect(dialog.getByRole("button", { name: "Copy", exact: true })).toBeInViewport();
+    });
 
     for (const part of ["general", "appearance"]) {
       test(`Settings, ${part}, stays on the screen, its cards and its names whole`, async ({

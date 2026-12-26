@@ -666,7 +666,12 @@ export {
   takeFocus,
 } from "./lib/page-keyboard";
 export { followPersonInputs } from "./lib/person-inputs";
-export { nothingHovers, useNarrowViewport, useNothingHovers, useVisibleArea } from "./lib/viewport";
+export {
+  nothingHovers,
+  useNarrowViewport,
+  useNothingHovers,
+  useVisibleFrame,
+} from "./lib/viewport";
 export { clearRooms, coveredBy, STAGE_CHROME } from "./lib/stage-room";
 export { compactStage, useStageSize } from "./lib/stage-size";
 export { BREAKOUT_CLASS, type BreakoutReach, useBreakoutShift } from "./lib/breakout";
