@@ -149,7 +149,7 @@ test("a checkbox takes a press in the whole square of its line", async ({ page }
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(23);
 });
 
-test("a cell the focus comes to in a table wider than its box stands clear of the edge's fade", async ({
+test("a cell the keys come to in a wide table stands clear of the edge's fade, and one pressed stays put", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 800, height: 700 });
@@ -206,6 +206,23 @@ test("a cell the focus comes to in a table wider than its box stands clear of th
     );
   }
   expect(Math.max(...under)).toBeLessThanOrEqual(1);
+
+  // A press leaves the table where it is, so the second one of a double-click lands on the same word.
+  const pressed = cells.nth(5);
+  const showing = 40;
+  await pressed.evaluate((el, show) => {
+    const scroller = el.closest(".kb-edge-fade");
+    if (scroller === null) throw new Error("no scroller");
+    scroller.scrollLeft +=
+      el.getBoundingClientRect().left - (scroller.getBoundingClientRect().right - show);
+  }, showing);
+  const at = () => table.evaluate((el) => el.scrollLeft);
+  const [before, cell] = [await at(), await pressed.boundingBox()];
+  if (cell === null) throw new Error("the cell is not drawn");
+  await page.mouse.dblclick(cell.x + 16, cell.y + 10);
+  await expect(pressed.locator("[contenteditable=true]")).toBeFocused();
+  expect(await at()).toBe(before);
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe("value");
 });
 
 /** What CSS colours paint, as the page resolves them. */

@@ -4821,7 +4821,8 @@ how the stored name resolves to the key among them.
   is seen to go on. An edge with nothing past it does not fade, and a fade
   takes at most a fifth of the box, so a small one keeps its words. What the
   keys give the focus to is brought clear of it, ring and all, unless it is
-  wider than the room between the fades.
+  wider than the room between the fades. What a press gives it to stays under
+  the pointer, so the second press of a double-click lands where the first did.
   The store's row walk (`visible-instances`) and the command registry read
   the same enumeration from the UI kernel (`@kb/ui-sdk`'s
   `providedFrameViews`, the frame views `ViewPoint` holds now), so a frame

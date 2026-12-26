@@ -199,15 +199,18 @@
    * this class as `EDGE_FADE_CLASS`) measures which edges hide more and marks
    * them; an edge with nothing past it has no fade. A fade takes at most a
    * fifth of the box, so a small one, a day of a month, keeps its words. What
-   * the focus or a link brings into view stops clear of it. The mask reads
-   * only alpha, so the ink is any opaque one. */
+   * the keys or a link bring into view stops clear of it; what is pressed
+   * stays under the pointer (`data-pressed`). The mask reads only alpha, so
+   * the ink is any opaque one. */
   .kb-edge-fade {
     --edge-fade: min(var(--kb-edge-fade), 20%);
-    scroll-padding: var(--edge-fade);
     --edge-fade-start: 0px;
     --edge-fade-end: 0px;
     --edge-fade-above: 0px;
     --edge-fade-below: 0px;
+  }
+  .kb-edge-fade:not([data-pressed]) {
+    scroll-padding: var(--edge-fade);
   }
   .kb-edge-fade[data-more-start] {
     --edge-fade-start: var(--edge-fade);

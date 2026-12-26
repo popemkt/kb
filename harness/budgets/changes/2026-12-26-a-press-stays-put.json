@@ -1,0 +1,8 @@
+{
+  "reason": "What is pressed in a table or a board stays under the pointer: the scroller hears a press and the next key, so only what the keys come to is brought clear of its faded edge (DESIGN-UI.md → A cut edge fades).",
+  "raise": {
+    "page-eager": {
+      "bytes": 219
+    }
+  }
+}
