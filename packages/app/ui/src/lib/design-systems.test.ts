@@ -155,6 +155,17 @@ describe("design systems: contrast (WCAG AA)", () => {
     expect(failures).toEqual([]);
   });
 
+  it.each(cases)("$id/$variant the focus ring is the look's accent", ({ id, variant }) => {
+    const hueOf = (token: string) => {
+      const { a, b } = oklchOklab(SHEETS.resolve(id, variant, token));
+      return { chroma: Math.hypot(a, b), hue: (Math.atan2(b, a) * 180) / Math.PI };
+    };
+    const [ring, accent] = [hueOf("--ring"), hueOf("--primary")];
+    const turn = Math.abs(ring.hue - accent.hue);
+    expect(Math.min(turn, 360 - turn)).toBeLessThanOrEqual(10);
+    expect(ring.chroma).toBeGreaterThanOrEqual(accent.chroma / 2);
+  });
+
   it.each(cases)("$id/$variant a mark's ink meets 3:1 on every surface", ({ id, variant }) => {
     const value = (token: string) => rgbOf(SHEETS.resolve(id, variant, token));
     const ratios = SURFACES.map((ground) => contrast(value("--mark-foreground"), value(ground)));

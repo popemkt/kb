@@ -9254,9 +9254,12 @@ through, since it holds no words.
 What holds the keyboard focus wears one ring: 2px of `--ring`, a pixel clear
 of its box and cut to its corner. The page draws it on `:focus-visible`
 (`kb-ring`, `index.css`), so every control has it and none draws its own.
-`--ring` is opaque and at least 3:1 on every ground a control stands on, in
-every design system, light and dark. The contrast guard
-(`lib/design-systems.test.ts`) measures it.
+`--ring` is the look's accent: the hue of `--primary` and at least half its
+colour, so a selected row's ring and the tint inside it are one colour. It is
+opaque and at least 3:1 on every ground a control stands on, in every design
+system, light and dark. kb's own is a step quieter than its `--primary`, so a
+row that is only selected does not shout. The contrast guard
+(`lib/design-systems.test.ts`) measures both.
 
 - **A box around the element that holds the focus** wears the same ring by
   the same name: `has-focus-visible:kb-ring`. A box that holds buttons too
