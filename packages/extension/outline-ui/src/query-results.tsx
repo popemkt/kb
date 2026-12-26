@@ -17,11 +17,13 @@
 import type { ReactNode } from "react";
 import { backdropClassAt } from "@kb/appearance-kit";
 import {
+  frameRows,
   hasText,
   indentStyle,
   type NodeMap,
   projectedRowKey,
   resultNodeIds,
+  useFrameView,
   useGraphRead,
   useQueryRows,
   useRowTab,
@@ -159,6 +161,43 @@ function countOf(
   return { t: hasText(error) ? "failed" : "pending" };
 }
 
+/** The results as a list, laid out as every frame view lays its rows: by what the view says. */
+function QueryList({
+  nodeId,
+  ids,
+  depth,
+  renderNode,
+}: Pick<QueryResultsSectionProps, "nodeId" | "depth" | "renderNode"> & {
+  readonly ids: readonly string[];
+}) {
+  const nodes = useOutlineNodes();
+  const { schema } = useGraphRead();
+  const view = useFrameView(useOutlineNode(nodeId));
+  const listed =
+    view === null
+      ? ids
+      : frameRows({ frameId: nodeId, nodes, schema, view, rowIds: ids }).rendered.map((r) => r.id);
+  return (
+    <>
+      {listed.length === 0 ? (
+        <StatusLine depth={depth} className="text-faint-foreground">
+          No results
+        </StatusLine>
+      ) : (
+        listed.map((id, at) =>
+          renderNode({
+            nodeId: id,
+            instanceKey: projectedRowKey(nodeId, id),
+            depth,
+            className: backdropClassAt(at),
+          }),
+        )
+      )}
+      <AddResult queryId={nodeId} depth={depth} atRest={listed.length === 0} />
+    </>
+  );
+}
+
 export function QueryResultsSection({
   nodeId,
   depth,
@@ -253,22 +292,7 @@ export function QueryResultsSection({
   return (
     <div className="query-results" data-query-results-for={nodeId}>
       {panel}
-      {ids.length === 0 ? (
-        <StatusLine depth={depth + 1} className="text-faint-foreground">
-          No results
-        </StatusLine>
-      ) : (
-        ids.map((id, at) => {
-          const key = projectedRowKey(nodeId, id);
-          return renderNode({
-            nodeId: id,
-            instanceKey: key,
-            depth: depth + 1,
-            className: backdropClassAt(at),
-          });
-        })
-      )}
-      <AddResult queryId={nodeId} depth={depth + 1} atRest={ids.length === 0} />
+      <QueryList nodeId={nodeId} ids={ids} depth={depth + 1} renderNode={renderNode} />
     </div>
   );
 }
