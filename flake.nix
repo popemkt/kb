@@ -84,6 +84,14 @@
               nixfmt
               shellcheck
             ]);
+            # Nix sets XDG_DATA_DIRS to the packages' own and puts the host's
+            # after them. Where the host set none, the folders that means
+            # (XDG Base Directory) went missing, and with them what a host's
+            # program reads there: the GSettings schemas, without which
+            # Playwright's WebKit loads no page.
+            shellHook = ''
+              export XDG_DATA_DIRS="$XDG_DATA_DIRS:/usr/local/share:/usr/share"
+            '';
           };
         }
       );
