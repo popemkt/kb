@@ -280,6 +280,12 @@ query text, each as of a generation of the replica.
   `packages/app/server/tests/page-bundle.test.ts` fails when a chunk
   `index.html` loads carries the engine, or when those chunks pass their
   byte budget, `page-eager` (`DESIGN.md` → Budgets).
+  Every page downloads the worker too, so it is the engine and no more. It
+  is built with the code that reads what a family's values point at
+  (`BUNDLED_CARRIERS`, the declarations' `refCarriers`), and the page tells
+  it the rest as data: the nodes, and who owns each seeded one. No family's
+  declaration is in it, which the same test holds it to, with a budget of
+  its own (`page-eager`'s `worker`).
 - **Every run has a budget.** A query is given `QUERY_BUDGET_MS` from the
   moment the engine starts it. A run that overruns is stopped — the worker
   is terminated, a fresh one is loaded from the table, and the runs it had

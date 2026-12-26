@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
 import { GraphIndex, derivedWith } from "@kb/query";
-import { DAYS_IDS, daysExtension, dateDayReferences } from "../src/index.ts";
+import { DATE_CARRIER, DAYS_IDS, daysExtension } from "../src/index.ts";
 
 const AT = "2026-11-11T00:00:00.000Z";
 function node(id: string, props: KbNode["props"] = {}): KbNode {
@@ -9,13 +9,15 @@ function node(id: string, props: KbNode["props"] = {}): KbNode {
 }
 const str = (v: string) => [{ t: "str" as const, v }];
 
-describe("dateDayReferences", () => {
+describe("DATE_CARRIER", () => {
   test("a date field's value names the day holding its date as key; any other value names nothing", () => {
-    expect(dateDayReferences({ t: "str", v: "2026-11-12" }, { type: "date" })).toEqual([
-      { field: "sys.f.days.key", value: "2026-11-12" },
-    ]);
-    expect(dateDayReferences({ t: "str", v: "" }, { type: "date" })).toEqual([]);
-    expect(dateDayReferences({ t: "str", v: "2026-11-12" }, { type: "text" })).toEqual([]);
+    expect(
+      DATE_CARRIER.refsOf({ t: "str", v: "2026-11-12" }, { id: "f.due", type: "date" }),
+    ).toEqual([{ field: "sys.f.days.key", value: "2026-11-12" }]);
+    expect(DATE_CARRIER.refsOf({ t: "str", v: "" }, { id: "f.due", type: "date" })).toEqual([]);
+    expect(
+      DATE_CARRIER.refsOf({ t: "str", v: "2026-11-12" }, { id: "f.due", type: "text" }),
+    ).toEqual([]);
   });
 
   test("a day is referenced under whatever id it was made with", () => {

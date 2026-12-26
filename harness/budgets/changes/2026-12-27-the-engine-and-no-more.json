@@ -1,0 +1,7 @@
+{
+  "reason": "The query engine's worker is measured too, since every page downloads it (page-eager's worker). It carries the engine and the code that reads a family's values, and no declaration: 202,302 bytes, from 542,344 when it folded the bundled seed for itself. The page tells it who owns each seeded node (DESIGN-UI.md → Replica queries). For that @kb/model and @kb/views say that loading them does nothing, which cuts the page's own chunks a little finer. @kb/bundled says two more names: the list of carriers the worker is built with, and what the page derives from.",
+  "raise": {
+    "page-eager": { "bytes": 2300, "worker": 202400 },
+    "surface": { "@kb/bundled": 2 }
+  }
+}

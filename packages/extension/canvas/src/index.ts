@@ -188,7 +188,7 @@ export type { EdgeEnd, EdgeHead, EdgeRoute } from "./edges.ts";
 export { describeCanvas, itemKind, itemWords } from "./describe.ts";
 
 export { CANVAS_LINT_RULES, lintCanvas, lintDiff } from "./lint.ts";
-export { canvasReferences } from "./references.ts";
+export { CANVAS_CARRIER } from "./references.ts";
 export { boardOf, boardPages, canvasPages, nextPageName } from "./pages.ts";
 
 export {

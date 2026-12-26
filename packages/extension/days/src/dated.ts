@@ -5,7 +5,7 @@
  * date value is stored as its `YYYY-MM-DD` text, which is the day's key.
  */
 import type { FieldType, PropValue } from "@kb/model";
-import type { KeyRef } from "@kb/query";
+import type { KeyRef, ValueRefCarrier } from "@kb/query";
 import { DAYS_IDS } from "./ids.ts";
 
 /** The day `value` names, held in a field of type `type`: a date field's non-empty value, else none. */
@@ -20,7 +20,10 @@ function dayOfValue(value: PropValue, type: FieldType): string | null {
  * carrier over every field (`refCarriers` in `./extension.ts`), so the
  * day's References and `kb backlinks` list what is dated it.
  */
-export function dateDayReferences(value: PropValue, field: { readonly type: FieldType }): KeyRef[] {
+function dateDayReferences(value: PropValue, field: { readonly type: FieldType }): KeyRef[] {
   const day = dayOfValue(value, field.type);
   return day === null ? [] : [{ field: DAYS_IDS.keyField, value: day }];
 }
+
+/** Every date value as a carrier of the reference relation: what the family declares. */
+export const DATE_CARRIER: ValueRefCarrier = { refsOf: dateDayReferences };

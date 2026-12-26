@@ -18,7 +18,7 @@ import {
   freshPaneId,
   issueText,
   layoutPanes,
-  layoutReferences,
+  LAYOUT_CARRIER,
   neighbourOf,
   normalizeLayout,
   openBeside,
@@ -570,7 +570,7 @@ describe("what /node/<id> opens", () => {
 /** A layout field's value holding `root`. */
 const held = (root: unknown) => ({ t: "str", v: JSON.stringify(root) }) as const;
 
-describe("layoutReferences", () => {
+describe("LAYOUT_CARRIER", () => {
   test("each pane's path points at the nodes it names, on any page, in reading order", () => {
     const root: LayoutTree = {
       split: "row",
@@ -585,13 +585,15 @@ describe("layoutReferences", () => {
         { tabs: [{ id: "d", path: "/graph/n.d" }] },
       ],
     };
-    expect(layoutReferences(held(root))).toEqual(["n.a", "v.board", "n/b", "n.d"]);
+    expect(LAYOUT_CARRIER.refsOf(held(root))).toEqual(["n.a", "v.board", "n/b", "n.d"]);
   });
 
   test("a value that is no layout, or a path no route reads, points at nothing", () => {
-    expect(layoutReferences({ t: "str", v: "{not json" })).toEqual([]);
-    expect(layoutReferences(held([]))).toEqual([]);
-    expect(layoutReferences({ t: "ref", v: "n.a" })).toEqual([]);
-    expect(layoutReferences(held({ tabs: [{ id: "a", path: "/node/%E0%A4%A" }] }))).toEqual([]);
+    expect(LAYOUT_CARRIER.refsOf({ t: "str", v: "{not json" })).toEqual([]);
+    expect(LAYOUT_CARRIER.refsOf(held([]))).toEqual([]);
+    expect(LAYOUT_CARRIER.refsOf({ t: "ref", v: "n.a" })).toEqual([]);
+    expect(LAYOUT_CARRIER.refsOf(held({ tabs: [{ id: "a", path: "/node/%E0%A4%A" }] }))).toEqual(
+      [],
+    );
   });
 });

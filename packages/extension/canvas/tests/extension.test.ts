@@ -18,7 +18,7 @@ import {
   CanvasView,
   canvasExtension,
   canvasPlugin,
-  canvasReferences,
+  CANVAS_CARRIER,
 } from "@kb/canvas";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -198,7 +198,7 @@ describe("canvas family", () => {
         },
       ],
     };
-    expect(canvasReferences({ t: "str", v: JSON.stringify(doc) })).toEqual([
+    expect(CANVAS_CARRIER.refsOf({ t: "str", v: JSON.stringify(doc) })).toEqual([
       "n.a",
       "n.d",
       "n.b",
@@ -208,8 +208,8 @@ describe("canvas family", () => {
   });
 
   test("a value that is no canvas document carries no references", () => {
-    expect(canvasReferences({ t: "str", v: "{not json" })).toEqual([]);
-    expect(canvasReferences({ t: "str", v: "[]" })).toEqual([]);
-    expect(canvasReferences({ t: "ref", v: "n.a" })).toEqual([]);
+    expect(CANVAS_CARRIER.refsOf({ t: "str", v: "{not json" })).toEqual([]);
+    expect(CANVAS_CARRIER.refsOf({ t: "str", v: "[]" })).toEqual([]);
+    expect(CANVAS_CARRIER.refsOf({ t: "ref", v: "n.a" })).toEqual([]);
   });
 });

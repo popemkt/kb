@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setPostAction, type ActionResponse } from "@/api/action";
 import { tabSession } from "@/api/tab-session";
 import { fixtureGraph } from "@/api/fixture-graph";
-import { bundledDerived } from "@kb/bundled";
+import { BUNDLED_CARRIERS } from "@kb/bundled";
 import { inThreadPort } from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { provideEngine } from "@/session/engine";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
@@ -293,7 +293,7 @@ describe("browser action runtime", () => {
     const sent: string[] = [];
     provideEngine(() => {
       const port = inThreadPort(
-        { derived: bundledDerived() },
+        { carriers: BUNDLED_CARRIERS },
         () => performance.now(),
         queueMicrotask,
       );
@@ -322,7 +322,7 @@ describe("browser action runtime", () => {
 
     expect(sent.filter((op) => op !== "query")).toEqual(["load", ...Array(50).fill("tx")]);
     provideEngine(() =>
-      inThreadPort({ derived: bundledDerived() }, () => performance.now(), queueMicrotask),
+      inThreadPort({ carriers: BUNDLED_CARRIERS }, () => performance.now(), queueMicrotask),
     );
   });
 

@@ -115,7 +115,7 @@ export {
   findPane,
   freshPaneId,
   layoutPanes,
-  layoutReferences,
+  LAYOUT_CARRIER,
   nodePath,
   neighbourOf,
   normalizeLayout,
