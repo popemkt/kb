@@ -418,14 +418,14 @@ export function useCanvasKeyboard(context: CanvasKeyboardContext): (intent: Canv
     };
     const onPaste = (event: ClipboardEvent) => pasteClipboard(event, context);
     window.addEventListener("blur", onBlur);
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keyup", onKeyUp);
     window.addEventListener("paste", onPaste);
     document.addEventListener("focusin", onFocusIn);
     return () => {
       window.removeEventListener("blur", onBlur);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("paste", onPaste);
       document.removeEventListener("focusin", onFocusIn);
     };

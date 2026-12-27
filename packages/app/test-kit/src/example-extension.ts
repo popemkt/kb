@@ -23,11 +23,16 @@ export const EXAMPLE = "example";
 
 /** Its files under `.kb/extensions/`, by path. */
 export const EXAMPLE_EXTENSION: Readonly<Record<string, string>> = {
-  "lib/declaration.ts": `import { BACKDROP_OPTIONS, FIELD_TYPE_OPTIONS, NoParams, defineExtension, viewDef, viewKey, type KbNode, type SeedBackdrop } from "kb-ext-sdk";
+  "lib/declaration.ts": `import { BACKDROP_OPTIONS, FIELD_TYPE_OPTIONS, NoParams, Schema, defineExtension, viewDef, viewKey, type KbNode, type SeedBackdrop } from "kb-ext-sdk";
 import { STARS, STARS_TYPE } from "./stars.ts";
 
-/** The example's page: a board, which its page half draws. */
-export const BoardView = viewKey("example.board", "Example board", NoParams);
+/** The example's page: a board, which its page half draws (for a node when opened on one). */
+export const BoardParams = Schema.Struct({ id: Schema.optional(Schema.String) });
+export type BoardParams = typeof BoardParams.Type;
+export const BoardView = viewKey("example.board", "Example board", BoardParams, {
+  read: (_props, host) => (host === null ? {} : { id: host }),
+  write: () => ({}),
+});
 
 /** The view a \`#noted\` row is drawn as, which its page half draws at a row. */
 export const NoteView = viewKey("example.note", "Example note", NoParams);
@@ -277,9 +282,10 @@ export default definePlugin({
 });
 `,
   "example.page.tsx": `import { Effect, declarationPlugin, definePlugin } from "kb-ext-sdk";
-import { BACKDROP_BUDGETS, BackdropPoint, CommandPoint, KeybindingPoint, PICKED, PaletteStepPoint, SidebarSectionPoint, ViewPoint, provideBackdrop, provideCommand, provideIngest, provideKeybinding, providePaletteStep, provideValueKind, provideView, ValueKindPoint, type IngestHandler, type ValueKindSpec, type ValueSurfaceProps, type ViewProps } from "kb-ext-sdk/page";
+import { BACKDROP_BUDGETS, BackdropPoint, CommandPoint, KeybindingPoint, NodeTags, PICKED, PaletteStepPoint, SidebarSectionPoint, ViewPoint, provideBackdrop, provideCommand, provideIngest, provideKeybinding, providePaletteStep, provideValueKind, provideView, ValueKindPoint, type IngestHandler, type ValueKindSpec, type ValueSurfaceProps, type ViewProps } from "kb-ext-sdk/page";
 import {
   BoardView,
+  type BoardParams,
   Glow,
   LINKS,
   NOTES,
@@ -294,8 +300,13 @@ import { STARS, starsError } from "./lib/stars.ts";
 /** Its declaration, as the page half reads it too: a test seeds a page from it. */
 export { declaration };
 
-function Board() {
-  return <section data-example="board">An example board</section>;
+function Board({ params }: ViewProps<BoardParams>) {
+  return (
+    <section data-example="board">
+      An example board
+      {params.id === undefined ? null : <NodeTags nodeId={params.id} />}
+    </section>
+  );
 }
 
 function Section() {

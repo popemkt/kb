@@ -7,8 +7,9 @@
  * the store the page runs on, live, and call through the page's one invoke
  * path, as the person whose page it is.
  */
-import { useMemo, useSyncExternalStore } from "react";
+import { createElement, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { PAGE_WIRE, availableIn, type ActionReceipt } from "@kb/contracts";
+import { TagChipGroup } from "./components/tag-chip";
 import { browserHost } from "./host";
 import { useNode, useQueryRows, type QueryNodeRows } from "./hooks";
 import type { OutlineNode, PropValue } from "./lib/types";
@@ -78,4 +79,22 @@ export function useActionAvailable(id: string): boolean | null {
     return actions === null ? null : availableIn(actions, id, PAGE_WIRE, "write");
   };
   return useSyncExternalStore(host.subscribeManifest, read, read);
+}
+
+/** What {@link NodeTags} draws: one node's own tag pills, by its id. */
+export interface NodeTagsProps {
+  readonly nodeId: string;
+}
+
+/**
+ * Draw a node's own tags with kb's shared tag pill (`TagChipGroup`): click
+ * follows, Shift opens beside, ⌘/Ctrl reveals, removal is gated by kb's locks,
+ * virtuality and system-write rules, and a tag's default-view action is omitted
+ * when the surrounding slot already shows that view for the node. Returns null
+ * when the node is absent or has no tags.
+ */
+export function NodeTags({ nodeId }: NodeTagsProps): ReactNode {
+  const node = useNode(nodeId);
+  if (node === undefined) return null;
+  return createElement(TagChipGroup, { node });
 }

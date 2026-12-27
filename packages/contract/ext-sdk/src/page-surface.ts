@@ -832,6 +832,20 @@ export interface QueryRows {
  */
 export declare function useQuery(edn: string | null): QueryRows;
 
+/** What {@link NodeTags} draws: one node's own tag pills, by its id. */
+export interface NodeTagsProps {
+  readonly nodeId: string;
+}
+
+/**
+ * Draw a node's own tags with kb's shared tag pill: click opens the tag,
+ * Shift-click opens beside, ⌘/Ctrl-click reveals in place, and removal follows
+ * kb's own lock, virtuality and system-write rules. Takes only the node's id so
+ * an extension cannot alter pill behaviour or offer a removal kb would refuse.
+ * Renders nothing when the node does not exist or has no tags.
+ */
+export declare function NodeTags(props: NodeTagsProps): ReactNode;
+
 /**
  * Invoke the action `id` (core's, or `ext.<name>.<id>`) with `input`
  * through the page's one invoke path, as the person whose page it is,

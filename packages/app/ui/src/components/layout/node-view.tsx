@@ -1,13 +1,21 @@
 import { useMemo, type ReactNode } from "react";
 import { Result } from "effect";
-import { paramsFrom, resolveNodeView, type NodeParams, type NodeViewTarget } from "@kb/views";
+import {
+  nodePath,
+  paramsFrom,
+  resolveNodeView,
+  type NodeParams,
+  type NodeViewTarget,
+} from "@kb/views";
 import {
   logWarn,
   NotFound,
+  OpenNodeContext,
   pageFrameOf,
   RoutePoint,
   schemaOf,
   useContributions,
+  usePane,
   ViewPoint,
   ViewSlot,
   ViewNotLoaded,
@@ -19,6 +27,7 @@ import {
 import { PageFrame } from "./pane-frame";
 import { usePageCatalog } from "@/lib/view-catalog";
 import { useGraphStore } from "@/stores/graph.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 
 /**
  * `/node/<id>[/<view>]`: a node in its default view, or through one view
@@ -33,6 +42,11 @@ export function NodeViewSurface({ params }: ViewProps<NodeParams>) {
   const catalog = usePageCatalog();
   const routes = useContributions(RoutePoint);
   const views = useContributions(ViewPoint);
+  const pane = usePane();
+  const open = useMemo(
+    () => (id: string) => useWorkspaceStore.getState().navigatePane(pane, nodePath(id)),
+    [pane],
+  );
   const page = useMemo(() => {
     const target = resolveNodeView(
       params,
@@ -42,7 +56,11 @@ export function NodeViewSurface({ params }: ViewProps<NodeParams>) {
     );
     return nodePage(params, target, routes, views);
   }, [params, catalog, schema, routes, views]);
-  return <PageFrame frame={page.frame}>{page.body}</PageFrame>;
+  return (
+    <OpenNodeContext.Provider value={open}>
+      <PageFrame frame={page.frame}>{page.body}</PageFrame>
+    </OpenNodeContext.Provider>
+  );
 }
 
 /**

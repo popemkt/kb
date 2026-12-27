@@ -13,10 +13,12 @@ import type { SchemaIndex } from "../lib/schema";
 import { tagChipColors } from "../lib/tag-color";
 import { tagOpeningOf, type TagOpening } from "../lib/tag-opening";
 import type { OutlineNode, TagBadge } from "../lib/types";
+import { slotLink } from "../lib/view-key";
 import { ViewPoint } from "../lib/view-point.ts";
 import { RefName } from "./ref-name";
 import { Reveal } from "./reveal";
 import { useRowTab } from "./row-tab";
+import { useSlotChain } from "./slot-chain";
 
 /**
  * A chip's box: the pill that fills the text line box (`.kb-tag`), tinted by
@@ -340,23 +342,27 @@ function canRemoveNodeTag(
 
 /**
  * Build the chip action segment ("Open in …") from an already-resolved
- * `TagOpening`, navigating the current pane to that view.
+ * `TagOpening`, navigating the current pane to that view. Omitted when an
+ * enclosing `ViewSlot` already shows that view for this node (e.g. a tag's own
+ * page view), so the pill never offers a no-op "Open in …" back to itself.
  */
 function useTagOpeningAction(
   node: Pick<OutlineNode, "id" | "props"> | undefined,
   opening: TagOpening | null,
 ): (TagChipAction & { readonly tag: string }) | undefined {
   const pane = usePane();
+  const slots = useSlotChain();
   return useMemo(() => {
     const host = currentService(BrowserHostService);
     if (node === undefined || host === undefined || opening === null) return undefined;
+    if (slots.includes(slotLink(opening.key, node.id))) return undefined;
     return {
       tag: opening.tag,
       label: `Open in ${opening.key.label}`,
       icon: <ArrowSquareOutIcon size="1em" weight="bold" />,
       run: () => host.navigatePane(pane, nodePath(node.id, opening.key.option)),
     };
-  }, [node, opening, pane]);
+  }, [node, opening, pane, slots]);
 }
 
 interface BoundNodeTagChipsProps {

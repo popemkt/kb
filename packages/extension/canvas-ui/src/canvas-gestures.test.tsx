@@ -132,7 +132,7 @@ describe("canvas gestures", () => {
     expect(numbers.at(-2)).toBeCloseTo((730 - 240 - 8) / 1.1);
     expect(numbers.at(-1)).toBeCloseTo((510 - 120 - 16) / 1.1);
     act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(container.querySelector('[data-testid="canvas-connection-preview"]')).toBeNull();
   });
@@ -146,7 +146,7 @@ describe("canvas gestures", () => {
     pointer(stage, "pointerup", 439, 230);
     expect(card().style.left).toBe(preview);
     act(() => {
-      window.dispatchEvent(
+      document.dispatchEvent(
         new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }),
       );
     });
@@ -178,7 +178,7 @@ describe("canvas gestures", () => {
     expect(card().style.top).toBe("-30px");
     pointer(stage, "pointerup", 220, 170, true);
     act(() => {
-      window.dispatchEvent(
+      document.dispatchEvent(
         new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }),
       );
     });
@@ -188,7 +188,7 @@ describe("canvas gestures", () => {
 
   it("pans with Space even when the gesture starts over a card", () => {
     act(() => {
-      window.dispatchEvent(
+      document.dispatchEvent(
         new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
       );
     });
@@ -201,7 +201,9 @@ describe("canvas gestures", () => {
         .transform,
     ).toContain("translate(130px, 80px)");
     act(() => {
-      window.dispatchEvent(new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true }));
+      document.dispatchEvent(
+        new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true }),
+      );
     });
   });
 });

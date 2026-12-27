@@ -1,0 +1,8 @@
+{
+  "reason": "Expose NodeTags (and NodeTagsProps) on @kb/ui-sdk / kb-ext-sdk/page (+2 @kb/ui-sdk surface symbols; +612 bytes in cli-closure from the embedded kb-ext-sdk/page ambient declaration; NodeTags itself loads lazily in page-modules.ts), omit redundant Open in … tag actions inside an enclosing slot showing that view for the node, provide OpenNodeContext on NodeViewSurface, and move shell Mod+Z undo/redo from OutlineEditor to App (+237 bytes in page-eager).",
+  "raise": {
+    "page-eager": { "bytes": 240 },
+    "cli-closure": { "bytes": 620 },
+    "surface": { "@kb/ui-sdk": 2 }
+  }
+}

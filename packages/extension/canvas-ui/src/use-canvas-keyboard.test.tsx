@@ -149,7 +149,7 @@ function press(
   around: Surroundings = {},
 ): Recording {
   const mounted = mount(selection, transforming, around);
-  const target: EventTarget = chord.onInput === true ? document.createElement("input") : window;
+  const target: EventTarget = chord.onInput === true ? document.createElement("input") : document;
   if (target instanceof HTMLElement) document.body.appendChild(target);
   const event = new dom.KeyboardEvent("keydown", {
     key: chord.key,
@@ -739,7 +739,7 @@ describe("during a modal transform", () => {
     const recording = during({ key: "Shift" });
     act(() => root?.unmount());
     act(() => {
-      window.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "x" }) as unknown as Event);
+      document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "x" }) as unknown as Event);
       window.dispatchEvent(new dom.Event("blur") as unknown as Event);
       document.body.dispatchEvent(new dom.Event("focusin", { bubbles: true }) as unknown as Event);
     });

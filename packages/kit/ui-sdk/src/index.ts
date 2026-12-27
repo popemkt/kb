@@ -54,9 +54,11 @@ export {
   followToPage,
   keepEditing,
 } from "./host";
-// What a repository extension's page half reads and calls (`kb-ext-sdk/page`).
+// What a repository extension's page half reads, draws and calls (`kb-ext-sdk/page`).
 export {
   invokeAction,
+  NodeTags,
+  type NodeTagsProps,
   type PageNode,
   useActionAvailable,
   usePageNode,

@@ -6159,12 +6159,13 @@ the shell.
   holds them whole, in a chunk of their own (`page-modules.ts`) that it
   loads before the first half: a page that runs no half downloads none of
   what only a half could name.
-  What it reads of the graph and calls is the shell's own, narrowed
+  What it reads of the graph, draws and calls is the shell's own, narrowed
   (`page-half.ts`): `useNode` and `useQuery` over the page's graph and
-  replica, `invokeAction` over the page's one invoke path as the person,
-  and `useActionAvailable` over the manifest the page follows
-  (DESIGN.md → Core boundary & extensions → What extension code asks of
-  its host while it runs).
+  replica, `NodeTags` (`{ nodeId }`) over `TagChipGroup` so an extension draws
+  a node's own tags with kb's shared pill and rules, `invokeAction` over the
+  page's one invoke path as the person, and `useActionAvailable` over the
+  manifest the page follows (DESIGN.md → Core boundary & extensions → What
+  extension code asks of its host while it runs).
 - **The browser entry** is the family's shared plugin, loaded as a child
   (`ctx.plugin`), plus its UI contributions. So the page kernel holds the
   family's view keys, and the page's catalog is the manifest's catalog
