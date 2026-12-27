@@ -102,6 +102,7 @@ export function spindle(vary: Variation): Attitude {
     push = torque(),
     spin = inertia(0.00515, 0.88);
   const initial = vary.range("yaw", -0.294, -0.218);
+  const excursion = { x: 3.24, y: 4.86 };
   const pitch = vary.range("pitch", -0.335, -0.272);
   const lean = vary.range("lean", -0.075, 0.075);
   let angle = initial;
@@ -111,8 +112,8 @@ export function spindle(vary: Variation): Attitude {
     angle += spin(impulse, dt).y;
     const radius = waistScale(look.cut);
     return {
-      dx: 3.24 * look.drift * Math.sin(t * 0.67),
-      dy: 4.86 * look.drift * Math.cos(t * 0.61),
+      dx: excursion.x * look.drift * Math.sin(t * 0.67),
+      dy: excursion.y * look.drift * Math.cos(t * 0.61),
       rotation: pose(
         angle + 0.052 * Math.sin(t * 0.72) * look.drift,
         pitch + 0.023 * Math.cos(t * 0.83) * look.drift,

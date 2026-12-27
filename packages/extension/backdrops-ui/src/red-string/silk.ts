@@ -121,12 +121,14 @@ export function spin(cord: Cord): Thread[] {
       : undefined;
   const strikes: Strike[] = [];
   const turn = (Math.PI * 2) / (cord.radius * (cord.radius > 5 ? 7.9 : 8.3));
+  const twistVariation = 0.24;
   return Array.from({ length: plies }, (_, ply) => {
     const samples = spine.map((center, i) => {
       const t = times[i] ?? 0;
       const distance = t * length;
       const phase = (cord.phase ?? 0) + (ply * 2 * Math.PI) / plies;
-      const angle = distance * turn + phase + 0.24 * Math.sin(distance * 0.064 + phase * 0.04);
+      const angle =
+        distance * turn + phase + twistVariation * Math.sin(distance * 0.064 + phase * 0.04);
       const axes = frame?.[i];
       const bias = Math.cos(angle) * 0.477;
       const r =

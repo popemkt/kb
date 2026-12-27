@@ -277,11 +277,12 @@ function distantFold(rng: Rng, origin: number) {
 /** Long returns entering from beyond the field of view. */
 function canopy(rng: Rng, x: number, scale: number) {
   const { point, fold, suspend } = broken(rng, 0.42, x);
-  const foot = point(-43 * scale, -92, 21, 0.02);
-  const elbow = point(24 * scale, -129, 0, 0.19);
-  const high = point(201 * scale, -250, -34);
-  const outer = point(480 * scale, rng.range(-76, 38), -52);
-  const top = point(-145 * scale, -278, -12);
+  const across = (offset: number) => offset * scale;
+  const foot = point(across(-43), -92, 21, 0.02);
+  const elbow = point(across(24), -129, 0, 0.19);
+  const high = point(across(201), -250, -34);
+  const outer = point(across(480), rng.range(-76, 38), -52);
+  const top = point(across(-145), -278, -12);
   fold(foot, elbow, top, 0.72);
   fold(top, elbow, high, 1.07);
   fold(elbow, outer, high, 1.15);
