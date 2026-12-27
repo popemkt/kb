@@ -334,8 +334,8 @@ const callOf = (step: Step, id: (row: number) => NodeId) => {
 
 /**
  * No delete leaves a reference to a node that is gone, whatever was written
- * and deleted before it; and a batch of calls does what the calls do one by
- * one, each judged on what those before it left.
+ * and deleted before it; and a batch of calls leaves what the calls leave one
+ * by one, each judged on what those before it left.
  */
 const noDeleteLeavesAReferenceToNothing = Effect.fn("trashContract.dangling")(function* (
   world: World,
@@ -391,8 +391,12 @@ const noDeleteLeavesAReferenceToNothing = Effect.fn("trashContract.dangling")(fu
         if (node === undefined) return null;
         const { text, props, children } = node;
         const parent = world.parentOf(node.id);
-        // A copy's ids and ranks are its own.
-        const { [SYSTEM_IDS.trashRankField]: _rank, ...held } = props;
+        // A copy's ids and ranks are its own, and a batch is one write: where a row was is where it was before all of it.
+        const {
+          [SYSTEM_IDS.trashRankField]: _rank,
+          [SYSTEM_IDS.trashFromField]: _from,
+          ...held
+        } = props;
         return JSON.stringify([text, held, children, parent]).replaceAll(/n-(alone|batched)-/g, "");
       });
     expect(left(batched)).toEqual(left(alone));
