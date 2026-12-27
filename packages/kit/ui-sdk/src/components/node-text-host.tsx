@@ -27,10 +27,9 @@ import {
   setCaretSerializedOffset,
   type RefLook,
 } from "../lib/md-edit.ts";
-import { nodeTarget, routePointerClick, type Follow } from "../lib/follow";
+import { routePointerClick, type Follow } from "../lib/follow";
 import type { OpenTrigger, TextTrigger, TriggerPick } from "../lib/text-triggers";
-import { lockGestureRefusal } from "@kb/model";
-import { rowTextReadOnlyReason, shownNodeId } from "../lib/contextual-ref";
+import { rowTextReadOnlyReason, shownNode, shownNodeId } from "../lib/contextual-ref";
 import { refLookOf } from "../lib/ref-look";
 import type { SchemaIndex } from "../lib/schema";
 import type { NodeMap, TagBadge } from "../lib/types";
@@ -42,7 +41,7 @@ import { useRevealMarkup } from "./use-reveal-markup";
 import { useTextHistory } from "./use-text-history";
 import { useTextTriggers } from "./use-text-triggers";
 import { nearestOffsetForX, offsetFromPoint } from "../lib/caret";
-import { TagChipGroup, type TagChipAction } from "./tag-chip";
+import { BoundNodeTagChips } from "./tag-chip";
 
 /** Where a caret placement puts the caret: an offset, the end, or a column to keep. */
 export type CaretAt = number | "end" | { x: number };
@@ -85,8 +84,6 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   content: string;
   isActive: boolean;
   tags: TagBadge[];
-  /** The action segment of one of `tags`' chips (`TagChipGroup`'s `tagAction`). */
-  tagAction?: (TagChipAction & { readonly tag: string }) | undefined;
   /** Explicit local placement for non-outline hosts such as a page title. */
   initialCaret?: "end";
   /**
@@ -206,7 +203,6 @@ export function NodeTextHost({
   content,
   isActive,
   tags,
-  tagAction,
   initialCaret,
   display,
   shown = content,
@@ -255,6 +251,8 @@ export function NodeTextHost({
   const taken = useRef<CaretIntent | null>(null);
   const [cursor, setCursor] = useState(0);
   const node = nodes.get(nodeId);
+  const targetId = node === undefined ? nodeId : shownNodeId(node);
+  const targetNode = node === undefined ? schema.get(targetId) : shownNode(node, schema);
   const readOnlyReason = rowTextReadOnlyReason(nodeId, node, schema, isVirtual);
   /** How the text's references are inked, from the graph they point into. */
   const refs = refLookOf(schema);
@@ -607,27 +605,14 @@ export function NodeTextHost({
                 <LockSimpleIcon size={12} weight="bold" />
               </Reveal>
             )}
-            <TagChipGroup
+            <BoundNodeTagChips
+              nodeId={targetId}
+              node={targetNode}
               tags={tags}
-              onTagClick={(tag, e) => {
-                e.stopPropagation();
-                onFollow(nodeTarget(tag.id), "open");
-              }}
-              onTagRemove={(tag, e) => {
-                e.stopPropagation();
-                onRemoveTag(tag.id);
-              }}
-              canRemoveTag={(tag) =>
-                lockGestureRefusal(
-                  {
-                    kind: "untag",
-                    id: node === undefined ? nodeId : shownNodeId(node),
-                    tagId: tag.id,
-                  },
-                  (id) => schema.get(id),
-                ) === null
-              }
-              tagAction={tagAction}
+              schema={schema}
+              isVirtual={isVirtual}
+              onFollow={onFollow}
+              onRemoveTag={onRemoveTag}
             />
             {trailing}
           </span>

@@ -484,13 +484,7 @@ const ViewCard = memo(function ViewCard({
       />
       {shown.tags.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-0.5 pl-1">
-          <TagChipGroup
-            tags={shown.tags}
-            onTagClick={(tag, e) => {
-              e.stopPropagation();
-              follow(nodeTarget(tag.id), "open");
-            }}
-          />
+          <TagChipGroup node={shown} />
         </div>
       )}
       {displayCols.length > 0 && (

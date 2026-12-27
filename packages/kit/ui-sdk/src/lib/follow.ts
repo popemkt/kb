@@ -132,6 +132,17 @@ export function routePointerClick(e: ReactMouseEvent, follow: Follow): boolean {
 }
 
 /**
+ * Follow a tag pill: plain click opens the tag's page, Shift-click opens it
+ * beside, and ⌘/Ctrl-click reveals it in place. A tag pill is not an inline
+ * text reference, so Alt-click opens rather than toggling in-place.
+ */
+export function followTag(follow: Follow, tag: { readonly id: string }, e: ReactMouseEvent): void {
+  e.stopPropagation();
+  const how = followHowOf(e);
+  follow(nodeTarget(tag.id), how === "in-place" ? "open" : how);
+}
+
+/**
  * What a bullet click does: toggle it, or follow the node it stands for —
  * opened as the pane's page, or beside the pane on Shift.
  */

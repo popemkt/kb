@@ -158,7 +158,6 @@ function DetailPage({
   readonly context: FieldContext;
 }) {
   const Field = useFieldEditor();
-  const follow = useFollow();
   const shown = shownNode(row, context.schema);
   // Every field as a row, chips and tucked ones included. GAP [[01M7EY5YQKG919B47FD255B34B]]
   const fields = resolveProps(shown, context.schema);
@@ -173,13 +172,7 @@ function DetailPage({
       <h3 className="mb-1 px-1 text-title font-medium break-words">{title}</h3>
       {shown.tags.length > 0 && (
         <div className="mb-1 flex flex-wrap gap-0.5 px-1">
-          <TagChipGroup
-            tags={shown.tags}
-            onTagClick={(tag, e) => {
-              e.stopPropagation();
-              follow(nodeTarget(tag.id), "open");
-            }}
-          />
+          <TagChipGroup node={shown} />
         </div>
       )}
       {fields.length > 0 && (

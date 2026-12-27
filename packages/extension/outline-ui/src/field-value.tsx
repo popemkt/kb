@@ -779,15 +779,7 @@ function ResolvedRefRow({
             >
               {name || "​"}
             </span>
-            {target.tags.length > 0 && (
-              <TagChipGroup
-                tags={target.tags}
-                onTagClick={(tag, e) => {
-                  e.stopPropagation();
-                  onFollow(nodeTarget(tag.id), "open");
-                }}
-              />
-            )}
+            {target.tags.length > 0 && <TagChipGroup tags={target.tags} onFollow={onFollow} />}
           </div>
         }
       />
