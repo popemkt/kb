@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds kb's platform-independent release bundle from this checkout:
-#   out/kb-<version>/bin/kb                         sh launcher
+#   out/kb-<version>/bin/kb                         sh launcher (bin/kb-launcher)
 #   out/kb-<version>/lib/kb/cli.js                  the CLI's entry, and its chunks
 #                                                   beside it (bin/build-cli)
 #   out/kb-<version>/lib/kb/packages/app/ui/dist    the UI it serves
@@ -33,39 +33,14 @@ bun packages/contract/ext-sdk/scripts/generate.ts --version "$version"
 sh bin/build-cli "$stage/lib/kb"
 
 mkdir -p "$stage/bin" "$stage/lib/kb/packages/app/ui"
+cp bin/kb-launcher "$stage/bin/kb"
 cp bin/kb-bun "$stage/lib/kb/launch"
-cp packages/infrastructure/child-process/src/kb-launch-flags.txt "$stage/lib/kb/launch-flags"
 cp -R packages/app/ui/dist "$stage/lib/kb/packages/app/ui/dist"
 mkdir -p "$stage/share/kb/skills"
 cp -R skills/kb "$stage/share/kb/skills/kb"
 for f in README.md LICENSE; do
   if [ -f "$f" ]; then cp "$f" "$stage/"; fi
 done
-
-cat >"$stage/bin/kb" <<'LAUNCHER'
-#!/bin/sh
-# kb launcher: runs the bundled CLI on the bun on PATH, and tells it where the
-# UI it serves sits. Follows symlinks, so it can be linked onto PATH.
-set -eu
-self=$0
-while [ -L "$self" ]; do
-  link=$(readlink "$self")
-  case $link in
-    /*) self=$link ;;
-    *) self=$(dirname "$self")/$link ;;
-  esac
-done
-root=$(cd "$(dirname "$self")/.." && pwd)
-runtime=${KB_BUN:-bun}
-if ! command -v "$runtime" >/dev/null 2>&1; then
-  echo "kb: bun is not on PATH; kb runs on bun (https://bun.sh)" >&2
-  exit 127
-fi
-KB_PKG_ROOT="$root/lib/kb"
-export KB_PKG_ROOT
-exec "$root/lib/kb/launch" "$runtime" "$root/lib/kb/launch-flags" "$root/lib/kb/cli.js" "$@"
-LAUNCHER
-chmod +x "$stage/bin/kb"
 
 tar -C "$out" -czf "$out/$name.tar.gz" "$name"
 cd "$out"

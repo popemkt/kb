@@ -1,0 +1,21 @@
+#!/bin/sh
+# kb launcher: runs the bundled CLI on the bun on PATH, and tells it where the
+# UI it serves sits. Follows symlinks, so it can be linked onto PATH.
+set -eu
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+root=$(cd "$(dirname "$self")/.." && pwd)
+runtime=${KB_BUN:-bun}
+if ! command -v "$runtime" >/dev/null 2>&1; then
+  echo "kb: bun is not on PATH; kb runs on bun (https://bun.sh)" >&2
+  exit 127
+fi
+KB_PKG_ROOT="$root/lib/kb"
+export KB_PKG_ROOT
+exec "$root/lib/kb/launch" "$runtime" "$root/lib/kb/launch-flags" "$root/lib/kb/cli.js" "$@"

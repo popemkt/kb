@@ -431,14 +431,17 @@ its own way:
 - **JavaScript** (`cli.js` and its chunks) runs on any Bun on any supported
   platform. The checkout and the release archive run it through `bin/kb-bun`,
   which passes the exact arguments in
-  `packages/infrastructure/child-process/src/kb-launch-flags.txt` (shipped
-  verbatim as `lib/kb/launch-flags`) and clears `BUN_OPTIONS`. An external
-  wrapper that starts Bun itself must do both.
+  `packages/infrastructure/child-process/src/kb-launch-flags.txt` and clears
+  `BUN_OPTIONS`. An external wrapper that starts Bun itself must do both.
 - **The program** (`kb.aot`) is the same CLI compiled to machine code by
   `bun compile`. It runs only on the Bun and the platform it was built with,
   so the Nix package, which pins both, ships it. Its flags are compiled in
   from the same file, and it runs no preload. It may load code from disk,
   which is how a root's trusted extensions run.
+
+Beside either form the build writes `lib/kb/launch-flags`, what a launcher
+gives Bun before that file, one argument per line: the arguments above for
+`cli.js`, `--aot-program-file` for `kb.aot`.
 
 `@kb/child-process` holds the contract for both: `thisLaunch` is how this
 process was started, `kbLaunchError` why it may not run so, and `kbCommand`

@@ -9,6 +9,9 @@
 #   bin/build-cli --program <outdir>   machine code, for this Bun on this platform
 #     <outdir>/kb.aot                  what `bun --aot-program-file` runs
 #
+# Beside either, <outdir>/launch-flags is what a launcher gives Bun before
+# that file, one argument per line (DESIGN.md, Runtime launch contract).
+#
 # The release bundle is one archive for every platform and runs on the Bun
 # its reader has, so it ships the JavaScript; a command parses a chunk only
 # when it imports it, so host code (`kb ui`, `kb mcp`) costs a one-shot
@@ -27,11 +30,14 @@ mkdir -p "$1"
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
 entry=packages/app/cli/src/main.ts
+contract=packages/infrastructure/child-process/src/kb-launch-flags.txt
 if [ "$form" = program ]; then
-  flags=$(tr '\n' ' ' <packages/infrastructure/child-process/src/kb-launch-flags.txt)
+  flags=$(tr '\n' ' ' <"$contract")
   bun compile "$entry" --outfile "$out/kb.aot" --no-compile-runtime \
     --aot-allow-code-from-disk --compile-exec-argv="$flags"
+  echo --aot-program-file >"$out/launch-flags"
 else
   bun build "$entry" --target=bun --splitting --sourcemap=none \
     --outdir "$out" --entry-naming='cli.[ext]'
+  cp "$contract" "$out/launch-flags"
 fi

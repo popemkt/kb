@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import text from "./kb-launch-flags.txt" with { type: "text" };
 
-/** Shipped verbatim as lib/kb/launch-flags. Every supported adapter passes this contract. */
+/** What Bun gets for kb: from every launcher of its JavaScript, and compiled into the program. */
 export const KB_LAUNCH_FLAGS: readonly string[] = Object.freeze(
   text
     .trim()
