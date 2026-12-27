@@ -428,6 +428,16 @@ Looking for the ids in all text took me 18 to 40 ms for 1 to 2,000 due ids, on
 105,000 made-up nodes. While something due is held back, each one-shot delete
 pays both once.
 
+Corrected when `referrersOf` was built: the first time a process asks costs far
+more than that look, since every text is read and the map is made. On 101,000
+made-up nodes, on a busy machine, it took 2 to 2.5 s of processor time in a
+fresh process, a little less than the first `kb backlinks` does there, and the
+map holds about 100 MB. Reading alone, with no map, is under half of the time.
+A later question takes less than 0.01 ms, and a write in the page's index about
+0.015 ms more than before someone asked. So phase 4 asks whether anything refers
+to an empty row only after every cheaper part of *keeps nothing*, and phase 8
+measures a one-shot delete again before it ships.
+
 ---
 
 ## 6. Trash switched off
