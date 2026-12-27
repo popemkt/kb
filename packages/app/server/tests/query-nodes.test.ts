@@ -12,7 +12,7 @@ import { ensureSystemSeed } from "@kb/seed";
 import { present, SYSTEM_IDS, type KbNode } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import { Effect } from "effect";
-import { savedQueryNodes } from "../src/saved-queries.ts";
+import { savedQueryNodes } from "@kb/runtime";
 import { startUi, type UiServerHandle } from "../src/server.ts";
 import { bundledFold, bundledSeed } from "@kb/bundled";
 

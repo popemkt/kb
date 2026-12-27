@@ -24,8 +24,10 @@ import {
   bunFileSystemLayer,
   sessionRegistry,
   childProcessEnv,
+  holdSavedQueries,
   openKbScoped,
   registerOpenedRoot,
+  savedQueryNodes,
   writeErr,
 } from "@kb/runtime";
 import { makeKernel, type Kernel, type Plugin } from "@kb/plugin";
@@ -34,6 +36,7 @@ import {
   codeTrustLayer,
   currentCache,
   queriesDir,
+  savedQueriesLayer,
   writeUiPresence,
 } from "@kb/workspace-fs";
 import { ensureUiBuilt, type UiBuildError, type UiEnsureResult } from "./build.ts";
@@ -57,7 +60,7 @@ import { requestGuard, type RequestGuard } from "./guard.ts";
 import { listen, pendingRequests, requestHealth, type BindOptions } from "@kb/listener";
 import { handleHttpRequest } from "./http.ts";
 import { channelsOf, loadServerPlugins, type HostedExtensions } from "./plugins.ts";
-import { SavedQuerySet, listSavedQueriesEffect, savedQueryNodes } from "./saved-queries.ts";
+import { SavedQuerySet, listSavedQueriesEffect } from "./saved-queries.ts";
 import { serverRuntimeLayer } from "./screens.ts";
 import { ClientGone, SubscriptionHub, type ClientSend, type WsData } from "./session.ts";
 import { FtsTextCandidates } from "./text-candidates.ts";
@@ -617,8 +620,8 @@ const startUiIn = Effect.fn("kb.startUiIn")(function* (
   yield* identityLoaded(kernel, opts.identity ?? []);
   const observation = yield* observeExtensions(ctx, hosted, hub);
   yield* Scope.addFinalizer(lifetime, Effect.sync(observation.unsubscribe));
+  yield* holdSavedQueries(ctx).pipe(Effect.provide(savedQueriesLayer(opts.root)));
   const queries = new SavedQuerySet(ctx);
-  queries.adopt(savedQueryNodes(yield* listSavedQueriesEffect(opts.root)));
 
   const layer = serverRuntimeLayer(ctx, hub.screens, hosted);
   // The directory has to be there to be watched, and `kb ui` is the surface
