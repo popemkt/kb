@@ -289,7 +289,10 @@ describe("cli e2e (tmpdir)", () => {
       await kb(["add", id, "--id", id, "--top"]);
       await kb(["add", "under", "--id", `${id}.under`, "--parent", id]);
     }
-    expect(await said(["rm", "n.a"])).toMatchObject({ code: 0, stdout: "deleted n.a\n" });
+    expect(await said(["rm", "n.a"])).toMatchObject({
+      code: 0,
+      stdout: "deleted for good: n.a (2 nodes) · Trash is off in this store\n",
+    });
     expect(await said(["rm", "n.a"])).toMatchObject({
       code: 0,
       stdout: "nothing to delete: there is no node n.a\n",
@@ -319,7 +322,8 @@ describe("cli e2e (tmpdir)", () => {
 
   test("trash lists what is there: its size, its day, where it was and who refers to it", async () => {
     await withADraft();
-    expect(await said(["trash"])).toEqual({ code: 0, stdout: "Trash is empty\n", stderr: "" });
+    const off = "Trash is off in this store: a delete is final.";
+    expect(await said(["trash"])).toEqual({ code: 0, stdout: `${off}\n`, stderr: "" });
     for (const id of ["n.draft", "n.list", "n.plan"])
       expect((await said(["mv", id, "sys.trash"])).stdout).toBe(`updated ${id}\n`);
     const { items } = JSON.parse((await kb(["trash"])).stdout).output;
@@ -361,7 +365,7 @@ describe("cli e2e (tmpdir)", () => {
       },
     ]);
     expect(await lines("trash")).toEqual([
-      "3 in Trash",
+      `${off} 3 from before are still here.`,
       `n.draft  Old draft        2 nodes  ${at}  from Plan for spring  referred to by 2 nodes: And the costs, See Old draft`,
       `n.list   Reading list     1 node   ${at}  from the top level`,
       `n.plan   Plan for spring  1 node   ${at}  from Projects`,
@@ -378,12 +382,16 @@ describe("cli e2e (tmpdir)", () => {
 
     // What a hand edit left there says no day, and what it was under can be gone for good:
     // this store's Trash is off, and what is in it stays there.
-    expect((await said(["rm", "n.plan"])).stdout).toBe("in Trash: n.plan\n");
+    expect((await said(["rm", "n.plan"])).stdout).toBe(
+      "already in Trash: Plan for spring · kb restore n.plan or kb rm --purge n.plan\n",
+    );
     expect((await kb(["mv", "n.plan", "--root-parent"])).code).toBe(0);
-    expect((await said(["rm", "n.plan"])).stdout).toBe("deleted n.plan\n");
+    expect((await said(["rm", "n.plan"])).stdout).toBe(
+      "deleted for good: Plan for spring (1 node) · Trash is off in this store\n",
+    );
     expect((await kb(["unset", "n.list", "sys.f.trash.at"])).code).toBe(0);
     expect(await lines("trash")).toEqual([
-      "2 in Trash",
+      `${off} 2 from before are still here.`,
       `n.draft  Old draft     2 nodes  ${at}  where it was is deleted  referred to by 2 nodes: And the costs, See Old draft`,
       "n.list   Reading list  1 node   no date",
     ]);

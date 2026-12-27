@@ -280,7 +280,22 @@ const theListIsWhatIsAskedFor = Effect.fn("trashContract.asks")(function* (world
   ]);
   const names = ["nested", "deep", "row", "under", "leaf"].map(id);
   expect(Object.keys(present(seen, "seen").gone).toSorted()).toEqual(names.toSorted());
-  expect((yield* listed(world)).seen).toBeUndefined();
+  const whole = yield* listed(world);
+  expect([whole.seen, whole.referrers]).toEqual([undefined, undefined]);
+  // Who refers to them together is who is outside all of them.
+  const naming = (name: string, of: string) => plainNode(id(name), `[[${id(of)}]]`);
+  yield* world.write({
+    upserts: [naming("by", "leaf"), naming("top", "nested"), naming("other", "row")],
+    deletes: [],
+  });
+  yield* world.write(world.movedTx(id("by"), id("deep")));
+  expect((yield* listed(world, { ids: [id("nested"), id("row")] })).referrers).toEqual({
+    count: 2,
+    first: [
+      { id: id("other"), text: "row" },
+      { id: id("top"), text: "nested" },
+    ],
+  });
   for (const [ids, code] of [
     [[id("top")], "conflict"],
     [["n-none"], "not_found"],

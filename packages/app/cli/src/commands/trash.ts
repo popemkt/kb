@@ -1,10 +1,10 @@
-/** `kb trash` and `kb restore`: what is in Trash, and taking a node out of it (DESIGN.md → Removal). */
+/** `kb trash`, `kb trash empty` and `kb restore`: what is in Trash, deleting it for good, and taking a node out (DESIGN.md → Removal). */
 import type { Command } from "commander";
 import { Effect, Predicate } from "effect";
-import type { z } from "zod";
 import { type ActionReceipt, type KbContext, onWire } from "@kb/contracts";
 import { excerptOf, type NodeId, refName, trashProvenanceOf } from "@kb/model";
-import { nodeRestoreDef, trashListDef } from "@kb/operations";
+import { nodeRestoreDef } from "@kb/operations";
+import { toDays } from "../arguments.ts";
 import {
   ACTION_INVOKE_WIRE,
   type ForceOpts,
@@ -15,8 +15,8 @@ import {
 } from "../command.ts";
 import { aligned, countOf, restoredLines } from "../format.ts";
 import { UsageError } from "../map.ts";
+import { emptyTrash, referredTo, type TrashList, trashOf } from "../removal.ts";
 
-type TrashList = z.infer<typeof trashListDef.outputSchema>;
 type TrashItem = TrashList["items"][number];
 
 /** Where an item was, as its row says it. */
@@ -26,26 +26,26 @@ function wasIn({ at, from }: TrashItem): string {
   return from.text === null ? "where it was is deleted" : `from ${excerptOf(from.text)}`;
 }
 
-/** The nodes that refer to an item, as its row says it: how many, and the first of them. */
-function referredTo({ count, first }: TrashItem["referrers"]): string {
-  if (count === 0) return "";
-  const more = count > first.length ? ", …" : "";
-  const names = first.map(({ text }) => excerptOf(text)).join(", ");
-  return `referred to by ${countOf(count)}: ${names}${more}`;
+/** The first line of `kb trash`: how many items there are, and whether another delete adds to them. */
+function howMany({ on, items }: TrashList): string {
+  if (on) return items.length === 0 ? "Trash is empty" : `${items.length} in Trash`;
+  const off = "Trash is off in this store: a delete is final.";
+  if (items.length === 0) return off;
+  return `${off} ${items.length} from before ${items.length === 1 ? "is" : "are"} still here.`;
 }
 
 /** What is in Trash as lines: how many items, then each with its size, its day, where it was and who refers to it. */
-export function trashLines({ items }: TrashList): string[] {
-  if (items.length === 0) return ["Trash is empty"];
+export function trashLines(list: TrashList): string[] {
+  const { items } = list;
   const rows = items.map((item) => [
     item.id,
     excerptOf(item.text),
     countOf(item.nodes),
     item.at ?? "no date",
     wasIn(item),
-    referredTo(item.referrers),
+    item.referrers.count === 0 ? "" : `referred to by ${referredTo(item.referrers)}`,
   ]);
-  return [`${items.length} in Trash`, ...aligned(rows).map((line) => line.trimEnd())];
+  return [howMany(list), ...aligned(rows).map((line) => line.trimEnd())];
 }
 
 /** Why a restored node is not where it was, read from what it said in Trash (`from`). */
@@ -76,14 +76,26 @@ interface RestoreOpts extends ForceOpts {
 }
 
 export function trashCommands(program: Command): void {
-  program
+  const trash = program
     .command("trash")
     .description("List what is in Trash, and which nodes refer to it")
     .action(
       kbAction((ctx, globals) =>
-        invokeCliEffect(ctx, onWire(ACTION_INVOKE_WIRE, { id: trashListDef.id, input: {} })).pipe(
-          Effect.map((receipt) => report(receipt, globals, outputLines(trashListDef, trashLines))),
+        trashOf(ctx, {}).pipe(
+          Effect.map(({ receipt, list }) =>
+            report(receipt, globals, () => (list === undefined ? [] : trashLines(list))),
+          ),
         ),
+      ),
+    );
+
+  trash
+    .command("empty")
+    .description("Ask to delete for good what is in Trash")
+    .option("--older-than <days>", "only what went in more than this many days ago, as 30d", toDays)
+    .action(
+      kbAction((ctx, globals, [{ olderThan }]: [{ olderThan?: number }]) =>
+        emptyTrash(ctx, globals, olderThan),
       ),
     );
 

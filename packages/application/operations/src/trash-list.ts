@@ -86,7 +86,8 @@ export const trashListDef = {
     "nodes went with it (itself among them), the day it went, the node it was under, which " +
     "nodes outside it refer to it or to a node under it, and why it cannot be deleted for good, " +
     "if it cannot. node.restore takes one out. Asked for some of them, by ids or by " +
-    "olderThanDays, the answer also says what they held (seen), which node.purge must carry.",
+    "olderThanDays, the answer also says who refers to them taken together, and what they hold " +
+    "(seen), which node.purge must carry.",
   mode: { kind: "read" } as const,
   inputSchema: z.object({
     ids: z
@@ -119,6 +120,9 @@ export const trashListDef = {
           .nullable()
           .describe("why it cannot be deleted for good with the others listed; null when it can"),
       }),
+    ),
+    referrers: ReferrersSchema.optional().describe(
+      "of the items asked for, taken together: which nodes outside all of them refer to one",
     ),
     seen: SeenSchema.optional().describe("what the items asked for hold: node.purge's seen"),
   }),
@@ -205,17 +209,12 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
       refused: stays.get(id) ?? null,
     };
   };
-  const seen =
-    ids === undefined && olderThanDays === undefined
-      ? undefined
-      : seenOf(
-          [...items.values()].flatMap((members) =>
-            [...members].map((id) => ({ before: stored.get(id), after: undefined })),
-          ),
-        );
+  const list = { on: isTrashOn(stored), items: [...items].map(itemOf) };
+  if (ids === undefined && olderThanDays === undefined) return list;
+  const asked = [...items.values()].flatMap((members) => [...members]);
   return {
-    on: isTrashOn(stored),
-    items: [...items].map(itemOf),
-    ...(seen === undefined ? {} : { seen }),
+    ...list,
+    referrers: referrersTo(index, new Set(asked)),
+    seen: seenOf(asked.map((id) => ({ before: stored.get(id), after: undefined }))),
   };
 });

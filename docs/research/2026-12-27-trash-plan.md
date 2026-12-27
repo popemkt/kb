@@ -138,8 +138,9 @@ node for ever, since each capture leaves a receipt naming what it made
 `trash.list` grows with what reads it. In phase 3 it takes nothing and answers
 id, text, node count, from, at and who refers to the item. `ids`,
 `olderThanDays`, the `seen` a purge must carry, why an item cannot be deleted for
-good (`refused`) and whether Trash is on (`on`) come with phase 4, the day it goes
-and what was last removed with phase 8.
+good (`refused`), who refers to the items asked for taken together (`referrers`)
+and whether Trash is on (`on`) come with phase 4, the day it goes and what was last
+removed with phase 8.
 
 **Emptying Trash is not an action.** `kb trash empty` and the page's Empty
 Trash list what is there and call `node.purge` with those ids. An action that
@@ -555,7 +556,8 @@ was is deleted`. `--top` names the top level, as it does for `kb add`.
 
 Listing. Until phase 8 there is no day to say, so the first line is `4 in Trash`
 and the last column names who refers to an item: `referred to by 2 nodes: Projects,
-Meeting notes`.
+Meeting notes`. With Trash off and nothing in it, `kb trash` says `Trash is off in this
+store: a delete is final.` alone.
 
 ```
 $ kb trash
@@ -620,6 +622,11 @@ action node.purge requires approval; this call has none
 Approve this call? [y/N] y
 deleted for good: 2 (10 nodes)
 ```
+
+An item that cannot go is left out and named under the first line: `Garden stays:
+Priority is used on 42 nodes. Take it off them first, or leave it in Trash.` Where
+nothing went in that long ago it says `nothing in Trash for more than 30 days`, and
+asks nothing.
 
 When something in it changed while the question stood:
 

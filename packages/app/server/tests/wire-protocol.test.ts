@@ -184,7 +184,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // deletes for good what is in Trash. No page calls either: no new protocol.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "e3a9a259fdbca27d7f7f8841b84d52bf9e2a01e0ae930f03a757197cd28c67da",
+  fingerprint: "a63698afc5fe515ff65433329be1b3a89341da9455b04893cd19a41e7672f88d",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

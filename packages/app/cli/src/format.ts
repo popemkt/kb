@@ -90,13 +90,6 @@ function formatNodeUpdate(output: unknown): string {
   return `updated ${asString(asObject(output)?.id)}`;
 }
 
-function formatNodeDelete(output: unknown): string {
-  const o = asObject(output);
-  const id = asString(o?.id);
-  if (o?.outcome === "absent") return `nothing to delete: there is no node ${id}`;
-  return o?.outcome === "trashed" ? `in Trash: ${id}` : `deleted ${id}`;
-}
-
 function formatDefine(actionId: string, output: unknown): string {
   const kind = actionId.startsWith("field") ? "field" : "tag";
   return `defined ${kind} ${asString(asObject(output)?.id)}`;
@@ -115,7 +108,6 @@ function formatSuccess(actionId: string, output: unknown, command?: string): str
   if (actionId === "node.addTree") return formatNodeAddTree(output);
   if (actionId === "node.export") return asString(asObject(output)?.text);
   if (actionId === "node.update") return formatNodeUpdate(output);
-  if (actionId === "node.delete") return formatNodeDelete(output);
   if (actionId === "field.define" || actionId === "tag.define")
     return formatDefine(actionId, output);
   return JSON.stringify(output, null, 2);
