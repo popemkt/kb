@@ -16,28 +16,8 @@
 import { modelContextOf, webMcpPlugin } from "@kb/webmcp";
 import { logWarn } from "@kb/ui-sdk";
 import { invokeSettled } from "@/session/runtime";
-import { useGraphStore } from "@/stores/graph.store";
+import { whenGraphSettles } from "@/stores/graph-settled";
 import { useUiStore } from "@/stores/ui.store";
-
-/** How long the graph stays unchanged before the listing is read again. */
-const GRAPH_SETTLE_MS = 300;
-
-/** Fire `listener` once the replica's graph has settled after a change; returns the unsubscribe. */
-function whenGraphSettles(listener: () => void): () => void {
-  let generation = useGraphStore.getState().index?.generation ?? -1;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const off = useGraphStore.subscribe(({ index }) => {
-    // Only a change to the graph can change what a guard reads there.
-    if ((index?.generation ?? -1) === generation) return;
-    generation = index?.generation ?? -1;
-    clearTimeout(timer);
-    timer = setTimeout(listener, GRAPH_SETTLE_MS);
-  });
-  return () => {
-    clearTimeout(timer);
-    off();
-  };
-}
 
 function whenManifestMayChange(listener: () => void): () => void {
   // The adapter lists the registry once when it starts, so the first time the

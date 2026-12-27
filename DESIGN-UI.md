@@ -532,6 +532,17 @@ be kept, never how it is sent.
   already (`onReachable`, `stores/reload.ts`). What was read is not asked for
   again, since a connection that only dropped moved nothing. One that fails
   each time is asked once for each connection, not over and over.
+- **Read of the graph, by the server.** What the page asks its server to read
+  of the graph, since only the server can (the migrations while any is
+  declared, a procedure's progress and its plan, and the actions an agent in
+  the browser is listed, which a guard may decide by graph data), is asked for
+  again once the graph the server holds has settled: a second after the last
+  change it committed, whoever wrote it, or every five seconds while the
+  changes never pause (`stores/graph-settled.ts`). It is never asked for on
+  each write, which would cost the server the whole reading for each one, from
+  every open tab, and each such reading waits for the one before it to end. A
+  write the server does not have yet, as one made while kb is away, asks for
+  nothing.
 
 ## SubscriptionHub — the "other apps can subscribe" layer
 
@@ -5927,8 +5938,10 @@ the settings. The record of why is
   and the same pending (`stores/migrations.store.ts`). It is read once
   the page has its manifest and when Extensions opens, and follows the
   server from then on ([Delivery](#delivery)). While any family declares a
-  migration, it is also read after each write, so a step taken on any
-  surface moves both. With none declared, a write costs no reading.
+  migration, it is also read as what the server reads of the graph is, so a
+  step taken on any surface moves both a second after the store's writes
+  pause, and within five while they do not. With none declared, a write
+  costs no reading.
 - **A link into a part lands on its section.** A Settings path with a
   `#<address>` scrolls that section or group into view and opens its
   fold. The Migrations line uses it, as does the banner's link to a
@@ -6021,9 +6034,12 @@ visit, before the backup is taken; once it is done, the Apply card does:
   shared text is cut to its last and first words around the change, with
   `…`.
 - **Read with the status.** The reading is read when the step that draws
-  it changes and when the store does, as the status is. While it is being
-  read the card says so; when it cannot be read it says why, and the
-  step's actions stay as they are. A plan with nothing in it says
+  it changes and when the graph has settled ([Delivery](#delivery)), as the
+  status is, which is also read as soon as a step was taken or a person asks.
+  Only a reading they asked for holds the step's actions until it is there: one
+  made because the graph settled changes what is drawn once it is read. Until
+  the plan is read the card says so; when it cannot be read it says why, and
+  the step's actions stay as they are. A plan with nothing in it says
   _Nothing to write_.
 - **At 360 px** a part's label sits above its before and after, and long
   text wraps anywhere rather than widening the card.
