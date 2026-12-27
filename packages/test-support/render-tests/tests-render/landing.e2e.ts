@@ -57,6 +57,23 @@ function framesOf(page: Page): Promise<Frame[]> {
   );
 }
 
+/** Record, from now on, each path the page takes, read back with `pathsOf`. */
+async function recordPaths(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const paths: string[] = [];
+    Object.assign(window, { __kbPaths: paths });
+    const tick = () => {
+      if (paths.at(-1) !== location.pathname) paths.push(location.pathname);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
+
+function pathsOf(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __kbPaths: string[] }).__kbPaths);
+}
+
 test("a days-on load at the root draws today first, never the root", async ({ page, request }) => {
   await call(request, "extension.switch", { name: "days", on: true });
   await recordFrames(page);
@@ -107,20 +124,29 @@ test("a link names its own place, and wins over the landing", async ({ page, req
   expect(frames.every((f) => f.path === `/node/${ROOT}`)).toBe(true);
 });
 
+test("Home, pressed while a page still loads elsewhere, opens Home", async ({ page, request }) => {
+  await call(request, "extension.switch", { name: "days", on: true });
+  // The sidebar is drawn from the graph, before what the server loaded is in.
+  const pressed = Promise.withResolvers<void>();
+  await page.route("**/api/action", async (route) => {
+    if (route.request().postData()?.includes('"kb.manifest"') === true) await pressed.promise;
+    await route.continue();
+  });
+  await page.goto(`/node/${ROOT}`);
+  await page.getByRole("button", { name: "Home", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/$/u);
+  await recordPaths(page);
+  pressed.resolve();
+  await expect(page.locator(`[data-node-id="${ROOT}"]`).first()).toBeVisible();
+  expect(await pathsOf(page)).toEqual(["/"]);
+});
+
 test("Enter on a ⌘K hit opens the node's page, the keyboard on it", async ({ page, request }) => {
   // From another node's page, where revealing the hit in the outline used
   // to fail, and from which it used to go home first.
   await page.goto("/node/render.fixture.node.3");
   await expect(page.locator("[data-zoom-title]")).toBeVisible();
-  await page.evaluate(() => {
-    const paths: string[] = [];
-    Object.assign(window, { __kbPaths: paths });
-    const tick = () => {
-      if (paths.at(-1) !== location.pathname) paths.push(location.pathname);
-      requestAnimationFrame(tick);
-    };
-    tick();
-  });
+  await recordPaths(page);
 
   await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByRole("dialog", { name: "Search and open" });
@@ -135,9 +161,7 @@ test("Enter on a ⌘K hit opens the node's page, the keyboard on it", async ({ p
   await expect(title).toBeFocused();
   // The record is sampled once a frame, so it can trail the URL by a frame;
   // a path it took on the way would stay in it, and keep it from matching.
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as { __kbPaths: string[] }).__kbPaths))
-    .toEqual(["/node/render.fixture.node.3", `/node/${LEAF}`]);
+  await expect.poll(() => pathsOf(page)).toEqual(["/node/render.fixture.node.3", `/node/${LEAF}`]);
 
   // The keyboard is on the node: Enter edits its title, the caret at its end.
   await page.keyboard.press("Enter");

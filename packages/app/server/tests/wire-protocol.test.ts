@@ -165,9 +165,13 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // `node.delete` no longer takes `descendants`: a page only ever sent the
 // default, which is all it does now. It answers `outcome` in place of
 // `deleted`, which no page read.
+// zod 4.6 writes the same schemas in other words (`starts_with`, a nullable
+// string as two types), and reads an ISO time only with its seconds, which
+// the one caller that sends one, the phone's capture, always writes: no new
+// protocol.
 const RECORDED = {
   protocol: 16,
-  fingerprint: "41ed43f5cea7e43751c63f2a9db8b645215d803d95ef243ac38a88ef20cea507",
+  fingerprint: "68e90c483860bd17d2de9540014a886bc1889fe1383b1b76daf2367828244d63",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

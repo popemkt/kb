@@ -256,6 +256,8 @@ function WorkspaceHeader({ loading }: { loading: boolean }) {
  * shows one of their views as unavailable on the way.
  */
 async function openPage(): Promise<void> {
+  // Watched from here, so a person who leaves while the page loads stays where they went.
+  const land = landOnce();
   const manifest = fixturesForced() ? null : readManifest();
   const { snapshot, source } = await loadGraph();
   useGraphStore.getState().hydrateFromWire(snapshot.nodes, snapshot.rev, source, snapshot.virtual);
@@ -268,7 +270,7 @@ async function openPage(): Promise<void> {
   // asked once per page load, now that the graph and the families' plugins
   // are in (DESIGN.md → Provider roles). The workspace is drawn only once it
   // settles, so a page that lands elsewhere never shows the root on the way.
-  await landOnce();
+  await land();
 }
 
 /**

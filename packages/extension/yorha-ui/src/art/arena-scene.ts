@@ -52,7 +52,7 @@ import {
 } from "three/tsl";
 import { colorUniform, mountScene, type PaletteUniforms, type SceneStage } from "@kb/scene-gpu";
 import type { SceneHandle, ScenePalette } from "@kb/scene";
-import type { PointerPlace, PointerSource } from "@kb/appearance-kit";
+import { standsStill, type PointerPlace, type PointerSource } from "@kb/appearance-kit";
 import type { Timing } from "@kb/ui-sdk";
 import {
   ArenaPlay,
@@ -526,6 +526,7 @@ export async function mountArena(host: HTMLElement, init: ArenaInit): Promise<Ar
       palette: init.palette,
       timing: init.timing,
       reducedMotion: init.reducedMotion,
+      still: standsStill,
       bloom: { strength: 0, radius: 0 },
       vignette: 0.3,
     },
@@ -551,10 +552,8 @@ export async function mountArena(host: HTMLElement, init: ArenaInit): Promise<Ar
       parts.setLook(look);
       stage.invalidate();
     },
-    write: () => {
-      parts.write();
-      stage.invalidate();
-    },
+    // It shows in the frames a moving play goes on drawing; a still has none to show it in.
+    write: parts.write,
     setEditing: (next) => {
       editing = next;
     },

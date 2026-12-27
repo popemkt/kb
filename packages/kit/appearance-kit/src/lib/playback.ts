@@ -1,11 +1,23 @@
 /**
  * When a backdrop's animation runs (DESIGN-UI.md → Page-head backdrops): not
- * while the tab is hidden, the frame is scrolled out of view, the page rests
- * (`page-rest.ts`), or the owner asked for reduced motion. One watcher states
- * it, so every animated backdrop pauses for the same four reasons, whether a
- * script draws it (`watchPlayback`) or the page's CSS does (`holdAmbient`).
+ * while the tab is hidden, the frame is scrolled out of view or the page
+ * rests (`page-rest.ts`), and never while it stands still (`standsStill`).
+ * It is stated here alone, so every animated backdrop pauses for the same
+ * reasons, whether a script draws it (`watchPlayback`) or the page's CSS does
+ * (`holdAmbient`).
  */
 import { followPageRest, stirPage } from "./page-rest.ts";
+
+/**
+ * Whether a backdrop stands still: it draws its one good frame, and another
+ * when something of it changes, and never runs. For either of two reasons:
+ * the owner asked for reduced motion, or its GPU scene is drawn in
+ * `software`: with no graphics card, the processor would draw every frame of
+ * it, and the page would crawl for it.
+ */
+export function standsStill(reducedMotion: boolean, software: boolean): boolean {
+  return reducedMotion || software;
+}
 
 export interface PlaybackWatch {
   /** Whether the animation should be running now. */
@@ -31,14 +43,17 @@ function watchSize(element: Element, onChange: () => void): () => void {
  * Watch `element` for the reasons to pause; `onChange` hears every change of
  * whether the animation should run, and is not called for a change that
  * leaves the answer as it was. An element given another size is drawn again,
- * so that stirs the page, whatever resized it. A GPU scene stands still under reduced motion
- * by itself (`SceneHandle.setReducedMotion`), so its host leaves
- * `reducedMotion` out and hands the scene host this watch as it is.
+ * so that stirs the page, whatever resized it. `software` is asked each time,
+ * since who draws a scene is known once it has a context. A scene on a stage
+ * stands still by itself (`StageOptions.still`, which its mount hands
+ * `standsStill`), so its host leaves both out and hands the scene host this
+ * watch as it is.
  */
 export function watchPlayback(
   element: Element,
   onChange: (playing: boolean) => void,
   reducedMotion = false,
+  software: () => boolean = () => false,
 ): PlaybackWatch {
   let visible = true;
   let last: boolean | null = null;
@@ -50,7 +65,8 @@ export function watchPlayback(
   };
   const rest = followPageRest(update);
   const unwatchSize = watchSize(element, stirPage);
-  const playing = () => !reducedMotion && !document.hidden && visible && !rest.resting();
+  const playing = () =>
+    !standsStill(reducedMotion, software()) && !document.hidden && visible && !rest.resting();
   const observer = new IntersectionObserver(([entry]) => {
     visible = entry?.isIntersecting === true;
     update();

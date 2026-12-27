@@ -1,0 +1,6 @@
+{
+  "reason": "A backdrop the processor draws, for want of a graphics card, stands still as under reduced motion (DESIGN-UI.md → Page-head backdrops → Drawn by the processor). Who draws a WebGL context is read by the scene kit (drawnInSoftware), and the rule of what stands still is the appearance kit's (standsStill), which each GPU mount hands its stage. The contract suites have a context that says who draws it (fakeGl).",
+  "raise": {
+    "surface": { "@kb/appearance-kit": 1, "@kb/scene": 1, "@kb/ui-test-kit": 1 }
+  }
+}
