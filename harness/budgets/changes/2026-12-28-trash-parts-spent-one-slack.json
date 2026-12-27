@@ -1,0 +1,12 @@
+{
+  "reason": "The backdrops merged on main and the parts of Trash each fitted the bytes that were spare before the other: joined, the command line's import closure is 32 bytes over and the page's query worker 49, with nothing new in either. One module more is loaded: a name is looked up by what is in Trash (`trash.ts`), so what a write does there, which stands on how nodes are moved, is a module of its own (`trash-write.ts`).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 32,
+      "modules": 1
+    },
+    "page-eager": {
+      "worker": 49
+    }
+  }
+}

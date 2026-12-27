@@ -29,6 +29,8 @@ function byId(a: KbNode, b: KbNode): number {
 export class TextSearch {
   readonly #nodes: () => Iterable<KbNode>;
   readonly #nodeOf: (id: NodeId) => KbNode | undefined;
+  /** Whether a node is one no search finds. */
+  readonly #hidden: (id: NodeId) => boolean;
 
   readonly #candidates: TextCandidates | undefined;
   readonly #documents: ReadMemo<SearchDocument | undefined>;
@@ -37,10 +39,12 @@ export class TextSearch {
   constructor(
     nodes: () => Iterable<KbNode>,
     nodeOf: (id: NodeId) => KbNode | undefined,
+    hidden: (id: NodeId) => boolean,
     candidates?: TextCandidates,
   ) {
     this.#nodes = nodes;
     this.#nodeOf = nodeOf;
+    this.#hidden = hidden;
     this.#candidates = candidates;
     this.#documents = new ReadMemo((id, read) => {
       const node = read(id);
@@ -102,12 +106,16 @@ export class TextSearch {
     const ids = this.#find(needle);
     if (ids === undefined) {
       for (const node of this.#nodes()) {
-        if (this.#matches(node, needle)) hits.push(node);
+        if (this.#matches(node, needle) && !this.#hidden(node.id)) hits.push(node);
       }
     } else {
       for (const id of ids) {
         const node = this.#nodeOf(id);
-        if (node !== undefined && this.#matches(node, needle, this.#documents.get(id))) {
+        if (
+          node !== undefined &&
+          this.#matches(node, needle, this.#documents.get(id)) &&
+          !this.#hidden(id)
+        ) {
           hits.push(node);
         }
       }

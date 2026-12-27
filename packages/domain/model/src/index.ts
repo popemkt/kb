@@ -159,7 +159,6 @@ export {
   ONTOLOGY_TARGET_QUERY,
   describeReason,
   isOntologyNode,
-  listOntologyNodes,
   ontologyClosureMode,
   resolveOntology,
 } from "./ontology.ts";
@@ -188,19 +187,23 @@ export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
   isTrashOn,
-  judgedWrite,
-  outOfTrash,
-  planReturn,
-  provenancesOf,
-  removedBy,
+  meantBy,
+  movesTrash,
   splitProvenance,
   TRASH_FIELDS,
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
-  withProvenances,
 } from "./trash.ts";
-export type { JudgedWrite, Provenances } from "./trash.ts";
+export {
+  judgedWrite,
+  outOfTrash,
+  planReturn,
+  provenancesOf,
+  removedBy,
+  withProvenances,
+} from "./trash-write.ts";
+export type { JudgedWrite, Provenances } from "./trash-write.ts";
 export { planPurge, planRemoval, subtreesOf, type Keeps, type Removal } from "./removal.ts";
 export { writtenIn, type Written } from "./written.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";

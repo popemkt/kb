@@ -131,8 +131,8 @@ function refusal(answer: Exclude<QueryAnswer, { kind: "rows" }>): Error {
  */
 function pageEngine(queries: QueryAnswers): QueryEngine {
   return {
-    runDatalog: (edn, inputs) =>
-      Effect.promise(() => queries.once({ edn, ...(inputs === undefined ? {} : { inputs }) })).pipe(
+    runDatalog: (query) =>
+      Effect.promise(() => queries.once(query)).pipe(
         Effect.flatMap((answer) =>
           answer.kind === "rows"
             ? Effect.succeed(answer.rows)

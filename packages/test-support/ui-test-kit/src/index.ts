@@ -21,6 +21,7 @@ export {
 export {
   FAKE_WEBGPU,
   fakeCanvasContexts,
+  fakeGl,
   gpu,
   paintedOps,
   renders,

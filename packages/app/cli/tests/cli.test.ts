@@ -397,6 +397,15 @@ describe("cli e2e (tmpdir)", () => {
     ]);
   });
 
+  test("trash and restore say how a node gets there, and where to see it", async () => {
+    const help = async (command: string) =>
+      (await said([command, "--help"])).stdout.replaceAll(/\s+/g, " ");
+    expect(await help("trash")).toContain(
+      "kb rm puts a node there where Trash is on, and kb mv <id> sys.trash always",
+    );
+    expect(await help("restore")).toContain("kb trash lists it");
+  });
+
   test("restore says where a node went, and why not where it was", async () => {
     await withADraft();
     // With days off, a node that has no place of its own goes to the top level.
@@ -453,6 +462,14 @@ describe("cli e2e (tmpdir)", () => {
     expect((await kb(["unset", "n.plan", "sys.f.trash.at"])).code).toBe(0);
     expect(await lines("restore", "n.plan")).toEqual([
       "restored Plan for spring, at the top level: nothing says where it was",
+    ]);
+
+    // What it was under is under it now, and comes out with it.
+    expect((await kb(["mv", "n.list", "n.plan"])).code).toBe(0);
+    await gone("n.list");
+    expect((await kb(["mv", "n.plan", "n.list"])).code).toBe(0);
+    expect(await lines("restore", "n.list")).toEqual([
+      "restored Reading list, at the top level: where it was is under it now",
     ]);
   });
 

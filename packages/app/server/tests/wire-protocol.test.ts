@@ -169,6 +169,8 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // string as two types), and reads an ISO time only with its seconds, which
 // the one caller that sends one, the phone's capture, always writes: no new
 // protocol.
+// `graph.query` takes an optional `shown`, which leaves out what is in Trash.
+// An earlier page never sends it: no new protocol.
 // `node.restore`, an action and a call of `node.batch`, takes a node out of
 // Trash, and `trash.list` lists what is in it: new actions a previous page of
 // protocol 16 never calls. `node.add` and `node.addTree` may answer what came
@@ -184,7 +186,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // deletes for good what is in Trash. No page calls either: no new protocol.
 const RECORDED = {
   protocol: 17,
-  fingerprint: "a63698afc5fe515ff65433329be1b3a89341da9455b04893cd19a41e7672f88d",
+  fingerprint: "4720cc889fdfb7b2870f561f0faac5ca47f509475725e498864206a9175a048b",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

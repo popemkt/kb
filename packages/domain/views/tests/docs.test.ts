@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Result } from "effect";
-import { SYSTEM_IDS, docsViewProps, type KbNode, type NodeProps } from "@kb/model";
+import { StoreState, SYSTEM_IDS, docsViewProps, type KbNode, type NodeProps } from "@kb/model";
 import {
   DocsMarkdownView,
   docsSpecOf,
@@ -26,6 +26,8 @@ function problems(props: NodeProps): string[] {
   const result = read(props);
   return Result.isFailure(result) ? result.failure.map(issueText) : [];
 }
+
+const idNamed = (held: StoreState, name: string) => Result.getOrThrow(docsViewNamed(held, name)).id;
 
 describe("docs.markdown", () => {
   test("a docs view node's props read back as its spec", () => {
@@ -74,8 +76,10 @@ describe("the docs views a graph holds", () => {
     }),
   ];
 
+  const graph = StoreState.of(nodes);
+
   test("every readable one is a view, by name; each unreadable one is a warning", () => {
-    const { views, warnings } = docsViewsOf(nodes);
+    const { views, warnings } = docsViewsOf(graph);
     expect(views.map((view) => [view.name, view.id, view.spec.output])).toEqual([
       ["a", "v.a", "b.md"],
       ["b", "v.b", "a.md"],
@@ -84,14 +88,28 @@ describe("the docs views a graph holds", () => {
   });
 
   test("a name is its view, or why it cannot be read, or not found", () => {
-    expect(Result.map(docsViewNamed(nodes, "a"), (view) => view.id)).toEqual(Result.succeed("v.a"));
-    const bare = docsViewNamed(nodes, "bare");
+    expect(Result.map(docsViewNamed(graph, "a"), (view) => view.id)).toEqual(Result.succeed("v.a"));
+    const bare = docsViewNamed(graph, "bare");
     expect(Result.isFailure(bare) && bare.failure.code).toBe("invalid_input");
-    const ghost = docsViewNamed(nodes, "ghost");
+    const ghost = docsViewNamed(graph, "ghost");
     expect(Result.isFailure(ghost) && ghost.failure).toEqual({
       code: "not_found",
       message: "view not found: ghost",
       details: { name: "ghost" },
     });
+  });
+
+  test("one in Trash is not rendered, and has its name when no other docs view does", () => {
+    const trash = (children: string[]) => ({
+      ...viewNode(SYSTEM_IDS.trash, "Trash", {}),
+      children,
+    });
+    const one = StoreState.of([...nodes, trash(["v.a"])]);
+    expect(docsViewsOf(one).views.map((view) => view.name)).toEqual(["b"]);
+    expect(idNamed(one, "a")).toBe("v.a");
+    const again = viewNode("v.a2", "a", docsViewProps(spec));
+    const two = StoreState.of([...nodes, again, trash(["v.a"])]);
+    expect(docsViewsOf(two).views.map((view) => view.id)).toEqual(["v.a2", "v.b"]);
+    expect(idNamed(two, "a")).toBe("v.a2");
   });
 });

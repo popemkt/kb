@@ -18,7 +18,8 @@
  * afresh. A map walk (`values()`, iteration, `size`) depends on the whole
  * map; the rows that name one definition (`GraphRows.naming`) are one read,
  * which changes when one of them does, and what a row shows
- * (`GraphRows.shownIdOf`) is one, which its other values do not change. A
+ * (`GraphRows.shownIdOf`) is one, which its other values do not change. So is
+ * what is in Trash (`GraphRows.trashed`). A
  * query read through the answers (`runner`, `read`) depends on that query's
  * answer, and is watched while the component is mounted, so a move of the
  * replica asks it again (`useAnswered` reads queries the same way); any other
@@ -146,7 +147,7 @@ function mapView<V, M extends ReadonlyMap<string, V>>(
   shape: M,
   current: () => ReadonlyMap<string, V>,
   reads: MapReads,
-  derived?: Pick<GraphRows, "naming" | "shownIdOf">,
+  derived?: Omit<GraphRows, keyof NodeMap>,
 ): M {
   const walk = (): ReadonlyMap<string, V> => {
     reads.whole = true;
@@ -186,6 +187,7 @@ function mapView<V, M extends ReadonlyMap<string, V>>(
           return forEach;
         case "naming":
         case "shownIdOf":
+        case "trashed":
           return derived?.[member];
         case Symbol.iterator:
           return iterate;
@@ -278,6 +280,8 @@ class Reader {
   readonly #named = new Map<string, readonly OutlineNode[]>();
   /** What the rows asked about show, by row (`GraphRows.shownIdOf`). */
   readonly #shown = new Map<string, string | undefined>();
+  /** What was in Trash, once asked (`GraphRows.trashed`). */
+  #trashed: ReadonlyMap<string, string> | null = null;
   #queried = false;
   readonly view: GraphRead;
 
@@ -301,6 +305,7 @@ class Reader {
           this.#shown.set(id, shown);
           return shown;
         },
+        trashed: () => (this.#trashed = this.#sources.schema.trashed()),
       }),
       queries:
         queries === null
@@ -338,6 +343,7 @@ class Reader {
     for (const [definition, rows] of this.#named)
       if (next.schema.naming(definition) !== rows) return false;
     for (const [id, shown] of this.#shown) if (next.schema.shownIdOf(id) !== shown) return false;
+    if (this.#trashed !== null && next.schema.trashed() !== this.#trashed) return false;
     for (const { read, id, answer } of this.#points.values())
       if (next[read](id) !== answer) return false;
     this.#sources = next;

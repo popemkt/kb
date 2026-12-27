@@ -36,6 +36,7 @@ import {
   UNTAGGED_COLOR,
 } from "@kb/ui-sdk";
 import { chipTagsOf, refName, refStateOf, SYSTEM_IDS } from "@kb/model";
+import { drawable } from "./graph-connections";
 import { pictureOf } from "./graph-picture";
 
 /** A tag a graph node wears, as its card says it. */
@@ -237,13 +238,16 @@ function resolveNodeSet(
   opts: ExtractLensOptions = {},
 ): { nodeSet: Set<string>; queryError: string | null } {
   const { includeSystemNodes: includeSystem = false, restrictTo } = opts;
-  const candidates = visibleNodes(wireNodes, { includeSystem }).filter(
-    (n) => !restrictTo || restrictTo.has(n.id),
+  const edn = perspective.query.trim();
+  // A query's rows are without what is in Trash already, unless it asks about it.
+  const candidates = edn
+    ? visibleNodes(wireNodes, { trashed: new Set(), includeSystem })
+    : drawable(wireNodes, includeSystem);
+  const all = new Set(
+    candidates.flatMap(({ id }) => (!restrictTo || restrictTo.has(id) ? [id] : [])),
   );
-  const all = new Set(candidates.map((n) => n.id));
   const drawn = (ids: Set<string>) =>
     rootedSet(wireNodes, tracedSet(wireNodes, ids, perspective), perspective);
-  const edn = perspective.query.trim();
   if (!edn) return { nodeSet: drawn(all), queryError: null };
   try {
     return { nodeSet: drawn(idsFromQueryRows(run(edn), all)), queryError: null };

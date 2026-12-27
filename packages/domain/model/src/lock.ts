@@ -7,7 +7,7 @@
  * - `sys.f.lock.keeps` (refs, many): which aspects it keeps, from
  *   {@link LOCK_KEEPS}:
  *   - `node`: text, tags (`sys.f.type`), own `order`, deletion, and place
- *     among siblings (`keepsOrder`).
+ *     among siblings (`movedIn`).
  *   - `children`: the node's children list may not change at all. Leaving it
  *     out allows adding or editing children that no lock keeps under a locked
  *     node.
@@ -43,12 +43,12 @@ import {
   type KbNode,
   type NodeId,
 } from "./model.ts";
-import { keepsOrder, sameIds } from "./kept-order.ts";
+import { movedIn, sameIds } from "./kept-order.ts";
 import { firstBool, firstRef, firstStr } from "./node-config.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import type { NodeOf } from "./system-write.ts";
 import { tagChains, templateFieldsOf } from "./tag-kinds.ts";
-import type { JudgedWrite } from "./trash.ts";
+import type { JudgedWrite } from "./trash-write.ts";
 import { changedFields } from "./tx.ts";
 import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
 
@@ -369,15 +369,7 @@ function childPlacementRefusal(
     locksOn(nodeOf(childId), nodeOf, chains).find(
       (lock) => lock.keeps.includes("node") && !holds(lock.holder),
     ) ?? null;
-  if (keepsOrder(beforeChildren, nextChildren, (id) => lockedChild(id) !== null)) return null;
-  const beforeKept = beforeChildren.filter((id) => lockedChild(id) !== null);
-  const nextKept = nextChildren.filter((id) => lockedChild(id) !== null);
-  const nextSet = new Set(nextKept);
-  const beforeSet = new Set(beforeKept);
-  const offender =
-    beforeKept.find((id) => !nextSet.has(id)) ??
-    nextKept.find((id) => !beforeSet.has(id)) ??
-    beforeKept.find((id, at) => nextKept[at] !== id);
+  const offender = movedIn(beforeChildren, nextChildren, (id) => lockedChild(id) !== null);
   if (offender === undefined) return null;
   const lock = lockedChild(offender);
   return lock === null ? null : refusalFor(offender, lock, "place", nodeOf);

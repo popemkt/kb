@@ -78,7 +78,9 @@ interface RestoreOpts extends ForceOpts {
 export function trashCommands(program: Command): void {
   const trash = program
     .command("trash")
-    .description("List what is in Trash, and which nodes refer to it")
+    .description(
+      "List what is in Trash, and which nodes refer to it (kb rm puts a node there where Trash is on, and kb mv <id> sys.trash always)",
+    )
     .action(
       kbAction((ctx, globals) =>
         trashOf(ctx, {}).pipe(
@@ -101,7 +103,9 @@ export function trashCommands(program: Command): void {
 
   program
     .command("restore")
-    .description("Take a node out of Trash, back where it was or to a place you name")
+    .description(
+      "Take a node out of Trash (kb trash lists it), back where it was or to a place you name",
+    )
     .argument("<id>", "node id")
     .option("--to <id>", "put it under this node")
     .option("--top", "put it at the top level", false)

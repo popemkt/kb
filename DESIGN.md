@@ -829,7 +829,9 @@ type PropValue =
   node, the extensions' list for every extension's node, or a kind for
   every node of it — `sys.f.view.default` configures `sys.tag`; [Extension
   families](#extension-families) → configuration). Minting or removing
-  one ([Removal](#removal)), its rank, and any other field are its owner's. The rule is
+  one ([Removal](#removal)), its place, and any other field are its owner's. Its
+  place is the list that holds it, a person's node's and Trash's as much as a
+  `sys.*` node's, and its rank there. The rule is
   actor-neutral: "a person" is whoever makes the call, so an agent over MCP
   or HTTP, a family's action and a reaction get the same freedom as the
   page, and the rule only narrows what the commit refuses; every guard,
@@ -840,8 +842,8 @@ type PropValue =
   and removes), so no action meets it by remembering to call a guard. Its
   refusal is data (`WriteRefusal` in `@kb/model`'s `write-refusal.ts`: the
   node, and the part of the rule the write broke; a removal is asked
-  first, so a refused one names the node removed, not its parent's
-  list). The `forbidden` failure carries it as its details beside the
+  first, and a refused one names the node removed, as a refused move
+  names the node moved, not the one whose list held it). The `forbidden` failure carries it as its details beside the
   sentence `writeRefusalMessage` makes of it for an agent or a command
   line, and each surface words it from the data, so a person is never
   told to use the override (DESIGN-UI.md → the commit decides). A
@@ -1812,7 +1814,9 @@ It is refused, as `invalid_move`, when what the root was under is itself in
 Trash, and when a node inside a root is asked for with no `to`. The refusal
 names the root to restore first (`details.root`): whether that comes out too is
 the caller's to decide. A node that is not in Trash is not restored, and nothing
-is restored to a place that is there. One planner says what a restore writes
+is restored to a place that is there. `force` is for a `sys.*` node, whose place
+is its owner's: what force put in Trash needs it to come out.
+One planner says what a restore writes
 (`planRestore`), for the action and for a call of it in a batch. The action
 declares no `targets`, so a script cannot call it: where the node was is outside
 what the script may reach ([Grants](#grants-and-the-script-actor)).
@@ -1881,6 +1885,62 @@ caller names is taken as named, in Trash or not.
 On the page the capture target makes its place before it answers, and the server
 is told that place by name. It answers the top level while its place is in Trash
 (`pageCapturePlanner`). GAP [[01MAW5WW1X3MZA0XBHC9WVSQGX]] says what that leaves.
+
+#### Out of sight
+
+**What is in Trash turns up in no result.** Trash changes what is shown, never
+what is meant: a list, a search and a query a person is shown leave it out,
+and whatever names it still finds it.
+
+- **A query shown to a person leaves it out inside the query.** `shownQuery`
+  (`@kb/query`) has the query asked without what is in Trash (`leavingOut`,
+  `@kb/datalog`), so a count, a sum and a `not` leave it out as rows do. While
+  nothing outside Trash points into it, the answer is the one the graph would
+  give if it were not there. Every runner whose rows a person sees asks
+  through it (`graph.run`, a view's text, the docs views, an ontology's query,
+  a chart, a drawn canvas, `kb`'s own lists and `kb backlinks`, and every
+  answer the page reads), and nothing else makes a query know of Trash.
+- **Which nodes it asks about**: each one the query answers with, and each one
+  it reads something off on the way. A task in Trash does not make its project
+  one with a task, and does not keep it from being one without. A node read
+  only as a value of another is not asked about, nor is one the query names by
+  its id: a task is listed though its tag or its status is in Trash, and is
+  counted under that status. The rows of a list are of its first column, so a
+  list of statuses leaves out one in Trash. The groups of a count are only its
+  labels. What reads an attribute from its other end inside a call or a pull
+  (`missing?`, `(pull ?p [:f/_project])`) is given nothing in Trash.
+- **A query about Trash answers.** One that names `sys.trash`, or one of the
+  fields that say where a root was, in its text or in an input, runs as
+  written, so a person can ask what went in last week. A graph drawn of such a
+  query draws what it answers.
+- **A program gets what it asks.** `graph.query`, a program's subscription and
+  a query an action asks for its own use run as written, over every node. A
+  program whose rows a person will see says so with the request
+  (`AskedQuery.shown`, `graph.query`'s `shown`), as `kb`'s own lists and a
+  routine's do.
+- **A list read by code leaves it out where it is made**, from one reading of
+  what is in Trash, which stands until a write can have put a node there or
+  taken one out (`movesTrash`): `NodeIndex.trashed` for a host, and for the
+  page its rows' own (`GraphRows.trashed`, which `trashedOf`, `liveRows` and
+  `rowsOfKind` read). The nodes a graph draws (`visibleNodes`) are given it. A
+  scan that walks a whole graph as a plain map reads Trash in that walk
+  (`trashedIn`), so it leaves it out for every caller: `nodesOfKind`, an
+  ontology's members, the fields a relation may take, a canvas's comment
+  threads and what the checks read.
+- **Search leaves it out before its limit**, so what is in Trash takes no
+  place of a hit.
+- **A name means a live node first** (`meantBy`). One in Trash is meant only
+  when nothing else has the name, so a new field, tag or docs view may take
+  the name of one in Trash. In the same way a view node with no text is named
+  after a node that names it and is not in Trash, where there is one.
+- **A docs template is given both**: the nodes it may show
+  (`TemplateContext.shown`) and every node by its id, for the names of what
+  they refer to.
+- **By id it is always found.** `node.get`, a reference and a node's own page
+  read it wherever it is, a view there is drawn when it is opened, a canvas
+  with the comments that went there with it, and its own backlinks are
+  answered. A tag there still types its nodes and a field there still reads
+  its values, so a node that is not in Trash loses nothing by what is.
 
 ### Kinds, roles and options
 
@@ -3464,11 +3524,11 @@ same lane. One path to a client, whatever a node's provenance.
   graph moves. A reader that keeps answers (the page's, `DESIGN-UI.md` →
   Replica queries) asks again then.
 - **A run's read set.** An index remembers each answer it gives
-  (`GraphIndex.answerDatalog`, by query text) with what the run that made it
-  read (`readSetOf`, `read-set.ts`), and runs the query again only when a
-  transaction since then touched that, or a clocked answer's time is up. Every
-  host's reader is served by it: the page's engine worker, the server's `rows`
-  subscriptions, the CLI.
+  (`GraphIndex.answerDatalog`, by query text and by whether it is shown to a
+  person) with what the run that made it read (`readSetOf`, `read-set.ts`),
+  and runs the query again only when a transaction since then touched that, or
+  a clocked answer's time is up. Every host's reader is served by it: the
+  page's engine worker, the server's `rows` subscriptions, the CLI.
   - *What is read.* A read set is patterns of facts, not rows: each clause of
     the query (`[?e :attr v]`, a `children` clause's
     `:node/child`, a `reach` edge, a `missing?` attribute, a pull's
@@ -3479,6 +3539,18 @@ same lane. One path to a client, whatever a node's provenance.
     node's text, a children list, a tag's members (`sys.f.type` valued at the
     tag) and a node's backlinks (`:node/mentions` valued at it) are each a
     narrowed pattern.
+  - *Walks.* A `reach` with a named node at either end is narrowed to where
+    it went: it reads the edges of that node and of each node it met less
+    than its hops away. Along any way a change adds or cuts, the first edge
+    that changed is one of these, so no other can lead the walk elsewhere. A
+    query for what is, or is not, under a node runs again when a row goes
+    there or leaves, at any depth, and not when one is made anywhere else. A
+    run that leaves nodes out (`leavingOut`) reads the walk that finds them.
+    The nodes are those the run itself met (`Walks`, `reach.ts`). With
+    neither end named, a walk reads every fact of its edge. A walk from a
+    named node is kept for the runs after it (`KeptWalks`), until a change
+    touches an edge it read. So the queries on a page walk into Trash once
+    between them, and again only when something goes in or comes out.
   - *Negative reads.* Because the set is the clauses and not what they
     found, "no node has X" (`not`, `missing?`, a constant naming a node
     that does not exist) is a pattern like any other, and the fact that
@@ -3494,16 +3566,21 @@ same lane. One path to a client, whatever a node's provenance.
     set (`rebuild`, `setDerived`) forgets every answer.
   - *Soundness.* A narrowing holds wherever it is written, since a
     conjunction has no order. `[?n :node/id ?id]` is dropped when another
-    clause of its conjunction already has `?n` as its entity: a node's id
-    comes and goes with all of its other facts. The law — after any edits, a
-    remembered answer is what a fresh run answers, errors included — is
+    clause of its conjunction already has `?n` as its entity, or as an end of
+    a walk: a node's id comes and goes with all of its other facts, and with
+    every edge that leads to it. The law — after any edits, a remembered
+    answer is what a fresh run answers, errors included — is
     `read-set.test.ts`'s property, over the builder's conditions, the
-    repository's queries and hand-written edge cases.
+    repository's queries, hand-written edge cases, and walks over an outline
+    whose tree moves.
   - *Everything.* A caller's rules (`%`), an attribute that is a variable, a
     pull of `*`, or more than `MAX_READS` clauses reads everything: any
     transaction forgets it. A query with inputs is never remembered.
   - *Bounds.* `KEPT_ANSWERS` (256) answers, least recently asked forgotten
-    first, none over `KEPT_ROWS` rows; a read set is the size of its query.
+    first, none over `KEPT_ROWS` rows; a read set is the size of its query
+    and of the walks it keeps, and a walk over `MAX_WALKED` (50,000) nodes
+    reads every fact of its edge. Kept walks are at most `KEPT_WALKS` (64)
+    and `KEPT_NODES` (200,000) nodes together, but for the last one asked for.
     A live reader can retain its answer for the duration of the
     subscription, outside these eviction bounds, with the same read-set
     invalidation. A retained answer keeps its identity until it runs again.
@@ -3514,7 +3591,7 @@ same lane. One path to a client, whatever a node's provenance.
     A clocked answer is given again only before `holdsUntilMs`, read from the
     index's clock.
   - *Not narrowed.* A read set is derived from the query and the ids it
-    names, not from the rows a run walked: `[?n :f/sys.f.type ?t] [?t
+    names, not from the rows a run found: `[?n :f/sys.f.type ?t] [?t
     :node/text "todo"] [?n :node/text ?x]` reads every node's text, so any
     typing runs it again. `bun run bench` (`read-set.benchmark.test.ts`)
     replays a page's watched queries over seeded edits and prints runs per
@@ -3659,7 +3736,8 @@ same lane. One path to a client, whatever a node's provenance.
   `kb children <id>`, `kb search <text>` — `kb search` delegates to the
   first-class `graph.search` action. The node index matches case-insensitive
   literal substrings of stored text or display title, sorts by node id, then
-  limits the results. Stored and virtual nodes participate.
+  limits the results. Stored and virtual nodes participate, less
+  [what is in Trash](#out-of-sight).
 - **Text candidates.** The server's node index lazily builds an in-memory
   SQLite FTS5 trigram index over the current text and names, for either
   store backend. It updates documents when the node or any lookup in its
@@ -3697,8 +3775,8 @@ layer), so neither is computed by the query engine. Plan and prior art:
   degree are of those nodes. Which nodes the graph shows is `visibleNodes`
   (`@kb/model`'s `isScaffolding` — `sys.*` nodes, commands and field
   nodes — elided unless `includeSystem`; a tag is drawn as any node is, so
-  the `tag` edge reaches it), the one function the renderers' node set reads
-  too. The page reads over the nodes it drew; `graph.trace` and
+  the `tag` edge reaches it; what is in Trash is elided either way), the one
+  function the renderers' node set reads too. The page reads over the nodes it drew; `graph.trace` and
   `graph.suggest` over the visible nodes. Keeping the anchors is the read's
   own rule (`traceOf`, `suggestOf`), so a trace from a node the graph
   elides starts there on both hosts, a hub the graph elides costs nothing
@@ -8827,8 +8905,9 @@ where the page opens: a page half answers through `provideLanding`
 (`kb-ext-sdk/page`), its manifest claims `ui.landing` in `replaces`, and
 election picks the one answer, by the role node's `sys.f.provider` and
 otherwise the claims' priority, so two families never both move the page.
-It is asked only while the page stands at `/` with nothing in its URL: a
-link or an address names its place, and that place wins. The shell draws
+It is asked only for a page that has stood at `/` since its load began,
+with nothing in its URL: a link, an address or a press while the page loads
+names its place, and that place wins. The shell draws
 no workspace until the answer settles, so a page that lands elsewhere never
 paints the root on the way. The answer is the page's, not the server's: it
 is the page kernel's election, in the page's own day, so no bootstrap

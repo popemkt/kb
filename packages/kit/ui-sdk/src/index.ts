@@ -351,10 +351,10 @@ export {
 export {
   type Landing,
   LandingService,
-  land,
   landOnce,
   provideLanding,
   stayHome,
+  watchLanding,
 } from "./lib/landing";
 export {
   type DateTarget,
@@ -424,9 +424,13 @@ export {
   fieldContextOf,
   type FieldContextSource,
   type SchemaIndex,
+  liveRows,
+  rowsOfKind,
   schemaOf,
   schemaOfGraph,
+  trashedOf,
 } from "./lib/schema";
+export { viewHostsIn } from "./lib/view-hosts";
 export {
   DEBUG_FIELDS_STORAGE_KEY,
   EXPANDED_STORAGE_KEY,

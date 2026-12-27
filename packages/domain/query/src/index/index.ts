@@ -98,6 +98,13 @@ export interface NodeIndex {
   allNodes(): Iterable<KbNode>;
 
   /**
+   * Every node in Trash, each with its root (`trashedIn` in `@kb/model`):
+   * what a list read by code leaves out, as `shownQuery` leaves it out of a
+   * query. Read once, and the same map until a change moves what is in it.
+   */
+  readonly trashed: ReadonlyMap<NodeId, NodeId>;
+
+  /**
    * The stored nodes: everything except the virtual set. This is what a
    * write is planned over and checked against, and the reason the rule "a
    * virtual node must never reach the store" is enforced by the index rather
@@ -120,6 +127,7 @@ export interface NodeIndex {
   /**
    * Case-insensitive substring search over node text and node title
    * (`nodeTitleOf`: DESIGN.md → Data model → tag behaviours), sorted by id.
+   * What is in Trash ({@link trashed}) is no hit, so it takes no place of `limit`.
    */
   search(text: string, limit?: number): Array<KbNode>;
 
@@ -131,6 +139,18 @@ export interface NodeIndex {
    * it is, and an answer that read none of what moved still holds.
    */
   withVirtual(nodes: ReadonlyArray<KbNode>): void;
+}
+
+/** The stored nodes of `index` that are not in Trash: what a list of nodes read by code is read from. */
+export const liveNodes = (index: NodeIndex): KbNode[] =>
+  index.storedNodes().filter(({ id }) => !index.trashed.has(id));
+
+/** One query as an engine is asked it: datalog, and the inputs after `$` its `:in` names. */
+export interface AskedQuery {
+  readonly edn: string;
+  readonly inputs?: readonly unknown[] | undefined;
+  /** Whether its rows are for a person to see, so that what is in Trash is left out (`shownQuery`). */
+  readonly shown?: boolean | undefined;
 }
 
 /**
@@ -172,12 +192,15 @@ export interface KbIndex extends NodeIndex {
    */
   runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
 
+  /** {@link runDatalog}'s rows as a person is shown them, without what is in Trash (`shownQuery`). */
+  showDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
+
   /**
-   * {@link runDatalog}'s rows, and until when they hold: a query that read
-   * the clock (`kb/today`, …) answers for a while only
+   * The answer to one request: its rows, and until when they hold. A query
+   * that read the clock (`kb/today`, …) answers for a while only
    * (`HostFunction.until`), one that did not until the graph moves (null).
    */
-  answerDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): DatalogAnswer;
+  answerDatalog(asked: AskedQuery): DatalogAnswer;
 
   /**
    * Retain this no-input query's answer beyond ordinary cache eviction until

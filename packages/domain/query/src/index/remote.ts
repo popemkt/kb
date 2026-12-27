@@ -220,6 +220,10 @@ export class RemoteIndex implements NodeIndex {
     return this.#table.allNodes();
   }
 
+  get trashed(): NodeIndex["trashed"] {
+    return this.#table.trashed;
+  }
+
   get stored(): NodeIndex["stored"] {
     return this.#table.stored;
   }

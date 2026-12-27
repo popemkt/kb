@@ -11,11 +11,11 @@ import { daysExtension } from "@kb/days";
 import { definePlugin } from "@kb/plugin";
 import {
   getPath,
-  land,
   LandingService,
   setToastSink,
   syncUiPlugins,
   type Landing,
+  watchLanding,
 } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -48,7 +48,7 @@ describe("ui.landing's budget", () => {
       setToastSink((message) => told.push(message));
       const never = Promise.withResolvers<string>();
       syncPagePlugins([daysLanding(() => never.promise)]);
-      const landing = land();
+      const landing = watchLanding()();
       await vi.advanceTimersByTimeAsync(3_900);
       expect(told).toEqual([]);
       // Past the budget the wait ends, so the shell draws the workspace home.

@@ -1,9 +1,11 @@
 import {
   diffTx,
   isWeakField,
+  movesTrash,
   StoreState,
   SYSTEM_IDS,
   tagAncestors,
+  trashedIn,
   typeRefsOf,
   type FieldType,
   type KbNode,
@@ -72,6 +74,8 @@ export class NodeTable implements NodeIndex {
   /** The nodes that are not the store's, by id: none has the id of a stored one. */
   readonly #virtual = new Map<NodeId, KbNode>();
   readonly #text: TextSearch;
+  /** What is in Trash, once asked for; dropped by a change that can move it. */
+  #trashed: ReadonlyMap<NodeId, NodeId> | null = null;
   #derived: readonly DerivedRef[];
 
   constructor(
@@ -83,6 +87,7 @@ export class NodeTable implements NodeIndex {
     this.#text = new TextSearch(
       () => this.allNodes(),
       (id) => this.getNode(id),
+      (id) => this.trashed.has(id),
       textCandidates,
     );
     this.rebuild(nodes);
@@ -164,6 +169,7 @@ export class NodeTable implements NodeIndex {
   rebuild(nodes: ReadonlyArray<KbNode>): void {
     this.#stored = StoreState.of(nodes);
     this.#storedList = null;
+    this.#trashed = null;
     for (const id of this.#virtual.keys()) if (this.#stored.has(id)) this.#virtual.delete(id);
     this.#types.clear();
     this.#chains.clear();
@@ -227,6 +233,9 @@ export class NodeTable implements NodeIndex {
     const weakened = this.#weak.forget(touched);
     const keysWere = new Map(touched.map((id) => [id, this.#keysHeld(this.getNode(id))]));
 
+    const trashed = this.#trashed;
+    if (trashed !== null && movesTrash(trashed, { written: touched, made: created.length > 0 }))
+      this.#trashed = null;
     apply();
     this.#text.change(touched);
     const rekeyed = this.#moveKeys(keysWere);
@@ -311,6 +320,11 @@ export class NodeTable implements NodeIndex {
   *allNodes(): IterableIterator<KbNode> {
     yield* this.#stored.values();
     yield* this.#virtual.values();
+  }
+
+  get trashed(): ReadonlyMap<NodeId, NodeId> {
+    this.#trashed ??= trashedIn({ get: (id) => this.getNode(id) });
+    return this.#trashed;
   }
 
   isVirtual(id: NodeId): boolean {

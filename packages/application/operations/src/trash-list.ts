@@ -151,6 +151,10 @@ export const inTrash = Effect.fnUntraced(function* (
   return new Map(tops.map((id) => [id, subtreesOf(stored, [id])]));
 });
 
+/** Every node that is in Trash by itself, in the order it is there. */
+const rootsIn = ({ trashed }: Pick<NodeIndex, "trashed">): readonly NodeId[] =>
+  [...trashed].flatMap(([id, root]) => (id === root ? [id] : []));
+
 /** Why each of `items` cannot be deleted for good with the rest of them, for those that cannot. */
 function refusals(index: NodeIndex, items: Members): ReadonlyMap<NodeId, string> {
   const stays = new Map<NodeId, string>();
@@ -187,7 +191,7 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
   const saidOf = (id: NodeId) => trashProvenanceOf(stored.get(trashRootOf(stored, id) ?? id));
   const since = formatDay(addDays(yield* currentLocalDate, -(olderThanDays ?? 0)));
   const items = new Map(
-    [...(yield* inTrash(stored, ids ?? stored.get(SYSTEM_IDS.trash)?.children ?? []))].filter(
+    [...(yield* inTrash(stored, ids ?? rootsIn(index)))].filter(
       ([id]) => olderThanDays === undefined || (saidOf(id)?.at ?? since) < since,
     ),
   );

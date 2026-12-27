@@ -158,18 +158,22 @@ describe("saved queries are a logged transaction", () => {
       const releases = [text("elsewhere"), text("sys.query.todos"), query("sys.query.todos")].map(
         (edn) => ctx.index.retainDatalog(edn),
       );
-      const elsewhere = ctx.index.answerDatalog(text("elsewhere"));
-      const name = ctx.index.answerDatalog(text("sys.query.todos"));
-      expect(ctx.index.answerDatalog(query("sys.query.todos")).rows).toEqual([["[:find ?id]"]]);
+      const elsewhere = ctx.index.answerDatalog({ edn: text("elsewhere") });
+      const name = ctx.index.answerDatalog({ edn: text("sys.query.todos") });
+      expect(ctx.index.answerDatalog({ edn: query("sys.query.todos") }).rows).toEqual([
+        ["[:find ?id]"],
+      ]);
 
       await writeFile(join(dir, ".kb", "queries", "todos.edn"), "[:find ?n]\n");
       await writeFile(join(dir, ".kb", "queries", "done.edn"), "[:find ?d]\n");
       await ingest(dir, ctx, queries);
 
       // Only the answer that read the edited file's node runs again.
-      expect(ctx.index.answerDatalog(text("elsewhere"))).toBe(elsewhere);
-      expect(ctx.index.answerDatalog(text("sys.query.todos"))).toBe(name);
-      expect(ctx.index.answerDatalog(query("sys.query.todos")).rows).toEqual([["[:find ?n]"]]);
+      expect(ctx.index.answerDatalog({ edn: text("elsewhere") })).toBe(elsewhere);
+      expect(ctx.index.answerDatalog({ edn: text("sys.query.todos") })).toBe(name);
+      expect(ctx.index.answerDatalog({ edn: query("sys.query.todos") }).rows).toEqual([
+        ["[:find ?n]"],
+      ]);
       for (const release of releases) release();
     } finally {
       await rm(dir, { recursive: true, force: true });

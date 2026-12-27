@@ -33,8 +33,11 @@ interface Form {
   }[];
 }
 
+/** What a rule's body is run against, but for the rules it reads, which are these tables'. */
+type Around = Omit<World, "rule" | "whole">;
+
 export class RuleTables {
-  readonly #world: Pick<World, "facts" | "functions" | "rules">;
+  readonly #world: Around;
   readonly #forms = new Map<string, Form>();
   /** The call whose branches are being run. */
   #at: Call | null = null;
@@ -44,7 +47,7 @@ export class RuleTables {
   /** Where a rule reads what a `not` in it asks: tables of their own, so it never sees half an answer. */
   #below: RuleTables | null = null;
 
-  constructor(world: Pick<World, "facts" | "functions" | "rules">) {
+  constructor(world: Around) {
     this.#world = world;
   }
 

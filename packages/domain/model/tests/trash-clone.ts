@@ -10,7 +10,8 @@ import { rankForInsert, siblingSlots } from "../src/order.ts";
 import { rankTx } from "../src/rank-tx.ts";
 import { present } from "../src/present.ts";
 import { StoreState, type StoredGraph } from "../src/store-state.ts";
-import { provenancesOf, trashProvenanceOf, trashRootOf, withProvenances } from "../src/trash.ts";
+import { provenancesOf, withProvenances } from "../src/trash-write.ts";
+import { trashProvenanceOf, trashRootOf } from "../src/trash.ts";
 import { applyTx, type StoreTx } from "../src/tx.ts";
 
 const MADE = "2026-01-01T00:00:00.000Z";

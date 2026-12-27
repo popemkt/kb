@@ -495,14 +495,14 @@ describe("registry + operations", () => {
     }
     expect(ctx.nodes.some((n) => n.id === "sys.evil")).toBe(false);
 
-    // Moving a seeded child out of the list that ships it must be forbidden.
+    // Moving a seeded child out of the list that ships it must be forbidden, in its own name.
     const [seeded] = ctx.nodes.find((n) => n.id === SYSTEM_IDS.viewsRoot)?.children ?? [];
     if (seeded === undefined) throw new Error("sys.views ships its view types");
     const moveOut = await invoke(ctx, { id: "node.update", input: { id: seeded, parent: null } });
     expect(moveOut.status).toBe("failed");
     if (moveOut.status === "failed") {
       expect(moveOut.code).toBe("forbidden");
-      expect(moveOut.details).toMatchObject({ rule: "children", id: SYSTEM_IDS.viewsRoot });
+      expect(moveOut.details).toMatchObject({ rule: "place", id: seeded });
     }
     expect(ctx.nodes.find((n) => n.id === SYSTEM_IDS.viewsRoot)?.children[0]).toBe(seeded);
 

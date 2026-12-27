@@ -17,7 +17,8 @@ export { findColumns, parseEdn } from "./parse.ts";
 export { printEdn } from "./print.ts";
 export { isCanonicalIr } from "./canonical.ts";
 export { alphaEquivalent } from "./alpha.ts";
-export { programOf } from "./program.ts";
+export { programOf, type Program } from "./program.ts";
+export { leavingOut } from "./leaving-out.ts";
 
 // What a host gives a run: the facts of a graph, and functions of its own.
 export type { AnyEach, ChangedFact, Facts, OneEach, Relation } from "./facts.ts";
@@ -25,8 +26,9 @@ export { distinct, Entity, includes, sameValue, totalOrder, type Value } from ".
 export { Standing } from "./standing.ts";
 export { callForm, takes, type Callables } from "./call.ts";
 export type { DatalogFunction, Host, HostFunction } from "./functions.ts";
+export { KeptWalks } from "./reach.ts";
 export { brokenPromises, type StatedFact } from "./contract.ts";
 
 // A run: its answer, and what a change has to touch for it to be another.
-export { answerProgram, type DatalogAnswer } from "./run.ts";
-export { readSetOf, touches, type ReadSet } from "./read-set.ts";
+export { runProgram, type DatalogAnswer, type Run } from "./run.ts";
+export { touches } from "./read-set.ts";

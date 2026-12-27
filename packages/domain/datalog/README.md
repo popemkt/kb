@@ -2,7 +2,7 @@
 
 A datalog engine in TypeScript. It reads a query as DataScript and Datomic
 write one, runs it over a graph that its host holds, and answers rows. It has
-no database, no state between runs and no dependency.
+no database and no dependency, and what it keeps between runs its host holds.
 
 kb's host is `@kb/query`: its facts are read off kb's nodes, and its functions
 are the `kb/` ones.
@@ -22,14 +22,21 @@ are the `kb/` ones.
   [`src/dialect.ts`](src/dialect.ts)): the names of those functions a stored
   query may call, and the two attributes that list an entity's members in
   their order.
+- **The walks of the runs before**, where it wants them kept (`KeptWalks`,
+  [`src/reach.ts`](src/reach.ts)). It hands each run the same ones, and tells
+  them what changes of the graph.
 
 `brokenPromises` ([`src/contract.ts`](src/contract.ts)) checks a host's facts
 against what the engine relies on. Every host runs it in its own tests.
 
+`leavingOut` ([`src/leaving-out.ts`](src/leaving-out.ts)) asks a program
+without the nodes under one of them, at any depth, as a host does that keeps
+what was deleted somewhere.
+
 ## An example
 
 ```ts
-import { answerProgram, parseEdn, programOf, takes, type Dialect, type Value } from "@kb/datalog";
+import { parseEdn, programOf, runProgram, takes, type Dialect, type Value } from "@kb/datalog";
 import { MemoryFacts, to } from "./memory-facts.ts"; // a whole host: a graph held as a list
 
 const facts = new MemoryFacts([
@@ -48,7 +55,8 @@ const dialect: Dialect = {
 const query =
   "[:find ?b ?half :where [_ :person/knows ?b] [?b :person/age ?n] [(my/half ?n) ?half]]";
 const program = programOf(parseEdn(query, dialect), dialect);
-export const { rows } = answerProgram(program, { facts, functions }); // [["bob", 20.5]]
+const { answer } = runProgram(program, { facts, functions });
+export const { rows } = answer; // [["bob", 20.5]]
 ```
 
 [`tests/memory-facts.ts`](tests/memory-facts.ts) is the smallest host. Copy it
@@ -58,7 +66,7 @@ to begin.
 
 [DESIGN.md → Query layer](../../../DESIGN.md#query-layer-horizontal) is the one place that
 says what a query may be, in what order rows stand, what is refused, and what
-a run read (`readSetOf`, `touches`), which is how a host knows that an answer
+a run read (`Run.reads`, `touches`), which is how a host knows that an answer
 it kept is still the answer.
 
 The dialect was checked against DataScript 1.8.1. Of the 441 things its tests

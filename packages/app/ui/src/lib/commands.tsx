@@ -96,6 +96,8 @@ import {
   type PageWrites,
   type ProvidedView,
   resolveVisibleProps,
+  schemaOf,
+  trashedOf,
   ViewPoint,
   uiKernelReader,
   hasText,
@@ -838,9 +840,10 @@ function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[
       viewId,
       label: `Make default view: ${refName(viewId, nodeOf)}`,
     }));
+  const trashed = trashedOf(schemaOf(ctx.outline));
   const ofView = isViewNode(target)
     ? ctx.outline.wireNodes
-        .filter((host) => hostViewIds(host).indexOf(targetId) > 0)
+        .filter((host) => hostViewIds(host).indexOf(targetId) > 0 && !trashed.has(host.id))
         .map((host) => ({
           hostId: host.id,
           viewId: targetId,

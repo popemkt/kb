@@ -1,7 +1,7 @@
 # Trash in kb: the plan
 
-Status: **being built, one phase per pull request.** Section 15 lists what is
-still the owner's to decide; phases 1 and 2 do not depend on it.
+Status: **being built, one phase per pull request.** Nothing in it waits for
+the owner: the five questions it raised are answered in section 15.
 
 Read against the code at `2909c0e1` (2026-12-27). It replaces the parts of
 [the November design](2026-11-17-safe-deletion.md) it differs from; section 13
@@ -9,7 +9,7 @@ lists each difference. The owner's four decisions of 2026-12-27 are taken as
 given. Sizes are S, M and L, by the amount of code and tests.
 
 Corrected the same day after two reviews. What was run, and what was only
-read, is in section 14; what the owner still has to decide is in section 15;
+read, is in section 14; what the owner decided since is in section 15;
 what of the reviews was not taken, and why, is in section 16.
 
 ---
@@ -509,7 +509,7 @@ With `sys.f.trash.enabled` unchecked:
   from that day.
 
 Both settings need a person (section 2.2). An agent's delete in a store with
-Trash off is then final; that is the first question for the owner (section 15).
+Trash off is then final, as the owner decided (section 15).
 
 ---
 
@@ -685,32 +685,46 @@ listed. `node.purge` says in its description that a person runs it. A raw
 
 ### 7.4 Where trashed nodes are hidden, and how
 
-A query shown to a person gets one clause added to it: "and not in Trash", for
-each node it answers with. `shownQuery` in `@kb/query` adds it, and every
-runner that *shows* rows uses it: views, docs, ontology, charts, the graph
-lens, backlinks, the page's queries. The clause goes into the query, not a
-filter over the rows after it, because counts and sums would still count
-trashed nodes.
+A query shown to a person is asked without what is in Trash. `shownQuery` in
+`@kb/query` sees to it, and every runner that *shows* rows uses it: views,
+docs, ontology, charts, the graph lens, backlinks, the page's queries. The
+question goes into the query, not a filter over the rows after it, because
+counts and sums would still count trashed nodes. It is asked of the nodes the
+query answers with and of those it reads something off on the way, since a
+task in Trash would otherwise still make its project one with a task. What
+stands is in `DESIGN.md`, Removal, Out of sight.
 
-`graph.query` and subscriptions stay raw: a program gets what it asks. Search
-filters before its limit. Lists read by code (pickers, pins, days) read the
-set of section 1. A name typed by a person resolves to a live node first.
+`graph.query` and subscriptions stay raw: a program gets what it asks. So does
+a check on a write, such as whether a value is one its field takes, since a
+write may name a node in Trash by its id. Search filters before its limit. A
+name typed by a person resolves to a live node first.
 
-A saved query in a form `@kb/query` cannot rewrite runs as written. Every
-query kb ships or this repository holds can be rewritten
-(`stored-queries.test.ts` proves it).
+Lists read by code read the set of section 1, worked out once per version of
+the graph, and leave it out where the list is made, not where it is drawn. A
+scan that many lists share leaves it out for all of them: the nodes of a tag
+(`nodesOfKind`), an ontology's members, the nodes a graph draws, the threads
+on a canvas. The days themselves are not among them: a day in Trash keeps its
+place in the calendar until phase 7 says what opening it does.
+
+The question is put to the query as the engine runs it (`Program`), not to its
+text, so there is no query the engine runs that it cannot be put to.
 
 **A query about Trash is left alone.** When the query itself names `sys.trash`
-or one of its fields, nothing is added, so a person can ask what went in last
-week.
+or one of its fields, or is given one, it runs as written, so a person can ask
+what went in last week.
 
 **What it costs.** An index runs a query again when a write touches what its
-last run read. Today a walk down the tree (`reach`) is recorded as reading
-every parent and child in the store (`packages/domain/datalog/src/read-set.ts`,
-line 161), so with the clause each new row anywhere would run every shown query
-again: about 2 to 3 ms per row for one query over 5,000 rows. So phase 5 starts
-with a commit that changes no behaviour: a walk from a named node reads that
-node and the nodes it reached. With it the same test ran nothing again.
+last run read. A walk down the tree (`reach`) used to be recorded as reading
+every parent and child in the store, so with the walk into Trash each new row
+anywhere would have run every shown query again. Phase 5 started with commits
+that change no behaviour: a walk from a named node reads that node and the
+nodes it reached (`DESIGN.md`, A run's read set). Measured with 20 subscribed
+queries by tag and status, each asked so, over 5,000 rows and 200 in Trash: a
+new row used to run all 20 again, which took 3.5 to 8 ms on a busy machine, and
+now runs none. The runs that are left share one walk, which the index keeps
+until something goes into Trash or comes out. Over 100,000 rows with 20,000 in
+Trash, a write to the tags of 20 queries cost 190 to 290 ms with a walk each,
+and costs 12 to 47 ms.
 
 **Text made from the graph.** The docs templates do not only read query rows.
 They walk every node for the gaps, and find a field by its name
@@ -727,8 +741,8 @@ resolving names, since a trashed node's name still shows.
 | days | A day, week or year in Trash keeps its key, so no second one can be made, and the family's setting still names a journal in Trash. Opening today or capturing to it restores it, and what it is under, with a notice (`outOfTrash`, section 2.5): deleting "Daily notes" and then capturing brings all of it back. Merely loading the app restores nothing |
 | routines, Google | a trashed event, calendar or account reads as removed: its copy in Google goes, and a restore publishes it again. `routines-host/src/graph.ts` reads raw rows, so it filters |
 | locations | `forget` goes through `planRemoval`; the register leaves trashed places out (both in phase 4, since a forgotten place would else stay listed) |
-| canvas | cards of trashed nodes stay, in the trashed look; canvas lists and comments leave them out |
-| gallery, pins, Views | leave them out; a dropped pin with no note vanishes, one with a note goes to Trash |
+| canvas | cards of trashed nodes stay, in the trashed look; canvas lists and comments leave them out (phase 5) |
+| gallery, pins, Views | leave them out (phase 5); a dropped pin with no note vanishes, one with a note goes to Trash |
 | capture | a parent named in advance that is in Trash is refused, naming it: the phone keeps the capture, and nobody would read a remark in the answer |
 | check, docs | a rule in Trash is not in `docs/rules.md` and not audited |
 | extensions, scripts | a script may trash inside its subject; a reaction that wants "trashed or restored" listens for `fields: ["sys.f.trash.at"]`, which exists today |
@@ -898,25 +912,43 @@ undone paste; and the CLI output tests against section 7.1 word for word.
 - First, alone and with no change in behaviour: the narrower read of `reach`
   (`datalog/src/read-set.ts`), held by `read-set.test.ts` with walks from a
   named node, and by a count of re-runs, since the benchmark asserts nothing.
-- `shownQuery` in `@kb/query`, used by `operations/src/{actions,ontology,
+  Done; section 7.4 has the numbers.
+- Done: `shownQuery` in `@kb/query`, used by `operations/src/{actions,ontology,
   view-markdown}.ts`, `operations/src/docs/docs.ts`, `chart`, `canvas`,
   `graph`, and `ui-sdk`'s query hooks; the shown nodes in `TemplateContext`
   (`contracts/src/template.ts`, `ext-docs/src/{nodes,rules,todos}.ts`); search
   (`query/src/index/text-search.ts`); names that prefer live nodes; the page's
-  snapshot set beside `schemaOf` (`ui-sdk/src/lib/page-graph.ts`), used by
+  snapshot set beside `schemaOf` (`ui-sdk/src/lib/schema.ts`), used by
   `refs.ts`, `palette-index.ts` and the tag and field pickers
   (`outline-ui/src/outline-steps.tsx`, `query-builder/conditions.tsx`);
-  `routines-host/src/graph.ts`, `ext-check`, `extension-impact.ts`.
-
-- What a surface says of a node in Trash that it does show: `kb add` under a
-  parent in Trash, `kb get`, `kb query` and `graph_query` (sections 2.5, 7.1 and
-  7.2).
+  `routines-host/src/graph.ts`, `ext-check`, `extension-impact.ts`. The other
+  lists of section 8 came with it, since each is the same reading: pins,
+  canvas lists and comments, the gallery, a day's touched nodes. The Views
+  list needs nothing: its rows are its children, and a view in Trash is not
+  one of them.
+- What a picker offers first is counted over the shown nodes too (`refUses`,
+  `fieldUses` in `ui-sdk/src/lib/refs.ts`), or each root in Trash is a use of
+  the three fields that say where it was.
 
 *Useful alone:* what is in Trash stops turning up in results.
 *Red without it:* one test per surface with a trashed node, its child and its
-tag: rows, a count, a backlink, a search with a limit, a picker, a trashed gap
+tag: rows, a count, a backlink, a search with a limit, a picker, the fields it
+offers first, a trashed gap
 in `docs/rules.md`, a duplicate field name; a query about Trash that answers;
-the store benchmark within its budget.
+a count of the runs an edit costs and of the walks into Trash. No benchmark
+asserts anything, so `bun run bench` only shows the cost, of queries asked as a
+person is shown them over an outline with a tenth of it in Trash.
+
+### Beside phase 6. What kb says of a node in Trash (S)
+
+- A surface that does show a node in Trash says that it is there: `kb add`
+  under a parent in Trash, `kb get`, `kb query` and the `trashed` ids of
+  `graph_query`; and `kb search --trashed` (sections 2.5, 7.1 and 7.2). It
+  stands on phases 4 and 5 and touches no page code, so it can go with phase 6
+  or before it.
+
+*Red without it:* the CLI output tests against section 7.1 word for word, and
+the MCP tests of `graph_query`.
 
 ### Phase 6. The page (L)
 
@@ -936,9 +968,9 @@ package.
 
 ### Phase 7. Families, then on by default (M)
 
-- Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`, `pinned.ts`, the Views
-  list, `capture-submit.ts`, duplicates on restoring an
-  occurrence. Last commit: unset means on.
+- Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`,
+  `capture-submit.ts`, duplicates on restoring an occurrence, a shortcut in
+  Trash that still has its key. Last commit: unset means on.
 - Phase 3 brings the capture target's place out of Trash for an add, an outline
   and a capture that name none, on the server. What is left is
   `ext.days.today`, which has to do the same for a day that is in Trash; the
@@ -1002,7 +1034,7 @@ item goes, and Settings offers no number of days.
 |---|---|
 | Two clones clean up at different times | the merge rules: same outcome, or the node comes back whole with a mark |
 | More merges stop for a person | those that stop today (one side deletes what the other works in), and two new cases: today's merge leaves a reference to nothing, or takes a part out of what the other side trashed or restored whole |
-| A runner that shows rows is missed in phase 5 | one test per surface, and `shownQuery` is the only thing that names Trash in a query |
+| A runner that shows rows is missed in phase 5 | one test per surface, and `shownQuery` is the only thing that makes a query know of Trash |
 | A stored reference kb does not know about, then a clean-up | an id written anywhere in the store holds the node back, and clean-up stops while an extension's declaration cannot be read. An id written outside the store, such as `GAP [[id]]` in source code, is not seen |
 | An older kb opens the store | it leaves every `sys.*` node out of the home outline, so Trash and what is in it are not in view there. Nothing is lost: search finds the contents, and `/node/sys.trash` opens it. Its own delete is final, and it cleans nothing up. The release note says this |
 | Restoring a week or the journal brings back more than one day | it is what was deleted, in one piece; the notice names it |
@@ -1059,14 +1091,19 @@ readers of `tx.deletes` for removals. Phases 3 and 4 prove both.
 
 ---
 
-## 15. Questions for the owner
+## 15. The owner's decisions on this plan
 
-| # | Question | Recommended |
+The plan raised five questions, each with a recommended answer. On 2026-12-27
+the owner agreed to the recommended answer to all five. The numbers below are
+this plan's; "decision 1" to "decision 4" in section 13 are the four it was
+written from.
+
+| # | Question | Decision |
 |---|---|---|
-| 1 | With Trash off, may an agent's delete be final? Decision 1 says an agent never deletes for good, decision 3 says a delete is then final | Yes. Only a person can switch Trash off, and that is the person saying so. The other way is that an agent's delete asks a person there, which stops agents working on a store kept in git |
-| 2 | When does clean-up ship? | On by default as decided, but as the last release, after a few weeks of Trash without it. The first version that has it removes nothing for 30 days |
+| 1 | With Trash off, may an agent's delete be final? The owner's first decision says an agent never deletes for good, the third says a delete is then final | Yes. Only a person can switch Trash off, and that is the person saying so. The other way was that an agent's delete asks a person there, which stops agents working on a store kept in git |
+| 2 | When does clean-up ship? | On by default as decided before, but as the last release, after a few weeks of Trash without it. The first version that has it removes nothing for 30 days |
 | 3 | Trash on or off for kb's own repository? | Off. Git is the way back there, agents delete often, and source code names gaps by id, which clean-up cannot see |
-| 4 | Capturing after "Daily notes" or this week was deleted | Bring it back, whole, and say so. The other way is to refuse the capture |
+| 4 | Capturing after "Daily notes" or this week was deleted | It is brought back, whole, and kb says so. The other way was to refuse the capture |
 | 5 | An event in Trash: does its copy in Google Calendar go at once? | Yes, and a restore publishes it again |
 
 ---

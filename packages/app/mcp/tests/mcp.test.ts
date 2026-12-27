@@ -332,6 +332,17 @@ describe("MCP surface", () => {
     ).text;
     expect((JSON.parse(text) as { content: string }).content).toContain("# Todos");
 
+    // One in Trash is offered no more, and is read by its uri still.
+    const uri = "ui://kb/view/lens.all-mentions";
+    const threw = await client.callTool({
+      name: "node_update",
+      arguments: { id: "lens.all-mentions", parent: "sys.trash" },
+    });
+    expect(threw.isError).not.toBe(true);
+    const left = (await client.listResources()).resources.map((r) => r.uri);
+    expect(left).toEqual(uris.filter((each) => each !== uri));
+    expect((await client.readResource({ uri })).contents).toHaveLength(1);
+
     await client.close();
     await server.close();
   });

@@ -64,6 +64,15 @@ describe("touchedIn", () => {
     for (const id of ["day", "field", "option", "sys.thing"]) expect(listed).not.toContain(id);
   });
 
+  test("what is in Trash is on no day's list, with what is under it", () => {
+    const thrown = new Map([
+      ...nodes,
+      [SYSTEM_IDS.trash, node(SYSTEM_IDS.trash, { children: ["made"] })],
+      ["made", { ...nodes.get("made"), ...node("made", { children: ["edited"] }) }],
+    ]);
+    expect(touchedIn(thrown, "2026", "UTC")).toEqual(["late", "yesterday"]);
+  });
+
   test("a tag made on the day is what the day made, as any node is", () => {
     const tag = node("tag", {
       props: { [SYSTEM_IDS.typeField]: ref(SYSTEM_IDS.tag) },

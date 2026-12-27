@@ -25,6 +25,9 @@ test("indexed search preserves literal matching, id order, and live projection c
     node("meet", "meet [[owner]] *soon*"),
     tag,
     task,
+    { ...node("trashed", 'a quoted "one" or two'), children: ["trashed.child"] },
+    node("trashed.child", "meet [[owner]] soon, xyz"),
+    { ...node(SYSTEM_IDS.trash, "Trash"), children: ["trashed"] },
     ...Array.from({ length: 550 }, (_, i) =>
       node("dense." + String(549 - i).padStart(3, "0"), "common substring"),
     ),

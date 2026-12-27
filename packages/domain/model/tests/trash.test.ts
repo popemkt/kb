@@ -8,6 +8,8 @@ import {
   planNodeMove,
   planReturn,
   rankTx,
+  resolveFieldIn,
+  resolveTagIn,
   siblingSlots,
   SYSTEM_IDS,
   trashProvenanceOf,
@@ -70,6 +72,43 @@ describe("in Trash", () => {
     expect(trashRootOf(edited, "x")).toBeUndefined();
     expect(Object.fromEntries(trashedIn(edited))).toEqual({ a: "a" });
   });
+});
+
+describe("a name two nodes have", () => {
+  const typed = (id: string, text: string, type: string): KbNode => ({
+    ...node(id, [], { [SYSTEM_IDS.typeField]: [{ t: "ref", v: type }] }),
+    text,
+  });
+  const nodes = [
+    node(trash, ["f.old", "box"]),
+    node("box", ["t.old", "f.gone"]),
+    typed("f.old", "status", SYSTEM_IDS.field),
+    typed("f.new", "status", SYSTEM_IDS.field),
+    typed("t.old", "task", SYSTEM_IDS.tag),
+    typed("t.new", "task", SYSTEM_IDS.tag),
+    typed("f.gone", "priority", SYSTEM_IDS.field),
+    typed("f.a", "size", SYSTEM_IDS.field),
+    typed("f.b", "size", SYSTEM_IDS.field),
+  ];
+
+  for (const [graph, over] of [
+    ["a store's state", StoreState.of(nodes)],
+    ["a plan graph", IndexedNodes.of(nodes)],
+  ] as const) {
+    test(`means the one that is not in Trash, in ${graph}`, () => {
+      expect(resolveFieldIn(over, "status")).toBe("f.new");
+      expect(resolveTagIn(over, "task")).toBe("t.new");
+    });
+
+    test(`means the one in Trash when nothing else has it, and its id always does, in ${graph}`, () => {
+      expect(resolveFieldIn(over, "priority")).toBe("f.gone");
+      expect(resolveFieldIn(over, "f.old")).toBe("f.old");
+    });
+
+    test(`is ambiguous when two that are not in Trash have it, in ${graph}`, () => {
+      expect(() => resolveFieldIn(over, "size")).toThrow("ambiguous");
+    });
+  }
 });
 
 describe("where a root came from", () => {

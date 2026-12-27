@@ -10,7 +10,7 @@ import { excerptOf } from "./graphemes.ts";
 import type { KbNode, NodeId, PropValue } from "./model.ts";
 import { own } from "./own.ts";
 import type { StoredGraph } from "./store-state.ts";
-import { removedBy } from "./trash.ts";
+import { removedBy } from "./trash-write.ts";
 import { changedFields, type StoreTx } from "./tx.ts";
 
 export interface Seen {

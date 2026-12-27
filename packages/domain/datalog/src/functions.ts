@@ -10,7 +10,8 @@
 import { own } from "./own.ts";
 import { DatalogError } from "./datalog-error.ts";
 import { takes, type Callable, type Callables } from "./call.ts";
-import { endsIn, type Facts } from "./facts.ts";
+import type { Ends, Facts } from "./facts.ts";
+import type { KeptWalks } from "./reach.ts";
 import { ONE_ANSWER, unknownName } from "./unknown-name.ts";
 import {
   Entity,
@@ -45,6 +46,8 @@ type HostFunctions = Readonly<Record<string, HostFunction>>;
 export interface Host {
   readonly facts: Facts;
   readonly functions: HostFunctions;
+  /** The walks of the runs before, where the host tells them what changes of the graph. */
+  readonly keptWalks?: KeptWalks;
 }
 
 /** Only `false` and no answer are false, as in Clojure: `0` and `""` hold. */
@@ -314,8 +317,7 @@ function oneOf(values: readonly Value[]): Value {
 /** The values an entity holds of an attribute; none for what is no entity. */
 type ValuesOf = (e: Value, attr: Value) => readonly Value[];
 
-function valuesIn(facts: Facts): ValuesOf {
-  const ends = endsIn(facts);
+function valuesIn(ends: Ends): ValuesOf {
   return (e, attr) => (e instanceof Entity && typeof attr === "string" ? ends(attr).of(e) : []);
 }
 
@@ -346,10 +348,13 @@ export function pureFunction(name: string): Callable<DatalogFunction> | undefine
   return own(PURE, name);
 }
 
-/** The function a clause calls `name`: of values alone, of what `facts` hold, or one of the host's. */
-export function functionNamed(name: string, { facts, functions }: Host): Callable<DatalogFunction> {
+/** The function a clause calls `name`: of values alone, of what a graph holds, or one of the host's. */
+export function functionNamed(
+  name: string,
+  { ends, functions }: Pick<Host, "functions"> & { readonly ends: Ends },
+): Callable<DatalogFunction> {
   const reading = own(READING, name);
-  if (reading !== undefined) return takes(reading.args, reading.run(valuesIn(facts)));
+  if (reading !== undefined) return takes(reading.args, reading.run(valuesIn(ends)));
   const found = own(functions, name) ?? pureFunction(name);
   if (found !== undefined) return found;
   throw unknownName("function", name, [PURE, READING, functions].flatMap(Object.keys), LEFT_OUT);

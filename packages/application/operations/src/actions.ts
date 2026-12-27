@@ -47,6 +47,7 @@ import {
   projectPropEdits,
   nodeTitleOf,
   PropValueSchema,
+  trashRootOf,
 } from "@kb/model";
 import { persistPlannedEffect, type PersistOptions } from "./session.ts";
 import type { AdmitAdd } from "./node-add-matching.ts";
@@ -235,6 +236,7 @@ export const graphQueryDef = {
   inputSchema: z.object({
     query: z.string(),
     inputs: z.array(z.unknown()).optional(),
+    shown: z.boolean().optional().describe("Leave out what is in Trash"),
   }),
   outputSchema: z.object({
     rows: z.unknown(),
@@ -707,7 +709,10 @@ export const fieldDefinitionInput = Effect.fn("field.define.input")(function* (
   stored: StoredGraph,
   input: z.infer<typeof fieldDefineDef.inputSchema>,
 ): Effect.fn.Return<PlacedAddInput, DomainError> {
-  const existing = stored.typedNamed(SYSTEM_IDS.field, input.name);
+  // One in Trash takes no name: `meantBy` finds the new one before it.
+  const existing = stored
+    .typedNamed(SYSTEM_IDS.field, input.name)
+    .filter(({ id }) => trashRootOf(stored, id) === undefined);
   if (existing.length > 0 && (input.id === undefined || input.id === "")) {
     return yield* domainError("ambiguous", `field already exists: ${input.name}`, {
       ids: existing.map((e) => e.id).toSorted(),
@@ -822,7 +827,8 @@ export const tagDefineEffect = Effect.fn("tag.define")(function* (
 export const graphQueryEffect = Effect.fn("graph.query")(function* (
   input: z.infer<typeof graphQueryDef.inputSchema>,
 ): Effect.fn.Return<{ rows: unknown }, DomainError, QueryEngineService> {
-  const rows = yield* datalogRows(input.query, input.inputs);
+  const { query: edn, inputs, shown } = input;
+  const rows = yield* datalogRows({ edn, inputs, shown });
   return { rows };
 });
 
@@ -840,7 +846,7 @@ export const graphRunEffect = Effect.fn("graph.run")(function* (
       name: input.name,
     });
   }
-  const rows = yield* datalogRows(edn, input.inputs);
+  const rows = yield* datalogRows({ edn, inputs: input.inputs, shown: true });
   return { name: input.name, query: edn.trim(), rows };
 });
 

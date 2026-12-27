@@ -17,13 +17,8 @@ import { formatDay } from "../src/local-date.ts";
 import type { KbNode, NodeId, PropValue } from "../src/model.ts";
 import { currentLocalDate, SYSTEM_IDS } from "../src/model.ts";
 import { StoreState } from "../src/store-state.ts";
-import {
-  removedBy,
-  TRASH_FIELDS,
-  trashProvenanceOf,
-  trashRootOf,
-  trashedIn,
-} from "../src/trash.ts";
+import { removedBy } from "../src/trash-write.ts";
+import { TRASH_FIELDS, trashProvenanceOf, trashRootOf, trashedIn } from "../src/trash.ts";
 import { TxOver } from "../src/tx-over.ts";
 import { applyTx, type StoreTx } from "../src/tx.ts";
 import { withSaid } from "./trash-clone.ts";
