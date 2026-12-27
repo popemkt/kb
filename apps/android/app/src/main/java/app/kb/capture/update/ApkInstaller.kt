@@ -70,8 +70,10 @@ class InstallAnswers : BroadcastReceiver() {
                     app.notifier.post(Channel.Updates, NOTICE, context.getString(R.string.update_ready), app.updates.waiting.value?.version.orEmpty(), question)
                 }
             }
+            // This is the new version, started to hear it.
+            PackageInstaller.STATUS_SUCCESS -> UpdateWorker.schedule(context)
             // The person said no, or a newer install took this one's place.
-            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
             else ->
                 app.notifier.post(
                     Channel.Updates,

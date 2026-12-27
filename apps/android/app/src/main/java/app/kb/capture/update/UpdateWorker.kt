@@ -35,14 +35,19 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         private const val NAME = "kb-update"
 
-        /** Follows the feed from now on; a schedule already made is kept. */
+        /**
+         * Follows the feed from now on. The app says so again whenever it opens
+         * and after each update: that keeps the time of the next check, puts
+         * back one Android has lost, and gives a phone what a newer version
+         * changes here.
+         */
         fun schedule(context: Context) {
             if (!KbCapture.of(context).updates.follows) return
             val request =
                 PeriodicWorkRequestBuilder<UpdateWorker>(12, TimeUnit.HOURS)
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }
 }
