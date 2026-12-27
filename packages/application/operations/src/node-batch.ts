@@ -34,6 +34,7 @@ import {
   fieldDefinitionInput,
   fieldsNamed,
   forcedBy,
+  goingIn,
   nodeAddDef,
   nodeDeleteDef,
   nodeUpdateDef,
@@ -160,6 +161,16 @@ function addInputOf(
   return Effect.succeed(call.input);
 }
 
+/** The deletes that follow one another from call `index` on: what they take, they take together. */
+function deletesFrom(calls: readonly BatchCall[], index: number) {
+  const run: z.infer<typeof nodeDeleteDef.inputSchema>[] = [];
+  for (let at = index; ; at += 1) {
+    const call = calls[at];
+    if (call?.action !== "node.delete") return run;
+    run.push(call.input);
+  }
+}
+
 /**
  * One call planned over `stored`, by its action's own planner: its node, and
  * what it writes. `reads` finds the node a call edits or deletes, and who
@@ -177,7 +188,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
     return { id: call.input.id, write };
   }
   if (call.action === "node.delete") {
-    const write = yield* planNodeDelete(stored, call.input, reads, at);
+    const write = yield* planNodeDelete(stored, call.input.id, reads, at);
     return { id: call.input.id, write };
   }
   if (call.action === "node.restore") {
@@ -263,19 +274,21 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const touched = new Set<NodeId>();
   const putBack: KbNode[] = [];
   // Judged on what the calls before it left, as the same calls one by one are.
-  const going = input.calls.flatMap((call) =>
+  const deleted = input.calls.flatMap((call) =>
     call.action === "node.delete" ? [call.input.id] : [],
   );
-  const reads: RemovalReads = {
-    nodeOf,
-    referrersOf: referrersIn(graph, going, nodeOf, touched),
-  };
+  const referrersOf = referrersIn(graph, deleted, nodeOf, touched);
+  let going = yield* goingIn([]);
   const wrote: Wrote = new Map();
   for (const [index, call] of input.calls.entries()) {
+    if (call.action !== "node.delete" || !going.has(call.input.id))
+      going = yield* goingIn(deletesFrom(input.calls, index));
+    const reads = { nodeOf, going, referrersOf };
     const { id, write } = yield* planCall(working, reads, call, at, input.ids?.[index]).pipe(
       Effect.mapError(atCall(index)),
     );
     ids.push(id);
+    going.delete(id);
     for (const node of write.upserts) touched.add(node.id);
     for (const gone of write.deletes) touched.add(gone);
     if (write.putBack !== undefined) putBack.push(...write.putBack);

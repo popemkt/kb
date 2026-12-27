@@ -16,8 +16,9 @@ export const nodePurgeDef = {
   title: "Delete for good",
   description:
     "Delete nodes that are in Trash for good, each with everything under it. A person runs it " +
-    "(kb rm --purge, kb trash empty); an agent's call is refused. The call carries what the person was shown (trash.list's seen): when " +
-    "a node was changed, or filed under one of these, since then, nothing is deleted. A field that " +
+    "(kb rm --purge, kb trash empty); an agent's call is refused. The call carries what the person " +
+    "was shown (trash.list's seen), which may tell of more than these nodes: only ids go. When a " +
+    "node was changed, or filed under one of these, since then, nothing is deleted. A field that " +
     "holds values, or a tag that nodes have, stays until it is taken off them.",
   mode: { kind: "write", approval: "required" } as const,
   inputSchema: z.object({

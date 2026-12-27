@@ -471,11 +471,23 @@ export interface PlannedNodeWrite {
 }
 
 /** How a removal reads the graph it is planned over, beside the stored nodes themselves. */
-export interface RemovalReads {
+export interface RemovalReads extends Keeps {
   /** The node that goes: a virtual one is found too, for the commit to refuse. */
   readonly nodeOf: (id: NodeId) => KbNode | undefined;
-  readonly referrersOf: Keeps["referrersOf"];
 }
+
+/**
+ * The nodes `deletes` take together ({@link Keeps}). What each was `made` with
+ * counts only with a person behind the call: from an agent it would be a way
+ * to delete for good.
+ */
+export const goingIn = Effect.fnUntraced(function* (
+  deletes: Iterable<z.infer<typeof nodeDeleteDef.inputSchema>>,
+) {
+  const call = yield* CurrentCall;
+  const counts = call !== null && hasPerson(call.invocation);
+  return new Map([...deletes].map(({ id, made }) => [id, counts ? made : undefined] as const));
+});
 
 /**
  * Who refers to each of `ids` in a graph planned over `index`'s stored one, as
@@ -513,25 +525,19 @@ export function referrersIn(
 /**
  * What one `node.delete` writes over `stored`, stated once for the action and
  * a batch of it (`node.batch`): the removal of its node
- * ({@link planRemoval}), and what became of it. What the row was `made` with counts
- * only with a person behind the call: from an agent it would be a way to
- * delete for good.
+ * ({@link planRemoval}), and what became of it.
  */
 export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
   stored: StoredGraph,
-  { id, made }: Pick<z.infer<typeof nodeDeleteDef.inputSchema>, "id" | "made">,
-  { nodeOf, referrersOf }: RemovalReads,
+  id: NodeId,
+  reads: RemovalReads,
   at: string,
 ): Effect.fn.Return<PlannedNodeWrite & Pick<Removal, "outcome">, DomainError> {
-  const call = yield* CurrentCall;
-  const counts = call !== null && hasPerson(call.invocation);
   const { graph, upserts } = placedGraph(stored, []);
   // A node that is not stored is put, so the commit is what refuses it.
-  const node = nodeOf(id);
+  const node = reads.nodeOf(id);
   if (node !== undefined && !graph.has(id)) graph.put(node);
-  const { outcome, written, deletes } = yield* syncDomain(() =>
-    planRemoval(graph, id, { made: counts ? made : undefined, referrersOf }, at),
-  );
+  const { outcome, written, deletes } = yield* syncDomain(() => planRemoval(graph, id, reads, at));
   return { outcome, upserts: upserts(written), deletes: [...deletes] };
 });
 
@@ -542,11 +548,12 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   const at = yield* currentIso;
   const reads: RemovalReads = {
     nodeOf: (id) => nodeById(ctx, id),
+    going: yield* goingIn([input]),
     referrersOf: (id) => ctx.index.referrersOf([id]).get(id) ?? [],
   };
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => planNodeDelete(stored, input, reads, at),
+    (stored) => planNodeDelete(stored, input.id, reads, at),
     forcedBy(input),
   );
   const { outcome } = present(planned, "a removal always says what became of the node");
@@ -669,7 +676,7 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   // Its text lives on in the other, so it is no loss: only what else it holds is.
   const written = new Set([input.id, input.into, ...placed]);
   const keeps = {
-    made: { text: source.text },
+    going: new Map([[input.id, { text: source.text }]]),
     referrersOf: referrersIn(ctx.index, [input.id], (id) => graph.get(id), written),
   };
   const removal = yield* syncDomain(() => planRemoval(graph, input.id, keeps, at));

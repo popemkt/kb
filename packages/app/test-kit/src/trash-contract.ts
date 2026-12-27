@@ -820,6 +820,89 @@ const aBatchIsItsCallsOneByOne: Property[2] = Effect.fn("trashContract.batch")(
   },
 );
 
+/** What became of a node of a tree that was deleted: gone, or in Trash, by itself or under the nearest above it that is, and written in since. */
+type Fate = Readonly<Record<"kept" | "alone" | "since", boolean>>;
+const aFate: fc.Arbitrary<Fate> = fc.record({
+  kept: fc.boolean(),
+  alone: fc.boolean(),
+  since: fc.boolean(),
+});
+const TREE = ["list", "first", "row", "last", "under", "leaf"] as const;
+
+/** What {@link aTreePutBackComesOut} files under a node in Trash, by its id. */
+const isSince = (id: NodeId): boolean => id.endsWith("-since");
+
+/** A deleted tree put back is whole again where it was. What Trash kept of it comes out as it stands, with what was put in it since. */
+const aTreePutBackComesOut: Property[2] = Effect.fn("trashContract.comesOut")(function* (world) {
+  let run = 0;
+  const seen = { gone: 0, under: 0, since: 0 };
+  const comesBack = Effect.fnUntraced(function* (fates: readonly Fate[]) {
+    const { id } = yield* planted(world, `out-${++run}`);
+    const was = yield* world.stored;
+    const given = TREE.map((name) => present(was.get(id(name)), name));
+    const fateOf = new Map(given.map((node, at) => [node.id, present(fates[at], "a fate")]));
+    const isKept = (each: NodeId) => fateOf.get(each)?.kept === true;
+    /** What someone wrote in a node, and filed under it, once it was in Trash. */
+    const sinceIn = (each: NodeId) => (fateOf.get(each)?.since === true ? [`${each}-since`] : []);
+    const lists = new Map<NodeId, NodeId[]>(given.map((node) => [node.id, sinceIn(node.id)]));
+    const roots: NodeId[] = [];
+    const file = (node: KbNode, above: NodeId | null) => {
+      const isRoot = above === null || fateOf.get(node.id)?.alone === true;
+      if (isKept(node.id)) (isRoot ? roots : lists.get(above))?.push(node.id);
+      for (const child of node.children)
+        file(present(was.get(child), child), isKept(node.id) ? node.id : above);
+    };
+    const [top] = given;
+    file(present(top, "the tree"), null);
+    seen.gone += given.filter((node) => !isKept(node.id)).length;
+    seen.under += given.filter((node) => isKept(node.id)).length - roots.length;
+    const words = (node: KbNode) =>
+      sinceIn(node.id).length > 0 ? `${node.text}, theirs` : node.text;
+    const standing = given.filter((node) => isKept(node.id));
+    seen.since += standing.filter((node) => words(node) !== node.text).length;
+    const place = present(was.get(trash), "Trash");
+    yield* world.write({
+      upserts: [
+        ...standing.map((node) => ({
+          ...node,
+          text: words(node),
+          children: lists.get(node.id) ?? [],
+        })),
+        ...standing.flatMap((node) => sinceIn(node.id)).map((each) => plainNode(each, "theirs")),
+        { ...place, children: [...roots, ...place.children] },
+      ],
+      deletes: given.flatMap((node) => (isKept(node.id) ? [] : [node.id])),
+    });
+
+    const position = compared(was, true).top.indexOf(id("list"));
+    const answer = succeeded(
+      yield* world.call({ id: "node.putBack", input: { nodes: given, parent: null, position } }),
+    );
+    expect(answer).toEqual({ ids: TREE.map(id) });
+    const now = yield* world.stored;
+    for (const node of given) {
+      const back = present(now.get(node.id), node.id);
+      expect(back.children.filter((child) => !isSince(child))).toEqual(node.children);
+      expect(back.children.filter(isSince)).toEqual(isKept(node.id) ? sinceIn(node.id) : []);
+      expect(back.text).toBe(isKept(node.id) ? words(node) : node.text);
+      expect(saidOf(back)).toEqual(NOTHING);
+    }
+    expect(compared(now, true).top).toEqual(compared(was, true).top);
+    expect(present(now.get(trash), "Trash").children).toEqual(place.children);
+  });
+  const context = yield* Effect.context();
+  yield* Effect.promise(() =>
+    fc.assert(
+      fc.asyncProperty(
+        fc.array(aFate, { minLength: TREE.length, maxLength: TREE.length }),
+        (fates) => Effect.runPromiseWith(context)(comesBack(fates)),
+      ),
+      { numRuns: 25 },
+    ),
+  );
+  for (const count of Object.values(seen)) expect(count).toBeGreaterThan(0);
+});
+
 /** A refused restore, by what it says of itself. */
 const refusedWith = (details: unknown) => ({ status: "failed", code: "invalid_move", details });
 
@@ -1158,6 +1241,7 @@ const PROPERTIES: readonly Property[] = [
       aBatchIsItsCallsOneByOne,
     ],
   ),
+  ["a deleted tree put back is whole, with what Trash kept of it", "off", aTreePutBackComesOut],
   ["a restore goes back, or where it is told, or says why not", "off", aRestoreGoesWhereItCan],
   ["a place kb chooses is never in Trash", "off", noChosenPlaceIsInTrash],
   ["the list is what is there, and who refers to it from outside", "off", theListIsWhatIsThere],

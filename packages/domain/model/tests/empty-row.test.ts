@@ -42,5 +42,11 @@ describe("an empty row", () => {
     expect(isEmptyRow(row(), { text: ">due soon" })).toBe(true);
     expect(isEmptyRow(row({ text: ">due sooner" }), { text: ">due soon" })).toBe(false);
     expect(isEmptyRow(row({ text: "a", children: ["n.a"] }), { text: "a" })).toBe(false);
+    // A tag put on those words since is about them.
+    const value: PropValue = { t: "ref", v: "tag.task" };
+    const tagged = row({ text: "a", props: { [SYSTEM_IDS.typeField]: [value] } });
+    expect(isEmptyRow(tagged, { text: "a" })).toBe(false);
+    const props = [{ field: SYSTEM_IDS.typeField, value }];
+    expect(isEmptyRow(tagged, { text: "a", props })).toBe(true);
   });
 });

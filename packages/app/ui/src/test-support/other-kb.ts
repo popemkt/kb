@@ -5,6 +5,7 @@
  * have, and the server's own answers and refusals.
  */
 import { Effect, Layer } from "effect";
+import { bundledDerived } from "@kb/bundled";
 import {
   type ActionRequest,
   CaptureTarget,
@@ -29,7 +30,7 @@ const actions = new Map(isomorphicActions.map((action) => [action.def.id, action
 
 export function otherKb(nodes: readonly KbNode[], from = 1) {
   const store = new BrowserStore(nodes);
-  const index = new GraphIndex(nodes, { derived: [] });
+  const index = new GraphIndex(nodes, { derived: bundledDerived() });
   const ctx: KbContext<NodeIndex> = {
     root: "other",
     store,

@@ -57,7 +57,8 @@ function counted(node: WireNode, reads: { n: number }): WireNode {
 }
 
 /** What takes the graph from `from` back to `to`, as it is written. */
-const undoing = (from: WireNode[], to: WireNode[]) => requestsOf(restoreInvocations(from, to));
+const undoing = (from: WireNode[], to: WireNode[]) =>
+  requestsOf(restoreInvocations(from, to, "undo"));
 
 describe("restoreInvocations", () => {
   it("takes an added node back out", () => {
@@ -112,7 +113,7 @@ describe("restoreInvocations", () => {
   it("says which rows a place is counted over, as one left empty may go by itself", () => {
     const before = [wire("p", ["e", "x", "b"]), wire("e"), wire("x"), wire("b")];
     const after = [wire("p", ["e", "b", "x"]), wire("e"), wire("x"), wire("b")];
-    const [moved] = restoreInvocations(after, before);
+    const [moved] = restoreInvocations(after, before, "undo");
     expect(moved).toEqual({
       id: "node.update",
       input: { id: "x", parent: "p", position: 1 },

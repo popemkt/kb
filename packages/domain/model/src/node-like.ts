@@ -68,10 +68,11 @@ export interface Made {
 }
 
 /**
- * Whether a row is empty: it has no text but spaces, no children, and no
- * value but its tags, or only what it was `made` with. The one meaning of it,
- * for a row that goes when it is left empty and for one a paste takes the
- * place of.
+ * Whether a row is empty: it has no children, and no text but spaces and no
+ * value but its tags, or only what it was `made` with. A tag says something of
+ * the words it is on, so beside a text it counts as any value does. The one
+ * meaning of it, for a row that goes when it is left empty and for one a paste
+ * takes the place of.
  */
 export function isEmptyRow(
   node: Pick<NodeLike, "text" | "props" | "children">,
@@ -79,12 +80,13 @@ export function isEmptyRow(
 ): boolean {
   const isMade = (field: NodeId, value: PropValue) =>
     made.props?.some((one) => one.field === field && sameValue(one.value, value)) === true;
+  const blank = node.text.trim() === "";
   return (
-    (node.text.trim() === "" || node.text === made.text) &&
+    (blank || node.text === made.text) &&
     node.children.length === 0 &&
     Object.entries(node.props).every(
       ([field, values]) =>
-        field === SYSTEM_IDS.typeField || values.every((value) => isMade(field, value)),
+        (blank && field === SYSTEM_IDS.typeField) || values.every((value) => isMade(field, value)),
     )
   );
 }

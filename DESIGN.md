@@ -1681,13 +1681,16 @@ The page's undo takes one back, out of Trash or
 - **Keeping nothing** means that nobody loses anything: the node has no text but
   spaces, no children, and no value but its tags, what a reference row shows
   and where it was, it is not a `sys.*` node, and no other node
-  [refers to it](#what-trash-is).
+  [refers to it](#what-trash-is). Deletes that follow one another in a
+  [batch](#batches-of-writes--nodebatch) are taken together: a row under it or
+  one that refers to it, which goes with it and keeps nothing either, holds
+  nothing back. So rows that only name each other go.
 - **Taking back what was just made is no loss either.** A caller says what it
   put in the row when it made it (`made`: `{text?, props?}`), and a row that
   holds only that keeps nothing. The stored node is judged by it, so one that
-  holds anything more goes to Trash whole. It counts only when a person is
-  behind the call (`hasPerson`); from anyone else it is ignored, or it would be
-  a way to delete for good.
+  holds anything more, a tag put on its words since included, goes to Trash
+  whole. It counts only when a person is behind the call (`hasPerson`); from
+  anyone else it is ignored, or it would be a way to delete for good.
 - **Only a person changes what is kept.** Core guards every commit
   (`trashSettingsGuard`, [Action registry](#action-registry) → Interception)
   and asks for one when a write changes the setting, or marks a field as
@@ -1709,8 +1712,8 @@ One planner says what a removal writes (`planRemoval`, `@kb/model`'s
 `removal.ts`), for the action, for a call of it in a batch, for a location a
 person forgets ([Locations](#locations)), and for the node a `node.merge` takes
 in. That one is judged as the merge leaves it: its text and its children have
-gone to the other. What it still holds, or that something refers to it, keeps
-it in Trash, with its own text to know it by.
+gone to the other. What it still holds, a tag too, or that something refers to
+it, keeps it in Trash, with its own text to know it by.
 
 #### What Trash is
 
@@ -1860,7 +1863,9 @@ keeps something.
   What a person says yes to is then what the store holds, and no undo repeats a
   purge or takes it back.
 - **What was shown is what goes.** The call carries the `seen` that `trash.list`
-  gave with the ids; without one it is refused. A node changed since, or filed
+  gave with the ids; without one it is refused. It may tell of more than the
+  call names, as when one of the items was taken out of Trash since: only `ids`
+  go. A node changed since, or filed
   under one of them since, is a `conflict`, and nothing goes. What was taken out
   of Trash since stays out. So there is no action that empties Trash: one that
   worked out what is there after the person said yes would take what that person
@@ -4405,7 +4410,9 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     row another writer added under a deleted one. A move into Trash loses
     nothing, so it is refused only where the caller said the node goes (`gone`):
     a row it drops for being empty is not put away with what another writer has
-    put in it since. It is judged on the state
+    put in it since. One the caller itself puts there goes there whatever became
+    of what it was under, and is refused where Trash is off by now, since it
+    would be deleted. It is judged on the state
     the write lands on (`persistPlannedEffect`), so a write racing it is
     judged too.
     - What the write does not take away does not count: a node's place, its
@@ -6672,12 +6679,18 @@ what it is told: no name is resolved, no child tag or filled field is added.
 A child that is not among `nodes` is left out of the list that names it,
 since it is gone or stands somewhere else.
 
+One of `nodes` that is in Trash was kept when the others went: someone had
+written in it by then, or referred to it. It is moved out to the place it is
+given, and is not written over: it holds what it holds by now, and what was put
+under it since comes with it. So a page that thought all of them gone gets all
+of them back.
+
 What the nodes held is not judged, since it is not written now. A store may
 hold what no write of today could make (a value that names a node deleted
 since, a field and an older node that uses it, a form an earlier kb wrote),
 and a delete of it must have a way back. Everything else about the write is
-judged as any write is: the outline stays a forest, no id is taken twice, the
-parent is there, and locks, the system-write rule and the commit guards hold.
+judged as any write is: the outline stays a forest, no id is taken twice (one of `nodes`
+that is there and not in Trash is `ambiguous`), the parent is there, and locks, the system-write rule and the commit guards hold.
 So a node that holds a value under someone else's lock comes back only inside
 the holder's own call, or once the holding extension is switched off. A value
 another call of the same batch adds is a new one, and is judged as one
@@ -6717,7 +6730,8 @@ as `not_found`, while a delete of a node already gone deletes nothing, as
 would say of where a node in Trash was ([What Trash is](#what-trash-is)), so
 the calls leave the nodes as they would one by one: a node a call put in Trash
 is one a later call can put back. Whether a deleted row keeps nothing is judged
-on that state too. The rules about the commit judge what the
+on that state too, together with the deletes right after it
+([Removal](#removal)). The rules about the commit judge what the
 callers wrote, and the commit writes the rest (`PlannedWrite.says`). A call
 finds a virtual node (a saved query, read from its
 file) as its action does alone, so the commit refuses a batch that writes to

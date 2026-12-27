@@ -23,8 +23,12 @@ export interface Removal {
 
 /** What says whether anything is lost when a node is deleted, beside the node itself. */
 export interface Keeps {
-  /** What it was made with, which is not lost: its maker takes it back, or it lives on elsewhere. */
-  readonly made?: Made | undefined;
+  /**
+   * The nodes deleted together, this one and those the same write deletes
+   * right after it, each with what it was made with. That is not lost: its
+   * maker takes it back, or it lives on elsewhere.
+   */
+  readonly going: ReadonlyMap<NodeId, Made | undefined>;
   /** Who refers to a node in the graph as it stands (`NodeIndex.referrersOf`). Asked last, and only of a node that holds nothing. */
   readonly referrersOf: (id: NodeId) => Iterable<NodeId>;
 }
@@ -46,7 +50,7 @@ export function planRemoval(nodes: NodeGraph, id: NodeId, keeps: Keeps, at: stri
   const inTrash = trashRootOf(nodes, id) !== undefined;
   // Trash itself, and what holds it, have none to go to: the commit refuses them.
   const saved = inTrash || (isTrashOn(nodes) && !isUnder(nodes, SYSTEM_IDS.trash, id));
-  if (!saved || keepsNothing(node, keeps))
+  if (!saved || keepsNothing(nodes, id, keeps))
     return { outcome: "deleted", ...planPurge(nodes, [id], at) };
   const written = inTrash
     ? []
@@ -65,15 +69,27 @@ export function planPurge(
 }
 
 /**
- * Whether nothing is lost when `node` is deleted: it is an empty row
+ * Whether nothing is lost when `id` is deleted: it is an empty row
  * (`isEmptyRow`), but for the node a reference row shows and where core says
- * it was, it is not a system node, and nothing else refers to it.
+ * it was, it is not a system node, and what refers to it or is under it goes
+ * with it and holds nothing either. So rows that name each other go together.
  */
-function keepsNothing(node: KbNode, { made, referrersOf }: Keeps): boolean {
-  if (isSysPrefixed(node.id)) return false;
-  const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = splitProvenance(node.props).held;
-  if (!isEmptyRow({ ...node, props }, made)) return false;
-  return [...referrersOf(node.id)].every((by) => by === node.id);
+function keepsNothing(nodes: NodeGraph, id: NodeId, { going, referrersOf }: Keeps): boolean {
+  const judged = new Set([id]);
+  const goWithIt = (ids: Iterable<NodeId>): boolean => {
+    const others = [...ids];
+    for (const other of others) judged.add(other);
+    return others.every((other) => going.has(other));
+  };
+  // A set gives what is added while it is walked.
+  for (const one of judged) {
+    const node = nodes.get(one);
+    if (node === undefined || isSysPrefixed(one)) return false;
+    const { [SYSTEM_IDS.refTargetField]: _shown, ...props } = splitProvenance(node.props).held;
+    if (!isEmptyRow({ ...node, props, children: [] }, going.get(one))) return false;
+    if (!goWithIt(node.children) || !goWithIt(referrersOf(one))) return false;
+  }
+  return true;
 }
 
 /** Every list that names one of `ids` and stays lets go of what is `going`; the ids of the nodes whose lists they are. */

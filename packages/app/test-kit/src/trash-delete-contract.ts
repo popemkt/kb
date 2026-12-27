@@ -189,6 +189,16 @@ const ROWS: Readonly<Record<string, Row>> = {
     made: madeNote("a value"),
     ...TAKEN_BACK,
   },
+  "the text and the tag it was made with": {
+    row: { text: "a", props: { [typeField]: [ref("n-tag")] } },
+    made: { text: "a", props: [{ field: typeField, value: ref("n-tag") }] },
+    ...TAKEN_BACK,
+  },
+  "a tag beside the text it was made with": {
+    row: { text: "a", props: { [typeField]: [ref("n-tag")] } },
+    made: { text: "a" },
+    ...KEPT,
+  },
   "another text than it was made with": { row: { text: "a, b" }, made: { text: "a" }, ...KEPT },
   "another value than it was made with": {
     row: { props: note("another") },
@@ -299,7 +309,7 @@ const aDeleteIsFinal = Effect.fn("trashContract.final")(function* (world: World)
     }
 });
 
-/** A step of random work: a delete of a row, or words that name another, over rows named by number. */
+/** A step of random work over rows named by number: a delete of a row, words that name another, or a move under it. */
 type Step =
   | { readonly kind: "delete"; readonly row: number; readonly made: boolean }
   | { readonly kind: "write"; readonly row: number; readonly names: number | null }
@@ -318,79 +328,127 @@ const aStep: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("move"), row: aRow, to: aRow }) },
 );
 
-/** The call a step makes, its rows named by `id`. */
-const callOf = (step: Step, id: (row: number) => NodeId) => {
+/** What each row says after `steps`, its rows named by `id`: what a delete says it was made with. */
+const wordsAfter = (
+  steps: readonly Step[],
+  id: (row: number) => NodeId,
+): ReadonlyMap<number, string> =>
+  new Map(
+    steps.flatMap((step): [number, string][] => {
+      if (step.kind !== "write") return [];
+      return [[step.row, step.names === null ? "words" : `[[${id(step.names)}]]`]];
+    }),
+  );
+
+/** The call a step makes after `before`, its rows named by `id`. */
+const callOf = (step: Step, before: readonly Step[], id: (row: number) => NodeId) => {
   const input = { id: id(step.row) };
-  if (step.kind === "delete")
-    return {
-      action: "node.delete",
-      input: step.made ? { ...input, made: { text: "words" } } : input,
-    };
+  if (step.kind === "delete") {
+    const text = wordsAfter(before, id).get(step.row) ?? "";
+    return { action: "node.delete", input: step.made ? { ...input, made: { text } } : input };
+  }
   if (step.kind === "move")
     return { action: "node.update", input: { ...input, parent: id(step.to) } };
-  const text = step.names === null ? "words" : `[[${id(step.names)}]]`;
-  return { action: "node.update", input: { ...input, text } };
+  return { action: "node.update", input: { ...input, text: wordsAfter([step], id).get(step.row) } };
 };
 
-/** One row that is kept and one that goes for good, whatever else is tried. */
-const BOTH_WAYS: readonly Step[] = [
-  { kind: "write", row: 0, names: null },
-  { kind: "delete", row: 0, made: false },
-  { kind: "delete", row: 1, made: false },
+/** `steps` as they are taken: deletes that follow one another are taken together, and every other step alone. */
+const inTurns = (steps: readonly Step[]): Step[][] => {
+  const turns: Step[][] = [];
+  for (const [at, step] of steps.entries()) {
+    const last = turns.at(-1);
+    if (last !== undefined && step.kind === "delete" && steps[at - 1]?.kind === "delete")
+      last.push(step);
+    else turns.push([step]);
+  }
+  return turns;
+};
+
+/** Rows that name each other, and one more that is under one of them. */
+const RING: readonly Step[] = [
+  { kind: "write", row: 0, names: 1 },
+  { kind: "write", row: 1, names: 2 },
+  { kind: "write", row: 2, names: 0 },
+  { kind: "move", row: 3, to: 2 },
+];
+/** A row that is kept and one that goes for good; a ring that goes together; and one that stays, held by one row more. */
+const BOTH_WAYS: readonly (readonly Step[])[] = [
+  [
+    { kind: "write", row: 0, names: null },
+    { kind: "delete", row: 0, made: false },
+    { kind: "delete", row: 1, made: false },
+  ],
+  [...RING, ...[0, 1, 2, 3].map((row): Step => ({ kind: "delete", row, made: true }))],
+  [
+    ...RING,
+    { kind: "write", row: 4, names: 0 },
+    ...[3, 1, 0, 2].map((row): Step => ({ kind: "delete", row, made: true })),
+  ],
 ];
 
 /**
  * No delete leaves a reference to a node that is gone, whatever was written
- * and deleted before it; and a batch of calls leaves what the calls leave one
- * by one, each judged on what those before it left.
+ * and deleted before it, nor takes a row that says more than it was made with.
+ * A batch of calls leaves what the calls leave one by one, each judged on what
+ * those before it left, but for deletes that follow one another: they are
+ * judged together, so rows that only name each other go.
  */
 const noDeleteLeavesAReferenceToNothing = Effect.fn("trashContract.dangling")(function* (
   world: World,
 ) {
-  const became = { trashed: 0, deleted: 0 };
+  const became = { trashed: 0, deleted: 0, together: 0 };
   let run = 0;
   const alike = Effect.fn("trashContract.alike")(function* (steps: readonly Step[]) {
     run += 1;
-    const [alone, batched] = ["alone", "batched"].map((way) => (row: number): NodeId => {
-      return `n-${way}-${run}-${row}`;
-    });
-    if (alone === undefined || batched === undefined) return;
+    const named =
+      (way: string) =>
+      (row: number): NodeId =>
+        `n-${way}-${run}-${row}`;
+    const [alone, batched] = [named("alone"), named("batched")];
     const rows = Array.from({ length: ROW_COUNT }, (_, row) => row);
     yield* world.write({
       upserts: [alone, batched].flatMap((id) => rows.map((row) => plainNode(id(row), ""))),
       deletes: [],
     });
-    // One by one, keeping those that landed: a write of what is gone is refused, and a batch would be whole.
+    const callsOf = (turn: readonly Step[], before: readonly Step[], id: typeof alone) => ({
+      id: "node.batch",
+      input: { calls: turn.map((step) => callOf(step, before, id)) },
+      ...PERSON,
+    });
+    // Turn by turn, keeping those that landed: a write of what is gone is refused, and a batch would be whole.
     const landed: Step[] = [];
-    for (const step of steps) {
-      if (
-        step.kind === "write" &&
-        step.names !== null &&
-        !world.ctx.index.stored.has(alone(step.names))
-      )
-        continue;
-      const { action, input } = callOf(step, alone);
-      const receipt = yield* world.call({ id: action, input, ...PERSON });
+    for (const turn of inTurns(steps)) {
+      const was = yield* world.stored;
+      const [step] = turn;
+      const names = step?.kind === "write" ? step.names : null;
+      if (names !== null && !was.has(alone(names))) continue;
+      // Two runs of deletes with a refused step between them would be one in the batch.
+      if (step?.kind === "delete" && landed.at(-1)?.kind === "delete") continue;
+      const receipt = yield* world.call(callsOf(turn, landed, alone));
       if (receipt.status === "failed") continue;
-      landed.push(step);
-      if (step.kind !== "delete") continue;
-      const outcome = outcomeOf(receipt.output);
-      if (outcome === "trashed" || outcome === "deleted") became[outcome] += 1;
-    }
-    if (landed.length > 0)
-      succeeded(
-        yield* world.call({
-          id: "node.batch",
-          input: { calls: landed.map((step) => callOf(step, batched)) },
-          ...PERSON,
-        }),
+      const said = wordsAfter(landed, alone);
+      landed.push(...turn);
+      if (step?.kind !== "delete") continue;
+      const now = yield* world.stored;
+      const gone = rows.filter((row) => was.has(alone(row)) && !now.has(alone(row)));
+      const takenBack = new Set(
+        turn.flatMap((one) => (one.kind === "delete" && one.made ? [one.row] : [])),
       );
+      expect(gone.filter((row) => said.has(row) && !takenBack.has(row))).toEqual([]);
+      became.deleted += gone.length;
+      became.trashed += turn.filter(({ row }) => now.has(alone(row))).length;
+      if (gone.some((row) => said.get(row)?.startsWith("[[") === true)) became.together += 1;
+    }
+    if (landed.length > 0) {
+      const calls = landed.map((step, at) => callOf(step, landed.slice(0, at), batched));
+      succeeded(yield* world.call({ id: "node.batch", input: { calls }, ...PERSON }));
+    }
     const now = yield* world.stored;
     // Each wrote only the names of nodes that were there, so one that names nothing now is a delete's doing.
     const dangling = [alone, batched]
       .flatMap((id) => rows.map((row) => now.get(id(row))))
       .flatMap((node) => (node === undefined ? [] : [...world.ctx.index.refersTo(node)]))
-      .filter((named) => !now.has(named));
+      .filter((name) => !now.has(name));
     expect(dangling).toEqual([]);
     const left = (id: (row: number) => NodeId) =>
       rows.map((row) => {
@@ -403,14 +461,19 @@ const noDeleteLeavesAReferenceToNothing = Effect.fn("trashContract.dangling")(fu
         return JSON.stringify([text, held, children, parent]).replaceAll(/n-(alone|batched)-/g, "");
       });
     expect(left(batched)).toEqual(left(alone));
+    return left(alone);
   });
+  const [, ring, held] = yield* Effect.forEach(BOTH_WAYS, alike);
+  expect(ring?.slice(0, 4)).toEqual([null, null, null, null]);
+  // Nothing named the one under it, so that went first.
+  expect(held?.map((row) => row !== null)).toEqual([true, true, true, false, true]);
   const running = Effect.runPromiseWith(yield* Effect.context());
   yield* Effect.promise(() =>
     fc.assert(
       fc.asyncProperty(fc.array(aStep, { minLength: 2, maxLength: 8 }), (steps) =>
-        running(alike(steps)),
+        running(alike(steps)).then(() => undefined),
       ),
-      { numRuns: 15, examples: [[[...BOTH_WAYS]]] },
+      { numRuns: 15 },
     ),
   );
   expect(Object.values(became).every((times) => times > 0)).toBe(true);

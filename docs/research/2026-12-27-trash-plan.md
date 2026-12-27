@@ -60,7 +60,7 @@ delete writes:
 | `isTrashOn(nodes)` | whether this store's deletes go to Trash. How many days it keeps comes with phase 8, the day something reads it |
 | `planRemoval(nodes, id, keeps, at)` | takes a node away as section 2.5 says, and answers what became of it |
 | `provenancesOf(tx, before)` | the commit step of section 4, an Effect: it lays the write over the graph itself, and reads the day only when a node goes in. `withProvenances` writes what it says |
-| `keepsNothing(node, keeps)`, inside `planRemoval` | whether deleting it loses anything, `keeps` being what it was `made` with and who refers to it; its row half is `isEmptyRow`, which exists |
+| `keepsNothing(nodes, id, keeps)`, inside `planRemoval` | whether deleting it loses anything, `keeps` being what goes with it, what each was `made` with and who refers to a node; its row half is `isEmptyRow`, which exists |
 
 ---
 
@@ -216,7 +216,12 @@ notes under an occurrence, goes to Trash whole.
 - `made` counts only when a person is behind the call (`hasPerson`). From
   anyone else it is ignored and the row goes to Trash, so it is no way for an
   agent to delete for good.
-- Undo deletes the rows it made deepest first, so each is judged alone.
+- Undo deletes the rows it made deepest first. Deletes that follow one another
+  in a batch are judged together, so rows that only name each other go.
+  (Corrected in phase 4: judged alone, each held the other in Trash.)
+- Only an undo of a creation says `made`. A redo of a delete says nothing, so
+  that goes where a delete goes by then. (Corrected in phase 4: a delete made
+  while Trash was off was final again when it was redone after Trash was on.)
 
 **Restore.** The root goes under `from`, at its old place among its siblings.
 
