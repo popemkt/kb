@@ -70,7 +70,7 @@ delete writes:
 
 | Id | Name shown | Type | What it is |
 |---|---|---|---|
-| `sys.trash` | Trash | node | the place. It opens in the store's default view until phase 6 gives it a table over `trash.at`, `trash.from` and `node.referrers`: the table is the collections family's view, and core's seed names no family's view (`DESIGN.md`, View nodes) |
+| `sys.trash` | Trash | node | the place. It opens in a table over `trash.at`, `trash.from` and `node.referrers`, which the collections family names for it, since core's seed names no family's view (`DESIGN.md`, View nodes) |
 | `sys.f.node.referrers` | referred to by | ref | who refers to a node or to one under it, as a column a view can name (phase 6). It holds no values: the page reads them off the graph, as `trash.list` does |
 | `sys.f.trash.at` | in Trash since | date | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
 | `sys.f.trash.from` | was under | ref, hidden | the parent it left. Absent while `at` is present means it was at the top level |
@@ -672,17 +672,22 @@ listed. `node.purge` says in its description that a person runs it. A raw
 - **A reference to a node that is gone** has one look everywhere: struck, muted,
   its last known name when the reference stores one, else the word "deleted". A
   canvas card stores no name, so it reads "deleted".
-- **A trashed node, opened,** has a banner: "In Trash · Restore · Delete for
-  good".
-- **The Trash page** is `sys.trash` opened: its table, each row's going day or
-  reason, Restore and Delete for good per row, Empty Trash above. It has a row
-  in the sidebar. It is an ordinary node with a view.
-- **Delete for good** opens a dialog that names what still refers to the node
-  (the same `trash.list` answer as the CLI). The delete key inside Trash opens
-  that dialog.
-- **Dragging into Trash and out** deletes and restores, on the sidebar's Trash
-  row (the home outline leaves out every `sys.*` node). Undo and redo over it
-  are moves (section 4).
+- **A trashed node, opened,** has a banner over its page: "In Trash · Restore ·
+  Delete for good". One that went there under another says with which, and
+  Restore takes that one out. It offers no Delete for good, which would be of a
+  node the page does not show.
+- **The Trash page** is `sys.trash` opened: its table, with where each was, since
+  when and who refers to it, Restore and Delete for good per row, Empty Trash
+  above. When a row goes, or why it stays, comes with phase 8. It has a row in
+  the sidebar, which with Trash off is there only while something is in it. It is
+  an ordinary node with a view.
+- **Delete for good** opens the review every approval has, for `node.purge`. It
+  names what still refers to the node (the same `trash.list` answer as the CLI),
+  and it is asked again, with what changed, where the answer is not what was
+  approved. The delete key inside Trash opens it.
+- **Dragging into Trash** is a drop on the sidebar's Trash row (the home outline
+  leaves out every `sys.*` node), and dragging out is a drop on an outline in
+  another pane. Both are moves, for the undo history too (section 4).
 - Icons with tooltips; no helper lines (the owner's standing rule).
 
 ### 7.4 Where trashed nodes are hidden, and how
@@ -954,19 +959,21 @@ the MCP tests of `graph_query`.
 
 ### Phase 6. The page (L)
 
-- The table `sys.trash` opens in. The family that provides the table names it
-  for Trash in its declaration, as a family names the view a tag's nodes open
+- Done: the table `sys.trash` opens in. The family that provides the table names
+  it for Trash in its declaration, as a family names the view a tag's nodes open
   in, and the fold writes it as `sys.f.views` on `sys.trash`; a store that has
   Trash already gains it on opening (the seed fills an absent slot). The view
   node is not under `sys.trash`, or it would be in Trash.
-- The trashed look, the Trash page and sidebar row, the banner, the dialog, the
-  delete key, drag, focus after a delete, undo and redo, touch words. Loaded
-  on demand, inside the page-bundle budget. `DESIGN-UI.md` updated.
+- Done: the trashed look, the Trash page and sidebar row, the banner, the dialog,
+  the delete key, drag, focus after a delete, undo and redo, touch words. What
+  only Trash draws loads when it is drawn; what any page needs to have it
+  (its row in the sidebar, the two commands) is a raise of the page-bundle
+  budget. What stands is in `DESIGN-UI.md`, Trash.
 
 *Useful alone:* everything the CLI does, on the page.
-*Red without it:* component tests per item; `restore.test.ts` over Trash;
-`page-bundle.test.ts`; the whole UI suite, since `tokens.test.ts` reads every
-package.
+*Red without it:* component tests per item; `undo-trash.test.ts`;
+`page-bundle.test.ts`; the render test `trash.e2e.ts`, end to end in a browser;
+the whole UI suite, since `tokens.test.ts` reads every package.
 
 ### Phase 7. Families, then on by default (M)
 
