@@ -1,8 +1,8 @@
 {
-  "reason": "Unified host-stamped execution frame carrying authority, provenance, and operation-specific bypass grants (acting-family.ts, seed-reconcile.ts; +1 net export on @kb/operations for @kb/runtime-only hooks), finalized post-rankTx validation in BrowserStore and persistAttempt, and per-tx cached before/after + rank-order lock checks in @kb/model (exact measured deltas: cli-closure +11948 bytes, page-eager +6380 bytes).",
+  "reason": "Unified host-stamped execution frame carrying authority, provenance, and operation-specific bypass grants (acting-family.ts, seed-reconcile.ts; +1 net export on @kb/operations for @kb/runtime-only hooks), finalized post-rankTx validation in BrowserStore and persistAttempt, and per-tx cached before/after + rank-order lock checks in @kb/model (exact measured deltas on merged main: cli-closure +11948 bytes, page-eager +6190 bytes).",
   "raise": {
     "surface": { "@kb/operations": 1 },
     "cli-closure": { "bytes": 11948, "modules": 2 },
-    "page-eager": { "bytes": 6380 }
+    "page-eager": { "bytes": 6190 }
   }
 }
