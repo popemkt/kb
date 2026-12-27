@@ -1240,7 +1240,10 @@ in the same write. The CLI and MCP make the same moves with `node.update`
   the top or bottom of the scroller the page scrolls. Escape puts the rows
   down where they were, and so does the platform taking the touch away. Over
   a row being moved, or one under it, no line is shown and a drop moves
-  nothing. Each drop lands where its line was.
+  nothing. Each drop lands where its line was. A place off the outline can take
+  rows too: it says which node they go under (`dropPlaceProps`), and is lit,
+  with an edge, while a drop on it would land. [Trash's row](#trash) in the
+  sidebar is the one there is.
 - After a move, the rows moved stay selected where they landed when they
   are drawn there, else the selection goes to the row before where they
   were, as after Delete, and a toast says where they went; a move that
@@ -2417,6 +2420,12 @@ cannot be taken back.
   tap on it included, and Tab stops only at the selected row's. Once a row is gone the selection is on
   the one beside it. Trash offers no add row, in any view (`takesNewRows`):
   what is in it was put there.
+- **Its row in the sidebar** stands after the page's other places and before
+  what is pinned, while deletes go to Trash, or while something is in it where
+  they are final. Rows dragged onto it go there, first in it, as a delete puts
+  them, with Trash on or off ([a drag](#outline-editor-i1), `dropPlaceProps`). A row dragged from Trash to an
+  outline in another pane comes out of it where it is dropped. Both are moves, so
+  undo and redo take them as any other.
 - **A pane says it over the page** (`PaneTrash`), above the page's scroll, for
   whichever page shows the node: a canvas or a dashboard has it too. Over a node
   in Trash the bar reads _In Trash_, with Restore and Delete for good. A node

@@ -8,13 +8,16 @@
  *
  * Where a drop lands is `dropOver`'s, a function of the row under the
  * pointer and nothing else, so the line drawn and the move made are one
- * answer. The ghost and the line are drawn straight to the DOM: a pointer
+ * answer. Over a place off the outline that takes rows, such as Trash in the
+ * sidebar, it is `dropOn`'s, and the place is lit. The ghost and the line are drawn straight to the DOM: a pointer
  * moves many times a frame, and no row renders again while it does.
  */
 import {
   browserHost,
   type CarryPress,
+  dropPlaceAt,
   isProjectedRow,
+  lightDropPlace,
   nameIn,
   type MovePlace,
   type NodeMap,
@@ -54,7 +57,12 @@ export interface DropRow {
 /** Where a drop lands, the line that shows it, and the row it opens to show it. */
 export interface Drop {
   readonly place: MovePlace;
-  readonly line: { readonly top: number; readonly left: number; readonly right: number };
+  /** None on a place off the outline, which is lit instead (`dropPlaceAt`). */
+  readonly line: {
+    readonly top: number;
+    readonly left: number;
+    readonly right: number;
+  } | null;
   /** The row (its instance) whose children the rows join first, opened when it is closed. */
   readonly into: string | null;
 }
@@ -86,6 +94,12 @@ export function dropOver(row: DropRow, x: number, y: number): Drop {
     line: line(box.bottom, box.left),
     into: null,
   };
+}
+
+/** The drop on a place off the outline, which takes the rows first under its node; none when they are all there. */
+export function dropOn(nodeId: string, nodes: NodeMap, moved: ReadonlySet<string>): Drop | null {
+  if ([...moved].every((id) => nodes.get(id)?.parentId === nodeId)) return null;
+  return { place: { parent: nodeId, after: null }, line: null, into: null };
 }
 
 /** Whether `id` is one of `moved` or under one of them, where none of them can go. */
@@ -264,6 +278,7 @@ class RowDrag {
   private moved = new Set<string>();
   private ghost: HTMLElement | null = null;
   private line: HTMLElement | null = null;
+  private lit: Element | null = null;
   private dimmed: HTMLElement[] = [];
   private drop: Drop | null = null;
   private frame = 0;
@@ -349,29 +364,48 @@ class RowDrag {
     this.frame = window.requestAnimationFrame(this.scroll);
   }
 
-  /** Move the ghost to the pointer, and the line to where a drop there lands. */
+  /** Light `place`, and no other. */
+  private light(place: Element | null): void {
+    if (place === this.lit) return;
+    if (this.lit !== null) lightDropPlace(this.lit, false);
+    if (place !== null) lightDropPlace(place, true);
+    this.lit = place;
+  }
+
+  /** Move the ghost to the pointer, and show where a drop there lands. */
   private follow(): void {
     const { x, y } = this.pointer;
     const nodes = outlineNodes();
-    const row = rowAt(x, y, nodes, this.moved);
+    const aimed = dropPlaceAt(x, y);
+    const row = aimed === null ? rowAt(x, y, nodes, this.moved) : null;
     if (this.ghost !== null) {
       const at = ghostAt(this.pointer, row);
       this.ghost.style.transform = `translate(${at.x}px, ${at.y}px)`;
     }
-    const drop = row === null ? null : dropOver(row, x, y);
-    const lands =
-      drop !== null &&
-      row !== null &&
-      !underMoved(nodes, this.moved, row.id) &&
-      (drop.place.parent === null || !underMoved(nodes, this.moved, drop.place.parent));
-    this.drop = lands ? drop : null;
+    this.drop = this.landing(nodes, row, aimed?.nodeId ?? null);
+    this.light(this.drop === null ? null : (aimed?.place ?? null));
+    this.rule(this.drop?.line ?? null);
+  }
+
+  /** The drop over `row`, or on the place of node `on`; none where the rows moved cannot go. */
+  private landing(nodes: NodeMap, row: DropRow | null, on: string | null): Drop | null {
+    const { x, y } = this.pointer;
+    const under = (id: string) => underMoved(nodes, this.moved, id);
+    if (on !== null) return under(on) ? null : dropOn(on, nodes, this.moved);
+    if (row === null || under(row.id)) return null;
+    const drop = dropOver(row, x, y);
+    return drop.place.parent !== null && under(drop.place.parent) ? null : drop;
+  }
+
+  /** Draw the drop line at `at`, or none. */
+  private rule(at: Drop["line"]): void {
     if (this.line === null) return;
-    this.line.hidden = !lands;
-    if (!lands) return;
+    this.line.hidden = at === null;
+    if (at === null) return;
     Object.assign(this.line.style, {
-      top: `${drop.line.top}px`,
-      left: `${drop.line.left}px`,
-      width: `${Math.max(0, drop.line.right - drop.line.left)}px`,
+      top: `${at.top}px`,
+      left: `${at.left}px`,
+      width: `${Math.max(0, at.right - at.left)}px`,
     });
   }
 
@@ -396,6 +430,7 @@ class RowDrag {
   /** Take down what the drag drew. */
   private clear(): void {
     window.cancelAnimationFrame(this.frame);
+    this.light(null);
     this.ghost?.remove();
     this.line?.remove();
     for (const block of this.dimmed) block.style.opacity = "";
