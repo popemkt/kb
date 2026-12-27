@@ -11,6 +11,7 @@ import {
   SYSTEM_IDS,
   changedFields,
   extensionNameOf,
+  firstBool,
   isSysPrefixed,
   lockHolderLabel,
   lockOf,
@@ -217,14 +218,15 @@ function lockControlTxRefusal(
   holds: HoldsLock,
 ): ControlRefusal | null {
   const nodeOf: NodeReader = (id) => base.get(id);
-  const switchRefusal = (id: NodeId): ControlRefusal | null => {
-    if (caller === "unapproved" && !extensionHoldsLock(id, base, nodeOf)) return null;
+  const switchRefusal = (id: NodeId, releasesLocks: boolean): ControlRefusal | null => {
+    if (caller === "unapproved" && (!releasesLocks || !extensionHoldsLock(id, base, nodeOf)))
+      return null;
     return switchControlRefusal(id, nodeOf, caller);
   };
 
   for (const id of tx.deletes) {
     if (extensionNameOf(id) !== undefined) {
-      const refused = switchRefusal(id);
+      const refused = switchRefusal(id, true);
       if (refused !== null) return refused;
     }
     const lockRefused = lockNodeControlRefusal(id, nodeOf, holds);
@@ -242,7 +244,8 @@ function lockControlTxRefusal(
           ? SYSTEM_IDS.extensionEnabledField in next.props
           : changedFields(before, next).includes(SYSTEM_IDS.extensionEnabledField);
       if (touched) {
-        const refused = switchRefusal(next.id);
+        const setsOff = firstBool(SYSTEM_IDS.extensionEnabledField)(next.props) === false;
+        const refused = switchRefusal(next.id, setsOff);
         if (refused !== null) return refused;
       }
     }

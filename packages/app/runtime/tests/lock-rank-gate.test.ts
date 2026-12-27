@@ -9,19 +9,24 @@
  *   an unlocked sibling is appended) is allowed.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { Database } from "bun:sqlite";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { KbStore, onWire } from "@kb/contracts";
 import {
   SYSTEM_IDS,
+  canonicalJson,
+  canonicalJsonl,
   compareRootOrder,
   extensionNodeId,
   lockNodeId,
   present,
   type KbNode,
 } from "@kb/model";
+import { jsonlStorePath } from "@kb/store-jsonl";
+import { sqliteStorePath } from "@kb/store-sqlite";
 import { persistEffect } from "@kb/operations";
 import { CONTRACT_AT } from "@kb/test-kit";
 import { IN_PROCESS_WIRE, invokeReceiptEffect, kbRuntimeLayer } from "../src/index.ts";
@@ -43,6 +48,37 @@ async function openBackend(backend: StoreBackend) {
   const root = await mkdtemp(join(tmpdir(), `kb-lock-rank-${backend}-`));
   dirs.push(root);
   await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
+  return Effect.runPromise(openKbEffect(root).pipe(Effect.provide(bunFileSystemLayer)));
+}
+
+/**
+ * Open a seeded store, replace its node set with the seed plus `extraNodes`
+ * written straight to the files, so ranks the fixture leaves missing or tied
+ * reach the session un-repaired (a normal commit runs `rankTx`).
+ */
+async function openRawBackend(backend: StoreBackend, extraNodes: readonly KbNode[]) {
+  const root = await mkdtemp(join(tmpdir(), `kb-lock-rank-raw-${backend}-`));
+  dirs.push(root);
+  await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
+  const seed = await Effect.runPromise(openKbEffect(root).pipe(Effect.provide(bunFileSystemLayer)));
+  await Effect.runPromise(seed.store.closeEffect);
+  const extraIds = new Set(extraNodes.map((node) => node.id));
+  if (backend === "jsonl") {
+    const path = jsonlStorePath(root);
+    const current = (await readFile(path, "utf8"))
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line) as KbNode)
+      .filter((node) => !extraIds.has(node.id));
+    await writeFile(path, canonicalJsonl([...current, ...extraNodes]));
+  } else {
+    const db = new Database(sqliteStorePath(root));
+    const insert = db.prepare(
+      "INSERT INTO nodes (id, body) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body",
+    );
+    for (const node of extraNodes) insert.run(node.id, canonicalJson(node));
+    db.close();
+  }
   return Effect.runPromise(openKbEffect(root).pipe(Effect.provide(bunFileSystemLayer)));
 }
 
@@ -326,7 +362,7 @@ for (const backend of STORE_BACKENDS) {
       });
     });
 
-    test("a non-holder cannot move a locked child via node.update under an unlocked parent, while moving an unlocked sibling past a locked node still works when ranks are missing or tied", async () => {
+    test("a non-holder cannot move a locked child via node.update under an unlocked parent, while moving an unlocked sibling past a locked child still works", async () => {
       const ctx = await openBackend(backend);
       const lockedChild = makeNode(
         "c.l",
@@ -338,66 +374,9 @@ for (const backend of STORE_BACKENDS) {
       const unlockedChild = makeNode("c.u", "Unlocked child", {}, [], "c");
       const openParent = makeNode("p.u", "Open parent", {}, [lockedChild.id, unlockedChild.id]);
 
-      const unrankedLockedChild = makeNode("c.ul", "Unranked locked child", {
-        [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }],
-      });
-      const unrankedUnlockedChild = makeNode("c.uu", "Unranked unlocked child");
-      const unrankedParent = makeNode("p.unranked", "Unranked parent", {}, [
-        unrankedLockedChild.id,
-        unrankedUnlockedChild.id,
-      ]);
-
-      const tiedLockedChild = makeNode(
-        "c.tl",
-        "Tied locked child",
-        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
-        [],
-        "a",
-      );
-      const tiedUnlockedChild = makeNode("c.tu", "Tied unlocked child", {}, [], "a");
-      const tiedParent = makeNode("p.tied", "Tied parent", {}, [
-        tiedLockedChild.id,
-        tiedUnlockedChild.id,
-      ]);
-
-      // Unranked roots: a.unranked.l < b.unranked.u by id.
-      const unrankedLockedRoot = makeNode("a.unranked.l", "Unranked locked root", {
-        [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }],
-      });
-      const unrankedUnlockedRoot = makeNode("b.unranked.u", "Unranked unlocked root");
-
-      // Tied roots: a.tied.other ("a"), b.tied.l ("a"), c.tied.u ("b").
-      const tiedOtherRoot = makeNode("a.tied.other", "Tied other root", {}, [], "a");
-      const tiedLockedRoot = makeNode(
-        "b.tied.l",
-        "Tied locked root",
-        { [SYSTEM_IDS.locksField]: [{ t: "ref", v: LOCK_ID }] },
-        [],
-        "a",
-      );
-      const tiedUnlockedRoot = makeNode("c.tied.u", "Tied unlocked root", {}, [], "b");
-
       await Effect.runPromise(
         ctx.store.commitEffect(
-          {
-            upserts: lockFixture([
-              lockedChild,
-              unlockedChild,
-              openParent,
-              unrankedLockedChild,
-              unrankedUnlockedChild,
-              unrankedParent,
-              tiedLockedChild,
-              tiedUnlockedChild,
-              tiedParent,
-              unrankedLockedRoot,
-              unrankedUnlockedRoot,
-              tiedOtherRoot,
-              tiedLockedRoot,
-              tiedUnlockedRoot,
-            ]),
-            deletes: [],
-          },
+          { upserts: lockFixture([lockedChild, unlockedChild, openParent]), deletes: [] },
           { at: CONTRACT_AT },
         ),
       );
@@ -423,55 +402,102 @@ for (const backend of STORE_BACKENDS) {
       ]);
       expect(ctx.index.getNode(lockedChild.id)?.order).toBe("b");
 
-      // Moving an unlocked child past a locked child with missing ranks (repaired in the same write) MUST work.
+      // Moving an unlocked child past the locked child still works.
+      const movedUnlocked = await update({
+        id: unlockedChild.id,
+        parent: openParent.id,
+        position: 0,
+      });
+      expect(movedUnlocked.status).toBe("succeeded");
+      expect(ctx.index.getNode(openParent.id)?.children).toEqual([
+        unlockedChild.id,
+        lockedChild.id,
+      ]);
+    });
+
+    test("moving an unlocked sibling past a locked one works while missing or tied ranks are repaired in the same write", async () => {
+      const lockId = LOCK_ID;
+      const locked = (id: string, order?: string) =>
+        makeNode(id, id, { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lockId }] }, [], order);
+      const unlocked = (id: string, order?: string) => makeNode(id, id, {}, [], order);
+      const nodes: KbNode[] = [
+        ...lockFixture([]),
+        // Top-level missing ranks: l before u by compareRootOrder (id order).
+        locked("a.unranked.l"),
+        unlocked("b.unranked.u"),
+        // Top-level tied ranks: x and l share "a"; u moves before both and the tie repair rewrites l.
+        unlocked("a.tied.x", "a"),
+        locked("b.tied.l", "a"),
+        unlocked("c.tied.u", "c"),
+        // Children missing ranks.
+        locked("c.ul"),
+        unlocked("c.uu"),
+        makeNode("p.unranked", "p.unranked", {}, ["c.ul", "c.uu"]),
+        // Children tied ranks: x and l share "a"; z moves before both and the tie repair rewrites l.
+        unlocked("c.tx", "a"),
+        locked("c.tl", "a"),
+        unlocked("c.tz", "c"),
+        makeNode("p.tied", "p.tied", {}, ["c.tx", "c.tl", "c.tz"]),
+      ];
+      const ctx = await openRawBackend(backend, nodes);
+      const order = (id: string) => ctx.index.getNode(id)?.order;
+      // The raw set really carries missing and tied ranks, not already-repaired ones.
+      expect(order("c.ul")).toBeUndefined();
+      expect(order("c.uu")).toBeUndefined();
+      expect(order("a.unranked.l")).toBeUndefined();
+      expect(order("b.unranked.u")).toBeUndefined();
+      expect([order("c.tx"), order("c.tl")]).toEqual(["a", "a"]);
+      expect([order("a.tied.x"), order("b.tied.l")]).toEqual(["a", "a"]);
+
+      const update = (input: Record<string, unknown>) =>
+        Effect.runPromise(
+          invokeReceiptEffect(
+            ctx,
+            onWire(IN_PROCESS_WIRE, { id: "node.update", input, actor: "cli" }),
+          ).pipe(Effect.provide(kbRuntimeLayer(ctx))),
+        );
+
+      // Unranked child: moving u before l makes the store rank l in the same write.
       const movedUnrankedChild = await update({
-        id: unrankedUnlockedChild.id,
-        parent: unrankedParent.id,
+        id: "c.uu",
+        parent: "p.unranked",
         position: 0,
       });
       expect(movedUnrankedChild.status).toBe("succeeded");
-      expect(ctx.index.getNode(unrankedParent.id)?.children).toEqual([
-        unrankedUnlockedChild.id,
-        unrankedLockedChild.id,
-      ]);
+      expect(ctx.index.getNode("p.unranked")?.children).toEqual(["c.uu", "c.ul"]);
+      expect(order("c.ul")).toBeDefined();
 
-      // Moving an unlocked child past a locked child with tied ranks (repaired in the same write) MUST work.
-      const movedTiedChild = await update({
-        id: tiedUnlockedChild.id,
-        parent: tiedParent.id,
-        position: 0,
-      });
-      expect(movedTiedChild.status).toBe("succeeded");
-      expect(ctx.index.getNode(tiedParent.id)?.children).toEqual([
-        tiedUnlockedChild.id,
-        tiedLockedChild.id,
-      ]);
-
-      // Moving an unlocked root past an unranked locked root (repaired in the same write) MUST work.
+      // Unranked root: same, at the top level.
       const movedUnrankedRoot = await update({
-        id: unrankedUnlockedRoot.id,
+        id: "b.unranked.u",
         parent: null,
         position: 0,
       });
       expect(movedUnrankedRoot.status).toBe("succeeded");
-      const unrankedOrder = [unrankedLockedRoot.id, unrankedUnlockedRoot.id]
-        .map((id) => present(ctx.index.getNode(id), id))
-        .toSorted(compareRootOrder)
-        .map((n) => n.id);
-      expect(unrankedOrder).toEqual([unrankedUnlockedRoot.id, unrankedLockedRoot.id]);
+      expect(
+        ["a.unranked.l", "b.unranked.u"]
+          .map((id) => present(ctx.index.getNode(id), id))
+          .toSorted(compareRootOrder)
+          .map((n) => n.id),
+      ).toEqual(["b.unranked.u", "a.unranked.l"]);
+      expect(order("a.unranked.l")).toBeDefined();
 
-      // Moving an unlocked root past a tied locked root (repaired in the same write) MUST work.
-      const movedTiedRoot = await update({
-        id: tiedUnlockedRoot.id,
-        parent: null,
-        position: 0,
-      });
+      // Tied child: moving z before the tied pair repairs l's rank, still allowed.
+      const movedTiedChild = await update({ id: "c.tz", parent: "p.tied", position: 0 });
+      expect(movedTiedChild.status).toBe("succeeded");
+      expect(ctx.index.getNode("p.tied")?.children).toEqual(["c.tz", "c.tx", "c.tl"]);
+      expect(order("c.tl")).not.toBe("a");
+
+      // Tied root: moving u before the tied pair repairs l's rank, still allowed.
+      const movedTiedRoot = await update({ id: "c.tied.u", parent: null, position: 0 });
       expect(movedTiedRoot.status).toBe("succeeded");
-      const tiedOrder = [tiedOtherRoot.id, tiedLockedRoot.id, tiedUnlockedRoot.id]
-        .map((id) => present(ctx.index.getNode(id), id))
-        .toSorted(compareRootOrder)
-        .map((n) => n.id);
-      expect(tiedOrder).toEqual([tiedUnlockedRoot.id, tiedOtherRoot.id, tiedLockedRoot.id]);
+      expect(
+        ["a.tied.x", "b.tied.l", "c.tied.u"]
+          .map((id) => present(ctx.index.getNode(id), id))
+          .toSorted(compareRootOrder)
+          .map((n) => n.id),
+      ).toEqual(["c.tied.u", "a.tied.x", "b.tied.l"]);
+      expect(order("b.tied.l")).not.toBe("a");
     });
   });
 }

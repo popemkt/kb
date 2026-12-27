@@ -626,7 +626,8 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       "succeeded",
     );
 
-    // 2. Switching an extension that DOES hold a lock is refused for an unapproved agent, naming a person and why.
+    // 2. Switching an extension that DOES hold a lock is refused for an unapproved agent when the
+    // switch would release the locks, naming a person and why; switching it on does not release them.
     const switchLocked = await runAgent("extension.switch", { name: "kitty", on: false });
     expect(switchLocked).toMatchObject({
       status: "failed",
@@ -637,6 +638,19 @@ describe("authority lineage, caller classification, and host bypass grants", () 
       expect(switchLocked.message.toLowerCase()).toContain("person");
       expect(switchLocked.message.toLowerCase()).toContain("lock");
     }
+    const switchOnWhileOn = await runAgent("extension.switch", { name: "kitty", on: true });
+    expect(switchOnWhileOn.status).toBe("succeeded");
+    const offByCli = await invoke(ctx, {
+      id: "extension.switch",
+      input: { name: "kitty", on: false },
+      actor: "cli",
+    });
+    expect(offByCli.status).toBe("succeeded");
+    const switchOnAfterOff = await runAgent("extension.switch", { name: "kitty", on: true });
+    expect(switchOnAfterOff.status).toBe("succeeded");
+    expect((await runAgent("extension.switch", { name: "kitty", on: false })).status).toBe(
+      "failed",
+    );
 
     // 3. Running views.migrate with no locked legacy views succeeds for an unapproved agent (as on main).
     const migrateUnlocked = await runAgent("views.migrate", {});
