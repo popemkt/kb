@@ -85,23 +85,23 @@ describe("what a reference reads as", () => {
   });
 });
 
-describe("the state of what a token in text names", () => {
+describe("a token in text", () => {
   const read = (id: string, label?: string) => mentionReading({ id, label }, nodeOf);
 
-  test("live while the node is there, gone once it is deleted", () => {
-    expect(read("rob")).toEqual({ name: "Rob", state: "live" });
-    expect(read(GONE)).toEqual({ name: "deleted", state: "gone" });
-    expect(read(GONE, "Ghost")).toEqual({ name: "Ghost", state: "gone" });
+  test("names a node, there or deleted since", () => {
+    expect(read("rob")).toEqual({ name: "Rob", words: false });
+    expect(read(GONE)).toEqual({ name: "deleted", words: false });
+    expect(read(GONE, "Ghost")).toEqual({ name: "Ghost", words: false });
   });
 
-  test("words when it never named a node", () => {
-    expect(read("Reading list")).toEqual({ name: "Reading list", state: "words" });
-    expect(read("Reading list", "books")).toEqual({ name: "books", state: "words" });
+  test("is words when it never named a node", () => {
+    expect(read("Reading list")).toEqual({ name: "Reading list", words: true });
+    expect(read("Reading list", "books")).toEqual({ name: "books", words: true });
   });
 
-  test("gone for a token kb wrote of a reference it holds, whatever the id", () => {
+  test("names a node when kb wrote it of a reference it holds, whatever the id", () => {
     expect(mentionSpans(goneMention(GIVEN)).map((token) => mentionReading(token, nodeOf))).toEqual([
-      { name: "deleted", state: "gone" },
+      { name: "deleted", words: false },
     ]);
   });
 });

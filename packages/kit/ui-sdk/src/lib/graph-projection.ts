@@ -16,12 +16,14 @@ import {
   isChipTag,
   isContextualRef,
   isScaffolding,
+  movesTrash,
   type NodeLike,
   refName,
   refStateOf,
   shownNodeOf,
   StoreState,
   type StoreTx,
+  trashedIn,
   typeRefsOf,
 } from "@kb/model";
 import { ReadMemo } from "@kb/query";
@@ -162,10 +164,17 @@ function repainted(before: TagPalette, after: TagPalette): string[] {
   return [...after].filter(([tag, color]) => before.get(tag) !== color).map(([tag]) => tag);
 }
 
+/** Whether two maps hold the same values by the same keys. */
+function sameEntries(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+  return a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
+}
+
 /** The rows of a whole graph, kept as it moves. */
 export class GraphProjection {
   #wire: readonly WireNode[] = [];
   #graph = new StoreState();
+  /** What is in Trash (`trashedIn`): one map until something goes in or comes out. */
+  #trashed: ReadonlyMap<string, string> = new Map();
   #rows = new RowMap();
   #palette: TagPalette = new Map();
   /** Each id named as a kind → what its chip says, or null where no chip shows it. */
@@ -242,7 +251,7 @@ export class GraphProjection {
       const node = this.#graph.get(id);
       rows.set(id, node && kept(rowOf(node, this.#graph, this.#definitions), from));
     }
-    this.#rows = this.#rows.followedBy(rows, wire);
+    this.#rows = this.#rows.followedBy(rows, wire, this.#trashed);
     return this.#rows;
   }
 
@@ -266,8 +275,10 @@ export class GraphProjection {
     const templates = this.#templates.forget(moved);
     const references = this.#references.forget(moved);
     const tagWas = moved.some((id) => isTag(this.#graph.get(id)));
+    const made = tx.upserts.some(({ id }) => !this.#graph.has(id));
     this.#wire = wire;
     this.#graph.apply(tx);
+    if (movesTrash(this.#trashed, { written: moved, made })) this.#readTrash();
     const palette = tagWas || tx.upserts.some(isTag) ? tagPalette(wire) : this.#palette;
     const painted = repainted(this.#palette, palette);
     this.#palette = palette;
@@ -282,10 +293,17 @@ export class GraphProjection {
     };
   }
 
+  /** Read what is in Trash again, and keep the map it was where that is the same. */
+  #readTrash(): void {
+    const now = trashedIn(this.#graph);
+    if (!sameEntries(this.#trashed, now)) this.#trashed = now;
+  }
+
   /** Hold no graph again. */
   #forget(): void {
     this.#wire = [];
     this.#graph = new StoreState();
+    this.#trashed = new Map();
     this.#rows = new RowMap();
     this.#palette = new Map();
     this.#chips.clear();
