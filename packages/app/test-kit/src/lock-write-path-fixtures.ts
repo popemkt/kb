@@ -20,7 +20,16 @@ import {
   type KbContext,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, byNodeId, canonicalJsonl, lockNodeId, present, type KbNode } from "@kb/model";
+import {
+  LOCK_KEEPS_OPTION_IDS,
+  SYSTEM_IDS,
+  byNodeId,
+  canonicalJsonl,
+  extensionNodeId,
+  lockNodeId,
+  present,
+  type KbNode,
+} from "@kb/model";
 import { invokeReceiptWith, isomorphicActions } from "@kb/operations";
 import { makeKernel } from "@kb/plugin";
 import {
@@ -69,6 +78,7 @@ export default definePlugin({
     act("edit", ({ id, text }) => invokeAction("node.update", { id, text })),
     act("trash", ({ id }) => invokeAction("node.update", { id, parent: ${JSON.stringify(SYSTEM_IDS.trash)} })),
     act("restore", ({ id, to }) => invokeAction("node.restore", { id, ...(to === undefined ? {} : { to }) })),
+    act("remove", ({ id }) => invokeAction("node.delete", { id })),
     act("callRival", ({ id, text }) => invokeAction("ext.rival.tamper", { id, text })),
   ], (entry) => ctx.contribute(ActionPoint, entry), { discard: true }),
 });`;
@@ -122,6 +132,114 @@ export interface LockFixture {
   readonly unlockedId: string;
   readonly originalText: string;
 }
+
+const aspectRef = (v: string) => ({ t: "ref" as const, v });
+const aspectStr = (v: string) => ({ t: "str" as const, v });
+/** Nodes and locks covering the four aspects, a field-level value lock, and Trash provenance. */
+export const aspectFixture = (ctx: LockFixture["ctx"]) =>
+  Effect.gen(function* () {
+    const kitty = extensionNodeId("kitty");
+    const lockIds = {
+      children: "sys.lock.kitty.aspectChildren",
+      fields: "sys.lock.kitty.aspectFields",
+      values: "sys.lock.kitty.aspectValues",
+      fieldValue: "sys.lock.kitty.aspectFieldValue",
+      allValues: "sys.lock.kitty.aspectAllValues",
+    };
+    const lock = (
+      id: string,
+      keeps: readonly ("children" | "fields" | "values")[],
+      fields?: readonly string[],
+    ) =>
+      mkNode(id, id, {
+        [SYSTEM_IDS.typeField]: [aspectRef(SYSTEM_IDS.lockTag)],
+        [SYSTEM_IDS.lockHolderField]: [aspectRef(kitty)],
+        [SYSTEM_IDS.lockKeepsField]: keeps.map((aspect) =>
+          aspectRef(LOCK_KEEPS_OPTION_IDS[aspect]),
+        ),
+        ...(fields === undefined
+          ? {}
+          : { [SYSTEM_IDS.lockFieldsField]: fields.map((field) => aspectRef(field)) }),
+      });
+    const field = (id: string, text: string) =>
+      mkNode(id, text, { [SYSTEM_IDS.typeField]: [aspectRef(SYSTEM_IDS.field)] });
+    yield* commitFixtureNodes(ctx, [
+      lock(lockIds.children, ["children"]),
+      lock(lockIds.fields, ["fields"]),
+      lock(lockIds.values, ["values"], ["f.amount"]),
+      lock(lockIds.fieldValue, ["values"]),
+      lock(lockIds.allValues, ["values"]),
+      field("f.amount", "amount"),
+      field("f.aspect", "aspect"),
+      field("f.note", "note"),
+      field("f.other", "other"),
+      mkNode("f.tracked", "tracked", {
+        [SYSTEM_IDS.typeField]: [aspectRef(SYSTEM_IDS.field)],
+        [SYSTEM_IDS.locksValuesField]: [aspectRef(lockIds.fieldValue)],
+      }),
+      mkNode(
+        "n.children",
+        "Children locked",
+        {
+          [SYSTEM_IDS.locksField]: [aspectRef(lockIds.children)],
+        },
+        ["n.children.kid"],
+      ),
+      mkNode("n.children.kid", "Kid"),
+      mkNode("n.fields", "Fields locked", {
+        [SYSTEM_IDS.locksField]: [aspectRef(lockIds.fields)],
+        "f.aspect": [aspectStr("kept")],
+      }),
+      mkNode("n.values", "Values locked", {
+        [SYSTEM_IDS.locksField]: [aspectRef(lockIds.values)],
+        "f.amount": [{ t: "num", v: 1 }],
+      }),
+      mkNode("n.field", "Field locked", { "f.tracked": [aspectStr("value")] }),
+      mkNode("n.noField", "No field", { "f.other": [aspectStr("other")] }),
+      mkNode("n.prov", "Provenance", {
+        [SYSTEM_IDS.locksField]: [aspectRef(lockIds.allValues)],
+        "f.note": [aspectStr("note")],
+      }),
+      mkNode("n.wrapChildren", "Wrap children", {}, ["n.deepChildren"]),
+      mkNode(
+        "n.deepChildren",
+        "Deep children",
+        {
+          [SYSTEM_IDS.locksField]: [aspectRef(lockIds.children)],
+        },
+        ["n.deepChildren.kid"],
+      ),
+      mkNode("n.deepChildren.kid", "Deep kid"),
+      mkNode("n.wrapFields", "Wrap fields", {}, ["n.deepFields"]),
+      mkNode("n.deepFields", "Deep fields", {
+        [SYSTEM_IDS.locksField]: [aspectRef(lockIds.fields)],
+        "f.aspect": [aspectStr("x")],
+      }),
+      mkNode("n.wrapValues", "Wrap values", {}, ["n.deepValues"]),
+      mkNode("n.deepValues", "Deep values", {
+        [SYSTEM_IDS.locksField]: [aspectRef(lockIds.values)],
+        "f.amount": [{ t: "num", v: 1 }],
+      }),
+      mkNode("n.wrapField", "Wrap field", {}, ["n.deepField"]),
+      mkNode("n.deepField", "Deep field", { "f.tracked": [aspectStr("v")] }),
+    ]);
+    return {
+      targets: {
+        children: "n.children",
+        fields: "n.fields",
+        values: "n.values",
+        field: "n.field",
+      } as const,
+      wrappers: {
+        children: { wrapper: "n.wrapChildren", deep: "n.deepChildren" },
+        fields: { wrapper: "n.wrapFields", deep: "n.deepFields" },
+        values: { wrapper: "n.wrapValues", deep: "n.deepValues" },
+        field: { wrapper: "n.wrapField", deep: "n.deepField" },
+      } as const,
+      noField: "n.noField",
+      prov: "n.prov",
+    };
+  });
 
 export interface StoreSnapshot {
   readonly fingerprint: string | null;

@@ -287,8 +287,9 @@ function graphRefusal(
  * Build the synchronous single-gate lock validator over a finalized delta
  * (`applied` against `base`). Re-reads the live execution frame on every call
  * so an in-flight write loses authority and grants the instant its action
- * exits, and passes the pre-repair `authored` delta so `lockTxRefusal` can
- * distinguish a benign rank repair from moving a locked node.
+ * exits, and passes the caller's `authored` delta so `lockTxRefusal` can
+ * distinguish a benign rank repair from moving a locked node and judge the
+ * caller's own Trash provenance edits apart from the commit's.
  */
 const makeCommitValidator = Effect.fnUntraced(function* (
   ctx: KbContext<NodeIndex>,
@@ -376,7 +377,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
       ? chosen
       : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
   const finalized = rankTx(stored, write);
-  const validate = yield* makeCommitValidator(ctx, call, options, write);
+  const validate = yield* makeCommitValidator(ctx, call, options, tx);
   const gated = validate(finalized, stored);
   if (gated !== null) return yield* gated;
   if (systemWrites === "checked") {

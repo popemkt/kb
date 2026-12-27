@@ -896,10 +896,13 @@ type PropValue =
     `fields` keeps the set of fields carried (`keys with values ∪
 templateFieldsOf(tags)`, so filling or clearing a templated slot is
     allowed); `values` keeps the values of the covered fields. Every aspect
-    ignores `updatedAt`, `sys.f.type` (`node`'s), the attachment fields, and
-    the three Trash provenance fields the commit writes (`TRASH_FIELDS`):
-    what the commit says of where a node was in Trash is not a change by the
-    caller.
+    ignores `updatedAt`, `sys.f.type` (`node`'s), and the attachment fields.
+    Removing a node — deleting it or moving it into Trash — is refused when
+    any unheld lock protects any of its parts, alone or in a cascade; a
+    field-level `sys.f.locks.values` lock stops a removal only when the node
+    holds a value of that field. For the three Trash provenance fields
+    (`TRASH_FIELDS`), the caller's writes are judged while the commit's own
+    additions and clearing are not a change by the caller.
   - Attachments: `sys.f.locks` (on any node, for that node),
     `sys.f.locks.tagged` (on a tag, for every node of that tag via
     `tagChains(nodeOf).kindsOf` so extending tags inherit it), and

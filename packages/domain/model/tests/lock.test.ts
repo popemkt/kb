@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   LOCK_KEEPS_OPTION_IDS,
   SYSTEM_IDS,
+  TRASH_FIELDS,
   StoreState,
   extensionNodeId,
   fieldValueLockOf,
@@ -22,6 +23,8 @@ import {
 const AT = "2026-12-15T00:00:00.000Z";
 const KITTY = extensionNodeId("kitty");
 const OTHER = extensionNodeId("other");
+const refValue = (id: NodeId): PropValue => ({ t: "ref", v: id });
+const strValue = (v: string): PropValue => ({ t: "str", v });
 
 function node(
   id: NodeId,
@@ -849,6 +852,158 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
         stored,
       ),
     ).toMatchObject({ rule: "kept", id: locked.id, part: "place", holder: KITTY });
+  });
+});
+
+describe("lockTxRefusal — removals of any protected part and Trash provenance", () => {
+  test("a removal is refused when an unheld lock protects any part, or a held value", () => {
+    const childrenLock = lockNode("sys.lock.kitty.children", KITTY, ["children"]);
+    const fieldsLock = lockNode("sys.lock.kitty.fields", KITTY, ["fields"]);
+    const valuesLock = lockNode("sys.lock.kitty.values", KITTY, ["values"], {
+      fields: ["f.amount"],
+    });
+    const fieldLock = lockNode("sys.lock.kitty.field", KITTY, ["values"]);
+    const fieldDef = node("f.tracked", "tracked", {
+      [SYSTEM_IDS.typeField]: [refValue(SYSTEM_IDS.field)],
+      [SYSTEM_IDS.locksValuesField]: [refValue(fieldLock.id)],
+    });
+    const childNode = node(
+      "n.child",
+      "Children locked",
+      { [SYSTEM_IDS.locksField]: [refValue(childrenLock.id)] },
+      ["n.kid"],
+    );
+    const fieldsNode = node("n.fields", "Fields locked", {
+      [SYSTEM_IDS.locksField]: [refValue(fieldsLock.id)],
+      "f.aspect": [strValue("kept")],
+    });
+    const valuesNode = node("n.values", "Values locked", {
+      [SYSTEM_IDS.locksField]: [refValue(valuesLock.id)],
+      "f.amount": [{ t: "num", v: 1 }],
+    });
+    const trackedNode = node("n.tracked", "Tracked", { "f.tracked": [strValue("value")] });
+    const untrackedNode = node("n.untracked", "Untracked", { "f.other": [strValue("other")] });
+    const nodeOf = graph(
+      node(KITTY, "Kitty"),
+      childrenLock,
+      fieldsLock,
+      valuesLock,
+      fieldLock,
+      fieldDef,
+      childNode,
+      node("n.kid"),
+      fieldsNode,
+      valuesNode,
+      trackedNode,
+      untrackedNode,
+    );
+
+    expect(lockTxRefusal({ upserts: [], removes: [childNode.id] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: childNode.id,
+      part: "children",
+    });
+    expect(lockTxRefusal({ upserts: [], removes: [fieldsNode.id] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: fieldsNode.id,
+      part: "fields",
+    });
+    expect(lockTxRefusal({ upserts: [], removes: [valuesNode.id] }, nodeOf, PERSON)).toMatchObject({
+      rule: "kept",
+      id: valuesNode.id,
+      part: "value",
+      field: "f.amount",
+    });
+    expect(lockTxRefusal({ upserts: [], removes: [trackedNode.id] }, nodeOf, PERSON)).toMatchObject(
+      { rule: "kept", id: trackedNode.id, part: "value", field: "f.tracked" },
+    );
+    // A field-level value lock on a field the node does not carry blocks nothing.
+    expect(lockTxRefusal({ upserts: [], removes: [untrackedNode.id] }, nodeOf, PERSON)).toBeNull();
+    // The holder may remove every aspect.
+    for (const id of [childNode.id, fieldsNode.id, valuesNode.id, trackedNode.id]) {
+      expect(lockTxRefusal({ upserts: [], removes: [id] }, nodeOf, AS_KITTY)).toBeNull();
+    }
+  });
+
+  test("caller-changing Trash provenance is judged, while commit adding or clearing it is free", () => {
+    const valuesLock = lockNode("sys.lock.kitty.values", KITTY, ["values"]);
+    const trashed = node("n.trashed", "Trashed", {
+      [SYSTEM_IDS.locksField]: [refValue(valuesLock.id)],
+      "f.value": [strValue("held")],
+      [SYSTEM_IDS.trashAtField]: [strValue("2026-01-01")],
+      [SYSTEM_IDS.trashFromField]: [refValue("p")],
+      [SYSTEM_IDS.trashRankField]: [strValue("a")],
+    });
+    const plain = node("n.plain", "Plain", {
+      [SYSTEM_IDS.locksField]: [refValue(valuesLock.id)],
+      "f.value": [strValue("held")],
+    });
+    const parent = node("p", "Parent");
+    const nodeOf = graph(node(KITTY, "Kitty"), valuesLock, trashed, parent);
+    const nodeOfPlain = graph(node(KITTY, "Kitty"), valuesLock, plain);
+
+    const edited = {
+      ...trashed,
+      props: { ...trashed.props, [SYSTEM_IDS.trashAtField]: [strValue("2001-02-03")] },
+    };
+    expect(
+      lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, PERSON, undefined, {
+        upserts: [edited],
+        deletes: [],
+      }),
+    ).toMatchObject({
+      rule: "kept",
+      id: trashed.id,
+      part: "value",
+      field: SYSTEM_IDS.trashAtField,
+    });
+    expect(
+      lockTxRefusal({ upserts: [edited], removes: [] }, nodeOf, AS_KITTY, undefined, {
+        upserts: [edited],
+        deletes: [],
+      }),
+    ).toBeNull();
+
+    // The commit adds provenance to a node the caller wrote without it.
+    const added = {
+      ...plain,
+      props: { ...plain.props, [SYSTEM_IDS.trashAtField]: [strValue("2026-12-27")] },
+    };
+    expect(
+      lockTxRefusal({ upserts: [added], removes: [] }, nodeOfPlain, PERSON, undefined, {
+        upserts: [plain],
+        deletes: [],
+      }),
+    ).toBeNull();
+
+    // The commit clears provenance the caller left as it was.
+    const cleared = {
+      ...trashed,
+      props: Object.fromEntries(
+        Object.entries(trashed.props).filter(([field]) => !TRASH_FIELDS.includes(field)),
+      ),
+    };
+    expect(
+      lockTxRefusal({ upserts: [cleared], removes: [] }, nodeOf, PERSON, undefined, {
+        upserts: [trashed],
+        deletes: [],
+      }),
+    ).toBeNull();
+
+    // The UI's value lookup says these fields are locked too, by a node lock or a field lock.
+    expect(fieldValueLockOf(trashed, SYSTEM_IDS.trashAtField, nodeOf)).toMatchObject({
+      id: valuesLock.id,
+    });
+    const trashFieldLock = lockNode("sys.lock.kitty.trashField", KITTY, ["values"]);
+    const trashFieldDef = node(SYSTEM_IDS.trashAtField, "Trash since", {
+      [SYSTEM_IDS.typeField]: [refValue(SYSTEM_IDS.field)],
+      [SYSTEM_IDS.locksValuesField]: [refValue(trashFieldLock.id)],
+    });
+    const bare = node("n.bare", "Bare", { [SYSTEM_IDS.trashAtField]: [strValue("held")] });
+    const fieldLockOf = graph(node(KITTY, "Kitty"), trashFieldLock, trashFieldDef, bare);
+    expect(fieldValueLockOf(bare, SYSTEM_IDS.trashAtField, fieldLockOf)).toMatchObject({
+      id: trashFieldLock.id,
+    });
   });
 });
 

@@ -735,6 +735,14 @@ export const OFF_GRAPH = {
 export const RESTRICTED_SYMBOLS: Readonly<
   Record<string, Readonly<Record<string, readonly string[]>>>
 > = {
+  // Raw store-port methods are not imports, so symbol-consumers also checks
+  // their syntax-tree uses (`store.x()`, `store["x"]()`, `const { x } = store`)
+  // against this file allowlist.
+  "@kb/contracts": {
+    commitEffect: ["application/operations/src/session.ts"],
+    fillEffect: ["app/runtime/src/store-selection.ts"],
+    removeEffect: ["app/runtime/src/store-selection.ts"],
+  },
   "@kb/operations": {
     reconcileSeedEffect: ["@kb/runtime"],
     installAsyncFrameCarrier: ["@kb/runtime"],
