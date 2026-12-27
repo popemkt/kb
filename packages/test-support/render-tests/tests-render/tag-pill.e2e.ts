@@ -112,14 +112,15 @@ function hitAt(loc: Locator, dxRatio: number) {
  * Move from outside the pill straight onto the visible `#` mark and press
  * after `waitMs` (0 ms or 33 ms): Remove must NOT be the hit target while
  * unarmed, the tag must stay on the node, and pressing the visible `#` must
- * navigate to the tag. Returns via `page.goBack()` so the caller stays on the
- * same page without paying another full SPA boot.
+ * navigate to the tag. When `returnBack` is true, returns via `page.goBack()`
+ * so the caller stays on the same page without paying another full SPA boot.
  */
 async function assertQuickHashPressNeverRemoves(
   page: Page,
   request: APIRequestContext,
   target: QuickPressCase,
   waitMs = 0,
+  returnBack = true,
 ) {
   const { selector, nodeId, tagId } = target;
   const chip = page.locator(selector);
@@ -151,10 +152,16 @@ async function assertQuickHashPressNeverRemoves(
     );
   });
 
-  await page.mouse.move(markBox.x + markBox.width / 2, markBox.y + markBox.height / 2);
-  if (waitMs > 0) await page.waitForTimeout(waitMs);
-  await page.mouse.down();
-  await page.mouse.up();
+  const cx = markBox.x + markBox.width / 2;
+  const cy = markBox.y + markBox.height / 2;
+  if (waitMs === 0) {
+    await page.mouse.click(cx, cy);
+  } else {
+    await page.mouse.move(cx, cy);
+    await page.waitForTimeout(waitMs);
+    await page.mouse.down();
+    await page.mouse.up();
+  }
 
   await expect(page).toHaveURL(new RegExp(`/node/${tagId}$`));
   expect(await tagsOf(request, nodeId)).toContain(tagId);
@@ -162,11 +169,11 @@ async function assertQuickHashPressNeverRemoves(
     () => (window as unknown as { __tpHits?: { isRemove: boolean }[] }).__tpHits ?? [],
   );
   for (const hit of hits) expect(hit.isRemove).toBe(false);
-  await page.goBack();
+  if (returnBack) await page.goBack();
 }
 
 for (const motion of ["no-preference", "reduce"] as const) {
-  test(`quick press on visible hash navigates instead of removing under ${motion} motion, and visible remove + Undo work across title, inline, cards, and detail`, async ({
+  test(`quick press on title and inline hash navigates instead of removing under ${motion} motion, and visible remove + Undo work`, async ({
     page,
     request,
   }) => {
@@ -177,56 +184,24 @@ for (const motion of ["no-preference", "reduce"] as const) {
       if (msg.type() === "error") errors.push(msg.text());
     });
 
-    const pages: readonly { readonly url: string; readonly targets: readonly QuickPressCase[] }[] =
-      [
-        {
-          url: "/node/tp.cards",
-          targets: [
-            {
-              selector:
-                '[data-node-id="tp.card"] [data-tag-chip]:has([aria-label="Go to tag group"])',
-              nodeId: "tp.card",
-              tagId: "tp.group",
-            },
-          ],
-        },
-        {
-          url: "/node/tp.detail",
-          targets: [
-            {
-              selector:
-                '[data-detail-page="tp.detail.item"] [data-tag-chip]:has([aria-label="Go to tag group"])',
-              nodeId: "tp.detail.item",
-              tagId: "tp.group",
-            },
-          ],
-        },
-        {
-          url: "/node/tp.stuff",
-          targets: [
-            {
-              selector:
-                '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
-              nodeId: "tp.stuff",
-              tagId: "tp.group",
-            },
-            {
-              selector:
-                '[data-node-id="tp.inline"] [data-tag-chip]:has([aria-label="Go to tag member"])',
-              nodeId: "tp.inline",
-              tagId: "tp.member",
-            },
-          ],
-        },
-      ];
+    const targets: readonly QuickPressCase[] = [
+      {
+        selector: '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
+        nodeId: "tp.stuff",
+        tagId: "tp.group",
+      },
+      {
+        selector: '[data-node-id="tp.inline"] [data-tag-chip]:has([aria-label="Go to tag member"])',
+        nodeId: "tp.inline",
+        tagId: "tp.member",
+      },
+    ];
 
     // Both immediate (0 ms) and 33 ms presses land on Go, never Remove, even with reduced motion.
-    for (const group of pages) {
-      await page.goto(group.url);
-      for (const target of group.targets) {
-        await assertQuickHashPressNeverRemoves(page, request, target, 0);
-        await assertQuickHashPressNeverRemoves(page, request, target, 33);
-      }
+    await page.goto("/node/tp.stuff");
+    for (const target of targets) {
+      await assertQuickHashPressNeverRemoves(page, request, target, 0);
+      await assertQuickHashPressNeverRemoves(page, request, target, 33);
     }
 
     // Already back on `/node/tp.stuff`: hovering past the safety delay makes Remove
@@ -256,6 +231,34 @@ for (const motion of ["no-preference", "reduce"] as const) {
     await expect.poll(() => tagsOf(request, "tp.stuff")).toEqual(["tp.group", "tp.extra"]);
 
     expect(errors.filter((e) => e.includes("cannot be a descendant of <button>"))).toEqual([]);
+  });
+
+  test(`quick press on card and detail hash navigates instead of removing under ${motion} motion`, async ({
+    page,
+    request,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await seed(request);
+
+    const card: QuickPressCase = {
+      selector: '[data-node-id="tp.card"] [data-tag-chip]:has([aria-label="Go to tag group"])',
+      nodeId: "tp.card",
+      tagId: "tp.group",
+    };
+    const detail: QuickPressCase = {
+      selector:
+        '[data-detail-page="tp.detail.item"] [data-tag-chip]:has([aria-label="Go to tag group"])',
+      nodeId: "tp.detail.item",
+      tagId: "tp.group",
+    };
+
+    await page.goto("/node/tp.cards");
+    await assertQuickHashPressNeverRemoves(page, request, card, 0, true);
+    await assertQuickHashPressNeverRemoves(page, request, card, 33, false);
+
+    await page.goto("/node/tp.detail");
+    await assertQuickHashPressNeverRemoves(page, request, detail, 0, true);
+    await assertQuickHashPressNeverRemoves(page, request, detail, 33, false);
   });
 }
 

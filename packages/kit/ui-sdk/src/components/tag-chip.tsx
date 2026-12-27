@@ -87,7 +87,7 @@ export interface TagChipProps {
  * reduced-motion rules never shorten it: a quick press landing on `#` as the
  * pointer arrives always reaches Go instead of accidentally removing the tag.
  */
-const REMOVE_ARM_DELAY_MS = 150;
+const REMOVE_ARM_DELAY_MS = 200;
 
 function useRemoveArm(enabled: boolean) {
   const [armed, setArmed] = useState(false);
