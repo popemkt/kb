@@ -637,6 +637,19 @@ describe("ext.check.audit", () => {
     expect(await kinds("tag.rule", homeless)).toEqual(["home-broken"]);
   });
 
+  test("a query by text in Trash is not ref-by-text, and a field there gives up its name", async () => {
+    const byText = '[:find ?n :where [?n :node/text "todo"]]';
+    const input = fixture();
+    // They stand first, as what is older does.
+    input.nodes.unshift(
+      node("q.gone", "Old", { "sys.f.query": [{ t: "str", v: byText }] }),
+      typed("f.gone", "home", "sys.field"),
+    );
+    expect((await audit(input)).map((finding) => finding.kind)).toContain("ref-by-text");
+    input.nodes.push({ ...node(SYSTEM_IDS.trash, "Trash"), children: ["q.gone", "f.gone"] });
+    expect(await audit(input)).toEqual([]);
+  });
+
   test("audit is pure", () => {
     const input = fixture();
     const { ctx, log } = fixtureContext(input.nodes);

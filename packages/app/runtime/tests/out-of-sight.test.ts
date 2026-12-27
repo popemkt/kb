@@ -167,7 +167,40 @@ describe.each([...STORE_BACKENDS])("what is in Trash, over a %s store", (backend
     // A view opened by its id is drawn wherever it is.
     expect(await md({ id: "v.gone" })).toContain("n.live");
     const drawn = await ask("ext.canvas.diagram", { query: TASKS, name: "Map" });
-    expect(drawn.items).toBe(1);
+    expect(drawn).toMatchObject({ items: 1, reported: [] });
+  });
+
+  test("is not the one of two nodes naming a view that its text is shown for", async () => {
+    const naming = (id: string): NodeInput => ({
+      id,
+      text: id,
+      props: [{ field: SYSTEM_IDS.viewsField, value: ref("v.table") }],
+    });
+    const { ask, md } = await opened(
+      {
+        id: "v.table",
+        text: "Table",
+        props: [{ field: SYSTEM_IDS.viewField, value: ref(viewOptionId("graph.tree")) }],
+      },
+      naming("h.live"),
+      naming("h.gone"),
+    );
+    expect(await md({ id: "v.table" })).not.toContain("h.live");
+    await ask("node.update", { id: "h.gone", parent: trash });
+    expect(await md({ id: "v.table" })).toContain("h.live");
+  });
+
+  test("counts in no extension's impact as a node that names what it seeds", async () => {
+    const { ask } = await opened({ id: "n.names", text: `like [[${viewOptionId("graph.tree")}]]` });
+    const views = async () => {
+      const { degrades } = await ask("extension.impact", { name: "graph", on: false });
+      return (degrades as { kind: string; count: number }[]).find(({ kind }) => kind === "view")
+        ?.count;
+    };
+    const before = await views();
+    if (before === undefined) throw new Error("no view of the graph family is named");
+    await ask("node.update", { id: "n.names", parent: trash });
+    expect((await views()) ?? 0).toBe(before - 1);
   });
 
   test("is in no generated doc, and a docs view there writes none", async () => {
@@ -175,10 +208,23 @@ describe.each([...STORE_BACKENDS])("what is in Trash, over a %s store", (backend
       id,
       text,
       props: Object.entries(
-        docsViewProps({ query: TASKS, template: "rules", output: `docs/${text}.md` }),
+        docsViewProps({
+          query: TASKS,
+          template: text === "todos" ? "todos" : "rules",
+          output: `docs/${text}.md`,
+        }),
       ).flatMap(([key, values]) => values.map((value) => ({ field: key, value }))),
     });
-    const { ask } = await opened(docs("v.rules", "rules"), docs("v.gone", "gone"));
+    const { ask } = await opened(
+      docs("v.rules", "rules"),
+      docs("v.gone", "gone"),
+      docs("v.todos", "todos"),
+      {
+        id: "n.doing",
+        text: "a task",
+        props: [is("t.task"), { field: "f.new", value: str("doing") }],
+      },
+    );
     await ask("node.update", { id: "v.gone", parent: trash });
     const { written } = await ask("ext.docs.materialize", {});
     expect((written as { view: string }[]).map(({ view }) => view)).toContain("rules");
@@ -187,6 +233,8 @@ describe.each([...STORE_BACKENDS])("what is in Trash, over a %s store", (backend
     expect(rules).toContain("apple, live");
     expect(rules).toContain("GAP: live");
     expect(rules).not.toContain("gone");
+    // Its status is a field's whose name one in Trash has too.
+    expect(await readFile(join(root, "docs/todos.md"), "utf8")).toContain("doing");
   });
 
   test("is on no path between two nodes, but one of its ends", async () => {

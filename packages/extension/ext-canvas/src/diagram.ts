@@ -148,7 +148,7 @@ const querySpecEffect = Effect.fn("ext.canvas.diagram.query")(function* (
     },
     reported: ids
       .filter((id) => !shown.has(id))
-      .map((id) => `${id} is scaffolding the graph elides: not drawn`),
+      .map((id) => `${id} is scaffolding or in Trash, which the graph elides: not drawn`),
   };
 });
 

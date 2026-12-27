@@ -1,0 +1,6 @@
+{
+  "reason": "The types an extension is written against, which the command carries as text, say which nodes a docs template's `shown` holds and which it does not, and a diagram says that a node it did not draw may be in Trash. 2,679,227 bytes from 2,679,118 in the command's eager graph.",
+  "raise": {
+    "cli-closure": { "bytes": 109 }
+  }
+}
