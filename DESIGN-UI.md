@@ -4544,9 +4544,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   and the zoom are: kept in `localStorage` (`kb-recent`, in the
   `loadIdSet` encoding, in order), never written to the store, so the CLI
   and MCP never read it and viewing a node writes nothing to the graph. An
-  id the graph no longer holds is not drawn, and the next visit drops it.
-  The pickers that make a reference lead with it (The one node picker), and
-  so does ⌘K ([The node menu](#the-node-menu)).
+  id the graph no longer holds is not drawn, and the next visit drops it;
+  one [in Trash](DESIGN.md#out-of-sight) is not drawn either, and is back
+  when the node is. The pickers that make a reference lead with it (The one
+  node picker), and so does ⌘K ([The node menu](#the-node-menu)).
   Recents do not follow a person to another device
   (GAP [[01M7D6DPTPPKEY515V7J3FJDM4]]).
 

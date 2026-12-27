@@ -96,9 +96,12 @@ const SURFACES: readonly Surface[] = [
     lists: ["Live one", "Live under"],
   },
   {
-    name: "the sidebar: pins, canvases, ontologies and graphs",
-    draw: () => <Sidebar />,
-    lists: ["Live one", "Live canvas", "Live ontology", "Live graph"],
+    name: "the sidebar: pins, recent pages, canvases, ontologies and graphs",
+    draw: () => {
+      localStorage.setItem("kb-recent", JSON.stringify(["gone.words", "live.words"]));
+      return <Sidebar />;
+    },
+    lists: ["Live one", "Live words", "Live canvas", "Live ontology", "Live graph"],
   },
   { name: "the canvases", draw: () => pane("/canvas"), lists: ["Live canvas"] },
   { name: "the ontologies", draw: () => pane("/o"), lists: ["Live ontology"] },
@@ -127,6 +130,7 @@ describe("what is in Trash", () => {
     const g = globalThis as Record<string, unknown>;
     g.IS_REACT_ACT_ENVIRONMENT = true;
     g.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
+    g.localStorage = dom.window.localStorage;
     syncPagePlugins([
       ...CORE_UI_PLUGINS,
       outlineUiPlugin,
