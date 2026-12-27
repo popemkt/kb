@@ -231,6 +231,7 @@ export {
   rowIsDocument,
   rowName,
   nameIn,
+  refNameIn,
   rowTextOf,
   rowTextReadOnlyReason,
   shownNode,

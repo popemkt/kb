@@ -37,6 +37,7 @@ import {
   type TriggerPick,
   type ValueSurfaceProps,
   nameIn,
+  refNameIn,
   HANGING_GLYPH,
   useRowTab,
 } from "@kb/ui-sdk";
@@ -914,7 +915,7 @@ export function OptionSurface({
         {preview?.(optionId)}
         <OptionChip
           id={optionId}
-          label={nameIn(context.schema, optionId) || optionId}
+          label={refNameIn(context.schema, optionId)}
           color={optionColorOf(option, context.schema.get(fieldId))}
         />
       </span>

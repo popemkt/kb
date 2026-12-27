@@ -10,7 +10,7 @@ import {
   fieldShowOf,
   fieldsInOrder,
   isDocumentOf,
-  nodeName,
+  refName,
   nodeWrittenTextOf,
   selectionRoots,
   shownWalk,
@@ -40,9 +40,6 @@ export interface ProjectOptions {
 /** One item's parts, before its line in tree order is known. */
 type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** A node's name where a person reads it, its id when it has none. */
-const named = (id: NodeId, nodeOf: OutlineGraph["nodeOf"]): string => nodeName(id, nodeOf) || id;
-
 /** The fields a node holds, in the order fields are listed in, less its kinds (`sys.f.type`, written as tags). */
 function heldFields(
   node: NodeLike,
@@ -66,10 +63,10 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   return {
     text,
     document,
-    tags: chipTagsOf(shown, nodeOf).map((tag) => named(tag, nodeOf)),
+    tags: chipTagsOf(shown, nodeOf).map((tag) => refName(tag, undefined, nodeOf)),
     fields: drawn.map(([field, values]) => ({
       line: 0,
-      name: named(field, nodeOf),
+      name: refName(field, undefined, nodeOf),
       values: values.map((value) => ({ line: 0, raw: valueSource(value) })),
     })),
   };

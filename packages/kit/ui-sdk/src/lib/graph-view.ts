@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect";
 import type { SchemaIndex } from "./schema";
-import { nameIn } from "./contextual-ref";
+import { refNameIn } from "./contextual-ref";
 import { resolveVisibleProps, type ResolvePropsOptions } from "./field-visibility";
 import { hasText } from "./text";
 import { placeOfInstance } from "./instance-key";
@@ -97,22 +97,14 @@ export function resolveProps(
   return resolveVisibleProps(node, schema, opts);
 }
 
-/** Resolve a ref prop to a label: its target's name when present, otherwise null. */
-function resolveRefLabel(refId: string, schema: SchemaIndex): string | null {
-  if (!schema.has(refId)) return null;
-  // A ref value is labelled by its target's name (DESIGN.md → Display text).
-  return nameIn(schema, refId) || refId;
-}
-
 export function formatPropValue(
   value: OutlineNode["props"][string][number],
   schema: SchemaIndex,
 ): string {
   switch (value.t) {
-    case "ref": {
-      const resolved = resolveRefLabel(value.v, schema);
-      return resolved ?? value.v;
-    }
+    case "ref":
+      // A ref value is labelled by its target's name (DESIGN.md → Display text).
+      return refNameIn(schema, value.v);
     case "bool":
       return value.v ? "true" : "false";
     case "num":

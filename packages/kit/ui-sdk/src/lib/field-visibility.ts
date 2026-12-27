@@ -1,5 +1,5 @@
 import { fieldShowOf, fieldsInOrder, type NodeLike, templateFieldsOf, typeRefsOf } from "@kb/model";
-import { nameIn } from "./contextual-ref";
+import { refNameIn } from "./contextual-ref";
 import type { SchemaIndex } from "./schema";
 import type { OutlineNode, ResolvedProp } from "./types";
 
@@ -132,7 +132,7 @@ export function resolveVisibleProps(
     return [
       {
         fieldId,
-        fieldName: nameIn(schema, fieldId) || fieldId,
+        fieldName: refNameIn(schema, fieldId),
         values: values ?? [],
         debug: hides,
         empty: values === undefined,

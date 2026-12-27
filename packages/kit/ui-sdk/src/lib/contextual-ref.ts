@@ -45,6 +45,7 @@ import {
   nodeLockOf,
   nodeTitleOf,
   plainWords,
+  refName,
   shownNodeOf,
 } from "@kb/model";
 
@@ -142,6 +143,15 @@ export function rowName(node: OutlineNode, schema: SchemaIndex): string {
 export function nameIn(schema: SchemaIndex, id: string): string {
   const node = schema.get(id);
   return node === undefined ? "" : rowName(node, schema);
+}
+
+/**
+ * What a place that points at `id` calls it, which is never blank: its name
+ * ({@link nameIn}), else what `refName` says of a node with none. A value, a
+ * field's label, a heading, a condition and a picker all read it.
+ */
+export function refNameIn(schema: SchemaIndex, id: string): string {
+  return nameIn(schema, id) || refName(id, undefined, (other) => schema.get(other));
 }
 
 /**

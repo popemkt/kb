@@ -8,7 +8,7 @@ import {
   SYSTEM_IDS,
 } from "@kb/model";
 import {
-  nameIn,
+  refNameIn,
   type EdnRunner,
   type NodeIndex,
   queryBacklinks,
@@ -146,6 +146,6 @@ function relationsThrough(
   return fieldsInOrder(referrer, (id) => schema.get(id)).flatMap((field) => {
     if (isSysPrefixed(field) || !fields.has(field)) return [];
     const inverse = relationInverseOf(schema.get(field));
-    return [{ field, label: inverse ?? `as ${nameIn(schema, field) || field}` }];
+    return [{ field, label: inverse ?? `as ${refNameIn(schema, field)}` }];
   });
 }

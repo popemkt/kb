@@ -10,6 +10,7 @@ import {
   typeRefsOf,
   SYSTEM_IDS,
   nodeName,
+  refName,
 } from "@kb/model";
 import {
   browserHost,
@@ -21,7 +22,6 @@ import {
   tagChipColors,
   tagColorOf,
   tagPalette,
-  textOr,
   useAnswered,
   IconButton,
   Reveal,
@@ -29,7 +29,7 @@ import {
 import { MemberRow } from "@/components/ontology/member-row";
 import { RefAddPopover } from "@/components/ontology/ref-add-popover";
 import { excludedRows, memberRows } from "@/lib/ontology-scope";
-import { pageProjection, useGraphStore, useShownNodes } from "@/stores/graph.store";
+import { pageProjection, useGraphStore } from "@/stores/graph.store";
 
 export interface OntologyPageProps {
   ontologyId: string;
@@ -44,23 +44,14 @@ export interface OntologyPageProps {
  */
 export function OntologyPage({ ontologyId }: OntologyPageProps) {
   const wireNodes = useGraphStore((s) => s.wireNodes);
-  const nodes = useShownNodes();
 
   const byId = useMemo(() => new Map(wireNodes.map((n) => [n.id, n])), [wireNodes]);
   const onto = byId.get(ontologyId);
 
-  // Consults the unscoped wire nodes first, so a node the scope excludes still
-  // resolves to its text instead of showing a raw id.
+  // Reads the whole graph, so a node the scope leaves out is still named.
   const labelFor = useCallback(
-    (id: string): string =>
-      textOr(
-        nodeName(id, (ref) => byId.get(ref)),
-        textOr(
-          nodeName(id, (ref) => nodes.get(ref)),
-          id,
-        ),
-      ),
-    [byId, nodes],
+    (id: string): string => refName(id, undefined, (ref) => byId.get(ref)),
+    [byId],
   );
 
   // The scope's query is answered by the replica's engine; until it is, the

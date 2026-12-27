@@ -34,7 +34,7 @@ import {
   ChoiceMenu,
   type ChoiceMenuProps,
   cn,
-  nameIn,
+  refNameIn,
   type PickerCandidate,
   usePageGraph,
   useRowTab,
@@ -56,7 +56,7 @@ export interface ToolbarFrame {
   readonly rowIds?: readonly string[] | undefined;
 }
 
-const nameOf = (id: string): string => nameIn(browserHost().schema(), id) || id;
+const nameOf = (id: string): string => refNameIn(browserHost().schema(), id);
 
 /** The fields the frame's rows may be sorted, grouped and filtered by, read again as the graph changes. */
 function useFields({ frameId, rowIds }: ToolbarFrame): PickerCandidate[] {

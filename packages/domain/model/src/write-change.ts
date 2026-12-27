@@ -75,7 +75,7 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
   const fields = changedFields(before, after).map(
     (field): WritePart => ({
       part: field,
-      label: nodeName(field, lookup) || field,
+      label: refName(field, undefined, lookup),
       before: (own(before?.props, field) ?? []).map(valued),
       after: (own(after?.props, field) ?? []).map(valued),
     }),

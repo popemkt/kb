@@ -22,7 +22,7 @@ import {
   type ViewProps,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { nodeName } from "@kb/model";
+import { refName } from "@kb/model";
 
 /** Open node `id` as the page, the keyboard with it. */
 function openPage(id: string): void {
@@ -117,7 +117,7 @@ export function RecentSection({ route }: { readonly route: MatchedRoute | null }
   const rows = recent.flatMap((id) => {
     const node = schema.get(id);
     if (node === undefined) return [];
-    return [{ id, label: nodeName(id, (other) => schema.get(other)) || id }];
+    return [{ id, label: refName(id, undefined, (other) => schema.get(other)) }];
   });
   return (
     <SidebarSection title="Recent">

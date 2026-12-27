@@ -15,8 +15,7 @@ import type { WireNode } from "@kb/contracts";
 import { declaresOptionSet, pinnedFirst, templateFieldsOf, SYSTEM_IDS } from "@kb/model";
 import type { ConditionEdge, ConditionRow } from "@kb/query";
 import {
-  rowName,
-  nameIn,
+  refNameIn,
   cn,
   formatPropValue,
   type GraphRead,
@@ -134,12 +133,6 @@ function subjectCandidates(builder: Builder): PickerCandidate[] {
   );
 }
 
-function labelOf(read: GraphRead, id: string): string {
-  const node = read.schema.get(id) ?? read.outline.get(id);
-  const name = node === undefined ? "" : rowName(node, read.schema);
-  return name === "" ? id : name;
-}
-
 /** A given text as a slot names it: an empty one is `""`, so it reads as the value it is. */
 const shownText = (text: string): string => (text === "" ? '""' : text);
 
@@ -221,7 +214,7 @@ function ValuesShown({
           <OptionChip
             key={option.id}
             id={option.id}
-            label={nameIn(read.schema, option.id) || option.id}
+            label={refNameIn(read.schema, option.id)}
             color={optionColorOf(option, field)}
           />
         );
@@ -232,7 +225,7 @@ function ValuesShown({
 
 function valueText(read: GraphRead, value: PropValue): string {
   if (value.t === "bool") return value.v ? "checked" : "not checked";
-  return shownText(formatPropValue(value, read.schema) || String(value.v));
+  return shownText(formatPropValue(value, read.schema));
 }
 
 const valuesLabel = (read: GraphRead, values: readonly PropValue[]) =>
@@ -263,7 +256,7 @@ function FieldSlots(at: RowAt<FieldRow>) {
   const kind = operandKindOf(type);
   const op = operatorOf(row) ?? "is";
   const opCandidates = OPERATORS[kind].map((o) => ({ id: o, label: operatorLabel(o, kind) }));
-  const name = labelOf(read, row.field);
+  const name = refNameIn(read.schema, row.field);
   return (
     <>
       <ChoiceSlot
@@ -414,7 +407,7 @@ function NodeSlots({
     <>
       <ChoiceSlot
         name="node"
-        label={operandLabel(given, labelOf(read, row.node))}
+        label={operandLabel(given, refNameIn(read.schema, row.node))}
         tone="value"
         candidates={candidates}
         chosen={given ? row.node : undefined}
@@ -445,7 +438,7 @@ function NodeSlots({
 function viaLabel(read: GraphRead, via: ConditionEdge): string {
   if (via.t === "child") return "via the outline";
   if (via.t === "mentions") return "via references";
-  return `via ${labelOf(read, via.field)}`;
+  return `via ${refNameIn(read.schema, via.field)}`;
 }
 
 /** What `under` and `above` may walk: the outline, references, or any ref field. */
@@ -471,7 +464,7 @@ function TagSlot({
 }: RowAt<Extract<ConditionRow, { kind: "has-tag" | "lacks-tag" }>>) {
   const { read, wireNodes } = builder;
   const candidates = useMemo(() => nodesOfKind(wireNodes, SYSTEM_IDS.tag), [wireNodes]);
-  const name = operandLabel(given, labelOf(read, row.tag));
+  const name = operandLabel(given, refNameIn(read.schema, row.tag));
   return (
     <ChoiceSlot
       name="tag"
@@ -536,7 +529,7 @@ function ConditionLine({ builder, line, path }: { builder: Builder; line: Line; 
     subject === null
       ? ""
       : subject.t === "field"
-        ? labelOf(read, subject.field)
+        ? refNameIn(read.schema, subject.field)
         : ATTRIBUTE_LABELS[subject.attr];
   return (
     <div
