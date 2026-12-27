@@ -476,18 +476,23 @@ export interface PlannedNodeWrite {
 type Removal = PlannedNodeWrite & Pick<z.infer<typeof nodeDeleteDef.outputSchema>, "outcome">;
 
 /**
- * What taking `node` out of `stored` writes, stated once for every action
- * that does (`node.delete`, a batch of it, and the node a `node.merge` takes
- * in): it goes with everything under it, and every parent lets go of it. It
- * is given as it stands when it goes, since a merge has given its children
- * away by then; without one there is nothing to write.
+ * What taking `id` out of `stored` writes, stated once for every action that
+ * does (`node.delete`, a batch of it, and the node a `node.merge` takes in):
+ * its node goes with everything under it, and every list that names it lets
+ * go of it. `node` is given as it stands when it goes, since a merge has
+ * given its children away by then. Without one there is nothing to delete,
+ * and a list that still names it (a hand edit's) is mended.
  */
-export function planRemoval(stored: StoredGraph, node: KbNode | undefined, at: string): Removal {
-  if (node === undefined) return { outcome: "absent", upserts: [], deletes: [] };
+export function planRemoval(
+  stored: StoredGraph,
+  id: NodeId,
+  node: KbNode | undefined,
+  at: string,
+): Removal {
   return {
-    outcome: "deleted",
-    upserts: detachFromParents(stored, node.id, at),
-    deletes: subtreeIds(stored, node),
+    outcome: node === undefined ? "absent" : "deleted",
+    upserts: detachFromParents(stored, id, at),
+    deletes: node === undefined ? [] : subtreeIds(stored, node),
   };
 }
 
@@ -498,7 +503,7 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => Effect.succeed(planRemoval(stored, nodeById(ctx, input.id), at)),
+    (stored) => Effect.succeed(planRemoval(stored, input.id, nodeById(ctx, input.id), at)),
     forcedBy(input),
   );
   const { outcome } = present(planned, "a removal always says what became of the node");
@@ -625,7 +630,7 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
         }
         const source = yield* syncDomain(() => requireNode(ctx, input.id));
         // Its children go to the other, so it is removed without them.
-        const removal = planRemoval(stored, { ...source, children: [] }, at);
+        const removal = planRemoval(stored, input.id, { ...source, children: [] }, at);
         const detachedTarget = removal.upserts.find((node) => node.id === input.into);
         const target = yield* syncDomain(() =>
           cloneNode(detachedTarget ?? requireNode(ctx, input.into)),

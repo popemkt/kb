@@ -156,7 +156,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
   }
   if (call.action === "node.delete") {
     const { id } = call.input;
-    return { id, write: planRemoval(stored, stored.get(id), at) };
+    return { id, write: planRemoval(stored, id, stored.get(id), at) };
   }
   if (call.action === "node.putBack") {
     const [top] = call.input.nodes;

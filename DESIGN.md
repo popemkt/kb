@@ -6207,13 +6207,20 @@ carries the node. Deleting is its own action because it is
 the write a caller most needs to name on its own: a guard matches an action
 by its id ([Action registry](#action-registry) → Interception).
 
-A node is deleted with everything under it, and every parent lets go of it.
-What should stay is moved out first. The answer is `{id, outcome}`:
-`deleted`, or `absent` when there was no such node, and then nothing is
-written. A delete made twice is therefore no failure. One planner says what a
-removal writes (`planRemoval`), for the action, for a call of it in a batch,
-and for the node a `node.merge` takes in, whose children have gone to the
-other by then.
+A node is deleted with everything under it, and every list that names it lets
+go of it. What should stay is moved out first. The answer is `{id, outcome}`:
+`deleted`, or `absent` when there was no such node. A delete made twice is
+therefore no failure, and the second one writes nothing.
+
+A list may still name a node that is gone, after a hand edit or a text merge
+that lost its line. The outline is then no forest, so the store takes no
+write until the list is mended. Deleting the missing node mends it: the
+answer is `absent`, and the list lets go of the id. When several nodes are
+missing, one batch that deletes them all does it.
+
+One planner says what a removal writes (`planRemoval`), for the action, for
+a call of it in a batch, and for the node a `node.merge` takes in, whose
+children have gone to the other by then.
 
 ### Conditional text edits
 

@@ -88,4 +88,38 @@ describe.each([...STORE_BACKENDS])("node.delete over a %s store", (backend) => {
     expect(await remove("n.a")).toMatchObject({ output: { outcome: "deleted" } });
     expect(held()).toEqual({ "n.x": [], "n.y": [] });
   });
+
+  test("takes a node that is gone out of a list that still names it, which mends the list", async () => {
+    const { ctx, remove, held } = await opened(node("n.top", "n.a", "n.gone"), node("n.a"));
+    const add = (id: string) =>
+      invoke(ctx, { id: "node.add", input: { id, text: "", parent: "n.top" } });
+    expect(await add("n.b")).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining("n.top references missing child n.gone"),
+    });
+    const { head } = ctx.log;
+    expect(await remove("n.gone")).toMatchObject({ output: { id: "n.gone", outcome: "absent" } });
+    expect(held()).toEqual({ "n.top": ["n.a"], "n.a": [] });
+    expect(ctx.log.head).toBe(head + 1);
+    expect(await add("n.b")).toMatchObject({ status: "succeeded" });
+    expect(held()).toEqual({ "n.top": ["n.a", "n.b"], "n.a": [], "n.b": [] });
+  });
+
+  test("mends a list that names several nodes that are gone in one batch", async () => {
+    const { ctx, remove, held } = await opened(
+      node("n.top", "n.gone", "n.a", "n.lost"),
+      node("n.a"),
+    );
+    // One at a time leaves the other in the list, which no write may.
+    expect(await remove("n.gone")).toMatchObject({
+      status: "failed",
+      message: expect.stringContaining("n.top references missing child n.lost"),
+    });
+    const calls = ["n.gone", "n.lost"].map((id) => ({ action: "node.delete", input: { id } }));
+    expect(await invoke(ctx, { id: "node.batch", input: { calls } })).toMatchObject({
+      status: "succeeded",
+      output: { ids: ["n.gone", "n.lost"] },
+    });
+    expect(held()).toEqual({ "n.top": ["n.a"], "n.a": [] });
+  });
 });

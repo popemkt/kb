@@ -171,7 +171,8 @@ boundary.
 **Delete.** One planner, `planRemoval`, serves `node.delete`, `node.batch`,
 the delete half of `node.merge` and `ext.locations.forget`.
 
-1. The node is not there: `absent`, nothing written.
+1. The node is not there: `absent`. Nothing is written, unless a list still
+   names it, which then lets go of it.
 2. It keeps nothing: removed, `deleted`.
 3. It is in Trash already: nothing written, `trashed`. Only a purge goes
    further, also in a store whose Trash is off.
