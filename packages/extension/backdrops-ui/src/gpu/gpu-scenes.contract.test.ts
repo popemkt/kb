@@ -164,3 +164,27 @@ it("draws offscreen passes at the new quality before the stage composites a fram
     dom.restore();
   }
 });
+
+it("keeps the glass buffers alive through wide resizes and a return to phone", async () => {
+  const dom = installDomGlobals();
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const { InstancedBufferGeometry } = await import("three/webgpu");
+  const release = vi.spyOn(InstancedBufferGeometry.prototype, "dispose");
+  let scene: GpuBackdropScene | undefined;
+  try {
+    const { mountFloatingGeometry } = await import("../floating-geometry/floating-geometry-scene");
+    scene = await mountFloatingGeometry(document.createElement("div"), init(true, true));
+    scene.resize(1220, 360);
+    release.mockClear();
+    for (const width of [1060, 1220, 1700, 2340, 390, 1700]) {
+      scene.setContent({ left: 0, width });
+      scene.resize(width, 360);
+      expect(release).not.toHaveBeenCalled();
+    }
+  } finally {
+    release.mockRestore();
+    scene?.dispose();
+    vi.unstubAllGlobals();
+    dom.restore();
+  }
+});

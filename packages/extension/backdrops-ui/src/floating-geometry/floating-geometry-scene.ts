@@ -35,6 +35,28 @@ import {
   type Sheet,
 } from "./web.ts";
 
+/** A change of field radius affects the live count. Give each buffer room
+ * for the next folds so a resize can reuse the whole draw, even when a
+ * wider region crosses several fold boundaries in quick succession. */
+function instanceSpace(count: number) {
+  const capacity = 2 ** Math.ceil(Math.log2(count));
+  const geometry = new InstancedBufferGeometry();
+  const quad = new PlaneGeometry();
+  geometry.setIndex(quad.index);
+  geometry.setAttribute("position", quad.getAttribute("position"));
+  const make = (name: string) => {
+    const attr = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    geometry.setAttribute(name, attr);
+    return attr.setUsage(DynamicDrawUsage);
+  };
+  const finish = make("finish");
+  const a = make("cornerA"),
+    b = make("cornerB"),
+    c = make("cornerC"),
+    d = make("cornerD");
+  return { geometry, capacity, finish, a, b, c, d, attributes: [finish, a, b, c, d] };
+}
+
 /** One draw per surface or seam layer, from the same projected joints. */
 function batch(
   stage: SceneStage,
@@ -55,27 +77,16 @@ function batch(
   mesh.frustumCulled = false;
   mesh.renderOrder = order;
   stage.scene.add(mesh);
+  let space: ReturnType<typeof instanceSpace> | undefined;
   return (sheets: readonly Sheet[], kind: "faces" | "rims") => {
     const count = sheets.reduce((total, s) => total + s[kind].length, 0);
-    mesh.geometry.dispose();
-    const geometry = new InstancedBufferGeometry();
-    mesh.geometry = geometry;
-    const quad = new PlaneGeometry();
-    geometry.setIndex(quad.index);
-    geometry.setAttribute("position", quad.getAttribute("position"));
-    geometry.instanceCount = count;
-    const make = (name: string, size: number) => {
-      const attr = new InstancedBufferAttribute(new Float32Array(count * size), size);
-      geometry.setAttribute(name, attr);
-      return attr;
-    };
-    const finish = make("finish", 4);
-    const a = make("cornerA", 4),
-      b = make("cornerB", 4),
-      c = make("cornerC", 4),
-      d = make("cornerD", 4);
-    const attributes = [finish, a, b, c, d];
-    for (const attr of attributes) attr.setUsage(DynamicDrawUsage);
+    if (!space || count > space.capacity) {
+      space = instanceSpace(count);
+      mesh.geometry.dispose();
+      mesh.geometry = space.geometry;
+    }
+    const { finish, a, b, c, d, attributes } = space;
+    mesh.geometry.instanceCount = count;
     return () => {
       let i = 0;
       for (const sheet of sheets) {
