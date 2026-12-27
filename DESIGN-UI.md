@@ -4537,7 +4537,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   its values at rest with a note under them, "managed by Days", and an
   **Edit** that makes that row editable until **Done**. It is friction, not
   a lock: the family's constraints judge the write when it commits, and a
-  refusal is worded for the person like any other. `useFieldWrite`
+  refusal is worded for the person like any other. Where only the values are
+  drawn, in a table's cell, there is no place for the note: the
+  field stays at rest there, and the step is on the node's own page.
+  `useFieldWrite`
   (`@kb/ui-sdk`) is the one reading of the write rule on the page, and its
   `ManagedNote` is drawn by the outline's field editor and, under a
   family's own row, by `provideFieldEditor`, so a family's row never has to
