@@ -8301,7 +8301,10 @@ canvas ground transparent on the page. It has no pointer targets,
 pauses and stands still as every backdrop does (**A page at rest**, above),
 and is released when the header unmounts or the choice changes. A paused scene asks for no
 frames: the runtime draws every scene from one loop, which ends when none
-plays (`playScene`). A scene is handed over only once
+plays (`playScene`). One that stands still is drawn once when it has started
+and once at each new size, where the runtime would draw it four times over
+(`drawOnce`): on a processor each of those is a second in which the page
+answers nothing. A scene is handed over only once
 the runtime has started it: `addScene` resolves before the scene's planes are
 made, and a scene destroyed sooner leaves the rest of its start reading what
 `destroy` took. So a scene whose header goes while it starts cold is destroyed

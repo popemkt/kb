@@ -9,7 +9,9 @@ import type { UnicornScene } from "./unicorn-scene";
 import type * as UnicornSceneModule from "./unicorn-scene";
 
 /** What the runtime draws the scene on. */
-let gl: WebGL2RenderingContext | null = fakeGl("card");
+let gl = fakeGl("card");
+/** How often the runtime drew the scene over. */
+const redraw = vi.fn<UnicornScene["renderNFrames"]>();
 const scene: UnicornScene = {
   paused: false,
   isInView: true,
@@ -19,11 +21,15 @@ const scene: UnicornScene = {
       return gl;
     },
   },
+  renderNFrames: redraw,
   destroy: () => {},
 };
 vi.mock("./unicorn-scene", async (importOriginal) => ({
   ...(await importOriginal<typeof UnicornSceneModule>()),
-  createUnicornScene: () => Promise.resolve(scene),
+  createUnicornScene: ((_element, _signal, onContext) => {
+    onContext(scene);
+    return Promise.resolve(scene);
+  }) satisfies typeof UnicornSceneModule.createUnicornScene,
 }));
 
 const { UnicornWashBackdrop } = await import("./unicorn-backdrop");
@@ -53,7 +59,7 @@ describe("the Unicorn backdrop", () => {
   };
 
   /** The backdrop drawn on a page of its own, once its scene has arrived. */
-  async function drawn(pointer: BackdropProps["pointer"]) {
+  async function drawn(pointer: BackdropProps["pointer"] = { now: () => null }) {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -64,6 +70,8 @@ describe("the Unicorn backdrop", () => {
   beforeEach(() => {
     scene.paused = false;
     scene.isInView = true;
+    scene.renderNFrames = redraw;
+    redraw.mockClear();
     gl = fakeGl("card");
     asked = 0;
     due = new Map();
@@ -132,10 +140,17 @@ describe("the Unicorn backdrop", () => {
     act(() => root.unmount());
   });
 
-  it("plays on where the browser gave the runtime no context to ask", async () => {
-    gl = null;
-    const root = await drawn({ now: () => null });
-    expect(scene.paused).toBe(false);
-    act(() => root.unmount());
+  it("leaves the runtime to draw a moving scene over as it does, and has a still drawn once", async () => {
+    const moving = await drawn();
+    scene.renderNFrames(2);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    act(() => moving.unmount());
+
+    gl = fakeGl("processor");
+    const still = await drawn();
+    // Another size: the runtime draws it over again.
+    scene.renderNFrames(2);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    act(() => still.unmount());
   });
 });

@@ -1,9 +1,15 @@
 import { useEffect, useRef } from "react";
 import { logWarn, useReducedMotion } from "@kb/ui-sdk";
-import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
+import { standsStill, stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import { drawnInSoftware } from "@kb/scene";
 import { TintBackdrop } from "./tint-backdrop";
-import { createUnicornScene, followPointer, playScene, type UnicornScene } from "./unicorn-scene";
+import {
+  createUnicornScene,
+  drawOnce,
+  followPointer,
+  playScene,
+  type UnicornScene,
+} from "./unicorn-scene";
 
 /**
  * Decorative scene: no hit targets, and it moves only while its playback
@@ -34,18 +40,20 @@ function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "
       followPointer(shown, pointer);
       frame = requestAnimationFrame(() => follow(shown));
     };
-    // Who draws the scene is known once the runtime has given it a context.
+    // Who draws the scene is known once the runtime has a context for it.
     let software = false;
     const watch = watchPlayback(element, play, reducedMotion, () => software);
-    void createUnicornScene(element, controller.signal)
+    const onContext = (made: UnicornScene) => {
+      software = drawnInSoftware(made.curtain.gl);
+      if (standsStill(reducedMotion, software)) drawOnce(made);
+    };
+    void createUnicornScene(element, controller.signal, onContext)
       .then((ready) => {
         if (disposed) {
           ready.destroy();
           return;
         }
         scene = ready;
-        const { gl } = ready.curtain;
-        software = gl !== null && drawnInSoftware(gl);
         stirPage();
         play(watch.playing());
         element.dataset.sceneState = "ready";

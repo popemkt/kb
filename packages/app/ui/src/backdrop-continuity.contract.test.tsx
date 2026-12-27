@@ -253,6 +253,7 @@ function vendorRuntime() {
         paused: false,
         isInView: true,
         interactivity: { mouse: { disabled: true } },
+        renderNFrames: () => {},
         curtain: { gl: fakeGl(gpu.software === null ? "card" : "processor") },
         destroy: () => scenes.delete(scene),
       };
