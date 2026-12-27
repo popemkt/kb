@@ -15,6 +15,10 @@
  *   its scene exactly once, with one renderer, and the scene's clock only
  *   moves forward.
  *
+ * On a page nobody has touched for 30 seconds every one of them asks for no
+ * frame, holds its picture, and goes on from it, the same instance on the
+ * same clock, at the next move or when something happens on the page.
+ *
  * A page that shows another backdrop crossfades to it: the one shown fades
  * out and its scene is let go once it has, or at once under reduced motion,
  * or at once when its family is unloaded on the way.
@@ -188,10 +192,29 @@ class InView {
   unobserve() {}
   disconnect() {}
 }
-class NeverResized {
-  observe() {}
+/** The size every element is told it has, changed by `widen` with no word from the window. */
+class Sized {
+  private static readonly live = new Set<Sized>();
+  private static width = 1060;
+  private readonly report: (entries: { contentRect: { width: number; height: number } }[]) => void;
+  constructor(report: Sized["report"]) {
+    this.report = report;
+  }
+  static widen(by: number) {
+    Sized.width += by;
+    for (const observer of Sized.live) observer.tell();
+  }
+  private tell() {
+    this.report([{ contentRect: { width: Sized.width, height: 400 } }]);
+  }
+  observe() {
+    Sized.live.add(this);
+    queueMicrotask(() => this.tell());
+  }
   unobserve() {}
-  disconnect() {}
+  disconnect() {
+    Sized.live.delete(this);
+  }
 }
 
 /** What of a page head is not there yet: a lazy chunk, or a GPU scene. */
@@ -232,7 +255,7 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
     g.IS_REACT_ACT_ENVIRONMENT = true;
     const stand: Record<string, unknown> = {
       IntersectionObserver: InView,
-      ResizeObserver: NeverResized,
+      ResizeObserver: Sized,
       getComputedStyle: installed.window.getComputedStyle.bind(installed.window),
       requestAnimationFrame: (run: (now: number) => void) => queued.push(run),
       cancelAnimationFrame: () => undefined,
@@ -396,6 +419,80 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
         expect(clocks[i]).toBeGreaterThanOrEqual(clocks[i - 1] ?? 0);
       }
       expect(clocks.at(-1)).toBeGreaterThan(clocks[0] ?? 0);
+    });
+  });
+
+  describe.each(DECLARED)("%s on a page at rest", (id) => {
+    let container: HTMLElement;
+    let root: Root;
+
+    beforeAll(async () => {
+      // The page's clock runs as time does, and is moved on by hand.
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "performance"],
+        shouldAdvanceTime: true,
+      });
+      useGraphStore.getState().hydrateFromWire(graphChoosing(id), 1, "fixtures");
+      gpu.last = null;
+      container = document.createElement("div");
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => root.render(createElement(PaneWithHead, { color: "red" })));
+      await settle(container);
+    });
+    afterAll(() => {
+      act(() => root.unmount());
+      container.remove();
+      vi.useRealTimers();
+    });
+
+    it("asks for no frame, and goes on from its picture at a move, a write and another size", async () => {
+      const frame = container.querySelector<HTMLElement>(".kb-header-backdrop");
+      const shown = frame?.firstElementChild;
+      expect(shown).toBeDefined();
+      const renderer = gpu.last;
+      const canvas = () => container.querySelector<HTMLElement>(".kb-gpu-backdrop canvas");
+      const clockNow = () => Number(canvas()?.dataset.clock ?? 0);
+      /** Whether a frame is asked for by what a script draws, and what the sheets' loops are told. */
+      const asks = () => queued.length > 0 || (gpu.last?.loop ?? null) !== null;
+      const loops = () => frame?.style.getPropertyValue("--kb-ambient-play");
+      const drawn = asks();
+      if (GPU_BACKDROPS.has(id)) expect(drawn).toBe(true);
+      const rest = async () => {
+        await act(async () => vi.advanceTimersByTime(30_000));
+        // What was asked for before it rested is run, and asks for nothing more.
+        frames(2);
+      };
+      const wakes: (() => unknown)[] = [
+        () =>
+          act(() =>
+            window.dispatchEvent(new installed.window.PointerEvent("pointermove") as never),
+          ),
+        () => act(() => mutations.updateNodeContent(TYPED, "written elsewhere")),
+        // The sidebar opened from another window: this one hears of nothing but the new size.
+        () => act(() => Sized.widen(220)),
+      ];
+
+      frames(3);
+      for (const wake of wakes) {
+        await rest();
+        const heldAt = clockNow();
+        expect(asks()).toBe(false);
+        expect(loops()).toBe("paused");
+        frames(5);
+        expect(clockNow()).toBe(heldAt);
+
+        await wake();
+        expect(asks()).toBe(drawn);
+        expect(loops()).toBe("running");
+        frames(1);
+        // The first frame begins from the picture held, and the next moves it by a frame's time.
+        expect(clockNow()).toBe(heldAt);
+        frames(1);
+        expect(clockNow() - heldAt).toBeLessThan(0.05);
+      }
+      expect(container.querySelector(".kb-header-backdrop")?.firstElementChild).toBe(shown);
+      expect(gpu.last).toBe(renderer);
     });
   });
 

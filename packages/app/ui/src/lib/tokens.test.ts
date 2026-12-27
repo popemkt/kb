@@ -171,6 +171,22 @@ describe("kb tokens", () => {
     expect(dead).toEqual([]);
   });
 
+  it("every loop a theme's art runs rests with the page (`holdAmbient`)", () => {
+    const sheets = pageSourceFiles().filter(({ rel }) => /\/art\/[^/]+\.css$/.test(rel));
+    expect(sheets.length).toBeGreaterThan(0);
+    const restless = sheets.flatMap(({ file, rel }) => {
+      const sheet = stripComments(readFileSync(file, "utf8"));
+      // An endless loop says whose play it runs on, or that another rule does; none just runs.
+      const loops = (sheet.match(/\{[^{}]*\}/g) ?? []).filter(
+        (rule) =>
+          (/\binfinite\b/.test(rule) && !/animation-play-state:/.test(rule)) ||
+          /animation-play-state:\s*running/.test(rule),
+      );
+      return loops.map((rule) => `${rel} ${rule}`);
+    });
+    expect(restless).toEqual([]);
+  });
+
   it("every checkbox is kb's own square, never the browser's (Checkbox, CheckMark)", () => {
     const native = pageSourceFiles().filter(
       ({ file }) =>

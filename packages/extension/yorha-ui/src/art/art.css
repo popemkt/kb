@@ -142,6 +142,7 @@
     color-mix(in oklab, var(--foreground) 45%, transparent)
   );
   animation: kb-yorha-scan calc(var(--motion-ambient-period) * 1.5) linear infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 @keyframes kb-yorha-scan {
@@ -454,6 +455,7 @@
   inset: 12px;
   border: 3px dashed color-mix(in oklab, var(--foreground) 40%, transparent);
   animation: kb-bunker-track calc(var(--motion-ambient-period) * 3) linear infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 /* While a node is edited the ticks take the head's colour; they track

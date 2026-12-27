@@ -123,6 +123,33 @@ describe("attachScene", () => {
     detach();
   });
 
+  it("runs for the reasons its surface watches the element for, when it is given them", async () => {
+    const scene = probe();
+    let watched: HTMLElement | null = null;
+    let tell: ((running: boolean) => void) | undefined;
+    let disposed = 0;
+    const detach = attachScene(
+      el,
+      Promise.resolve(scene),
+      { onReady: () => {}, onError: () => {} },
+      (watching, onChange) => {
+        watched = watching;
+        tell = onChange;
+        return { playing: () => false, dispose: () => (disposed += 1) };
+      },
+    );
+    await settle();
+    expect(watched).toBe(el);
+    expect(scene.running).toEqual([false]);
+    tell?.(true);
+    expect(scene.running).toEqual([false, true]);
+    // The tab is one of the reasons the watch answers for: the host keeps none of its own beside it.
+    dom.document.dispatchEvent(new dom.Event("visibilitychange"));
+    expect(scene.running).toEqual([false, true]);
+    detach();
+    expect(disposed).toBe(1);
+  });
+
   it("reports a failed mount, and not after detaching", async () => {
     const errors: string[] = [];
     attachScene(el, Promise.reject(new Error("no GPU")), {
