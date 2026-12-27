@@ -1593,6 +1593,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — put the host in the query-row instance key
 - **node** — `01M411FPC839XBJJ873V1VYYYD`
 
+### GAP: reading the migrations costs the server the whole store, from every tab
+
+- **expected** — Reading the migrations costs what changed since they were last read, and tabs that ask at the same revision cost one reading.
+- **current** — Each migration.list, migration.plan and procedure.status of a migration builds the graph without the migrations' ledger again for each migration it plans (packages/application/operations/src/migration.ts, graphOf): one pass over every node, and a map of them all by id. On a sqlite store of 101,000 nodes with two migrations declared, migration.list took 115 ms (the median of 20, on a busy machine), against 8 ms for node.get; a map of that many ids alone takes about 43 ms to build. The page asks once the graph has settled, not on each write.
+- **impact** — The server computes on one thread, so each open tab holds up every other call for that long after a pause in the writes: a node.update sent beside a migration.list took 87 ms where it takes 12 ms alone.
+- **closes** — graphOf reads a node by id from the index, which has the map, and leaves the ledger's ids out on the way; the list builds its graph once for all the migrations it plans. An answer kept by the store's fingerprint would make it one reading for all tabs.
+- **node** — `01MAV475HEZWTYGT280S4WM9S5`
+
 ### GAP: Recent nodes are one browser's, not a person's
 
 - **expected** — Recent follows the person: the nodes they last stood at on any device, if cross-device recents come to matter
