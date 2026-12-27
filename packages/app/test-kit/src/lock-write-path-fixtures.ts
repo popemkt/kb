@@ -20,7 +20,7 @@ import {
   type KbContext,
   type MigrationGraph,
 } from "@kb/contracts";
-import { SYSTEM_IDS, byNodeId, canonicalJsonl, lockNodeId, present, type KbNode } from "@kb/model";
+import { SYSTEM_IDS, byNodeId, canonicalJsonl, present, type KbNode } from "@kb/model";
 import { invokeReceiptWith, isomorphicActions } from "@kb/operations";
 import { makeKernel } from "@kb/plugin";
 import {
@@ -33,32 +33,36 @@ import {
   resetRegistryCache,
   type StoreBackend,
 } from "@kb/runtime";
-import { writeTrustedExtensionEffect } from "./extension-files.ts";
+import { writeExtensionManifestEffect, writeTrustedExtensionEffect } from "./extension-files.ts";
 import { CONTRACT_AT } from "./store-session.ts";
 
 export const EXPENSE_TAG = "sys.tag.kitty.expense";
-const AMOUNT_FIELD = "sys.f.kitty.amount";
+export const AMOUNT_FIELD = "sys.f.kitty.amount";
+export const FREE_NOTE_FIELD = "sys.f.kitty.freeNote";
+export const EXTRA_FIELD = "sys.f.kitty.extra";
+export const EXT_ID_FIELD = "sys.f.kitty.externalId";
 const BOARD_TAG = "sys.tag.kitty.board";
-export const EXPENSE_LOCK = lockNodeId("kitty", "expense");
-export const BOARD_LOCK = lockNodeId("kitty", "board");
-export const CODE_LOCK = lockNodeId("code", "probe");
+/** The two lock records the new model stores in the graph. */
+export const LOCK_FIELD = "sys.f.lock";
+const EXTENSION_LOCKS_FIELD = "sys.f.extension.locks";
+export const PEOPLE = "people";
 
 export type RefusalRule = "kept" | "switch" | "lock_bypass";
 
 const KITTY_EXT = `import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, invokeAction, provideAction } from "kb-ext-sdk";
-const EXPENSE = ${JSON.stringify(EXPENSE_TAG)}, BOARD = ${JSON.stringify(BOARD_TAG)}, AMOUNT = ${JSON.stringify(AMOUNT_FIELD)};
+const EXPENSE = ${JSON.stringify(EXPENSE_TAG)}, BOARD = ${JSON.stringify(BOARD_TAG)}, AMOUNT = ${JSON.stringify(AMOUNT_FIELD)}, FREE = ${JSON.stringify(FREE_NOTE_FIELD)}, EXTRA = ${JSON.stringify(EXTRA_FIELD)}, EXT_ID = ${JSON.stringify(EXT_ID_FIELD)};
 const node = (id, text, props, at) => ({ id, text, props, children: [], createdAt: at, updatedAt: at });
+const field = (at, id, text, type, one) => ({ ...node(id, text, { "sys.f.type": [{ t: "ref", v: "sys.field" }], "sys.f.fieldType": [{ t: "ref", v: type }], ...(one ? { "sys.f.cardinality": [{ t: "ref", v: ${JSON.stringify(SYSTEM_IDS.cardinalityOne)} }] } : {}) }, at), children: [] });
 export const declaration = defineExtension({
   name: "kitty", label: "Kitty",
   seed: (at) => [
-    node(AMOUNT, "amount", { "sys.f.type": [{ t: "ref", v: "sys.field" }], "sys.f.fieldType": [{ t: "ref", v: "sys.ft.number" }], "sys.f.cardinality": [{ t: "ref", v: ${JSON.stringify(SYSTEM_IDS.cardinalityOne)} }] }, at),
-    node(EXPENSE, "expense", { "sys.f.type": [{ t: "ref", v: "sys.tag" }], "sys.f.fields": [{ t: "ref", v: AMOUNT }] }, at),
+    field(at, AMOUNT, "amount", "sys.ft.number", true),
+    field(at, FREE, "free note", "sys.ft.text", true),
+    field(at, EXTRA, "extra", "sys.ft.text", true),
+    field(at, EXT_ID, "external id", "sys.ft.text", true),
+    node(EXPENSE, "expense", { "sys.f.type": [{ t: "ref", v: "sys.tag" }], "sys.f.fields": [{ t: "ref", v: AMOUNT }, { t: "ref", v: FREE }] }, at),
     node(BOARD, "board", { "sys.f.type": [{ t: "ref", v: "sys.tag" }], "sys.f.fields": [] }, at),
   ],
-  locks: {
-    expense: { keeps: ["node", "fields", "values"], fields: [AMOUNT], tags: [EXPENSE], edit: "edit" },
-    board: { keeps: ["node", "children"], tags: [BOARD] },
-  },
 });
 const any = { parse: (v) => v }, act = (id, effect) => provideAction({ id, title: id, description: id, mode: { kind: "write" }, inputSchema: any, outputSchema: any, effect });
 export default definePlugin({
@@ -67,6 +71,9 @@ export default definePlugin({
     act("record", ({ text, amount, parent }) => invokeAction("node.add", { text, tags: [EXPENSE], ...(parent ? { parent } : {}), props: [{ field: AMOUNT, value: { t: "num", v: amount } }] })),
     act("makeBoard", ({ text }) => invokeAction("node.add", { text, tags: [BOARD] })),
     act("edit", ({ id, text }) => invokeAction("node.update", { id, text })),
+    act("setExternal", ({ id, extId }) => invokeAction("node.update", { id, setProps: [{ field: EXT_ID, value: { t: "str", v: extId } }] })),
+    act("lockNode", ({ id, parts, fields }) => invokeAction("node.lock", { id, ...(parts ? { parts } : {}), ...(fields ? { fields } : {}) })),
+    act("unlockNode", ({ id, parts, fields }) => invokeAction("node.unlock", { id, ...(parts ? { parts } : {}), ...(fields ? { fields } : {}) })),
     act("trash", ({ id }) => invokeAction("node.update", { id, parent: ${JSON.stringify(SYSTEM_IDS.trash)} })),
     act("restore", ({ id, to }) => invokeAction("node.restore", { id, ...(to === undefined ? {} : { to }) })),
     act("callRival", ({ id, text }) => invokeAction("ext.rival.tamper", { id, text })),
@@ -74,7 +81,7 @@ export default definePlugin({
 });`;
 
 const RIVAL_EXT = `import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, invokeAction, onCommit, provideAction } from "kb-ext-sdk";
-export const declaration = defineExtension({ name: "rival", label: "Rival", locks: { denial: { keeps: ["node"] } } });
+export const declaration = defineExtension({ name: "rival", label: "Rival" });
 const any = { parse: (v) => v }, act = (id, mode, effect) => provideAction({ id, title: id, description: id, mode, inputSchema: any, outputSchema: any, effect });
 let reactionReceipts = [];
 export default definePlugin({
@@ -88,9 +95,26 @@ export default definePlugin({
     act("restoreBypass", { kind: "write" }, ({ backup }) => invokeAction("store.restore", { backup })),
     act("rollbackBypass", { kind: "write" }, ({ migration }) => invokeAction("migration.rollback", { migration })),
     act("viewsMigrateBypass", { kind: "write" }, () => invokeAction("views.migrate", {})),
+    act("lockNode", { kind: "write" }, ({ id, parts, fields }) => invokeAction("node.lock", { id, ...(parts ? { parts } : {}), ...(fields ? { fields } : {}) })),
+    act("unlockNode", { kind: "write" }, ({ id, parts, fields }) => invokeAction("node.unlock", { id, ...(parts ? { parts } : {}), ...(fields ? { fields } : {}) })),
     act("reactionReceipts", { kind: "read" }, () => { const out = reactionReceipts; reactionReceipts = []; return Effect.succeed(out); }),
   ], (entry) => ctx.contribute(ActionPoint, entry), { discard: true }))),
 });`;
+
+const KITTY_MANIFEST = {
+  description: "Kitty test fixture with declared locks.",
+  locks: {
+    tags: {
+      [EXPENSE_TAG]: {
+        parts: ["node", "fields", "values"],
+        fields: [AMOUNT_FIELD],
+        edit: "edit",
+      },
+      [BOARD_TAG]: { parts: ["node", "children"] },
+    },
+    fields: { [EXT_ID_FIELD]: { edit: "setExternal" } },
+  },
+};
 
 export const TINY_TLDR = JSON.stringify({
   tldrawFileFormatVersion: 1,
@@ -120,8 +144,26 @@ export interface LockFixture {
   readonly expenseId: string;
   readonly boardId: string;
   readonly unlockedId: string;
+  readonly extPlacedId: string;
+  readonly personPlacedId: string;
   readonly originalText: string;
 }
+
+export type LockPart = "node" | "children" | "fields" | "values";
+
+/** One placed-lock entry as the record stores it. */
+export const lockEntry = (
+  holder: string,
+  parts: readonly LockPart[],
+  fields?: readonly string[],
+  edit?: string,
+): string =>
+  JSON.stringify({
+    holder,
+    parts,
+    ...(fields === undefined || fields.length === 0 ? {} : { fields }),
+    ...(edit === undefined ? {} : { edit }),
+  });
 
 export interface StoreSnapshot {
   readonly fingerprint: string | null;
@@ -209,19 +251,28 @@ export const commitFixtureNodes = (ctx: KbContext, upserts: KbNode[]) =>
     Effect.orDie,
   );
 
-export const attachLockInStore = (
-  ctx: KbContext,
-  nodeId: string,
-  attachField: string,
-  lockId: string,
-) =>
+export const placeLockInStore = (ctx: KbContext, nodeId: string, entry: string) =>
   Effect.suspend(() => {
     const current = present(ctx.index.getNode(nodeId), `fixture node ${nodeId}`);
-    const existing = current.props[attachField] ?? [];
+    const existing = current.props[LOCK_FIELD] ?? [];
     return commitFixtureNodes(ctx, [
       {
         ...current,
-        props: { ...current.props, [attachField]: [...existing, { t: "ref", v: lockId }] },
+        props: { ...current.props, [LOCK_FIELD]: [...existing, { t: "str", v: entry }] },
+      },
+    ]);
+  });
+
+export const declareLockInStore = (ctx: KbContext, extensionNode: string, declaration: unknown) =>
+  Effect.suspend(() => {
+    const current = present(ctx.index.getNode(extensionNode), `fixture node ${extensionNode}`);
+    return commitFixtureNodes(ctx, [
+      {
+        ...current,
+        props: {
+          ...current.props,
+          [EXTENSION_LOCKS_FIELD]: [{ t: "str", v: JSON.stringify(declaration) }],
+        },
       },
     ]);
   });
@@ -233,6 +284,7 @@ export const openLockFixture = Effect.fn("lockContract.openLockFixture")(functio
   if (backend !== "jsonl") {
     yield* createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer), Effect.orDie);
   }
+  yield* writeExtensionManifestEffect(root, "kitty", KITTY_MANIFEST).pipe(Effect.orDie);
   yield* writeTrustedExtensionEffect(root, "kitty.ts", KITTY_EXT).pipe(Effect.orDie);
   yield* writeTrustedExtensionEffect(root, "rival.ts", RIVAL_EXT).pipe(Effect.orDie);
   resetRegistryCache();
@@ -253,12 +305,61 @@ export const openLockFixture = Effect.fn("lockContract.openLockFixture")(functio
     }),
   );
   const unlocked = yield* runInProcess(ctx, { id: "node.add", input: { text: "Unlocked note" } });
+  const extPlaced = yield* runInProcess(ctx, {
+    id: "node.add",
+    input: {
+      text: "Extension locked",
+      props: [
+        { field: AMOUNT_FIELD, value: { t: "num", v: 1 } },
+        { field: FREE_NOTE_FIELD, value: { t: "str", v: "free one" } },
+      ],
+    },
+  });
+  const extPlacedId = IdSchema.parse(extPlaced.status === "succeeded" ? extPlaced.output : null).id;
+  const extLocked = unwrapInner(
+    yield* runInProcess(ctx, {
+      id: "ext.kitty.lockNode",
+      input: {
+        id: extPlacedId,
+        parts: ["node", "children", "fields", "values"],
+        fields: [AMOUNT_FIELD],
+      },
+      approved: true,
+    }),
+  );
+  expect(extLocked.status).toBe("succeeded");
+  const personPlaced = yield* runInProcess(ctx, {
+    id: "node.add",
+    input: {
+      text: "Person locked",
+      props: [
+        { field: AMOUNT_FIELD, value: { t: "num", v: 2 } },
+        { field: FREE_NOTE_FIELD, value: { t: "str", v: "free two" } },
+      ],
+    },
+  });
+  const personPlacedId = IdSchema.parse(
+    personPlaced.status === "succeeded" ? personPlaced.output : null,
+  ).id;
+  const personLocked = unwrapInner(
+    yield* runInProcess(ctx, {
+      id: "node.lock",
+      input: {
+        id: personPlacedId,
+        parts: ["node", "children", "fields", "values"],
+        fields: [AMOUNT_FIELD],
+      },
+    }),
+  );
+  expect(personLocked.status).toBe("succeeded");
   return {
     root,
     ctx,
     expenseId: IdSchema.parse(created.status === "succeeded" ? created.output : null).id,
     boardId: IdSchema.parse(board.status === "succeeded" ? board.output : null).id,
     unlockedId: IdSchema.parse(unlocked.status === "succeeded" ? unlocked.output : null).id,
+    extPlacedId,
+    personPlacedId,
     originalText,
   };
 });

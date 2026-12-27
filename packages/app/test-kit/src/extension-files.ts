@@ -67,6 +67,18 @@ export const writeExtensionEffect = Effect.fn("test.writeExtension")(function* (
   return path;
 });
 
+/** Write `.kb/extensions/<name>.manifest.json` under `root`. */
+export const writeExtensionManifestEffect = Effect.fn("test.writeExtensionManifest")(function* (
+  root: string,
+  name: string,
+  manifest: unknown,
+) {
+  const path = join(root, ".kb", "extensions", `${name}.manifest.json`);
+  yield* Effect.promise(() => mkdir(dirname(path), { recursive: true }));
+  yield* Effect.promise(() => writeFile(path, JSON.stringify(manifest, null, 2), "utf8"));
+  return path;
+});
+
 /**
  * Trust the extension `file` (`<name>.ts`) of `root` on this machine, as
  * its files are now: its closure's digest. Dies when it cannot be closed

@@ -1,0 +1,404 @@
+/**
+ * Lock-model write-path rows: declared, extension-placed, and person-placed
+ * locks, for each of the four parts, across the commit gate and the delivery
+ * surfaces. Split from the PR 1 contract so both files stay readable.
+ */
+import { expect } from "bun:test";
+import { Effect } from "effect";
+import type { ActionRequest } from "@kb/contracts";
+import { SYSTEM_IDS, present, trashRootOf } from "@kb/model";
+import {
+  AMOUNT_FIELD,
+  EXT_ID_FIELD,
+  EXTRA_FIELD,
+  FREE_NOTE_FIELD,
+  PEOPLE,
+  expectUnchanged,
+  openLockFixture,
+  runInProcess,
+  snapshotOf,
+} from "./lock-write-path-fixtures.ts";
+import type { WritePathRow } from "./lock-write-path-contract.ts";
+
+export const LOCK_MODEL_WRITE_PATHS: readonly WritePathRow[] = [
+  {
+    id: "declared-lock-parts-and-field-scope",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, expenseId, boardId } = yield* openLockFixture(backend);
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.add",
+            input: { id: "n.plain-field", text: "Plain" },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        const before = yield* snapshotOf(ctx);
+        const refused = (request: ActionRequest, id: string, part: string, field?: string) =>
+          Effect.gen(function* () {
+            const receipt = yield* runInProcess(ctx, request);
+            expect(receipt).toMatchObject({
+              status: "failed",
+              code: "forbidden",
+              details: expect.objectContaining({
+                rule: "kept",
+                id,
+                part,
+                ...(field === undefined ? {} : { field }),
+              }),
+            });
+          });
+        yield* refused(
+          { id: "node.update", input: { id: expenseId, text: "Tampered" } },
+          expenseId,
+          "text",
+        );
+        yield* refused(
+          { id: "node.update", input: { id: boardId, text: "Tampered" } },
+          boardId,
+          "text",
+        );
+        yield* refused(
+          {
+            id: "node.update",
+            input: {
+              id: expenseId,
+              setProps: [{ field: AMOUNT_FIELD, value: { t: "num", v: 999 } }],
+            },
+          },
+          expenseId,
+          "value",
+          AMOUNT_FIELD,
+        );
+        yield* refused(
+          {
+            id: "node.update",
+            input: {
+              id: expenseId,
+              setProps: [{ field: EXTRA_FIELD, value: { t: "str", v: "x" } }],
+            },
+          },
+          expenseId,
+          "fields",
+          EXTRA_FIELD,
+        );
+        yield* refused(
+          {
+            id: "node.add",
+            input: { id: "n.declared.child", text: "Child", parent: boardId },
+          },
+          boardId,
+          "children",
+        );
+        // A declared field's value is kept on every node, including a plain one.
+        yield* refused(
+          {
+            id: "node.update",
+            input: {
+              id: "n.plain-field",
+              setProps: [{ field: EXT_ID_FIELD, value: { t: "str", v: "gcal-1" } }],
+            },
+          },
+          "n.plain-field",
+          "value",
+          EXT_ID_FIELD,
+        );
+        yield* expectUnchanged(ctx, before);
+        // A templated slot fill and an extra child under an expense are allowed.
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: {
+              id: expenseId,
+              setProps: [{ field: FREE_NOTE_FIELD, value: { t: "str", v: "note" } }],
+            },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.add",
+            input: { id: "n.expense.child", text: "Note under expense", parent: expenseId },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        // The holder writes its declared field's value through its own action.
+        expect(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.setExternal",
+            input: { id: expenseId, extId: "x-1" },
+            approved: true,
+          }),
+        ).toMatchObject({ status: "succeeded" });
+      }),
+  },
+  {
+    id: "extension-placed-lock-parts",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, extPlacedId } = yield* openLockFixture(backend);
+        const before = yield* snapshotOf(ctx);
+        const cases: ReadonlyArray<readonly [ActionRequest, string, string?]> = [
+          [{ id: "node.update", input: { id: extPlacedId, text: "Rival", force: true } }, "text"],
+          [
+            { id: "node.add", input: { id: "n.ext.child", text: "Child", parent: extPlacedId } },
+            "children",
+          ],
+          [
+            {
+              id: "node.update",
+              input: {
+                id: extPlacedId,
+                setProps: [{ field: EXTRA_FIELD, value: { t: "str", v: "x" } }],
+              },
+            },
+            "fields",
+            EXTRA_FIELD,
+          ],
+          [
+            {
+              id: "node.update",
+              input: {
+                id: extPlacedId,
+                setProps: [{ field: AMOUNT_FIELD, value: { t: "num", v: 99 } }],
+              },
+            },
+            "value",
+            AMOUNT_FIELD,
+          ],
+        ];
+        for (const [request, part, field] of cases) {
+          expect(yield* runInProcess(ctx, request)).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+            details: expect.objectContaining({
+              rule: "kept",
+              id: extPlacedId,
+              part,
+              ...(field === undefined ? {} : { field }),
+            }),
+          });
+        }
+        yield* expectUnchanged(ctx, before);
+        // The holder's own action edits it; a value outside the lock's scope is open.
+        expect(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.edit",
+            input: { id: extPlacedId, text: "Holder edit" },
+            approved: true,
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.unlockNode",
+            input: { id: extPlacedId, parts: ["node", "children", "fields", "values"] },
+            approved: true,
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: { id: extPlacedId, text: "Free again" },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+      }),
+  },
+  {
+    id: "person-placed-lock-parts",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, personPlacedId } = yield* openLockFixture(backend);
+        const before = yield* snapshotOf(ctx);
+        const cases: ReadonlyArray<readonly [ActionRequest, string, string?]> = [
+          [
+            {
+              id: "node.update",
+              input: { id: personPlacedId, text: "Owner edit", force: true },
+            },
+            "text",
+          ],
+          [
+            {
+              id: "node.add",
+              input: { id: "n.person.child", text: "Child", parent: personPlacedId },
+            },
+            "children",
+          ],
+          [
+            {
+              id: "node.update",
+              input: {
+                id: personPlacedId,
+                setProps: [{ field: EXTRA_FIELD, value: { t: "str", v: "x" } }],
+              },
+            },
+            "fields",
+            EXTRA_FIELD,
+          ],
+          [
+            {
+              id: "node.update",
+              input: {
+                id: personPlacedId,
+                setProps: [{ field: AMOUNT_FIELD, value: { t: "num", v: 99 } }],
+              },
+            },
+            "value",
+            AMOUNT_FIELD,
+          ],
+        ];
+        for (const [request, part, field] of cases) {
+          expect(yield* runInProcess(ctx, request)).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+            details: expect.objectContaining({
+              rule: "kept",
+              id: personPlacedId,
+              part,
+              holder: PEOPLE,
+              ...(field === undefined ? {} : { field }),
+            }),
+          });
+        }
+        yield* expectUnchanged(ctx, before);
+        // Another extension cannot release the person's lock.
+        expect(
+          yield* runInProcess(ctx, {
+            id: "ext.rival.unlockNode",
+            input: { id: personPlacedId },
+            approved: true,
+          }),
+        ).toMatchObject({ status: "succeeded", output: { status: "failed", code: "forbidden" } });
+        // The person releases it and edits freely again.
+        expect(
+          yield* runInProcess(ctx, { id: "node.unlock", input: { id: personPlacedId } }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: { id: personPlacedId, text: "Free again" },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+      }),
+  },
+  {
+    id: "placed-locks-on-delivery-surfaces",
+    expect: { kind: "refused" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { root, ctx, extPlacedId, personPlacedId } = yield* openLockFixture(backend);
+        const before = yield* snapshotOf(ctx);
+        const cli = yield* Effect.promise(() =>
+          surfaces.invokeCli(root, {
+            id: "node.update",
+            input: { id: personPlacedId, text: "CLI edit" },
+          }),
+        );
+        expect(cli).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: personPlacedId, part: "text" }),
+        });
+        const http = yield* Effect.promise(() =>
+          surfaces.invokeHttp(root, {
+            id: "node.update",
+            input: { id: extPlacedId, text: "HTTP edit" },
+          }),
+        );
+        expect(http).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: extPlacedId, part: "text" }),
+        });
+        const mcp = yield* Effect.promise(() =>
+          surfaces.invokeMcp(root, "node_update", { id: personPlacedId, text: "MCP edit" }),
+        );
+        expect(mcp).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: personPlacedId, part: "text" }),
+        });
+        const direct = yield* Effect.promise(() =>
+          surfaces.commitDirectClient(root, (nodes) => {
+            const target = present(
+              nodes.find((node) => node.id === extPlacedId),
+              "extension locked node",
+            );
+            return { upserts: [{ ...target, text: "Direct edit" }], deletes: [] };
+          }),
+        );
+        expect(direct).toMatchObject({ ok: false, code: "forbidden" });
+        yield* expectUnchanged(ctx, before);
+      }),
+  },
+  {
+    id: "person-unlock-in-trash",
+    expect: { kind: "allowed", holder: "people" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, unlockedId } = yield* openLockFixture(backend);
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: { id: unlockedId, parent: SYSTEM_IDS.trash },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(trashRootOf(ctx.index.stored, unlockedId)).toBe(unlockedId);
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.lock",
+            input: {
+              id: unlockedId,
+              parts: ["node", "children", "fields", "values"],
+              fields: [AMOUNT_FIELD],
+            },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.update",
+            input: { id: unlockedId, text: "Locked in Trash" },
+          }),
+        ).toMatchObject({ status: "failed", code: "forbidden" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.restore",
+            input: { id: unlockedId },
+          }),
+        ).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: unlockedId, part: "place" }),
+        });
+        expect(
+          yield* runInProcess(ctx, { id: "node.unlock", input: { id: unlockedId } }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, { id: "node.restore", input: { id: unlockedId } }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(trashRootOf(ctx.index.stored, unlockedId)).toBeUndefined();
+      }),
+  },
+  {
+    id: "placed-locks-refuse-trash",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, extPlacedId, personPlacedId } = yield* openLockFixture(backend);
+        const before = yield* snapshotOf(ctx);
+        for (const id of [extPlacedId, personPlacedId]) {
+          expect(
+            yield* runInProcess(ctx, {
+              id: "node.update",
+              input: { id, parent: SYSTEM_IDS.trash },
+            }),
+          ).toMatchObject({
+            status: "failed",
+            code: "forbidden",
+            details: expect.objectContaining({ rule: "kept", id, part: "delete" }),
+          });
+        }
+        yield* expectUnchanged(ctx, before);
+      }),
+  },
+];
