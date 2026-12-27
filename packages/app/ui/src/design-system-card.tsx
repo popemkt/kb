@@ -62,7 +62,7 @@ export default function DesignSystemCard({ id }: { readonly id: string }) {
         data-theme={id}
         data-option-preview={id}
         aria-hidden="true"
-        className="grid h-24 grid-cols-[2.75rem_1fr] overflow-hidden rounded-md border border-border bg-background text-foreground"
+        className="grid h-24 grid-cols-[2.75rem_1fr] overflow-hidden rounded-md border border-border bg-background font-sans text-foreground"
       >
         <span className="flex flex-col gap-1.5 border-r border-border bg-sidebar p-2">
           <span className="h-1 rounded-full bg-foreground/50" />

@@ -1,8 +1,8 @@
 import { Context } from "effect";
-import type { KbNode, NodeId, StoreTx } from "@kb/model";
+import type { DatalogAnswer, Ir } from "@kb/datalog";
+import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
 import type { DerivedRef } from "./derived.ts";
-import type { ClockSampler } from "../datascript.ts";
-import type { Ir } from "../ir/ir.ts";
+import type { ClockSampler } from "../ir/kb-functions.ts";
 import type { TextCandidates } from "./text-search.ts";
 
 /** How an index is built beyond its nodes. */
@@ -24,12 +24,6 @@ export interface IndexOptions {
    * never falls back to a wall clock of its own.
    */
   readonly clock?: ClockSampler;
-}
-
-/** A datalog query's rows, and until when (epoch ms) they hold; null until the graph moves. */
-export interface DatalogAnswer {
-  readonly rows: Array<Array<unknown>>;
-  readonly holdsUntilMs: number | null;
 }
 
 /**
@@ -65,7 +59,7 @@ export interface NodeIndex {
 
   /**
    * The nodes `id` points at by the derived attribute `attr` (`DerivedRef`),
-   * as its datoms state them: each target of the attribute's carriers that
+   * as its facts state them: each target of the attribute's carriers that
    * the index holds, once, in the order the carriers read them. None for a
    * node the index does not hold or an attribute it does not derive. A
    * cardinality-one attribute answers at most one: `:node/owner`, who seeds
@@ -87,11 +81,15 @@ export interface NodeIndex {
   allNodes(): Iterable<KbNode>;
 
   /**
-   * The stored projection: everything except the virtual set. This is what
-   * persist, transaction integrity and the hub's broadcast diff baseline operate on, and the
-   * reason the rule "a virtual node must never reach the store" is enforced
-   * by the index rather than remembered at three call sites.
+   * The stored nodes: everything except the virtual set. This is what a
+   * write is planned over and checked against, and the reason the rule "a
+   * virtual node must never reach the store" is enforced by the index rather
+   * than remembered at each call site. It is the index's own state, read in
+   * place: after the next change it answers for what that left.
    */
+  readonly stored: StoredGraph;
+
+  /** {@link stored} as a list, which the next change leaves as it is. */
   storedNodes(): Array<KbNode>;
 
   /**
@@ -123,7 +121,7 @@ export interface NodeIndex {
  *
  * A kb session has exactly two collaborators: {@link KbStore}, which owns the
  * committed truth (`.kb/nodes.jsonl`), and this, which owns everything derived
- * from it — the datoms, the id map, the node lookup, text search. Nothing
+ * from it — the relations a query reads, the node lookup, text search. Nothing
  * outside an implementation of this port may hold a query engine handle, and
  * nothing beside it may hold a second copy of the node set: a service standing
  * next to a `qdb` field is the parallel path Rule 1 forbids.
@@ -149,13 +147,18 @@ export interface KbIndex extends NodeIndex {
    * Raw datalog in the engine's own dialect, as rows. Engine-specific by
    * construction: this is the surface `graph.query` / `kb query` / the WS
    * `subscribe` frame expose to users, EDN and all.
+   *
+   * The rows stand in the one order the graph and the query decide
+   * (DESIGN.md → Query layer → One order), whatever edits brought the index
+   * to this graph: an index kept in step and one built fresh give the same
+   * rows in the same places.
    */
   runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
 
   /**
    * {@link runDatalog}'s rows, and until when they hold: a query that read
-   * the clock (`kb/today`, …) answers for a while only (`holdsUntil`), one
-   * that did not until the graph moves (null).
+   * the clock (`kb/today`, …) answers for a while only
+   * (`HostFunction.until`), one that did not until the graph moves (null).
    */
   answerDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): DatalogAnswer;
 
@@ -167,13 +170,10 @@ export interface KbIndex extends NodeIndex {
   retainDatalog(edn: string): () => void;
 
   /**
-   * Engine-neutral query IR. Unlike the raw EDN surface, result positions are
-   * typed, so aggregate numbers are never mistaken for engine entity ids.
+   * {@link runDatalog} of a query already read, for a caller that builds its
+   * query as IR rather than as text.
    */
   run(ir: Ir, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
-
-  /** Engine pull for one node. Engine-specific for the same reason. */
-  pull(pattern: string, id: NodeId): unknown;
 }
 
 export class KbIndexService extends Context.Service<KbIndexService, KbIndex>()("kb/KbIndex") {}

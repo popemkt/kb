@@ -9,7 +9,7 @@
  */
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { lookOf, looksOf, nameOf, type GraphNode, type WorkflowParams } from "@kb/gallery";
-import { nodeName } from "@kb/model";
+import { refName } from "@kb/model";
 import { navigate, useNodes } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 import { openLook, updateDraft, useDraft } from "../draft";
@@ -18,8 +18,8 @@ import { findNodes, isPickable, looksFor, seedOf } from "./node-model";
 import { NoComposer } from "./no-composer";
 
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5";
-const HEADING = "text-label text-foreground/45";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5";
+const HEADING = "text-label text-faint-foreground";
 
 /** Make `node` what the look is for, seeding an empty brief with its words. */
 function pick(node: GraphNode, get: (id: string) => GraphNode | undefined): void {
@@ -53,29 +53,29 @@ function NodeSearch({
         value={text}
         placeholder="Find a project, scene or note by its text"
         aria-label="Find the node the look is for"
-        className="w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85"
+        className="w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground"
         onChange={(e) => setText(e.target.value)}
       />
       {query.trim() === "" && found.length > 0 && (
-        <p className="text-label text-foreground/45">
+        <p className="text-label text-faint-foreground">
           The newest first. The look will name the node it is for, so the node lists its looks.
         </p>
       )}
       {query.trim() !== "" && found.length === 0 && (
-        <p className="text-meta text-foreground/45">No node holds those words.</p>
+        <p className="text-meta text-faint-foreground">No node holds those words.</p>
       )}
       <ul className="flex flex-col">
         {found.map((node) => (
           <li key={node.id}>
             <button
               type="button"
-              className="w-full truncate rounded-md px-2 py-1 text-left text-meta text-foreground/75 hover:bg-foreground/5"
+              className="w-full truncate rounded-md px-2 py-1 text-left text-meta text-muted-foreground hover:bg-foreground/5"
               onClick={() => {
                 pick(node, frame.node);
                 onPicked();
               }}
             >
-              {nodeName(node.id, frame.node) || node.id}
+              {refName(node.id, frame.node)}
             </button>
           </li>
         ))}
@@ -103,9 +103,9 @@ function ForNode({
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-1">
         <span className={HEADING}>The look is for</span>
-        <h2 className="text-ui font-medium break-words text-foreground/85">{words[0]}</h2>
+        <h2 className="text-ui font-medium break-words text-foreground">{words[0]}</h2>
         {words.length > 1 && (
-          <p className="text-meta break-words whitespace-pre-line text-foreground/60">
+          <p className="text-meta break-words whitespace-pre-line text-muted-foreground">
             {words.slice(1).join("\n")}
           </p>
         )}

@@ -30,6 +30,14 @@ export interface DayPlan {
 
 export const JOURNAL_TEXT = "Daily notes";
 
+/** What a day is planned over, as a store's state answers it (`StoredGraph`). */
+export interface DayNodes {
+  has(id: string): boolean;
+  get(id: string): NodeLike | undefined;
+  /** The nodes that hold `field`. */
+  holding(field: string): Iterable<NodeLike>;
+}
+
 /** The node holding `key`, if one does. */
 export function periodNodeOf(nodes: Iterable<NodeLike>, key: string): string | null {
   for (const node of nodes) {
@@ -57,14 +65,10 @@ export function journalOf(
  * node already has that one, and a new day or week the tag the family's
  * `day tag` or `week tag` setting chooses ({@link periodTagOf}).
  */
-export function planDay(
-  nodes: ReadonlyMap<string, NodeLike>,
-  day: string,
-  fresh: () => string,
-): DayPlan {
+export function planDay(nodes: DayNodes, day: string, fresh: () => string): DayPlan {
   if (!isDayKey(day)) throw new RangeError(`not a calendar date (YYYY-MM-DD): ${day}`);
-  const all = [...nodes.values()];
-  const existing = periodNodeOf(all, day);
+  const keyed = [...nodes.holding(DAYS_IDS.keyField)];
+  const existing = periodNodeOf(keyed, day);
   if (existing !== null) return { day: existing, make: [], journal: null };
   const make: NewPeriodNode[] = [];
   const add = (node: Omit<NewPeriodNode, "id">): string => {
@@ -81,8 +85,8 @@ export function planDay(
   const nodeOf = (id: string) => nodes.get(id);
   const dayTag = periodTagOf(family, DAYS_IDS.dayTagField, DAYS_IDS.dayTag, nodeOf);
   const weekTag = periodTagOf(family, DAYS_IDS.weekTagField, DAYS_IDS.weekTag, nodeOf);
-  const yearOf = periodNodeOf(all, yearKey(day));
-  const weekOf = periodNodeOf(all, weekKey(day));
+  const yearOf = periodNodeOf(keyed, yearKey(day));
+  const weekOf = periodNodeOf(keyed, weekKey(day));
   const week =
     weekOf ??
     add({

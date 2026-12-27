@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setPostAction } from "@/api/action";
 import { tabSession } from "@/api/tab-session";
+import { present } from "@kb/model";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { planSplit } from "./plan";
 import { oneWrite, runOptimistic } from "./optimistic";
@@ -20,9 +21,10 @@ describe("local action plans", () => {
       calls.push(invocation);
       return { status: "succeeded", id: invocation.id, output: {}, rev: 2 };
     });
-    const plan = planSplit(fixtureGraph.nodes, "n.root-a", 4, "n.split", {
-      open: false,
-    });
+    const plan = present(
+      planSplit(fixtureGraph.nodes, "n.root-a", 4, "n.split", { open: false }),
+      "the split",
+    );
 
     expect((await runOptimistic(plan)).ok).toBe(true);
     expect(useGraphStore.getState().index?.getNode("n.root-a")?.text).toBe("Ship");
@@ -38,6 +40,9 @@ describe("local action plans", () => {
           ids: ["n.root-a", "n.split"],
         },
         session: tabSession(),
+        callId: expect.any(String),
+        // What it takes the place of: the row's text, as the page showed it.
+        seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
       },
     ]);
   });

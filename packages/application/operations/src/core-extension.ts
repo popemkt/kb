@@ -24,6 +24,7 @@ import {
 } from "@kb/contracts";
 import { DESIGN_SYSTEM_OPTIONS } from "@kb/appearance";
 import { LEGACY_FRAME_RETIREMENTS, SYSTEM_IDS, extensionNodeId, type SeedOption } from "@kb/model";
+import { QUERY_CARRIER } from "@kb/query";
 import { systemSeedNodes } from "@kb/seed";
 import {
   DocsMarkdownView,
@@ -35,6 +36,8 @@ import {
   OntologyScopeView,
   SettingsView,
   ProcedureView,
+  FILTER_CARRIER,
+  LAYOUT_CARRIER,
 } from "@kb/views";
 
 /**
@@ -66,6 +69,9 @@ export const coreExtension = defineExtension({
     viewDef(NodeReadView),
   ],
   declaredOptions: [{ kind: DESIGN_SYSTEM_OPTIONS, options: [KB_DESIGN_SYSTEM] }],
+  // A stored query and a view's filter point at the nodes they name, and a
+  // layout's panes, in its layout field, at the nodes they show.
+  refCarriers: [QUERY_CARRIER, FILTER_CARRIER, LAYOUT_CARRIER],
   // Its own lists it files under its node: the families' migration records.
   files: {
     [extensionNodeId("core")]: [

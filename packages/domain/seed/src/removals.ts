@@ -9,9 +9,18 @@ import {
 
 type NodeOf = (id: NodeId) => KbNode | undefined;
 
+const CHOICE_PREFIX = "sys.seed.removed.";
+
+/**
+ * Whether `id` is a seed choice's: a record the commit derives from a
+ * person's removal and keeps, so what takes the removal back leaves it (it
+ * prevents replanting only while the slot is absent).
+ */
+export const isSeedChoiceId = (id: NodeId): boolean => id.startsWith(CHOICE_PREFIX);
+
 /** A seed choice is an ordinary system node with an identity derived from the slot it clears. */
 function choiceId(node: NodeId, field?: NodeId): NodeId {
-  return `sys.seed.removed.${encodeURIComponent(JSON.stringify(field === undefined ? [node] : [node, field]))}`;
+  return `${CHOICE_PREFIX}${encodeURIComponent(JSON.stringify(field === undefined ? [node] : [node, field]))}`;
 }
 
 /** Read a choice by its current id or a direct retirement alias. */

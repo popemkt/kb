@@ -25,6 +25,7 @@ import {
   type GpuBackdropInit,
   type GpuLook,
   groundsOf,
+  lightOrInk,
 } from "../gpu/gpu-scene.ts";
 import {
   GAS_BILLOWS,
@@ -119,7 +120,7 @@ export function gargantua(stage: SceneStage, init: GpuBackdropInit, vary: Variat
       u.beaming.value = tuned.beaming;
       u.heat.value = tuned.heat;
       u.dark.value = look.dark ? 1 : 0;
-      stage.setBloom(look.dark ? 0.18 : 0.06);
+      lightOrInk(stage, look, 0.18);
       stage.setLens(GARGANTUA_LENS);
       fresh = true;
     },

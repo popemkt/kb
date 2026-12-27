@@ -1,8 +1,8 @@
 /**
  * A row's drag (DESIGN-UI.md → Outline editor, "A row moves anywhere"): a
- * press on its bullet that travels past its pointer's slop picks the rows
- * up, the selection's top rows when the row is one of a range, else the row
- * alone. While it lasts a ghost follows the pointer and a line shows where
+ * press its bullet hands on (`CarryPress`) that travels past its pointer's
+ * slop picks the rows up, the selection's top rows when the row is one of a
+ * range, else the row alone. While it lasts a ghost follows the pointer and a line shows where
  * they will land; a drop moves them there through the outline's one move
  * (`moveRows`), and Escape puts them down where they were.
  *
@@ -13,14 +13,12 @@
  */
 import {
   browserHost,
+  type CarryPress,
   isProjectedRow,
-  LONG_PRESS_MS,
   nameIn,
   type MovePlace,
   type NodeMap,
   pastSlop,
-  pointerKind,
-  type PointerKind,
   shownNodeId,
   textOr,
   WORKSPACE_ROOT_ID,
@@ -258,14 +256,10 @@ function swallowNextClick(): void {
   setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
 }
 
-/** A press on a row's bullet, which becomes a drag once it travels past its slop. */
+/** A press that may carry a row, which becomes a drag once it travels past its slop. */
 class RowDrag {
-  private readonly kind: PointerKind;
-  private readonly origin: { readonly x: number; readonly y: number };
-  /** A finger held still as long as the menu waits: the press is the menu's then. */
-  private held: ReturnType<typeof setTimeout> | null = null;
-  private menus = false;
-  private pointer: { x: number; y: number };
+  private readonly press: CarryPress;
+  private pointer: { readonly x: number; readonly y: number };
   private picked: ReturnType<typeof pickedUp> | null = null;
   private moved = new Set<string>();
   private ghost: HTMLElement | null = null;
@@ -273,27 +267,21 @@ class RowDrag {
   private dimmed: HTMLElement[] = [];
   private drop: Drop | null = null;
   private frame = 0;
-  private scroller: HTMLElement | null = null;
+  private readonly scroller: HTMLElement | null;
   private cancelled = false;
   private readonly nodeId: string;
   private readonly instanceKey: string;
 
-  constructor(e: React.PointerEvent<HTMLElement>, nodeId: string, instanceKey: string) {
+  constructor(press: CarryPress, nodeId: string, instanceKey: string) {
+    this.press = press;
     this.nodeId = nodeId;
     this.instanceKey = instanceKey;
-    this.kind = pointerKind(e.pointerType);
-    this.origin = { x: e.clientX, y: e.clientY };
-    this.pointer = { x: e.clientX, y: e.clientY };
-    this.scroller = scrollerOf(e.currentTarget);
+    this.pointer = press;
+    this.scroller = scrollerOf(press.element);
   }
 
   /** Hear the press out: where it travels, where it lifts, and Escape. */
   listen(): void {
-    if (this.kind === "touch") {
-      this.held = setTimeout(() => {
-        this.menus = true;
-      }, LONG_PRESS_MS);
-    }
     window.addEventListener("pointermove", this.onMove);
     window.addEventListener("pointerup", this.onUp);
     window.addEventListener("pointercancel", this.onCancel);
@@ -301,20 +289,18 @@ class RowDrag {
   }
 
   private readonly onMove = (e: PointerEvent) => {
+    if (e.pointerId !== this.press.pointerId) return;
     this.pointer = { x: e.clientX, y: e.clientY };
     if (this.picked === null && !this.cancelled) {
-      if (!pastSlop(e.clientX - this.origin.x, e.clientY - this.origin.y, this.kind)) return;
-      // A finger held still has opened the menu: the rest of its touch is the menu's.
-      if (this.menus) {
-        this.release();
-        return;
-      }
+      const { x, y, kind } = this.press;
+      if (!pastSlop(e.clientX - x, e.clientY - y, kind)) return;
       this.pickUp();
     }
     if (this.picked !== null) this.follow();
   };
 
-  private readonly onUp = () => {
+  private readonly onUp = (e: PointerEvent) => {
+    if (e.pointerId !== this.press.pointerId) return;
     const { picked, drop } = this;
     if (picked !== null || this.cancelled) swallowNextClick();
     this.release();
@@ -324,7 +310,9 @@ class RowDrag {
     void moveRows(picked.ids, picked.span, drop.place, false);
   };
 
-  private readonly onCancel = () => this.release();
+  private readonly onCancel = (e: PointerEvent) => {
+    if (e.pointerId === this.press.pointerId) this.release();
+  };
 
   private readonly onKey = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || this.picked === null) return;
@@ -336,6 +324,8 @@ class RowDrag {
   };
 
   private pickUp(): void {
+    // A finger's hold opened the row's menu: it was the drag's.
+    browserHost().setNodePaletteOpen(false);
     const picked = pickedUp(this.nodeId, this.instanceKey);
     this.picked = picked;
     this.moved = new Set(picked.ids);
@@ -355,7 +345,8 @@ class RowDrag {
       }
     }
     document.documentElement.style.cursor = "grabbing";
-    document.documentElement.style.userSelect = "none";
+    // The one name every browser has for it: WebKit knows no `user-select`.
+    document.documentElement.style.setProperty("-webkit-user-select", "none");
     this.frame = window.requestAnimationFrame(this.scroll);
   }
 
@@ -413,11 +404,10 @@ class RowDrag {
     this.picked = null;
     this.drop = null;
     document.documentElement.style.cursor = "";
-    document.documentElement.style.userSelect = "";
+    document.documentElement.style.removeProperty("-webkit-user-select");
   }
 
   private release(): void {
-    if (this.held !== null) clearTimeout(this.held);
     this.clear();
     window.removeEventListener("pointermove", this.onMove);
     window.removeEventListener("pointerup", this.onUp);
@@ -427,29 +417,17 @@ class RowDrag {
 }
 
 /**
- * A press on the bullet of the row at `instanceKey`, showing `nodeId`: a
- * drag once it travels, else the click it was. A modifier press is a
- * click's (it follows), and only the primary button drags. A projected row
- * has no place of its own to leave, so its bullet only clicks.
+ * Let `press` carry the row at `instanceKey`, showing `nodeId`: a drag once
+ * it travels, else the click or the menu it was. A row its lock keeps in
+ * place is not carried.
  */
-export function pressRowBullet(
-  e: React.PointerEvent<HTMLElement>,
-  nodeId: string,
-  instanceKey: string,
-): void {
-  if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (isProjectedRow(instanceKey)) return;
+export function carryRow(press: CarryPress, nodeId: string, instanceKey: string): void {
   const nodes = outlineNodes();
   const schema = browserHost().schema();
   const nodeOf = (id: string) => schema.get(id);
-  if (
-    pickedUp(nodeId, instanceKey).ids.some(
-      (id) =>
-        lockGestureRefusal({ kind: "move", id, parentId: nodes.get(id)?.parentId }, nodeOf) !==
-        null,
-    )
-  ) {
-    return;
-  }
-  new RowDrag(e, nodeId, instanceKey).listen();
+  const kept = pickedUp(nodeId, instanceKey).ids.some(
+    (id) =>
+      lockGestureRefusal({ kind: "move", id, parentId: nodes.get(id)?.parentId }, nodeOf) !== null,
+  );
+  if (!kept) new RowDrag(press, nodeId, instanceKey).listen();
 }

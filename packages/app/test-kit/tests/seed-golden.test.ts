@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { allowedRefIdsOf, canonicalJsonl, present, SYSTEM_IDS } from "@kb/model";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import { Effect } from "effect";
 import { ACTOR_OPTION_IDS, GOVERNANCE_IDS } from "@kb/governance";
 import { STORE_BACKENDS, createStore, bunFileSystemLayer } from "@kb/runtime";
@@ -84,7 +84,7 @@ describe("shortcut target choices", () => {
       "runs field",
     );
     expect(field.props[SYSTEM_IDS.targetQueryField]?.[0]?.t).toBe("str");
-    const index = new DatascriptIndex([...graph.values()], { derived: derivedWith({}) });
+    const index = new GraphIndex([...graph.values()], { derived: derivedWith({}) });
     const choices = [...(allowedRefIdsOf(field, graph, (query) => index.runDatalog(query)) ?? [])];
     expect(choices).toContain("unbound-command");
     expect(choices).toContain("unbound-call");

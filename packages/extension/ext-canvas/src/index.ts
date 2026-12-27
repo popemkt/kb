@@ -24,7 +24,7 @@ import {
   CanvasTxError,
   commitCanvasEffect,
   parseDocEffect,
-  withPropOps,
+  withPropEdits,
   type CanvasFail,
 } from "./write.ts";
 
@@ -82,13 +82,13 @@ export const canvasTxApplyEffect = Effect.fn("ext.canvas.tx.apply")(function* (
       new CanvasTxError("propTargetId required when setProps/unsetProps provided"),
     );
   }
-  const ops = { set: input.setProps, unset: input.unsetProps };
+  const edits = { setProps: input.setProps, unsetProps: input.unsetProps };
   // GAP [[01M7YE61HDBDA0TRFCYBPRYE4W]] the document is the caller's, written whole.
-  const written = yield* commitCanvasEffect(input.canvasId, (nodes) =>
+  const written = yield* commitCanvasEffect(input.canvasId, (stored) =>
     Effect.succeed({
       doc,
       ...(hasPropOps && target !== undefined
-        ? { also: (at: string) => [withPropOps(nodes, target, ops, at)] }
+        ? { also: (at: string) => [withPropEdits(stored, target, edits, at)] }
         : {}),
     }),
   );

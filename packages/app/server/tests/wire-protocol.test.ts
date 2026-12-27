@@ -64,7 +64,7 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // Procedure actions may carry an optional destructive tone; prior pages ignore it.
 // `node.batch` is a new action: a previous page never calls it, and writes a
 // selection's rows one call at a time, as it did.
-// node.add takes an optional `matching` query and may answer `unmet`; older pages send neither.
+// node.add takes an optional `matching` query; older pages do not send it.
 // `ext.check.audit` may answer a `ref-by-text` finding; a page never runs the
 // audit, which reads the repository's files, so a previous page is unaffected.
 // `node.export` is a new action a previous page never calls; node.addTree
@@ -132,14 +132,46 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // 13 cannot decode a review that carries one, and its capability lines would
 // show a secret without the reference a person trusts; it reloads first.
 // `extension.list` says what each point is for (`about`), an optional field an
-// earlier page ignores: no new protocol.
+// earlier page ignores: no new protocol. So are where to see one (`seen`) and
+// what a person calls each contribution at it (`nameBy`, `name`).
+// `node.addTree` takes an optional `unresolved` and may answer `text`. An
+// earlier page sends and reads neither; a server that lacks it drops the
+// input and refuses a paste that names what is not here, as it did: no new
+// protocol.
+// Protocol 15: the page sends each write with a `callId`, and sends it again
+// under that id when no answer came; a server of an earlier protocol drops
+// the id and would commit the write twice.
+// A node and its values carry the keys the server's kb does not know, as the
+// store holds them. An earlier page drops them as it reads: no new protocol.
+// `node.restore`, an action and a call of `node.batch`, puts a deleted node
+// back; an earlier page undoes a delete with `node.add`s, as it did: no new
+// protocol.
+// The page also sends what each write saw itself take the place of (`seen`),
+// in place of a typed text's `expectedText` and `node.delete`'s
+// `requireEmptyLine`, which is gone; a server of an earlier protocol drops it
+// and would write over another writer's words, or a canvas over theirs.
+// `node.add` refuses a node its `matching` query would not answer, in place of
+// making it and counting what it does not hold (`unmet`). An earlier page
+// shows the refusal, and reads a missing `unmet` as none: no new protocol.
+// `hello`, `manifest-changed` and an action's answer name the manifest the
+// server stands at. An earlier page ignores the name and reads the manifest at
+// every hello, and a page reads that of a server that gives none so too: no
+// new protocol.
+// `kb.manifest` leaves out the actions' schemas when it is asked to, and a
+// listing may come without them. An earlier server lists them all the same,
+// and an earlier page asks for them: no new protocol.
+// Protocol 16: `node.restore` is `node.putBack`, with no alias. A page of
+// protocol 15 undoes a delete by the old id, which this server does not have.
+// `node.delete` no longer takes `descendants`: a page only ever sent the
+// default, which is all it does now. It answers `outcome` in place of
+// `deleted`, which no page read.
 // zod 4.6 writes the same schemas in other words (`starts_with`, a nullable
 // string as two types), and reads an ISO time only with its seconds, which
 // the one caller that sends one, the phone's capture, always writes: no new
 // protocol.
 const RECORDED = {
-  protocol: 14,
-  fingerprint: "a8cdedfb5f07165c23fccf0b636a1fc623908681bd9862a73f00e015fd1ff37b",
+  protocol: 16,
+  fingerprint: "68e90c483860bd17d2de9540014a886bc1889fe1383b1b76daf2367828244d63",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

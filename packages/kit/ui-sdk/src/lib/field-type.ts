@@ -7,7 +7,7 @@
  * of one enum, and how allowed-ref resolution ended up reading the outline's
  * `#tag` badge array — a display artifact — as if it were the graph.
  *
- * What stays local is only what the browser adds: binding DataScript as the EDN
+ * What stays local is only what the browser adds: binding the page's answers as the EDN
  * runner core asks for, memoizing the result per snapshot, mismatch hints, and
  * the empty value a typed editor starts from.
  */

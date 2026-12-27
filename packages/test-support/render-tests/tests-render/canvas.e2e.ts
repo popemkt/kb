@@ -1,7 +1,8 @@
+import type { Locator } from "playwright/test";
 import { present } from "@kb/model";
-import { expect, test } from "./harness-test.ts";
+import { apart, expect, standUnder, test } from "./harness-test.ts";
 
-test("reference cards have usable handles and connection preview follows the cursor through zoom", async ({
+test("reference cards have usable handles and connection preview follows the cursor through zoom @webkit", async ({
   page,
   request,
 }, testInfo) => {
@@ -101,4 +102,81 @@ test("reference cards have usable handles and connection preview follows the cur
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(preview).toHaveCount(0);
+});
+
+/** How far down the page the middle of `part` is. */
+async function middle(part: Locator, what: string): Promise<number> {
+  const box = present(await part.boundingBox(), `${what} is shown`);
+  return box.y + box.height / 2;
+}
+
+test("a canvas's name is level with what stands beside it, in its header and in the list", async ({
+  page,
+  request,
+}) => {
+  const id = "render.canvas.line";
+  const response = await request.post("/api/action", {
+    data: { id: "node.add", input: { id, text: "One line", tags: ["sys.tag.canvas"] } },
+  });
+  expect((await response.json()).status).toBe("succeeded");
+  const row = page.locator("[data-node-row]").filter({ hasText: "One line" });
+  /** How far the name's line is from the mark before it. */
+  const offMark = async () =>
+    Math.abs(
+      (await middle(row.getByText("One line"), "the name")) -
+        (await middle(row.locator(".bullet-container"), "its mark")),
+    );
+  await page.goto(`/canvas/${id}`);
+  await expect(row).toBeVisible();
+  expect(await offMark()).toBeLessThan(1);
+  const name = await middle(row.getByText("One line"), "the name");
+  const zoom = await middle(page.getByTitle("Zoom", { exact: true }), "the zoom");
+  expect(Math.abs(zoom - name)).toBeLessThan(1);
+  await page.goto("/canvas");
+  await expect(row).toBeVisible();
+  expect(await offMark()).toBeLessThan(1);
+});
+
+test("a canvas opens, and is framed, clear of what stands over it", async ({ page, request }) => {
+  const id = "render.canvas.clear";
+  // A board five columns wide, more than the stage holds at its own size.
+  const nodes = Array.from({ length: 15 }, (_, at) => ({
+    id: `card-${at}`,
+    type: "text",
+    text: `Card ${at}`,
+    x: (at % 5) * 300,
+    y: Math.floor(at / 5) * 300,
+    width: 240,
+    height: 200,
+  }));
+  const response = await request.post("/api/action", {
+    data: {
+      id: "node.add",
+      input: {
+        id,
+        text: "A wide board",
+        tags: ["sys.tag.canvas"],
+        props: [
+          { field: "sys.f.canvas", value: { t: "str", v: JSON.stringify({ nodes, edges: [] }) } },
+        ],
+      },
+    },
+  });
+  expect((await response.json()).status).toBe("succeeded");
+  await page.goto(`/canvas/${id}`);
+  const chrome = page.locator("[data-stage-chrome]");
+  const cards = page.locator("[data-card-id] .group\\/card");
+  await expect(cards.first()).toBeVisible();
+  const tools = present(await page.getByTestId("canvas-toolbar").boundingBox(), "the tools");
+  // As it opens, its first card is beside the tools, not under them.
+  expect(apart(present(await cards.first().boundingBox(), "the first card"), tools)).toBe(true);
+  const under = () => standUnder(cards, chrome);
+  await page.keyboard.press("Shift+1");
+  await expect(cards).toHaveCount(nodes.length);
+  expect(await under()).toEqual([]);
+  // Everything selected, the style panel and the selection toolbar stand over the stage too.
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(page.getByTestId("canvas-selection-bar")).toBeVisible();
+  await page.keyboard.press("Shift+1");
+  await expect.poll(under).toEqual([]);
 });

@@ -5,7 +5,7 @@
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
 import { present } from "@kb/model";
 import { inlineHtml } from "@kb/outline-paste";
@@ -26,12 +26,15 @@ import {
 import { InlineMarkdown } from "../components/md-view";
 
 /** No graph behind the text: every reference keeps the default link colour, named by its label, else its id. */
-const PLAIN_INK: RefLook = { ink: () => null, name: (id, label) => label ?? id };
+const PLAIN_INK: RefLook = {
+  read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
+  ink: () => null,
+};
 
 /** One tagged target, `n.tagged`, inked red. */
 const TAGGED_RED: RefLook = {
+  read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
   ink: (id) => (id === "n.tagged" ? "red" : null),
-  name: (id, label) => label ?? id,
 };
 
 /** The ink each reference under `root` carries, in order. */
@@ -136,6 +139,9 @@ describe("renderInlineMarkdown — one DOM for reading and editing", () => {
     "unmatched ** and ` and [[",
     "line one\nline **two**",
     "ends in a break\n",
+    "see\n```ts\nconst a = `b`;\n```\nthen",
+    "```\nstill typed\n",
+    "```\n```\n",
   ];
 
   it("reads every text back byte for byte", () => {
@@ -172,6 +178,27 @@ describe("renderInlineMarkdown — one DOM for reading and editing", () => {
     expect(ref.getAttribute("data-kb-ref")).toBe("[[n.b|Ship]]");
     expect(ref.getAttribute("data-kb-ref-id")).toBe("n.b");
     expect(ref.textContent).toBe("Ship");
+  });
+
+  it("draws no link for a reference with nothing to open, one atom all the same", () => {
+    const el = makeEl();
+    const text = "[[n.gone|Ghost]] [[Reading list]]";
+    renderInlineMarkdown(el, text, {
+      read: ({ id, label }) => ({
+        name: label ?? id,
+        state: label === undefined ? "words" : "gone",
+      }),
+      ink: () => "red",
+    });
+    expect(el.querySelector("a, [data-kb-ref-id], [style]")).toBeNull();
+    const [gone, words] = [...el.querySelectorAll('[data-kb-ref][contenteditable="false"]')];
+    expect(gone?.getAttribute("data-ref-state")).toBe("gone");
+    expect(gone?.textContent).toBe("Ghost, deleted");
+    // Words are the text's own: no pill, no state.
+    expect(words?.getAttribute("class")).toBeNull();
+    expect(words?.hasAttribute("data-ref-state")).toBe(false);
+    expect(words?.textContent).toBe("Reading list");
+    expect(serializeEditable(el)).toBe(text);
   });
 
   it("builds the same tree React renders (InlineMarkdown)", () => {
@@ -235,12 +262,25 @@ describe("editing in place", () => {
       [10, ["`d`"]],
     ] as const) {
       setCaretSerializedOffset(el, at);
-      revealMarkupAtSelection(el);
       expect(revealed(el)).toEqual(shown);
     }
     window.getSelection()?.removeAllRanges();
     revealMarkupAtSelection(el);
     expect(revealed(el)).toEqual([]);
+    el.remove();
+  });
+
+  it("shows the markup a caret lands past before it puts the caret there", () => {
+    const el = mounted("a **b**");
+    const selection = present(window.getSelection(), "selection");
+    // WebKit decides where a caret types from what is drawn as it is put.
+    let shown: string[] = [];
+    vi.spyOn(selection, "setBaseAndExtent").mockImplementation(() => {
+      shown = revealed(el);
+    });
+    setCaretSerializedOffset(el, 7);
+    expect(shown).toEqual(["**b**"]);
+    vi.restoreAllMocks();
     el.remove();
   });
 
@@ -289,12 +329,45 @@ describe("editing in place", () => {
     el.remove();
   });
 
+  it("draws a fence once, from the first character of its code to its closing line", () => {
+    const text = "```ts\nif [[ a ]]\n  `b`\n```";
+    const el = mounted("");
+    for (let end = 1; end <= text.length; end += 1) {
+      renderInlineMarkdown(el, text.slice(0, end), PLAIN_INK);
+      setCaretSerializedOffset(el, end);
+      expect(getCaretSerializedOffset(el)).toBe(end);
+      const drawn = [...el.querySelectorAll<HTMLElement>("pre, code, a")];
+      expect(drawn.map((node) => `${node.tagName} ${node.dataset["lang"]}`)).toEqual(
+        end <= "```ts\n".length ? [] : ["PRE ts"],
+      );
+    }
+    el.remove();
+  });
+
+  it("gives the caret the line it is on in a fence: the code's last, or the closing one", () => {
+    // Nothing closes it yet: the line a break opened has its box, inside the code.
+    const open = mounted("```\na\n");
+    expect(present(open.querySelector("pre"), "fence").innerHTML).toBe("a\n<br>");
+    expect(open.lastElementChild?.className).toBe("kb-md-seg");
+    setCaretSerializedOffset(open, 6);
+    expect(where()).toBe("a\n@2");
+    open.remove();
+    // Closed: past the code's last break the closing line starts, not another line of code.
+    const closed = mounted("```\na\n```\nb");
+    setCaretSerializedOffset(closed, 6);
+    expect(where()).toBe("```\n@0");
+    setCaretSerializedOffset(closed, 5);
+    expect(where()).toBe("a\n@1");
+    setCaretSerializedOffset(closed, 10);
+    expect(where()).toBe("b@0");
+    closed.remove();
+  });
+
   it("ignores which segments are revealed and the host element's own attributes", () => {
     const el = mounted("**b**");
     el.setAttribute("contenteditable", "true");
     el.className = "kb-text";
     setCaretSerializedOffset(el, 1);
-    revealMarkupAtSelection(el);
     expect(revealed(el)).toEqual(["**b**"]);
     expect(isCanonicalInline(el, "**b**", PLAIN_INK)).toBe(true);
     el.remove();
@@ -452,13 +525,13 @@ function elementTags(nodes: readonly MdNode[]): string[] {
 // GAP [[01M7HSNPHW2Z613ZR7CC8CM5TW]]: two tables, held to one answer here.
 describe("rich text copy draws what the editor draws", () => {
   it("writes emphasis and code as the editor's elements", () => {
-    const text = "**bold** *italic* `code`";
+    const text = "```ts\nfenced <code>\n```\n**bold** *italic* `code`";
     const written = [
       ...inlineHtml(text, { refs: "label", indent: "spaces", nodeOf: () => undefined }).matchAll(
         /<([a-z]+)>/g,
       ),
     ].map((match) => match[1]);
     expect(written).toEqual(elementTags(inlineNodes(text, PLAIN_INK)));
-    expect(written).toHaveLength(3);
+    expect(written.join(" ")).toBe("pre strong em code");
   });
 });

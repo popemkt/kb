@@ -1,12 +1,14 @@
 # CI
 
-Six workflows: one gates the repository, one restarts what GitHub lost of
-that, one grades its tests, and three release it.
+Seven workflows: one gates the repository, one asks a Mac about each nightly
+once it is out, one restarts what GitHub lost of those, one grades the tests,
+and three release it.
 
 | Workflow | Trigger | What it answers |
 |---|---|---|
 | `validate.yml` | PR, push to `main` | Is the repo green? |
-| `rerun.yml` (Rerun lost jobs) | A Validate run failed | Did it fail only for want of a runner? Then start those jobs again |
+| `validate-macs.yml` (Validate Macs) | A nightly was published, manual | Does it build and run on a Mac? |
+| `rerun.yml` (Rerun lost jobs) | A Validate or Validate Macs run failed | Did it fail only for want of a runner? Then start those jobs again |
 | `kb-mutation.yml` | Weekly (Mon 04:00 UTC, incremental), monthly (full), manual | Which mutants does the test suite fail to kill? |
 | `release.yml` (Release) | Manual with a bump, or a hand-pushed `v<major.minor.patch>` tag | Cut a stable release: version, CHANGELOG, commit and tag, then publish |
 | `nightly.yml` (Nightly) | Validate green on a push to `main`, manual; daily 03:00 UTC retries green main and prunes | Publish that commit as a `-nightly.<UTC YYYYMMDDHHMMSS>` prerelease, unless a nightly holds it |
@@ -20,9 +22,9 @@ runs inside `nix develop`, so the tool versions — Bun included, the same one
 the pre-commit hook and `packages.kb` use — are the flake's. The `nix` job
 is the exception: it runs only `nix`, so it waits for no dev shell.
 
-- **`nix`** — `nix flake check`, which builds `packages.kb`. It runs on
-  `macos-15` and `ubuntu-24.04`, so the package is proven on Darwin and on
-  Linux.
+- **`nix`** — `nix flake check`, which builds `packages.kb`, on
+  `ubuntu-24.04`. On Darwin it is Validate Macs' to build
+  ([What waits for a Mac](#what-waits-for-a-mac)).
 - **`verify`** — `bun run verify`, then the lints of what `verify` does not
   read (`shellcheck` over the hook and every `bin/` script, `actionlint`,
   `nixfmt --check`) and the generated-docs check.
@@ -31,11 +33,14 @@ is the exception: it runs only `nix`, so it waits for no dev shell.
   `bun run test:dst`.
 - **`ui`** — `bun run test:ui`, a third of every browser package's files on
   each of three runners.
-- **`render`** — `bun run test:render`, as two Playwright projects of the render
-  config, split into shards by measured duration: `macos` (the specs that
-  need a GPU or macOS's fonts and scrollbars) in two on `macos-15`, and
-  `portable` (every other spec) in six on `ubuntu-24.04`. `MACOS_SPECS` in the
-  render config names which specs are `macos`, with the reason for each group.
+- **`render`** — `bun run test:render`, as three Playwright projects of the
+  render config, split into shards by measured duration: `macos` (the specs
+  that need a GPU or macOS's fonts and scrollbars) in two on `macos-15`,
+  `portable` (every other spec) in six on `ubuntu-24.04`, and `webkit` (the
+  tests tagged `@webkit`, once more in Safari's engine) in one on
+  `ubuntu-24.04`. `MACOS_SPECS` in the render config names which specs are
+  `macos`, with the reason for each group; what `webkit` proves is under
+  [Safari](#safari).
 - **`android`** — the Android app (`apps/android`, a Gradle project the Bun
   workspace does not see): `gradle testDebugUnitTest assembleDebug` in the
   flake's `android` dev shell, so its JVM unit tests run and the debug APK
@@ -141,6 +146,21 @@ skipped only by its `if`, which reads the scope's answer for it, so once
 its gate; any other skip fails, as does a job the check maps to no gate.
 `verify` is a gate every change selects.
 
+### What waits for a Mac
+
+**A change waits for a Mac only for what a person sees in a browser there.**
+Those are the two `macos` render shards, before a merge: the page kb serves is
+drawn on a Mac whatever host serves it. Whether kb builds and runs on a Mac is
+asked of each nightly once it is out (`validate-macs.yml`, one runner for the
+Nix package and the published bundle). The hosts a nightly reaches first run
+Linux, and a Mac takes one only when a person installs it, by which time the
+answer is there. Until 2026-12-27 both came before: a pull request waited for
+the package build and a nightly for the smoke test, and GitHub had no runner
+for 7 of the 17 smoke tests asked for from 12-24 to 12-27, 15 minutes each. A
+stable release still passes on both platforms before it is published, and so
+has a compiled archive for both ([Releases](#releases)): nothing waits for one
+but the person who started it.
+
 **A macOS job is the expensive one, so a run asks for as few as it can.** The
 account runs five at once, and GitHub does not always have one to give: in
 the week to 2026-12-15 a runner came 5 to 13 minutes late for 15 of the 40
@@ -154,7 +174,7 @@ there, and `head-band-contrast`, `backdrop-stacking`, `backdrop-width` and
 `gallery` pass, none of their tests skipped, at about macOS's speed, as do
 the graph's 2D renderers. They were 1,000 s of the project's 1,432 s of
 tests. Specs that ran 5 to 8 times slower (`query-builder`, `view-settings`)
-or over a 250 ms frame budget (`query-budget`) stay on macOS, as does what
+or over the frame limit of the time, 250 ms (`query-budget`), stay on macOS, as does what
 draws a three.js scene or reads the platform's text and scrollbars;
 `--disable-gpu` made no difference to the slow ones. What stays is 430 s of
 tests in two shards. A Linux job is cut until it is shorter than a macOS
@@ -193,11 +213,11 @@ so the weight includes the wait it caused and excludes the separate
 `boot` measurement.
 
 The setup action owns Nix installation and dependency setup, including the
-flake-check store snapshot, which only the Linux `nix` job restores. On
+flake-check store snapshot, which only Validate's `nix` job restores. On
 `macos-15` the snapshot cost as much as it saved (run 44014077446: restore 170
 s then a 52 s check, against 223 s with no snapshot, where cache.nixos.org
 serves most of the ~3,700 bun2nix packages), and it is a 1.5 GB cache entry.
-Chromium is cached by OS,
+The browser is cached by its name, OS,
 architecture and lockfile; installation still runs to verify its presence.
 Dev shells continue to use Nix's binary substituter: a previous snapshot
 experiment took 67 seconds versus 45 seconds to substitute, so restoring a
@@ -210,16 +230,76 @@ hit plus install took 6.5s versus 11s on a miss, so it remains enabled.
 The [dated performance record](research/2026-11-06-ci-baseline.md) holds
 baseline and after-run numbers, cache evidence, and the failure audit.
 
+## Safari
+
+The `webkit` project runs one test of each thing a person does that a browser
+does its own way: typing, Enter and Tab, undo, a trigger and its list, a
+value's picker, copy and paste, a drag, a press between rows, a phone's page
+under a finger, and the graph and a canvas in 2D. A test joins by `@webkit` in
+its title. The set stays small: what no browser does its own way is proven
+once, in Chromium, which runs these too.
+
+It is WebKit as Playwright builds it for Linux. It shares Safari's layout,
+styles, script, editing and events, so a fault there is one of kb's. It is
+not Safari:
+
+- **Focus.** Safari gives a pressed button, link or box no focus; WebKit on
+  Linux does. `tests-render/apple-focus.ts` lays Safari's rule over every
+  press, from WebKit's source.
+- **The phone.** The keyboard on the screen, the zoom to what is edited, a
+  long press's own menu and selection, pinch, a finger's scroll and what it
+  takes from a drag, and the bars that come and go are the phone's own, not
+  WebKit's. No test here has them.
+- **The clipboard.** A real paste there carries plain text only, and ⌘C
+  copies only what is being edited. So a paste of anything richer is made by
+  the test, and a copy of rows is tested in Chromium only.
+- **Drawing.** It has no GPU, so motion is off, and no WebGPU. Fonts are the
+  runner's.
+- **Typing through an input method** (Telex, Pinyin) is tested in Chromium
+  only.
+
+So a change to typing, touch or the page's frame is also tried on an iPhone:
+
+1. Tap a row and type. The keyboard opens, the page does not zoom, and the
+   row stays in sight.
+2. Make a word bold with `**`, undo, and type. The letter is where the caret
+   was.
+3. Swipe up from a bullet. The page scrolls, and no row moves.
+4. Hold a bullet, then move. The row comes along, and no text is selected.
+5. Copy a list of two lines in Notes and paste it in a row. It makes two rows.
+6. Tap an empty reference, then the name in a routine's editor. The picker,
+   and the dialog with its Save, stand above the keyboard.
+7. Pinch a canvas, then the graph. Each zooms, and the page does not.
+8. In a graph's settings, tap "Label links" twice. It ends as it began.
+9. Pinch a page of rows. It zooms in and out again, and a tap lands where it
+   was made.
+
+Playwright's own download of WebKit starts on macOS and on Ubuntu. Elsewhere,
+`KB_WEBKIT` names one that starts; on NixOS:
+
+```bash
+KB_WEBKIT="$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#playwright-driver.components.webkit)/pw_run.sh" \
+  bun run test:render --project=webkit
+```
+
 ## Lost jobs
 
 A job GitHub finds no runner for within 15 minutes is cancelled with no
-runner and no step, and the run fails though nothing in it did. `rerun.yml`
-starts after each failed Validate run and asks `bin/ci-rerun`, which starts
-those jobs again, up to three times, and keeps the results of the jobs that
-passed. It re-runs nothing else: a run in which any job ran and did not pass
-is left as it is, since a second try would hide the fault. A run whose branch
-has moved on is left too, because Validate keeps one run per branch and a
-re-run would cancel the newer one.
+runner and no step, and the run fails though nothing in it did. Most macOS
+jobs measured waited a few seconds, 5 minutes or 10, as if GitHub looked for
+a runner when asked and then every 5 minutes; one started again is looked for
+at once. A newer image is no quicker: of six times both were asked for
+together, `macos-26` came at once in one and `macos-15` in none (CI probe
+51669841420), and a run that asked only for `macos-26` lost a job too
+(51673766885). `rerun.yml`
+starts after each failed run of Validate, which a pull request waits for, and
+of Validate Macs, whose answer would otherwise not come, and asks
+`bin/ci-rerun`, which
+starts those jobs again, up to three times, and keeps the results of the jobs
+that passed. It re-runs nothing else: a run in which any job ran and did not
+pass is left as it is, since a second try would hide the fault. A run whose
+branch has moved on is left too, because the newer commit has a run of its
+own.
 
 ## Batches
 
@@ -236,14 +316,16 @@ PRs without a paid merge-queue dependency or repository-setting changes.
 Mutation testing is not part of Validate — see the header comment in
 `kb-mutation.yml`. It is slow, and its score is a signal rather than a gate
 (the harness holds that no threshold breaks the run). It covers `@kb/model`,
-`@kb/query` and the CLI's argument mapper, and the run seeds fast-check, so
-its survivor list is reproducible. `harness/src/mutation.ts` plans the shards
-and merges the JSON reports Stryker writes for that run. A shard's working
-baseline stays separate from its upload. The merge warns about unreadable
-or invalid shard reports and uses the valid ones. A run with no valid reports
-produces no new baseline. The merged report drops what each killed mutant's
-run printed (`withoutKillOutput`), so a shard can load it as its baseline.
-The survivor report is the artifact.
+`@kb/datalog`, `@kb/query` and the CLI's argument mapper, and the run seeds
+fast-check, so its survivor list is reproducible. `harness/src/mutation.ts`
+plans the shards and merges the JSON reports Stryker writes for that run. The
+packages it covers read nothing of the platform, so it runs on Ubuntu, a few
+shards at a time (`max-parallel` in the workflow, with the reason). A shard's
+working baseline stays separate from its upload. The merge warns about
+unreadable or invalid shard reports and uses the valid ones. A run with no
+valid reports produces no new baseline. The merged report drops what each
+killed mutant's run printed (`withoutKillOutput`), so a shard can load it as
+its baseline. The survivor report is the artifact.
 
 The weekly mutation report saves its baseline cache whenever the baseline
 file exists, including after an earlier step fails. The next run can reuse
@@ -256,11 +338,24 @@ Validate passed at that commit (`bin/validate-green`). Neither builds
 anything itself: both call `publish.yml`, the one path to a GitHub release.
 A published release then starts the dotfiles' `update-kb` workflow
 (`popemkt/mac-backup`), which bumps their kb pin to the newest release,
-builds it and merges, so shared-server runs it minutes later. That
+builds it and merges, so shared-server runs it minutes later (one that moved
+kb's Bun waits for the dotfiles' pin, `nix/bun.nix`). That
 workflow's hourly schedule ran with a median gap of 8 hours (100 runs,
 2026-11-06 to 12-11), the longest wait between a merge here and the hosts.
+
+**A release waits for every platform it is for**, which its caller names by
+runner (`smoke-on`): a nightly is for Linux, a stable release for Linux and
+macOS. On each, one job tests the bundle and builds and tests kb compiled for
+that platform, because Bun compiles for no other, and `publish` waits for all
+of them. So a release never lacks the archive of a platform it is for: a Linux
+host can take the compiled archive of every release, a Mac that of stable
+ones, and a Mac that follows nightlies takes the bundle. Nothing restarts a
+stable release's job that GitHub found no runner for
+([Lost jobs](#lost-jobs)): re-run the failed jobs from the run's page.
+
 The README's [Releasing](../README.md#releasing) section is the owner-facing
-account, covering the stable flow, nightlies, and `gh attestation verify`.
+account, covering the stable flow, nightlies, the archives, and `gh
+attestation verify`.
 
 ## Still manual
 

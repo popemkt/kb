@@ -1,5 +1,6 @@
 import { textHasAssetRef, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import { isSysPrefixed, type OutlineNode } from "./types";
+import { commandKey } from "./keychord";
 import { nodeTagColors, tagColorFill } from "./tag-color";
 import { hasText } from "./text";
 
@@ -235,7 +236,10 @@ export interface BulletAppearanceInput extends BulletModeInput {
 const HALO_OPACITY = 12.5;
 /** Dashed reference ring stroke at 25% (was `40`). */
 const REF_RING_OPACITY = 25;
-/** The ink's strength on each surface of an untinted bullet, in percent. */
+/**
+ * The ink's strength on each surface of an untinted bullet, in percent.
+ * GAP [[01MAQRH5R7A6W4P8JB690ASFKR]]: a dot and a glyph should be in a named ink.
+ */
 const INK = {
   halo: 8,
   dot: { leaf: 40, parent: 50 },
@@ -272,8 +276,9 @@ function resolveBulletShape(kind: BulletKind, isRef: boolean, glyph: string | nu
   return "dot";
 }
 
-/** What the bullet promises when it is clicked. */
+/** What the bullet promises when it is clicked: the row's children, a query's results, else its fields. */
 function resolveAriaLabel(
+  kind: BulletKind,
   collapsible: boolean,
   collapsed: boolean,
   hasChildren: boolean,
@@ -281,7 +286,8 @@ function resolveAriaLabel(
 ): string | undefined {
   if (!collapsible) return undefined;
   if (!collapsed) return "Collapse";
-  return hasChildren ? `Expand (${childCount} children)` : "Expand results";
+  if (hasChildren) return `Expand (${childCount} children)`;
+  return kind === "query" ? "Expand results" : "Expand fields";
 }
 
 const inked = (percent: number): BulletPaint => ({ colors: [BULLET_INK], percent });
@@ -338,8 +344,14 @@ export function bulletAppearance(input: BulletAppearanceInput): BulletAppearance
     tinted: tagColors.length > 0,
     ...resolvePaints(shape, tagColors, input.hasChildren),
     dotSize: input.hasChildren ? BULLET_GEOMETRY.dot.parent : BULLET_GEOMETRY.dot.leaf,
-    title: collapsible ? "Click to toggle, Cmd+click to focus" : "Cmd+click to focus",
-    ariaLabel: resolveAriaLabel(collapsible, input.collapsed, input.hasChildren, input.childCount),
+    title: `${collapsible ? "Click to toggle, " : ""}${commandKey("click")} to focus`,
+    ariaLabel: resolveAriaLabel(
+      kind,
+      collapsible,
+      input.collapsed,
+      input.hasChildren,
+      input.childCount,
+    ),
   };
 }
 

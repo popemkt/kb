@@ -2,7 +2,7 @@
  * d3-force-3d ships no types; this is the slice of it the 3D layout uses.
  * It travels with `force3d-layout.ts`, the one module that imports it,
  * through a triple-slash reference, so every project that type-checks the
- * graph's UI gets it (the seam `@kb/query`'s datascript shim uses).
+ * graph's UI gets it.
  */
 declare module "d3-force-3d" {
   export interface SimulationNode {

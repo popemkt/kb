@@ -63,6 +63,12 @@ export {
   type MotionChoice,
   type MotionSource,
 } from "./motion-choice.ts";
+export {
+  TEXT_CONTRASTS,
+  TEXT_CONTRAST_OPTION_IDS,
+  textContrastChoice,
+  type TextContrast,
+} from "./text-contrast.ts";
 export { themeBackdrop, themeSystem } from "./theme.ts";
 export {
   DESIGN_SYSTEM_OPTIONS,

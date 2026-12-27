@@ -4,7 +4,8 @@ import { WIRE_PROTOCOL } from "@kb/contracts";
 import { KB_SDK_VERSION } from "@kb/ext-sdk";
 import { deployGovernance, type GovernanceMode } from "@kb/runtime";
 import { toGovernance } from "./arguments.ts";
-import { EXIT_OK, handleCliError } from "./command.ts";
+import { handleCliError } from "./command.ts";
+import { EXIT_OK } from "./exit.ts";
 import { VERSION_FLAGS, versionJson } from "./version-option.ts";
 
 /** What a command module adds to the program: the commands it declares, with their options. */

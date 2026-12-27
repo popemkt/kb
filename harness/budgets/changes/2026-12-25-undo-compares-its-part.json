@@ -1,0 +1,11 @@
+{
+  "reason": "The part of the graph a write can change (StoreState.around, @kb/model), which undo compares before and after. The write path of the first keystroke reads it, so it is eager; the CLI's eager graph carries it with the model.",
+  "raise": {
+    "page-eager": {
+      "bytes": 600
+    },
+    "cli-closure": {
+      "bytes": 900
+    }
+  }
+}

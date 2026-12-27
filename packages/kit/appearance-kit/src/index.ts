@@ -36,12 +36,15 @@ export {
 export { decodeBackdrop, type RefusedBackdrop } from "./lib/backdrop-decode.ts";
 export { usePointerOver, type PointerPlace, type PointerSource } from "./lib/pointer-over.ts";
 export { type FrameMeterReading, meterFrames, readFrameMeter } from "./lib/frame-meter.ts";
+export { stirPage } from "./lib/page-rest.ts";
+export { watchPlayback } from "./lib/playback.ts";
 export {
   BackdropFrame,
   HeadBackdropFrame,
   PageBackdrop,
   PageBackdropHost,
 } from "./components/page-backdrop.tsx";
+export { backdropClassAt } from "./lib/backdrop-reach.ts";
 export { BackdropCard } from "./components/backdrop-card.tsx";
 export { ThemeArt } from "./components/theme-art.tsx";
 export { chooseDesignSystem, shownDesignSystem } from "./lib/design-system.ts";

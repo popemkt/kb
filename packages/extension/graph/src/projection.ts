@@ -8,7 +8,7 @@
  */
 import { isSysPrefixed, SYSTEM_IDS } from "@kb/model";
 import { collectEdges, type LensEdge, type LensSource } from "./edges.ts";
-import type { EdgeKind } from "./lens.ts";
+import type { EdgeKind } from "./edge-kinds.ts";
 
 /** A node set's edges by kind, and the tags each node carries. */
 export interface GraphProjection {

@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { GraphSnapshot, WireNode } from "@kb/contracts";
 import { SYSTEM_IDS } from "@kb/model";
 import { LayoutView, layoutPanes, type LayoutTree } from "@kb/views";
+import { until } from "@/test-support/until";
 
 const { App } = await import("@/components/App");
 const { setFetchGraphSnapshot } = await import("@/api/graph");
@@ -51,15 +52,6 @@ function snapshot(): GraphSnapshot {
       layoutNode("v.one", { tabs: [{ id: "only", path: "/node/v.one" }] }),
     ],
   };
-}
-
-async function until(ready: () => boolean, ms = 3000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
 }
 
 describe("panes (acceptance)", () => {

@@ -69,7 +69,7 @@ export function FramingBar({
           <MagnifyingGlassMinusIcon size={13} aria-hidden="true" />
         </ToolButton>
         <span
-          className="w-11 text-center text-label tabular-nums text-foreground/55"
+          className="w-11 text-center text-label tabular-nums text-faint-foreground"
           data-studio-zoom-label=""
         >
           {Math.round(scale * 100)}%
@@ -88,7 +88,7 @@ export function FramingBar({
         </ToolButton>
       </div>
       {pannable && !interacting ? (
-        <span className="text-label text-foreground/40">Drag to pan</span>
+        <span className="text-label text-faint-foreground">Drag to pan</span>
       ) : null}
       <span className="flex-1" />
       <ToolButton
@@ -132,13 +132,13 @@ export function InteractionsPanel({
   return (
     <section
       aria-label="Interactions"
-      className="pointer-events-auto flex w-80 max-w-full flex-col gap-2 rounded-lg border border-foreground/10 bg-popover/85 p-3 text-meta shadow-floating backdrop-blur-md"
+      className="pointer-events-auto flex w-80 max-w-full flex-col gap-2 rounded-lg border border-foreground/10 bg-popover p-3 text-meta shadow-floating"
       data-studio-interactions=""
       data-studio-panel=""
     >
       <button
         type="button"
-        className="flex items-center gap-1.5 rounded-sm text-left font-medium text-foreground/80 hover:text-foreground focus-visible:outline focus-visible:outline-primary"
+        className="flex items-center gap-1.5 rounded-sm text-left font-medium text-muted-foreground hover:text-foreground"
         aria-expanded={!collapsed}
         onClick={() => setCollapsed((v) => !v)}
       >
@@ -152,7 +152,7 @@ export function InteractionsPanel({
       {collapsed ? null : (
         <>
           {listed.length === 0 ? (
-            <p className="text-foreground/50">It answers nothing: it plays on its own.</p>
+            <p className="text-faint-foreground">It answers nothing: it plays on its own.</p>
           ) : (
             <ul className="flex flex-col gap-1.5">
               {listed.map(({ cue, does }) => (
@@ -161,17 +161,17 @@ export function InteractionsPanel({
                   className="flex items-baseline gap-2"
                   data-studio-cue={cue}
                 >
-                  <span className="w-28 shrink-0 text-label text-foreground/45">
+                  <span className="w-28 shrink-0 text-label text-faint-foreground">
                     {BACKDROP_CUE_LABELS[cue]}
                   </span>
-                  <span className="min-w-0 flex-1 text-foreground/75">{does}</span>
+                  <span className="min-w-0 flex-1 text-muted-foreground">{does}</span>
                   {interacting ? <TryCue cue={cue} owner={owner} /> : null}
                 </li>
               ))}
             </ul>
           )}
           {listed.length > 0 && !interacting ? (
-            <p className="text-label leading-snug text-foreground/40">
+            <p className="text-label leading-snug text-faint-foreground">
               Turn on Interact to try them.
             </p>
           ) : null}
@@ -183,7 +183,7 @@ export function InteractionsPanel({
 
 function TryCue({ cue, owner }: { readonly cue: BackdropCue; readonly owner: StudioActivity }) {
   if (cue === "pointer")
-    return <span className="shrink-0 text-label text-foreground/40">move over it</span>;
+    return <span className="shrink-0 text-label text-faint-foreground">move over it</span>;
   const typing = cue === "editing" && owner.typing;
   return (
     <ToolButton

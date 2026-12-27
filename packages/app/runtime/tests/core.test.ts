@@ -8,10 +8,12 @@ import {
   canonicalJson,
   present,
   SYSTEM_IDS,
+  StoreState,
   txIntegrityError,
   viewOptionId,
   type KbNode,
 } from "@kb/model";
+import { kbManifestDef } from "@kb/operations";
 import { ensureSystemSeed } from "@kb/seed";
 import { JsonlStore } from "@kb/store-jsonl";
 import { bunFileSystemLayer } from "../src/platform.ts";
@@ -138,7 +140,7 @@ describe("system seed", () => {
 
   test("sys.tag stays untyped so tagness is a kind, not a chip", () => {
     // A ref to sys.tag in the kind slot means "this node is a supertag", and
-    // resolveTags skips it so it never renders as a tag chip. Self-typing it
+    // a node's chips skip it, so it never renders as one. Self-typing it
     // would put it in every tag picker, where applying it would look like
     // tagging while actually changing the node's kind.
     const tag = bundledSeed().find((n) => n.id === SYSTEM_IDS.tag);
@@ -204,6 +206,27 @@ describe("registry + operations", () => {
     );
     expect(add.inputSchema).toBeTruthy();
     expect(add.mode).toEqual({ kind: "read" });
+  });
+
+  test("the listing says each action's schemas, unless a caller asks for none", async () => {
+    const ctx = await openKb(root);
+    const listed = async (input: object) => {
+      const receipt = await invoke(ctx, { id: "kb.manifest", input });
+      if (receipt.status !== "succeeded") throw new Error(receipt.message);
+      // As it goes over the wire, where a key with no value is no key.
+      return JSON.parse(JSON.stringify(receipt.output)) as Record<string, unknown> & {
+        actions: Record<string, unknown>[];
+      };
+    };
+    const whole = await listed({});
+    expect(whole.actions.every((a) => "inputSchema" in a && "outputSchema" in a)).toBe(true);
+    const named = await listed({ schemas: false });
+    expect(named).toEqual({
+      ...whole,
+      actions: whole.actions.map(({ inputSchema: _in, outputSchema: _out, ...rest }) => rest),
+    });
+    // The page reads it as the same listing.
+    expect(kbManifestDef.outputSchema.safeParse(named).success).toBe(true);
   });
 
   test("invoke happy path: field, tag, node, query refs", async () => {
@@ -390,7 +413,7 @@ describe("registry + operations", () => {
       updatedAt: "",
     };
     const c: KbNode = { id: "c", text: "c", props: {}, children: [], createdAt: "", updatedAt: "" };
-    expect(txIntegrityError([p, c], { upserts: [], deletes: ["p"] })).toContain(
+    expect(txIntegrityError(StoreState.of([p, c]), { upserts: [], deletes: ["p"] })).toContain(
       "orphan descendant c",
     );
   });

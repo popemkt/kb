@@ -216,6 +216,24 @@ describe("one start per root", () => {
     expect(answers[2]).not.toBe(answers[0]);
   });
 
+  test("a start given up by the call that made it does not end the calls waiting on it", async () => {
+    let starts = 0;
+    const serve = oneStartPerRoot(() =>
+      Effect.suspend(() => (++starts === 1 ? Effect.never : Effect.succeed("served"))),
+    );
+    const answer = await run(
+      Effect.gen(function* () {
+        const first = yield* Effect.forkChild(serve("/a"));
+        const second = yield* Effect.forkChild(serve("/a"));
+        yield* Effect.yieldNow;
+        yield* Fiber.interrupt(first);
+        return yield* Fiber.join(second);
+      }),
+    );
+    expect(answer).toBe("served");
+    expect(starts).toBe(2);
+  });
+
   test("a root whose start has ended starts again, and a failure reaches every waiter", async () => {
     let starts = 0;
     const serve = oneStartPerRoot(() =>

@@ -5,7 +5,14 @@
  */
 import { browserHost, type PropValue } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
-import { rendererParamsOf, type LensPerspective, type RendererKey } from "@kb/graph";
+import {
+  encodeLensConfig,
+  GRAPH_IDS,
+  rendererParamsOf,
+  type EdgeKind,
+  type LensPerspective,
+  type RendererKey,
+} from "@kb/graph";
 
 /**
  * Persist one lens setting. The field is replaced whole in one write, so a
@@ -13,6 +20,14 @@ import { rendererParamsOf, type LensPerspective, type RendererKey } from "@kb/gr
  */
 export const setLensProp = (perspectiveId: string, fieldId: string, value: PropValue) =>
   browserHost().writes.replaceField(perspectiveId, fieldId, [value]);
+
+/** The relationships a graph draws, stored as the lens reads them back: none is a choice, not unset. */
+export const setLensEdgeKinds = (perspectiveId: string, edgeKinds: readonly EdgeKind[]) =>
+  browserHost().writes.replaceField(
+    perspectiveId,
+    GRAPH_IDS.lensEdgeKindsField,
+    encodeLensConfig({ edgeKinds })[GRAPH_IDS.lensEdgeKindsField] ?? [],
+  );
 
 /** A graph view's renderer is its view: the option `sys.f.view` names. */
 export const setGraphRenderer = (perspectiveId: string, renderer: string) =>

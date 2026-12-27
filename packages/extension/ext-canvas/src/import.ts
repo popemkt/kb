@@ -22,10 +22,10 @@ import {
   conformsToType,
   fieldTypeOf,
   type FieldType,
-  type KbNode,
   type NodeId,
   type PropEntry,
   type PropValue,
+  type StoredGraph,
 } from "@kb/model";
 import {
   CANVAS_IDS,
@@ -166,19 +166,19 @@ interface ImportField {
 }
 
 /**
- * The board planned over the graph a commit attempt reads (`nodes`), as
+ * The board planned over the graph a commit attempt reads (`stored`), as
  * `node.add` plans each node: its pages as `#canvas` nodes, the board filed
  * under its parent, the fields its meta keys need that kb does not have,
  * and each record card's node under its page. Planned again on each
  * attempt, so a child another process filed under the parent is kept.
  */
 const planImport = Effect.fn("ext.canvas.import.plan")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   board: TldrawBoard,
   place: ImportPlace,
 ) {
   const { idOf, canvasId, at } = place;
-  const graph = IndexedNodes.of(nodes);
+  const graph = IndexedNodes.over(stored);
   const written = new Set<NodeId>();
   /** One node planned into the graph the import writes, as `node.add` plans one. */
   const add = (node: Parameters<typeof planNodeAdd>[1], id: NodeId) => {
@@ -270,8 +270,8 @@ const canvasImportEffect = Effect.fn("ext.canvas.import")(function* (
   const board = tldrawBoard(records, { page: idOf, record: idOf });
   const at = yield* currentIso;
   const canvasId = idOf(present(keys.pages[0], "a board has a page"));
-  const committed = yield* (yield* GraphWrites).commit((nodes) =>
-    planImport(nodes, board, { idOf, canvasId, at, name: input.name, parent: input.parent }),
+  const committed = yield* (yield* GraphWrites).commit((stored) =>
+    planImport(stored, board, { idOf, canvasId, at, name: input.name, parent: input.parent }),
   );
   const { upserts, fields } = present(committed, "an import always writes its board");
   const world = canvasWorld([...ctx.nodes, ...upserts]);

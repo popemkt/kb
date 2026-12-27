@@ -167,7 +167,7 @@ const scenario = fc.tuple(baseArb, opsArb, opsArb).map(([base, oursOps, theirsOp
 
 /** The store promise: a forest, and every group settled as a commit leaves it. */
 function expectStore(nodes: readonly KbNode[]): void {
-  expect(txIntegrityError([], { upserts: [...nodes], deletes: [] })).toBeNull();
+  expect(txIntegrityError(StoreState.of([]), { upserts: [...nodes], deletes: [] })).toBeNull();
   const settled = rankTx(StoreState.of([]), { upserts: [...nodes], deletes: [] }).upserts;
   expect(canonicalJsonl(settled)).toBe(canonicalJsonl(nodes));
 }

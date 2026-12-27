@@ -9,7 +9,7 @@ import type { TransformCamera } from "./canvas-transform-input";
 
 interface PicturesContext {
   readonly docRef: RefObject<CanvasDoc>;
-  readonly schedulePersist: (doc: CanvasDoc) => void;
+  readonly editDoc: (doc: CanvasDoc) => void;
   readonly setSelection: (selection: CanvasSelection) => void;
   /** The host's one upload (`uploadAsset`): an asset's `assets/…` path, or null. */
   readonly upload: (file: File) => Promise<string | null>;
@@ -41,7 +41,7 @@ export function useCanvasPictures(context: PicturesContext) {
   const write: PictureWrite = {
     upload: context.upload,
     doc: () => context.docRef.current,
-    persist: context.schedulePersist,
+    persist: context.editDoc,
     select: context.setSelection,
   };
   /** The floor point under viewport point `local`, or the placement point when it is edge-on. */
@@ -66,7 +66,7 @@ export function useCanvasPictures(context: PicturesContext) {
       const at = floorAt(context.pointerAt());
       const card = presetItem("text", at, ulid());
       const item = { ...card, text, x: at.x - card.width / 2, y: at.y - card.height / 2 };
-      context.schedulePersist(placeItems(context.docRef.current, [item]));
+      context.editDoc(placeItems(context.docRef.current, [item]));
       context.setSelection({ nodeIds: new Set([item.id]), edgeIds: new Set() });
     },
     /** The image tool's chooser: the files picked are placed at the placement point. */

@@ -9,12 +9,18 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { SYSTEM_IDS } from "@kb/model";
+import { seenOf, SYSTEM_IDS, type KbNode } from "@kb/model";
 import { openKb } from "../src/session.ts";
 import { invoke } from "../src/invoke.ts";
 import { resetRegistryCache } from "../src/registry.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
 import { STORE_BACKENDS, createStore } from "../src/store-selection.ts";
+
+const LINE: KbNode = { id: "", text: "", props: {}, children: [], createdAt: "", updatedAt: "" };
+
+/** What a caller saw who saw the line `n.kept` go with `text` in it. */
+const sawLine = (text: string) =>
+  seenOf([{ before: { ...LINE, id: "n.kept", text }, after: undefined }]);
 
 describe.each([...STORE_BACKENDS])("node.batch over a %s store", (backend) => {
   let root: string;
@@ -93,8 +99,13 @@ describe.each([...STORE_BACKENDS])("node.batch over a %s store", (backend) => {
         ],
       },
     });
-    expect(receipt).toMatchObject({ status: "failed", code: "not_found" });
-    expect(receipt.status === "failed" ? receipt.message : "").toStartWith("call 2:");
+    const reason = "node not found: n.a";
+    expect(receipt).toMatchObject({
+      status: "failed",
+      code: "not_found",
+      message: `call 2: ${reason}`,
+      details: { call: 2, reason, id: "n.a" },
+    });
     expect(ctx.log.head).toBe(head);
     expect(node("n.a")?.text).toBe("a");
   });
@@ -198,6 +209,7 @@ describe.each([...STORE_BACKENDS])("node.batch over a %s store", (backend) => {
       const head = other.log.head;
       const receipt = await invoke(ctx, {
         id: "node.batch",
+        seen: sawLine(">Choice"),
         input: {
           calls: [
             {
@@ -208,10 +220,7 @@ describe.each([...STORE_BACKENDS])("node.batch over a %s store", (backend) => {
                 setProps: [{ field: "field.choice", value: { t: "str", v: "" } }],
               },
             },
-            {
-              action: "node.delete",
-              input: { id: "n.kept", requireEmptyLine: { parent: "n.dest", text: ">Choice" } },
-            },
+            { action: "node.delete", input: { id: "n.kept" } },
           ],
         },
       });
@@ -242,13 +251,11 @@ describe.each([...STORE_BACKENDS])("node.batch over a %s store", (backend) => {
     expect(cleared).toMatchObject({ status: "succeeded" });
     const receipt = await invoke(ctx, {
       id: "node.batch",
+      seen: sawLine(">Choice"),
       input: {
         calls: [
           { action: "node.update", input: { id: "n.dest", requireSet: ["field.choice"] } },
-          {
-            action: "node.delete",
-            input: { id: "n.kept", requireEmptyLine: { parent: "n.dest", text: ">Choice" } },
-          },
+          { action: "node.delete", input: { id: "n.kept" } },
         ],
       },
     });
@@ -265,6 +272,7 @@ describe.each([...STORE_BACKENDS])("node.batch over a %s store", (backend) => {
       const value = { t: "str", v: "" } as const;
       const receipt = await invoke(ctx, {
         id: "node.batch",
+        seen: sawLine(">New field"),
         input: {
           calls: [
             { action: "field.define", input: { id: "field.new", name: "New field" } },
@@ -276,15 +284,16 @@ describe.each([...STORE_BACKENDS])("node.batch over a %s store", (backend) => {
                 setProps: [{ field: "field.new", value }],
               },
             },
-            {
-              action: "node.delete",
-              input: { id: "n.kept", requireEmptyLine: { parent: "n.dest", text: ">New field" } },
-            },
+            { action: "node.delete", input: { id: "n.kept" } },
           ],
         },
       });
       if (stale) {
-        expect(receipt).toMatchObject({ status: "failed", code: "conflict", details: { call: 2 } });
+        expect(receipt).toMatchObject({
+          status: "failed",
+          code: "conflict",
+          details: { id: "n.kept" },
+        });
         expect(ctx.log.head).toBe(head);
         expect(node("field.new")).toBeUndefined();
         expect(node("n.kept")?.text).toBe("edited");

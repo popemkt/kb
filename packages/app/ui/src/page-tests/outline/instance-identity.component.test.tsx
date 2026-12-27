@@ -180,7 +180,7 @@ describe("instance identity (component)", () => {
   it("expanded ref children render non-ref bullets", async () => {
     const refKey = projectedRowKey("n.q1", "n.root-a");
     // Open the result's row so its children mount under the ref instance.
-    useOutlineStore.setState((s) => ({ expansion: new Map(s.expansion).set(refKey, true) }));
+    useOutlineStore.setState((s) => ({ expansion: new Set(s.expansion).add(refKey) }));
 
     await act(async () => {
       root.render(<NodeBlock nodeId="n.root-a" instanceKey={refKey} depth={1} />);

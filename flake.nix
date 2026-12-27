@@ -25,10 +25,12 @@
         "aarch64-linux"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      kbBun = pkgs: pkgs.callPackage ./nix/bun.nix { };
     in
     {
       packages = forAllSystems (pkgs: {
         kb = pkgs.callPackage ./nix/package.nix {
+          bun = kbBun pkgs;
           bun2nix = bun2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
         };
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.kb;
@@ -71,15 +73,25 @@
           # runs compiles C, so the shell carries no C toolchain: on macOS
           # that is the Apple SDK and clang, most of what a job downloaded.
           default = pkgs.mkShellNoCC {
-            packages = with pkgs; [
+            packages = [
+              (kbBun pkgs)
+            ]
+            ++ (with pkgs; [
               actionlint
-              bun
               curl
               git
               jq
               nixfmt
               shellcheck
-            ];
+            ]);
+            # Nix sets XDG_DATA_DIRS to the packages' own and puts the host's
+            # after them. Where the host set none, the folders that means
+            # (XDG Base Directory) went missing, and with them what a host's
+            # program reads there: the GSettings schemas, without which
+            # Playwright's WebKit loads no page.
+            shellHook = ''
+              export XDG_DATA_DIRS="$XDG_DATA_DIRS:/usr/local/share:/usr/share"
+            '';
           };
         }
       );

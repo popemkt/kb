@@ -1,7 +1,14 @@
 import { useImperativeHandle, useRef, useState } from "react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { addMonths, formatDay, parseDateInput, parseDay, type LocalDate } from "@kb/model";
-import { cn, IconButton, KB_TEXT_CLASS, useAnchoredPosition, type EditHandle } from "@kb/ui-sdk";
+import {
+  cn,
+  IconButton,
+  KB_TEXT_CLASS,
+  keyHint,
+  useAnchoredPosition,
+  type EditHandle,
+} from "@kb/ui-sdk";
 import {
   firstDayOfWeek,
   longDateLabel,
@@ -10,6 +17,7 @@ import {
   weekdayInitials,
 } from "./date-display.ts";
 import { calendarWeeks, dateMoveOf, sameDay } from "./date-calendar";
+import { useValueAnchor } from "./value-anchor";
 
 export interface DateEditorProps {
   /** What the input starts with: the stored date, or input the slot kept. */
@@ -30,15 +38,15 @@ export interface DateEditorProps {
  * PageUp/PageDown a month; the pointer picks a day. Every other key is the
  * value slot's, as on any value: Enter sets the date (and, at the end of a
  * many-valued field's, opens the next value), Tab sets it and moves on,
- * Escape leaves. The calendar is anchored below the input and flips above
- * it when there is no room.
+ * Escape leaves. The calendar stands below the value (`useValueAnchor`) and
+ * flips above it when there is no room.
  */
 export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateEditorProps) {
   const today = todayLocal();
   const [text, setText] = useState(initialText);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const place = useAnchoredPosition(inputRef, panelRef, true);
+  const place = useAnchoredPosition(useValueAnchor(inputRef), panelRef, true);
 
   const typed = parseDateInput(text, today);
   const preview = typed === null ? null : parseDay(typed);
@@ -71,6 +79,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
     commit: finish,
     cancel,
     softBreak: () => undefined,
+    draft: () => (text === initialText ? null : text),
     atEnd: () => {
       const at = inputRef.current?.selectionStart ?? text.length;
       return text.trim() !== "" && at >= text.length;
@@ -91,7 +100,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
         className={cn(
           "w-full rounded-sm border-none bg-transparent px-1 outline-none",
           KB_TEXT_CLASS,
-          "text-foreground/70 placeholder:text-faint-foreground",
+          "text-muted-foreground placeholder:text-faint-foreground",
         )}
         autoFocus
         onChange={(e) => {
@@ -125,7 +134,7 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
         <p
           className={cn(
             "mb-1.5 truncate px-1 text-meta",
-            preview === null && text.trim() !== "" ? "text-warning" : "text-foreground/50",
+            preview === null && text.trim() !== "" ? "text-warning" : "text-faint-foreground",
           )}
           data-date-preview="true"
         >
@@ -142,8 +151,8 @@ export function DateEditor({ initialText, onCommit, onCancel, handleRef }: DateE
           onPage={(n) => setShownMonth(addMonths(month, n))}
           onPick={(day) => leave(() => onCommit(formatDay(day)))}
         />
-        <p className="mt-1.5 px-1 text-caption text-foreground/25">
-          ↑↓ day · ⇧↑↓ week · PgUp/PgDn month · ↵ set · esc
+        <p className="mt-1.5 px-1 text-caption text-faint-foreground">
+          ↑↓ day · {keyHint({ shift: true }, "↑↓")} week · PgUp/PgDn month · ↵ set · esc
         </p>
       </div>
     </div>
@@ -168,8 +177,8 @@ function CalendarMonth({
   return (
     <>
       <div className="mb-1 flex items-center justify-between px-1">
-        <span className="text-ui font-medium text-foreground/75">{monthLabel(month)}</span>
-        <span className="flex gap-0.5">
+        <span className="text-ui font-medium text-foreground">{monthLabel(month)}</span>
+        <span className="flex gap-0.5 kb-finger-targets">
           <IconButton
             label="Previous month"
             icon={CaretLeftIcon}
@@ -187,7 +196,7 @@ function CalendarMonth({
       <div role="grid" aria-label={monthLabel(month)} className="grid grid-cols-7 gap-px">
         {weekdayInitials(firstDay).map((initial, i) => (
           // oxlint-disable-next-line react/no-array-index-key -- a weekday's column is its identity
-          <span key={i} className="py-0.5 text-center text-caption text-foreground/30">
+          <span key={i} className="py-0.5 text-center text-caption text-faint-foreground">
             {initial}
           </span>
         ))}
@@ -210,8 +219,8 @@ function CalendarMonth({
                   isPicked
                     ? "bg-accent text-accent-foreground font-medium"
                     : inMonth
-                      ? "text-foreground/75 hover:bg-foreground/[0.06]"
-                      : "text-foreground/25 hover:bg-foreground/[0.04]",
+                      ? "text-foreground hover:bg-foreground/[0.06]"
+                      : "text-faint-foreground hover:bg-foreground/[0.04]",
                   sameDay(day, today) && !isPicked && "ring-1 ring-primary/40",
                 )}
                 onClick={() => onPick(day)}

@@ -16,4 +16,4 @@ export {
   periodTagOf,
   periodTagRefusal,
 } from "./period-tag.ts";
-export { dateDayReferences } from "./dated.ts";
+export { DATE_CARRIER } from "./dated.ts";

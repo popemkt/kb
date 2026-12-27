@@ -1,39 +1,47 @@
 import { useEffect, useMemo, useState } from "react";
 import { FunnelIcon, XIcon } from "@phosphor-icons/react";
-import { cn } from "@kb/ui-sdk";
+import type { RefState } from "@kb/model";
+import { cn, RefName, STAGE_CHROME } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 
 interface GraphLegendProps {
   nodes: LensNode[];
+  /** The graph's frame is compact (`compactStage`): the legend stands folded until it is opened. */
+  compact: boolean;
   onFilterChange: (ids: Set<string> | null) => void;
 }
 
 interface TagBucket {
   key: string;
   tag: string;
+  state: RefState;
   color: string;
   nodeIds: string[];
 }
 
-export function GraphLegend({ nodes, onFilterChange }: GraphLegendProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function GraphLegend({ nodes, compact, onFilterChange }: GraphLegendProps) {
+  // The fold a person chose holds however the frame is sized; one they never touched follows it.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const collapsed = chosen ?? compact;
   const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
 
   const buckets = useMemo(() => {
-    const map = new Map<string, { label: string; color: string; ids: string[] }>();
+    const map = new Map<string, { label: string; state: RefState; color: string; ids: string[] }>();
     for (const node of nodes) {
-      const tag = node.colorLabel ?? node.tags[0] ?? "untagged";
-      const key = node.colorKey ?? node.tagIds?.[0] ?? tag;
+      const [first] = node.tags;
+      const tag = node.colorLabel ?? first?.name ?? "untagged";
+      const key = node.colorKey ?? first?.id ?? tag;
+      const state = node.colorState ?? "live";
       let entry = map.get(key);
       if (!entry) {
-        entry = { label: tag, color: node.color, ids: [] };
+        entry = { label: tag, state, color: node.color, ids: [] };
         map.set(key, entry);
       }
       entry.ids.push(node.id);
     }
     const result: TagBucket[] = [];
-    for (const [key, { label, color, ids }] of map) {
-      result.push({ key, tag: label, color, nodeIds: ids });
+    for (const [key, { label, state, color, ids }] of map) {
+      result.push({ key, tag: label, state, color, nodeIds: ids });
     }
     return result.toSorted((a, b) => b.nodeIds.length - a.nodeIds.length).slice(0, 20);
   }, [nodes]);
@@ -75,11 +83,14 @@ export function GraphLegend({ nodes, onFilterChange }: GraphLegendProps) {
   if (buckets.length <= 1 && activeFilters.size === 0) return null;
 
   return (
-    <div className="absolute left-3 top-3 z-20 flex max-h-[calc(100%-1.5rem)] flex-col rounded-lg border border-foreground/8 bg-popover/90 shadow-floating backdrop-blur-sm">
+    <div
+      {...STAGE_CHROME}
+      className="mr-auto flex max-h-full flex-col rounded-lg border border-foreground/8 bg-popover shadow-floating"
+    >
       <button
         type="button"
         className="flex items-center gap-1.5 px-2.5 py-1.5 text-label font-medium text-muted-foreground hover:text-foreground"
-        onClick={() => setCollapsed((v) => !v)}
+        onClick={() => setChosen(!collapsed)}
         aria-label={collapsed ? "Expand legend" : "Collapse legend"}
       >
         <FunnelIcon size={12} />
@@ -95,7 +106,7 @@ export function GraphLegend({ nodes, onFilterChange }: GraphLegendProps) {
           {activeFilters.size > 0 && (
             <button
               type="button"
-              className="flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-caption text-foreground/50 hover:bg-foreground/5"
+              className="flex items-center gap-1 rounded-xs px-1.5 py-0.5 text-caption text-faint-foreground hover:bg-foreground/5"
               onClick={clearFilters}
             >
               <XIcon size={10} /> Clear filters
@@ -117,7 +128,7 @@ export function GraphLegend({ nodes, onFilterChange }: GraphLegendProps) {
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: b.color }}
               />
-              <span className="truncate max-w-[120px]">{b.tag}</span>
+              <RefName className="truncate max-w-[120px]" name={b.tag} state={b.state} />
               <span className="ml-auto text-caption text-faint-foreground">{b.nodeIds.length}</span>
             </button>
           ))}

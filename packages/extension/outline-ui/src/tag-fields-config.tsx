@@ -1,26 +1,35 @@
 import { useMemo, useRef, useState } from "react";
 import {
+  AddLine,
   browserHost,
   cn,
   FieldRow,
   type Follow,
   IconButton,
+  Reveal,
   PickerList,
   pickerRows,
+  resolveFieldTypeById,
+  type SchemaIndex,
   schemaOf,
   useFollow,
   usePageGraph,
   usePickerKeys,
 } from "@kb/ui-sdk";
 import { SectionHeading } from "./section-heading";
-import { CaretDownIcon, CaretUpIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import { isShipped, SYSTEM_IDS } from "@kb/model";
-import { fieldGlyphOf } from "./value-views";
-import { movedTemplate, resolveTagFields, type TagFieldRef } from "./tag-fields";
+import { useSlotKind } from "./slot-kind";
+import {
+  movedTemplate,
+  resolveTagFields,
+  type TagFieldRef,
+  type TemplateField,
+} from "./tag-fields";
 
 export interface TagFieldsConfigViewProps {
   /** Fields this tag templates onto its members, in `sys.f.fields` order. */
-  template: TagFieldRef[];
+  template: TemplateField[];
   /** Existing fields not yet on this tag, offered so names get reused. */
   suggestions: TagFieldRef[];
   /**
@@ -38,6 +47,8 @@ export interface TagFieldsConfigViewProps {
   onMove: (fieldId: string, to: number) => void;
   /** Carry out a follow (`useFollow`): a field's glyph opens the field. */
   onFollow: Follow;
+  /** What a field's glyph is read from: its kind, as on a node that has the field (`useSlotKind`). */
+  schema: SchemaIndex;
 }
 
 /**
@@ -64,6 +75,7 @@ export function TagFieldsConfigView({
   onRemove,
   onMove,
   onFollow,
+  schema,
 }: TagFieldsConfigViewProps) {
   const [draft, setDraft] = useState("");
   const [dragged, setDragged] = useState<string | null>(null);
@@ -91,7 +103,6 @@ export function TagFieldsConfigView({
     rows,
     query: draft,
     onPick: (row) => add(row === null ? draft : row.kind === "item" ? row.label : row.name),
-    onCancel: () => setDraft(""),
   });
 
   return (
@@ -99,7 +110,7 @@ export function TagFieldsConfigView({
       <SectionHeading count={template.length}>Fields</SectionHeading>
 
       {template.length === 0 && (
-        <p className="px-1 pb-1 text-ui text-foreground/50" role="status">
+        <p className="px-1 pb-1 text-ui text-faint-foreground" role="status">
           No fields yet — anything tagged with this gets the fields you add here.
         </p>
       )}
@@ -116,44 +127,56 @@ export function TagFieldsConfigView({
           onMove={onMove}
           onRemove={onRemove}
           onFollow={onFollow}
+          schema={schema}
         />
       ))}
 
-      <div className="mt-1 flex items-center gap-1.5 px-1">
-        <PlusIcon size={10} weight="bold" className="text-foreground/40" aria-hidden />
-        <div ref={anchorRef} className="relative min-w-0 flex-1">
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onFocus={() => setPicking(true)}
-            onKeyDown={(e) => {
-              keys.handleKeyDown(e);
-            }}
-            onBlur={() => {
-              setPicking(false);
-              add(draft);
-            }}
-            placeholder="Add field"
-            aria-label="Add a field to this tag"
-            className={cn(
-              "w-full bg-transparent text-ui text-foreground",
-              "placeholder:text-faint-foreground outline-none",
-            )}
-          />
-          {picking && (
-            <PickerList
-              placement="popover"
-              anchorRef={anchorRef}
-              rows={rows}
-              activeIndex={keys.activeIndex}
-              onHover={keys.setActiveIndex}
-              onPick={(row) => add(row.kind === "item" ? row.label : row.name)}
-              createLabel={(name) => `Create field "${name}"`}
-              aria-label="Fields"
+      <AddLine
+        text={
+          <div ref={anchorRef} className="relative">
+            <input
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setPicking(true);
+              }}
+              onFocus={() => setPicking(true)}
+              onClick={() => setPicking(true)}
+              onKeyDown={(e) => {
+                // Closed, its rows are not picked from unseen.
+                if (picking) keys.handleKeyDown(e);
+              }}
+              onBlur={() => {
+                setPicking(false);
+                add(draft);
+              }}
+              placeholder="Add field"
+              aria-label="Add a field to this tag"
+              className={cn(
+                "block w-full bg-transparent text-foreground",
+                "placeholder:text-faint-foreground outline-none",
+              )}
             />
-          )}
-        </div>
-      </div>
+            {picking && (
+              <PickerList
+                placement="popover"
+                anchorRef={anchorRef}
+                rows={rows}
+                activeIndex={keys.activeIndex}
+                onHover={keys.setActiveIndex}
+                onPick={(row) => add(row.kind === "item" ? row.label : row.name)}
+                // A press elsewhere leaves the box, which adds what was typed.
+                onDismiss={(by) => {
+                  setPicking(false);
+                  if (by === "escape") setDraft("");
+                }}
+                createLabel={(name) => `Create field "${name}"`}
+                aria-label="Fields"
+              />
+            )}
+          </div>
+        }
+      />
     </div>
   );
 }
@@ -169,8 +192,9 @@ function TemplateFieldRow({
   onMove,
   onRemove,
   onFollow,
+  schema,
 }: {
-  field: TagFieldRef;
+  field: TemplateField;
   at: number;
   count: number;
   mine: boolean;
@@ -180,8 +204,9 @@ function TemplateFieldRow({
   onMove: (fieldId: string, to: number) => void;
   onRemove: (fieldId: string) => void;
   onFollow: Follow;
+  schema: SchemaIndex;
 }) {
-  const reveal = "opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100";
+  const { icon } = useSlotKind(resolveFieldTypeById(field.id, schema), field.id, schema);
   const landing = dragged !== null && dragged !== field.id;
   return (
     // A person's row drags onto another row, landing at that row's place.
@@ -211,20 +236,21 @@ function TemplateFieldRow({
       {/* The row's glyph opens the field (FieldRow), where it is configured. */}
       <FieldRow
         depth={-1}
-        icon={fieldGlyphOf("text", field.id)}
+        icon={icon}
         label={field.name}
+        state={field.state}
         fieldId={field.id}
         onFollow={onFollow}
       >
-        <div className="flex min-w-0 flex-1 items-center justify-end">
+        {/* As tall as the field's name, so what it holds is on the name's middle. */}
+        <div className="flex min-h-6 min-w-0 flex-1 items-center justify-end">
           {mine ? (
-            <>
+            <Reveal by="field" touch="rest">
               {at > 0 && (
                 <IconButton
                   label={`Move ${field.name} up`}
                   title={`Move ${field.name} up`}
                   icon={CaretUpIcon}
-                  className={reveal}
                   onClick={() => onMove(field.id, at - 1)}
                 />
               )}
@@ -233,7 +259,6 @@ function TemplateFieldRow({
                   label={`Move ${field.name} down`}
                   title={`Move ${field.name} down`}
                   icon={CaretDownIcon}
-                  className={reveal}
                   onClick={() => onMove(field.id, at + 1)}
                 />
               )}
@@ -241,13 +266,12 @@ function TemplateFieldRow({
                 label={`Remove field ${field.name} from this tag`}
                 title={`Remove ${field.name} from this tag`}
                 icon={XIcon}
-                className={reveal}
                 onClick={() => onRemove(field.id)}
               />
-            </>
+            </Reveal>
           ) : (
             <span
-              className="text-meta text-foreground/30"
+              className="text-meta text-faint-foreground"
               title="Its owner ships this field with the tag, so it stays in its place"
               data-field-shipped="true"
             >
@@ -278,6 +302,7 @@ export function TagFieldsConfig({ tagId }: { tagId: string }) {
       template={template}
       suggestions={suggestions}
       shipped={shipped}
+      schema={schema}
       onFollow={follow}
       onRemove={(fieldId) => void browserHost().writes.removeTagField(tagId, fieldId)}
       onMove={(fieldId, to) => {

@@ -1,0 +1,7 @@
+{
+  "reason": "@kb/model says which texts can only be a node's id (`isPlainlyNodeId`), apart from the reserved ids that are words too (`pinned`, `views`), and @kb/views asks it of the value a filter looks for (DESIGN.md → Refs). One name more, and the CLI from 2,491,738 to 2,491,819 bytes.",
+  "raise": {
+    "surface": { "@kb/model": 1 },
+    "cli-closure": { "bytes": 81 }
+  }
+}

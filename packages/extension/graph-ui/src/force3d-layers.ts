@@ -10,7 +10,13 @@ import { Group, type PerspectiveCamera } from "three/webgpu";
 import type { ScenePalette } from "@kb/scene";
 import { disposeGraph, type SceneStage } from "@kb/scene-gpu";
 import { EmphasisFade } from "./graph-fade";
-import { graphFocus, type GraphEmphasis } from "./graph-interaction";
+import {
+  graphFocus,
+  graphNeighborhood,
+  mayBeNamed,
+  namedMatches,
+  type GraphEmphasis,
+} from "./graph-interaction";
 import { approachRate, type Timing } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 import type { LensEdge, LensLinkStyle } from "@kb/graph";
@@ -109,8 +115,10 @@ export class GraphLayers {
   settings: Force3dSettings;
   emphasis: GraphEmphasis;
   hovered: string | null = null;
-  /** The layout is still moving the nodes. */
-  laying = false;
+  /** The layout has more to post. */
+  private running = false;
+  /** The layout has moved the nodes since they were last drawn. */
+  private posted = false;
   /** Positions or emphasis changed since the layers were last written. */
   moved = true;
   readonly fades: Force3dFades;
@@ -165,8 +173,14 @@ export class GraphLayers {
       this.topology,
       this.palette,
       this.settings.theme.labels,
+      () => this.refresh(),
     );
     this.setGraph(init.nodes, init.edges);
+  }
+
+  /** The nodes are not yet drawn where the layout leaves them: at rest once a frame has drawn its last places. */
+  get laying(): boolean {
+    return this.running || this.posted;
   }
 
   /** How far each node has arrived (1: in place). */
@@ -220,7 +234,7 @@ export class GraphLayers {
 
   private startLayout(): void {
     this.layout?.dispose();
-    this.laying = true;
+    this.running = true;
     const { spread, linkDistance } = this.settings;
     this.layout = startLayout3d(
       {
@@ -232,7 +246,8 @@ export class GraphLayers {
       (next, running) => {
         this.positions.set(next);
         this.placeHeld();
-        this.laying = running;
+        this.running = running;
+        this.posted = true;
         this.moved = true;
         this.stage.invalidate();
       },
@@ -251,7 +266,7 @@ export class GraphLayers {
   dragLayout(): DragLayout {
     const indexOf = (id: string) => this.topology.index.get(id);
     const moving = () => {
-      this.laying = true;
+      this.running = true;
       this.moved = true;
       this.stage.invalidate();
     };
@@ -403,7 +418,7 @@ export class GraphLayers {
       if (curve) this.drawParticles(true);
     }
     if (next.spread !== previous.spread || next.linkDistance !== previous.linkDistance) {
-      this.laying = true;
+      this.running = true;
       this.layout?.reheat({ spread: next.spread, linkDistance: next.linkDistance });
     }
     this.refresh();
@@ -430,15 +445,18 @@ export class GraphLayers {
     }
     const active = graphFocus(emphasis.selectedNodeId, hovered);
     this.particles?.setLinks(particleLinks(topology, active, MAX_PARTICLE_LINKS));
+    const matches = namedMatches(emphasis);
+    const neighborhood = graphNeighborhood(active, topology.edges);
     const wanted = new Set<number>();
     if (settings.showLabels) {
-      for (const i of this.byPriority.slice(0, settings.labelTopN)) wanted.add(i);
-      for (const id of [active, ...(emphasis.highlightIds ?? [])]) {
+      for (const i of this.byPriority.slice(0, settings.labelTopN))
+        if (mayBeNamed(topology.nodes[i]?.id ?? "", emphasis, matches, neighborhood)) wanted.add(i);
+      for (const id of [active, ...(matches ?? [])]) {
         const i = id === null ? undefined : topology.index.get(id);
         if (i !== undefined) wanted.add(i);
       }
     }
-    this.labels.want(wanted);
+    this.labels.want(wanted, matches);
     this.moved = true;
     this.stage.invalidate();
   }
@@ -470,6 +488,7 @@ export class GraphLayers {
     const particles = this.particles?.step(dt, this.positions, reduced, this.particleRate) ?? false;
     const flowing = this.links?.step(dt, reduced) ?? false;
     this.labels.frame(this.labelled, camera, viewport, fades);
+    this.posted = false;
     return this.laying || fading || particles || flowing;
   }
 

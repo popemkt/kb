@@ -1,13 +1,19 @@
+import { finished } from "node:stream";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
+  CancelledNotificationSchema,
   ErrorCode,
+  isJSONRPCNotification,
+  isJSONRPCRequest,
   ListResourcesRequestSchema,
   ListToolsRequestSchema,
   McpError,
   ReadResourceRequestSchema,
   type CallToolResult,
+  type JSONRPCMessage,
+  type RequestId,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { Cause, Effect, Exit } from "effect";
@@ -283,7 +289,7 @@ export const openMcpSession = Effect.fn("kb.openMcpSession")(function* (
 
 /**
  * Build an MCP server bound to a kb root, which it closes when the server
- * closes. Does not connect a transport — callers connect stdio (startMcp)
+ * closes. Does not connect a transport — callers connect stdio (serveMcp)
  * or InMemoryTransport (tests).
  */
 export const createMcpServer = Effect.fn("kb.createMcpServer")(function* (
@@ -436,23 +442,85 @@ export function mcpServerOf(
 }
 
 /**
- * Start the kb MCP server on stdio for the given data root.
- * Safe for CLI `kb mcp` to call without importing commander.
+ * stdio as one client's host: it closes when the client closes its side,
+ * which the SDK's transport goes on past, and only then once every request
+ * read before that is answered, since a closed transport drops the answers
+ * still to come.
  */
-export const startMcp = Effect.fn("kb.startMcp")(function* (
+class ClientStdio extends StdioServerTransport {
+  private readonly unanswered = new Set<RequestId>();
+  private inputEnded = false;
+  private broken: Error | undefined;
+  /** Settles when the transport has closed, with what broke it off unless its client had closed its side. */
+  readonly closed: Promise<Error | undefined>;
+
+  constructor() {
+    super();
+    const { promise, resolve } = Promise.withResolvers<Error | undefined>();
+    this.closed = promise;
+    // The SDK's server calls what it finds here before its own handlers.
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- the MCP transport exposes onclose, without an event-listener API
+    this.onclose = () => resolve(this.inputEnded ? undefined : this.broken);
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- as onclose
+    this.onerror = (error) => {
+      this.broken = error;
+    };
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- as onclose
+    this.onmessage = (message) => {
+      if (isJSONRPCRequest(message)) this.unanswered.add(message.id);
+      else if (isJSONRPCNotification(message)) this.cancelled(message);
+    };
+  }
+
+  override start(): Promise<void> {
+    finished(process.stdin, { writable: false }, () => {
+      this.inputEnded = true;
+      this.closeOnceAnswered();
+    });
+    return super.start();
+  }
+
+  override send(message: JSONRPCMessage): Promise<void> {
+    const sent = super.send(message);
+    if ("method" in message || message.id === undefined) return sent;
+    const { id } = message;
+    return sent.then(() => this.settled(id));
+  }
+
+  /** A request its client cancelled gets no answer. */
+  private cancelled(notification: unknown): void {
+    const { data } = CancelledNotificationSchema.safeParse(notification);
+    if (data?.params.requestId !== undefined) this.settled(data.params.requestId);
+  }
+
+  private settled(id: RequestId): void {
+    this.unanswered.delete(id);
+    this.closeOnceAnswered();
+  }
+
+  private closeOnceAnswered(): void {
+    if (this.inputEnded && this.unanswered.size === 0) void this.close();
+  }
+}
+
+/**
+ * Serve the root's MCP server on stdio until its client closes it: the
+ * Effect ends once every request the client made is answered and the store
+ * is released, and fails when the transport broke off by itself. Safe for
+ * CLI `kb mcp` to call without importing commander.
+ */
+export const serveMcp = Effect.fn("kb.serveMcp")(function* (
   root: string,
   options: McpOptions = {},
 ): Effect.fn.Return<void, DomainError, FileSystem> {
   const server = yield* createMcpServer(root, options);
-  const transport = new StdioServerTransport();
-  yield* Effect.tryPromise({
-    try: () => server.connect(transport),
+  const transport = new ClientStdio();
+  const broken = yield* Effect.tryPromise({
+    try: () => server.connect(transport).then(() => transport.closed),
     catch: ensureDomainError,
-  }).pipe(
-    Effect.onExit((exit) =>
-      Exit.isFailure(exit) ? Effect.promise(() => server.close()) : Effect.void,
-    ),
-  );
+  }).pipe(Effect.ensuring(Effect.promise(() => server.close())));
+  if (broken !== undefined) return yield* ensureDomainError(broken);
+  return undefined;
 });
 
 const parseRoot = Effect.fn("kb.mcp.parseRoot")(function* (
@@ -474,7 +542,7 @@ if (import.meta.main) {
   await Effect.runPromise(
     Effect.gen(function* () {
       const root = yield* parseRoot(process.argv.slice(2));
-      yield* startMcp(root);
+      yield* serveMcp(root);
     }).pipe(
       Effect.provide(bunFileSystemLayer),
       Effect.catchCause((cause) =>

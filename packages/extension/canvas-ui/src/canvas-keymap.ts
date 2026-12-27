@@ -12,7 +12,7 @@
  * (`test-support/canvas-keys.ts`) reaches the whole table. The appliers live
  * beside the hook that owns the effects (`use-canvas-keyboard`).
  */
-import { currentKeymap, keyCallOf, type KeyCall } from "@kb/ui-sdk";
+import { currentKeymap, keyCallOf, keyHint, type KeyCall } from "@kb/ui-sdk";
 import { representativeKey, type Chord, type KeyChordEvent, type Keymap } from "@kb/keybindings";
 import {
   CANVAS_CONTEXT_IDS,
@@ -76,6 +76,12 @@ const KEY_NAMES: Record<string, string> = {
   PageDown: "PgDn",
 };
 
+/** A modifier that is itself the key pressed. */
+const MODIFIER_KEYS: Record<string, Pick<Chord, "meta" | "ctrl">> = {
+  Meta: { meta: true },
+  Control: { ctrl: true },
+};
+
 /** The key a chord names, as one name: its place, or the first spelling of its character. */
 function namedKey(chord: Chord): string {
   if (chord.physicalKey !== undefined) return chord.physicalKey;
@@ -84,9 +90,11 @@ function namedKey(chord: Chord): string {
   return "";
 }
 
-/** A chord in words: its modifiers, then its key as the keyboard shows it. */
+/** A chord in words (`keyHint`), its key as the keyboard shows it: a capital is its letter with Shift. */
 export function chordHint(chord: Chord): string {
   const named = namedKey(chord);
+  const modifier = MODIFIER_KEYS[named];
+  if (modifier !== undefined) return keyHint({ ...chord, ...modifier });
   const key =
     KEY_NAMES[named] ??
     (/^Numpad\d$/.test(named)
@@ -98,11 +106,7 @@ export function chordHint(chord: Chord): string {
           : named.length === 1
             ? named.toUpperCase()
             : named);
-  const ctrl = chord.ctrl === true ? "⌃" : "";
-  const mod = chord.mod === true ? "⌘" : "";
-  const alt = chord.alt === true ? "⌥" : "";
-  const shift = chord.shift === true ? "⇧" : "";
-  return `${ctrl}${mod}${alt}${shift}${key}`;
+  return keyHint(/^[A-Z]$/.test(named) ? { ...chord, shift: true } : chord, key);
 }
 
 /** The canvas's shortcuts, by the name a binding runs them by. */
@@ -243,4 +247,15 @@ export function shortcutHint(intent: CanvasIntent): string {
   const wanted = JSON.stringify(intent);
   const found = CANVAS_SHORTCUTS.find((entry) => JSON.stringify(entry.intent) === wanted);
   return found === undefined ? "" : hintOf(found);
+}
+
+/** `label` as a tooltip says it, with its keys (`shortcutHint`): "Ungroup (⌘⇧G)"; as it is when it has none. */
+export function withKeys(label: string, hints: readonly string[]): string {
+  const keys = hints.filter((hint) => hint !== "");
+  return keys.length === 0 ? label : `${label} (${keys.join(" · ")})`;
+}
+
+/** `label` as a tooltip says it, with the keys that ask for `intents`. */
+export function withHint(label: string, ...intents: readonly CanvasIntent[]): string {
+  return withKeys(label, intents.map(shortcutHint));
 }

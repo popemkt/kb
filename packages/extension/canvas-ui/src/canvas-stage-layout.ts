@@ -1,26 +1,14 @@
 /**
- * How the stage stands its chrome, by its size (DESIGN-UI.md → Canvas →
- * The compact stage): one answer every piece of chrome reads, so a phone,
- * held either way, and a side panel's narrow stage are laid out alike.
+ * How the canvas's stage stands its chrome, by its size (DESIGN-UI.md →
+ * Canvas → The compact stage): one answer every piece of chrome reads,
+ * `@kb/ui-sdk`'s `compactStage`.
  *
- * A compact stage is narrower than `COMPACT_WIDTH` (a phone upright, a side
- * panel) or shorter than `COMPACT_HEIGHT` (a phone on its side). There the
- * tools stand in one row along the bottom, the rest behind More, as
- * tldraw's and Excalidraw's do on a phone; the dock's panels stand folded
- * to their titles, as tldraw's style panel waits behind a button; the view
- * widget folds its axis gizmo away; and the selection toolbar shows marks
- * rather than words, above the tools.
+ * On a compact stage the tools stand in one row along the bottom, the rest
+ * behind More, as tldraw's and Excalidraw's do on a phone; the dock's panels
+ * stand folded to their titles, as tldraw's style panel waits behind a
+ * button; the view widget folds its axis gizmo away; and the selection
+ * toolbar shows marks rather than words, above the tools.
  */
-import type { ViewSize } from "./canvas-camera";
-
-const COMPACT_WIDTH = 720;
-const COMPACT_HEIGHT = 480;
-
-/** Whether a stage of `size` is compact. A stage not yet measured (0 × 0) is not. */
-export function compactStage(size: ViewSize): boolean {
-  if (size.width === 0 && size.height === 0) return false;
-  return size.width < COMPACT_WIDTH || size.height < COMPACT_HEIGHT;
-}
 
 /** Where the tools stand on a compact stage: a step above its bottom edge, clear of the safe area (a phone's home bar). */
 export const STRIP_BOTTOM = "bottom-[max(0.5rem,env(safe-area-inset-bottom))]";

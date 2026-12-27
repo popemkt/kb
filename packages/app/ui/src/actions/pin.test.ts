@@ -6,16 +6,17 @@
  * the sidebar reads it in list order, and toggling again deletes that row.
  */
 import { beforeEach, describe, expect, it } from "vitest";
+import type { WireNode } from "@kb/contracts";
 import { contextualTargetOf, present, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { REF_SEED_WIRES } from "@/fixtures/contextual-ref";
 import { fixtureGraph } from "@/api/fixture-graph";
-import { isPinned, listPinnedNavItems, pinnedRefIds } from "@kb/ui-sdk";
+import { isPinned, listPinnedNavItems, pinnedRefIdsFor } from "@kb/ui-sdk";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { outlineNodes } from "@kb/outline-ui";
 
-/** The seeded Pinned list, which the real graph always carries. */
+/** The seeded Pinned list, as the real graph carries it until a person deletes it. */
 const PINNED_LIST = {
   id: SYSTEM_IDS.pinnedRoot,
   text: "Pinned",
@@ -25,20 +26,17 @@ const PINNED_LIST = {
   updatedAt: "2026-08-08T00:00:00.000Z",
 };
 
-function seed() {
+function hydrate(...lists: WireNode[]) {
   resetOutlineStore();
   useGraphStore
     .getState()
     .hydrateFromWire(
-      [
-        ...structuredClone(fixtureGraph.nodes),
-        ...structuredClone(REF_SEED_WIRES),
-        { ...PINNED_LIST },
-      ],
+      [...structuredClone(fixtureGraph.nodes), ...structuredClone(REF_SEED_WIRES), ...lists],
       fixtureGraph.rev,
       "fixtures",
     );
 }
+const seed = () => hydrate({ ...PINNED_LIST });
 
 const nodes = () => outlineNodes();
 
@@ -48,27 +46,27 @@ describe("pin toggle", () => {
   it("appends one reference row and lists the node", async () => {
     expect(listPinnedNavItems(nodes())).toEqual([]);
 
-    await mutations.togglePin("n.root-a");
+    await mutations.togglePins(["n.root-a"]);
 
-    const refId = present(pinnedRefIds(nodes())[0], "pin row");
+    const refId = present(pinnedRefIdsFor(nodes(), "n.root-a")[0], "pin row");
     expect(contextualTargetOf(nodes().get(refId))).toBe("n.root-a");
     expect(isPinned(nodes(), "n.root-a")).toBe(true);
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a"]);
   });
 
   it("round-trips, and keeps pin order rather than label order", async () => {
-    await mutations.togglePin("n.root-b");
-    await mutations.togglePin("n.root-a");
+    await mutations.togglePins(["n.root-b"]);
+    await mutations.togglePins(["n.root-a"]);
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-b", "n.root-a"]);
 
-    await mutations.togglePin("n.root-b");
+    await mutations.togglePins(["n.root-b"]);
     expect(isPinned(nodes(), "n.root-b")).toBe(false);
     expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a"]);
-    expect(pinnedRefIds(nodes()).length).toBe(1);
+    expect(nodes().get(SYSTEM_IDS.pinnedRoot)?.children).toHaveLength(1);
   });
 
   it("writes nothing to the pinned node itself", async () => {
-    await mutations.togglePin("n.root-a");
+    await mutations.togglePins(["n.root-a"]);
     const wire = present(
       useGraphStore.getState().wireNodes.find((n) => n.id === "n.root-a"),
       "n.root-a",
@@ -83,7 +81,27 @@ describe("pin toggle", () => {
   it("pins a sys.* node — pointing at one is not writing to one", async () => {
     // The old toggle refused, because tagging edited the node's kind slot.
     // A reference writes only the Pinned list, and `sys.*` browse is open.
-    expect(await mutations.togglePin(SYSTEM_IDS.queryField)).toBe(true);
+    expect(await mutations.togglePins([SYSTEM_IDS.queryField])).toBe(true);
     expect(isPinned(nodes(), SYSTEM_IDS.queryField)).toBe(true);
+  });
+
+  it("pins several rows as one write, and unpins them as one once every one is pinned", async () => {
+    await mutations.togglePins(["n.root-a"]);
+    await mutations.togglePins(["n.root-a", "n.root-b"]);
+    expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
+    await mutations.togglePins(["n.root-a", "n.root-b"]);
+    expect(listPinnedNavItems(nodes())).toEqual([]);
+    await mutations.undo();
+    expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
+  });
+
+  it("makes the list again when the person deleted it, in the pin's own write", async () => {
+    hydrate();
+    expect(await mutations.togglePins(["n.root-a", "n.root-b"])).toBe(true);
+    expect(nodes().get(SYSTEM_IDS.pinnedRoot)?.text).toBe("Pinned");
+    expect(listPinnedNavItems(nodes()).map((i) => i.id)).toEqual(["n.root-a", "n.root-b"]);
+    // One gesture, so one undo takes the pins and the list back.
+    await mutations.undo();
+    expect(nodes().has(SYSTEM_IDS.pinnedRoot)).toBe(false);
   });
 });

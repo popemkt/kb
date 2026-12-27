@@ -23,13 +23,14 @@
  */
 import type { WireNode } from "@kb/contracts";
 import type { QueryAnswers } from "./replica-queries";
-import { isPartialProjection, wireToOutlineMap } from "./graph-view";
+import { GraphProjection, isPartialProjection } from "./graph-projection";
+import { graphRowsOf, type GraphRows } from "./graph-rows";
 import type { NodeMap, OutlineNode } from "./types";
 
 declare const schemaBrand: unique symbol;
 
 /** The whole graph, read-only, as every field and tag definition is resolved. */
-export type SchemaIndex = ReadonlyMap<string, OutlineNode> & { readonly [schemaBrand]: true };
+export type SchemaIndex = GraphRows & { readonly [schemaBrand]: true };
 
 /** What a schema is built from: the graph snapshot. */
 export interface SchemaSource {
@@ -41,26 +42,27 @@ interface Built {
   readonly schema: SchemaIndex;
 }
 
+/** The page's graph as rows, carried to each snapshot asked for (`GraphProjection`). */
+const projection = new GraphProjection();
+
 /**
  * The schemas built last, newest first: a move's before and after, which are
  * both read while it runs. A new one reuses, per node, the object of the
- * first of them that holds an equal node (`wireToOutlineMap`), so a node's
- * identity changes exactly when its content does, whatever order readers ask
- * in.
+ * first of them that holds an equal node, so a node's identity changes
+ * exactly when its content does, whatever order readers ask in.
  */
 let built: readonly [Built?, Built?] = [];
 
 /**
  * The schema of a graph snapshot: every node. Asking for one of the last two
- * snapshots built changes nothing; any other is built, from the newest.
+ * snapshots built changes nothing; any other is carried from the newest.
  */
 export function schemaOf(snapshot: SchemaSource): SchemaIndex {
   const [newest, before] = built;
   if (newest?.wire === snapshot.wireNodes) return newest.schema;
   if (before?.wire === snapshot.wireNodes) return before.schema;
-  const wire = [...snapshot.wireNodes];
-  const previous = [newest?.schema, before?.schema].filter((s) => s !== undefined);
-  const schema = schemaOfGraph(wireToOutlineMap(wire, wire, previous));
+  const earlier = before === undefined ? [] : [before.schema];
+  const schema = schemaOfGraph(projection.carry(snapshot.wireNodes, earlier));
   built = [{ wire: snapshot.wireNodes, schema }, newest];
   return schema;
 }
@@ -75,7 +77,7 @@ export function schemaOfGraph(graph: ReadonlyMap<string, OutlineNode>): SchemaIn
     throw new Error("schemaOfGraph: a scoped projection is part of the graph, not its schema");
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place a map becomes a SchemaIndex; the caller hands the whole graph
-  return graph as unknown as SchemaIndex;
+  return graphRowsOf(graph) as unknown as SchemaIndex;
 }
 
 /**

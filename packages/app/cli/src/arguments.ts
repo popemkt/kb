@@ -3,9 +3,7 @@
  * the usage error (exit {@link EXIT_USAGE}) commander reports for it.
  */
 import { CommanderError } from "commander";
-
-/** What a command exits with when it was called wrong. */
-export const EXIT_USAGE = 2;
+import { EXIT_USAGE } from "./exit.ts";
 
 export const toInt = (v: string): number => Number.parseInt(v, 10);
 

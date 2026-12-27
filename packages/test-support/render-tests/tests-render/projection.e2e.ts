@@ -1,12 +1,11 @@
 import { fieldTypeValue, type FieldType } from "@kb/model";
-import { expect, settledBox, test } from "./harness-test.ts";
+import { expect, settledBox, standUnder, test, uncaughtOn } from "./harness-test.ts";
 
 test("collapse holds the camera; mapped perspectives save as node references and survive reload", async ({
   page,
   request,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = uncaughtOn(page);
   const action = async (id: string, input: Record<string, unknown>) => {
     const response = await request.post("/api/action", { data: { id, input } });
     const receipt = await response.json();
@@ -19,7 +18,7 @@ test("collapse holds the camera; mapped perspectives save as node references and
   const branch = tree.locator('[data-node-id="render.fixture.root"]');
   await expect(branch).toBeVisible();
   // Tree moves ease (zoom, collapse, arrival): measure places once they have settled.
-  await page.getByRole("button", { name: "Zoom in (+)", exact: true }).click();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   const before = await settledBox(branch);
   const count = await tree.locator("[data-node-id]").count();
   await branch.getByRole("button", { name: "Collapse Fixture root", exact: true }).click();
@@ -59,15 +58,41 @@ test("collapse holds the camera; mapped perspectives save as node references and
   }
   await page.locator('[data-renderer-button="treemap"]').click();
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
-  await page.getByLabel("Area by", { exact: true }).selectOption("prop:render.field.area");
-  await page.getByLabel("Group by", { exact: true }).selectOption("prop:render.field.group");
-  await page.getByLabel("Color by", { exact: true }).selectOption("prop:render.field.group");
-  await page.getByLabel("Label from", { exact: true }).selectOption("prop:render.field.label");
+  for (const [by, field] of [
+    ["Area by", "Reading weight"],
+    ["Group by", "Topic"],
+    ["Color by", "Topic"],
+    ["Label from", "Short name"],
+  ] as const) {
+    // More fields than a person scans (`EnumSelect`): the choice opens as a search.
+    await page.getByRole("combobox", { name: by, exact: true }).click();
+    await page.locator("[data-option-panel] input").fill(field);
+    await page.keyboard.press("Enter");
+  }
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
   const research = page.locator('[data-treemap-node="render.fixture.node.1"]');
   const writing = page.locator('[data-treemap-node="render.fixture.node.2"]');
   await expect(research).toHaveAttribute("aria-label", "Ideas worth connecting");
   await expect(page.locator("[data-treemap-node]")).toHaveCount(2);
+  // An area cannot be panned out from under the legend, so none of it stands
+  // there; folded, the legend gives the area back.
+  const drawn = page.getByTestId("treemap-graph").locator("[data-treemap-node], p");
+  const chrome = page.getByTestId("graph-stage").locator("[data-stage-chrome]");
+  await expect(chrome).toHaveCount(2);
+  const clear = () => expect.poll(() => standUnder(drawn, chrome)).toEqual([]);
+  const areaOf = async () => {
+    const { width, height } = await settledBox(research);
+    return width * height;
+  };
+  await expect(page.getByRole("button", { name: "Collapse legend" })).toBeVisible();
+  const beside = await areaOf();
+  await clear();
+  await page.getByRole("button", { name: "Collapse legend" }).click();
+  await expect.poll(areaOf).toBeGreaterThan(beside);
+  await clear();
+  await page.getByRole("button", { name: "Expand legend" }).click();
+  await expect.poll(areaOf).toBe(beside);
+  await clear();
   await page.getByTitle("Dim Research", { exact: true }).click();
   await expect(research).toHaveCSS("opacity", "0.2");
   await expect(writing).toHaveCSS("opacity", "1");
@@ -100,7 +125,7 @@ test("collapse holds the camera; mapped perspectives save as node references and
   const savedId = decodeURIComponent(savedPath.split("/").at(-1) ?? "");
   // Reload once the server holds the new perspective. The URL moves on the
   // optimistic write; a reload before the server has it opens a node that is
-  // not there, and `/graph/<missing>` quietly shows All mentions instead.
+  // not there, and `/graph/<missing>` quietly shows All connections instead.
   await expect
     .poll(async () => {
       const response = await request.post("/api/action", {
@@ -116,8 +141,8 @@ test("collapse holds the camera; mapped perspectives save as node references and
   );
   await expect(research).toHaveAttribute("aria-label", "Ideas worth connecting");
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
-  await expect(page.getByLabel("Area by", { exact: true })).toHaveValue("prop:render.field.area");
-  await expect(page.getByLabel("Group by", { exact: true })).toHaveValue("prop:render.field.group");
+  await expect(page.getByRole("combobox", { name: "Area by" })).toHaveText("Reading weight");
+  await expect(page.getByRole("combobox", { name: "Group by" })).toHaveText("Topic");
   await page.getByRole("button", { name: "Graph options", exact: true }).click();
   const receipt = await action("node.get", { id: savedId });
   expect(receipt.output.node.props["sys.f.view"]).toEqual([

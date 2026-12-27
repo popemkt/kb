@@ -13,7 +13,7 @@ import {
   familyTags,
 } from "@kb/contracts";
 import { extensionNodeId } from "@kb/model";
-import { definePlugin, syncPlugins, type Kernel, type Plugin } from "@kb/plugin";
+import { definePlugin, type Kernel, type Plugin } from "@kb/plugin";
 import { receiptFromError, coreExtension } from "@kb/operations";
 import { bunFileSystemLayer, sessionRegistry, withSessionRegistry, writeErr } from "@kb/runtime";
 import { serverInvoke } from "./invoke.ts";
@@ -45,7 +45,7 @@ export function channelsOf(ctx: KbContext, host: Kernel): ChannelDirectory {
 /**
  * The extensions a host was handed, composed as its store switches them
  * (`familyOn`, the one decision every host makes): `converge` loads each one
- * the store has on and unloads each one it has off, through `syncPlugins`;
+ * the store has on and unloads each one it has off, through `Kernel.sync`;
  * `rows` converges, then reports each one's row, enabled while the kernel
  * holds its plugin active. Converging before a report means a switch the
  * store holds is what the host reports, whoever wrote it and however the
@@ -120,7 +120,7 @@ export const composeHosted = Effect.fn("kb.ui.composeHosted")(function* (
       if (names === composed) return;
       composed = names;
       selected = new Set(on);
-      const failures = yield* syncPlugins(kernel, [...base, ...on.map(({ entry }) => entry)]);
+      const failures = yield* kernel.sync([...base, ...on.map(({ entry }) => entry)]);
       for (const { name, verb, cause } of failures) {
         const failure = Cause.squash(cause);
         const why = failure instanceof Error ? failure.message : String(failure);

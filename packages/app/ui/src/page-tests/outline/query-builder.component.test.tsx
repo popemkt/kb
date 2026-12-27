@@ -15,16 +15,18 @@ import {
   browserHost,
   currentContributions,
   PaletteStepPoint,
+  providedFrameViews,
   schemaOf,
   syncUiPlugins,
 } from "@kb/ui-sdk";
 import { OutlineListView } from "@kb/views";
 import {
+  collectVisibleInstances,
   NodeCommandPalette,
   outlineNodes,
   QueryResultsSection,
   useOutlineStore,
-  ViewToolbar,
+  ViewControl,
 } from "@kb/outline-ui";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
 import { useGraphStore } from "@/stores/graph.store";
@@ -32,6 +34,7 @@ import { useUiStore } from "@/stores/ui.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import { DEFAULT_QUERY_EDN } from "@/lib/query-node";
+import { framedAs } from "@/fixtures/view-fields";
 import { ctxRefWire } from "@/fixtures/contextual-ref";
 
 const ISO = "2026-10-01T00:00:00.000Z";
@@ -111,6 +114,16 @@ function graph(edn: string): WireNode[] {
   ];
 }
 
+/** `nodes` with the query shown as a list whose view leaves out what does not hold `words`. */
+const listFiltered = (nodes: WireNode[], words: string): WireNode[] =>
+  nodes.flatMap((node) =>
+    node.id === QUERY
+      ? framedAs(node, "list", {
+          [SYSTEM_IDS.viewFilterField]: [{ t: "str", v: `{:text ${JSON.stringify(words)}}` }],
+        })
+      : [node],
+  );
+
 /** What the query node stores now. */
 const stored = (): string => {
   const [value] = outlineNodes().get(QUERY)?.props[SYSTEM_IDS.queryField] ?? [];
@@ -141,14 +154,18 @@ describe("the query builder", () => {
    * The builder is opened first unless `open` is "default", which leaves it
    * to what the query says (`query-builder/open.ts`).
    */
-  async function mount(edn: string, open: boolean | "default" = true) {
+  async function mount(
+    edn: string,
+    open: boolean | "default" = true,
+    also: (nodes: WireNode[]) => WireNode[] = (nodes) => nodes,
+  ) {
     resetOutlineStore();
     if (open !== "default") useOutlineStore.getState().setQueryBuilder(QUERY, { open });
-    useGraphStore.getState().hydrateFromWire(graph(edn), 1, "fixtures");
+    useGraphStore.getState().hydrateFromWire(also(graph(edn)), 1, "fixtures");
     await act(async () => {
       root.render(
         <>
-          <ViewToolbar frameId={QUERY} view={OutlineListView} />
+          <ViewControl frameId={QUERY} view={OutlineListView} by={null} />
           <QueryResultsSection
             nodeId={QUERY}
             depth={0}
@@ -265,7 +282,7 @@ describe("the query builder", () => {
       root.render(
         <>
           <div data-menu-anchor={instanceKey} />
-          <NodeCommandPalette open onClose={() => {}} />
+          <NodeCommandPalette onClose={() => {}} />
         </>,
       );
     });
@@ -481,6 +498,28 @@ describe("the query builder", () => {
     expect(stored()).toContain('"t.todo"');
   });
 
+  it("shows the rows of an answer that names no node, and counts them as rows", async () => {
+    await mount(`[:find ?stage (count ?n) :where [?n :f/f.status ?s] [?s :node/text ?stage]]`);
+    const table = present($("[data-query-values] table"), "table of values");
+    const [head, ...body] = [...table.querySelectorAll("tr")].map((row) =>
+      [...row.children].map((cell) => cell.textContent).join(" | "),
+    );
+    expect(head).toBe("stage | count_n");
+    expect(new Set(body)).toEqual(new Set(["Doing | 1", "Done | 1"]));
+    expect(count()).toBe("2 rows");
+    // The rows are no nodes: there is none to open, and none to add.
+    expect(results()).toEqual([]);
+    expect($("[data-add-row]")).toBeNull();
+    expect(container.textContent).not.toContain("No results");
+  });
+
+  it("has no results when the only node an answer names is the query itself", async () => {
+    await mount(`[:find ?id :where [?n :node/id ?id] [?n :node/text "Open work"]]`);
+    expect($("[data-query-values]")).toBeNull();
+    expect(container.textContent).toContain("No results");
+    expect(count()).toBe("0 nodes");
+  });
+
   it("the EDN tab writes the text as typed, and the last tab used is kept for the node", async () => {
     await mount(DEFAULT_QUERY_EDN);
     await click(present($('[data-qb-tab="edn"]'), "EDN tab"));
@@ -555,7 +594,7 @@ describe("the query builder", () => {
     expect(count()).toBe("2 nodes");
   });
 
-  it("while the EDN tab holds text that does not parse, the count is the last one, dimmed", async () => {
+  it("while the EDN tab holds text that does not parse, it says where, and the count is the last one, dimmed", async () => {
     await mount(TODO_EDN);
     await click(present($('[data-qb-tab="edn"]'), "EDN tab"));
     const editor = ednEditor();
@@ -566,6 +605,10 @@ describe("the query builder", () => {
     const chip = present($("[data-qb-count]"), "count");
     expect(chip.getAttribute("data-qb-count")).toBe("stale");
     expect(chip.textContent).toBe("2 nodes");
+    const fault = () => container.querySelector("[data-qb-fault]")?.textContent;
+    expect(fault()).toBe("Not read yet: line 1, column 1: this '[' is never closed.");
+    await type("[:find ?id :where [?n :node/id ?id]]", editor);
+    expect(fault()).toBeUndefined();
   });
 
   it("a run over its budget is counted as too long, never as a number", async () => {
@@ -632,7 +675,7 @@ describe("the query builder", () => {
     expect(stored()).toBe(TODO_EDN);
   });
 
-  it("Shift-Tab from a typed operand goes to the slot before it", async () => {
+  it("↑ from the start of a typed operand goes to the slot before it", async () => {
     await mount(
       '[:find ?id :where [?n :node/id ?id] [?n :node/text ?x1] [(kb/includes-ci? ?x1 "Ship")]]',
     );
@@ -642,7 +685,8 @@ describe("the query builder", () => {
       "the operand's editor",
     );
     expect($('[data-qb-editing="text"]')?.contains(typing)).toBe(true);
-    await key(typing, "Tab", { shiftKey: true });
+    dom.window.getSelection().collapse(typing as unknown as never, 0);
+    await key(typing, "ArrowUp");
     expect(dom.window.document.activeElement).toBe(slot("condition"));
     expect(slot("condition").getAttribute("aria-label")).toBe("condition: text");
   });
@@ -661,6 +705,28 @@ describe("the query builder", () => {
     await answered();
     expect(results()).toEqual(["n.b"]);
   });
+
+  it("a query shown as a list draws, and is walked by, only what its view's filter keeps", async () => {
+    await mount(TODO_EDN, false, (nodes) => listFiltered(nodes, "write"));
+    expect(results()).toEqual(["n.b"]);
+    const walked = await useGraphStore.getState().queries?.settle((run) =>
+      collectVisibleInstances(QUERY, {
+        nodes: outlineNodes(),
+        schema: schemaOf(useGraphStore.getState()),
+        run,
+        views: providedFrameViews().map((view) => view.key),
+        chain: [],
+        pages: {},
+        expansion: new Set(),
+        references: new Set(),
+        details: {},
+        days: {},
+        today: "2026-10-01",
+      }),
+    );
+    expect(walked?.map(({ nodeId }) => nodeId)).toEqual(["n.b"]);
+  });
+
   describe("tucked away", () => {
     const builder = () => $(`[data-query-builder="${QUERY}"]`);
     const toggle = () => present($(`[data-query-toggle="${QUERY}"]`), "query toggle");

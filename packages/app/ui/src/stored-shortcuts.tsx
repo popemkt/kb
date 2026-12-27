@@ -91,8 +91,10 @@ function readShortcuts(host: BrowserHost) {
   const registrations = liveRegistrations();
   // wireNodes is the complete replica, independent of the outline's ontology scope.
   const nodes = useGraphStore.getState().wireNodes;
-  const graph = new Map(nodes.map((node) => [node.id, node]));
   const decoded = storedKeybindings(nodes, registrations);
+  if (decoded.candidates.length === 0)
+    return { rows: [], bindings: [], native: registrations.bindings, problems: decoded.refused };
+  const graph = new Map(nodes.map((node) => [node.id, node]));
   const summaryOf = (candidate: (typeof decoded.candidates)[number]) => {
     const row = graph.get(candidate.nodeId);
     const reference = (field: string) =>

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import { GraphWrites, type GraphWritesPort, type KbContext } from "@kb/contracts";
-import { present, type DomainError, type KbNode } from "@kb/model";
+import { IndexedNodes, present, type DomainError, type KbNode } from "@kb/model";
 import { persist } from "@kb/test-kit";
 import { kbRuntimeLayer } from "../src/layers.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
@@ -108,13 +108,10 @@ describe.each([...STORE_BACKENDS])(
       const other = await openKb(root);
       let plans = 0;
       await withWrites(ctx, (writes) =>
-        writes.commit((nodes) =>
+        writes.commit((stored) =>
           Effect.gen(function* () {
             plans += 1;
-            const target = present(
-              nodes.find((n) => n.id === "n.target"),
-              "the target",
-            );
+            const target = present(stored.get("n.target"), "the target");
             // Another process renames the node after this plan read it.
             if (plans === 1) {
               yield* Effect.promise(() =>
@@ -132,6 +129,36 @@ describe.each([...STORE_BACKENDS])(
       const reopened = present((await openKb(root)).index.getNode("n.target"), "the target");
       expect(reopened.text).toBe("renamed");
       expect(reopened.props["n.mark"]).toEqual([{ t: "str", v: "x" }]);
+    });
+
+    test("a plan that waited while its own session committed read two states: its answer is dropped, a refusal too, and it is planned again", async () => {
+      const ctx = await openKb(root);
+      const target = plainNode("n.target", "target");
+      await persist(ctx, { upserts: [target], deletes: [] });
+      const rename = (text: string) =>
+        persist(ctx, { upserts: [{ ...target, text }], deletes: [] });
+      const seen: string[] = [];
+      await withWrites(ctx, (writes) =>
+        writes.commit((stored) =>
+          Effect.gen(function* () {
+            const graph = IndexedNodes.over(stored);
+            seen.push(present(graph.get("n.target"), "the target").text);
+            if (seen.length === 1) {
+              yield* Effect.promise(() => rename("renamed"));
+              // The graph is over a state that is gone, so this read throws.
+              seen.push(present(graph.get("n.target"), "the target").text);
+            }
+            if (seen.length === 2) {
+              yield* Effect.promise(() => rename("renamed again"));
+              return yield* new Refused({ why: "decided on what is gone" });
+            }
+            const held = present(graph.get("n.target"), "the target");
+            return { upserts: [{ ...held, text: `${held.text}, marked` }], deletes: [] };
+          }),
+        ),
+      );
+      expect(seen).toEqual(["target", "renamed", "renamed again"]);
+      expect(ctx.index.getNode("n.target")?.text).toBe("renamed again, marked");
     });
   },
 );

@@ -11,12 +11,11 @@ import { CanvasEdgeLayer, GhostEdgePath } from "./canvas-edge-layer";
 import { viewOfPan } from "./canvas-camera";
 import { floorWindow, type FloorWindow } from "./canvas-visible";
 import { useStableActions } from "./use-stable-actions";
-import { useStageSize } from "./use-stage-size";
 import { useSteady } from "./use-steady";
 import type { CanvasSelection } from "./canvas-selection";
 import type { PointerResult, PointerState, ResizeCorner } from "./canvas-pointer";
 import type { ToolState } from "./canvas-tool";
-import { cn, type OutlineNode } from "@kb/ui-sdk";
+import { cn, useStageSize, type OutlineNode } from "@kb/ui-sdk";
 
 interface CanvasStageProps {
   doc: CanvasDoc;
@@ -154,6 +153,25 @@ function useDrawnWindow(
   return useDeferredValue(crossed);
 }
 
+/**
+ * Hear the wheel over what `ref` holds natively. React hears it passively, so
+ * its preventDefault does not keep a ⌘-wheel or a pinch from zooming the page
+ * the canvas is in (bb's); heard here it does, as in the 3D stage.
+ */
+function useNativeWheel(
+  ref: React.RefObject<HTMLElement | null>,
+  onWheel: CanvasStageProps["onWheel"],
+) {
+  const actions = useStableActions({ onWheel });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return () => {};
+    const hear = (event: WheelEvent) => actions.onWheel(event, el);
+    el.addEventListener("wheel", hear, { passive: false });
+    return () => el.removeEventListener("wheel", hear);
+  }, [ref, actions]);
+}
+
 export function CanvasStage({
   doc,
   nodes,
@@ -198,17 +216,7 @@ export function CanvasStage({
     onCardPointerDown: handleCardPointerDown,
     onEdit,
   });
-  const wheelActions = useStableActions({ onWheel });
-  // React hears the wheel passively, so its preventDefault does not keep a
-  // ⌘-wheel or a pinch from zooming the page the canvas is in (bb's): the
-  // stage hears it itself, not passively, as the 3D stage does.
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return () => {};
-    const onNativeWheel = (event: WheelEvent) => wheelActions.onWheel(event, el);
-    el.addEventListener("wheel", onNativeWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onNativeWheel);
-  }, [wheelActions]);
+  useNativeWheel(viewportRef, onWheel);
   const edgeActions = useStableActions({
     onEditingEdgeLabelChange,
     onEdgeLabelCommit,

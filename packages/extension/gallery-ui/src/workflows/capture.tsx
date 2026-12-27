@@ -22,9 +22,9 @@ import { complete } from "./complete";
 import { NoComposer } from "./no-composer";
 
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle";
 const FIELD =
-  "w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85";
+  "w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground";
 
 /** A picture's name as a visual's: its file name without the extension. */
 const nameOfFile = (file: File) => file.name.replace(/\.[^.]*$/, "") || "Pasted picture";
@@ -107,8 +107,8 @@ function CaptureZone({
           files(picturesOf(e.dataTransfer));
         }}
       >
-        <span className="text-ui text-foreground/75">Drop or paste pictures</span>
-        <span className="text-meta text-foreground/45">or tap to choose them</span>
+        <span className="text-ui text-foreground">Drop or paste pictures</span>
+        <span className="text-meta text-faint-foreground">or tap to choose them</span>
         <input
           type="file"
           accept="image/*"
@@ -143,11 +143,11 @@ function CaptureZone({
           Keep
         </button>
       </form>
-      <p className="text-label leading-snug text-foreground/45">
+      <p className="text-label leading-snug text-faint-foreground">
         A link is kept as a link: the visual records where the picture is, and shows none until it
         is saved as a file.
       </p>
-      {busy > 0 && <p className="text-label text-foreground/55">Keeping {busy}…</p>}
+      {busy > 0 && <p className="text-label text-faint-foreground">Keeping {busy}…</p>}
     </section>
   );
 }
@@ -205,7 +205,7 @@ function StylePicker({
       />
       {groups.map((group) => (
         <div key={group.facet?.id ?? ""} className="flex flex-col gap-1">
-          <span className="text-label text-foreground/45">{group.facet?.text ?? "Unfiled"}</span>
+          <span className="text-label text-faint-foreground">{group.facet?.text ?? "Unfiled"}</span>
           <div className="flex flex-wrap gap-1">
             {group.styles.map((style) => (
               <button
@@ -214,8 +214,8 @@ function StylePicker({
                 className={cn(
                   "rounded-md px-1.5 py-0.5 text-label",
                   style.id === top?.id
-                    ? "bg-foreground/10 text-foreground/85"
-                    : "bg-foreground/5 text-foreground/65 hover:bg-foreground/10",
+                    ? "bg-foreground/10 text-foreground"
+                    : "bg-foreground/5 text-muted-foreground hover:bg-foreground/10",
                 )}
                 onClick={() => give(style.id)}
               >
@@ -259,7 +259,7 @@ function TriageCard({
   return (
     <section data-testid="gallery-triage" className="flex flex-col gap-3 p-3">
       {cover === null ? (
-        <div className="flex min-h-40 items-center justify-center rounded-md border border-border bg-foreground/[0.04] text-meta text-foreground/45">
+        <div className="flex min-h-40 items-center justify-center rounded-md border border-border bg-foreground/[0.04] text-meta text-faint-foreground">
           A link only: no picture kept
         </div>
       ) : (
@@ -270,13 +270,13 @@ function TriageCard({
         />
       )}
       <div className="flex flex-col gap-0.5">
-        <h2 className="text-ui font-medium break-words text-foreground/85">{node.text}</h2>
+        <h2 className="text-ui font-medium break-words text-foreground">{node.text}</h2>
         {source !== null && (
           <a
             href={source}
             target="_blank"
             rel="noopener noreferrer"
-            className="truncate text-label text-foreground/50 hover:text-foreground/80"
+            className="truncate text-label text-faint-foreground hover:text-muted-foreground"
           >
             {source}
           </a>
@@ -287,7 +287,7 @@ function TriageCard({
         <button
           type="button"
           disabled={pinned}
-          className="rounded-md border border-primary/40 px-2 py-0.5 text-label text-primary hover:bg-primary/10 disabled:opacity-50"
+          className="rounded-md border border-primary/40 px-2 py-0.5 text-label text-primary hover:bg-primary/10 disabled:kb-idle"
           onClick={() => pinToDraft(visual)}
         >
           {pinned ? "Pinned to the look" : "Pin to the look"}
@@ -310,7 +310,7 @@ const ONWARD: ReadonlyArray<{ readonly id: string; readonly label: string }> = [
 function InboxEmpty({ frame }: { readonly frame: ComposerFrame }) {
   return (
     <div data-testid="gallery-inbox-empty" className="flex flex-col items-start gap-2 p-4">
-      <p className="text-meta text-foreground/55">
+      <p className="text-meta text-faint-foreground">
         Nothing to triage: every visual has its styles. Capture something, or carry on another way.
       </p>
       <div className="flex flex-wrap gap-1">
@@ -341,7 +341,7 @@ function Capture({ frame, from }: { readonly frame: ComposerFrame; readonly from
         )}
       >
         <CaptureZone frame={frame} onCaptured={(id) => setCurrent((c) => c ?? id)} />
-        <p className="px-3 pb-3 text-label text-foreground/45 tabular-nums">
+        <p className="px-3 pb-3 text-label text-faint-foreground tabular-nums">
           {inbox.length === 0 ? "The inbox is empty" : `${inbox.length} to triage`}
         </p>
       </aside>

@@ -23,7 +23,9 @@ const applySessionSeed = Effect.fn("kb.applySessionSeed")(function* (
   seed: FoldedSeed,
 ): Effect.fn.Return<void, DomainError> {
   if (migrationOf(ctx.nodes, seed) !== null)
-    yield* persistOwnWrite(ctx, (nodes) => Effect.succeed(migrationOf(nodes, seed)));
+    yield* persistOwnWrite(ctx, (stored) =>
+      Effect.succeed(migrationOf([...stored.values()], seed)),
+    );
 });
 
 /** Serialize schema transitions for a session; a waiting refresh resolves the latest families. */

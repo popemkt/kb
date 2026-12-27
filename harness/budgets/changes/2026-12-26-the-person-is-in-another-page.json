@@ -1,0 +1,7 @@
+{
+  "reason": "A page that another one frames takes the focus only while the person is in it, and has the keyboard as they come in (takeFocus, DESIGN-UI.md → The outline holds the keyboard). The kit's rows and the app's panes both take it by that one function.",
+  "raise": {
+    "page-eager": { "bytes": 228 },
+    "surface": { "@kb/ui-sdk": 1 }
+  }
+}

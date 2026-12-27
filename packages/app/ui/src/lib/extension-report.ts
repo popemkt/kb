@@ -4,11 +4,11 @@
  * server's report (`extension.list`) and footprint (`extension.footprint`),
  * joined with the page's own kernel through the same readers the server
  * uses (`organisationOf`, `orderedPoints`, `pageFootprint`). The server's
- * half is read again whenever the page reads its manifest again, so a
- * switch is drawn as the server then has it; the page's half is read again
+ * half is a reading that follows the server (`BrowserHost.serverReading`), so
+ * a switch is drawn as the server then has it; the page's half is read again
  * whenever the page kernel moves.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   ExtensionReportSchema,
   FootprintRowSchema,
@@ -23,16 +23,17 @@ import {
 } from "@kb/contracts";
 import { extensionSwitchDef, extensionDiffDef, marketplaceListDef } from "@kb/operations";
 import {
+  browserHost,
   PAGE_FAMILY_KERNEL,
   pageFootprint,
   subscribeUiKernel,
   toast,
+  wordsOf,
   uiKernelReader,
   failureText,
 } from "@kb/ui-sdk";
-import { latestRead } from "@/lib/latest-read";
 import { z } from "zod";
-import { loadManifest, subscribeManifest } from "@/lib/manifest";
+import { loadManifest } from "@/lib/manifest";
 import { invoke } from "@/session/runtime";
 
 const FootprintOutput = z.object({ rows: z.array(FootprintRowSchema) });
@@ -100,7 +101,7 @@ async function readServer(): Promise<ServerReport | string> {
       return `extension.footprint answered in another shape: ${rows.error.message}`;
     return { report: listed.report, footprint: rows.data.rows };
   } catch (error) {
-    return `the server could not be asked: ${error instanceof Error ? error.message : String(error)}`;
+    return `the server could not be asked: ${wordsOf(error)}`;
   }
 }
 
@@ -293,37 +294,20 @@ export interface MarketplaceReading {
 }
 
 /**
- * The marketplaces, read once for the whole part, on mount and whenever the
- * manifest is read again (an add, an install, a remove); offline, from the
- * pinned index trees.
+ * The marketplaces, read once for the whole part, on mount and as the server
+ * moves (an add, an install, a remove); offline, from the pinned index trees.
  */
 export function useMarketplaces(): MarketplaceReading {
   const [reading, setReading] = useState<MarketplaceReading>({ markets: [], problem: null });
   useEffect(() => {
-    let live = true;
-    // A failed read keeps the last listing, so what was shown (and an install's error under it) stays.
-    const read = latestRead(
-      () =>
-        readMarketplaces()
-          .then((markets) => ({ markets }))
-          .catch((error: unknown) => ({
-            problem: error instanceof Error ? error.message : String(error),
-          })),
-      (next) => {
-        if (!live) return;
-        setReading((was) =>
-          "markets" in next
-            ? { markets: next.markets, problem: null }
-            : { markets: was.markets, problem: next.problem },
-        );
-      },
+    const markets = browserHost().serverReading(
+      readMarketplaces,
+      // A failed read keeps the last listing, so what was shown (and an install's error under it) stays.
+      (next) => setReading((was) => ({ ...was, problem: null, ...next })),
+      (next) => "problem" in next,
     );
-    void read();
-    const unsubscribe = subscribeManifest(() => void read());
-    return () => {
-      live = false;
-      unsubscribe();
-    };
+    void markets.ask();
+    return markets.follow();
   }, []);
   return reading;
 }
@@ -336,34 +320,24 @@ export interface ExtensionReading {
 }
 
 /**
- * The panel's reading: the server's half read on mount, whenever the
- * manifest is read again, and on `reread`; the page's joined in whenever
- * the page kernel moves.
+ * The panel's reading: the server's half read on mount, as the server moves,
+ * and on `reread`; the page's joined in whenever the page kernel moves.
  */
 export function useExtensionReport(): ExtensionReading {
   const [server, setServer] = useState<ServerReport | string | null>(null);
-  /** Read the server's half again; a no-op once unmounted. */
-  const readAgain = useRef<() => void>(() => {});
+  const [reading] = useState(() =>
+    browserHost().serverReading(readServer, setServer, (next) => typeof next === "string"),
+  );
   useEffect(() => {
-    let live = true;
-    const read = latestRead(readServer, (next) => {
-      if (live) setServer(next);
-    });
-    readAgain.current = () => void read();
-    void read();
-    const unsubscribe = subscribeManifest(() => void read());
-    return () => {
-      live = false;
-      readAgain.current = () => {};
-      unsubscribe();
-    };
-  }, []);
+    void reading.ask();
+    return reading.follow();
+  }, [reading]);
   const page = useSyncExternalStore(subscribeUiKernel, readPageAt, readPageAt);
   const report = useMemo(
     () => (server === null || typeof server === "string" ? server : joinPage(server, page)),
     [server, page],
   );
-  const reread = useCallback(() => readAgain.current(), []);
+  const reread = useCallback(() => void reading.ask(), [reading]);
   return useMemo(() => ({ report, reread }), [report, reread]);
 }
 
@@ -389,9 +363,12 @@ export function readExtensionDiff(row: ExtensionRow) {
   });
 }
 
-function readMarketplaces() {
-  return invoke(marketplaceListDef.id, {}).then((receipt) => {
-    if (receipt.status === "failed") throw new Error(receipt.message);
-    return marketplaceListDef.outputSchema.parse(receipt.output).marketplaces;
-  });
+/** Ask the server for the marketplaces. Never rejects: what went wrong is the problem shown beside them. */
+function readMarketplaces(): Promise<{ markets: Marketplaces } | { problem: string }> {
+  return invoke(marketplaceListDef.id, {})
+    .then((receipt) => {
+      if (receipt.status === "failed") throw new Error(receipt.message);
+      return { markets: marketplaceListDef.outputSchema.parse(receipt.output).marketplaces };
+    })
+    .catch((error: unknown) => ({ problem: wordsOf(error) }));
 }

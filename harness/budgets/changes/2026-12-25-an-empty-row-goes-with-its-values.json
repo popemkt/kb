@@ -1,0 +1,15 @@
+{
+  "reason": "A row left empty goes with the values it was made with: the outline's store keeps what each row this session made holds from the start, @kb/model's `isEmptyRow` compares the row with that (`sameValue`), and @kb/ui-sdk names what a surface knows of such rows (`MadeRows`) and the one a paste takes the place of (`TakenRow`).",
+  "raise": {
+    "page-eager": {
+      "bytes": 184
+    },
+    "cli-closure": {
+      "bytes": 302
+    },
+    "surface": {
+      "@kb/model": 1,
+      "@kb/ui-sdk": 2
+    }
+  }
+}

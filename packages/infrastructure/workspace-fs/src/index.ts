@@ -1,5 +1,6 @@
 export { ignoredRootFilesLayer } from "./ignored-root-files.ts";
 export { assetsLayer } from "./assets.ts";
+export { openTree, removeTree } from "./tree.ts";
 export { containedDirectory, containedFile } from "./contained.ts";
 export type { ContainedFile } from "./contained.ts";
 export { keepCapture } from "./captures.ts";

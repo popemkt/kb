@@ -1,0 +1,6 @@
+{
+  "reason": "Enter opens the next row where it was pressed, on Home too, and undo puts a row back in its place when a row beside it has gone by itself (DESIGN-UI.md → A row left empty goes): one reading of the place beside a row, the rows each place in the page's history is counted over, and an Escape told from a row drawn at another place. The page's keys run them on any page (606 bytes over the limit).",
+  "raise": {
+    "page-eager": { "bytes": 650 }
+  }
+}

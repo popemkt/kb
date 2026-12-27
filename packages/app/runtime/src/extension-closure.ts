@@ -84,6 +84,20 @@ function hostModules(half: ExtensionHalf, imported: Set<string>): Bun.BunPlugin 
   };
 }
 
+/**
+ * An import names a file and nothing else: Bun runs `./a.ts?x` as a second
+ * module of its own, which the list of files a person reads before trusting
+ * the extension could not name.
+ */
+const FILES_ONLY: Bun.BunPlugin = {
+  name: "kb-files-only",
+  setup(build) {
+    build.onResolve({ filter: /\?/ }, ({ path }) => {
+      throw new Error(`${path} has a query, and an import names a file`);
+    });
+  },
+};
+
 /** Why `code`, a bundled half, runs code its bundle does not hold, or null. */
 function unseenCode(code: string, half: ExtensionHalf, left: readonly string[]): string | null {
   for (const [pattern, what] of LOADS_CODE) {
@@ -119,7 +133,7 @@ const bundleHalf = Effect.fn("kb.bundleExtensionHalf")(function* (
   const buildCwd = process.cwd();
   const imported = new Set<string>();
   const configuration: Bun.BuildConfig & { readonly macros: false } = {
-    // Supported by the runtime; the pinned older Bun typings omit this capability.
+    // Supported by the runtime; its typings omit it.
     macros: false,
     entrypoints: [entry],
     root: folder.dir,
@@ -132,7 +146,7 @@ const bundleHalf = Effect.fn("kb.bundleExtensionHalf")(function* (
     throw: false,
     jsx: { runtime: "automatic", importSource: "react", development: false },
     define: half === "page" ? { "process.env.NODE_ENV": JSON.stringify("production") } : {},
-    plugins: [hostModules(half, imported)],
+    plugins: [FILES_ONLY, hostModules(half, imported)],
   };
   const built = yield* Effect.promise(() => Bun.build(configuration));
   const [output] = built.outputs;

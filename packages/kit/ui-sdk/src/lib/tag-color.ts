@@ -86,7 +86,9 @@ export function optionColorOf(
  */
 export const UNTAGGED_COLOR = "#8e8e93";
 
-const isTag = (node: WireNode): boolean => typeRefsOf(node).includes(SYSTEM_IDS.tag);
+/** Whether a node is a tag, and so holds a place in the palette. */
+export const isTag = (node: Pick<WireNode, "props"> | undefined): boolean =>
+  typeRefsOf(node).includes(SYSTEM_IDS.tag);
 
 /** Oldest first, so a new tag only ever takes a free slot and never moves an old one. */
 const byAge = (a: WireNode, b: WireNode): number =>
@@ -148,11 +150,11 @@ export function tagPalette(graph: WorkspaceGraph): TagPalette {
 }
 
 /**
- * The colour tag `tagId` paints, from the workspace's palette; an id the
- * workspace does not hold as a tag falls back to its hash.
+ * The colour tag `tagId` paints, from the workspace's palette, which holds
+ * every tag there is: one it does not hold is gone, and wears none ("").
  */
 export function tagColorOf(tagId: string, palette: TagPalette): string {
-  return palette.get(tagId) ?? hashTagColor(tagId);
+  return palette.get(tagId) ?? "";
 }
 
 /**
@@ -185,26 +187,37 @@ export function tagColorAlpha(color: string, percent: number): string {
 /** How strongly a tag chip's ground takes its tag colour, in percent. */
 const TAG_CHIP_TINT = 10;
 
+/** The ground of a chip that wears no tag's colour. */
+const NO_TAG_TINT = "color-mix(in oklab, currentColor 8%, transparent)";
+
 /**
  * The one paint of a tag chip: a faint tint of the tag colour for its ground,
- * and for its ink the tag colour moved toward `--foreground` by
- * `--tag-ink-mix`. The raw colour as text on its own tint fails AA on every
+ * and for its ink the tag colour moved toward the page's (`--tag-ink-toward`)
+ * by `--tag-ink-mix`. The raw colour as text on its own tint fails AA on every
  * light ground (1.7:1 at worst), and a tag colour is data, so no one colour
  * could be picked for it; the mix darkens it on a light ground and lightens
  * it on a dark one, and each design system sets the amount that keeps the
- * whole palette at 4.5:1 or better (`lib/design-systems.test.ts`).
+ * whole palette at 4.5:1 or better (`lib/design-systems.test.ts`). The tint
+ * lets through what is under it, but over a page's backdrop it is laid on the
+ * page's ground (`--tint-ground` in `tokens.css`). With no colour (""), for a
+ * tag that is gone and for what is no tag, the ground is a tint of the ink the
+ * chip stands in, and the ink is that one.
  */
-export function tagChipColors(color: string): { backgroundColor: string; color: string } {
-  return { backgroundColor: tagColorAlpha(color, TAG_CHIP_TINT), color: tagInk(color) };
+export function tagChipColors(color: string): { backgroundColor: string; color?: string } {
+  if (!hasText(color)) return { backgroundColor: NO_TAG_TINT };
+  return {
+    backgroundColor: `color-mix(in oklab, ${color} ${TAG_CHIP_TINT}%, var(--tint-ground))`,
+    color: tagInk(color),
+  };
 }
 
 /**
- * A tag colour as text: moved toward `--foreground` by `--tag-ink-mix`, the
+ * A tag colour as text: moved toward the page's ink by `--tag-ink-mix`, the
  * amount each design system sets so the palette reads at 4.5:1 or better
  * (see `tagChipColors`, whose ink this is).
  */
 function tagInk(color: string): string {
-  return `color-mix(in oklab, ${color}, var(--foreground) var(--tag-ink-mix))`;
+  return `color-mix(in oklab, ${color}, var(--tag-ink-toward) var(--tag-ink-mix))`;
 }
 
 /**

@@ -25,7 +25,8 @@ kb runs on [Bun](https://bun.sh). Pick one of three ways:
 - **A release bundle.** Download `kb-<version>.tar.gz` from
   [Releases](https://github.com/popemkt/kb/releases), check it against its
   `.sha256`, unpack it, and put `kb-<version>/bin` on your `PATH`. The
-  launcher runs the bundled CLI on the `bun` already on your `PATH`.
+  launcher runs the bundled CLI on the `bun` already on your `PATH`. A
+  [compiled archive](#the-archives) starts faster, and needs one exact Bun.
 - **Nix.** `nix profile install github:popemkt/kb` installs `kb` with its own
   Bun. In a flake, add `inputs.kb.url = "github:popemkt/kb"` and use
   `kb.packages.${system}.kb`. It is built for aarch64-darwin, x86_64-linux
@@ -97,7 +98,7 @@ bun run verify      # the gate: typecheck, format, harness (lint and dead code t
 bun run test        # bun test, every package but the browser ones
 bun run test:ui     # Vitest, the scope:browser packages
 bun run test:dst    # deterministic simulation sweep
-bun run test:render # real-browser render specs (bunx playwright install chromium first)
+bun run test:render # real-browser render specs (bunx playwright install chromium webkit first; on NixOS, docs/ci.md → Safari)
 ```
 
 `verify` is the one name for the toolchain gate; what it runs is its
@@ -123,13 +124,62 @@ working notes for agents and people alike.
 kb ext sdk --write   # writes .kb/sdk.d.ts matching this kb binary
 ```
 
+An extension is one module, such as `.kb/extensions/greet.ts`. It exports a
+`declaration` and default-exports the plugin that contributes what it adds:
+
 ```ts
 /// <reference path="../sdk.d.ts" />
-import type { ExtensionAction } from "kb-ext-sdk";
+import {
+  ActionPoint,
+  Effect,
+  defineExtension,
+  definePlugin,
+  extensionNamespace,
+  provideAction,
+} from "kb-ext-sdk";
 
-const actions: ExtensionAction[] = [/* … */];
-export default actions;
+// A schema is anything with a `parse` that throws on what it will not take.
+const inputSchema = {
+  parse(input: unknown) {
+    const { name } = input as { readonly name?: unknown };
+    if (typeof name !== "string") throw new Error("name must be text");
+    return { name };
+  },
+};
+const outputSchema = { parse: (output: unknown) => output };
+
+export const declaration = defineExtension({ name: "greet", label: "Greet" });
+
+export default definePlugin({
+  name: declaration.name,
+  namespace: extensionNamespace(declaration.name),
+  apply: (ctx) =>
+    ctx.contribute(
+      ActionPoint,
+      provideAction({
+        id: "greet",
+        title: "Greet",
+        description: "Says hello to a name",
+        mode: { kind: "read" },
+        inputSchema,
+        outputSchema,
+        effect: ({ name }: { readonly name: string }) =>
+          Effect.succeed({ message: `hello ${name}` }),
+      }),
+    ),
+});
 ```
+
+It runs once you trust its code on this machine, in a terminal:
+
+```bash
+kb ext trust greet
+kb action-invoke '{"id":"ext.greet.greet","input":{"name":"kb"}}'
+```
+
+[DESIGN.md → Core boundary & extensions](DESIGN.md#core-boundary--extensions)
+says what else an extension can add, and
+[docs/extensions](docs/extensions/README.md) how one is packaged and shared.
 
 No repo-relative imports, no npm install of kb. Regenerate the embedded
 string after changing `packages/contract/ext-sdk/src/surface.ts`: `bun run gen:ext-sdk`.
@@ -156,8 +206,8 @@ commit SHA cited in a record from before that date refers to
 ## Releasing
 
 `package.json`'s `version` is the one source of a stable version: `kb
---version` prints it, and every release is built, smoke-tested on Linux and
-macOS, attested and published by one reusable workflow,
+--version` prints it, and every release is built, smoke-tested on Linux (a
+stable one on macOS too), attested and published by one reusable workflow,
 `.github/workflows/publish.yml`. Release notes and [`CHANGELOG.md`](CHANGELOG.md)
 come from one generator, `bin/release-notes`, which groups the conventional
 commits since the previous stable tag by type, breaking changes first.
@@ -171,7 +221,7 @@ the new version goes into `package.json`, the SDK module that embeds it is
 regenerated, and the release's section goes into `CHANGELOG.md`. It commits
 `chore: release vX.Y.Z` to main, tags `vX.Y.Z`, and publishes the release.
 Tick `dry_run` to see the computed version and notes in the run's summary,
-with the bundle built and smoke-tested. A dry run commits, tags and publishes
+with the archives built and smoke-tested. A dry run commits, tags and publishes
 nothing.
 
 By hand, the same script runs locally, and pushing the tag publishes:
@@ -192,8 +242,9 @@ commit's committer time in UTC, for example `v0.3.1-nightly.20261021093015`.
 It runs when Validate completes green on a push to main, and publishes only a
 commit that no nightly already holds; merges that land close together are
 queued, and the newest is published. Earlier nightlies carry the date alone
-(`-nightly.20261018`) and sort below every stamped one of the same version. A nightly has the same bundle, smoke test and provenance as a
-stable release, and its notes list the changes since the previous nightly.
+(`-nightly.20261018`) and sort below every stamped one of the same version. A nightly has the same bundle and provenance as a stable release, but a
+compiled archive for Linux alone; it meets a Mac once it is out (the Validate
+Macs workflow), and its notes list the changes since the previous nightly.
 Its version is derived (`bin/release-version nightly`) and stamped into the
 build, so `kb --version` prints it, and nothing is committed. Because it is a
 prerelease, GitHub's latest release stays the last stable one. Nightlies
@@ -203,7 +254,7 @@ Nightly → Run workflow publishes main's tip on demand.
 To install a nightly:
 
 ```bash
-gh release download v0.3.1-nightly.20261021093015 --repo popemkt/kb --pattern 'kb-*'
+gh release download v0.3.1-nightly.20261021093015 --repo popemkt/kb --pattern 'kb-0.3.1-nightly.20261021093015.tar.gz*'
 shasum -a 256 -c kb-0.3.1-nightly.20261021093015.tar.gz.sha256
 tar -xzf kb-0.3.1-nightly.20261021093015.tar.gz   # then put kb-0.3.1-nightly.20261021093015/bin on PATH
 ```
@@ -218,17 +269,27 @@ Every release asset carries build provenance from the workflow that built it:
 gh attestation verify kb-0.2.2.tar.gz --repo popemkt/kb
 ```
 
-The command passes only for a bundle built by this repository's publish
-workflow, and it names the commit that bundle was built from.
+The command passes only for an archive built by this repository's publish
+workflow, and it names the commit that archive was built from.
 
-### The bundle
+### The archives
 
-The release is one platform-independent bundle, `kb-<version>.tar.gz` with its
-`.sha256`. It unpacks to `kb-<version>/bin/kb`, a launcher that runs the bundled
-CLI on the `bun` on PATH, beside `lib/kb/` (the CLI and the UI it serves) and
-`share/kb/skills/kb/` (the agent skill).
-`bun run release:bundle [<version>]` builds it into `out/`. `bun run
-release:smoke out/kb-<version>.tar.gz` runs the same smoke test CI runs.
+A release has kb in two forms, each archive with its `.sha256`:
+
+| Archive | In | Runs on |
+|---|---|---|
+| `kb-<version>.tar.gz`, the bundle: JavaScript | every release | any platform, with the `bun` on PATH |
+| `kb-<version>-x86_64-linux.tar.gz`: the same kb compiled to machine code | every release | that platform, with exactly the Bun its `lib/kb/bun-version` names |
+| `kb-<version>-aarch64-darwin.tar.gz`: compiled | stable releases | the same |
+
+Each unpacks to a directory of its own name: `bin/kb`, a launcher that runs
+the CLI on the `bun` on PATH, beside `lib/kb/` (the CLI and the UI it serves)
+and `share/kb/skills/kb/` (the agent skill). A compiled archive's launcher
+says which Bun it needs when it finds another.
+
+`bun run release:bundle [--program] [<version>]` builds one into `out/`, with
+`--program` the compiled archive for the machine it runs on. `bun run
+release:smoke out/<archive>` runs the same smoke test CI runs.
 
 ## License
 

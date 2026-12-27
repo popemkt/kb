@@ -16,6 +16,7 @@
  * view it opens at when it takes over from another.
  */
 import type { CanvasPose, CanvasProjectionKind } from "@kb/canvas";
+import { keyHint } from "@kb/ui-sdk";
 import { chromeReach, labelReach } from "./canvas-chrome";
 import {
   PERSPECTIVE_FOV,
@@ -74,7 +75,7 @@ const BY_KIND: { readonly [K in CanvasProjectionKind]: CanvasProjection & { read
   "3d": {
     kind: "3d",
     label: "3D",
-    title: "Depth: drag to orbit the floor, Alt-drag a card to lift it",
+    title: `Depth: drag to orbit the floor, ${keyHint({ alt: true }, "drag")} a card to lift it`,
     settle: turntable,
     // A first visit opens oblique and in perspective, a little further back.
     arrive: (from, saved) =>

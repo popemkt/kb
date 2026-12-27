@@ -19,6 +19,7 @@ import {
   type NodeMap,
   type OutlineNode,
   type PageGraphState,
+  type DocumentWrite,
   type PageWrites,
   type PaneCarryOut,
   type PaneReport,
@@ -28,7 +29,11 @@ import {
   type SchemaIndex,
   schemaOfGraph,
   WORKSPACE_ROOT_ID,
+  MAIN_PANE,
 } from "@kb/ui-sdk";
+
+/** No view toolbar shown or hidden by hand. */
+const NO_TOOLBARS = {};
 
 /** One pane's report, as a view last made it. */
 export interface HeldReport {
@@ -59,7 +64,7 @@ type WireNode = ReturnType<BrowserHost["wireNodes"]>[number];
  * The reads a hook takes a snapshot of answer the same value until it
  * changes, as `useSyncExternalStore` requires.
  */
-const LIGHT = appearanceOf("kb", false);
+const LIGHT = appearanceOf("kb", false, "standard");
 const NO_WIRE: WireNode[] = [];
 const PREFS: Prefs = {
   theme: "light",
@@ -93,10 +98,26 @@ const done = (): Promise<void> => Promise.resolve();
 const refused = (): Promise<boolean> => Promise.resolve(false);
 const none = (): Promise<string | null> => Promise.resolve(null);
 
+/**
+ * A stand-in has no connection to lose, so its readings are asked again only
+ * as its manifest is. As on the page, only the latest asking is published.
+ */
+const readingOf =
+  (host: () => BrowserHost): BrowserHost["serverReading"] =>
+  (read, publish) => {
+    let asked = 0;
+    const ask = async () => {
+      const mine = ++asked;
+      const answer = await read();
+      if (mine === asked) publish(answer);
+    };
+    return { ask, follow: () => host().subscribeManifest(() => void ask()) };
+  };
+
 const INERT_WRITES: PageWrites = {
   updateNodeContent: done,
+  writeDocument: refused,
   setNodeText: refused,
-  createNodeAfter: done,
   addTagField: done,
   removeTagField: done,
   setTagColor: done,
@@ -104,8 +125,9 @@ const INERT_WRITES: PageWrites = {
   addFieldTargetTag: done,
   removeFieldTargetTag: done,
   setFieldTargetQuery: done,
-  splitNode: done,
+  splitNode: none,
   deleteNode: refused,
+  consumeDraft: refused,
   mergeNextIntoThis: done,
   mergeWithPrevious: done,
   indentNodes: done,
@@ -146,7 +168,7 @@ const INERT_WRITES: PageWrites = {
   undo: refused,
   redo: refused,
   makeSupertag: refused,
-  togglePin: refused,
+  togglePins: refused,
   toggleChecks: refused,
   attachFileToNode: refused,
   addTree: () => Promise.reject(new Error("the test host adds no tree")),
@@ -161,6 +183,19 @@ const INERT_WRITES: PageWrites = {
   newQueryNode: none,
   defineOntology: none,
 };
+
+/**
+ * `node` as a document write leaves it, the one write a host makes, since an
+ * editor reads its document back; null when the write is refused.
+ */
+function documentWritten(
+  node: OutlineNode | undefined,
+  { fieldId, from, to }: DocumentWrite,
+): OutlineNode | null {
+  const values = node?.props[fieldId] ?? [];
+  if (node === undefined || JSON.stringify(values) !== JSON.stringify(from)) return null;
+  return { ...node, props: { ...node.props, [fieldId]: [to] } };
+}
 
 /** A test host over an empty graph, with `overrides` in place of its members. */
 export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrowserHost {
@@ -209,6 +244,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
       caret = instanceKey === undefined ? null : { instanceKey, at: cursorPos ?? 0 };
       notify();
     },
+    expandAncestors: () => {},
     pendingCaret: (instanceKey) => (caret?.instanceKey === instanceKey ? caret : null),
     placeCaret: () => {},
     consumeCaret: (instanceKey) => {
@@ -239,20 +275,29 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
       drop: () => {},
     },
     debugFields: { ids: () => NO_IDS, toggle: () => {} },
-    viewSettingsFrame: () => null,
-    setViewSettingsFrame: () => {},
+    viewToolbars: { chosen: () => NO_TOOLBARS, show: () => {} },
     nodePaletteOpen: () => false,
     nodePaletteStep: () => null,
     nodeCommands: () => [],
+    focusedPane: () => MAIN_PANE,
     navigatePane: () => {},
     viewCatalog: () => ({ keyOf: () => null }),
-    writes: INERT_WRITES,
+    writes: {
+      ...INERT_WRITES,
+      writeDocument: (write) => {
+        const node = documentWritten(nodes.get(write.nodeId), write);
+        if (node !== null) host.setNodes(new Map(nodes).set(node.id, node).values());
+        return Promise.resolve(node !== null);
+      },
+    },
     invoke: (id) => noCall(id),
     runCommand: () => Promise.resolve(),
     replacementApproved: () => true,
     subscribeManifest: () => () => {},
+    serverReading: readingOf(() => host),
     // A stand-in has no server, so it knows of no action yet.
     actions: () => null,
+    servedModules: () => Promise.resolve({}),
     screen: {
       report: (pane, owner, report, carryOut) => held.set(pane, { pane, owner, report, carryOut }),
       release: (pane, owner) => {

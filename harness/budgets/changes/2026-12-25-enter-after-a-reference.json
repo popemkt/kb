@@ -1,0 +1,8 @@
+{
+  "reason": "Enter on a selected reference opens the next row and F2 edits the words a row shows (DESIGN-UI.md → Outline editor): 190 bytes measured in the page's eager set, where the outline's keys are, the seeded shortcut for F2 among them.",
+  "raise": {
+    "page-eager": {
+      "bytes": 190
+    }
+  }
+}

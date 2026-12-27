@@ -19,7 +19,7 @@ export {
   receiptCodeOf,
   syncDomain,
 } from "./errors.ts";
-export { extractMentions, mentionSpans, replaceMentions } from "./mention.ts";
+export { DELETED, extractMentions, goneMention, mentionSpans, replaceMentions } from "./mention.ts";
 export {
   inlineSpanSource,
   isSafeHref,
@@ -28,7 +28,18 @@ export {
   type InlineSpan,
 } from "./inline.ts";
 export { documentTitle, parseBlocks, type Block, type BlockAlign } from "./block.ts";
-export { markupWords, nodeName, plainWords, refName, type RefForm } from "./display-text.ts";
+export {
+  markupWords,
+  mentionReading,
+  nodeName,
+  plainWords,
+  refName,
+  refStateOf,
+  type MentionReading,
+  type RefForm,
+  type RefState,
+  UNTITLED,
+} from "./display-text.ts";
 
 export { mergeNodeSets } from "./merge.ts";
 
@@ -105,6 +116,7 @@ export {
 } from "./local-date.ts";
 export type { LocalDate } from "./local-date.ts";
 export {
+  LIST_NAMES,
   MIGRATION_STATES,
   SYSTEM_IDS,
   clockSampler,
@@ -115,10 +127,12 @@ export {
   extensionNodeId,
   freshId,
   isNodeIdShaped,
+  isPlainlyNodeId,
   isSysPrefixed,
   migrationRecordId,
   migrationStateId,
   nowIso,
+  sameValue,
 } from "./model.ts";
 export type { ClockSample, KbNode, MigrationState, NodeId, PropValue } from "./model.ts";
 export {
@@ -137,13 +151,7 @@ export {
   writeStr,
 } from "./node-config.ts";
 export type { ConfigSlot, ConfigSlots, NodeProps, SlotWrite, Writable } from "./node-config.ts";
-export {
-  KbNodeSchema,
-  PropValueSchema,
-  decodeStoredNode,
-  decodeStoredTx,
-  nodeParseOptions,
-} from "./node-schema.ts";
+export { KbNodeSchema, PropValueSchema, decodeStoredNode, decodeStoredTx } from "./node-schema.ts";
 export {
   DEFAULT_MAX_DEPTH,
   LIST_ONTOLOGIES_QUERY,
@@ -157,7 +165,9 @@ export {
 export type { MemberReason, OntologyResolution } from "./ontology.ts";
 export {
   chipTagsOf,
+  isChipTag,
   definesKind,
+  isEmptyRow,
   refValuesOf,
   strValueOf,
   tagIdsNamed,
@@ -172,6 +182,7 @@ export {
   shownWalk,
   type ShownRow,
 } from "./contextual-ref.ts";
+export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
@@ -186,7 +197,7 @@ export {
 } from "./tag-kinds.ts";
 export { closesCycle, type NodeLookup } from "./ref-chain.ts";
 export { IndexedNodes } from "./node-graph.ts";
-export { StoreState } from "./store-state.ts";
+export { StoreState, type StoredGraph } from "./store-state.ts";
 export type { NodeGraph } from "./node-graph.ts";
 export {
   compareRootOrder,
@@ -200,13 +211,15 @@ export type { RankSlot, SiblingGroups, Slots } from "./order.ts";
 export {
   placedRank,
   planNodeAdd,
+  planNodePutBack,
   projectPropEdits,
   type NodeAddPlanInput,
+  type PropEdits,
   type PropEntry,
 } from "./node-write.ts";
 export { hasQueryDef, isQueryNode, queryDefOf, queryTextOf } from "./query-node.ts";
 export type { QueryNodeDef } from "./query-node.ts";
-export { ResolveError, resolveFieldId, resolveFieldIn, resolveTagId } from "./resolve.ts";
+export { ResolveError, resolveFieldIn, resolveTagIn } from "./resolve.ts";
 
 export {
   ActionSchemaError,
@@ -214,6 +227,7 @@ export {
   isStandardSchemaV1,
   isZodError,
   parseBySchema,
+  requiresKey,
   schemaToJsonSchema,
 } from "./schema-seam.ts";
 export type { ActionSchema } from "./schema-seam.ts";
@@ -249,9 +263,11 @@ export {
   type SeedOption,
 } from "./declared-option.ts";
 export { applyTx, changedFields, diffTx, txIntegrityError, writesOf } from "./tx.ts";
+export { seenError, seenOf, TEXT_CHANGED, type Seen } from "./seen.ts";
 export type { KbTx, StoreTx, NodeWrite } from "./tx.ts";
 export { recordedTx } from "./tx.ts";
-export { WRITE_KINDS, graphemes, partDiff, visibleText, writeChange } from "./write-change.ts";
+export { excerptOf, graphemes } from "./graphemes.ts";
+export { WRITE_KINDS, partDiff, visibleText, writeChange } from "./write-change.ts";
 
 export {
   DOCS_VIEW_OPTION,
@@ -328,7 +344,7 @@ export {
   type PreviewKind,
 } from "./display.ts";
 
-export { fieldShowOf, pinnedFirst, seededShowField } from "./field-display.ts";
+export { fieldShowOf, fieldsInOrder, pinnedFirst, seededShowField } from "./field-display.ts";
 export {
   checkEdits,
   checkOf,

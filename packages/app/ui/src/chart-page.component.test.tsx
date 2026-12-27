@@ -20,6 +20,7 @@ import { useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
 import { chartUiPlugin } from "@kb/chart-ui";
 import { syncPagePlugins } from "@/test-support/page-plugins";
+import { until } from "@/test-support/until";
 
 const replaceField = vi.fn((_node: string, _field: string, _values: unknown) => Promise.resolve());
 vi.mock("@/actions/mutations", () => ({
@@ -60,16 +61,6 @@ const BAR: ChartParams["spec"] = {
     y: { aggregate: "count", type: "quantitative" },
   },
 };
-
-/** Let the lazy chunks and Vega's async run settle. */
-async function settle(ready: () => boolean): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
-}
 
 describe("chart view (component)", () => {
   let dom: InstalledDom;
@@ -128,7 +119,7 @@ describe("chart view (component)", () => {
       ),
     );
     // The page is its own chunk.
-    await settle(() => container.childElementCount > 0);
+    await until(() => container.childElementCount > 0);
   }
 
   const text = () => container.textContent;
@@ -144,10 +135,49 @@ describe("chart view (component)", () => {
       expect(text()).toContain("Task sizes");
       expect(text()).toContain("3 rows");
       const bars = () => container.querySelectorAll('path[aria-roledescription="bar"]').length;
-      await settle(() => bars() > 0);
+      await until(() => bars() > 0);
       // Two sizes, so two bars: small (2) and large (1).
       expect(bars()).toBe(2);
       expect(container.querySelector("svg.marks")?.getAttribute("width")).toBe("480");
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
+  it("names every bar, a long name cut short of the next bar's", async () => {
+    const named = (size: string, i: number) =>
+      wire(`t.${i}`, size, { "f.size": [{ t: "str", v: size }] });
+    const sizes = ["In progress", "Booked", "Waiting for papers from the embassy", "Done", "Idea"];
+    act(() =>
+      useGraphStore
+        .getState()
+        .hydrateFromWire(
+          [...fixtureGraph.nodes, ...sizes.map(named), QUERY, VIEW],
+          fixtureGraph.rev + 1,
+          "fixtures",
+        ),
+    );
+    const width = vi.spyOn(dom.window.HTMLElement.prototype, "clientWidth", "get");
+    const height = vi.spyOn(dom.window.HTMLElement.prototype, "clientHeight", "get");
+    width.mockReturnValue(520);
+    height.mockReturnValue(300);
+    try {
+      await show({ source: "q.sizes", spec: { ...BAR, encoding: { x: BAR.encoding?.x } } });
+      const labels = () =>
+        [...container.querySelectorAll('.role-axis-label text[text-anchor="middle"]')].filter(
+          (label) => label.getAttribute("opacity") !== "0",
+        );
+      await until(() => labels().length > 0);
+      // Where no font is laid out, Vega takes a letter as 0.8 of the type's size.
+      const spans = labels().map((label) => {
+        const at = Number(/translate\(([\d.]+)/u.exec(label.getAttribute("transform") ?? "")?.[1]);
+        const half = (label.textContent.length * 0.8 * 11) / 2;
+        return { from: at - half, to: at + half };
+      });
+      expect(spans).toHaveLength(sizes.length);
+      for (const [i, { from }] of spans.entries())
+        if (i > 0) expect(from).toBeGreaterThan(spans[i - 1]?.to ?? 0);
     } finally {
       width.mockRestore();
       height.mockRestore();
@@ -172,7 +202,7 @@ describe("chart view (component)", () => {
           "fixtures",
         ),
     );
-    await settle(() => text().includes("4 rows"));
+    await until(() => text().includes("4 rows"));
     expect(text()).toContain("4 rows");
   });
 
@@ -211,5 +241,25 @@ describe("chart view (component)", () => {
     expect(replaceField).toHaveBeenCalledWith("v.chart", CHART_IDS.chartField, [
       { t: "str", v: JSON.stringify({ encoding: BAR.encoding, mark: "line" }) },
     ]);
+  });
+
+  it("opens its spec with the keyboard in it, and Escape anywhere in it closes it", async () => {
+    await show({ source: "q.sizes", spec: BAR }, "v.chart");
+    const toggle = () => container.querySelector<HTMLButtonElement>("button[aria-pressed]");
+    for (const from of ["textarea", "button"]) {
+      await act(async () => {
+        toggle()?.focus();
+        toggle()?.click();
+      });
+      const editor = container.querySelector("[data-chart-editor]");
+      expect(document.activeElement).toBe(editor?.querySelector("textarea"));
+      await act(async () => {
+        editor
+          ?.querySelector(from)
+          ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(container.querySelector("[data-chart-editor]")).toBeNull();
+      expect(document.activeElement).toBe(toggle());
+    }
   });
 });

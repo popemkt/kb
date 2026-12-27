@@ -66,6 +66,7 @@ const selected = {
   activeNodeId: null,
   getPreviousVisibleInstance: () => null,
   getNextVisibleInstance: () => null,
+  titleBefore: () => null,
   fieldSlotsOf: () => 0,
 };
 

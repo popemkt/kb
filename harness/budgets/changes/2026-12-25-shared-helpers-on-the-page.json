@@ -1,0 +1,6 @@
+{
+  "reason": "The shared helpers of 2026-12-24-shared-helpers that moved into @kb/contracts and @kb/model, which the page loads. They were measured before the atlas set the ceiling at exactly what the page then weighed.",
+  "raise": {
+    "page-eager": { "bytes": 86 }
+  }
+}

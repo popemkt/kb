@@ -13,6 +13,7 @@ import {
   type DockviewApi,
   type DockviewReadyEvent,
   type DockviewTheme,
+  type IDockviewPanel,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
 } from "dockview-react";
@@ -20,7 +21,7 @@ import "dockview-react/dist/styles/dockview.css";
 import "./dockview-theme.css";
 import { XIcon } from "@phosphor-icons/react";
 import { layoutPanes, sameLayout, withPanePath, type LayoutTree } from "@kb/views";
-import { cn, IconButton } from "@kb/ui-sdk";
+import { cn, IconButton, Reveal } from "@kb/ui-sdk";
 import { PANE_COMPONENT, fromDockview, toDockview, type PaneParams } from "./dockview-adapter";
 import { PaneMount } from "./pane-mount";
 import type { ElementOf } from "./use-pane-bodies";
@@ -78,8 +79,8 @@ function pathOf(params: unknown): string {
 
 /** A pane's body in its group: the element its body is drawn into, placed here. */
 function PaneContent({ api }: IDockviewPanelProps) {
-  const { elementOf } = useGridParts();
-  return <PaneMount element={elementOf(api.id)} />;
+  const { elementOf, focused } = useGridParts();
+  return <PaneMount element={elementOf(api.id)} focused={focused === api.id} />;
 }
 
 /** A pane's tab: its title (its view switcher, in a workspace) and its close button. */
@@ -103,13 +104,14 @@ function PaneTab({ api, params }: IDockviewPanelHeaderProps) {
         <span className="truncate px-1">{title}</span>
       )}
       {movable && onClose !== undefined ? (
-        <IconButton
-          label={`Close ${title}`}
-          icon={XIcon}
-          className="opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => onClose(api.id)}
-        />
+        <Reveal by="tab" touch="rest">
+          <IconButton
+            label={`Close ${title}`}
+            icon={XIcon}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onClose(api.id)}
+          />
+        </Reveal>
       ) : null}
     </div>
   );
@@ -123,6 +125,17 @@ function boxOf(element: HTMLElement | null) {
   const width = element?.clientWidth ?? 0;
   const height = element?.clientHeight ?? 0;
   return { width: width > 0 ? width : 1280, height: height > 0 ? height : 720 };
+}
+
+/**
+ * Make `panel` the active one. A panel its group already shows is activated
+ * through the group: dockview's own `setActive` takes the panel's content off
+ * the page and puts it back, which drops its scroll and the click of a press
+ * under way.
+ */
+function activate({ api, group }: IDockviewPanel): void {
+  if (group.activePanel?.id === api.id) group.api.setActive();
+  else api.setActive();
 }
 
 export default function LayoutGrid({
@@ -186,7 +199,7 @@ export default function LayoutGrid({
   useEffect(() => {
     show(tree);
     const panel = focused === null ? undefined : api.current?.getPanel(focused);
-    if (panel !== undefined && !panel.api.isActive) panel.api.setActive();
+    if (panel !== undefined && !panel.api.isActive) activate(panel);
   });
 
   const parts = useMemo(

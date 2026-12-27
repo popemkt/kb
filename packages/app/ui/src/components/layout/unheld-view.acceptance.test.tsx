@@ -26,6 +26,7 @@ import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES } from "@kb/bundled";
 import { LabView, labExtension } from "@kb/lab";
 import { viewCatalogOf, type ViewCatalogEntry } from "@kb/views";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import { until } from "@/test-support/until";
 
 const { App } = await import("@/components/App");
 const { PaneSwitcher } = await import("@/components/layout/pane-switcher");
@@ -93,15 +94,6 @@ function snapshot(): GraphSnapshot {
       node("n.orphaned", "Orphaned", { [SYSTEM_IDS.viewsField]: [{ t: "ref", v: "v.gone" }] }),
     ],
   };
-}
-
-async function until(ready: () => boolean, ms = 3000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!ready() && Date.now() < deadline) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
 }
 
 describe("a view the page cannot draw (acceptance)", () => {

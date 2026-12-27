@@ -1,5 +1,5 @@
 /**
- * The `NodeGraph` contract, run over every implementation: whatever sequence
+ * The `NodeGraph` contract, run over a graph made each way: whatever sequence
  * of writes a plan makes into a well-formed graph (a forest after every
  * write, dangling child ids allowed) — renames, retags, re-ranks, moves,
  * additions by `put` or by `insertChild`, a dangling child coming to exist —
@@ -11,14 +11,29 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type NodeId } from "../src/model.ts";
-import { IndexedNodes, ScannedNodes, type NodeGraph } from "../src/node-graph.ts";
+import { IndexedNodes, type NodeGraph } from "../src/node-graph.ts";
 import { compareRootOrder, siblingSlots, type Slots } from "../src/order.ts";
 import { ResolveError, resolveFieldIn, resolveTagIn } from "../src/resolve.ts";
+import { StoreState } from "../src/store-state.ts";
 
-const IMPLEMENTATIONS: Record<string, (nodes: readonly KbNode[]) => NodeGraph> = {
-  ScannedNodes: (nodes) => new ScannedNodes(nodes),
-  IndexedNodes: (nodes) => IndexedNodes.of(nodes),
+const GRAPHS: Record<string, (nodes: readonly KbNode[]) => NodeGraph> = {
+  "over nodes nobody indexed": (nodes) => IndexedNodes.of(nodes),
+  "over a state that was asked and then moved": (nodes) => IndexedNodes.over(movedTo(nodes)),
 };
+
+/** A state holding `nodes` that answered every kind of question before the write that left it so. */
+function movedTo(nodes: readonly KbNode[]): StoreState {
+  const state = StoreState.of([
+    ...nodes.filter((_, i) => i % 2 === 0),
+    makeNode("gone", "a", "field", "c"),
+  ]);
+  for (const text of TEXTS)
+    for (const type of [SYSTEM_IDS.field, SYSTEM_IDS.tag]) state.typedNamed(type, text);
+  expect(state.roots().length).toBeGreaterThan(0);
+  expect(typeof state.isForest).toBe("boolean");
+  state.apply({ upserts: [...nodes], deletes: ["gone"] });
+  return state;
+}
 
 type Kind = "plain" | "field" | "tag";
 const TEXTS = ["a", "b", "c"] as const;
@@ -236,6 +251,8 @@ function moveWrites(
   return puts.map((put) => ({ put }));
 }
 
+const byId = (a: KbNode, b: KbNode): number => (a.id < b.id ? -1 : 1);
+
 const listed = <N>(slots: Slots<N>): N[] =>
   Array.from({ length: slots.length }, (_, i) => slots.at(i)).flatMap((n) =>
     n === undefined ? [] : [n],
@@ -265,14 +282,8 @@ function agrees(graph: NodeGraph, oracle: Oracle): void {
           (n) =>
             n.text === text && (n.props[SYSTEM_IDS.typeField] ?? []).some((v) => v.v === typeId),
         )
-        .map((n) => n.id)
-        .toSorted();
-      expect(
-        graph
-          .typedNamed(typeId, text)
-          .map((n) => n.id)
-          .toSorted(),
-      ).toEqual(expected);
+        .toSorted(byId);
+      expect(graph.typedNamed(typeId, text).toSorted(byId)).toEqual(expected);
     }
   }
   const values = [...graph.values()];
@@ -292,7 +303,7 @@ function agrees(graph: NodeGraph, oracle: Oracle): void {
   }
 }
 
-for (const [name, make] of Object.entries(IMPLEMENTATIONS)) {
+for (const [name, make] of Object.entries(GRAPHS)) {
   describe(`NodeGraph contract: ${name}`, () => {
     test("answers like a naive reading of its nodes after any sequence of puts", () => {
       fc.assert(
@@ -348,3 +359,43 @@ for (const [name, make] of Object.entries(IMPLEMENTATIONS)) {
     });
   });
 }
+
+describe("a plan graph over a store's state", () => {
+  const parent = { ...makeNode("a", "a", "field", "b"), children: ["c"] };
+  const child = makeNode("c", "c", "plain", undefined);
+
+  test("never moves it, whatever the plan writes", () => {
+    const state = StoreState.of([parent, child]);
+    const graph = IndexedNodes.over(state);
+    graph.insertChild("a", "d", 0, "t1");
+    graph.put(makeNode("d", "d", "tag", "h"));
+    graph.put({ ...parent, text: "b", children: [] });
+    expect([...state.values()]).toEqual([parent, child]);
+    expect(state.typedNamed(SYSTEM_IDS.field, "a")).toEqual([parent]);
+    expect(state.parentOf("c")).toBe("a");
+    expect(listed(state.roots())).toEqual([parent]);
+  });
+
+  test("throws once the state moved, rather than answer half from before the move", () => {
+    const state = StoreState.of([parent, child]);
+    const graph = IndexedNodes.over(state);
+    graph.put({ ...parent, text: "b" });
+    const group = graph.slots("a");
+    state.apply({ upserts: [{ ...child, text: "moved" }], deletes: [] });
+    const asked: Record<string, () => unknown> = {
+      get: () => graph.get("a"),
+      has: () => graph.has("a"),
+      typedNamed: () => graph.typedNamed(SYSTEM_IDS.field, "a"),
+      parentOf: () => graph.parentOf("c"),
+      slots: () => graph.slots(null),
+      "a view from before": () => group.at(0),
+      values: () => [...graph.values()],
+      put: () => graph.put(child),
+      insertChild: () => graph.insertChild("a", "e", 0, "t1"),
+    };
+    for (const ask of Object.values(asked)) expect(ask).toThrow("the state it was made over moved");
+    const unwritten = IndexedNodes.over(state);
+    state.apply({ upserts: [makeNode("e", "e", "plain", "z")], deletes: [] });
+    expect(() => unwritten.slots(null).length).toThrow("the state it was made over moved");
+  });
+});

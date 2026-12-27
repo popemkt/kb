@@ -5,7 +5,14 @@
  * from the top positive, as the document reads it.
  */
 import { describe, expect, test } from "vitest";
-import { PerspectiveCamera, Scene, Vector3 } from "three/webgpu";
+import {
+  LineBasicMaterial,
+  type Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+} from "three/webgpu";
 import { rotationOfMatrix, type CanvasNode } from "@kb/canvas";
 import {
   PERSPECTIVE_FOV,
@@ -32,6 +39,12 @@ const crate: CanvasNode = {
   depth: 60,
 };
 
+/** What a skin draws the axes and the ink in. */
+const look = {
+  axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },
+  ink: "rgb(20, 20, 20)",
+};
+
 /** A gizmo on `crate`, its stage camera aimed as the scene aims it for `top`. */
 function gizmoOn(choice: GizmoChoice) {
   const scene = new Scene();
@@ -41,7 +54,7 @@ function gizmoOn(choice: GizmoChoice) {
   camera.up.set(pose.up.x, -pose.up.y, pose.up.z);
   camera.lookAt(new Vector3(0, 0, 0));
   camera.updateMatrixWorld();
-  const layer = new GizmoLayer(scene, camera);
+  const layer = new GizmoLayer(scene, camera, look);
   layer.follow(top, size, true);
   layer.setTarget([crate], choice);
   scene.updateMatrixWorld(true);
@@ -57,6 +70,33 @@ const around = (r: number, degrees: number) => ({
 /** Whether `at` is in `box`, within a pixel. */
 const inside = (at: { x: number; y: number }, box: ScreenRect) =>
   at.x >= box.left - 1 && at.x <= box.right + 1 && at.y >= box.top - 1 && at.y <= box.bottom + 1;
+
+/** Every colour `scene`'s shown handles are drawn in, as `#rrggbb`. */
+function handleColors(scene: Scene): Set<string> {
+  const colors = new Set<string>();
+  scene.traverseVisible((object) => {
+    const { material } = object as Partial<Mesh>;
+    if (material instanceof MeshBasicMaterial || material instanceof LineBasicMaterial) {
+      if (material.visible) colors.add(`#${material.color.getHexString()}`);
+    }
+  });
+  return colors;
+}
+
+test("the handles are drawn in the axes' own colours, and in a new look's when it changes", () => {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+  const layer = new GizmoLayer(scene, camera, look);
+  layer.setTarget([crate], { mode: "move", space: "global" });
+  scene.updateMatrixWorld(true);
+  const drawn = handleColors(scene);
+  for (const ink of ["#dc2828", "#14a046", "#0a8cb4"]) expect(drawn).toContain(ink);
+  for (const raw of ["#ff0000", "#00ff00", "#0000ff"]) expect(drawn).not.toContain(raw);
+  layer.setLook({ ...look, axes: { ...look.axes, z: "rgb(120, 200, 240)" } });
+  scene.updateMatrixWorld(true);
+  expect(handleColors(scene)).toContain("#78c8f0");
+  expect(handleColors(scene)).not.toContain("#0a8cb4");
+});
 
 describe("the gizmo bridge", () => {
   test("dragging the move arrow right moves the selection right, and up the page moves it -y", () => {
@@ -152,7 +192,7 @@ function gizmoAt(view: CanvasView, choice: GizmoChoice, items: CanvasNode[] = [c
     camera.updateProjectionMatrix();
   }
   camera.updateMatrixWorld();
-  const layer = new GizmoLayer(scene, camera);
+  const layer = new GizmoLayer(scene, camera, look);
   layer.follow(view, size, view.fov === 0);
   layer.setTarget(items, choice);
   scene.updateMatrixWorld(true);

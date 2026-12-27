@@ -600,7 +600,13 @@ export interface SeedOption {
   readonly label: string;
 }
 
-/** A design system: one complete set of layer-1 values, as a stylesheet. */
+/**
+ * A design system: one complete set of layer-1 values, as a stylesheet. It
+ * says its inks as `--ink-foreground`, `--ink-muted`, `--ink-faint` and
+ * `--ink-mark`: the page works `--foreground` and the rest out from them, by
+ * the text contrast a person chose, and a sheet that sets those itself keeps
+ * them at every level.
+ */
 export interface DesignSystem {
   readonly key: SeedOption;
   readonly stylesheet: string;

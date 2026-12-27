@@ -1,12 +1,12 @@
 import { nodeName } from "@kb/model";
 import { useMemo, useState } from "react";
-import { Bullet, navigate, NodeRow, useNodes, WorkspaceState } from "@kb/ui-sdk";
+import { Bullet, navigate, NodeRow, useGraphRead, WorkspaceState } from "@kb/ui-sdk";
 import { createCanvasNode, listCanvasNodes } from "./canvas-api";
 import { canvasPath } from "./routes";
 
 export function CanvasListPage() {
-  const nodes = useNodes();
-  const canvases = useMemo(() => listCanvasNodes(nodes), [nodes]);
+  const graph = useGraphRead();
+  const canvases = useMemo(() => listCanvasNodes(graph), [graph]);
   const [busy, setBusy] = useState(false);
 
   const onNew = async () => {
@@ -25,17 +25,17 @@ export function CanvasListPage() {
         <div>
           <button
             type="button"
-            className="mb-1 text-meta text-foreground/40 hover:text-foreground/70"
+            className="mb-1 text-meta text-faint-foreground hover:text-muted-foreground"
             onClick={() => navigate("/")}
           >
             ← outline
           </button>
-          <h2 className="text-ui font-medium text-foreground/80">Canvases</h2>
+          <h2 className="text-ui font-medium text-foreground">Canvases</h2>
         </div>
         <button
           type="button"
           disabled={busy}
-          className="rounded-md border border-border px-3 py-1.5 text-meta text-foreground/70 hover:bg-foreground/5 disabled:opacity-50"
+          className="rounded-md border border-border px-3 py-1.5 text-meta text-muted-foreground hover:bg-foreground/5 disabled:kb-idle"
           onClick={() => void onNew()}
         >
           New canvas
@@ -59,6 +59,8 @@ export function CanvasListPage() {
               <NodeRow
                 depth={0}
                 nodeId={n.id}
+                // The name's line is the glyph column's height, so it is level with the mark before it.
+                className="leading-6"
                 bullet={
                   <Bullet
                     node={n}
@@ -69,8 +71,8 @@ export function CanvasListPage() {
                   />
                 }
                 content={
-                  <span className="truncate text-ui text-foreground/80">
-                    {nodeName(n.id, (id) => nodes.get(id)) || "Untitled canvas"}
+                  <span className="truncate text-ui text-foreground">
+                    {nodeName(n.id, (id) => graph.outline.get(id)) || "Untitled canvas"}
                   </span>
                 }
               />

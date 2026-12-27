@@ -1,11 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import {
   asInstance,
   cn,
+  contributionMark,
   pointMark,
   sidebarRegionProps,
   SidebarSectionPoint,
   useContributions,
+  useDismiss,
   useNarrowViewport,
   useRoute,
 } from "@kb/ui-sdk";
@@ -20,11 +22,13 @@ const SIDEBAR_WIDTH_PX = 220;
  *
  * From 768px up it takes its width in the row beside the page. Below that
  * it floats over the page instead, above a scrim that closes it, so an open
- * sidebar never squeezes the page into a sideways scroll.
+ * sidebar never squeezes the page into a sideways scroll; floating, it is
+ * dismissed as every popover is.
  */
 export function Sidebar() {
   const { open } = useSidebarToggle();
   const narrow = useNarrowViewport();
+  const floats = narrow && open;
   const closeOverlay = useUiStore((s) => s.setSidebarOverlayOpen);
   const route = useRoute();
   const contributed = useContributions(SidebarSectionPoint);
@@ -32,11 +36,16 @@ export function Sidebar() {
     () => contributed.toSorted((a, b) => a.value.order - b.value.order),
     [contributed],
   );
+  const region = useRef<HTMLElement>(null);
+  // Its scrim is the one control that closes it: the header's toggle is under the scrim.
+  const scrim = useRef<HTMLButtonElement>(null);
+  useDismiss(floats, { inside: [region], trigger: scrim }, () => closeOverlay(false));
 
   return (
     <>
-      {narrow && open ? (
+      {floats ? (
         <button
+          ref={scrim}
           type="button"
           aria-label="Close sidebar"
           tabIndex={-1}
@@ -46,6 +55,7 @@ export function Sidebar() {
         />
       ) : null}
       <aside
+        ref={region}
         {...sidebarRegionProps}
         aria-hidden={!open}
         inert={!open}
@@ -67,7 +77,9 @@ export function Sidebar() {
           {...pointMark(SidebarSectionPoint)}
         >
           {sections.map(({ id, value: { Component } }) => (
-            <Component key={id} route={route} />
+            <div key={id} className="contents" {...contributionMark([SidebarSectionPoint, id])}>
+              <Component route={route} />
+            </div>
           ))}
         </div>
       </aside>

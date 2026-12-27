@@ -79,6 +79,8 @@ export interface EditHandle {
   cancel: () => void;
   /** Shift+Enter: a line break inside the value (text only). */
   softBreak: () => void;
+  /** The words typed and not kept yet; null when there are none, or they are a secret's. */
+  draft: () => string | null;
   /** The caret is at the end of a text that is not empty. */
   atEnd: () => boolean;
   /** Where the caret is in the text being edited, and how long that text is. */

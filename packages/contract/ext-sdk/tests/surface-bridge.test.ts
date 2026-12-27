@@ -138,10 +138,11 @@ type Providers = "provideAction" | "provideTemplate";
 /**
  * The values the surface states as a projection, held one way: the two
  * interception helpers and `readSecret` take the surface's `PluginContext`,
- * a part of the kernel's, and `NoParams` is declared as the decoder it is, not as the
+ * a part of the kernel's, `viewDef`'s text reads the surface's `KbContext`, a
+ * part of the host's, and `NoParams` is declared as the decoder it is, not as the
  * schema class that implements it.
  */
-type Projected = "guardAction" | "onAction" | "NoParams" | "readSecret";
+type Projected = "guardAction" | "onAction" | "NoParams" | "readSecret" | "viewDef";
 /**
  * The library the module re-exports as it is (`effect`'s `Effect` and
  * `Schema`): its shape is the library's on both sides, not kb's to

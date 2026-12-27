@@ -21,6 +21,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "catalog:",
     "@fontsource-variable/outfit": "catalog:",
+    "@jitl/quickjs-singlefile-browser-release-sync": "catalog:",
     "@kb/agent": "workspace:*",
     "@kb/agent-ui": "workspace:*",
     "@kb/appearance": "workspace:*",
@@ -40,6 +41,7 @@
     "@kb/collections": "workspace:*",
     "@kb/collections-ui": "workspace:*",
     "@kb/contracts": "workspace:*",
+    "@kb/datalog": "workspace:*",
     "@kb/days": "workspace:*",
     "@kb/days-ui": "workspace:*",
     "@kb/docs": "workspace:*",

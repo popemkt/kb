@@ -84,7 +84,8 @@ const run = (
   lines: (output: unknown) => readonly string[],
 ) => Effect.map(call(ctx, id, input), (receipt) => report(receipt, globals, lines));
 
-const KINDS_HELP = "comma list: mention, child, ref-prop, prop:<field id>";
+const KINDS_HELP =
+  "comma list: mention, child, ref-prop (every ref field but the tag), prop:<field id> (prop:sys.f.type is the tag); default all of them";
 
 export function relationCommands(program: Command): void {
   program

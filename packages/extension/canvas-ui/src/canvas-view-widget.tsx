@@ -26,8 +26,16 @@ import type { CanvasViewPresetName } from "@kb/contracts";
 import { lensOf, presetOf, screenAxes, type CanvasView } from "./canvas-camera";
 
 import { hintOf } from "./canvas-keymap";
-import { cn, MENU_ROW, MENU_SURFACE, MenuSeparator, useDismiss, useMenuKeys } from "@kb/ui-sdk";
-import { AXIS_INK } from "./canvas-gizmo";
+import {
+  cn,
+  MENU_ROW,
+  MENU_SURFACE,
+  MenuSeparator,
+  useAnchoredPosition,
+  useDismiss,
+  useMenuKeys,
+} from "@kb/ui-sdk";
+import { axisInk, type CanvasAxis } from "./canvas-gizmo";
 import { frameName } from "./canvas-frame-name";
 import { fullscreenAvailable, inFullscreen } from "./canvas-fullscreen";
 import { MenuHint } from "./canvas-menu";
@@ -46,11 +54,9 @@ export interface CanvasViewWidgetProps extends ShownCameraProps {
   readonly compact: boolean;
 }
 
-type Axis = "x" | "y" | "z";
-
 /** The view from each axis end; none from under the floor. */
 const END_VIEWS: Record<
-  Axis,
+  CanvasAxis,
   { readonly plus: CanvasViewPresetName; readonly minus: CanvasViewPresetName | null }
 > = {
   x: { plus: "right", minus: "left" },
@@ -63,7 +69,7 @@ const GIZMO = 72;
 const REACH = 25;
 
 interface AxisEnd {
-  readonly axis: Axis;
+  readonly axis: CanvasAxis;
   readonly sign: 1 | -1;
   readonly x: number;
   readonly y: number;
@@ -117,7 +123,7 @@ function AxisGizmo({
           cx={GIZMO / 2}
           cy={GIZMO / 2}
           r={GIZMO / 2 - 1}
-          className="fill-popover/70 stroke-foreground/10"
+          className="fill-popover/70 stroke-border"
         />
         {ends
           .filter((end) => end.sign === 1)
@@ -128,7 +134,7 @@ function AxisGizmo({
               y1={GIZMO / 2}
               x2={end.x}
               y2={end.y}
-              stroke={AXIS_INK[end.axis]}
+              stroke={axisInk(end.axis)}
               strokeWidth={2}
               strokeLinecap="round"
               opacity={0.55 + 0.45 * Math.max(0, end.toward + 0.4)}
@@ -149,19 +155,17 @@ function AxisGizmo({
             className={cn(
               "absolute flex items-center justify-center rounded-full font-semibold leading-none",
               "-translate-x-1/2 -translate-y-1/2 transition-transform hover:scale-115",
-              "focus-visible:outline-2 focus-visible:outline-ring",
               end.sign === 1 ? "h-4 w-4 text-micro text-background" : "h-3 w-3 border-2",
-              end.view === null && "pointer-events-none",
+              "disabled:pointer-events-none disabled:kb-idle",
             )}
             style={{
               left: end.x,
               top: end.y,
               backgroundColor:
                 end.sign === 1
-                  ? AXIS_INK[end.axis]
-                  : `color-mix(in oklch, ${AXIS_INK[end.axis]} 22%, transparent)`,
-              borderColor: end.sign === 1 ? undefined : AXIS_INK[end.axis],
-              opacity: end.view === null ? 0.35 : 1,
+                  ? axisInk(end.axis)
+                  : `color-mix(in oklch, ${axisInk(end.axis)} 22%, transparent)`,
+              borderColor: end.sign === 1 ? undefined : axisInk(end.axis),
             }}
             onClick={() => {
               if (end.view !== null) onLook(end.view);
@@ -212,13 +216,15 @@ function ViewMenu({
   const { ref: menu, onKeyDown } = useMenuKeys();
   // The anchor is its trigger: its click toggles the menu.
   useDismiss(true, { inside: [menu], trigger: anchor }, onClose);
+  const place = useAnchoredPosition(anchor, menu, true);
   return (
     <div
       ref={menu}
       role="menu"
       aria-label="View"
       data-testid="canvas-view-menu"
-      className={cn(MENU_SURFACE, "absolute right-0 top-full mt-1")}
+      className={cn(MENU_SURFACE, "fixed overflow-y-auto")}
+      style={place}
       onKeyDown={onKeyDown}
     >
       {CANVAS_VIEW_COMMANDS.map((command, index) => {
@@ -247,7 +253,10 @@ function ViewMenu({
               disabled={disabled}
               // The menu opens with its first command focused, for the arrow keys.
               autoFocus={command === CANVAS_VIEW_COMMANDS[0]}
-              className={cn(MENU_ROW, checked === true ? "text-foreground" : "text-foreground/70")}
+              className={cn(
+                MENU_ROW,
+                checked === true ? "text-foreground" : "text-muted-foreground",
+              )}
               onClick={() => {
                 onIntent(intent);
                 onClose();
@@ -294,7 +303,7 @@ function FrameItems({
           key={frame.id}
           type="button"
           role="menuitem"
-          className={cn(MENU_ROW, "text-foreground/70")}
+          className={cn(MENU_ROW, "text-muted-foreground")}
           onClick={() => {
             onGo(frame.id);
             onClose(false);
@@ -322,18 +331,23 @@ export function CanvasViewWidget({
   const { in3d } = camera;
   const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <div className="flex flex-col items-end gap-1" data-testid="canvas-view-widget">
+    <div
+      className="flex flex-col items-end gap-1"
+      // As wide as its gizmo: a longer name runs out to the left under it, and moves nothing beside it.
+      style={compact ? undefined : { width: GIZMO }}
+      data-testid="canvas-view-widget"
+    >
       {!compact && (
         <AxisGizmo view={view} onLook={(preset) => onIntent({ type: "look", preset })} />
       )}
-      <div className="relative">
+      <div className="relative flex whitespace-nowrap">
         <button
           ref={trigger}
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           title="View menu (`)"
-          className="rounded-md px-1.5 py-0.5 text-label text-foreground/45 hover:bg-foreground/5 hover:text-foreground/75"
+          className="rounded-md px-1.5 py-0.5 text-label text-faint-foreground hover:bg-foreground/5 hover:text-muted-foreground"
           onClick={() => onMenuOpenChange(!menuOpen)}
         >
           {viewName(view, in3d)}

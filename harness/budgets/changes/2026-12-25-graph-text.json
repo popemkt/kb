@@ -1,0 +1,11 @@
+{
+  "reason": "wireNode (@kb/contracts), the one projection of a node onto what the wire carries of it, which the server sends the graph and its tx frames with in place of a schema parse of nodes it owns: one export, and the bytes the contracts barrel carries into the CLI's eager graph.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 235
+    },
+    "surface": {
+      "@kb/contracts": 1
+    }
+  }
+}

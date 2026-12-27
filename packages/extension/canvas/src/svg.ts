@@ -17,11 +17,13 @@ import {
   isFileNode,
   isGroupNode,
   isKbNode,
+  isPathNode,
   isPictureFile,
   isShapeNode,
   isTextNode,
   type CanvasDoc,
   type CanvasEdge,
+  type CanvasFileNode,
   type CanvasNode,
 } from "./doc.ts";
 import { edgeHead, edgeRoute, routeMidpoint, routePoints } from "./edges.ts";
@@ -33,12 +35,15 @@ import {
   CARD_BODY_STEP,
   CORNER_RADII_FALLBACKS,
   FONT_FACES,
+  pictureBox,
   TONE_TOKENS,
   TYPE_STEPS,
   TYPE_STEP_FALLBACKS,
   cornerRadius,
+  barePaint,
   edgePaint,
   itemPaint,
+  type BarePaint,
   type ItemPaint,
   type Tone,
   type WordsPaint,
@@ -51,8 +56,8 @@ import { CANVAS_FONTS, type CanvasFont } from "./style-fields.ts";
 
 /** What the painter reads beyond the document: a card's words, and whether an edge's link holds. */
 interface SvgSource {
-  /** The words of the node a `kb-node` card shows; none when the store has no such node. */
-  readonly textOf: (nodeId: string) => string | undefined;
+  /** What the node a `kb-node` card shows is called (`CanvasWorld.nameOf`); undefined when the store has no such node. */
+  readonly nameOf: (nodeId: string) => string | undefined;
   /** Whether an edge's native link still holds (`isNativeEdgeBound`); one that does not is faint. */
   readonly bound: (edge: CanvasEdge) => boolean;
 }
@@ -165,6 +170,8 @@ interface WordsSet extends Pick<WordsPaint, "align" | "valign"> {
   /** The step's size, px, which lines are broken and spaced by. */
   readonly size: number;
   readonly ink: Tone;
+  /** Whether a line runs through the words: the name of a node that is gone. */
+  readonly struck?: boolean;
 }
 
 /** `text` set in a box `w` × `h` as `set` says. */
@@ -205,6 +212,7 @@ function wordsElement(
         "font-family": `var(${set.face})`,
         "font-size": `var(${set.step})`,
         fill: toneCss(set.ink),
+        ...(set.struck === true && { "text-decoration": "line-through" }),
       }),
     },
     spans,
@@ -221,7 +229,6 @@ function ownWords(item: CanvasNode): string {
 /** An item's chrome: its outline filled and stroked in its tones, and the marks it wears (`itemMarks`). */
 function chromeElements(item: CanvasNode, paint: ItemPaint): string {
   const { chrome } = paint;
-  if (chrome === null) return "";
   const d = svgPathData(
     itemOutline(item, item.width, item.height, cornerRadius(item, CORNER_RADII_FALLBACKS)),
   );
@@ -262,43 +269,53 @@ function placement(item: CanvasNode): string {
   return `translate(${round(cx)} ${round(cy)}) matrix(${turn}) translate(${round(-item.width / 2)} ${round(-item.height / 2)})`;
 }
 
-/** A card's words: its node's text, or its page's title over its host; null for an item that is no card. */
-function cardWords(item: CanvasNode, source: SvgSource): string | null {
-  if (isKbNode(item)) return source.textOf(item.nodeId) ?? "";
-  if (!isLinkNode(item)) return null;
-  const { title, host } = linkCard(item.url);
-  return host === "" ? title : `${title}\n${host}`;
+/** The words on a card that are not its own: its node's name, its page's title over its host, or what an item with nothing to show says (`barePaint`). */
+function cardWords(item: CanvasNode, paint: ItemPaint, source: SvgSource): BarePaint {
+  const says = (words: string): BarePaint => ({ words, ink: paint.ink.words, state: "live" });
+  if (isLinkNode(item)) {
+    const { title, host } = linkCard(item.url);
+    return says(host === "" ? title : `${title}\n${host}`);
+  }
+  const name = isKbNode(item) ? source.nameOf(item.nodeId) : undefined;
+  return name === undefined ? barePaint(item) : says(name);
 }
 
-/** One item, in its own box: its chrome, its picture, and its words. */
-function itemElement(item: CanvasNode, source: SvgSource): string {
+/** Cuts what `clip-path` is said on to `shape`, an element of the drawing's units: the reference to say. */
+type Cut = (shape: string) => string;
+
+/** An image item's picture, covering its card inside its outline (`pictureBox`). */
+function pictureElement(item: CanvasFileNode, cut: Cut): string {
+  const { radius: rx, ...box } = pictureBox(item, cornerRadius(item, CORNER_RADII_FALLBACKS));
+  return element("image", {
+    href: item.file,
+    ...box,
+    preserveAspectRatio: "xMidYMid slice",
+    "clip-path": cut(element("rect", { ...box, rx })),
+  });
+}
+
+/** One item, in its own box: its chrome, then its picture or its words. */
+function itemElement(item: CanvasNode, source: SvgSource, cut: Cut): string {
   const paint = itemPaint(item);
   const parts = [chromeElements(item, paint)];
-  if (isFileNode(item) && isPictureFile(item.file)) {
-    parts.push(
-      element("image", {
-        href: item.file,
-        width: item.width,
-        height: item.height,
-        preserveAspectRatio: "xMidYMid slice",
-      }),
-    );
-  }
   const box = { w: item.width, h: item.height };
-  const card = cardWords(item, source);
   if (paint.words !== null) {
     const size = TYPE_STEP_FALLBACKS[paint.words.step];
     parts.push(wordsElement(ownWords(item), box, { ...paint.words, size, ink: paint.ink.words }));
-  } else if (card !== null) {
+  } else if (isFileNode(item) && isPictureFile(item.file)) {
+    parts.push(pictureElement(item, cut));
+  } else if (!isPathNode(item)) {
     // A card's words are its node's, or its page's, set as the outline sets them.
+    const { words, ink, state } = cardWords(item, paint, source);
     parts.push(
-      wordsElement(card, box, {
+      wordsElement(words, box, {
         align: "start",
         valign: "top",
         face: FONT_FACES.sans,
         step: CARD_BODY_STEP,
         size: CARD_BODY_FALLBACK,
-        ink: paint.ink.words,
+        ink,
+        struck: state === "gone",
       }),
     );
   }
@@ -361,7 +378,7 @@ function edgeElement(edge: CanvasEdge, byId: ReadonlyMap<string, CanvasNode>, so
               style: style({
                 "font-family": `var(${FONT_FACES.sans})`,
                 "font-size": `var(${TYPE_STEPS.s})`,
-                fill: toneCss({ of: "ink", amount: 0.7 }),
+                fill: toneCss({ of: "muted", amount: 1 }),
                 stroke: toneCss({ of: "ground", amount: 1 }),
                 "stroke-width": "4",
                 "paint-order": "stroke",
@@ -414,16 +431,20 @@ export function canvasSvg(doc: CanvasDoc, source: SvgSource): string {
   const edges = doc.edges.map((edge) => edgeElement(edge, byId, source)).join("");
   const clips = itemClips(doc.nodes);
   const cuts: string[] = [];
+  const cut: Cut = (shape) => {
+    const id = `kb-clip-${cuts.length}`;
+    cuts.push(element("clipPath", { id }, shape));
+    return `url(#${id})`;
+  };
   const items = paintOrder(doc.nodes)
     .map((item) => {
-      const drawn = itemElement(item, source);
+      const drawn = itemElement(item, source, cut);
       const clip = clips.get(item.id);
       if (clip === undefined) return drawn;
       // A frame clips what it holds: the item in its canvas place, cut to where its frames reach.
-      const id = `kb-clip-${cuts.length}`;
       const points = clip.map(([px, py]) => `${round(px)},${round(py)}`).join(" ");
-      cuts.push(element("clipPath", { id }, element("polygon", { points })));
-      return element("g", { "data-item-clip": "", "clip-path": `url(#${id})` }, drawn);
+      const reach = cut(element("polygon", { points }));
+      return element("g", { "data-item-clip": "", "clip-path": reach }, drawn);
     })
     .join("");
   const defs = cuts.length === 0 ? "" : element("defs", {}, cuts.join(""));

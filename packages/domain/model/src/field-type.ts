@@ -18,7 +18,7 @@
  * here from the browser: it is *resolution*, not display. While it sat in the
  * UI it could reach for a display-shaped list (the `#tag` badge array) and
  * did — so `targetTag → sys.tag` resolved to nothing. This module is pure and
- * isomorphic (no DOM, no datascript; the EDN runner is injected, exactly as in
+ * isomorphic (no DOM, no query engine; the EDN runner is injected, exactly as in
  * `ontology.ts`), and its node shape carries no badges at all, so that class of
  * leak is not expressible here.
  */
@@ -262,7 +262,7 @@ export function childrenTargetQuery(fieldId: NodeId): string {
  *   2. `sys.f.targetTag`   — the tag shape, resolved against the node set
  *                            rather than the query engine (see below).
  *   3. the field node's **children** — the option-set shape: no field, no prop,
- *                            the parent–child datom is the declaration.
+ *                            the parent–child edge is the declaration.
  *
  * A field that declares two of them would answer one question twice, so the
  * first present carrier wins and the rest are not consulted.

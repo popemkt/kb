@@ -5,17 +5,22 @@
  * spec to the view node the chart is drawn from (`ViewHost.viewNode`), or,
  * drawn from the view type alone, proposes a view node for its source.
  */
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Result } from "effect";
 import { BracketsCurlyIcon, ChartBarIcon } from "@phosphor-icons/react";
 import { CHART_IDS, ChartView, type ChartParams, type ChartSpec } from "@kb/chart";
 import { viewNodeFor, nodePath } from "@kb/views";
 import {
+  lazy,
   useSchema,
   browserHost,
   IconButton,
   toast,
   useAppearance,
+  nameIn,
+  RefName,
+  refNameIn,
+  refStateIn,
   useNode,
   usePane,
   WorkspaceState,
@@ -23,7 +28,6 @@ import {
 } from "@kb/ui-sdk";
 import { useChartData, type ChartData } from "./chart-data";
 import { SpecEditor } from "./spec-editor";
-import { nodeName } from "@kb/model";
 
 const ChartCanvas = lazy(() => import("./chart-canvas"));
 
@@ -61,17 +65,15 @@ function Missing({ data, label }: { readonly data: ChartData; readonly label: st
 export function ChartPage({ params, host }: ViewProps<ChartParams>) {
   const source = useNode(params.source) ?? null;
   const schema = useSchema();
-  const nameOf = (id: string | undefined) =>
-    id === undefined ? "" : nodeName(id, (of) => schema.get(of));
   const appearance = useAppearance().key;
   const data = useChartData(source);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const pane = usePane();
-  const sourceText = nameOf(params.source);
-  const label = sourceText !== "" ? sourceText : (params.source ?? "This node");
-  const viewText = nameOf(host.viewNode);
-  const title = viewText !== "" ? viewText : label;
+  const label = params.source === undefined ? "This node" : refNameIn(schema, params.source);
+  const viewName = host.viewNode === undefined ? "" : nameIn(schema, host.viewNode);
+  // Named by its view node, else by the node it draws, which may be gone.
+  const named = viewName === "" ? params.source : host.viewNode;
   const columns = useMemo(() => (data.kind === "rows" ? data.columns : []), [data]);
 
   const save = async (spec: ChartSpec): Promise<void> => {
@@ -110,8 +112,13 @@ export function ChartPage({ params, host }: ViewProps<ChartParams>) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col" data-chart-view="true">
       <header className="flex h-9 shrink-0 items-center gap-2 px-3">
-        <ChartBarIcon size={14} className="shrink-0 text-foreground/40" aria-hidden />
-        <h2 className="min-w-0 truncate text-ui font-medium text-foreground/80">{title}</h2>
+        <ChartBarIcon size={14} className="shrink-0 text-mark-foreground" aria-hidden />
+        <h2 className="min-w-0 truncate text-ui font-medium text-foreground">
+          <RefName
+            name={viewName || label}
+            state={named === undefined ? "live" : refStateIn(schema, named)}
+          />
+        </h2>
         {data.kind === "rows" ? (
           <span className="shrink-0 text-label text-muted-foreground tabular-nums">
             {data.records.length} {data.records.length === 1 ? "row" : "rows"}

@@ -1,0 +1,8 @@
+{
+  "reason": "What a lock holds back (freeItems) is a file of its own in @kb/canvas, beside the membership it was kept with. The CLI loads @kb/canvas with the families' declarations, so it reads one more module, of code it already had.",
+  "raise": {
+    "cli-closure": {
+      "modules": 1
+    }
+  }
+}

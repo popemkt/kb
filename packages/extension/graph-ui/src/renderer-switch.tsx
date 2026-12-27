@@ -32,11 +32,12 @@ export function RendererSwitch({ value, onChange, className }: RendererSwitchPro
             key={name}
             type="button"
             data-renderer-button={name}
+            aria-pressed={value === key.option}
             className={cn(
               "rounded-xs px-2 py-0.5 text-label font-medium transition-colors cursor-pointer",
               value === key.option
                 ? "bg-background font-semibold text-foreground shadow-edge"
-                : "text-foreground/50 hover:bg-foreground/[0.04] hover:text-foreground/80",
+                : "text-faint-foreground hover:bg-foreground/[0.04] hover:text-muted-foreground",
             )}
             onClick={() => {
               if (key.option !== value) onChange(key.option);

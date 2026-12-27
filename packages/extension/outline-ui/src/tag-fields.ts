@@ -5,9 +5,8 @@
  * can be exercised without a store or a live component, and so the config
  * component's module exports components only.
  */
-import { descriptionOf, typeRefsOf, SYSTEM_IDS } from "@kb/model";
-import type { SchemaIndex } from "@kb/ui-sdk";
-import { rowName } from "@kb/ui-sdk";
+import { descriptionOf, type RefState, typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import { refNameIn, refStateIn, rowName, type SchemaIndex } from "@kb/ui-sdk";
 
 export interface TagFieldRef {
   id: string;
@@ -16,10 +15,16 @@ export interface TagFieldRef {
   hint?: string;
 }
 
+/** A field the tag templates: the reference the tag holds, which outlives the field. */
+export interface TemplateField extends TagFieldRef {
+  /** Whether the field is there, or was deleted since (`RefName`). */
+  state: RefState;
+}
+
 export function resolveTagFields(
   schema: SchemaIndex,
   tagId: string,
-): { template: TagFieldRef[]; suggestions: TagFieldRef[]; all: TagFieldRef[] } {
+): { template: TemplateField[]; suggestions: TagFieldRef[]; all: TagFieldRef[] } {
   const tag = schema.get(tagId);
   const templateIds = (tag?.props[SYSTEM_IDS.fieldsField] ?? [])
     .filter((v) => v.t === "ref")
@@ -37,7 +42,10 @@ export function resolveTagFields(
   const byId = new Map(all.map((f) => [f.id, f]));
   return {
     // Keep the tag's own order, and still show a ref whose field node is gone.
-    template: templateIds.map((id) => byId.get(id) ?? { id, name: id }),
+    template: templateIds.map((id) => ({
+      ...(byId.get(id) ?? { id, name: refNameIn(schema, id) }),
+      state: refStateIn(schema, id),
+    })),
     suggestions: all.filter((f) => !templateIds.includes(f.id)),
     all,
   };

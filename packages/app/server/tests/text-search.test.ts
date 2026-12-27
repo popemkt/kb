@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import { FtsTextCandidates } from "../src/text-candidates.ts";
 
 function node(id: string, text: string, props: KbNode["props"] = {}): KbNode {
@@ -31,12 +31,12 @@ test("indexed search preserves literal matching, id order, and live projection c
   ];
   const options = { derived: derivedWith({}) };
   const candidates = new FtsTextCandidates();
-  const scan = new DatascriptIndex(nodes, options);
-  const indexed = new DatascriptIndex(nodes, { ...options, textCandidates: candidates });
+  const scan = new GraphIndex(nodes, options);
+  const indexed = new GraphIndex(nodes, { ...options, textCandidates: candidates });
 
   try {
     const both = (needle: string, expected?: string[], limit?: number): void => {
-      const ids = (index: DatascriptIndex) => index.search(needle, limit).map((hit) => hit.id);
+      const ids = (index: GraphIndex) => index.search(needle, limit).map((hit) => hit.id);
       if (expected !== undefined) expect(ids(scan)).toEqual(expected);
       expect(ids(indexed)).toEqual(ids(scan));
     };

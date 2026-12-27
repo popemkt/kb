@@ -43,7 +43,7 @@ Current kb UI baseline (R3): solid v1 — full keyboard editing, collapse/zoom/b
    ┌─────────────────────────────────▼────────────────────▼─────────────┐
    │                              CORE                                  │
    │                                                                    │
-   │   store (JSONL) ── datalog (DataScript) ── action registry         │
+   │   store (JSONL or SQLite) ── datalog ── action registry            │
    │        │                                        │                  │
    │   subscription hub (WS /ws, live queries)       │                  │
    │        │                                        │                  │
@@ -190,7 +190,7 @@ Your annotation: images/media like Logseq + infinite canvas + graph view — "as
 ```
 
 - **License traps caught by research**: tldraw = source-available, production needs paid key → rejected. Cosmograph = CC-BY-NC → rejected as default. Everything chosen is MIT/open-spec (sigma, graphology, JSON Canvas; Excalidraw MIT optional later as drawing→asset dump only, wrong data model for knowledge canvas).
-- **Logseq media model copied**: opaque files on disk + markdown syntax in node text + optional `#asset`-tagged nodes for gallery queries. No binary in nodes.jsonl, no media schema in DataScript.
+- **Logseq media model copied**: opaque files on disk + markdown syntax in node text + optional `#asset`-tagged nodes for gallery queries. No binary in nodes.jsonl, no media schema in the store.
 - Core gains exactly two things: static `/assets` serving + `asset.upload` action. Everything else = UI routes/extensions.
 - **Build order (annotation: inline viz first, big viz later)**: W6a = **inline media only** (assets dir + `![]()` render in outline + upload action) ships with the main wave train. Graph/canvas/3D move to a dedicated **viz wave (V-wave)** after W1–W6a stabilize.
 - **V-wave target bar (annotation): beyond nxus** — 2D force graph, 3D force graph, local/ego graph, folder/stacked (grouped-by-tag/hierarchy) views, canvas — all as `/route` clients of the same query+WS plane; each viz = query + renderer, addable independently. sigma (2D) + react-force-graph-3d (3D) + d3-hierarchy (stacked/tree) per R5 table.

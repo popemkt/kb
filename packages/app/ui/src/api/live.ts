@@ -13,13 +13,14 @@
  * tolerates; a burst of frames no longer costs a projection each.
  */
 import { screenRejected, type ScreenAck, type ScreenCommand } from "@kb/contracts";
-import { loadManifest } from "@/lib/manifest";
-import { followServerProtocol } from "@kb/ui-sdk";
+import { followManifest } from "@/lib/manifest";
+import { followServerProtocol, toast, wordsOf } from "@kb/ui-sdk";
 import { embedWith } from "@/api/embed";
 import { fetchGraphSnapshot } from "@/api/graph";
+import { Unreached } from "@/api/reach";
 import { KbWsClient, type KbWsClientOptions } from "@/api/ws";
 import { useUiStore } from "@/stores/ui.store"; // GAP [[01M1RXMQYDBWX4EWJPEFRDR05H]]
-import { browserReplica, setBrowserLink } from "@/session/runtime";
+import { browserReplica, pushes, resumePushes, setBrowserLink } from "@/session/runtime";
 import type { SyncEvent } from "@/session/replica";
 
 let client: KbWsClient | null = null;
@@ -50,39 +51,43 @@ function answerScreenCommand(target: KbWsClient, id: string, command: ScreenComm
   // A view that answers later still answers: one that fails says so rather than going quiet.
   void answer.then(
     (ack) => target.answerScreenCommand(id, ack),
-    (err: unknown) =>
-      target.answerScreenCommand(
-        id,
-        screenRejected(err instanceof Error ? err.message : String(err)),
-      ),
+    (err: unknown) => target.answerScreenCommand(id, screenRejected(wordsOf(err))),
   );
 }
 
-/** The snapshot the machine asked for, strictly from /api/graph (never fixtures). */
+/** The snapshot the machine asked for. A server that is away is asked again, and the header says it is away. */
 function fetchSnapshot(deliver: (event: SyncEvent) => void): void {
   void fetchGraphSnapshot().then(
     (snapshot) => deliver({ op: "snapshot", snapshot }),
     (err: unknown) => {
-      useUiStore
-        .getState()
-        .pushToast(
-          "error",
-          `graph resync failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
+      if (!(err instanceof Unreached)) toast(`graph resync failed: ${wordsOf(err)}`);
       deliver({ op: "snapshot-failed" });
     },
   );
 }
 
+/** How long live events wait for a frame before they go without one. */
+const FRAME_WAIT_MS = 100;
+
 /**
- * Run `drain` with the next frame. A hidden tab paints none, so it drains on
- * a timer instead (which the browser throttles), and so does a runtime with
- * no frames at all.
+ * Run `drain` with the next frame, or {@link FRAME_WAIT_MS} from now where
+ * none comes. A page nobody sees paints none, and need not know it: framed
+ * by another site that hides the frame, it still reads as visible. A runtime
+ * with no frames at all drains on its next turn.
  */
 function nextFrame(drain: () => void): void {
-  const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-  if (typeof requestAnimationFrame === "function" && !hidden) requestAnimationFrame(drain);
-  else setTimeout(drain, 0);
+  if (typeof requestAnimationFrame !== "function") {
+    setTimeout(drain, 0);
+    return;
+  }
+  const late = setTimeout(() => {
+    cancelAnimationFrame(frame);
+    drain();
+  }, FRAME_WAIT_MS);
+  const frame = requestAnimationFrame(() => {
+    clearTimeout(late);
+    drain();
+  });
 }
 
 /** The replica's inbox: events in arrival order, handed over once per frame. */
@@ -103,12 +108,26 @@ function frameInbox(): (event: SyncEvent) => void {
   };
 }
 
+/** A write may find the server back before the socket does: the socket then tries at once, not after its pause. */
+function followPushes(target: KbWsClient): void {
+  let parked = false;
+  pushes.subscribe(() => {
+    const was = parked;
+    parked = pushes.state().pace === "parked";
+    if (was && !parked) target.connect();
+  });
+}
+
 /** Store-wired client; overrides let tests inject a fake socket. */
 export function createLiveClient(overrides: Partial<KbWsClientOptions> = {}): KbWsClient {
   const deliver = frameInbox();
   const next = new KbWsClient({
     onGraph: deliver,
-    onStatus: (status) => useUiStore.getState().setWsStatus(status),
+    onStatus: (status) => {
+      // The lane first: what the page asks again once the status says kb is back goes on it.
+      if (status === "open") resumePushes();
+      useUiStore.getState().setWsStatus(status);
+    },
     onPerson: (person, embedding) => {
       useUiStore.getState().setPerson(person);
       embedWith(embedding);
@@ -116,7 +135,7 @@ export function createLiveClient(overrides: Partial<KbWsClientOptions> = {}): Kb
     onServerError: (err) =>
       useUiStore.getState().pushToast("error", `ws ${err.code}: ${err.message}`),
     onProtocol: (protocol) => followServerProtocol(protocol),
-    onManifestChanged: () => void loadManifest(),
+    onManifest: (version) => void followManifest(version),
     onExtensionWatch: (folder) => useUiStore.getState().setExtensionWatch(folder),
     onScreenCommand: (id, command) => answerScreenCommand(next, id, command),
     onScreenRefused: (tab) => screenTab?.refused(tab),
@@ -131,12 +150,21 @@ export function createLiveClient(overrides: Partial<KbWsClientOptions> = {}): Kb
 }
 
 export function getLiveClient(): KbWsClient {
-  if (!client) client = createLiveClient();
+  if (!client) {
+    client = createLiveClient();
+    followPushes(client);
+  }
   return client;
 }
 
-/** Idempotent: called from App mount. No-op when already connected. */
+/**
+ * Have the page follow its server from here on: once its graph has loaded,
+ * and also when it did not, to hear when the server is there. A graph loaded
+ * over a socket that is open already missed that socket's hello, so what was
+ * committed after it is asked for.
+ */
 export function ensureLiveConnection(): void {
   const c = getLiveClient();
-  if (c.status === "idle" || c.status === "closed") c.connect();
+  if (c.status === "open") browserReplica()?.receive({ op: "reconcile" });
+  else c.connect();
 }

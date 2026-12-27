@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { bundledSeed } from "@kb/bundled";
 import { SHORTCUT_IDS } from "@kb/keybindings";
-import { present, SYSTEM_IDS } from "@kb/model";
+import { SYSTEM_IDS } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
+import type { OutlineNode } from "@kb/ui-sdk";
+import { NODE_NAMES } from "@/fixtures/node-names";
 import {
+  browsePalette,
   buildPaletteIndex,
+  offersCommand,
+  paletteIndexOf,
   searchPalette,
   withNodeCommands,
+  withPlaces,
+  withRecent,
   type PaletteIndex,
 } from "@/lib/palette-index";
 
@@ -23,59 +30,115 @@ function node(id: string, text: string, props: WireNode["props"] = {}): WireNode
   };
 }
 
+const COMMAND: WireNode["props"] = {
+  [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.command }],
+};
+
+/** `node`, last edited `minutes` after the others. */
+const edited = (one: WireNode, minutes: number): WireNode => ({
+  ...one,
+  updatedAt: new Date(Date.parse(ISO) + minutes * 60_000).toISOString(),
+});
+
+/** Every candidate `index` holds, in its order. */
+const entriesOf = (index: PaletteIndex) => [
+  ...index.nodeCommands,
+  ...index.commands,
+  ...index.nodes(),
+  ...index.system(),
+];
+
+const idsOf = (index: PaletteIndex, query: string) => searchPalette(index, query).map((r) => r.id);
+
+/** The labels and notes the rows of `query` show. */
+const shown = (rows: ReturnType<typeof searchPalette>) =>
+  rows.map((row) => (row.kind === "item" ? [row.label, row.note] : [row.name]));
+
 /**
- * `index` with its entries counting each read of one, and that count. A
- * keystroke's cost is how many entries it reads, which no load can change:
- * the claim under test is a count, not a time.
+ * The queries of two or three words a person asked kb's own store, and the
+ * start of the name of the node each meant.
  */
-function counted(index: PaletteIndex): { index: PaletteIndex; reads: () => number } {
-  let reads = 0;
-  const entries = new Proxy(index.entries, {
-    get(target, key) {
-      if (typeof key === "string" && /^\d+$/u.test(key)) reads += 1;
-      return target[key as keyof PaletteIndex["entries"]];
-    },
-  });
-  return { index: { ...index, entries }, reads: () => reads };
-}
+const ASKED: readonly (readonly [query: string, means: string])[] = [
+  ["search index", "GAP: search is a substring scan, no text index"],
+  ["canvas delete", "C canvas professionalism overhaul"],
+  ["delete canvas", "C canvas professionalism overhaul"],
+  ["graph edges", "GAP: the extension dependency graph has no command"],
+  ["sqlite store", "GAP: no SQLite index behind the store port"],
+  ["query builder results", "Query builder: a query that comes back"],
+  ["reference sort", "GAP: tables and boards sort, filter and group references"],
+  ["backdrop contrast", "Make head-band-contrast.e2e.ts cheaper"],
+  ["day shortcut", "GAP: Day stepping has no default shortcut"],
+  ["undo canvas", "GAP: ⌘Z in an open canvas undoes edits"],
+  ["view migrate", "GAP: views.migrate keeps a second list"],
+  ["board columns", "GAP: a board wider than its pane"],
+  ["field locked", "GAP: locked field rows render read-only"],
+  ["canvas camera document", "GAP: canvas camera lives on the canvas document"],
+  ["tag color", "kb reskin W8b"],
+  ["git merge conflict", "GAP: a merge's conflicts are returned"],
+  ["theme graph", "GAP: graph themes are a closed set"],
+];
 
 describe("palette index", () => {
-  it("indexes all nodes including field/tag/sys/command", () => {
+  it("offers the commands, the person's nodes and kb's own apart", () => {
     const nodes = [
       node(SYSTEM_IDS.field, "sys.field"),
       node(SYSTEM_IDS.command, "sys.command"),
-      node(SYSTEM_IDS.cmdAddNode, "Add node", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.command }],
-      }),
-      node("tag.todo", "todo", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
-      }),
+      node(SYSTEM_IDS.cmdAddNode, "Add node", COMMAND),
+      node("tag.todo", "todo", { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] }),
       node("n.1", "Ship palette"),
     ];
-    const index = buildPaletteIndex(nodes, 3);
-    expect(index.rev).toBe(3);
-    expect(index.entries).toHaveLength(5);
-    expect(index.entries.filter((e) => e.kind === "command")).toHaveLength(1);
-    expect(index.entries.some((e) => e.id === SYSTEM_IDS.field)).toBe(true);
-    expect(index.entries.some((e) => e.id === "tag.todo")).toBe(true);
+    const index = buildPaletteIndex(nodes);
+    expect(index.commands.map(({ id }) => id)).toEqual([SYSTEM_IDS.cmdAddNode]);
+    expect(index.nodes().map(({ id }) => id)).toEqual(["tag.todo", "n.1"]);
+    expect(index.system().map(({ id }) => id)).toEqual([SYSTEM_IDS.field, SYSTEM_IDS.command]);
   });
 
-  it("fuzzy-matches over prebuilt haystack and caps at 20", () => {
-    const nodes = Array.from({ length: 40 }, (_, i) => node(`n.${i}`, `Node alpha ${i}`));
-    nodes.push(
-      node(SYSTEM_IDS.cmdGoQuery, "Go to query page", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.command }],
-      }),
+  it("puts the node each query means first, and has every one of them in its rows", () => {
+    const index = buildPaletteIndex(NODE_NAMES.map((name, i) => node(`n.${i}`, name)));
+    const places = ASKED.map(([query, means]) =>
+      searchPalette(index, query).findIndex(
+        (row) => row.kind === "item" && row.label.startsWith(means),
+      ),
     );
-    const index = buildPaletteIndex(nodes, 1);
-    const hits = searchPalette(index, "query", 20);
-    expect(hits.length).toBeGreaterThan(0);
-    const hit = present(hits.at(0), "first hit");
-    expect(hit.kind).toBe("command");
-    expect(hit.id).toBe(SYSTEM_IDS.cmdGoQuery);
+    expect(places).not.toContain(-1);
+    expect(places.filter((place) => place === 0).length).toBeGreaterThanOrEqual(14);
+  });
 
-    const many = searchPalette(index, "alpha", 20);
-    expect(many).toHaveLength(20);
+  it("breaks a tie by command, then by the nodes last stood at, then by the last edit", () => {
+    const index = withRecent(
+      buildPaletteIndex([
+        node("n.old", "Kitchen shelf"),
+        edited(node("n.new", "Kitchen table"), 5),
+        node("n.stood", "Kitchen lamp"),
+        node("sys.cmd.kitchen", "Kitchen timer", COMMAND),
+      ]),
+      ["n.gone", "n.stood"],
+    );
+    expect(idsOf(index, "kitchen")).toEqual(["sys.cmd.kitchen", "n.stood", "n.new", "n.old"]);
+  });
+
+  it("ranks every match before it cuts the list, at 20 rows", () => {
+    const many = Array.from({ length: 40 }, (_, i) => node(`n.${i}`, `The alpha plan ${i}`));
+    const index = buildPaletteIndex([...many, node("n.alpha", "Alpha")]);
+    const ids = idsOf(index, "alpha");
+    expect(ids).toHaveLength(20);
+    expect(ids[0]).toBe("n.alpha");
+  });
+
+  it("leaves kb's own nodes out, but for a query for one, or that nothing else answers", () => {
+    const kbs = node("sys.view.graph.neighbourhood", "Neighbourhood");
+    const mine = node("n.1", "The neighbours' party");
+    expect(idsOf(buildPaletteIndex([kbs, mine]), "neigh")).toEqual(["n.1"]);
+    expect(idsOf(buildPaletteIndex([kbs, mine]), "sys.view")).toEqual([kbs.id]);
+    expect(idsOf(buildPaletteIndex([kbs]), "neigh")).toEqual([kbs.id]);
+  });
+
+  it("finds a node by its id pasted, and by none of the few letters many ids share", () => {
+    const id = "01M9K1JG70AE5JT9JMXKHNM4DA";
+    const index = buildPaletteIndex([node(id, "Kitchen shelf"), node("n.1", "Table")]);
+    expect(idsOf(index, id)).toEqual([id]);
+    expect(idsOf(index, id.slice(-6))).toEqual([id]);
+    expect(idsOf(index, "01M9K")).toEqual([]);
   });
 
   it("lists a node by its title and finds it by its title or its text", () => {
@@ -91,77 +154,213 @@ describe("palette index", () => {
         "f.who": [{ t: "ref", v: "n.ann" }],
       }),
     ];
-    const index = buildPaletteIndex(nodes, 1);
+    const index = buildPaletteIndex(nodes);
     const titled = (query: string) => searchPalette(index, query).find((h) => h.id === "n.notes");
-    expect(titled("for ann")?.text).toBe("Write the notes for Ann");
-    expect(titled("write the notes")?.text).toBe("Write the notes for Ann");
+    expect(titled("for ann")).toMatchObject({ label: "Write the notes for Ann" });
+    expect(titled("write the notes")).toMatchObject({ label: "Write the notes for Ann" });
+  });
+
+  it("finds a document by the words of its text, and shows the line that holds them", () => {
+    const nodes = [
+      node("t.doc", "document", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+        [SYSTEM_IDS.tagDocumentField]: [{ t: "bool", v: true }],
+      }),
+      node("n.shelf", "Shelf"),
+      node("n.doc", "# House plan\n\nThe hall.\nA **new** [[n.shelf|shelf]] over the sink.", {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.doc" }],
+      }),
+    ];
+    const rows = searchPalette(buildPaletteIndex(nodes), "new shelf plan");
+    expect(rows).toMatchObject([
+      {
+        id: "n.doc",
+        label: "House plan",
+        matches: [[6, 10]],
+        hint: "A new shelf over the sink.",
+        hintMatches: [
+          [2, 5],
+          [6, 11],
+        ],
+      },
+    ]);
   });
 
   it("lists a node command once, in the place of the global command it is", () => {
     // A node command a key binds is a command node too (Copy as… on
     // Mod-Shift-C): one act, one row, so no two rows share an id.
-    const command = node("sys.cmd.both", "Both", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.command }],
-    });
-    const faced = node("sys.cmd.faced", "Faced", {
-      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.command }],
-    });
+    const command = node("sys.cmd.both", "Both", COMMAND);
+    const faced = node("sys.cmd.faced", "Faced", COMMAND);
     const index = withNodeCommands(
-      buildPaletteIndex([command, faced, node("n1", "Check up with Rob")], 1),
+      buildPaletteIndex([command, faced, node("n1", "Check up with Rob")]),
       [
         { id: "sys.cmd.both", label: "Both" },
         { id: "node.face", label: "Face", faceOf: "sys.cmd.faced" },
       ],
       "Fixture root",
     );
-    const ids = searchPalette(index, "").map((hit) => hit.id);
-    expect(ids).toEqual(["sys.cmd.both", "node.face", "n1"]);
-    expect(index.entries.find((entry) => entry.id === "sys.cmd.both")?.target).toBe("Fixture root");
+    expect(index.nodeCommands.map(({ id, note }) => [id, note])).toEqual([
+      ["sys.cmd.both", "Fixture root"],
+      ["node.face", "Fixture root"],
+    ]);
+    expect(index.commands).toEqual([]);
   });
 
-  it("keystroke search stays a single linear pass at 50k nodes", () => {
-    const N = 50_000;
-    const nodes: WireNode[] = [
-      node(SYSTEM_IDS.command, "sys.command"),
-      node(SYSTEM_IDS.cmdAddNode, "Add node", {
-        [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.command }],
+  it("knows each command it lists or finds from a node to open", () => {
+    const index = withNodeCommands(
+      buildPaletteIndex([...bundledSeed(ISO), node("n.1", "Filter coffee")]),
+      [{ id: "node.filter", label: "Filter…", faceOf: SYSTEM_IDS.cmdViewFilter }],
+      "Fixture root",
+    );
+    const browsed = browsePalette(index, ["n.1"], []);
+    // Every one of them, so what is past the first few can be browsed to.
+    expect(browsed).toHaveLength(1 + index.commands.length);
+    const nodes = (rows: ReturnType<typeof searchPalette>) =>
+      rows.filter(({ id }) => !offersCommand(index, id)).map(({ id }) => id);
+    expect(nodes(browsed)).toEqual(["n.1"]);
+    expect(nodes(searchPalette(index, "filter"))).toEqual(["n.1"]);
+    expect(idsOf(index, "filter")).toContain("node.filter");
+  });
+
+  it("opens on the nodes last stood at, then its commands, and names no other node", () => {
+    let named = 0;
+    const counting = (one: WireNode): WireNode => ({
+      ...one,
+      get text() {
+        named += 1;
+        return one.text;
+      },
+    });
+    const recent = Array.from({ length: 10 }, (_, i) => node(`n.${i}`, `Recent ${i}`));
+    const index = buildPaletteIndex([
+      ...recent,
+      ...Array.from({ length: 30 }, (_, i) => node(`sys.cmd.${i}`, `Command ${i}`, COMMAND)),
+      counting(node("n.other", "Check up with Rob")),
+    ]);
+    const lead = { id: "menu", label: "Commands for Today…" };
+    const ids = browsePalette(index, ["n.gone", ...recent.map(({ id }) => id)], [lead]).map(
+      ({ id }) => id,
+    );
+    expect(ids).toHaveLength(8 + 1 + 30);
+    expect(ids.slice(0, 10)).toEqual([
+      ...recent.slice(0, 8).map(({ id }) => id),
+      "menu",
+      "sys.cmd.0",
+    ]);
+    expect(named).toBe(0);
+    expect(idsOf(index, "rob")).toEqual(["n.other"]);
+    const once = named;
+    searchPalette(index, "check");
+    expect(named).toBe(once);
+  });
+
+  it("indexes a snapshot once, so the palette opened again names nothing", () => {
+    const nodes = [node("n1", "Check up with Rob")];
+    expect(paletteIndexOf(nodes)).toBe(paletteIndexOf(nodes));
+    expect(idsOf(paletteIndexOf([node("n2", "Check up with Ann")]), "ann")).toEqual(["n2"]);
+  });
+
+  it("reads each of 50,000 names once for a letter typed", () => {
+    // A keystroke's cost is how many candidates it matches, which no load can change.
+    const index = buildPaletteIndex([
+      node(SYSTEM_IDS.cmdAddNode, "Add node", COMMAND),
+      ...Array.from({ length: 50_000 }, (_, i) =>
+        node(`01BENCH${String(i).padStart(20, "0")}`, `node ${i}`),
+      ),
+    ]);
+    let reads = 0;
+    const counted = index.nodes().map((entry) => ({
+      id: entry.id,
+      get label() {
+        reads += 1;
+        return entry.label;
+      },
+    }));
+    const keystroke = { ...index, nodes: () => counted };
+    searchPalette(keystroke, "node 1");
+    // Kept as read: the next letter reads only the rows it shows.
+    const first = reads;
+    expect(first).toBeLessThanOrEqual(counted.length + 2 * 20);
+    expect(shown(searchPalette(keystroke, "node 1234")).at(0)).toEqual(["node 1234", undefined]);
+    expect(reads - first).toBeLessThanOrEqual(2 * 20);
+  });
+});
+
+describe("where a row's node lives", () => {
+  const outline = (
+    id: string,
+    text: string,
+    more: Partial<Pick<OutlineNode, "parentId" | "tags" | "props" | "updatedAt">> = {},
+  ): OutlineNode => ({
+    id,
+    text,
+    parentId: null,
+    children: [],
+    collapsed: true,
+    props: {},
+    tags: [],
+    createdAt: ISO,
+    updatedAt: ISO,
+    ...more,
+  });
+
+  it("is its parent, else its first tag; a tag or a field is one; a command says nothing", () => {
+    const nodes = [
+      outline("n.day", "Fri, Dec 25"),
+      outline("n.milk", "Buy milk", { parentId: "n.day" }),
+      outline("n.ann", "Buy Ann a gift", {
+        tags: [{ id: "t.todo", name: "todo", state: "live", color: undefined } as never],
       }),
+      outline("n.lone", "Buy time"),
+      outline("t.buy", "Buy", {
+        parentId: "n.day",
+        props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] },
+      }),
+      outline("sys.cmd.buy", "Buy now", { parentId: "n.day", props: COMMAND }),
     ];
-    for (let i = 0; i < N; i++) {
-      nodes.push(node(`01BENCH${String(i).padStart(20, "0")}`, `node ${i}`));
-    }
+    const index = buildPaletteIndex(nodes.map((n) => node(n.id, n.text, n.props)));
+    const rows = withPlaces(
+      searchPalette(index, "buy"),
+      index,
+      new Map(nodes.map((n) => [n.id, n])),
+    );
+    expect(Object.fromEntries(shown(rows))).toEqual({
+      Buy: "tag",
+      "Buy now": undefined,
+      "Buy milk": "Fri, Dec 25",
+      "Buy Ann a gift": "todo",
+      "Buy time": undefined,
+    });
+  });
 
-    const index = buildPaletteIndex(nodes, 1);
-    const openHits = searchPalette(index, "", 20);
-    expect(openHits).toHaveLength(20);
-    expect(present(openHits.at(0), "first hit").kind).toBe("command");
-
-    // A keystroke that finds its text reads each entry once: one linear pass
-    // over the prebuilt haystack, with no second (fuzzy) pass and no sort or
-    // copy of the entries. A rebuild, a sort or a second pass reads more.
-    const keystroke = counted(index);
-    const keyHits = searchPalette(keystroke.index, "node 1234", 20);
-    expect(keyHits.map((hit) => hit.text)).toContain("node 1234");
-    expect(keystroke.reads()).toBe(index.entries.length);
-
-    // Fuzzy matching runs only when no entry holds the text, as a second
-    // pass that stops at the limit: never more than two passes.
-    const fuzzy = counted(index);
-    expect(searchPalette(fuzzy.index, "nd 49999", 20).length).toBeGreaterThan(0);
-    expect(fuzzy.reads()).toBeLessThanOrEqual(2 * index.entries.length);
+  it("tells two of one name in one place apart by when each was edited", () => {
+    const nodes = [
+      outline("n.day", "Fri, Dec 25"),
+      outline("n.1", "Call Ann", { parentId: "n.day" }),
+      outline("n.2", "Call Ann", { parentId: "n.day", updatedAt: "2026-08-09T00:00:00.000Z" }),
+      outline("n.3", "Call Ann", { parentId: "n.1" }),
+    ];
+    const index = buildPaletteIndex(nodes.map((n) => node(n.id, n.text)));
+    const notes = shown(
+      withPlaces(searchPalette(index, "call"), index, new Map(nodes.map((n) => [n.id, n]))),
+    ).map(([, note]) => note);
+    expect(new Set(notes).size).toBe(3);
+    expect(notes.filter((note) => note?.startsWith("Fri, Dec 25 · Aug") === true)).toHaveLength(2);
+    expect(notes).toContain("Call Ann");
   });
 });
 
 it("keeps registered surface intents out of global browsing and search", () => {
   const nodes = bundledSeed(ISO);
   const commands = nodes.filter((row) => row.props[SHORTCUT_IDS.commandContext] !== undefined);
-  expect(commands).toHaveLength(131);
-  const index = buildPaletteIndex(nodes, 1);
-  const listed = new Set(index.entries.map(({ id }) => id));
+  expect(commands).toHaveLength(132);
+  const index = buildPaletteIndex(nodes);
+  const listed = new Set(entriesOf(index).map(({ id }) => id));
   for (const command of commands) {
     expect(listed.has(command.id)).toBe(false);
-    expect(searchPalette(index, command.text).some((hit) => hit.id === command.id)).toBe(false);
+    expect(idsOf(index, command.text)).not.toContain(command.id);
   }
-  expect(index.entries.find((entry) => entry.id === SYSTEM_IDS.cmdAddNode)?.kind).toBe("command");
-  expect(index.entries.find((entry) => entry.id === SYSTEM_IDS.cmdExpandAll)?.kind).toBe("command");
+  const listedCommands = index.commands.map(({ id }) => id);
+  expect(listedCommands).toContain(SYSTEM_IDS.cmdAddNode);
+  expect(listedCommands).toContain(SYSTEM_IDS.cmdExpandAll);
 });

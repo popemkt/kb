@@ -1,0 +1,8 @@
+{
+  "reason": "An undo that says only what the write changed, a field's values one by one, and history steps taken one after another: 363 bytes measured in the page's eager set, where the inverse is built when the write is made and the step is taken in its keystroke.",
+  "raise": {
+    "page-eager": {
+      "bytes": 200
+    }
+  }
+}

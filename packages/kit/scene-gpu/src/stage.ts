@@ -122,6 +122,9 @@ export type Projection =
   | { readonly kind: "perspective"; readonly fov: number }
   | { readonly kind: "orthographic"; readonly height: number };
 
+/** Where a frame fades into its ground: in linear light, or in display values (`StageOptions.fadeSpace`). */
+type FadeSpace = "linear" | "display";
+
 export interface StageOptions {
   readonly projection: Projection;
   /** The camera's clip range, in world units; a study's default is 0.1–400. */
@@ -149,9 +152,11 @@ export interface StageOptions {
    * Where the edges and the presence fade into the ground: in linear light
    * (the default), or in display values, as a CSS mask over the page blends.
    * A light page shows the difference: halfway to white in linear light
-   * reads nearly white, so a high-key picture's fade washes it out.
+   * reads nearly white, so a high-key picture's fade washes it out. What it
+   * starts with; a scene that is light on a dark page and ink on a light one
+   * changes it with its look (`setFadeSpace`).
    */
-  readonly fadeSpace?: "linear" | "display";
+  readonly fadeSpace?: FadeSpace;
   /** The tone curve the stage starts with (ACES by default). */
   readonly toneMapping?: SceneToneMapping;
   /** Depth of field (`focus.ts`): where the camera focuses, and how it loses focus either side. */
@@ -302,6 +307,22 @@ function applyFinish(
   });
 }
 
+/**
+ * The output's display values, `veil` of them the ground: mixed before the
+ * output transform (in linear light) or after it (`inDisplay` 1), the whole
+ * veil on one side or the other.
+ */
+function faded(
+  toned: TslNode<"vec3">,
+  ground: TslNode<"vec3">,
+  veil: TslNode<"float">,
+  inDisplay: TslNode<"float">,
+): TslNode<"vec4"> {
+  const before = mix(toned, ground, veil.mul(inDisplay.oneMinus()));
+  const shown = renderOutput(vec4(before, 1)).rgb;
+  return vec4(mix(shown, renderOutput(vec4(ground, 1)).rgb, veil.mul(inDisplay)), 1);
+}
+
 /** The post chain, and the handles a view turns. */
 function postChain(
   renderer: WebGPURenderer,
@@ -318,6 +339,8 @@ function postChain(
     shoulder: uniform(options.toneMapping === "shoulder" ? 1 : 0),
     /** How present the scene is over its ground, 0–1. */
     presence: uniform(1),
+    /** 1 while the ground is faded to in display values (`fadeSpace`), 0 in linear light. */
+    fadeDisplay: uniform(options.fadeSpace === "display" ? 1 : 0),
     /** Moves the grain each frame. */
     grainSeed: uniform(0),
     /** The lens's strengths, retuned by `setLens`. */
@@ -398,13 +421,7 @@ function postChain(
     knobs.shoulder,
     mix(composed, shoulder(composed), knobs.shoulder),
   );
-  const display =
-    options.fadeSpace === "display"
-      ? vec4(
-          mix(renderOutput(vec4(toned, 1)).rgb, renderOutput(vec4(colors.ground, 1)).rgb, veil),
-          1,
-        )
-      : renderOutput(vec4(mix(toned, colors.ground, veil), 1));
+  const display = faded(toned, colors.ground, veil, knobs.fadeDisplay);
   // Interleaved gradient noise: a fixed, even half-step pattern per pixel.
   const noise = fract(
     float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))),
@@ -430,6 +447,9 @@ function pixelRatio(): number {
   return Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
 }
 
+/** Why a renderer cannot start: three found neither WebGPU nor WebGL to draw with. */
+const NO_GPU = "3D needs a GPU, and this browser offers none.";
+
 /** The renderer, its canvas in the host, hidden until the reveal (P2). */
 async function mountRenderer(
   host: HTMLElement,
@@ -442,7 +462,9 @@ async function mountRenderer(
   // Sized before its context is: the first frame is drawn at the host's size, never the canvas's default.
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
-  await renderer.init();
+  await renderer.init().catch((cause: unknown) => {
+    throw new Error(NO_GPU, { cause });
+  });
   renderer.toneMapping = TONE_MAPPINGS[options.toneMapping ?? "aces"];
   if (shadows) {
     renderer.shadowMap.enabled = true;
@@ -460,17 +482,25 @@ async function mountRenderer(
   return renderer;
 }
 
+/** three's count of its frames, as it runs it. */
+interface FrameClock {
+  /** Count a frame now, and one every animation frame after it. */
+  readonly start: () => void;
+  readonly stop: () => void;
+}
+
 /**
- * The frame loop and the palette it eases. The animation loop runs while the
- * view is visible, motion is not reduced, and the last frame (or the palette
- * ease) still moves; any change otherwise draws one frame on request.
+ * The renderer's own clock. three starts it with the renderer and leaves it
+ * asking for frames until the renderer is disposed, drawn or not, and has no
+ * public way to stop it; the frame loop runs it only while the view moves.
  */
-function frameLoop(
-  renderer: WebGPURenderer,
-  colors: PaletteUniforms,
-  options: StageOptions,
-  render: () => void,
-) {
+function clockOf(renderer: WebGPURenderer): FrameClock {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- three r186 keeps it private and offers nothing else that stops it
+  return (renderer as unknown as { readonly _animation: FrameClock })._animation;
+}
+
+/** The palette a view draws with: eased across to the theme's colours, or set to them at once. */
+function easedPalette(colors: PaletteUniforms, timing: Timing) {
   const targets: Record<PaletteKey, Color> = {
     ground: new Color(),
     edge: new Color(),
@@ -478,33 +508,65 @@ function frameLoop(
     ink: new Color(),
     accent: new Color(),
   };
-  const themeRate = approachRate(options.timing.theme);
+  const rate = approachRate(timing.theme);
+  let easing = false;
+  return {
+    easing: () => easing,
+    step: (dt: number) => {
+      if (!easing) return;
+      const t = approachShare(rate, dt);
+      let remaining = 0;
+      for (const key of PALETTE_KEYS) {
+        const value = colors[key].value;
+        value.lerp(targets[key], t);
+        remaining += Math.abs(value.r - targets[key].r) + Math.abs(value.b - targets[key].b);
+      }
+      easing = remaining > 1e-4;
+    },
+    set: (palette: ScenePalette, animate: boolean) => {
+      for (const key of PALETTE_KEYS) {
+        targets[key].set(palette[key]);
+        if (!animate) colors[key].value.copy(targets[key]);
+      }
+      easing = animate;
+    },
+  };
+}
+
+/**
+ * The frame loop and the palette it eases. The animation loop runs while the
+ * view is visible, motion is not reduced, and the last frame (or the palette
+ * ease) still moves; any change otherwise draws one frame on request. A view
+ * made visible again is not a change: it draws what it was asked for
+ * meanwhile, and nothing when that is nothing.
+ */
+function frameLoop(
+  renderer: WebGPURenderer,
+  colors: PaletteUniforms,
+  options: StageOptions,
+  render: () => void,
+) {
+  const palette = easedPalette(colors, options.timing);
   let frame: StageFrame = still;
   let visible = false;
   let reduced = options.reducedMotion;
   let looping = false;
   let moving = true;
-  let easing = false;
+  /** A frame asked for since the last one drawn, which waits while the view is not visible. */
+  let owed = true;
   let pending = 0;
   let last = -1;
   let elapsed = 0;
   let frames = 0;
-  const ease = (dt: number) => {
-    if (!easing) return;
-    const t = approachShare(themeRate, dt);
-    let remaining = 0;
-    for (const key of PALETTE_KEYS) {
-      const value = colors[key].value;
-      value.lerp(targets[key], t);
-      remaining += Math.abs(value.r - targets[key].r) + Math.abs(value.b - targets[key].b);
-    }
-    easing = remaining > 1e-4;
-  };
+  const clock = clockOf(renderer);
+  clock.stop();
   const sync = () => {
-    const wanted = visible && !reduced && (moving || easing);
+    const wanted = visible && !reduced && (moving || palette.easing());
     if (wanted === looping) return;
     looping = wanted;
     last = -1;
+    if (wanted) clock.start();
+    else clock.stop();
     void renderer.setAnimationLoop(wanted ? draw : null);
   };
   /** Who waits for the next frame to be drawn. */
@@ -513,11 +575,17 @@ function frameLoop(
     // This is the frame a pending request asked for: it is not drawn twice.
     cancelAnimationFrame(pending);
     pending = 0;
+    // three draws a pass again only in a frame it has counted: one drawn outside the loop is counted here.
+    if (!looping) {
+      clock.start();
+      clock.stop();
+    }
     const dt = reduced || last < 0 ? 0 : clampStep((now - last) / 1000);
     last = now;
     elapsed += dt;
-    ease(dt);
+    palette.step(dt);
     frames++;
+    owed = false;
     moving = frame(dt, elapsed);
     render();
     sync();
@@ -525,6 +593,7 @@ function frameLoop(
   }
   const invalidate = () => {
     moving = true;
+    owed = true;
     if (!visible) return;
     sync();
     if (looping || pending !== 0) return;
@@ -534,12 +603,8 @@ function frameLoop(
       draw(now);
     });
   };
-  const setPalette = (palette: ScenePalette, animate: boolean) => {
-    for (const key of PALETTE_KEYS) {
-      targets[key].set(palette[key]);
-      if (!animate) colors[key].value.copy(targets[key]);
-    }
-    easing = animate;
+  const setPalette = (next: ScenePalette, animate: boolean) => {
+    palette.set(next, animate);
     invalidate();
   };
   return {
@@ -566,11 +631,11 @@ function frameLoop(
     reduced: () => reduced,
     frames: () => frames,
     /** New theme colours: eased across while the view may move, set at once otherwise. */
-    setPalette: (palette: ScenePalette) => setPalette(palette, visible && !reduced),
-    setInitialPalette: (palette: ScenePalette) => setPalette(palette, false),
+    setPalette: (next: ScenePalette) => setPalette(next, visible && !reduced),
+    setInitialPalette: (next: ScenePalette) => setPalette(next, false),
     setVisible: (next: boolean) => {
       visible = next;
-      if (next) invalidate();
+      if (next && owed) invalidate();
       else sync();
     },
     setReducedMotion: (next: boolean) => {
@@ -579,6 +644,7 @@ function frameLoop(
     },
     stop: () => {
       visible = false;
+      clock.stop();
       looping = false;
       if (pending !== 0) cancelAnimationFrame(pending);
       void renderer.setAnimationLoop(null);
@@ -677,6 +743,11 @@ function postControls(
     /** How present the scene is over its ground, 0–1: at 0 the frame is the ground alone. */
     setPresence: (presence: number) => {
       chain.knobs.presence.value = Math.min(1, Math.max(0, presence));
+      invalidate();
+    },
+    /** Fade into the ground in linear light or in display values from here on (`StageOptions.fadeSpace`). */
+    setFadeSpace: (space: FadeSpace) => {
+      chain.knobs.fadeDisplay.value = space === "display" ? 1 : 0;
       invalidate();
     },
     /**

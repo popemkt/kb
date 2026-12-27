@@ -1,0 +1,6 @@
+{
+  "reason": "The mark of what each contribution draws (contributionMark, @kb/ui-sdk) and the shell's uses of it, where each of kb's points is seen and what names its contributions (seen and nameBy, on the point definitions the page loads), and the atlas's own address, all of which the page needs before the atlas is opened. The atlas itself still loads when it is.",
+  "raise": {
+    "page-eager": { "bytes": 2275 }
+  }
+}

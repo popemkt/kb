@@ -1,7 +1,8 @@
 /**
  * The inline grammar of a node's text (DESIGN-UI → Outline editor; W2/W6a):
  * bold / italic / code / links / bare-url autolinks / [[id|label]] refs /
- * ![alt](assets/…) media.
+ * ![alt](assets/…) media, and fenced code (`fence.ts`), the one piece that
+ * takes whole lines.
  *
  * One parser, two readings of its result: {@link parseInlineSource} keeps the
  * markup each segment was written with, so the source can be rebuilt byte for
@@ -9,6 +10,7 @@
  * dropped, for readers that only want the meaning (`display-text.ts`).
  */
 import { isAssetPath, mediaKindFromHref, type AssetMediaKind } from "./asset.ts";
+import { fenceSpans } from "./fence.ts";
 import { normalizeUrl } from "./field-value.ts";
 import { isLinkAddress } from "./link-address.ts";
 
@@ -17,6 +19,8 @@ export type InlineSeg =
   | { t: "bold"; v: string }
   | { t: "italic"; v: string }
   | { t: "codeSpan"; v: string }
+  /** Fenced code: its lines, each with its break; `lang` the info string's first word. */
+  | { t: "fence"; lang: string; v: string }
   | { t: "link"; href: string; label: string }
   /** `label` is the text after `|`, trimmed; undefined for a bare or blank one. */
   | { t: "ref"; id: string; label: string | undefined }
@@ -47,6 +51,7 @@ function inlineSegContent(seg: InlineSeg): string {
     case "bold":
     case "italic":
     case "codeSpan":
+    case "fence":
       return seg.v;
     case "link":
       return seg.label;
@@ -113,7 +118,7 @@ export function clearInlineMdCache(): void {
  * The reference token, `[[node-id|label]]` or bare `[[node-id]]`, and its
  * one statement: the page draws the refs this grammar parses, and
  * `:node/mentions` and the text writes read the same refs from it
- * (`mention.ts`), so a token in inline code is code to both.
+ * (`mention.ts`), so a token in code is code to both.
  *
  * The id excludes `[` as well as `]` and `|`: a real id is ULID/`sys.*`
  * shaped and never contains one, and excluding it lets the parse re-sync to
@@ -303,8 +308,45 @@ function autolinkSpan(url: string): InlineSpan | null {
   return { seg: { t: "link", href, label: url }, open: "", close: "" };
 }
 
-// oxlint-disable-next-line complexity -- GAP [[01M1MGCM9RWXE3CYANZK5K4KC0]]
+/**
+ * What every segment but plain text begins with, or holds: a code tick, a
+ * fence's tildes, a bracket, an emphasis mark, or a bare url's `://` or
+ * `www.`. A text with none of them is one text segment, which is most of the
+ * graph, so it is never walked.
+ */
+const MARKUP = /[`[*_]|~~~|:\/\/|www\./i;
+
+/** Fenced code first, for its lines are code whatever is in them; then the prose around it. */
 function parseOnce(text: string): InlineSpan[] {
+  if (!MARKUP.test(text)) return [{ seg: { t: "text", v: text }, open: "", close: "" }];
+  const out: InlineSpan[] = [];
+  let at = 0;
+  for (const { lang, from, body, close, to } of fenceSpans(text)) {
+    if (from > at) out.push(...parseProse(text.slice(at, from)));
+    out.push({
+      seg: { t: "fence", lang, v: text.slice(body, close) },
+      open: text.slice(from, body),
+      close: text.slice(close, to),
+    });
+    at = to;
+  }
+  if (at < text.length) out.push(...parseProse(text.slice(at)));
+  return out;
+}
+
+/** Where the code opened by a run of `length` ticks ends: the next run of exactly that length, or -1. */
+function codeCloser(text: string, from: number, length: number): number {
+  let at = text.indexOf("`", from);
+  while (at >= 0) {
+    const run = runLength(text, at);
+    if (run === length) return at;
+    at = text.indexOf("`", at + run);
+  }
+  return -1;
+}
+
+// oxlint-disable-next-line complexity -- GAP [[01M1MGCM9RWXE3CYANZK5K4KC0]]
+function parseProse(text: string): InlineSpan[] {
   const out: InlineSpan[] = [];
   let i = 0;
   let buf = "";
@@ -317,15 +359,21 @@ function parseOnce(text: string): InlineSpan[] {
   };
 
   while (i < text.length) {
-    // `code`
+    // `code`: a run of ticks closes at a run as long, so a pair with nothing in it is text
     if (text[i] === "`") {
-      const end = text.indexOf("`", i + 1);
-      if (end > i) {
+      const run = runLength(text, i);
+      const marks = text.slice(i, i + run);
+      const end = codeCloser(text, i + run, run);
+      const v = text.slice(i + run, end);
+      if (end >= 0 && v.trim() !== "") {
         flush();
-        out.push({ seg: { t: "codeSpan", v: text.slice(i + 1, end) }, open: "`", close: "`" });
-        i = end + 1;
-        continue;
+        out.push({ seg: { t: "codeSpan", v }, open: marks, close: marks });
+        i = end + run;
+      } else {
+        buf += marks;
+        i += run;
       }
+      continue;
     }
 
     // [[id|label]] or [[id]]
@@ -412,5 +460,5 @@ function parseOnce(text: string): InlineSpan[] {
   }
 
   flush();
-  return out.length ? out : [{ seg: { t: "text", v: "" }, open: "", close: "" }];
+  return out;
 }

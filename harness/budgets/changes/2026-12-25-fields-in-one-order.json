@@ -1,0 +1,11 @@
+{
+  "reason": "The order a node's fields are listed in is one function of @kb/model, fieldsInOrder (pinned, then its tags' fields in template order, then the rest by id), which kb get and an export read as the page does, and F2 is a shortcut the outline declares: 558 bytes measured in the CLI's eager graph.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 600
+    },
+    "surface": {
+      "@kb/model": 1
+    }
+  }
+}

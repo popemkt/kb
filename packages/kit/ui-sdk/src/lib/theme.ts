@@ -17,15 +17,25 @@ export type WidthPref = (typeof WIDTHS)[number];
  * they listen to.
  */
 export interface Appearance {
-  /** The id of the design system painting the page (`DesignSystemPoint`). */
+  /**
+   * The id of the design system painting the page (`DesignSystemPoint`), or
+   * `forced-colors` while the device's own palette is over it.
+   */
   readonly designSystem: string;
   readonly dark: boolean;
+  /** The level of text contrast it is painted at (core's `sys.f.text-contrast`). */
+  readonly textContrast: string;
   /** Changes exactly when any field above does. */
   readonly key: string;
 }
 
-export function appearanceOf(designSystem: string, dark: boolean): Appearance {
-  return { designSystem, dark, key: `${designSystem}:${dark ? "dark" : "light"}` };
+export function appearanceOf(
+  designSystem: string,
+  dark: boolean,
+  textContrast: string,
+): Appearance {
+  const key = `${designSystem}:${dark ? "dark" : "light"}:${textContrast}`;
+  return { designSystem, dark, textContrast, key };
 }
 
 /**

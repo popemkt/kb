@@ -111,7 +111,7 @@ function commitHome(
   home: KbContext,
   plan: (nodes: readonly KbNode[]) => LocationWrite | null,
 ): Effect.Effect<LocationWrite | null, DomainError> {
-  return roots.writeHome(home, (nodes) => Effect.succeed(plan(nodes)));
+  return roots.writeHome(home, (stored) => Effect.succeed(plan([...stored.values()])));
 }
 
 /** One warning for each well-formed location that names a root an earlier one already names. */

@@ -45,8 +45,10 @@ import {
   CARD_BODY_STEP,
   CORNER_RADII_FALLBACKS,
   type CornerRadii,
+  barePaint,
   itemPaint,
   isPictureFile,
+  pictureBox,
   type CanvasTypeStep,
   type ChromePaint,
   type ItemPaint,
@@ -55,6 +57,7 @@ import {
   type WordsPaint,
 } from "@kb/canvas";
 import type { FacePicture } from "./canvas-face-pictures";
+import { AXIS_TOKENS, type CanvasAxis } from "./canvas-gizmo";
 import {
   assetSrcUrl,
   graphLabelFont,
@@ -62,7 +65,9 @@ import {
   readTokenColor,
   toRenderableColor,
   wrapGraphLabel,
+  nodeTagColors,
   type OutlineNode,
+  type TagBadge,
 } from "@kb/ui-sdk";
 import type { ColorToken } from "@kb/contracts";
 import { nodeName } from "@kb/model";
@@ -72,7 +77,7 @@ export type CardFace =
   | {
       readonly kind: "note";
       readonly text: string;
-      readonly tags: readonly { readonly name: string; readonly color: string }[];
+      readonly tags: readonly TagBadge[];
       readonly style: ItemPaint;
     }
   | { readonly kind: "text"; readonly text: string; readonly style: ItemPaint }
@@ -93,9 +98,18 @@ export type CardFace =
   /** A line: its points and the heads its ends wear, drawn across its box. */
   | { readonly kind: "path"; readonly path: CanvasPathNode; readonly style: ItemPaint }
   /** An image item's picture, from the asset its file names. */
-  | { readonly kind: "image"; readonly src: string; readonly picture: FacePicture }
-  | { readonly kind: "missing"; readonly label: string }
-  | { readonly kind: "other"; readonly label: string };
+  | {
+      readonly kind: "image";
+      readonly src: string;
+      readonly picture: FacePicture;
+      readonly style: ItemPaint;
+    }
+  /** A card with nothing of its own to show, saying why (`barePaint`). */
+  | {
+      readonly kind: "bare";
+      readonly says: ReturnType<typeof barePaint>;
+      readonly style: ItemPaint;
+    };
 
 /**
  * What `item` shows: a card its node's text and tags (`nodes`), an image the
@@ -107,34 +121,35 @@ export function cardFaceOf(
   nodes: ReadonlyMap<string, OutlineNode>,
   picture: (src: string) => FacePicture,
 ): CardFace {
+  const style = itemPaint(item);
+  const bare = (): CardFace => ({ kind: "bare", says: barePaint(item), style });
   if (isKbNode(item)) {
     const node = nodes.get(item.nodeId);
-    if (node === undefined) return { kind: "missing", label: `missing ${item.nodeId}` };
+    if (node === undefined) return bare();
     const text = nodeName(item.nodeId, (id) => nodes.get(id)) || "Untitled";
-    const tags = node.tags.map((t) => ({ name: t.name, color: t.color }));
-    return { kind: "note", text, tags, style: itemPaint(item) };
+    return { kind: "note", text, tags: node.tags, style };
   }
-  if (isTextNode(item)) return { kind: "text", text: item.text, style: itemPaint(item) };
-  if (isShapeNode(item)) {
-    return { kind: "shape", item, label: item.label ?? "", style: itemPaint(item) };
-  }
-  if (isGroupNode(item)) return { kind: "group", label: item.label ?? "", style: itemPaint(item) };
-  if (isPathNode(item)) return { kind: "path", path: item, style: itemPaint(item) };
-  if (isLinkNode(item)) return { kind: "link", ...linkCard(item.url), style: itemPaint(item) };
-  if (isFileNode(item)) {
-    if (!isPictureFile(item.file)) return { kind: "other", label: item.file };
-    const src = assetSrcUrl(item.file);
-    return { kind: "image", src, picture: picture(src) };
-  }
-  return { kind: "other", label: item.type };
+  if (isTextNode(item)) return { kind: "text", text: item.text, style };
+  if (isShapeNode(item)) return { kind: "shape", item, label: item.label ?? "", style };
+  if (isGroupNode(item)) return { kind: "group", label: item.label ?? "", style };
+  if (isPathNode(item)) return { kind: "path", path: item, style };
+  if (isLinkNode(item)) return { kind: "link", ...linkCard(item.url), style };
+  if (!isFileNode(item) || !isPictureFile(item.file)) return bare();
+  const src = assetSrcUrl(item.file);
+  const shown = picture(src);
+  return shown.state === "missing" ? bare() : { kind: "image", src, picture: shown, style };
 }
 
-/** The tokens a card face is painted with, resolved to colours and pixels. */
+/** The tokens the 3D canvas is painted with, resolved to colours and pixels: its faces, and all else it draws. */
 export interface CardLook {
   readonly face: string;
+  /** The inks words are set in (`TONE_TOKENS`), loudest first. */
   readonly ink: string;
+  readonly muted: string;
+  readonly faint: string;
   readonly primary: string;
-  readonly danger: string;
+  /** The three axes' colours (`AXIS_TOKENS`): the gizmo's handles. */
+  readonly axes: Readonly<Record<CanvasAxis, string>>;
   /** The palette's colours by id (`CANVAS_PALETTE`); an entry missing is painted as no colour. */
   readonly palette: Readonly<Partial<Record<CanvasPaletteId, string>>>;
   /** The design system's faces, by the font a style names (`FONT_FACES`). */
@@ -143,7 +158,7 @@ export interface CardLook {
   readonly body: number;
   /** The type steps a style's sizes set words at (`TYPE_STEPS`), pixels. */
   readonly steps: Readonly<Record<CanvasTypeStep, number>>;
-  /** `rounded-xl`, the card radius, and `rounded-md`, a shape's. */
+  /** The corner radii, a card's and a shape's (`readCornerRadii`). */
   readonly radius: number;
   readonly shapeRadius: number;
 }
@@ -163,6 +178,18 @@ function probeLength(property: "fontSize" | "borderTopLeftRadius", css: string, 
   return Number.isFinite(value) ? value : fallback;
 }
 
+/**
+ * A radius step as an outline is rounded by it. An outline's corner is
+ * drawn round, whatever `--corner-shape` cuts a box's to, so where that
+ * shape is square the outline has no radius at all.
+ */
+function probeRadius(step: string, fallback: number): number {
+  const view = typeof document === "undefined" ? null : document.defaultView;
+  const root = view?.getComputedStyle(document.documentElement);
+  if (root?.getPropertyValue("--corner-shape").trim() === "square") return 0;
+  return probeLength("borderTopLeftRadius", `var(${step})`, fallback);
+}
+
 let radiiRead: { readonly skin: string | null; readonly radii: CornerRadii } | undefined;
 
 /**
@@ -176,16 +203,8 @@ export function readCornerRadii(): CornerRadii {
     radiiRead = {
       skin,
       radii: {
-        radius: probeLength(
-          "borderTopLeftRadius",
-          "var(--radius-xl)",
-          CORNER_RADII_FALLBACKS.radius,
-        ),
-        shapeRadius: probeLength(
-          "borderTopLeftRadius",
-          "var(--radius-md)",
-          CORNER_RADII_FALLBACKS.shapeRadius,
-        ),
+        radius: probeRadius("--radius-xl", CORNER_RADII_FALLBACKS.radius),
+        shapeRadius: probeRadius("--radius-md", CORNER_RADII_FALLBACKS.shapeRadius),
       },
     };
   }
@@ -216,8 +235,14 @@ export function readCardLook(): CardLook {
   return {
     face: readTokenColor(TONE_TOKENS.ground),
     ink: readTokenColor(TONE_TOKENS.ink),
+    muted: readTokenColor(TONE_TOKENS.muted),
+    faint: readTokenColor(TONE_TOKENS.faint),
     primary: readTokenColor(TONE_TOKENS.primary),
-    danger: readTokenColor("--destructive"),
+    axes: {
+      x: readTokenColor(AXIS_TOKENS.x),
+      y: readTokenColor(AXIS_TOKENS.y),
+      z: readTokenColor(AXIS_TOKENS.z),
+    },
     palette,
     faces: {
       sans: graphLabelFont(FONT_LABEL_FACE.sans),
@@ -266,7 +291,9 @@ export function over(look: CardLook, color: string, amount: number): string {
 function sourceColor(look: CardLook, of: ToneSource): string {
   switch (of) {
     case "ink":
-      return look.ink;
+    case "muted":
+    case "faint":
+      return look[of];
     case "ground":
       return look.face;
     case "primary":
@@ -316,42 +343,30 @@ function paintOutline(ctx: Ctx, box: FaceBox, look: CardLook, radius: number, st
   ctx.stroke();
 }
 
-/** A raised card with no style of its own (a missing card, an unknown item): face and hairline. */
-function paintSurface(ctx: Ctx, box: FaceBox, look: CardLook, radius: number) {
-  ctx.save();
-  ctx.shadowColor = alpha(look.ink, 0.1);
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 2;
-  roundedRect(ctx, box.width, box.height, radius);
-  ctx.fillStyle = look.face;
-  ctx.fill();
-  ctx.restore();
-  paintOutline(ctx, box, look, radius, over(look, look.ink, 0.12));
-}
-
-/** How a chrome is painted: its outline's path, and whether it casts. */
-interface ChromeSpec {
-  /** The outline filling the face's box (`itemOutline`). */
-  readonly outline: readonly CanvasPathCommand[];
-  /** Whether a filled ground casts the card's soft shadow. */
-  readonly raised: boolean;
-}
+/** The outline a card fills its face's box with: a rectangle rounded by the card radius. */
+const cardOutline = (box: FaceBox, look: CardLook) =>
+  shapeOutline("rect", box.width, box.height, look.radius);
 
 /**
  * An item's chrome as its style says (`itemPaint`, as the 2D outline draws
- * it): its ground, filled and casting when raised, and its outline at its
- * width and dash, in its tones; selected, in the primary over a soft halo.
+ * it) along `along`, the outline filling its box (`itemOutline`): its
+ * ground, filled and casting when raised, and its outline at its width and
+ * dash, in its tones; selected, in the primary over a soft halo.
  */
-function paintChrome(ctx: Ctx, style: ItemPaint, box: FaceBox, look: CardLook, spec: ChromeSpec) {
+function paintChrome(
+  ctx: Ctx,
+  { chrome }: ItemPaint,
+  box: FaceBox,
+  look: CardLook,
+  along: readonly CanvasPathCommand[],
+) {
   const path = () => {
     ctx.beginPath();
-    tracePath(ctx, spec.outline);
+    tracePath(ctx, along);
   };
-  const chrome = style.chrome;
-  if (chrome === null) return;
   if (chrome.ground !== null) {
     ctx.save();
-    if (spec.raised) {
+    if (chrome.raised) {
       ctx.shadowColor = alpha(look.ink, 0.1);
       ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 2;
@@ -404,10 +419,20 @@ function setFont(ctx: Ctx, face: string, size: number, weight = 400): void {
   ctx.font = `${weight} ${size}px ${face}`;
 }
 
+/** A line through `text`, set in `size` from `x` about its middle `y`, in the ink it was painted in. */
+function strike(ctx: Ctx, text: string, x: number, y: number, size: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + ctx.measureText(text).width, y);
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineWidth = Math.max(1, size / 14);
+  ctx.stroke();
+}
+
 /** Tag chips right-aligned on the first line; returns how much of the line they took. */
 function paintTags(
   ctx: Ctx,
-  tags: readonly { readonly name: string; readonly color: string }[],
+  tags: readonly TagBadge[],
   { right, top, line }: { readonly right: number; readonly top: number; readonly line: number },
   look: CardLook,
 ): number {
@@ -420,11 +445,15 @@ function paintTags(
     x -= w;
     ctx.beginPath();
     ctx.roundRect(x, top + (line - h) / 2, w, h, 6);
-    ctx.fillStyle = over(look, tag.color, 0.13);
+    // A tag that is gone has no colour left to wear (`TagBadge.color`): its chip is in the page's muted ink.
+    const gone = tag.state === "gone";
+    const ink = gone ? look.muted : tag.color;
+    ctx.fillStyle = over(look, ink, 0.13);
     ctx.fill();
-    ctx.fillStyle = tag.color;
+    ctx.fillStyle = ink;
     ctx.textBaseline = "middle";
     ctx.fillText(tag.name, x + 6, top + line / 2 + 0.5);
+    if (gone) strike(ctx, tag.name, x + 6, top + line / 2 + 0.5, size);
     x -= 4;
   }
   return right - x;
@@ -484,16 +513,16 @@ function paintWords(
 
 const PAD = 12;
 
+/** How tall a bare card's line is set, in steps: the page's own leading. */
+const BARE_LEADING = 1.5;
+
 function paintNote(
   ctx: Ctx,
   face: Extract<CardFace, { kind: "note" }>,
   box: FaceBox,
   look: CardLook,
 ) {
-  paintChrome(ctx, face.style, box, look, {
-    outline: shapeOutline("rect", box.width, box.height, look.radius),
-    raised: true,
-  });
+  paintChrome(ctx, face.style, box, look, cardOutline(box, look));
   const line = look.body * 1.6;
   const bulletX = PAD + 8;
   const textX = PAD + 20;
@@ -501,7 +530,7 @@ function paintNote(
     face.tags.length > 0
       ? paintTags(ctx, face.tags, { right: box.width - PAD, top: PAD, line }, look)
       : 0;
-  const tint = face.tags[0]?.color;
+  const tint = nodeTagColors(face)[0];
   ctx.beginPath();
   ctx.arc(bulletX, PAD + line / 2, 3, 0, Math.PI * 2);
   ctx.fillStyle = tint ?? over(look, look.ink, 0.45);
@@ -522,10 +551,7 @@ function paintLink(
   box: FaceBox,
   look: CardLook,
 ) {
-  paintChrome(ctx, face.style, box, look, {
-    outline: shapeOutline("rect", box.width, box.height, look.radius),
-    raised: true,
-  });
+  paintChrome(ctx, face.style, box, look, cardOutline(box, look));
   const line = look.body * 1.6;
   const width = Math.max(20, box.width - PAD * 2);
   const { ink } = face.style;
@@ -562,10 +588,7 @@ function paintText(
   box: FaceBox,
   look: CardLook,
 ) {
-  paintChrome(ctx, face.style, box, look, {
-    outline: shapeOutline("rect", box.width, box.height, look.radius),
-    raised: true,
-  });
+  paintChrome(ctx, face.style, box, look, cardOutline(box, look));
   paintOwnWords(ctx, face.text, face.style, null, {
     box,
     look,
@@ -579,10 +602,8 @@ function paintShape(
   box: FaceBox,
   look: CardLook,
 ) {
-  paintChrome(ctx, face.style, box, look, {
-    outline: shapeOutline(face.item.shape, box.width, box.height, look.shapeRadius),
-    raised: false,
-  });
+  const outline = shapeOutline(face.item.shape, box.width, box.height, look.shapeRadius);
+  paintChrome(ctx, face.style, box, look, outline);
   paintMarks(ctx, face.item, face.style, box, look);
   paintOwnWords(ctx, face.label, face.style, "Label", {
     box,
@@ -597,10 +618,8 @@ function paintGroup(
   box: FaceBox,
   look: CardLook,
 ) {
-  paintChrome(ctx, face.style, box, look, {
-    outline: shapeOutline("rect", box.width, box.height, look.shapeRadius),
-    raised: false,
-  });
+  const outline = shapeOutline("rect", box.width, box.height, look.shapeRadius);
+  paintChrome(ctx, face.style, box, look, outline);
   if (!hasText(face.label)) return;
   paintOwnWords(ctx, face.label, face.style, null, {
     box,
@@ -615,7 +634,6 @@ function paintGroup(
  */
 function paintMarks(ctx: Ctx, item: CanvasNode, style: ItemPaint, box: FaceBox, look: CardLook) {
   const { chrome } = style;
-  if (chrome === null) return;
   const color = toneColor(look, lineTone(chrome, box));
   const width = Math.max(chrome.outline?.width ?? 0, 1);
   for (const mark of itemMarks(item, box.width, box.height, style)) {
@@ -643,41 +661,51 @@ function paintPath(
   box: FaceBox,
   look: CardLook,
 ) {
-  paintChrome(ctx, face.style, box, look, {
-    outline: itemOutline(face.path, box.width, box.height, 0),
-    raised: false,
-  });
+  paintChrome(ctx, face.style, box, look, itemOutline(face.path, box.width, box.height, 0));
   paintMarks(ctx, face.path, face.style, box, look);
 }
 
 /**
- * An image: its picture filling the card, cropped to cover it as the 2D
- * `<img>` is (`object-cover`), under the card's hairline; while it loads, or
- * when its asset is gone, a plain card saying so.
+ * An image: its picture covering its card inside the outline
+ * (`pictureBox`) and rounded with it, cropped as the 2D `<img>` is
+ * (`object-cover`); a card with nothing on it while it loads.
  */
 function paintImage(
   ctx: Ctx,
-  face: Extract<CardFace, { kind: "image" }>,
+  { picture, style }: Extract<CardFace, { kind: "image" }>,
   box: FaceBox,
   look: CardLook,
 ) {
-  const { picture } = face;
-  if (picture.state !== "ready") {
-    const label = picture.state === "missing" ? "missing image" : "";
-    paintPlain(ctx, label, box, look, over(look, look.ink, 0.4));
-    return;
-  }
+  paintChrome(ctx, style, box, look, cardOutline(box, look));
+  if (picture.state !== "ready") return;
+  const room = pictureBox(box, look.radius);
   const { naturalWidth: width, naturalHeight: height } = picture.image;
-  const scale = Math.max(box.width / Math.max(1, width), box.height / Math.max(1, height));
+  const scale = Math.max(room.width / Math.max(1, width), room.height / Math.max(1, height));
   const [w, h] = [width * scale, height * scale];
   ctx.save();
-  roundedRect(ctx, box.width, box.height, look.shapeRadius);
-  ctx.fillStyle = look.face;
-  ctx.fill();
+  ctx.translate(room.x, room.y);
+  roundedRect(ctx, room.width, room.height, room.radius);
   ctx.clip();
-  ctx.drawImage(picture.image, (box.width - w) / 2, (box.height - h) / 2, w, h);
+  ctx.drawImage(picture.image, (room.width - w) / 2, (room.height - h) / 2, w, h);
   ctx.restore();
-  paintOutline(ctx, box, look, look.shapeRadius, over(look, look.ink, 0.12));
+}
+
+/** A card with nothing of its own to show: why, on one line where a card's words start. */
+function paintBare(
+  ctx: Ctx,
+  face: Extract<CardFace, { kind: "bare" }>,
+  box: FaceBox,
+  look: CardLook,
+) {
+  paintChrome(ctx, face.style, box, look, cardOutline(box, look));
+  const size = look.steps["--type-label"];
+  setFont(ctx, look.faces.sans, size);
+  const { words, ink, state } = face.says;
+  ctx.fillStyle = toneColor(look, ink);
+  const [line = ""] = wrapText(ctx, words, Math.max(20, box.width - PAD * 2), 1);
+  const leading = size * BARE_LEADING;
+  paintLines(ctx, [line], PAD, PAD, leading);
+  if (state === "gone") strike(ctx, line, PAD, PAD + leading / 2, size);
 }
 
 /** The words a face shows, as a standing label says them; an image says none. */
@@ -693,17 +721,12 @@ export function faceWords(face: CardFace): string {
       return face.title;
     case "shape":
     case "group":
-    case "missing":
-    case "other":
       return face.label;
+    case "bare":
+      return face.says.words;
     default:
       return "";
   }
-}
-
-/** How a face's look paints it, or null for a face that has none of its own (`CardFace`). */
-export function faceLook(face: CardFace): ItemPaint | null {
-  return "style" in face ? face.style : null;
 }
 
 /** How a label sets words its look says nothing of: the UI step and face, centred. */
@@ -727,8 +750,8 @@ function placed(at: CanvasAlign | CanvasVAlign, room: number, length: number): n
  * are (`itemPaint`: their face and step, aligned across and placed up and
  * down a box of the face's size) in its words' ink, on a pill of card stock
  * so it reads over whatever is behind it — a solid's body is its surface,
- * so the label paints no card. A face with no look of its own is set at
- * the UI step, centred. Selected, the pill wears the selection ring.
+ * so the label paints no card. Words that are not the item's own are set
+ * at the UI step, centred. Selected, the pill wears the selection ring.
  * Nothing at all for no words.
  */
 export function paintLabel(
@@ -736,10 +759,10 @@ export function paintLabel(
   words: string,
   box: FaceBox,
   look: CardLook,
-  style: ItemPaint | null,
+  style: ItemPaint,
 ): void {
   if (!hasText(words)) return;
-  const set = style?.words ?? LABEL_WORDS;
+  const set = style.words ?? LABEL_WORDS;
   const size = look.steps[set.step];
   setFont(ctx, look.faces[set.font], size, 500);
   const line = size * 1.4;
@@ -761,7 +784,7 @@ export function paintLabel(
     over(look, look.ink, 0.14),
   );
   ctx.restore();
-  ctx.fillStyle = style === null ? over(look, look.ink, 0.88) : toneColor(look, style.ink.words);
+  ctx.fillStyle = toneColor(look, style.ink.words);
   const align = TEXT_ALIGNS[set.align];
   ctx.textAlign = align;
   const x =
@@ -772,14 +795,6 @@ export function paintLabel(
         : left + pill.width / 2;
   paintLines(ctx, lines, x, top + PAD / 2, line);
   ctx.textAlign = "left";
-}
-
-function paintPlain(ctx: Ctx, label: string, box: FaceBox, look: CardLook, ink: string) {
-  paintSurface(ctx, box, look, look.radius);
-  const size = look.steps["--type-label"];
-  setFont(ctx, look.faces.sans, size);
-  ctx.fillStyle = ink;
-  paintLines(ctx, [label], PAD, PAD / 2, size * 1.8);
 }
 
 /** Paint `face` for a card of `box`'s size into `ctx`, whose origin is the card's corner. */
@@ -806,11 +821,8 @@ export function paintCardFace(ctx: Ctx, face: CardFace, box: FaceBox, look: Card
     case "image":
       paintImage(ctx, face, box, look);
       break;
-    case "missing":
-      paintPlain(ctx, face.label, box, look, look.danger);
-      break;
-    case "other":
-      paintPlain(ctx, face.label, box, look, over(look, look.ink, 0.4));
+    case "bare":
+      paintBare(ctx, face, box, look);
       break;
     default:
       break;

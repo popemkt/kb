@@ -5,53 +5,50 @@ import {
   isKbOrigin,
   orderedPoints,
   orderedRoles,
-  servedHostModule,
   type ExtensionReport,
 } from "@kb/contracts";
 import {
   browserHost,
   invokeAction,
+  nameIn,
   PAGE_FAMILY_KERNEL,
   subscribeUiKernel,
   uiKernelReader,
+  useSchema,
 } from "@kb/ui-sdk";
-import { atlasPoints, type AtlasPoint } from "./model";
-
-interface AtlasPlugin {
-  readonly name: string;
-  readonly label: string;
-  /** Whether it is the person's own: a repository, linked or installed extension. */
-  readonly added: boolean;
-}
-
-/** What a plugin is called: its extension's label, or kb where it is part of the shell. */
-export function pluginName(plugins: AtlasReading["plugins"]): (plugin: string) => string {
-  return (plugin) => (plugin === "core" ? "kb" : (plugins.get(plugin)?.label ?? "kb"));
-}
+import { atlasPoints, fillName, SHELL, type AtlasPoint, type Fill } from "./model";
 
 export interface AtlasReading {
   readonly points: readonly AtlasPoint[];
   readonly roles: ExtensionReport["roles"];
-  readonly plugins: ReadonlyMap<string, AtlasPlugin>;
+  /** What a plugin is called: its extension's label, or kb where it is part of the shell. */
+  readonly labelOf: (plugin: string) => string;
+  /** What a plugin is for, as its declaration says it. */
+  readonly aboutOf: (plugin: string) => string | undefined;
+  /** What a person calls a contribution. */
+  readonly nameOf: (fill: Fill) => string;
+  /** Whether a plugin is the person's own: a repository, linked or installed extension. */
+  readonly isAdded: (plugin: string | null) => boolean;
+  /** What this page serves extensions, by specifier: where the key of a point is; empty until read. */
+  readonly served: Readonly<Record<string, unknown>>;
   /** Why the server's half is missing, when it is. */
   readonly problem: string | null;
 }
 
-type Server = { readonly report: ExtensionReport } | { readonly problem: string } | null;
+type Server = { readonly report: ExtensionReport } | { readonly problem: string };
 
 async function readServer(): Promise<Server> {
-  const receipt = await invokeAction("extension.list");
-  if (receipt.status === "failed") return { problem: receipt.message };
-  const parsed = ExtensionReportSchema.safeParse(receipt.output);
-  return parsed.success ? { report: parsed.data } : { problem: parsed.error.message };
+  try {
+    const receipt = await invokeAction("extension.list");
+    if (receipt.status === "failed") return { problem: receipt.message };
+    const parsed = ExtensionReportSchema.safeParse(receipt.output);
+    return parsed.success ? { report: parsed.data } : { problem: parsed.error.message };
+  } catch (error) {
+    return { problem: String(error) };
+  }
 }
 
-/** What this page serves extensions: the modules an extension imports kb from. */
-export function servedModules(): Readonly<Record<string, unknown>> {
-  return Object.fromEntries(
-    ["kb-ext-sdk", "kb-ext-sdk/page"].map((id) => [id, servedHostModule(id)]),
-  );
-}
+const NOTHING_SERVED: AtlasReading["served"] = {};
 
 // GAP [[01MAMF2K3HRTV0MBSWH2YYKBJN]] a point is read from the kernels, not from a node.
 /** The page kernel's own points and roles, read once for each version of it. */
@@ -67,32 +64,53 @@ function pageHalf(): ReturnType<typeof readPage> {
 }
 
 export function useAtlas(): AtlasReading {
-  const [server, setServer] = useState<Server>(null);
+  const [server, setServer] = useState<Server | null>(null);
+  const [served, setServed] = useState(NOTHING_SERVED);
+  useEffect(() => {
+    const report = browserHost().serverReading(readServer, setServer, (next) => "problem" in next);
+    void report.ask();
+    return report.follow();
+  }, []);
   useEffect(() => {
     let live = true;
     const read = async () => {
-      const next = await readServer().catch((error: unknown) => ({ problem: String(error) }));
-      if (live) setServer(next);
+      // A chunk that does not arrive is the page's to say (`lib/stale-build`).
+      const next = await browserHost()
+        .servedModules()
+        .catch(() => NOTHING_SERVED);
+      if (live) setServed(next);
     };
     void read();
-    const unsubscribe = browserHost().subscribeManifest(() => void read());
     return () => {
       live = false;
-      unsubscribe();
     };
   }, []);
   const page = useSyncExternalStore(subscribeUiKernel, pageHalf, pageHalf);
+  const schema = useSchema();
   return useMemo(() => {
     const report = server !== null && "report" in server ? server.report : null;
+    const extensions = new Map(
+      (report?.extensions ?? [])
+        .filter(({ name, shadowed }) => shadowed === undefined && name !== SHELL)
+        .map((row) => [row.name, row]),
+    );
     return {
-      points: atlasPoints([...(report?.points ?? []), ...page.points]),
-      roles: [...(report?.roles ?? []), ...page.roles],
-      plugins: new Map(
-        (report?.extensions ?? [])
-          .filter((row) => row.shadowed === undefined)
-          .map(({ name, label, origin }) => [name, { name, label, added: !isKbOrigin(origin) }]),
+      points: atlasPoints([...(report?.points ?? []), ...page.points], (name) =>
+        extensions.has(name),
       ),
+      roles: [...(report?.roles ?? []), ...page.roles],
+      labelOf: (plugin) => extensions.get(plugin)?.label ?? "kb",
+      aboutOf: (plugin) =>
+        plugin === SHELL
+          ? "The app itself: the page, its shell and its own actions."
+          : extensions.get(plugin)?.manifest?.description,
+      nameOf: (fill) => fillName(fill, (id) => (schema.has(id) ? nameIn(schema, id) : undefined)),
+      isAdded: (plugin) => {
+        const row = extensions.get(plugin ?? SHELL);
+        return row !== undefined && !isKbOrigin(row.origin);
+      },
+      served,
       problem: server !== null && "problem" in server ? server.problem : null,
     };
-  }, [server, page]);
+  }, [server, page, schema, served]);
 }

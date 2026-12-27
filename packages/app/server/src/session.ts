@@ -6,11 +6,7 @@ import {
   type Embedding,
   ClientMessageSchema,
   NO_EMBEDDING,
-  GraphSnapshotSchema,
-  WireNodeSchema,
-  type GraphSnapshot,
   type ServerMessage,
-  type WireNode,
   VIRTUAL_ORIGIN,
   WIRE_PROTOCOL,
   personOnWire,
@@ -19,6 +15,7 @@ import {
 import type { KbNode, KbTx } from "@kb/model";
 import { bunFileSystemLayer } from "@kb/runtime";
 import { keepCapture } from "@kb/workspace-fs";
+import { VersionedJson } from "./delivery.ts";
 import type { Caller } from "./guard.ts";
 import { ScreenHub } from "./screens.ts";
 
@@ -84,9 +81,7 @@ interface QueryGroup {
 
 type QueryAnswer = { ok: true; answer: HashedAnswer } | { ok: false; message: string };
 
-function toWireNode(node: KbNode): WireNode {
-  return WireNodeSchema.parse(node);
-}
+const byId = (a: KbNode, b: KbNode): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 export function rowsHash(rows: unknown[][]): string {
   return String(Bun.hash(JSON.stringify(rows)));
@@ -128,23 +123,21 @@ export function rowsHash(rows: unknown[][]): string {
  * connection it came from as its peer, and a close reaches every channel.
  * The hub knows no channel by name.
  */
-/**
- * The graph as one state of a session sends it: the snapshot, its JSON, and
- * the version that names it, unique across server processes (a restart
- * starts generations over).
- */
-export interface KeptGraph {
-  readonly snapshot: GraphSnapshot;
-  readonly json: string;
-  readonly version: string;
-}
-
 export class SubscriptionHub {
   private clients = new Map<string, ClientState>();
   private queries = new Map<string, QueryGroup>();
   /** This hub, among every hub a root has had: what keeps a version from naming two graphs. */
   private readonly instance = crypto.randomUUID();
-  private kept: { readonly at: string; readonly graph: KeptGraph } | null = null;
+  private kept: VersionedJson | null = null;
+  /** How often the manifest moved under this hub ({@link manifestChanged}). */
+  private manifests = 0;
+  /**
+   * Each node's JSON, from when the graph was sent with it. A write replaces
+   * a node, so a graph sent after an edit writes out what the edit wrote and
+   * joins the rest; {@link publish} forgets the text of a node its writer
+   * changed in place.
+   */
+  private readonly texts = new WeakMap<KbNode, string>();
   private ctx: KbContext;
   private readonly channels: ChannelDirectory;
   /** What an app that frames the page may have, which each connection is told. */
@@ -183,11 +176,22 @@ export class SubscriptionHub {
     Effect.runFork(this.screens.dispose());
   }
 
+  /**
+   * The manifest this server stands at, by name: another one after each
+   * {@link manifestChanged}, and in another server process.
+   */
+  get manifest(): string {
+    return `${this.instance}.${this.manifests}`;
+  }
+
   /** Runtime definitions moved without a node delta; answers still follow the index. */
   manifestChanged(): Effect.Effect<void> {
-    return this.broadcast({ op: "manifest-changed" }).pipe(
-      Effect.andThen(this.publishRows(this.ctx.log.head)),
-    );
+    return Effect.suspend(() => {
+      this.manifests += 1;
+      return this.broadcast({ op: "manifest-changed", manifest: this.manifest }).pipe(
+        Effect.andThen(this.publishRows(this.ctx.log.head)),
+      );
+    });
   }
 
   /**
@@ -214,31 +218,39 @@ export class SubscriptionHub {
     return this.clients.size;
   }
 
-  get snapshot(): GraphSnapshot {
-    return this.graph.snapshot;
-  }
-
   /**
-   * The graph as `GET /api/graph` sends it, built once per state of the
-   * session: the index's generation (which every change to the node set
+   * The graph as `GET /api/graph` sends it (`GraphSnapshot`), at the state of
+   * the session: the index's generation (which every change to the node set
    * bumps, virtual nodes included) and the log's head (the `rev` it names).
    * Nothing else moves it, so a reload, a second tab or a resync is answered
-   * from here, and its `version` is an entity tag a client can revalidate.
+   * from what was made for the first. Its version is unique across server
+   * processes too (a restart starts generations over).
+   *
+   * Its nodes are not checked against the wire's schema: a store decodes
+   * every node it reads, and the client checks what it is sent.
    */
-  get graph(): KeptGraph {
-    const at = `${this.ctx.index.generation}.${this.ctx.log.head}`;
-    if (this.kept?.at === at) return this.kept.graph;
-    const nodes = [...this.ctx.index.allNodes()].toSorted((a, b) =>
-      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-    );
-    const snapshot = GraphSnapshotSchema.parse({
-      rev: this.ctx.log.head,
-      nodes: nodes.map(toWireNode),
-      virtual: nodes.filter((node) => this.ctx.index.isVirtual(node.id)).map((node) => node.id),
-    });
-    const graph = { snapshot, json: JSON.stringify(snapshot), version: `${this.instance}.${at}` };
-    this.kept = { at, graph };
-    return graph;
+  get graph(): VersionedJson {
+    const version = `${this.instance}.${this.ctx.index.generation}.${this.ctx.log.head}`;
+    if (this.kept?.version !== version) {
+      this.kept = new VersionedJson(version, () => this.graphText());
+    }
+    return this.kept;
+  }
+
+  private graphText(): string {
+    const nodes = [...this.ctx.index.allNodes()].toSorted(byId);
+    const texts = nodes.map((node) => this.wireText(node));
+    const virtual = nodes.filter(({ id }) => this.ctx.index.isVirtual(id)).map(({ id }) => id);
+    return `{"rev":${this.ctx.log.head},"nodes":[${texts.join(",")}],"virtual":${JSON.stringify(virtual)}}`;
+  }
+
+  private wireText(node: KbNode): string {
+    let text = this.texts.get(node);
+    if (text === undefined) {
+      text = JSON.stringify(node);
+      this.texts.set(node, text);
+    }
+    return text;
   }
 
   /**
@@ -250,7 +262,12 @@ export class SubscriptionHub {
     this.forgetSubscriptions(clientId);
     this.clients.set(clientId, { send, deliver, caller, watchTx: false, subs: new Map() });
     const greeting: ServerMessage[] = [
-      { op: "hello", rev: this.ctx.log.head, protocol: WIRE_PROTOCOL },
+      {
+        op: "hello",
+        rev: this.ctx.log.head,
+        protocol: WIRE_PROTOCOL,
+        manifest: this.manifest,
+      },
       {
         op: "person",
         person: caller.person === null ? null : personOnWire(caller.person),
@@ -440,6 +457,8 @@ export class SubscriptionHub {
         // The frames themselves, not a nudge to refetch: a client that missed
         // three edits should receive three edits. Sent regardless of
         // `watchTx`, because asking is the opt-in.
+        // GAP [[01MAQ6JC57A5604DSCYP2A238B]]: the rev is a number alone, so
+        // over a store that replaced the client's it can answer with frames.
         const caught = this.ctx.log.since(msg.rev);
         if (caught === "snapshot-required") {
           return client.send(JSON.stringify({ op: "snapshot-required", head: this.ctx.log.head }));
@@ -471,7 +490,7 @@ export class SubscriptionHub {
     const frame: ServerMessage = {
       op: "tx",
       rev: tx.rev,
-      upserts: tx.ops.upserts.map(toWireNode),
+      upserts: tx.ops.upserts,
       deletes: tx.ops.deletes,
       ...(tx.origin === VIRTUAL_ORIGIN ? { virtual: true as const } : {}),
     };
@@ -487,6 +506,11 @@ export class SubscriptionHub {
    * that joined after the index moved and already saw the new rows.
    */
   private publish(tx: KbTx): Effect.Effect<void> {
+    // A writer may commit the very node the graph holds, changed in place.
+    for (const { id } of tx.ops.upserts) {
+      const held = this.ctx.index.getNode(id);
+      if (held !== undefined) this.texts.delete(held);
+    }
     const payload = this.txFrame(tx);
     const sends: Effect.Effect<void>[] = [];
 

@@ -7,7 +7,15 @@
  */
 import { writeHtml } from "./html.ts";
 import { readJson, writeJson } from "./json.ts";
-import { LOOSE, PLAIN, parseOutline, type OutlineItem, type OutlineParse } from "./outline.ts";
+import {
+  LOOSE,
+  PLAIN,
+  STRICT,
+  parseOutline,
+  type NamesSomething,
+  type OutlineItem,
+  type OutlineParse,
+} from "./outline.ts";
 import { writeGrammar, writePlain, type WriteOptions } from "./write.ts";
 
 /** Every format's id, in the order a person is offered them. */
@@ -18,11 +26,17 @@ export interface OutlineFormat {
   readonly id: OutlineFormatId;
   readonly label: string;
   readonly mediaType: string;
-  readonly read?: (source: string) => OutlineParse;
+  /**
+   * The tree a text holds. Handed `names`, a mark that names nothing stays as
+   * the words it is written in; JSON has none, as its tags and fields are not
+   * written in its text.
+   */
+  readonly read?: (source: string, names?: NamesSomething) => OutlineParse;
   readonly write: (items: readonly OutlineItem[], options: WriteOptions) => string;
 }
 
-const readLoose = (source: string): OutlineParse => parseOutline(source, LOOSE);
+const readLoose = (source: string, names?: NamesSomething): OutlineParse =>
+  parseOutline(source, LOOSE, names);
 
 export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
   {
@@ -30,7 +44,8 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
     label: "Markdown",
     mediaType: "text/markdown",
     read: readLoose,
-    write: (items, options) => writeGrammar(items, { fields: "items", breaks: "lines" }, options),
+    write: (items, options) =>
+      writeGrammar(items, { documents: "verbatim", fields: "items", breaks: "lines" }, options),
   },
   {
     id: "plain",
@@ -44,9 +59,13 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
     id: "tana",
     label: "Tana Paste",
     mediaType: "text/plain",
-    read: parseOutline,
+    read: (source, names) => parseOutline(source, STRICT, names),
     write: (items, options) =>
-      writeGrammar(items, { header: "%%tana%%", fields: "items", breaks: "space" }, options),
+      writeGrammar(
+        items,
+        { header: "%%tana%%", documents: "items", fields: "items", breaks: "space" },
+        options,
+      ),
   },
   {
     id: "logseq",
@@ -54,7 +73,7 @@ export const OUTLINE_FORMATS: readonly OutlineFormat[] = [
     mediaType: "text/markdown",
     read: readLoose,
     write: (items, options) =>
-      writeGrammar(items, { fields: "properties", breaks: "lines" }, options),
+      writeGrammar(items, { documents: "items", fields: "properties", breaks: "lines" }, options),
   },
   { id: "json", label: "JSON", mediaType: "application/json", read: readJson, write: writeJson },
 ];

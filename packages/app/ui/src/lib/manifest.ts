@@ -1,13 +1,14 @@
 /**
  * What the server says it loaded: its `kb.manifest`, read once a server
- * answers and again whenever the page asks (DESIGN.md → Extension families).
+ * answers and again when the server stands at another one
+ * (DESIGN-UI.md → Delivery, "Asked early, and once") or the page changed it.
  * The page follows it twice: its view catalog is the server's
  * (`lib/view-catalog.ts`), and its extensions are the ones the server
  * reports (`ui-plugins.ts`).
  *
- * Until a server answers — an offline page on its fixtures, or before the
- * manifest arrives — there is no manifest, and each reader falls back to the
- * page being its own server.
+ * Until a server answers — a page on its demo graph, or before the manifest
+ * arrives — there is no manifest, and each reader falls back to the page
+ * being its own server.
  */
 import type { DecidedEntry, ExtensionRow } from "@kb/contracts";
 import { kbManifestDef } from "@kb/operations";
@@ -26,11 +27,21 @@ export interface ServedManifest {
 }
 
 let served: ServedManifest | null = null;
+/** Which manifest {@link served} is, as the server named it; undefined when it named none, or the last read failed. */
+let version: string | undefined;
 const listeners = new Set<() => void>();
 
 /** The server's manifest now; null while no server has answered. */
 export function servedManifest(): ServedManifest | null {
   return served;
+}
+
+/**
+ * Whether the server lists the action `id` as one that only reads. One it
+ * does not list, and any while no manifest was read, is taken for a write.
+ */
+export function servedAsRead(id: string): boolean {
+  return served?.actions?.find((action) => action.id === id)?.mode.kind === "read";
 }
 
 /** Called whenever the server's manifest is read again. */
@@ -47,18 +58,24 @@ function setServedManifest(next: ServedManifest): void {
   for (const listener of listeners) listener();
 }
 
-/** What the server answered when asked for its manifest: the part the page follows, or why there is none. */
-export type ManifestRead = { readonly manifest: ServedManifest } | { readonly problem: string };
+/**
+ * What the server answered when asked for its manifest: the part the page
+ * follows and which manifest that is, or why there is none.
+ */
+export type ManifestRead =
+  | { readonly manifest: ServedManifest; readonly version?: string | undefined }
+  | { readonly problem: string };
 
 /**
  * Ask the server what it loaded, without following the answer or saying
  * anything about it yet. The boot asks this beside the graph, and only
- * once the graph came from a server does it follow the answer, or log why
- * there is none ({@link loadManifest}); offline, the read is dropped
- * unheard (`components/App.tsx`).
+ * once the graph came does it follow the answer, or log why there is none
+ * ({@link loadManifest}); without a graph, the read is dropped unheard
+ * (`components/App.tsx`). The page draws no form from an action's schema, so
+ * it asks for none (`schemas`).
  */
 export async function readManifest(): Promise<ManifestRead> {
-  const response = await postAction({ id: kbManifestDef.id, input: {} }).catch(
+  const response = await postAction({ id: kbManifestDef.id, input: { schemas: false } }).catch(
     (error: unknown) => ({ unreachable: String(error) }) as const,
   );
   if ("unreachable" in response)
@@ -69,7 +86,7 @@ export async function readManifest(): Promise<ManifestRead> {
   if (!manifest.success) {
     return { problem: `kb.manifest answered in another shape: ${manifest.error.message}` };
   }
-  return { manifest: manifest.data };
+  return { manifest: manifest.data, version: response.manifest };
 }
 
 /**
@@ -82,9 +99,22 @@ export const loadManifest = latestRead(
   (answered) => {
     if ("problem" in answered) {
       logWarn(`[kb/manifest] ${answered.problem}`);
+      version = undefined;
       // Keep the last catalog for display, but an unreadable approval ledger
       // cannot continue authorizing stored replacements.
       if (served !== null) setServedManifest({ ...served, trusted: undefined });
-    } else setServedManifest(answered.manifest);
+    } else {
+      version = answered.version;
+      setServedManifest(answered.manifest);
+    }
   },
 );
+
+/**
+ * The server stands at the manifest it names `current`: read it, unless it
+ * is the one the page holds. One the server gives no name is read whenever
+ * it is told of.
+ */
+export async function followManifest(current: string | undefined): Promise<void> {
+  if (current === undefined || current !== version) await loadManifest();
+}

@@ -32,7 +32,7 @@ import {
   type ItemPaint,
 } from "@kb/canvas";
 import { paintPlanes } from "./canvas-camera";
-import { cardFaceOf, faceLook, faceWords, paintLabel, type CardLook } from "./canvas-card-face";
+import { cardFaceOf, faceWords, paintLabel, type CardLook } from "./canvas-card-face";
 import type { FacePicture } from "./canvas-face-pictures";
 import type { CanvasSceneContent } from "./canvas-scene-content";
 import { faceDensity } from "./canvas-scene-items";
@@ -87,7 +87,7 @@ export class LabelLayer {
       label.box = boxFrame(item, z);
       const face = cardFaceOf(item, content.nodes, NO_PICTURE);
       const words = faceWords(face);
-      const style = faceLook(face);
+      const { style } = face;
       const selected = content.selection.nodeIds.has(item.id);
       const version = JSON.stringify([selected, item.width, item.height, style, words]);
       if (label.version !== version) this.paint(label, { words, style }, selected, version);
@@ -160,7 +160,7 @@ export class LabelLayer {
 
   private paint(
     label: Label,
-    { words, style }: { readonly words: string; readonly style: ItemPaint | null },
+    { words, style }: { readonly words: string; readonly style: ItemPaint },
     selected: boolean,
     version: string,
   ): void {
@@ -188,7 +188,7 @@ export class LabelLayer {
       paintLabel(ctx, words, { width, height, selected }, this.look, style);
     }
     // Its look's opacity, once: the pill's own alpha is in the map.
-    label.material.opacity = style?.opacity ?? 1;
+    label.material.opacity = style.opacity;
     label.painted.needsUpdate = true;
     label.version = version;
   }

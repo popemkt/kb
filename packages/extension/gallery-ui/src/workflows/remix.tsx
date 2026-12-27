@@ -19,7 +19,7 @@ import {
   type GraphNode,
   type WorkflowParams,
 } from "@kb/gallery";
-import { assetSrcUrl, cn, useNodes } from "@kb/ui-sdk";
+import { assetSrcUrl, cn, EnumSelect, useNodes } from "@kb/ui-sdk";
 import { updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
 import { Tabs } from "../tabs";
@@ -34,10 +34,10 @@ import {
 } from "./remix-model.ts";
 
 const BUTTON =
-  "rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5 disabled:opacity-50";
+  "rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5 disabled:kb-idle";
 const FIELD =
-  "w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85";
-const HEADING = "text-label text-foreground/45";
+  "w-full min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground";
+const HEADING = "text-label text-faint-foreground";
 
 /** At most this many sources mix; the table stays readable on a phone. */
 const MAX_SOURCES = 3;
@@ -81,10 +81,10 @@ function SourcePicker({
       aria-pressed={chosen.includes(node.id)}
       disabled={full && !chosen.includes(node.id)}
       className={cn(
-        "rounded-md border px-2 py-0.5 text-label disabled:opacity-40",
+        "rounded-md border px-2 py-0.5 text-label disabled:kb-idle",
         chosen.includes(node.id)
           ? "border-primary/40 bg-primary/10 text-primary"
-          : "border-border text-foreground/65 hover:bg-foreground/5",
+          : "border-border text-muted-foreground hover:bg-foreground/5",
       )}
       onClick={() => onToggle(node)}
     >
@@ -96,7 +96,7 @@ function SourcePicker({
       <span className={HEADING}>
         Choose two or three sources ({chosen.length} of {MAX_SOURCES})
       </span>
-      <p className="text-label text-foreground/50">
+      <p className="text-label text-faint-foreground">
         Then take each axis from the one you choose: the lighting of one, the palette of another.
         Looks and visuals both count.
       </p>
@@ -146,7 +146,7 @@ function CoverTile({
       aria-pressed={chosen}
       disabled={disabled}
       title={visual.text}
-      className="flex min-w-0 flex-col text-left disabled:opacity-40"
+      className="flex min-w-0 flex-col text-left disabled:kb-idle"
       onClick={onPick}
     >
       <span
@@ -158,7 +158,7 @@ function CoverTile({
         )}
       >
         {cover === null ? (
-          <span className="flex h-full items-center justify-center text-label text-foreground/35">
+          <span className="flex h-full items-center justify-center text-label text-faint-foreground">
             No image
           </span>
         ) : (
@@ -170,7 +170,7 @@ function CoverTile({
           />
         )}
       </span>
-      <span className="truncate pt-0.5 text-label text-foreground/60">{visual.text}</span>
+      <span className="truncate pt-0.5 text-label text-faint-foreground">{visual.text}</span>
     </button>
   );
 }
@@ -204,8 +204,8 @@ function AxisRow({
         onChange={() => onChoose(index)}
       />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-label text-foreground/55">{title}</span>
-        <span className="text-meta break-words text-foreground/80">
+        <span className="truncate text-label text-faint-foreground">{title}</span>
+        <span className="text-meta break-words text-muted-foreground">
           {styles.length === 0 ? "—" : styles.join(", ")}
         </span>
       </span>
@@ -213,7 +213,7 @@ function AxisRow({
   );
   return (
     <fieldset className="flex flex-col gap-1">
-      <legend className="pb-1 text-meta font-medium text-foreground/75">{label}</legend>
+      <legend className="pb-1 text-meta font-medium text-foreground">{label}</legend>
       <div className="flex flex-col gap-1 sm:flex-row">
         {sources.map((source, i) =>
           option(
@@ -239,7 +239,7 @@ function MixTable({
   const [choices, setChoices] = useState<RemixChoices>(() => defaultChoices(rows));
   if (rows.length === 0) {
     return (
-      <p className="text-meta text-foreground/45">
+      <p className="text-meta text-faint-foreground">
         These sources have no styles yet: give them styles in Capture or Browse to mix them.
       </p>
     );
@@ -310,7 +310,7 @@ function Mix({
       {sources.length >= 2 ? (
         <MixTable key={chosen.join("|")} frame={frame} sources={sources} />
       ) : (
-        <p className="text-meta text-foreground/45">Choose at least two sources to mix.</p>
+        <p className="text-meta text-faint-foreground">Choose at least two sources to mix.</p>
       )}
     </div>
   );
@@ -339,17 +339,18 @@ function Vary({
     <section data-testid="gallery-vary" className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span className={HEADING}>Vary</span>
-        <select value={base} className={FIELD} onChange={(e) => setBase(e.target.value)}>
-          <option value={DRAFT_SOURCE}>The look being made</option>
-          {looks.map((l) => (
-            <option key={l.id} value={l.id}>
-              {nameOf(lookOf(l, frame.node))}
-            </option>
-          ))}
-        </select>
+        <EnumSelect
+          value={base}
+          className={FIELD}
+          options={[
+            { value: DRAFT_SOURCE, label: "The look being made" },
+            ...looks.map((l) => ({ value: l.id, label: nameOf(lookOf(l, frame.node)) })),
+          ]}
+          onChange={setBase}
+        />
       </label>
       {groups.length === 0 && (
-        <p className="text-meta text-foreground/45">
+        <p className="text-meta text-faint-foreground">
           Nothing to vary: choose styles that sit under a facet with siblings.
         </p>
       )}

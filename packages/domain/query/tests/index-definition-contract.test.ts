@@ -1,7 +1,7 @@
 /** The full query-index port owns replacing a runtime's derived definition. */
 import { describe, expect, test } from "bun:test";
 import type { KbNode } from "@kb/model";
-import { DatascriptIndex, derivedWith, type DerivedRef, type KbIndex } from "@kb/query";
+import { GraphIndex, derivedWith, type DerivedRef, type KbIndex } from "@kb/query";
 const node = (id: string, props: KbNode["props"] = {}): KbNode => ({
   id,
   text: id,
@@ -13,7 +13,7 @@ const node = (id: string, props: KbNode["props"] = {}): KbNode => ({
 const implementations: {
   name: string;
   make: (nodes: readonly KbNode[], derived: readonly DerivedRef[]) => KbIndex;
-}[] = [{ name: "DataScript", make: (nodes, derived) => new DatascriptIndex(nodes, { derived }) }];
+}[] = [{ name: "GraphIndex", make: (nodes, derived) => new GraphIndex(nodes, { derived }) }];
 const mentions =
   "[:find ?id ?target :where [?n :node/id ?id] [?n :node/mentions ?t] [?t :node/id ?target]]";
 const ordered = (rows: unknown[][]) => rows.map((row) => JSON.stringify(row)).toSorted();

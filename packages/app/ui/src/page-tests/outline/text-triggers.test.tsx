@@ -14,9 +14,11 @@ import { fieldTypeValue, isContextualRef, parseDateInput, present, SYSTEM_IDS } 
 import { definePlugin } from "@kb/plugin";
 import {
   browserHost,
+  CaptureTargetService,
   type CommandContext,
   CommandPoint,
   DateTargetService,
+  getCaretSerializedOffset,
   nodeMenu,
   outlineInstanceKey,
   projectedRowKey,
@@ -46,14 +48,33 @@ const textOf = (id: string) => outlineNodes().get(id)?.text;
 const propOf = (id: string, field: string) =>
   useGraphStore.getState().wireNodes.find((n) => n.id === id)?.props[field] ?? [];
 
-/** Days, as far as a date's node goes: every date leads to `days.<date>`. */
-const days = bundledPlugin(
-  daysExtension,
-  definePlugin({
-    name: "days",
-    apply: (ctx) => ctx.provide(DateTargetService, (date) => Promise.resolve(`days.${date}`)),
-  }),
-);
+/** Days, as far as a date's node goes: every date leads to `to(date)`. */
+const daysTo = (to: (date: string) => string | null) =>
+  bundledPlugin(
+    daysExtension,
+    definePlugin({
+      name: "days",
+      apply: (ctx) => ctx.provide(DateTargetService, (date) => Promise.resolve(to(date))),
+    }),
+  );
+const days = daysTo((date) => `days.${date}`);
+
+/** The nodes named `name`. */
+const named = (name: string) =>
+  useGraphStore.getState().wireNodes.filter((node) => node.text === name);
+
+/** Where captures go in a test: a node of the fixture's. */
+const DAY = "n.root-b";
+
+/** Captures go where `ask` answers, as days sends them to today. */
+const capturesTo = (ask: () => Promise<string>) =>
+  syncPagePlugins([
+    outlineUiPlugin,
+    bundledPlugin(
+      daysExtension,
+      definePlugin({ name: "days", apply: (ctx) => ctx.provide(CaptureTargetService, ask) }),
+    ),
+  ]);
 
 /** A node command, `label`, that runs `run`. */
 const probe = (label: string, run: (ctx: CommandContext) => void | Promise<void>) =>
@@ -153,6 +174,16 @@ describe("triggers in the text", () => {
     return prevented;
   }
 
+  /** Type `text` in `el`, at its end, the caret after it. */
+  const typeOn = (el: HTMLElement, text: string) =>
+    act(async () => {
+      el.append(dom.document.createTextNode(text) as unknown as Node);
+      const selection = dom.document.getSelection();
+      selection.selectAllChildren(el as unknown as never);
+      selection.collapseToEnd();
+      el.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
+    });
+
   describe("#", () => {
     it("offers the tags, and a pick takes the trigger out of the text and tags the row", async () => {
       const el = await typed("Read-only #to");
@@ -180,6 +211,24 @@ describe("triggers in the text", () => {
       );
       await typed("#");
       expect(listed()[0]).toBe("task1 node");
+    });
+
+    it("counts the person's nodes, so a tag only kb's own nodes wear waits to be searched for", async () => {
+      const { wireNodes } = useGraphStore.getState();
+      const [first] = wireNodes;
+      const own = Array.from({ length: 9 }, (_, i) => ({
+        ...present(first, "a node"),
+        id: `sys.shown.${i}`,
+        text: `shown ${i}`,
+        children: [],
+        props: { [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: "sys.tag.calendar" }] },
+      }));
+      useGraphStore.getState().hydrateFromWire([...wireNodes, ...own], 1, "fixtures");
+      await typed("#");
+      expect(listed()).toContain("todo2 nodes");
+      expect(listed().some((label) => label.includes("calendar"))).toBe(false);
+      await typed("#cal");
+      expect(listed()[0]).toBe("calendar0 nodes");
     });
 
     it("makes a tag by the name typed", async () => {
@@ -253,6 +302,28 @@ describe("triggers in the text", () => {
       });
     });
 
+    it("lands in the field when the server answers after the line has gone", async () => {
+      const nodes = rankedFixture().map((node) =>
+        node.id === LINE ? { ...node, text: ">stat" } : node,
+      );
+      useGraphStore.getState().hydrateFromWire(nodes, 1, "api");
+      const reply = Promise.withResolvers<ActionResponse>();
+      setPostAction(async ({ id }) =>
+        id === "node.batch" ? reply.promise : { status: "succeeded", id, rev: 1, output: {} },
+      );
+      const el = await typedOnLine(">stat");
+      await press(el, "Enter");
+      await vi.waitFor(() => expect(outlineNodes().has(LINE)).toBe(false));
+      await act(async () => {
+        reply.resolve({ status: "succeeded", id: "node.batch", rev: 2, output: {} });
+        await waitForBrowserPushes();
+      });
+      await vi.waitFor(() => {
+        const slot = dom.document.activeElement.closest("[data-value-slot]");
+        expect(slot?.closest("[data-field]")?.getAttribute("data-field")).toBe("field.status");
+      });
+    });
+
     it("keeps the parent's existing single field value when picked again", async () => {
       const value = { t: "str", v: "in progress" } as const;
       const nodes = rankedFixture().map((node) => {
@@ -277,7 +348,7 @@ describe("triggers in the text", () => {
     it("focuses the picked field when a different field follows it", async () => {
       const nodes = rankedFixture().flatMap((node) => {
         if (node.id === "field.status") {
-          return [node, { ...node, id: "field.second", text: "second" }];
+          return [node, { ...node, id: "field.tail", text: "tail" }];
         }
         if (node.id !== ABOVE) return [node];
         return [
@@ -285,7 +356,7 @@ describe("triggers in the text", () => {
             ...node,
             props: {
               "field.status": [{ t: "str" as const, v: "doing" }],
-              "field.second": [{ t: "str" as const, v: "another value" }],
+              "field.tail": [{ t: "str" as const, v: "another value" }],
             },
           },
         ];
@@ -293,7 +364,7 @@ describe("triggers in the text", () => {
       useGraphStore.getState().hydrateFromWire(nodes, 1, "fixtures");
       const el = await typedOnLine(">stat");
       const section = present(container.querySelector(`[data-fields-for="${ABOVE}"]`), "fields");
-      const slots = ["status", "second"].map((field) =>
+      const slots = ["status", "tail"].map((field) =>
         present(section.querySelector(`[data-field="field.${field}"] [data-value-slot]`), field),
       );
       expect([...section.querySelectorAll("[data-value-slot]")]).toEqual(slots);
@@ -452,6 +523,30 @@ describe("triggers in the text", () => {
       );
     });
 
+    it("leaves the text as typed when the date leads nowhere after all", async () => {
+      const asked = vi.fn(() => null);
+      syncPagePlugins([outlineUiPlugin, daysTo(asked)]);
+      const el = await typed("Due @tomorrow");
+      const undoBefore = useGraphStore.getState().undoStack.length;
+      await press(el, "Enter");
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      expect(textOf(ROW)).toBe("Due @tomorrow");
+      expect(el.textContent).toBe("Due @tomorrow");
+      expect(useGraphStore.getState().undoStack).toHaveLength(undoBefore);
+    });
+
+    it("offers a new node by a short name, and is text again when a sentence goes on", async () => {
+      await typed("Mail @Nguyen Van An");
+      expect(listed()).toEqual(["Create “Nguyen Van An”"]);
+      const el = await typed("Mail @sam about the zebra crossing");
+      expect(listed()).toEqual([]);
+      const rows = useGraphStore.getState().wireNodes.length;
+      await press(el, "Enter");
+      // Enter is the row's: it makes the next line.
+      await vi.waitFor(() => expect(useGraphStore.getState().wireNodes.length).toBe(rows + 1));
+      expect(textOf(ROW)).toBe("Mail @sam about the zebra crossing");
+    });
+
     it("does not offer the row it is typed in", async () => {
       await typed("Quokka notes @Quokka");
       expect(listed().filter((label) => label.includes("Quokka notes"))).toEqual([]);
@@ -494,15 +589,16 @@ describe("triggers in the text", () => {
     expect(useOutlineStore.getState().activeNodeId).toBe(ROW);
   });
 
+  /** The nodes the open picker offers, by id, and null for the row that makes one. */
+  const offeredIds = () => options().map((option) => option.getAttribute("data-picker-id"));
+
   describe("[[", () => {
-    it("excludes the edited row from matching candidates", async () => {
+    it("does not offer the edited row", async () => {
       await typed("Search jumps [[Search jumps");
-      expect(options().map((option) => option.getAttribute("data-picker-id"))).toEqual([
-        "n.root-b",
-      ]);
+      expect(offeredIds()).toEqual(["n.root-b", null]);
     });
 
-    it("excludes the reference row and its target when editing through it", async () => {
+    it("does not offer the reference row, nor its target, when editing through it", async () => {
       const graph = useGraphStore.getState();
       graph.hydrateFromWire(
         [...graph.wireNodes, ...REF_SEED_WIRES, ctxRefWire("n.ctx", ROW)],
@@ -510,11 +606,9 @@ describe("triggers in the text", () => {
         "fixtures",
       );
       await typed("Search jumps [[Search jumps", "n.ctx", ROW);
-      expect(options().map((option) => option.getAttribute("data-picker-id"))).toEqual([
-        "n.root-b",
-      ]);
+      expect(offeredIds()).toEqual(["n.root-b", null]);
       await typed("Search jumps [[n.ctx", "n.ctx", ROW);
-      expect(options()).toHaveLength(0);
+      expect(offeredIds()).toEqual([null]);
     });
 
     it("offers the nodes matching what follows, and a pick inserts a reference to one", async () => {
@@ -523,6 +617,18 @@ describe("triggers in the text", () => {
       expect(await press(el, "Enter")).toBe(true);
       expect(textOf(ROW)).toBe("See [[n.root-b|Search jumps to matching nodes]]");
       expect(container.querySelector('[role="listbox"]')).toBeNull();
+    });
+
+    it("with nothing typed, leads with the nodes referenced lately, never the page the row is in", async () => {
+      await press(await typed("See [[Search jumps"), "Enter");
+      await press(await typed("See [[Ship kb"), "Enter");
+      const el = await typed("See [[");
+      expect(offeredIds().slice(0, 2)).toEqual(["n.root-a", "n.root-b"]);
+      await press(el, "Enter");
+      expect(textOf(ROW)).toBe("See [[n.root-a|Ship kb ui shell]]");
+      // n.grandchild sits under n.root-a, "Ship kb ui shell".
+      await typed("See [[", "n.grandchild");
+      expect(offeredIds()[0]).toBe("n.root-b");
     });
   });
 
@@ -561,8 +667,18 @@ describe("triggers in the text", () => {
       expect(textOf(ROW)).toBe("x ");
       const { undoStack } = useGraphStore.getState();
       expect(undoStack).toHaveLength(undoBefore + 1);
-      // The step is both writes, sent as one call (`oneWrite`).
-      expect(undoStack.at(-1)?.redo.map((a) => a.id)).toEqual(["node.update", "node.update"]);
+      // The step is both writes: the row's text and its tag.
+      expect(undoStack.at(-1)?.inverse).toEqual([
+        {
+          id: "node.update",
+          input: {
+            id: ROW,
+            text: "x #to",
+            expectedText: "x ",
+            unsetProps: [{ field: SYSTEM_IDS.typeField, value: { t: "ref", v: "tag.todo" } }],
+          },
+        },
+      ]);
 
       await chord(el);
       await vi.waitFor(() => expect(textOf(ROW)).toBe("x #to"));
@@ -637,6 +753,101 @@ describe("triggers in the text", () => {
     });
   });
 
+  describe("a pick makes a node by the name typed", () => {
+    afterEach(() => syncPagePlugins([outlineUiPlugin]));
+
+    for (const opener of ["[[", "@"]) {
+      it(`${opener} : made where captures go, with its reference, in one undo step`, async () => {
+        capturesTo(() => Promise.resolve(DAY));
+        const el = await typed(`Meet ${opener}Alice`);
+        expect(listed()).toEqual(["Create “Alice”"]);
+        const undoBefore = useGraphStore.getState().undoStack.length;
+        await press(el, "Enter");
+        await vi.waitFor(() => expect(named("Alice")).toHaveLength(1));
+        const { id } = present(named("Alice")[0], "Alice");
+        expect(textOf(ROW)).toBe(`Meet [[${id}|Alice]]`);
+        expect(outlineNodes().get(id)?.parentId).toBe(DAY);
+        expect(useGraphStore.getState().undoStack).toHaveLength(undoBefore + 1);
+
+        await chord(el);
+        await vi.waitFor(() => expect(textOf(ROW)).toBe(`Meet ${opener}Alice`));
+        expect(named("Alice")).toEqual([]);
+        await chord(el, true);
+        await vi.waitFor(() => expect(textOf(ROW)).toBe(`Meet [[${id}|Alice]]`));
+        expect(outlineNodes().get(id)?.parentId).toBe(DAY);
+      });
+    }
+
+    it("offers no second node by a name one has", async () => {
+      await typed("Meet [[ship KB ui shell");
+      expect(offeredIds()).toEqual(["n.root-a"]);
+    });
+
+    it("keeps what is typed while where captures go is asked, and the caret in it", async () => {
+      const day = Promise.withResolvers<string>();
+      capturesTo(() => day.promise);
+      const el = await typed("Meet [[Alice");
+      await press(el, "Enter");
+      expect(textOf(ROW)).toBe("Meet [[Alice");
+      await typeOn(el, " at ten");
+      await act(async () => day.resolve(DAY));
+      await vi.waitFor(() => expect(named("Alice")).toHaveLength(1));
+      const { id } = present(named("Alice")[0], "Alice");
+      const text = `Meet [[${id}|Alice]] at ten`;
+      expect(textOf(ROW)).toBe(text);
+      expect(getCaretSerializedOffset(el)).toBe(text.length);
+    });
+
+    it("lands in a row left meanwhile, its text drawn once and the caret left where it is", async () => {
+      const day = Promise.withResolvers<string>();
+      capturesTo(() => day.promise);
+      await press(await typed("Meet [[Alice"), "Enter");
+      act(() => useOutlineStore.getState().selectNode("n.root-a"));
+      const caret = vi.spyOn(dom.document.getSelection(), "addRange");
+      await act(async () => day.resolve(DAY));
+      await vi.waitFor(() => expect(textOf(ROW)).toMatch(/^Meet \[\[[^|]+\|Alice\]\]$/u));
+      expect(named("Alice")).toHaveLength(1);
+      expect(container.querySelector(".kb-text")?.textContent).toBe("Meet Alice");
+      expect(caret).not.toHaveBeenCalled();
+      expect(useOutlineStore.getState().selectedNodeId).toBe("n.root-a");
+    });
+
+    it("lands in the text as it is by then, where the row is drawn no more", async () => {
+      const day = Promise.withResolvers<string>();
+      capturesTo(() => day.promise);
+      await press(await typed("Meet [[Alice"), "Enter");
+      act(() => root.render(null));
+      await act(async () => mutations.updateNodeContent(ROW, "Meet [[Alice at noon"));
+      await act(async () => day.resolve(DAY));
+      await vi.waitFor(() => expect(named("Alice")).toHaveLength(1));
+      expect(textOf(ROW)).toMatch(/^Meet \[\[[^|]+\|Alice\]\] at noon$/u);
+    });
+
+    it("makes nothing when its row is gone by then", async () => {
+      const day = Promise.withResolvers<string>();
+      capturesTo(() => day.promise);
+      await press(await typed("Meet [[Alice"), "Enter");
+      act(() => root.render(null));
+      await act(async () => mutations.deleteNode(ROW));
+      await act(async () => day.resolve(DAY));
+      expect(named("Alice")).toEqual([]);
+      expect(outlineNodes().has(ROW)).toBe(false);
+    });
+
+    it("takes one pick at a time: Enter again while it is worked out asks and makes nothing more", async () => {
+      const day = Promise.withResolvers<string>();
+      const ask = vi.fn(() => day.promise);
+      capturesTo(ask);
+      const el = await typed("Meet [[Alice");
+      await press(el, "Enter");
+      expect(await press(el, "Enter")).toBe(true);
+      await act(async () => day.resolve(DAY));
+      await vi.waitFor(() => expect(named("Alice")).toHaveLength(1));
+      expect(ask).toHaveBeenCalledOnce();
+      expect(textOf(ROW)).toMatch(/^Meet \[\[[^|]+\|Alice\]\]$/u);
+    });
+  });
+
   describe("/", () => {
     /** The labels listed when `text` is typed in the row, or null when no picker opens. */
     async function offered(text: string): Promise<string[] | null> {
@@ -662,6 +873,14 @@ describe("triggers in the text", () => {
         { close: () => {}, openStep: () => {} },
       );
       expect(all).toEqual(menu.map((command) => command.label));
+      // Each led by the menu's icon for it.
+      const led = [...container.querySelectorAll('[role="option"]')].map(
+        (row) => row.querySelector("svg") !== null,
+      );
+      expect(led).toEqual(
+        menu.map((command) => command.icon !== null && command.icon !== undefined),
+      );
+      expect(led).toContain(true);
     });
 
     it("runs a command about the row: /ind indents it in one undo step, and the text goes as typing does", async () => {
@@ -762,10 +981,9 @@ describe("triggers in the text", () => {
         return (
           <>
             <NodeBlock nodeId={ROW} instanceKey={key} depth={0} />
-            <NodeCommandPalette
-              open={open}
-              onClose={() => useUiStore.getState().setNodePaletteOpen(false)}
-            />
+            {open ? (
+              <NodeCommandPalette onClose={() => useUiStore.getState().setNodePaletteOpen(false)} />
+            ) : null}
           </>
         );
       }
@@ -799,6 +1017,8 @@ describe("triggers in the text", () => {
   });
 
   describe("@ as the whole text", () => {
+    afterEach(() => syncPagePlugins([outlineUiPlugin]));
+
     // The field a reference row's target is (the seed's), beside the fixture.
     beforeEach(() =>
       useGraphStore
@@ -809,17 +1029,47 @@ describe("triggers in the text", () => {
     it("makes the row a reference to the node picked, its text not repeated, in one undo step", async () => {
       const el = await typed("@Ship");
       expect(listed()[0]).toContain("Ship kb ui shell");
-      const undoBefore = useGraphStore.getState().undoStack.length;
       await press(el, "Enter");
       await vi.waitFor(() =>
         expect(propOf(ROW, SYSTEM_IDS.refTargetField)).toEqual([{ t: "ref", v: "n.root-a" }]),
       );
       expect(textOf(ROW)).toBe("");
       expect(isContextualRef(present(outlineNodes().get(ROW), "row"))).toBe(true);
-      expect(useGraphStore.getState().undoStack).toHaveLength(undoBefore + 1);
+      // The pick, above what was typed: the row's text is its target's now, so its own is left.
+      expect(useGraphStore.getState().undoStack).toHaveLength(2);
       await act(() => mutations.undo());
       await vi.waitFor(() => expect(propOf(ROW, SYSTEM_IDS.refTargetField)).toEqual([]));
       expect(textOf(ROW)).toBe("@Ship");
+    });
+
+    it("makes the row a reference to a new node by the name typed, in one undo step", async () => {
+      const el = await typed("@Alice");
+      expect(listed()).toEqual(["Create “Alice”"]);
+      const undoBefore = useGraphStore.getState().undoStack.length;
+      await press(el, "Enter");
+      await vi.waitFor(() =>
+        expect(propOf(ROW, SYSTEM_IDS.refTargetField)).toEqual([
+          { t: "ref", v: named("Alice")[0]?.id },
+        ]),
+      );
+      expect(textOf(ROW)).toBe("");
+      // The pick, above what was typed, as for a node picked.
+      expect(useGraphStore.getState().undoStack).toHaveLength(undoBefore + 2);
+      await act(() => mutations.undo());
+      await vi.waitFor(() => expect(textOf(ROW)).toBe("@Alice"));
+      expect(named("Alice")).toEqual([]);
+      expect(propOf(ROW, SYSTEM_IDS.refTargetField)).toEqual([]);
+    });
+
+    it("is a reference in the text when the text went on before the pick was worked out", async () => {
+      const day = Promise.withResolvers<string>();
+      capturesTo(() => day.promise);
+      const el = await typed("@Alice");
+      await press(el, "Enter");
+      await typeOn(el, " is here");
+      await act(async () => day.resolve(DAY));
+      await vi.waitFor(() => expect(textOf(ROW)).toMatch(/^\[\[[^|]+\|Alice\]\] is here$/u));
+      expect(propOf(ROW, SYSTEM_IDS.refTargetField)).toEqual([]);
     });
 
     it("⌘Z in the reference row then shows its target's text, as the page leaves it", async () => {

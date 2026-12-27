@@ -1,6 +1,7 @@
 import {
   extractMentions,
   fieldTypeOf,
+  own,
   tagChains,
   typeRefsOf,
   type FieldType,
@@ -10,12 +11,12 @@ import {
 } from "@kb/model";
 
 /**
- * The ref attributes the datom build derives from a node, beside the ones a
+ * The ref attributes an index derives from a node, beside the ones a
  * node states (its id, text, children and props): each is one entry of one
  * table (`CORE_DERIVED`), named once with its cardinality and fed by the
- * carriers declared for it. The build reads only the table, so a new way of
+ * carriers declared for it. The index reads only the table, so a new way of
  * pointing at a node is a carrier added to an entry, and a new derived
- * relation is an entry — never a second pass beside the build.
+ * relation is an entry — never a second pass beside it.
  *
  * `:node/mentions` is THE reference relation — "this node references that
  * one" — and it is carrier-independent by design. A question about the
@@ -103,7 +104,7 @@ export function keyHolders(nodes: Iterable<KbNode>, field: NodeId): Map<string, 
 /** The text values `node` holds in `field`: the keys it holds there. */
 export function keysOf(node: Pick<KbNode, "props"> | undefined, field: NodeId): Set<string> {
   const out = new Set<string>();
-  for (const pv of node?.props[field] ?? []) if (pv.t === "str") out.add(pv.v);
+  for (const pv of own(node?.props, field) ?? []) if (pv.t === "str") out.add(pv.v);
   return out;
 }
 
@@ -124,12 +125,12 @@ export interface CarriedRef {
  * knows when to read it again: when the node changes, when a target starts
  * or stops existing, or when a field it holds changes type.
  */
-export interface RefCarrier {
+interface RefCarrier {
   readonly refsOf: (node: KbNode, reads: GraphReads) => Iterable<CarriedRef>;
 }
 
 /**
- * A ref attribute derived at build: one datom per (node, target that
+ * A derived ref attribute: one fact per (node, target that
  * exists) from every carrier feeding it, deduplicated, so the attribute
  * reads the same whichever carrier produced a reference.
  */
@@ -185,7 +186,7 @@ const KINDS: RefCarrier = {
 const REFERENCE_ATTR = ":node/mentions";
 
 /** The carriers that feed the reference relation in `derived`. */
-export function referenceCarriers(derived: readonly DerivedRef[]): readonly RefCarrier[] {
+function referenceCarriers(derived: readonly DerivedRef[]): readonly RefCarrier[] {
   return derived.find((d) => d.attr === REFERENCE_ATTR)?.carriers ?? [];
 }
 
@@ -199,7 +200,7 @@ export function referenceCarriers(derived: readonly DerivedRef[]): readonly RefC
  *   over `sys.f.extends` (`KINDS`). `[?n :f/sys.f.type ?t]` stays "tagged
  *   exactly", and `[?n :node/is ?t]` is "is a".
  */
-export const CORE_DERIVED: readonly DerivedRef[] = [
+const CORE_DERIVED: readonly DerivedRef[] = [
   { attr: REFERENCE_ATTR, cardinality: "many", carriers: [TEXT_TOKENS, REF_PROPS] },
   { attr: ":node/owner", cardinality: "one", carriers: [] },
   { attr: ":node/is", cardinality: "many", carriers: [KINDS] },
@@ -228,23 +229,27 @@ export interface ValueRefCarrier {
   readonly refsOf: (value: PropValue, field: ValueField) => Iterable<NodeId | KeyRef>;
 }
 
+/** The values `node` holds that a carrier of `field` reads, by the field they are in, in prop order. */
+function valuesIn(node: KbNode, field: NodeId | undefined): [NodeId, readonly PropValue[]][] {
+  if (field === undefined) return Object.entries(node.props);
+  const values = own(node.props, field);
+  return values === undefined ? [] : [[field, values]];
+}
+
 /** `carrier` as a node's carrier: what each value it reads points at, in prop order. */
 function valueCarrier({ field, refsOf }: ValueRefCarrier): RefCarrier {
   return {
-    refsOf: (node, reads) =>
-      Object.entries(node.props)
-        .filter(([held]) => field === undefined || held === field)
-        .flatMap(([held, values]) => {
-          const at: ValueField = { id: held, type: reads.fieldType(held) };
-          return values.flatMap((value) =>
-            [...refsOf(value, at)].flatMap((target) =>
-              (typeof target === "string" ? [target] : reads.holders(target)).map((id) => ({
-                id,
-                field: held,
-              })),
-            ),
-          );
-        }),
+    refsOf: (node, reads) => {
+      const refs: CarriedRef[] = [];
+      for (const [held, values] of valuesIn(node, field)) {
+        const at: ValueField = { id: held, type: reads.fieldType(held) };
+        for (const value of values)
+          for (const target of refsOf(value, at))
+            for (const id of typeof target === "string" ? [target] : reads.holders(target))
+              refs.push({ id, field: held });
+      }
+      return refs;
+    },
   };
 }
 
@@ -287,4 +292,74 @@ export function derivedWith({ carriers = [], owners }: DerivedSources): readonly
     ...entry,
     carriers: [...entry.carriers, ...(fed[entry.attr] ?? [])],
   }));
+}
+
+/**
+ * What each derived attribute's carriers read off `node`, its fields typed
+ * by `reads`: the references it makes by them, in order.
+ */
+function carriedBy(
+  node: KbNode,
+  derived: readonly DerivedRef[],
+  reads: GraphReads,
+): { readonly attr: string; readonly refs: readonly CarriedRef[] }[] {
+  return derived.map((entry) => ({ attr: entry.attr, refs: derivedTargets(node, entry, reads) }));
+}
+
+/**
+ * What `entry`'s carriers read off `node`, the graph read by `reads`: the
+ * ids it points at by that attribute, each with the field it was read from,
+ * in order, resolvable or not, repeats kept (its facts keep each target
+ * that exists, once).
+ */
+export function derivedTargets(node: KbNode, entry: DerivedRef, reads: GraphReads): CarriedRef[] {
+  return entry.carriers.flatMap((carrier) => [...carrier.refsOf(node, reads)]);
+}
+
+/**
+ * Every id `node` points at ({@link nodeRefs}), given what its carriers
+ * read: its children, each prop's key (the field node the values are of)
+ * and each ref value.
+ */
+function pointedAt(node: KbNode, carried: ReturnType<typeof carriedBy>): Set<NodeId> {
+  const refs = new Set<NodeId>(node.children);
+  for (const [field, values] of Object.entries(node.props)) {
+    refs.add(field);
+    for (const pv of values) if (pv.t === "ref") refs.add(pv.v);
+  }
+  for (const carriedRefs of carried) for (const { id } of carriedRefs.refs) refs.add(id);
+  return refs;
+}
+
+/**
+ * Every id `node` points at — a child, a ref value, or any carrier of a
+ * derived attribute — resolvable or not. It reads the node and no index, so
+ * a node only planned can be asked too.
+ */
+export function nodeRefs(
+  node: KbNode,
+  derived: readonly DerivedRef[],
+  reads: GraphReads,
+): Set<NodeId> {
+  return pointedAt(node, carriedBy(node, derived, reads));
+}
+
+/**
+ * The fields through which `node` references `target`, read by the
+ * reference relation's carriers in `derived`, the graph read by `reads`:
+ * a ref value's field, a text value's field holding a `[[target]]` token,
+ * the field of any value a family's carrier reads as naming `target`. A
+ * reference in no field (the node's own text, its owner) adds none.
+ */
+export function referenceFields(
+  node: KbNode,
+  target: NodeId,
+  derived: readonly DerivedRef[],
+  reads: GraphReads,
+): Set<NodeId> {
+  const fields = new Set<NodeId>();
+  for (const carrier of referenceCarriers(derived))
+    for (const { id, field } of carrier.refsOf(node, reads))
+      if (id === target && field !== undefined) fields.add(field);
+  return fields;
 }

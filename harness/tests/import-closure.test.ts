@@ -93,6 +93,6 @@ test("forbidden imports remain debt", () => {
   expect(ratchetRises({}, { "file imports forbidden engine": 1 }, "lazy-fence")).toHaveLength(1);
 });
 
-test("the launcher parses only the launch check and the version before its import()", () => {
+test("the launcher parses only the launch check, the version and its output's end before its import()", () => {
   expect(collectStaticInputs(CLI_LAUNCHER.entry)).toEqual([...CLI_LAUNCHER.eager]);
 }, 30000);

@@ -98,14 +98,39 @@ export const parseBySchema = Effect.fn("kb.parseBySchema")(function* (
  */
 type SchemaSide = "input" | "output";
 
-/** JSON Schema for manifests: the schema's own converter, zod's adapter, else a permissive object. */
+/** How zod publishes a part JSON Schema has no word for (a date, what a transform returns): as any value. */
+const ZOD_JSON_SCHEMA = { unrepresentable: "any" } as const;
+
+/**
+ * JSON Schema for manifests: the schema's own converter, zod's adapter, else
+ * a permissive object, which a converter that refuses its schema gets too.
+ * It answers for every schema, since a manifest lists every action.
+ */
 export function schemaToJsonSchema(schema: ActionSchema, side: SchemaSide): unknown {
-  if (exportsJsonSchema(schema))
-    return schema["~standard"].jsonSchema[side]({ target: "draft-2020-12" });
-  if (isZodType(schema)) {
-    return z.toJSONSchema(schema, { io: side });
+  if (exportsJsonSchema(schema)) {
+    try {
+      return schema["~standard"].jsonSchema[side]({
+        target: "draft-2020-12",
+        libraryOptions: ZOD_JSON_SCHEMA,
+      });
+    } catch {
+      return { type: "object" };
+    }
   }
+  if (isZodType(schema)) return z.toJSONSchema(schema, { io: side, ...ZOD_JSON_SCHEMA });
   return { type: "object" };
+}
+
+const RequiredKeysSchema = z.object({ required: z.array(z.string()).optional() });
+
+/** Whether an object schema refuses an input without `key`: read from zod's own shape, else from the JSON Schema. */
+export function requiresKey(schema: ActionSchema, key: string): boolean {
+  if (schema instanceof z.ZodObject) {
+    const part: unknown = schema.shape[key];
+    return isZodType(part) && !part.safeParse(undefined).success;
+  }
+  const published = RequiredKeysSchema.safeParse(schemaToJsonSchema(schema, "input"));
+  return published.data?.required?.includes(key) ?? false;
 }
 
 function isZodType(schema: unknown): schema is z.ZodType {

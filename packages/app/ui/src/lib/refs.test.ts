@@ -1,5 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { fieldContextOf, refCreationOf, refUses, type NodeMap, schemaOfGraph } from "@kb/ui-sdk";
+import { Window } from "happy-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fieldContextOf,
+  fieldUses,
+  nodeCandidates,
+  notePick,
+  pickerRows,
+  recordRecent,
+  refCreationOf,
+  REFERENCE_PICKS,
+  referenceCandidates,
+  refUses,
+  type NodeMap,
+  schemaOfGraph,
+  WORKSPACE_ROOT_ID,
+} from "@kb/ui-sdk";
 import { fieldTypeValue, SYSTEM_IDS } from "@kb/model";
 import { stubOutlineNode } from "@/catalog/fixtures";
 
@@ -56,12 +71,99 @@ describe("where a picker mints a new target", () => {
 });
 
 describe("how much a value is used", () => {
-  it("counts the nodes that hold each value of a field", () => {
-    expect(refUses(nodes, "f.open")).toEqual(
+  /** A node of kb's own holding what the person's nodes hold. */
+  const own = stubOutlineNode({
+    id: "sys.x",
+    text: "x",
+    props: { "f.open": [{ t: "ref", v: "y" }], "f.opts": [{ t: "ref", v: "o.1" }] },
+  });
+  const held = [...nodes.values(), own];
+
+  it("counts the person's nodes that hold each value of a field, never kb's own", () => {
+    expect(refUses(held, "f.open")).toEqual(
       new Map([
         ["x", 2],
         ["y", 1],
       ]),
     );
+  });
+
+  it("counts the person's nodes that hold each field, never kb's own", () => {
+    const uses = fieldUses(held);
+    expect(uses.get("f.open")).toBe(2);
+    expect(uses.has("f.opts")).toBe(false);
+  });
+});
+
+/** A node under `parentId`, with a tag when `tag` names one. */
+const nodeUnder = (id: string, text: string, parentId: string, tag?: string) =>
+  stubOutlineNode({
+    id,
+    text,
+    parentId,
+    tags: tag === undefined ? [] : [{ id: `t.${tag}`, name: tag, state: "live", color: "gray" }],
+  });
+
+describe("the nodes a node picker offers", () => {
+  const salts: NodeMap = new Map(
+    [
+      nodeUnder("n.shelf", "Kitchen **shelf**", WORKSPACE_ROOT_ID),
+      nodeUnder("n.salt-1", "Salt", "n.shelf", "ingredient"),
+      nodeUnder("n.salt-2", "Salt", WORKSPACE_ROOT_ID, "film"),
+      nodeUnder("n.salt-3", "Salt", WORKSPACE_ROOT_ID),
+      nodeUnder("n.pepper", "Pepper", "n.shelf"),
+      nodeUnder("n.blank", "", "n.shelf"),
+    ].map((made) => [made.id, made]),
+  );
+  const offered = (query: string) =>
+    pickerRows(nodeCandidates(salts), { query }).map((row) =>
+      row.kind === "item" ? [row.id, row.note] : row.name,
+    );
+
+  it("tells nodes of one name apart by the parent's name, else the first tag", () => {
+    expect(offered("salt")).toEqual([
+      ["n.salt-1", "Kitchen shelf"],
+      ["n.salt-2", "film"],
+      ["n.salt-3", undefined],
+    ]);
+    expect(offered("pepper")).toEqual([["n.pepper", undefined]]);
+  });
+
+  it("offers one with no name by its id alone, never in the list with nothing typed", () => {
+    expect(offered("").map(([id]) => id)).not.toContain("n.blank");
+    expect(offered("blank")).toEqual([["n.blank", undefined]]);
+  });
+});
+
+describe("the nodes a reference may point at", () => {
+  const held: NodeMap = new Map(
+    [
+      nodeUnder("n.day", "Today", WORKSPACE_ROOT_ID),
+      nodeUnder("n.row", "Row", "n.day"),
+      nodeUnder("n.alpha", "Alpha", WORKSPACE_ROOT_ID),
+      nodeUnder("n.beta", "Beta", WORKSPACE_ROOT_ID),
+      nodeUnder("n.gamma", "Gamma", WORKSPACE_ROOT_ID),
+    ].map((made) => [made.id, made]),
+  );
+  const first = (from: string | null, count: number) =>
+    pickerRows(referenceCandidates(held, from), { query: "", limit: count }).map((row) => row.id);
+  let dom: Window;
+
+  beforeEach(() => {
+    dom = new Window();
+    vi.stubGlobal("localStorage", dom.localStorage);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lead with those referenced lately, then those the outline last stood at", () => {
+    for (const id of ["n.gamma", "n.day", "n.beta"]) recordRecent(id, () => true);
+    expect(first(null, 3)).toEqual(["n.beta", "n.day", "n.gamma"]);
+    notePick(REFERENCE_PICKS, "n.gamma");
+    expect(first(null, 3)).toEqual(["n.gamma", "n.beta", "n.day"]);
+  });
+
+  it("do not lead with the node the reference is made in, nor one it is under", () => {
+    for (const id of ["n.beta", "n.row", "n.day"]) recordRecent(id, () => true);
+    expect(first("n.row", 2)).toEqual(["n.gamma", "n.beta"]);
   });
 });

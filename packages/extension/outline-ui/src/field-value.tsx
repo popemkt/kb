@@ -7,6 +7,7 @@ import {
   getCaretSerializedOffset,
   INLINE_TEXT_CLASSES,
   InlineMarkdown,
+  insertLineBreak,
   KB_REF_ID_ATTR,
   KB_TEXT_CLASS,
   NodeRow,
@@ -16,12 +17,14 @@ import {
   useOptionPreview,
   optionColorOf,
   readInlineInput,
+  RefName,
   refLookOf,
   renderInlineMarkdown,
-  revealMarkupAtSelection,
   serializeEditable,
   setCaretSerializedOffset,
   TAG_PALETTE,
+  textOr,
+  CheckMark,
   TagChipGroup,
   useRevealMarkup,
   useTextTriggers,
@@ -36,17 +39,20 @@ import {
   type TriggerPick,
   type ValueSurfaceProps,
   nameIn,
+  refNameIn,
+  refStateIn,
   HANGING_GLYPH,
+  useRowTab,
 } from "@kb/ui-sdk";
 import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { parseDateInput, parseDay } from "@kb/model";
 import { WarningIcon } from "@phosphor-icons/react";
-import { CheckMark } from "./check-mark";
 import { FieldPicker } from "./field-picker";
 import { longDateLabel, relativeDateLabel } from "./date-display";
 import { formatNumber } from "./number-format";
 import { urlLabel } from "./url-label";
 import { DateEditor } from "./date-editor";
+import { useValueAnchor } from "./value-anchor";
 
 const editableClass = cn("flex-1 outline-none rounded-sm px-1", KB_TEXT_CLASS);
 
@@ -109,7 +115,6 @@ function CaretValue({
       el,
       caretAt === "end" || seed !== undefined ? start.length : Math.min(caretAt, start.length),
     );
-    revealMarkupAtSelection(el);
     // Entering is the only time the DOM is built from `text`: while editing,
     // the DOM is the text.
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- rebuilt on entry only
@@ -126,17 +131,13 @@ function CaretValue({
   };
 
   const showEmpty = blank && !text;
-  // An open editor's placeholder is its own `:empty::before`, so what is
-  // typed over it is in the value's tone; the empty tone is the slot at rest.
   const tone =
-    showEmpty && !editing
-      ? "text-foreground/25 italic"
-      : rejected !== null
-        ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
-        : "text-foreground/70";
+    rejected !== null
+      ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
+      : "text-muted-foreground";
   const textClass = cn(
     editableClass,
-    "kb-md-view min-w-0 cursor-text whitespace-pre-wrap",
+    "kb-md-view kb-text-row min-w-0 cursor-text",
     shownAs === "number" && "tabular-nums",
     tone,
   );
@@ -232,13 +233,12 @@ function useCaretHandle({
         editRef.current?.blur();
       },
       softBreak: () => {
-        const el = editRef.current;
-        if (el === null || shownAs !== "markdown") return;
-        const current = serializeEditable(el);
-        const at = getCaretSerializedOffset(el);
-        renderInlineMarkdown(el, `${current.slice(0, at)}\n${current.slice(at)}`, refs);
-        setCaretSerializedOffset(el, at + 1);
-        revealMarkupAtSelection(el);
+        if (editRef.current !== null && shownAs === "markdown") insertLineBreak(editRef.current);
+      },
+      draft: () => {
+        if (editRef.current === null || shownAs === "reference") return null;
+        const typed = serializeEditable(editRef.current);
+        return typed === stored ? null : typed;
       },
       caret: () => {
         const el = editRef.current;
@@ -296,25 +296,39 @@ function CaretEditor({
   /** The text as typed and the caret in it: what the triggers read. */
   const [typed, setTyped] = useState({ text: "", caret: 0 });
 
-  /** Lay a pick into the value as it is now, unless its span changed meanwhile. */
+  /**
+   * Lay a pick into the value as it is now, unless its span changed or the
+   * edit ended meanwhile. The value is written when its edit is kept, so
+   * what the pick writes (a new node) is a step of its own, made first:
+   * refused, the text stays as typed.
+   */
   const lay = async (made: TriggerPick | null | Promise<TriggerPick | null>, span: OpenTrigger) => {
     const el = editRef.current;
     if (el === null || refs === null) return;
-    const was = serializeEditable(el).slice(span.start, span.end);
+    const typedNow = () => serializeEditable(el).slice(span.start, span.end);
+    const was = typedNow();
+    const moved = () => editRef.current !== el || typedNow() !== was;
     const pick = await made;
-    const text = serializeEditable(el);
-    if (pick === null || text.slice(span.start, span.end) !== was) return;
+    if (pick === null || moved()) return;
     if ("consume" in pick) {
       await pick.consume();
       return;
     }
+    if (pick.write !== undefined) {
+      const { write } = pick;
+      const landed = await browserHost().writes.together(async (writes) => {
+        await write(writes);
+        return true;
+      });
+      if (landed === null || moved()) return;
+    }
+    const text = serializeEditable(el);
     const next = text.slice(0, span.start) + pick.insert + text.slice(span.end);
-    const caret = span.start + pick.insert.length;
+    const caret =
+      Math.max(span.end, getCaretSerializedOffset(el)) + pick.insert.length - was.length;
     renderInlineMarkdown(el, next, refs);
     setCaretSerializedOffset(el, caret);
-    revealMarkupAtSelection(el);
     setTyped({ text: next, caret });
-    await pick.write?.(browserHost().writes);
     pick.landed?.();
   };
 
@@ -325,8 +339,8 @@ function CaretEditor({
     nodes,
     nodeId: holder ?? "",
     textNodeId: holder ?? "",
-    anchorRef: editRef,
-    apply: (made, span) => void lay(made, span),
+    anchorRef: useValueAnchor(editRef),
+    apply: lay,
   });
 
   const read = () => {
@@ -433,7 +447,7 @@ function CaretRest({
             tabIndex={-1}
             aria-expanded={!long.clamped}
             data-long-value-toggle="true"
-            className="self-start px-1 text-meta text-foreground/40 hover:text-foreground/70"
+            className="self-start px-1 text-meta text-faint-foreground hover:text-muted-foreground"
             onClick={(e) => {
               // Reading it whole is not editing it.
               e.stopPropagation();
@@ -495,6 +509,7 @@ function useLongValue(viewRef: React.RefObject<HTMLDivElement | null>, text: str
  * the value; the full url is the title.
  */
 function UrlLink({ href }: { href: string }) {
+  const tab = useRowTab();
   return (
     <a
       className={cn(
@@ -503,6 +518,7 @@ function UrlLink({ href }: { href: string }) {
         "underline decoration-primary/25 underline-offset-2 hover:decoration-primary/60",
       )}
       href={href}
+      tabIndex={tab}
       title={href}
       target="_blank"
       rel="noopener noreferrer"
@@ -535,18 +551,22 @@ export function NumberSurface(props: ValueSurfaceProps) {
 /**
  * A checkbox value: a real checkbox, not a switch (a switch reads as a device
  * setting). The slot owns the toggle; this is a button so it is a Tab stop
- * and Space or Enter activate it. Unset and off look the same.
+ * and Space or Enter activate it: the line's square around the mark drawn,
+ * and a finger wide to a finger. Unset and off look the same.
  */
 export function CheckboxSurface({ value }: ValueSurfaceProps) {
   const on = value.t === "bool" && value.v;
+  const tab = useRowTab();
   return (
-    <span className="flex h-6 items-center px-1">
+    <span className="flex kb-finger-targets">
       <button
         type="button"
         role="checkbox"
+        tabIndex={tab}
         aria-checked={on}
         aria-label={on ? "Checked" : "Unchecked"}
-        className="group/check flex shrink-0 rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        className="group/check flex size-6 shrink-0 cursor-pointer items-center rounded-xs px-1"
+        data-icon-button="md"
       >
         <CheckMark checked={on} />
       </button>
@@ -594,10 +614,10 @@ export function DateSurface({
           editableClass,
           "cursor-text tabular-nums",
           shown === ""
-            ? "empty-placeholder text-foreground/25 italic"
+            ? "empty-placeholder"
             : rejected !== null
               ? "text-warning underline decoration-wavy decoration-warning/50 underline-offset-2"
-              : "text-foreground/70",
+              : "text-muted-foreground",
         )}
         data-empty-placeholder={shown === "" ? "true" : undefined}
         data-rejected={rejected !== null ? "true" : undefined}
@@ -626,7 +646,9 @@ export function ColorSurface({ value, spec, onEnd }: ValueSurfaceProps) {
 
 /**
  * Color field editor — palette swatches + optional custom hex.
- * Used for sys.f.color on tag schema (and any other color field).
+ * Used for sys.f.color on tag schema (and any other color field). A swatch
+ * is a line tall and wide to press and its colour is drawn inside it, so the
+ * first colour stands on the value column, as a value's first letter does.
  */
 export function ColorSwatchEditor({
   value,
@@ -637,10 +659,11 @@ export function ColorSwatchEditor({
 }) {
   const current = value.trim();
   const [custom, setCustom] = useState(current);
+  const tab = useRowTab();
 
   return (
     <div
-      className="flex min-h-6 flex-wrap items-center gap-1 py-0.5"
+      className="flex min-h-6 flex-wrap items-center"
       data-color-swatch-editor="true"
       role="group"
       aria-label="Color"
@@ -651,34 +674,42 @@ export function ColorSwatchEditor({
           <button
             key={hex}
             type="button"
+            tabIndex={tab}
             title={hex}
             aria-label={`Set color ${hex}`}
             aria-pressed={selected}
             className={cn(
-              "h-4 w-4 shrink-0 rounded-sm border transition-shadow",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-              selected
-                ? "border-foreground/50 ring-2 ring-primary/40"
-                : "border-foreground/15 hover:border-foreground/35",
+              "group/swatch flex size-6 shrink-0 items-center justify-center rounded-sm",
             )}
-            style={{ backgroundColor: hex }}
             onClick={() => {
               setCustom(hex);
               onCommit(hex);
             }}
-          />
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "size-4 rounded-sm border transition-shadow",
+                selected
+                  ? "border-foreground/50 ring-2 ring-primary/40"
+                  : "border-foreground/15 group-hover/swatch:border-foreground/35",
+              )}
+              style={{ backgroundColor: hex }}
+            />
+          </button>
         );
       })}
       <input
         type="text"
         value={custom}
+        tabIndex={tab}
         spellCheck={false}
         placeholder="#hex"
         aria-label="Custom color hex"
         className={cn(
           "ml-1 h-5 w-[5.5rem] rounded-sm border border-border bg-transparent px-1",
-          "font-mono text-label text-foreground/60 outline-none",
-          "placeholder:text-faint-foreground focus:border-foreground/25",
+          "font-mono text-label text-muted-foreground",
+          "placeholder:text-faint-foreground",
         )}
         onChange={(e) => setCustom(e.target.value)}
         onBlur={() => {
@@ -735,15 +766,15 @@ function ResolvedRefRow({
           />
         }
         content={
-          <>
+          // The name has the line, and is cut short only where it is longer
+          // than one; tags that do not fit after it take the next.
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1.5" data-ref-value="">
             {/* The label is a pointer segment: a plain click follows it, the
-              way a `[[ref]]` pill does. The rest of the row edits the value.
-              A resolved target's name is the label; the caller's
-              `display` is only ever a fallback for an *un*resolved id. */}
+              way a `[[ref]]` pill does. The rest of the row edits the value. */}
             <span
               className={cn(
                 KB_TEXT_CLASS,
-                "min-w-0 cursor-pointer truncate text-foreground/70 hover:underline",
+                "max-w-full cursor-pointer truncate text-muted-foreground hover:underline",
                 "decoration-foreground/25 underline-offset-2",
               )}
               {...{ [KB_REF_ID_ATTR]: refId }}
@@ -759,7 +790,7 @@ function ResolvedRefRow({
                 }}
               />
             )}
-          </>
+          </div>
         }
       />
     </div>
@@ -767,41 +798,26 @@ function ResolvedRefRow({
 }
 
 /**
- * A ref whose target is not in the graph.
- *
- * A display label makes it a known node rendered by label — the chip stays
- * quiet. Without one there is nothing to show but the id, and that is what the
- * warning glyph is for: a specific unresolved id, not a generic complaint.
+ * A value whose node is gone, named as every reference to one is
+ * (`RefName`): words in the value column, a press on which edits the slot.
  */
-function UnresolvedRefChip({ refId, display }: { refId: string; display: string }) {
-  const hasDisplay = Boolean(display && display !== refId);
+function GoneValue({
+  id,
+  display,
+  context,
+}: Pick<ValueSurfaceProps, "display" | "context"> & { id: string }) {
+  const { schema } = context;
   return (
-    <span
-      className={cn(
-        "inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-px",
-        "kb-text text-foreground/70",
-        hasDisplay ? "bg-primary/8 hover:bg-primary/12" : "bg-warning/10 hover:bg-warning/15",
-        "transition-colors duration-100",
-      )}
-      title={hasDisplay ? `Node: ${refId}` : `Unresolved ref: ${refId}`}
-      data-unresolved-ref={!hasDisplay ? "true" : undefined}
-    >
-      {!hasDisplay && <span className="text-warning text-label leading-none">⚠</span>}
-      <span
-        className={cn(
-          "h-1 w-1 shrink-0 rounded-full",
-          hasDisplay ? "bg-foreground/35" : "bg-warning/60",
-        )}
-      />
-      <span className="max-w-[200px] truncate">{hasDisplay ? display : refId}</span>
+    <span className={cn(editableClass, "block cursor-text truncate")}>
+      <RefName name={textOr(display, refNameIn(schema, id))} state={refStateIn(schema, id)} />
     </span>
   );
 }
 
 /**
  * A ref value: one of four states. While the slot edits, the search; at rest,
- * the target's row, the unresolved chip, or the quiet placeholder of an unset
- * slot, which the slot opens when it receives focus (`opensOnFocusWhenEmpty`).
+ * the target's row, the name of one that is gone, or the quiet placeholder of
+ * an unset slot.
  *
  * The field's declared targets are an *input* to candidate resolution, never
  * a filter over its output — lib/refs owns membership (`refSearchOf`), and a
@@ -837,10 +853,10 @@ export function RefSurface({
     const name = nameIn(context.schema, refId);
     return <ResolvedRefRow refId={refId} target={target} name={name} onFollow={onFollow} />;
   }
-  if (refId) return <UnresolvedRefChip refId={refId} display={display} />;
+  if (refId) return <GoneValue id={refId} display={display} context={context} />;
   return (
     <span
-      className={cn(editableClass, "block cursor-text italic empty-placeholder text-foreground/25")}
+      className={cn(editableClass, "block cursor-text empty-placeholder")}
       data-empty-placeholder="true"
       data-ref-slot="closed"
     />
@@ -885,16 +901,16 @@ export function OptionSurface({
         {preview?.(optionId)}
         <OptionChip
           id={optionId}
-          label={nameIn(context.schema, optionId) || optionId}
+          label={refNameIn(context.schema, optionId)}
           color={optionColorOf(option, context.schema.get(fieldId))}
         />
       </span>
     );
   }
-  if (optionId) return <UnresolvedRefChip refId={optionId} display={display} />;
+  if (optionId) return <GoneValue id={optionId} display={display} context={context} />;
   return (
     <span
-      className={cn(editableClass, "block cursor-text italic empty-placeholder text-foreground/25")}
+      className={cn(editableClass, "block cursor-text empty-placeholder")}
       data-empty-placeholder="true"
       data-ref-slot="closed"
     />

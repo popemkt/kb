@@ -91,6 +91,22 @@ export function matrixViolation(
 }
 
 /**
+ * The packages kept as a vendored library is, with why. One reaches no other
+ * `@kb/*` package, neither in its manifest nor by any import, a test's
+ * included. So it is tested alone, swapped for another, or taken out of the
+ * repository as the folder it is.
+ */
+export const STANDALONE: Readonly<Record<string, string>> = {
+  "@kb/datalog": "the query engine knows a graph only by the port it defines",
+};
+
+/** An edge between two packages that leaves a {@link STANDALONE} one, or `undefined`. */
+export function standaloneViolation(source: string, target: string): string | undefined {
+  const why = STANDALONE[source];
+  return why === undefined ? undefined : `${source} -> ${target}: ${why}`;
+}
+
+/**
  * The extension families (DESIGN.md → Extension families). A family is the
  * packages that share one `family:<name>` tag. The tag is data and not a
  * duplicate of the folder: the layer says where a package sits, the family
@@ -185,7 +201,10 @@ export const EXTENSION_ROOTS: Readonly<Record<string, readonly ExtensionRoot[]>>
   "@kb/runtime": [{ file: "src/bundled.ts", hosts: ["server"] }],
   "@kb/cli": [{ file: "src/host-plugins.ts", hosts: ["server"] }],
   "@kb/ui": [{ file: "src/ui-plugins.ts", hosts: ["browser"] }],
-  "@kb/bundled": [{ file: "src/index.ts", hosts: [] }],
+  "@kb/bundled": [
+    { file: "src/index.ts", hosts: [] },
+    { file: "src/carriers.ts", hosts: [] },
+  ],
 };
 
 /**
@@ -569,7 +588,7 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
   // it reaches nothing of the page, and nothing of the page reaches it.
   sandbox: ["sandbox"],
   // The page's query engine, a worker's own build (`engine/index.worker.ts`):
-  // it hosts the replica's DataScript and reaches nothing of the page.
+  // it hosts the replica's index and reaches nothing of the page.
   engine: ["engine"],
   "components/palette": ["components/palette", "primitives", "stores", "actions", "lib"],
   "components/prefs": ["components/prefs", "primitives", "stores", "actions", "lib"],
@@ -579,14 +598,16 @@ export const UI_ALLOWS: Record<Exclude<UiZone, UiTestZone>, readonly UiZone[]> =
 /**
  * The one bare-specifier rule inside the UI: `@kb/ui-sdk`'s query module is
  * the page's single `@kb/query` seam, so no zone of the page may import
- * `@kb/query` itself — a second DataScript entry point is a boundary breach
- * rather than a package edge. The `engine` zone is the exception it names:
- * it is not the page but the worker the page's engine runs in, the one
- * place DataScript is hosted. Every other `@kb/*` and third-party specifier
- * belongs to the package matrix above, not to this one.
+ * `@kb/query` itself, nor the engine under it, `@kb/datalog` — a second way
+ * to an index is a boundary breach rather than a package edge. The `engine`
+ * zone is the exception it names: it is not the page but the worker the
+ * page's engine runs in, the one place an index is hosted. Every other
+ * `@kb/*` and third-party specifier belongs to the package matrix above, not
+ * to this one.
  */
 export const UI_SPECIFIER_ALLOWS: Record<string, readonly UiZone[]> = {
   "@kb/query": ["engine"],
+  "@kb/datalog": ["engine"],
 };
 
 /**
@@ -608,8 +629,9 @@ export interface LazyFence {
 
 /**
  * The launcher every `kb` process runs first (`main.ts`), and the only
- * modules loading it may parse: the launch check and the version it
- * answers itself. Everything else (the command table, the runtime, any
+ * modules loading it may parse: the launch check, the version it answers
+ * itself, and how the process ends when its output cannot be written, which
+ * has to hold for that answer too. Everything else (the command table, the runtime, any
  * host) sits behind its `import()` of the CLI fence's entry, and the wire
  * protocol `kb --version --json` names behind its `import()` of
  * `@kb/contracts`.
@@ -617,7 +639,9 @@ export interface LazyFence {
 export const CLI_LAUNCHER = {
   entry: "packages/app/cli/src/main.ts",
   eager: [
+    "packages/app/cli/src/exit.ts",
     "packages/app/cli/src/main.ts",
+    "packages/app/cli/src/output-end.ts",
     "packages/app/cli/src/version-option.ts",
     "packages/contract/ext-sdk/src/index.ts",
     "packages/contract/ext-sdk/src/sdk-dts.text.ts",

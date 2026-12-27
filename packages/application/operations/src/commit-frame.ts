@@ -2,8 +2,10 @@ import { Context, Effect, Exit, Option } from "effect";
 import {
   CurrentCall,
   failed,
+  succeeded,
   type ActionInvocation,
   type ActionReceipt,
+  type EffectStore,
   type Listener,
   type ReactionHost,
   type Reactions,
@@ -28,12 +30,48 @@ interface QueuedCommit {
 }
 interface CommitFrame {
   readonly open: () => boolean;
+  /** Whether anything was committed inside it. */
+  readonly wrote: () => boolean;
   readonly capture: (commit: StoreCommit) => Effect.Effect<void>;
 }
 
 export const CurrentCommitFrame = Context.Reference<CommitFrame | null>("kb/CurrentCommitFrame", {
   defaultValue: () => null,
 });
+
+/**
+ * Whether `invocation` is a call sent again whose first sending committed:
+ * the store's tail holds its id, and not from this run of it, which may
+ * commit more than once (DESIGN.md → Action registry → A call that is repeated).
+ */
+export function isRepeat(
+  { callId }: Pick<ActionInvocation, "callId">,
+  frame: CommitFrame | null,
+  store: Pick<EffectStore, "txTail">,
+): boolean {
+  return callId !== undefined && frame?.wrote() !== true && store.txTail.holdsCall(callId);
+}
+
+/**
+ * Run the call `asked` unless it is a repeat ({@link isRepeat}): that one
+ * succeeded, and its output, which nothing keeps, is null. The first sending
+ * may also land while this one runs; the commit then refuses this one
+ * (`persistEffect`), and it is answered the same way.
+ */
+export function onceOnly(
+  asked: ActionInvocation,
+  frame: CommitFrame,
+  store: Pick<EffectStore, "txTail">,
+): <E, R>(run: Effect.Effect<ActionReceipt, E, R>) => Effect.Effect<ActionReceipt, E, R> {
+  const repeated = (): boolean => isRepeat(asked, frame, store);
+  const done = Effect.succeed(succeeded(asked.id, null));
+  return Effect.fnUntraced(function* <E, R>(run: Effect.Effect<ActionReceipt, E, R>) {
+    if (repeated()) return yield* done;
+    const receipt = yield* Effect.catchIf(run, repeated, () => done);
+    return receipt.status === "failed" && repeated() ? yield* done : receipt;
+  });
+}
+
 const CurrentReaction = Context.Reference<ReactionOrigin | null>("kb/CurrentReaction", {
   defaultValue: () => null,
 });
@@ -59,11 +97,14 @@ export function commitFrame<R>(
 ): { readonly frame: CommitFrame; readonly drain: Effect.Effect<void> } {
   const pending: QueuedCommit[] = [];
   let active = true;
+  let wrote = false;
   const frame: CommitFrame = {
     open: () => active,
+    wrote: () => wrote,
     capture: Effect.fn("kb.reaction.capture")(
       function* (commit: StoreCommit) {
         if (!active || commit.record === null) return;
+        wrote = true;
         const origin = yield* CurrentReaction;
         const { ops: _ops, ...metadata } = commit.record;
         const change = yield* sealedPart({ tx: metadata, writes: commit.writes });

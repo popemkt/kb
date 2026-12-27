@@ -7,6 +7,7 @@
  * every canvas that shows it, as they list a node that names it in words.
  */
 import type { NodeId, PropValue } from "@kb/model";
+import { CANVAS_IDS } from "./ids.ts";
 import { parseCanvasDoc, type CanvasDoc } from "./doc.ts";
 import { itemLead } from "./links.ts";
 
@@ -27,7 +28,7 @@ function docReferences(doc: CanvasDoc): NodeId[] {
 }
 
 /** The node ids a value of the canvas field points at; none for a value that is no canvas. */
-export function canvasReferences(value: PropValue): NodeId[] {
+function canvasReferences(value: PropValue): NodeId[] {
   if (value.t !== "str") return [];
   try {
     return docReferences(parseCanvasDoc(value.v));
@@ -35,3 +36,6 @@ export function canvasReferences(value: PropValue): NodeId[] {
     return [];
   }
 }
+
+/** The canvas field as a carrier of the reference relation: what the family declares. */
+export const CANVAS_CARRIER = { field: CANVAS_IDS.canvasField, refsOf: canvasReferences };

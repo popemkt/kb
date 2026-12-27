@@ -44,6 +44,20 @@ describe("bakeVineyard", () => {
     expect(cloud.sway.every((s) => s >= 0 && s <= 1.5)).toBe(true);
   });
 
+  it("keeps the near and distant path covered at the smallest draw share", () => {
+    for (const seed of [3, 7, 11]) {
+      const cloud = bake(seed);
+      const bins = Array.from({ length: 8 }, () => 0);
+      for (let i = 0; i < cloud.count * 0.55; i++) {
+        if (cloud.sway[i] !== 0 || Math.abs(cloud.place[i * 3] ?? 0) > 0.65) continue;
+        const distance = 7 - (cloud.place[i * 3 + 2] ?? 0);
+        const bin = Math.floor((Math.log(distance / 5) / Math.log(30)) * bins.length);
+        bins[bin] = (bins[bin] ?? 0) + 1;
+      }
+      expect(Math.min(...bins)).toBeGreaterThan(50);
+    }
+  });
+
   it("draws nothing under the ground", () => {
     for (const [, y = 0, z = 0] of places(bake(11))) {
       expect(y).toBeGreaterThanOrEqual(groundAt(z) - 1.01);

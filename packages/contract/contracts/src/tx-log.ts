@@ -104,6 +104,8 @@ export interface TxRecord {
   readonly session?: string;
   /** The caller's label for the work that call belonged to, when it stated one (`KbTx.via`). */
   readonly via?: string;
+  /** That call's own id, when its caller may send it again (`KbTx.callId`). */
+  readonly callId?: string;
 }
 
 /**
@@ -151,14 +153,12 @@ export interface TxTail {
   committedSince(from: StoreFingerprint): TailSpan | null;
 
   /**
-   * Replace the tail's contents with `txs`, revs and all.
-   *
-   * `kb store migrate` is the caller: the nodes move byte-identically between
-   * backends, so the sequence that produced them moves with them and a client
-   * holding a rev is not forced into a snapshot by an operation that changed
-   * nothing it can see.
+   * Whether a record here was committed by the call `callId` names: what
+   * tells a call sent again from a new one (DESIGN.md → Action registry → A
+   * call that is repeated). As far back as the tail reaches, whichever
+   * session or process committed it.
    */
-  adopt(txs: readonly KbTx[]): Effect.Effect<void, DomainError>;
+  holdsCall(callId: string): boolean;
 }
 
 /**

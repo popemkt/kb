@@ -16,6 +16,7 @@ import {
   hitTest,
   isTopView,
   lerpView,
+  openingCorner,
   orbitView,
   paintPlanes,
   panOfView,
@@ -29,6 +30,8 @@ import {
   zoomViewAt,
   type CanvasHitItem,
   type CanvasView,
+  type ScreenRect,
+  type ViewSize,
 } from "./canvas-camera.ts";
 import { SWEEP_BUDGET_MS } from "./test-support/sweep-budget";
 
@@ -285,6 +288,87 @@ describe("zoom to fit", () => {
 
   test("nothing to frame is no view", () => {
     expect(fitView([], size, perspective)).toBeNull();
+  });
+});
+
+/** A canvas's chrome on a stage of `size`: the tools down its left edge, the view widget in its corner. */
+const chromeOf = ({ width, height }: ViewSize): readonly ScreenRect[] => [
+  { left: 8, top: height / 2 - 280, right: 50, bottom: height / 2 + 280 },
+  { left: width - 124, top: 12, right: width - 12, bottom: 108 },
+];
+const stageOf = (of: ViewSize, chrome = chromeOf(of)) => ({ ...of, covered: () => chrome });
+
+/** Where `item` stands on the screen, from the top. */
+function boxOn(view: CanvasView, of: ViewSize, item: CanvasHitItem): ScreenRect {
+  const corner = (x: number, y: number) =>
+    projectPoint(view, of, { x, y, z: 0 }) ?? { x: Number.NaN, y: Number.NaN };
+  const from = corner(item.x, item.y);
+  const to = corner(item.x + item.width, item.y + item.height);
+  return { left: from.x, top: from.y, right: to.x, bottom: to.y };
+}
+
+/** One item as large as a whole board. */
+const boardOf = (width: number, height: number): CanvasHitItem => ({
+  id: "board",
+  x: -70,
+  y: 30,
+  width,
+  height,
+});
+
+const apart = (a: ScreenRect, b: ScreenRect) =>
+  a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+
+describe("a frame keeps clear of what stands over the stage", () => {
+  const top = viewOfPan({ x: 0, y: 0 }, 1, size);
+
+  test("whatever the stage's size and the board's shape, and as large as it can be there", () => {
+    for (const of of [size, { width: 1060, height: 683 }, { width: 1380, height: 883 }]) {
+      for (const [width, height] of [
+        [4000, 1500],
+        [3000, 3000],
+        [600, 4000],
+        [of.width - 80, 90],
+      ] as const) {
+        const board = boardOf(width, height);
+        const stage = stageOf(of);
+        const view = fitView([board], stage, top);
+        expect(view).not.toBeNull();
+        if (view === null) continue;
+        const box = boxOn(view, of, board);
+        for (const part of stage.covered()) expect(apart(box, part)).toBe(true);
+        expect(box.left).toBeGreaterThanOrEqual(39.999);
+        expect(box.right).toBeLessThanOrEqual(of.width - 39.999);
+        // The room the chrome leaves is most of the stage.
+        const alone = fitView([board], of, top);
+        expect(view.zoom).toBeGreaterThan((alone?.zoom ?? 1) * 0.75);
+      }
+    }
+  });
+
+  test("a frame that nothing stands over is in the middle, as large as without it", () => {
+    const small = boardOf(300, 200);
+    expect(fitView([small], stageOf(size), top)).toEqual(fitView([small], size, top));
+  });
+
+  test("in 3D it moves over the screen, the orbit kept", () => {
+    const board = boardOf(4000, 1500);
+    const view = fitView([board], stageOf(size), perspective);
+    expect(view).toMatchObject({ yaw: perspective.yaw, pitch: perspective.pitch });
+    const middle = projectPoint(view ?? perspective, size, { x: 1930, y: 780, z: 0 });
+    // Under the view widget and beside the tools is where it is largest.
+    expect(middle?.y).toBeGreaterThan(size.height / 2);
+  });
+
+  test("a panel that leaves no room worth it is framed under", () => {
+    const board = boardOf(4000, 1500);
+    const panel = { left: 200, top: 0, right: 1200, bottom: 800 };
+    expect(fitView([board], stageOf(size, [panel]), top)).toEqual(fitView([board], size, top));
+  });
+
+  test("a canvas opens with its corner beside the tools, or in the stage's where there are none", () => {
+    expect(openingCorner(stageOf(size))).toEqual({ x: 66, y: 40 });
+    expect(openingCorner(size)).toEqual({ x: 40, y: 40 });
   });
 });
 

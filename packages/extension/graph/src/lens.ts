@@ -35,6 +35,7 @@ import {
   type Writable,
 } from "@kb/model";
 import { SUBJECT_SLOTS, type ConfigReport } from "@kb/views";
+import { DEFAULT_EDGE_KINDS, type EdgeKind } from "./edge-kinds.ts";
 import { GRAPH_IDS } from "./ids.ts";
 import { GRAPH_THEME_OPTIONS, MATTE_THEME } from "./themes.ts";
 import {
@@ -44,8 +45,6 @@ import {
   graphSourceId,
   graphSourceKey,
 } from "./schema.ts";
-
-export type EdgeKind = "mention" | "child" | "ref-prop" | `prop:${string}`;
 
 /**
  * A renderer, by the option node that names its view (`sys.view.graph.<name>`,
@@ -103,7 +102,6 @@ export interface LensPerspective {
 export type LensTheme = string;
 export type LensLinkStyle = keyof typeof GRAPH_LINK_STYLE_VALUES;
 
-export const DEFAULT_EDGE_KINDS: EdgeKind[] = ["mention", "child"];
 export const DEFAULT_MAX_NODES = 500;
 export const DEFAULT_COLOR_BY = "tag";
 /** What a `fixed:` colour source that names no colour draws in. */

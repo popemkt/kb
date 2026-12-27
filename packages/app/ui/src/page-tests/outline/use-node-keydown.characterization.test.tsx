@@ -15,7 +15,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fieldTypeValue, present, SYSTEM_IDS } from "@kb/model";
 import { mutations } from "@/actions/mutations";
 import { fixtureGraph } from "@/api/fixture-graph";
@@ -27,6 +27,7 @@ import {
   projectedRowKey,
   renderInlineMarkdown,
   rowTextOf,
+  serializeEditable,
   setCaretSerializedOffset,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
@@ -54,7 +55,10 @@ beforeAll(() => syncPagePlugins([outlineUiPlugin]));
 afterAll(() => syncUiPlugins([]));
 
 /** No graph behind the text: every reference keeps the default link colour. */
-const PLAIN_INK: RefLook = { ink: () => null, name: (id, label) => label ?? id };
+const PLAIN_INK: RefLook = {
+  read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
+  ink: () => null,
+};
 
 interface Mods {
   metaKey?: boolean;
@@ -222,12 +226,6 @@ describe("outline editing keymap (characterization)", () => {
       expect(node("n.ref")?.text).toBe("");
     });
 
-    it("Shift+Enter breaks the line in the original", async () => {
-      expect(await press(mount("n.ref", 4), "Enter", { shiftKey: true })).toBe(true);
-      expect(node("n.root-c")?.text.startsWith("Read\n")).toBe(true);
-      expect(node("n.ref")?.text).toBe("");
-    });
-
     it("Tab indents the reference itself — its place is its own", async () => {
       expect(await press(mount("n.ref", 0), "Tab")).toBe(true);
       expect(node("n.ref")?.parentId).toBe("n.child-a1");
@@ -306,24 +304,18 @@ describe("outline editing keymap (characterization)", () => {
       expect(node("n.child-a1")?.parentId).toBe(before);
     });
 
-    it("Meta+Shift+ArrowUp is claimed and does not reorder", async () => {
-      const before = node(WORKSPACE_ROOT_ID)?.children.join(",");
-      expect(
-        await press(mount("n.root-b", 3, true), "ArrowUp", { metaKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(node(WORKSPACE_ROOT_ID)?.children.join(",")).toBe(before);
-    });
-
-    it("Ctrl+Shift+ArrowUp is NOT structural: it reaches the collapse branch", async () => {
-      // The ref guard names metaKey only, so the ctrl spelling falls through to
-      // the `metaKey || ctrlKey` arm below — collapse, not reorder.
+    it.each([
+      ["Meta", { metaKey: true }],
+      ["Ctrl", { ctrlKey: true }],
+    ])("%s+Shift+ArrowUp is claimed and does not reorder, nor close", async (_name, mod) => {
       const result = projectedRowKey("n.q", "n.root-a");
       act(() => useOutlineStore.getState().toggleCollapse(result));
+      const before = node(WORKSPACE_ROOT_ID)?.children.join(",");
+      expect(await press(mount("n.root-a", 0, true), "ArrowUp", { ...mod, shiftKey: true })).toBe(
+        true,
+      );
+      expect(node(WORKSPACE_ROOT_ID)?.children.join(",")).toBe(before);
       expect(rowClosed("n.root-a", result)).toBe(false);
-      expect(
-        await press(mount("n.root-a", 0, true), "ArrowUp", { ctrlKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(rowClosed("n.root-a", result)).toBe(true);
     });
 
     it("Backspace mid-text is left to the browser", async () => {
@@ -346,9 +338,13 @@ describe("outline editing keymap (characterization)", () => {
   });
 
   describe("Enter", () => {
-    it("Shift+Enter inserts a soft break at the caret", async () => {
-      expect(await press(mount("n.root-c", 4, false), "Enter", { shiftKey: true })).toBe(true);
-      expect(node("n.root-c")?.text.startsWith("Read\n")).toBe(true);
+    it("Shift+Enter types a line break at the caret, for the row's host to record", async () => {
+      const editor = mount("n.root-c", 4, false);
+      const heard = vi.fn();
+      editor.addEventListener("input", heard);
+      expect(await press(editor, "Enter", { shiftKey: true })).toBe(true);
+      expect(serializeEditable(editor).startsWith("Read\n")).toBe(true);
+      expect(heard).toHaveBeenCalledOnce();
       expect(useOutlineStore.getState().activeNodeId).toBe("n.root-c");
     });
 
@@ -541,21 +537,24 @@ describe("outline editing keymap (characterization)", () => {
   });
 
   describe("vertical arrows", () => {
-    it("Meta+Shift+ArrowUp reorders the row above its previous sibling", async () => {
-      act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
-      expect(siblingOrder("n.root-a")).toEqual(["n.child-a1", "n.child-a2"]);
-      expect(
-        await press(mount("n.child-a2", 3, false), "ArrowUp", { metaKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
-    });
+    describe.each([
+      ["Meta", { metaKey: true }],
+      ["Ctrl", { ctrlKey: true }],
+    ])("%s+Shift", (_name, mod) => {
+      it("+ArrowUp reorders the row above its previous sibling", async () => {
+        act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
+        expect(siblingOrder("n.root-a")).toEqual(["n.child-a1", "n.child-a2"]);
+        const editor = mount("n.child-a2", 3, false);
+        expect(await press(editor, "ArrowUp", { ...mod, shiftKey: true })).toBe(true);
+        expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
+      });
 
-    it("Meta+Shift+ArrowDown reorders the row below its next sibling", async () => {
-      act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
-      expect(
-        await press(mount("n.child-a1", 3, false), "ArrowDown", { metaKey: true, shiftKey: true }),
-      ).toBe(true);
-      expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
+      it("+ArrowDown reorders the row below its next sibling", async () => {
+        act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
+        const editor = mount("n.child-a1", 3, false);
+        expect(await press(editor, "ArrowDown", { ...mod, shiftKey: true })).toBe(true);
+        expect(siblingOrder("n.root-a")).toEqual(["n.child-a2", "n.child-a1"]);
+      });
     });
 
     it("Meta+ArrowUp collapses an expanded parent", async () => {
@@ -647,8 +646,8 @@ describe("outline editing keymap (characterization)", () => {
     });
 
     it("Meta+ArrowDown on a row with nothing to reveal is claimed and inert", async () => {
-      // No children and no tags: tags alone make a childless row expandable,
-      // which is why this case cannot use one of the tagged fixture rows.
+      // No children and no fields: a tag's fields alone let a childless row
+      // open, which is why this case cannot use one of the tagged fixture rows.
       act(() => useOutlineStore.getState().toggleCollapse(rowKey("n.root-a")));
       const el = mount("n.child-a1", 3, false);
       const before = {
@@ -663,13 +662,13 @@ describe("outline editing keymap (characterization)", () => {
       expect(graph.rootNodeId).toBe(WORKSPACE_ROOT_ID);
     });
 
-    it("Meta+ArrowDown on a childless but tagged row still reveals its fields", async () => {
-      // `tags.length > 0` is part of the expandable test, so the chord is not a
-      // children-only gesture.
+    it("Meta+ArrowDown opens a row with nothing but fields, and Meta+ArrowUp closes it", async () => {
       const el = mount("n.root-b", 3, false);
       expect(rowClosed("n.root-b")).toBe(true);
       expect(await press(el, "ArrowDown", { metaKey: true })).toBe(true);
       expect(rowClosed("n.root-b")).toBe(false);
+      expect(await press(el, "ArrowUp", { metaKey: true })).toBe(true);
+      expect(rowClosed("n.root-b")).toBe(true);
     });
 
     it("bare ArrowUp crosses to the previous visible row", async () => {

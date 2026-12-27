@@ -6,7 +6,8 @@ import { browserReplica } from "@/session/runtime";
 import { useGraphStore } from "@/stores/graph.store";
 import { providePageEditor } from "@/stores/page-editor";
 import { useWorkspaceStore } from "@/stores/workspace.store";
-import { carryPage, idleNow, restoreCarried } from "./reload";
+import { useUiStore } from "@/stores/ui.store";
+import { carryPage, idleNow, onReachable, restoreCarried, whenIdle } from "./reload";
 
 /** A tab's session storage, kept across the reload. */
 function storage() {
@@ -49,6 +50,9 @@ function workspace(...ids: string[]): void {
   });
 }
 
+/** A server's answer to whether it is there. */
+const answered = (status: number) => Promise.resolve({ status });
+
 describe("the page a reload leaves and the one it lands on", () => {
   let dom: Window;
   /** The page's pending frames, which end with it as a tab's do. */
@@ -80,11 +84,13 @@ describe("the page a reload leaves and the one it lands on", () => {
       frames.add(frame);
     });
     useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
+    useUiStore.getState().setWsStatus("open");
   });
   afterEach(() => {
     for (const frame of frames) clearTimeout(frame);
     frames.clear();
     providePageEditor(EMPTY_EDITOR);
+    useUiStore.getState().setWsStatus("idle");
     vi.unstubAllGlobals();
   });
 
@@ -108,6 +114,78 @@ describe("the page a reload leaves and the one it lands on", () => {
     dom.document.body.append(row);
     row.focus();
     expect(idleNow()).toBe(true);
+  });
+
+  it("is idle only while the server is there to load the page again", async () => {
+    const asked: string[] = [];
+    let answer = () => answered(502);
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      asked.push(`${init.method} ${url}`);
+      return answer();
+    });
+    vi.useFakeTimers();
+    try {
+      useUiStore.getState().setWsStatus("closed");
+      expect(idleNow()).toBe(false);
+      let idle = false;
+      const waited = (async () => {
+        await whenIdle();
+        idle = true;
+      })();
+      await vi.advanceTimersByTimeAsync(5000);
+      // A closed socket is answer enough: nothing is asked of a server that is away.
+      expect([idle, asked]).toEqual([false, []]);
+
+      // Connected, but the page's document is not there yet: a gateway's answer is none.
+      useUiStore.getState().setWsStatus("open");
+      await vi.advanceTimersByTimeAsync(800);
+      expect(idle).toBe(false);
+      expect(new Set(asked)).toEqual(new Set(["HEAD /"]));
+
+      // An edit made while the server was being asked keeps the page.
+      const held: Array<ReturnType<NonNullable<ReturnType<typeof browserReplica>>["hold"]>> = [];
+      answer = () => {
+        const hold = browserReplica()?.hold(["n.root-a"]);
+        if (hold !== undefined && held.length === 0) held.push(hold);
+        return answered(200);
+      };
+      await vi.advanceTimersByTimeAsync(400);
+      expect(held).toHaveLength(1);
+      expect(idle).toBe(false);
+
+      answer = () => answered(200);
+      for (const hold of held) browserReplica()?.drop(hold);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(idle).toBe(true);
+      await waited;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells a waiting view when the live socket opens, and soon when it is open already", () => {
+    vi.useFakeTimers();
+    try {
+      let told = 0;
+      useUiStore.getState().setWsStatus("closed");
+      const stop = onReachable(() => void told++);
+      vi.advanceTimersByTime(5000);
+      expect(told).toBe(0);
+      useUiStore.getState().setWsStatus("open");
+      expect(told).toBe(1);
+      stop();
+      const again = onReachable(() => void told++);
+      expect(told).toBe(1);
+      vi.advanceTimersByTime(1000);
+      expect(told).toBe(2);
+      again();
+      const left = onReachable(() => void told++);
+      left();
+      vi.advanceTimersByTime(5000);
+      expect(told).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("comes back scrolled where each pane was, with the caret where it was", async () => {

@@ -214,7 +214,7 @@ describe("a projected view under an ontology scope", () => {
       "the empty link slot",
     ) as HTMLElement;
     await act(async () => {
-      slot.dispatchEvent(new dom.FocusEvent("focusin", { bubbles: true }) as unknown as Event);
+      slot.click();
     });
     const listbox = present(container.querySelector('[role="listbox"]'), "ref picker");
     const offered = [...listbox.querySelectorAll('[role="option"]')].map((o) => o.textContent);

@@ -6,11 +6,11 @@ import {
   schemaZoomKind,
   wireToOutlineMap,
 } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import { fixtureGraph } from "@/api/fixture-graph";
 
 describe("schema zoom queries", () => {
-  const qdb = new DatascriptIndex(fixtureGraph.nodes, { derived: derivedWith({}) });
+  const qdb = new GraphIndex(fixtureGraph.nodes, { derived: derivedWith({}) });
   const run = (edn: string) => qdb.runDatalog(edn);
   const nodes = wireToOutlineMap(fixtureGraph.nodes);
 

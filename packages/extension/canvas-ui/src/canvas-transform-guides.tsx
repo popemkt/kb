@@ -14,10 +14,10 @@ import {
   type TransformGuide,
   type TransformInput,
 } from "./canvas-transform-input.ts";
-import { AXIS_INK } from "./canvas-gizmo";
+import { axisInk } from "./canvas-gizmo";
 import { useShownCamera, type ShownCameraProps } from "./use-shown-camera";
 import { bottomBarClass } from "./canvas-stage-layout";
-import { cn } from "@kb/ui-sdk";
+import { cn, keyHint } from "@kb/ui-sdk";
 
 export interface CanvasTransformGuidesProps extends ShownCameraProps {
   /** The modal transform under way, and the transform its preview shows. */
@@ -66,7 +66,7 @@ export function CanvasTransformGuides({
               key={guide.axis}
               data-testid={`canvas-transform-guide-${guide.axis}`}
               {...line}
-              stroke={AXIS_INK[guide.axis]}
+              stroke={axisInk(guide.axis)}
               strokeWidth={1.5}
               strokeOpacity={0.85}
             />
@@ -77,17 +77,18 @@ export function CanvasTransformGuides({
         data-testid="canvas-transform-readout"
         role="status"
         className={cn(
-          "pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 items-baseline gap-2 rounded-lg border border-border bg-popover/95 px-3 py-1.5 shadow-floating backdrop-blur-sm",
+          "pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 items-baseline gap-2 rounded-lg border border-border bg-popover px-3 py-1.5 shadow-floating",
           bottomBarClass(compact),
         )}
       >
-        <span className="text-label font-medium text-foreground/80">{readout.verb}</span>
+        <span className="text-label font-medium text-foreground">{readout.verb}</span>
         {readout.held !== null && (
-          <span className="text-label text-foreground/50">{readout.held}</span>
+          <span className="text-label text-faint-foreground">{readout.held}</span>
         )}
         <span className="text-label text-foreground tabular-nums">{readout.value}</span>
-        <span className="text-label text-foreground/40">
-          {input.mode === "extrude" ? "" : "X Y Z · ⇧ plane · "}type · ↵ · Esc
+        <span className="text-label text-faint-foreground">
+          {input.mode === "extrude" ? "" : `X Y Z · ${keyHint({ shift: true })} plane · `}type · ↵ ·
+          Esc
         </span>
       </div>
     </>

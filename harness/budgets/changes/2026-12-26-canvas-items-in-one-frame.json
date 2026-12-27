@@ -1,0 +1,11 @@
+{
+  "reason": "The canvas model says for every item what its frame is and what one with nothing to show says, and the SVG export cuts a picture to its card.",
+  "raise": {
+    "page-eager": {
+      "bytes": 339
+    },
+    "cli-closure": {
+      "bytes": 831
+    }
+  }
+}

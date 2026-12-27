@@ -237,6 +237,45 @@ describe("initPrefs cross-tab sync", () => {
     }
   });
 
+  it("follows what the device says: its own colours over the page, and more contrast", () => {
+    const previousWindow = g.window;
+    const listeners = new Map<string, (event: { matches: boolean }) => void>();
+    g.window = {
+      ...fakeWindow(),
+      matchMedia: (media: string) => ({
+        matches: false,
+        addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
+          listeners.set(media, listener);
+        },
+      }),
+    };
+    try {
+      prefs.initPrefs();
+      const painted = { painted: "kb", textContrast: "standard" };
+      const look = () => prefs.appearanceIn(painted, prefs.usePrefsStore.getState());
+      const own = look();
+      expect(own.designSystem).toBe("kb");
+      present(
+        listeners.get("(forced-colors: active)"),
+        "forced colours listener",
+      )({
+        matches: true,
+      });
+      expect(look().designSystem).toBe("forced-colors");
+      expect(look().key).not.toBe(own.key);
+      expect(look()).toBe(look());
+      expect(prefs.usePrefsStore.getState().moreContrast).toBe(false);
+      present(
+        listeners.get("(prefers-contrast: more)"),
+        "more contrast listener",
+      )({ matches: true });
+      expect(prefs.usePrefsStore.getState().moreContrast).toBe(true);
+    } finally {
+      g.window = previousWindow;
+      prefs.usePrefsStore.setState({ forcedColors: false, moreContrast: false });
+    }
+  });
+
   it("storage event updates store state and re-applies html attrs", () => {
     (g.localStorage as Storage).setItem(
       prefs.PREFS_STORAGE_KEY,

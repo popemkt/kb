@@ -23,6 +23,7 @@ export { outlineFrameSubject } from "./outline-frame";
 export { NodeBlock } from "./node-block";
 export { NodeCommandPalette } from "./node-command-palette";
 export { formatNumber, numberEditText } from "./number-format";
+export { OutlineColumn } from "./outline-column";
 export { OutlineEditor } from "./outline-editor";
 export { setOutlineHost } from "./outline-hosts";
 export {
@@ -31,20 +32,20 @@ export {
   outlineProjection,
   outlineSource,
   type OutlineStateData,
+  releaseOutlineKeyboard,
   useOutlineNode,
   useOutlineStore,
 } from "./outline.store";
-export { notePick, recentPicks } from "./picker-recency";
 export { QueryResultsSection } from "./query-results";
-export { unlinkedMentionRows } from "./unlinked-mentions-model";
+export { unlinkedMentionsOf } from "./unlinked-mentions-model";
 export { useNodeKeyDown } from "./use-node-keydown";
 export { useSelectionKeymap } from "./use-selection-keymap";
 export { ValueSlot } from "./value-slot";
 export { fieldGlyphOf } from "./value-views";
 export { outlineValueKindsPlugin, slotKindOf, useSlotKind, type SlotKind } from "./slot-kind";
 export { frameFieldCandidates } from "./view-settings-fields";
-export { ViewSettingsPopoverHost } from "./view-settings-popover";
 export { FoldedCrumbs } from "./folded-crumbs";
+export { ViewControl } from "./view-control";
 export { ViewToolbar } from "./view-toolbar";
 export { collectVisibleInstances } from "./visible-instances";
 export { ZoomedRootHeader } from "./zoomed-root-header";

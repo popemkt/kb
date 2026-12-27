@@ -1,10 +1,4 @@
-import {
-  wireToOutlineMap,
-  type NodeMap,
-  type OutlineNode,
-  type SchemaIndex,
-  schemaOfGraph,
-} from "@kb/ui-sdk";
+import { wireToOutlineMap, type NodeMap, type SchemaIndex, schemaOfGraph } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
 import { describe, expect, test } from "vitest";
 import type { CanvasEdge, CanvasNode } from "@kb/canvas";
@@ -38,7 +32,7 @@ function fieldNode(id: string, text: string, fieldType: string): WireNode {
   });
 }
 
-function graph(sourceProps: WireNode["props"] = {}): Map<string, OutlineNode> {
+function graph(sourceProps: WireNode["props"] = {}): NodeMap {
   return wireToOutlineMap([
     wireNode("n.a", "A", { props: sourceProps }),
     wireNode("n.b", "B"),
@@ -118,10 +112,7 @@ describe("going native", () => {
       edge: expect.objectContaining({
         kbLink: { ...layoutLink, fieldId: "f.link", mode: "native" },
       }),
-      props: {
-        propTargetId: "n.a",
-        setProps: [{ field: "f.link", value: { t: "ref", v: "n.b" } }],
-      },
+      also: { nodeId: "n.a", set: [{ field: "f.link", value: { t: "ref", v: "n.b" } }] },
     });
   });
 
@@ -132,7 +123,7 @@ describe("going native", () => {
       { kind: "mode", mode: "native" },
       ctx({ nodes: schemaFor(bound) }),
     );
-    expect(plan).toMatchObject({ props: { propTargetId: "n.a", setProps: undefined } });
+    expect(plan).toMatchObject({ kind: "write", also: undefined });
   });
 
   test("refuses a field that is not a ref field", () => {
@@ -214,10 +205,7 @@ describe("choosing a field", () => {
       edge: expect.objectContaining({
         kbLink: { ...layoutLink, fieldId: "f.link", mode: "native" },
       }),
-      props: {
-        propTargetId: "n.a",
-        setProps: [{ field: "f.link", value: { t: "ref", v: "n.b" } }],
-      },
+      also: { nodeId: "n.a", set: [{ field: "f.link", value: { t: "ref", v: "n.b" } }] },
     });
   });
 

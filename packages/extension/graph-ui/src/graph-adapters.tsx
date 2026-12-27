@@ -1,5 +1,11 @@
-import { lazy, useMemo } from "react";
-import { outlineBulletAppearance, useNodes, useWireNodes, WorkspaceBoundary } from "@kb/ui-sdk";
+import { useMemo } from "react";
+import {
+  lazy,
+  outlineBulletAppearance,
+  useNodes,
+  useWireNodes,
+  WorkspaceBoundary,
+} from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 import type { ParamsOf } from "@kb/views";
 import {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setPostAction, type ActionResponse } from "@/api/action";
 import { tabSession } from "@/api/tab-session";
 import { fixtureGraph } from "@/api/fixture-graph";
-import { bundledDerived } from "@kb/bundled";
+import { BUNDLED_CARRIERS } from "@kb/bundled";
 import { inThreadPort } from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { provideEngine } from "@/session/engine";
 import { outlineUiPlugin } from "@/test-support/outline-plugin";
@@ -16,15 +16,40 @@ import {
   invoke,
   invokeLocal,
   invokeSettled,
+  resetPushLaneForTests,
   setBrowserLink,
   setLocalScreens,
   waitForBrowserPushes,
 } from "@/session/runtime";
+import { loadManifest } from "@/lib/manifest";
 import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
 import { mutations } from "@/actions/mutations";
+
+/** What the toasts say, and the words each holds. */
+const said = () =>
+  useUiStore.getState().toasts.map(({ text, action }) => [text, action?.holds?.text]);
 
 /** The page's index as the graph store holds it now. */
 const index = () => useGraphStore.getState().index;
+
+/** The server's manifest, listing `actions` by what each does. */
+const lists = (actions: Readonly<Record<string, "read" | "write">>) =>
+  loadManifest(
+    Promise.resolve({
+      manifest: {
+        actions: Object.entries(actions).map(([id, kind]) => ({
+          id,
+          title: id,
+          description: "",
+          mode: { kind },
+          decision: "allow" as const,
+        })),
+        views: [],
+        extensions: [],
+      },
+    }),
+  );
 
 describe("browser action runtime", () => {
   afterEach(() => {
@@ -75,6 +100,8 @@ describe("browser action runtime", () => {
       id: "node.update",
       input: { text: "renamed here", id: "n.root-a" },
       session: tabSession(),
+      callId: expect.any(String),
+      seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
     });
     expect(await invoked.settled).toMatchObject({ status: "succeeded", context: filled });
   });
@@ -100,6 +127,8 @@ describe("browser action runtime", () => {
       id: "node.update",
       input: { id: "n.root-a", text: "local first" },
       session: tabSession(),
+      callId: expect.any(String),
+      seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
     });
   });
 
@@ -141,16 +170,28 @@ describe("browser action runtime", () => {
       id: "node.addTree",
       input: { ...input, ids },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 
-  it("answers a paste's ids once the server took the tree, and rejects when it refused", async () => {
+  it("answers a paste the server refused with none, and says so once, holding what was pasted", async () => {
     useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
     setBrowserLink({ since: vi.fn(), fetchSnapshot: vi.fn(), retryAfter: vi.fn() });
     setPostAction(async (invocation) => failed(invocation.id, "conflict", "refused by the server"));
-    await expect(mutations.addTree("- Pasted row", "md", { parent: null })).rejects.toThrow(
-      "refused by the server",
-    );
+    useUiStore.setState({ toasts: [] });
+    expect(await mutations.addTree("- Pasted row", "md", { parent: "n.root-a" })).toBeNull();
+    const gone = { id: "n.root-a" };
+    setPostAction(async ({ id }) => failed(id, "not_found", "node not found: n.root-a", gone));
+    expect(await mutations.addTree("- Another", "md", { parent: "n.root-a" })).toBeNull();
+    // The empty row a list is pasted in says nothing of its own.
+    const empty = { id: "n.empty", text: "", parent: "n.root-a" };
+    await (
+      await invokeSettled({ id: "node.add", input: empty })
+    ).settled;
+    expect(said()).toEqual([
+      ["Not saved: “- Pasted row”. refused by the server", "- Pasted row"],
+      ["The row you were writing in was deleted.", "- Another"],
+    ]);
   });
 
   it("pushes the ids a batch's local commit minted for adds that named none", async () => {
@@ -181,6 +222,8 @@ describe("browser action runtime", () => {
       id: "node.batch",
       input: { ...input, ids },
       session: tabSession(),
+      callId: expect.any(String),
+      seen: { texts: { "n.root-a": expect.any(String) }, values: {}, gone: {} },
     });
   });
 
@@ -240,6 +283,7 @@ describe("browser action runtime", () => {
       id,
       input: { ...input, id: minted },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 
@@ -265,11 +309,11 @@ describe("browser action runtime", () => {
   it("keeps fifty local node updates incremental", async () => {
     // Each update reaches the engine as one transaction, never as a reload
     // of the graph; the engine's index takes a transaction incrementally
-    // (`DatascriptIndex`, its own suite).
+    // (`GraphIndex`, its own suite).
     const sent: string[] = [];
     provideEngine(() => {
       const port = inThreadPort(
-        { derived: bundledDerived() },
+        { carriers: BUNDLED_CARRIERS },
         () => performance.now(),
         queueMicrotask,
       );
@@ -298,7 +342,7 @@ describe("browser action runtime", () => {
 
     expect(sent.filter((op) => op !== "query")).toEqual(["load", ...Array(50).fill("tx")]);
     provideEngine(() =>
-      inThreadPort({ derived: bundledDerived() }, () => performance.now(), queueMicrotask),
+      inThreadPort({ carriers: BUNDLED_CARRIERS }, () => performance.now(), queueMicrotask),
     );
   });
 
@@ -464,4 +508,34 @@ describe("browser action runtime", () => {
       }
     },
   );
+
+  it.each([
+    ["the server lists as a read holds no write behind it", { "x.slow": "read" }, 1],
+    ["it lists as a write is a write's turn", { "x.slow": "write" }, 0],
+    ["it does not list is taken for a write", {}, 0],
+  ] as const)("a call only the server can answer that %s", async (_, actions, passed) => {
+    resetPushLaneForTests();
+    useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
+    await lists(actions);
+    const slow = Promise.withResolvers<ActionResponse>();
+    const written: ActionRequest[] = [];
+    setPostAction((call) => {
+      if (call.id === "x.slow") return slow.promise;
+      written.push(call);
+      return Promise.resolve({ status: "succeeded", id: call.id, output: {}, rev: 2 });
+    });
+    const asked = invoke("x.slow", {});
+    const { settled } = await invokeSettled({
+      id: "node.update",
+      input: { id: "n.root-a", text: "behind it" },
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(written).toHaveLength(passed);
+    slow.resolve({ status: "succeeded", id: "x.slow", output: "late", rev: 2 });
+    expect(await asked).toMatchObject({ output: "late" });
+    expect(await settled).toMatchObject({ status: "succeeded" });
+    expect(written).toHaveLength(1);
+  });
 });

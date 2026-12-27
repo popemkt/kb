@@ -11,6 +11,7 @@ import {
   siblingSlots,
   viewOptionOf,
   contextualTargetOf,
+  LIST_NAMES,
   type FieldType,
   togglesChecked,
   type Writable,
@@ -20,6 +21,9 @@ import {
   childInstanceKey,
   forestRootIds,
   parentInstanceKey,
+  pinnedRefIdsFor,
+  type HeldBySplit,
+  type HeldFromStart,
   type MatchingAdd,
   type MovePlace,
   type PropValue,
@@ -33,14 +37,18 @@ export interface PlannedMutation {
   actions: ActionRequest[];
   /** Text to restore for a row whose draft the gesture consumed. */
   undoText?: ReadonlyMap<string, string>;
-  /** Replay after undo when the preconditions need the restored draft text. */
-  redoActions?: ActionRequest[];
   /** Publish history and completion only after the server accepts the write. */
   completion?: "confirmed";
   focusId?: string;
   focusCursor?: number;
   /** The instance `focusId` is edited at, when the write knows it; else the editor resolves it. */
   focusInstanceKey?: string;
+  /**
+   * The rows it leaves the person to write in, each with what it was made
+   * with, or null for one with words: the editor is told of them before one
+   * opens (`markTransient`).
+   */
+  made?: ReadonlyMap<string, HeldFromStart["props"] | null>;
 }
 
 const plan = (...actions: ActionRequest[]): PlannedMutation => ({ actions });
@@ -102,16 +110,12 @@ export const planReplaceField = (
 ) => replaceProps(nodes, id, [{ field, values }]);
 
 /**
- * Write `id`'s text. Written on the text it was read from (`expectedText`,
- * DESIGN.md → Conditional text edits), the write can be refused by the
- * server after the replica took it, so its undo step waits for the server
- * (`completion`): an undo of a refused write would put back text it never
- * replaced there.
+ * Write `id`'s text, `expectedText` being the reading of it the text was
+ * worked out from, when that was not made just now (DESIGN.md → Conditional
+ * text edits).
  */
 export const planUpdateText = (id: string, text: string, expectedText?: string): PlannedMutation =>
-  expectedText === undefined
-    ? update(id, { text })
-    : { ...update(id, { text, expectedText }), completion: "confirmed" };
+  update(id, { text, ...(expectedText === undefined ? {} : { expectedText }) });
 /**
  * Split a row's text at `cursor` into itself and a new row after it (or the
  * first child of the node it shows when it is an expanded parent: a
@@ -120,24 +124,45 @@ export const planUpdateText = (id: string, text: string, expectedText?: string):
  * shown text is not its own (a contextual reference), where no offset the
  * caret reports is an offset into this node's text. The row is written only
  * when the split changes its text: a split at the end leaves the row as it
- * was, so it is not touched.
+ * was, so it is not touched. Nor does one at the start of its text: the row
+ * keeps all it is (its id, tags and children) and the caret, and the new row
+ * is the empty one above it. Null when `held` says the new row could be none.
  */
 export function planSplit(
   nodes: WireNode[],
   id: string,
   cursor: number | "end",
   newId: string,
-  /** Whether the row split is open where it is drawn, and that instance when it is named. */
-  opts: { open: boolean; instanceKey?: string },
-): PlannedMutation {
+  /** Whether the row split is open where it is drawn, that instance when it is named, and what the new row holds. */
+  opts: { open: boolean; instanceKey?: string; held?: HeldBySplit },
+): PlannedMutation | null {
+  const { held = () => NOTHING_HELD } = opts;
   const node = requireNode(nodes, id);
   const at = cursor === "end" ? node.text.length : cursor;
+  if (cursor === 0 && node.text !== "") {
+    const above = held({ under: false, text: "" });
+    if (above === null) return null;
+    return {
+      actions: planInsertSibling(nodes, id, "before", newId, above).actions,
+      // The row split keeps the caret, one place further down.
+      made: new Map([
+        [newId, above.props],
+        [id, null],
+      ]),
+      focusId: id,
+      focusCursor: 0,
+      focusInstanceKey: opts.instanceKey,
+    };
+  }
   const left = node.text.slice(0, at);
   const right = node.text.slice(at);
   const content = contentOf(nodes, id);
   const firstChild = content !== null && content.children.length > 0 && opts.open;
-  const parent = firstChild ? content : findParentWire(nodes, id);
-  const position = firstChild ? 0 : parent ? parent.children.indexOf(id) + 1 : undefined;
+  const place = firstChild
+    ? { parent: content.id, position: 0 }
+    : placeBeside(nodes, id, "after", newId);
+  const holds = held({ under: firstChild, text: right });
+  if (holds === null) return null;
   // The new row is drawn under the row's instance, or beside it.
   const row = opts.instanceKey;
   const drawnUnder = row === undefined ? null : firstChild ? row : parentInstanceKey(row);
@@ -149,10 +174,12 @@ export function planSplit(
         input: {
           id: newId,
           text: right,
-          ...(parent ? { parent: parent.id, position } : { parent: null }),
+          ...place,
+          ...heldInput(holds),
         },
       },
     ],
+    made: new Map([[newId, right === "" ? holds.props : null]]),
     focusId: newId,
     focusCursor: 0,
     ...(drawnUnder === null ? {} : { focusInstanceKey: childInstanceKey(drawnUnder, newId) }),
@@ -176,22 +203,15 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
     },
   });
 }
-export function planDelete(
-  _nodes: WireNode[],
-  id: string,
-  draft?: { readonly parent: string | null; readonly text: string },
-): PlannedMutation {
-  const deletion = { id: "node.delete", input: { id, descendants: "cascade" } };
-  if (draft === undefined) return plan(deletion);
-  return {
-    actions: [{ ...deletion, input: { ...deletion.input, requireEmptyLine: draft } }],
-    redoActions: [
-      { ...deletion, input: { ...deletion.input, requireEmptyLine: { ...draft, text: "" } } },
-    ],
-    undoText: new Map([[id, ""]]),
-    completion: "confirmed",
-  };
-}
+export const planDelete = (id: string): PlannedMutation =>
+  plan({ id: "node.delete", input: { id } });
+
+/** Delete a line whose text was a gesture's draft: undone, it comes back empty. */
+export const planConsumeDraft = (id: string): PlannedMutation => ({
+  ...planDelete(id),
+  undoText: new Map([[id, ""]]),
+  completion: "confirmed",
+});
 export function planMergeInto(
   nodes: WireNode[],
   id: string,
@@ -268,9 +288,8 @@ export function planOutdent(
   const [head] = ids;
   if (run === null || head === undefined) return { stays: "not-a-run" };
   if (run.parent === null) return { stays: "no-parent" };
-  const grand = findParentWire(nodes, run.parent.id)?.id ?? null;
-  const base = groupIds(nodes, grand, head).indexOf(run.parent.id) + 1;
-  return plan(...ids.map((id, j) => updateOf(id, { parent: grand, position: base + j })));
+  const { parent, position } = placeBeside(nodes, run.parent.id, "after", head);
+  return plan(...ids.map((id, j) => updateOf(id, { parent, position: position + j })));
 }
 
 /**
@@ -514,31 +533,41 @@ export function planToggleChecks(
 }
 
 /**
- * Pin: one contextual reference appended to the Pinned list. No focus move —
- * pinning is a sidebar gesture, and stealing the caret from the row the user is
- * on would be a surprise the tag version never had.
+ * What a write files a node in list `id` after: nothing, or the list itself,
+ * made again when the person deleted it. A seeded list is theirs to delete, and
+ * filing something in it is asking for it back.
  */
-export function planPinNode(
+function listMadeAgain(nodes: WireNode[], id: keyof typeof LIST_NAMES): ActionRequest[] {
+  return wireById(nodes).has(id) ? [] : addNode(id, LIST_NAMES[id]).actions;
+}
+
+/**
+ * Pin or unpin `targetIds` together, as one write: the ones not pinned are
+ * pinned while any is not, else every pin of each goes. A pin is one contextual
+ * reference at the end of the Pinned list. No focus move — pinning is a
+ * sidebar gesture, and it never takes the caret from the row the person is on.
+ */
+export function planTogglePins(
   nodes: WireNode[],
-  targetId: string,
-  id: string,
-): PlannedMutation | null {
-  const list = wireById(nodes).get(SYSTEM_IDS.pinnedRoot);
-  if (list === undefined) return null;
-  return {
-    actions: [
-      {
-        id: "node.add",
-        input: {
-          id,
-          text: "",
-          // At the end: two pins planned over one graph land in order.
+  targetIds: readonly string[],
+  newId: () => string,
+): PlannedMutation {
+  const byId = wireById(nodes);
+  const pinsOf = (id: string) => pinnedRefIdsFor(byId, id);
+  const unpinned = targetIds.filter((id) => pinsOf(id).length === 0);
+  if (unpinned.length === 0) {
+    return plan(...targetIds.flatMap(pinsOf).flatMap((pin) => planDelete(pin).actions));
+  }
+  return plan(
+    ...listMadeAgain(nodes, SYSTEM_IDS.pinnedRoot),
+    ...unpinned.flatMap(
+      (id) =>
+        addNode(newId(), "", {
           parent: SYSTEM_IDS.pinnedRoot,
-          props: [{ field: SYSTEM_IDS.refTargetField, value: { t: "ref", v: targetId } }],
-        },
-      },
-    ],
-  };
+          props: { [SYSTEM_IDS.refTargetField]: [refTo(id)] },
+        }).actions,
+    ),
+  );
 }
 
 export function planDefineOntology(name: string, id: string): PlannedMutation {
@@ -613,6 +642,39 @@ function groupIds(nodes: WireNode[], parent: string | null, id: string): string[
   return siblingSlots(nodes, parent, id).map((node) => node.id);
 }
 
+/**
+ * The place directly beside row `anchorId`, for the row `id` to take: its
+ * parent (null: the roots), and the position in that whole group.
+ */
+function placeBeside(
+  nodes: WireNode[],
+  anchorId: string,
+  side: "before" | "after",
+  id: string,
+): { parent: string | null; position: number } {
+  const parent = findParentWire(nodes, anchorId)?.id ?? null;
+  const anchor = groupIds(nodes, parent, id).indexOf(anchorId);
+  if (anchor < 0) throw new Error(`anchor not found: ${anchorId}`);
+  return { parent, position: side === "after" ? anchor + 1 : anchor };
+}
+
+/** What a row holds from the start when nothing is asked of it there. */
+const NOTHING_HELD: HeldFromStart = { tags: [], props: [] };
+
+/** `planned`, which makes the empty row `id` holding `held`, for the person to write. */
+export const planMade = (
+  planned: PlannedMutation,
+  id: string,
+  { props }: HeldFromStart = NOTHING_HELD,
+): PlannedMutation => ({ ...planned, made: new Map([[id, props]]) });
+
+/** What `node.add` is given for the tags and values a new node holds from the start. */
+function heldInput(held: HeldFromStart | undefined): Partial<HeldFromStart> {
+  if (held === undefined) return {};
+  const { tags, props } = held;
+  return { ...(tags.length > 0 ? { tags } : {}), ...(props.length > 0 ? { props } : {}) };
+}
+
 function addNode(
   id: string,
   text: string,
@@ -620,7 +682,13 @@ function addNode(
     parent,
     position,
     props,
-  }: { parent?: string; position?: number; props?: WireNode["props"] } = {},
+    held,
+  }: {
+    parent?: string | null;
+    position?: number;
+    props?: WireNode["props"];
+    held?: HeldFromStart | undefined;
+  } = {},
 ): PlannedMutation {
   return {
     actions: [
@@ -631,6 +699,7 @@ function addNode(
           text,
           parent: parent ?? null,
           ...(position !== undefined ? { position } : {}),
+          ...heldInput(held),
           ...(props
             ? {
                 props: Object.entries(props).flatMap(([field, values]) =>
@@ -650,13 +719,9 @@ export function planInsertSibling(
   anchorId: string,
   side: "before" | "after",
   id: string,
-  text = "",
+  held?: HeldFromStart,
 ): PlannedMutation {
-  const parent = findParentWire(nodes, anchorId)?.id ?? null;
-  const anchor = groupIds(nodes, parent, id).indexOf(anchorId);
-  if (anchor < 0) throw new Error(`anchor not found: ${anchorId}`);
-  const position = side === "after" ? anchor + 1 : anchor;
-  return addNode(id, text, { ...(parent !== null ? { parent } : {}), position });
+  return addNode(id, "", { ...placeBeside(nodes, anchorId, side, id), held });
 }
 export const planInsertChild = (
   n: WireNode[],
@@ -670,16 +735,20 @@ export const planInsertChild = (
     position:
       index === "start" ? 0 : index === "end" ? requireNode(n, parent).children.length : index,
   });
-export const planAddRootNode = (text: string, id: string, props?: WireNode["props"]) =>
-  addNode(id, text, { props });
-export const planAddChild = (n: WireNode[], parent: string, id: string, text = "") =>
-  addNode(id, text, { parent, position: requireNode(n, parent).children.length });
+export const planAddRootNode = (text: string, id: string, held?: HeldFromStart) =>
+  addNode(id, text, { held });
+export const planAddChild = (
+  n: WireNode[],
+  parent: string,
+  id: string,
+  text = "",
+  held?: HeldFromStart,
+) => addNode(id, text, { parent, position: requireNode(n, parent).children.length, held });
 
 /**
- * An empty node that carries what `add` asks (DESIGN-UI.md → Adding to a
- * frame), as one `node.add`, its caret in its text. A place it does not
- * name is `node.add`'s to choose: where `matching` puts it, else where
- * captures go.
+ * A node, empty unless `add` names it, that carries what `add` asks
+ * (DESIGN-UI.md → Adding to a frame), as one `node.add`. A place it does not
+ * name is `node.add`'s to choose: where captures go.
  */
 export function planAddMatching(id: string, add: MatchingAdd): PlannedMutation {
   return {
@@ -688,11 +757,9 @@ export function planAddMatching(id: string, add: MatchingAdd): PlannedMutation {
         id: "node.add",
         input: {
           id,
-          text: "",
+          text: add.text ?? "",
           ...(add.parent !== undefined ? { parent: add.parent } : {}),
-          ...(add.matching !== undefined ? { matching: add.matching } : {}),
-          ...(add.tags.length > 0 ? { tags: add.tags } : {}),
-          ...(add.props.length > 0 ? { props: add.props } : {}),
+          ...heldInput(add),
         },
       },
     ],
@@ -736,16 +803,11 @@ function planAddViewNode(
   id: string,
   text: string,
   props: WireNode["props"],
-): PlannedMutation | null {
-  const list = wireById(nodes).get(SYSTEM_IDS.viewsList);
-  if (list === undefined) return null;
-  return {
-    actions: addNode(id, text, {
-      parent: SYSTEM_IDS.viewsList,
-      position: list.children.length,
-      props,
-    }).actions,
-  };
+): PlannedMutation {
+  return plan(
+    ...listMadeAgain(nodes, SYSTEM_IDS.viewsList),
+    ...addNode(id, text, { parent: SYSTEM_IDS.viewsList, props }).actions,
+  );
 }
 /**
  * What an edit of a frame's view writes: fields of its view node, each
@@ -795,7 +857,7 @@ export function planMakeDefaultView(
  * neighbourhood) is never rewritten. A frame that names no frame view node
  * gets one, filed in the Views list under `newViewId`, carrying
  * the edit — named first in `sys.f.views`, so it is the frame's default.
- * Null when there is no Views list or no frame view to assign.
+ * Null when the graph holds no frame view to assign.
  */
 export function planEditFrameView(
   nodes: WireNode[],
@@ -815,7 +877,6 @@ export function planEditFrameView(
   if (option === null) return null;
   props[SYSTEM_IDS.viewField] = [refTo(option)];
   const made = planAddViewNode(nodes, newViewId, "", props);
-  if (made === null) return null;
   const views = viewsWithDefault(frame, newViewId);
   const named = replaceProps(nodes, frameId, [
     { field: SYSTEM_IDS.viewsField, values: views.map(refTo) },

@@ -11,11 +11,11 @@
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
 import {
-  DatascriptIndex,
+  GraphIndex,
+  QUERY_CARRIER,
   derivedWith,
   inThreadPort,
   RemoteIndex,
-  type DerivedRef,
   type ValueRefCarrier,
 } from "@kb/query";
 
@@ -26,11 +26,16 @@ function node(id: string, props: KbNode["props"] = {}): KbNode {
 const str = (v: string) => [{ t: "str" as const, v }];
 const typed = (type: string) => ({ [SYSTEM_IDS.fieldTypeField]: [{ t: "ref" as const, v: type }] });
 
+/** What a host gives an index of these: the carriers under test. */
+interface Sources {
+  readonly carriers: readonly ValueRefCarrier[];
+}
+
 /** A date value names the node `day.<date>`, in whichever field holds it, while that field is a date. */
 const DATES: ValueRefCarrier = {
   refsOf: (value, field) => (field.type === "date" && value.t === "str" ? [`day.${value.v}`] : []),
 };
-const DERIVED = derivedWith({ carriers: [DATES] });
+const DERIVED: Sources = { carriers: [DATES] };
 
 const MENTIONS =
   "[:find ?id ?target :where [?n :node/id ?id] [?n :node/mentions ?t] [?t :node/id ?target]]";
@@ -45,9 +50,9 @@ interface Subject {
 
 const sortedRows = (rows: unknown[][]) => rows.map((row) => row.join(" ")).toSorted();
 
-const INDEXES: Record<string, (nodes: KbNode[], derived: readonly DerivedRef[]) => Subject> = {
-  DataScript: (nodes, derived) => {
-    const index = new DatascriptIndex(nodes, { derived });
+const INDEXES: Record<string, (nodes: KbNode[], sources: Sources) => Subject> = {
+  DataScript: (nodes, sources) => {
+    const index = new GraphIndex(nodes, { derived: derivedWith(sources) });
     return {
       mentions: () => Promise.resolve(sortedRows(index.runDatalog(MENTIONS))),
       referencesOf: (n) => index.referencesOf(n),
@@ -55,11 +60,11 @@ const INDEXES: Record<string, (nodes: KbNode[], derived: readonly DerivedRef[]) 
       applyTx: (tx) => index.applyTx(tx),
     };
   },
-  remote: (nodes, derived) => {
+  remote: (nodes, sources) => {
     const index = new RemoteIndex(
       nodes,
-      derived,
-      () => inThreadPort({ derived }, () => performance.now(), queueMicrotask),
+      sources,
+      () => inThreadPort(sources, () => performance.now(), queueMicrotask),
       {
         set: (run, ms) => {
           const handle = setTimeout(run, ms);
@@ -181,7 +186,7 @@ for (const [name, make] of Object.entries(INDEXES))
     });
 
     test("a carrier that names one field reads that field only", async () => {
-      const only = derivedWith({ carriers: [{ ...DATES, field: "f.note" }] });
+      const only = { carriers: [{ ...DATES, field: "f.note" }] };
       const index = make(
         [
           node("f.due", typed(SYSTEM_IDS.ftDate)),
@@ -196,14 +201,14 @@ for (const [name, make] of Object.entries(INDEXES))
   });
 
 /** A date value names the nodes whose `f.key` is that date, whatever their ids. */
-const KEYED = derivedWith({
+const KEYED: Sources = {
   carriers: [
     {
       refsOf: (value, field) =>
         field.type === "date" && value.t === "str" ? [{ field: "f.key", value: value.v }] : [],
     },
   ],
-});
+};
 const keyed = (id: string, key?: string) =>
   node(id, key === undefined ? {} : { "f.key": str(key) });
 
@@ -252,5 +257,35 @@ for (const [name, make] of Object.entries(INDEXES))
       const index = make([due, note, keyed("held", "2026-11-12")], KEYED);
       expect(index.referencesOf(task)).toContain("held");
       expect(index.referencesOf(node("x", { "f.due": str("2026-11-14") }))).not.toContain("held");
+    });
+  });
+
+const QUERIES: Sources = { carriers: [QUERY_CARRIER] };
+const asking = (...ids: string[]) =>
+  node("asks", {
+    "f.note": str(
+      `[:find ?n :where [?n :f/f.due ?d] (or ${ids.map((id) => `[?n :node/id "${id}"]`).join(" ")})]`,
+    ),
+  });
+
+for (const [name, make] of Object.entries(INDEXES))
+  describe(`${name}: a stored query mentions what it names`, () => {
+    test("in a text field, each node and field, by the field that holds it", async () => {
+      const index = make([due, note, task, asking("task", "gone")], QUERIES);
+      expect(await index.mentions()).toEqual(["asks f.due", "asks task"]);
+      expect([...index.referenceFields(asking("task"), "task")]).toEqual(["f.note"]);
+    });
+
+    test("the mentions follow the query as it is edited, and a target as it goes and returns", async () => {
+      const index = make([due, note, task, dayOne, asking("task")], QUERIES);
+      index.applyTx({ upserts: [asking(dayOne.id)], deletes: [] });
+      expect(await index.mentions()).toEqual(["asks day.2026-11-12", "asks f.due"]);
+      index.applyTx({ upserts: [], deletes: [dayOne.id] });
+      expect(await index.mentions()).toEqual(["asks f.due"]);
+      index.applyTx({ upserts: [dayOne], deletes: [] });
+      const fresh = make([due, note, task, dayOne, asking(dayOne.id)], QUERIES);
+      expect(await index.mentions()).toEqual(await fresh.mentions());
+      index.applyTx({ upserts: [], deletes: ["asks"] });
+      expect(await index.mentions()).toEqual([]);
     });
   });

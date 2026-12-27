@@ -12,6 +12,7 @@ import type { CaretIntent } from "../components/node-text-host";
 import type { NodeTextPort } from "../components/node-text-port";
 import type { GraphChange, PageGraphState, ScopeSource } from "./page-graph";
 import { shownNodesOf } from "./page-graph";
+import type { HeldFromStart } from "./page-writes";
 import type { NodeMap } from "./types";
 
 /**
@@ -34,12 +35,8 @@ import type { NodeMap } from "./types";
  *
  * - `follow(change, prev, next)` — the replica or scope moves from `prev` to
  *   `next`;
- * - `leave(from)` — the page is about to leave `from`: let go of the focus,
- *   and answer the empty row it minted that `from` still shows, if any. The
- *   store prunes that row as a write of its own before it moves, so a
- *   projection makes no write while the page moves;
- * - `arrive(at, to)` — the page is about to stand at `to`, zoomed to
- *   `to.rootNodeId`: land the focus there;
+ * - `leave()` — the page is about to leave where it stands: the row it held
+ *   there is let go of, and the empty rows it minted go (`PageGraphPort.drop`);
  * - `subscribe(listener)` — a change to what it holds of its own;
  * - `rows(graph)` — the rows it shows of `graph`: what the page shows
  *   (`shownNodesOf`), each open or closed as it holds them;
@@ -49,8 +46,7 @@ import type { NodeMap } from "./types";
  */
 export interface PageProjection {
   readonly follow: (change: GraphChange, prev: PageGraphState, next: PageGraphState) => void;
-  readonly leave: (from: PageGraphState) => string | null;
-  readonly arrive: (at: "zoom" | "home", to: PageGraphState) => void;
+  readonly leave: () => void;
   readonly subscribe: (listener: () => void) => () => void;
   readonly rows: (graph: ScopeSource) => NodeMap;
   readonly reveal: (id: string) => void;
@@ -64,8 +60,7 @@ export interface PageProjection {
  */
 export const EMPTY_PROJECTION: PageProjection = {
   follow: () => undefined,
-  leave: () => null,
-  arrive: () => undefined,
+  leave: () => undefined,
   subscribe: () => () => undefined,
   rows: (graph) => shownNodesOf(graph),
   reveal: () => undefined,
@@ -89,7 +84,7 @@ type EditorTextVerbs = Pick<
  * the row being edited and the row selected, each at the instance it is
  * drawn in; the one caret placement pending; the editor's half of
  * `NodeTextPort` (`EditorTextVerbs`); starting to edit a row
- * (`activateNode`); opening the rows above one so it shows
+ * (`activateNode`); opening the rows above some so they show
  * (`expandAncestors`, which a structural write asks before it lands the caret
  * on the row it moved); and whether one row is open, and opening or closing
  * it (`isOpen`, `toggleCollapse`), each by the instance it is drawn at.
@@ -108,7 +103,14 @@ interface PageEditorState extends EditorTextVerbs {
   readonly pendingCaret: CaretIntent | null;
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
   readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
-  readonly expandAncestors: (id: string) => void;
+  readonly expandAncestors: (...ids: readonly string[]) => void;
+  /**
+   * The person made row `id`, or made one beside it: a view that shows its
+   * rows a page at a time draws it wherever it falls, so it can be written at
+   * once. One made empty, holding `madeWith`, goes again if it is left so; one
+   * with words (null) stays, unless it was made empty before.
+   */
+  readonly markTransient: (id: string, madeWith?: HeldFromStart["props"] | null) => void;
   readonly isOpen: (instanceKey: string) => boolean;
   readonly toggleCollapse: (instanceKey: string) => void;
 }
@@ -137,6 +139,7 @@ const IDLE: PageEditorState = {
   selectNode: () => undefined,
   activateNode: () => undefined,
   expandAncestors: () => undefined,
+  markTransient: () => undefined,
   isOpen: () => false,
   toggleCollapse: () => undefined,
 };

@@ -90,14 +90,11 @@ export function graphSeedNodes(at: string): readonly KbNode[] {
   });
 
   // The default graph: a view node whose view is the 2D renderer, and whose
-  // lens props are that renderer's params (DESIGN → View nodes).
-  const lensAllMentions = mk(GRAPH_IDS.lensAllMentions, "All mentions", {
+  // lens props are that renderer's params (DESIGN → View nodes). It stores no
+  // edge kinds, so it draws the default ones (`DEFAULT_EDGE_KINDS`).
+  const lensAllMentions = mk(GRAPH_IDS.lensAllMentions, "All connections", {
     [SYSTEM_IDS.viewField]: [{ t: "ref", v: Force2dView.option }],
     [GRAPH_IDS.lensClusterByField]: [{ t: "ref", v: GRAPH_SOURCE_VALUES.parent.id }],
-    [GRAPH_IDS.lensEdgeKindsField]: [
-      { t: "ref", v: GRAPH_SOURCE_VALUES.mention.id },
-      { t: "ref", v: GRAPH_SOURCE_VALUES.child.id },
-    ],
   });
 
   return [

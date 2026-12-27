@@ -1,0 +1,5 @@
+#!/bin/sh
+# Prints the platform of this machine as a compiled kb release names it, which
+# is what Nix calls the system: x86_64-linux, aarch64-darwin.
+set -eu
+printf '%s-%s\n' "$(uname -m | sed 's/^arm64$/aarch64/')" "$(uname -s | tr '[:upper:]' '[:lower:]')"

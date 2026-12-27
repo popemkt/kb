@@ -1,0 +1,6 @@
+{
+  "reason": "A refused input says what was expected again: the page gives zod its English words, which came only with an extension's half since those load apart (2,512 bytes measured). And what failed while kb was away is asked again by one mechanism, which the browser halves of the families and the header's migrations need on every page (288 bytes measured; DESIGN-UI.md → Delivery, \"In few files\" and \"Asked again, when it failed\").",
+  "raise": {
+    "page-eager": { "bytes": 2800 }
+  }
+}

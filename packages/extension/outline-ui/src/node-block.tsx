@@ -4,15 +4,19 @@ import {
   browserHost,
   Bullet,
   bulletClickIntent,
+  type CarryPress,
   cn,
   guideLineStyle,
+  isProjectedRow,
   isRowOpen,
   NodeRow,
   nodeTarget,
   openReferenceKey,
   outlineInstanceKey,
   type OutlineNode,
+  pressKeepsKeyboard,
   resolveRowChrome,
+  RowTabProvider,
   type SchemaIndex,
   shownNode,
   showsAncestor,
@@ -27,7 +31,7 @@ import {
 import { extensionNodeId } from "@kb/model";
 import { showsChildCounts } from "@kb/outline";
 import { useOutlineStore } from "./outline.store";
-import { pressRowBullet } from "./row-drag";
+import { carryRow } from "./row-drag";
 
 import { FieldsSection } from "./fields-section";
 import { RowChildren } from "./frame-view-slot";
@@ -36,11 +40,14 @@ import { NodeContent } from "./node-content";
 import { RowCheck } from "./row-check";
 import { checkedTextClass, rowCheckOf } from "./row-check-state";
 import { RowPreview } from "./row-preview";
+import { useRowRest } from "./row-rest";
 import { openIn, useRowOpening, useRowView } from "./row-opening";
 import { QueryResultsSection } from "./query-results";
 import { useNodeKeyDown } from "./use-node-keydown";
 import { openReferencesOf, opensInPlace } from "./open-references";
 import { ViewToolbar } from "./view-toolbar";
+import { ViewControl } from "./view-control";
+import { useViewSaid } from "./view-toolbar-shown";
 
 interface NodeBlockProps {
   nodeId: string;
@@ -50,6 +57,8 @@ interface NodeBlockProps {
    * the row is a projected row is read from it (`isProjectedRow`).
    */
   instanceKey?: string;
+  /** The row's class from its place in its list (`backdropClassAt`). */
+  className?: string | undefined;
 }
 
 /** The node a row shows (`shownNode`), and its id even before the row's node loads. */
@@ -67,6 +76,7 @@ export const NodeBlock = memo(function NodeBlock({
   nodeId,
   depth,
   instanceKey: instanceKeyProp,
+  className,
 }: NodeBlockProps) {
   // The row depends on the nodes it reads — its own, the one it shows, the
   // definitions its fields and tags name — not on the whole graph.
@@ -104,6 +114,8 @@ export const NodeBlock = memo(function NodeBlock({
     (s) => s.selectedKeys.size > 1 && s.selectedKeys.has(instanceKey),
   );
   const extendSelection = useOutlineStore((s) => s.extendSelection);
+  // Where Tab stops in a tree of rows: at this one, and at what it draws, while the keyboard rests on it.
+  const { isResting, holdsTab } = useRowRest(instanceKey);
   const nodePaletteOpen = useNodePaletteOpen();
   const isPaletteAnchor = nodePaletteOpen && (isSelected || isActive);
 
@@ -120,15 +132,15 @@ export const NodeBlock = memo(function NodeBlock({
   );
 
   // The bullet's menu gesture (a right click, a held finger) opens the node
-  // menu on this row, as ⌘K does on a selected one.
+  // menu on this row, as ⌘K does on a selected or an edited one.
   const handleBulletMenu = useCallback(() => {
-    selectNode(nodeId, instanceKey);
+    if (!isActive) selectNode(nodeId, instanceKey);
     browserHost().setNodePaletteOpen(true);
-  }, [selectNode, nodeId, instanceKey]);
+  }, [isActive, selectNode, nodeId, instanceKey]);
 
-  // A press on the bullet that travels drags the row (`row-drag`).
-  const handleBulletPress = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => pressRowBullet(e, nodeId, instanceKey),
+  // The bullet carries its row (`row-drag`); a projected row has no place of its own to leave.
+  const handleBulletCarry = useCallback(
+    (press: CarryPress) => carryRow(press, nodeId, instanceKey),
     [nodeId, instanceKey],
   );
 
@@ -171,6 +183,7 @@ export const NodeBlock = memo(function NodeBlock({
   // The view the shown node's children are shown in: the frame is the shown node.
   const frameView = useFrameView(shown);
   const frameViewKey = frameView?.key ?? null;
+  const viewSaid = useViewSaid(shownId, frameView);
   // The view the shown node's tag opens it in: on its tag's chip, and how the row shows the node.
   const opening = useRowOpening(shown);
   // The view the shown node's tag draws its row as, in place of its text.
@@ -188,17 +201,19 @@ export const NodeBlock = memo(function NodeBlock({
     open,
     showDebugFields,
     revealed: opening?.revealed,
+    viewSaid,
   });
 
-  return (
+  const block = (
     <div
-      className="node-block relative group/frame"
+      className={cn("node-block relative", className)}
       data-node-block="true"
       data-node-id={nodeId}
       data-instance-key={instanceKey}
     >
       <div className="relative flex items-center" onClickCapture={handleShiftClick}>
-        <div className="relative flex-1 min-w-0">
+        {/* The row's line, which its view control shows with: never the rows under it. */}
+        <div className="group/node relative flex-1 min-w-0">
           <NodeRow
             depth={depth}
             nodeId={nodeId}
@@ -206,6 +221,8 @@ export const NodeBlock = memo(function NodeBlock({
             isSelected={isSelected || isPaletteAnchor}
             inRange={inRange}
             isActive={isActive}
+            isResting={isResting}
+            isOpen={chrome.isExpandable ? open : undefined}
             onRowClick={handleRowSelect}
             bullet={
               <Bullet
@@ -214,9 +231,10 @@ export const NodeBlock = memo(function NodeBlock({
                 collapsible={chrome.isExpandable}
                 countChildren={countChildren}
                 isRef={chrome.bulletIsRef}
+                onMouseDown={pressKeepsKeyboard}
                 onClick={handleBulletClick}
                 onMenu={handleBulletMenu}
-                onPress={handleBulletPress}
+                onCarry={isProjectedRow(instanceKey) ? undefined : handleBulletCarry}
               />
             }
             lead={
@@ -232,6 +250,11 @@ export const NodeBlock = memo(function NodeBlock({
                 isActive={isActive}
                 tags={shown.tags}
                 rowView={rowView?.key ?? null}
+                trailing={
+                  chrome.showsViewControl ? (
+                    <ViewControl frameId={shownId} view={frameViewKey} by="node" />
+                  ) : undefined
+                }
                 textClassName={checkedTextClass(check)}
                 tagAction={
                   opening === null
@@ -248,18 +271,6 @@ export const NodeBlock = memo(function NodeBlock({
               />
             }
           />
-          {chrome.showToolbar && (
-            // The toolbar stays out while something it opened is open (a
-            // control of it is `aria-expanded`): the filters, or the query.
-            <div
-              className={cn(
-                "absolute right-2 top-1/2 -translate-y-1/2 transition-opacity z-10",
-                "opacity-0 group-hover/frame:opacity-100 group-focus-within/frame:opacity-100 has-[[aria-expanded=true]]:opacity-100",
-              )}
-            >
-              <ViewToolbar frameId={shownId} view={frameViewKey} />
-            </div>
-          )}
         </div>
       </div>
 
@@ -278,6 +289,7 @@ export const NodeBlock = memo(function NodeBlock({
           <div
             className="absolute top-0 bottom-2 w-5 cursor-pointer group/line"
             style={guideLineStyle(depth)}
+            onMouseDown={pressKeepsKeyboard}
             onClick={handleBulletClick}
           >
             <div className="absolute left-[9px] top-0 bottom-0 w-px bg-foreground/[0.06] group-hover/line:bg-foreground/15 transition-colors duration-200" />
@@ -285,21 +297,16 @@ export const NodeBlock = memo(function NodeBlock({
 
           <FieldsSection nodeId={shownId} depth={depth} instanceKey={instanceKey} />
 
-          {chrome.showsQueryResults && (
+          {chrome.showsQueryResults ? (
             <QueryResultsSection
               nodeId={shownId}
               depth={depth}
               view={frameViewKey}
               frameInstanceKey={instanceKey}
-              renderNode={({ nodeId: rid, instanceKey: rInstanceKey, depth: rDepth }) => (
-                <NodeBlock
-                  key={rInstanceKey}
-                  nodeId={rid}
-                  instanceKey={rInstanceKey}
-                  depth={rDepth}
-                />
-              )}
+              renderNode={(row) => <NodeBlock key={row.instanceKey} {...row} />}
             />
+          ) : (
+            <ViewToolbar frameId={shownId} depth={depth + 1} />
           )}
 
           <RowChildren nodeId={nodeId} instanceKey={instanceKey} depth={depth + 1} />
@@ -307,6 +314,7 @@ export const NodeBlock = memo(function NodeBlock({
       )}
     </div>
   );
+  return <RowTabProvider value={holdsTab}>{block}</RowTabProvider>;
 });
 
 /**

@@ -7,7 +7,7 @@
 // as pills: the page's title, a row, a References row. Where only a string
 // fits it shows the plain reading: the crumb, the tab, Recent, Pinned, ⌘K
 // and the Move to… picker. No surface shows the markup.
-import type { APIRequestContext, Page } from "playwright/test";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { expect, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
@@ -45,7 +45,7 @@ async function seed(request: APIRequestContext) {
   const texts: ReadonlyArray<readonly [string, string, string]> = [
     ["ref", `Check up with [[${rob}|Rob]]`, "Check up with Rob"],
     ["bare", `Call [[${rob}]] today`, "Call Rob today"],
-    ["deleted", `Ask [[${ghost}|Ghost]] and [[${ghost}]]`, `Ask Ghost and ${ghost}`],
+    ["deleted", `Ask [[${ghost}|Ghost]] and [[${ghost}]]`, "Ask Ghost and deleted"],
     [
       "code",
       "Run `kb docs materialize` and keep snake_case",
@@ -61,11 +61,23 @@ async function seed(request: APIRequestContext) {
     probes.push({ name, id, text, plain });
   }
   await invoke(request, "node.delete", { id: ghost });
-  return { rob, ghost, probes };
+  return { rob, probes };
 }
 
 /** `text` with its runs of whitespace as one space. */
 const words = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** The words `drawn` shows: its text with no word that is only heard (`.sr-only`). */
+const seen = async (drawn: Locator) =>
+  words(
+    await drawn.evaluate((el) => {
+      const heard = [...el.querySelectorAll<HTMLElement>(".sr-only")];
+      for (const word of heard) word.hidden = true;
+      const text = (el as HTMLElement).innerText;
+      for (const word of heard) word.hidden = false;
+      return text;
+    }),
+  );
 
 const title = (page: Page) => page.locator("[data-zoom-title], [data-zoom-title-readonly]");
 const row = (page: Page, id: string) =>
@@ -85,7 +97,7 @@ test("a node's page draws its title rich, and names it plain in its crumb and th
   for (const probe of probes) {
     await page.goto(`/node/${probe.id}`);
     await expect(title(page)).toBeVisible();
-    expect(words(await title(page).innerText()), probe.name).toBe(probe.plain);
+    expect(await seen(title(page)), probe.name).toBe(probe.plain);
     const crumb = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button").last();
     await expect(crumb, probe.name).toHaveText(probe.plain);
     await expect(crumb, probe.name).toHaveAttribute("title", probe.plain);
@@ -120,7 +132,7 @@ test("a row and a References row draw a bare reference by its target's name", as
   page,
   request,
 }) => {
-  const { rob, ghost, probes } = await seed(request);
+  const { rob, probes } = await seed(request);
   const [ref, bare, deleted] = probes;
   await page.goto(`/node/${ROOT}`);
   await expect(
@@ -128,8 +140,13 @@ test("a row and a References row draw a bare reference by its target's name", as
       .locator("a.kb-md-ref")
       .first(),
   ).toHaveText("Rob");
-  // A reference to a deleted node keeps its label; a bare one reads as its id.
-  await expect(row(page, deleted?.id ?? "").locator("a.kb-md-ref")).toHaveText(["Ghost", ghost]);
+  // A reference to a deleted node keeps its label, and is said to be deleted; a bare one reads as that.
+  const gone = row(page, deleted?.id ?? "").locator(".kb-md-ref");
+  await expect(gone).toHaveText(["Ghost, deleted", "deleted"]);
+  for (const pill of await gone.all()) {
+    await expect(pill).toHaveCSS("text-decoration-line", "line-through");
+    await expect(pill).not.toHaveAttribute("href");
+  }
 
   await page.goto(`/node/${rob}`);
   await page.locator(`[data-references-for="${rob}"] h2 button`).click();
@@ -168,7 +185,7 @@ test("Recent, Pinned, ⌘K and Move to… name a node by its plain words", async
   await expect(palette).toBeVisible();
   // The query is in the box before the top option is read: on a slow runner
   // the option can still be the last probe's while a new query is typed.
-  const query = palette.getByRole("textbox");
+  const query = palette.getByRole("combobox");
   for (const probe of probes) {
     const typed = probe.plain.slice(0, 18);
     await query.fill(typed);

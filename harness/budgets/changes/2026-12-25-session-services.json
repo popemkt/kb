@@ -1,0 +1,8 @@
+{
+  "reason": "A session's services are made once (layers.ts: sessionLayer, kept a session and data directory, beside the ones its registry decides), and a start given up by one call is made again by the calls waiting on it (oneStartPerRoot).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 86
+    }
+  }
+}

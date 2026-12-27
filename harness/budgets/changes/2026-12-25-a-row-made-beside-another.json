@@ -1,0 +1,11 @@
+{
+  "reason": "A row made beside another by key (Enter, `o`, `Shift+O`, a split) holds what its view asks of the rows there, in the write that makes it (`HeldFromStart`, and `HeldBySplit`, which a split asks of the text it gives the row): the walk's mark of that, with the group's part (`groupWhere`), and `requirementsOf`, which reads it as the key is pressed.",
+  "raise": {
+    "page-eager": {
+      "bytes": 748
+    },
+    "surface": {
+      "@kb/ui-sdk": 3
+    }
+  }
+}

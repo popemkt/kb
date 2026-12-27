@@ -26,8 +26,8 @@ export interface NodeTextPort extends GraphSource {
   readonly registerTextHost: (instanceKey: string) => void;
   /** Say it is gone; the active node falls back when no host takes its place. */
   readonly unregisterTextHost: (instanceKey: string) => void;
-  /** Select a node in one instance. */
-  readonly selectNode: (nodeId: string, instanceKey?: string) => void;
+  /** Select a node in one instance; null selects none, and lets go of the row being edited. */
+  readonly selectNode: (nodeId: string | null, instanceKey?: string) => void;
   /**
    * Open or close the node palette: open at a picker step (`PaletteStepPoint`)
    * when `step` names one, else at its commands.

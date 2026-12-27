@@ -21,10 +21,15 @@ import {
 export const EDITING_CONTEXT_ID = "outline.editing";
 
 /**
- * The chords both modes share: ⌘⌥↓ and ⌘⌥↑ (Ctrl+Alt on Windows and Linux)
- * open and close a row's whole subtree, ⌘. zooms into the row and ⌘, zooms
- * out to the page above the one shown.
+ * The chords both modes share: ⌘⇧↑ and ⌘⇧↓ (Ctrl+Shift on Windows and
+ * Linux) move a row among its siblings, ⌘⌥↓ and ⌘⌥↑ (Ctrl+Alt) open and
+ * close its whole subtree, ⌘. zooms into the row and ⌘, zooms out to the
+ * page above the one shown.
  */
+const MOVE_CHORDS = {
+  up: { key: "ArrowUp", mod: true, shift: true },
+  down: { key: "ArrowDown", mod: true, shift: true },
+} as const satisfies Record<string, Chord>;
 const SUBTREE_CHORDS = {
   expand: { key: "ArrowDown", mod: true, alt: true, shift: false },
   collapse: { key: "ArrowUp", mod: true, alt: true, shift: false },
@@ -42,10 +47,9 @@ function editingBinding(id: string, chord: Chord, intent: string): ContributionE
  * The outline's editing keys, as its contributions to `ui.keybindings`.
  * No two chords overlap, so each says exactly which keys it claims. The
  * arrows are where that matters: ⌘⇧ reorders, ⌘⌥ (Ctrl+Alt) opens or
- * closes the whole subtree, any other command-modified arrow reveals one
- * level (two chords: ⌘ without ⇧ or ⌥, and ⌃ without ⌘ or ⌥), and the bare
- * arrow navigates. Enter is the same: ⇧ alone breaks the line, ⌘⇧ makes a
- * row before this one.
+ * closes the whole subtree, ⌘ alone reveals one level, and the bare arrow
+ * navigates. Enter is the same: ⇧ alone breaks the line, ⌘⇧ makes a row
+ * before this one.
  */
 export const EDITING_BINDINGS: readonly ContributionEntry<Keybinding>[] = [
   editingBinding("soft-break", { key: "Enter", shift: true, mod: false }, "soft-break"),
@@ -62,24 +66,14 @@ export const EDITING_BINDINGS: readonly ContributionEntry<Keybinding>[] = [
   editingBinding("backspace", { key: "Backspace", mod: false }, "backspace"),
   editingBinding("delete-subtree", { key: "Delete", mod: true }, "delete-subtree"),
   editingBinding("delete-forward", { key: "Delete", mod: false }, "delete-forward"),
-  editingBinding("move-up", { key: "ArrowUp", meta: true, shift: true }, "move-up"),
-  editingBinding("move-down", { key: "ArrowDown", meta: true, shift: true }, "move-down"),
+  editingBinding("move-up", MOVE_CHORDS.up, "move-up"),
+  editingBinding("move-down", MOVE_CHORDS.down, "move-down"),
   editingBinding(
     "collapse-or-leave",
-    { key: "ArrowUp", meta: true, shift: false, alt: false },
+    { key: "ArrowUp", mod: true, shift: false, alt: false },
     "collapse-or-leave",
   ),
-  editingBinding(
-    "collapse-or-leave-ctrl",
-    { key: "ArrowUp", meta: false, ctrl: true, alt: false },
-    "collapse-or-leave",
-  ),
-  editingBinding("expand", { key: "ArrowDown", meta: true, shift: false, alt: false }, "expand"),
-  editingBinding(
-    "expand-ctrl",
-    { key: "ArrowDown", meta: false, ctrl: true, alt: false },
-    "expand",
-  ),
+  editingBinding("expand", { key: "ArrowDown", mod: true, shift: false, alt: false }, "expand"),
   editingBinding("collapse-subtree", SUBTREE_CHORDS.collapse, "collapse-subtree"),
   editingBinding("expand-subtree", SUBTREE_CHORDS.expand, "expand-subtree"),
   editingBinding("line-up", { key: "ArrowUp", mod: false }, "line-up"),
@@ -130,8 +124,8 @@ function selectionBinding(
  * binding claims its chord.
  */
 const SELECTION_KEYS: readonly ContributionEntry<Keybinding>[] = [
-  selectionBinding("move-up", { key: "ArrowUp", mod: true, shift: true }),
-  selectionBinding("move-down", { key: "ArrowDown", mod: true, shift: true }),
+  selectionBinding("move-up", MOVE_CHORDS.up),
+  selectionBinding("move-down", MOVE_CHORDS.down),
   selectionBinding("move-to-group-before", { key: "ArrowLeft", mod: true, shift: true }),
   selectionBinding("move-to-group-after", { key: "ArrowRight", mod: true, shift: true }),
   selectionBinding("zoom", ZOOM_CHORDS.in),
@@ -146,6 +140,7 @@ const SELECTION_KEYS: readonly ContributionEntry<Keybinding>[] = [
   selectionBinding("close-or-climb", { key: "ArrowLeft", mod: false }),
   selectionBinding("open-or-descend", { key: "ArrowRight", mod: false }),
   selectionBinding("edit", { key: "Enter", mod: false }),
+  selectionBinding("edit-text", { key: "F2", mod: false }),
   selectionBinding("toggle-check", { key: "Enter", mod: true, shift: false }),
   selectionBinding("toggle-collapse", { key: SPACE_KEYS, mod: false, alt: false }),
   selectionBinding("outdent", { key: "Tab", shift: true, mod: false }),

@@ -304,7 +304,7 @@ describe("view-config", () => {
       props: {},
       createdAt: "",
       updatedAt: "",
-      tags: [{ id: "tag1", name: "todo", color: "#fff" }],
+      tags: [{ id: "tag1", name: "todo", state: "live", color: "#fff" }],
     };
 
     // Case 1: display refs present
@@ -321,6 +321,13 @@ describe("view-config", () => {
       { fieldId: "f_status", label: "status" },
       { fieldId: "f_due", label: "due" },
     ]);
+
+    // Case 3: a pinned field leads, as it does among a row's own fields
+    const due = present(nodes.get("f_due"), "f_due");
+    nodes.set("f_due", { ...due, props: { [SYSTEM_IDS.pinnedField]: [{ t: "bool", v: true }] } });
+    expect(
+      resolveTableColumns(DEFAULT_VIEW_CONFIG, [childNode], schemaFor(nodes)).map((c) => c.fieldId),
+    ).toEqual(["f_due", "f_status"]);
   });
 
   it("sorts children for table render projection without mutating original children array", () => {

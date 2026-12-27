@@ -19,7 +19,7 @@ import {
   type CommandContext,
   type NodeCommand,
 } from "@kb/ui-sdk";
-import { answersOver, DatascriptIndex, testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
+import { answersOver, GraphIndex, testBrowserHost, testHostPlugin } from "@kb/ui-test-kit";
 import { pageCommandApi } from "@/stores/page-commands";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
 import { usePrefsStore } from "@/stores/prefs.store";
@@ -45,7 +45,7 @@ const GRAPH: readonly WireNode[] = [
   wire("q.rows", "rows", query(ROWS_EDN)),
 ];
 
-const queries = answersOver(new DatascriptIndex([...GRAPH], { derived: derivedWith({}) }));
+const queries = answersOver(new GraphIndex([...GRAPH], { derived: derivedWith({}) }));
 const calls: { readonly id: string; readonly input: unknown }[] = [];
 const told: string[] = [];
 const host = testBrowserHost({
@@ -184,9 +184,9 @@ describe("a picker step as data", () => {
   it("offers the nodes its query answers, by their text, less the row it is about", async () => {
     expect(step.candidates(graph("n.row"))).toEqual([]);
     await queries.ask(TOPICS_EDN);
-    expect(step.candidates(graph("n.row"))).toEqual([
-      { id: "n.alpha", label: "Alpha" },
-      { id: "n.zeta", label: "Zeta" },
+    expect(step.candidates(graph("n.row")).map(({ id, label }) => [id, label])).toEqual([
+      ["n.alpha", "Alpha"],
+      ["n.zeta", "Zeta"],
     ]);
     expect(step.candidates(graph("n.alpha")).map(({ id }) => id)).toEqual(["n.zeta"]);
     expect(step.createLabel).toBeUndefined();

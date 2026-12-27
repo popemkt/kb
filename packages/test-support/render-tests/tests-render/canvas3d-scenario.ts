@@ -7,7 +7,7 @@
  */
 import type { APIRequestContext, Page, TestInfo } from "playwright/test";
 import { SYSTEM_IDS } from "@kb/model";
-import { expect } from "./harness-test.ts";
+import { expect, uncaughtOn } from "./harness-test.ts";
 
 /** What the 3D canvas's host exposes in a render build (`canvas-3d-stage`). */
 interface Inspection {
@@ -66,8 +66,7 @@ export async function crossIntoDepth(
   }: { page: Page; request: APIRequestContext; backend: "WebGPU" | "WebGL2" },
   testInfo: TestInfo,
 ): Promise<void> {
-  const failures: string[] = [];
-  page.on("pageerror", (error) => failures.push(error.message));
+  const failures = uncaughtOn(page);
   page.on("console", (message) => {
     if (message.type() === "error" && /webgl|webgpu|shader|texture|three/i.test(message.text())) {
       failures.push(message.text());

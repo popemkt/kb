@@ -1,4 +1,4 @@
-import { SlidersHorizontalIcon, type IconProps } from "@phosphor-icons/react";
+import { SlidersHorizontalIcon, type Icon } from "@phosphor-icons/react";
 
 /**
  * The glyph of a view's own options: what one view shows and how (a
@@ -6,6 +6,4 @@ import { SlidersHorizontalIcon, type IconProps } from "@phosphor-icons/react";
  * is Settings' alone (`SettingsTrigger`), so a view's options never read as
  * a second way to Settings (DESIGN-UI.md → Settings → One way in).
  */
-export function ViewOptionsGlyph(props: IconProps) {
-  return <SlidersHorizontalIcon {...props} />;
-}
+export const ViewOptionsGlyph: Icon = SlidersHorizontalIcon;

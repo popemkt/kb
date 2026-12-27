@@ -22,7 +22,6 @@ import {
   KB_REF_ID_ATTR,
   readInlineInput,
   renderInlineMarkdown,
-  revealMarkupAtSelection,
   selectedSpan,
   serializeEditable,
   setCaretSerializedOffset,
@@ -36,7 +35,9 @@ import { refLookOf } from "../lib/ref-look";
 import type { SchemaIndex } from "../lib/schema";
 import type { NodeMap, TagBadge } from "../lib/types";
 import type { PageWrites } from "../lib/page-writes";
+import type { CaretSpot } from "../lib/text-history";
 import { InlineMarkdown } from "./md-view";
+import { Reveal } from "./reveal";
 import { useRevealMarkup } from "./use-reveal-markup";
 import { useTextHistory } from "./use-text-history";
 import { useTextTriggers } from "./use-text-triggers";
@@ -46,10 +47,16 @@ import { TagChipGroup, type TagChipAction } from "./tag-chip";
 /** Where a caret placement puts the caret: an offset, the end, or a column to keep. */
 export type CaretAt = number | "end" | { x: number };
 
-/** A one-shot request for the text host mounted in `instanceKey` to place its caret. */
+/**
+ * A one-shot request for the text host mounted in `instanceKey` to place its
+ * caret, and to put `insert` in there as typing it would: the character that
+ * opened the row (typing over a selected row). The host is the one writer of
+ * the text it edits, so what a gesture types reaches the row through it.
+ */
 export interface CaretIntent {
   instanceKey: string;
   at: CaretAt;
+  insert?: string;
 }
 
 /**
@@ -96,6 +103,8 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
    */
   shown?: string | undefined;
   textClassName?: string;
+  /** The surface's own control at the end of the first line, after the tags. */
+  trailing?: ReactNode;
   onBlur?: () => void;
   zoomTitleEditor?: boolean;
   onActivate: (cursorPos?: number) => void;
@@ -103,13 +112,15 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   onChange: (content: string) => void;
   /**
    * The text written whole, as a command writes it (`PageWrites.setNodeText`):
-   * what a pick leaves in the text, written with the pick's own write as one,
-   * through the writes of that one write (`writes`).
+   * what a pick leaves in the text it was laid into (`over`), written with
+   * the pick's own write as one, through the writes of that one write
+   * (`writes`).
    */
-  writeText: (content: string, writes: PageWrites) => Promise<unknown>;
+  writeText: (content: string, over: string, writes: PageWrites) => Promise<unknown>;
   /**
    * The text as the graph holds it now, read from the node `writeText`
-   * writes (null: none): what the row shows after a page undo or redo.
+   * writes (null: none): what the row shows after a page undo or redo,
+   * and what a pick is laid into.
    */
   readText: () => string | null;
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
@@ -148,7 +159,6 @@ function seatCaret(el: HTMLElement, at: CaretAt, length: number): number {
       placed = adjusted;
     }
   }
-  revealMarkupAtSelection(el);
   return placed;
 }
 
@@ -201,6 +211,7 @@ export function NodeTextHost({
   display,
   shown = content,
   textClassName,
+  trailing,
   onBlur,
   zoomTitleEditor,
   onActivate,
@@ -235,12 +246,13 @@ export function NodeTextHost({
    * While one is pending, `content` is behind the DOM, not ahead of it.
    */
   const pendingEcho = useRef<string | null>(null);
-  /** The text as last rendered: what a pick that resolves later is laid into. */
+  /** The text as last rendered: what tells an echo still to come from one that has. */
   const latest = useRef(content);
-  const consuming = useRef(false);
   useLayoutEffect(() => {
     latest.current = content;
   }, [content]);
+  /** The caret intent this host has just taken: what it types goes in once the caret is seated. */
+  const taken = useRef<CaretIntent | null>(null);
   const [cursor, setCursor] = useState(0);
   const node = nodes.get(nodeId);
   const readOnlyReason = rowTextReadOnlyReason(nodeId, node, schema, isVirtual);
@@ -252,7 +264,6 @@ export function NodeTextHost({
   const emit = useCallback(
     (text: string) => {
       if (text !== content) pendingEcho.current = text;
-      // GAP [[01M6HA0JJJDSFSJ3FPW8M8QC5K]] the write has no base for the server to detect concurrent text edits.
       onChange(text);
     },
     [content, onChange],
@@ -269,7 +280,7 @@ export function NodeTextHost({
     textNodeId: node === undefined ? nodeId : shownNodeId(node),
     anchorRef: editorRef,
     // A pick is laid in by `applyPick`, below: it runs on a key or a click, after render.
-    apply: (made, span) => void applyPick(made, span),
+    apply: (made, span) => applyPick(made, span),
   });
   const resumeTriggers = triggers.resume;
 
@@ -305,7 +316,7 @@ export function NodeTextHost({
       el.focus();
       const placedCursor = seatCaret(el, placement, content.length);
       setCursor(placedCursor);
-      if (intent) consumeCaret(intent.instanceKey);
+      if (intent) taken.current = consumeCaret(intent.instanceKey);
       resumeTriggers();
     } else if (!editing) {
       wasActive.current = false;
@@ -350,6 +361,14 @@ export function NodeTextHost({
         keepEditing(nodeId, caret);
         return readText();
       },
+      follow: async (direction: "undo" | "redo", spot: CaretSpot) => {
+        const host = browserHost();
+        const stepped = await (direction === "undo" ? host.writes.undo() : host.writes.redo());
+        if (!stepped) return false;
+        if (spot.at === undefined) host.selectNode(spot.nodeId, spot.instanceKey);
+        else host.activateNode(spot.nodeId, spot.at, spot.instanceKey);
+        return true;
+      },
     }),
     [nodeId, readText],
   );
@@ -367,44 +386,43 @@ export function NodeTextHost({
   useOpenPills(editorRef, openReferences);
 
   /**
-   * Lay a pick into the text as it is now, unless the span has changed
-   * meanwhile. A pick that consumes the row owns the write and focus.
+   * Lay a pick into the text as the graph holds it now, unless the span has
+   * changed or the node gone meanwhile: this host may be drawn no more, and
+   * its own text old. A pick that consumes the row owns the write and focus.
    * Otherwise what it inserts replaces the trigger's span, the caret after
    * it, and the text and the pick's own write are written as one write of
    * the page's (`PageWrites.together`), one undo step, which the row's
    * history holds in its place, tied to the page's undo entry it made
    * (`recordPick`). The text typed before the pick has landed by then, so
    * the undo brings it back. A refused write leaves the text and the caret
-   * as they were.
+   * as they were. A row left while the pick was worked out is drawn at rest
+   * and the caret is elsewhere: it gets the text alone.
    */
   const applyPick = useCallback(
     async (made: TriggerPick | null | Promise<TriggerPick | null>, span: OpenTrigger) => {
       const was = content.slice(span.start, span.end);
       const pick = await made;
-      const text = latest.current;
-      if (text.slice(span.start, span.end) !== was) return;
-      if (pick === null || consuming.current) return;
+      const text = readText();
+      if (pick === null || text?.slice(span.start, span.end) !== was) return;
       if ("consume" in pick) {
-        consuming.current = true;
-        try {
-          await pick.consume();
-        } finally {
-          consuming.current = false;
-        }
+        await pick.consume();
         return;
       }
-      const before = { text, caret: span.end };
+      const editor = () => (wasActive.current ? editorRef.current : null);
+      const left = editor() === null;
+      // Typed on past the trigger while the pick was worked out, the caret stays where it is.
+      const caret = Math.max(span.end, getCaretSerializedOffset(editorRef.current));
+      const before = { text, caret };
       const after = {
         text: text.slice(0, span.start) + pick.insert + text.slice(span.end),
-        caret: span.start + pick.insert.length,
+        caret: caret + pick.insert.length - was.length,
       };
       const lay = (state: typeof after) => {
+        const el = editor();
+        if (el === null) return;
         pendingEcho.current = state.text === latest.current ? null : state.text;
-        if (editorRef.current) {
-          renderInlineMarkdown(editorRef.current, state.text, refs);
-          setCaretSerializedOffset(editorRef.current, state.caret);
-          revealMarkupAtSelection(editorRef.current);
-        }
+        renderInlineMarkdown(el, state.text, refs);
+        setCaretSerializedOffset(el, state.caret);
         setCursor(state.caret);
         if (instanceKey !== undefined) placeCaret(instanceKey, state.caret);
       };
@@ -413,7 +431,7 @@ export function NodeTextHost({
       lay(after);
       textHistory.shown(after);
       const landed = await writes.together(async (pickWrites) => {
-        await writeText(after.text, pickWrites);
+        await writeText(after.text, text, pickWrites);
         await pick.write?.(pickWrites);
         return true;
       });
@@ -423,10 +441,10 @@ export function NodeTextHost({
         return;
       }
       const entry = writes.history().undo.at(-1);
-      if (entry !== below) textHistory.recordPick(before, after, entry);
-      pick.landed?.();
+      if (entry !== undefined && entry !== below) textHistory.recordPick(before, after, entry);
+      if (!left) pick.landed?.();
     },
-    [content, instanceKey, placeCaret, refs, textHistory, writeText],
+    [content, instanceKey, placeCaret, readText, refs, textHistory, writeText],
   );
 
   const handleInput = useCallback(() => {
@@ -461,7 +479,7 @@ export function NodeTextHost({
     [isActive, onActivate, onFollow, content, shown],
   );
 
-  /** Text a paste or a drop makes, put in at the caret and read back as typing is. */
+  /** Text a gesture brings (a paste, a drop, a caret intent), put in at the caret and read back as typing is. */
   const insertText = useCallback(
     (text: string) => {
       const el = editorRef.current;
@@ -469,6 +487,13 @@ export function NodeTextHost({
     },
     [handleInput],
   );
+
+  // After the row's history has begun, so the first undo takes the character back.
+  useLayoutEffect(() => {
+    const typed = taken.current?.insert;
+    taken.current = null;
+    if (typed !== undefined) insertText(typed);
+  });
 
   const handleDragOver = useCallback(
     (e: React.DragEvent) => {
@@ -540,11 +565,7 @@ export function NodeTextHost({
         return;
       }
 
-      if (triggers.keyDown(e)) {
-        // D14: Escape dismisses the popover only — stay editing, keep caret.
-        if (e.key === "Escape") e.stopPropagation();
-        return;
-      }
+      if (triggers.keyDown(e)) return;
 
       setCursor(getCaretSerializedOffset(editorRef.current));
       onKeyDown(e);
@@ -555,7 +576,7 @@ export function NodeTextHost({
   const showPadlock = readOnly && !isActive;
   const textClass = cn(
     KB_TEXT_CLASS,
-    "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground/85",
+    "kb-text-row kb-md-view min-h-6 min-w-0 outline-none text-foreground",
     textClassName,
   );
 
@@ -573,16 +594,18 @@ export function NodeTextHost({
           gives Tana's behaviour: the pill shortens the first line and every
           later line runs full width. As a flex sibling it narrowed all of them.
         */}
-        {(showPadlock || tags.length > 0) && (
+        {(showPadlock || tags.length > 0 || trailing !== undefined) && (
           <span className="kb-text-trailing flex items-center gap-1.5" data-node-trailing="true">
             {showPadlock && (
-              <span
-                className="shrink-0 text-foreground/25 opacity-0 transition-opacity duration-150 group-hover/node:opacity-100"
+              <Reveal
+                by="node"
+                touch="focus"
+                className="shrink-0 text-mark-foreground"
                 title={readOnlyReason}
                 data-read-only="true"
               >
                 <LockSimpleIcon size={12} weight="bold" />
-              </span>
+              </Reveal>
             )}
             <TagChipGroup
               tags={tags}
@@ -606,6 +629,7 @@ export function NodeTextHost({
               }
               tagAction={tagAction}
             />
+            {trailing}
           </span>
         )}
 

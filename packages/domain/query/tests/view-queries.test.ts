@@ -15,7 +15,7 @@ import {
  */
 import { describe, expect, test } from "bun:test";
 
-import { DatascriptIndex, derivedWith, parseEdn } from "@kb/query";
+import { GraphIndex, derivedWith, parseEdn } from "@kb/query";
 import { bundledSeed } from "@kb/bundled";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -33,7 +33,7 @@ const seed = bundledSeed(AT);
 const optionIds = new Set(seed.find((node) => node.id === SYSTEM_IDS.viewsRoot)?.children);
 const options = seed.filter((node) => optionIds.has(node.id));
 
-const index = new DatascriptIndex(
+const index = new GraphIndex(
   [
     ...seed,
     viewNode("v.table", "outline.table"),
@@ -77,7 +77,7 @@ describe("view queries", () => {
   });
 
   test("a family lists the view nodes whose view is in it, and sys.f.views may name any view node", () => {
-    // The graph family's seeded graph, All mentions (`lens.all-mentions`),
+    // The graph family's seeded graph, All connections (`lens.all-mentions`),
     // is one of the graph renderer view nodes.
     expect(ids(familyViewNodesQuery("graph.renderer"))).toEqual(["lens.all-mentions", "v.tree"]);
     expect(ids(familyViewNodesQuery("outline.frame"))).toEqual(["v.table"]);

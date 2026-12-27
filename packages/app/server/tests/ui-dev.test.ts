@@ -107,7 +107,7 @@ describe("kb ui --dev orchestration", () => {
     // stop() kills the child and tears down the backend listener.
     await run(dev.stop);
     expect(rec.killed.killed).toBe(true);
-    expect(fetch(`${dev.backend.url}/api/graph`)).rejects.toThrow();
+    await expect(fetch(`${dev.backend.url}/api/graph`)).rejects.toThrow();
   });
 
   test("backend port conflict fails fast with no orphaned listener", async () => {
@@ -123,7 +123,7 @@ describe("kb ui --dev orchestration", () => {
     });
     const boundPort = (blocker.address() as { port: number }).port;
     try {
-      expect(
+      await expect(
         run(
           startDevServer({
             root,
@@ -160,7 +160,7 @@ describe("kb ui --dev orchestration", () => {
     expect(await pending).toBe(1);
     expect(exits).toEqual([1]);
     // Backend torn down once the vite child is gone.
-    expect(fetch(`${dev.backend.url}/api/graph`)).rejects.toThrow();
+    await expect(fetch(`${dev.backend.url}/api/graph`)).rejects.toThrow();
   });
 });
 

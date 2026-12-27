@@ -16,18 +16,18 @@
  */
 import { Effect } from "effect";
 import { NodeUpdateInputSchema, type ActionInterceptor, type InterceptedCall } from "@kb/contracts";
-import { IndexedNodes, projectPropEdits, type KbNode } from "@kb/model";
+import { IndexedNodes, projectPropEdits, type KbNode, type StoredGraph } from "@kb/model";
 import { DAYS_IDS } from "./ids.ts";
 import { keyValues, periodsOf } from "./period-key.ts";
 
 /**
  * `input` with the key unset too when it leaves its node, a keyed period,
- * no period at all; otherwise `input` as given. `nodes` is every node, the
+ * no period at all; otherwise `input` as given. `stored` is the
  * graph the update resolves its fields in.
  */
 export function untaggedInput(
   input: unknown,
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   nodeOf: (id: string) => KbNode | undefined,
 ): unknown {
   const parsed = NodeUpdateInputSchema.safeParse(input);
@@ -36,10 +36,9 @@ export function untaggedInput(
   const node = nodeOf(parsed.data.id);
   if (node === undefined || keyValues(node).length === 0 || periodsOf(node, nodeOf).length === 0)
     return input;
-  const graph = IndexedNodes.of(nodes);
   let props: KbNode["props"];
   try {
-    props = projectPropEdits(graph, node, parsed.data);
+    props = projectPropEdits(IndexedNodes.over(stored), node, parsed.data);
   } catch {
     // A field the update names and the graph does not hold: the action fails on its own.
     return input;
@@ -53,6 +52,8 @@ export function untaggedInput(
 export const untagPeriod: Omit<ActionInterceptor, "match"> = {
   input: (call: InterceptedCall) =>
     Effect.sync(() =>
-      untaggedInput(call.invocation.input, call.ctx.nodes, (id) => call.ctx.index.getNode(id)),
+      untaggedInput(call.invocation.input, call.ctx.index.stored, (id) =>
+        call.ctx.index.getNode(id),
+      ),
     ),
 };

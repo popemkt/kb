@@ -15,8 +15,8 @@ import { placeBeside } from "./canvas-visible";
 import type { Written } from "./use-canvas-comments";
 
 const ACTION = cn(
-  "rounded-md px-2 py-1 text-meta text-foreground/60 hover:bg-foreground/5 hover:text-foreground/85",
-  "disabled:opacity-40 disabled:hover:bg-transparent",
+  "rounded-md px-2 py-1 text-meta text-faint-foreground hover:bg-foreground/5 hover:text-foreground",
+  "disabled:kb-idle disabled:hover:bg-transparent",
 );
 
 /** How wide the panel stands, CSS pixels. */
@@ -74,9 +74,9 @@ export function CommentThreadPanel({
     >
       <header className="flex shrink-0 items-start gap-1 px-2.5 pt-2 pb-1.5">
         <div className="min-w-0 flex-1">
-          <h2 className="text-label tracking-wide text-foreground/40 uppercase">{title}</h2>
+          <h2 className="text-label tracking-wide text-faint-foreground uppercase">{title}</h2>
           <p
-            className="flex items-center gap-1 truncate text-label text-primary/80"
+            className="flex items-center gap-1 truncate text-label text-primary"
             title={`On ${on}`}
             data-comment-on
           >
@@ -88,19 +88,19 @@ export function CommentThreadPanel({
           type="button"
           aria-label="Close"
           title="Close (Esc)"
-          className="rounded-sm p-0.5 text-foreground/40 hover:bg-foreground/5 hover:text-foreground/75"
+          className="rounded-sm p-0.5 text-mark-foreground hover:bg-foreground/5 hover:text-foreground"
           onClick={onClose}
         >
           <XIcon size={12} />
         </button>
       </header>
       {said.length > 0 && (
-        <ol className="min-h-0 overflow-y-auto overscroll-contain border-t border-foreground/[0.06]">
+        <ol className="min-h-0 select-text overflow-y-auto overscroll-contain border-t border-foreground/[0.06]">
           {said.map((comment) => (
             <li
               key={comment.id}
               data-comment={comment.id}
-              className="whitespace-pre-wrap border-b border-foreground/[0.04] px-2.5 py-1.5 text-ui text-foreground/80 last:border-b-0"
+              className="whitespace-pre-wrap border-b border-foreground/[0.04] px-2.5 py-1.5 text-ui text-foreground last:border-b-0"
             >
               {comment.text}
             </li>
@@ -148,7 +148,7 @@ function CommentForm({
         placeholder={thread === null ? "Comment…" : "Reply…"}
         rows={2}
         value={draft}
-        className="w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-ui outline-none focus:border-primary/50"
+        className="w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-ui"
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.shiftKey || isCompositionKey(e.nativeEvent)) return;

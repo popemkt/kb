@@ -48,7 +48,7 @@ export function CanvasToolSheet({
         aria-label="More tools"
         aria-haspopup="menu"
         aria-expanded={open}
-        className={cn(toolButtonClass(true), behind && "bg-foreground/8 text-foreground/90")}
+        className={cn(toolButtonClass(true), behind && "bg-foreground/8 text-foreground")}
         onClick={() => setOpen((was) => !was)}
       >
         <DotsThreeIcon size={18} weight="bold" />
@@ -59,7 +59,7 @@ export function CanvasToolSheet({
           role="menu"
           aria-label="More tools"
           data-testid="canvas-tool-sheet"
-          className="absolute right-0 bottom-full mb-2 flex w-max flex-col gap-1 rounded-lg border border-border bg-popover/95 p-1 shadow-floating backdrop-blur-sm"
+          className="absolute right-0 bottom-full mb-2 flex w-max flex-col gap-1 rounded-lg border border-border bg-popover p-1 shadow-floating"
         >
           <div className="grid grid-cols-5 gap-0.5">
             {MORE_TOOLS.map((tool) => (

@@ -1,6 +1,8 @@
 import {
   useCallback,
   useContext,
+  useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -29,6 +31,7 @@ import {
   useReducedMotion,
   readTiming,
   type OutlineNode,
+  contributionMark,
   pointMark,
 } from "@kb/ui-sdk";
 import {
@@ -43,6 +46,9 @@ import type { Backdrop, BackdropPresentation, BackdropProps } from "../lib/appea
 
 import { cornerTop } from "../lib/backdrop-corner-place.ts";
 import { HostContext, type HeadDeclaration, type HostPort } from "../lib/backdrop-host.ts";
+import { OVER_BACKDROP_CLASS } from "../lib/backdrop-reach.ts";
+import { useStirs } from "../lib/page-rest.ts";
+import { holdAmbient } from "../lib/playback.ts";
 import { BackdropCorner } from "./backdrop-corner.tsx";
 
 /**
@@ -58,7 +64,9 @@ import { BackdropCorner } from "./backdrop-corner.tsx";
  * at (`shownStrength`: the one chosen, else the variant's own, else the
  * default), the presentation's opacity at that strength, and the values
  * of the knobs it shows with that variant, as their nodes hold them
- * (`useBackdropKnobs`).
+ * (`useBackdropKnobs`). What it tells the component anew stirs the page
+ * (`useStirs`), so a page at rest shows it, and the component's ambient
+ * loops play only while a backdrop may (`holdAmbient`).
  */
 export function BackdropFrame({
   id,
@@ -80,17 +88,26 @@ export function BackdropFrame({
   /** The strength chosen; null, none (`PageBackdropChoice.strength`). */
   readonly strength: BackdropStrength | null;
 }) {
-  const { dark } = useAppearance();
-  const shown = shownVariants(key, pinned, dark ? "dark" : "light");
+  const appearance = useAppearance();
+  const shown = shownVariants(key, pinned, appearance.dark ? "dark" : "light");
   const seed = useLoadSeed();
   const [drawn, setDrawn] = useState(() => drawVariant(seed, shown, null));
   const variant = drawVariant(seed, shown, drawn);
   if (variant !== drawn) setDrawn(variant);
   const strength = shownStrength(chosen, key, variant);
   const knobs = useBackdropKnobs(key, variant);
+  const { activity, art, color, direction, node } = props;
+  useStirs([activity, appearance, art, color, direction, knobs, node?.id, strength, variant]);
+  const frame = useRef<HTMLDivElement>(null);
+  useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(
+    frameRef,
+    () => frame.current,
+    [],
+  );
+  useEffect(() => holdAmbient(frame.current), []);
   return (
     <div
-      ref={frameRef}
+      ref={frame}
       className={cn("kb-header-backdrop pointer-events-none", className)}
       data-backdrop={id}
       data-direction={props.direction}
@@ -136,23 +153,26 @@ function placementOf({ span, offset }: BackdropPresentation): {
 /**
  * The page-head slot (DESIGN-UI.md → Page-head backdrops → One slot): the
  * head's space, at the top of the page, holding the head's first row (the
- * breadcrumbs) over the chosen backdrop. A head renders it with its colour
- * and the node it shows, and names no backdrop: which one, how strong and
- * which way are settings (`usePageBackdrop`), the node's own, then core's.
+ * breadcrumbs) over the chosen backdrop, and the page under it. A page
+ * renders it with its colour and the node it shows, and names no backdrop:
+ * which one, how strong and which way are settings (`usePageBackdrop`), the
+ * node's own, then core's.
  * It draws nothing itself. It declares the head and its space to its
  * pane's host (`PageBackdropHost`), which draws the backdrop in that space,
  * so layout places it with the page, and a backdrop is not mounted again
  * when the page under it changes.
  *
  * The space is as tall as the backdrop's presentation asks, and never less
- * than what it holds; the rows it holds stand on a soft scrim of the page's
- * ground (`HeadBand`), so they read over any backdrop. Canvas and graph
+ * than what it holds. While a backdrop is drawn, the row it holds
+ * (`HeadBand`) and the page under it wear a halo of the page's ground
+ * (`OVER_BACKDROP_CLASS`), so they read over any backdrop. Canvas and graph
  * pages have no head yet, so nothing declares a backdrop there. GAP [[01M54CEKJJXNDPYNT55AR6KEV8]]
  */
 export function PageBackdrop({
   color,
   node,
   className,
+  head,
   children,
 }: {
   readonly color: string;
@@ -160,6 +180,8 @@ export function PageBackdrop({
   /** The space's own class: its padding below what it holds, say. */
   readonly className?: string;
   /** What the head shows over the top of its backdrop: its breadcrumbs. */
+  readonly head?: ReactNode;
+  /** The page under the head's space, over the backdrop as far as that reaches. */
   readonly children?: ReactNode;
 }) {
   const declare = useContext(HostContext)?.declare ?? null;
@@ -174,49 +196,55 @@ export function PageBackdrop({
       : declare({ color, node, choice, space: element });
   }, [declare, color, node, choice]);
   const presentation = choice.backdrop?.value.presentation;
+  const drawn = presentation !== undefined;
   return (
-    <div
-      ref={space}
-      className={cn("kb-page-head-space relative", className)}
-      data-page-head-space="true"
-      style={
-        presentation === undefined
-          ? undefined
-          : {
-              minHeight:
-                presentation.minSpace === undefined
-                  ? `min(${presentation.space}px, 24vw)`
-                  : `clamp(${presentation.minSpace}px, 24vw, ${presentation.space}px)`,
-            }
-      }
-    >
+    <>
+      <div
+        ref={space}
+        className={cn("kb-page-head-space relative", className)}
+        data-page-head-space="true"
+        style={
+          presentation === undefined
+            ? undefined
+            : {
+                minHeight:
+                  presentation.minSpace === undefined
+                    ? `min(${presentation.space}px, 24vw)`
+                    : `clamp(${presentation.minSpace}px, 24vw, ${presentation.space}px)`,
+              }
+        }
+      >
+        {head === undefined ? null : (
+          <HeadBand scrim={drawn} look={choice.head}>
+            {head}
+          </HeadBand>
+        )}
+      </div>
       {children === undefined ? null : (
-        <HeadBand scrim={presentation !== undefined} head={choice.head}>
-          {children}
-        </HeadBand>
+        <div className={drawn ? OVER_BACKDROP_CLASS : undefined}>{children}</div>
       )}
-    </div>
+    </>
   );
 }
 
-/** The head's chosen contrast treatment, over its backdrop. */
+/** The head's first row over its backdrop: its words wear the halo, and the `fade` head draws a fade under them too. */
 function HeadBand({
   scrim,
-  head,
+  look,
   children,
 }: {
   readonly scrim: boolean;
-  readonly head: BackdropHead;
+  readonly look: BackdropHead;
   readonly children: ReactNode;
 }) {
-  const breakout = useBreakoutShift(scrim && head === "fade");
+  const breakout = useBreakoutShift(scrim && look === "fade");
   return (
     <div
-      className={cn("relative w-fit max-w-full", scrim && head === "shadow" && "kb-head-halo")}
+      className={cn("relative w-fit max-w-full", scrim && OVER_BACKDROP_CLASS)}
       data-head-band="true"
-      data-head-style={head}
+      data-head-style={look}
     >
-      {scrim && head === "fade" ? (
+      {scrim && look === "fade" ? (
         <div
           ref={breakout}
           aria-hidden="true"
@@ -495,6 +523,7 @@ function HostLayer({
       className="absolute inset-0"
       data-backdrop-layer={leaving === false ? "shown" : "leaving"}
       {...pointMark(BackdropPoint)}
+      {...(withdrawn ? {} : contributionMark([BackdropPoint, chosen.id]))}
     >
       {drawn === null || withdrawn ? null : (
         <HeadBackdropFrame

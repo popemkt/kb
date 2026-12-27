@@ -36,8 +36,16 @@ interface SigmaTargets {
   readonly active: string | null;
   /** Something narrows the view (a focus, a search, a filter): lit labels are forced. */
   readonly narrowed: boolean;
+  /**
+   * Links away from the node in focus recede: a selection asks what is
+   * joined to one node. A trace's links do not, being what it asks for.
+   */
+  readonly recede: boolean;
   /** A node's target presence, 0–1. */
   readonly presence: (id: string) => number;
+  /** Whether a node may be named (`mayBeNamed`), and the ones a search names first. */
+  readonly named: (id: string) => boolean;
+  readonly matches: ReadonlySet<string> | null;
 }
 
 export interface SigmaEmphasis {
@@ -55,8 +63,14 @@ export function sigmaEmphasis(sigma: Sigma, timing: Timing, reduced: () => boole
   const presence = new EmphasisFade(0, timing.quick);
   const focus = new EmphasisFade(0, timing.quick, 0);
   let index = new Map<string, number>();
-  let active: string | null = null;
-  let narrowed = false;
+  let targets: SigmaTargets = {
+    active: null,
+    narrowed: false,
+    recede: false,
+    presence: () => 1,
+    named: () => true,
+    matches: null,
+  };
   const arrival = new GraphArrival(timing);
   let ring = { rest: readTokenColor("--background"), focus: readTokenColor("--foreground") };
   let frame = 0;
@@ -75,10 +89,11 @@ export function sigmaEmphasis(sigma: Sigma, timing: Timing, reduced: () => boole
       ...data,
       color: premultipliedGraphColor(String(data.color), lit * here),
       ringColor: premultipliedGraphColor(swell > 0.5 ? ring.focus : ring.rest, lit * here),
-      label: lit >= LABEL_PRESENCE && labelArrived(here) ? data.label : "",
-      forceLabel: lit >= 0.95 && narrowed,
-      highlighted: id === active,
-      zIndex: id === active ? 2 : lit >= 0.95 ? 1 : 0,
+      label: lit >= LABEL_PRESENCE && labelArrived(here) && targets.named(id) ? data.label : "",
+      forceLabel: lit >= 0.95 && targets.narrowed,
+      matched: targets.matches?.has(id) === true,
+      highlighted: id === targets.active,
+      zIndex: id === targets.active ? 2 : lit >= 0.95 ? 1 : 0,
       size: data.size * grown * (1 + FOCUS_SWELL * swell),
     };
   });
@@ -87,7 +102,7 @@ export function sigmaEmphasis(sigma: Sigma, timing: Timing, reduced: () => boole
     const near = Math.max(at(focus, a, 0), at(focus, b, 0));
     const lit = Math.min(at(presence, a, 1), at(presence, b, 1));
     // Toward the focus a link keeps its ends' presence; away from it, it recedes.
-    const alpha = active === null ? lit : ASIDE + (lit - ASIDE) * near;
+    const alpha = targets.recede ? ASIDE + (lit - ASIDE) * near : lit;
     return {
       ...data,
       color: premultipliedGraphColor(String(data.color), alpha * Math.min(arrived(a), arrived(b))),
@@ -128,12 +143,11 @@ export function sigmaEmphasis(sigma: Sigma, timing: Timing, reduced: () => boole
       arrival.start(hops, arrive && !reduced());
       if (arrival.active) play();
     },
-    retarget: (targets) => {
-      active = targets.active;
-      narrowed = targets.narrowed;
+    retarget: (next) => {
+      targets = next;
       for (const [id, i] of index) {
         presence.setTarget(i, targets.presence(id));
-        focus.setTarget(i, id === active ? 1 : 0);
+        focus.setTarget(i, id === targets.active ? 1 : 0);
       }
       if (reduced()) {
         presence.snap();

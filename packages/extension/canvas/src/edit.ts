@@ -17,12 +17,12 @@ import {
   type CanvasNode,
 } from "./doc.ts";
 import { dropExtra } from "./extra.ts";
+import { freeItems } from "./free-items.ts";
 import { withLink, type CanvasItemLink } from "./links.ts";
 import {
   carriedBy,
   deleteItems,
   editItem,
-  freeItems,
   settleMembership,
   transformCarried,
   withMembers,

@@ -24,7 +24,7 @@ import { ScreenAckSchema, ScreenCommandSchema, ScreenStateSchema } from "./scree
  * The wire's fingerprint is recorded with it in
  * `packages/app/server/tests/wire-protocol.test.ts`.
  */
-export const WIRE_PROTOCOL = 14;
+export const WIRE_PROTOCOL = 16;
 
 /**
  * Which kb this is, as `kb --version --json` prints it: its version, and the
@@ -35,16 +35,24 @@ export const WIRE_PROTOCOL = 14;
 export const KbVersionSchema = z.object({ version: z.string(), protocol: z.number().int() });
 export type KbVersion = z.infer<typeof KbVersionSchema>;
 
+/**
+ * The schema of what a store holds and kb reads only in part: `shape`, and
+ * beside it the keys a later kb wrote, carried as they are. A type names the
+ * keys kb knows, as `KbNode` does.
+ */
+const kept = <S extends z.core.$ZodShape>(shape: S): z.ZodObject<S> => z.looseObject(shape);
+
 /** A prop value as the wire carries it. */
-export const PropValueSchema = z.union([
-  z.object({ t: z.literal("str"), v: z.string() }),
-  z.object({ t: z.literal("num"), v: z.number() }),
-  z.object({ t: z.literal("bool"), v: z.boolean() }),
-  z.object({ t: z.literal("date"), v: z.string() }),
-  z.object({ t: z.literal("ref"), v: z.string() }),
+export const PropValueSchema = z.discriminatedUnion("t", [
+  kept({ t: z.literal("str"), v: z.string() }),
+  kept({ t: z.literal("num"), v: z.number() }),
+  kept({ t: z.literal("bool"), v: z.boolean() }),
+  kept({ t: z.literal("date"), v: z.string() }),
+  kept({ t: z.literal("ref"), v: z.string() }),
 ]);
 
-export const WireNodeSchema = z.object({
+/** A node as the wire carries it: as the store holds it, every key of it. */
+export const WireNodeSchema = kept({
   id: z.string(),
   text: z.string(),
   props: z.record(z.string(), z.array(PropValueSchema)),
@@ -77,13 +85,28 @@ export const GraphSnapshotSchema = z.object({
 export type GraphSnapshot = z.infer<typeof GraphSnapshotSchema>;
 
 /**
+ * Which manifest a server stands at: a name no other manifest of its, nor of
+ * another server process, has. A page that read `kb.manifest` at the name a
+ * server says holds what it would be answered, and asks for none again
+ * (DESIGN-UI.md → Delivery, "Asked early, and once"). Absent from a server
+ * that predates it, whose manifest a page reads whenever it is told of one.
+ */
+const ManifestVersionSchema = z.string().min(1).optional();
+
+/**
  * What `POST /api/action` answers: the invocation's receipt, and on success
- * `rev`, the log's head once the invocation had committed. Every frame the
- * invocation caused is at or below it, so a client that has applied `rev`
- * has seen the write, whether or not it caused a frame at all.
+ * where the server stood. `rev` is the log's head once the invocation had
+ * committed: every frame the invocation caused is at or below it, so a
+ * client that has applied `rev` has seen the write, whether or not it caused
+ * a frame at all. `manifest` is the manifest it stood at when the call came,
+ * so what `kb.manifest` answered is that one or a later one, never an
+ * earlier.
  */
 export const ActionResponseSchema = z.discriminatedUnion("status", [
-  SucceededReceiptSchema.extend({ rev: z.number().int().nonnegative() }),
+  SucceededReceiptSchema.extend({
+    rev: z.number().int().nonnegative(),
+    manifest: ManifestVersionSchema,
+  }),
   FailedReceiptSchema,
 ]);
 export type ActionResponse = z.infer<typeof ActionResponseSchema>;
@@ -166,12 +189,14 @@ export const ServerMessageSchema = z.discriminatedUnion("op", [
    * First message after connect. `protocol` is the {@link WIRE_PROTOCOL} the
    * server speaks. A tab of another build keeps working while it speaks the
    * same one; a tab of another protocol reloads, once it is idle
-   * (DESIGN-UI.md → Delivery, "A tab outlives its build").
+   * (DESIGN-UI.md → Delivery, "A tab outlives its build"). `manifest` is
+   * the manifest it stands at now.
    */
   z.object({
     op: z.literal("hello"),
     rev: z.number().int(),
     protocol: z.number().int().optional(),
+    manifest: ManifestVersionSchema,
   }),
   /**
    * Who the server takes this connection to be, sent after `hello`: the
@@ -187,7 +212,7 @@ export const ServerMessageSchema = z.discriminatedUnion("op", [
     embedding: EmbeddingSchema.optional(),
   }),
   /** Node-level delta after a store change (from any surface: UI, CLI,
-   * MCP, agents). Clients transact this into their local DataScript. */
+   * MCP, agents). Clients apply it to their own index. */
   z.object({
     op: z.literal("tx"),
     rev: z.number().int(),
@@ -226,8 +251,11 @@ export const ServerMessageSchema = z.discriminatedUnion("op", [
    */
   z.object({ op: z.literal("snapshot-required"), head: z.number().int() }),
   z.object({ op: z.literal("pong") }),
-  /** Runtime composition changed; reread kb.manifest independently of graph transactions. */
-  z.object({ op: z.literal("manifest-changed") }),
+  /**
+   * The server stands at another manifest, `manifest`: its composition or
+   * the machine's trusted code changed, independently of graph transactions.
+   */
+  z.object({ op: z.literal("manifest-changed"), manifest: ManifestVersionSchema }),
   /**
    * Whether the server watches the root's own extensions, and which folder,
    * root-relative (`null`: it does not). Sent when a connection is greeted

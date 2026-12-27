@@ -4,12 +4,10 @@ import { Result } from "effect";
 import {
   browserHost,
   useAppearance,
-  useAnswered,
   useWireNodes,
   ViewSlot,
   WorkspaceState,
   type ViewProps,
-  useLastSettled,
 } from "@kb/ui-sdk";
 import { buildTreeForest, type NeighbourhoodParams } from "@kb/graph";
 import { extractNeighbourhood } from "./graph-neighbourhood";
@@ -18,7 +16,8 @@ import { GraphFrameContext, type GraphFrame } from "./graph-frame";
 import { selectionFromNode, type GraphSelection } from "./graph-selection";
 import { useRenderer } from "./use-renderers";
 
-const EMPTY = { nodes: [], edges: [], dropped: 0, queryError: null };
+/** A neighbourhood that does not say whether it names its links names each while it has no more than this. */
+const LABELLED_LINKS = 60;
 
 /**
  * A node's neighbourhood, drawn by a renderer view: the host of that
@@ -35,14 +34,10 @@ export function NeighbourhoodGraph({ params }: ViewProps<NeighbourhoodParams>) {
   const appearance = useAppearance();
   const rendererKey = useRenderer(renderer);
 
-  // The neighbourhood is one query per edge and direction; until they have
-  // all answered it reaches only the root, so it is drawn once they have.
-  const answered = useAnswered(
-    (run) => extractNeighbourhood(run, wireNodes, { root, hops, edges }),
+  const lensGraph = useMemo(
+    () => extractNeighbourhood(wireNodes, { root, hops, edges }),
     [wireNodes, root, hops, edges],
   );
-  const held = useLastSettled(answered, [root, hops, ...edges].join("\n"));
-  const lensGraph = held ?? EMPTY;
   const forest = useMemo(
     () => buildTreeForest(lensGraph.nodes, lensGraph.edges, root),
     [lensGraph, root],
@@ -74,7 +69,9 @@ export function NeighbourhoodGraph({ params }: ViewProps<NeighbourhoodParams>) {
     [lensGraph, forest, layoutKey, edges, appearance, selection, setSelection, onNodeOpen],
   );
 
-  const drawn = rendererKey === null ? null : paramsFrom(rendererKey, settings);
+  // A few links are named without being asked: what joins two nodes is what a neighbourhood is opened for.
+  const { edgeLabels = lensGraph.edges.length <= LABELLED_LINKS } = settings;
+  const drawn = rendererKey === null ? null : paramsFrom(rendererKey, { ...settings, edgeLabels });
   const unavailable = (
     <WorkspaceState
       title="Neighbourhood unavailable"
@@ -85,8 +82,6 @@ export function NeighbourhoodGraph({ params }: ViewProps<NeighbourhoodParams>) {
       }
     />
   );
-  // "Nothing to draw" is a finding only once the queries have answered.
-  if (held === null) return null;
   if (lensGraph.nodes.length === 0)
     return (
       <WorkspaceState

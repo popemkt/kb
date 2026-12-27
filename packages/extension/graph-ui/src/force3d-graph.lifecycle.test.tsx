@@ -11,6 +11,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { appearanceOf } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 import type { GraphCameraControls } from "./graph-camera-controls";
 import type { Force3dScene, Force3dSceneInit } from "./force3d-scene";
@@ -106,7 +107,7 @@ describe("Force3dGraph life cycle", () => {
       nodes,
       edges: [],
       layoutKey,
-      appearance: { designSystem: "kb", dark: true, key: "kb:dark" },
+      appearance: appearanceOf("kb", true, "standard"),
       selectedNodeId,
     });
 

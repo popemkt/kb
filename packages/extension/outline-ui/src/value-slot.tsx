@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import {
+  asElement,
   emptyValueForType,
   isCompositionKey,
   routePointerClick,
@@ -12,6 +13,8 @@ import {
   type ValueKindSpec,
   pointMark,
   ValueKindPoint,
+  useHeldDraft,
+  useRowTab,
 } from "@kb/ui-sdk";
 import type { FieldType, ParsedValue } from "@kb/model";
 import { useSlotKind } from "./slot-kind";
@@ -62,6 +65,36 @@ type EditOutcome = "kept" | "changed" | "removed";
 /** Where the keyboard goes once an edit a key ended has landed, by how it ended. */
 type AfterEdit = (outcome: EditOutcome) => void;
 
+/** Where the keyboard goes from value `element` of `field`, by what became of it. */
+function landingsOf(element: HTMLElement | null, field: FieldHandle) {
+  /** On from this value: the neighbour at rest, or out of the field to the row. */
+  const moveOn = (delta: -1 | 1) => {
+    const neighbour = element === null ? null : neighbourSlot(element, delta);
+    if (neighbour !== null) arriveAt(neighbour, "rest");
+    else field.leave(delta === -1 ? "up" : "down");
+  };
+
+  /** Once the value is taken out: a neighbour at rest, else the row. */
+  const afterRemoval = () => {
+    const neighbour =
+      element === null ? null : (neighbourSlot(element, -1) ?? neighbourSlot(element, 1));
+    if (neighbour !== null) arriveAt(neighbour, "rest");
+    else field.leave("back");
+  };
+
+  /** This value again, at rest, once an edit has landed; if it was taken out, where that goes. */
+  const stay = (): AfterEdit => {
+    const index = element === null ? -1 : slotIndex(element);
+    return (outcome) => {
+      if (outcome === "removed") afterRemoval();
+      else if (outcome === "changed" && index >= 0) field.focusSlot(index);
+      else element?.focus();
+    };
+  };
+
+  return { moveOn, afterRemoval, stay };
+}
+
 /** A slot with no stack around it has nothing to remove itself from. */
 const noRemove = (): void => undefined;
 
@@ -94,9 +127,10 @@ function loneField(value: PropValue | null, onCommit: (next: PropValue) => void)
  * than another component deciding its own clicks.
  *
  * **Focus belongs to the gesture that created the slot, not to the slot being
- * empty.** An unset slot renders closed and opens when it receives focus
- * (for the kinds whose mode says so); `autoOpen` opens the ones the user
- * minted. Openness is one state, here.
+ * empty.** An unset slot renders closed, is a Tab stop as a set one is, and
+ * opens by Enter, F2, a click or the first character typed, never because the
+ * focus arrived; `autoOpen` opens the ones the user minted. Openness is one
+ * state, here.
  */
 export function ValueSlot({
   value,
@@ -127,7 +161,7 @@ export function ValueSlot({
   return (
     <div
       // A value the keyboard is on reads as selected, the way a row does.
-      className="min-w-0 rounded-sm outline-none focus:bg-primary/8"
+      className="min-w-0 rounded-sm focus:bg-primary/8"
       data-value-slot={name}
       {...pointMark(ValueKindPoint)}
       data-editing={slot.editing ? "true" : undefined}
@@ -171,7 +205,10 @@ interface SlotArgs {
  * refused input, and the two transitions — `begin` and `end` — every gesture
  * goes through.
  */
-function useSlotEditing({ spec, shown, isNew, autoOpen, field, onCommit, onRemove }: SlotArgs) {
+function useSlotEditing(
+  { spec, shown, isNew, autoOpen, field, onCommit, onRemove }: SlotArgs,
+  element: React.RefObject<HTMLDivElement | null>,
+) {
   const mode = EDITOR_MODES[spec.editor];
   /** Open (where a caret editor's caret goes, and a key typed to open it); closed is null. */
   const [entry, setEntry] = useState<{ at: number | "end"; seed?: string } | null>(
@@ -184,29 +221,40 @@ function useSlotEditing({ spec, shown, isNew, autoOpen, field, onCommit, onRemov
    * Where the keyboard goes once the edit lands, set by the key that ended
    * it (Enter, Escape, Tab, an arrow): the next value's new slot, a
    * neighbour, this value again. It hears how the edit ended, so a value
-   * taken out still sends the keyboard where its key meant. An edit that
-   * ends because focus went elsewhere has none, and focus stays where it
-   * went.
+   * taken out still sends the keyboard where its key meant.
    */
   const then = useRef<AfterEdit | null>(null);
+  /** The edit is ending: the focus that its end moves leaves the editor, and that is no second end. */
+  const ending = useRef(false);
+  /** The edit ended, so what its editor still shows is no draft. */
+  const over = useRef(false);
+
+  useHeldDraft(field.holder, "Value", () =>
+    over.current ? null : (handle.current?.draft() ?? null),
+  );
 
   /**
    * Activate the slot: open its editor — with the caret at `at`, for a caret
    * editor, and `seed` as the text when a key opened it — or, for a toggle,
-   * flip it.
+   * flip it, the keyboard staying on the value.
    */
   const begin = (at: number | "end" = "end", seed?: string) => {
-    if (spec.editor === "toggle") onCommit(toggledValue(shown));
+    if (spec.editor === "toggle") {
+      const land = landingsOf(element.current, field).stay();
+      onCommit(toggledValue(shown));
+      land("changed");
+    }
     // A many-valued field is picked as a whole: its stack draws one picker
     // over every value, so toggling this value off cannot close it.
     else if (spec.editor === "picker" && field.many) field.openPicker(seed);
-    else if (spec.editor !== "swatch") setEntry(seed === undefined ? { at } : { at, seed });
+    else if (spec.editor !== "swatch") {
+      over.current = false;
+      setEntry(seed === undefined ? { at } : { at, seed });
+    }
   };
 
-  const end = (parsed?: ParsedValue, text = "") => {
-    const next = then.current;
-    then.current = null;
-    setEntry(null);
+  /** What an edit's end does to the value, and the keyboard's landing once it is done. */
+  const land = (parsed: ParsedValue | undefined, text: string, next: AfterEdit | null) => {
     if (parsed === undefined) {
       setRejected(null);
       // Nothing typed into a new value's slot: there is no value to keep.
@@ -223,7 +271,29 @@ function useSlotEditing({ spec, shown, isNew, autoOpen, field, onCommit, onRemov
       setRejected(null);
       onCommit(parsed.value);
       next?.("changed");
-    } else setRejected({ text, reason: parsed.reason });
+    } else {
+      setRejected({ text, reason: parsed.reason });
+      // Refused, it is still this value to put right, whichever key ended it.
+      if (next !== null) element.current?.focus();
+    }
+  };
+
+  /**
+   * The edit is over. One its editor ended with the keyboard still in it (a
+   * pick, its Escape, a day pressed) leaves the keyboard on the value; one
+   * that ended because the focus went elsewhere leaves it where it went.
+   */
+  const end = (parsed?: ParsedValue, text = "") => {
+    if (ending.current) return;
+    ending.current = true;
+    over.current = true;
+    const slot = element.current;
+    const held = slot?.contains(slot.ownerDocument.activeElement) === true;
+    const next = then.current ?? (held ? landingsOf(slot, field).stay() : null);
+    then.current = null;
+    setEntry(null);
+    land(parsed, text, next);
+    ending.current = false;
   };
 
   /** Commit what is typed, and carry on to `after` once the commit lands. */
@@ -263,56 +333,35 @@ function useSlotIntents({
   setRejected: (next: RejectedInput | null) => void;
   follow: () => void;
 }): Readonly<Record<ValueSlotIntent, (e: React.KeyboardEvent) => void>> {
-  /** On from this value: the neighbour at rest, or out of the field to the row. */
-  const moveOn = (delta: -1 | 1, from: Element | null) => {
-    const neighbour = from === null ? null : neighbourSlot(from, delta);
-    if (neighbour !== null) arriveAt(neighbour, "rest");
-    else field.leave(delta === -1 ? "up" : "down");
-  };
-
-  /** Where the keyboard goes once value `el` is taken out: a neighbour at rest, else the row. */
-  const afterRemoval = (el: Element | null) => {
-    const neighbour = el === null ? null : (neighbourSlot(el, -1) ?? neighbourSlot(el, 1));
-    if (neighbour !== null) arriveAt(neighbour, "rest");
-    else field.leave("back");
-  };
-
-  /** This value again, at rest, once an edit has landed; if it was taken out, where `remove` goes. */
-  const stay = (): AfterEdit => {
-    const el = element.current;
-    const index = el === null ? -1 : slotIndex(el);
-    return (outcome) => {
-      if (outcome === "removed") afterRemoval(el);
-      else if (outcome === "changed" && index >= 0) field.focusSlot(index);
-      else el?.focus();
-    };
-  };
+  /** Read as the key is pressed: the value may be redrawn by what the key does. */
+  const landings = () => landingsOf(element.current, field);
 
   /** `contain` only keeps the key in. */
   return {
     edit: () => begin("end"),
+    toggle: () => begin(),
     type: (e) => begin("end", e.key),
     remove: () => {
-      const el = element.current;
+      const { afterRemoval } = landings();
       onRemove();
-      afterRemoval(el);
+      afterRemoval();
     },
     leave: () => field.leave("back"),
-    previous: () => moveOn(-1, element.current),
-    next: () => moveOn(1, element.current),
-    commit: () => commitThen(stay()),
+    previous: () => landings().moveOn(-1),
+    next: () => landings().moveOn(1),
+    commit: () => commitThen(landings().stay()),
     commitAndAdd: () => commitThen(() => field.addSlot()),
     commitAndPrevious: () => {
-      const from = element.current;
-      commitThen(() => moveOn(-1, from));
+      const { moveOn } = landings();
+      commitThen(() => moveOn(-1));
     },
     commitAndNext: () => {
-      const from = element.current;
-      commitThen(() => moveOn(1, from));
+      const { moveOn } = landings();
+      commitThen(() => moveOn(1));
     },
     cancel: () => {
       setRejected(null);
-      cancelThen(stay());
+      cancelThen(landings().stay());
     },
     removeEmpty: () => {
       const el = element.current;
@@ -327,32 +376,30 @@ function useSlotIntents({
   };
 }
 
+/** Whether a press on a toggle's slot is on its box, which flips it: one beside it only lands on the value. */
+const pressesBox = (target: EventTarget): boolean =>
+  (asElement(target)?.closest("button") ?? null) !== null;
+
 /**
  * A slot's gestures: the focus, click, composition and key handlers its
  * element takes, over its editing state. Every gesture on a value is here.
  */
 function useSlotGestures(args: SlotArgs) {
   const { spec, shown, field, onRemove, onFollow } = args;
+  const element = useRef<HTMLDivElement>(null);
   const { mode, entry, rejected, setRejected, handle, begin, end, commitThen, cancelThen } =
-    useSlotEditing(args);
+    useSlotEditing(args, element);
   const editing = entry !== null;
   const blank = spec.isBlank(shown);
   const composing = useRef(false);
-  const element = useRef<HTMLDivElement>(null);
-  /** The next focus is the keyboard's own arrival, not an aim to open. */
-  const quiet = useRef(false);
   const target = spec.follow(shown);
 
   useLayoutEffect(() => {
     const el = element.current;
     if (el === null) return undefined;
     return registerSlot(el, {
-      focus: () => {
-        quiet.current = true;
-        el.focus({ preventScroll: false });
-        quiet.current = false;
-      },
-      editAtEnd: () => begin("end"),
+      focus: () => el.focus({ preventScroll: false }),
+      editAtEnd: () => (spec.editor === "toggle" ? el.focus() : begin("end")),
       // A field that holds many, from a value it holds, adds the next; any
       // other slot is where its value is set.
       add: () => (field.many && !args.isNew ? field.addValue() : begin("end")),
@@ -376,19 +423,18 @@ function useSlotGestures(args: SlotArgs) {
     follow,
   });
 
-  const opensOnFocus = mode.opensOnFocusWhenEmpty && blank && !editing;
+  const tab = useRowTab();
+  const isStop = mode.tabStop === "slot" && !editing;
+  const asks = isStop && blank;
 
   const props = {
     ref: element,
-    // Every value is a keyboard stop (the outline's arrows arrive on it); an
-    // unset slot that opens when aimed at is a Tab stop too.
-    tabIndex: opensOnFocus ? 0 : -1,
-    role: opensOnFocus ? "button" : undefined,
-    "aria-label": opensOnFocus ? "Set value" : undefined,
-    onFocus: () => {
-      field.claimKeyboard();
-      if (opensOnFocus && !quiet.current) begin();
-    },
+    // The outline's arrows arrive on every value; Tab on what its kind says.
+    tabIndex: isStop ? tab : -1,
+    role: asks ? "button" : undefined,
+    // GAP [[01MANQ289ZY78AVCPS9RWKSQRZ]]: it does not say which field.
+    "aria-label": asks ? "Set value" : undefined,
+    onFocus: () => field.claimKeyboard(),
     onClick: (e: React.MouseEvent) => {
       if (editing) return;
       // A pointer segment (a ref label, a link) follows on a plain click, as
@@ -399,7 +445,10 @@ function useSlotGestures(args: SlotArgs) {
         follow();
         return;
       }
-      if (spec.editor === "toggle") e.stopPropagation();
+      if (spec.editor === "toggle") {
+        e.stopPropagation();
+        if (!pressesBox(e.target)) return element.current?.focus();
+      }
       // The caret lands where the click did, as it does in node text.
       begin(handle.current?.caretAtPoint(e.clientX, e.clientY) ?? "end");
     },
@@ -419,6 +468,8 @@ function useSlotGestures(args: SlotArgs) {
         canFollow: target !== null,
         toggles: spec.editor === "toggle",
         addsOnEnter: () => field.many && handle.current?.atEnd() === true,
+        hasValue: (delta) =>
+          element.current !== null && neighbourSlot(element.current, delta) !== null,
         caretAtStart: () => caret()?.at === 0,
         caretAtEnd: () => {
           const c = caret();

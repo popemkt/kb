@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 
 import { frameName } from "./canvas-frame-name";
+import { withHint } from "./canvas-keymap";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { NodePicker } from "./node-picker";
 import { type CanvasSelection, selectionEmpty } from "./canvas-selection";
@@ -19,7 +20,7 @@ import { type CanvasSelection, selectionEmpty } from "./canvas-selection";
 import type { ToolState } from "./canvas-tool";
 
 import { GIZMO_MODES, type GizmoChoice } from "./canvas-gizmo";
-import { cn } from "@kb/ui-sdk";
+import { cn, STAGE_CHROME } from "@kb/ui-sdk";
 import { bottomBarClass } from "./canvas-stage-layout";
 
 /** Where present mode stands: the frame shown, by its place among how many. */
@@ -65,7 +66,7 @@ interface CanvasOverlaysProps {
 const switchClass = (on: boolean) =>
   cn(
     "rounded-md px-1.5 py-1 text-label",
-    on ? "bg-primary/15 text-primary" : "text-foreground/60 hover:bg-foreground/5",
+    on ? "bg-primary/15 text-primary" : "text-faint-foreground hover:bg-foreground/5",
   );
 
 /**
@@ -118,15 +119,16 @@ function GizmoSwitches({
 function ScopeChip({ scope, onLeave }: { scope: CanvasNode; onLeave: () => void }) {
   return (
     <div
-      className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-md border border-primary/25 bg-popover/95 py-0.5 pr-0.5 pl-2 text-label text-foreground/70 shadow-floating backdrop-blur-sm"
+      className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-md border border-primary/25 bg-popover py-0.5 pr-0.5 pl-2 text-label text-muted-foreground shadow-floating"
+      {...STAGE_CHROME}
       data-testid="canvas-scope"
     >
-      <span className="text-foreground/40">Inside</span>
+      <span className="text-faint-foreground">Inside</span>
       <span className="max-w-48 truncate">{frameName(scope, "a frame")}</span>
       <button
         type="button"
         title="Leave the group (Esc)"
-        className="rounded-sm px-1.5 py-0.5 text-foreground/55 hover:bg-foreground/5 hover:text-foreground/85"
+        className="rounded-sm px-1.5 py-0.5 text-faint-foreground hover:bg-foreground/5 hover:text-foreground"
         onClick={onLeave}
       >
         Esc
@@ -146,13 +148,14 @@ function PresentBar({
   onPresent: (act: PresentAct) => void;
 }) {
   const { at, frames, frame } = presenting;
-  const step = "rounded-md p-1 text-foreground/60 hover:bg-foreground/5 disabled:opacity-30";
+  const step = "rounded-md p-1 text-faint-foreground hover:bg-foreground/5 disabled:kb-idle";
   return (
     <div
       className={cn(
-        "absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover/95 px-2 py-1.5 shadow-floating backdrop-blur-sm",
+        "absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover px-2 py-1.5 shadow-floating",
         bottomBarClass(compact),
       )}
+      {...STAGE_CHROME}
       data-testid="canvas-present-bar"
     >
       <button
@@ -164,7 +167,7 @@ function PresentBar({
       >
         <CaretLeftIcon size={13} />
       </button>
-      <span className="min-w-24 text-center text-label text-foreground/70 tabular-nums">
+      <span className="min-w-24 text-center text-label text-muted-foreground tabular-nums">
         {frameName(frame, `Frame ${at + 1}`)} · {at + 1} / {frames}
       </span>
       <button
@@ -191,7 +194,7 @@ function PresentBar({
 }
 
 /** One of the selection toolbar's plain buttons: its words, or on a compact stage its mark, a finger's size. */
-const barButton = (compact: boolean, tone = "text-foreground/60 hover:bg-foreground/5") =>
+const barButton = (compact: boolean, tone = "text-faint-foreground hover:bg-foreground/5") =>
   cn(
     "flex items-center justify-center rounded-md text-label",
     compact ? "h-9 min-w-9 px-2" : "px-1.5 py-1",
@@ -263,12 +266,13 @@ function SelectionBar({
   return (
     <div
       className={cn(
-        "absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover/95 px-2 py-1.5 shadow-floating backdrop-blur-sm",
+        "absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 rounded-lg whitespace-nowrap border border-border bg-popover px-2 py-1.5 shadow-floating",
         bottomBarClass(compact),
       )}
+      {...STAGE_CHROME}
       data-testid="canvas-selection-bar"
     >
-      <span className="mr-1 text-label text-foreground/40">
+      <span className="mr-1 text-label text-faint-foreground">
         {compact ? count : `${count} selected`}
       </span>
       {gizmo !== null && <GizmoSwitches gizmo={gizmo} onGizmoChange={onGizmoChange} />}
@@ -277,7 +281,7 @@ function SelectionBar({
           compact={compact}
           label="Group"
           mark={<FrameCornersIcon size={18} />}
-          title="Group into a frame (⌘G)"
+          title={withHint("Group into a frame", { type: "group" })}
           onClick={onGroup}
         />
       )}
@@ -286,7 +290,7 @@ function SelectionBar({
           compact={compact}
           label="Ungroup"
           mark={<SelectionSlashIcon size={18} />}
-          title="Ungroup (⌘⇧G)"
+          title={withHint("Ungroup", { type: "ungroup" })}
           onClick={onUngroup}
         />
       )}
@@ -365,7 +369,7 @@ export function CanvasOverlays({
           count={selection.nodeIds.size + selection.edgeIds.size}
           canGroup={selection.nodeIds.size > 0}
           canUngroup={canUngroup}
-          gizmo={selection.nodeIds.size > 0 ? gizmo : null}
+          gizmo={gizmo}
           onGizmoChange={onGizmoChange}
           onGroup={onGroup}
           onUngroup={onUngroup}

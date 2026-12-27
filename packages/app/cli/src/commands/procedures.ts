@@ -32,8 +32,6 @@ import {
 import { writeErr, writeOut } from "@kb/runtime";
 import {
   ACTION_INVOKE_WIRE,
-  EXIT_FAILED,
-  EXIT_OK,
   askTerminal,
   invokeCliEffect,
   kbAction,
@@ -41,6 +39,7 @@ import {
   report,
   type GlobalOpts,
 } from "../command.ts";
+import { EXIT_FAILED, EXIT_OK } from "../exit.ts";
 import { formatReceipt } from "../format.ts";
 
 /** How many writes a plan prints unless every one is asked for (`--all`). */

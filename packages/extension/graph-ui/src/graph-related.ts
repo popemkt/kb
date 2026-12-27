@@ -1,8 +1,9 @@
 /**
  * "Related, not connected" (DESIGN-UI.md → Graph → Suggestions): with the
  * family's setting on (`graph.suggest-relations` on `sys.extension.graph`),
- * the selection card lists the drawn nodes the lens's kinds do not connect
- * to the selection but whose structure says they relate, `@kb/graph`'s
+ * the selection card lists the drawn nodes nothing connects to the
+ * selection (`connectionKinds`, drawn by the lens or not) but whose
+ * structure says they relate, `@kb/graph`'s
  * `suggestOf` over the nodes drawn, the read the server's `graph.suggest`
  * runs. Each row's "Link as…" types the relation (`graph.relation.type`)
  * as a ref field that allows the target.
@@ -11,6 +12,7 @@ import type { WireNode } from "@kb/contracts";
 import { suggestOf, suggestsRelations, type LensPerspective, type SuggestedNode } from "@kb/graph";
 import { extensionNodeId, relationFieldsFor, type RelationFieldChoice } from "@kb/model";
 import { browserHost, useAnswered } from "@kb/ui-sdk";
+import { connectionKinds } from "./graph-connections";
 import type { GraphLens } from "./graph-lens";
 
 /** How many suggestions the card lists. */
@@ -47,7 +49,7 @@ export function useRelated(
       const suggestions = suggestOf(wireNodes, {
         id: selectedId,
         within: drawn,
-        kinds: perspective.edgeKinds,
+        kinds: connectionKinds(perspective),
         limit: RELATED_LIMIT,
       });
       const byId = new Map(wireNodes.map((node) => [node.id, node]));

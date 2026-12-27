@@ -76,7 +76,8 @@ const readSelection = Effect.fn("extensions.selection")(function* (root: string)
   }
   return { links, installed, failures };
 });
-const installedTree = Effect.fn("extensions.installedTree")(function* (
+/** The directory of the installed tree `files`, each of its files read and checked; null when it was never fetched. */
+const checkedInstall = Effect.fn("extensions.checkedInstall")(function* (
   name: string,
   files: string,
 ) {
@@ -87,7 +88,21 @@ const installedTree = Effect.fn("extensions.installedTree")(function* (
   );
   if (source.name !== name || source.hash !== files)
     return yield* domainError("invalid_input", `invalid installed extension layout: ${name}`);
-  return held;
+  return held.dir;
+});
+/** {@link checkedInstall}, whose finding holds while the tree's files stand where they did. */
+const installedTree = Effect.fn("extensions.installedTree")(function* (
+  { trees }: RootExtensionState,
+  name: string,
+  files: string,
+) {
+  const at = yield* (yield* ExtensionStorage).standing({ kind: "extension", name, files });
+  const held = trees.get(files);
+  if (at !== null && held?.at === at) return held.dir;
+  trees.delete(files);
+  const dir = yield* checkedInstall(name, files);
+  if (at !== null && dir !== null) trees.set(files, { at, dir });
+  return dir;
 });
 /** No installed/linked module is imported here, including for admission. */
 export const installedFolders = Effect.fn("extensions.folders")(function* (
@@ -125,7 +140,7 @@ export const installedFolders = Effect.fn("extensions.folders")(function* (
       (item) => item.scope === scope,
     )) {
       const origin = `${entryScope} install`;
-      const tree = yield* installedTree(name, entry.locked.files).pipe(Effect.result);
+      const tree = yield* installedTree(state, name, entry.locked.files).pipe(Effect.result);
       const provenance = { kind: "install" as const, scope: entryScope, selection: entry };
       if (Result.isFailure(tree) || tree.success === null)
         folders.push({
@@ -134,16 +149,18 @@ export const installedFolders = Effect.fn("extensions.folders")(function* (
           origin: provenance,
           error: Result.isFailure(tree) ? tree.failure.message : "not fetched; run kb ext install",
         });
-      else folders.push({ ...installedExtensionFolder(tree.success.dir, origin), provenance });
+      else folders.push({ ...installedExtensionFolder(tree.success, origin), provenance });
       if (entry.previous !== undefined) {
-        const previous = yield* installedTree(name, entry.previous.files).pipe(Effect.result);
+        const previous = yield* installedTree(state, name, entry.previous.files).pipe(
+          Effect.result,
+        );
         if (Result.isSuccess(previous) && previous.success !== null)
           fallbacks.push({
             candidate:
               Result.isSuccess(tree) && tree.success !== null
-                ? resolve(tree.success.dir, `${name}.ts`)
+                ? resolve(tree.success, `${name}.ts`)
                 : name,
-            folder: installedExtensionFolder(previous.success.dir, origin),
+            folder: installedExtensionFolder(previous.success, origin),
           });
       }
     }
@@ -155,7 +172,7 @@ export const validateInstallLocks = Effect.fn("extensions.validateLocks")(functi
   const selected = yield* readSelection(root);
   const failures = [...selected.failures];
   for (const { name, entry } of selected.installed) {
-    const tree = yield* installedTree(name, entry.locked.files).pipe(Effect.result);
+    const tree = yield* checkedInstall(name, entry.locked.files).pipe(Effect.result);
     if (Result.isFailure(tree)) failures.push({ file: name, error: tree.failure.message });
   }
   return failures;

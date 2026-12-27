@@ -128,7 +128,7 @@ describe("every declared type routes to one editor (display)", () => {
   it("text shows the string plainly, url underlines it", () => {
     const text = editorHtml("text", { t: "str", v: "hello" });
     expect(text).toContain("hello");
-    expect(text).toContain("text-foreground/70");
+    expect(text).toContain("text-muted-foreground");
     expect(text).not.toContain("underline");
 
     const url = editorHtml("url", { t: "str", v: "https://example.com" });
@@ -159,17 +159,19 @@ describe("every declared type routes to one editor (display)", () => {
     expect(editorHtml("checkbox", { t: "str", v: "true" })).toContain('aria-checked="false"');
   });
 
-  it("a resolved ref renders the target row; an unresolved one warns", () => {
+  it("a ref renders its target's row, and one whose target is deleted its name, or the word, struck", () => {
+    const GONE = "01KX9GH0STN0DE000000000000";
     expect(editorHtml("ref", { t: "ref", v: "n.target" })).toContain("Target one");
 
-    const missing = editorHtml("ref", { t: "ref", v: "n.gone" });
-    expect(missing).toContain('data-unresolved-ref="true"');
-    expect(missing).toContain("n.gone");
+    const missing = editorHtml("ref", { t: "ref", v: GONE });
+    expect(missing).toContain('data-ref-state="gone"');
+    expect(missing).toContain("deleted");
+    expect(missing).not.toContain(GONE);
 
-    // A display label makes it a known node rendered by label, not a warning.
-    const labelled = editorHtml("ref", { t: "ref", v: "n.gone" }, { display: "Elsewhere" });
-    expect(labelled).not.toContain("data-unresolved-ref");
+    const labelled = editorHtml("ref", { t: "ref", v: GONE }, { display: "Elsewhere" });
+    expect(labelled).toContain('data-ref-state="gone"');
     expect(labelled).toContain("Elsewhere");
+    expect(labelled).not.toContain(GONE);
   });
 });
 
@@ -344,11 +346,12 @@ describe("what a commit writes", () => {
 
   it("ref writes the picked id", async () => {
     await mount("ref", { t: "ref", v: "" });
-    const slot = present(container.querySelector('[data-ref-slot="closed"]'), "closed ref slot");
+    const slot = present(
+      container.querySelector<HTMLElement>('[data-ref-slot="closed"]'),
+      "closed ref slot",
+    );
     await act(async () => {
-      slot.dispatchEvent(
-        new dom.window.FocusEvent("focusin", { bubbles: true }) as unknown as Event,
-      );
+      slot.click();
     });
     const option = present(container.querySelector<HTMLElement>('[role="option"]'), "first option");
     // A row's mousedown only keeps the input focused; the click picks.
@@ -363,11 +366,12 @@ describe("what a commit writes", () => {
     // input; see the blind spot at the top of the file. What is observable here
     // is that the open state is a search box with its own placeholder.
     await mount("ref", { t: "ref", v: "" });
-    const slot = present(container.querySelector('[data-ref-slot="closed"]'), "closed ref slot");
+    const slot = present(
+      container.querySelector<HTMLElement>('[data-ref-slot="closed"]'),
+      "closed ref slot",
+    );
     await act(async () => {
-      slot.dispatchEvent(
-        new dom.window.FocusEvent("focusin", { bubbles: true }) as unknown as Event,
-      );
+      slot.click();
     });
     const input = present(container.querySelector("input"), "ref input");
     expect(input.getAttribute("placeholder")).toBe("Search or create\u2026");

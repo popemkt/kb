@@ -1,0 +1,6 @@
+{
+  "reason": "Six branches that each fit the budget of the page's first load are joined, and each had been measured against the same 3,772 spare bytes. Measured apart they add 385 (a page that lands on today), 608 (reads that hold no write), 1541 (a page at rest), 192 (one removal), 1762 (one look for what is deleted) and 1908 (an id in a query is a reference): 6,396 together, of which 350 were declared. No code was added in the join.",
+  "raise": {
+    "page-eager": { "bytes": 2274 }
+  }
+}

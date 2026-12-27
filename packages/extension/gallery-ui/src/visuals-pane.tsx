@@ -40,12 +40,12 @@ export function VisualsPane({
           value={text}
           placeholder="Search titles and prompts"
           aria-label="Search the gallery"
-          className="w-72 min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground/85"
+          className="w-72 min-w-0 rounded-md border border-border bg-transparent px-2 py-1 text-meta text-foreground"
           onChange={(e) => onText(e.target.value)}
         />
         <span
           data-testid="gallery-count"
-          className="shrink-0 text-label text-foreground/45 tabular-nums"
+          className="shrink-0 text-label text-faint-foreground tabular-nums"
         >
           {match === "most"
             ? `${shown.length} closest`
@@ -56,25 +56,25 @@ export function VisualsPane({
       </div>
       {total === 0 ? (
         <div className="flex flex-col items-start gap-2 px-4 py-6">
-          <p className="text-meta text-foreground/45">
+          <p className="text-meta text-faint-foreground">
             No visuals yet: save some from the sources, or tag a node with an image #visual.
           </p>
           <button
             type="button"
-            className="rounded-md border border-border px-2 py-0.5 text-label text-foreground/70 hover:bg-foreground/5"
+            className="rounded-md border border-border px-2 py-0.5 text-label text-muted-foreground hover:bg-foreground/5"
             onClick={onFind}
           >
             Find references in the sources
           </button>
         </div>
       ) : shown.length === 0 ? (
-        <p className="px-4 py-6 text-meta text-foreground/45">
+        <p className="px-4 py-6 text-meta text-faint-foreground">
           No visual matches. Clear a facet or the search.
         </p>
       ) : (
         <>
           {match === "most" && (
-            <p className="px-3 pb-1 text-label text-foreground/50">
+            <p className="px-3 pb-1 text-label text-faint-foreground">
               None shows all of the look: these show the most of it. Clear a facet to widen.
             </p>
           )}

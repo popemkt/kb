@@ -5,7 +5,6 @@ import {
   type FollowTarget,
   dateTarget,
   nodeTarget,
-  toast,
   useFollowThrough,
 } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
@@ -38,17 +37,9 @@ export function followFrom(at: FollowFrom, target: FollowTarget, how: FollowHow)
     return;
   }
   if (target.kind === "date") {
-    void dateTarget(target.date).then(
-      (id) => {
-        if (id !== null) followFrom(at, nodeTarget(id), how);
-      },
-      // The role rejects only when no candidate answered, which only a
-      // missing or failing default can cause: tell the owner, and lead nowhere.
-      (error: unknown) =>
-        toast(
-          `Could not follow ${target.date}: ${error instanceof Error ? error.message : String(error)}`,
-        ),
-    );
+    void dateTarget(target.date).then((id) => {
+      if (id !== null) followFrom(at, nodeTarget(id), how);
+    });
     return;
   }
   if (how === "beside") useWorkspaceStore.getState().openBeside(at.pane, nodePath(target.id));

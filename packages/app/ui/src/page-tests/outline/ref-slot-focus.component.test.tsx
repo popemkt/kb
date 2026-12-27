@@ -1,9 +1,10 @@
 /**
- * The options search opens on focus, not on mount.
+ * The options search opens when a person asks: Enter, F2, a click or the first
+ * character typed. Neither the slot being empty nor the focus arriving on it
+ * opens anything, so Tab goes through it (DESIGN-UI.md → Field values, "Keys").
  *
  * Static markup pins what each state renders (ref-editor.test.tsx); this pins
- * the transitions, because the whole point is that focus — not emptiness — is
- * what opens the picker.
+ * the transitions.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -35,6 +36,12 @@ function seed() {
       1,
       "fixtures",
     );
+}
+
+async function press(el: Element | undefined, key: string): Promise<void> {
+  await act(async () => {
+    el?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
 }
 
 describe("ref slot focus behaviour", () => {
@@ -87,6 +94,8 @@ describe("ref slot focus behaviour", () => {
   const listboxes = () => container.querySelectorAll('[role="listbox"]');
   const placeholder = () =>
     container.querySelector('[data-ref-slot="closed"]') as HTMLElement | null;
+  const firstSlot = () =>
+    present(container.querySelector<HTMLElement>("[data-value-slot]"), "the slot");
 
   it("an unset field renders one closed placeholder, no dropdown", async () => {
     await render([]);
@@ -95,16 +104,61 @@ describe("ref slot focus behaviour", () => {
     expect(listboxes().length).toBe(0);
   });
 
-  it("focusing the placeholder opens the search and its suggestions", async () => {
+  it("the focus arriving on it opens nothing: it is a named Tab stop", async () => {
     await render([]);
+    const slot = firstSlot();
+    await act(async () => slot.focus());
+    expect(document.activeElement).toBe(slot);
+    expect(slot.tabIndex).toBe(0);
+    expect(slot.getAttribute("aria-label")).toBe("Set value");
+    expect(inputs().length).toBe(0);
+  });
+
+  it.each([
+    ["Enter", ""],
+    ["F2", ""],
+    ["t", "t"],
+  ])("%s opens the search on it, and Tab closes it again", async (key, query) => {
+    await render([]);
+    const slot = firstSlot();
+    await act(async () => slot.focus());
     await act(async () => {
-      present(placeholder(), "placeholder").dispatchEvent(
-        new dom.FocusEvent("focusin", { bubbles: true }) as unknown as Event,
-      );
+      slot.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     });
-    expect(inputs().length).toBe(1);
+    const [input] = inputs();
+    expect(input?.value).toBe(query);
+    expect(document.activeElement).toBe(input);
     expect(listboxes().length).toBe(1);
-    expect(placeholder()).toBeNull();
+    // Tab is the browser's: the input is left, which closes it.
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    await act(async () => void input?.dispatchEvent(tab));
+    expect(tab.defaultPrevented).toBe(false);
+    await act(async () => input?.blur());
+    expect(inputs().length).toBe(0);
+    expect(placeholder()).toBeTruthy();
+  });
+
+  it.each([
+    ["an unset field", []],
+    ["a field that holds one", [{ t: "ref", v: "n.target" }]],
+  ] satisfies [string, PropValue[]][])(
+    "Escape in the picker of %s hands the keyboard to the field's last value",
+    async (_, values) => {
+      await render(values);
+      const slot = firstSlot();
+      await act(async () => slot.focus());
+      await press(slot, "Enter");
+      expect(document.activeElement).toBe(inputs()[0]);
+      await press(inputs()[0], "Escape");
+      expect(inputs().length).toBe(0);
+      expect(document.activeElement).toBe(firstSlot());
+    },
+  );
+
+  it("a click on it opens the search", async () => {
+    await render([]);
+    await act(async () => firstSlot().click());
+    expect(inputs().length).toBe(1);
   });
 
   it("the inline + opens the field's picker, already focused and listing", async () => {

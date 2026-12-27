@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, type KbNode, type PropValue } from "@kb/model";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 
 const ref = (v: string): PropValue => ({ t: "ref", v });
 
@@ -39,8 +39,7 @@ const ids = (rows: unknown[][]) => rows.map(([id]) => String(id)).toSorted();
 /** Rows as comparable strings, in one order. */
 const sorted = (rows: unknown[][]) => rows.map((row) => JSON.stringify(row)).toSorted();
 
-const indexOver = (nodes: readonly KbNode[]) =>
-  new DatascriptIndex(nodes, { derived: derivedWith({}) });
+const indexOver = (nodes: readonly KbNode[]) => new GraphIndex(nodes, { derived: derivedWith({}) });
 
 describe(":node/is", () => {
   test("a node is each tag it carries and every tag those extend; sys.f.type stays exact", () => {

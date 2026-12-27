@@ -1,7 +1,7 @@
 import { roleSession as newRoleSession, type RoleSession } from "./role-session.ts";
 import { checkHost, checkPointSpec } from "./specs.ts";
 import { contributeErased, contributionsAt, matchesPoint, pointValue } from "./points.ts";
-import { Effect, Exit, Scope } from "effect";
+import { type Cause, Effect, Exit, Predicate, Scope } from "effect";
 import type { PluginError } from "./errors.ts";
 import {
   authorityOf,
@@ -24,6 +24,7 @@ import {
   type RoleProvider,
 } from "./roles.ts";
 import {
+  asOneMove,
   changed,
   visible,
   refusal,
@@ -53,6 +54,7 @@ import {
   rootPluginName,
   roleKeyAt,
   asPointKey,
+  isPointKey,
   pointKey,
   type RoleKey,
   type AnyServiceKey,
@@ -213,13 +215,36 @@ export interface PluginHandle {
   readonly unload: Effect.Effect<void>;
 }
 
+/** One plugin a {@link Kernel.sync} could not move, and why. */
+interface SyncFailure {
+  readonly name: string;
+  readonly verb: "load" | "unload";
+  readonly cause: Cause.Cause<unknown>;
+}
+
 /**
  * Members are closures over the kernel's state, not methods: any of them can
  * be passed on unbound (`useSyncExternalStore(kernel.subscribe, kernel.version)`).
+ * Each member that changes the kernel is one move: subscribers are told once,
+ * when it and everything that follows from it is done.
  */
 export interface Kernel {
   readonly load: (plugin: Plugin) => Effect.Effect<PluginHandle, PluginError>;
   readonly unload: (name: string) => Effect.Effect<void, PluginError>;
+  /**
+   * Converge on exactly `plugins`, the one way a host follows a list that
+   * moves (the page on the families its server reports, the `kb ui` server
+   * on the extensions its store has on): unload each top-level plugin no
+   * longer listed, or listed as another value than the one held under its
+   * name (a page half re-served from new bytes, a working one after a
+   * failed one), then load each listed one not held, in order. A plugin
+   * listed as the very value held is left as it is, so a converged kernel
+   * does not move. Unloading takes everything the plugin registered with
+   * it, because every contribution is tied to the plugin's scope. A plugin
+   * that fails either way is returned, and leaves nothing behind; the rest
+   * still converge, so one broken extension never holds the others back.
+   */
+  readonly sync: (plugins: readonly Plugin[]) => Effect.Effect<readonly SyncFailure[]>;
   /** Unload every plugin, newest first. */
   readonly shutdown: Effect.Effect<void>;
   /**
@@ -256,19 +281,13 @@ export interface Kernel {
     plugin: Plugin,
   ) => Effect.Effect<readonly RequirementState[], PluginError>;
   /**
-   * Whether `plugin`, this very value, is what the kernel holds under its
-   * name: how a host that converges on a list (`syncPlugins`) tells a
-   * plugin it already holds from another value of the same name.
-   */
-  readonly holds: (plugin: Plugin) => boolean;
-  /**
    * Fulfilled requirements, in plugin load order, then inject and uses
    * order. A missing requirement has no edge.
    */
   readonly dependencies: () => readonly Dependency[];
-  /** Called after every change to plugins, services or contributions. */
+  /** Called once after each move that changed plugins, services or contributions. */
   readonly subscribe: (listener: () => void) => () => void;
-  /** Moves on every change; the snapshot `useSyncExternalStore` compares. */
+  /** Goes up with every change; the snapshot `useSyncExternalStore` compares. */
   readonly version: () => number;
 }
 
@@ -359,6 +378,30 @@ const invalidateDependents = Effect.fnUntraced(function* (state: State) {
   }
 });
 
+/**
+ * What `entry`'s `apply` does, as one Effect. No compiler read the code of
+ * a repository extension, so an `apply` that throws, or returns no Effect
+ * (a promise, or nothing because its `return` was left out), is a plugin
+ * that failed, as one whose Effect fails is.
+ */
+const applied = (entry: Entry, context: PluginContext) =>
+  Effect.suspend(() => {
+    const { apply } = entry;
+    const effect = apply(context);
+    const returned: unknown = effect;
+    if (Effect.isEffect(returned)) return effect;
+    const promised = Predicate.isPromise(returned);
+    // Refused as it stands, so a rejection is nobody's to hear.
+    if (promised) returned.catch(() => undefined);
+    return Effect.fail(
+      refusal(
+        entry.name,
+        "apply-failed",
+        `apply must return an Effect, and returned ${promised ? "a promise" : typeof returned}`,
+      ),
+    );
+  });
+
 const activate = Effect.fnUntraced(function* (state: State, entry: Entry) {
   const scope = yield* Scope.make();
   const active: Activation = {
@@ -371,8 +414,7 @@ const activate = Effect.fnUntraced(function* (state: State, entry: Entry) {
   entry.status = "active";
   entry.error = null;
   changed(state);
-  const apply = entry.apply;
-  const exit = yield* Effect.exit(Scope.provide(scope)(apply(contextFor(state, active))));
+  const exit = yield* Effect.exit(Scope.provide(scope)(applied(entry, contextFor(state, active))));
   if (entry.activation !== active || active.phase === "closing") return;
   if (Exit.isSuccess(exit)) {
     active.phase = "active";
@@ -416,8 +458,37 @@ const unloadEntry = Effect.fnUntraced(function* (state: State, target: string | 
   return undefined;
 });
 
+const unloadNamed = (state: State, name: string) =>
+  unloadEntry(state, name).pipe(Effect.andThen(() => reconcile(state)));
+
+/** Whether `key` is one a plugin may inject: a service's, or a contribution's to a point the host made. */
+function isInjectKey(key: unknown): boolean {
+  if (!Predicate.isObject(key) || !Predicate.isString(key.name)) return false;
+  return key.kind === "service" || (key.kind === "contribution" && isPointKey(key.point));
+}
+
+/**
+ * What is wrong with what a plugin says of itself, or null, for code no
+ * compiler read: the kernel reads the keys it injects, and a host lists its
+ * tags, for as long as it is loaded.
+ */
+function metadataIssue({
+  inject = [],
+  tags = [],
+}: {
+  readonly inject?: unknown;
+  readonly tags?: unknown;
+}): string | null {
+  if (!Array.isArray(inject) || !inject.every(isInjectKey))
+    return "inject must be a list of keys, each a service's or one contributionKey(…) makes";
+  if (!Array.isArray(tags) || !tags.every(Predicate.isString)) return "tags must be a list of text";
+  return null;
+}
+
 /** Resolve one immutable load's metadata before activation starts. */
 function pluginEntry(plugin: Plugin, parent: Entry | null, name: string, host: KernelHost): Entry {
+  const issue = metadataIssue(plugin);
+  if (issue !== null) throw refusal(name, "apply-failed", issue);
   const authority: PluginAuthority = parent?.authority ??
     authorityOf(plugin) ?? {
       pointNamespace: plugin.namespace ?? plugin.name,
@@ -474,9 +545,12 @@ const loadEntry = Effect.fnUntraced(function* (
       state.entries.set(name, entry);
       const handle: PluginHandle = {
         name,
-        unload: unloadEntry(state, entry).pipe(
-          Effect.catchTag("Kb/PluginError", () => Effect.void),
-          Effect.andThen(() => reconcile(state)),
+        unload: asOneMove(
+          state,
+          unloadEntry(state, entry).pipe(
+            Effect.catchTag("Kb/PluginError", () => Effect.void),
+            Effect.andThen(() => reconcile(state)),
+          ),
         ),
       };
       return { entry, handle };
@@ -495,6 +569,37 @@ const loadEntry = Effect.fnUntraced(function* (
   yield* reconcile(state);
   if (held.entry.status === "failed" && held.entry.error !== null) return yield* held.entry.error;
   return held.handle;
+});
+
+/** Unload every plugin, newest first. */
+const unloadAll = (state: State) =>
+  Effect.suspend(() =>
+    Effect.forEach(
+      [...state.entries.values()].filter((entry) => entry.parent === null).toReversed(),
+      (entry) =>
+        unloadEntry(state, entry.name).pipe(Effect.catchTag("Kb/PluginError", () => Effect.void)),
+      { discard: true },
+    ),
+  );
+
+/** The convergence {@link Kernel.sync} states. */
+const converge = Effect.fnUntraced(function* (state: State, plugins: readonly Plugin[]) {
+  const failures: SyncFailure[] = [];
+  const wanted = new Map(plugins.map((plugin) => [plugin.name, plugin]));
+  // A Map's iterator passes over what an unload takes with it.
+  for (const entry of state.entries.values()) {
+    if (entry.parent !== null || wanted.get(entry.name) === entry.plugin) continue;
+    const exit = yield* Effect.exit(unloadNamed(state, entry.name));
+    if (Exit.isFailure(exit))
+      failures.push({ name: entry.name, verb: "unload", cause: exit.cause });
+  }
+  const held = new Set(state.entries.keys());
+  for (const plugin of plugins) {
+    if (held.has(plugin.name)) continue;
+    const exit = yield* Effect.exit(loadEntry(state, plugin, null));
+    if (Exit.isFailure(exit)) failures.push({ name: plugin.name, verb: "load", cause: exit.cause });
+  }
+  return failures;
 });
 
 const provideErased = Effect.fnUntraced(function* (
@@ -657,7 +762,7 @@ function contextFor(state: State, active: Activation): PluginContext {
           value: asKeyType(point, contribution.value),
         })),
       ),
-    plugin: (child) => loadEntry(state, child, active),
+    plugin: (child) => asOneMove(state, loadEntry(state, child, active)),
   };
   bindContextAuthority(context, () =>
     entry.activation === active && active.phase !== "closing" ? entry.authority : undefined,
@@ -706,18 +811,14 @@ export function makeKernel({
     roleSelections: new Map(),
     roleSession: roleSession ?? newRoleSession(),
     version: 0,
+    told: 0,
+    moving: 0,
   };
   return {
-    load: (plugin) => loadEntry(state, plugin, null),
-    unload: (name) => unloadEntry(state, name).pipe(Effect.andThen(() => reconcile(state))),
-    shutdown: Effect.suspend(() =>
-      Effect.forEach(
-        [...state.entries.values()].filter((entry) => entry.parent === null).toReversed(),
-        (entry) =>
-          unloadEntry(state, entry.name).pipe(Effect.catchTag("Kb/PluginError", () => Effect.void)),
-        { discard: true },
-      ),
-    ),
+    load: (plugin) => asOneMove(state, loadEntry(state, plugin, null)),
+    unload: (name) => asOneMove(state, unloadNamed(state, name)),
+    sync: (plugins) => asOneMove(state, converge(state, plugins)),
+    shutdown: asOneMove(state, unloadAll(state)),
     provenance: (owner) => provenanceOf(state, owner),
     contributions: (point) => contributionsAt(state, point),
     lookup: (point, id) => contributionAt(state, point, id),
@@ -752,22 +853,27 @@ export function makeKernel({
     roles: () => roleStates(state),
     replacementApproved: (owner, role) => replacementApproved(state, owner, role),
     configureRoles: (preferences) =>
-      Effect.gen(function* () {
-        configureRoles(state, preferences);
-        yield* reconcile(state);
-      }),
+      asOneMove(
+        state,
+        Effect.gen(function* () {
+          configureRoles(state, preferences);
+          yield* reconcile(state);
+        }),
+      ),
     fault: (role, provider, cause) =>
-      Effect.gen(function* () {
-        const faulted = faultRole(
-          state,
-          typeof role === "string" ? role : role.name,
-          provider,
-          cause,
-        );
-        if (faulted) yield* reconcile(state);
-        return faulted;
-      }),
-    holds: (plugin) => state.entries.get(plugin.name)?.plugin === plugin,
+      asOneMove(
+        state,
+        Effect.gen(function* () {
+          const faulted = faultRole(
+            state,
+            typeof role === "string" ? role : role.name,
+            provider,
+            cause,
+          );
+          if (faulted) yield* reconcile(state);
+          return faulted;
+        }),
+      ),
     plugins: () =>
       [...state.entries.values()].map((entry) => ({
         name: entry.name,

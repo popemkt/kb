@@ -1,5 +1,5 @@
 import { cn } from "../lib/cn";
-import { useMenuGesture } from "../lib/menu-gesture";
+import { type CarryPress, usePressGesture } from "../lib/press-gesture";
 import {
   BULLET_GEOMETRY,
   BULLET_GLYPH,
@@ -19,24 +19,21 @@ interface BulletProps extends OutlineBulletOptions {
   node: OutlineNode;
   onClick: (e: React.MouseEvent) => void;
   /**
+   * The press as it goes down. A bullet that acts on its row where it is
+   * drawn leaves the keyboard with whoever has it (`pressKeepsKeyboard`).
+   */
+  onMouseDown?: ((e: React.MouseEvent) => void) | undefined;
+  /**
    * Open the node's menu: a right click on the bullet, or a finger held on
-   * it (`useMenuGesture`). A surface with no menu for the node passes none.
+   * it (`usePressGesture`). A surface with no menu for the node passes none.
    */
   onMenu?: (() => void) | undefined;
   /**
-   * A press on the bullet, which its surface may make a drag of (the
-   * outline's rows move by it). A surface that hears one gets the bullet
-   * `touch-action: none`, so a finger drags it rather than scrolling the page.
+   * Take the press its node may be dragged by (the outline's rows move by
+   * it): a mouse's as it goes down, a finger's once it is held, so a swipe
+   * that starts on a bullet scrolls the page.
    */
-  onPress?: ((e: React.PointerEvent<HTMLButtonElement>) => void) | undefined;
-  /**
-   * The bullet is its row's keyboard way to fold what is under it: a row
-   * with no outline keymap (a References row) has no other. It then takes
-   * Tab and says whether it is open (`aria-expanded`); Enter or Space
-   * clicks it. An outline row's bullet folds by the outline's keys, so it
-   * stays out of the tab order.
-   */
-  focusable?: boolean | undefined;
+  onCarry?: ((press: CarryPress) => void) | undefined;
 }
 
 /**
@@ -54,7 +51,7 @@ function SupertagGlyph({ a }: { a: BulletAppearance }) {
     <span
       className={cn(
         "relative z-[1] block select-none leading-none",
-        a.hasChildren && !a.collapsed && !a.tinted && "group-hover/bullet:text-foreground/70!",
+        a.hasChildren && !a.collapsed && !a.tinted && "group-hover/bullet:text-muted-foreground!",
       )}
       style={{ ...GLYPH_TYPE, color: bulletPaintCss(a.ink) }}
       aria-hidden
@@ -155,36 +152,44 @@ const BULLET_SHAPES: Record<BulletShape, (props: { a: BulletAppearance }) => Rea
   dot: Dot,
 };
 
-const noMenu = () => {};
+/** A node's bullet as a mark: its shape and its colours, with nothing to press (a row that is one control). */
+export function BulletMark({ node }: { readonly node: OutlineNode }) {
+  const appearance = outlineBulletAppearance(node, { collapsible: false });
+  const Shape = BULLET_SHAPES[appearance.shape];
+  return (
+    <span
+      className="relative flex size-4 shrink-0 items-center justify-center"
+      style={appearance.isSys ? { opacity: BULLET_SYS_OPACITY } : undefined}
+      data-bullet-kind={appearance.kind}
+      aria-hidden
+    >
+      <Shape a={appearance} />
+    </span>
+  );
+}
 
-export function Bullet({ node, onClick, onMenu, onPress, focusable, ...options }: BulletProps) {
+export function Bullet({ node, onClick, onMouseDown, onMenu, onCarry, ...options }: BulletProps) {
   const appearance = outlineBulletAppearance(node, options);
   const Shape = BULLET_SHAPES[appearance.shape];
-  const menu = useMenuGesture(onMenu ?? noMenu);
-  // The menu's gesture, on a bullet that has a menu.
-  const heard = onMenu === undefined ? null : menu;
+  const press = usePressGesture({ menu: onMenu, carry: onCarry });
+  // Heard on a bullet with something to offer; the platform keeps the rest.
+  const heard = onMenu === undefined && onCarry === undefined ? null : press;
 
   const bullet = (
     <button
       type="button"
       onClick={onClick}
+      onMouseDown={onMouseDown}
       {...heard}
-      onPointerDown={(e) => {
-        heard?.onPointerDown(e);
-        onPress?.(e);
-      }}
       className={cn(
         "bullet-container group/bullet relative flex h-6 w-6 shrink-0 items-center justify-center",
         "rounded-sm hover:bg-foreground/5 transition-colors duration-100",
         "cursor-pointer [-webkit-touch-callout:none]",
-        focusable === true && "outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-        onPress !== undefined && "touch-none",
+        onCarry !== undefined && "touch-pan-y",
       )}
       style={appearance.isSys ? { opacity: BULLET_SYS_OPACITY } : undefined}
-      tabIndex={focusable === true ? 0 : -1}
-      aria-expanded={
-        focusable === true && options.collapsible === true ? options.collapsed !== true : undefined
-      }
+      // Its row answers the keyboard: the row's keys do what a press here does.
+      tabIndex={-1}
       data-bullet-kind={appearance.kind}
       data-bullet-ref={appearance.isRef ? "true" : undefined}
       data-bullet-sys={appearance.isSys ? "true" : undefined}

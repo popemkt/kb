@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import {
   ArrowCounterClockwiseIcon,
   ArrowsInIcon,
@@ -6,20 +6,23 @@ import {
   MinusIcon,
   PlusIcon,
 } from "@phosphor-icons/react";
-import { cn, hasText } from "@kb/ui-sdk";
+import { cn, STAGE_CHROME } from "@kb/ui-sdk";
 import { isGraphShortcutTarget } from "./graph-interaction";
 import type { LensPerspective, RendererCapabilities } from "@kb/graph";
 import { CAPABILITY_REASONS } from "./graph-capabilities";
 import type { GraphCameraControls } from "./graph-camera-controls";
+import { GraphSearchField } from "./graph-search-field";
+import type { GraphSearch } from "./graph-search";
 import { GraphSettings } from "./graph-settings";
+import { ToolbarButton } from "./graph-toolbar-button";
 
 interface GraphToolbarProps {
   capabilities: RendererCapabilities;
   controls: GraphCameraControls | null;
   selectedNodeId: string | null;
-  /** id → label for search matching (label only — never raw id). */
-  nodes: Array<{ id: string; label: string }>;
-  onSearchChange?: (ids: Set<string> | null) => void;
+  search: GraphSearch;
+  /** The graph's frame is compact (`compactStage`): an open search replaces the buttons. */
+  compact: boolean;
   perspective?: LensPerspective | null;
 }
 
@@ -27,13 +30,10 @@ export function GraphToolbar({
   capabilities,
   controls,
   selectedNodeId,
-  nodes,
-  onSearchChange,
+  search,
+  compact,
   perspective,
 }: GraphToolbarProps) {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
   // The camera keys read the latest controls, capabilities and selection.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isGraphShortcutTarget(e.target))
@@ -43,8 +43,7 @@ export function GraphToolbar({
 
     if (e.key === "/" && caps.search) {
       e.preventDefault();
-      setSearchOpen(true);
-      setTimeout(() => inputRef.current?.focus(), 0);
+      search.show();
       return;
     }
     if (!cam) return;
@@ -85,113 +84,79 @@ export function GraphToolbar({
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
-  useEffect(() => {
-    if (!capabilities.search) {
-      onSearchChange?.(null);
-      return;
-    }
-    if (!searchQuery.trim()) {
-      onSearchChange?.(null);
-      return;
-    }
-    const q = searchQuery.trim().toLowerCase();
-    const matches = new Set<string>();
-    for (const n of nodes) {
-      if (n.label.toLowerCase().includes(q)) matches.add(n.id);
-    }
-    onSearchChange?.(matches.size > 0 ? matches : new Set());
-  }, [searchQuery, nodes, capabilities.search, onSearchChange]);
-
-  const handleSearchClose = () => {
-    setSearchOpen(false);
-    setSearchQuery("");
-    onSearchChange?.(null);
-  };
-
-  /** A camera verb fires only when the renderer allows it and controls exist. */
-  const cameraVerb = (enabled: boolean, verb: (c: GraphCameraControls) => void) => () => {
-    if (!enabled || !controls) return;
-    verb(controls);
-  };
-
+  // In a compact frame an open search has the row to itself.
+  const alone = compact && search.open;
   return (
-    <div className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-lg border border-foreground/8 bg-popover/90 p-1 shadow-floating backdrop-blur-sm">
-      {searchOpen && capabilities.search && (
-        <div className="flex items-center gap-1 pr-1">
-          <input
-            ref={inputRef}
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape") handleSearchClose();
-              if (e.key === "Enter" && searchQuery && controls) {
-                const q = searchQuery.trim().toLowerCase();
-                const match = nodes.find((n) => n.label.toLowerCase().includes(q));
-                if (match && capabilities.focus) {
-                  controls.focusNode(match.id);
-                }
-              }
-            }}
-            placeholder="Search nodes…"
-            className="h-6 w-36 rounded-xs bg-transparent px-1.5 text-meta text-foreground/80 outline-none placeholder:text-faint-foreground focus:ring-1 focus:ring-foreground/15"
-          />
-          <span aria-live="polite" className="text-caption text-foreground/50">
-            {
-              nodes.filter((n) => n.label.toLowerCase().includes(searchQuery.trim().toLowerCase()))
-                .length
-            }{" "}
-            matches
-          </span>
-          <button
-            type="button"
-            aria-label="Close search"
-            className="text-caption text-foreground/40 hover:text-foreground/60"
-            onClick={handleSearchClose}
-          >
-            ✕
-          </button>
-        </div>
+    <div
+      {...STAGE_CHROME}
+      className={cn(
+        "flex items-center gap-1 rounded-lg border border-foreground/8 bg-popover p-1 shadow-floating",
+        alone && "basis-full",
       )}
+      data-testid="graph-toolbar"
+    >
+      {search.open ? <GraphSearchField search={search} /> : null}
+      {alone ? null : (
+        <ToolbarButtons
+          capabilities={capabilities}
+          controls={controls}
+          search={search}
+          perspective={perspective}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The toolbar's buttons: search, the camera's verbs, and the graph's options. */
+function ToolbarButtons({
+  capabilities,
+  controls,
+  search,
+  perspective,
+}: Pick<GraphToolbarProps, "capabilities" | "controls" | "search" | "perspective">) {
+  /** A camera verb is live only when the renderer allows it and controls exist. */
+  const verb = (name: "zoom" | "fit" | "reset", run: (c: GraphCameraControls) => void) => ({
+    disabled: !capabilities[name] || controls === null,
+    disabledReason: CAPABILITY_REASONS[name],
+    onClick: () => {
+      if (controls) run(controls);
+    },
+  });
+  return (
+    <>
       <ToolbarButton
         icon={<MagnifyingGlassIcon size={14} />}
-        label="Search (/)"
+        label="Search"
+        shortcut="/"
         disabled={!capabilities.search}
         disabledReason={CAPABILITY_REASONS.search}
-        onClick={() => {
-          setSearchOpen(true);
-          setTimeout(() => inputRef.current?.focus(), 0);
-        }}
+        onClick={search.show}
       />
       <div className="mx-0.5 h-4 w-px bg-foreground/8" />
       <ToolbarButton
         icon={<PlusIcon size={14} />}
-        label="Zoom in (+)"
-        disabled={!capabilities.zoom || !controls}
-        disabledReason={CAPABILITY_REASONS.zoom}
-        onClick={cameraVerb(capabilities.zoom, (c) => c.zoomIn())}
+        label="Zoom in"
+        shortcut="+"
+        {...verb("zoom", (c) => c.zoomIn())}
       />
       <ToolbarButton
         icon={<MinusIcon size={14} />}
-        label="Zoom out (-)"
-        disabled={!capabilities.zoom || !controls}
-        disabledReason={CAPABILITY_REASONS.zoom}
-        onClick={cameraVerb(capabilities.zoom, (c) => c.zoomOut())}
+        label="Zoom out"
+        shortcut="-"
+        {...verb("zoom", (c) => c.zoomOut())}
       />
       <ToolbarButton
         icon={<ArrowsInIcon size={14} />}
-        label="Fit view (f)"
-        disabled={!capabilities.fit || !controls}
-        disabledReason={CAPABILITY_REASONS.fit}
-        onClick={cameraVerb(capabilities.fit, (c) => c.fit())}
+        label="Fit view"
+        shortcut="f"
+        {...verb("fit", (c) => c.fit())}
       />
       <ToolbarButton
         icon={<ArrowCounterClockwiseIcon size={14} />}
-        label="Reset (0)"
-        disabled={!capabilities.reset || !controls}
-        disabledReason={CAPABILITY_REASONS.reset}
-        onClick={cameraVerb(capabilities.reset, (c) => c.reset())}
+        label="Reset"
+        shortcut="0"
+        {...verb("reset", (c) => c.reset())}
       />
       {perspective ? (
         <>
@@ -199,45 +164,6 @@ export function GraphToolbar({
           <GraphSettings perspective={perspective} />
         </>
       ) : null}
-    </div>
-  );
-}
-
-function ToolbarButton({
-  icon,
-  label,
-  onClick,
-  active,
-  disabled,
-  disabledReason,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  disabledReason?: string;
-}) {
-  const title = disabled === true && hasText(disabledReason) ? disabledReason : label;
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      className={cn(
-        "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
-        disabled === true
-          ? "cursor-not-allowed text-foreground/20"
-          : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
-        active === true && disabled !== true && "bg-foreground/[0.08] text-foreground/80",
-      )}
-      title={title}
-      aria-label={title}
-      aria-disabled={disabled === true || undefined}
-      onClick={() => {
-        if (disabled !== true) onClick();
-      }}
-    >
-      {icon}
-    </button>
+    </>
   );
 }

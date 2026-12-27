@@ -14,7 +14,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | Data-plane freedom: additive edits | AGENTS.md#data-plane-freedom | repo | On any node, a sys.* or plugin node included, a person may add a field to a tag's template, a child, an option to an open option set, a tag that extends it, or a setting, and may take back what they added. What a family ships is kept: its seeded fields, options and children, in their order. | ci | — |
 | Data-plane freedom: labels are cosmetic | AGENTS.md#data-plane-freedom | repo | A node's text is the person's to change, a sys.* or plugin tag's, field's or option's included, without force. Ids are identity: code, queries, docs and agents name nodes by id, so a rename changes what is shown, never what is meant. | ci | — |
 | Lab principles: measured bounds | DESIGN-UI.md#lab-principles | packages/extension/lab-ui lab scene | The measurable lab principles hold as tests: the timing tokens are mirrored and inside their bounds (follow 300–600ms, ambient periods 8s or more; M5, M4), Embers pops within its budget (M4), and each study either runs on three's WebGL2 fallback without WebGPU or says why it cannot start (T1). | ci | — |
-| Outline grid: a ghost row is an add row | DESIGN-UI.md#a-ghost-row-is-an-add-row | packages/extension/outline-ui packages/kit/ui-sdk outline | The only add affordance an outline list draws is the ghost row: a faint + in the glyph column and the placeholder New node on the text column, always together, one row tall, under a page's rows, a query's results, or an open row with no rows yet, never under rows already there. It is drawn at rest only as the first row of an empty page or query, elsewhere on hover or focus. | ci | — |
+| Outline grid: a ghost row is an add row | DESIGN-UI.md#a-ghost-row-is-an-add-row | packages/extension/outline-ui packages/kit/ui-sdk outline | The only add affordance an outline list draws is the ghost row: a faint + in the glyph column and the placeholder New node on the text column, always together, one row tall, under a page's rows, a query's results, or an open row with no rows yet, never under rows already there. A page's own is always drawn at rest, in the faint ink; any other is drawn at rest only as the first row of an empty query, elsewhere on hover or focus. For a finger a page's is at least 44px tall to hit, reaching down, and its drawn line stays one row. | ci | — |
 | Outline grid: one glyph column | DESIGN-UI.md#one-glyph-column | packages/extension/outline-ui packages/kit/ui-sdk outline | Every line of the outline centres its lead glyph (a bullet, a field's type icon, a ghost row's +, a hidden fields line's first chip icon) in the glyph column of its depth: depth × --kb-indent + --kb-glyph / 2 from the outline's origin. A tag's box is the one lead mark: a second glyph column, so its row's text starts exactly one step further in. | ci | — |
 | Outline grid: one rhythm | DESIGN-UI.md#one-rhythm | packages/extension/outline-ui packages/kit/ui-sdk outline | A line's glyph is level with its first line of text. A node row is --kb-row-h tall for one line, a field row and a hidden fields line a row plus 4px above and below, a ghost row one row, and no line draws empty height of its own. | ci | — |
 | Outline grid: one text column | DESIGN-UI.md#one-text-column | packages/extension/outline-ui packages/kit/ui-sdk outline | Every line's first letter starts on its depth's text column, --kb-text-inset after the glyph column: a row's text, a field's name, a ghost row's placeholder, a section's heading, a query's status line, a row's line preview. An inline mark never moves it: a link's outward mark follows its label, and a field's values start on one value column with a reference's bullet hung in the label's last glyph column. | ci | — |
@@ -40,8 +40,9 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 | UI import matrix | harness/src/constraints.ts | packages/app/ui | Who may import whom inside the UI is one table — UI_ALLOWS in constraints.ts, keyed by the zone a file sits in — and the harness applies it to every intra-package import. ARCHITECTURE.md links to that table; a sanctioned breach carries a GAP marker on its import line. | harness | — |
 | Version authored once | docs/waves/2026-09-03/briefs/w1-workspace.md | workspace | Internal deps are workspace refs and external deps are catalog refs; no literal, floating or latest specifier appears in any manifest. | harness | — |
 | Warn ratchet | docs/waves/2026-09-03/briefs/g2-strict-stack.md | repo | Warn-lane counts are frozen per rule whole-repo and held to the ledger at the fork point with main: a rise against it fails, a drop prompts a re-snapshot, a rule at zero must be promoted. A newly enabled rule cannot arrive pre-forgiven, and a regenerated snapshot cannot raise the ledger. | harness | — |
+| A hidden action takes no press | DESIGN-UI.md#a-quiet-action-shows-and-presses-together | every UI package | An action hidden until hover or a tap draws through the kit's Reveal, so it takes a press only while it can be seen, on a mouse and on a finger alike. | lint | — |
 | Code-unit cohesion (L1/L2/L3) | DESIGN.md#testing-doctrine | repo | Boundaries and branching gate; size uses a backstop and ratcheted sensors; semantic cohesion is a reviewer verdict. | lint | — |
-| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component. Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
+| Design tokens: no bypass | DESIGN-UI.md#design-tokens | packages/app/ui | UI code names a design-system step, never a raw value that compiles past the bridge: no arbitrary font size, shadow or radius, no Tailwind palette colour, no hex colour in a component, no focus mark of a component's own (a ring, an outline, a border or a shadow under a focus variant), no see-through panel (popover, card or sidebar), no fade of a component's own for what cannot act (an opacity under a disabled condition), and no see-through ink (words or a mark in a share of a colour). Each value lives once, in design-system.css, so the design system can be swapped whole. | lint | — |
 | Domain typing — parse unknown at the boundary | DESIGN.md#domain-typing--effect-schema | repo | Every boundary parses unknown into the domain type. A cast or a non-null assertion on a domain value means the schema is too loose; tighten the schema instead. | lint | — |
 | Abstraction before addition (Rule 1) | AGENTS.md#rule-1--abstraction-before-addition | repo | Every change lands in the shape it would have had if the requirement had always existed; when the model does not fit, the model gets fixed, not special-cased. | prose | — |
 | Admission gate | AGENTS.md#gate-run-first | repo | Every commit is admitted through the one pre-commit gate; a missing tool is restored, never worked around. | prose | — |
@@ -81,13 +82,13 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M53VP7RKJG53B305MM26AYVG`
 
-### GAP: ⌘Z in an open canvas undoes edits made elsewhere
+### GAP: ⌘Z in a row being edited takes back another writer's words
 
-- **expected** — undo history tracks who authored each step, so a person's ⌘Z undoes their own edits, not an agent's or another tab's concurrent edit
-- **current** — canvas-history.ts adoptStored pushes every remote edit into the local history as a step
-- **impact** — after an agent edits, the person's ⌘Z reverts the agent's change, not their own
-- **closes** — authored history steps
-- **node** — `01M42Q9JB86BVSVHSQRZ5HW07X`
+- **expected** — Undo inside a row takes back only what this person typed there.
+- **current** — The row's own text history records every text the row shows, another writer's included, so a step back restores the text from before theirs.
+- **impact** — A person who presses ⌘Z after another tab or an agent wrote in the same row removes those words, and neither is told.
+- **closes** — Rebase the row's text history on what arrives, or end it there, so a step never spans another writer's change.
+- **node** — `01MAQ6JKATFC1Y5Q8MRE8FEGF4`
 
 ### GAP: 3D canvas card textures have no memory budget or culling
 
@@ -104,6 +105,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — In 3D a relationship repeated many times looks like a single one, and a dense graph at device pixel ratio 2 draws hairline links that can be faint.
 - **closes** — Draw links as screen-space quads (three's Line2NodeMaterial / LineSegments2 with a per-instance width updated in place, or a TSL quad strip), sized by the square root of weight, keeping the one-draw batch and no per-frame allocation.
 - **node** — `01M3AZSFJ9A8K8FYGHF5ADEAPT`
+
+### GAP: a `ui.*` point states no contract but colour tokens' and value kinds', so a malformed contribution to one is found where it is used
+
+- **expected** — Every point a repository extension can contribute to is held to a contract of the members its readers use, so a malformed contribution refuses its own plugin by file.
+- **current** — The kernel refuses an item with no id or value at every point, and `extensionContracts` covers the `kb.*`, `action/*` and `tx/*` points. The other `ui.*` points (views, routes, sidebar, node-sections, docks, overlays, commands, palette-steps, action-reviews, option-previews, key-contexts, keybindings, backdrops, backdrop-actions, design-systems) and the points families declare for the page take any value.
+- **impact** — An extension with a wrong member loads, then fails or does nothing where it is drawn, with no message naming its file. A key context that is a number and a `keyboard` that is text are accepted silently.
+- **closes** — A contract for each `ui.*` point where its type is, added to what the page binds to an extension's page half, loaded lazily or paid for in page-eager, and a page test like refused-contributions.test.ts.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAP57GS7JYRPC9187KXGKAY0`
 
 ### GAP: a 3D capture briefly shows two frames
 
@@ -161,21 +171,13 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Point handles for path items in both projections, through one shared point-drag gesture.
 - **node** — `01M53H6Z5WQACGQ8ZR14HX5EDT`
 
-### GAP: a canvas tab saves its whole document over a concurrent document edit
+### GAP: a character typed over a selected reference is written into the node referenced
 
-- **expected** — ext.canvas.tx.apply carries the document it was edited from, and a save whose stored document moved since is refused or merged, as node.update refuses a stale expectedText.
-- **current** — tx.apply writes the document its caller sends; only its prop target is now planned over the graph each attempt reads.
-- **impact** — Two tabs (or a tab and an agent verb) editing one canvas: the later whole-document save drops the other edit.
-- **closes** — An expected-document precondition on tx.apply (a hash of the doc read), checked inside the commit plan, with the canvas tab re-reading on conflict.
-- **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
-
-### GAP: a chart's page runs its query twice, once for the body and once for the figure
-
-- **expected** — a view's text resolves its data once and hands it to both body and figure
-- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
-- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
-- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
-- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
+- **expected** — Typing on after a reference was picked keeps the reference and adds the words to the row: the row becomes text that holds name followed by what is typed, as it does when typing goes on before the pick lands. The target's words change only by F2 or a click in them.
+- **current** — The append intent (packages/extension/outline-ui/src/selection-keymap.ts) edits the text the row shows, which on a reference row is its target's, and puts the character at its end.
+- **impact** — After @Ada and Enter, typing "called" makes the person's name "Adacalled" everywhere it shows. Undo takes it back, but nothing says another node was changed.
+- **closes** — On a reference row, append turns the row into text holding the reference (dropping sys.f.ref.target) with the character after it, in one undo step, and DESIGN-UI.md's Contextual references says so.
+- **node** — `01MAP90ZJEMRQPYV021CN84M1Z`
 
 ### GAP: a chart's spec is edited as JSON, with no builder
 
@@ -216,6 +218,22 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A field shown hidden or tucked takes a full row on a list-with-detail page, as it did before show had levels; no data is lost or unreachable
 - **closes** — The chips line moves to a shared field-list component (or the detail view draws FieldsSection) so both surfaces take one placement
 - **node** — `01M7EY5YQKG919B47FD255B34B`
+
+### GAP: a commit does not check a node's shape before it is written
+
+- **expected** — Every commit checks the shape of the nodes it writes before the store is touched, and refuses a bad one with a reason, on every backend.
+- **current** — The commit checks integrity and field types, but not that text is a string, nor children or the timestamps: a write planned in code with text: 3 commits on JSONL, and SQLite fails after writing. The action surface's schemas refuse such input, so only a plan built in code reaches it.
+- **impact** — One faulty extension write leaves a store that cannot be opened ("invalid node at …").
+- **closes** — The upserts are checked with the node schema in the commit, and the store contract suite holds that a malformed node is refused and the store still opens.
+- **node** — `01MANC8CAERYQFWM8B9A1KKCRE`
+
+### GAP: a compiled kb release needs its exact Bun installed, and not every platform has one
+
+- **expected** — Each release, nightlies too, carries for aarch64-darwin, x86_64-linux and aarch64-linux a compiled kb that brings the Bun it runs on, so kb runs without bun installed.
+- **current** — A release carries kb compiled for each platform it is for, beside the JavaScript bundle: x86_64-linux in every release, aarch64-darwin in stable ones only, because a nightly waits for no Mac, and aarch64-linux in none, because nothing in CI runs kb there. The archive leaves the Bun runtime out (bun compile --no-compile-runtime): its launcher runs it on a bun of exactly the version lib/kb/bun-version names.
+- **impact** — A machine without bun, or with another version of it, cannot run a compiled release. A Mac that follows nightlies, and any aarch64-linux machine, has only the JavaScript bundle.
+- **closes** — The Bun: the archive brings the runtime it was compiled with, which bun compile writes with the program, and its launcher and kbCommand start that. A nightly on a Mac: Validate Macs, which already asks one Mac about each nightly once it is out, builds and tests the archive there and adds it to that nightly, attested; whoever takes it then checks that workflow as the signer too, and waits for a nightly that has it. aarch64-linux: ubuntu-24.04-arm among the runners a release names in smoke-on, once Validate runs kb there.
+- **node** — `01M56H9MA14N5TG8640BN6PHXP`
 
 ### GAP: a dashboard's inner panes are not in the screen state
 
@@ -289,13 +307,13 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Cell claims in the kernel: step 5 declared point slots plus step 7 replaceable cells, with the overlap relation stated in the point spec, read by contributeErased.
 - **node** — `01M6Y9H5FD9GVMK9N9QBT5DNTN`
 
-### GAP: a layout's panes are not mentions of the nodes they show
+### GAP: a layout pane's path is read for ids by position, not by its page's route
 
-- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
-- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
-- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
-- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
-- **node** — `01M411FNY9J46BD71N2C5641NB`
+- **expected** — Each family declares the routes of its pages where the domain can read them, and a layout reads the ids of a pane's path by its route's own parameters.
+- **current** — Routes are declared only in the page (the router and the families' UI halves), so layoutReferences takes every segment after the first as an id. A page's own word in a path, as outline in /o/<id>/outline/<id>, is read as one too.
+- **impact** — Nothing, unless a node's id is such a word (outline, graph): the layout is then listed among that node's References though it does not show it.
+- **closes** — A page's route pattern as part of its family's shared declaration, read by both the router and layoutReferences.
+- **node** — `01MAMNH80QD6CZHCWY84MM8N2B`
 
 ### GAP: a light page fades a GPU backdrop into the paper in linear light, so its deepest ink is a mid-tone
 
@@ -313,14 +331,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An 'Add location…' gesture in the Locations section calling the same action the CLI calls.
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYNGRHH8HHBHV2KQ3MNAV`
-
-### GAP: a long breadcrumb path runs over the Broadcast's ON AIR tab
-
-- **expected** — Every backdrop's art leaves the whole 44px crumb row clear, as wide as the breadcrumbs can run, so a deep path reads as clearly as Home (DESIGN-UI.md → Page-head backdrops)
-- **current** — Bunker and Broadcast keep the row clear where a short path stands (home, one level). Broadcast's ON AIR tab (top 6px) and striped back slab (top 12px) still sit in the row's right half, under the later crumbs of a long path (Home › Daily notes › 2026 › Week 46 › day › node). head-band-contrast.e2e.ts checks home and one level only.
-- **impact** — On a deep page over Broadcast, the last crumbs cross black-outlined art; nothing goes red
-- **closes** — Recompose Broadcast's top band below the row (and any other family art found there), and add a deep-path page to head-band-contrast.e2e.ts so the clear-row check covers the row's full width
-- **node** — `01M7FAKNVRP32XMNHK3D98SAW8`
 
 ### GAP: a merge's conflicts are returned to a git driver and have no place in the graph
 
@@ -346,6 +356,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a per-axis typed buffer in TransformInput
 - **node** — `01M420HFRQHBNYSPD0KCMJZ0Y7`
 
+### GAP: a month calendar in a narrow pane still draws chips, and breaks their words
+
+- **expected** — A month in a pane as narrow as a phone is laid out as on a phone: a dot per row in each day, and the open day's rows under the grid.
+- **current** — The phone layout follows the window (useNarrowViewport), not the pane, so with three panes open at 1280 a day is about 45px wide and a chip breaks a word across its two lines (Lisbo / n).
+- **impact** — A month in one of several panes can be read, but its longer names are broken or cut after a few letters.
+- **closes** — The calendar view, and the row walk that skips the rows a phone month does not draw, choose the phone month by the frame's own width.
+- **node** — `01MAQR95H7QF21SN1E6TR1WD7X`
+
 ### GAP: a mutant is visible only to its own package's tests
 
 - **expected** — Every test that exercises a mutated file can kill its mutants: the shard for operations/src/map.ts (the CLI's argument mapper) runs cli.test.ts too, and a shard's tests are the ones that reach its files through imports.
@@ -357,10 +375,18 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a mutation shard cannot split a file that alone passes its budget
 
 - **expected** — Every shard fits SHARD_BUDGET_SECONDS: a file whose mutants alone pass it is cut into line ranges (Stryker mutate accepts file:start-end, and the instrumenter gives each mutant's line).
-- **current** — The plan deals whole files onto shards, so one file over the budget is one over-budget shard. Today's largest, model/src/svg-sanitize.ts with 516 mutants, estimates ~40 min on CI against the 45 min budget and the 120 min job timeout.
-- **impact** — One large file can grow a shard past its budget and, past ~2.5x, past the job's timeout, so that shard is cancelled and its files are retested every run.
+- **current** — The plan deals whole files onto shards, so one file over the budget is one over-budget shard. Today's largest, datalog/src/program.ts with 1476 mutants, estimates ~39 min on CI against the 45 min budget and the 180 min job timeout.
+- **impact** — One large file can grow a shard past its budget and, past ~1.7x on a runner as slow as the slowest seen, past the job's timeout, so that shard is cancelled and its files are retested every run.
 - **closes** — packageShards packs mutants by line range instead of by file, emitting file:start-end entries in a shard's mutate.
 - **node** — `01M558MRWHR92991GYFRC5WWXY`
+
+### GAP: a new day cannot be made while kb is away
+
+- **expected** — The page makes the node of a day itself, as it makes any node, and the write waits on the push lane.
+- **current** — A day the page does not hold is made only by the server, so while kb is away it does not open and a toast says why.
+- **impact** — On a day not opened before the outage, Today and a note taken for it have no day to go to; the note goes to the top level and says so.
+- **closes** — Run the days family's make-a-day action on the page's own store, with the same id for a day everywhere.
+- **node** — `01MAQ6JTZ3Z2MVTGHC3W146GB2`
 
 ### GAP: a node whose id holds a slash has no outline row it can be told by
 
@@ -378,6 +404,22 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Range fields (min, max, step) on number field nodes, read by the write check (valueFormError) and seeded on knob fields by knobFields.
 - **node** — `01M6RVVZTP0BF2364BF8J1BFQB`
 
+### GAP: a page scoped to an ontology projects its scope whole on each write
+
+- **expected** — The rows of a scope are carried from one snapshot to the next, as GraphProjection carries the whole graph's.
+- **current** — resolveScope and partOfGraph read the scope again on every write.
+- **impact** — Not measured. It grows with the size of the scope.
+- **closes** — Move the scope's members and rows by the nodes a write changed, and hold them to the property in schema-carried.property.test.ts.
+- **node** — `01MANMP0TQWSK7QQX2V6W9TH8Q`
+
+### GAP: a page takes a server at its own rev for the server it knew, whichever store it serves
+
+- **expected** — The hello names the store its rev counts, and a page whose graph is of another store fetches a snapshot
+- **current** — The hello carries rev and protocol only. A rev counts one store's transactions, so a server restarted over another store at the same rev, with a whole log, has nothing to send to since(rev), and the page keeps the graph it had
+- **impact** — A tab left open while another store is served at its address can show the first store's nodes until the next commit, when the revs happen to agree
+- **closes** — A store identity in the hello, compared by BrowserReplica.greeted, with a scenario of two stores at one rev
+- **node** — `01MAMTDBSGFZKFYBA1QNJ4B3SX`
+
 ### GAP: a page-head backdrop hears where the pointer is, never when it presses
 
 - **expected** — A press over a backdrop's frame reaches it as a declared cue (a press BackdropCue Studio can list and act out), from the head that owns the frame, which keeps every press meant for the head's own text and controls
@@ -386,6 +428,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A press cue in BackdropCue and presses on PointerSource (or the frame tracker), filtered by the head and held by the backdrop contract suite
 - **node** — `01M7PBBD84QWMRDM498KG025Y1`
 
+### GAP: a page's boot asks the server for the same answers more than once
+
+- **expected** — A page reads the manifest and the pending migrations once per boot, and again only when the server says they moved.
+- **current** — kb.manifest is read at boot and again on the socket's first hello (ws.ts), and migration.list on mount and after each manifest read (stores/migrations.store.ts), three times in all.
+- **impact** — About 50 to 95 ms of server CPU for each page opened.
+- **closes** — A stamp of the manifest in the socket's hello, so a page that already holds that manifest does not ask again.
+- **node** — `01MANE08YW0YGS4C18D2Z30DBE`
+
 ### GAP: a page's own backdrop has no gesture
 
 - **expected** — A page chooses its own backdrop with the ordinary field gesture.
@@ -393,6 +443,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Per-page backdrops exist in data but people cannot discover them.
 - **closes** — A setting that configures something shows as a field row wherever it is written, or the page head offers a backdrop field in its ⌘K commands.
 - **node** — `01M54CEM0Z5SMAS7KABS7QZ67C`
+
+### GAP: a page's revision does not say which store it counts in
+
+- **expected** — A page that reconnects is caught up only from the history it was reading. Over any other store it takes a fresh snapshot.
+- **current** — The page sends a revision number alone. After kb.sqlite is replaced by another store with a higher head, a restarted host can answer with the frames after that number from the new store's history.
+- **impact** — Rare: it needs a replaced database, a restart, and a page left open across both. That page could then show a mix of two stores until it is reloaded.
+- **closes** — A store identity, written once when a store is made and carried with the revision in the hello and the snapshot. A mismatch answers with a snapshot. A copy or a conversion gets its own identity, and the shared contract suite proves it for every backend.
+- **rule** — One contract, every implementation
+- **node** — `01MAQ6JC57A5604DSCYP2A238B`
 
 ### GAP: a pane cannot follow another pane's focused node
 
@@ -418,13 +477,37 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An isolated backdrop host behind BackdropPoint for repository extensions, with the frame meter and knob values passed across, held by the shared backdrop contract
 - **node** — `01M6WVFMGB5PP2AANF0E5R921V`
 
+### GAP: a query cannot ask which transaction a fact came from
+
+- **expected** — A pattern may name a fourth place, the transaction that asserted the fact (`[?n ?a ?v ?tx]`), and a transaction is read as anything else is: when it was made, by whom and through what.
+- **current** — `patternFrom` in @kb/datalog refuses a fourth place. A node carries when it was created and last updated; the transaction tail records who wrote what, but keeps only the newest transactions, and `graph.changes` reads it where a query does not.
+- **impact** — Who set a value, and when, is no question a query can ask, nor is what has changed since a day. A federated kb could not say which peer a fact arrived from, or settle two values by which is newer.
+- **closes** — The store keeps with each fact the transaction that asserted it for as long as the fact stands, not only while the tail holds the record, and the index answers for a transaction as for a node. The store contract and the datalog contract suite hold every backend and executor to it.
+- **node** — `01MASQV3F8CXQ39HRS0PHAKDJR`
+
+### GAP: a query reads one graph, so two kbs cannot be asked in one question
+
+- **expected** — A query can name more than one graph, each source a kb the person can read (another store on this machine, a peer), and an answer can say which graph a row came from. The form is DataScript's own, `:in $ $other` and `[$other ?n :node/text ?t]`, so a query that names one source keeps its meaning.
+- **current** — A query reads the graph it is run on. `overTheGraph` in @kb/datalog refuses a second source in `:in`, and a clause that names one; the compiled SQL and the index each read one store.
+- **impact** — Federation has no query: notes in two kbs cannot be searched or joined in one question. A reader asks each store in turn and joins the rows by hand, where an id names a node but not the kb that holds it.
+- **closes** — A source is an input the caller binds to a graph, and every clause carries the source it reads, `$` where it names none. The datalog contract suite holds every executor to it. A source needs a name that outlives a move, which is the store identity of GAP: a store has no identity of its own, so a backdrop cannot be unique per store.
+- **node** — `01MASQTYMYMRPVNNKW1NVGE4RE`
+
 ### GAP: A range of rows cannot be selected by touch
 
 - **expected** — A finger selects a range of outline rows as Shift+arrow and Shift-click do: a long press on a row starts a selection there, and a tap on another row while it lasts moves its head
-- **current** — A range is made with Shift+Up/Down or Shift-click only; the outline rows have no long-press recognizer (the canvas's LONG_PRESS_MS recognizer is the canvas stage's)
+- **current** — A range is made with Shift+Up/Down or Shift-click only. A finger's hold on a bullet is recognised (usePressGesture, packages/kit/ui-sdk/src/lib/press-gesture.ts) and opens the row's menu or drags the row; no touch gesture starts or extends a selection.
 - **impact** — On a phone or tablet the bulk commands (tag, untag, set field, pin, delete, block moves) reach one row at a time
-- **closes** — The outline row touch recognizer the row drag and drop brings (item 2 of the Tana outline-editor line), its long press ending in extendSelection
+- **closes** — A touch gesture for a range that does not take the bullet's hold, which is the menu's and the drag's: a hold on the row's text, or a Select command in the row's menu after which a tap on another row moves the range's head (extendSelection).
 - **node** — `01M7CY02KHSSAAENWJ67EA1EPH`
+
+### GAP: a read of a SQLite store can fail with "database is locked" while another process closes it
+
+- **expected** — A read waits out the moment another process opens or closes the store, as a write already waits through takeWriteLock and as the store port promises for every backend.
+- **current** — Every handle uses busy_timeout = 0 and a read does not retry (packages/infrastructure/store-sqlite/src/connection.ts, peek), so a read that meets an exclusive lock fails at once. The likely holder is the last write connection checkpointing its WAL as it closes; that cause is inferred, not traced.
+- **impact** — location.list fails with "home store unreadable" now and then when a kb ui has just started on a SQLite home store. locations-contract.test.ts ("opening a closed root through the real serve") fails for it on a loaded host.
+- **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
+- **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
 
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
@@ -434,12 +517,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — An instance key for a value slot so the target's children can render under it, then the bullet toggles expansion like a row bullet.
 - **node** — `01M3KA38YPZZFKQRZM9ZP6C99F`
 
-### GAP: a reference token inside a markdown document's fenced code is still read as a mention
+### GAP: a reference token in code fenced inside a document's quote or nested list is still read as a mention
 
-- **expected** — A document's :node/mentions are read from its prose only; a token in a fenced code block is code to the mention reader as it is to the page (block.ts).
-- **current** — mention.ts reads references through the inline grammar over the whole text, which knows code spans but not fences, so a bash test written with double square brackets in a README fence becomes a dangling mention of whatever it holds.
-- **impact** — Backlinks and the reference index gain phantom mentions from code in documents; a fence holding a real-looking reference token links a node the page never shows as a link.
-- **closes** — Mention extraction asks the block grammar for a document's prose spans (or skips fenced blocks for every multi-line text, if that is decided), with a property test that no fence content yields a mention.
+- **expected** — A document's :node/mentions are read from its prose only: a token in any fenced block is code to the mention reader, as it is on the page (block.ts).
+- **current** — mention.ts reads through the inline grammar, which reads fences by the document's own rule (fence.ts) at the text's own lines, but not a fence inside a block quote ('> ' before its marks) or in a list item indented four columns or more.
+- **impact** — A phantom mention, and so a phantom backlink, only from a token in such a nested fence.
+- **closes** — Mention extraction asks the block grammar for a document's prose spans, with a property test that no fence content yields a mention.
 - **node** — `01M9K1J9V5PWENRKDZ95G07E6X`
 
 ### GAP: a remote root keeps no persisted mirror, so it cannot start or read offline
@@ -449,6 +532,22 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — No offline start; a DO daily-quota block or a Turso BLOCKED leaves nothing to read after a restart.
 - **closes** — A derived, gitignored mirror file under .kb/cache/, adopted on connect and replaced by a snapshot when the authority has compacted past it.
 - **node** — `01M6950XSKGDE356Q8RK622WKQ`
+
+### GAP: a reorder or an add in a list of thousands of children costs the whole list
+
+- **expected** — Placing one child among its siblings reads its neighbours and writes the ranks it must, whatever the length of the list.
+- **current** — rankTx settles a sibling group by reading every member of it, and the parent's children array is written whole, so a reorder or an add under a parent of 50,000 children takes about 750 ms of CPU.
+- **impact** — Reordering or adding in a very long flat list is slow; the same writes under a short list cost about 20 ms at any store size measured.
+- **closes** — Settle a group from the moved member and its neighbours, using that StoreState already knows the group was well ranked. A test like write-reach.test.ts, over one parent with thousands of children, holds it.
+- **node** — `01MANC86GVYB8NH6HBM76069TX`
+
+### GAP: a repository extension's scripted backdrop cannot hear the page rest
+
+- **expected** — A backdrop a repository extension draws by script pauses for the same reasons as kb's own: reduced motion, a hidden tab, out of view, and a page at rest (DESIGN-UI.md → Page-head backdrops → A page at rest)
+- **current** — The page half's SDK (packages/app/ui/src/page-extension-sdk.ts) offers meterFrames and useReducedMotion but not watchPlayback. Loops in the extension's CSS rest by reading --kb-ambient-play; a loop its script runs must watch for a hidden tab itself, and never hears the page rest
+- **impact** — such a backdrop goes on drawing on a page nobody touches, which costs the power the rest saves
+- **closes** — export watchPlayback from the page half's SDK, with its declaration and its line in the surface budget, and use it in the example extension's backdrop
+- **node** — `01MATT9XHR6FSBC687V0AZSQ7M`
 
 ### GAP: a routine day returned to its series' default has no node to say its write waits
 
@@ -467,6 +566,23 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M75MA0QYHNYGSNMJAGTZKZQ1`
 
+### GAP: a row moved away by another writer while it is written in splits the sentence
+
+- **expected** — The page follows the row, or says it moved, as it does for a row that was deleted.
+- **current** — The outline lets go of a row it no longer draws. No letter is lost, but the ones typed after it start a new row at the end of the page, and nothing says so.
+- **impact** — A sentence ends up in two rows.
+- **closes** — Treat a row moved out of the page while it is written in as `writtenIn` in packages/extension/outline-ui/src/outline.store.ts treats one deleted.
+- **node** — `01MAQ6JM16G4YJ564AED768F5N`
+
+### GAP: a running host does not follow its root's store when it is converted or replaced
+
+- **expected** — A store kept under a root is the store that is there now. When it is converted to the other backend, or its file is replaced, a running kb ui or kb mcp reads and writes the new one with no restart, and its pages take a fresh snapshot.
+- **current** — A host opens one backend instance when it starts. When that instance's store is gone it refuses every load and commit in words, and the page keeps its edits as waiting until the host is started again.
+- **impact** — Nothing is lost, but after kb store migrate a person must restart kb ui and kb mcp by hand before anything saves again.
+- **closes** — A store over a root that selects its backend again by what is present when the one it holds is gone, with the tx log telling its clients to take a snapshot when its sequence breaks, proved in the shared contract suite over a conversion each way and a replacement.
+- **rule** — One contract, every implementation
+- **node** — `01MAQ6JB5HHNQE0889WS560FH4`
+
 ### GAP: a sandboxed graph.query is bounded in size, not in time
 
 - **expected** — a guest's graph.query has a deadline in the query layer
@@ -484,6 +600,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYMXMMZC9S8GS00CE6DFB`
 
+### GAP: a saved query file is a node only while a host serves the store
+
+- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
+- **current** — `savedQueryNodes` makes each file a node of the host's index (`sys.query.<name>`). A one-shot command opens the store with no such node, so it lists no saved query file among the references of what the file names.
+- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
+- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
+- **rule** — Hosts are accelerators: the store is the truth
+- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
+
 ### GAP: a seeded tag or field takes a description only with force
 
 - **expected** — A description is a setting any node takes, a seeded tag's or field's included: a person describes a family's tag and its hint shows in the tag picker, without force, and takes it back.
@@ -492,6 +617,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — configures takes many values, or the guard reads settings from one place every sys kind shares, so sys.f.description configures every node kind; then the outliner's Add description is offered on seeded nodes too.
 - **rule** — Data-plane freedom: additive edits
 - **node** — `01M7ZP97P0FAAWC9NDQDWYAGK8`
+
+### GAP: a shipped shortcut's row keeps the keys it was first seeded with
+
+- **expected** — A shipped #shortcut row describes the keys its family's declaration binds now, in every store: when a family changes a default chord, the row it seeded says the new one.
+- **current** — The seed never rewrites a value a store already holds, so a row seeded before a chord changed shows the old keys. The page reads defaults from the declaration, so the new keys work; only the description is stale. In this repository the editing rows for move up and move down still read Meta-Shift-ArrowUp and Meta-Shift-ArrowDown, and collapse-or-leave and expand read Meta-NoShift-Arrow and NoMeta-Ctrl-Arrow, which were already stale before Ctrl+Shift+arrow moved a row.
+- **impact** — A person or an agent who looks a key up in the Shortcuts list reads one that does something else, or misses the one that works.
+- **closes** — The seed reconciles sys.f.shortcut.keys on the rows it ships from the declaration on open, as it does a lock's declared fields, since those rows are descriptions a person overrides with a row of their own.
+- **node** — `01MAN5MCRZBNXHYY7ZKR3ZYWMC`
 
 ### GAP: a single untagged node cannot be a markdown document
 
@@ -540,6 +673,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A consumer wanting one tool's notes parses strings; a misspelt tool name is a different tool and nothing notices
 - **closes** — Tools as nodes, and a how-to as a child node (or a field value) that refers to its tool; the starter writes it so and the art direction groups by it
 - **node** — `01M68CQN0E7CMMEATHT0RDYV10`
+
+### GAP: a tag chip's remove button is inside its go button
+
+- **expected** — A tag chip's two actions, open the tag and remove it, are two sibling buttons.
+- **current** — TagChip (packages/kit/ui-sdk/src/components/tag-chip.tsx) draws the remove button in the hash slot inside the button that opens the tag.
+- **impact** — A button inside a button is invalid HTML, and a screen reader may not offer the remove action.
+- **closes** — The chip is a plain span that holds the remove button and the go button side by side, with the same measured width.
+- **node** — `01MANQ27GYPZWRYSM8FAE9RYFE`
 
 ### GAP: a tag's view pickers offer view types that cannot play their part
 
@@ -608,8 +749,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a view's narrowing is evaluated in JS by the condition evaluator, not ANDed onto the frame's query at compile
 
 - **expected** — A view's narrowing is lowered (lowerIr) and ANDed onto its frame's rows in datalog: appended to the :where of a query frame that does not aggregate, and run over the children of any other frame, in one budgeted execution with the query's results
-- **current** — frameRows narrows a frame's rows in JS with conditionsMatcher (@kb/query evaluate.ts), a second implementation of the condition model held to compile(lowerIr) by a shared contract property; the page builds its graph over the core derived refs only, so a family's ref carriers do not feed links-to there
-- **impact** — Two implementations of one contract: a comparison across value kinds (a number field against a date string, a ref against a number) answers false in JS where DataScript orders the kinds; the contract property draws fields of one kind for comparisons. No stored narrowing can hold a mentions row today, so the core-only carriers cost nothing yet
+- **current** — frameRows narrows a frame's rows in JS with conditionsMatcher (@kb/query evaluate.ts), a second implementation of the condition model held to the query lowerIr writes by a shared contract property; the page builds its graph over the core derived refs only, so a family's ref carriers do not feed links-to there
+- **impact** — Two implementations of one contract, held to one answer by the contract property. No stored narrowing can hold a mentions row today, so the core-only carriers cost nothing yet
 - **closes** — Once anywhere-contains has a datalog form (GAP GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form), frameRows asks the page's engine for the narrowed rows through the replica answers, one budgeted execution with the query's results (the worker engine, DESIGN-UI.md → Replica queries), and the evaluator is deleted
 - **node** — `01M5E7RM5EQ2TSJZSMM330T5DH`
 
@@ -646,6 +787,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A field row that can exist without a value (a declared-but-empty field on the node, as data), so Add field writes nothing; then drop FieldTypeSpec.initial.
 - **node** — `01M7YW0HJFHQ08HTGBBW1EWYER`
 
+### GAP: Add node and a pasted list beside a card do not take its group's value
+
+- **expected** — Every gesture that makes a row beside one asks the walk what the view asks there (`VisibleInstance.beside`), so the row lands where it was made.
+- **current** — Enter, o, Shift+O and Cmd+Shift+Enter do; ⌘K's Add node (packages/app/ui/src/lib/commands.tsx) asks for a row after the selected one without saying what is held there, and a multi-line paste writes its rows with no value of the group, also when it takes the place of an empty row that had it.
+- **impact** — On a grouped board such a row appears under "No <field>", away from the card, and a filtered view hides it.
+- **closes** — Add node makes its row through the outline's createTransientNode with the selected instance, and the paste's plan takes what the walk says is held beside the row.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAQ6K48CT27VAY3WVX2ZB6HZ`
+
 ### GAP: admission bundles an extension's page half but never imports or decodes it
 
 - **expected** — kb ext validate refuses a repository extension whose page half would fail in the page: it imports the bundled page half in a page-like environment and decodes its page surface as the page does, so a page half that loads but contributes wrongly fails the gate.
@@ -662,14 +812,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a thread/message node model the bridge writes, and resume from it
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M40WSVNKVH3ZY8QE0GN5DY8X`
-
-### GAP: an abandoned landing call can stay pending for the page session
-
-- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
-- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
-- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
-- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
-- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
 
 ### GAP: an approval-required action cannot be invoked over MCP
 
@@ -699,14 +841,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: an event line's choices overlay its end, and their fade assumes the page's background
 
 - **expected** — Showing a live line's Done, Skip and Move… never moves the line, never takes a click aimed at the line's text, and sits on whatever surface the line is drawn on (page, selected row, card).
-- **current** — The choices overlay the end of the line's last row (about 150px) on hover or focus, over a fade drawn in the page background plus the hover tint (event-line.tsx, Choices).
+- **current** — The choices overlay the end of the line's last row (about 150px) on hover or focus, over a fade drawn in the page background plus the hover tint (event-line.tsx, Choices). They hide themselves with classes of their own instead of drawing through Reveal or RowActions (@kb/ui-sdk).
 - **impact** — A click aimed at the repeat or the calendar name can land on Done instead of opening the box (undo is Not done; the line's start always opens it). On a selected row or a card the fade shows as a lighter box.
 - **closes** — Choices that take a place of their own without a reflow (a reserved slot, or a line laid out so they fit beside the text), or a fade that reads the surface under the line instead of naming the page's background.
 - **node** — `01M7FCAK9J8CW07B0W958HDWYR`
 
 ### GAP: an exported canvas SVG carries the default design system's tokens
 
-- **expected** — An exported SVG carries the token values of the design system core's setting chooses.
+- **expected** — An exported SVG carries the token values of the design system core's setting chooses, at the level of text contrast it chooses.
 - **current** — ext.canvas.export runs on the server, where the design-system sheets (browser-only, themes-ui) are not readable; svg.ts tokenRule writes var() with the default system's values (COLOR_TOKEN_FALLBACKS).
 - **impact** — An export from a Paper or Terminal knowledge base looks like kb's default outside a page.
 - **closes** — Each system's sheet moves to the family's shared package (designSystems carrying the sheet), so the server reads core's setting and resolves the tokens.
@@ -744,6 +886,23 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the page's pickers filter seeded tags and fields by their owner family's switch (ownership is already derived from the bundled declarations), with a test that switching a family off removes its vocabulary from the pickers and switching it on restores it
 - **node** — `01M66PBRBD1S692MW017T9ERV3`
 
+### GAP: an undo cannot put a row back under an empty row that has since gone
+
+- **expected** — Undo and redo put a row back between the siblings it stood between, whatever has come or gone in the group since: a placement in the page's history names its place by a neighbour or by the row's own rank. What stood in an empty row that is gone goes back where that row stood.
+- **current** — restoreInvocations (packages/app/ui/src/actions/restore.ts) writes each placement as {parent, position}, and says which rows the position is counted over, so one that goes by itself is taken off the positions other entries hold (uncounted, packages/app/ui/src/lib/history-action.ts). An entry that puts a row back under an empty row that has gone still names that row as the parent.
+- **impact** — A row deleted from under a row made in the same session, which is then emptied and left, cannot be brought back by undo: the page says "Could not undo: what it changed has been changed since."
+- **closes** — Record a placement by neighbour or rank and have node.update and node.add take it, or, when a row is forgotten, put its own place in the stead of its id as a parent, read before the row is dropped. A unit test of a child deleted under an empty row that goes.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAP90YHHYEYJP51P76BY3HHJ`
+
+### GAP: an untagged bullet is drawn in a share of the ink
+
+- **expected** — A bullet's dot and glyph are in a named ink that keeps 3:1 on the surface they are drawn on; the halo and the ring may stay shares.
+- **current** — INK in packages/kit/ui-sdk/src/lib/bullet-mode.ts sets the dot at 40 to 55% of the foreground and the glyph at 45 to 55%, and the ring round a reference at 20%; BulletTable and BulletPage (packages/extension/graph-ui/src/bullet-gpu.ts) resolve one ink and carry the strength to the shader. The graph's themes have a ground of their own, so a page token cannot simply take the place of the share. Contrast at 40, 45, 50 and 55%: kb light 2.71, 3.16, 3.71, 4.40; YoRHa light 2.10, 2.34, 2.61, 2.92; Paper light 2.40, 2.73, 3.14, 3.62.
+- **impact** — In the light looks an untagged node's bullet can be under 3:1, and in YoRHa light it is at every strength.
+- **closes** — BulletPaint names an ink for each surface, BulletPage gives the shader those inks for its own ground, and bullet-mode's test holds dot and glyph to 3:1 over every contributed design system.
+- **node** — `01MAQRH5R7A6W4P8JB690ASFKR`
+
 ### GAP: api/live.ts writes straight into the outline and ui stores
 
 - **expected** — api/ speaks to the server and hands results back. Applying a delta to a store is the caller's job — the session runtime or an action.
@@ -756,8 +915,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: Arena runs its own GPU backdrop host beside the shared one
 
 - **expected** — Arena is BackdropParts on the shared mountBackdrop host (backdrops-ui/src/gpu, PR #36): one host for every GPU backdrop
-- **current** — yorha-ui/src/art/arena-backdrop.tsx mounts its own scene and lifecycle (visibility, reduced motion, quality, disposal); the shared host (mountBackdrop, GpuBackdrop with its reactions, meter, playback and tint) is the backdrops family's, backdrops-ui/src/gpu, which the YoRHa family may not import
-- **impact** — two hosts to keep in step: quality, visibility and no-restart fixes land twice
+- **current** — yorha-ui/src/art/arena-backdrop.tsx mounts its own scene and lifecycle (reduced motion, quality, disposal); the shared host (mountBackdrop, GpuBackdrop with its reactions, meter and tint) is the backdrops family's, backdrops-ui/src/gpu, which the YoRHa family may not import. What pauses a backdrop is the kit's (watchPlayback), and both hosts hand it to attachScene
+- **impact** — two hosts to keep in step: quality and no-restart fixes land twice
 - **closes** — move the shared GPU backdrop host out of backdrops-ui into a kit package (beside @kb/scene-gpu) with its scene registry passed in, then port arena-scene.ts onto mountBackdrop and delete Arena's wrapper; the port drops Arena's write() and its Pod re-fire in favour of reactions.impulse / reactions.stir read in frame(), and Arena passes backdrop-continuity.contract.test.tsx
 - **node** — `01M5SYY397F5NPN3CHWGCSPQSY`
 
@@ -833,14 +992,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — the scene gestures tell a right press that did not pan from a right drag, and open useCanvasContextMenu at the release with the item the 3D hit test names
 - **node** — `01M5QQVBJFGF3GKZJVF151CABJ`
 
-### GAP: canvas drafts and tool presses do not snap to items or the grid
-
-- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
-- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
-- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
-- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
-- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
-
 ### GAP: canvas handles and ports keep their mouse size under a finger
 
 - **expected** — The resize and rotate handles and the edge ports reach a coarse pointer's 40px (tldraw's), from the one statement of their size (canvas-chrome.ts), which the scripts' press mask reads too
@@ -909,8 +1060,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: CLI pays full cold start on every invocation
 
 - **expected** — Interactive commands reach a running kb ui process instead of rebuilding the world per invocation.
-- **current** — Profiled at de181ba2 with Bun 1.4.2 on Linux, nine fresh source CLI processes per case and a 50,817-node JSONL scratch store. Median wall time was 205 ms for --version, 386 ms for --help, 893 ms for get, 942 ms for search, and 1,295 ms for a Datalog query. Separately timed phases took 352 ms to import the CLI, 214 ms to select and load the store, 424 ms for a complete session open including that load, 28 ms for the first registry build after opening, and 16 ms to build the action layer with the registry already warm. The CPU profile of get sampled 53 ms in seed retirement's remapText. DataScript facts are lazy and get does not request them. Seven interleaved before/after runs of the seed-text shortcut on the same fixture measured 891.2 to 802.4 ms for get, 903.1 to 834.1 ms for search, 1299.2 to 1219.6 ms for Datalog, and 419.7 to 373.0 ms for session open (medians).
-- **impact** — The source CLI pays for imports and opening the graph on each call. In Datalog commands, the first query also builds the facts. The profile uses an OS-warm file cache and is a comparison baseline for this host.
+- **current** — Measured 2026-12-25 with Bun 1.5.0 on a 16-thread Linux host at load 6 to 9, on a 50,000-node SQLite scratch store, least wall time. The compiled package (seven runs): 32 ms for --version, 57 ms for --help, 358 ms for get, 419 ms for search and 401 ms for a Datalog query. A source checkout (five runs): 213, 411, 855, 1,066 and 857 ms.
+- **impact** — Each call loads the program and opens the whole graph again, so a large store costs a one-shot command about 0.3 s from the package and 0.45 s from a checkout. The figures use an OS-warm file cache and are a comparison baseline for this host.
 - **closes** — Separate design question recorded in briefs/p1-persistence.md section 4: protocol, discovery, and fallback when no server is running.
 - **node** — `01M1M08WPQTB514E7JERKYEDWZ`
 
@@ -964,6 +1115,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Lab principles
 - **node** — `01M3A95XAEE6FGT8ZVDRHYBDF5`
 
+### GAP: every empty field value has the same accessible name
+
+- **expected** — An empty value is named after its field, such as Set value of Owner.
+- **current** — packages/extension/outline-ui/src/value-slot.tsx names every empty value 'Set value'.
+- **impact** — With Tab or a screen reader, a row with several empty fields reads the same words for each.
+- **closes** — The value slot takes its field's label and puts it in the name.
+- **node** — `01MANQ289ZY78AVCPS9RWKSQRZ`
+
 ### GAP: every expanded outline row mounts, so load cost grows with expanded rows
 
 - **expected** — the outline mounts only rows near the viewport, and updates and first paint cost the same for 50 or 5,000 expanded rows
@@ -977,9 +1136,17 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **expected** — P6, one type, one source: surface.ts and page-surface.ts are export type { … } from lists beside EXTENSION_SDK and PAGE_EXTENSION_SDK, and scripts/generate.ts bundles the declarations into the ambient kb-ext-sdk modules; the ext-sdk-fresh fixture compiles and the emitted text is unchanged.
 - **current** — About 140 types are restated by hand in surface.ts and page-surface.ts, held to the host by the bridge tests. The M9 spike (docs/research/2026-11-13-ext-sdk-declaration-spike.md) found three kinds: exact copies (PluginContext), schema-derived types (ActionMode), and narrowed projections (the SDK's KbContext is {root, nodes}; its ActionInvocation is a request without session, via or script). Every zod-derived type the SDK restates is type-first since lane B: FailureCode in @kb/model, ActionMode and TxMatch in @kb/contracts, each written in the SDK's form with its schema held to it both ways (satisfies, and a type-level test). The Effect-Schema-derived ones are not yet: Actor, Knob, NumberKnob and PluginErrorReason are typeof …Schema.Type.
 - **impact** — Every change to a mirrored type is made twice; a bridge test catches drift but does not remove the copy. Bundling the originals today would change the authors' ambient text (the Effect-Schema-derived types would read as schema types) and widen the author contract (the narrowed projections).
-- **closes** — Type-first originals for the Effect-Schema-derived types (Actor, Knob, NumberKnob, PluginErrorReason); named author-facing types in @kb/contracts for each narrowed projection (KbContext, ActionInvocation and the rest the bridge test finds), an owner decision since each adds a contract; @kb/query's datascript.ts/datascript.d.ts pair under one name; then the switch with tsdown/rolldown-plugin-dts in tsgo mode (oxc mode needs isolated declarations the workspace does not have), gated on the emitted text being unchanged.
+- **closes** — Type-first originals for the Effect-Schema-derived types (Actor, Knob, NumberKnob, PluginErrorReason); named author-facing types in @kb/contracts for each narrowed projection (KbContext, ActionInvocation and the rest the bridge test finds), an owner decision since each adds a contract; then the switch with tsdown/rolldown-plugin-dts in tsgo mode (oxc mode needs isolated declarations the workspace does not have), gated on the emitted text being unchanged.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M79MBMJQKDBBGJ2HG8Z6QEG2`
+
+### GAP: ext.canvas.tx.apply writes a whole document over a concurrent edit
+
+- **expected** — A caller of ext.canvas.tx.apply says which document its own was made from, and a save whose stored document has moved since is refused or merged, as the canvas page's own write is.
+- **current** — tx.apply writes the document its caller sends, and nothing asks which one it was made from: a caller that sends no `seen` (DESIGN.md → Action registry → What a call saw) is not judged. The canvas page no longer uses it. It writes through node.update, says with `seen` which document each edit was made from, and makes an edit that meets another writer's again on theirs.
+- **impact** — An agent or a script that read a canvas before a person's edit, and then applies the whole document, drops that edit.
+- **closes** — tx.apply takes the document it was made from, or a digest of it, and the commit judges it as it judges `seen`; or it merges there with rebaseCanvasDoc (packages/extension/canvas-ui/src/canvas-rebase.ts), which would then move to @kb/canvas.
+- **node** — `01M7YE61HDBDA0TRFCYBPRYE4W`
 
 ### GAP: extension module initialization can run effects before the plugin loads
 
@@ -1081,7 +1248,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: icon-only buttons are hand-rolled outside IconButton
 
 - **expected** — Every icon-only control draws the shared IconButton.
-- **current** — About 12 sites build their own box (App header, sidebar-toggle, lab-page, graph-page, graph/canvas toolbars, view-toolbar, view-settings-popover, ontology-page chip x, canvas-ports), mostly h-6/h-7 rounded-md against the primitive's rounded-sm.
+- **current** — About 12 sites build their own box (App header, sidebar-toggle, lab-page, graph-page, graph/canvas toolbars, the view toolbar's TOOLBAR_BUTTON, ontology-page chip x, canvas-ports), mostly h-6/h-7 rounded-md against the primitive's rounded-sm.
 - **impact** — Size, hover and focus ring drift per site - the bug the field row's x/+ just had.
 - **closes** — An IconButton option for the header radius (or one radius), migrate each site, then a lint rule against hand-built icon-only buttons.
 - **rule** — Abstraction before addition (Rule 1)
@@ -1135,20 +1302,12 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Tried 2026-11-21 (long/desktop-resolve): tsc declaration emit over node_modules/electrobun/dist/api/bun fails with TS4094 (private member of an exported anonymous class) and emits nothing, so a generated slice needs another emitter. Compiling the adapter against the source fails on 7 errors inside Electrobun: self is undeclared (5, native.ts) and noImplicitReturns (2, native.ts and Socket.ts); against the real types the adapter has 2 errors of its own (Tray menu items need type: "normal"), which the slice hid. Closing it needs an owner choice: sanction noImplicitReturns:false plus a declaration of Bun's self global for @kb/desktop in place of the paths delta, or move the Electrobun adapter into its own package with those deltas so the core stays strict. Or Electrobun ships declarations.
 - **node** — `01M7QTTS5YXQGNPZ1XRTVNTK4A`
 
-### GAP: kb export --format md writes a document as an outline bullet
-
-- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
-- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
-- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
-- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
-- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
-
-### GAP: kb get without a host stops above D3's 100 ms target, inside the gate
+### GAP: kb get without a host answers in under 100 ms only from the compiled package, on a small store
 
 - **expected** — kb get, run one-shot with no host, answers in under 100 ms (D3, decided 2026-11-13: about 300 ms after #189 steps 2-6, under 100 ms after 7-8).
-- **current** — After steps 2-5 and 7 (#216-#228) a scratch-store get spends about 145 ms importing and 112 ms in the command. What is left, and what removing each would change: zod schemas built at module load by every action definition (lazy schemas change the action SDK's types, so sdk-dts); DataScript, about 0.46 MB, imported eagerly although the db is built on first datalog use (deferring the import makes the index API asynchronous); the tx tail decoded in full at open, about 12 ms (decoding only its last record changes the crash story, which truncates the tail at its first unreadable record); the schema reconcile at open, about 29 ms (rootFamilies, the seed fold and the open-time migration check, which a fingerprint-keyed cache would skip); the registry build, about 17 ms (applying every family's plugin; a lazy per-family registry changes the plugin kernel); and Effect itself, about 35 ms of import.
-- **impact** — One-shot commands stay near 250-300 ms; under 100 ms comes only with a host forwarding (topology, §10.1) or one of the changes above, each outside the chunk 3 gate.
-- **closes** — The owner chooses which of the changes above to take, or accepts the host-forwarding path for curl-like times (docs/research/2026-11-11-cli-host-modes.md §10.1, §10.8).
+- **current** — The Nix package ships kb compiled ahead of time, and its get answers in 84 ms at 1,000 nodes, 139 ms at 10,000 and 358 ms at 50,000 (2026-12-25, Bun 1.5.0, SQLite, least of seven runs on a 16-thread host at load 6). 57 ms of it is what --help takes. A checkout runs the source, and its get takes 508, 592 and 855 ms; the release archive runs the bundled JavaScript. What is left: a get opens the whole graph, which is all of the growth above; the action definitions build their zod schemas as their modules load (lazy ones change the action SDK's types); each command reconciles the schema and builds the registry; and Effect's own module start.
+- **impact** — An agent that calls kb once per question pays 0.1 to 0.4 s a call from the package, and 0.5 to 0.9 s from a checkout. A larger store is always above the target.
+- **closes** — The owner chooses: ship the program in the release archive as well, once Bun no longer calls its compiler experimental; let a command that names its nodes read them without opening the graph; or accept host forwarding for curl-like times (docs/research/2026-11-11-cli-host-modes.md §10.1, §10.8).
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M7B2SRJ6NAQB5ZSAJNDWPY5A`
 
@@ -1160,12 +1319,20 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The prototype of docs/research/2026-10-31-online-stores.md §7: the port, the mirror store, the DO authority, the two-process sync test.
 - **node** — `01M6950VPS4MH8NWDWB4ZF9CP1`
 
-### GAP: KbIndex is DataScript in memory on both stores; sqlite holds nodes but answers no queries
+### GAP: kb search and graph.search show no matching line for a markdown document
 
-- **expected** — A KbIndex backed by the sqlite store — queries compiled from the query IR to SQL and answered by the database that already holds the nodes, so a sqlite root does not rebuild a whole DataScript db on every open.
-- **current** — Both adapters load every node and build a DatascriptIndex in memory (app/runtime/src/layers.ts); @kb/client holds one KbIndex of its own, rebuilt from a full snapshot whenever the store's fingerprint moves. SqliteStore is a container, not a query engine; the 50k benchmark's datom-build cost is identical on both.
-- **impact** — Choosing sqlite buys write speed (a set-shaped commit is ~4ms against ~120ms) and buys nothing for read or open. The port's second adapter is proven but under-exploited.
-- **closes** — An IR to SQL compiler behind KbIndex.run(ir), plus a decision about which queries stay in DataScript. Needs its own wave: the IR is not yet the only way queries reach the index.
+- **expected** — A search that matches a document by its body answers with the title and the matching line of the body, on every surface.
+- **current** — ⌘K draws the matching line under the title. graph.search and kb search find a document by its text and answer with its title only.
+- **impact** — A person or an agent using the command line or MCP cannot see why a document matched words that are not in its title.
+- **closes** — graph.search returns the matching line of the stored text with each hit, and kb search prints it.
+- **node** — `01M9K1JG70AE5JT9JMXKHNM4DA`
+
+### GAP: KbIndex is in memory on both stores; sqlite holds nodes but answers no queries
+
+- **expected** — A KbIndex backed by the sqlite store: queries compiled to SQL and answered by the database that already holds the nodes, so a sqlite root need not load every node to answer about a few.
+- **current** — Both adapters load every node and give them to a GraphIndex in memory (app/runtime/src/layers.ts). Since 2026-12-25 the index builds nothing on open: it reads the nodes themselves, and a first query at 50k nodes is about 30 ms where building a DataScript database took about 8.5 s. What is left of an open is reading and decoding every node.
+- **impact** — Opening a sqlite root costs time and memory in the number of nodes it holds, whatever the command reads of them.
+- **closes** — A compiler from the query Program to SQL behind KbIndex, or point reads that fetch nodes on demand; either makes the index port asynchronous, or runs SQLite in process synchronously on the server alone. Needs its own wave.
 - **node** — `01M1RYY03MAQPTPRCBHTRJDC39`
 
 ### GAP: KbIndex reads are synchronous
@@ -1298,6 +1465,22 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A seeded sys icon field and refInkOf reading it.
 - **node** — `01M3KA3BHNPNB8VX34HD8P2JCB`
 
+### GAP: nothing checks a page head's contrast on a phone
+
+- **expected** — head-band-contrast.e2e.ts holds every backdrop's words and crumb row in a narrow head as it does in a wide one, since a narrow head has art of its own (DESIGN-UI.md → Page-head backdrops).
+- **current** — The spec photographs a head 1280px wide. The narrow heads of Broadcast, Hollow, OVC and Bunker were recomposed and measured by hand at 390px on 2026-12-26.
+- **impact** — Art that a narrow head moves back under the breadcrumbs, or a new backdrop that does so only when narrow, reaches a phone and no check goes red.
+- **closes** — A 390px page in the spec, for the backdrops whose art changes with width at least, once the spec is cheaper (todo 01M9K0M5BF78P546ANFTVP8C50).
+- **node** — `01MAQNCQ391T86NPFM1PX4FC30`
+
+### GAP: nothing checks that a key hint is written by keyHint
+
+- **expected** — UI code that shows a chord calls `keyHint` or `commandKey` from @kb/ui-sdk, and a hand-written ⌘, ⌥, ⇧, ⌃, Cmd, or a modifier's name before "+", "-click" or "-drag" in a drawn string is refused.
+- **current** — DESIGN-UI.md states the rule and every place found follows it, but no lint rule or harness test looks for a new one; a review found two that a search for the symbols alone had missed ("Alt-drag", "shift-click").
+- **impact** — The next hint typed by hand shows a Mac key to a person on Linux or Windows, or the reverse.
+- **closes** — A rule beside harness/lint/design-tokens that refuses those in string literals, templates and JSX text of UI packages, test files and keychord.ts aside, with its rule cases.
+- **node** — `01MAP90NPR3BH8A0DSYNBHD6B4`
+
 ### GAP: nothing checks that a page point is marked where it is drawn
 
 - **expected** — Every point a page component draws contributions of carries pointMark on that box, and a check fails when one does not, so the atlas's map of the page is complete.
@@ -1403,6 +1586,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a rounded-rect hit volume in the shape table
 - **node** — `01M41GAZ88QXRS7M85S0JN0ZW1`
 
+### GAP: planning a write on the page reads the whole graph
+
+- **expected** — A write plan asks the page's index for the nodes it needs.
+- **current** — actions/plan.ts builds wireById and findParentWire over the whole node array for each plan.
+- **impact** — About 16 ms of CPU for one Enter at 11,500 nodes, and it grows with the graph.
+- **closes** — Give the plans the index the page already holds, which knows a node and its parent by id.
+- **node** — `01MANMNZYWMKG2JMGNZK0RN989`
+
 ### GAP: PropValue still carries the legacy {t:"date"} variant
 
 - **expected** — PropValue has one carrier per value; dates are {t:"str"} only.
@@ -1427,20 +1618,20 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — put the host in the query-row instance key
 - **node** — `01M411FPC839XBJJ873V1VYYYD`
 
-### GAP: reach is recognised only inside the query subset parseEdn models
+### GAP: reading the migrations costs the server the whole store, from every tab
 
-- **expected** — (reach ...) works in any datalog query: parseEdn keeps where-clauses it does not model (predicates, not/or, _ wildcards, 2-element patterns) and sections like :with/:keys/:limit as opaque IR the compiler emits verbatim, so the parser never has to fall a whole query back to raw.
-- **current** — A query that uses a construct outside the subset parses as raw, a well-formed or malformed reach included: a function outside PREDICATES (str, re-find, get-else, ...), a binding form other than one ?out (collection, tuple, relation), _ or a constant as a pattern's entity, a pattern that is not three forms, a source other than $, or a :with/:keys/:limit/:rules section. In raw EDN reach is an ordinary rule call no rules define, and DataScript rejects it (Missing rules var '%' in :in). Closed for the query builder's shapes: the PREDICATES set with the kb/ functions, _ as a value, and or/or-join/not/not-join are in the subset, and reach works inside them.
-- **impact** — Tracing queries must stay inside the subset; a lineage query that also needs a function outside PREDICATES, a binding form or a :with section fails with an error that does not name the cause.
-- **closes** — An opaque clause/section kind in the IR (ir.ts) that parse.ts produces for unmodelled forms and compile.ts emits unchanged; find-type inference then treats vars bound only there as scalar.
-- **node** — `01M39X8RPQBWFVDNG77BB3ZCMH`
+- **expected** — Reading the migrations costs what changed since they were last read, and tabs that ask at the same revision cost one reading.
+- **current** — Each migration.list, migration.plan and procedure.status of a migration builds the graph without the migrations' ledger again for each migration it plans (packages/application/operations/src/migration.ts, graphOf): one pass over every node, and a map of them all by id. On a sqlite store of 101,000 nodes with two migrations declared, migration.list took 115 ms (the median of 20, on a busy machine), against 8 ms for node.get; a map of that many ids alone takes about 43 ms to build. The page asks once the graph has settled, not on each write.
+- **impact** — The server computes on one thread, so each open tab holds up every other call for that long after a pause in the writes: a node.update sent beside a migration.list took 87 ms where it takes 12 ms alone.
+- **closes** — graphOf reads a node by id from the index, which has the map, and leaves the ledger's ids out on the way; the list builds its graph once for all the migrations it plans. An answer kept by the store's fingerprint would make it one reading for all tabs.
+- **node** — `01MAV475HEZWTYGT280S4WM9S5`
 
 ### GAP: Recent nodes are one browser's, not a person's
 
 - **expected** — Recent follows the person: the nodes they last stood at on any device, if cross-device recents come to matter
-- **current** — The sidebar's Recent section reads localStorage kb-recent (outline-ui recents.ts), per browser, screen state like the expansion and the zoom; the store, the CLI and MCP never see it
+- **current** — Recent is localStorage kb-recent (@kb/ui-sdk lib/recents.ts), per browser, screen state like the expansion and the zoom. The sidebar's Recent section and the pickers that make a reference ([[, @ and Turn into reference…) read it; the store, the CLI and MCP never see it.
 - **impact** — Another device, browser or profile starts with an empty Recent; clearing site data forgets it
-- **closes** — A per-person screen-state home that syncs (not the graph: viewing must not write the store), read by the section in place of localStorage
+- **closes** — A per-person screen-state home that syncs (not the graph: viewing must not write the store), read by the section and those pickers in place of localStorage.
 - **node** — `01M7D6DPTPPKEY515V7J3FJDM4`
 
 ### GAP: Reconcile capture assets left before a failed graph commit
@@ -1458,14 +1649,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a turned or round item reads larger than it is
 - **closes** — oriented-box and volume tests
 - **node** — `01M42Q9GJKTE064D3SG8JEPA4M`
-
-### GAP: releases ship no standalone compiled binaries
-
-- **expected** — Each release carries bun build --compile binaries for darwin-arm64, linux-x64 and linux-arm64 beside the bundle, so kb runs without bun installed.
-- **current** — A compiled kb runs its CLI, but kb ui answers 503 ui_not_built: the UI dist is located on disk through KB_PKG_ROOT (packages/app/server/src/paths.ts) and is not embedded in the binary, so the release ships only the bun bundle (lib/kb/cli.js + UI dist) behind an sh launcher.
-- **impact** — Every consumer needs bun on PATH; a machine without bun cannot run a release.
-- **closes** — The server reads the UI dist through one asset source that a compiled build fills from embedded files (Bun.embeddedFiles) and a bundle fills from disk; then publish.yml, the one release path, adds a compile matrix and release-smoke runs on each binary.
-- **node** — `01M56H9MA14N5TG8640BN6PHXP`
 
 ### GAP: replacement approval inspection awaits the keybinding consumer
 
@@ -1533,14 +1716,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — shear in the item record
 - **node** — `01M41W5655T0R7791KKJM4WYB2`
 
-### GAP: search answers show no body snippet for a markdown document
-
-- **expected** — A search that matches a document by its body answers with the title and the matching line of the body.
-- **current** — Search finds a document by any word of its text but answers with its title only; the search UI has no snippet.
-- **impact** — A person cannot see why a document matched a query whose words are not in its title.
-- **closes** — graph.search returns the matching span of the stored text, and the palette draws it under the title.
-- **node** — `01M9K1JG70AE5JT9JMXKHNM4DA`
-
 ### GAP: seed removal lookup follows only direct retirement aliases
 
 - **expected** — A recorded removal stays effective when its seeded node or field is renamed again.
@@ -1584,7 +1759,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: stored queries may match a node by its text
 
 - **expected** — Every stored query, lens and view filter names nodes by id; a label a person picks in the query builder is written as the id it resolves to.
-- **current** — The query builder already writes a ref for a value a person picks (the field's own editor). The one writer of a label is a view filter: ViewFilterSchema holds only label atoms, the view-settings popover writes typed text there, and a label compiles to a match on a node's id or its text. ext.check.audit's ref-by-text refuses a stored one, so it cannot land in a repository store. Closing it waits on GAP 01M5E7S398F4GM2490R3RZ3ZPP (view filters stored as rows of the one condition model), where a field-is filter can hold a ref and the popover can use the field's own value picker.
+- **current** — The query builder already writes a ref for a value a person picks (the field's own editor). The one writer of a label is a view filter: ViewFilterSchema holds only label atoms. The view toolbar writes a picked node's id into one, and a label compiles to a match on a node's id or its text. ext.check.audit's ref-by-text refuses a stored text, so it cannot land in a repository store. Closing it waits on GAP 01M5E7S398F4GM2490R3RZ3ZPP (view filters stored as rows of the one condition model), where a field-is filter can hold a ref.
 - **impact** — A saved query or a view filter that matched a tag or an option by its text silently returns nothing after a person renames it, which makes cosmetic renames unsafe.
 - **closes** — The builder resolves a label to a ref atom when it names a node.
 - **rule** — Everything references by id
@@ -1616,13 +1791,13 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M3KA39WTMVDWE004ZQA59FQ5`
 
-### GAP: the 3D gizmo shows over a locked selection
+### GAP: the 2D force layout stops by the clock, not when it has settled
 
-- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
-- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
-- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
-- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
-- **node** — `01M53H6ZWR6F960M40021EF9SW`
+- **expected** — A force layout runs until its nodes come to rest, or for a stated number of iterations, so the same graph gives the same picture on a slow machine.
+- **current** — fa2-layout.ts's worker run is stopped 2.5 s after it starts (`SETTLE_TIMEOUT_MS`), whatever it has done by then. On a loaded machine the page took between 12 and 152 layout posts in that time.
+- **impact** — On a slow or busy machine a graph of several hubs can stay a tangle, where the same graph unfolds into separate hubs on a quiet one.
+- **closes** — The run ends on movement below a threshold or a count of iterations, with the time only as an upper bound, and a test that a starved worker still unfolds the graph.
+- **node** — `01MAP90MNZCD92RT6VPVQ67K56`
 
 ### GAP: the action registry is build-once per process though the kernel can unload
 
@@ -1675,16 +1850,16 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the browser holds the whole graph
 
 - **expected** — The UI reads through the protocol: subscriptions plus a scoped, paged snapshot, with ui/src/ds as an optional client cache behind one interface or deleted.
-- **current** — GraphSnapshot is every node on the wire, and the browser keeps its own DataScript fork of the backend datom builder.
-- **impact** — Snapshot size is unbounded in the browser, and the two datom builders already differ (the mention regexes are not the same), so a query can answer differently on each side.
+- **current** — GraphSnapshot is every node on the wire, and the browser keeps every node: a node table on the page and another in its engine worker. Measured in Chrome (CPU, best of 5) at 1.8k / 11.5k / 51.5k nodes: JSON.parse 7 / 64 / 314 ms, validating the snapshot 15 / 191 / 890 ms, cloning it to the worker 20 / 255 / 1286 ms.
+- **impact** — Snapshot size, and what a tab holds in memory, grow with the graph, whatever the page shows of it.
 - **closes** — briefs/u1-ui-through-protocol.md, written by p1 and executed by the u1 wave.
 - **node** — `01M1M08XEH901FXF4MRKJKCSQA`
 
 ### GAP: the browser session runtime is a second @kb/query entry point
 
 - **expected** — @kb/ui-sdk's query module is the page's one @kb/query seam, the rule UI_SPECIFIER_ALLOWS states, so everything in @kb/ui that needs an index goes through it.
-- **current** — session/runtime.ts imports KbIndexService and KbIndex from @kb/query to build the browser store's index layer, and session/runtime.test.ts imports it to assert on that layer; webmcp.ts imports KbIndex; and two tests that pin the page's queries on its fixture graph, lib/query-seam.test.ts and lib/schema-compat.test.ts, import @kb/query's constants and normalizer. Five import sites.
-- **impact** — There are two places that know how a DataScript index is constructed in the browser, which is the duplicate the query seam was created to remove; a change to the index shape has to be made twice.
+- **current** — session/runtime.ts imports KbIndexService and KbIndex from @kb/query to build the browser store's index layer and DatalogError from @kb/datalog, and session/runtime.test.ts imports @kb/query to assert on that layer; webmcp.ts imports KbIndex; and lib/schema-compat.test.ts, which pins the page's queries on its fixture graph, imports @kb/query's constants. Four import sites.
+- **impact** — There are two places that know how an index is constructed in the browser, which is the duplicate the query seam was created to remove; a change to the index shape has to be made twice.
 - **closes** — Either @kb/ui-sdk's query seam exports the index layer the session runtime builds and the query constants the page runs, or the seam moves to session/ and the kit's query module becomes its caller — one of the two, decided when the browser store's ownership settles.
 - **rule** — UI import matrix
 - **node** — `01M1RXNP3EMV1ES85BVE9CXMYE`
@@ -1730,6 +1905,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Phase 3 of the note: the three properties in storeContract over JSONL and SQLite, each with a falsifying case.
 - **node** — `01M7EY3NJJZMRTXJEM0TMKJCH4`
 
+### GAP: the EDN editor reports its draft from an effect, so fast typing can lose a letter
+
+- **expected** — EdnEditor (packages/kit/ui-sdk/src/components/edn-editor.tsx) tells its parent of a draft in the event that changed it.
+- **current** — It calls onDraft in an effect after the render, so a render the parent makes in between can put back the older text.
+- **impact** — A letter typed very fast in the query builder's EDN tab can be lost.
+- **closes** — onDraft is called from the change, reset and cancel paths, with a browser test that types 60 characters with no delay.
+- **node** — `01MAP4HMKYTG1G5SGNRRTQHQNH`
+
 ### GAP: the emulator capture smoke runs in no gate
 
 - **expected** — Validate's android job, or a scheduled Linux job beside it, runs bin/android-smoke on ubuntu-24.04 with KVM, so a change that breaks pairing, queueing or delivery on a device goes red.
@@ -1771,14 +1954,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The gallery family ships a declared migration that moves sys.f.gallery.description values onto sys.f.description and retires its field with an alias, and the core field takes the label 'description'.
 - **node** — `01M7ZP9E60FSJZGBMZEBEFSNGQ`
 
-### GAP: the graph legend overlays a renderer that cannot pan
-
-- **expected** — A renderer that cannot move its content (treemap: no zoom, no pan) lays out around the legend, so an open legend covers nothing for good
-- **current** — The legend floats over the canvas's top-left corner open by default over every renderer; over the treemap it covers the first tile until folded
-- **impact** — On the treemap the top-left tile is hidden behind an open legend until the user folds it
-- **closes** — The canvas frame hands a non-panning renderer the legend's box as an inset its layout avoids, one rule over capabilitiesFor; folding at first was tried and dropped because the render suite pins the legend open over the treemap
-- **node** — `01M3F6FR67AC4JT3D66G7J0915`
-
 ### GAP: the graph page keeps its sys-nodes switch in localStorage itself
 
 - **expected** — The graph's include-system-nodes switch is a device preference like the others: a field of the prefs store (stores/prefs.store.ts), read and written through it, so no component touches localStorage.
@@ -1795,14 +1970,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A regression in how the 2D host disposes sigma, or re-reads tokens on an appearance change, goes unnoticed by the unit run.
 - **closes** — Run the renderer contract suite in the browser lane (Playwright with WebGL), or give sigma a headless WebGL context in the unit run, and drop the todo rows.
 - **node** — `01M3EGV5616VKVV4J76ABC5XX2`
-
-### GAP: the graph's node cap keeps tag hubs and drops the nodes they join
-
-- **expected** — With many tags and the Type or All reference fields edge kinds on, the graph's max-nodes cap keeps a picture that still shows relations: the nodes and the edges between them, a tag hub only with the nodes it joins.
-- **current** — applyMaxNodesCap (graph-ui/src/graph-lens.ts) keeps the maxNodes (500 by default) highest-degree nodes. Since tags are drawn as nodes (ux/tags-visible), every tagged node gets a tag edge, so the tags are the highest-degree nodes: a stress check found the cap kept only tag hubs and dropped the nodes they join, so the picture had no edges.
-- **impact** — On a large store with many tags, turning on Type or All reference fields shows a cloud of unconnected tag nodes instead of a graph, and the dropped count gives no hint why.
-- **closes** — The cap ranks by something that keeps edges (for example keep a node only with neighbours, or count a tag edge less than a content edge), or tag edges collapse into a tag's colour once the cap applies; a graph-lens test with more tags than the cap pins it.
-- **node** — `01M80WQRH65A6A8JT5JQCMS76K`
 
 ### GAP: the inline markdown parser is a 41-branch hand-rolled scanner
 
@@ -1947,24 +2114,41 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the tag page draws its Fields and Tagged instances blocks beside ui.node-sections, not through it
 
 - **expected** — A tag page's template field list and its tagged instances are sections contributed to ui.node-sections (DESIGN-UI.md → Node pages), like every other region of a node's page below or beside its outline, so their place, title and order are read the way every section's are.
-- **current** — outline-editor.tsx draws SchemaSection (TagFieldsConfig plus Tagged instances, packages/extension/outline-ui/src/schema-section.tsx) directly between the outline and References, then NodeSections. The point that exists for per-kind page regions is bypassed for the one kind kb itself uses most.
+- **current** — outline-editor.tsx draws SchemaSection (TagFieldsConfig plus the instances as LinkedRow, packages/extension/outline-ui/src/schema-section.tsx) between the outline and References, loaded only on a tag's or a field's page, then NodeSections. The point that exists for per-kind page regions is bypassed for the one kind kb itself uses most.
 - **impact** — Two mechanisms for one concept (a titled region of a node page per kind): a family cannot add to or order around the tag config, and the supertag config sections proposed in docs/research/2026-11-22-supertag-surface.md have nothing to plug into until it is one point.
 - **closes** — WP-1 of docs/research/2026-11-22-supertag-surface.md: contribute the two blocks to ui.node-sections for sys.tag (and sys.field), with section order read from data; outline-editor draws NodeSections only.
 - **rule** — Abstraction before addition (Rule 1)
 - **node** — `01M7ZKJGQ06YDE93NSCCP49VR0`
 
+### GAP: the Undo and Redo commands do not step a canvas's own history
+
+- **expected** — Undo and Redo (sys.cmd.undo, sys.cmd.redo) take back the last thing the person did where they are, on a canvas as on any page, from the command palette and any key bound to them.
+- **current** — The commands step the page's writes (stepHistory, packages/app/ui/src/lib/commands.tsx). A canvas keeps a history of its own, which only its own keys step, so on a canvas the commands take back an older page write or say there is nothing to undo.
+- **impact** — On a phone a canvas change has no undo, and a person who runs Undo on a canvas can take back a different write than the one they just made.
+- **closes** — One history the surface in front answers for: the canvas offers its undo ring to the same two commands (for example through the host's PageWrites), and its own keys bind to them.
+- **rule** — Abstraction before addition (Rule 1)
+- **node** — `01MAN3DV9WBD6J8CVVASNEAVG2`
+
 ### GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form
 
 - **expected** — sys.f.view.filter holds a view's narrowing as the printed :where of its conditions (printEdn), the form sys.f.query holds, so any condition the query placement can hold the narrowing can too, and both lift and lower through one IR
-- **current** — frame.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
+- **current** — view-filter.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
 - **impact** — A view's narrowing can hold only the two rows the legacy syntax spells; the narrowing placement has one row the query placement lacks
 - **closes** — An IR form for text-anywhere (an attribute-variable pattern, or a derived searchable-text attribute the index builds), then storing the narrowing as printed EDN with the legacy maps read on the way in
 - **node** — `01M5E7S398F4GM2490R3RZ3ZPP`
 
+### GAP: the write actions import two barrels whole, so the module ledgers do not see what they use
+
+- **expected** — mutations.ts imports frameConfigOf, schemaOf and serializeViewFilter by name.
+- **current** — It imports @kb/ui-sdk and @kb/views whole, because the cohesion and single-family ledgers count a whole import as using every name. The on-demand imports it replaced did the same.
+- **impact** — Separate groups in views/src/frame.ts, views/src/node-view.ts and ui-sdk/src/lib/frame-layout.ts, and eight files only one family uses, stay hidden from the ledgers.
+- **closes** — Split those files along their groups, then import by name.
+- **node** — `01MANJR4CVWBVVKNJYVWN033F3`
+
 ### GAP: the write check covers written values only, so a retype or a delete can strand stored ones
 
 - **expected** — Every stored value conforms to its field's declared type and every ref names a stored node, whatever order the writes came in.
-- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place.
+- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place. A backup, a copy of a store and node.putBack carry such values as they were held, on purpose, so that what a person wrote is never lost for a rule that came later.
 - **impact** — kb field type <f> number on a field full of strings succeeds and leaves each of them nonconforming; kb rm on a ref target leaves refs that name nothing. Readers still have to tolerate mismatched values, which is why the UI keeps its mismatch hint.
 - **closes** — Make a retype or delete that would strand values either fail (listing them) or carry their migration in the same transaction, and add an on-open audit that reports legacy mismatches the way migrateFieldTypeValues repairs legacy type values.
 - **node** — `01M39YM7VRD0K4H70E48R71VRP`
@@ -1977,14 +2161,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Hand the integrity check an EDN runner over the prospective graph (the session index already has one), then check every written ref value against allowedRefIdsOf and, for an acyclic field, closesCycle over the prospective graph, with a test per carrier.
 - **rule** — Data-plane freedom: constrain before you lock
 - **node** — `01M39YM7FQ9S231XW8JBA5MG0E`
-
-### GAP: theme head art meets the breadcrumbs in a narrow head
-
-- **expected** — Theme art drawn in a page head (Transistor OVC terminal, ZZZ broadcast sign) is composed for the head with its breadcrumbs inside the space, so in a narrow head it keeps the head band clear as it does in a wide one
-- **current** — The head space now holds the breadcrumbs over the backdrop; art that a narrow head placed at the top of the frame (OVC terminal at top 26px, the broadcast sign) reaches under the breadcrumbs and their scrim, which covers part of it
-- **impact** — In a side panel or on a phone, the top of that art is hidden behind the breadcrumbs scrim; the breadcrumbs stay readable
-- **closes** — Recompose those themes narrow-head art below the head band (or let a backdrop presentation reserve the band), checked by a narrow-width screenshot per theme
-- **node** — `01M7355M039ESNZV6N85EV8BQ2`
 
 ### GAP: three philosophy checks wait on their prerequisites (Phase 5)
 
@@ -2002,14 +2178,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — per-point ordering, or no DOM renderer for canvases holding such solids
 - **node** — `01M41GAYYABEV7H197ZPAVD260`
 
-### GAP: translucent text (text-foreground/N) is outside the contrast guard
-
-- **expected** — Every text colour the UI paints, translucent ones included, is either held to AA on its composited ground by the contrast guard (tools/kb/packages/app/ui/src/lib/design-systems.test.ts) or declared as decorative (placeholder, disabled, ornament) with the 3:1 non-text floor where it is UI.
-- **current** — Two solid secondary inks now carry the roles: --muted-foreground and --faint-foreground (layer 1 and every system, held to AA on the background, popover, sidebar and their tints by the guard). Placeholders, the palette's and header's hints, the connection word, the sidebar's rows and section titles, a field's label, the Settings page's headings, breadcrumbs and the graph and canvas bars' secondary text use them. The rest of the translucent text (text-foreground/20 through /90, about 370 sites in 96 files, 315 of them at /20 to /75) is still skipped by the guard and unclassified.
-- **impact** — Secondary labels, hints and counts set in translucent foreground can sit below AA in any design system without anything going red.
-- **closes** — Classify the translucent text roles (a small set of named text tokens, e.g. subtle and faint, in place of ad-hoc /N steps), hold each to its threshold in the guard, and retire the raw /N text utilities.
-- **node** — `01M3BEJDX4YP2DPHSCFS66NZK1`
-
 ### GAP: two installed extensions cannot share a service key
 
 - **expected** — An installed extension can inject a service another installed extension provides; the key has one home both can import (docs/research/2026-10-31-plugin-sources.md §7, and Q1 of 2026-10-29-plugin-codependency.md).
@@ -2017,23 +2185,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An installed extension depends only on keys the host owns; a pair of installed extensions cannot be a provider and a consumer.
 - **closes** — A shared key home for third-party keys (the codependency record's Q1), or a by-name key resolved by the kernel.
 - **node** — `01M68NFCSWZ41EJNBVDJ23RPFJ`
-
-### GAP: two mechanisms lay a row's hover actions over it
-
-- **expected** — One kit component owns actions laid over a row's right end: absolute, no width, shown on hover or focus, always shown where nothing hovers, inert while hidden (DESIGN-UI.md → References, 'Row actions take no width'). NodeLinkRow's Link and the outline row's view toolbar both use it.
-- **current** — NodeLinkRow's RowAction (packages/kit/ui-sdk/src/components/node-link-row.tsx) and NodeBlock's ViewToolbar overlay (packages/extension/outline-ui/src/node-block.tsx) each place, reveal and ground the overlay themselves; the toolbar's group/frame also reveals it while a child row is hovered, and it takes clicks while hidden.
-- **impact** — A third row action would copy one of the two; the two already differ in reveal scope, touch rule and whether a hidden action takes clicks.
-- **closes** — Lift RowAction into the kit as the one overlay (with the toolbar's 'stay while something it opened is open' rule) and draw NodeBlock's toolbar through it.
-- **rule** — Abstraction before addition (Rule 1)
-- **node** — `01M7ZN612X0JRVRG29RARKF1DR`
-
-### GAP: two tabs editing the same row overwrite each other silently
-
-- **expected** — a node.update carries the text it was edited from (its base), and the server refuses one whose node changed since; the tab then shows the row as changed elsewhere, takes the server's text, and the person's unsaved words are offered back, never lost silently
-- **current** — node.update is last-writer-wins. A focused row takes incoming text when it has no pending local echo. When edits overlap, the server has no base to detect a conflict and accepts the later write.
-- **impact** — Words typed in one tab can be lost when another tab submits an overlapping edit from older text. Neither writer is told which words were lost. A row deleted elsewhere is different because its push is refused and shown as Not saved.
-- **closes** — the node.update contract change: a base (text or revision) on the input, a conflict failure from the server when it moved, and the page taking the server's text into a focused row with a visible conflict; then a two-tab browser test that types in the same focused row from both
-- **node** — `01M6HA0JJJDSFSJ3FPW8M8QC5K`
 
 ### GAP: Typing preconditions use the editor's actual base text
 
@@ -2107,6 +2258,30 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A core read-only field value (the value views of @kb/outline-ui's value-views moved to the kit), drawn by useFieldEditor's fallback and by the read view.
 - **node** — `01M5MWXM43Y12KDBM4JG7X1VRX`
 
+### GAP: without a GPU, head-band-contrast reads a WebGPU backdrop's page with no backdrop on it
+
+- **expected** — Each head band test reads the words over the backdrop it names, on every runner that runs it.
+- **current** — On Linux with no GPU, Chromium draws a WebGPU backdrop in software and its screenshot shows the page without it, before and after the frame is drawn (measured on Silk, Floating geometry and the Wolf medallion; with a GPU the same page shows each). CI runs the spec on such runners, and the test passes over the plain ground.
+- **impact** — A head band whose words fall under AA contrast over a WebGPU backdrop can reach main with every check green.
+- **closes** — The test fails when the look with the band hidden shows only the page's ground, and the WebGPU backdrops run where one is drawn (the macos project), or Chromium shows a software-drawn WebGPU canvas.
+- **node** — `01MAT8R4293275MJ59BDN8YV38`
+
+### GAP: words and icons faded by an opacity are outside the contrast guard
+
+- **expected** — A state of a word or an icon (done, skipped, resolved, empty, out of reach) is said by an ink, a line through or an edge, and its words keep 4.5:1 and its icons 3:1; an opacity on words is a disabled control's, and a chip's while the pointer is on it, alone.
+- **current** — These fade what they hold: a chip's action (tag-chip.tsx, 40 and 70%), the caret of pane-switcher.tsx (50%), a command's glyph (command-glyph.tsx, 50%), a routine's done and skipped entries (entry-chip.tsx, 60 and 50%; agenda-view.tsx, 60%), resolved comment threads (canvas-comments.tsx, 45%; canvas-comment-list.tsx, 60%), an empty facet (facet-rail.tsx, 45%) and count (count-chip.tsx, 45%), the call map (call-map.tsx, 70 and 35%), and the Atlas's badges (badge-layer.tsx, 75%). The guard reads the ink's class and does not see the opacity over it.
+- **impact** — Such words can fall under AA in any look and nothing goes red.
+- **closes** — Give each of these states a named ink, and have the guard multiply an element's opacity-* into its ink except a chip's hover:; kb-idle, what cannot act, is no opacity-* and stays out of it.
+- **node** — `01MAQRH52Y86DMW6Y7Z5T7X46H`
+
+### GAP: writes that wait for kb live only in the tab that made them
+
+- **expected** — What a person wrote while kb was away is saved once kb is back, also when the tab was closed or the browser stopped meanwhile.
+- **current** — The push lane (packages/app/ui/src/session/push-lane.ts) keeps waiting writes in the page's memory. The page asks before it is left while any wait.
+- **impact** — A browser that crashes, or a phone that ends the tab, during an outage loses what was written in it.
+- **closes** — Keep the lane's waiting writes in the browser's own storage, with the call ids they are sent by, and send them when the page opens again; `seen` already lets the server refuse what no longer fits.
+- **node** — `01MAQ6JVFDF106J66VZWKWVFPZ`
+
 
 ## Closed
 
@@ -2134,6 +2309,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Decide each-row vs top-rows for the group move; PageWrites.moveToGroup takes ids, as moveNodesUp did, planned as one node.batch; a range test through the keymap
 - **node** — `01M7DNQY8PGW8XKYKMTQT45DEQ`
 
+### GAP: ⌘Z in an open canvas undoes edits made elsewhere
+
+- **expected** — undo history tracks who authored each step, so a person's ⌘Z undoes their own edits, not an agent's or another tab's concurrent edit
+- **current** — Closed: the canvas history holds steps, each undone on the document as it stands, so ⌘Z takes back only the page's own edits (DESIGN-UI.md → Canvas → Undo/redo).
+- **impact** — after an agent edits, the person's ⌘Z reverts the agent's change, not their own
+- **closes** — authored history steps
+- **node** — `01M42Q9JB86BVSVHSQRZ5HW07X`
+
 ### GAP: 23 ui test files hand-copy the outline store reset literal
 
 - **expected** — One shared reset fixture — resetOutlineStore() in @kb/ui's test support — that every suite calls, so the store's shape is stated once.
@@ -2153,9 +2336,9 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a board wider than its pane cuts its last columns off with no sign that it scrolls
 
 - **expected** — a board whose columns run past the pane shows that more lie beyond it: an edge fade or a scroll hint on the side that scrolls, gone at the end
-- **current** — Fixed: one kit mechanism, EDGE_FADE_CLASS with useEdgeFade (scrollEdgesOf), marks the edges of a horizontal scroller past which more lies, and tokens.css fades them; the board and the lanes read it. Cards are a wrapping grid and never scroll sideways; the table is left as it was.
+- **current** — Fixed: one kit mechanism, EDGE_FADE_CLASS with useEdgeFade (scrollEdgesOf), marks the edges of a scroller past which more lies, across and down, and tokens.css fades them, by at most a fifth of the box. The table, the board and the lanes read it through ViewBreakout.scroller, and a day of the calendar view's month reads it itself. Cards are a wrapping grid and never scroll sideways.
 - **impact** — at 1280px the Blocked and No Status columns of a four-option board are cut off and look missing
-- **closes** — one edge-fade mechanism for horizontal scrollers in the kit, read by the board (and lanes and cards)
+- **closes** — One edge-fade mechanism for scrollers in the kit, read by the table, the board, the lanes and a month's day.
 - **node** — `01M7DAJSTW3PP7375FECAA2DHS`
 
 ### GAP: a canvas item with a link shows no mark on the canvas
@@ -2181,6 +2364,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a repository extension cannot own a live channel to its page half: its two halves talk through actions only
 - **closes** — the hub's channel directory reads the session registry's kernel beside its own, with a surface property over kb ui that a registry family's channel answers its frames
 - **node** — `01M579MHGHVT2FNGJJRK81J9GY`
+
+### GAP: a chart's page runs its query twice, once for the body and once for the figure
+
+- **expected** — a view's text resolves its data once and hands it to both body and figure
+- **current** — ViewDef.text = {body, figure?} gives each half only (ctx, params), so chartBody and chartFigure (packages/extension/chart/src/text.ts) each call chartRecordsOf
+- **impact** — double datalog cost per chart page render, up to the 5000-row chart cap, on render.view and docs pages
+- **closes** — a per-view prepare step in ViewDef.text whose result both body and figure take
+- **node** — `01M41TZJ2AG28C2X2DECZ25CN6`
 
 ### GAP: a code view cannot be promoted to a view type
 
@@ -2271,6 +2462,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A stay-home gesture the landing hears (Home while asked settles land() at home), with a render spec that holds a landing forever and leaves it by Home
 - **node** — `01M7ZN4675JTGVXVGH49Z0QF90`
 
+### GAP: a layout's panes are not mentions of the nodes they show
+
+- **expected** — the nodes a layout's panes show are derived as mentions at load, so they backlink to the layout
+- **current** — panes sit inside the sys.f.layout JSON, and the loader derives no mention from them
+- **impact** — a node shown in a saved workspace or dashboard does not list it in its backlinks
+- **closes** — derive mentions from layout panes at load, as decision 6 does for canvas layout entries
+- **node** — `01M411FNY9J46BD71N2C5641NB`
+
 ### GAP: a live preview stands in the one preview height every family starts from (180px), which an event card outgrows
 
 - **expected** — A family whose preview is its own controls says how tall it starts (the events card about 212px, more when its instance shows a state), so its last line is in view without a person setting the height
@@ -2278,6 +2477,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A first look at an event preview shows its last line cut; the controls stay reachable by scrolling and by Tab, and one setting fixes it per store
 - **closes** — A view key or declaration states its preview default height and displaySettingValues seeds it; or the live preview box sizes to its content within the held bounds
 - **node** — `01M7CHAFY5WMRYR4QKXGN26TS3`
+
+### GAP: a long breadcrumb path runs over the Broadcast's ON AIR tab
+
+- **expected** — Every backdrop's art leaves the whole 44px crumb row clear, as wide as the breadcrumbs can run, so a deep path reads as clearly as Home (DESIGN-UI.md → Page-head backdrops)
+- **current** — Fixed: Broadcast, Hollow and OVC stand below the whole crumb row, wide and narrow, and head-band-contrast.e2e.ts reads a long path over them.
+- **impact** — On a deep page over Broadcast, the last crumbs cross black-outlined art; nothing goes red
+- **closes** — Recompose Broadcast's top band below the row (and any other family art found there), and add a deep-path page to head-band-contrast.e2e.ts so the clear-row check covers the row's full width
+- **node** — `01M7FAKNVRP32XMNHK3D98SAW8`
 
 ### GAP: a node can be moved only one step at a time
 
@@ -2502,6 +2709,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Domain typing — parse unknown at the boundary
 - **node** — `01M1PJSSQYFV2E160JANGBPKCK`
 
+### GAP: an abandoned landing call can stay pending for the page session
+
+- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
+- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
+- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
+- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
+- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
+
 ### GAP: an empty number slot draws its editor starter, 0, as if it were a value
 
 - **expected** — an empty number field reads as empty (the italic "Empty" a status or text slot shows), and the editor opens on a blank input
@@ -2543,6 +2758,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Extract bulletAppearance(node, state) returning a small record, and drive both the element and its classes from it.
 - **node** — `01M1MGCMX698XJ0VDCSVQBGSQB`
 
+### GAP: buttons that cannot act fade by five different amounts
+
+- **expected** — One amount a button that cannot act fades by, owned by the kit's Button or one utility, and no `disabled:opacity-*` written at a call site.
+- **current** — Fixed: `kb-idle` (packages/app/ui/src/index.css) is the one fade, 40%, worn under the condition that says a control cannot act (`disabled:kb-idle`), and a disabled fieldset fades what it holds once; every site wears it, the agent composer's send button and the setup steps out of reach included; design-tokens/no-raw-design-value refuses any opacity under a `disabled` condition.
+- **impact** — Two buttons side by side that cannot act may look as if one could be pressed sooner than the other, and a new button has five answers to copy from.
+- **closes** — Give the fade one home (a `kb-idle` utility or the Button component), move every site to it, and have the design-tokens lint refuse `disabled:opacity-*` elsewhere.
+- **node** — `01MAR6S2DXE5VA385M46F2QGPP`
+
 ### GAP: canvas and graph each read which ref fields a relation can be typed as
 
 - **expected** — One reader of the ref fields a relation can be typed as (relationFieldsFor in @kb/model), which canvas and graph both read.
@@ -2576,6 +2799,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — A concurrent edit can be replaced by an older canvas document or parent link.
 - **closes** — Move Canvas document edits, related writes and import planning into the GraphWrites callback and prove concurrent edits survive on both store backends.
 - **node** — `01M7XES1FFV2N8AEZREJN7CQG7`
+
+### GAP: canvas drafts and tool presses do not snap to items or the grid
+
+- **expected** — a shape, frame or arrow being drawn snaps its corners and line ends to nearby items' edges and centres, with the guides a drag shows, as tldraw's do
+- **current** — the draft follows the raw pointer (moveDraft, canvas-pointer.ts); only moves and resizes snap
+- **impact** — drawn shapes land a few pixels off the ones beside them and need a nudge to line up
+- **closes** — moveDraft runs the drag's snapper (the one transform/resize use) over the draft's box
+- **node** — `01M5QP28SNK7S9B95ZXD0KWCKR`
 
 ### GAP: canvas move release persists the unsnapped position
 
@@ -2769,7 +3000,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: every one-shot command rebuilds the whole index, derived sets and manifest
 
 - **expected** — A command pays for what it reads: manifest JSON Schemas are built for kb.manifest and MCP tools/list only, the DataScript index on first datalog use, and derived sets on demand, or from a snapshot keyed by the store fingerprint.
-- **current** — Closed 2026-11-21. The DataScript db is built on first datalog use (DatascriptIndex), the node table reads every node's references on its first change (NodeTable), and the action table converts schemas to JSON Schema only when a call lists them (kb.manifest, MCP tools/list), so kb get does none of these. A runtime layer composes one registry for all its services (kbRuntimeLayer), where it had reconciled the session schema and read the root's families once per service, about nine times per command; and the derived refs are read from the fold opening already made (derivedOf), where opening had folded every family's seed twice. What a get still pays at open (the tx tail decoded whole, the schema reconcile, the registry build, module init) is the owner's choice under gap 01M7B2SRJ6NAQB5ZSAJNDWPY5A.
+- **current** — Closed 2026-11-21. The datalog engine reads the nodes themselves when a query first names an attribute, no write reads every node's references, and the action table converts schemas to JSON Schema only when a call lists them (kb.manifest, MCP tools/list), so kb get does none of these. A runtime layer composes one registry for all its services (kbRuntimeLayer), where it had reconciled the session schema and read the root's families once per service, about nine times per command; and the derived refs are read from the fold opening already made (derivedOf), where opening had folded every family's seed twice. What a get still pays at open (the schema reconcile, the registry build, module init) is the owner's choice under gap 01M7B2SRJ6NAQB5ZSAJNDWPY5A.
 - **impact** — kb get and kb search stay above about 200 ms whatever the module split does, and the cost grows with the store.
 - **closes** — docs/research/2026-11-11-cli-host-modes.md step 7.
 - **node** — `01M75MA4HB3NFDXGGKG0RE45H5`
@@ -2846,6 +3077,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The typing write can overwrite a concurrent draft edit before the conversion precondition reads the line.
 - **closes** — Give the coalesced draft text write a concurrency precondition and keep the conversion ordered after it.
 - **node** — `01M7XMMFAMVHBRBHC9X8P68FJ9`
+
+### GAP: focusing another pane returns it to its top
+
+- **expected** — Clicking into a pane focuses it and leaves its scroll where it was (DESIGN-UI.md, Panes and layouts).
+- **current** — When a panel becomes active, dockview takes its content off the page and appends it again (renderPanel, reached from setActivePanel), which drops the scroll. PaneMount puts a pane's scroll back only when React places the pane again, so it does not see this.
+- **impact** — With two panes open, clicking a row far down the other pane jumps that pane to its top. The first click on any button in the pane without focus is also lost (Show more, Open as query): the pane's content is taken off the page between the pointer going down and coming up, so the browser raises no click.
+- **closes** — Keep the pane's scroll and its press across dockview's own re-append: skip it when the content is already in place, for example by focusing only the group when its panel is already the active one. Putting the scroll back afterwards would not bring back the lost click. Prove it with a two-pane render test that scrolls the other pane and presses a button in it once.
+- **node** — `01MAN3DXMKWN721FXM1DTQN7MB`
 
 ### GAP: getViewConfig decodes view props with 45 branches
 
@@ -2977,6 +3216,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The app works on the machine it was built on only while that checkout and that Bun exist: a removed worktree or a Nix garbage collection turns both candidates into ones the probe passes over.
 - **closes** — build:mac bundles a kb release (bin/release-bundle) by default, and the checkout candidate is kept for dev builds only.
 - **node** — `01M7WV5DQDNMQMR9QYJN839TNJ`
+
+### GAP: kb export --format md writes a document as an outline bullet
+
+- **expected** — Exporting a markdown document node alone in md writes its text verbatim, as the docs document template does.
+- **current** — The md outline codec writes every node as a bullet, so a document becomes '- # Title' with its lines indented under it.
+- **impact** — A README exported with kb export is not the README; only a docs template or --format json give it back verbatim.
+- **closes** — The md codec writes a document node's text as a block in place of a bullet (nodeWrittenTextOf), with a round-trip test.
+- **node** — `01M9K1JHB4B35S6ZMCYRDGD8H3`
 
 ### GAP: kb mutation skipped saving its baseline after a report failure
 
@@ -3299,6 +3546,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a rank allocation in order.ts with bounded growth for repeated appends, proven by the plan test at thousands of siblings
 - **node** — `01M52RMD1V9BW6E27RYYSH2K5X`
 
+### GAP: reach is recognised only inside the query subset parseEdn models
+
+- **expected** — (reach ...) works in any datalog query: parseEdn keeps where-clauses it does not model (predicates, not/or, _ wildcards, 2-element patterns) and sections like :with/:keys/:limit as opaque IR the compiler emits verbatim, so the parser never has to fall a whole query back to raw.
+- **current** — Closed 2026-12-25. kb runs datalog on an engine of its own (DESIGN.md → Query layer), which reads a raw query and the IR into one Program, so (reach …) is the same clause in any query and a malformed one is refused by name. parseEdn still keeps the subset kb stores and edits; what it leaves raw is run, not lost.
+- **impact** — Tracing queries must stay inside the subset; a lineage query that also needs a function outside PREDICATES, a binding form or a :with section fails with an error that does not name the cause.
+- **closes** — An opaque clause/section kind in the IR (ir.ts) that parse.ts produces for unmodelled forms and compile.ts emits unchanged; find-type inference then treats vars bound only there as scalar.
+- **node** — `01M39X8RPQBWFVDNG77BB3ZCMH`
+
 ### GAP: RefEditor mixes candidate search, keyboard handling and rendering in 22 branches
 
 - **expected** — Ref candidate search and keyboard navigation are a hook (useRefCandidates) the editor renders from.
@@ -3434,7 +3689,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: Settings cuts a setting's name short
 
 - **expected** — A setting in Settings shows its whole name, wrapping if it must, so a family's settings read as the sentences they are (show child counts, suggest relations).
-- **current** — Fixed: the field row's name reads its wrapping from the cascade (--kb-field-name-space, nowrap unless a surface says normal) as it reads its width (--kb-field-label); Settings' rows carry kb-setting, which sets a 200px column (--kb-setting-label) and normal wrapping, so a setting's whole name shows; the outline row keeps its 120px column and cuts.
+- **current** — Fixed: the field row's name reads its wrapping from the cascade (--kb-field-name-space, nowrap unless a surface says normal) as it reads its width (--kb-field-label); the Settings page carries kb-setting once, on its root, which sets normal wrapping for every row on it and, where the screen is wide, a 200px column (--kb-setting-label), so a setting's whole name shows; the outline row keeps its 120px column and cuts.
 - **impact** — A setting cannot be read without hovering or opening it, and a family has to choose short names to fit a column meant for another place.
 - **closes** — The field row takes its name column's width from where it is drawn: the full name in Settings, wrapped if it must; the outline row keeps its column.
 - **node** — `01M7F9300H9FDW5BGCBVQQFTXW`
@@ -3553,6 +3808,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A second atlas page (a texture array) or painting overflow cells on demand, with a test that a graph past the capacity draws every bullet from its own cell.
 - **node** — `01M3FNF3PFQA9J4XM76G3K7P9A`
 
+### GAP: the 3D gizmo shows over a locked selection
+
+- **expected** — What the selection shows follows what may be done to it: a locked item shows no transform gizmo, as 2D shows it no resize handles.
+- **current** — The 3D stage shows the gizmo over any selection (canvas-3d-stage.tsx setGizmo); the gesture refuses to move a locked item, so the gizmo is inert.
+- **impact** — The gizmo offers a move that does nothing, which reads as a bug.
+- **closes** — The gizmo choice derived from the selection's locked members, one rule shared with 2D's handles.
+- **node** — `01M53H6ZWR6F960M40021EF9SW`
+
 ### GAP: the Android capture app is built and tested by no gate
 
 - **expected** — apps/android is held by a check like every package: CI (or the pre-commit chain when apps/android is staged) runs gradle testDebugUnitTest and assembleDebug in nix develop .#android, so a change that breaks the receiver goes red.
@@ -3560,6 +3823,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — The phone app can stop building, or its payload drift from the capture contract, with every gate green.
 - **closes** — A CI job (Linux, no macOS runner needed) running the two Gradle tasks in the android dev shell, and a docs/ci.md row for apps/android.
 - **node** — `01M7QTAHN8YW57M1R1XYGRBSZ8`
+
+### GAP: the breadcrumbs over the Gliding backdrops miss AA contrast on Linux, in dark under the shadow head
+
+- **expected** — Each crumb keeps 4.5:1 over every backdrop at its strongest, on every system kb runs on (DESIGN-UI.md → The head's top row reads over a backdrop).
+- **current** — Fixed: one halo of the page's own ground (--halo in tokens.css) stands behind every word over a backdrop, breadcrumbs included; all 48 cases of head-band-contrast.e2e.ts pass on Linux.
+- **impact** — A person on Linux with one of the two backdrops at Vivid reads a faint Home crumb in dark, and no check says so.
+- **closes** — A halo or art that keeps 4.5:1 whatever the font, and the spec run on Linux too (or with one bundled font on both).
+- **node** — `01MAMS0FZQ6D4M5ENESWK9W31K`
 
 ### GAP: the browser UI cannot carry approval for an action
 
@@ -3682,6 +3953,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The stage's depth of field (StageOptions.focus, @kb/scene-gpu focus.ts): a circle of confusion from view depth through the stage's projection, a two-stroke gather drawn before the bloom; opt-in per backdrop, Astral's compositions naming their focus (Mechanism.focus).
 - **node** — `01M69H80QY694GT75AM2PWPSZX`
 
+### GAP: the graph legend overlays a renderer that cannot pan
+
+- **expected** — A renderer that cannot move its content (treemap: no zoom, no pan) lays out around the legend, so an open legend covers nothing for good
+- **current** — Fixed: the graph's frame publishes the room its toolbar and legend leave (graph-room.ts), and the treemap, which cannot be panned, lays out in it.
+- **impact** — On the treemap the top-left tile is hidden behind an open legend until the user folds it
+- **closes** — The canvas frame hands a non-panning renderer the legend's box as an inset its layout avoids, one rule over capabilitiesFor; folding at first was tried and dropped because the render suite pins the legend open over the treemap
+- **node** — `01M3F6FR67AC4JT3D66G7J0915`
+
 ### GAP: the graph query-error chip colours itself with Tailwind amber instead of the warning token
 
 - **expected** — The chip reads the design system's warning colour (bg-warning/10 text-warning), like every other status surface, so a design-system swap re-colours it.
@@ -3690,6 +3969,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Replace the three classes with the warning token. That is a visible colour change, so it lands as its own commit outside the no-visual-change token restructure (wave 2026-09-24 f1).
 - **rule** — Design tokens: no bypass
 - **node** — `01M3AD9BRB1C5YMJFDQC1MDAFA`
+
+### GAP: the graph's node cap keeps tag hubs and drops the nodes they join
+
+- **expected** — With many tags and the Type or All reference fields edge kinds on, the graph's max-nodes cap keeps a picture that still shows relations: the nodes and the edges between them, a tag hub only with the nodes it joins.
+- **current** — applyMaxNodesCap (graph-ui/src/graph-lens.ts) keeps the maxNodes (500 by default) highest-degree nodes. Since tags are drawn as nodes (ux/tags-visible), every tagged node gets a tag edge, so the tags are the highest-degree nodes: a stress check found the cap kept only tag hubs and dropped the nodes they join, so the picture had no edges.
+- **impact** — On a large store with many tags, turning on Type or All reference fields shows a cloud of unconnected tag nodes instead of a graph, and the dropped count gives no hint why.
+- **closes** — The cap ranks by something that keeps edges (for example keep a node only with neighbours, or count a tag edge less than a content edge), or tag edges collapse into a tag's colour once the cap applies; a graph-lens test with more tags than the cap pins it.
+- **node** — `01M80WQRH65A6A8JT5JQCMS76K`
 
 ### GAP: the JSONL tx tail is not atomic with the node write
 
@@ -3918,6 +4205,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Widen WsLike to {addEventListener, removeEventListener, send, close} and update every injected fake (api/live.test.ts and the ws tests). That is a test-double contract change across the package, not a mechanical edit, so it needs its own commit.
 - **node** — `01M1MHKS8EV3DD378TZSX44EJG`
 
+### GAP: theme head art meets the breadcrumbs in a narrow head
+
+- **expected** — Theme art drawn in a page head (Transistor OVC terminal, ZZZ broadcast sign) is composed for the head with its breadcrumbs inside the space, so in a narrow head it keeps the head band clear as it does in a wide one
+- **current** — Fixed: the narrow heads of Broadcast, Hollow, OVC and Bunker are composed below the crumb row (minSpace), measured in pictures at 390px.
+- **impact** — In a side panel or on a phone, the top of that art is hidden behind the breadcrumbs scrim; the breadcrumbs stay readable
+- **closes** — Recompose those themes narrow-head art below the head band (or let a backdrop presentation reserve the band), checked by a narrow-width screenshot per theme
+- **node** — `01M7355M039ESNZV6N85EV8BQ2`
+
 ### GAP: three corner radii (2px, 3px, 5px) sit off the radius scale
 
 - **expected** — Every corner radius is a step derived from the design system's --radius, so a swap re-rounds everything.
@@ -3926,6 +4221,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Map each onto a step (xs 4px or sm 6px, a 1-2px visible change), or add a step if the size is a real role. That is a visible change, so it lands outside the no-visual-change token restructure (wave 2026-09-24 f1).
 - **rule** — Design tokens: no bypass
 - **node** — `01M3AF8G4N9JHJB8YYEWF8F5SZ`
+
+### GAP: translucent text (text-foreground/N) is outside the contrast guard
+
+- **expected** — Every text colour the UI paints, translucent ones included, is either held to AA on its composited ground by the contrast guard (tools/kb/packages/app/ui/src/lib/design-systems.test.ts) or declared as decorative (placeholder, disabled, ornament) with the 3:1 non-text floor where it is UI.
+- **current** — Fixed: four named inks (--foreground, --muted-foreground, --faint-foreground, --mark-foreground) stand in every design system's sheet and in DESIGN-UI.md (Inks); the contrast guard measures every ink as it is painted on its ground, words at 4.5:1 and marks at 3:1; and design-tokens/no-raw-design-value refuses text-<colour>/N.
+- **impact** — Secondary labels, hints and counts set in translucent foreground can sit below AA in any design system without anything going red.
+- **closes** — Classify the translucent text roles (a small set of named text tokens, e.g. subtle and faint, in place of ad-hoc /N steps), hold each to its threshold in the guard, and retire the raw /N text utilities.
+- **node** — `01M3BEJDX4YP2DPHSCFS66NZK1`
 
 ### GAP: turning a node into a query matches every node in the store
 
@@ -3960,6 +4263,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — An extra unsupervised kb ui can be left running over the root; neither data nor security is affected (both serve the same root on loopback, the guard applies to both).
 - **closes** — A generic pidfile lock with a home both store-jsonl (its nodes write lock) and runtime may import (not infrastructure: infra cannot import infra), e.g. a backend contract-layer package; KbRoots.serve holds it around the re-check and the spawn.
 - **node** — `01M545PFJ3285JNXYHKVCM50Z7`
+
+### GAP: two tabs editing the same row overwrite each other silently
+
+- **expected** — a node.update carries the text it was edited from (its base), and the server refuses one whose node changed since; the tab then shows the row as changed elsewhere, takes the server's text, and the person's unsaved words are offered back, never lost silently
+- **current** — Closed by what a call saw (DESIGN.md → Action registry → What a call saw). Every write the page makes says a digest of the text of each node it edits, of each value the fields it changes held, and of each node it deletes (`asSeen` in packages/app/ui/src/session/runtime.ts), and the commit refuses one that would take another text, value or node (`persistPlannedEffect`). The tab shows the server's text or value, and a toast says the write was not saved and holds the words to be copied. The store contract proves it over both backends (packages/app/test-kit/src/seen-contract.ts), and tests-render/server-away.e2e.ts in two writers' browser.
+- **impact** — Words typed in one tab can be lost when another tab submits an overlapping edit from older text. Neither writer is told which words were lost. A row deleted elsewhere is different because its push is refused and shown as Not saved.
+- **closes** — the node.update contract change: a base (text or revision) on the input, a conflict failure from the server when it moved, and the page taking the server's text into a focused row with a visible conflict; then a two-tab browser test that types in the same focused row from both
+- **node** — `01M6HA0JJJDSFSJ3FPW8M8QC5K`
 
 ### GAP: TxTail allocates a rev outside the store's exclusion for virtual transactions
 

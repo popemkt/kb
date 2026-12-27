@@ -16,13 +16,16 @@ import type { ActionInvocation, ActionReceipt, DecidedEntry, WireNode } from "@k
 import type { CommandTarget, NodeCommandListing, PaletteSurface } from "./lib/command-point";
 import type { NodeTextPort } from "./components/node-text-port";
 import type { RefLook } from "./lib/md-edit";
+import { asInstance } from "./lib/dom";
 import type { PageGraphPort } from "./lib/page-graph";
+import { focusIsFree, focusPageIn } from "./lib/page-keyboard";
 import type { PageWrites } from "./lib/page-writes";
 import type { PaneScreenPort } from "./lib/pane-screen";
 import { currentService } from "./lib/plugins.ts";
 import type { PageEvents } from "./lib/page-activity.ts";
 import type { Appearance, Prefs } from "./lib/theme";
 import type { OutlineNode } from "./lib/types";
+import { nothingHovers } from "./lib/viewport";
 import type { HostedFrame, SandboxEvents, SandboxPorts, SandboxRun } from "./sandbox";
 import type { KeyCatalog } from "./lib/tag-opening";
 
@@ -65,9 +68,11 @@ export interface BrowserHost extends NodeTextPort {
     readonly ids: () => ReadonlySet<string>;
     readonly toggle: (nodeId: string) => void;
   };
-  /** The frame whose filter popover is open, if any, and how to open one or close it. */
-  readonly viewSettingsFrame: () => string | null;
-  readonly setViewSettingsFrame: (frameId: string | null) => void;
+  /** Which frames' view toolbars a person showed or hid, and how to show or hide one. */
+  readonly viewToolbars: {
+    readonly chosen: () => Readonly<Record<string, boolean>>;
+    readonly show: (frameId: string, shown: boolean) => void;
+  };
   /** Whether the node palette is open (`setNodePaletteOpen` opens and closes it). */
   readonly nodePaletteOpen: () => boolean;
   /** The picker step the node palette was opened at, or null for its commands. */
@@ -82,6 +87,10 @@ export interface BrowserHost extends NodeTextPort {
   ) => readonly NodeCommandListing[];
   /** Start editing a node's text in one instance, with the caret at `cursorPos`. */
   readonly activateNode: (nodeId: string, cursorPos?: number, instanceKey?: string) => void;
+  /** Open every row above each of these nodes, so each is drawn. */
+  readonly expandAncestors: (...nodeIds: readonly string[]) => void;
+  /** The focused pane: the one a navigation moves, whose page the keyboard is on. */
+  readonly focusedPane: () => string;
   /** Send a pane to a path. */
   readonly navigatePane: (pane: string, path: string) => void;
   /**
@@ -108,16 +117,35 @@ export interface BrowserHost extends NodeTextPort {
   /**
    * Called whenever the page reads the server's manifest again: the server
    * composed something new, as when an extension is installed, trusted,
-   * switched or removed. What the server reports of its extensions
-   * (`extension.list`) is read again then.
+   * switched or removed.
    */
   readonly subscribeManifest: (listener: () => void) => () => void;
+  /**
+   * A reading of what the server composed, such as what it reports of its
+   * extensions (`extension.list`). `ask` reads it now, and only the latest
+   * asking is published. From `follow` until the stop it returns, it is read
+   * again whenever the page reads the manifest again, and, while the last
+   * answer `failed`, when kb is back (DESIGN-UI.md → Delivery). `read` never
+   * rejects: an answer says that it failed.
+   */
+  readonly serverReading: <A>(
+    read: () => Promise<A>,
+    publish: (answer: A) => void,
+    failed: (answer: A) => boolean,
+  ) => { readonly ask: () => Promise<void>; readonly follow: () => () => void };
   /**
    * The actions the server's manifest lists for the page's own calls, each
    * with what is decided about them (`kb.manifest`); null while no server
    * has answered. Read again when `subscribeManifest` calls.
    */
   readonly actions: () => readonly DecidedEntry[] | null;
+  /**
+   * What this page serves extensions, by the specifier a page half imports
+   * it with (`HOST_MODULES`): the very objects a half gets, so what one can
+   * reach is read from them rather than listed again. They load with the
+   * first ask.
+   */
+  readonly servedModules: () => Promise<Readonly<Record<string, unknown>>>;
   /** Where a view reports what it shows for its pane (`usePaneScreen`). */
   readonly screen: PaneScreenPort;
   /** The page's end of the sandbox bridge (DESIGN.md → Sandbox). */
@@ -157,9 +185,21 @@ export function browserHost(): BrowserHost {
  */
 export function keepEditing(nodeId: string, caret: number): void {
   const resume = () => {
-    const held = document.activeElement;
-    if (held === null || held === document.body) browserHost().activateNode(nodeId, caret);
+    if (focusIsFree(document.activeElement)) browserHost().activateNode(nodeId, caret);
   };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(resume);
   else resume();
+}
+
+/**
+ * The person asked for the page a navigation just opened in the focused pane,
+ * from something outside it (a sidebar row): the keyboard goes there with
+ * them. A page still on its way takes it when it is drawn, the focus being
+ * nowhere by then.
+ */
+export function followToPage(): void {
+  if (nothingHovers()) return;
+  const pane = CSS.escape(browserHost().focusedPane());
+  if (focusPageIn(document.querySelector(`[data-pane="${pane}"]`))) return;
+  asInstance(document.activeElement, HTMLElement)?.blur();
 }

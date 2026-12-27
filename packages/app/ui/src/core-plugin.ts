@@ -4,7 +4,7 @@
  * of the roles it owns: `ui.capture-target` answers the top level,
  * `ui.landing` stays home and `ui.date-target` leads nowhere. A family that
  * replaces one (days) is elected over it. It owns the page's own key
- * context, `core.page`, with ⌘K (`page-keys`), and reads every key
+ * context, `core.page`, with ⌘K (`App.tsx` answers it), and reads every key
  * context's keymap whenever the page kernel moves, so a binding a keymap
  * refuses is told when it arrives (`tellKeymaps`).
  */

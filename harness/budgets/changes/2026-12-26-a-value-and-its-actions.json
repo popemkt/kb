@@ -1,0 +1,8 @@
+{
+  "reason": "The row that draws a value: its remove hangs on the chip and has a target of its own, its add keeps its place inside the column; a tag page's fields read their kind; the / menu carries each command's icon; a colour's button is larger than its colour (DESIGN-UI.md → Outline layout, Field values).",
+  "raise": {
+    "page-eager": {
+      "bytes": 427
+    }
+  }
+}

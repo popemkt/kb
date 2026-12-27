@@ -86,12 +86,19 @@ describe("NodeRow focus follows selection (component)", () => {
     // Arrow down: the selection moves to b while a still holds focus.
     act(() => root.render(pair("b")));
     expect(dom.document.activeElement).toBe(rowOf("b"));
-    act(() => {
-      dom.document.activeElement.dispatchEvent(
-        new dom.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-      );
-    });
-    expect(clicked).toEqual(["b"]);
+    const enter = () =>
+      act(() => {
+        dom.document.activeElement.dispatchEvent(
+          new dom.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+        );
+      });
+    // The selected row's Enter is the selection's (it edits): the row does not take it.
+    enter();
+    expect(clicked).toEqual([]);
+    // A row the focus reached unselected is activated by it.
+    act(() => rowOf("a").focus());
+    enter();
+    expect(clicked).toEqual(["a"]);
   });
 
   it("never takes focus from an element outside the row", () => {

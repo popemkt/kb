@@ -8,9 +8,12 @@ import {
   SYSTEM_IDS,
   chipTagsOf,
   fieldShowOf,
-  nodeName,
+  fieldsInOrder,
+  goneMention,
+  isDocumentOf,
+  refName,
+  refStateOf,
   nodeWrittenTextOf,
-  pinnedFirst,
   selectionRoots,
   shownWalk,
   typeRefsOf,
@@ -37,45 +40,56 @@ export interface ProjectOptions {
 }
 
 /** One item's parts, before its line in tree order is known. */
-type Parts = Pick<OutlineItem, "text" | "tags" | "fields">;
+type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** A node's name where a person reads it, its id when it has none. */
-const named = (id: NodeId, nodeOf: OutlineGraph["nodeOf"]): string => nodeName(id, nodeOf) || id;
-
-/** The fields a node holds, in their order, less its kinds (`sys.f.type`, written as tags). */
-function heldFields(node: NodeLike): [NodeId, NodeLike["props"][string]][] {
-  return Object.entries(node.props).filter(
-    ([field, values]) => field !== SYSTEM_IDS.typeField && values.length > 0,
-  );
+/** The fields a node holds, in the order fields are listed in, less its kinds (`sys.f.type`, written as tags). */
+function heldFields(
+  node: NodeLike,
+  nodeOf: OutlineGraph["nodeOf"],
+): [NodeId, NodeLike["props"][string]][] {
+  return fieldsInOrder(node, nodeOf).flatMap((field) => {
+    const values = node.props[field] ?? [];
+    return field === SYSTEM_IDS.typeField || values.length === 0 ? [] : [[field, values]];
+  });
 }
 
 /** What a person reads of a row: the node it shows, its words as written out, its chips and the fields it draws. */
-// GAP [[01M9K1JHB4B35S6ZMCYRDGD8H3]] the md codec writes a document as an outline bullet
 function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: boolean): Parts {
   const { nodeOf } = nodes;
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
-  if (!withMarks) return { text, tags: [], fields: [] };
-  const drawn = heldFields(shown).filter(
+  const document = isDocumentOf(shown, nodeOf);
+  if (!withMarks) return { text, document, tags: [], fields: [] };
+  const isGone = (id: NodeId): boolean => refStateOf(id, nodeOf) === "gone";
+  const drawn = heldFields(shown, nodeOf).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );
   return {
     text,
-    tags: chipTagsOf(shown, nodeOf).map((tag) => named(tag, nodeOf)),
-    fields: pinnedFirst(drawn, ([field]) => field, nodeOf).map(([field, values]) => ({
+    document,
+    // The word "deleted" would read back as the name of a tag or a field, so
+    // a deleted tag is left out and a deleted field, which holds values, is
+    // written by its id.
+    tags: chipTagsOf(shown, nodeOf).flatMap((tag) => (isGone(tag) ? [] : [refName(tag, nodeOf)])),
+    fields: drawn.map(([field, values]) => ({
       line: 0,
-      name: named(field, nodeOf),
-      values: values.map((value) => ({ line: 0, raw: valueSource(value) })),
+      name: isGone(field) ? field : refName(field, nodeOf),
+      values: values.map((value) => ({
+        line: 0,
+        raw: value.t === "ref" && isGone(value.v) ? goneMention(value.v) : valueSource(value),
+      })),
     })),
   };
 }
 
 /** A row as stored: its own text, every kind it declares, every field it holds, all by id. */
-function source({ row }: ShownRow<NodeLike>, withMarks: boolean): Parts {
-  if (!withMarks) return { text: row.text, tags: [], fields: [] };
+function source({ row }: ShownRow<NodeLike>, { nodeOf }: OutlineGraph, withMarks: boolean): Parts {
+  const document = isDocumentOf(row, nodeOf);
+  if (!withMarks) return { text: row.text, document, tags: [], fields: [] };
   return {
     text: row.text,
+    document,
     tags: typeRefsOf(row),
-    fields: heldFields(row).map(([field, values]) => ({
+    fields: heldFields(row, nodeOf).map(([field, values]) => ({
       line: 0,
       name: field,
       values: values.map((value) => ({ line: 0, raw: valueSource(value) })),
@@ -108,7 +122,7 @@ export function outlineOfNodes(
     const at = line;
     const parts =
       options.names === "ids"
-        ? source(row, options.fieldsAndTags)
+        ? source(row, nodes, options.fieldsAndTags)
         : reading(row, nodes, options.fieldsAndTags);
     return {
       line: at,

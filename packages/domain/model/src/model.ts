@@ -32,6 +32,9 @@ export type PropValue =
   | { t: "date"; v: string }
   | { t: "ref"; v: NodeId };
 
+/** Whether two values are one: the same kind, holding the same. */
+export const sameValue = (a: PropValue, b: PropValue): boolean => a.t === b.t && a.v === b.v;
+
 /** Everything is a node — fields and tags included. */
 export interface KbNode {
   id: NodeId;
@@ -167,6 +170,8 @@ export const SYSTEM_IDS = {
   cmdDebugShowFields: "sys.cmd.debug-show-fields",
   cmdExpandAll: "sys.cmd.expand-all",
   cmdCollapseAll: "sys.cmd.collapse-all",
+  cmdUndo: "sys.cmd.undo",
+  cmdRedo: "sys.cmd.redo",
   cmdGoBack: "sys.cmd.go-back",
   cmdGoForward: "sys.cmd.go-forward",
   /**
@@ -385,6 +390,11 @@ export const SYSTEM_IDS = {
    */
   designSystemField: "sys.f.design-system",
   /**
+   * How far the page's words stand from its ground (`text-contrast.ts`): a
+   * ref to one of its field's children. A setting of core's node.
+   */
+  textContrastField: "sys.f.text-contrast",
+  /**
    * How many backups of this store a machine keeps (DESIGN.md → Storage →
    * Backups): a number, a setting of core's node; unset is the default.
    */
@@ -431,6 +441,16 @@ export const SYSTEM_IDS = {
 } as const;
 
 /**
+ * The names of the lists kb files a person's own nodes in. The seed writes
+ * them, and a write that files a node in one the person deleted makes it
+ * again under its name.
+ */
+export const LIST_NAMES = {
+  [SYSTEM_IDS.pinnedRoot]: "Pinned",
+  [SYSTEM_IDS.viewsList]: "Views",
+} as const;
+
+/**
  * The states a migration's record goes through: previewed, applied, then
  * verified or failed, then kept or rolled back. A rolled-back migration is
  * offered again, as one never run is.
@@ -460,19 +480,37 @@ export function isSysPrefixed(id: string): boolean {
   return id.startsWith("sys.");
 }
 
-/** A ULID as {@link freshId} mints one: 26 Crockford base-32 characters. */
-const ULID_SHAPE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-/** A reserved id under `sys.`: dot-separated words, nothing prose has between them. */
-const SYS_SHAPE = /^sys\.[\w.-]+$/;
+/**
+ * A ULID as {@link freshId} mints one, 26 Crockford base-32 characters,
+ * alone or after the word kb puts before a node's id to name one it makes
+ * for that node (`view.<id>`).
+ */
+const ULID_SHAPE = /^(?:[a-z]+\.)*[0-9A-HJKMNP-TV-Z]{26}$/;
+/**
+ * A reserved id under `sys.`: words joined by dots, and by the `:` and the
+ * escaped `%3A` a key binding's id holds; nothing prose has between them.
+ */
+const SYS_SHAPE = /^sys\.[\w.:%-]+$/;
 const RESERVED: ReadonlySet<string> = new Set(Object.values(SYSTEM_IDS));
 
 /**
- * Whether `text` has the shape of a {@link NodeId}: a ULID {@link freshId}
- * mints, a `sys.` id, or one of the {@link SYSTEM_IDS}. Shape only: whether
- * such a node exists is the store's to say.
+ * Whether `text` can only be a {@link NodeId} kb mints: a ULID, alone or after
+ * a word, or a `sys.` id. Asked of text that is as often a label, where the
+ * reserved ids that are words too (`pinned`, `views`) are words.
+ */
+export function isPlainlyNodeId(text: string): boolean {
+  return ULID_SHAPE.test(text) || SYS_SHAPE.test(text);
+}
+
+/**
+ * Whether `text` has the shape of a {@link NodeId} kb mints:
+ * {@link isPlainlyNodeId}, or one of the {@link SYSTEM_IDS}.
+ * A node may be given any other id, so what is stored as a reference is one
+ * whatever its shape; this tells an id only where text may hold either.
+ * Shape only: whether such a node exists is the store's to say.
  */
 export function isNodeIdShaped(text: string): boolean {
-  return ULID_SHAPE.test(text) || SYS_SHAPE.test(text) || RESERVED.has(text);
+  return isPlainlyNodeId(text) || RESERVED.has(text);
 }
 
 /**
@@ -532,7 +570,9 @@ export interface ClockSample {
 /**
  * TIME OWNER, for synchronous readers — a sampler over the `Clock` and the
  * `DateTime.CurrentTimeZone` in scope when it is made (the host's own zone
- * when none is provided); each call is one {@link ClockSample}. A host that
+ * when none is provided, read with the first sample and kept: naming it takes
+ * milliseconds, which a sampler nobody calls does not spend); each call is
+ * one {@link ClockSample}. A host that
  * builds a query index inside Effect yields this and hands the sampler over,
  * so the index never reads a wall clock of its own and the harness's `Clock`
  * pins it.
@@ -540,8 +580,11 @@ export interface ClockSample {
 export const clockSampler: Effect.Effect<() => ClockSample> = Effect.gen(function* () {
   const clock = yield* Clock.Clock;
   const zone = yield* Effect.serviceOption(DateTime.CurrentTimeZone);
-  const timeZone = DateTime.zoneToString(Option.getOrElse(zone, DateTime.zoneMakeLocal));
-  return () => ({ nowMs: clock.currentTimeMillisUnsafe(), timeZone });
+  let timeZone: string | undefined;
+  return () => ({
+    nowMs: clock.currentTimeMillisUnsafe(),
+    timeZone: (timeZone ??= DateTime.zoneToString(Option.getOrElse(zone, DateTime.zoneMakeLocal))),
+  });
 });
 
 /**

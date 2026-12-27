@@ -7,8 +7,8 @@ import {
   type NodeMap,
   type PickerCandidate,
   type SchemaIndex,
+  recentPicks,
 } from "@kb/ui-sdk";
-import { recentPicks } from "./picker-recency";
 
 /** What a candidate refused for closing a cycle is noted with. */
 const WOULD_CYCLE = "would cycle";
@@ -43,7 +43,7 @@ export function fieldTargetsOf({
   return orderCandidates(nodeCandidates(pool, { allowed }), {
     declared: declaresOptionSet(fieldNode) ? fieldNode?.children : undefined,
     recent: recentPicks(fieldId),
-    uses: refUses(outline, fieldId),
+    uses: refUses(outline.values(), fieldId),
   }).map((candidate) =>
     // Only adding is refused: a value already held stays checked and can be
     // taken back, however the cycle came to be.

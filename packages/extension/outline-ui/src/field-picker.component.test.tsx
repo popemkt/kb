@@ -9,12 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { present, fieldTypeValue, SYSTEM_IDS } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
 import type { WireNode } from "@kb/contracts";
-import {
-  answersOver,
-  DatascriptIndex,
-  installDomGlobals,
-  type InstalledDom,
-} from "@kb/ui-test-kit";
+import { answersOver, GraphIndex, installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import {
   derivedWith,
   fieldContextOf,
@@ -100,7 +95,7 @@ const show = (v: PropValue) => (v.t === "ref" ? v.v : JSON.stringify(v));
 function freshContextOf(graph: WireNode[]): FieldContext {
   const nodes = wireToOutlineMap(graph);
   const schema = schemaOfGraph(nodes);
-  const index = new DatascriptIndex(graph, { derived: derivedWith({}) });
+  const index = new GraphIndex(graph, { derived: derivedWith({}) });
   const queries = answersOver(index);
   return fieldContextOf({ schema, nodes, queries });
 }
@@ -305,12 +300,12 @@ describe("FieldPicker", () => {
     expect(container.querySelector('[aria-disabled="true"]')).toBeNull();
   });
 
-  it("filters fuzzily, marks what matched, and offers to create the rest", async () => {
+  it("filters by the words typed, marks what matched, and offers to create them before a guess", async () => {
     await open("f.status", handle([], true), "do");
     const marks = [...container.querySelectorAll('[data-picker-match="true"]')].map(
       (m) => m.textContent,
     );
-    expect(rows().map((r) => r.text)).toEqual(["Doing", "Done", "Todo", "Create option “do”"]);
+    expect(rows().map((r) => r.text)).toEqual(["Doing", "Done", "Create option “do”", "Todo"]);
     expect(marks.slice(0, 2)).toEqual(["Do", "Do"]);
   });
 

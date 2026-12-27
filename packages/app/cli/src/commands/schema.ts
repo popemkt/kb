@@ -1,7 +1,7 @@
 /** `kb field`, `kb tag` and `kb ontology`: the nodes that shape the others. */
 import type { Command } from "commander";
 import { Effect } from "effect";
-import { FIELD_TYPES, SYSTEM_IDS, resolveFieldId, resolveTagId } from "@kb/model";
+import { FIELD_TYPES, SYSTEM_IDS, resolveFieldIn, resolveTagIn } from "@kb/model";
 import { collect, kbAction, runPlanEffect, type IdOpts } from "../command.ts";
 import {
   mapFieldDefine,
@@ -39,8 +39,8 @@ export function schemaCommands(program: Command): void {
     .action(
       kbAction((ctx, globals, [fieldName, type]: [string, string]) =>
         Effect.gen(function* () {
-          const fieldId = resolveFieldId(ctx.nodes, fieldName);
-          const node = ctx.nodes.find((n) => n.id === fieldId);
+          const fieldId = resolveFieldIn(ctx.index.stored, fieldName);
+          const node = ctx.index.stored.get(fieldId);
           // Props are multi-valued and set appends, so the prior value has to
           // be unset explicitly — whichever form it was stored in.
           const previous = node?.props[SYSTEM_IDS.fieldTypeField]?.[0];
@@ -56,8 +56,8 @@ export function schemaCommands(program: Command): void {
     .action(
       kbAction((ctx, globals, [fieldName, tag]: [string, string]) =>
         Effect.gen(function* () {
-          const fieldId = resolveFieldId(ctx.nodes, fieldName);
-          const tagId = resolveTagId(ctx.nodes, tag);
+          const fieldId = resolveFieldIn(ctx.index.stored, fieldName);
+          const tagId = resolveTagIn(ctx.index.stored, tag);
           return yield* runPlanEffect(ctx, mapFieldTarget({ fieldId, tagId }), globals);
         }),
       ),
@@ -70,8 +70,8 @@ export function schemaCommands(program: Command): void {
     .action(
       kbAction((ctx, globals, [fieldName, edn]: [string, string]) =>
         Effect.gen(function* () {
-          const fieldId = resolveFieldId(ctx.nodes, fieldName);
-          const node = ctx.nodes.find((n) => n.id === fieldId);
+          const fieldId = resolveFieldIn(ctx.index.stored, fieldName);
+          const node = ctx.index.stored.get(fieldId);
           const prev = node?.props[SYSTEM_IDS.targetQueryField]?.[0];
           const previous = prev?.t === "str" ? { t: "str" as const, v: prev.v } : undefined;
           return yield* runPlanEffect(

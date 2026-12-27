@@ -6,12 +6,12 @@
  * them by its plugin being loaded here.
  */
 import { Effect } from "effect";
-import { makeKernel, syncPlugins } from "@kb/plugin";
+import { makeKernel } from "@kb/plugin";
 import { GraphThemePoint, graphThemesPlugin, type GraphTheme } from "./graph-themes";
 
 function contributedThemes(): readonly GraphTheme[] {
   const kernel = makeKernel({ host: "page" });
-  Effect.runSync(syncPlugins(kernel, [graphThemesPlugin]));
+  Effect.runSync(kernel.sync([graphThemesPlugin]));
   return kernel.contributions(GraphThemePoint).map(({ value }) => value);
 }
 

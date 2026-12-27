@@ -4,7 +4,7 @@
  * day, week or year no period, and leaves every other update as given.
  */
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, type KbNode } from "@kb/model";
+import { StoreState, SYSTEM_IDS, type KbNode } from "@kb/model";
 import { DAYS_IDS } from "../src/ids";
 import { untaggedInput } from "../src/untag";
 
@@ -29,8 +29,8 @@ const NODES: KbNode[] = [
   }),
   node("plain", "plain", tagged("t.note")),
 ];
-const byId = new Map(NODES.map((n) => [n.id, n]));
-const untag = (input: unknown) => untaggedInput(input, NODES, (id) => byId.get(id));
+const stored = StoreState.of(NODES);
+const untag = (input: unknown) => untaggedInput(input, stored, (id) => stored.get(id));
 
 const KEY_UNSET = { field: DAYS_IDS.keyField };
 

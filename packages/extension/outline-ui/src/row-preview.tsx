@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 import { Result } from "effect";
 import type { NodeId } from "@kb/model";
 import { ignoreReport, paramsFromProps } from "@kb/views";
-import { indentStyle, OutlineLine, usePane, ViewSlot } from "@kb/ui-sdk";
+import { indentStyle, OutlineLine, usePane, ViewSlot, useRowTab } from "@kb/ui-sdk";
 import { releaseOutlineKeyboard } from "./outline.store";
 import { openIn, type RowOpening } from "./row-opening";
 
@@ -63,6 +63,7 @@ export function RowPreview({
   readonly depth: number;
 }) {
   const pane = usePane();
+  const tab = useRowTab();
   const [box, seen] = useSeen();
   if (!opening.shown.preview) return null;
   const params = paramsFromProps(opening.key, {}, nodeId, ignoreReport);
@@ -96,7 +97,7 @@ export function RowPreview({
             role="group"
             aria-label={`${opening.label} preview`}
             className="relative w-fit max-w-full"
-            onFocus={releaseOutlineKeyboard}
+            onFocus={() => releaseOutlineKeyboard(nodeId)}
           >
             {slot}
           </div>
@@ -109,10 +110,10 @@ export function RowPreview({
       <div
         ref={box}
         role="button"
-        tabIndex={0}
+        tabIndex={tab}
         aria-label={`Open in ${opening.label}`}
         title={`Open in ${opening.label}`}
-        className="relative w-full cursor-pointer overflow-hidden rounded-md border border-border bg-foreground/[0.02] outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        className="relative w-full cursor-pointer overflow-hidden rounded-md border border-border bg-foreground/[0.02]"
         style={{ height: opening.settings.height }}
         onClick={open}
         onKeyDown={(e) => {

@@ -28,6 +28,25 @@ const wire = (id: string, text: string) => ({
   updatedAt: "2026-08-08T00:00:00.000Z",
 });
 
+/** The main pane's outline on screen, until the answer is called. */
+function mountMainOutline(): () => void {
+  setOutlineHost("tree", { root: null, chain: [], open: null });
+  return () => setOutlineHost("tree", null);
+}
+
+/** A row under a field definition: in the graph, and in no row of home. */
+function underField(): void {
+  const field = present(
+    useGraphStore.getState().wireNodes.find((n) => n.id === "field.status"),
+    "field.status",
+  );
+  useGraphStore
+    .getState()
+    .applyTx([{ ...field, children: ["n.under-field"] }, wire("n.under-field", "hidden")], [], {
+      rev: 2,
+    });
+}
+
 /** Every notification any reader of the outline can get, as what it then sees. */
 function watch(look: () => void): () => void {
   const offs = [
@@ -43,6 +62,7 @@ function watch(look: () => void): () => void {
 describe("outline store (WireNode adaptation)", () => {
   beforeEach(() => {
     resetOutlineStore();
+    useUiStore.setState({ toasts: [] });
   });
 
   it("hydrates forest roots under virtual workspace root (id-sorted)", () => {
@@ -70,7 +90,9 @@ describe("outline store (WireNode adaptation)", () => {
   it("resolves tags from sys.f.type refs", () => {
     seed();
     const a = present(outlineNodes().get("n.root-a"), "n.root-a");
-    expect(a.tags).toEqual([{ id: "tag.todo", name: "todo", color: expect.any(String) }]);
+    expect(a.tags).toEqual([
+      { id: "tag.todo", name: "todo", state: "live", color: expect.any(String) },
+    ]);
   });
 
   it("keeps the object of every node a transaction did not change", () => {
@@ -199,25 +221,14 @@ describe("outline store (WireNode adaptation)", () => {
     expect(rowClosed("n.root-b")).toBe(true);
   });
 
-  it("zoomTo selects the first visible row under the root, never the root itself", () => {
+  it("a page opens with nothing selected, and the arrows go on from the row left", () => {
     seed();
-    useUiStore.setState({ toasts: [] });
+    useOutlineStore.getState().selectNode("n.root-b");
     useGraphStore.getState().zoomTo("n.root-a");
-    const s = useOutlineStore.getState();
-    expect(s.selectedNodeId).toBe("n.child-a1");
-    expect(s.getVisibleInstances().some((i) => i.instanceKey === s.selectedInstanceKey)).toBe(true);
-    // A typed key re-enters the selected row: an anchor that is visible, so no
-    // "not visible" toast (closing audit P1-7).
-    const selected = s.selectedNodeId;
-    if (selected !== null) s.activateNode(selected, 0, s.selectedInstanceKey ?? undefined);
-    expect(useOutlineStore.getState().activeNodeId).toBe("n.child-a1");
-    expect(useUiStore.getState().toasts).toEqual([]);
-  });
-
-  it("zoomTo a leaf selects nothing", () => {
-    seed();
-    useGraphStore.getState().zoomTo("n.child-a1");
     expect(useOutlineStore.getState().selectedNodeId).toBeNull();
+    useGraphStore.getState().zoomHome();
+    expect(useOutlineStore.getState().selectedNodeId).toBeNull();
+    expect(useOutlineStore.getState().restingKey).toBe(rowKey("n.root-b"));
   });
 
   it("zoomTo shows the root's breadcrumbs, and home none", () => {
@@ -280,6 +291,7 @@ describe("outline store (WireNode adaptation)", () => {
     it("preserves zoom + selection when targets survive", () => {
       seed();
       useGraphStore.getState().zoomTo("n.root-a");
+      useOutlineStore.getState().selectNode("n.child-a1");
       useGraphStore.getState().applyTx([wire("n.new", "x")], [], { rev: 2 });
       const s = useOutlineStore.getState();
       const graph = useGraphStore.getState();
@@ -289,8 +301,9 @@ describe("outline store (WireNode adaptation)", () => {
 
     it("drops the selection when the zoomed node is deleted", () => {
       seed();
-      useGraphStore.getState().zoomTo("n.root-c");
-      useGraphStore.getState().applyTx([], ["n.root-c"], { rev: 2 });
+      useGraphStore.getState().zoomTo("n.root-a");
+      useOutlineStore.getState().selectNode("n.child-a1");
+      useGraphStore.getState().applyTx([], ["n.root-a", "n.child-a1", "n.child-a2"], { rev: 2 });
       expect(useOutlineStore.getState().selectedNodeId).toBeNull();
     });
   });
@@ -322,10 +335,10 @@ describe("outline store (WireNode adaptation)", () => {
       stop();
       expect(seen.length).toBeGreaterThan(0);
       expect(seen.every(Boolean)).toBe(true);
-      expect(useOutlineStore.getState().selectedNodeId).toBeNull();
+      expect(useOutlineStore.getState().selectedNodeId).toBe("n.root-b");
     });
 
-    it("a zoom lands the selection before the root moves: never the new root with the old one", () => {
+    it("a zoom lets go of the selection before the root moves: never the new root with the old one", () => {
       seed();
       useOutlineStore.getState().selectNode("n.root-c");
       const seen: Array<[string, string | null]> = [];
@@ -335,14 +348,15 @@ describe("outline store (WireNode adaptation)", () => {
       useGraphStore.getState().zoomTo("n.root-a");
       stop();
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every(([, selected]) => selected === "n.child-a1")).toBe(true);
-      expect(seen.at(-1)).toEqual(["n.root-a", "n.child-a1"]);
+      expect(seen.every(([, selected]) => selected === null)).toBe(true);
+      expect(seen.at(-1)).toEqual(["n.root-a", null]);
     });
 
     it("a jump out of the zoom edits the row only once the page is home and the row shows", () => {
       // The jump scrolls its row into view after paint; there is no paint here.
       vi.stubGlobal("requestAnimationFrame", () => 0);
       seed();
+      const unmount = mountMainOutline();
       useGraphStore.getState().zoomTo("n.root-b");
       const seen: Array<[string, string | null, boolean]> = [];
       const stop = watch(() => {
@@ -355,6 +369,7 @@ describe("outline store (WireNode adaptation)", () => {
       });
       useOutlineStore.getState().jumpToNode("n.grandchild");
       stop();
+      unmount();
       vi.unstubAllGlobals();
       expect(seen.length).toBeGreaterThan(0);
       for (const [root, active, open] of seen) {
@@ -364,27 +379,30 @@ describe("outline store (WireNode adaptation)", () => {
       expect(seen.at(-1)).toEqual([WORKSPACE_ROOT_ID, "n.grandchild", true]);
     });
 
-    it("a jump to a row no outline shows changes nothing", () => {
+    it("a jump to a row neither the page nor home shows edits it in its parent's page", () => {
+      vi.stubGlobal("requestAnimationFrame", () => 0);
       seed();
-      // A row under a field definition, which is scaffolding: in the graph,
-      // in no outline's forest, with a collapsed parent a jump would
-      // otherwise open.
-      const field = present(
-        useGraphStore.getState().wireNodes.find((n) => n.id === "field.status"),
-        "field.status",
-      );
-      useGraphStore
-        .getState()
-        .applyTx([{ ...field, children: ["n.under-field"] }, wire("n.under-field", "hidden")], [], {
-          rev: 2,
-        });
+      const unmount = mountMainOutline();
+      underField();
       useGraphStore.getState().zoomTo("n.root-b");
-      useOutlineStore.getState().selectNode("n.root-b");
-      const expansion = useOutlineStore.getState().expansion;
       useOutlineStore.getState().jumpToNode("n.under-field");
-      expect(useGraphStore.getState().rootNodeId).toBe("n.root-b");
-      expect(useOutlineStore.getState().selectedNodeId).toBe("n.root-b");
-      expect(useOutlineStore.getState().expansion).toBe(expansion);
+      unmount();
+      vi.unstubAllGlobals();
+      expect(useGraphStore.getState().rootNodeId).toBe("field.status");
+      expect(useOutlineStore.getState().activeNodeId).toBe("n.under-field");
+      expect(useUiStore.getState().toasts).toEqual([]);
+    });
+
+    it("a jump from a page with no outline waits for the one it opens to edit the row", () => {
+      vi.stubGlobal("requestAnimationFrame", () => 0);
+      seed();
+      underField();
+      useOutlineStore.getState().jumpToNode("n.under-field");
+      expect(useGraphStore.getState().rootNodeId).toBe("field.status");
+      expect(useOutlineStore.getState().activeNodeId).toBeNull();
+      mountMainOutline()();
+      vi.unstubAllGlobals();
+      expect(useOutlineStore.getState().activeNodeId).toBe("n.under-field");
     });
 
     it("a jump to the row being edited, in another outline, leaves the page and the row as they are", () => {

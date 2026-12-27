@@ -7,7 +7,7 @@
  * `.kb-md-mark` text beside the formatted element (hidden until revealed), so
  * {@link serializeEditable} reads the string straight back and a caret offset
  * into the DOM is an offset into the string. The two exceptions are atomic:
- * a reference renders as a non-editable link carrying its whole token, so a
+ * a reference renders as a non-editable run carrying its whole token, so a
  * raw ULID never faces the caret, and a media embed's element holds no text.
  */
 import { isElementNode, isTextNode } from "./dom";
@@ -17,19 +17,29 @@ import {
   parseInlineSource,
   type InlineSeg,
   type InlineSpan,
+  type MentionReading,
 } from "@kb/model";
 import { assetSrcUrl } from "./md-inline.ts";
+import { refStateLook } from "./ref-state.ts";
 export const KB_REF_ATTR = "data-kb-ref";
 /** The id a rendered reference points at, read by click routing. */
 export const KB_REF_ID_ATTR = "data-kb-ref-id";
 
 /**
- * How a reference reads in the tree, by the id it points at. The graph is
+ * How a reference in text reads in the tree. The graph is
  * the surface's to read — this module knows none — so every surface hands
- * its look in (`refLookOf`, lib/tag-color.ts); a missing one is a compile
+ * its look in (`refLookOf`, lib/ref-look.ts); a missing one is a compile
  * error, not an unnamed or uncoloured ref.
  */
 export interface RefLook {
+  /**
+   * What its pill says, and the state of what it names (`refStateLook` draws
+   * it): the reference as written, read by `@kb/model`'s `mentionReading`.
+   */
+  readonly read: (mention: {
+    readonly id: string;
+    readonly label: string | undefined;
+  }) => MentionReading;
   /**
    * The ink its label is drawn in, or null for the default link colour.
    * Links come in two kinds and the tree tells them apart: a reference is a
@@ -37,11 +47,6 @@ export interface RefLook {
    * the graph and wears the external-link mark (`.kb-md-link`, tokens.css).
    */
   readonly ink: (id: string) => string | null;
-  /**
-   * The words its pill shows, from its label as written (`@kb/model`'s
-   * `refName`: the label, else the target's name, else the id).
-   */
-  readonly name: (id: string, label: string | undefined) => string;
 }
 
 /** The custom property a reference's ink is carried in (`.kb-md-ref`, tokens.css). */
@@ -53,6 +58,7 @@ const REF_INK_VAR = "--kb-ref-ink";
  */
 export const INLINE_TEXT_CLASSES = {
   code: "kb-md-code",
+  fence: "kb-md-pre",
   link: "kb-md-link",
   ref: "kb-md-ref",
   mark: "kb-md-mark",
@@ -106,8 +112,31 @@ function mediaNode(seg: Extract<InlineSeg, { t: "media" }>): MdNode {
   });
 }
 
+/**
+ * Fenced code, in a node's text as in a document: verbatim and monospace. kb
+ * has no highlighter, so the language is named (`data-lang`), not coloured.
+ */
+export function fenceNode(lang: string, ...lines: MdNode[]): MdNode {
+  const attrs = { class: INLINE_TEXT_CLASSES.fence, ...(lang === "" ? {} : { "data-lang": lang }) };
+  return h("pre", attrs, ...lines);
+}
+
+/**
+ * The box of the line a trailing break opens: a break opens a line only if
+ * something follows it, so a caret after it has a place to be. Ending the
+ * text, it reads back as nothing ({@link breakSource}).
+ */
+const lastLine = (text: string): MdNode[] => (text.endsWith("\n") ? [h("br", {})] : []);
+
+/** Whether `span` is fenced code nothing closes: the text's last lines are its code. */
+const isOpenFence = (span: InlineSpan | undefined): boolean =>
+  span?.seg.t === "fence" && span.close === "";
+
 /** The element a formatted segment renders as, between its marks. */
-function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): MdNode {
+function contentNode(
+  span: InlineSpan,
+  seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>,
+): MdNode {
   switch (seg.t) {
     case "bold":
       return h("strong", {}, seg.v);
@@ -115,6 +144,8 @@ function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): MdN
       return h("em", {}, seg.v);
     case "codeSpan":
       return h("code", { class: INLINE_TEXT_CLASSES.code }, seg.v);
+    case "fence":
+      return fenceNode(seg.lang, seg.v, ...(isOpenFence(span) ? lastLine(seg.v) : []));
     case "link":
       // Defense in depth: the parser already filters unsafe protocols.
       return isSafeHref(seg.href)
@@ -138,44 +169,47 @@ function contentNode(seg: Exclude<InlineSeg, { t: "text" } | { t: "ref" }>): MdN
   }
 }
 
+/**
+ * A reference's token as one atom: the caret never enters it, and it reads
+ * back as its token. It is a link while there is a node to open; one that is
+ * gone, or was words all along, is a run of the text, so a click on it is a
+ * click on the text round it.
+ */
+function refNode(token: string, seg: Extract<InlineSeg, { t: "ref" }>, refs: RefLook): MdNode {
+  const { name, state } = refs.read(seg);
+  const atom = { contenteditable: "false", [KB_REF_ATTR]: token };
+  if (state === "words") return h("span", atom, name);
+  const { attrs, said } = refStateLook(state, name);
+  const worn = { class: INLINE_TEXT_CLASSES.ref, ...atom };
+  const children = said === "" ? [name] : [name, h("span", { class: "sr-only" }, said)];
+  if (state === "gone") return h("span", { ...worn, ...attrs }, ...children);
+  const color = refs.ink(seg.id);
+  return {
+    tag: "a",
+    attrs: { ...worn, href: `#${seg.id}`, title: seg.id, [KB_REF_ID_ATTR]: seg.id, ...attrs },
+    ...(color === null ? {} : { vars: { [REF_INK_VAR]: color } }),
+    children,
+  };
+}
+
 function spanNode(span: InlineSpan, refs: RefLook): MdNode {
   const { seg } = span;
   if (seg.t === "text") return seg.v;
-  if (seg.t === "ref") {
-    const color = refs.ink(seg.id);
-    // Atomic: the caret never enters it, and it reads back as its token.
-    return {
-      tag: "a",
-      attrs: {
-        class: INLINE_TEXT_CLASSES.ref,
-        href: `#${seg.id}`,
-        title: seg.id,
-        contenteditable: "false",
-        [KB_REF_ATTR]: span.open,
-        [KB_REF_ID_ATTR]: seg.id,
-      },
-      ...(color === null ? {} : { vars: { [REF_INK_VAR]: color } }),
-      children: [refs.name(seg.id, seg.label)],
-    };
-  }
+  if (seg.t === "ref") return refNode(span.open, seg, refs);
   return h(
     "span",
     { class: INLINE_SEG_CLASS },
     ...mark(span.open),
-    contentNode(seg),
+    contentNode(span, seg),
     ...mark(span.close),
   );
 }
 
 /** `text`'s inline element tree: every source character is in it (see the module doc). */
 export function inlineNodes(text: string, refs: RefLook): MdNode[] {
-  const nodes = parseInlineSource(text)
-    .filter((span) => inlineSpanSource(span) !== "")
-    .map((span) => spanNode(span, refs));
-  // A trailing line break opens a line only if something follows it; this
-  // gives that line its box, so a caret after the break has a place to be.
-  // Ending the text, it reads back as nothing ({@link breakSource}).
-  return text.endsWith("\n") ? [...nodes, h("br", {})] : nodes;
+  const spans = parseInlineSource(text).filter((span) => inlineSpanSource(span) !== "");
+  const nodes = spans.map((span) => spanNode(span, refs));
+  return isOpenFence(spans.at(-1)) ? nodes : [...nodes, ...lastLine(text)];
 }
 
 function toDom(node: MdNode): Node {
@@ -252,11 +286,11 @@ export function isCanonicalInline(el: HTMLElement, text: string, refs: RefLook):
 export function readInlineInput(el: HTMLElement, refs: RefLook): { text: string; caret: number } {
   const text = serializeEditable(el);
   const caret = getCaretSerializedOffset(el);
-  if (!isCanonicalInline(el, text, refs)) {
+  if (isCanonicalInline(el, text, refs)) revealMarkupAtSelection(el);
+  else {
     renderInlineMarkdown(el, text, refs);
     setCaretSerializedOffset(el, caret);
   }
-  revealMarkupAtSelection(el);
   return { text, caret };
 }
 
@@ -283,14 +317,29 @@ export function insertAtSelection(el: HTMLElement, text: string): boolean {
 }
 
 /**
- * Reveal the markup of every formatted segment the selection touches — a
- * caret at either edge of `**b**` counts — and hide the rest. Both sides are
- * measured as serialized offsets, so a caret resting in a hidden mark and one
- * resting in the text beside it agree.
+ * A line break typed into `el` at the selection, as any character is: the
+ * element hears it as input, so the surface that edits it reads and records
+ * it as its own typing, once.
  */
+export function insertLineBreak(el: HTMLElement): void {
+  const view = el.ownerDocument.defaultView;
+  if (view === null || !insertAtSelection(el, "\n")) return;
+  el.dispatchEvent(new view.Event("input", { bubbles: true }));
+}
+
+/** Reveal the markup the selection touches ({@link revealMarkup}), wherever the browser moved it. */
 export function revealMarkupAtSelection(el: HTMLElement): void {
   const sel = window.getSelection();
-  const range = sel !== null && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+  revealMarkup(el, sel !== null && sel.rangeCount > 0 ? sel.getRangeAt(0) : null);
+}
+
+/**
+ * Reveal the markup of every formatted segment `range` touches — a caret at
+ * either edge of `**b**` counts — and hide the rest. Both sides are measured
+ * as serialized offsets, so a caret resting in a hidden mark and one resting
+ * in the text beside it agree.
+ */
+function revealMarkup(el: HTMLElement, range: Range | null): void {
   const inside = range !== null && el.contains(range.startContainer);
   const from = inside
     ? serializedOffsetOfBoundary(el, range.startContainer, range.startOffset)
@@ -455,12 +504,68 @@ export function selectedSpan(el: HTMLElement): { start: number; end: number } | 
     : { start: Math.min(start, end), end: Math.max(start, end) };
 }
 
+/**
+ * What puts the selection inside `el` back where it is now, a caret or a span.
+ * It is held as offsets into the source, so it stands when `el` draws the text
+ * again meanwhile; in a text that is shorter by then, it goes to the end.
+ */
+export function heldSelection(el: HTMLElement): () => void {
+  const end = getCaretSerializedOffset(el);
+  const start = selectedSpan(el)?.start ?? end;
+  return () => selectSerialized(el, start, end);
+}
+
 function inMark(node: Text): boolean {
   return node.parentElement?.classList.contains(INLINE_TEXT_CLASSES.mark) === true;
 }
 
+/** A place in the DOM the caret can rest. */
+interface CaretPlace {
+  readonly container: Node;
+  readonly offset: number;
+}
+
+/** One of the places at an offset; `plain` is text outside markup. */
+interface CaretCandidate extends CaretPlace {
+  readonly plain: boolean;
+}
+
 /**
- * Place the caret at a serialized offset, skipping over pills.
+ * The caret's place at `offset` in `node`: none past the last break of fenced
+ * code that a line closes, where no line of the code stands but the closing
+ * line does.
+ */
+function placeIn(node: Text, offset: number): CaretCandidate[] {
+  const pastCode =
+    offset === node.data.length &&
+    node.data.endsWith("\n") &&
+    node.nextSibling === null &&
+    node.parentElement?.classList.contains(INLINE_TEXT_CLASSES.fence) === true;
+  return pastCode ? [] : [{ container: node, offset, plain: !inMark(node) }];
+}
+
+/** Place the caret at a serialized offset, and reveal the markup it lands in. */
+export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
+  selectSerialized(el, pos, pos);
+}
+
+/**
+ * Select from one serialized offset to another, the markup there revealed
+ * first: WebKit settles where a caret types as it is put, and one put past a
+ * `**` still hidden types before it, inside the formatting it ends.
+ */
+function selectSerialized(el: HTMLElement, start: number, end: number): void {
+  const [from, to] = [caretPlaceAt(el, start), caretPlaceAt(el, end)];
+  const range = document.createRange();
+  range.setStart(from.container, from.offset);
+  range.setEnd(to.container, to.offset);
+  revealMarkup(el, range);
+  window.getSelection()?.setBaseAndExtent(from.container, from.offset, to.container, to.offset);
+}
+
+/**
+ * Where the caret rests at a serialized offset, past any pill; past the end,
+ * after the last content.
  *
  * An offset on a boundary has several DOM positions — the end of one text
  * node and the start of the next — and where the caret rests decides where
@@ -468,10 +573,10 @@ function inMark(node: Text): boolean {
  * into the text beside a segment or inside its formatting, never into its
  * `**`, which would cost a rebuild for nothing.
  */
-export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
+function caretPlaceAt(el: HTMLElement, pos: number): CaretPlace {
   const state = { remaining: Math.max(0, pos), stop: false };
-  /** Every DOM position at the offset, in document order; `plain` is text outside markup. */
-  const candidates: { container: Node; offset: number; plain: boolean }[] = [];
+  /** Every DOM position at the offset, in document order. */
+  const candidates: CaretCandidate[] = [];
 
   const visit = (node: Node): void => {
     if (state.stop) return;
@@ -481,7 +586,7 @@ export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
         state.remaining -= len;
         return;
       }
-      candidates.push({ container: node, offset: state.remaining, plain: !inMark(node) });
+      candidates.push(...placeIn(node, state.remaining));
       // Strictly inside this node: no other position is the same offset.
       if (state.remaining < len) state.stop = true;
       state.remaining = 0;
@@ -526,18 +631,8 @@ export function setCaretSerializedOffset(el: HTMLElement, pos: number): void {
 
   for (const child of Array.from(el.childNodes)) visit(child);
 
-  const pick = candidates.find((c) => c.plain) ?? candidates[0];
-  if (pick) selectRange(pick.container, pick.offset);
-  // Past the end: park the caret after the last content.
-  else selectRange(el, el.childNodes.length);
-}
-
-function selectRange(container: Node, offset: number): void {
-  const sel = window.getSelection();
-  if (!sel) return;
-  const range = document.createRange();
-  range.setStart(container, offset);
-  range.collapse(true);
-  sel.removeAllRanges();
-  sel.addRange(range);
+  return (
+    candidates.find((c) => c.plain) ??
+    candidates[0] ?? { container: el, offset: el.childNodes.length }
+  );
 }

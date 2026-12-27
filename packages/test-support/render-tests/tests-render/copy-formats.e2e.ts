@@ -7,7 +7,7 @@
 // whose choice is remembered in the graph; a text selection copies its words
 // and pastes back as its source, references and all.
 import type { APIRequestContext, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { clipboardText, expect, test } from "./harness-test.ts";
 
 const ROOT = "render.fixture.root";
 
@@ -51,16 +51,14 @@ async function edit(page: Page, id: string): Promise<void> {
   await expect(row(page, id)).toHaveAttribute("data-active", "true");
 }
 
-const clipboardText = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
-
-test.beforeEach(async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test.beforeEach(async ({ page }) => {
   await page.goto("about:blank");
 });
 
 test("⌘C puts selected rows as Markdown, and ⌘V in kb makes them again, tags and all", async ({
   page,
   request,
+  context,
 }) => {
   await invoke(request, "tag.define", { name: "errand", id: "t.errand" });
   const plan = (
@@ -79,7 +77,7 @@ test("⌘C puts selected rows as Markdown, and ⌘V in kb makes them again, tags
   await selectDown(page, plan, 1);
   await page.keyboard.press("ControlOrMeta+c");
   await expect
-    .poll(() => clipboardText(page))
+    .poll(() => clipboardText(context))
     .toBe("- Plan the **trip** #errand\n  - Book the train\n- Pack");
 
   // The copy's own flavour reads back in this store: new rows with the tag, nested.
@@ -102,6 +100,7 @@ test("⌘C puts selected rows as Markdown, and ⌘V in kb makes them again, tags
 test("⌘⇧C reaches the page and opens Copy as…, whose choice is the graph's", async ({
   page,
   request,
+  context,
 }) => {
   const plan = await add(request, "Plan the trip");
   await add(request, "Book the train", plan);
@@ -124,7 +123,7 @@ test("⌘⇧C reaches the page and opens Copy as…, whose choice is the graph's
   await dialog.getByRole("button", { name: "Copy", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect
-    .poll(() => clipboardText(page))
+    .poll(() => clipboardText(context))
     .toBe("%%tana%%\n- Plan the trip\n\t- Book the train");
 
   const family = await stored(request, "sys.extension.outline");
@@ -148,6 +147,7 @@ test("⌘⇧C reaches the page and opens Copy as…, whose choice is the graph's
 test("a text selection copies its words, and pastes back in kb as its source", async ({
   page,
   request,
+  context,
 }) => {
   const ada = await add(request, "Ada Lovelace");
   const source = await add(request, `Ask [[${ada}]] about it`);
@@ -157,7 +157,7 @@ test("a text selection copies its words, and pastes back in kb as its source", a
   await edit(page, source);
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("ControlOrMeta+c");
-  await expect.poll(() => clipboardText(page)).toBe("Ask Ada Lovelace about it");
+  await expect.poll(() => clipboardText(context)).toBe("Ask Ada Lovelace about it");
 
   await edit(page, target);
   await page.keyboard.press("End");

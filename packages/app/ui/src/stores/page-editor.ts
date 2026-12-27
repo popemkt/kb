@@ -5,13 +5,36 @@
  * the caret after a write. Core names no editor; the projection the page
  * stands in provides its own while it is loaded (`PageEditorService`).
  */
-import { EMPTY_EDITOR, type PageEditor, PageEditorService } from "@kb/ui-sdk";
+import {
+  type CaretSpot,
+  EMPTY_EDITOR,
+  getCaretSerializedOffset,
+  type PageEditor,
+  PageEditorService,
+} from "@kb/ui-sdk";
 import { followProvided, portSlot } from "@/stores/port-slot";
 
 const installed = portSlot<PageEditor>(EMPTY_EDITOR);
 
 /** The page's editor now: the installed one, else one with no focus whose verbs do nothing. */
 export const pageEditor = installed.current;
+
+/** Where the caret is now, in the row being edited; null when no row is, or the focus is elsewhere. */
+export function caretNow(): { nodeId: string; instanceKey: string; at: number } | null {
+  const { activeNodeId: nodeId, activeInstanceKey: instanceKey } = pageEditor().getState();
+  if (nodeId === null || instanceKey === null || typeof document === "undefined") return null;
+  const focused = document.activeElement;
+  return focused instanceof HTMLElement && focused.isContentEditable
+    ? { nodeId, instanceKey, at: getCaretSerializedOffset(focused) }
+    : null;
+}
+
+/** Where the person is now: the caret in the row being edited, else the row selected. */
+export function placeNow(): CaretSpot | undefined {
+  const { selectedNodeId: nodeId, selectedInstanceKey } = pageEditor().getState();
+  if (nodeId === null) return undefined;
+  return caretNow() ?? { nodeId, instanceKey: selectedInstanceKey ?? undefined };
+}
 
 /** Listen for a change to the editor's state, or to which editor is installed. */
 export const subscribeEditor = installed.subscribe;

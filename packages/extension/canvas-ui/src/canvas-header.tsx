@@ -1,8 +1,10 @@
 import { nodeName } from "@kb/model";
 import type { ReactNode } from "react";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
-import { Bullet, NodeRow, navigate, useSchema, type OutlineNode } from "@kb/ui-sdk";
+import { Bullet, IconButton, NodeRow, navigate, useSchema, type OutlineNode } from "@kb/ui-sdk";
 import { CANVAS_LIST_PATH } from "./routes";
+
+const toList = () => navigate(CANVAS_LIST_PATH);
 
 /**
  * The canvas page's header: the way back to every canvas, its node, and its
@@ -29,14 +31,20 @@ export function CanvasHeader({
   return (
     <>
       <div className="kb-chrome flex h-10 shrink-0 items-center gap-2 border-b border-foreground/[0.06] px-3">
-        <button
-          type="button"
-          title="All canvases"
-          className="shrink-0 text-meta text-muted-foreground hover:text-foreground"
-          onClick={() => navigate(CANVAS_LIST_PATH)}
-        >
-          {compact ? <ArrowLeftIcon size={16} aria-label="All canvases" /> : "← canvases"}
-        </button>
+        {compact ? (
+          <span className="mr-1 flex shrink-0 kb-finger-targets">
+            <IconButton label="All canvases" icon={ArrowLeftIcon} size="md" onClick={toList} />
+          </span>
+        ) : (
+          <button
+            type="button"
+            title="All canvases"
+            className="shrink-0 text-meta text-muted-foreground hover:text-foreground"
+            onClick={toList}
+          >
+            ← canvases
+          </button>
+        )}
         {compact ? (
           pages
         ) : (
@@ -46,11 +54,12 @@ export function CanvasHeader({
               nodeId={canvasNode.id}
               bullet={<Bullet node={canvasNode} onClick={() => {}} />}
               content={
-                <span className="kb-display truncate text-ui text-foreground/70">
+                <span className="kb-display truncate text-ui text-muted-foreground">
                   {nodeName(canvasNode.id, (id) => schema.get(id))}
                 </span>
               }
-              className="min-w-0 flex-1"
+              // The name's line is the glyph column's height, so it is level with the mark before it.
+              className="min-w-0 flex-1 leading-6"
             />
             <button
               type="button"

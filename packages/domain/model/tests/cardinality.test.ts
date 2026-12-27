@@ -4,7 +4,18 @@
  * write passes.
  */
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, cardinalityOf, txIntegrityError, type KbNode } from "../src/index.ts";
+import fc from "fast-check";
+import {
+  IndexedNodes,
+  SYSTEM_IDS,
+  cardinalityOf,
+  planNodeAdd,
+  projectPropEdits,
+  StoreState,
+  txIntegrityError,
+  type KbNode,
+  type PropEntry,
+} from "../src/index.ts";
 import { bundledSeed } from "@kb/bundled";
 
 const AT = "2026-01-01T00:00:00.000Z";
@@ -49,33 +60,33 @@ describe("cardinality: one", () => {
         ],
       },
     };
-    expect(txIntegrityError([box, stored], { upserts: [doubled], deletes: [] })).toContain(
-      "holds one value",
-    );
+    expect(
+      txIntegrityError(StoreState.of([box, stored]), { upserts: [doubled], deletes: [] }),
+    ).toContain("holds one value");
   });
 
   test("a second value in a single-valued field is refused, a replacement is not", () => {
     const stored = node("n", { "f.single": [num(95)] });
     const graph = [SINGLE, MULTI, stored];
     const appended = { ...stored, props: { "f.single": [num(95), num(96)] } };
-    expect(txIntegrityError(graph, { upserts: [appended], deletes: [] })).toContain(
+    expect(txIntegrityError(StoreState.of(graph), { upserts: [appended], deletes: [] })).toContain(
       "holds one value",
     );
     const replaced = { ...stored, props: { "f.single": [num(96)] } };
-    expect(txIntegrityError(graph, { upserts: [replaced], deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of(graph), { upserts: [replaced], deletes: [] })).toBeNull();
   });
 
   test("a duplicate of the held value is a second value, and is refused", () => {
     const stored = node("n", { "f.single": [num(95)] });
     const doubled = { ...stored, props: { "f.single": [num(95), num(95)] } };
-    expect(txIntegrityError([SINGLE, stored], { upserts: [doubled], deletes: [] })).toContain(
-      "holds one value",
-    );
+    expect(
+      txIntegrityError(StoreState.of([SINGLE, stored]), { upserts: [doubled], deletes: [] }),
+    ).toContain("holds one value");
   });
 
   test("a many-valued field takes any number of values", () => {
     const n = node("n", { "f.multi": [num(1), num(2), num(3)] });
-    expect(txIntegrityError([MULTI], { upserts: [n], deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of([MULTI]), { upserts: [n], deletes: [] })).toBeNull();
   });
 
   test("a legacy second value is not rechecked until the field is written", () => {
@@ -83,12 +94,14 @@ describe("cardinality: one", () => {
     // link-distance [95, 96] — so an unrelated edit still saves.
     const legacy = node("n", { "f.single": [num(95), num(96)] });
     const renamed = { ...legacy, text: "renamed" };
-    expect(txIntegrityError([SINGLE, legacy], { upserts: [renamed], deletes: [] })).toBeNull();
+    expect(
+      txIntegrityError(StoreState.of([SINGLE, legacy]), { upserts: [renamed], deletes: [] }),
+    ).toBeNull();
   });
 
   test("the seed passes its own check, and declares its settings single", () => {
     const seed = bundledSeed(AT);
-    expect(txIntegrityError([], { upserts: seed, deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of([]), { upserts: seed, deletes: [] })).toBeNull();
     const byId = new Map(seed.map((n) => [n.id, n]));
     for (const id of [
       SYSTEM_IDS.fieldTypeField,
@@ -111,5 +124,65 @@ describe("cardinality: one", () => {
     ]) {
       expect(cardinalityOf(byId.get(id)?.props, () => undefined)).toBe("many");
     }
+  });
+});
+
+const ref = (v: string) => ({ t: "ref" as const, v });
+
+describe("a field holds a reference once", () => {
+  const LINKS = node("f.links", {
+    [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: SYSTEM_IDS.ftRef }],
+  });
+  const graph = () =>
+    IndexedNodes.of([
+      MULTI,
+      LINKS,
+      ...["a", "b", "c"].map((id) => node(id)),
+      node("t.job", { [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)] }),
+    ]);
+  const refArb = fc.constantFrom("a", "b", "c").map(ref);
+  const entryArb: fc.Arbitrary<PropEntry> = fc.oneof(
+    refArb.map((value) => ({ field: "f.links", value })),
+    fc.constantFrom(1, 2).map((v) => ({ field: "f.multi", value: num(v) })),
+  );
+
+  test("however a write says it, and a literal as many times as it is set", () => {
+    fc.assert(
+      fc.property(fc.array(fc.array(entryArb, { maxLength: 4 }), { maxLength: 6 }), (writes) => {
+        const g = graph();
+        const { node: made } = planNodeAdd(g, { text: "n", props: writes[0] ?? [] }, "n", AT);
+        let props = made.props;
+        for (const setProps of writes.slice(1))
+          props = projectPropEdits(g, { id: "n", props }, { setProps });
+        const said = writes.flat();
+        const of = (field: string) => said.flatMap((e) => (e.field === field ? [e.value.v] : []));
+        // In the order each was first said.
+        expect((props["f.links"] ?? []).map((v) => v.v)).toEqual([...new Set(of("f.links"))]);
+        expect((props["f.multi"] ?? []).map((v) => v.v)).toEqual(of("f.multi"));
+      }),
+    );
+  });
+
+  test("a tag named twice, as a tag and as a value, is on the node once", () => {
+    const { node: made } = planNodeAdd(
+      graph(),
+      {
+        text: "n",
+        props: [{ field: SYSTEM_IDS.typeField, value: ref("t.job") }],
+        tags: ["t.job", "t.job"],
+      },
+      "n",
+      AT,
+    );
+    expect(made.props[SYSTEM_IDS.typeField]).toEqual([ref("t.job")]);
+  });
+
+  test("a pair a store holds already stays until the value is taken out, which takes both", () => {
+    const held = { id: "n", props: { "f.links": [ref("a"), ref("a")] } };
+    const g = graph();
+    const added = projectPropEdits(g, held, { setProps: [{ field: "f.links", value: ref("b") }] });
+    expect(added["f.links"]).toEqual([ref("a"), ref("a"), ref("b")]);
+    const out = projectPropEdits(g, held, { unsetProps: [{ field: "f.links", value: ref("a") }] });
+    expect(out["f.links"]).toBeUndefined();
   });
 });

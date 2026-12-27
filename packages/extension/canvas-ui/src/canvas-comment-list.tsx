@@ -29,10 +29,10 @@ export function CommentsToggle({ comments }: { readonly comments: CanvasComments
       title={comments.listed ? "Hide comments" : "Show comments"}
       data-testid="comments-toggle"
       className={cn(
-        "relative flex h-8 w-8 items-center justify-center rounded-lg border shadow-floating backdrop-blur-sm",
+        "relative flex h-8 w-8 items-center justify-center rounded-lg border shadow-floating",
         comments.listed
           ? "border-primary/30 bg-primary/10 text-primary"
-          : "border-border bg-popover/95 text-foreground/60 hover:text-foreground/85",
+          : "border-border bg-popover text-faint-foreground hover:text-foreground",
       )}
       onClick={() => comments.setListed(!comments.listed)}
     >
@@ -70,8 +70,8 @@ function ThreadRow({
       onPointerLeave={() => onPoint(false)}
       onClick={onPick}
     >
-      <span className="line-clamp-2 text-ui text-foreground/85">{thread.text}</span>
-      <span className="flex items-center gap-1 text-label text-foreground/45">
+      <span className="line-clamp-2 text-ui text-foreground">{thread.text}</span>
+      <span className="flex items-center gap-1 text-label text-faint-foreground">
         <span className="min-w-0 flex-1 truncate">on {on}</span>
         {replies > 0 && (
           <span className="shrink-0">{replies === 1 ? "1 reply" : `${replies} replies`}</span>
@@ -109,7 +109,7 @@ export function CanvasCommentList({
       name="comments"
       title="Comments"
       data-testid="comment-list"
-      aside={<span className="text-label text-foreground/35 tabular-nums">{listed.length}</span>}
+      aside={<span className="text-label text-faint-foreground tabular-nums">{listed.length}</span>}
     >
       <div className="px-2 pt-0.5 pb-1">
         <IconRow
@@ -121,7 +121,7 @@ export function CanvasCommentList({
       </div>
       <div className="flex flex-col gap-0.5 border-t border-foreground/[0.06] px-1 pt-1">
         {listed.length === 0 ? (
-          <p className="px-2 py-2 text-label leading-snug text-foreground/40">
+          <p className="px-2 py-2 text-label leading-snug text-faint-foreground">
             {comments.filter === "resolved"
               ? "No resolved comments."
               : "No comments yet. Press M, then an item or a spot, to comment."}

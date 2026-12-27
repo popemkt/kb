@@ -1,0 +1,9 @@
+{
+  "reason": "Converging a kernel on a list of plugins is the kernel's own Kernel.sync, told to subscribers as one move (DESIGN.md → Core boundary & extensions): @kb/plugin's sync.ts goes and its body moves into kernel.ts with asOneMove beside changed() in state.ts, and a chord's modifiers are one set of states made by one function (@kb/keybindings' chord.ts).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 503,
+      "modules": -1
+    }
+  }
+}

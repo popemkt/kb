@@ -1,0 +1,11 @@
+{
+  "reason": "⌘K draws the kit's picker list and says of a node what every picker says of it (DESIGN-UI.md → The node menu). For it @kb/ui-sdk exports BulletMark, the mark a row starts with; placeOf, where a node lives; pickerOptionId, the row the search field names as its active one; recentNodes, what it leads with; and commandKey, the platform's name for the key in a hint. The kit's list, its matching line and the places are drawn by ⌘K, which the page loads eagerly: 2,978 bytes more, measured with What floats stays in view, of which the budget held about half.",
+  "raise": {
+    "surface": {
+      "@kb/ui-sdk": 5
+    },
+    "page-eager": {
+      "bytes": 1500
+    }
+  }
+}

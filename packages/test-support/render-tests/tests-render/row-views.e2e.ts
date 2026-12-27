@@ -85,7 +85,7 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 560, height: 900 });
 });
 
-test("a #noted row is drawn as the note, and a press in its wrapped text edits it at that character", async ({
+test("a #noted row is drawn as the note, and a press in its wrapped text edits it at that character @webkit", async ({
   page,
   request,
 }) => {

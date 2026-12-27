@@ -1,6 +1,6 @@
 /**
- * `bin/ci-rerun` (docs/ci.md → Lost jobs): the jobs of a failed Validate run
- * that no runner took are started again, and nothing else is. A job that ran
+ * `bin/ci-rerun` (docs/ci.md → Lost jobs): the jobs of a failed run that
+ * no runner took are started again, and nothing else is. A job that ran
  * and did not pass is an answer, so its run is never re-run. GitHub is a stub
  * `gh` that serves one run and records what is posted.
  */
@@ -15,7 +15,6 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const TIP = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const FAILED = {
-  path: ".github/workflows/validate.yml",
   conclusion: "failure",
   run_attempt: 1,
   head_branch: "feature/x",
@@ -74,10 +73,9 @@ test("a run with a job that ran and did not pass is left as it is", () => {
   expect(posted(FAILED, [PASSED])).toBe("");
 });
 
-test("a run that is not this branch's failed Validate run, with a try left, is left as it is", () => {
+test("a run that is not its branch's failed run, with a try left, is left as it is", () => {
   expect(posted({ ...FAILED, run_attempt: 4 }, [LOST])).toBe("");
   expect(posted({ ...FAILED, conclusion: "cancelled" }, [LOST])).toBe("");
-  expect(posted({ ...FAILED, path: ".github/workflows/nightly.yml" }, [LOST])).toBe("");
   expect(posted({ ...FAILED, head_repository: { full_name: "fork/kb" } }, [LOST])).toBe("");
   expect(posted({ ...FAILED, head_branch: "gone" }, [LOST])).toBe("");
   expect(posted(FAILED, [LOST], "0000000000000000000000000000000000000000")).toBe("");

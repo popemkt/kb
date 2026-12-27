@@ -1,0 +1,8 @@
+{
+  "reason": "The locks, the trust record and each installed tree are read again only when they do not stand where they did (@kb/workspace-fs: fileReading and treeStanding in file-state.ts; ExtensionStorage.standing), which every call asks.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1640
+    }
+  }
+}

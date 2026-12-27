@@ -3,15 +3,26 @@
  * existed and were tested, but no component called them, so the CLI was the
  * only path. These lock the affordance and its reuse rule in place.
  */
-import { type NodeMap, type OutlineNode, type SchemaIndex, schemaOfGraph } from "@kb/ui-sdk";
+import {
+  type NodeMap,
+  type OutlineNode,
+  type SchemaIndex,
+  schemaOfGraph,
+  syncUiPlugins,
+} from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { renderToStaticMarkup } from "react-dom/server";
+import { outlineValueKindsPlugin } from "./slot-kind";
 import { TagFieldsConfigView } from "./tag-fields-config";
-import { movedTemplate, resolveTagFields, type TagFieldRef } from "./tag-fields";
+import { movedTemplate, resolveTagFields, type TemplateField } from "./tag-fields";
+
+// The outline's kinds of the built-in field types, which a field's glyph is read from.
+beforeAll(() => syncUiPlugins([outlineValueKindsPlugin]));
+afterAll(() => syncUiPlugins([]));
 
 /** The real outline shape, narrowed — not a lookalike that can drift from it. */
 type TestNode = Pick<OutlineNode, "text" | "props">;
@@ -71,16 +82,26 @@ const nodes = new Map<string, TestNode>([
   ],
 ]);
 
+/** A field of `type`. */
+const typed = (type: string): TestNode => ({
+  text: type,
+  props: {
+    [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.field }],
+    [SYSTEM_IDS.fieldTypeField]: [{ t: "ref", v: `sys.ft.${type}` }],
+  },
+});
+
 const view = (over: Partial<Parameters<typeof TagFieldsConfigView>[0]> = {}) =>
   renderToStaticMarkup(
     createElement(TagFieldsConfigView, {
-      template: [{ id: "f_owner", name: "owner" }],
+      template: [{ id: "f_owner", name: "owner", state: "live" }],
       suggestions: [{ id: "f_severity", name: "severity" }],
       shipped: new Set<string>(),
       onAdd: () => undefined,
       onRemove: () => undefined,
       onMove: () => undefined,
       onFollow: () => undefined,
+      schema: schemaFor(nodes),
       ...over,
     }),
   );
@@ -111,7 +132,7 @@ describe("resolveTagFields", () => {
       ],
     ]);
     const { template } = resolveTagFields(schemaFor(orphaned), "tag_x");
-    expect(template).toEqual<TagFieldRef[]>([{ id: "f_gone", name: "f_gone" }]);
+    expect(template).toEqual<TemplateField[]>([{ id: "f_gone", name: "deleted", state: "gone" }]);
   });
 
   it("finds nothing for a tag with no fields", () => {
@@ -138,8 +159,8 @@ describe("TagFieldsConfigView", () => {
   it("moves a person's field up and down, and offers no step past either end", () => {
     const html = view({
       template: [
-        { id: "f_owner", name: "owner" },
-        { id: "f_due", name: "due" },
+        { id: "f_owner", name: "owner", state: "live" },
+        { id: "f_due", name: "due", state: "live" },
       ],
     });
     expect(html).toContain('aria-label="Move owner down"');
@@ -152,8 +173,8 @@ describe("TagFieldsConfigView", () => {
   it("keeps a shipped field where its owner put it: no move and no drag", () => {
     const html = view({
       template: [
-        { id: "sys.f.shipped", name: "when" },
-        { id: "f_mine", name: "location" },
+        { id: "sys.f.shipped", name: "when", state: "live" },
+        { id: "f_mine", name: "location", state: "live" },
       ],
       shipped: new Set(["sys.f.shipped"]),
     });
@@ -174,8 +195,8 @@ describe("TagFieldsConfigView", () => {
         root.render(
           createElement(TagFieldsConfigView, {
             template: [
-              { id: "f_owner", name: "owner" },
-              { id: "f_due", name: "due" },
+              { id: "f_owner", name: "owner", state: "live" },
+              { id: "f_due", name: "due", state: "live" },
             ],
             suggestions: [],
             shipped: new Set<string>(),
@@ -183,6 +204,7 @@ describe("TagFieldsConfigView", () => {
             onRemove: () => undefined,
             onMove,
             onFollow: () => undefined,
+            schema: schemaFor(nodes),
           }),
         );
       });
@@ -194,6 +216,19 @@ describe("TagFieldsConfigView", () => {
       delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
       dom.restore();
     }
+  });
+
+  it("leads each field with its own type's glyph, as a node that has the field does", () => {
+    const types = ["text", "number", "date", "checkbox", "ref"];
+    const html = view({
+      template: types.map((type) => ({ id: `f_${type}`, name: type, state: "live" as const })),
+      schema: schemaFor(new Map(types.map((type) => [`f_${type}`, typed(type)]))),
+    });
+    const glyphs = [...html.matchAll(/data-field-configure="f_\w+".*?<path d="([^"]+)"/g)].map(
+      ([, path]) => path,
+    );
+    expect(glyphs).toHaveLength(types.length);
+    expect(new Set(glyphs).size).toBe(types.length);
   });
 
   it("offers the add-field input that was missing entirely", () => {
@@ -217,13 +252,14 @@ describe("TagFieldsConfigView", () => {
       await act(async () => {
         root.render(
           createElement(TagFieldsConfigView, {
-            template: [{ id: "f_owner", name: "owner" }],
+            template: [{ id: "f_owner", name: "owner", state: "live" }],
             suggestions: [{ id: "f_severity", name: "severity" }],
             shipped: new Set<string>(),
             onAdd: () => undefined,
             onRemove: () => undefined,
             onMove: () => undefined,
             onFollow: () => undefined,
+            schema: schemaFor(nodes),
           }),
         );
       });
@@ -244,6 +280,59 @@ describe("TagFieldsConfigView", () => {
     }
   });
 
+  it("Escape closes the list and forgets what was typed, so leaving the box adds nothing", async () => {
+    const dom = installDomGlobals();
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const onAdd = vi.fn();
+    const send = (event: InstanceType<typeof dom.window.Event>) =>
+      act(async () => void input()?.dispatchEvent(event as unknown as Event));
+    const input = () => host.querySelector("input");
+    const list = () => host.querySelector('[role="listbox"]');
+    const type = async (text: string) => {
+      Reflect.set(dom.window.HTMLInputElement.prototype, "value", text, input());
+      await send(new dom.window.Event("input", { bubbles: true }));
+      // React, loaded before this DOM, reads a changed value on the next key.
+      await send(new dom.window.KeyboardEvent("keyup", { bubbles: true }));
+    };
+    const aim = () => send(new dom.window.FocusEvent("focusin", { bubbles: true }));
+    const leave = () => send(new dom.window.FocusEvent("focusout", { bubbles: true }));
+    try {
+      await act(async () =>
+        root.render(
+          createElement(TagFieldsConfigView, {
+            template: [],
+            suggestions: [{ id: "f_severity", name: "severity" }],
+            shipped: new Set<string>(),
+            onAdd,
+            onRemove: () => undefined,
+            onMove: () => undefined,
+            onFollow: () => undefined,
+            schema: schemaFor(nodes),
+          }),
+        ),
+      );
+      await aim();
+      await type("sev");
+      expect(list()).not.toBeNull();
+      await send(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(list()).toBeNull();
+      expect(input()?.value).toBe("");
+      await leave();
+      expect(onAdd).not.toHaveBeenCalled();
+      // Left with something typed, it is added.
+      await aim();
+      await type("sev");
+      await leave();
+      expect(onAdd.mock.calls).toEqual([["sev"]]);
+    } finally {
+      act(() => root.unmount());
+      delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+      dom.restore();
+    }
+  });
+
   it("explains what fields do when the tag has none", () => {
     const html = view({ template: [] });
     expect(html).toContain("(0)");
@@ -253,8 +342,8 @@ describe("TagFieldsConfigView", () => {
   it("takes a person's field on a tag whose owner ships some, and keeps the shipped ones", () => {
     const html = view({
       template: [
-        { id: "sys.f.shipped", name: "when" },
-        { id: "f_mine", name: "location" },
+        { id: "sys.f.shipped", name: "when", state: "live" },
+        { id: "f_mine", name: "location", state: "live" },
       ],
       shipped: new Set(["sys.f.shipped"]),
     });

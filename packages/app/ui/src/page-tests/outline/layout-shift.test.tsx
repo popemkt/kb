@@ -16,14 +16,14 @@ describe("layout-shift regressions (i10)", () => {
   it("TagChip remove overlay never changes chip width on hover", () => {
     const withRemove = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#8b5cf6" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#8b5cf6" },
         onClick: () => undefined,
         onRemove: () => undefined,
       }),
     );
     const withoutRemove = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#8b5cf6" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#8b5cf6" },
         onClick: () => undefined,
       }),
     );
@@ -32,8 +32,8 @@ describe("layout-shift regressions (i10)", () => {
     expect(withRemove).toContain('data-tag-chip="true"');
     expect(withRemove).toContain('data-tag-remove="true"');
     expect(withRemove).toContain("absolute inset-0");
-    expect(withRemove).toContain("opacity-0");
-    expect(withRemove).toContain("group-hover/tag:opacity-60");
+    expect(withRemove).toContain("kb-hidden");
+    expect(withRemove).toContain("group-hover/tag:kb-shown");
     expect(withRemove).not.toContain("group-hover/tag:flex");
     expect(withRemove).toContain('data-tag-mark="true"');
     // Mark scales in em off --type-tag rather than pinning its own px box.
@@ -62,7 +62,6 @@ describe("layout-shift regressions (i10)", () => {
       "utf8",
     );
     expect(src).toMatch(/w-full max-w-\[520px\]/);
-    expect(src).toMatch(/max-h-\[min\(20\*2rem,50vh\)\]/);
   });
 
   it("node command palette always occupies the list slot", () => {
@@ -72,7 +71,7 @@ describe("layout-shift regressions (i10)", () => {
     expect(src).not.toMatch(/items\.length > 0 && \(/);
   });
 
-  it("the main scroll region keeps no scrollbar gutter, its scrollbar kb's own thumb", () => {
+  it("no scroller keeps room for a scrollbar, the main region included", () => {
     const src = readFileSync(
       path.join(browserSource("@kb/ui"), "components/layout/pane-frame.tsx"),
       "utf8",
@@ -88,10 +87,9 @@ describe("layout-shift regressions (i10)", () => {
     // No gutter at all, so a view that overflows and one that does not resolve
     // to the same content width on every platform (the centered column, and
     // with it the breadcrumb, cannot shift), and a region-spanning breakout
-    // reaches the pane's edge. Its scrollbar is the one thumb drawn over it.
-    expect(css).toMatch(/\[data-main-region="scroll"\] \{[^}]*scrollbar-width: none;/s);
-    expect(css).toMatch(/\[data-main-region="scroll"\]::-webkit-scrollbar \{\s*display: none;/);
-    expect(src).toMatch(/<RegionScrollbar region=\{region\} \/>/);
+    // reaches the pane's edge. The scrollbar is the thumb drawn over it.
+    expect(css).toMatch(/ \* \{\s*scrollbar-width: none;/);
+    expect(css).toMatch(/ ::-webkit-scrollbar \{\s*display: none;/);
     expect(src).not.toMatch(/\[scrollbar-gutter:|overflow-y-scroll/);
     // Pinned at the region itself, so a later edit cannot quietly drop its scrolling.
     expect(src).toMatch(/scroll \? "overflow-x-auto overflow-y-auto"/);

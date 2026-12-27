@@ -31,7 +31,7 @@ import {
 import { float, fract, fwidth, length, positionWorld, smoothstep, uniform } from "three/tsl";
 import type { SceneBackend, SceneHandle, ScenePalette } from "@kb/scene";
 import { mountScene, toScreen, type SceneStage, type ScreenPoint } from "@kb/scene-gpu";
-import { GRID_STEP, type CanvasAxes } from "@kb/canvas";
+import { GRID_STEP, isFreeItem, type CanvasAxes } from "@kb/canvas";
 import {
   PERSPECTIVE_FOV,
   cameraPose,
@@ -359,16 +359,17 @@ function canvasScene(stage: SceneStage, init: CanvasSceneInit) {
   const plane = canvasPlane();
   plane.setLook(init.look);
   scene.add(plane.mesh, edges.root, cards.root, labels.root);
-  const gizmo = new GizmoLayer(scene, camera);
+  const gizmo = new GizmoLayer(scene, camera, init.look);
   const pictures = picturesOf(stage, gizmo);
   let gizmoChoice: GizmoChoice = init.gizmo;
   let content = init.content;
-  /** The selected items, which the gizmo stands on. */
-  const selected = () => content.doc.nodes.filter((n) => content.selection.nodeIds.has(n.id));
+  /** The items the gizmo stands on: the selected ones a transform would take. */
+  const held = () =>
+    content.doc.nodes.filter((n) => content.selection.nodeIds.has(n.id) && isFreeItem(n));
   cards.sync(content);
   labels.sync(content);
   edges.sync(content);
-  gizmo.setTarget(selected(), gizmoChoice);
+  gizmo.setTarget(held(), gizmoChoice);
   const { rig } = init;
   rig.wake = stage.invalidate;
   // The stage steps every frame by 0 under reduced motion; a flight must land instead.
@@ -407,12 +408,12 @@ function canvasScene(stage: SceneStage, init: CanvasSceneInit) {
       cards.sync(content);
       labels.sync(content);
       edges.sync(content);
-      gizmo.setTarget(selected(), gizmoChoice);
+      gizmo.setTarget(held(), gizmoChoice);
       stage.invalidate();
     },
     setGizmo: (choice: GizmoChoice) => {
       gizmoChoice = choice;
-      gizmo.setTarget(selected(), gizmoChoice);
+      gizmo.setTarget(held(), gizmoChoice);
       stage.invalidate();
     },
     gizmo: drivenGizmo(gizmo, () => rig.view, viewport, stage.invalidate),
@@ -422,6 +423,7 @@ function canvasScene(stage: SceneStage, init: CanvasSceneInit) {
       cards.setLook(look, dark);
       labels.setLook(look);
       edges.setLook(look);
+      gizmo.setLook(look);
       cards.sync(content);
       labels.sync(content);
       edges.sync(content);

@@ -21,6 +21,11 @@
  * guards, through `guardBefore`. That is what each
  * surface lists from (`listingOf`), so a surface and the invoke core cannot
  * disagree.
+ *
+ * Each action's input and output as JSON Schema are for a caller that writes
+ * calls (MCP's tools, a program). They are two thirds of the listing, so a
+ * caller that only asks what it may call, as the page does at every load,
+ * leaves them out (`schemas: false`).
  */
 import { Effect } from "effect";
 import { z } from "zod";
@@ -63,7 +68,14 @@ export const kbManifestDef = {
     "capture-device": CaptureVersion,
     "capture-pairing": CaptureVersion,
   },
-  inputSchema: z.object({}),
+  inputSchema: z.object({
+    schemas: z
+      .boolean()
+      .optional()
+      .describe(
+        "false leaves out each action's inputSchema and outputSchema, for a caller that only asks what it may call; they are listed otherwise",
+      ),
+  }),
   outputSchema: z.object({
     root: z.string().optional(),
     ...CaptureVersion.shape,
@@ -74,7 +86,9 @@ export const kbManifestDef = {
   }),
 } satisfies ActionDefinition;
 
-export const kbManifestEffect = Effect.fn("kb.manifest")(function* (): Effect.fn.Return<
+export const kbManifestEffect = Effect.fn("kb.manifest")(function* ({
+  schemas = true,
+}: z.infer<typeof kbManifestDef.inputSchema>): Effect.fn.Return<
   z.infer<typeof kbManifestDef.outputSchema>,
   DomainError,
   ActionCatalog | ExtensionCatalog | KbCtx | ViewCatalog | CodeTrust
@@ -94,7 +108,13 @@ export const kbManifestEffect = Effect.fn("kb.manifest")(function* (): Effect.fn
       family,
       within: [],
       phase: "list",
-    }).pipe(Effect.map(({ decision }) => ({ ...entry, decision })));
+    }).pipe(
+      Effect.map(({ decision }) => ({
+        ...entry,
+        ...(schemas ? {} : { inputSchema: undefined, outputSchema: undefined }),
+        decision,
+      })),
+    );
   });
   return {
     root: ctx.root,

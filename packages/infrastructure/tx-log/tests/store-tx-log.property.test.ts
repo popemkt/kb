@@ -40,6 +40,24 @@ function logOver(tail: MemoryTxTail = new MemoryTxTail()): StoreTxLog {
   return new StoreTxLog(tail);
 }
 
+/** A tail that keeps only its newest `cap` records: what compaction leaves, whatever the backend does it. */
+class CompactedTail extends MemoryTxTail {
+  readonly #cap: number;
+
+  constructor(cap: number) {
+    super();
+    this.#cap = cap;
+  }
+
+  override entries(): KbTx[] {
+    return super.entries().slice(-this.#cap);
+  }
+
+  override since(rev: number): KbTx[] {
+    return this.entries().filter((tx) => tx.rev > rev);
+  }
+}
+
 function append(log: StoreTxLog, tx: StoreTx, at: string, origin?: string): KbTx {
   return Effect.runSync(log.append(tx, at, origin));
 }
@@ -81,14 +99,11 @@ describe("StoreTxLog", () => {
   test("snapshot-required exactly at the compaction boundary", () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 8 }), fc.integer({ min: 0, max: 12 }), (cap, extra) => {
-        // A tail that keeps only its newest `cap` records — what compaction
-        // leaves, whatever the backend does it.
-        const tail = new MemoryTxTail();
+        const tail = new CompactedTail(cap);
         const log = new StoreTxLog(tail);
         const total = cap + extra;
         for (let i = 0; i < total; i += 1) {
           append(log, { upserts: [], deletes: [] }, AT);
-          Effect.runSync(tail.adopt(tail.entries().slice(-cap)));
         }
         // The tail holds revs (head - cap, head]. rev = head - cap is the
         // oldest reader that can still be caught up; one behind it cannot.

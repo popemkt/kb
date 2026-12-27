@@ -21,7 +21,7 @@ export type QueryAnswer =
       /**
        * Until when (epoch ms) the rows hold although the graph does not move:
        * set when the run read the clock (`kb/today`, …), so a reader asks
-       * again then (`holdsUntil`).
+       * again then.
        */
       readonly holdsUntilMs?: number;
     }

@@ -1,16 +1,44 @@
 #!/bin/sh
-# Builds kb's CLI into one directory, the lib/kb layout every package ships:
-#   <outdir>/cli.js       the entry the launchers run
-#   <outdir>/*-<hash>.js  one chunk per lazy edge (an `import()`) and per
-#                         module those chunks share
-# A command parses a chunk only when it imports it, so host code (`kb ui`,
-# `kb mcp`) costs a one-shot command nothing. This is kb's one CLI build:
-# bin/release-bundle, nix/package.nix and the KB startup contract all call
-# it. Usage: bin/build-cli <outdir>. Needs bun and installed deps.
+# Builds kb's CLI into one directory, the lib/kb a package ships. It is kb's
+# one CLI build, in two forms:
+#
+#   bin/build-cli <outdir>             JavaScript, for any Bun on any platform
+#     <outdir>/cli.js                  the entry the launchers run
+#     <outdir>/*-<hash>.js             one chunk per lazy edge (an `import()`) and
+#                                      per module those chunks share
+#   bin/build-cli --program <outdir>   machine code, for this Bun on this platform
+#     <outdir>/kb.aot                  what `bun --aot-program-file` runs
+#     <outdir>/bun-version             the version of this Bun, the one it needs
+#
+# Beside either, <outdir>/launch-flags is what a launcher gives Bun before
+# that file, one argument per line (DESIGN.md, Runtime launch contract).
+#
+# The JavaScript runs wherever its reader's Bun does; a command parses a chunk
+# only when it imports it, so host code (`kb ui`, `kb mcp`) costs a one-shot
+# command nothing. The program starts with nothing to parse, for a package
+# that can say which Bun it gets. It has kb's launch flags from this build,
+# and may load code from disk: a root's trusted extensions.
+# Needs bun and installed deps.
 set -eu
 
+form=script
+if [ "$1" = --program ]; then
+  form=program
+  shift
+fi
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
-bun build packages/app/cli/src/main.ts --target=bun --splitting --sourcemap=none \
-  --outdir "$out" --entry-naming='cli.[ext]'
+entry=packages/app/cli/src/main.ts
+contract=packages/infrastructure/child-process/src/kb-launch-flags.txt
+if [ "$form" = program ]; then
+  flags=$(tr '\n' ' ' <"$contract")
+  bun compile "$entry" --outfile "$out/kb.aot" --no-compile-runtime \
+    --aot-allow-code-from-disk --compile-exec-argv="$flags"
+  echo --aot-program-file >"$out/launch-flags"
+  bun --version >"$out/bun-version"
+else
+  bun build "$entry" --target=bun --splitting --sourcemap=none \
+    --outdir "$out" --entry-naming='cli.[ext]'
+  cp "$contract" "$out/launch-flags"
+fi

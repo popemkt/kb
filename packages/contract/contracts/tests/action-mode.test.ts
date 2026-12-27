@@ -4,7 +4,9 @@
  */
 import { describe, expect, test } from "bun:test";
 import { mcpToolHints } from "../src/index.ts";
-import { isActionMode } from "../src/actions.ts";
+import { ActionModeSchema } from "../src/actions.ts";
+
+const isActionMode = (mode: unknown) => ActionModeSchema.safeParse(mode).success;
 
 describe("action mode", () => {
   test("either kind may say it reaches outside its root; nothing else is added", () => {

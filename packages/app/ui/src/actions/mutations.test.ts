@@ -41,6 +41,7 @@ describe("mutations invoke shared actions", () => {
       id: "node.update",
       input: { id: "n.child-a2", parent: "n.child-a1", position: 0 },
       session: tabSession(),
+      callId: expect.any(String),
     });
   });
 
@@ -61,7 +62,7 @@ describe("mutations invoke shared actions", () => {
     ]);
   });
 
-  it("a conditional text write is one undo step only once the server takes it", async () => {
+  it("a write the server refuses is a step only until then", async () => {
     // A Link from Unlinked mentions: written on the text it was read from.
     const id = "n.root-a";
     const source = outlineNodes().get(id)?.text ?? "";
@@ -69,9 +70,9 @@ describe("mutations invoke shared actions", () => {
     setPostAction(async (invocation) =>
       invocation.id === "node.update" ? reply.promise : post(invocation),
     );
-    const written = mutations.setNodeText(id, `${source} linked`, source);
-    await vi.waitFor(() => expect(outlineNodes().get(id)?.text).toBe(`${source} linked`));
-    expect(useGraphStore.getState().undoStack).toHaveLength(0);
+    expect(await mutations.setNodeText(id, `${source} linked`, source)).toBe(true);
+    expect(outlineNodes().get(id)?.text).toBe(`${source} linked`);
+    expect(useGraphStore.getState().undoStack).toHaveLength(1);
     // Another edit reached the server first: it refuses the write, so no undo
     // step can put back the text the write never replaced there.
     reply.resolve({
@@ -80,9 +81,7 @@ describe("mutations invoke shared actions", () => {
       code: "conflict",
       message: "The text changed on the server",
     });
-    expect(await written).toBe(false);
-    await waitForBrowserPushes();
-    expect(useGraphStore.getState().undoStack).toHaveLength(0);
+    await vi.waitFor(() => expect(useGraphStore.getState().undoStack).toHaveLength(0));
     expect(await mutations.undo()).toBe(false);
   });
 

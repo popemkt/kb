@@ -24,7 +24,7 @@ import {
   type Keybinding,
 } from "@kb/keybindings";
 import { describe, expect, it } from "vitest";
-import { definePlugin, makeKernel, syncPlugins, type Contribution } from "@kb/plugin";
+import { definePlugin, makeKernel, type Contribution } from "@kb/plugin";
 import { BUNDLED_FAMILIES, HOSTED_FAMILIES, bundledFold, bundledSeed } from "@kb/bundled";
 import { familyCoverageIssues } from "@kb/extension-test-kit";
 import {
@@ -154,7 +154,7 @@ describe("keyboard publication on both hosts", () => {
       expect(
         kernel.contributions(KeybindingPoint).some(({ owner }) => owner.split("/")[0] === family),
       ).toBe(false);
-      Effect.runSync(syncPlugins(kernel, [...CORE_UI_PLUGINS, ...ALWAYS_ON]));
+      Effect.runSync(kernel.sync([...CORE_UI_PLUGINS, ...ALWAYS_ON]));
       expect(
         kernel
           .contributions(KeybindingPoint)
@@ -536,9 +536,7 @@ describe("an optional family switched off on the server", () => {
         const entries = await Promise.all(
           familiesToLoad(rows).flatMap((name) => BROWSER_EXTENSIONS[name]?.load() ?? []),
         );
-        const failures = await Effect.runPromise(
-          syncPlugins(kernel, [...CORE_UI_PLUGINS, ...entries]),
-        );
+        const failures = await Effect.runPromise(kernel.sync([...CORE_UI_PLUGINS, ...entries]));
         expect(failures).toEqual([]);
         expect({ on, holds: pageFootprint(family.name, kernel).length > 0 }).toEqual({
           on,
@@ -556,9 +554,7 @@ describe("an optional family switched off on the server", () => {
       const entries = await Promise.all(
         familiesToLoad(rows).flatMap((name) => BROWSER_EXTENSIONS[name]?.load() ?? []),
       );
-      const failures = await Effect.runPromise(
-        syncPlugins(kernel, [...CORE_UI_PLUGINS, ...entries]),
-      );
+      const failures = await Effect.runPromise(kernel.sync([...CORE_UI_PLUGINS, ...entries]));
       expect(failures).toEqual([]);
       expect(pageFootprint("lab", kernel).length).toBeGreaterThan(0);
       const offered = kernel.contributions(LabStudyPoint).map(({ value }) => value.scene);

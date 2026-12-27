@@ -26,7 +26,7 @@ import {
 import type { Plugin } from "@kb/plugin";
 import { CANVAS_CONTEXT } from "./context.ts";
 import { CANVAS_IDS } from "./ids.ts";
-import { canvasReferences } from "./references.ts";
+import { CANVAS_CARRIER } from "./references.ts";
 import { canvasSeedNodes } from "./seed.ts";
 import { CanvasListView, CanvasView } from "./view.ts";
 
@@ -41,7 +41,7 @@ export const canvasExtension = defineExtension({
   seed: canvasSeedNodes,
   views: [viewDef(CanvasListView), viewDef(CanvasView)],
   tagDefaultViews: { [CANVAS_IDS.canvasTag]: CanvasView },
-  refCarriers: [{ field: CANVAS_IDS.canvasField, refsOf: canvasReferences }],
+  refCarriers: [CANVAS_CARRIER],
   context: CANVAS_CONTEXT,
 });
 

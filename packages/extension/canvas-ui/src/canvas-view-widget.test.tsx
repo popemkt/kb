@@ -107,6 +107,28 @@ describe("the canvas view widget", () => {
     expect(container.querySelector("[role=menu]")).toBeNull();
   });
 
+  it("stays as wide as its gizmo whatever its view is called, so nothing beside it moves", () => {
+    const deep = { ...flat, fov: 34, yaw: 0.3, pitch: 0.7 };
+    const { rig } = mount(deep, true);
+    const width = () =>
+      container.querySelector<HTMLElement>("[data-testid=canvas-view-widget]")?.style.width;
+    const free = width();
+    expect(free).toBe(
+      container.querySelector<HTMLElement>("[data-testid=canvas-axis-gizmo]")?.style.width,
+    );
+    act(() => rig.jump({ ...presetView(deep, "right"), fov: 0 }));
+    expect(label()).toBe("Right · Orthographic");
+    expect(width()).toBe(free);
+  });
+
+  it("keeps its menu in view, as every floating panel is kept", () => {
+    mount(flat, false);
+    click(container.querySelector("[aria-haspopup=menu]"));
+    const menu = container.querySelector<HTMLElement>("[role=menu]");
+    expect(menu?.style.position).toBe("fixed");
+    expect(menu?.style.maxHeight).not.toBe("");
+  });
+
   it("lists the canvas's frames to go to, and presents them only when there are some", () => {
     const frames: CanvasGroupNode[] = [
       { id: "f1", type: "group", label: "Ideas", x: 0, y: 0, width: 100, height: 100 },

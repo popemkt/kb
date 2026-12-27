@@ -47,7 +47,7 @@ export interface CanvasThread extends CanvasCommentText {
 export type CommentNode = Pick<KbNode, "id" | "text" | "props" | "children">;
 
 /** Whether `node` is a comment: tagged `#comment`. */
-export function isCommentNode(node: Pick<KbNode, "props">): boolean {
+function isCommentNode(node: Pick<KbNode, "props">): boolean {
   return typeRefsOf(node).includes(CANVAS_IDS.commentTag);
 }
 

@@ -24,7 +24,7 @@ import {
   type ProjectSource,
 } from "@kb/routines";
 import { nodesOfKind } from "@kb/model";
-import { cn, useNodes } from "@kb/ui-sdk";
+import { Checkbox, cn, useNodes } from "@kb/ui-sdk";
 import { BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from "./buttons";
 import { FIELD_CLASS } from "./repeat-picker";
 import {
@@ -603,8 +603,7 @@ export function CalendarsStep({ setup, index }: StepProps) {
                 className="flex flex-col gap-1 rounded-md border border-border p-2"
               >
                 <label className="flex items-center gap-2 text-ui text-foreground">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={picked.has(calendar.id)}
                     onChange={() => toggle(calendar.id)}
                   />

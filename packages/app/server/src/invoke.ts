@@ -10,8 +10,10 @@ import { type ActionHandlerEnv, invokeReceiptEffect, writeErr } from "@kb/runtim
  * then through the invoke core. What the invocation commits reaches watchers
  * through the log, which the hub is already subscribed to: persist → log →
  * hub, with no second path from here and nothing to wait for fs.watch to
- * notice. A store that cannot be reloaded fails here; the caller says what
- * that means on its wire.
+ * notice. A store that cannot be reloaded fails here, before the call or
+ * under it (one converted while the call waited to write): nothing was
+ * judged then, so it is no refusal, and the caller says what that means on
+ * its wire.
  *
  * Every call it refuses is written to the server's log as one line
  * ({@link refusalLine}), so a refusal a page only showed as a toast can be
@@ -23,8 +25,10 @@ export const serverInvoke = Effect.fn("kb.ui.invoke")(function* (
 ): Effect.fn.Return<ActionReceipt, DomainError, ActionHandlerEnv> {
   yield* reloadEffect(ctx);
   const receipt = yield* invokeReceiptEffect(ctx, invocation);
-  if (receipt.status === "failed")
+  if (receipt.status === "failed") {
+    yield* reloadEffect(ctx);
     yield* Effect.sync(() => writeErr(refusalLine(invocation, receipt)));
+  }
   return receipt;
 });
 

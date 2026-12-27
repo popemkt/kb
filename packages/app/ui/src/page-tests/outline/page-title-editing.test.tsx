@@ -162,13 +162,13 @@ describe("the page title's edit", () => {
 
   it("goes on from an empty description under the title, with no fields, to the page's first row", async () => {
     await drawPage(BARE, ["n.bare-row"]);
-    await tabOutOfEmptyDescription(BARE);
+    await arrowOutOfEmptyDescription(BARE);
     expect(useOutlineStore.getState().activeNodeId).toBe("n.bare-row");
   });
 
   it("goes back to the title from an empty description on a page with no fields or rows", async () => {
     await drawPage(BARE, []);
-    await tabOutOfEmptyDescription(BARE);
+    await arrowOutOfEmptyDescription(BARE);
     const { activeNodeId, activeInstanceKey } = useOutlineStore.getState();
     expect([activeNodeId, activeInstanceKey]).toEqual([
       BARE,
@@ -204,7 +204,7 @@ describe("the page title's edit", () => {
   }
 
   /** ⌘K → Add description on page `id`'s title, then Tab out of it, empty. */
-  async function tabOutOfEmptyDescription(id: string): Promise<void> {
+  async function arrowOutOfEmptyDescription(id: string): Promise<void> {
     const addDescription = browserHost()
       .nodeCommands(
         { nodeId: id, frameId: id, nodeIds: [id] },
@@ -222,7 +222,7 @@ describe("the page title's edit", () => {
       throw new Error("the description did not open for editing");
     await act(async () => {
       editor.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
       );
     });
     // happy-dom does not always dispatch the editor's blur: complete it.
@@ -244,11 +244,11 @@ describe("the page title's edit", () => {
 
   /** The row Enter opened: the one being edited now, empty and transient. */
   function openedRow(): string {
-    const { activeNodeId, activeInstanceKey, transientIds } = useOutlineStore.getState();
+    const { activeNodeId, activeInstanceKey, madeRows } = useOutlineStore.getState();
     expect(activeInstanceKey).not.toBe(pageTitleInstanceKey(PAGE, MAIN_OUTLINE_HOST));
     if (activeNodeId === null) throw new Error("Enter opened no row");
     expect(useGraphStore.getState().index?.getNode(activeNodeId)?.text).toBe("");
-    expect(transientIds.has(activeNodeId)).toBe(true);
+    expect(madeRows.has(activeNodeId)).toBe(true);
     return activeNodeId;
   }
 });

@@ -12,6 +12,7 @@ export {
   canvasElevation,
   canvasRotation,
   canvasTop,
+  hasSurface,
   isFileNode,
   isGroupNode,
   isKbNode,
@@ -31,13 +32,13 @@ export {
   withParent,
   withRotation,
 } from "./doc.ts";
+export { freeItems, isFreeItem } from "./free-items.ts";
 export {
   ancestorsOf,
   canvasMembership,
   carriedBy,
   deleteItems,
   carriedPart,
-  freeItems,
   editItem,
   groupItems,
   isWithin,
@@ -125,6 +126,7 @@ export {
   cornerRadius,
   FLEX_PLACES,
   FONT_FACES,
+  pictureBox,
   SELECTED_OUTLINE,
   TEXT_ALIGNS,
   TONE_TOKENS,
@@ -132,6 +134,7 @@ export {
   TYPE_STEP_FALLBACKS,
   edgePaint,
   edgeReach,
+  barePaint,
   itemPaint,
 } from "./paint.ts";
 export type {
@@ -185,12 +188,11 @@ export type { EdgeEnd, EdgeHead, EdgeRoute } from "./edges.ts";
 export { describeCanvas, itemKind, itemWords } from "./describe.ts";
 
 export { CANVAS_LINT_RULES, lintCanvas, lintDiff } from "./lint.ts";
-export { canvasReferences } from "./references.ts";
+export { CANVAS_CARRIER } from "./references.ts";
 export { boardOf, boardPages, canvasPages, nextPageName } from "./pages.ts";
 
 export {
   commentWrite,
-  isCommentNode,
   pinLost,
   pinnedItems,
   type CanvasThread,
@@ -218,6 +220,7 @@ export {
   GRID_STEP,
   restingOn,
   snapCanvasMove,
+  snapCanvasPoint,
   snapCarry,
   snapPrecise,
   snapToSurface,
@@ -229,10 +232,8 @@ export {
   isCanvasColor,
   drawsGround,
   ownsWords,
-  paintName,
   styleOf,
   withStyle,
-  writtenLooks,
 } from "./style.ts";
 export type { CanvasPaint, CanvasPaletteId } from "./style.ts";
 export {

@@ -7,12 +7,14 @@
 import { useMemo } from "react";
 import {
   cn,
+  contributionMark,
   DockPoint,
   pointMark,
   useContributions,
   useNarrowViewport,
   type Dock,
 } from "@kb/ui-sdk";
+import { HeaderButton } from "@/lib/header-button";
 import { useUiStore } from "@/stores/ui.store";
 
 const DOCK_WIDTH_PX = 380;
@@ -36,24 +38,19 @@ export function DockToggles() {
   return docks.map(({ id, dock: { label, icon: Glyph } }) => {
     const pressed = open === id;
     return (
-      <button
+      <HeaderButton
         key={id}
-        type="button"
-        className={cn(
-          "flex h-6 w-6 items-center justify-center rounded-md transition-colors duration-100",
-          pressed
-            ? "bg-foreground/[0.07] text-foreground/75"
-            : "text-foreground/40 hover:bg-foreground/5 hover:text-foreground/70",
-        )}
-        aria-label={pressed ? `Close ${label}` : `Open ${label}`}
+        className={cn(pressed && "bg-foreground/[0.07] text-foreground")}
+        label={pressed ? `Close ${label}` : `Open ${label}`}
         aria-pressed={pressed}
         title={label}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => setOpen(pressed ? null : id)}
         {...pointMark(DockPoint)}
+        {...contributionMark([DockPoint, id])}
       >
         <Glyph size={15} weight={pressed ? "fill" : "regular"} />
-      </button>
+      </HeaderButton>
     );
   });
 }
@@ -75,6 +72,7 @@ export function DockHost() {
     <aside
       aria-label={label}
       {...pointMark(DockPoint)}
+      {...contributionMark([DockPoint, shown.id])}
       className={cn(
         "flex h-full shrink-0 flex-col overflow-hidden border-l border-foreground/[0.06] bg-background",
         narrow && "fixed inset-y-0 right-0 z-40 shadow-overlay",

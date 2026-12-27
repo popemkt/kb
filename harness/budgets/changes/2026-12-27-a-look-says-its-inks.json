@@ -1,0 +1,8 @@
+{
+  "reason": "The declarations an extension is written against say how a design system states its inks (DESIGN-UI.md → Inks → Text contrast), and the CLI carries those declarations as text (171 bytes over the limit).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 180
+    }
+  }
+}

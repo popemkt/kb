@@ -17,6 +17,8 @@
  * indented code blocks, HTML blocks, link reference definitions, footnotes
  * and hard line breaks.
  */
+import { closesFence, fenceOpen } from "./fence.ts";
+import { graphemes } from "./graphemes.ts";
 
 /** A table column's alignment, from its delimiter cell (`:--`, `:-:`, `--:`). */
 export type BlockAlign = "left" | "center" | "right" | null;
@@ -98,31 +100,18 @@ function dedent(line: string, columns: number): string {
 
 // ── Fenced code ──────────────────────────────────────────────────────────
 
-const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})(.*)$/;
-
-/** A fence's opening line: three or more marks, a backtick fence's info string holding no backtick (CommonMark). */
-function fenceOpen(line: string): RegExpExecArray | null {
-  const open = FENCE_OPEN.exec(line);
-  return open !== null && open[2]?.[0] === "`" && open[3]?.includes("`") === true ? null : open;
-}
-
-const isFenceOpen = (line: string): boolean => fenceOpen(line) !== null;
-
 const fence: Recognise = (lines, at) => {
   const open = fenceOpen(lines[at] ?? "");
   if (open === null) return null;
-  const [, indent = "", marks = "", info = ""] = open;
-  const closer = new RegExp(`^ {0,3}${marks[0] === "`" ? "`" : "~"}{${marks.length},}[ \\t]*$`);
   const body: string[] = [];
   let line = at + 1;
-  while (line < lines.length && !closer.test(lines[line] ?? "")) {
-    body.push(dedent(lines[line] ?? "", indent.length));
+  while (line < lines.length && !closesFence(lines[line] ?? "", open)) {
+    body.push(dedent(lines[line] ?? "", open.indent));
     line += 1;
   }
   // An unclosed fence runs to the end of the document.
   const next = line < lines.length ? line + 1 : line;
-  const lang = info.trim().split(/\s+/u)[0] ?? "";
-  return { block: { t: "fence", lang, text: body.join("\n") }, next };
+  return { block: { t: "fence", lang: open.lang, text: body.join("\n") }, next };
 };
 
 // ── Headings and rules ───────────────────────────────────────────────────
@@ -345,7 +334,8 @@ function interrupts(lines: readonly string[], at: number): boolean {
   const text = lines[at] ?? "";
   if (isBlank(text)) return true;
   // Each is read off the line alone: whether a block starts, not what it holds.
-  if (isFenceOpen(text) || HEADING.test(text) || RULE.test(text) || QUOTE.test(text)) return true;
+  if (fenceOpen(text) !== null || HEADING.test(text) || RULE.test(text) || QUOTE.test(text))
+    return true;
   if (tableHead(lines, at) !== null) return true;
   const item = itemStart(text);
   return item !== null && item.first.trim() !== "" && (!item.ordered || item.number === 1);
@@ -461,16 +451,9 @@ function firstTitle(blocks: readonly Block[]): string | null {
   return null;
 }
 
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** `text`'s characters as a reader counts them: an emoji or an accented letter is one. */
-function graphemesOf(text: string): string[] {
-  return Array.from(GRAPHEMES.segment(text), (part) => part.segment);
-}
-
 /** `title` cut to {@link DOCUMENT_TITLE_MAX} characters, at a word where one is near. */
 function clip(title: string): string {
-  const chars = graphemesOf(title);
+  const chars = graphemes(title);
   if (chars.length <= DOCUMENT_TITLE_MAX) return title;
   const cut = chars.slice(0, DOCUMENT_TITLE_MAX - 1).join("");
   const space = cut.lastIndexOf(" ");

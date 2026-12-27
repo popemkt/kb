@@ -8,6 +8,7 @@
 import type Graph from "graphology";
 import type Sigma from "sigma";
 import type { DragLayout, DragSurface, LayoutPoint } from "./graph-drag";
+import type { SigmaFrame } from "./sigma-frame";
 
 /** Where node `id` stands in the layout now. */
 export function graphPoint(graph: Graph, id: string): LayoutPoint {
@@ -33,25 +34,21 @@ export function placedDrag(graph: Graph): DragLayout {
 }
 
 /**
- * Sigma's camera as a drag surface: still while pressed, and the node kept
- * at its press offset. Sigma frames the graph by its extent, recomputed as
- * nodes move, so a node dragged outward would rescale the whole view under
- * the pointer; the frame is held at its extent from the grip to the release.
+ * Sigma's camera as a drag surface: still while pressed, its frame held from
+ * the grip to the release (`sigma-frame`), and the node kept at its press
+ * offset.
  */
-export function sigmaDragSurface(sigma: Sigma): DragSurface {
-  let framed = false;
+export function sigmaDragSurface(sigma: Sigma, frame: SigmaFrame): DragSurface {
   return {
     suspend: () => sigma.getCamera().disable(),
     resume: () => {
       sigma.getCamera().enable();
-      if (framed) sigma.setCustomBBox(null);
-      framed = false;
+      frame.release();
     },
     grip: (id, x, y) => {
       const graph = sigma.getGraph();
       if (!graph.hasNode(id)) return null;
-      sigma.setCustomBBox(sigma.getBBox());
-      framed = true;
+      frame.hold();
       const start = sigma.viewportToGraph({ x, y });
       const node = graphPoint(graph, id);
       const dx = node.x - start.x;

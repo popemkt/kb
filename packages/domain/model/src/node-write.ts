@@ -1,19 +1,22 @@
 /**
  * What a node write means over a graph, stated once for every writer: core's
- * `node.add`, `node.addTree` and `node.update`, a view proposal, and a family
- * planning its own write (a canvas import, a day's missing periods, days'
- * untag interceptor). It is pure — a graph in, the graph or the props out —
- * so a planner with no services (a capture target, an interceptor) reads the
- * very answer the action writes, never an approximation of it.
+ * `node.add`, `node.addTree`, `node.update` and `node.putBack`, a view
+ * proposal, and a family planning its own write (a canvas import, a day's
+ * missing periods, days' untag interceptor). It is pure — a graph in, the
+ * graph or the props out — so a planner with no services (a capture target,
+ * an interceptor) reads the very answer the action writes, never an
+ * approximation of it.
  *
  * A prop edit is `node.update`'s: the unsets first (a field's every value, or
  * the values equal to the one named), then the sets, where a single-valued
  * field's first set replaces what it held and a later one in the same edit
- * adds. A tag the edit gains fills its fields from the node's ancestors
+ * adds; a reference the field holds already is there once (`withValue`). A
+ * tag the edit gains fills its fields from the node's ancestors
  * (`fillOnTagging`), and an add takes its parent's child tags (DESIGN.md →
  * Data model → tag behaviours).
  */
 import { cardinalityOf } from "./field-type.ts";
+import { withValue } from "./field-value.ts";
 import { SYSTEM_IDS, type KbNode, type NodeId, type PropValue } from "./model.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { rankForInsert, type SiblingGroups } from "./order.ts";
@@ -38,20 +41,25 @@ export interface PropEdits {
   readonly unsetProps?: readonly PropUnset[] | undefined;
 }
 
-/** Add `entries` to `props` in place, fields resolved in `nodes`; a single-valued field's first entry replaces it. */
+/**
+ * Write `entries` into `props`, fields resolved in `nodes`. What "set" means
+ * is the field's to say: a many-valued field gains the value, and a
+ * `cardinality: one` field has it replaced, in the same write. Two values
+ * for one single-valued field in one call still land both, and
+ * `txIntegrityError` refuses that, since it names two values for one slot.
+ */
 function applyProps(
   nodes: NodeGraph,
-  props: Record<NodeId, PropValue[]>,
+  props: Map<NodeId, PropValue[]>,
   entries: readonly PropEntry[],
 ): void {
   const replaced = new Set<NodeId>();
   for (const e of entries) {
     const fieldId = resolveFieldIn(nodes, e.field);
     const single = cardinalityOf(nodes.get(fieldId)?.props, (id) => nodes.get(id)) === "one";
-    const list = single && !replaced.has(fieldId) ? [] : (props[fieldId] ?? []);
+    const held = single && !replaced.has(fieldId) ? [] : (props.get(fieldId) ?? []);
     if (single) replaced.add(fieldId);
-    list.push(e.value);
-    props[fieldId] = list;
+    props.set(fieldId, withValue(held, e.value));
   }
 }
 
@@ -64,20 +72,19 @@ export function projectPropEdits(
   node: { readonly id: NodeId; readonly props: Readonly<Record<NodeId, readonly PropValue[]>> },
   edits: PropEdits,
 ): Record<NodeId, PropValue[]> {
-  const out = Object.fromEntries(
-    Object.entries(node.props).map(([field, values]) => [field, [...values]]),
-  );
+  const held = new Map(Object.entries(node.props).map(([field, values]) => [field, [...values]]));
   for (const u of edits.unsetProps ?? []) {
     const fieldId = resolveFieldIn(nodes, u.field);
     const kept =
       u.value === undefined
         ? []
-        : (out[fieldId] ?? []).filter((pv) => JSON.stringify(pv) !== JSON.stringify(u.value));
-    if (kept.length === 0) delete out[fieldId];
-    else out[fieldId] = kept;
+        : (held.get(fieldId) ?? []).filter((pv) => JSON.stringify(pv) !== JSON.stringify(u.value));
+    if (kept.length === 0) held.delete(fieldId);
+    else held.set(fieldId, kept);
   }
   // Remove old values before adding replacements in the same update.
-  if (edits.setProps) applyProps(nodes, out, edits.setProps);
+  if (edits.setProps) applyProps(nodes, held, edits.setProps);
+  const out = Object.fromEntries(held);
   return fillOnTagging(nodes, out, nodes.parentOf(node.id), gainedTags(node.props, out));
 }
 
@@ -128,26 +135,22 @@ export function planNodeAdd(
     throw new ResolveError("ambiguous", `node id already exists: ${id}`, { id });
   }
 
-  const props: Record<NodeId, PropValue[]> = {};
-  if (input.props) applyProps(nodes, props, input.props);
-  if (input.tags) {
-    for (const tagName of input.tags) {
-      const tagId = resolveTagIn(nodes, tagName);
-      const list = props[SYSTEM_IDS.typeField] ?? [];
-      list.push({ t: "ref", v: tagId });
-      props[SYSTEM_IDS.typeField] = list;
-    }
-  }
-
+  const held = new Map<NodeId, PropValue[]>();
+  if (input.props) applyProps(nodes, held, input.props);
   const parentId = input.parent;
   // A tag shapes what is added under its nodes and what its tags fill
   // (DESIGN.md → Data model → tag behaviours), in this same write.
   const parent = parentId === undefined ? undefined : nodes.get(parentId);
-  const tagged = props[SYSTEM_IDS.typeField] ?? [];
-  for (const tag of childTagsOf(parent, (nodeId) => nodes.get(nodeId)))
-    if (!tagged.some((value) => value.t === "ref" && value.v === tag))
-      tagged.push({ t: "ref", v: tag });
-  if (tagged.length > 0) props[SYSTEM_IDS.typeField] = tagged;
+  const tags = [
+    ...(input.tags ?? []).map((tagName) => resolveTagIn(nodes, tagName)),
+    ...childTagsOf(parent, (nodeId) => nodes.get(nodeId)),
+  ];
+  const tagged = tags.reduce(
+    (refs, tag) => withValue(refs, { t: "ref", v: tag }),
+    held.get(SYSTEM_IDS.typeField) ?? [],
+  );
+  if (tagged.length > 0) held.set(SYSTEM_IDS.typeField, tagged);
+  const props = Object.fromEntries(held);
   const filled = fillOnTagging(nodes, props, parentId, gainedTags({}, props));
   const draft: KbNode = {
     id,
@@ -169,4 +172,71 @@ export function planNodeAdd(
   if (parentId !== undefined) nodes.insertChild(parentId, id, input.position, at);
   nodes.put(node);
   return { node, written };
+}
+
+/** What putting a node back says: the node and what was under it as a store held them, and its place. */
+interface NodePutBackPlanInput {
+  /** The node, then each node that was under it, in any order. */
+  readonly nodes: readonly KbNode[];
+  readonly parent?: NodeId | undefined;
+  readonly position?: number | undefined;
+}
+
+/**
+ * What putting a node back means, stated once: the first of `input.nodes` at
+ * its place, and under it the others as their own lists say, each whole,
+ * with its dates and the keys this kb does not know. They are what a store
+ * held, so nothing is worked out of them as an add does (a field by its
+ * name, a parent's child tags, what a tag fills). A child that is not among
+ * them is left out of the list that names it: it is gone, or stands
+ * somewhere else and is moved back by a write of its own.
+ *
+ * It answers the nodes as it put them back and every id it wrote into
+ * `nodes`. It throws {@link ResolveError}, and a refused one writes nothing.
+ */
+export function planNodePutBack(
+  nodes: NodeGraph,
+  input: NodePutBackPlanInput,
+  at: string,
+): { putBack: KbNode[]; written: NodeId[] } {
+  const { parent, position } = input;
+  const held = new Map(input.nodes.map((node) => [node.id, node]));
+  const [top] = input.nodes;
+  if (top === undefined || held.size < input.nodes.length) {
+    throw new ResolveError("invalid_input", "a node to put back is given once");
+  }
+  for (const id of held.keys()) {
+    if (nodes.has(id)) throw new ResolveError("ambiguous", `node id already exists: ${id}`, { id });
+  }
+  if (parent !== undefined && !nodes.has(parent)) {
+    throw new ResolveError("not_found", `node not found: ${parent}`, { id: parent });
+  }
+
+  const filed = new Set<NodeId>([top.id]);
+  const putBack: KbNode[] = [
+    {
+      ...top,
+      children: [...top.children],
+      order: placedRank(nodes, parent ?? null, top, position),
+    },
+  ];
+  // Each node filed is read in its turn, so the list grows as it is walked.
+  for (const node of putBack) {
+    node.children = node.children.filter((id) => {
+      const child = held.get(id);
+      if (child === undefined || filed.has(id)) return false;
+      filed.add(id);
+      putBack.push({ ...child });
+      return true;
+    });
+  }
+  const loose = [...held.keys()].find((id) => !filed.has(id));
+  if (loose !== undefined) {
+    throw new ResolveError("invalid_input", `node ${loose} is not under ${top.id}`, { id: loose });
+  }
+
+  // Filed before it is put, so the node never passes through the roots.
+  if (parent !== undefined) nodes.insertChild(parent, top.id, position, at);
+  for (const node of putBack) nodes.put(node);
+  return { putBack, written: [...filed, ...(parent === undefined ? [] : [parent])] };
 }

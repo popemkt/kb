@@ -142,7 +142,7 @@ export interface NodeFragment<V, S> {
   /** The key light's reach at this fragment, and the rim's (0–1). */
   readonly key: S;
   readonly rim: S;
-  /** How present the node is: 1 in full, toward 0 it sinks into the ground. */
+  /** How present the node is: 1 in full, toward 0 it sinks into the ground (and behind, `standingDepth`). */
   readonly presence: S;
   /** Light that may pass white, so blooms (focus, hover, a match, a hub). */
   readonly glow: S;
@@ -151,14 +151,24 @@ export interface NodeFragment<V, S> {
 }
 
 /**
+ * How far a ground is a light one, 0 or 1: whether it is lighter than the ink
+ * drawn on it, eased between so a page changing scheme passes over smoothly.
+ */
+const lightGround = <V, S>(o: ShadeOps<V, S>, f: NodeFragment<V, S>): S =>
+  o.smoothstep(-0.2, 0.2, o.add(o.luminance(f.ground), o.mul(o.luminance(f.ink), o.num(-1))));
+
+/**
  * The node light, stated once over `ShadeOps`: the node material runs it as
  * TSL nodes, and `peakChannel` runs it as numbers, so what the test proves is
  * what the shader draws. The surface light is capped at white (a resting
- * node never blooms, whatever its colour or surface), a `glow` is added on
+ * node never blooms, whatever its colour or surface), and emphasis moves it
+ * away from the ground. On a dark ground that is light: a `glow` is added on
  * top and may pass white, and a `lift` is capped at the fragment's own
  * headroom under white, channel by channel, so it never does. Where the
  * theme does not bloom (`glows` false) the glow is taken as lift: it still
- * brightens, and never passes white.
+ * brightens, and never passes white. On a light ground, where more light
+ * would sink the node into the page, the same amount deepens it toward the
+ * ink instead, so nothing there blooms.
  */
 export function shadeNode<V, S>(
   o: ShadeOps<V, S>,
@@ -173,7 +183,20 @@ export function shadeNode<V, S>(
   const glowing = glows ? o.addColor(rest, o.scale(light, f.glow)) : rest;
   const lift = glows ? f.lift : o.add(f.lift, f.glow);
   const room = o.divColor(o.maxColor(o.subColor(o.white, glowing), o.black), light);
-  return o.addColor(glowing, o.scale(light, o.min(lift, o.minChannel(room))));
+  const lifted = o.addColor(glowing, o.scale(light, o.min(lift, o.minChannel(room))));
+  const deepened = o.mix(rest, f.ink, o.min(o.add(f.glow, f.lift), o.num(1)));
+  return o.mix(lifted, deepened, lightGround(o, f));
+}
+
+/**
+ * Where a node stands in depth (0 at the near plane, 1 at the far one): its
+ * own `depth`, sent toward the far plane as far as the node has sunk into the
+ * ground. So a dimmed node is behind every node and link that is present, as
+ * the pointer already passes it by (`force3d-pick`), and the nearer of two
+ * dimmed nodes still covers the farther. A link sinks as its nodes do.
+ */
+export function standingDepth<V, S>(o: ShadeOps<V, S>, depth: S, presence: S): S {
+  return o.add(o.num(1), o.mul(o.add(depth, o.num(-1)), presence));
 }
 
 /**

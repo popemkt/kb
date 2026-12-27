@@ -1,0 +1,6 @@
+{
+  "reason": "A backdrop's host says when the scene it was waiting for has arrived, which wakes a page at rest (DESIGN-UI.md → Page-head backdrops → A page at rest): one name, stirPage.",
+  "raise": {
+    "surface": { "@kb/appearance-kit": 1 }
+  }
+}

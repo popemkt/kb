@@ -1,0 +1,6 @@
+{
+  "reason": "One rule for a quiet action (DESIGN-UI.md → Outline editor, \"A quiet action shows and presses together\"): @kb/ui-sdk exports Reveal and RowActions, the only parts that hide a control until its row is pointed at or holds focus, which the outline, the collections and the canvas draw in place of a class list each, and useNothingHovers, which a row reads to know its blank space is pressed by a finger.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 3 }
+  }
+}

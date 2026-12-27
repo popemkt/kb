@@ -2,8 +2,8 @@
  * The graph renderers' one label layout (DESIGN-UI.md → Graph → Look and
  * motion): labels are placed in priority order, and a label that would
  * overlap a drawn node or a label already placed is left out. Priority is
- * stated once here — the node in focus first, then the best-connected, then a
- * stable order by id — so a hub such as "kb" is labelled before the leaves
+ * stated once here — the node in focus first, then what a search names, then
+ * the best-connected, then a stable order by id — so a hub such as "kb" is labelled before the leaves
  * around it in every renderer that draws labels.
  */
 export interface GraphLabelBox {
@@ -19,15 +19,23 @@ export interface GraphLabelRank {
   readonly degree: number;
   /** 0–1: how much the node is in focus (selected, else hovered). */
   readonly focus?: number;
+  /** A search names it (`namedMatches`). */
+  readonly matched?: boolean;
 }
 
-/** Label priority: focus, then degree, then id. Sort ascending with it. */
+/** Label priority: focus, then a search's match, then degree, then id. Sort ascending with it. */
 export function byLabelPriority(a: GraphLabelRank, b: GraphLabelRank): number {
   return (
     (b.focus ?? 0) - (a.focus ?? 0) ||
+    Number(b.matched ?? false) - Number(a.matched ?? false) ||
     b.degree - a.degree ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
+}
+
+/** Whether two boxes overlap (CSS pixels). */
+export function graphBoxesOverlap(a: GraphLabelBox, b: GraphLabelBox): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
 /** Whether `box` overlaps any of `occupied` (CSS pixels). */
@@ -35,13 +43,7 @@ export function overlapsGraphLabel(
   box: GraphLabelBox,
   occupied: readonly GraphLabelBox[],
 ): boolean {
-  return occupied.some(
-    (other) =>
-      box.x < other.x + other.width &&
-      box.x + box.width > other.x &&
-      box.y < other.y + other.height &&
-      box.y + box.height > other.y,
-  );
+  return occupied.some((other) => graphBoxesOverlap(box, other));
 }
 
 /** Reserve labels in priority order in CSS pixels, independently of renderer. */

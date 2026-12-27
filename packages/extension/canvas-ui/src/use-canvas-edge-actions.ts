@@ -14,7 +14,7 @@ interface CanvasEdgeActionContext {
   nodes: EdgeRelinkContext["nodes"];
   /** The page's query answers, which the plan's field check reads; none reads no target query. */
   queries: QueryAnswers | null;
-  flushPersist: ReturnType<typeof useCanvasDoc>["flushPersist"];
+  editDoc: ReturnType<typeof useCanvasDoc>["editDoc"];
   setSelection: Dispatch<SetStateAction<CanvasSelection>>;
 }
 
@@ -35,10 +35,10 @@ async function relinkEdge(context: CanvasEdgeActionContext, change: EdgeRelink) 
     return;
   }
   if (decided.kind === "none") return;
-  await context.flushPersist(upsertCanvasEdge(context.docRef.current, decided.edge), decided.props);
+  context.editDoc(upsertCanvasEdge(context.docRef.current, decided.edge), decided.also);
 }
 
-async function deleteEdge(context: CanvasEdgeActionContext) {
+function deleteEdge(context: CanvasEdgeActionContext) {
   const edge = context.selectedEdge;
   if (!edge) return;
   const link = edge.kbLink;
@@ -48,17 +48,12 @@ async function deleteEdge(context: CanvasEdgeActionContext) {
     !!link.fieldId &&
     window.confirm("Also remove the bound prop from the source node?");
   if (offerUnset) {
-    await context.flushPersist(next, {
-      propTargetId: link.sourceNodeId,
-      unsetProps: [
-        {
-          field: link.fieldId,
-          value: { t: "ref", v: link.targetNodeId },
-        },
-      ],
+    context.editDoc(next, {
+      nodeId: link.sourceNodeId,
+      unset: [{ field: link.fieldId, value: { t: "ref", v: link.targetNodeId } }],
     });
   } else {
-    await context.flushPersist(next);
+    context.editDoc(next);
   }
   context.setSelection(EMPTY_SELECTION);
 }

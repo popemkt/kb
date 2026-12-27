@@ -17,7 +17,7 @@ import {
   routineSettings,
   type RoutineSettings,
 } from "@kb/routines";
-import { cn, Dialog } from "@kb/ui-sdk";
+import { cn, Dialog, EnumSelect } from "@kb/ui-sdk";
 import { BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from "./buttons";
 import { useCalendarClock } from "./clock";
 import type { CalendarGraph } from "./model";
@@ -146,7 +146,7 @@ function AllDaySwitch({
       aria-checked={on}
       aria-label="All day"
       onClick={() => onChange(!on)}
-      className="inline-flex h-8 items-center gap-2 rounded-md px-1 text-ui text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="inline-flex h-8 items-center gap-2 rounded-md px-1 text-ui text-foreground"
     >
       <span
         aria-hidden
@@ -313,19 +313,16 @@ function CalendarField({
 }) {
   return (
     <Field label="Calendar">
-      <select
-        aria-label="Calendar"
+      <EnumSelect
+        label="Calendar"
         className={FIELD_CLASS}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">No calendar (not synced)</option>
-        {[...model.calendars.values()].map((calendar) => (
-          <option key={calendar.id} value={calendar.id}>
-            {calendar.name}
-          </option>
-        ))}
-      </select>
+        options={[
+          { value: "", label: "No calendar (not synced)" },
+          ...[...model.calendars.values()].map(({ id, name }) => ({ value: id, label: name })),
+        ]}
+        onChange={onChange}
+      />
     </Field>
   );
 }

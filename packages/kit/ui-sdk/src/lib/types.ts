@@ -1,4 +1,5 @@
 import type { WireNode } from "@kb/contracts";
+import type { RefState } from "@kb/model";
 
 /** Virtual forest root — not present in the graph snapshot. */
 export const WORKSPACE_ROOT_ID = "__kb_root__";
@@ -21,7 +22,7 @@ export function isSysPrefixed(id: string): boolean {
   return id.startsWith("sys.");
 }
 
-/** The reader's expansion, `{ open, closed }` places (`loadExpansion`). */
+/** The reader's expansion, `{ open }`: the places they opened (`loadExpansion`). */
 export const EXPANSION_STORAGE_KEY = "kb-expansion";
 /**
  * The legacy form: node ids the reader opened. Read when `kb-expansion` is
@@ -40,7 +41,7 @@ export interface OutlineNode {
   text: string;
   parentId: string | null;
   children: string[];
-  /** Whether its rows are closed until the reader opens one: their default (`isRowOpen`). */
+  /** Whether its rows can open (`canOpen`), and so rest closed until the reader opens one (`isRowOpen`). */
   collapsed: boolean;
   props: WireNode["props"];
   createdAt: string;
@@ -52,7 +53,9 @@ export interface OutlineNode {
 export interface TagBadge {
   id: string;
   name: string;
-  /** Resolved chip + bullet color (explicit tag color prop or hash). */
+  /** Whether the tag is there: one deleted since still has its chip, in no colour (`RefName`). */
+  state: RefState;
+  /** Resolved chip + bullet color (explicit tag color prop or hash); "" for a tag that is gone. */
   color: string;
 }
 

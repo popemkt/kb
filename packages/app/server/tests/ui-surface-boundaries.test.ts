@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { openKb } from "@kb/runtime";
-import { WIRE_PROTOCOL } from "@kb/contracts";
+import { ActionResponseSchema, WIRE_PROTOCOL } from "@kb/contracts";
 import * as assets from "../src/assets.ts";
 import { handleHttpRequest } from "../src/http.ts";
 import { UI_DIST } from "../src/paths.ts";
@@ -147,11 +147,33 @@ describe("what a connection is told first", () => {
     const root = await mkdtemp(join(tmpdir(), "kb-ui-hello-"));
     await mkdir(join(root, ".kb"), { recursive: true });
     const ctx = await openKb(root);
-    expect(await hello(new SubscriptionHub(ctx))).toEqual({
+    const hub = new SubscriptionHub(ctx);
+    expect(await hello(hub)).toEqual({
       op: "hello",
       rev: ctx.log.head,
       protocol: WIRE_PROTOCOL,
+      manifest: hub.manifest,
     });
+  });
+
+  test("names the manifest it stands at: another after each change, and in another server", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kb-ui-manifest-"));
+    await mkdir(join(root, ".kb"), { recursive: true });
+    const ctx = await openKb(root);
+    const hub = new SubscriptionHub(ctx);
+    const first = hub.manifest;
+    const frames: string[] = [];
+    const send = (text: string) => Effect.sync(() => void frames.push(text));
+    await Effect.runPromise(hub.addClient("c1", send, PROGRAM));
+    expect(hub.manifest).toBe(first);
+    await Effect.runPromise(hub.manifestChanged());
+    expect(hub.manifest).not.toBe(first);
+    expect(JSON.parse(present(frames.at(-1), "the announcement"))).toEqual({
+      op: "manifest-changed",
+      manifest: hub.manifest,
+    });
+    expect(new SubscriptionHub(ctx).manifest).not.toBe(first);
+    hub.dispose();
   });
 });
 
@@ -200,6 +222,7 @@ describe("ui session boundary", () => {
       op: "hello",
       rev: 1,
       protocol: WIRE_PROTOCOL,
+      manifest: hub.manifest,
     });
     // Then who the server takes the connection to be: a local program is nobody's.
     expect(JSON.parse(present(frames[1], "expected frames[1]"))).toEqual({
@@ -311,6 +334,37 @@ describe("ui http boundary", () => {
     } else {
       expect(fallback.status).toBe(200);
     }
+  });
+
+  test("an action's answer names the manifest from before it ran, so one that moved meanwhile is news", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kb-ui-http-manifest-"));
+    await mkdir(join(root, ".kb"), { recursive: true });
+    const ctx = await openKb(root);
+    const hub = new SubscriptionHub(ctx);
+    const deps = { root, page: "http://127.0.0.1:4321", ctx, hub };
+    const call = async (invocation: unknown) => {
+      const answer = await handleHttpRequest(
+        new Request("http://127.0.0.1/api/action", {
+          method: "POST",
+          body: JSON.stringify(invocation),
+          headers: { "content-type": "application/json" },
+        }),
+        HTTP_WIRE,
+        deps,
+      );
+      return ActionResponseSchema.parse(await answer.json());
+    };
+    const before = hub.manifest;
+    expect(await call({ id: "kb.manifest", input: {} })).toMatchObject({ manifest: before });
+    const off = ctx.log.subscribe(() => Effect.runSync(hub.manifestChanged()));
+    expect(await call({ id: "node.add", input: { text: "a note" } })).toMatchObject({
+      status: "succeeded",
+      manifest: before,
+    });
+    off();
+    expect(hub.manifest).not.toBe(before);
+    expect(await call({ id: "kb.manifest", input: {} })).toMatchObject({ manifest: hub.manifest });
+    hub.dispose();
   });
 
   test("rejected serveKbAssetEffect becomes controlled 500 (not handler reject)", async () => {

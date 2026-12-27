@@ -1,0 +1,8 @@
+{
+  "reason": "What has to be bound where a rule or an or is asked, by its head or because a branch does not bind it: @kb/query's datalog/program.ts says it and plan.ts waits for it.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1820
+    }
+  }
+}

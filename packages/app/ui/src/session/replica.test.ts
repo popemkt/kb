@@ -114,12 +114,20 @@ const rows: Row[] = [
     visible: { "n.a": "three" },
   },
   {
-    name: "live · hello at rev: asks nothing",
+    name: "live · hello at rev: asks since too, for what committed before the server watched the socket",
     rev: 4,
     steps: [hello(4)],
     phase: "live",
     endRev: 4,
-    since: [],
+    since: [4],
+  },
+  {
+    name: "live · a gap after a hello at rev: asked about, though the hello's own question had no answer",
+    rev: 4,
+    steps: [hello(4), frame(6)],
+    phase: "catching-up",
+    endRev: 4,
+    since: [4, 4],
   },
   {
     name: "live · hello at another rev: asks since from rev",
@@ -138,12 +146,12 @@ const rows: Row[] = [
     since: [4, 4],
   },
   {
-    name: "catching-up · hello at rev: back to live",
+    name: "catching-up · hello at rev: asks again, back to live",
     rev: 4,
     steps: [frame(6), hello(4)],
     phase: "live",
     endRev: 4,
-    since: [4],
+    since: [4, 4],
   },
   {
     name: "live · reconcile: asks since once per rev",
@@ -206,6 +214,53 @@ const rows: Row[] = [
     endRev: 7,
     since: [7],
     visible: { "n.a": "seven", "n.b": "b" },
+  },
+  {
+    name: "catching-up · snapshot-required at the rev just installed: live, no second fetch",
+    rev: 4,
+    steps: [hello(4), required(4), snapshot(4, { "n.a": "of the store" }), required(4)],
+    phase: "live",
+    endRev: 4,
+    since: [4, 4],
+    fetches: 1,
+    visible: { "n.a": "of the store" },
+  },
+  {
+    name: "catching-up · snapshot-required past the rev just installed: fetches again",
+    rev: 4,
+    steps: [required(4), snapshot(4), required(5)],
+    phase: "awaiting-snapshot",
+    endRev: 4,
+    fetching: true,
+    since: [4],
+    fetches: 2,
+  },
+  {
+    name: "catching-up · a hello after the install asks of a new server, whose answer fetches",
+    rev: 4,
+    steps: [required(4), snapshot(4), hello(4), required(4)],
+    phase: "awaiting-snapshot",
+    endRev: 4,
+    fetching: true,
+    since: [4, 4],
+    fetches: 2,
+  },
+  {
+    name: "awaiting · a hello during the fetch: the snapshot may be the old server's, so the new one's answer fetches",
+    rev: 4,
+    steps: [
+      required(4),
+      hello(4),
+      snapshot(4, { "n.a": "of the old server" }),
+      required(4),
+      snapshot(4, { "n.a": "of the new server" }),
+      required(4),
+    ],
+    phase: "live",
+    endRev: 4,
+    since: [4, 4],
+    fetches: 2,
+    visible: { "n.a": "of the new server" },
   },
   {
     name: "awaiting · a snapshot below rev: installs anyway, the server's rev is the rev",
@@ -444,6 +499,7 @@ function run(row: Row) {
     [...visible.values()],
     row.rev,
     {
+      stands: () => true,
       apply: (tx) => {
         for (const id of tx.deletes) visible.delete(id);
         for (const n of tx.upserts) visible.set(n.id, n);
@@ -510,6 +566,7 @@ describe("a burst of events is one view apply", () => {
       [node("n.a", "a"), node("n.b", "b")],
       0,
       {
+        stands: () => true,
         apply: (tx, rev) =>
           applied.push({ upserts: tx.upserts.map((n) => n.text), deletes: tx.deletes, rev }),
         install: () => {},
@@ -545,6 +602,7 @@ describe("a change made elsewhere is an arrival", () => {
       [node("n.a", "a")],
       0,
       {
+        stands: () => true,
         apply: () => {},
         install: () => {},
         local: () => undefined,

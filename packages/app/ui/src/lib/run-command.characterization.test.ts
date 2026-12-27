@@ -137,7 +137,7 @@ describe("palette command routing (characterization)", () => {
     useUiStore.setState({
       toasts: [],
       globalPaletteOpen: false,
-      viewSettingsFrameId: null,
+      viewToolbars: {},
     });
     useDebugFieldsStore.setState({ ids: new Set() });
     usePrefsStore.setState({ theme: "light", width: "centered" });
@@ -267,6 +267,18 @@ describe("palette command routing (characterization)", () => {
     expect(usePrefsStore.getState().width).toBe("centered");
   });
 
+  it("undo and redo step through the page's writes, and say when there is none", async () => {
+    await run(SYSTEM_IDS.cmdUndo);
+    await run(SYSTEM_IDS.cmdRedo);
+    expect(toasts()).toEqual(["Nothing to undo", "Nothing to redo"]);
+    await mutations.deleteNode("n.root-b");
+    expect(node("n.root-b")).toBeUndefined();
+    await run(SYSTEM_IDS.cmdUndo);
+    expect(node("n.root-b")).toBeDefined();
+    await run(SYSTEM_IDS.cmdRedo);
+    expect(node("n.root-b")).toBeUndefined();
+  });
+
   it("debug-show-fields toggles the selected row's flag", async () => {
     useOutlineStore.setState({ selectedNodeId: "n.root-b" });
     await run(SYSTEM_IDS.cmdDebugShowFields);
@@ -366,16 +378,16 @@ describe("palette command routing (characterization)", () => {
     expect(toasts()).toEqual(["select a frame first"]);
   });
 
-  it("view-filter opens the popover on the target frame", async () => {
+  it("view-filter shows the target frame's view toolbar", async () => {
     useGraphStore.setState({ rootNodeId: "n.root-a" });
     await run(SYSTEM_IDS.cmdViewFilter);
-    expect(useUiStore.getState().viewSettingsFrameId).toBe("n.root-a");
+    expect(useUiStore.getState().viewToolbars).toEqual({ "n.root-a": true });
   });
 
   it("view-filter with no frame toasts", async () => {
     await run(SYSTEM_IDS.cmdViewFilter);
     expect(toasts()).toEqual(["select a frame first"]);
-    expect(useUiStore.getState().viewSettingsFrameId).toBeNull();
+    expect(useUiStore.getState().viewToolbars).toEqual({});
   });
 
   it("an unknown id toasts rather than failing silently", async () => {

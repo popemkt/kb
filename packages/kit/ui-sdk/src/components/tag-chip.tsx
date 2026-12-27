@@ -4,11 +4,15 @@ import { cn } from "../lib/cn";
 import { tagChipColors } from "../lib/tag-color";
 import type { TagBadge } from "../lib/types";
 import { KB_REF_ID_ATTR } from "../lib/md-edit";
+import { RefName } from "./ref-name";
+import { Reveal } from "./reveal";
+import { useRowTab } from "./row-tab";
 
 /**
  * A chip's box: the pill that fills the text line box (`.kb-tag`), tinted by
  * `tagChipColors`. Every chip that stands for a node — a tag, an option — is
- * this box, so they read as one kind of thing.
+ * this box, so they read as one kind of thing. At rest its ink is whole, and
+ * the pointer fades the pill (DESIGN-UI.md → Design tokens → Inks).
  */
 const CHIP_CLASS = cn(
   "inline-flex max-w-full items-center rounded-sm px-1.5 py-0",
@@ -68,8 +72,11 @@ export interface TagChipProps {
  * that hovers it grows in while the row is hovered or holds focus, so it
  * costs the row nothing at rest; on touch it is always there.
  */
+// GAP [[01MANQ27GYPZWRYSM8FAE9RYFE]]: the remove button is inside the go button.
 export function TagChip({ tag, onClick, onRemove, action, className }: TagChipProps) {
-  const canNavigate = Boolean(onClick);
+  // A tag that is gone has no page to go to; it is still taken off the node here.
+  const canNavigate = onClick !== undefined && tag.state !== "gone";
+  const tab = useRowTab();
   const mark = (
     <span
       className="relative inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
@@ -79,50 +86,56 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
         size="1em"
         weight="bold"
         className={cn(
-          "opacity-60 transition-opacity",
+          "transition-opacity",
           onRemove && "group-hover/tag:opacity-0 group-focus-within/tag:opacity-0",
         )}
         aria-hidden
       />
       {onRemove ? (
-        <button
-          type="button"
-          className={cn(
-            "absolute inset-0 flex items-center justify-center rounded-sm",
-            "opacity-0 transition-opacity",
-            "group-hover/tag:opacity-60 group-focus-within/tag:opacity-60",
-            "hover:!opacity-100 focus-visible:opacity-100",
-            "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
-          )}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove(e);
-          }}
-          title={`Remove #${tag.name}`}
-          aria-label={`Remove tag ${tag.name}`}
-          data-tag-remove="true"
-        >
-          <XIcon size="1em" weight="bold" />
-        </button>
+        <Reveal by="tag" touch="focus" className="absolute inset-0">
+          <button
+            type="button"
+            className={cn(
+              "flex size-full items-center justify-center rounded-sm",
+              "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
+            )}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove(e);
+            }}
+            title={`Remove #${tag.name}`}
+            aria-label={`Remove tag ${tag.name}`}
+            tabIndex={tab}
+            data-tag-remove="true"
+          >
+            <XIcon size="1em" weight="bold" />
+          </button>
+        </Reveal>
       ) : null}
     </span>
   );
 
-  const label = <span className="truncate">{tag.name}</span>;
+  const label = <RefName className="truncate" name={tag.name} state={tag.state} />;
 
   return (
     <span
-      className={cn(CHIP_CLASS, "group/tag gap-1", className)}
+      className={cn(
+        CHIP_CLASS,
+        "group/tag gap-1",
+        tag.state === "gone" && "text-muted-foreground",
+        className,
+      )}
       style={tagChipColors(tag.color)}
       data-tag-chip="true"
     >
       {canNavigate ? (
         <button
           type="button"
-          className="flex min-w-0 items-center gap-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="flex min-w-0 items-center gap-0.5 rounded-sm"
           onClick={onClick}
           title={`Go to: ${tag.name}`}
           aria-label={`Go to tag ${tag.name}`}
+          tabIndex={tab}
         >
           {mark}
           {label}
@@ -139,11 +152,12 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
           // Always there, so the chip is as wide at rest as on hover and a
           // row's words never rewrap under the pointer; faint until the row
           // is hovered or holds focus.
+          // GAP [[01MAQRH52Y86DMW6Y7Z5T7X46H]]: the contrast guard does not see it.
           className={cn(
-            "inline-flex shrink-0 items-center self-stretch border-l border-current/25 pl-1 outline-none",
+            "inline-flex shrink-0 items-center self-stretch border-l border-current/25 pl-1",
             "rounded-r-sm opacity-40 transition-opacity duration-100",
             "group-hover/node:opacity-70 group-focus-within/node:opacity-70",
-            "hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary/60",
+            "hover:opacity-100 focus-visible:opacity-100",
           )}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
@@ -152,6 +166,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
           }}
           title={action.label}
           aria-label={action.label}
+          tabIndex={tab}
           data-tag-action="true"
         >
           {action.icon}
@@ -161,6 +176,11 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
   );
 }
 
+/**
+ * A node's tags, side by side, on as much of the line as they are given:
+ * under words they have the whole of it, and after words
+ * (`.kb-text-trailing`) the part the words can spare.
+ */
 export function TagChipGroup({
   tags,
   onTagClick,
@@ -179,7 +199,7 @@ export function TagChipGroup({
   if (tags.length === 0) return null;
   return (
     <div
-      className="flex max-w-[min(100%,16rem)] flex-wrap items-center gap-1"
+      className="kb-tag-group flex max-w-full min-w-0 flex-wrap items-center gap-x-1"
       data-tag-chip-group="true"
     >
       {tags.map((tag) => (

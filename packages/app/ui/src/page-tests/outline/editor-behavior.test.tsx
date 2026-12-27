@@ -11,10 +11,12 @@ import { present } from "@kb/model";
 import {
   getCaretSerializedOffset,
   outlineInstanceKey,
+  setCaretSerializedOffset,
   syncUiPlugins,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
 import { fixtureGraph } from "@/api/fixture-graph";
+import { REF_SEED_WIRES, ctxRefWire } from "@/fixtures/contextual-ref";
 import { mutations } from "@/actions/mutations";
 import { useGraphStore } from "@/stores/graph.store";
 import { mountActiveTextHost } from "@/test-support/active-text-host";
@@ -85,6 +87,17 @@ describe("editor behavior scenarios (r1 §5.3)", () => {
     return container.querySelector(`[data-instance-key="${instanceKey}"] [contenteditable="true"]`);
   }
 
+  /** Type `char` as the browser does: into the text at the caret, then an input event. */
+  function typeAtCaret(editor: HTMLElement, char: string): void {
+    const selection = present(document.getSelection(), "selection");
+    const range = selection.getRangeAt(0);
+    range.insertNode(document.createTextNode(char));
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
+  }
+
   function paste(editor: HTMLElement, files: InstanceType<Window["File"]>[]): boolean {
     const event = new dom.Event("paste", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "clipboardData", {
@@ -151,6 +164,88 @@ describe("editor behavior scenarios (r1 §5.3)", () => {
       await upload.promise;
     });
     expect(outlineNodes().get(id)?.text).toBe("![picture](assets/picture.png)");
+  });
+
+  it.each([
+    ["an empty row", ""],
+    ["plain text", "plain"],
+    ["a row ending in a reference", "see [[n.root-b|Search]]"],
+    ["a row ending in hidden markup", "is **bold**"],
+  ])("types over a selected row at the end of the text it holds then: %s", async (_name, text) => {
+    const id = "n.root-c";
+    const instanceKey = outlineInstanceKey(id, outlineNodes());
+    await act(async () => mutations.updateNodeContent(id, text));
+    act(() => useOutlineStore.getState().selectNode(id, instanceKey));
+    await act(async () => {
+      root.render(<NodeBlock nodeId={id} instanceKey={instanceKey} depth={0} />);
+    });
+    await act(async () => {
+      useOutlineStore.getState().activateNode(id, "end", instanceKey, "x");
+    });
+    const editor = present(editorEl(instanceKey), "editor");
+    expect(outlineNodes().get(id)?.text).toBe(`${text}x`);
+    expect(getCaretSerializedOffset(editor)).toBe(text.length + 1);
+    // The next letter is typed by the browser where the caret is: after it.
+    await act(async () => typeAtCaret(editor, "y"));
+    expect(outlineNodes().get(id)?.text).toBe(`${text}xy`);
+    // One undo takes the typing back, and the row is still edited.
+    await act(async () => {
+      editor.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(outlineNodes().get(id)?.text).toBe(text);
+    expect(useOutlineStore.getState().activeNodeId).toBe(id);
+    expect(getCaretSerializedOffset(present(editorEl(instanceKey), "editor"))).toBe(text.length);
+  });
+
+  it.each([
+    ["a row", "n.root-c"],
+    ["a reference, in the text of what it points at", "n.ref"],
+  ])("writes a line break once, as typing: %s", async (_name, id) => {
+    useGraphStore
+      .getState()
+      .hydrateFromWire(
+        [
+          ...structuredClone(fixtureGraph.nodes).map((node) =>
+            node.id === "n.root-a" ? { ...node, children: [...node.children, "n.ref"] } : node,
+          ),
+          ...REF_SEED_WIRES,
+          ctxRefWire("n.ref", "n.root-c"),
+        ],
+        fixtureGraph.rev,
+        "fixtures",
+      );
+    const { text } = present(outlineNodes().get("n.root-c"), "row");
+    const instanceKey = outlineInstanceKey(id, outlineNodes());
+    await act(async () => {
+      useOutlineStore.getState().activateNode(id, 4, instanceKey);
+      root.render(<NodeBlock nodeId={id} instanceKey={instanceKey} depth={0} />);
+    });
+    const editor = present(editorEl(instanceKey), "editor");
+    const writes = vi.spyOn(mutations, "updateNodeContent");
+    const press = () =>
+      act(async () => {
+        editor.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+    await press();
+    const broken = `${text.slice(0, 4)}\n${text.slice(4)}`;
+    expect(writes.mock.calls).toEqual([["n.root-c", broken]]);
+    expect(outlineNodes().get("n.root-c")?.text).toBe(broken);
+    expect(getCaretSerializedOffset(editor)).toBe(5);
+    // One at the end opens a line too, and the caret is on it.
+    act(() => setCaretSerializedOffset(editor, broken.length));
+    await press();
+    expect(outlineNodes().get("n.root-c")?.text).toBe(`${broken}\n`);
+    expect(getCaretSerializedOffset(editor)).toBe(broken.length + 1);
+    expect(outlineNodes().get("n.ref")?.text).toBe("");
   });
 
   it("D05: Tab into a collapsed sibling expands it and keeps focus", async () => {

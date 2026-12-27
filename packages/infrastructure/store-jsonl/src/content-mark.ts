@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Predicate } from "effect";
 import type { StoreFingerprint } from "@kb/contracts";
 
@@ -18,15 +18,42 @@ export function contentMark(body: string | Uint8Array): StoreFingerprint {
 }
 
 /**
- * {@link contentMark} of the file at `path`. A missing file is the empty store
- * — the loader reads it as no nodes, so it carries the empty store's mark —
- * and a file that cannot be read at all has no mark: null compares equal to
- * nothing.
+ * The one file a JSONL store is, and whether it is still there. A file that
+ * is missing is the empty store, which nothing has written yet, until one was
+ * there: then the store is gone (`EffectStore`), not empty.
  */
-export function storeMark(path: string): StoreFingerprint | null {
-  try {
-    return contentMark(readFileSync(path));
-  } catch (err) {
-    return Predicate.hasProperty(err, "code") && err.code === "ENOENT" ? contentMark("") : null;
+export class NodesFile {
+  readonly path: string;
+  #here: boolean;
+
+  constructor(path: string, here = existsSync(path)) {
+    this.path = path;
+    this.#here = here;
+  }
+
+  /** The store was read from the file, or written to it. */
+  found(): void {
+    this.#here = true;
+  }
+
+  /** Whether there was a store here and its file is not there any more. */
+  gone(): boolean {
+    return this.#here && !existsSync(this.path);
+  }
+
+  /**
+   * {@link contentMark} of the file. The empty store's for one nothing has
+   * written; null, which compares equal to nothing, when the store is gone
+   * or its file cannot be read.
+   */
+  mark(): StoreFingerprint | null {
+    try {
+      const mark = contentMark(readFileSync(this.path));
+      this.found();
+      return mark;
+    } catch (err) {
+      const missing = Predicate.hasProperty(err, "code") && err.code === "ENOENT";
+      return missing && !this.#here ? contentMark("") : null;
+    }
   }
 }

@@ -1,0 +1,11 @@
+{
+  "reason": "The EDN reader says what keeps a query from being read and where, reads the forms EDN has and it did not, and a wrong count of inputs names the inputs. The query builder reads with it (1,735 bytes measured in the page's eager set), and is eager because it stands over a query's results as they are drawn: loaded on demand it came after them, over a second late on a list of every node.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 2575
+    },
+    "page-eager": {
+      "bytes": 1700
+    }
+  }
+}

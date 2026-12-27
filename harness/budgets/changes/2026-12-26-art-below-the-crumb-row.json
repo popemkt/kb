@@ -1,0 +1,8 @@
+{
+  "reason": "Two heads of set pieces (kb's band, ZZZ's Broadcast) name the least room a narrow head keeps for them (minSpace, DESIGN-UI.md → Page-head backdrops), and a backdrop's declaration loads with the page.",
+  "raise": {
+    "page-eager": {
+      "bytes": 26
+    }
+  }
+}

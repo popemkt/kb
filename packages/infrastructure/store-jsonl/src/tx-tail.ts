@@ -4,6 +4,7 @@ import {
   fsyncSync,
   openSync,
   readFileSync,
+  rmSync,
   statSync,
   unlinkSync,
 } from "node:fs";
@@ -23,6 +24,7 @@ import {
   TX_TAIL_KEEP_ENTRIES,
   TX_TAIL_MAX_ENTRIES,
   committedSpan,
+  goneStoreError,
   pageLength,
   type TailSpan,
   type TxPage,
@@ -34,13 +36,13 @@ import {
   durableReplaceFile,
   releaseFileWriteLock,
 } from "@kb/file-write";
-import { contentMark, storeMark } from "./content-mark.ts";
+import { contentMark, type NodesFile } from "./content-mark.ts";
 
 interface TailRecord {
   readonly tx: KbTx;
   /** The store's mark once the record's transaction was published. */
   readonly mark: string;
-  /** The mark it began on; null on a record an earlier kb wrote, or one adopted. */
+  /** The mark it began on; null on a record an earlier kb wrote, or one copied from another store. */
   readonly base: string | null;
   readonly bytes: number;
 }
@@ -103,20 +105,27 @@ export class JsonlTxTail implements TxTail {
   readonly path: string;
   readonly backupPath: string;
   readonly pendingPath: string;
-  private readonly nodesPath: string;
+  private readonly nodes: NodesFile;
   private cache: History | null = null;
 
-  constructor(nodesPath: string, path: string) {
-    this.nodesPath = nodesPath;
+  constructor(nodes: NodesFile, path: string) {
+    this.nodes = nodes;
     this.path = path;
     this.backupPath = `${path}.bak`;
     this.pendingPath = `${path}.pending`;
   }
 
+  /** Every file the tail owns. */
+  get files(): readonly string[] {
+    return [this.path, this.backupPath, this.pendingPath];
+  }
+
   withWriter<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | DomainError, R> {
     return Effect.scoped(
       Effect.gen({ self: this }, function* () {
-        yield* Effect.acquireRelease(acquireFileWriteLockEffect(this.nodesPath), (lock) =>
+        // Asked first, since taking the lock makes the directory it is in.
+        if (this.nodes.gone()) return yield* goneStoreError(this.nodes.path);
+        yield* Effect.acquireRelease(acquireFileWriteLockEffect(this.nodes.path), (lock) =>
           Effect.sync(() => releaseFileWriteLock(lock)),
         );
         return yield* effect;
@@ -131,8 +140,7 @@ export class JsonlTxTail implements TxTail {
   isCurrent(): boolean {
     const { records, mark } = this.published();
     return (
-      (records.at(-1)?.mark ?? contentMark("")) ===
-      (mark === undefined ? storeMark(this.nodesPath) : mark)
+      (records.at(-1)?.mark ?? contentMark("")) === (mark === undefined ? this.nodes.mark() : mark)
     );
   }
 
@@ -144,13 +152,17 @@ export class JsonlTxTail implements TxTail {
     const { records, mark } = this.published();
     // Read after the records, so a commit published between the two ends
     // the span short of `to` and answers null rather than missing it.
-    const to = mark === undefined ? storeMark(this.nodesPath) : mark;
+    const to = mark === undefined ? this.nodes.mark() : mark;
     if (to === null) return null;
     return committedSpan(
       records.map((record) => ({ base: record.base, mark: record.mark, ops: () => record.tx.ops })),
       from,
       to,
     );
+  }
+
+  holdsCall(callId: string): boolean {
+    return this.published().records.some((record) => record.tx.callId === callId);
   }
 
   since(rev: number, page?: TxPage): KbTx[] {
@@ -193,24 +205,16 @@ export class JsonlTxTail implements TxTail {
     return tx;
   }
 
-  adopt(txs: readonly KbTx[]): Effect.Effect<void, DomainError> {
-    return this.withWriter(
-      Effect.try({
-        try: () => {
-          const mark = this.readStoreMark();
-          this.archivePending(mark);
-          durableReplaceFile({ path: this.pendingPath, body: "" });
-          this.writeHistory(
-            txs.slice(-TX_TAIL_KEEP_ENTRIES).map((tx) => ({
-              tx,
-              mark,
-              base: null,
-              bytes: Buffer.byteLength(lineOf(tx, mark, null)),
-            })),
-          );
-        },
-        catch: ensureDomainError,
-      }),
+  /** Take a copied store's records for this tail's own, under `mark`: inside the writer lock, as {@link transact} is. */
+  replace(txs: readonly KbTx[], mark: string): void {
+    rmSync(this.pendingPath, { force: true });
+    this.writeHistory(
+      txs.slice(-TX_TAIL_KEEP_ENTRIES).map((tx) => ({
+        tx,
+        mark,
+        base: null,
+        bytes: Buffer.byteLength(lineOf(tx, mark, null)),
+      })),
     );
   }
 
@@ -229,7 +233,7 @@ export class JsonlTxTail implements TxTail {
           pending !== undefined && pending.tx.rev > (records.at(-1)?.tx.rev ?? 0)
             ? pending
             : undefined;
-        const mark = unpublished === undefined ? undefined : storeMark(this.nodesPath);
+        const mark = unpublished === undefined ? undefined : this.nodes.mark();
         if (history.key !== fileKey(this.path)) continue;
         if (unpublished !== undefined && unpublished.mark === mark)
           return { records: addRecord(records, unpublished), mark };
@@ -242,9 +246,10 @@ export class JsonlTxTail implements TxTail {
   }
 
   private readStoreMark(): string {
-    const mark = storeMark(this.nodesPath);
-    if (mark === null) throw domainError("internal", `cannot read node mark for ${this.nodesPath}`);
-    return mark;
+    const mark = this.nodes.mark();
+    if (mark !== null) return mark;
+    if (this.nodes.gone()) throw goneStoreError(this.nodes.path);
+    throw domainError("internal", `cannot read node mark for ${this.nodes.path}`);
   }
 
   private pending(): TailRecord | undefined {

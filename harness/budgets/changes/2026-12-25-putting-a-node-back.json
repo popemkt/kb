@@ -1,0 +1,15 @@
+{
+  "reason": "node.restore puts a deleted node back as the store held it (DESIGN.md → Putting a node back): its planner, exported by @kb/model, its action, a module of its own, and its call in node.batch. The page plans it itself, as it plans every write an undo makes, and looks into it when an empty row leaves the history, so it is in the page's eager set (2634 bytes measured, 2587 over the limit) and in the CLI's (3219 bytes measured, one module).",
+  "raise": {
+    "surface": {
+      "@kb/model": 1
+    },
+    "cli-closure": {
+      "bytes": 3293,
+      "modules": 1
+    },
+    "page-eager": {
+      "bytes": 2590
+    }
+  }
+}

@@ -55,7 +55,7 @@ export type CanvasPaint =
   | { readonly kind: "literal"; readonly css: string };
 
 /** What an item or an edge looks like, every look given (its kind's default when unwritten). */
-interface CanvasStyle extends Required<CanvasLooks> {
+export interface CanvasStyle extends Required<CanvasLooks> {
   /** Its colour; absent, the renderer's own ink. */
   readonly color?: CanvasPaint;
 }
@@ -170,10 +170,10 @@ export function ownsWords(item: CanvasNode): boolean {
 }
 
 /**
- * Whether an item draws a ground and an outline of its own, filled and
- * stroked as its style says: everything that owns its words, a card (a
- * node's, or a link's), and a line (its outline the line itself). A
- * picture's ground is its picture.
+ * Whether an item's ground and outline are its style's to fill and stroke:
+ * everything that owns its words, a card (a node's, or a link's), and a line
+ * (its outline the line itself). A picture, a file and a kind kb does not
+ * know wear a plain card's.
  */
 export function drawsGround(item: CanvasNode): boolean {
   return ownsWords(item) || isKbNode(item) || isLinkNode(item) || isPathNode(item);

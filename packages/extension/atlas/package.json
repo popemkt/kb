@@ -13,7 +13,8 @@
   "dependencies": {
     "@kb/contracts": "workspace:*",
     "@kb/plugin": "workspace:*",
-    "@kb/views": "workspace:*"
+    "@kb/views": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@kb/bundled": "workspace:*",

@@ -14,7 +14,7 @@ import { SYSTEM_IDS } from "@kb/model";
 import { derivedWith, syncUiPlugins, wireToOutlineMap } from "@kb/ui-sdk";
 import {
   answersOver,
-  DatascriptIndex,
+  GraphIndex,
   installDomGlobals,
   testBrowserHost,
   testHostPlugin,
@@ -68,7 +68,7 @@ const serve = (next: readonly DecidedEntry[] | null) => {
   for (const reader of manifestReaders) reader();
 };
 const calls: { readonly id: string; readonly input: unknown }[] = [];
-const queries = answersOver(new DatascriptIndex([...GRAPH], { derived: derivedWith({}) }));
+const queries = answersOver(new GraphIndex([...GRAPH], { derived: derivedWith({}) }));
 const host = testBrowserHost({
   queries: () => queries,
   invoke: (id, input) => {

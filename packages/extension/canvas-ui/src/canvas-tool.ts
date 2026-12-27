@@ -258,6 +258,11 @@ function stepped(from: FloorPoint, to: FloorPoint): FloorPoint {
  */
 const MIN_DRAFT = 8;
 
+/** Whether a drag from `from` to `to` is too short to draw anything out, so it places the preset. */
+export function isShortDraft(from: FloorPoint, to: FloorPoint): boolean {
+  return Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) < MIN_DRAFT;
+}
+
 /** The box from `from` toward `to`, a square as wide as its longer side when `square`. */
 function boxBetween(from: FloorPoint, to: FloorPoint, square: boolean) {
   const dx = to.x - from.x;
@@ -283,9 +288,7 @@ export function draftItem(
   held: boolean,
 ): CanvasNode {
   const made = presetItem(preset, from, id);
-  const short =
-    to !== null && Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) < MIN_DRAFT;
-  if (to === null || short) {
+  if (to === null || isShortDraft(from, to)) {
     return { ...made, x: from.x - made.width / 2, y: from.y - made.height / 2 };
   }
   if (isPathNode(made)) return lineThrough(made, [from, held ? stepped(from, to) : to], LINE_REACH);

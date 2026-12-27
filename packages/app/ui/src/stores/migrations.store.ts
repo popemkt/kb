@@ -6,15 +6,15 @@
  * list. It also holds which pending migrations the person dismissed the
  * line for, this session only.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import type { z } from "zod";
 import { MigrationListSchema } from "@kb/contracts";
 import { failureText } from "@kb/ui-sdk";
-import { latestRead } from "@/lib/latest-read";
-import { subscribeManifest } from "@/lib/manifest";
+import { servedManifest } from "@/lib/manifest";
 import { invoke } from "@/session/runtime";
-import { useGraphStore } from "@/stores/graph.store";
+import { whenGraphSettles } from "@/stores/graph-settled";
+import { serverReading } from "@/stores/server-reading";
 
 /** One migration as `migration.list` answers it. */
 export type MigrationRow = z.infer<typeof MigrationListSchema>["migrations"][number];
@@ -43,10 +43,14 @@ async function readList(): Promise<readonly MigrationRow[] | string> {
   }
 }
 
-/** Read the list again; only the latest reading publishes. */
-export const readMigrations = latestRead(readList, (reading) =>
-  useMigrationsStore.setState({ reading }),
+const list = serverReading(
+  readList,
+  (reading) => useMigrationsStore.setState({ reading }),
+  (reading) => typeof reading === "string",
 );
+
+/** Read the list again; only the latest reading publishes. */
+export const readMigrations = list.ask;
 
 /** The migrations of `reading` that are pending; none while it is unread or failed. */
 export function pendingOf(reading: MigrationsReading): readonly MigrationRow[] {
@@ -68,25 +72,26 @@ export function useMigrationsToReview(): readonly MigrationRow[] {
   );
 }
 
+/** How many migrations wait for the person, in words; null when none does. */
+export function useMigrationWords(): string | null {
+  const n = useMigrationsToReview().length;
+  return n === 0 ? null : `${n} ${n === 1 ? "migration" : "migrations"} ready to review`;
+}
+
 /**
- * Keep the reading current: read on mount and whenever the manifest is read
- * again (the families changed). While any family declares a migration, read
- * after each write as well, so a step taken on any surface moves the page.
+ * Keep the reading current: read once the page has a manifest, whose
+ * families declare the migrations, then as every reading of the server is
+ * (`serverReading`). While any family declares a migration, read as well each
+ * time the graph has settled, so a step taken on any surface moves the page.
  * With none declared, a write costs no reading.
  */
 export function useFollowMigrations(): void {
-  const rev = useGraphStore((state) => state.rev);
   const declares = useMigrationsStore(
     (state) => typeof state.reading === "object" && (state.reading?.length ?? 0) > 0,
   );
-  const seen = useRef(rev);
   useEffect(() => {
-    void readMigrations();
-    return subscribeManifest(() => void readMigrations());
+    if (servedManifest() !== null) void readMigrations();
+    return list.follow();
   }, []);
-  useEffect(() => {
-    if (seen.current === rev) return;
-    seen.current = rev;
-    if (declares) void readMigrations();
-  }, [rev, declares]);
+  useEffect(() => (declares ? whenGraphSettles(readMigrations) : undefined), [declares]);
 }

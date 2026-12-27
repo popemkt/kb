@@ -1,23 +1,19 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { thisLaunch } from "@kb/child-process";
 
-// oxlint-disable-next-line node/no-process-env -- the install layout's single env read; a child's environment is the runtime's childProcessEnv
+// oxlint-disable-next-line node/no-process-env -- where a run names its data and its UI; a child's environment is the runtime's childProcessEnv
 const PROCESS_ENV = process.env;
 
 /**
- * Workspace root for kb (contains `packages/`).
- *
- * Packaged installs set `KB_PKG_ROOT` on the `kb` wrapper so a bun-bundled
- * `cli.js` still finds baked UI assets. Checkout leaves it unset and resolves
- * relative to this module under `packages/app/server/src/`.
+ * The folder that holds `packages/`: the package kb runs from (its launcher
+ * names it, so a built kb finds the UI beside it), or this checkout.
  */
-const KB_PKG_ROOT =
-  PROCESS_ENV.KB_PKG_ROOT !== undefined && PROCESS_ENV.KB_PKG_ROOT !== ""
-    ? resolve(PROCESS_ENV.KB_PKG_ROOT)
-    : resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+const KB_ROOT_DIR =
+  thisLaunch().packageRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
-/** Source root of the `@kb/ui` package (`$KB_PKG_ROOT/packages/app/ui`). */
-export const UI_ROOT = join(KB_PKG_ROOT, "packages", "app", "ui");
+/** Source root of the `@kb/ui` package. */
+export const UI_ROOT = join(KB_ROOT_DIR, "packages", "app", "ui");
 
 /**
  * Built SPA assets directory (`$UI_ROOT/dist`).

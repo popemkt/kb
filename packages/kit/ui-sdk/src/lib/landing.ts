@@ -14,7 +14,7 @@ import { Role, Service, type PluginContext } from "@kb/plugin";
 import { nodePath } from "@kb/views";
 import { callPageRole } from "./plugins.ts";
 import { getPath, replacePath, subscribePath } from "./router";
-import { toast } from "./toast";
+import { toast, wordsOf } from "./toast";
 
 /** The node a page that loads at the root opens on, or null to stay home. */
 export type Landing = () => Promise<string | null>;
@@ -58,8 +58,9 @@ function atRoot(): boolean {
  * answer comes. It settles at the answer, at the deadline
  * ({@link LANDING_BUDGET_MS} from when it is asked), or as soon as the page
  * moves: a person who leaves while it is asked stays where they went, and a
- * shell that waits on it to draw stops waiting. The move replaces the
- * root's history entry, so Back leaves the page rather than returning to a
+ * shell that waits on it to draw stops waiting. Leaving ends the wait, not
+ * the deadline, which still bounds the call left behind. The landing's own
+ * move replaces the root's history entry, so Back leaves the page rather than returning to a
  * root that would land again. A provider that fails, or has not answered by
  * the deadline, fails its call: the role faults it (for this role only, so
  * its family's other roles stand), the page stays home, and the person is
@@ -84,24 +85,20 @@ export async function land(): Promise<void> {
         failures.push(cause);
         throw cause;
       });
-    const answer = callPageRole(LandingRole, ask, NO_CANDIDATE_BUDGET).catch(() => null);
+    const answer = callPageRole(LandingRole, ask, NO_CANDIDATE_BUDGET)
+      .catch(() => null)
+      .finally(() => clearTimeout(deadline));
     const id = await Promise.race([answer, moved.promise]);
     if (id === "moved" || !atRoot()) return;
     if (id !== null) replacePath(nodePath(id));
-    else if (failures.length > 0) toast(`Stayed home: ${failureText(failures[0])}`);
+    else if (failures.length > 0) toast(`Stayed home: ${wordsOf(failures[0])}`);
   } finally {
-    // A move ends the deadline too, leaving a stalled call pending. GAP [[01M7ZVVWGXA8E93YK4X099N7AQ]]
-    clearTimeout(deadline);
     stop();
   }
 }
 
 /** The role runner's budget per candidate: none, since the one deadline bounds them all. */
 const NO_CANDIDATE_BUDGET = Number.POSITIVE_INFINITY;
-
-function failureText(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
 
 /** This page load's asking where it opens, once asked. */
 let asked: Promise<void> | null = null;

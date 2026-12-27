@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import { extractLensGraph } from "./graph-lens";
 import { DEFAULT_MAX_NODES, type LensPerspective } from "@kb/graph";
 
 /** The datalog of `nodes`, read as the page reads its query answers. */
-function runOver(nodes: ConstructorParameters<typeof DatascriptIndex>[0]): EdnRunner {
-  const index = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+function runOver(nodes: ConstructorParameters<typeof GraphIndex>[0]): EdnRunner {
+  const index = new GraphIndex(nodes, { derived: derivedWith({}) });
   return (edn) => index.runDatalog(edn);
 }
 

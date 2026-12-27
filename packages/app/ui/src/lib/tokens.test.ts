@@ -53,6 +53,10 @@ describe("kb tokens", () => {
     expect(tokens).toMatch(/--kb-field-label:\s*120px/);
   });
 
+  it("lets a group of controls truncate: a fieldset is no wider than its panel", () => {
+    expect(stripComments(index)).toMatch(/\bfieldset\s*\{\s*min-width:\s*0;/);
+  });
+
   it("tag typography is one token on .kb-tag/.kb-chip (i10 item 3)", () => {
     expect(tokens).toMatch(/\.kb-chip,\s*\n\s*\.kb-tag\s*\{/);
     expect(tokens).toMatch(/font-size:\s*var\(--type-tag\)/);
@@ -101,13 +105,13 @@ describe("kb tokens", () => {
     expect(designSystem).toMatch(/--primary: oklch\([\d.]+ [\d.]+ 58\)/);
     expect(designSystem).toMatch(/--primary: oklch\([\d.]+ [\d.]+ 70\)/);
     expect(index).toMatch(/@custom-variant dark/);
-    expect(index).toMatch(/data-scrolling/);
+    expect(index).toMatch(/\.kb-scroll-thumb/);
   });
 
   // The default only: Paper (@kb/themes-ui) chooses a serif on purpose.
-  it("legacy skin is gone from the default: no serif stack, gradients, or --kb palette bridges", () => {
+  it("legacy skin is gone from the default: no serif stack, washed page ground, or --kb palette bridges", () => {
     for (const css of [tokens, index, designSystem]) {
-      expect(css).not.toMatch(/radial-gradient/);
+      expect(css).not.toMatch(/\b(?:html|body)\b[^{}]*\{[^{}]*gradient\(/);
       expect(css).not.toMatch(/Iowan Old Style|Palatino|Georgia/);
       expect(css).not.toMatch(/--kb-bg|--kb-fg|--kb-accent|--kb-line/);
       expect(css).not.toMatch(/^\s*--bg:/m);
@@ -157,8 +161,40 @@ describe("kb tokens", () => {
       )
       .map((file) => stripComments(readFileSync(file, "utf8")))
       .join("\n");
-    const dead = declared.filter((name) => !new RegExp(`${name}(?![\\w-])`).test(readers));
+    // A value worked out from another reads it, and is itself held to being read.
+    const within = new Set(
+      [...stripComments(designSystem).matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]),
+    );
+    const dead = declared.filter(
+      (name) => !within.has(name) && !new RegExp(`${name}(?![\\w-])`).test(readers),
+    );
     expect(dead).toEqual([]);
+  });
+
+  it("every loop a theme's art runs rests with the page (`holdAmbient`)", () => {
+    const sheets = pageSourceFiles().filter(({ rel }) => /\/art\/[^/]+\.css$/.test(rel));
+    expect(sheets.length).toBeGreaterThan(0);
+    const restless = sheets.flatMap(({ file, rel }) => {
+      const sheet = stripComments(readFileSync(file, "utf8"));
+      // An endless loop says whose play it runs on, or that another rule does; none just runs.
+      const loops = (sheet.match(/\{[^{}]*\}/g) ?? []).filter(
+        (rule) =>
+          (/\binfinite\b/.test(rule) && !/animation-play-state:/.test(rule)) ||
+          /animation-play-state:\s*running/.test(rule),
+      );
+      return loops.map((rule) => `${rel} ${rule}`);
+    });
+    expect(restless).toEqual([]);
+  });
+
+  it("every checkbox is kb's own square, never the browser's (Checkbox, CheckMark)", () => {
+    const native = pageSourceFiles().filter(
+      ({ file }) =>
+        file.endsWith(".tsx") &&
+        !file.endsWith(".test.tsx") &&
+        /<input\b[^>]*\btype="checkbox"/.test(stripComments(readFileSync(file, "utf8"))),
+    );
+    expect(native.map(({ rel }) => rel)).toEqual([]);
   });
 
   it("tokens declare body weight for Inter (Outfit 500 read heavy)", () => {

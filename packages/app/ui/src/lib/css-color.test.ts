@@ -1,5 +1,5 @@
 import { BUNDLED_DECLARATIONS } from "@kb/bundled";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { present } from "@kb/model";
 import { COLOR_TOKEN_FALLBACKS } from "@kb/contracts";
 import { readTokenColor, oklchToRgb, toRenderableColor } from "@kb/ui-sdk";
@@ -54,6 +54,27 @@ describe("oklchToRgb", () => {
 });
 
 describe("toRenderableColor", () => {
+  it("parses a colour once, however many nodes and links ask for it, at any alpha", () => {
+    const colours = ["oklch(0.61 0.12 201)", "rgb(12, 34, 56)", "#1b2c3d", "not a colour"];
+    const first = colours.map((colour) => toRenderableColor(colour, 0.5));
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    try {
+      for (let i = 0; i < 50; i += 1) {
+        expect(colours.map((colour) => toRenderableColor(colour, 0.5))).toEqual(first);
+        expect(toRenderableColor("rgb(12, 34, 56)")).toBe("rgb(12, 34, 56)");
+      }
+      expect(exec).not.toHaveBeenCalled();
+    } finally {
+      exec.mockRestore();
+    }
+    expect(first).toEqual([
+      toRenderableColor("oklch(0.61 0.12 201 / 0.5)"),
+      "rgba(12, 34, 56, 0.5)",
+      "rgba(27, 44, 61, 0.5)",
+      null,
+    ]);
+  });
+
   it("emits only shapes polished can parse", () => {
     for (const input of [
       "oklch(0.98 0 0)",
@@ -82,6 +103,13 @@ describe("toRenderableColor", () => {
 
   it("treats alpha >= 1 as opaque rgb", () => {
     expect(toRenderableColor("oklch(1 0 0)", 1)).toBe("rgb(255, 255, 255)");
+  });
+
+  it("reads what a mix in sRGB computes to, however small a channel and past either end", () => {
+    // `color-mix(in srgb, …)` as Chrome serializes it (an ink at a level of text contrast).
+    expect(toRenderableColor("color(srgb 0.105995 0.5 1)")).toBe("rgb(27, 128, 255)");
+    expect(toRenderableColor("color(srgb 1.03 -0.02 3.5e-8 / 0.5)")).toBe("rgba(255, 0, 0, 0.5)");
+    expect(toRenderableColor("oklch(0.5 1.2e-8 90)")).toBe(toRenderableColor("oklch(0.5 0 0)"));
   });
 
   it("returns null for input it cannot parse", () => {

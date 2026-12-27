@@ -7,7 +7,14 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CircleHalfIcon } from "@phosphor-icons/react";
-import { FieldRow, hashTagColor, TagChip, tagChipColors, TagChipGroup } from "@kb/ui-sdk";
+import {
+  FieldRow,
+  hashTagColor,
+  OptionChip,
+  TagChip,
+  tagChipColors,
+  TagChipGroup,
+} from "@kb/ui-sdk";
 import { browserSource } from "@/test-support/browser-packages";
 import { fieldGlyphOf } from "@kb/outline-ui";
 
@@ -33,7 +40,7 @@ describe("shared outline components (W8b)", () => {
     const color = hashTagColor("tag.todo");
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color },
+        tag: { id: "tag.todo", name: "todo", state: "live", color },
       }),
     );
     const paint = tagChipColors(color);
@@ -45,10 +52,25 @@ describe("shared outline components (W8b)", () => {
     expect(html).toContain("data-tag-chip");
   });
 
+  it("a chip keeps its ink whole at rest, its mark's too, and the pointer fades the pill", () => {
+    const chips = [
+      createElement(TagChip, {
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
+        onClick: () => undefined,
+      }),
+      createElement(OptionChip, { id: "o.doing", label: "Doing", color: "#112233" }),
+    ].map((chip) => renderToStaticMarkup(chip));
+    for (const html of chips) {
+      const classes = /<span[^>]*class="([^"]*\bkb-tag\b[^"]*)"/.exec(html)?.[1] ?? "";
+      expect(classes).toContain("hover:opacity-70");
+      expect(html).not.toMatch(/[\s"]opacity-/);
+    }
+  });
+
   it("TagChip exposes navigation and remove as keyboard-reachable buttons", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onClick: () => undefined,
         onRemove: () => undefined,
       }),
@@ -61,14 +83,14 @@ describe("shared outline components (W8b)", () => {
   it("TagChip remove uses hash-overlay (opacity), never display toggle", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onRemove: () => undefined,
       }),
     );
     expect(html).toContain("data-tag-remove");
     expect(html).toContain("absolute");
-    expect(html).toContain("opacity-0");
-    expect(html).toContain("group-hover/tag:opacity-60");
+    expect(html).toContain("kb-hidden");
+    expect(html).toContain("group-hover/tag:kb-shown");
     expect(html).not.toContain("group-hover/tag:flex");
     // Remove is not a flex sibling that appears on hover — mark slot is fixed.
     expect(html).toContain("data-tag-mark");
@@ -77,7 +99,7 @@ describe("shared outline components (W8b)", () => {
   it("TagChip has no configure affordance", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onClick: () => undefined,
       }),
     );
@@ -93,14 +115,17 @@ describe("shared outline components (W8b)", () => {
     const html = renderToStaticMarkup(
       createElement(TagChipGroup, {
         tags: [
-          { id: "t1", name: "todo", color },
-          { id: "t2", name: "urgent", color },
-          { id: "t3", name: "work", color },
+          { id: "t1", name: "todo", state: "live", color },
+          { id: "t2", name: "urgent", state: "live", color },
+          { id: "t3", name: "work", state: "live", color },
         ],
       }),
     );
     expect(html).toContain('data-tag-chip-group="true"');
     expect(html).toContain("flex-wrap");
+    // As wide as it is given: where it shares a line with words, that line's
+    // rule caps it (`.kb-text-trailing`).
+    expect(html).not.toMatch(/max-w-\[|\d+rem/);
     expect(html).not.toMatch(/\bh-6\b/);
     expect(html).not.toMatch(/h-\[\d+px\]/);
   });
@@ -111,6 +136,7 @@ describe("shared outline components (W8b)", () => {
         tag: {
           id: "tag.todo",
           name: "todo",
+          state: "live",
           color: "#112233",
         },
       }),
@@ -146,7 +172,7 @@ describe("shared outline components (W8b)", () => {
         depth: -1,
         icon: CircleHalfIcon,
         label: "theme",
-        children: createElement("select", null, createElement("option", null, "system")),
+        children: createElement("span", null, "system"),
       }),
     );
     expect(outlineHtml).toContain('data-field-row="true"');
@@ -181,7 +207,8 @@ describe("shared outline components (W8b)", () => {
     // renderer is inverted (node-block passes renderNode into query-results).
     expect(readOutlineSource("query-results.tsx")).not.toMatch(/from "\.\/node-block"/);
     expect(readOutlineSource("node-block.tsx")).toMatch(/from "\.\/query-results"/);
-    expect(importsFromKit(readOutlineSource("schema-section.tsx"), "NodeRow")).toBe(true);
+    expect(readOutlineSource("schema-section.tsx")).toMatch(/from "\.\/linked-row"/);
+    expect(importsFromKit(readOutlineSource("linked-row.tsx"), "NodeLinkRow")).toBe(true);
   });
 
   it("tag render path is TagChip only — no inline striped duplicate (i10 item 3)", () => {

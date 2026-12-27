@@ -17,7 +17,7 @@ export function CanvasPreview({ canvasId }: { readonly canvasId: string }) {
     const doc = world.docOf(canvasId);
     if (doc === undefined || doc.nodes.length === 0) return null;
     const svg = canvasSvg(doc, {
-      textOf: world.textOf,
+      nameOf: world.nameOf,
       bound: (edge) => isNativeEdgeBound(edge, (node, field) => nodes.get(node)?.props[field]),
     });
     // An image, never inline markup: the picture runs no script, whatever its words say.
@@ -25,7 +25,7 @@ export function CanvasPreview({ canvasId }: { readonly canvasId: string }) {
   }, [nodes, canvasId]);
   if (src === null) {
     return (
-      <div className="flex h-full items-center justify-center text-label text-foreground/40">
+      <div className="flex h-full items-center justify-center text-label text-faint-foreground">
         Empty canvas
       </div>
     );

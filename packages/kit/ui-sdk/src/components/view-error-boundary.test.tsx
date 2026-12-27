@@ -1,8 +1,9 @@
-import { act, createElement, type ReactElement, type ReactNode } from "react";
+import { act, createElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { watchForNewBuild } from "../lib/stale-build";
+import { deferred, lazy } from "./deferred";
 import { ViewError, ViewErrorBoundary } from "./view-error-boundary";
 
 function Boom({ fail }: { fail: boolean }): ReactElement {
@@ -24,6 +25,14 @@ function Shell({ children }: { children: ReactNode }): ReactElement {
     createElement("header", null, "kb chrome"),
     createElement("main", null, children),
   );
+}
+
+/** The route `key`'s place, with `child` in it. */
+function place(key: string, child: ReactElement): ReactElement {
+  return createElement(ViewErrorBoundary, {
+    resetKey: key,
+    children: createElement(Suspense, { fallback: null }, child),
+  });
 }
 
 describe("ViewErrorBoundary", () => {
@@ -119,6 +128,9 @@ describe("ViewErrorBoundary", () => {
         },
         reload: () => void reloads++,
         idle: () => Promise.resolve(),
+        away: () => false,
+        reachable: () => Promise.resolve(true),
+        onReachable: () => () => {},
         carry: () => {},
         announce: () => {},
       });
@@ -130,11 +142,10 @@ describe("ViewErrorBoundary", () => {
       });
 
     const old = install("/static/index-old.js");
-    act(() => {
+    // Once the server answered and the page is idle: here at once.
+    await act(async () => {
       root.render(gallery("first"));
     });
-    // Once the page is idle: here at once.
-    await Promise.resolve();
     expect(reloads).toBe(1);
     expect(container.textContent).toContain("kb was updated");
     expect(container.textContent).not.toContain("Gallery crashed");
@@ -144,13 +155,144 @@ describe("ViewErrorBoundary", () => {
     // shown, not reloaded again (stale-build.test models the fresh page).
     storage.set("kb.reloaded-for-build", "/static/index-same.js");
     const same = install("/static/index-same.js");
-    act(() => {
+    await act(async () => {
       root.render(gallery("again"));
     });
     expect(reloads).toBe(1);
     expect(container.textContent).toContain("Gallery crashed");
     expect(container.textContent).toContain("Failed to fetch dynamically imported module");
     same();
+  });
+
+  it("waits for a server that is away, and draws the view once it is back", async () => {
+    const server = { up: false, back: new Set<() => void>() };
+    const announced: string[] = [];
+    let reloads = 0;
+    const stop = watchForNewBuild(new EventTarget(), {
+      build: "/static/index-away.js",
+      storage: { getItem: () => null, setItem: () => {} },
+      reload: () => void reloads++,
+      idle: () => Promise.resolve(),
+      away: () => false,
+      reachable: () => Promise.resolve(server.up),
+      onReachable: (back) => {
+        server.back.add(back);
+        return () => void server.back.delete(back);
+      },
+      carry: () => {},
+      announce: (state) => announced.push(state),
+    });
+    let asked = 0;
+    const Canvases = lazy(async () => {
+      asked += 1;
+      if (!server.up)
+        throw new TypeError("Failed to fetch dynamically imported module: /static/canvas-list.js");
+      return { default: () => createElement("div", { "data-testid": "ok" }, "canvases") };
+    });
+    const faults: Error[] = [];
+    const page = (key: string) =>
+      createElement(ViewErrorBoundary, {
+        title: "Canvas crashed",
+        resetKey: key,
+        onError: (error) => faults.push(error),
+        children: createElement(Suspense, { fallback: null }, createElement(Canvases)),
+      });
+
+    await act(async () => {
+      root.render(page("canvases"));
+    });
+    expect(container.textContent).toContain("kb is not reachable");
+    expect(container.textContent).toContain("This page opens when kb is back.");
+    // Asked for by hand while the server is away: the same answer, from a new load.
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="view-error-retry"]')?.click();
+    });
+    expect(asked).toBe(2);
+    expect(container.textContent).toContain("kb is not reachable");
+
+    server.up = true;
+    await act(async () => {
+      for (const back of server.back) back();
+    });
+    expect(container.querySelector('[data-testid="ok"]')).not.toBeNull();
+    expect(asked).toBe(3);
+    // Nobody waits any longer, nothing reloaded, and no provider was faulted.
+    expect(server.back.size).toBe(0);
+    expect([reloads, announced, faults]).toEqual([0, [], []]);
+    stop();
+  });
+
+  it("keeps a part's fallback while its server is away, and the page around it, and draws it after", async () => {
+    const server = { up: false, back: new Set<() => void>() };
+    const stop = watchForNewBuild(new EventTarget(), {
+      build: "/static/index-part.js",
+      storage: { getItem: () => null, setItem: () => {} },
+      reload: () => {},
+      idle: () => Promise.resolve(),
+      away: () => !server.up,
+      reachable: () => Promise.resolve(server.up),
+      onReachable: (back) => {
+        server.back.add(back);
+        return () => void server.back.delete(back);
+      },
+      carry: () => {},
+      announce: () => {},
+    });
+    const Late = deferred(
+      () => Promise.resolve(() => createElement("div", { "data-testid": "ok" }, "late")),
+      { fallback: createElement("p", null, "loading") },
+    );
+    await act(async () => {
+      root.render(place("page", createElement(Shell, { children: createElement(Late) })));
+    });
+    expect(container.textContent).toBe("kb chromeloading");
+    server.up = true;
+    await act(async () => {
+      for (const back of server.back) back();
+    });
+    expect(container.textContent).toBe("kb chromelate");
+    stop();
+  });
+
+  it("gives a part that crashes to the boundary over it", async () => {
+    const Part = deferred(() => Promise.resolve(Boom));
+    await act(async () => {
+      root.render(place("page", createElement(Part, { fail: true })));
+    });
+    expect(container.textContent).toContain("webgl kaboom");
+  });
+
+  it("asks again for a view left while the server was away, rather than take its old failure for an update", async () => {
+    const server = { up: false };
+    let reloads = 0;
+    const stop = watchForNewBuild(new EventTarget(), {
+      build: "/static/index-left.js",
+      storage: { getItem: () => null, setItem: () => {} },
+      reload: () => void reloads++,
+      idle: () => Promise.resolve(),
+      away: () => false,
+      reachable: () => Promise.resolve(server.up),
+      onReachable: () => () => {},
+      carry: () => {},
+      announce: () => {},
+    });
+    const Left = lazy(async () => {
+      if (!server.up) throw new TypeError("Importing a module script failed.");
+      return { default: () => createElement("div", { "data-testid": "ok" }, "left") };
+    });
+    await act(async () => {
+      root.render(place("left", createElement(Left)));
+    });
+    await act(async () => {
+      root.render(place("home", createElement("p", null, "home")));
+    });
+    server.up = true;
+    await act(async () => {
+      root.render(place("left", createElement(Left)));
+    });
+    expect(container.querySelector('[data-testid="ok"]')).not.toBeNull();
+    expect(reloads).toBe(0);
+    stop();
   });
 
   it("ViewError retry button invokes onRetry", () => {

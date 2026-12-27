@@ -37,13 +37,26 @@ function detectWorkerSupport(): boolean {
 const USE_WORKER = detectWorkerSupport();
 
 /**
+ * How much more room, by area, a small graph is laid out in than its discs
+ * ask. The layout's width goes with the square root of the node count, so a
+ * graph of a few nodes is laid out as wide as one of `ROOMY`, and at most
+ * twice its own width: the discs keep their size, the links grow, and the
+ * names have room.
+ */
+const ROOMY = 60;
+const roominess = (order: number): number => Math.max(1, Math.min(4, ROOMY / order));
+
+/**
  * The one ForceAtlas2 setting set, worker and fallback alike: inferred from
- * the graph, with a strong, gentle gravity so nodes with no links settle near
- * the rest instead of drifting to the frame's corners as specks.
+ * the graph, spread by its `roominess`, with a strong, gentle gravity so
+ * nodes with no links settle near the rest instead of drifting to the
+ * frame's corners as specks.
  */
 export function fa2Settings(graph: Graph) {
+  const inferred = forceAtlas2.inferSettings(graph);
   return {
-    ...forceAtlas2.inferSettings(graph),
+    ...inferred,
+    scalingRatio: (inferred.scalingRatio ?? 1) * roominess(graph.order),
     barnesHutOptimize: graph.order > 500,
     strongGravityMode: true,
     gravity: 0.3,

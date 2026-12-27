@@ -1,11 +1,11 @@
 import type { FailureCode } from "./failure.ts";
-import { SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
-import { ScannedNodes } from "./node-graph.ts";
+import { SYSTEM_IDS, type NodeId } from "./model.ts";
+import { own } from "./own.ts";
 
 /** Resolve failures; codes are the FailureCodeSchema subset used by lookup/move. */
 export type ResolveErrorCode = Extract<
   FailureCode,
-  "not_found" | "ambiguous" | "invalid_move" | "forbidden"
+  "not_found" | "ambiguous" | "invalid_move" | "invalid_input" | "forbidden"
 >;
 
 export class ResolveError extends Error {
@@ -22,8 +22,8 @@ export class ResolveError extends Error {
 
 /**
  * What name resolution asks of a graph: a node by id, and the nodes of one
- * type that carry one text. Every `NodeGraph` answers it; the array forms
- * ({@link resolveFieldId}) read it through `ScannedNodes`.
+ * type that carry one text. A store's state (`StoreState`) and a plan graph
+ * (`NodeGraph`) answer it.
  */
 export interface NamedNodes {
   get(id: NodeId): { readonly id: NodeId } | undefined;
@@ -36,9 +36,7 @@ export interface NamedNodes {
  */
 function resolveNamed(graph: NamedNodes, nameOrId: string, kind: "field" | "tag"): NodeId {
   const typeId = kind === "field" ? SYSTEM_IDS.field : SYSTEM_IDS.tag;
-  // An explicit id always wins, typed or not: `hasType` and the old sys.*
-  // special case both fell through to the same answer, so neither ever
-  // decided anything.
+  // An explicit id always wins, typed or not.
   const byId = graph.get(nameOrId);
   if (byId) return byId.id;
 
@@ -50,7 +48,7 @@ function resolveNamed(graph: NamedNodes, nameOrId: string, kind: "field" | "tag"
     throw new ResolveError("ambiguous", `${kind} name is ambiguous: ${nameOrId}`, {
       nameOrId,
       kind,
-      ids: matches.map((m) => m.id),
+      ids: matches.map((m) => m.id).toSorted(),
     });
   }
   const match = matches[0];
@@ -79,7 +77,7 @@ const FIELD_ID_ALIASES: Record<string, NodeId> = {
 
 /** A field by name or id, in any graph that answers {@link NamedNodes}. */
 export function resolveFieldIn(graph: NamedNodes, nameOrId: string): NodeId {
-  const aliased = FIELD_ID_ALIASES[nameOrId];
+  const aliased = own(FIELD_ID_ALIASES, nameOrId);
   if (aliased !== undefined) return aliased;
   return resolveNamed(graph, nameOrId, "field");
 }
@@ -87,12 +85,4 @@ export function resolveFieldIn(graph: NamedNodes, nameOrId: string): NodeId {
 /** A tag by name or id, in any graph that answers {@link NamedNodes}. */
 export function resolveTagIn(graph: NamedNodes, nameOrId: string): NodeId {
   return resolveNamed(graph, nameOrId, "tag");
-}
-
-export function resolveFieldId(nodes: readonly KbNode[], nameOrId: string): NodeId {
-  return resolveFieldIn(new ScannedNodes(nodes), nameOrId);
-}
-
-export function resolveTagId(nodes: readonly KbNode[], nameOrId: string): NodeId {
-  return resolveTagIn(new ScannedNodes(nodes), nameOrId);
 }

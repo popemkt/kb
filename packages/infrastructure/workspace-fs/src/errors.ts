@@ -1,5 +1,9 @@
-import { Predicate } from "effect";
-import { domainError, type DomainError } from "@kb/model";
+import { Effect, Predicate } from "effect";
+import { domainError, ensureDomainError, type DomainError } from "@kb/model";
+
+/** A `node:fs` promise as an effect, for what `FileSystem` has no call for; it fails as a `DomainError`. */
+export const disk = <A>(run: () => Promise<A>): Effect.Effect<A, DomainError> =>
+  Effect.tryPromise({ try: run, catch: ensureDomainError });
 
 /** True for FileSystem "not found" platform errors (ENOENT on read/stat). */
 export function isNotFound(err: unknown): boolean {

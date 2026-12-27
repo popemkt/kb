@@ -2,28 +2,28 @@
  * How this page reloads into a newer build when it must (DESIGN-UI.md →
  * Delivery, "A tab outlives its build"). `@kb/ui-sdk` → `lib/stale-build`
  * decides that a reload is needed and orders it; this module says what the
- * page means by its three steps:
+ * page means by its steps:
  *
  * - **idle**: no write the server has not confirmed (`BrowserReplica`'s
- *   holds, typed text included), no draft open in a field that keeps its
- *   text until it is committed, and a pause in the person's typing and
- *   clicking. An outline row is no draft: each keystroke is a write.
+ *   holds, typed text included), no refused text only a toast still has, no
+ *   draft open in a field that keeps its text until it is committed, a pause
+ *   in the person's typing and clicking, and a server there to load the page
+ *   again. An outline row is no draft: each keystroke is a write.
+ * - **reachable**: the server answers for the page (`api/reach`). It is
+ *   away once the live socket closed, and back when the socket opens.
  * - **carry**: what the page comes back to. The route is the URL and the
  *   panes are the workspace's, which a reload keeps already; this writes
  *   down where each pane is scrolled and where the caret is.
  * - **announce**: the reload chip (`reload-chip.tsx`).
  */
 import { z } from "zod";
-import {
-  browserBuildEnv,
-  getCaretSerializedOffset,
-  watchForNewBuild,
-  type ReloadState,
-} from "@kb/ui-sdk";
+import { browserBuildEnv, watchForNewBuild, type ReloadState } from "@kb/ui-sdk";
 import { layoutPanes } from "@kb/views";
+import { serverAnswers } from "@/api/reach";
 import { browserReplica } from "@/session/runtime";
-import { pageEditor } from "@/stores/page-editor";
-import { useUiStore } from "@/stores/ui.store";
+import { caretNow, pageEditor } from "@/stores/page-editor";
+import { putBack, type Putting, scrollBack, scrollRegions } from "@/stores/pane-scroll";
+import { toastHolds, useUiStore } from "@/stores/ui.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 
 /** Where the carried state waits in the tab's session storage, read once by the next page. */
@@ -33,9 +33,6 @@ const QUIET_MS = 1500;
 const POLL_MS = 400;
 /** How long the next page looks for what it was carried to before it gives up. */
 const RESTORE_MS = 10_000;
-
-/** Each pane's scroll region (`PageFrame`), in the workspace's order, which a reload keeps. */
-const SCROLL_REGIONS = '[data-main-region="scroll"]';
 
 const CarriedSchema = z.object({
   scroll: z.array(z.object({ top: z.number(), left: z.number() })),
@@ -56,63 +53,59 @@ function drafting(active: Element | null): boolean {
   return active instanceof HTMLElement && active.isContentEditable && !active.closest(".kb-text");
 }
 
-/** Whether a reload now would lose nothing the page holds. */
+/** Whether a reload now would lose nothing the page holds, as far as the page knows. */
 export function idleNow(now: number = performance.now()): boolean {
   return (
+    connected() &&
     (browserReplica()?.state.holds ?? 0) === 0 &&
+    !toastHolds() &&
     !drafting(document.activeElement) &&
     now - lastInput >= QUIET_MS
   );
 }
 
-function whenIdle(): Promise<void> {
+/** Resolves while the page is idle and the server has just answered that it is there. */
+export async function whenIdle(): Promise<void> {
+  // The server's answer takes a moment, in which the person may have gone on typing.
+  // oxlint-disable-next-line no-await-in-loop -- each look follows the one before
+  while (!(idleNow() && (await serverAnswers()) && idleNow())) await pause(POLL_MS);
+}
+
+function pause(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const look = (): void => {
-      if (idleNow()) resolve();
-      else setTimeout(look, POLL_MS);
-    };
-    look();
+    setTimeout(resolve, ms);
   });
+}
+
+/** How long a view waits before it asks again of a server the page is already connected to. */
+const AGAIN_MS = 1000;
+
+function connected(): boolean {
+  return useUiStore.getState().wsStatus === "open";
+}
+
+/** Hear each time the live socket opens, or a moment from now when it is open already; returns the unsubscribe. */
+export function onReachable(back: () => void): () => void {
+  const again = connected() ? setTimeout(back, AGAIN_MS) : undefined;
+  const stop = useUiStore.subscribe((state, before) => {
+    if (state.wsStatus === "open" && before.wsStatus !== "open") back();
+  });
+  return () => {
+    clearTimeout(again);
+    stop();
+  };
 }
 
 // off-graph: fine — where panes are scrolled and where the caret is, carried across one reload, read once and removed
 /** Write down where each pane is scrolled and where the caret is, for the next page. */
 export function carryPage(storage: Pick<Storage, "setItem"> = sessionStorage): void {
-  const scroll = [...document.querySelectorAll<HTMLElement>(SCROLL_REGIONS)].map((region) => ({
-    top: region.scrollTop,
-    left: region.scrollLeft,
-  }));
-  const { activeNodeId, activeInstanceKey } = pageEditor().getState();
-  const active = document.activeElement;
-  const caret =
-    activeNodeId !== null &&
-    activeInstanceKey !== null &&
-    active instanceof HTMLElement &&
-    active.isContentEditable
-      ? {
-          nodeId: activeNodeId,
-          instanceKey: activeInstanceKey,
-          at: getCaretSerializedOffset(active),
-        }
-      : null;
-  const carried: Carried = { scroll, caret };
+  const scroll = scrollRegions().map(({ scrollTop: top, scrollLeft: left }) => ({ top, left }));
+  const carried: Carried = { scroll, caret: caretNow() };
   try {
     storage.setItem(CARRIED, JSON.stringify(carried));
   } catch {
     // Storage refused: the page comes back where the URL says, unscrolled.
   }
-}
-
-/** Put back one carried thing; true once it is back. */
-type Putting = () => boolean;
-
-function scrollBack(index: number, to: Carried["scroll"][number]): Putting {
-  return () => {
-    const region = document.querySelectorAll<HTMLElement>(SCROLL_REGIONS)[index];
-    if (region === undefined || region.scrollHeight - region.clientHeight < to.top) return false;
-    region.scrollTo({ top: to.top, left: to.left });
-    return true;
-  };
 }
 
 /**
@@ -167,16 +160,13 @@ export function restoreCarried(
   const carried = CarriedSchema.safeParse(json);
   if (!carried.success) return;
   const { scroll, caret } = carried.data;
-  let putting: Putting[] = [
-    ...scroll.map((to, index) => scrollBack(index, to)),
-    ...(caret === null ? [] : [caretBack(caret)]),
-  ];
-  const until = performance.now() + RESTORE_MS;
-  const step = (): void => {
-    putting = putting.filter((put) => !put());
-    if (putting.length > 0 && performance.now() < until) requestAnimationFrame(step);
-  };
-  step();
+  putBack(
+    [
+      ...scroll.map((to, index) => () => scrollBack(scrollRegions()[index], to)),
+      ...(caret === null ? [] : [caretBack(caret)]),
+    ],
+    RESTORE_MS,
+  );
 }
 
 function noteInput(): void {
@@ -194,6 +184,9 @@ export function followPageBuild(target: Window = window): () => void {
   const stop = watchForNewBuild(target, {
     ...browserBuildEnv(),
     idle: whenIdle,
+    away: () => useUiStore.getState().wsStatus === "closed",
+    reachable: serverAnswers,
+    onReachable,
     carry: () => carryPage(),
     announce: (state: ReloadState) => useUiStore.getState().setReload(state),
   });

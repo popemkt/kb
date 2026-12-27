@@ -14,6 +14,7 @@ import { DEFAULT_VIEW_CONFIG } from "@kb/views";
 import { BrowserHostService, provideView, ViewPoint } from "@kb/ui-sdk";
 import {
   CalendarBlankIcon,
+  ColumnsIcon,
   SidebarSimpleIcon,
   SquaresFourIcon,
   TableIcon,
@@ -50,56 +51,31 @@ const COLLECTION_VIEWS = [
     placements: ["inline"],
     sample: { filters, sort, display, colwidth, pagesize, calc },
     Component: TableFrameView,
-    picker: {
-      order: 1,
-      glyph: "⊞",
-      icon: TableIcon,
-      iconWeight: "regular",
-    },
+    picker: { order: 1, icon: TableIcon },
   }),
   provideView(CollectionBoardView, {
     placements: ["inline"],
     sample: { filters, sort, display, groupFieldId, collapsed, hideEmpty },
     Component: BoardFrameView,
-    picker: {
-      order: 2,
-      glyph: "▥",
-      icon: SquaresFourIcon,
-      iconWeight: "regular",
-    },
+    picker: { order: 2, icon: ColumnsIcon },
   }),
   provideView(CollectionCardsView, {
     placements: ["inline"],
     sample: { filters, sort, display },
     Component: CardsFrameView,
-    picker: {
-      order: 3,
-      glyph: "▦",
-      icon: SquaresFourIcon,
-      iconWeight: "duotone",
-    },
+    picker: { order: 3, icon: SquaresFourIcon },
   }),
   provideView(CollectionDetailView, {
     placements: ["inline"],
     sample: { filters, sort },
     Component: DetailFrameView,
-    picker: {
-      order: 4,
-      glyph: "◧",
-      icon: SidebarSimpleIcon,
-      iconWeight: "regular",
-    },
+    picker: { order: 4, icon: SidebarSimpleIcon },
   }),
   provideView(CollectionCalendarView, {
     placements: ["inline"],
     sample: { filters, dateFieldId, span },
     Component: CalendarFrameView,
-    picker: {
-      order: 5,
-      glyph: "▦",
-      icon: CalendarBlankIcon,
-      iconWeight: "regular",
-    },
+    picker: { order: 5, icon: CalendarBlankIcon },
   }),
 ];
 

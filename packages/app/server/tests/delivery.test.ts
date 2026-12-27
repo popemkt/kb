@@ -1,10 +1,23 @@
-import { describe, expect, test } from "bun:test";
-import { gunzipSync, brotliDecompressSync } from "node:zlib";
-import { Effect, Option, Stream } from "effect";
-import type { File } from "effect/FileSystem";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gunzipSync, brotliDecompressSync, zstdDecompressSync } from "node:zlib";
+import { Effect, Stream } from "effect";
+import { FileSystem } from "effect/FileSystem";
 import * as HttpServerResponse from "effect/unstable/http/HttpServerResponse";
-import { staticCacheHeaders } from "../src/assets.ts";
-import { acceptedEncoding, deliver, matchesEtag } from "../src/delivery.ts";
+import { bunFileSystemLayer } from "@kb/runtime";
+import { serveStaticEffect } from "../src/assets.ts";
+import {
+  acceptedCoding,
+  DATA_CODINGS,
+  deliver,
+  FILE_CODINGS,
+  matchesEtag,
+  VersionedJson,
+  type Answer,
+  type Coding,
+} from "../src/delivery.ts";
 
 const script = "export const answer = 42;\n".repeat(400);
 
@@ -20,15 +33,25 @@ function answer(
   return HttpServerResponse.raw(body, { status, headers });
 }
 
-const sent = (req: Request, res: HttpServerResponse.HttpServerResponse) =>
-  Effect.runPromise(deliver(req, res));
+const sent = (req: Request, res: Answer) => Effect.runPromise(deliver(req, res));
 
-function infoOf(size: number, mtime: Date): File.Info {
-  // Only size and mtime name a file's version; the rest is what a stat says beside them.
-  return { size, mtime: Option.some(mtime) } as unknown as File.Info;
-}
+/** What current browsers say they take on a secure page or a local one, and what Safari says before 26. */
+const BROWSER = "gzip, deflate, br, zstd";
+const OLDER_SAFARI = "gzip, deflate, br";
+
+/** The name of the coding `header` picks, as the wire says it. */
+const acceptedEncoding = (header: string | null, codings: readonly Coding[] = FILE_CODINGS) =>
+  acceptedCoding(header, codings)?.name ?? null;
 
 describe("what the client accepts", () => {
+  test("data goes in zstandard, else brotli, else gzip; a file in brotli, else gzip", () => {
+    expect(acceptedEncoding(BROWSER, DATA_CODINGS)).toBe("zstd");
+    expect(acceptedEncoding(OLDER_SAFARI, DATA_CODINGS)).toBe("br");
+    expect(acceptedEncoding("gzip, deflate", DATA_CODINGS)).toBe("gzip");
+    expect(acceptedEncoding(BROWSER, FILE_CODINGS)).toBe("br");
+    expect(acceptedEncoding("gzip, deflate", FILE_CODINGS)).toBe("gzip");
+  });
+
   test("brotli before gzip, and an encoding refused with q=0 is not taken", () => {
     expect(acceptedEncoding("gzip, deflate, br, zstd")).toBe("br");
     expect(acceptedEncoding("gzip;q=1.0, br;q=0")).toBe("gzip");
@@ -135,12 +158,16 @@ describe("how an answer is sent", () => {
     expect(events.headers.get("vary")).toBeNull();
   });
 
-  test("a body the client cannot keep is encoded afresh, and decodes to the same bytes", async () => {
+  test("a body the client cannot keep goes in the quickest coding it takes", async () => {
     const json = { "content-type": "application/json;charset=utf-8" };
-    const first = await sent(request({ "accept-encoding": "br" }), answer(script, json));
-    expect(first.headers.get("content-encoding")).toBe("br");
+    const first = await sent(request({ "accept-encoding": BROWSER }), answer(script, json));
+    expect(first.headers.get("content-encoding")).toBe("zstd");
     const bytes = new Uint8Array(await first.arrayBuffer());
-    expect(new TextDecoder().decode(brotliDecompressSync(bytes))).toBe(script);
+    expect(new TextDecoder().decode(zstdDecompressSync(bytes))).toBe(script);
+
+    const file = { ...js, "cache-control": "public, max-age=31536000, immutable" };
+    const kept = await sent(request({ "accept-encoding": BROWSER }), answer(script, file));
+    expect(kept.headers.get("content-encoding")).toBe("br");
   });
 
   test("a receipt to a POST is encoded too, but a POST is never answered 304", async () => {
@@ -154,21 +181,151 @@ describe("how an answer is sent", () => {
   });
 });
 
-describe("how long a ui/dist file is kept", () => {
-  const info = infoOf(4793, new Date("2026-10-25T00:00:00Z"));
+const json = JSON.stringify({ nodes: script });
 
-  test("the bundler's digest-named output for good, with no revalidation", () => {
-    expect(staticCacheHeaders("static/index-DH68F8UN.js", info)).toEqual({
-      "Cache-Control": "public, max-age=31536000, immutable",
-    });
+/** `json` at `version`, and how often its text was made. */
+function versioned(text = json) {
+  let made = 0;
+  const answered = new VersionedJson("7.42", () => {
+    made += 1;
+    return text;
+  });
+  return { answered, made: () => made };
+}
+
+describe("JSON at a version", () => {
+  const DECODED = [
+    [BROWSER, "zstd", zstdDecompressSync],
+    [OLDER_SAFARI, "br", brotliDecompressSync],
+    ["gzip, deflate", "gzip", gunzipSync],
+    ["identity", null, (bytes: Uint8Array) => bytes],
+  ] as const;
+
+  test("reads the same in every coding, revalidated on each use, and is made once for each", async () => {
+    const { answered, made } = versioned();
+    for (const [accepts, coding, decode] of DECODED) {
+      const before = made();
+      for (let read = 0; read < 2; read++) {
+        const res = await sent(request({ "accept-encoding": accepts }), answered);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("content-encoding")).toBe(coding);
+        expect(res.headers.get("content-type")).toBe("application/json;charset=utf-8");
+        expect(res.headers.get("etag")).toBe('"7.42"');
+        expect(res.headers.get("cache-control")).toBe("no-cache");
+        expect(res.headers.get("vary")).toBe("Accept-Encoding");
+        const bytes = decode(new Uint8Array(await res.arrayBuffer()));
+        expect(new TextDecoder().decode(bytes)).toBe(json);
+      }
+      expect(made()).toBe(before + 1);
+    }
   });
 
-  test("index.html and the public files only after asking, by a version the file's stat names", () => {
-    const html = staticCacheHeaders("index.html", info);
-    expect(html["Cache-Control"]).toBe("no-cache");
-    expect(html.ETag).toMatch(/^W\/"[0-9a-z]+-[0-9a-z]+"$/);
-    expect(staticCacheHeaders("favicon.svg", info).ETag).toBe(html.ETag);
-    const touched = infoOf(4793, new Date("2026-10-25T00:00:01Z"));
-    expect(staticCacheHeaders("index.html", touched).ETag).not.toBe(html.ETag);
+  test("a client that holds the version is answered 304 without the text being made", async () => {
+    const { answered, made } = versioned();
+    const held = await sent(
+      request({ "if-none-match": '"7.42"', "accept-encoding": BROWSER }),
+      answered,
+    );
+    expect(held.status).toBe(304);
+    expect(held.headers.get("etag")).toBe('"7.42"');
+    expect(held.headers.get("vary")).toBe("Accept-Encoding");
+    expect(await held.text()).toBe("");
+    expect(made()).toBe(0);
+  });
+
+  test("a small text goes as it is", async () => {
+    const res = await sent(request({ "accept-encoding": BROWSER }), versioned("{}").answered);
+    expect(res.headers.get("content-encoding")).toBeNull();
+    expect(await res.text()).toBe("{}");
+  });
+});
+
+describe("how long a ui/dist file is kept", () => {
+  /** Every file of a Nix store is of this moment. */
+  const STORE_MTIME = new Date(1000);
+  let at: string;
+  /** The files read whole, in order. */
+  let read: string[];
+  beforeAll(async () => {
+    at = await mkdtemp(join(tmpdir(), "kb-kept-"));
+  });
+  afterAll(() => rm(at, { recursive: true, force: true }));
+
+  /** A build installed at `name`, whose page loads `entry`; its files are of `mtime`. */
+  async function installed(name: string, entry: string, mtime = STORE_MTIME): Promise<string> {
+    const dist = join(at, name);
+    await mkdir(join(dist, "static"), { recursive: true });
+    for (const [file, body] of [
+      ["index.html", `<script type="module" src="/static/${entry}"></script>`],
+      ["favicon.svg", "<svg/>"],
+      [`static/${entry}`, script],
+    ] as const) {
+      await writeFile(join(dist, file), body);
+      await utimes(join(dist, file), mtime, mtime);
+    }
+    return dist;
+  }
+
+  /** What `dist` answers for `path`, as it is sent to a browser that holds `held`. */
+  async function asked(dist: string, path: string, held: string | null = null): Promise<Response> {
+    read = [];
+    const response = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem;
+        const noted = {
+          ...fs,
+          readFile: (file: string) => {
+            read.push(file);
+            return fs.readFile(file);
+          },
+        };
+        return yield* serveStaticEffect(path, { dist }).pipe(
+          Effect.provideService(FileSystem, noted),
+        );
+      }).pipe(Effect.provide(bunFileSystemLayer)),
+    );
+    if (response === null) throw new Error("no page");
+    return sent(request(held === null ? {} : { "if-none-match": held }), response);
+  }
+
+  test("the bundler's digest-named output for good, with no revalidation", async () => {
+    const dist = await installed("named", "kb-aaaaaaaa.js");
+    const res = await asked(dist, "/static/kb-aaaaaaaa.js");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("etag")).toBeNull();
+    expect(read).toEqual([]);
+  });
+
+  test("the page of a new build is sent, though its size and mtime are the old one's", async () => {
+    const before = await installed("before", "kb-aaaaaaaa.js");
+    const after = await installed("after", "kb-bbbbbbbb.js");
+    // The page itself, and a route of the app, which is the page.
+    for (const path of ["/", "/node/n.a"]) {
+      const first = await asked(before, path);
+      expect(first.headers.get("cache-control")).toBe("no-cache");
+      const held = first.headers.get("etag");
+      expect((await asked(before, path, held)).status).toBe(304);
+      const updated = await asked(after, path, held);
+      expect(updated.status).toBe(200);
+      expect(await updated.text()).toContain("kb-bbbbbbbb.js");
+    }
+  });
+
+  test("a file whose bytes are the same is not sent again, whichever build it is of", async () => {
+    const held = (await asked(await installed("one", "kb-cccccccc.js"), "/favicon.svg")).headers;
+    const next = await installed("two", "kb-dddddddd.js", new Date("2026-12-27T00:00:00Z"));
+    expect((await asked(next, "/favicon.svg", held.get("etag"))).status).toBe(304);
+  });
+
+  test("its bytes are read for its version once, and again when it was written", async () => {
+    const dist = await installed("read", "kb-eeeeeeee.js");
+    const first = await asked(dist, "/");
+    expect(read).toHaveLength(1);
+    await asked(dist, "/");
+    await asked(dist, "/node/n.a");
+    expect(read).toEqual([]);
+    await installed("read", "kb-ffffffff.js", new Date("2026-12-27T00:00:00Z"));
+    expect((await asked(dist, "/", first.headers.get("etag"))).status).toBe(200);
+    expect(read).toHaveLength(1);
   });
 });

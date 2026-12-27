@@ -17,7 +17,7 @@ import {
   type SchemaIndex,
   schemaOfGraph,
 } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { contextualTargetOf, isContextualRef, present, SYSTEM_IDS } from "@kb/model";
@@ -104,7 +104,9 @@ describe("contextual reference model", () => {
 
   it("a dangling target renders as the [[id]] token, never blank or a throw", () => {
     const nodes = mapWith([ctxRefWire("n.ctx", "n.gone")]);
-    expect(rowText(present(nodes.get("n.ctx"), "n.ctx"), schemaFor(nodes))).toBe("[[n.gone]]");
+    expect(rowText(present(nodes.get("n.ctx"), "n.ctx"), schemaFor(nodes))).toBe(
+      "[[n.gone|deleted]]",
+    );
   });
 
   it("resolves with no seed nodes present at all — the prop is self-contained", () => {
@@ -147,7 +149,7 @@ describe("contextual reference model", () => {
     expect(reason("n.to-file")).toBe("Read from its source file — change it there");
     expect(reason("sys.query.todos")).toBe("Read from its source file — change it there");
     // A dangling reference has no text to write to.
-    expect(reason("n.dangling")).toBe("Reference target is missing");
+    expect(reason("n.dangling")).toBe("What this points at was deleted");
     expect(reason("n.root-a")).toBeNull();
   });
 });
@@ -177,7 +179,7 @@ describe("the shown node", () => {
 
 describe("references section reach", () => {
   it("a contextual reference shows up in the target's backlinks", () => {
-    const db = new DatascriptIndex(
+    const db = new GraphIndex(
       [...fixtureGraph.nodes, ...REF_SEED_WIRES, ctxRefWire("n.ctx", "n.root-a")],
       { derived: derivedWith({}) },
     );
@@ -191,7 +193,7 @@ describe("references section reach", () => {
       id: "n.referrer",
       text: "See [[n.root-a|Ship kb ui shell]] for context",
     });
-    const db = new DatascriptIndex([...fixtureGraph.nodes, referrer], { derived: derivedWith({}) });
+    const db = new GraphIndex([...fixtureGraph.nodes, referrer], { derived: derivedWith({}) });
     expect(queryBacklinks((edn) => db.runDatalog(edn), "n.root-a").map((b) => b.id)).toEqual([
       "n.referrer",
     ]);

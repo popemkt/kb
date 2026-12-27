@@ -11,6 +11,7 @@
  * and zone (`dayAt`).
  */
 import { DateTime, Option } from "effect";
+import { own } from "./own.ts";
 
 /** A calendar date. `month` is 1–12. */
 export interface LocalDate {
@@ -128,7 +129,7 @@ const EXTRA_SHORT: Readonly<Record<string, string>> = {
 
 /** Where `word` names one of `names` — in full, by its first three letters, or a common short form. */
 function nameIndex(names: readonly string[], word: string): number | null {
-  const full = EXTRA_SHORT[word] ?? word;
+  const full = own(EXTRA_SHORT, word) ?? word;
   const i = names.findIndex(
     (name) => name === full || (full.length === 3 && name.startsWith(full)),
   );
@@ -240,12 +241,12 @@ const NAMED_DAYS: Readonly<Record<string, number>> = {
  */
 const PHRASES: readonly Phrase[] = [
   ([first = "", ...rest], today) => {
-    const offset = rest.length === 0 ? NAMED_DAYS[first] : undefined;
+    const offset = rest.length === 0 ? own(NAMED_DAYS, first) : undefined;
     return offset === undefined ? null : addDays(today, offset);
   },
   ([first = "", ...rest], today) => {
     const signed = rest.length === 0 ? /^([+-])(\d+)([a-z]+)$/.exec(first) : null;
-    const unit = signed === null ? undefined : UNITS[signed[3] ?? ""];
+    const unit = signed === null ? undefined : own(UNITS, signed[3] ?? "");
     if (signed === null || unit === undefined) return null;
     return shift(today, Number(signed[2]) * (signed[1] === "-" ? -1 : 1), unit);
   },
@@ -259,18 +260,18 @@ const PHRASES: readonly Phrase[] = [
     const direction = which === "last" ? -1 : 1;
     const wd = weekdayOf(what);
     if (wd !== null) return nearestWeekday(today, wd, direction);
-    const unit = UNITS[what];
+    const unit = own(UNITS, what);
     return unit === undefined || which === "this" ? null : shift(today, direction, unit);
   },
   (words, today) => {
     const [first = "", n = "", word = ""] = words;
-    const unit = UNITS[word];
+    const unit = own(UNITS, word);
     if (words.length !== 3 || first !== "in" || !/^\d+$/.test(n) || unit === undefined) return null;
     return shift(today, Number(n), unit);
   },
   (words, today) => {
     const [n = "", word = "", last = ""] = words;
-    const unit = UNITS[word];
+    const unit = own(UNITS, word);
     if (words.length !== 3 || last !== "ago" || !/^\d+$/.test(n) || unit === undefined) return null;
     return shift(today, -Number(n), unit);
   },

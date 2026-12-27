@@ -22,6 +22,8 @@ import {
   calendarChipClass,
   calendarChipInk,
   DayNumber,
+  layoutOptionClass,
+  layoutSwitchClass,
   longDay,
   MonthGrid,
   monthCellClass,
@@ -33,12 +35,16 @@ import {
   browserHost,
   Button,
   cn,
+  EDGE_FADE_CLASS,
   frameRows,
   type FrameSubject,
+  groupWhere,
   IconButton,
+  Reveal,
   NodeRow,
   type OutlineNode,
   type PropValue,
+  useEdgeFade,
   useGraphRead,
   useIsActive,
   useIsSelected,
@@ -47,9 +53,8 @@ import {
 } from "@kb/ui-sdk";
 import { CALENDAR_SPANS, type CalendarViewSpan, type ParamsOf } from "@kb/views";
 import { CollectionCalendarView } from "@kb/collections";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 import { useViewBreakout } from "./breakout";
-import { groupWhere } from "./group-where";
 
 type CalendarParams = ParamsOf<typeof CollectionCalendarView>;
 
@@ -61,6 +66,13 @@ const SPAN_LABELS: Readonly<Record<CalendarViewSpan, string>> = {
   week: "Week",
   month: "Month",
 };
+
+/**
+ * The density of a day's lines, its rows and the add row under them alike:
+ * label type, and no room after the glyph column, so an add row's plus stands
+ * where a chip's words start and its own words close after it.
+ */
+const DAY_LINES = "[--type-body:var(--type-label)] [--kb-text-inset:0px]";
 
 /** What every day and the list need to draw and take rows. */
 interface CalendarFrame {
@@ -133,7 +145,7 @@ export function CalendarView({
   return (
     <div
       ref={attach}
-      className={cn("@container my-2", breakoutClass)}
+      className={cn("@container my-2", DAY_LINES, breakoutClass)}
       data-calendar-view="true"
       data-frame-id={frameId}
       data-span={params.span}
@@ -141,7 +153,7 @@ export function CalendarView({
     >
       <CalendarHeader frame={frame} span={params.span} />
       <div className="grid items-start gap-3 @min-[900px]:grid-cols-[minmax(0,1fr)_minmax(10rem,14rem)]">
-        <div className="min-w-0 rounded-md border-t border-border">
+        <div className="min-w-0 rounded-md border-t border-border bg-background">
           {params.span !== "month" ? (
             <DayColumns calendar={calendar} days={days} span={params.span} />
           ) : narrow ? (
@@ -192,22 +204,14 @@ function CalendarHeader({
       <span className="px-1 text-ui font-medium text-foreground" data-calendar-title="true">
         {titleOf(span, frame.day)}
       </span>
-      <div
-        className="ml-auto flex h-7 items-center rounded-md border border-border p-0.5"
-        role="group"
-        aria-label="Span"
-      >
+      <div className={cn(layoutSwitchClass, "ml-auto h-7")} role="group" aria-label="Span">
         {CALENDAR_SPANS.map((each) => (
           <button
             key={each}
             type="button"
             aria-pressed={each === span}
             onClick={() => void browserHost().writes.setFrameSetting(frame.frameId, "span", each)}
-            className={cn(
-              "h-full rounded-sm px-2 text-label text-foreground",
-              "outline-none focus-visible:ring-1 focus-visible:ring-ring",
-              each === span ? "bg-accent shadow-edge" : "hover:bg-accent/60",
-            )}
+            className={cn(layoutOptionClass, "px-2")}
           >
             {SPAN_LABELS[each]}
           </button>
@@ -254,7 +258,7 @@ function useDropTarget(
 const dayIn = (column: BoardColumn, frame: FrameSubject): string =>
   column.value?.t === "str" ? column.value.v : frame.day;
 
-/** A day's "+ Add", a row holding that day; none while no date field is chosen. */
+/** A day's add row, for a row holding that day; none while no date field is chosen. */
 function AddToDay({
   calendar,
   column,
@@ -265,7 +269,7 @@ function AddToDay({
   const { frame, params, fieldId } = calendar;
   if (fieldId === null) return null;
   return (
-    <AddRow
+    <FrameAddRow
       frame={frame}
       filters={params.filters}
       where={groupWhere(fieldId, column.value)}
@@ -277,7 +281,8 @@ function AddToDay({
 /**
  * A day of a month: its number, "+" while the pointer or focus is in it,
  * and a chip per row, two lines each. Every cell is one height, so a busy
- * day never grows its week; its chips scroll in it, every one still drawn.
+ * day never grows its week; its chips scroll under its number, every one
+ * still drawn, and the edge that hides more of them fades.
  */
 function MonthCell({
   calendar,
@@ -290,13 +295,14 @@ function MonthCell({
   const day = dayIn(column, frame);
   const muted = !sameMonth(day, frame.day);
   const { over, handlers } = useDropTarget(calendar, column.value);
+  const fade = useEdgeFade();
   const named = longDay(day);
   return (
     <div
       data-calendar-day={day}
       className={cn(
         monthCellClass,
-        "group/day h-28 overflow-y-auto",
+        "group/day h-28",
         muted && "bg-muted/40",
         over && "bg-accent/60",
       )}
@@ -307,23 +313,34 @@ function MonthCell({
           <DayNumber day={day} today={frame.today} muted={muted} />
         </span>
         {fieldId === null ? null : (
-          <IconButton
-            icon={PlusIcon}
-            label={`Add to ${named}`}
-            data-add-row={frame.frameId}
-            className="opacity-0 group-hover/day:opacity-100 group-focus-within/day:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-            onClick={() => frame.addRow([...params.filters, ...groupWhere(fieldId, column.value)])}
-          />
+          <Reveal by="day" touch="rest">
+            <IconButton
+              icon={PlusIcon}
+              label={`Add to ${named}`}
+              data-add-row={frame.frameId}
+              onClick={() =>
+                frame.addRow([...params.filters, ...groupWhere(fieldId, column.value)])
+              }
+            />
+          </Reveal>
         )}
       </div>
-      <Chips calendar={calendar} rows={column.nodes} lines={2} />
+      {/* The cell's padding, inside the scroller, so it does not cut a chip's focus ring. */}
+      <div
+        ref={fade}
+        className={cn("-m-0.5 min-h-0 flex-1 overflow-y-auto p-0.5", EDGE_FADE_CLASS)}
+      >
+        <div className="flex flex-col gap-px">
+          <Chips calendar={calendar} rows={column.nodes} lines={2} />
+        </div>
+      </div>
     </div>
   );
 }
 
 /**
  * A week's days as seven tall columns side by side, or a day's as one, each
- * listing its rows whole and ending in "+ Add". In a frame narrower than
+ * listing its rows whole and ending in an add row. In a frame narrower than
  * 480px a week stacks its days.
  */
 function DayColumns({
@@ -441,7 +458,7 @@ function DayDot({
       onClick={() => frame.showDay(day)}
       className={cn(
         monthCellClass,
-        "min-h-12 items-center text-label outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        "min-h-12 items-center text-label -outline-offset-2",
         muted && "bg-muted/40",
         day === frame.day && "bg-accent",
         over && "bg-accent/60",
@@ -470,8 +487,8 @@ function DayDot({
 /**
  * Opens a row's day when it becomes selected, or when the selected row
  * moves to another day; draws nothing. A selection already there when the
- * day is drawn is not followed: arriving at a page selects its first row,
- * and the calendar opens at today all the same.
+ * day is drawn is not followed: paging back to its month opens the day paged
+ * to all the same.
  */
 function FollowSelection({
   rowId,
@@ -507,7 +524,7 @@ function UndatedList({
     <section
       aria-label={column.label}
       className={cn(
-        "flex min-w-0 flex-col gap-px rounded-md border border-border p-1",
+        "flex min-w-0 flex-col gap-px rounded-md border border-border bg-background p-1",
         over && "bg-accent/60",
       )}
       data-calendar-undated="true"
@@ -522,15 +539,15 @@ function UndatedList({
           Choose a date field to place these rows on days.{" "}
           <button
             type="button"
-            className="text-foreground underline underline-offset-2 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            onClick={() => browserHost().setViewSettingsFrame(frame.frameId)}
+            className="text-foreground underline underline-offset-2"
+            onClick={() => browserHost().viewToolbars.show(frame.frameId, true)}
           >
             Choose a date field
           </button>
         </p>
       ) : null}
       <Chips calendar={calendar} rows={column.nodes} lines="all" />
-      <AddRow frame={frame} filters={params.filters} label={`Add to ${column.label}`} />
+      <FrameAddRow frame={frame} filters={params.filters} label={`Add to ${column.label}`} />
     </section>
   );
 }
@@ -608,9 +625,12 @@ const CalendarChip = memo(function CalendarChip({
         className={cn(
           calendarChipClass,
           calendarChipInk,
-          // The row's text at the chip's density: its label type, clamped in a month's cell unless edited.
-          "!min-h-0 touch-auto py-px [&>.node-content]:min-h-0 [&>.node-content]:px-0",
-          "[&>.node-content_*]:min-h-0 [&_.kb-text-row]:text-label [&_.kb-text-row]:leading-tight",
+          // The chip's inked edge is its mark: its line has no glyph column, so its words have the chip's width.
+          "gap-0 [--kb-glyph:0px]",
+          // Its lines closer than a row's, clamped in a month's cell unless edited.
+          "!min-h-0 touch-auto items-center py-px pointer-coarse:!min-h-6",
+          "[&_.node-content]:min-h-0 [&_.node-content]:px-0 [&_.node-content_*]:min-h-0",
+          "[&_.kb-text-row]:leading-tight",
           isActive && "select-text",
           !isActive && lines === 2 && "[&_.kb-text-row]:line-clamp-2",
         )}

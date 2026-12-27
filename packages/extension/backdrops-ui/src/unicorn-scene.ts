@@ -3,6 +3,8 @@ import type { PointerSource } from "@kb/appearance-kit";
 /** The self-hosted Unicorn Studio runtime, shared by every header scene. */
 export interface UnicornScene {
   paused: boolean;
+  /** Whether the runtime counts it among the scenes its loop is for (`playScene`). */
+  isInView: boolean;
   /** The runtime's own cursor following, read each frame: `disabled` holds the cursor still. */
   readonly interactivity: { readonly mouse: { disabled: boolean } };
   destroy: () => void;
@@ -26,6 +28,8 @@ interface UnicornRuntime {
     lazyLoad: boolean;
     interactivity: { mouse: { disabled: boolean } };
   }) => Promise<StartingScene>;
+  /** Read the page's own scroll again, and start the loop if it had ended. */
+  useNativeScroll: () => void;
 }
 
 declare global {
@@ -106,6 +110,18 @@ export async function createUnicornScene(
     interactivity: { mouse: { disabled: true } },
   });
   return started(scene);
+}
+
+/**
+ * Play the scene, or hold the picture it shows. The runtime draws every
+ * scene from one loop, which goes on asking for frames while it counts any
+ * scene in view, paused or not. So a held scene is counted out, which ends
+ * the loop, and a played one is counted in again and the loop started.
+ */
+export function playScene(scene: Pick<UnicornScene, "paused" | "isInView">, playing: boolean) {
+  scene.paused = !playing;
+  scene.isInView = playing;
+  if (playing) window.UnicornStudio?.useNativeScroll();
 }
 
 /**

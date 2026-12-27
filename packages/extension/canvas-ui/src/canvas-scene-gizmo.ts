@@ -46,6 +46,7 @@ import {
   type ScreenRect,
   type ViewSize,
 } from "./canvas-camera.ts";
+import type { CardLook } from "./canvas-card-face";
 import type { GizmoChoice, GizmoMode } from "./canvas-gizmo";
 import { fromThree, matrixFromThree, matrixToThree, toThree } from "./canvas-scene-space";
 
@@ -76,6 +77,9 @@ interface Grip {
   readonly pivot: CanvasVec;
 }
 
+/** What the gizmo is drawn in, of the canvas's look. */
+type GizmoLook = Pick<CardLook, "axes" | "ink">;
+
 export class GizmoLayer {
   private readonly controls: TransformControls;
   /** The stand-in the controls move: never drawn. */
@@ -87,17 +91,23 @@ export class GizmoLayer {
   private readonly scene: Scene;
   private readonly camera: PerspectiveCamera;
 
-  constructor(scene: Scene, camera: PerspectiveCamera) {
+  constructor(scene: Scene, camera: PerspectiveCamera, look: GizmoLook) {
     this.scene = scene;
     this.camera = camera;
     this.controls = new TransformControls(camera);
     this.controls.detach();
+    this.setLook(look);
     scene.add(this.proxy, this.controls.getHelper());
   }
 
+  /** Draw each axis's handles in its own colour, and the one under the pointer or held in the ink, which is no axis's in any skin. */
+  setLook({ axes, ink }: GizmoLook): void {
+    this.controls.setColors(axes.x, axes.y, axes.z, ink);
+  }
+
   /**
-   * Stand the gizmo on `items` (the selection), as `choice` says; with none,
-   * hide it. A drag under way keeps its stand-in where the drag has it.
+   * Stand the gizmo on `items` (the selection's free ones), as `choice` says;
+   * with none, hide it. A drag under way keeps its stand-in where the drag has it.
    */
   setTarget(items: readonly CanvasNode[], choice: GizmoChoice): void {
     if (this.grip !== null) return;

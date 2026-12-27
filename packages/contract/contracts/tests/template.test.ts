@@ -2,12 +2,12 @@
  * `renderText`: a docs template's refs rendered as words, each as
  * `@kb/model`'s `refName` reads it. It reads tokens as `@kb/model`'s
  * mention.ts reads them from the inline grammar, so it sees exactly the tokens the
- * `:node/mentions` datoms see — the rendering half of the extraction
+ * `:node/mentions` facts see — the rendering half of the extraction
  * property in model's `mention.property.test.ts`.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import type { KbNode } from "@kb/model";
+import { isNodeIdShaped, type KbNode } from "@kb/model";
 import { renderText, type TemplateContext } from "../src/template.ts";
 
 function context(nodes: Array<Pick<KbNode, "id" | "text">>): TemplateContext {
@@ -32,8 +32,9 @@ describe("renderText", () => {
     );
   });
 
-  test("renders each token as its label, trimmed, else its target's name, else its id; text between is kept", () => {
-    const idArb = fc.stringMatching(/^[a-z0-9._-]{1,8}$/);
+  test("renders each token as its label, trimmed, else its target's name, else the word deleted, or the words it was typed as; text between is kept", () => {
+    const mintedArb = fc.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    const idArb = fc.oneof(fc.stringMatching(/^[a-z0-9._-]{1,8}$/), mintedArb);
     // No backtick either: inline code around a token makes it code, not a ref.
     const plainArb = fc.string({ maxLength: 12 }).filter((s) => !/[[\]|`]/.test(s));
     fc.assert(
@@ -62,7 +63,8 @@ describe("renderText", () => {
               (gaps[i + 1] ?? "");
             const trimmed = t.label?.trim() ?? "";
             const named = trimmed === "" ? undefined : trimmed;
-            expected += (named ?? (has.has(t.id) ? nameOf(t.id) : t.id)) + (gaps[i + 1] ?? "");
+            const unnamed = isNodeIdShaped(t.id) ? "deleted" : t.id;
+            expected += (named ?? (has.has(t.id) ? nameOf(t.id) : unnamed)) + (gaps[i + 1] ?? "");
           });
           expect(renderText(text, ctx)).toBe(expected);
         },

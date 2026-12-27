@@ -4,8 +4,8 @@ import type { NodeId } from "./model.ts";
 /**
  * The references a text makes, read from the inline grammar (`inline.ts`,
  * the reference token's one statement): `:node/mentions` and the text writes
- * see exactly the refs the page draws, so a token inside inline code is
- * code, not a mention.
+ * see exactly the refs the page draws, so a token inside inline or fenced
+ * code is code, not a mention.
  *
  * The `[[` completion scan in `@kb/ui-sdk`'s `lib/refs.ts` is a different
  * concept and does not belong here: it looks for an *open* token — a `[[`
@@ -25,8 +25,21 @@ export interface MentionSpan {
   label: string | undefined;
 }
 
+/** What a deleted node is called where nothing kept its name. */
+export const DELETED = "deleted";
+
+/**
+ * The token for a stored reference whose node is gone, in a text kb makes
+ * (a title from a field, a reference's row, a warning): labelled with the
+ * word that says so. So it is never taken for words typed between brackets,
+ * whatever its id looks like (`mentionReading`), and still names the id.
+ */
+export function goneMention(id: NodeId): string {
+  return `[[${id}|${DELETED}]]`;
+}
+
 /** Every token in `text`, in order, with repeats. */
-// GAP [[01M9K1J9V5PWENRKDZ95G07E6X]] a markdown document's fenced code is read for mentions too
+// GAP [[01M9K1J9V5PWENRKDZ95G07E6X]] code fenced inside a document's quote or nested list is read for mentions too
 export function mentionSpans(text: string): MentionSpan[] {
   if (!text.includes("[[")) return [];
   const out: MentionSpan[] = [];

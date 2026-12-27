@@ -45,8 +45,11 @@ interface EditorModeSpec {
    * asks (`autoOpen`): a new value's slot is where the typing goes.
    */
   readonly autoOpens: boolean;
-  /** An unset slot is a Tab stop, and focusing it opens the editor. */
-  readonly opensOnFocusWhenEmpty: boolean;
+  /**
+   * What Tab stops at: the value's slot, or what the kind draws in it (a box,
+   * a row of swatches). Nothing opens because Tab arrived.
+   */
+  readonly tabStop: "slot" | "editor";
   /**
    * Whose keys these are while the slot edits. `slot`: the slot's keymap
    * (Enter commits, Escape reverts), after any the editor takes for itself
@@ -57,11 +60,11 @@ interface EditorModeSpec {
 }
 
 export const EDITOR_MODES: Readonly<Record<EditorMode, EditorModeSpec>> = {
-  caret: { autoOpens: true, opensOnFocusWhenEmpty: false, keys: "slot" },
-  calendar: { autoOpens: true, opensOnFocusWhenEmpty: false, keys: "slot" },
-  picker: { autoOpens: true, opensOnFocusWhenEmpty: true, keys: "editor" },
-  toggle: { autoOpens: false, opensOnFocusWhenEmpty: false, keys: "slot" },
-  swatch: { autoOpens: false, opensOnFocusWhenEmpty: false, keys: "editor" },
+  caret: { autoOpens: true, tabStop: "slot", keys: "slot" },
+  calendar: { autoOpens: true, tabStop: "slot", keys: "slot" },
+  picker: { autoOpens: true, tabStop: "slot", keys: "editor" },
+  toggle: { autoOpens: false, tabStop: "editor", keys: "slot" },
+  swatch: { autoOpens: false, tabStop: "editor", keys: "editor" },
 };
 
 /** A scalar reads as unset when it holds its type's zero. */

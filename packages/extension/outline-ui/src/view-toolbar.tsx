@@ -1,199 +1,78 @@
-import { useCallback, useState } from "react";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { queryTextOf } from "@kb/model";
-import { browserHost, cn, useViewSettingsFrame, useFrameViews, ViewOptionsGlyph } from "@kb/ui-sdk";
-import { type FrameViewKey, localIdOf } from "@kb/views";
+/**
+ * A frame's view toolbar (DESIGN-UI.md → Outline layout, the view toolbar): one line
+ * of the page over the frame's rows, holding the views they can be shown in
+ * and the settings of the one they are. It stands in the page, as a query's
+ * builder does, so it covers nothing: opening it moves the rows down, and
+ * closing it moves them back. The frame's view control (`view-control`)
+ * opens and closes it, and so does ⌘K; Escape in it closes it.
+ */
+import { browserHost, cn, indentStyle, useFrameView, useFrameViews, useRowTab } from "@kb/ui-sdk";
+import { localIdOf } from "@kb/views";
 import { useOutlineNode } from "./outline.store";
-import { queryBuilderId, setQueryBuilderOpen, useQueryBuilderOpen } from "./query-builder/open";
+import { type ToolbarFrame, ViewToolbarSettings } from "./view-toolbar-settings";
+import {
+  TOOLBAR_BUTTON,
+  useViewToolbarShown,
+  viewButtonOf,
+  viewToolbarId,
+} from "./view-toolbar-shown";
 
-interface ViewToolbarProps {
-  frameId: string;
-  /** The view the frame's children are shown in now; null while none is provided. */
-  view: FrameViewKey | null;
-  className?: string;
-  /**
-   * Zoomed-header mode: collapse modes and settings behind a single gear until
-   * expanded on demand (or while this frame's settings popover is open). A
-   * query's toolbar is never tucked, so it holds no Query button here.
-   */
-  tucked?: boolean;
-}
-
-/**
- * The bar's frame. The tucked gear stands in the same frame as the open bar,
- * around a button of the bar's height, so opening or closing it moves
- * nothing under it.
- */
-const BAR_FRAME = "rounded-md border border-foreground/[0.06] bg-foreground/[0.04] p-0.5";
-
-/**
- * A button's label, bold while it is the one chosen. Its box is always as
- * wide as its bold words (an invisible bold copy under them), so choosing
- * a view moves nothing beside it.
- */
-function SteadyLabel({
-  text,
-  strong,
-  className,
-}: {
-  text: string;
-  strong: boolean;
-  className?: string;
-}) {
+/** The views provided, in their picker's order: the one the rows are in now is pressed. */
+function Views({ frameId, shown }: { frameId: string; shown: string | null }) {
+  const tab = useRowTab();
   return (
-    <span
-      data-label={text}
-      className={cn(
-        "inline-flex flex-col whitespace-nowrap after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)] after:select-none",
-        strong && "font-semibold",
-        className,
-      )}
-    >
-      {text}
+    <span className="flex items-center" role="group" aria-label="View">
+      {useFrameViews().map(({ key, picker: { icon: Glyph } }) => {
+        const on = key.id === shown;
+        return Glyph === undefined ? null : (
+          <button
+            key={key.id}
+            type="button"
+            tabIndex={tab}
+            title={key.label}
+            aria-label={key.label}
+            aria-pressed={on}
+            className={cn(TOOLBAR_BUTTON, on && "bg-foreground/[0.07] text-foreground")}
+            data-mode-button={localIdOf(key)}
+            onClick={() => {
+              if (!on) void browserHost().writes.setFrameView(frameId, key);
+            }}
+          >
+            <Glyph size={14} weight={on ? "bold" : "regular"} aria-hidden />
+          </button>
+        );
+      })}
     </span>
   );
 }
 
-/** On a query node, the button that opens and closes its query builder (`query-builder/open.ts`). */
-function QueryToggle({ frameId, open }: { frameId: string; open: boolean }) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        "flex items-center gap-1 rounded-xs px-2 py-0.5 text-label font-medium transition-colors cursor-pointer",
-        open
-          ? "bg-background text-foreground shadow-edge"
-          : "text-foreground/50 hover:bg-foreground/[0.04] hover:text-foreground/80",
-      )}
-      data-query-toggle={frameId}
-      aria-expanded={open}
-      aria-controls={open ? queryBuilderId(frameId) : undefined}
-      title={open ? "Hide query" : "Edit query"}
-      onClick={(e) => {
-        e.stopPropagation();
-        setQueryBuilderOpen(frameId, !open);
-      }}
-    >
-      <MagnifyingGlassIcon size={12} weight={open ? "bold" : "regular"} />
-      <SteadyLabel text="Query" strong={open} />
-    </button>
-  );
-}
-
-/**
- * A frame's settings, beside it: one button per frame view provided, in its
- * picker's order (the stored name is the key's local id); on a query node,
- * the toggle that opens its query builder; and its filters.
- */
-export function ViewToolbar({ frameId, view, className, tucked = false }: ViewToolbarProps) {
-  const options = useFrameViews();
-  const settingsOpen = useViewSettingsFrame() === frameId;
-  const setViewSettingsFrame = browserHost().setViewSettingsFrame;
-  const query = queryTextOf(useOutlineNode(frameId));
-  const queryOpen = useQueryBuilderOpen(frameId, query);
-  const [expanded, setExpanded] = useState(false);
-  const showChrome = !tucked || expanded || settingsOpen;
-
-  const handleSelect = useCallback(
-    (next: FrameViewKey, e: React.MouseEvent) => {
-      e.stopPropagation();
-      if (next !== view) {
-        void browserHost().writes.setFrameView(frameId, next);
-      }
-    },
-    [frameId, view],
-  );
-
-  if (!showChrome) {
-    return (
-      <div className={cn("inline-flex", BAR_FRAME, className)}>
-        <button
-          type="button"
-          className="flex h-6 w-6 items-center justify-center rounded-xs text-foreground/40 hover:bg-foreground/[0.04] hover:text-foreground/70"
-          data-view-toolbar-gear="true"
-          data-frame-id={frameId}
-          title="View options"
-          aria-label="View options"
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpanded(true);
-          }}
-        >
-          <ViewOptionsGlyph size={14} />
-        </button>
-      </div>
-    );
-  }
-
+/** The bar of `frameId`, while it is open; its rows stand under it at `depth`. */
+export function ViewToolbar({ frameId, rowIds, depth }: ToolbarFrame & { readonly depth: number }) {
+  const { shown } = useViewToolbarShown(frameId);
+  const view = useFrameView(useOutlineNode(shown ? frameId : null));
+  if (!shown) return null;
   return (
     <div
-      className={cn(
-        "view-toolbar relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto select-none",
-        BAR_FRAME,
-        className,
-      )}
-      data-view-toolbar="true"
-      data-frame-id={frameId}
-      data-active-mode={view === null ? undefined : localIdOf(view)}
-      data-tucked={tucked ? "true" : undefined}
+      id={viewToolbarId(frameId)}
+      role="toolbar"
+      aria-label="View options"
+      className="kb-view-toolbar my-1 flex flex-wrap items-center gap-x-0.5 gap-y-1 border-y border-foreground/[0.08] py-1"
+      style={indentStyle(depth)}
+      data-view-toolbar={frameId}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        browserHost().viewToolbars.show(frameId, false);
+        document.querySelector<HTMLElement>(viewButtonOf(frameId))?.focus();
+      }}
     >
-      {options.map(({ key: option, picker }) => (
-        <button
-          key={option.id}
-          type="button"
-          className={cn(
-            "flex shrink-0 items-center gap-1 rounded-xs px-2 py-0.5 text-label font-medium transition-colors cursor-pointer",
-            view === option
-              ? "bg-background text-foreground shadow-edge"
-              : "text-foreground/50 hover:bg-foreground/[0.04] hover:text-foreground/80",
-          )}
-          data-mode-button={localIdOf(option)}
-          aria-label={option.label}
-          title={option.label}
-          onClick={(e) => handleSelect(option, e)}
-        >
-          <span aria-hidden="true">{picker.glyph}</span>
-          {/* In a host with little room (its `viewbar` container), glyphs only: one row, never split. */}
-          <SteadyLabel
-            text={option.label}
-            strong={view === option}
-            className="@max-[30rem]/viewbar:hidden"
-          />
-        </button>
-      ))}
-      {query !== null && <QueryToggle frameId={frameId} open={queryOpen} />}
-      <button
-        type="button"
-        className={cn(
-          "flex h-6 w-6 items-center justify-center rounded-xs text-foreground/40 hover:bg-foreground/[0.04] hover:text-foreground/70",
-          settingsOpen && "bg-background text-foreground shadow-edge",
-        )}
-        data-view-settings-button="true"
-        aria-expanded={settingsOpen}
-        title="View settings"
-        aria-label="View settings"
-        onClick={(e) => {
-          e.stopPropagation();
-          setViewSettingsFrame(settingsOpen ? null : frameId);
-        }}
-      >
-        <ViewOptionsGlyph size={12} weight={settingsOpen ? "bold" : "regular"} />
-      </button>
-      {tucked ? (
-        <button
-          type="button"
-          className="flex h-6 w-6 items-center justify-center rounded-xs text-foreground/30 hover:text-foreground/60"
-          title="Collapse view options"
-          aria-label="Collapse view options"
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpanded(false);
-            if (settingsOpen) setViewSettingsFrame(null);
-          }}
-        >
-          ×
-        </button>
-      ) : null}
+      <Views frameId={frameId} shown={view?.key.id ?? null} />
+      <span className="mx-1.5 h-3.5 w-px shrink-0 bg-foreground/10" aria-hidden />
+      {view === null ? null : (
+        <ViewToolbarSettings frame={{ frameId, rowIds }} params={view.params} />
+      )}
     </div>
   );
 }

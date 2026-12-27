@@ -75,19 +75,17 @@ function FoldedMenu({
   const style = useAnchoredPosition(anchor, ref, true);
   // The anchor is its trigger: its click toggles the menu.
   useDismiss(true, { inside: [ref], trigger: anchor }, onClose);
-  // It opens with its first row focused, for the arrow keys, once it is
-  // placed: a menu not yet placed is hidden, and takes no focus.
-  const placed = style !== undefined;
+  // It opens with its first row focused, for the arrow keys.
   useLayoutEffect(() => {
-    if (placed) ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-  }, [placed, ref]);
+    ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+  }, [ref]);
   return createPortal(
     <div
       ref={ref}
       role="menu"
       aria-label="Folded crumbs"
-      className={cn(MENU_SURFACE, "z-50")}
-      style={style ?? { position: "fixed", visibility: "hidden" }}
+      className={cn(MENU_SURFACE, "fixed z-50")}
+      style={style}
       onKeyDown={onKeyDown}
     >
       {crumbs.map((crumb) => (

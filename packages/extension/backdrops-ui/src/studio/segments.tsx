@@ -6,14 +6,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@kb/ui-sdk";
 
-const SEGMENT =
-  "flex h-6 items-center rounded-md px-2 text-meta transition-colors duration-100 focus-visible:outline focus-visible:outline-primary";
+const SEGMENT = "flex h-6 items-center rounded-md px-2 text-meta transition-colors duration-100";
 const segment = (on: boolean) =>
   cn(
     SEGMENT,
     on
-      ? "bg-foreground/[0.08] text-foreground/80"
-      : "text-foreground/45 hover:bg-foreground/[0.05] hover:text-foreground/70",
+      ? "bg-foreground/[0.08] text-foreground"
+      : "text-faint-foreground hover:bg-foreground/[0.05] hover:text-muted-foreground",
   );
 
 export function Segments<T extends string>({
@@ -68,7 +67,7 @@ export function ToolButton({
       disabled={disabled}
       className={cn(
         segment(pressed === true),
-        "gap-1 disabled:opacity-35 disabled:hover:bg-transparent",
+        "gap-1 disabled:kb-idle disabled:hover:bg-transparent",
       )}
       onClick={onClick}
     >

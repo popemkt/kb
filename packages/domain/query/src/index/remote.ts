@@ -2,7 +2,7 @@
  * An index whose query engine runs somewhere else — the page's, in a Web
  * Worker (DESIGN-UI.md → Replica queries). The host keeps the node set and
  * its point reads (`NodeTable`) where its writes run, and the engine (a
- * `DatascriptIndex`) behind a port; every mutation goes to both, in order,
+ * `GraphIndex`) behind a port; every mutation goes to both, in order,
  * so a query asked after a write is answered over it.
  *
  * A run is budgeted: the engine cannot be interrupted mid-query, so the host
@@ -13,10 +13,10 @@
  * that overran where nothing stopped it (`answerOf`), so the answer is the
  * same on any port.
  */
-import type { KbNode, StoreTx } from "@kb/model";
+import type { KbNode, NodeId, StoreTx } from "@kb/model";
 import { answerOf, type QueryAnswer, type QueryRequest, type QueryTransport } from "./answer.ts";
-import { DatascriptIndex } from "./datascript-index.ts";
-import type { DerivedRef } from "./derived.ts";
+import { GraphIndex } from "./graph-index.ts";
+import { derivedWith, type DerivedSources, type ValueRefCarrier } from "./derived.ts";
 import type { NodeIndex, IndexOptions } from "./index.ts";
 import { NodeTable } from "./node-table.ts";
 
@@ -26,6 +26,7 @@ export type ToEngine =
       readonly op: "load";
       readonly nodes: readonly KbNode[];
       readonly virtual: readonly KbNode[];
+      readonly owners: ReadonlyMap<NodeId, NodeId>;
       readonly generation: number;
     }
   | { readonly op: "tx"; readonly tx: StoreTx; readonly generation: number }
@@ -39,21 +40,35 @@ export type FromEngine =
   | { readonly op: "answer"; readonly id: number; readonly answer: QueryAnswer };
 
 /**
+ * What an engine is built with rather than told: code, which no message
+ * carries. The rest of what an index derives is data (who owns each seeded
+ * node), and the host tells it with the nodes, so an engine loads no
+ * declaration to learn it.
+ */
+export interface EngineOptions {
+  /** How the families' values are read for what they point at: the carriers the host's own table reads with. */
+  readonly carriers: readonly ValueRefCarrier[];
+  readonly clock?: IndexOptions["clock"];
+}
+
+/**
  * The engine's side of the port: what it does with each message, posting
  * what it says through `post`. A Web Worker's entry hands it its messages;
  * a host in one thread can hand them to it directly.
  */
 export function serveIndex(
-  options: IndexOptions,
+  { carriers, clock }: EngineOptions,
   post: (message: FromEngine) => void,
   now: () => number,
 ): (message: ToEngine) => void {
-  let index = new DatascriptIndex([], options);
+  const indexOver = (nodes: readonly KbNode[], owners?: DerivedSources["owners"]) =>
+    new GraphIndex(nodes, { derived: derivedWith({ carriers, owners }), clock });
+  let index = indexOver([]);
   let generation = 0;
   return (message) => {
     switch (message.op) {
       case "load":
-        index = new DatascriptIndex(message.nodes, options);
+        index = indexOver(message.nodes, message.owners);
         if (message.virtual.length > 0) index.withVirtual(message.virtual);
         generation = message.generation;
         return;
@@ -112,6 +127,7 @@ interface Run {
  */
 export class RemoteIndex implements NodeIndex {
   readonly #table: NodeTable;
+  readonly #owners: ReadonlyMap<NodeId, NodeId>;
   readonly #spawn: () => EnginePort;
   readonly #timers: Timers;
   #port: EnginePort;
@@ -137,11 +153,12 @@ export class RemoteIndex implements NodeIndex {
 
   constructor(
     nodes: ReadonlyArray<KbNode>,
-    derived: readonly DerivedRef[],
+    sources: DerivedSources,
     spawn: () => EnginePort,
     timers: Timers,
   ) {
-    this.#table = new NodeTable(nodes, derived);
+    this.#table = new NodeTable(nodes, derivedWith(sources));
+    this.#owners = sources.owners ?? new Map();
     this.#spawn = spawn;
     this.#timers = timers;
     this.#port = this.#start();
@@ -195,6 +212,10 @@ export class RemoteIndex implements NodeIndex {
     return this.#table.allNodes();
   }
 
+  get stored(): NodeIndex["stored"] {
+    return this.#table.stored;
+  }
+
   storedNodes(): ReturnType<NodeIndex["storedNodes"]> {
     return this.#table.storedNodes();
   }
@@ -233,6 +254,7 @@ export class RemoteIndex implements NodeIndex {
       op: "load",
       nodes: this.#table.storedNodes(),
       virtual: [...this.#table.virtualNodes()],
+      owners: this.#owners,
       generation: this.generation,
     });
     return port;
@@ -309,7 +331,7 @@ export class RemoteIndex implements NodeIndex {
 function unheard(): void {}
 
 export function inThreadPort(
-  options: IndexOptions,
+  options: EngineOptions,
   now: () => number,
   defer: (run: () => void) => void,
 ): EnginePort {

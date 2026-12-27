@@ -83,8 +83,11 @@ export interface KbWsClientOptions {
    * protocol reloads for (`@kb/ui-sdk` → `lib/stale-build`).
    */
   onProtocol?: (protocol: number | undefined) => void;
-  /** Read the server catalog on connection and whenever the server announces a change. */
-  onManifestChanged?: () => void;
+  /**
+   * The manifest the server stands at, by name: told on every connect and
+   * whenever it moves (`undefined` from a server that names none).
+   */
+  onManifest?: (version: string | undefined) => void;
   /**
    * The folder of the root's own extensions the server watches, or null:
    * told on every connect and whenever it changes.
@@ -221,7 +224,8 @@ export class KbWsClient {
   private open(): void {
     const make = this.opts.makeSocket ?? defaultMakeSocket;
     const url = this.opts.url ?? defaultUrl();
-    this.setStatus("connecting");
+    // A socket that closed stays closed until one opens, however often it is tried.
+    if (this.attempts === 0) this.setStatus("connecting");
     let socket: WsLike;
     try {
       socket = make(url);
@@ -287,11 +291,11 @@ export class KbWsClient {
     else this.opts.onServerError?.(err);
   }
 
-  /** A graph-stream message, to the replica; a hello's protocol, to whoever follows it. */
+  /** A graph-stream message, to the replica; a hello's protocol and manifest, to whoever follows them. */
   private graph(msg: GraphMessage): void {
     if (msg.op === "hello") {
       this.opts.onProtocol?.(msg.protocol);
-      this.opts.onManifestChanged?.();
+      this.opts.onManifest?.(msg.manifest);
     }
     this.opts.onGraph(msg);
   }
@@ -347,7 +351,7 @@ export class KbWsClient {
       case "pong":
         break;
       case "manifest-changed":
-        this.opts.onManifestChanged?.();
+        this.opts.onManifest?.(msg.manifest);
         break;
       case "extension-watch":
         this.opts.onExtensionWatch?.(msg.folder);

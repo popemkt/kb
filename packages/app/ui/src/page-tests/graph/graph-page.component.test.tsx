@@ -61,20 +61,7 @@ vi.mock("../../../../../extension/graph-ui/src/graph-adapters", async (importOri
 import { graphUiPlugin } from "@kb/graph-ui";
 import { browserHostUiPlugin } from "@/browser-host";
 import { GRAPH_IDS, type GraphParams, GraphView } from "@kb/graph";
-
-/**
- * Let the page settle: lazy renderer chunks resolve and effects commit, each
- * step inside `act`, until `ready` holds. A condition that never holds fails
- * with the reason, rather than a fixed sleep passing or failing by timing.
- */
-async function settle(ready: () => boolean, reason: string): Promise<void> {
-  for (let i = 0; i < 100 && !ready(); i++) {
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-  }
-  if (!ready()) throw new Error(`the graph page never settled: ${reason}`);
-}
+import { until } from "@/test-support/until";
 
 /** The graph page for `perspective`, drawn as the graph's view. */
 function graphPage(perspective: string) {
@@ -138,13 +125,10 @@ describe("GraphPage (smoke)", () => {
     await act(async () => {
       root.render(graphPage(GRAPH_IDS.lensAllMentions));
     });
-    await settle(
-      () => container.querySelector('[data-testid="sigma-graph"]') !== null,
-      "no 2D canvas mounted",
-    );
+    await until(() => container.querySelector('[data-testid="sigma-graph"]') !== null);
 
     expect(container.textContent).toContain("graph");
-    expect(container.textContent).toContain("All mentions");
+    expect(container.textContent).toContain("All connections");
     expect(container.textContent).toMatch(/\d+ nodes/);
     expect(container.querySelector('[data-renderer-switch="true"]')).not.toBeNull();
     const canvas = present(container.querySelector('[data-testid="sigma-graph"]'), "sigma graph");
@@ -165,13 +149,10 @@ describe("GraphPage (smoke)", () => {
     await act(async () => {
       root.render(graphPage(GRAPH_IDS.lensAllMentions));
     });
-    await settle(
-      () => /top 2 of \d+ nodes/.test(container.querySelector("header")?.textContent ?? ""),
-      "no capped header",
-    );
+    await until(() => /2 of \d+ nodes/.test(container.querySelector("header")?.textContent ?? ""));
 
     const header = present(container.querySelector("header"), "graph header");
-    expect(header.textContent).toMatch(/top 2 of \d+ nodes by degree/);
+    expect(header.textContent).toMatch(/2 of \d+ nodes/);
     const edit = [...header.querySelectorAll("button")].find(
       (button) => button.textContent === "edit max-nodes",
     );

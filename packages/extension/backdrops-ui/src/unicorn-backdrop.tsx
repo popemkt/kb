@@ -1,14 +1,15 @@
 import { useEffect, useRef } from "react";
 import { logWarn, useReducedMotion } from "@kb/ui-sdk";
-import type { BackdropProps } from "@kb/appearance-kit";
-import { watchPlayback } from "./playback";
+import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import { TintBackdrop } from "./tint-backdrop";
-import { createUnicornScene, followPointer, type UnicornScene } from "./unicorn-scene";
+import { createUnicornScene, followPointer, playScene, type UnicornScene } from "./unicorn-scene";
 
 /**
- * Decorative scene: no hit targets, and no animation while hidden or
- * reduced. Its cursor following is held to the page's pointer source
- * (`followPointer`), checked each frame it plays.
+ * Decorative scene: no hit targets, and it moves only while its playback
+ * says so (`watchPlayback`); the runtime counts its time in frames, so a
+ * scene paused holds its picture and plays on from it. Its cursor following
+ * is held to the page's pointer source (`followPointer`), checked each
+ * frame it plays.
  */
 function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "pointer">) {
   const host = useRef<HTMLDivElement>(null);
@@ -21,13 +22,18 @@ function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "
     let disposed = false;
     let scene: UnicornScene | null = null;
     let frame = 0;
-    const follow = () => {
-      if (scene !== null && !scene.paused) followPointer(scene, pointer);
-      frame = requestAnimationFrame(follow);
+    const play = (playing: boolean) => {
+      if (frame !== 0) cancelAnimationFrame(frame);
+      frame = 0;
+      if (scene === null) return;
+      playScene(scene, playing);
+      if (playing) follow(scene);
     };
-    const watch = watchPlayback(element, reducedMotion, (playing) => {
-      if (scene) scene.paused = !playing;
-    });
+    const follow = (shown: UnicornScene) => {
+      followPointer(shown, pointer);
+      frame = requestAnimationFrame(() => follow(shown));
+    };
+    const watch = watchPlayback(element, play, reducedMotion);
     void createUnicornScene(element, controller.signal)
       .then((ready) => {
         if (disposed) {
@@ -35,9 +41,9 @@ function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "
           return;
         }
         scene = ready;
-        scene.paused = !watch.playing();
+        stirPage();
+        play(watch.playing());
         element.dataset.sceneState = "ready";
-        follow();
       })
       .catch((error: unknown) => {
         if (disposed) return;

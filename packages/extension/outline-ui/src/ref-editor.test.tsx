@@ -11,7 +11,7 @@
  * (constrain, then limit — not limit, then constrain), and the one-placeholder
  * rule for the ref editing slot.
  */
-import { answersOver, DatascriptIndex } from "@kb/ui-test-kit";
+import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import {
   derivedWith,
   fieldContextOf,
@@ -92,7 +92,7 @@ function ontology(): NodeMap {
  * other, so a picker without an engine legitimately resolves to nothing.
  */
 function queryRun(graph: WireNode[] = fieldTypeOntology()): (edn: string) => unknown[][] {
-  const index = new DatascriptIndex(graph, { derived: derivedWith({}) });
+  const index = new GraphIndex(graph, { derived: derivedWith({}) });
   return (edn) => index.runDatalog(edn);
 }
 
@@ -105,7 +105,7 @@ async function answeredOver(
   graph: WireNode[] = fieldTypeOntology(),
   fieldId: string = SYSTEM_IDS.fieldTypeField,
 ): Promise<QueryAnswers> {
-  const index = new DatascriptIndex(graph, { derived: derivedWith({}) });
+  const index = new GraphIndex(graph, { derived: derivedWith({}) });
   const queries = answersOver(index);
   const nodes = wireToOutlineMap(graph);
   await queries.settle((run) =>

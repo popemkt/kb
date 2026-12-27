@@ -138,7 +138,7 @@ test("an edge drag that ends on another card's port binds them, read on the floo
     },
     context(doc, EMPTY_SELECTION),
   );
-  expect(ended.persist).toBe("flush");
+  expect(ended.persist).toBe("history");
   expect(ended.doc?.edges).toEqual([
     expect.objectContaining({
       id: "e",

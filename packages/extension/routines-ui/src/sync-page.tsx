@@ -60,7 +60,7 @@ function ProviderPicker({ onClose }: { readonly onClose: () => void }) {
             disabled={busy}
             data-provider={provider.id}
             onClick={() => void add()}
-            className="flex items-start gap-3 rounded-lg border border-border p-3 text-left hover:border-primary hover:bg-accent/60"
+            className="flex items-start gap-3 rounded-lg border border-border p-3 text-left enabled:hover:border-primary enabled:hover:bg-accent/60 disabled:kb-idle"
           >
             <CalendarDotsIcon size={22} className="mt-0.5 shrink-0 text-primary" aria-hidden />
             <span className="flex flex-col gap-0.5">

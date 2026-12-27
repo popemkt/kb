@@ -5,8 +5,12 @@
  * does; the text host runs them all with the one picker engine
  * (`lib/picker`, `usePickerKeys`) and the one list.
  */
-import { formatRefToken, nodeCandidates, openRefQuery } from "./refs";
+import { Effect } from "effect";
+import { freshId } from "@kb/model";
+import { capturePlace } from "./capture-target";
+import { formatRefToken, openRefQuery, REFERENCE_PICKS, referenceCandidates } from "./refs";
 import { pickerRows, type PickerRow } from "./picker";
+import { notePick } from "./picker-recency";
 import type { NodeMap } from "./types";
 import type { PageWrites } from "./page-writes";
 
@@ -59,20 +63,42 @@ export interface TextTrigger {
     row: PickerRow,
     open: OpenTrigger,
   ) => TriggerPick | null | Promise<TriggerPick | null>;
-  /**
-   * Enter or Tab with nothing to pick. A trigger that answers it stays open
-   * with no rows; one that does not is closed then, and its keys are the
-   * text's.
-   */
-  readonly none?: (open: OpenTrigger) => TriggerPick;
 }
 
 /** How many rows the text's pickers show. */
 const ROW_LIMIT = 12;
 
+/** The node a picked row links to, and the write that makes it, for a new one. */
+export interface LinkTarget {
+  readonly id: string;
+  readonly label: string;
+  readonly make?: (writes: PageWrites) => Promise<unknown>;
+}
+
 /**
- * `[[`: a reference to another node. A pick inserts `[[id|label]]`; Enter with
- * nothing to pick closes the brackets.
+ * The node `row` links to: the one it offers, or, for the create row, a new
+ * one by its name, made where captures go. Where that is is asked here,
+ * before anything is written: the server may have to answer it, and the
+ * person may type on meanwhile. Null when nothing answered.
+ */
+export async function linkTargetOf(row: PickerRow): Promise<LinkTarget | null> {
+  if (row.kind === "item") return { id: row.id, label: row.label };
+  const place = await capturePlace();
+  if (place === null) return null;
+  const id = Effect.runSync(freshId);
+  const { name } = row;
+  return { id, label: name, make: (writes) => writes.addChildNode(place.parent, name, id) };
+}
+
+/** The pick that puts a reference to `target` in the text, made first when it is new. */
+export function linkTo({ id, label, make }: LinkTarget): TriggerPick {
+  notePick(REFERENCE_PICKS, id);
+  return { insert: formatRefToken(id, label), ...(make === undefined ? {} : { write: make }) };
+}
+
+/**
+ * `[[`: a reference to another node, or to a new one named by the query. A
+ * pick inserts `[[id|label]]`.
  */
 export const refTrigger: TextTrigger = {
   id: "ref",
@@ -81,12 +107,16 @@ export const refTrigger: TextTrigger = {
     return open === null ? null : { start: open.start, end: cursor, query: open.query };
   },
   rows: (query, nodes, nodeId, textNodeId) =>
-    pickerRows(nodeCandidates(nodes, { exclude: (id) => id === nodeId || id === textNodeId }), {
+    pickerRows(referenceCandidates(nodes, nodeId ?? null), {
       query,
+      canCreate: true,
       limit: ROW_LIMIT,
+      leaveOut: (id) => id === nodeId || id === textNodeId,
     }),
-  pick: (row) => ({ insert: formatRefToken(row.id, row.kind === "item" ? row.label : row.name) }),
-  none: (open) => ({ insert: `[[${open.query}]]` }),
+  pick: async (row) => {
+    const target = await linkTargetOf(row);
+    return target === null ? null : linkTo(target);
+  },
 };
 
 /** The first trigger open at `cursor` in `text`, and where. */

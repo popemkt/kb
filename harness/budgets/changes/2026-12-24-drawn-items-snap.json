@@ -1,0 +1,14 @@
+{
+  "reason": "A canvas tool snaps the points an item is drawn between by the rule every move snaps by, so @kb/canvas serves snapCanvasPoint beside snapCanvasMove. The page and the CLI both load @kb/canvas with the families' declarations. Measured with main: 265 bytes more on the page, 60 of them declared by 2026-12-24-locked-items-show-no-handles, and 78 bytes over the CLI's limit.",
+  "raise": {
+    "surface": {
+      "@kb/canvas": 1
+    },
+    "page-eager": {
+      "bytes": 210
+    },
+    "cli-closure": {
+      "bytes": 100
+    }
+  }
+}

@@ -41,7 +41,7 @@ const SETTINGS: Force3dSettings = {
   linkStyle: "straight",
 };
 
-function stage(): SceneStage {
+function stage(reduced = false): SceneStage {
   const colors = {
     ground: uniform(new Color()),
     edge: uniform(new Color()),
@@ -54,14 +54,14 @@ function stage(): SceneStage {
     camera: new PerspectiveCamera(50, 1.5, 1, 1000),
     colors,
     renderer: { domElement: { clientHeight: 600 } },
-    reduced: () => false,
+    reduced: () => reduced,
     invalidate: () => {},
   };
   return fake as unknown as SceneStage;
 }
 
-function layers(): GraphLayers {
-  return new GraphLayers(stage(), {
+function layers(reduced = false): GraphLayers {
+  return new GraphLayers(stage(reduced), {
     nodes: NODES,
     edges: EDGES,
     settings: SETTINGS,
@@ -126,6 +126,16 @@ describe("3D graph layers", () => {
     expect(graph.motion().particles).toEqual(before);
     graph.frame(0.016, camera, viewport);
     expect(graph.particleCount()).toBeGreaterThan(0);
+    graph.dispose();
+  });
+
+  it("asks for a layout posted once to be framed: under reduced motion the camera meets it at rest", () => {
+    const graph = layers(true);
+    const camera = new PerspectiveCamera(50, 1.5, 1, 1000);
+    // The layout has run to rest and posted, and no frame has drawn it yet.
+    expect(graph.laying).toBe(true);
+    graph.frame(0.016, camera, viewport);
+    expect(graph.laying).toBe(false);
     graph.dispose();
   });
 

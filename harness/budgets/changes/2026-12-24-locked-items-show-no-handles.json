@@ -1,0 +1,11 @@
+{
+  "reason": "What a selection offers follows what an act may take, so @kb/canvas serves the one-item form of freeItems, isFreeItem, to the 2D handles and the 3D gizmo. The page loads @kb/canvas with the families' declarations.",
+  "raise": {
+    "surface": {
+      "@kb/canvas": 1
+    },
+    "page-eager": {
+      "bytes": 60
+    }
+  }
+}

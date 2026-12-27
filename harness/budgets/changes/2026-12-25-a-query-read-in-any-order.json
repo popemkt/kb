@@ -1,0 +1,8 @@
+{
+  "reason": "A query is read whatever order its clauses were typed in (`arranged`, in @kb/query). The page reads each query it draws to know whether its builder is open, so the arrangement is eager as the reading is.",
+  "raise": {
+    "page-eager": {
+      "bytes": 2721
+    }
+  }
+}

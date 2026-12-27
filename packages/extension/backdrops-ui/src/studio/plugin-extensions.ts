@@ -2,9 +2,8 @@
  * The repository extensions Backdrop Studio speaks of (DESIGN-UI.md →
  * Backdrop Studio → From plugins): the server's report (`extension.list`),
  * every row whose origin is not kb's own (`isKbOrigin`) is one, its own,
- * linked or installed. It is read again whenever the page reads the server's
- * manifest again (`BrowserHost.subscribeManifest`), as installing,
- * trusting, switching or removing one makes it.
+ * linked or installed. It follows the server (`BrowserHost.serverReading`),
+ * so installing, trusting, switching or removing one is drawn.
  */
 import { useEffect, useState } from "react";
 import { ExtensionReportSchema, isKbOrigin, type ExtensionReportRow } from "@kb/contracts";
@@ -23,10 +22,14 @@ export interface PluginExtensions {
 
 const NONE: PluginExtensions = { rows: new Map(), awaiting: [] };
 
-/** The report's repository extensions; none where it cannot be read, as with no server to ask. */
-function pluginExtensionsOf(report: unknown): PluginExtensions {
-  const parsed = ExtensionReportSchema.safeParse(report);
-  if (!parsed.success) return NONE;
+/** The report's repository extensions; null where it cannot be read, as with no server to ask. */
+async function readPluginExtensions(): Promise<PluginExtensions | null> {
+  const receipt = await browserHost()
+    .invoke("extension.list", {})
+    .catch(() => null);
+  if (receipt?.status !== "succeeded") return null;
+  const parsed = ExtensionReportSchema.safeParse(receipt.output);
+  if (!parsed.success) return null;
   const plugins = parsed.data.extensions.filter((row) => !isKbOrigin(row.origin));
   return {
     rows: new Map(plugins.map((row) => [row.name, row])),
@@ -46,40 +49,15 @@ export function sourceOf(row: ExtensionReportRow): string {
 }
 
 export function usePluginExtensions(): PluginExtensions {
-  const [read, setRead] = useState<PluginExtensions>(NONE);
+  const [read, setRead] = useState<PluginExtensions | null>(null);
   useEffect(() => {
-    let live = true;
-    // A burst of manifest reads is one read in flight and, if any moved during it, one more after.
-    let asking = false;
-    let again = false;
-    const ask = () => {
-      if (asking) {
-        again = true;
-        return;
-      }
-      asking = true;
-      const settle = (next: PluginExtensions) => {
-        asking = false;
-        if (!live) return;
-        setRead(next);
-        if (again) {
-          again = false;
-          ask();
-        }
-      };
-      browserHost()
-        .invoke("extension.list", {})
-        .then((receipt) =>
-          settle(receipt.status === "succeeded" ? pluginExtensionsOf(receipt.output) : NONE),
-        )
-        .catch(() => settle(NONE));
-    };
-    ask();
-    const unsubscribe = browserHost().subscribeManifest(ask);
-    return () => {
-      live = false;
-      unsubscribe();
-    };
+    const report = browserHost().serverReading(
+      readPluginExtensions,
+      setRead,
+      (next) => next === null,
+    );
+    void report.ask();
+    return report.follow();
   }, []);
-  return read;
+  return read ?? NONE;
 }

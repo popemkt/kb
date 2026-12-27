@@ -111,7 +111,7 @@ function hydrate(rows: KbNode[]) {
             seed: (stamp) => [
               ...systemSeedNodes(stamp),
               ...keyboardSchemaNodes(stamp),
-              ...keyboardNodes("trial", definition, stamp),
+              ...Object.values(keyboardNodes("trial", definition, stamp)).flat(),
             ],
           },
         ],

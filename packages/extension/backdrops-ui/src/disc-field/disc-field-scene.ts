@@ -47,9 +47,9 @@ const TRAVEL = { x: 0.7, y: 0.25, look: 4 } as const;
 /** The camera's vertical field of view (the stage's, degrees). */
 const FOV = 40;
 /** No disc wider than this share of the frame's height. */
-const WIDEST = 0.09;
+const WIDEST = 0.037;
 /** The least disc, CSS pixels: the far field stays covered. */
-const FLOOR = 0.95;
+const FLOOR = 3.25;
 
 function discField(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   const vary = variation(init.seed);
@@ -88,7 +88,7 @@ function discField(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   return {
     // In a panel the painting is smaller and high at the right, off the title's rows; wide, a
     // broad vignette right of the title, its spray reaching under it.
-    panel: { x: 0.2, y: 0.44, scale: 0.6, presence: 0.92 },
+    panel: { x: 0.17, y: 0.4, scale: 0.6, presence: 0.92 },
     wide: { x: 0.38, y: 0.53, scale: 1, presence: 1 },
     layout: (layout: BackdropLayout) => {
       width = layout.width;

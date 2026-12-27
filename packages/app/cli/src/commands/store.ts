@@ -24,16 +24,15 @@ import {
   storeBackupsDef,
   storeRestoreDef,
 } from "@kb/operations";
-import { EXIT_USAGE } from "../arguments.ts";
 import {
   ACTION_INVOKE_WIRE,
-  EXIT_OK,
   cliAction,
   invokeCliEffect,
   kbAction,
   outputLines,
   report,
 } from "../command.ts";
+import { EXIT_OK, EXIT_USAGE } from "../exit.ts";
 import { exampleSeedNodes, isPristine } from "../example.ts";
 
 /** `--store` / `--to`: one of {@link STORE_BACKENDS}, or a usage failure. */
@@ -81,8 +80,8 @@ export function storeCommands(program: Command): void {
           let examples = 0;
           if (opts.bare !== true) {
             const seed = bundledSeed();
-            const written = yield* persistPlannedEffect(ctx, (nodes) =>
-              isPristine(nodes, seed)
+            const written = yield* persistPlannedEffect(ctx, (stored) =>
+              isPristine([...stored.values()], seed)
                 ? Effect.map(currentIso, (at) => ({ upserts: exampleSeedNodes(at), deletes: [] }))
                 : Effect.succeed(null),
             ).pipe(Effect.provide(kbRuntimeLayer(ctx)));

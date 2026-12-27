@@ -3,27 +3,28 @@
  *
  * The effectful half of the outline's editing contract: {@link ./editing-keymap}
  * decides which intent a chord means, and these steps carry it out against the
- * store, the mutations and — for the soft break, which rewrites the live
+ * store, the mutations and — for the soft break, which is typed into the live
  * element — the contenteditable host.
  *
  * Exhaustiveness is the mapped type: a new `EditingIntent` variant with no row
  * here fails the build.
  */
-import { createNodeBefore, mergeWithPrevious, toggleRowChecks } from "./editing-writes";
+import { createNodeBefore, mergeWithPrevious, splitRow, toggleRowChecks } from "./editing-writes";
 import {
   browserHost,
+  type CaretSpot,
+  deleteNodes,
+  insertLineBreak,
   runKeyCall,
-  refLookOf,
-  renderInlineMarkdown,
   rowTextOf,
-  serializeEditable,
-  setCaretSerializedOffset,
 } from "@kb/ui-sdk";
 import { outlineSource, useOutlineStore } from "./outline.store";
 import type { EditingIntent } from "./editing-keymap";
+import { stepOnto } from "./section-lines";
 import { enterFields } from "./value-slot-nav";
 import { openFromHost } from "./outline-hosts";
 import { zoomIntoRow, zoomOut } from "./outline-zoom";
+import type { InstanceRef } from "./visible-instances";
 
 type IntentOf<T extends EditingIntent["type"]> = Extract<EditingIntent, { type: T }>;
 
@@ -31,49 +32,23 @@ type EditingSteps = {
   [T in EditingIntent["type"]]: (intent: IntentOf<T>, editable: HTMLElement) => void;
 };
 
-/**
- * A soft break is typed into the live element like any character: it breaks
- * the text the element holds (which may be ahead of the store), and the
- * element hears it as input, so its host records the write as its own.
- */
-function softBreak(
-  { nodeId, instanceKey, cursor }: IntentOf<"softBreak">,
-  editable: HTMLElement,
-): void {
-  const store = useOutlineStore.getState();
-  // The row's text channel: a reference's break lands in its original.
-  const { textNodeId } = rowTextOf(outlineSource(), nodeId);
-  const text = serializeEditable(editable);
-  const next = `${text.slice(0, cursor)}\n${text.slice(cursor)}`;
-  renderInlineMarkdown(editable, next, refLookOf(browserHost().schema()));
-  setCaretSerializedOffset(editable, cursor + 1);
-  const view = editable.ownerDocument.defaultView;
-  if (view) editable.dispatchEvent(new view.Event("input", { bubbles: true }));
-  void browserHost().writes.updateNodeContent(textNodeId, next);
-  store.activateNode(nodeId, cursor + 1, instanceKey);
+/** The caret at the end of the row `row` is, or at its start. */
+function caretIn(row: InstanceRef, end: "start" | "end"): CaretSpot {
+  const at = end === "end" ? rowTextOf(outlineSource(), row.nodeId).text.length : 0;
+  return { nodeId: row.nodeId, instanceKey: row.instanceKey, at };
 }
 
 /**
  * Delete the subtree, then put the caret on the previous visible row at its
- * text end — or on the next row at its start, or nowhere when neither exists.
- * A refused delete leaves the caret in the row.
+ * text end — or on the next row at its start. A refused delete leaves the
+ * caret in the row.
  */
 function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void {
   const store = useOutlineStore.getState();
   const prev = store.getPreviousVisibleInstance(instanceKey);
   const next = store.getNextVisibleInstance(instanceKey);
-  void browserHost()
-    .writes.deleteNode(nodeId)
-    .then((landed) => {
-      if (!landed) return;
-      const pick = prev ?? next;
-      if (!pick) {
-        useOutlineStore.getState().selectNode(null);
-        return;
-      }
-      const at = pick === prev ? rowTextOf(outlineSource(), pick.nodeId).text.length : 0;
-      useOutlineStore.getState().activateNode(pick.nodeId, at, pick.instanceKey);
-    });
+  const caret = prev ? caretIn(prev, "end") : next ? caretIn(next, "start") : undefined;
+  void deleteNodes(browserHost().writes, [nodeId], caret);
 }
 
 /**
@@ -82,17 +57,8 @@ function deleteSubtree({ nodeId, instanceKey }: IntentOf<"deleteSubtree">): void
  */
 function deleteEmptyRow({ nodeId, instanceKey }: IntentOf<"deleteEmptyRow">): void {
   const prev = useOutlineStore.getState().getPreviousVisibleInstance(instanceKey);
-  void browserHost()
-    .writes.deleteNode(nodeId)
-    .then((landed) => {
-      if (!landed || !prev) return;
-      const store = useOutlineStore.getState();
-      store.activateNode(
-        prev.nodeId,
-        rowTextOf(outlineSource(), prev.nodeId).text.length,
-        prev.instanceKey,
-      );
-    });
+  const caret = prev === null ? undefined : caretIn(prev, "end");
+  void browserHost().writes.deleteNode(nodeId, caret);
 }
 
 function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"mergeNextIn">): void {
@@ -105,9 +71,8 @@ function mergeNextIn({ nodeId, instanceKey, nextNodeId, caret }: IntentOf<"merge
 
 const EDITING_STEPS: EditingSteps = {
   claim: () => {},
-  softBreak,
-  split: ({ nodeId, instanceKey, cursor }) =>
-    void browserHost().writes.splitNode(nodeId, cursor, instanceKey),
+  softBreak: (_intent, editable) => insertLineBreak(editable),
+  split: ({ nodeId, instanceKey, cursor }) => void splitRow(nodeId, cursor, instanceKey),
   indent: ({ nodeId, cursor }) => void browserHost().writes.indentNodes([nodeId], cursor),
   outdent: ({ nodeId, cursor }) => void browserHost().writes.outdentNodes([nodeId], cursor),
   deleteSubtree,
@@ -122,15 +87,17 @@ const EDITING_STEPS: EditingSteps = {
     void useOutlineStore.getState().expandSubtree(instanceKey, host),
   collapseSubtree: ({ instanceKey, host }) =>
     void useOutlineStore.getState().collapseSubtree(instanceKey, host),
-  createBefore: ({ nodeId }) => void createNodeBefore(nodeId),
+  createBefore: ({ nodeId, instanceKey }) => void createNodeBefore(nodeId, instanceKey),
   zoom: ({ nodeId, host }) => zoomIntoRow(nodeId, host),
   zoomOut: ({ host }) => zoomOut(host),
   // Collapsed / leaf: open the enclosing page, as the row's outline opens one.
   zoomToParent: ({ parentId, host }) => openFromHost(host, parentId),
   moveCaretToRow: ({ nodeId, instanceKey, cursor, x }) =>
-    useOutlineStore.getState().activateNode(nodeId, cursor, instanceKey, { x }),
+    useOutlineStore.getState().activateNode(nodeId, x === null ? cursor : { x }, instanceKey),
   select: ({ nodeId, instanceKey }) => useOutlineStore.getState().selectNode(nodeId, instanceKey),
+  leaveText: ({ nodeId, instanceKey }) => useOutlineStore.getState().leaveText(nodeId, instanceKey),
   enterFields: ({ instanceKey, which }) => void enterFields(instanceKey, which),
+  stepOnto: ({ line }) => stepOnto(line),
   runAction: (step) => void runKeyCall(step),
   runCommand: (step) => void runKeyCall(step),
 };

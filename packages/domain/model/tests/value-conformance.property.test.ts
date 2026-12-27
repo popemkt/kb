@@ -15,6 +15,7 @@ import {
   SYSTEM_IDS,
   acceptsValueKind,
   fieldTypeValue,
+  StoreState,
   txIntegrityError,
   type FieldType,
   type KbNode,
@@ -88,7 +89,7 @@ describe("written values conform to their field", () => {
     fc.assert(
       fc.property(typeArb, valueArb, (type, value) => {
         const base = [field("f", type), node(TARGET)];
-        const err = txIntegrityError(base, {
+        const err = txIntegrityError(StoreState.of(base), {
           upserts: [node("n.a", { f: [value] })],
           deletes: [],
         });
@@ -103,7 +104,9 @@ describe("written values conform to their field", () => {
         const holder = node("n.a", { f: [value] });
         const base = [field("f", type), node(TARGET), holder];
         const renamed = { ...holder, text: "renamed" };
-        expect(txIntegrityError(base, { upserts: [renamed], deletes: [] })).toBeNull();
+        expect(
+          txIntegrityError(StoreState.of(base), { upserts: [renamed], deletes: [] }),
+        ).toBeNull();
       }),
     );
   });
@@ -114,12 +117,12 @@ describe("written values conform to their field", () => {
       deletes: [],
     };
     // Over the seed: writing a field node writes its own sys.f.fieldType value.
-    expect(txIntegrityError(bundledSeed(AT), tx)).toBeNull();
+    expect(txIntegrityError(StoreState.of(bundledSeed(AT)), tx)).toBeNull();
   });
 
   test("a ref to a node the same transaction deletes is refused", () => {
     const base = [field("f", "ref"), node(TARGET)];
-    const err = txIntegrityError(base, {
+    const err = txIntegrityError(StoreState.of(base), {
       upserts: [node("n.a", { f: [{ t: "ref", v: TARGET }] })],
       deletes: [TARGET],
     });
@@ -128,7 +131,7 @@ describe("written values conform to their field", () => {
 
   test("the refusal names the node, the field and its type", () => {
     const base = [field("f.estimate", "number")];
-    const err = txIntegrityError(base, {
+    const err = txIntegrityError(StoreState.of(base), {
       upserts: [node("n.a", { "f.estimate": [{ t: "str", v: "banana" }] })],
       deletes: [],
     });
@@ -149,6 +152,6 @@ describe("written values conform to their field", () => {
       ),
     );
     expect(failures).toEqual([]);
-    expect(txIntegrityError([], { upserts: seed, deletes: [] })).toBeNull();
+    expect(txIntegrityError(StoreState.of([]), { upserts: seed, deletes: [] })).toBeNull();
   });
 });

@@ -1,6 +1,5 @@
-import { answersOver, DatascriptIndex } from "@kb/ui-test-kit";
+import { answersOver, GraphIndex } from "@kb/ui-test-kit";
 import { describe, expect, it } from "vitest";
-import { normalizeEdnQuery } from "@kb/query"; // GAP [[01M1RXNP3EMV1ES85BVE9CXMYE]]
 import { fixtureGraph } from "@/api/fixture-graph";
 import { derivedWith } from "@kb/ui-sdk";
 
@@ -9,16 +8,10 @@ import { derivedWith } from "@kb/ui-sdk";
  * the replica's answers (`QueryAnswers`) are what hands the page its runner.
  */
 describe("client datalog execution", () => {
-  const qdb = new DatascriptIndex(fixtureGraph.nodes, { derived: derivedWith({}) });
+  const qdb = new GraphIndex(fixtureGraph.nodes, { derived: derivedWith({}) });
   const queries = answersOver(qdb);
   /** The runner as the page reads it: over the answers, once they are in. */
   const run = (edn: string) => queries.settle((r) => r(edn));
-
-  it("normalizes keywords but not directives", () => {
-    expect(normalizeEdnQuery("[:find ?id :where [?n :node/id ?id]]")).toBe(
-      '[:find ?id :where [?n ":node/id" ?id]]',
-    );
-  });
 
   it("runs a query and returns tuple rows", async () => {
     const rows = await run("[:find ?id :where [?n :node/id ?id]]");
@@ -27,7 +20,7 @@ describe("client datalog execution", () => {
     expect(ids).toContain("sys.tag");
   });
 
-  it("revives entity ids in results to node ids", async () => {
+  it("answers a node as its id", async () => {
     const rows = await run('[:find ?n :where [?n :node/text "Ship kb ui shell"]]');
     expect(rows).toEqual([["n.root-a"]]);
   });

@@ -8,11 +8,13 @@ import {
   SYSTEM_IDS,
   type DomainError,
   domainError,
+  seenError,
   txIntegrityError,
   writeRefusalMessage,
   writesOf,
   type KbNode,
   type NodeId,
+  type StoredGraph,
   type StoreTx,
 } from "@kb/model";
 import {
@@ -21,6 +23,7 @@ import {
   KbStore,
   TxOrigin,
   WriteLockDeadline,
+  staleCommitError,
   writeLockEnd,
   type ActionInvocation,
   type KbContext,
@@ -28,7 +31,7 @@ import {
   type StoreFingerprint,
   type TxRecord,
 } from "@kb/contracts";
-import { CurrentCommitFrame } from "./commit-frame.ts";
+import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import { holdsFor, lockControlRefusal, personWriteRefusal } from "./write-refusal.ts";
@@ -122,6 +125,14 @@ export interface PersistOptions {
    * there.
    */
   readonly expected?: StoreFingerprint;
+  /**
+   * What the transaction puts back as a store held it: `state`, the whole
+   * of one (a backup), or the nodes of a delete it takes back
+   * (`node.putBack`). It was the store's then, so it is not judged as a new
+   * write is: a state neither for its values nor for its shape, a node not
+   * for the values it held.
+   */
+  readonly putsBack?: "state" | readonly KbNode[];
 }
 
 /**
@@ -205,18 +216,40 @@ const retryCommit = Effect.fnUntraced(function* <A, E, R>(
 
 /**
  * Who made a call, as what it commits records them (`TxRecord`): its actor,
- * the person it was made for, its tab session and its via, each only when
- * said. Recorded with what it wrote; nothing decides by it.
+ * the person it was made for, its tab session, its via and its id, each only
+ * when said. Recorded with what it wrote; nothing decides by it but its id,
+ * which tells the same call sent again (`isRepeat`).
  */
 function callRecord(invocation: ActionInvocation | undefined): Omit<TxRecord, "at" | "origin"> {
   if (invocation === undefined) return {};
-  const { actor, person, session, via } = invocation;
+  const { actor, person, session, via, callId } = invocation;
   return {
     actor,
     ...(person === undefined ? {} : { person }),
     ...(session === undefined ? {} : { session }),
     ...(via === undefined ? {} : { via }),
+    ...(callId === undefined ? {} : { callId }),
   };
+}
+
+/**
+ * What refuses `tx` over the state the session has caught up to, read as a
+ * graph. A transaction planned on a state that has moved is a `conflict`
+ * before it is anything else: read against another state it may look broken
+ * (a sibling another writer deleted), which says nothing of whether the
+ * write is right.
+ */
+function graphRefusal(
+  ctx: KbContext<NodeIndex>,
+  tx: StoreTx,
+  { expected, putsBack }: PersistOptions,
+): DomainError | null {
+  const moved = staleCommitError(expected, seen.get(ctx) ?? null);
+  if (moved !== null) return moved;
+  const broken = putsBack === "state" ? null : txIntegrityError(ctx.index.stored, tx, putsBack);
+  return broken === null
+    ? null
+    : domainError("invalid_input", `invalid graph transaction: ${broken}`);
 }
 
 /**
@@ -226,17 +259,20 @@ function callRecord(invocation: ActionInvocation | undefined): Omit<TxRecord, "a
 const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   ctx: KbContext<NodeIndex>,
   tx: StoreTx,
-  { systemWrites = "checked", expected }: PersistOptions,
+  options: PersistOptions,
 ): Effect.fn.Return<StoreCommit, DomainError, KbStore> {
   const store = yield* KbStore;
   const origin = yield* TxOrigin;
   yield* reloadEffect(ctx);
-  const checkedOn = expected ?? seen.get(ctx);
-  const integrityError = txIntegrityError(ctx.nodes, tx);
-  if (integrityError !== null && integrityError !== "") {
-    return yield* domainError("invalid_input", `invalid graph transaction: ${integrityError}`);
-  }
+  const checkedOn = seen.get(ctx);
+  const broken = graphRefusal(ctx, tx, options);
+  if (broken !== null) return yield* broken;
   const call = yield* CurrentCall;
+  const frame = yield* CurrentCommitFrame;
+  if (call !== null && isRepeat(call.invocation, frame, store)) {
+    return yield* domainError("internal", `${call.invocation.id} was committed already`);
+  }
+  const { systemWrites = "checked" } = options;
   if (systemWrites !== "system") {
     const holds = holdsFor(call);
     const controlRefused = lockControlRefusal(tx, ctx.index, call, holds);
@@ -312,44 +348,82 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
         yield* reloadEffect(ctx);
       }
       ctx.log.refresh();
-      const frame = yield* CurrentCommitFrame;
       if (frame !== null) yield* frame.capture(commit);
     }),
   );
   return commit;
 });
 
+/** What a plan answers: the transaction, and which of its nodes it puts back as a store held them. */
+export interface PlannedWrite {
+  readonly upserts: readonly KbNode[];
+  readonly deletes: readonly NodeId[];
+  readonly putBack?: readonly KbNode[];
+}
+
 /**
  * Commit a write planned from the graph as this session read it: `plan`
- * sees the session's nodes once it has caught up, and what it plans lands
- * only on that same state (the store's conditional commit, `expected`). A
- * plan that replaces a whole node from what it read (a list's children, say)
- * would otherwise merge over a write another process made in between and
- * lose it. When the store moved, the plan is made again over what it now
+ * reads the session's stored nodes once it has caught up, and what it plans
+ * lands only on that same state (the store's conditional commit, `expected`).
+ * A plan that replaces a whole node from what it read (a list's children,
+ * say) would otherwise merge over a write another process made in between
+ * and lose it. When the store moved, the plan is made again over what it now
  * holds under the session retry policy (DESIGN.md → Storage). A plan may
  * refuse (a node it needs is gone, say), and the refusal is the caller's
  * failure. Answers what was committed, or null when `plan` had nothing to
  * write.
+ *
+ * A call that says what it saw (`ActionRequest.seen`, DESIGN.md → What a call
+ * saw) is refused here when what the write planned takes the place of is
+ * something else now. That is judged on the state the write lands
+ * on, and is the plan's refusal: planned again, it would be refused again.
+ *
+ * What a plan reads is the session's own state, not a copy of it. When
+ * another call of this session commits while a plan waits (on a file it
+ * reads, say), the plan has read two states, so whatever it answered, a
+ * refusal included, is dropped as a conflict and it is made again.
  */
 export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
-  W extends { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  W extends PlannedWrite,
   E = DomainError,
   R = never,
 >(
   ctx: KbContext<NodeIndex>,
-  plan: (nodes: readonly KbNode[]) => Effect.Effect<W | null, E, R>,
+  plan: (stored: StoredGraph) => Effect.Effect<W | null, E, R>,
   options: PersistOptions = {},
 ): Effect.fn.Return<W | null, DomainError | E, KbStore | R> {
   return yield* retryCommit(
     Effect.gen(function* () {
       yield* reloadEffect(ctx);
       const expected = seen.get(ctx);
-      const write = yield* plan(ctx.nodes);
+      const { stored } = ctx.index;
+      const { version } = stored;
+      const planned = yield* Effect.exit(plan(stored));
+      if (ctx.index.stored !== stored || stored.version !== version)
+        return Result.fail(
+          domainError("conflict", "the graph changed while this write was planned from it"),
+        );
+      const write = yield* planned;
       if (write === null || (write.upserts.length === 0 && write.deletes.length === 0))
         return Result.succeed(write);
       const tx: StoreTx = { upserts: [...write.upserts], deletes: [...write.deletes] };
+      const saw = (yield* CurrentCall)?.invocation.seen;
+      const nodeOf = (id: NodeId) => stored.get(id);
+      const other = saw === undefined ? null : seenError(saw, writesOf(tx, nodeOf), nodeOf);
+      if (other !== null) {
+        const { message, ...where } = other;
+        return yield* domainError("conflict", message, where);
+      }
+      const putsBack = write.putBack ?? options.putsBack;
       return yield* Effect.result(
-        Effect.as(persistAttempt(ctx, tx, { ...options, expected }), write),
+        Effect.as(
+          persistAttempt(ctx, tx, {
+            ...options,
+            expected,
+            ...(putsBack === undefined ? {} : { putsBack }),
+          }),
+          write,
+        ),
       );
     }),
   );

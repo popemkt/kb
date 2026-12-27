@@ -27,7 +27,7 @@ import { picturesOf, uploadPicture } from "../upload";
 import { Axes, EitherOr, ReactStrip } from "./articulate-parts";
 import { NoComposer } from "./no-composer";
 
-const HEADING = "text-label font-medium tracking-wide text-foreground/50 uppercase";
+const HEADING = "text-label font-medium tracking-wide text-faint-foreground uppercase";
 
 function StartBox({
   words,
@@ -56,7 +56,7 @@ function StartBox({
         value={words}
         aria-label="Describe it"
         placeholder="Say it in your own words: a feeling, a scene, a film it reminds you of… Drop or paste pictures here too."
-        className={`w-full rounded-md border bg-transparent px-3 py-2 text-ui text-foreground/85 ${over ? "border-primary/60" : "border-border"}`}
+        className={`w-full rounded-md border bg-transparent px-3 py-2 text-ui text-foreground ${over ? "border-primary/60" : "border-border"}`}
         onChange={(e) => onWords(e.target.value)}
         onPaste={(e) => {
           const files = picturesOf(e.clipboardData);
@@ -82,14 +82,14 @@ function StartBox({
             <button
               type="button"
               aria-label="Remove the picture"
-              className="absolute -top-1 -right-1 rounded-full bg-background px-1 text-label text-foreground/60"
+              className="absolute -top-1 -right-1 rounded-full bg-background px-1 text-label text-faint-foreground"
               onClick={() => onPictures((before) => before.filter((p) => p !== path))}
             >
               ×
             </button>
           </span>
         ))}
-        <label className="cursor-pointer rounded-md border border-dashed border-border px-2 py-1 text-label text-foreground/55 hover:bg-foreground/5">
+        <label className="cursor-pointer rounded-md border border-dashed border-border px-2 py-1 text-label text-faint-foreground hover:bg-foreground/5">
           Add pictures
           <input
             type="file"
@@ -150,13 +150,13 @@ function Reflect({
         title={
           frame.model === null ? `Reflect ${MODEL_NEEDS}` : "Have your model break it into axes"
         }
-        className="rounded-md border border-primary/40 px-3 py-1 text-meta text-primary hover:bg-primary/10 disabled:opacity-50"
+        className="rounded-md border border-primary/40 px-3 py-1 text-meta text-primary hover:bg-primary/10 disabled:kb-idle"
         onClick={() => void reflect()}
       >
         {busy ? "Reflecting…" : "Reflect"}
       </button>
       {frame.model === null && (
-        <span className="text-label text-foreground/45">
+        <span className="text-label text-faint-foreground">
           Reflect {MODEL_NEEDS}. Until then, name it by hand below.
         </span>
       )}
@@ -184,7 +184,7 @@ function Articulate({ frame }: { readonly frame: ComposerFrame }) {
       />
       <Reflect frame={frame} words={words} pictures={pictures} onReflected={setReflected} />
       {said !== null && (
-        <p data-testid="gallery-saw" className="text-label text-foreground/55">
+        <p data-testid="gallery-saw" className="text-label text-faint-foreground">
           {said}
         </p>
       )}
@@ -195,7 +195,7 @@ function Articulate({ frame }: { readonly frame: ComposerFrame }) {
         <button
           type="button"
           aria-expanded={online}
-          className="self-start text-label text-foreground/55 hover:text-foreground/85"
+          className="self-start text-label text-faint-foreground hover:text-foreground"
           onClick={() => setOnline((o) => !o)}
         >
           {online ? "Hide the online sources" : "Find references online"}

@@ -205,7 +205,7 @@ export function EventLine({
           <button
             type="button"
             aria-haspopup="dialog"
-            className="flex min-w-0 flex-wrap items-center gap-x-1.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="flex min-w-0 flex-wrap items-center gap-x-1.5 rounded-sm text-left"
             data-event-line-open=""
           >
             {entry === null ? (

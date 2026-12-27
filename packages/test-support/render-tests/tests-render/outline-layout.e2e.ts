@@ -3,8 +3,9 @@
 // Layout the unit suite cannot see: whether something painted outside its box
 // makes the page scroll sideways, and whether an absolutely placed badge is
 // clipped. Only a real engine measuring real boxes can answer either.
-import type { APIRequestContext, Page } from "playwright/test";
-import { expect, test } from "./harness-test.ts";
+import { present } from "@kb/model";
+import type { APIRequestContext, Locator, Page } from "playwright/test";
+import { expect, pressQuiet, test } from "./harness-test.ts";
 
 // Each child count is drawn only when the outline's setting asks for it
 // (DESIGN-UI.md → "A collapsed parent's halo says it is closed; its count is
@@ -141,7 +142,7 @@ for (const width of [1280, 390]) {
   });
 }
 
-/** The control's line, the open bar, its frame's line, the head and the page's first row. */
+/** The view control, the open toolbar, the page's head and its first row. */
 const rects = (page: Page) =>
   page.evaluate(() => {
     // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate serializes this callback, so its helpers live inside it
@@ -152,80 +153,84 @@ const rects = (page: Page) =>
     return {
       control: box("[data-view-control]"),
       bar: box("[data-view-toolbar]"),
-      // The open bar, or the frame its gear stands in: their line, not their width.
-      frame: (() => {
-        const frame =
-          document.querySelector("[data-view-toolbar]") ??
-          document.querySelector("[data-view-toolbar-gear]")?.parentElement;
-        const r = frame?.getBoundingClientRect();
-        return r === undefined ? null : { y: r.y, height: r.height };
-      })(),
       head: box("[data-zoomed-root-header]"),
       row: box('[data-node-row="true"]'),
     };
   });
 
-// The view control's line under the title (DESIGN-UI.md → The page's title):
-// opening it, hovering it, choosing a view and closing it move nothing, not
-// the bar's line, not the head, not the row under it.
-test.describe("the view control holds still", () => {
+/** The views the toolbar offers, by name. */
+const modesOf = (page: Page) =>
+  page
+    .locator("[data-mode-button]")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-mode-button")));
+
+// The view toolbar (DESIGN-UI.md → The view toolbar): it stands in the page,
+// so showing it moves the rows under it down and nothing else, hiding it puts
+// them back, and nothing in it moves while it is used.
+test.describe("the view toolbar holds still", () => {
   async function seedPage(request: APIRequestContext): Promise<string> {
     const add = async (text: string, parent: string) =>
       (await invokeGrid<{ id: string }>(request, "node.add", { text, parent })).id;
-    const id = await add("A page with a view control", "render.fixture.root");
+    const id = await add("A page with a view toolbar", "render.fixture.root");
     await add("Its first row", id);
     await add("Its second row", id);
     return id;
   }
 
-  test("on a list page, through its gear, its views and its close", async ({ page, request }) => {
+  test("shown, it covers nothing and moves only the rows; hidden, they are back", async ({
+    page,
+    request,
+  }) => {
     await page.goto(`/node/${await seedPage(request)}`);
-    await expect(page.locator("[data-view-toolbar-gear]")).toHaveCount(1);
+    const control = page.locator("[data-view-button]").first();
+    await expect(control).toHaveCount(1);
     await page.mouse.move(0, 0);
     const rest = await rects(page);
-    const still = async (state: string) => {
-      const now = await rects(page);
-      expect(now.control, `${state}: the control's line`).toEqual(rest.control);
-      expect(now.frame, `${state}: the bar's frame`).toEqual(rest.frame);
-      expect(now.head, `${state}: the head`).toEqual(rest.head);
-      expect(now.row, `${state}: the row under it`).toEqual(rest.row);
-    };
     await page.locator("[data-zoom-title]").hover();
-    await still("the head hovered");
-    await page.locator("[data-view-toolbar-gear]").click();
+    expect(await rects(page), "the head hovered").toEqual(rest);
+    await control.click();
     await expect(page.locator("[data-view-toolbar]")).toBeVisible();
-    await still("the gear opened");
-    for (const mode of await page
-      .locator("[data-mode-button]")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("data-mode-button")))) {
+    const shown = await rects(page);
+    expect(shown.control, "the control").toEqual(rest.control);
+    expect(shown.head, "the head").toEqual(rest.head);
+    const [bar, row] = [present(shown.bar, "the toolbar"), present(shown.row, "the first row")];
+    expect(row.y, "the rows stand under it").toBeGreaterThanOrEqual(bar.y + bar.height);
+    for (const mode of await modesOf(page)) {
       await page.locator(`[data-mode-button="${mode}"]`).hover();
-      await still(`${mode} hovered`);
+      expect(await rects(page), `${mode} hovered`).toEqual(shown);
     }
-    await page.locator('[aria-label="Collapse view options"]').click();
-    await expect(page.locator("[data-view-toolbar-gear]")).toHaveCount(1);
+    await control.click();
+    await expect(page.locator("[data-view-toolbar]")).toHaveCount(0);
     await page.mouse.move(0, 0);
-    await still("closed with ×");
+    expect(await rects(page), "hidden again").toEqual(rest);
   });
 
-  test("on a page shown as a view, choosing each view", async ({ page, request }) => {
+  test("choosing each view moves nothing of the head or the views", async ({ page, request }) => {
     await page.goto(`/node/${await seedPage(request)}`);
-    await page.locator("[data-view-toolbar-gear]").click();
-    await page.locator('[data-mode-button="table"]').click();
-    await expect(page.locator('[data-view-toolbar][data-active-mode="table"]')).toBeVisible();
-    await page.mouse.move(0, 0);
-    const first = await rects(page);
-    const modes = await page
-      .locator("[data-mode-button]")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("data-mode-button")));
-    for (const mode of [...modes.filter((m) => m !== "list" && m !== "table"), "table"]) {
-      await page.locator(`[data-mode-button="${mode}"]`).click();
-      await expect(page.locator(`[data-view-toolbar][data-active-mode="${mode}"]`)).toBeVisible();
+    await pressQuiet(page.locator("[data-view-button]").first());
+    const table = page.locator('[data-mode-button="table"]');
+    await table.press("Enter");
+    await expect(table).toHaveAttribute("aria-pressed", "true");
+    // The toolbar stays for the next view, and keeps the keyboard.
+    await expect(table).toBeFocused();
+    const at = async (mode: string | null) => {
       await page.mouse.move(0, 0);
-      const now = await rects(page);
-      expect(now.bar, `${mode} chosen: the bar`).toEqual(first.bar);
-      expect(now.head, `${mode} chosen: the head`).toEqual(first.head);
-      await page.locator(`[data-mode-button="${mode}"]`).hover();
-      expect((await rects(page)).bar, `${mode} hovered: the bar`).toEqual(first.bar);
+      const { x, y } = present(
+        await page.locator(`[data-mode-button="${mode}"]`).boundingBox(),
+        `${mode}'s button`,
+      );
+      return { x, y, head: (await rects(page)).head };
+    };
+    const modes = await modesOf(page);
+    const first = new Map<string | null, Awaited<ReturnType<typeof at>>>();
+    for (const mode of modes) first.set(mode, await at(mode));
+    for (const mode of modes) {
+      await page.locator(`[data-mode-button="${mode}"]`).click();
+      await expect(page.locator(`[data-mode-button="${mode}"]`)).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(await at(mode), `${mode} chosen`).toEqual(first.get(mode));
     }
   });
 });
@@ -252,15 +257,167 @@ test.describe("the outline grid", () => {
       }
       await expect(page.locator("[data-event-line]")).toBeVisible();
       await expect(page.locator("[data-references-for]")).toBeVisible();
-      // References open from their one closed line; their places and rows are lines too.
-      await page.locator("[data-references-for] h2 button").first().click();
-      await expect(page.locator("[data-references-for] [data-node-row]").first()).toBeVisible();
+      // References open from their one closed line, their first list with them; the
+      // headings, places and rows in them are lines too.
+      const references = page.locator("[data-references-for]");
+      await references.getByRole("button", { name: /^References/ }).click();
+      await references.getByRole("button", { name: /^Mentioned in/ }).click();
+      await expect(
+        references.locator("[data-reference-relation] [data-backlink-id]"),
+      ).toBeVisible();
+      await expect(references.locator("[data-reference-place] [data-backlink-id]")).toBeVisible();
+      // However narrow the page, a heading's action stands beside its words.
+      const heading = references.getByRole("button", { name: /^is what these chores/ });
+      const words = present(await heading.boundingBox(), "the heading's words");
+      const action = present(
+        await references.locator("[data-open-as-query]").boundingBox(),
+        "its action",
+      );
+      expect(words.x + words.width).toBeLessThanOrEqual(action.x);
       await page.mouse.move(0, 0);
       const drift = await gridDrift(page);
       expect(drift.checked, "the walk found the line kinds").toBeGreaterThan(60);
       expect(drift.off, `lines off the grid:\n${drift.off.join("\n")}`).toEqual([]);
     });
   }
+});
+
+/** Where a line's glyph and words stand in the box `within` it is a line of, and how big its words are. */
+function lineOf(line: Locator, within: string) {
+  return line.evaluate((el, box) => {
+    const edge = el.closest(box)?.getBoundingClientRect();
+    const lead = el.querySelector(".bullet-container") ?? el.querySelector("svg");
+    if (edge === undefined || lead === null) throw new Error(`no line in ${box}`);
+    const glyph = lead.getBoundingClientRect();
+    const input = el.querySelector("input");
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    const range = document.createRange();
+    if (text !== null) range.selectNodeContents(text);
+    return {
+      glyph: Math.round(glyph.left + glyph.width / 2 - edge.left),
+      words: Math.round((input ?? range).getBoundingClientRect().left - edge.left),
+      size: getComputedStyle(input ?? text?.parentElement ?? el).fontSize,
+    };
+  }, within);
+}
+
+test("every view's add row stands on the columns of its rows", async ({ page, request }) => {
+  const add = (input: Record<string, unknown>) => invokeGrid(request, "node.add", input);
+  const typed = (type: string) => [{ field: "sys.f.type", value: ref(type) }];
+  await add({ id: "ar.stage", text: "stage", props: typed("sys.field") });
+  await add({
+    id: "ar.tag",
+    text: "errand",
+    props: [...typed("sys.tag"), { field: "sys.f.fields", value: ref("ar.stage") }],
+  });
+  // Each view, a row of it, and the box both are lines of: a card's own, a lane's own, the frame.
+  for (const [name, row, box] of [
+    ["table", "td [data-node-row]", "[data-frame-id]"],
+    ["detail", "[data-detail-row] [data-node-row]", "[data-frame-id]"],
+    ["board", "[data-view-card] [data-node-row]", "[data-board-column]"],
+    ["cards", "[data-view-card] [data-node-row]", "[data-cards-grid] > *"],
+    ["lanes", "[data-lane-head] [data-node-row]", "[data-lanes] > * > *"],
+  ] as const) {
+    const id = `ar.${name}`;
+    const view = name === "lanes" ? "board" : name;
+    await add({
+      id: `${id}.view`,
+      text: "",
+      parent: null,
+      props: [
+        {
+          field: "sys.f.view",
+          value: ref(
+            view === "detail" ? "sys.view.collections.detail" : `sys.view.outline.${view}`,
+          ),
+        },
+        ...(name === "board" ? [{ field: "sys.f.view.group", value: ref("ar.stage") }] : []),
+      ],
+    });
+    await add({ id, text: name, props: [{ field: "sys.f.views", value: ref(`${id}.view`) }] });
+    await add({ text: "An errand", parent: id });
+    await page.goto(`/node/${id}`);
+    const last = page.locator(row).last();
+    await expect(last).toBeVisible();
+    const adds = page.locator(`[data-add-row="${id}"]`).last();
+    expect(await lineOf(adds, box), name).toEqual(await lineOf(last, box));
+  }
+  await page.goto("/node/ar.tag");
+  const field = page.locator("[data-tag-field] [data-field-row]").last();
+  await expect(field).toBeVisible();
+  const named = page.locator("[data-ghost-row]", {
+    has: page.getByLabel("Add a field to this tag"),
+  });
+  expect(await lineOf(named, "body")).toEqual(await lineOf(field, "body"));
+});
+
+test("a linked row's tags have the room its words leave, and long words keep half the line", async ({
+  page,
+  request,
+}) => {
+  const tags = ["errand", "waiting-on-somebody-else-to-answer", "this-week"];
+  for (const name of tags) await invokeGrid(request, "tag.define", { name, id: `lr.${name}` });
+  await invokeGrid(request, "field.define", { name: "said", id: "lr.said" });
+  const long = "A row that says a good deal more than the half of the line it is shown in".repeat(
+    3,
+  );
+  for (const [id, text] of [
+    ["lr.short", "Short"],
+    ["lr.long", long],
+  ])
+    await invokeGrid(request, "node.add", {
+      id,
+      text,
+      parent: "render.fixture.root",
+      tags: tags.map((name) => `lr.${name}`),
+      props: [{ field: "lr.said", value: str("so") }],
+    });
+  await page.goto("/node/lr.said");
+  const row = (id: string) => page.locator(`[data-node-row][data-node-id="${id}"]`);
+  const drawn = (id: string) =>
+    row(id).evaluate((el) => {
+      const words = el.querySelector("[data-row-words]")?.getBoundingClientRect();
+      const end = el.querySelector("[data-node-trailing]")?.getBoundingClientRect();
+      const chips = [...el.querySelectorAll("[data-tag-chip]")];
+      if (words === undefined || end === undefined) throw new Error("no linked row");
+      return {
+        lines: new Set(chips.map((chip) => chip.getBoundingClientRect().top)).size,
+        share: words.width / (end.right - words.left),
+      };
+    });
+  await expect(row("lr.long")).toBeVisible();
+  expect((await drawn("lr.short")).lines).toBe(1);
+  expect((await drawn("lr.long")).share).toBeGreaterThanOrEqual(0.5);
+});
+
+test("on a phone, what a linked row offers lies beside its short words, not on them", async ({
+  page,
+  request,
+}) => {
+  const tags = ["errand", "waiting", "this-week"];
+  for (const name of tags) await invokeGrid(request, "tag.define", { name, id: `ua.${name}` });
+  await invokeGrid(request, "node.add", { id: "ua.place", text: "Zanzibar" });
+  await invokeGrid(request, "node.add", {
+    id: "ua.short",
+    text: "Zanzibar",
+    parent: "render.fixture.root",
+    tags: tags.map((name) => `ua.${name}`),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/node/ua.place");
+  await page.getByText(/^References/).click();
+  await page.getByText(/^Unlinked mentions/).click();
+  const row = page.locator('[data-node-row][data-node-id="ua.short"]');
+  await expect(row).toBeVisible();
+  const free = await row.evaluate((el) => {
+    const words = el.querySelector("[data-row-words]");
+    const link = words?.querySelector("button")?.getBoundingClientRect();
+    if (words === null || link === undefined) throw new Error("no action over the words");
+    const written = document.createRange();
+    written.selectNodeContents(words.firstElementChild ?? words);
+    return link.left - written.getBoundingClientRect().right;
+  });
+  expect(free).toBeGreaterThanOrEqual(0);
 });
 
 type ApiValue = { t: string; v: unknown };
@@ -307,6 +464,7 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
     hidden: await field("A hidden field", "text", "hidden"),
     tucked: await field("A tucked field", "text", "tucked"),
   };
+  const tag = { [TYPE]: [ref("sys.tag")] };
   const probe = await add("probe", ROOT, {
     [TYPE]: [ref("sys.tag")],
     "sys.f.fields": Object.values(f).map(ref),
@@ -317,7 +475,8 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
     "sys.f.fields": [ref(done)],
     "sys.f.tag.check": [ref(done)],
   });
-  const ada = await add("Ada", ROOT);
+  const friend = await add("friend", ROOT, { [TYPE]: [ref("sys.tag")] });
+  const ada = await add("Ada", ROOT, { [TYPE]: [ref(friend)] });
   const linus = await add("Linus", ROOT);
 
   const grid = await add("The outline grid", ROOT, {
@@ -329,9 +488,13 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
   await add("A grandchild", await add("Its child", open));
   await add("Hidden child", await add("A collapsed parent", grid));
   await add("A row with a box", grid, { [TYPE]: [ref(chore)] });
+  // Enough tags to wrap, one of them long.
+  await add("A row with words for more than half of its line, and tags after them", grid, {
+    [TYPE]: [ref(friend), ref(await add("reviewed with everybody outside", ROOT, tag)), ref(probe)],
+  });
   await add("A row with every field type", grid, {
     [TYPE]: [ref(probe)],
-    [f.text]: [str("plain words")],
+    [f.text]: [str("plain words"), str("unbroken".repeat(20))],
     [f.number]: [num(42)],
     [f.date]: [str("2026-11-20")],
     [f.url]: [str("https://example.com/a/long/link")],
@@ -380,6 +543,11 @@ async function seedGrid(request: APIRequestContext): Promise<string> {
     "sys.f.routines.rrule": [str("FREQ=DAILY")],
   });
   await add(`See [[${grid}|the grid]]`, ROOT);
+  await invokeGrid(request, "node.update", {
+    id: f.ref,
+    setProps: [{ field: "sys.f.relation.inverse", value: str("is what these chores are about") }],
+  });
+  await add("A chore about the grid", ROOT, { [TYPE]: [ref(chore)], [f.ref]: [ref(grid)] });
   return grid;
 }
 
@@ -465,22 +633,28 @@ function gridDrift(page: Page) {
     // oxlint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate serializes this callback, so its helpers live inside it
     const words = (el: Element) => el.textContent.trim().slice(0, 32);
 
-    // The page's head: its title, tags and view control on the text column,
-    // the title owning its whole line.
+    // The page's head: its title and tags on the text column, and its view
+    // control at the end of the title's first line.
     const checkHead = () => {
       const title = head.querySelector("[data-zoom-title]");
       near("title", textAt(0), firstLetter(title)?.left);
-      near("title's line end", headBox.right, title?.getBoundingClientRect().right);
       near(
         "title's tags",
         textAt(0),
         head.querySelector("[data-tag-chip]")?.getBoundingClientRect().left,
       );
-      const control = head.querySelector("[data-view-control]");
-      near("view control", textAt(0), control?.getBoundingClientRect().left);
-      const titleBottom = title?.getBoundingClientRect().bottom ?? 0;
-      if ((control?.getBoundingClientRect().top ?? 0) < titleBottom)
-        off.push("view control: beside the title");
+      const control = head.querySelector("[data-view-control]")?.getBoundingClientRect();
+      near("view control's end", headBox.right, control?.right);
+      if ((control?.left ?? 0) < (title?.getBoundingClientRect().right ?? 0))
+        off.push("view control: over the title");
+      const line = firstLetter(title);
+      if (
+        Math.abs(
+          (centre(head.querySelector("[data-view-button]"))?.y ?? 0) -
+            (line === null ? 0 : line.top + line.height / 2),
+        ) > 3
+      )
+        off.push("view control: off the title's first line");
     };
 
     // Rows: the bullet on the glyph column, a box one step in, the text after.
@@ -512,6 +686,33 @@ function gridDrift(page: Page) {
       }
     };
 
+    // Tags after words stand on the middle of the line they share, end where
+    // the line ends, wrapped or not, and leave the words half of it.
+    const checkTags = () => {
+      for (const row of document.querySelectorAll('[data-node-row="true"], [data-ref-value]')) {
+        const chips = [...row.querySelectorAll("[data-tag-chip]")].map((el) =>
+          el.getBoundingClientRect(),
+        );
+        const line = firstLetter(row.querySelector(".node-content") ?? row);
+        const first = chips[0];
+        if (first === undefined || line === null) continue;
+        const what = `tags of "${words(row)}"`;
+        const middle = line.top + line.height / 2;
+        // A chip that does not fit after a value's name takes the next line.
+        if (first.top < line.bottom)
+          near(`${what} middle`, origin + middle, origin + first.top + first.height / 2);
+        const trailing = row.querySelector("[data-node-trailing]");
+        const end = trailing?.parentElement?.getBoundingClientRect();
+        if (end === undefined) continue;
+        const lines = new Map<number, number>();
+        for (const chip of chips)
+          lines.set(chip.top, Math.max(lines.get(chip.top) ?? 0, chip.right));
+        for (const right of lines.values()) near(`${what} end`, end.right, right);
+        if (Math.min(...chips.map((chip) => chip.left)) < end.left + end.width / 2 - 1)
+          off.push(`${what}: they take more than half of the line`);
+      }
+    };
+
     // Field rows: the type glyph on the glyph column, the name on the text
     // column, and every value of one depth on one value column, a
     // reference's bullet hung before it.
@@ -530,6 +731,16 @@ function gridDrift(page: Page) {
           near(`${what} height`, rowH + 2 * 4 + 2, row.getBoundingClientRect().height);
         const letter = firstLetter(value);
         if (letter === null) continue;
+        // The name is on its first value's line.
+        const name = firstLetter(row.querySelector("[data-field-name]"));
+        if (name !== null)
+          near(
+            `${what} line`,
+            origin + letter.top + letter.height / 2,
+            origin + name.top + name.height / 2,
+          );
+        for (const text of value?.querySelectorAll('[data-editable-text="true"]') ?? [])
+          if (text.scrollWidth > text.clientWidth) off.push(`${what}: a value's word is cut`);
         const column = valueAt.get(d) ?? letter.left;
         valueAt.set(d, column);
         near(`${what} value`, column, letter.left);
@@ -580,8 +791,76 @@ function gridDrift(page: Page) {
 
     checkHead();
     checkRows();
+    checkTags();
     checkFields();
     checkOthers();
     return { off, checked };
+  });
+}
+
+/** WCAG 2's AA for text the size of a ghost row's words. */
+const AA = 4.5;
+
+/** The contrast of the words in `selector` against the page's ground, as they are drawn. */
+const contrastOf = (page: Page, selector: string) =>
+  page.locator(selector).evaluate((el) => {
+    const canvas = document.createElement("canvas");
+    const ink = canvas.getContext("2d", { willReadFrequently: true });
+    if (ink === null) throw new Error("no 2d canvas");
+    const luminance = (...colors: string[]) => {
+      ink.clearRect(0, 0, 1, 1);
+      for (const color of colors) {
+        ink.fillStyle = color;
+        ink.fillRect(0, 0, 1, 1);
+      }
+      const [r = 0, g = 0, b = 0] = [...ink.getImageData(0, 0, 1, 1).data].map((byte) => {
+        const c = byte / 255;
+        return c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ground = getComputedStyle(document.body).backgroundColor;
+    const on = luminance(ground);
+    const text = luminance(ground, getComputedStyle(el).color);
+    return (Math.max(on, text) + 0.05) / (Math.min(on, text) + 0.05);
+  });
+
+/** The add row a page (or a frame) of `id` keeps under its rows. */
+const ownAddRow = (id: string) => `[data-create-child-zone="${id}"]`;
+
+for (const width of [1280, 390]) {
+  // DESIGN-UI.md → A ghost row is an add row.
+  test(`a page's own add row waits to be pointed at, and is read on an empty page, at ${width}px`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const own = ownAddRow("render.fixture.root");
+    const words = `${own} >> text=New node`;
+    // Its "+" and its words, each hidden until the line is pointed at.
+    const quiet = page.locator(`${own} [data-reveal]`);
+    await page.goto("/node/render.fixture.root");
+    await expect(page.locator('[data-node-row="true"]').first()).toBeVisible();
+    // Under rows it holds its line, and says nothing until the pointer is on it.
+    await expect(quiet).toHaveCount(2);
+    for (const part of await quiet.all()) await expect(part).toHaveCSS("opacity", "0");
+    await page.locator(own).scrollIntoViewIfNeeded();
+    const line = await page.locator(own).boundingBox();
+    await page.locator(own).hover();
+    for (const part of await quiet.all()) await expect(part).toHaveCSS("opacity", "1");
+    expect(await contrastOf(page, words)).toBeGreaterThanOrEqual(AA);
+    expect(await page.locator(own).boundingBox()).toEqual(line);
+
+    const id = `render.empty.page.${width}`;
+    const made = await request.post("/api/action", {
+      data: { id: "node.add", input: { id, text: "Nothing here yet", parent: null } },
+    });
+    expect((await made.json()).status).toBe("succeeded");
+    await page.mouse.move(0, 0);
+    await page.goto(`/node/${id}`);
+    const first = `${ownAddRow(id)} >> text=New node`;
+    await expect(page.locator(first)).toBeVisible();
+    await expect(page.locator(`${ownAddRow(id)} [data-reveal]`)).toHaveCount(0);
+    expect(await contrastOf(page, first)).toBeGreaterThanOrEqual(AA);
   });
 }

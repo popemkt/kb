@@ -3,8 +3,11 @@
  * format writes of a tree, and that reading it back gives the tree written.
  */
 import { describe, expect, test } from "bun:test";
+import { SYSTEM_IDS, type NodeLike } from "@kb/model";
 import {
+  EXPORT_DEFAULTS,
   OUTLINE_FORMATS,
+  exportOutline,
   outlineFormat,
   parseOutline,
   type OutlineFormatId,
@@ -12,13 +15,20 @@ import {
   type WriteOptions,
 } from "../src/index.ts";
 
-type Spec = { text: string; tags?: string[]; fields?: [string, string[]][]; children?: Spec[] };
+type Spec = {
+  text: string;
+  document?: boolean;
+  tags?: string[];
+  fields?: [string, string[]][];
+  children?: Spec[];
+};
 
 /** A tree from a compact spec, every line 0: the writers never read it. */
 function tree(specs: readonly Spec[]): OutlineItem[] {
   return specs.map((spec) => ({
     line: 0,
     text: spec.text,
+    ...(spec.document === undefined ? {} : { document: spec.document }),
     tags: spec.tags ?? [],
     fields: (spec.fields ?? []).map(([name, values]) => ({
       line: 0,
@@ -120,6 +130,52 @@ describe("Markdown", () => {
   test("reads back to the tree it wrote, line breaks included", () => {
     const sample = [...SAMPLE, ...tree([{ text: "one\ntwo", children: [{ text: "under" }] }])];
     expect(readBack("md", md.write(sample, SOURCE))).toEqual(bare(sample));
+  });
+
+  /** A markdown document: headings, a list, a `#word`, and code that holds a `[[`. */
+  const README = [
+    "# Title",
+    "",
+    "Text for [[01KZ0000000000000000000000|Ada]] #now.",
+    "",
+    "- a list",
+    "  - under it",
+    "",
+    "```ts",
+    "const a = [[1], [2]];",
+    "```",
+  ].join("\n");
+
+  test("writes a document at the top level as its text, verbatim", () => {
+    const document = tree([{ text: README, document: true, tags: ["doc"] }]);
+    for (const refs of ["label", "link", "id"] as const) {
+      expect(md.write(document, { ...SOURCE, refs, nodeOf: adaOf })).toBe(README);
+    }
+  });
+
+  test("sets a document apart from the items beside it and under it; one under an item is an item", () => {
+    const sample = tree([
+      { text: "before" },
+      { text: "# One\nbody", document: true, children: [{ text: "child" }] },
+      { text: "# Two", document: true },
+      { text: "after", children: [{ text: "# In\nside", document: true }] },
+    ]);
+    expect(md.write(sample, SOURCE)).toBe(
+      [
+        "- before",
+        "",
+        "# One",
+        "body",
+        "",
+        "- child",
+        "",
+        "# Two",
+        "",
+        "- after",
+        "  - # In",
+        "    side",
+      ].join("\n"),
+    );
   });
 
   test("reads `*` and `+` bullets, a property line and a continuation line", () => {
@@ -244,6 +300,46 @@ describe("reference forms", () => {
     expect(md.write(item, { ...SOURCE, refs: "id", nodeOf: adaOf })).toBe(
       "- see [[01KZ0000000000000000000000]]",
     );
+  });
+});
+
+describe("a tag and fields that are deleted", () => {
+  const nodes: Record<string, NodeLike> = {
+    row: {
+      id: "row",
+      text: "Row",
+      children: [],
+      props: {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: "01KX9GH0STTAG0000000000000" }],
+        "01KX9GH0STF1E1D00000000001": [{ t: "str", v: "kept" }],
+        "01KX9GH0STF1E1D00000000002": [{ t: "ref", v: "01KX9GH0STN0DE000000000000" }],
+      },
+    },
+  };
+
+  test("are left out, and written by their ids, in every format that writes them", () => {
+    for (const { id, read } of OUTLINE_FORMATS) {
+      if (read === undefined || id === "plain") continue;
+      const { text } = exportOutline(
+        ["row"],
+        { nodeOf: (at) => nodes[at], parentOf: () => null },
+        { ...EXPORT_DEFAULTS, format: id },
+      );
+      expect([id, readBack(id, text)]).toEqual([
+        id,
+        bare(
+          tree([
+            {
+              text: "Row",
+              fields: [
+                ["01KX9GH0STF1E1D00000000001", ["kept"]],
+                ["01KX9GH0STF1E1D00000000002", ["deleted"]],
+              ],
+            },
+          ]),
+        ),
+      ]);
+    }
   });
 });
 

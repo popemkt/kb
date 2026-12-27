@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Layer, Option, Stream } from "effect";
 import * as FileSystem from "effect/FileSystem";
-import { DatascriptIndex, derivedWith } from "@kb/query";
+import { GraphIndex, derivedWith } from "@kb/query";
 import { canonicalJsonl, fieldTypeValue, SYSTEM_IDS, writesOf } from "@kb/model";
 import {
   kbCtxLayer,
@@ -72,6 +72,10 @@ class FixtureTail implements TxTail {
 
   committedSince(): null {
     return null;
+  }
+
+  holdsCall(callId: string): boolean {
+    return this.recorded.some((tx) => tx.callId === callId);
   }
 
   append(ops: StoreTx, record: TxRecord): Effect.Effect<KbTx> {
@@ -156,7 +160,7 @@ function fixtureContext(initial: readonly KbNode[]) {
         };
       }),
   };
-  const index = new DatascriptIndex(initial, { derived: derivedWith({}) });
+  const index = new GraphIndex(initial, { derived: derivedWith({}) });
   const log = new FixtureLog(tail);
   const ctx: KbContext = {
     root: ROOT,
@@ -561,6 +565,27 @@ describe("ext.check.audit", () => {
     }));
     const found = (await audit(input)).filter((finding) => finding.kind === "ref-by-text");
     expect(found.map((finding) => finding.at)).toEqual(["check.harness", "q.todo"]);
+  });
+
+  // What the rule says it counts (AGENTS.md → Extensions), though a query compares by more.
+  test("a pattern, `=` and `not=` name by text; a set, a value given and a lookup ref are not counted", async () => {
+    const input = fixture();
+    const asking = (id: string, where: string) =>
+      node(id, id, { "sys.f.query": [{ t: "str", v: `[:find ?n :where ${where}]` }] });
+    input.nodes.push(
+      asking("q.pattern", '[?n :node/text "todo"]'),
+      asking("q.equal", '[?n :node/text ?t] [(= ?t "todo")]'),
+      asking("q.unequal", '[?n :node/text ?t] [(not= ?t "todo")]'),
+      asking("q.set", '[?n :node/text ?t] [(contains? #{"todo" "gap"} ?t)]'),
+      asking("q.given", '[(ground "todo") ?t] [?n :node/text ?t]'),
+      asking("q.lookup", '[[:node/text "todo"] :node/child ?n]'),
+    );
+    const found = (await audit(input)).filter((finding) => finding.kind === "ref-by-text");
+    expect(found.map((finding) => finding.at).toSorted()).toEqual([
+      "q.equal",
+      "q.pattern",
+      "q.unequal",
+    ]);
   });
 
   test("search, ids, and prose that quotes a clause are not ref-by-text", async () => {

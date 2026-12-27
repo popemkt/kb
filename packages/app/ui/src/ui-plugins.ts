@@ -2,13 +2,11 @@ import {
   ColorTokenPoint,
   COLOR_TOKEN_FALLBACKS,
   colorTokenReader,
-  EXTENSION_SDK,
   bundledPlugin,
   extensionAdmissionIssue,
   NO_SWITCHES,
   extensionRow,
   familyOn,
-  installHostModules,
   type ExtensionRow,
 } from "@kb/contracts";
 import {
@@ -20,7 +18,6 @@ import {
   logWarn,
   syncUiPlugins,
 } from "@kb/ui-sdk";
-import { latestRead } from "@/lib/latest-read";
 
 import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES, BUNDLED_CAPABILITIES } from "@kb/bundled";
 /**
@@ -44,9 +41,6 @@ import { BUNDLED_DECLARATIONS, BUNDLED_FAMILIES, BUNDLED_CAPABILITIES } from "@k
 import { daysExtension } from "@kb/days";
 import { daysUiPlugin } from "@kb/days-ui";
 import { decodeExtensionPlugin } from "@kb/ext-sdk";
-import * as React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
-import * as zod from "zod";
 import { ulid } from "ulid";
 import { Effect, Result } from "effect";
 import { AGENT_CHANNEL, agentExtension } from "@kb/agent";
@@ -95,12 +89,13 @@ import { layoutUiPlugin } from "@/components/layout/plugin";
 import { ontologyUiPlugin } from "@/components/ontology/plugin";
 import { procedureUiPlugin } from "@/components/procedure/plugin";
 import { settingsUiPlugin } from "@/components/prefs/settings-plugin";
-import { PAGE_EXTENSION_SDK } from "./page-extension-sdk";
+import { servedModules } from "@/served-modules";
 
-import { servedManifest, subscribeManifest } from "@/lib/manifest";
+import { servedManifest } from "@/lib/manifest";
 import { storedShortcutsUiPlugin } from "@/stored-shortcuts";
 import { screenUiPlugin } from "@/screen";
 import { invokeSettled } from "@/session/runtime";
+import { serverReading } from "@/stores/server-reading";
 import { useUiStore } from "@/stores/ui.store";
 import { webMcpUiPlugin } from "@/webmcp";
 
@@ -273,11 +268,10 @@ function browserEntry(row: ExtensionRow): BrowserExtension | null {
 }
 
 /**
- * The page's own modules, which a repository extension's page half reads
- * rather than carries (`HOST_MODULES`): kb's SDK and the page's host API
- * as the page's own objects, and its one React.
+ * What a colour token falls back to: core's, each bundled family's, and
+ * what the loaded plugins contribute.
  */
-function installPageModules(): void {
+function followColorTokens(): void {
   let version = -1;
   let reader = colorTokenReader([COLOR_TOKEN_FALLBACKS]);
   provideColorTokens({
@@ -294,20 +288,13 @@ function installPageModules(): void {
       return reader.fallback(name);
     },
   });
-  installHostModules("page", {
-    "kb-ext-sdk": EXTENSION_SDK,
-    "kb-ext-sdk/page": PAGE_EXTENSION_SDK,
-    zod,
-    "zod/v4": zod,
-    react: React,
-    "react/jsx-runtime": jsxRuntime,
-  });
 }
 
 /**
  * A repository extension's page half, imported from `path`: the bytes of
  * the closure a person trusted, which run in the page with the page's
  * power (DESIGN.md → Core boundary & extensions → repository extensions).
+ * It reads the page's own modules as it runs, so they are served first.
  */
 export async function importPageHalf(
   path: string,
@@ -329,7 +316,7 @@ export async function importPageHalf(
           digest: selected.digest,
           manifest: selected.manifest,
         };
-  installPageModules();
+  await servedModules();
   const module: unknown = await import(/* @vite-ignore */ path);
   const entry =
     typeof module === "object" && module !== null && "default" in module
@@ -369,9 +356,9 @@ function unloadable(key: string, name: string, why: string): Plugin {
  * Each family's browser entry that resolved, once per place it is served
  * from: the same row answers the same plugin value, so a converged kernel
  * is left as it is, and a page half served from new bytes (a new path)
- * resolves anew and replaces it (`syncPlugins`). A failure is not kept:
- * it is tried again at the next convergence, so one that was passing (a
- * chunk the network dropped) recovers without a reload.
+ * resolves anew and replaces it (`Kernel.sync`). A failure is not kept:
+ * it is tried again at the next convergence, and once kb is back, so one
+ * that was passing (a chunk the network dropped) recovers without a reload.
  */
 const resolved = new Map<string, Plugin>();
 
@@ -395,27 +382,25 @@ async function loadEntry(row: ExtensionRow): Promise<Plugin | null> {
   }
 }
 
-/** The latest convergence, done once the kernel holds what it was started for. */
-let settling: Promise<void> = Promise.resolve();
-
-/** Resolve entries first; only the latest requested set may replace the page kernel. */
-const converge = latestRead(
-  (rows: readonly ExtensionRow[]) => Promise.all(loadable(rows).map(loadEntry)),
+/**
+ * The browser entries the page follows its server for: resolved first, and
+ * only the latest asked for replace the page kernel's. The asking failed
+ * when any family's entry could not be had.
+ */
+const converging = serverReading(
+  () => Promise.all(loadable(followedExtensions()).map(loadEntry)),
   (entries) => {
     syncUiPlugins([...CORE_UI_PLUGINS, ...entries.filter((entry) => entry !== null)]);
     selectRoles();
   },
+  (entries) => {
+    const failures = new Set<Plugin | null>(unloadables.values());
+    return entries.some((entry) => failures.has(entry));
+  },
 );
 
-/**
- * Done once the kernel holds the plugins for the extensions the page follows
- * now: the latest convergence, and any started while it ran.
- */
-export async function extensionsSettled(): Promise<void> {
-  const current = settling;
-  await current;
-  if (current !== settling) await extensionsSettled();
-}
+/** Done once the kernel holds the plugins for the extensions the page follows now. */
+export const extensionsSettled = converging.settled;
 
 const selectRoles = () => configureUiRoles((id) => useGraphStore.getState().index?.getNode(id));
 
@@ -426,16 +411,13 @@ const selectRoles = () => configureUiRoles((id) => useGraphStore.getState().inde
  * server's report when its catalog changes. Returns the unsubscribe.
  */
 export function startUiPlugins(): () => void {
-  installPageModules();
-  const sync = () => {
-    settling = converge(followedExtensions());
-  };
+  followColorTokens();
   selectRoles();
-  sync();
-  const stopManifest = subscribeManifest(sync);
+  void converging.ask();
+  const stopServer = converging.follow();
   const stopGraph = useGraphStore.subscribe(selectRoles);
   return () => {
-    stopManifest();
+    stopServer();
     stopGraph();
   };
 }

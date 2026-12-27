@@ -27,7 +27,9 @@ import {
   type GpuBackdropScene,
   type GpuLook,
   groundsOf,
+  lightOrInk,
 } from "../gpu/gpu-scene.ts";
+import { textScrim } from "../gpu/text-scrim";
 import { lensFrame, lensUniforms, nebulaFragment } from "./lens-shader";
 import { lensTuning } from "./lens-tuning";
 
@@ -84,8 +86,9 @@ function lens(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   const rest = { x: vary.range("rest.x", -0.35, 0.35), y: vary.range("rest.y", -0.3, 0.3) };
   u.time.value = vary.range("clock", 0, 400);
 
+  const scrim = textScrim();
   const nebula = offscreenPass(stage.renderer, () => nebulaFragment(u), { history: false });
-  stage.scene.backgroundNode = lensFrame(u, nebula.picture, groundsOf(stage));
+  stage.scene.backgroundNode = lensFrame(u, nebula.picture, scrim, groundsOf(stage));
 
   let width = 1;
   let height = 1;
@@ -102,7 +105,9 @@ function lens(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
     // In a panel the star rests high and right, small and quiet; wide, right of the title.
     panel: { x: 0.28, y: 0.22, scale: 0.7, presence: 0.55 },
     wide: { x: 0.32, y: 0.36, scale: 1, presence: 1 },
-    layout: ({ width: w, height: h, quality, anchor }: BackdropLayout) => {
+    layout: (layout: BackdropLayout) => {
+      const { width: w, height: h, quality, anchor } = layout;
+      scrim.layout(layout);
       width = w;
       height = h;
       scale = anchor.scale;
@@ -130,7 +135,7 @@ function lens(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       if (filament !== undefined) u.filament.value.setRGB(...tuned.dye(filament));
       u.starCut.value = tuned.starCut(starCut);
       u.dark.value = look.dark ? 1 : 0;
-      stage.setBloom(look.dark ? 0.32 : 0);
+      lightOrInk(stage, look, 0.32);
       sinceNebula = Infinity;
     },
     frame: (dt: number, reactions: Reactions) => {

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
+import { derivedWith, type EdnRunner, schemaOf } from "@kb/ui-sdk";
 import { SYSTEM_IDS } from "@kb/model";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { GraphIndex } from "@kb/ui-test-kit";
 import { bundledSeed } from "@kb/bundled";
 import { listPerspectiveNavItems } from "./perspective-nav";
 import { GRAPH_IDS } from "@kb/graph";
 
 /** The datalog of `nodes`, read as the page reads its query answers. */
-function runOver(nodes: ConstructorParameters<typeof DatascriptIndex>[0]): EdnRunner {
-  const index = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+function runOver(nodes: ConstructorParameters<typeof GraphIndex>[0]): EdnRunner {
+  const index = new GraphIndex(nodes, { derived: derivedWith({}) });
   return (edn) => index.runDatalog(edn);
 }
 
@@ -36,10 +36,11 @@ describe("the Graph section's selector", () => {
       wireNode("t1", "A table", view("sys.view.outline.table")),
       wireNode("other", "nope"),
     ];
-    expect(listPerspectiveNavItems(runOver(wire), wire)).toEqual([
-      { id: GRAPH_IDS.lensAllMentions, label: "All mentions" },
+    const schema = schemaOf({ wireNodes: wire });
+    expect(listPerspectiveNavItems(runOver(wire), schema)).toEqual([
+      { id: GRAPH_IDS.lensAllMentions, label: "All connections" },
       { id: "p1", label: "Lens A" },
     ]);
-    expect(listPerspectiveNavItems(() => [], wire)).toEqual([]);
+    expect(listPerspectiveNavItems(() => [], schema)).toEqual([]);
   });
 });

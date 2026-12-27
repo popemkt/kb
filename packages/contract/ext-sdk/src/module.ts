@@ -12,6 +12,7 @@
 import { Predicate, Result, Schema } from "effect";
 import {
   declarationPlugin,
+  extensionContracts,
   extensionNamespace,
   MANIFEST_SUFFIX,
   PointNamesSchema,
@@ -30,6 +31,31 @@ function oneLine(message: string): string {
     .join(" ");
 }
 
+/**
+ * A view as its family declares it: the key that names it, and its text,
+ * one function that answers both halves (`ViewDef.text`). Unchecked, one
+ * written as the `{ body, figure }` it used to be would load and then fail
+ * each time the view is drawn.
+ */
+const DeclaredView = Schema.Struct({
+  key: Schema.Struct({ id: Schema.String }),
+  text: Schema.optional(Schema.Unknown),
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(({ key, text }) =>
+      text === undefined || Predicate.isFunction(text)
+        ? undefined
+        : `its view ${key.id} must say its text with one function, text: (ctx, params, host) => ({ body, figure })`,
+    ),
+  ),
+);
+
+/** How a family's fields carry references: the graph reads every value of every node through it. */
+const DeclaredCarrier = Schema.Struct({
+  field: Schema.optional(Schema.String),
+  refsOf: Schema.declare(Predicate.isFunction, { expected: "a function" }),
+});
+
 /** The data a declaration must carry; the rest of `ExtensionDeclaration` is read as written. */
 const DeclarationData = Schema.Struct({
   name: Schema.String.pipe(
@@ -40,6 +66,9 @@ const DeclarationData = Schema.Struct({
     ),
   ),
   label: Schema.String,
+  tags: Schema.optional(Schema.Array(Schema.String)),
+  refCarriers: Schema.optional(Schema.Array(DeclaredCarrier)),
+  views: Schema.optional(Schema.Array(DeclaredView)),
   optional: Schema.optional(Schema.Struct({ byDefault: Schema.Literals(["on", "off"]) })),
   locks: Schema.optional(
     Schema.Record(
@@ -198,13 +227,15 @@ export function decodeExtensionPlugin(
   if (stated !== undefined && !stated.success)
     return Result.fail(`entry uses: ${stated.error.message}`);
   const requirements = stated?.data;
+  const authority = manifestAuthority(code?.manifest);
   return Result.succeed(
     bindPluginAuthority(
       { ...entry, name, ...(requirements === undefined ? {} : { uses: requirements }) },
       {
         pointNamespace: namespace,
         source: "extension",
-        ...manifestAuthority(code?.manifest),
+        ...authority,
+        pointContracts: [...extensionContracts(), ...(authority.pointContracts ?? [])],
         defaults: [],
         ...(code === undefined ? {} : { digest: code.digest }),
       },

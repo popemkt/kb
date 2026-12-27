@@ -1,0 +1,11 @@
+{
+  "reason": "One checkbox: its box (CheckMark) moves from the outline to @kb/ui-sdk beside the control that draws it (Checkbox), in place of six native ones. A query whose rows name no node shows its rows as a table (DESIGN-UI.md → Field values, Query nodes).",
+  "raise": {
+    "page-eager": {
+      "bytes": 2567
+    },
+    "surface": {
+      "@kb/ui-sdk": 2
+    }
+  }
+}

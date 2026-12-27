@@ -16,7 +16,8 @@ import {
   type WorkflowKey,
   type WorkflowParams,
 } from "@kb/gallery";
-import { createElement, lazy, type ComponentType, type FunctionComponent } from "react";
+import type { FunctionComponent } from "react";
+import { lazy } from "@kb/ui-sdk";
 
 /** What a workflow's surface is drawn with: what it starts from. */
 type WorkflowSurface = FunctionComponent<{ readonly params: WorkflowParams }>;
@@ -25,11 +26,8 @@ type WorkflowSurface = FunctionComponent<{ readonly params: WorkflowParams }>;
  * A workflow's surface, loaded with its own chunk the first time it is
  * shown; the slot it is drawn in holds its place while it loads.
  */
-function lazyWorkflow(
-  load: () => Promise<ComponentType<{ readonly params: WorkflowParams }>>,
-): WorkflowSurface {
-  const Loaded = lazy(async () => ({ default: await load() }));
-  return ({ params }) => createElement(Loaded, { params });
+function lazyWorkflow(load: () => Promise<WorkflowSurface>): WorkflowSurface {
+  return lazy(async () => ({ default: await load() }));
 }
 
 export const GALLERY_WORKFLOW_SURFACES: ReadonlyArray<{

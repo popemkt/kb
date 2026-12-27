@@ -13,6 +13,7 @@ import {
   type FailureCode,
   schemaToJsonSchema,
   present,
+  type Seen,
 } from "@kb/model";
 import type { KbIndexService, QueryEngineService } from "@kb/query";
 import type { Screens } from "./screen.ts";
@@ -54,8 +55,8 @@ import type { KbRoots } from "./roots.ts";
  * The type is written out first, in the form the extension SDK declares
  * it in, and its schema is held to it both ways: `satisfies` refuses a mode
  * the type does not allow, and `tests/type-first.test.ts` one the schema
- * does not read. The extension loader decodes a contribution's mode through
- * {@link isActionMode}.
+ * does not read. The contract an extension's action is held to
+ * (`extensionContracts`) reads its mode through it.
  */
 export type ActionMode =
   | { readonly kind: "read"; readonly outsideRoot?: true }
@@ -74,10 +75,6 @@ export const ActionModeSchema = z.discriminatedUnion("kind", [
     outsideRoot: z.literal(true).optional(),
   }),
 ]) satisfies z.ZodType<ActionMode>;
-
-export function isActionMode(value: unknown): value is ActionMode {
-  return ActionModeSchema.safeParse(value).success;
-}
 
 /** True when an action with this mode declares that each call needs a person's approval. */
 export function requiresApproval(mode: ActionMode): boolean {
@@ -377,6 +374,18 @@ export interface ActionDefinition<
  * grants nothing, and every wire carries it; a wire whose process states one
  * gives it to every call that names none (`SurfaceWire.via`, `viaOn`).
  *
+ * `callId` is the call's own id, minted by a caller that sends the call again
+ * when no answer came (DESIGN.md → Action registry → A call that is
+ * repeated). A call whose id the store's tail holds committed already, and is
+ * answered as succeeded without running. Every wire carries it.
+ *
+ * `seen` is what the call's write takes the place of, as its caller saw it,
+ * and the commit is refused when that is something else by then (DESIGN.md →
+ * Action registry → What a call saw, which says what is compared). Like
+ * `callId` it only narrows what the call does, so every wire carries it. It is
+ * about the call's own write: a call made inside it decides on the graph as
+ * that finds it, and carries none.
+ *
  * `script` is a script's reach. A request never says who makes it: the
  * surface it arrives on does (`onWire`), so the envelope has no actor, and a
  * caller that sends one anyway has it dropped, never refused. A script's
@@ -387,6 +396,8 @@ export interface ActionDefinition<
  */
 /** The longest `via` a call may state: a label, not a payload. */
 const VIA_MAX = 256;
+/** The longest `callId` a call may state. */
+const CALL_ID_MAX = 64;
 
 /**
  * The `via` a process was started with: `KB_VIA` from its environment, when
@@ -422,6 +433,12 @@ export function viaOn(env: Readonly<Record<string, string | undefined>>): {
   return via === undefined ? {} : { via };
 }
 
+const SeenSchema = z.object({
+  texts: z.record(z.string(), z.string()),
+  values: z.record(z.string(), z.record(z.string(), z.array(z.string()).readonly())),
+  gone: z.record(z.string(), z.string()),
+}) satisfies z.ZodType<Seen>;
+
 export const ActionRequestSchema = z.object({
   id: z.string().min(1),
   input: z
@@ -432,6 +449,8 @@ export const ActionRequestSchema = z.object({
   caller: CallerKindSchema.optional(),
   session: z.string().min(1).optional(),
   via: z.string().min(1).max(VIA_MAX).optional(),
+  callId: z.string().min(1).max(CALL_ID_MAX).optional(),
+  seen: SeenSchema.optional(),
   /**
    * A script's call: what its run may reach — the node it runs for and its
    * grant — stamped by the host that answers the guest (`answerToolCall`)
@@ -462,7 +481,7 @@ export function requestOf(
  * and can carry a restriction to program callers or a decline.
  */
 export function envelopeOf(call: ActionRequest): ActionRequest {
-  const { id, input, approved, caller, session, via, script } = call;
+  const { id, input, approved, caller, session, via, callId, seen, script } = call;
   return {
     id,
     input,
@@ -470,6 +489,8 @@ export function envelopeOf(call: ActionRequest): ActionRequest {
     ...(caller === "program" ? { caller } : {}),
     ...(session === undefined ? {} : { session }),
     ...(via === undefined ? {} : { via }),
+    ...(callId === undefined ? {} : { callId }),
+    ...(seen === undefined ? {} : { seen }),
     ...(script === undefined ? {} : { script }),
   };
 }
@@ -575,8 +596,9 @@ export const ManifestEntrySchema = z.object({
   callers: z.array(CallerKindSchema).optional(),
   /** The actions this one is a batch of, each with its own mode ({@link batchPartsOf}). */
   batchOf: z.array(z.object({ id: z.string(), mode: ActionModeSchema })).optional(),
-  inputSchema: z.unknown(),
-  outputSchema: z.unknown(),
+  /** What it takes and answers, as JSON Schema; absent from a listing asked to leave them out. */
+  inputSchema: z.unknown().optional(),
+  outputSchema: z.unknown().optional(),
   /**
    * The required inputs a call made in a tab session may leave out, each
    * with the reference that fills it and what that is on a pane

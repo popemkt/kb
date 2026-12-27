@@ -6,6 +6,7 @@ import {
   parseInlineSource,
 } from "@kb/model";
 import {
+  changedRows,
   type EdnRunner,
   formatRefToken,
   nameIn,
@@ -79,29 +80,64 @@ function surroundingIds(schema: SchemaIndex, target: OutlineNode): Set<string> {
   return subtree;
 }
 
-/** Plain-text matches outside the target's tree and the replica's mention edges. */
-export function unlinkedMentionRows(
-  run: EdnRunner,
-  schema: SchemaIndex,
-  nodeId: string,
-): UnlinkedMentionRow[] {
-  const target = schema.get(nodeId);
-  const title = nameIn(schema, nodeId).trim();
-  if (target === undefined || [...graphemes.segment(title)].length < 3) return [];
+/** Reads plain-text matches outside the target's tree and the replica's mention edges. */
+type MentionRead = (run: EdnRunner, schema: SchemaIndex) => UnlinkedMentionRow[];
 
-  const pattern = titlePattern(title);
-  const excluded = surroundingIds(schema, target);
-  for (const row of otherBacklinks(run, nodeId)) excluded.add(row.id);
+/** The rows of `schema` that name `title` in plain text, in its order. */
+interface Named {
+  readonly title: string;
+  readonly schema: SchemaIndex;
+  readonly rows: readonly UnlinkedMentionRow[];
+}
 
-  const rows: UnlinkedMentionRow[] = [];
-  for (const node of schema.values()) {
-    if (excluded.has(node.id) || isScaffoldingOrView(node) || node.text.length < title.length) {
-      continue;
+/** What a row's text says of the title asked for: itself with the title linked, or nothing. */
+type ReadRow = (node: OutlineNode) => UnlinkedMentionRow[];
+
+/**
+ * `last`'s rows as they stand in `schema`, read from the rows that changed
+ * between the two; null when a row came to name the title, whose place among
+ * the others only the graph says, or when `schema` is no later version.
+ */
+function carried(last: Named, schema: SchemaIndex, read: ReadRow): UnlinkedMentionRow[] | null {
+  const changed = changedRows(last.schema, schema);
+  const listed = new Set(last.rows.map((row) => row.node.id));
+  if (changed?.every((node) => listed.has(node.id) || read(node).length === 0) !== true)
+    return null;
+  return last.rows.flatMap((row) => {
+    const node = schema.get(row.node.id);
+    if (node === undefined) return [];
+    return node === row.node ? [row] : read(node);
+  });
+}
+
+/**
+ * Reads the unlinked mentions of `nodeId`, again and again as the graph
+ * moves. It keeps the rows that name the title in the schema it last read and
+ * carries them to the next, so a write scans the texts it wrote.
+ */
+export function unlinkedMentionsOf(nodeId: string): MentionRead {
+  let last: Named | null = null;
+
+  return (run, schema) => {
+    const target = schema.get(nodeId);
+    const title = nameIn(schema, nodeId).trim();
+    if (target === undefined || [...graphemes.segment(title)].length < 3) {
+      last = null;
+      return [];
     }
-    const linkedText = linkedTextFor(node.text, pattern, nodeId);
-    if (linkedText !== null) {
-      rows.push({ node, linkedText });
-    }
-  }
-  return rows;
+
+    const pattern = titlePattern(title);
+    const read: ReadRow = (node) => {
+      if (isScaffoldingOrView(node) || node.text.length < title.length) return [];
+      const linkedText = linkedTextFor(node.text, pattern, nodeId);
+      return linkedText === null ? [] : [{ node, linkedText }];
+    };
+    const kept = last?.title === title ? carried(last, schema, read) : null;
+    const rows = kept ?? [...schema.values()].flatMap(read);
+    last = { title, schema, rows };
+
+    const excluded = surroundingIds(schema, target);
+    for (const row of otherBacklinks(run, nodeId)) excluded.add(row.id);
+    return rows.filter(({ node }) => !excluded.has(node.id));
+  };
 }

@@ -10,7 +10,7 @@
  * nothing, draws the text alone.
  */
 import { Effect } from "effect";
-import { CoreInvoke, type KbContext, type ViewText } from "@kb/contracts";
+import { CoreInvoke, type ViewText } from "@kb/contracts";
 import { UntrustedEngine, snapshotRun } from "@kb/sandbox";
 import { grantSentence, type CodeParams } from "./view.ts";
 
@@ -21,7 +21,7 @@ function fenceFor(code: string): string {
 }
 
 /** What the code draws as of now, read-only, or null for nothing to show. */
-const codeFigure = Effect.fn("code.figure")(function* (_ctx: KbContext, params: CodeParams) {
+const codeFigure = Effect.fn("code.figure")(function* (params: CodeParams) {
   const engine = yield* UntrustedEngine;
   const invoke = yield* CoreInvoke;
   if (engine === null || invoke === null) return null;
@@ -39,7 +39,7 @@ function escapeText(text: string): string {
 }
 
 /** A code view's body: a note on where it runs, its grant, and its code. */
-function codeBody(_ctx: KbContext, params: CodeParams): readonly string[] {
+function codeBody(params: CodeParams): readonly string[] {
   const fence = fenceFor(params.code);
   return [
     "",
@@ -56,4 +56,7 @@ function codeBody(_ctx: KbContext, params: CodeParams): readonly string[] {
 }
 
 /** How a code view says itself in text: the code view's contribution of its `ViewDef.text`. */
-export const codeText: ViewText<CodeParams> = { body: codeBody, figure: codeFigure };
+export const codeText: ViewText<CodeParams> = (_ctx, params) => ({
+  body: codeBody(params),
+  figure: codeFigure(params),
+});

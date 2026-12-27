@@ -19,16 +19,17 @@ import {
   IndexedNodes,
   planNodeAdd,
   present,
+  projectPropEdits,
   syncDomain,
   type NodeAddPlanInput,
+  type PropEdits,
   ResolveError,
   domainError,
   domainFromResolve,
-  resolveFieldId,
   type DomainError,
   type KbNode,
   type NodeId,
-  type PropValue,
+  type StoredGraph,
 } from "@kb/model";
 import {
   CANVAS_IDS,
@@ -110,48 +111,22 @@ export function parseDocEffect(
   });
 }
 
-/** A prop a canvas write sets on a node beside the document: a field (name or id) and a value. */
-export interface CanvasPropSet {
-  readonly field: string;
-  readonly value: PropValue;
-}
-
-/** A prop a canvas write unsets: every value of the field, or the one given. */
-export interface CanvasPropUnset {
-  readonly field: string;
-  readonly value?: unknown;
-}
-
 /**
- * Node `id` with `set` added and `unset` taken away, stamped `at`: the
- * other node a native edge bind or unbind writes beside the document.
+ * Node `id` under `edits`, as `node.update` makes them (`projectPropEdits`),
+ * stamped `at`: the other node a native edge bind or unbind writes beside
+ * the document.
  */
-export function withPropOps(
-  nodes: readonly KbNode[],
+export function withPropEdits(
+  stored: StoredGraph,
   id: NodeId,
-  ops: { readonly set?: readonly CanvasPropSet[]; readonly unset?: readonly CanvasPropUnset[] },
+  edits: PropEdits,
   at: string,
 ): KbNode {
   assertUserWritable(id);
-  const found = nodes.find((n) => n.id === id);
+  const found = stored.get(id);
   if (found === undefined) throw new ResolveError("not_found", `node not found: ${id}`, { id });
-  const node = cloneNode(found);
-  const { props } = node;
-  for (const e of ops.set ?? []) {
-    const fieldId = resolveFieldId(nodes, e.field);
-    props[fieldId] = [...(props[fieldId] ?? []), e.value];
-  }
-  for (const u of ops.unset ?? []) {
-    const fieldId = resolveFieldId(nodes, u.field);
-    const kept =
-      u.value === undefined
-        ? []
-        : (props[fieldId] ?? []).filter((pv) => JSON.stringify(pv) !== JSON.stringify(u.value));
-    if (kept.length === 0) delete props[fieldId];
-    else props[fieldId] = kept;
-  }
-  node.updatedAt = at;
-  return node;
+  const props = projectPropEdits(IndexedNodes.over(stored), found, edits);
+  return { ...cloneNode(found), props, updatedAt: at };
 }
 
 /** The document a `#canvas` node holds; an empty canvas when it holds none it can read. */
@@ -220,16 +195,16 @@ export const readableQueryEffect = Effect.fn("ext.canvas.readableQuery")(
 export type CanvasWriteEnv = KbCtx | GraphWrites | FileSystem;
 
 /**
- * One node added over `nodes` as `node.add` adds one (`planNodeAdd`), with
+ * One node added over `stored` as `node.add` adds one (`planNodeAdd`), with
  * the id `id`: the node, and its parent with the child filed in, as a write.
  */
 export const planAddEffect = Effect.fn("ext.canvas.planAdd")(function* (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
   input: NodeAddPlanInput,
   id: NodeId,
 ): Effect.fn.Return<{ upserts: KbNode[]; deletes: NodeId[] }, DomainError> {
   const at = yield* currentIso;
-  const graph = IndexedNodes.of(nodes);
+  const graph = IndexedNodes.over(stored);
   const { written } = yield* syncDomain(() => planNodeAdd(graph, input, id, at));
   const upserts = written.map((w) => present(graph.get(w), "a planned node is in the graph"));
   return { upserts, deletes: [] };
@@ -276,13 +251,13 @@ export interface CanvasWrite {
 
 /**
  * A canvas write as a verb plans it: over the graph a commit attempt reads
- * (`nodes`, and the session, caught up to them), the document it writes and
+ * (`stored`, and the session, caught up to it), the document it writes and
  * the other nodes the same act changes, with whatever else the verb answers
  * from them. Made again on each attempt, as every write core plans is
  * (`GraphWrites.commit`), so a write another process made meanwhile is kept.
  */
 export type CanvasPlan<W extends CanvasWrite, R> = (
-  nodes: readonly KbNode[],
+  stored: StoredGraph,
 ) => Effect.Effect<W, CanvasFail, R>;
 
 /** What a canvas write answers: the document as stored, the lints it made and cleared, and its plan. */
@@ -312,10 +287,10 @@ export const commitCanvasEffect = Effect.fn("ext.canvas.commit")(function* <
   const ctx = yield* KbCtx;
   // One stamp per transaction, from the Clock the store's replay overrides.
   const at = yield* currentIso;
-  const committed = yield* (yield* GraphWrites).commit((nodes) =>
+  const committed = yield* (yield* GraphWrites).commit((stored) =>
     Effect.gen(function* () {
       const host = yield* canvasStep(() => assertCanvasHost(ctx, canvasId));
-      const planned = yield* plan(nodes);
+      const planned = yield* plan(stored);
       const doc = stringifyCanvasDoc(planned.doc);
       const canvas = holding(host, doc, at);
       const also = yield* canvasStep(() => planned.also?.(at) ?? []);
@@ -361,6 +336,6 @@ export const createCanvasEffect = Effect.fn("ext.canvas.create")(function* (
     ],
     parent,
   };
-  yield* (yield* GraphWrites).commit((nodes) => planAddEffect(nodes, add, id));
+  yield* (yield* GraphWrites).commit((stored) => planAddEffect(stored, add, id));
   return id;
 });

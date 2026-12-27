@@ -5,8 +5,14 @@
  * named by its relation, over the nodes the host shows.
  */
 import { describe, expect, test } from "bun:test";
-import type { EdgeKind } from "@kb/graph";
-import { collectEdges, edgesAmong } from "../src/index.ts";
+import {
+  ALL_EDGE_KINDS,
+  collectEdges,
+  DEFAULT_EDGE_KINDS,
+  type EdgeKind,
+  edgesAmong,
+  TAG_EDGE_KIND,
+} from "../src/index.ts";
 import { node } from "./fixtures.ts";
 
 const nodes = [
@@ -43,6 +49,25 @@ describe("collectEdges", () => {
     expect(edges("prop:field.owner")).toEqual([
       { source: "a", target: "c", kind: "prop:field.owner", weight: 1 },
     ]);
+  });
+
+  test("the tag is a kind of its own: ref-prop leaves it out, and its name draws it", () => {
+    const tagged = [
+      node({
+        id: "x",
+        text: "x",
+        props: {
+          "sys.f.type": [{ t: "ref", v: "tag" }],
+          "field.of": [{ t: "ref", v: "tag" }],
+        },
+      }),
+      node({ id: "tag", text: "todo" }),
+    ];
+    const kindsDrawn = (kinds: readonly EdgeKind[]) =>
+      collectEdges(tagged, new Set(["x", "tag"]), new Set(kinds)).map((e) => e.kind);
+    expect(kindsDrawn(DEFAULT_EDGE_KINDS)).toEqual(["prop:field.of"]);
+    expect(kindsDrawn([TAG_EDGE_KIND])).toEqual(["prop:sys.f.type"]);
+    expect(kindsDrawn(ALL_EDGE_KINDS)).toEqual(["prop:sys.f.type", "prop:field.of"]);
   });
 
   test("a ref prop is not also a mention: a typed mention folds into its relation", () => {
@@ -82,7 +107,7 @@ describe("edgesAmong", () => {
     expect(answer.edges.map((e) => [e.source, e.target, e.label])).toEqual([
       ["a", "c", "contains"],
       ["a", "b", "depends on"],
-      ["a", "c", "field.owner"],
+      ["a", "c", "Unnamed field"],
     ]);
   });
 

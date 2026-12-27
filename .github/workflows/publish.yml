@@ -2,16 +2,18 @@ name: Publish
 
 # The one path a kb build takes to a GitHub release, called by the Release
 # workflow (stable, release.yml) and the Nightly workflow (prerelease,
-# nightly.yml); neither holds a copy of it. It builds the bundle at `ref`
-# stamped with `version`, smoke-tests it on Linux and macOS, and, when
-# `publish` is set, attests its provenance and publishes it as release
-# v<version> with notes from bin/release-notes. Without `publish` it is a dry
-# run: the bundle is a workflow artifact and nothing is published. What the
-# bundle holds is bin/release-bundle's; what the smoke test asserts is
-# bin/release-smoke's. A published release then starts the dotfiles' kb
-# update (`installs`), so the hosts that run kb pick it up without waiting
-# for a schedule. The bundle is the only artifact:
-# GAP [[01M56H9MA14N5TG8640BN6PHXP]] no standalone compiled binaries yet.
+# nightly.yml); neither holds a copy of it. It builds the release's archives
+# at `ref` stamped with `version`: the JavaScript bundle, for any platform, and
+# on each runner of `smoke-on`, where it smoke-tests that bundle, kb compiled
+# for that runner's platform, smoke-tested there too. So `smoke-on` names the
+# platforms a release is for. When `publish` is set and all of them passed, it
+# attests the archives' provenance and publishes them as release v<version>
+# with notes from bin/release-notes (docs/ci.md, Releases). Without `publish`
+# it is a dry run: the archives are workflow artifacts and nothing is
+# published. What an archive holds is bin/release-bundle's; what the smoke
+# test asserts is bin/release-smoke's. A published release then starts the
+# dotfiles' kb update (`installs`), so the hosts that run kb pick it up
+# without waiting for a schedule.
 
 on:
   workflow_call:
@@ -32,6 +34,12 @@ on:
         description: Where the notes start; empty means the previous stable tag.
         type: string
         default: ""
+      smoke-on:
+        description: >-
+          The runners the release must pass on before it is published, one per
+          platform it has a compiled archive for, as a JSON list.
+        type: string
+        default: '["ubuntu-latest", "macos-15"]'
       publish:
         description: Publish the release; false builds and smoke-tests only.
         type: boolean
@@ -102,14 +110,19 @@ jobs:
             out/kb-${{ inputs.version }}.tar.gz.sha256
           if-no-files-found: error
 
-  smoke:
+  # Bun compiles for the platform it runs on and no other, so a platform's
+  # archive is built where it is tested, by the job that tests the bundle
+  # there. GAP [[01M56H9MA14N5TG8640BN6PHXP]] It needs its exact Bun
+  # installed, a nightly has none for aarch64-darwin, and no release has one
+  # for aarch64-linux.
+  platform:
     needs: bundle
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15]
+        os: ${{ fromJSON(inputs.smoke-on) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: nix develop -c bash -e {0}
@@ -119,27 +132,44 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+      - name: Set up
+        uses: ./.github/actions/setup
       - name: Download bundle
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: kb-${{ inputs.version }}
           path: dist-release
-
-      - name: Smoke test
+      - name: Smoke-test the bundle
         env:
           VERSION: ${{ inputs.version }}
         run: bin/release-smoke "dist-release/kb-$VERSION.tar.gz"
 
+      - name: Build and smoke-test the compiled archive
+        id: compiled
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          name=kb-$VERSION-$(bin/release-platform)
+          bin/release-bundle --program "$VERSION"
+          bin/release-smoke "out/$name.tar.gz"
+          echo "name=$name" >>"$GITHUB_OUTPUT"
+      - name: Upload the compiled archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.compiled.outputs.name }}
+          path: |
+            out/${{ steps.compiled.outputs.name }}.tar.gz
+            out/${{ steps.compiled.outputs.name }}.tar.gz.sha256
+          if-no-files-found: error
+
   publish:
     if: inputs.publish
-    needs: [bundle, smoke]
+    needs: [bundle, platform]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-      # Build provenance: a consumer verifies the bundle came from this
+      # Build provenance: a consumer verifies an archive came from this
       # workflow at this commit (`gh attestation verify --repo popemkt/kb`).
       id-token: write
       attestations: write
@@ -164,16 +194,17 @@ jobs:
             exit 1
           fi
 
-      - name: Download bundle
+      - name: Download the archives
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: kb-${{ inputs.version }}
+          pattern: kb-${{ inputs.version }}*
+          merge-multiple: true
           path: dist-release
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: dist-release/kb-${{ inputs.version }}.tar.gz
+          subject-path: dist-release/*.tar.gz
 
       # A stable tag exists by now (pushed by hand, or by the Release
       # workflow); a nightly's is made by the release below, so its notes run
@@ -196,7 +227,11 @@ jobs:
             bin/release-notes "$to" "$SINCE"
             echo
             echo "Install: unpack kb-$VERSION.tar.gz and put its bin/kb on PATH; kb runs on bun."
-            echo "Verify: gh attestation verify kb-$VERSION.tar.gz --repo $REPO"
+            for archive in dist-release/kb-"$VERSION"-*.tar.gz; do
+              name=$(basename "$archive" .tar.gz)
+              echo "Compiled for ${name#"kb-$VERSION-"}, which starts faster: $name.tar.gz; it runs on bun $(tar -xzOf "$archive" "$name/lib/kb/bun-version") and no other."
+            done
+            echo "Verify: gh attestation verify <archive> --repo $REPO"
           } >release-notes.md
           cat release-notes.md
 
@@ -214,8 +249,7 @@ jobs:
           gh release create "v$VERSION" "${kind[@]}" \
             --title "kb v$VERSION" \
             --notes-file release-notes.md \
-            "dist-release/kb-$VERSION.tar.gz" \
-            "dist-release/kb-$VERSION.tar.gz.sha256"
+            dist-release/*.tar.gz dist-release/*.tar.gz.sha256
 
   # The dotfiles (popemkt/mac-backup) pin kb's newest release, stable or
   # nightly, through their update-kb workflow, which bumps the pin, builds

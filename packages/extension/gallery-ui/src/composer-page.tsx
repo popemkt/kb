@@ -25,6 +25,7 @@ import {
   type GraphNode,
   type WorkflowKey,
 } from "@kb/gallery";
+import { refName } from "@kb/model";
 import { localIdOf } from "@kb/views";
 import {
   cn,
@@ -84,7 +85,7 @@ function WayIn({
   readonly frame: ComposerFrame;
 }) {
   const { blurb, steps, reads, writes } = workflow.workflow;
-  const tags = (ids: readonly string[]) => ids.map((id) => frame.node(id)?.text ?? id).join(", ");
+  const tags = (ids: readonly string[]) => ids.map((id) => refName(id, frame.node)).join(", ");
   const touches = `Reads ${tags(reads)}; makes ${tags(writes)}`;
   return (
     <button
@@ -98,13 +99,13 @@ function WayIn({
       )}
       onClick={() => frame.open(localIdOf(workflow))}
     >
-      <span className={cn("font-medium text-foreground/85", large ? "text-title" : "text-ui")}>
+      <span className={cn("font-medium text-foreground", large ? "text-title" : "text-ui")}>
         {workflow.workflow.question}
       </span>
       {large && (
         <>
-          <span className="text-meta text-foreground/55">{blurb}</span>
-          <span className="text-label text-foreground/40">{steps.join(" → ")}</span>
+          <span className="text-meta text-muted-foreground">{blurb}</span>
+          <span className="text-label text-faint-foreground">{steps.join(" → ")}</span>
         </>
       )}
       {last && <span className="text-label text-primary">Last used</span>}
@@ -144,25 +145,25 @@ function Chooser({
       data-testid="gallery-chooser"
       className="mx-auto flex w-full max-w-3xl flex-col gap-6 overflow-y-auto p-6"
     >
-      <h1 className="text-title font-medium text-foreground/85">Where are you starting from?</h1>
+      <h1 className="text-title font-medium text-foreground">Where are you starting from?</h1>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {ordered.filter(({ key }) => leading.has(localIdOf(key))).map(({ key }) => way(key))}
       </div>
       <div className="flex flex-col gap-2">
-        <h2 className="text-meta text-foreground/55">More ways in</h2>
+        <h2 className="text-meta text-muted-foreground">More ways in</h2>
         <div className="flex flex-wrap gap-2">
           {ordered.filter(({ key }) => !leading.has(localIdOf(key))).map(({ key }) => way(key))}
         </div>
       </div>
       {looks.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h2 className="text-meta text-foreground/55">Or carry on with a look</h2>
+          <h2 className="text-meta text-muted-foreground">Or carry on with a look</h2>
           <div className="flex flex-wrap gap-1">
             {looks.map((look) => (
               <button
                 key={look.id}
                 type="button"
-                className="rounded-md border border-border px-2 py-1 text-meta text-foreground/75 hover:bg-foreground/5"
+                className="rounded-md border border-border px-2 py-1 text-meta text-muted-foreground hover:bg-foreground/5"
                 onClick={() => {
                   if (openLook(lookOf(look, frame.node), frame.node)) frame.open(last ?? "know");
                 }}
@@ -216,7 +217,7 @@ function Workflow({
       placement="inline"
       subject={`${id}|${params.from ?? ""}`}
       fallback={
-        <p className="p-6 text-meta text-foreground/45">This workflow cannot be shown here.</p>
+        <p className="p-6 text-meta text-faint-foreground">This workflow cannot be shown here.</p>
       }
     />
   );
@@ -227,7 +228,7 @@ function Workflow({
           <button
             type="button"
             title="Where are you starting from?"
-            className="shrink-0 px-3 text-meta text-foreground/50 hover:text-foreground/80"
+            className="shrink-0 px-3 text-meta text-faint-foreground hover:text-muted-foreground"
             onClick={() => navigate(galleryPath())}
           >
             Start

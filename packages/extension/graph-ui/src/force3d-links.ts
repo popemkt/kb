@@ -4,8 +4,8 @@
  * Links are one line-segment batch. Direction reads without arrows: each
  * link brightens from its source to its target. A link touching the node in
  * focus takes the accent and comes forward; a link into the dimmed rest
- * recedes with it — every link's colour follows its endpoints' eased
- * emphasis, so it fades with them (M1). Curved links are a quadratic arc
+ * recedes with it, in colour and in depth (`standing`) — every link follows
+ * its endpoints' eased emphasis, so it fades with them (M1). Curved links are a quadratic arc
  * drawn as a few segments.
  *
  * A link's **style** is data a perspective chooses (`lens.link-style`, its
@@ -49,6 +49,7 @@ import { approach } from "@kb/ui-sdk";
 import type { LinkStyleParts } from "./graph-link-styles";
 import { restingLink, type LinkTone } from "./graph-themes";
 import type { Force3dFades, Force3dTopology } from "./force3d-emphasis";
+import { standing } from "./force3d-nodes";
 
 /** Segments per link when curved; a straight link is one. */
 const CURVE_SEGMENTS = 8;
@@ -107,11 +108,14 @@ export function linkLayer(
   const tint = new BufferAttribute(new Float32Array(vertices * 4), 4);
   // How far along its link a vertex is, world units: where a flow dash falls.
   const along = new BufferAttribute(new Float32Array(vertices), 1);
-  for (const attr of [position, tint, along]) attr.setUsage(DynamicDrawUsage);
+  // How present its link is, as a node's presence.
+  const presence = new BufferAttribute(new Float32Array(vertices), 1);
+  for (const attr of [position, tint, along, presence]) attr.setUsage(DynamicDrawUsage);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", position);
   geometry.setAttribute("tint", tint);
   geometry.setAttribute("along", along);
+  geometry.setAttribute("presence", presence);
   geometry.setDrawRange(0, linkCount * segments * 2);
   const material = new LineBasicNodeMaterial({ transparent: true, depthWrite: false });
   const vertexTint = attribute("tint", "vec4");
@@ -123,6 +127,7 @@ export function linkLayer(
     : float(1);
   material.colorNode = vertexTint.xyz;
   material.opacityNode = vertexTint.w.mul(flow);
+  material.depthNode = standing(attribute("presence", "float"));
   // One pixel wide, whatever the weight: GPU lines have no width. GAP [[01M3AZSFJ9A8K8FYGHF5ADEAPT]]
   const lines = new LineSegments(geometry, material);
   lines.frustumCulled = false;
@@ -133,10 +138,11 @@ export function linkLayer(
   let rest = 0.3;
   const at = { x: 0, y: 0, z: 0 };
   const path: LinkPath = { positions: new Float32Array(0), curved: options.curved };
-  const write = (v: number, c: Color, a: number, distance: number) => {
+  const write = (v: number, alpha: number, distance: number, shown: number) => {
     position.setXYZ(v, at.x, at.y, at.z);
-    tint.setXYZW(v, c.r, c.g, c.b, a);
+    tint.setXYZW(v, mixed.r, mixed.g, mixed.b, alpha);
     along.setX(v, distance);
+    presence.setX(v, shown);
   };
   const period = Math.max(1, options.ambientPeriod);
   const { tone } = options;
@@ -158,21 +164,23 @@ export function linkLayer(
         const b = topology.links[l * 2 + 1] ?? 0;
         const near = Math.max(fades.focus.values[a] ?? 0, fades.focus.values[b] ?? 0);
         const present = Math.min(fades.dim.values[a] ?? 1, fades.dim.values[b] ?? 1);
-        const alpha = rest * present * present * (1 - near) + FOCUSED * near;
+        const resting = present * present * (1 - near);
+        const alpha = rest * resting + FOCUSED * near;
         const length = chordLength(positions, a, b);
         mixed.copy(ink).lerp(accent, near);
         for (let s = 0; s < segments; s++) {
           const t0 = s / segments;
           const t1 = (s + 1) / segments;
           pointOn(path, a, b, t0, at);
-          write(v++, mixed, alpha * shade(t0), t0 * length);
+          write(v++, alpha * shade(t0), t0 * length, resting + near);
           pointOn(path, a, b, t1, at);
-          write(v++, mixed, alpha * shade(t1), t1 * length);
+          write(v++, alpha * shade(t1), t1 * length, resting + near);
         }
       }
       position.needsUpdate = true;
       tint.needsUpdate = true;
       along.needsUpdate = true;
+      presence.needsUpdate = true;
     },
     step: (dt, reduced) => {
       if (!flowing || reduced) return false;

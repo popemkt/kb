@@ -6,8 +6,8 @@
  * (`targetNodeIds`) as one write (`asOneWrite`), what it mints made once. They are the same gesture over different node kinds, and
  * the same gesture as every other node picker (lib/picker): only the
  * candidate source, whether a new one may be minted, and the write vary. A
- * reference draws its candidates from `nodeCandidates`, the source the `[[`
- * autocomplete and the field picker share.
+ * reference draws its candidates from `referenceCandidates`, as the text's
+ * `[[` and `@` do.
  */
 import {
   ArrowBendDownRightIcon,
@@ -22,6 +22,7 @@ import type { ContributionEntry } from "@kb/plugin";
 import {
   asOneWrite,
   browserHost,
+  fieldUses,
   initialValueForType,
   nodeCandidates,
   orderCandidates,
@@ -33,6 +34,10 @@ import {
   resolveVisibleProps,
   shownNode,
   type SchemaIndex,
+  notePick,
+  recentPicks,
+  REFERENCE_PICKS,
+  referenceCandidates,
 } from "@kb/ui-sdk";
 import { outlineNodes, useOutlineStore } from "./outline.store";
 import { moveRows } from "./row-moves";
@@ -43,12 +48,12 @@ import {
   fieldTypeOf,
   isSysPrefixed,
   nodeName,
+  refName,
   selectionRoots,
   SYSTEM_IDS,
   typeRefsOf,
 } from "@kb/model";
 import { fieldGlyphOf } from "./value-views";
-import { notePick, recentPicks } from "./picker-recency";
 import { landInFieldsOf } from "./value-slot-nav";
 
 /**
@@ -64,18 +69,8 @@ function kindCandidates(byId: ReadonlyMap<string, WireNode>, kind: string): Pick
   const nodeOf = (id: string) => byId.get(id);
   return [...byId.values()]
     .filter((n) => typeRefsOf(n).includes(kind))
-    .map((n) => ({ id: n.id, label: nodeName(n.id, nodeOf) || n.id, hint: descriptionOf(n) }))
+    .map((n) => ({ id: n.id, label: nodeName(n.id, nodeOf), hint: descriptionOf(n) }))
     .toSorted((a, b) => a.label.localeCompare(b.label));
-}
-
-function fieldUses(nodes: Iterable<WireNode>): Map<string, number> {
-  const uses = new Map<string, number>();
-  for (const node of nodes) {
-    for (const [id, values] of Object.entries(node.props)) {
-      if (values.length > 0) uses.set(id, (uses.get(id) ?? 0) + 1);
-    }
-  }
-  return uses;
 }
 
 function schemaCandidates(
@@ -84,7 +79,7 @@ function schemaCandidates(
 ): PickerCandidate[] {
   const byId = new Map(wireNodes.map((node) => [node.id, node]));
   const nodeOf = (id: string) => byId.get(id);
-  const uses = scope === "tag" ? refUses(byId, SYSTEM_IDS.typeField) : fieldUses(wireNodes);
+  const uses = scope === "tag" ? refUses(wireNodes, SYSTEM_IDS.typeField) : fieldUses(wireNodes);
   const candidates = kindCandidates(byId, SYSTEM_IDS[scope]).map((candidate) => {
     const { id } = candidate;
     const count = uses.get(id) ?? 0;
@@ -92,7 +87,7 @@ function schemaCandidates(
       scope === "tag" ? HashIcon : fieldGlyphOf(fieldTypeOf(nodeOf(id)?.props, nodeOf), id);
     return {
       ...candidate,
-      glyph: <Glyph size={12} className="text-foreground/50" aria-hidden />,
+      glyph: <Glyph size={12} className="text-mark-foreground" aria-hidden />,
       note: count === 1 ? "1 node" : `${count} nodes`,
     };
   });
@@ -216,6 +211,7 @@ const addValue: PaletteStep = {
  */
 function fieldOptions(wireNodes: readonly WireNode[]): PickerCandidate[] {
   const byId = new Map(wireNodes.map((n) => [n.id, n]));
+  const nameOf = (id: string) => refName(id, (other) => byId.get(other));
   return kindCandidates(byId, SYSTEM_IDS.field).flatMap((field) => {
     const node = byId.get(field.id);
     if (!declaresOptionSet(node)) return [];
@@ -226,7 +222,7 @@ function fieldOptions(wireNodes: readonly WireNode[]): PickerCandidate[] {
         : [
             {
               id: optionId,
-              label: `${field.label}: ${nodeName(optionId, (id) => byId.get(id)) || optionId}`,
+              label: `${nameOf(field.id)}: ${nameOf(optionId)}`,
             },
           ];
     });
@@ -256,7 +252,8 @@ const addRef: PaletteStep = {
   placeholder: "Search for a node to reference...",
   icon: <LinkSimpleIcon size={12} weight="bold" />,
   // A reference to itself is not a reference.
-  candidates: (graph) => nodeCandidates(graph.nodes, { exclude: (id) => id === graph.anchorId }),
+  candidates: (graph) =>
+    referenceCandidates(graph.nodes, graph.anchorId).filter(({ id }) => id !== graph.anchorId),
   limit: 12,
   commit: async ({ targetNodeId, pickedId, writes }) => {
     // The whole creation gesture, and nothing but existing primitives: point
@@ -272,6 +269,7 @@ const addRef: PaletteStep = {
       { t: "ref", v: pickedId },
       held,
     );
+    notePick(REFERENCE_PICKS, pickedId);
   },
 };
 

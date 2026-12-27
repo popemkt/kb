@@ -18,7 +18,7 @@ import {
   sigmaSettled,
   type SigmaHost,
 } from "./graph-page.ts";
-import { expect, test } from "./harness-test.ts";
+import { expect, settledBox, test } from "./harness-test.ts";
 
 test.beforeEach(({ page }) => openGraph(page));
 test.afterEach(({ page }) => expectNoGraphErrors(page));
@@ -168,7 +168,7 @@ test("force2d draws its links in the perspective's link style, switched in place
   await expect.poll(shapes, PAGE_READY).toEqual(["straight"]);
 });
 
-test("force2d labels each link with its relation once the perspective turns link labels on", async ({
+test("force2d labels each link with its relation once the perspective turns link labels on @webkit", async ({
   page,
 }) => {
   await selectRenderer(page, "force2d");
@@ -287,7 +287,7 @@ test("tree fits every full label on first load and after resize", async ({ page 
   await page.setViewportSize({ width: 760, height: 600 });
   await expect.poll(allLabelsFit).toBe(true);
   await page.getByRole("button", { name: "Collapse all", exact: true }).click();
-  await page.getByRole("button", { name: "Search (/)", exact: true }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await page.getByPlaceholder("Search nodes…", { exact: true }).fill("Fixture node 28");
   await page.getByPlaceholder("Search nodes…", { exact: true }).press("Enter");
   await expect(host.locator('[data-node-id="render.fixture.node.28"]')).toBeVisible();
@@ -308,22 +308,23 @@ test("cluster selects in place, keeps camera still, and composes zero search wit
   expect(
     await host.evaluate((element) => (element as SigmaHost).__kbSigma?.getCamera().getState()),
   ).toEqual(root.camera);
-  await page.getByRole("button", { name: "Search (/)", exact: true }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   const input = page.getByPlaceholder("Search nodes…", { exact: true });
   await input.fill("no node has this label");
-  await expect(page.getByText("0 matches", { exact: true })).toBeVisible();
+  await expect(page.getByText("No match", { exact: true })).toBeVisible();
   await expect
     .poll(() =>
       host.evaluate((element) => {
         const sigma = (element as SigmaHost).__kbSigma;
         if (!sigma) return false;
-        return sigma
-          .getGraph()
-          .nodes()
-          .every((id) => {
-            const label = sigma.getNodeDisplayData(id)?.label;
-            return label === undefined || label === "";
-          });
+        const graph = sigma.getGraph();
+        const selected = "render.fixture.root";
+        const beside = new Set(graph.neighbors(selected));
+        // The selection stays named, and its neighbours may be; nothing else is.
+        return graph.nodes().every((id) => {
+          const named = (sigma.getNodeDisplayData(id)?.label ?? "") !== "";
+          return id === selected ? named : !named || beside.has(id);
+        });
       }),
     )
     .toBe(true);
@@ -451,6 +452,38 @@ test("force2d draws the bullet theme sharp however near the camera is", async ({
       return distinct ? changingPixels(pixels) : Number.POSITIVE_INFINITY;
     }, PAGE_READY)
     .toBeLessThanOrEqual(4);
+});
+
+test("an open search has the top row of a phone's frame to itself", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sigmaReady(page, "[data-sigma-container]");
+  // The legend stands folded beside the toolbar, and neither covers the other.
+  const legend = await settledBox(page.getByRole("button", { name: "Expand legend", exact: true }));
+  const toolbar = page.getByTestId("graph-toolbar");
+  expect(legend.x + legend.width).toBeLessThanOrEqual((await settledBox(toolbar)).x);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "Search nodes", exact: true });
+  await input.fill("Fixture node");
+  await input.press("Enter");
+  await expect(page.getByTestId("graph-selection-card")).toBeVisible();
+  for (const width of [390, 420]) {
+    await page.setViewportSize({ width, height: 844 });
+    const frame = await settledBox(page.getByTestId("graph-stage"));
+    const row = await settledBox(toolbar);
+    expect(row.x).toBeCloseTo(frame.x + 12, 0);
+    expect(row.x + row.width).toBeCloseTo(frame.x + frame.width - 12, 0);
+    const box = await settledBox(input);
+    expect(box.x).toBeGreaterThanOrEqual(row.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(row.x + row.width);
+    // Nothing stands over the box, from one end to the other.
+    const uncovered = await input.evaluate((element) => {
+      const { left, right, top, height } = element.getBoundingClientRect();
+      return [left + 2, (left + right) / 2, right - 2].every(
+        (x) => document.elementFromPoint(x, top + height / 2) === element,
+      );
+    });
+    expect(uncovered).toBe(true);
+  }
 });
 
 test("a renderer replacement survives reload on the first attempt", async ({ page }) => {

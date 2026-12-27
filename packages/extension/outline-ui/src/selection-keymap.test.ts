@@ -3,6 +3,7 @@ import { present } from "@kb/model";
 import { admitKeybindings } from "@kb/keybindings";
 import { outlineKeybindings, SELECTION_KEY_CONTEXT } from "./test-support/keybindings";
 import {
+  mapPageKey,
   mapSelectionKey as mapUnder,
   type SelectionKeyAction,
   type SelectionKeyContext,
@@ -29,14 +30,19 @@ const instances: VisibleInstance[] = [
 
 /**
  * b is an expanded parent of [b1]; a collapsed leaf with no parent edge;
- * d a collapsed parent; `unknown` has no entry at all, which is how a
+ * d a collapsed parent; e a row with nothing but fields (or results) to show;
+ * ref a reference to a node that has a child;
+ * `unknown` has no entry at all, which is how a
  * selection that outran the node map reaches the mapper.
  */
 const nodeInfos: Record<string, SelectionNodeInfo> = {
-  a: { collapsed: true, childIds: [], parentId: null },
-  b: { collapsed: false, childIds: ["b1"], parentId: "root" },
-  c: { collapsed: true, childIds: [], parentId: "root" },
-  d: { collapsed: true, childIds: ["d1"], parentId: "root" },
+  a: { canOpen: false, collapsed: true, childIds: [], parentId: null, isReference: false },
+  b: { canOpen: true, collapsed: false, childIds: ["b1"], parentId: "root", isReference: false },
+  c: { canOpen: false, collapsed: true, childIds: [], parentId: "root", isReference: false },
+  d: { canOpen: true, collapsed: true, childIds: ["d1"], parentId: "root", isReference: false },
+  e: { canOpen: true, collapsed: true, childIds: [], parentId: "root", isReference: false },
+  ref: { canOpen: true, collapsed: true, childIds: ["x"], parentId: "root", isReference: true },
+  eOpen: { canOpen: true, collapsed: false, childIds: [], parentId: "root", isReference: false },
 };
 
 function ctx(
@@ -60,6 +66,8 @@ function ctx(
         ? present(instances.at(i + 1), "next instance")
         : null;
     },
+    titleBefore: (instanceKey: string) =>
+      instanceKey === "tree/a" ? { nodeId: "page", instanceKey: "ref:title:tree:page" } : null,
     getNode: (id: string) => nodeInfos[id],
   };
 }
@@ -88,7 +96,12 @@ describe("mapSelectionKey", () => {
       nodeId: "a",
       instanceKey: "tree/a",
     });
-    expect(mapSelectionKey(key("ArrowUp"), ctx("a"))).toBeNull();
+    // Above the first row is the page's title.
+    expect(mapSelectionKey(key("ArrowUp"), ctx("a"))).toEqual({
+      type: "select",
+      nodeId: "page",
+      instanceKey: "ref:title:tree:page",
+    });
   });
 
   it("ArrowLeft collapses expanded; selects parent when leaf-like", () => {
@@ -174,6 +187,7 @@ describe("mapSelectionKey", () => {
     expect(mapSelectionKey(key("O"), ctx("b"))).toEqual({
       type: "createBefore",
       nodeId: "b",
+      instanceKey: "tree/b",
     });
   });
 
@@ -262,7 +276,12 @@ describe("mapSelectionKey chord table (characterization)", () => {
       "b",
       { type: "select", nodeId: "a", instanceKey: "tree/a" },
     ],
-    ["ArrowUp at the top", key("ArrowUp"), "a", null],
+    [
+      "ArrowUp at the top",
+      key("ArrowUp"),
+      "a",
+      { type: "select", nodeId: "page", instanceKey: "ref:title:tree:page" },
+    ],
     [
       "ArrowDown with a successor",
       key("ArrowDown"),
@@ -283,6 +302,12 @@ describe("mapSelectionKey chord table (characterization)", () => {
       "c",
       { type: "selectParent", nodeId: "c" },
     ],
+    [
+      "ArrowLeft on an open row with only fields",
+      key("ArrowLeft"),
+      "eOpen",
+      { type: "collapse", nodeId: "eOpen", instanceKey: "tree/eOpen" },
+    ],
     ["ArrowLeft on a rootless leaf", key("ArrowLeft"), "a", null],
     ["ArrowLeft on an unknown node", key("ArrowLeft"), "unknown", null],
     // 7. ArrowRight: open, else descend.
@@ -298,6 +323,13 @@ describe("mapSelectionKey chord table (characterization)", () => {
       "b",
       { type: "selectFirstChild", nodeId: "b", instanceKey: "tree/b" },
     ],
+    [
+      "ArrowRight on a closed row with only fields",
+      key("ArrowRight"),
+      "e",
+      { type: "expand", nodeId: "e", instanceKey: "tree/e" },
+    ],
+    ["ArrowRight on an open row with only fields", key("ArrowRight"), "eOpen", null],
     ["ArrowRight on a leaf", key("ArrowRight"), "c", null],
     ["ArrowRight on an unknown node", key("ArrowRight"), "unknown", null],
     // 8. Enter edits, with or without Shift.
@@ -307,6 +339,20 @@ describe("mapSelectionKey chord table (characterization)", () => {
       key("Enter", { shiftKey: true }),
       "b",
       { type: "edit", nodeId: "b", instanceKey: "tree/b" },
+    ],
+    // On a reference it goes on to the next row; F2 edits the words on any row.
+    [
+      "Enter on a reference",
+      key("Enter"),
+      "ref",
+      { type: "createAfter", nodeId: "ref", instanceKey: "tree/ref" },
+    ],
+    ["F2", key("F2"), "b", { type: "edit", nodeId: "b", instanceKey: "tree/b" }],
+    [
+      "F2 on a reference",
+      key("F2"),
+      "ref",
+      { type: "edit", nodeId: "ref", instanceKey: "tree/ref" },
     ],
     // 9. All three spellings of the space bar toggle.
     ["Space", key(" "), "b", { type: "toggleCollapse", nodeId: "b", instanceKey: "tree/b" }],
@@ -323,8 +369,13 @@ describe("mapSelectionKey chord table (characterization)", () => {
     ["Alt+Tab", key("Tab", { altKey: true }), "b", { type: "indent", nodeId: "b" }],
     // 11. Case is the binding: o and O are two rows, not one plus a modifier.
     ["o", key("o"), "b", { type: "createAfter", nodeId: "b", instanceKey: "tree/b" }],
-    ["O", key("O"), "b", { type: "createBefore", nodeId: "b" }],
-    ["Shift+O", key("O", { shiftKey: true }), "b", { type: "createBefore", nodeId: "b" }],
+    ["O", key("O"), "b", { type: "createBefore", nodeId: "b", instanceKey: "tree/b" }],
+    [
+      "Shift+O",
+      key("O", { shiftKey: true }),
+      "b",
+      { type: "createBefore", nodeId: "b", instanceKey: "tree/b" },
+    ],
     // 12. Delete, either key.
     ["Backspace", key("Backspace"), "c", { type: "delete", nodeId: "c", instanceKey: "tree/c" }],
     ["Delete", key("Delete"), "c", { type: "delete", nodeId: "c", instanceKey: "tree/c" }],
@@ -363,5 +414,47 @@ describe("mapSelectionKey chord table (characterization)", () => {
     expect(down).toEqual({ type: "enterFields", instanceKey: "tree/b", which: "first" });
     const up = mapSelectionKey(key("ArrowUp"), ctx("c", null, "tree/c", withFields));
     expect(up).toEqual({ type: "enterFields", instanceKey: "tree/b", which: "last" });
+  });
+});
+
+/** A page with no row selected: b the row last left, c the last. */
+const page = (takesRows = true) => ({
+  titleKey: "title/p",
+  restingRow: () => ({ nodeId: "b", instanceKey: "tree/b" }),
+  sectionLine: () => null,
+  lastRow: () => ({ nodeId: "c", instanceKey: "tree/c" }),
+  takesRows,
+});
+const selects = (id: string) => ({ type: "select", nodeId: id, instanceKey: `tree/${id}` });
+
+describe("mapPageKey", () => {
+  const press = (ev: SelectionKeyEvent, takesRows?: boolean) =>
+    mapPageKey(ev, page(takesRows), keymap);
+
+  it("finds a row by the arrows: the one last left, and the last", () => {
+    expect(press(key("ArrowDown"))).toEqual(selects("b"));
+    expect(press(key("ArrowUp"))).toEqual(selects("c"));
+    expect(press(key("ArrowDown"), false)).toEqual(selects("b"));
+  });
+
+  it("writes a row from Enter and from every character, a row's own key as well", () => {
+    expect(press(key("Enter"))).toEqual({ type: "write", text: "" });
+    for (const typed of ["a", "o", "O", "?", "é"]) {
+      expect(press(key(typed))).toEqual({ type: "write", text: typed });
+    }
+  });
+
+  it("goes to the page above by the key that zooms out from a row, on any page", () => {
+    const out = { type: "zoomOut", instanceKey: "title/p" };
+    expect(press(key(",", { metaKey: true }))).toEqual(out);
+    expect(press(key(",", { ctrlKey: true }), false)).toEqual(out);
+  });
+
+  it("leaves to the browser what is not the page's: Tab, Space, a chord, and a page that takes no row", () => {
+    expect(press(key("Tab"))).toBeNull();
+    expect(press(key(" "))).toBeNull();
+    expect(press(key("a", { ctrlKey: true }))).toBeNull();
+    expect(press(key("a"), false)).toBeNull();
+    expect(press(key("Enter"), false)).toBeNull();
   });
 });

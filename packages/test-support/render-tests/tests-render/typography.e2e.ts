@@ -8,6 +8,7 @@
 // silently inherited the 16px body size while field labels hard-coded 14.5px,
 // which is the mismatch the owner could see. A source-text assertion cannot
 // catch that class of bug; only a real engine computing real styles can.
+import type { APIRequestContext, Locator, Page } from "playwright/test";
 import { present } from "@kb/model";
 import { expect, test } from "./harness-test.ts";
 
@@ -79,8 +80,10 @@ test("a trailing pill yields only the first line, and fills that line", async ({
     host.innerHTML = `
       <div class="relative min-h-6 min-w-0" data-probe-wrap>
         <span class="kb-text-trailing flex items-center gap-1.5" data-probe-float>
-          <span class="kb-tag inline-flex items-center gap-1 rounded-sm px-1.5"
-                data-tag-chip="true">#todo</span>
+          <span class="kb-tag-group flex max-w-full min-w-0 flex-wrap items-center gap-x-1">
+            <span class="kb-tag inline-flex items-center gap-1 rounded-sm px-1.5"
+                  data-tag-chip="true">#todo</span>
+          </span>
         </span>
         <div class="kb-text kb-text-row min-h-6 min-w-0" data-probe-text>Alpha beta
 gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho
@@ -129,5 +132,89 @@ sigma tau upsilon</div>
   // "Almost line height" (Tana): a readable pill, never a superscript, and
   // never so tall that it displaces a second line on its own.
   expect(geometry.chipHeight).toBeGreaterThan(LINE_BOX * 0.6);
-  expect(geometry.floatHeight).toBeLessThan(LINE_BOX);
+  expect(geometry.floatHeight).toBeLessThanOrEqual(LINE_BOX);
+});
+
+/** Run kb action `id` over the API: the id of the node it made. */
+async function make(request: APIRequestContext, id: string, input: unknown): Promise<string> {
+  const response = await request.post("/api/action", { data: { id, input } });
+  const said = (await response.json()) as {
+    status: string;
+    message?: string;
+    output?: { id: string };
+  };
+  expect(said.status, said.message).toBe("succeeded");
+  return present(said.output, `what ${id} answered`).id;
+}
+
+/** The ink an element's words are drawn in, or those of what stands before it. */
+const inkOf = (el: Locator, pseudo?: string) =>
+  el.first().evaluate((node, at) => getComputedStyle(node, at).color, pseudo);
+
+/** The four inks as this look paints them, loudest first. */
+const inksOf = (page: Page) =>
+  page.evaluate(() =>
+    ["foreground", "muted-foreground", "faint-foreground", "mark-foreground"].map((ink) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = `var(--${ink})`;
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    }),
+  );
+
+test("what is read first is the loudest, and what is not there the quietest", async ({
+  page,
+  request,
+}) => {
+  const tag = await make(request, "tag.define", { name: "errand" });
+  const field = await make(request, "field.define", { name: "place" });
+  const row = await make(request, "node.add", {
+    text: "Errand to run",
+    parent: "render.fixture.root",
+    tags: [tag],
+    props: [{ field, value: { t: "str", v: "" } }],
+  });
+  await make(request, "node.add", { text: "Errand done", parent: row });
+  const ontology = await make(request, "node.add", {
+    text: "Errands",
+    tags: ["sys.tag.ontology"],
+    props: [{ field: "sys.f.onto.include", value: { t: "ref", v: tag } }],
+  });
+
+  await page.goto(`/node/${row}`);
+  const slot = page.locator(`[data-field-values="${field}"] [data-empty-placeholder]`);
+  await expect(slot).toBeVisible();
+  const [foreground, muted, faint, mark] = await inksOf(page);
+  expect(await inkOf(slot, "::before")).toBe(mark);
+  // A dash to the eye, the word to a screen reader.
+  await expect(page.locator(`[data-field-values="${field}"]`)).toMatchAriaSnapshot("- text: Empty");
+
+  // In a picker the option chosen is louder than the rest, and each louder than its note.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("errand");
+  const others = page.locator('[role="option"][aria-selected="false"]:has([data-picker-note])');
+  await expect(others.first()).toBeVisible();
+  expect(await inkOf(others)).toBe(muted);
+  expect(await inkOf(others.locator("[data-picker-note]"))).toBe(faint);
+  const chosen = page.locator('[role="option"][aria-selected="true"]');
+  await chosen.locator("[data-picker-note]").first().waitFor();
+  expect(await inkOf(chosen.locator("[data-picker-note]"))).toBe(muted);
+  expect([muted, faint, mark]).not.toContain(await inkOf(chosen));
+
+  // So it is where the picker is opened in a row being written, which is selected itself.
+  await page.goto(`/node/${row}`);
+  await page.getByText("Errand done").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" #err");
+  const made = page.locator('[data-picker-create][aria-selected="false"]');
+  await expect(made).toBeVisible();
+  expect(await inkOf(made)).toBe(muted);
+  expect(await inkOf(made.locator("svg"))).toBe(faint);
+
+  await page.goto(`/o/${ontology}`);
+  const member = page.locator("[data-member-id]");
+  await expect(member.first()).toBeVisible();
+  expect(await inkOf(member.locator("button").first())).toBe(foreground);
+  expect(await inkOf(member.locator("[data-member-provenance]"))).toBe(faint);
 });

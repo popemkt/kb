@@ -27,6 +27,13 @@ export { RootNotFoundError, resolveRootEffect } from "./root.ts";
 export { processSecrets, systemSecrets } from "./secrets.ts";
 export { aesGcmCipher, sealedSecrets, systemdCredsCipher } from "./sealed-secrets.ts";
 export type { SealCipher, SealedSecrets } from "./sealed-secrets.ts";
-export { STORE_BACKENDS, createStore, migrateStore, selectStore } from "./store-selection.ts";
+export {
+  STORE_BACKENDS,
+  copyStore,
+  createStore,
+  migrateStore,
+  selectStore,
+  storeBackendAt,
+} from "./store-selection.ts";
 export type { StoreBackend, StoreMigration } from "./store-selection.ts";
 export { openKb } from "./session.ts";

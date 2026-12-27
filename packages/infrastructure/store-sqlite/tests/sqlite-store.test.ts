@@ -6,7 +6,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Cause, Clock, Effect, Exit } from "effect";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, renameSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -107,6 +107,36 @@ describe("SqliteStore", () => {
           ).pipe(Effect.provideService(WriteLockDeadline, deadline));
           expect(error.code).toBe("conflict");
           expect(existsSync(store.path)).toBe(false);
+        }),
+      ),
+    ));
+
+  test("a file put in the store's place is read as it is, and what the store held is kept beside it", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const [store, taking] = [yield* scratchStore, yield* scratchStore];
+          // Committed and not yet in the database file: the write-ahead log has it.
+          yield* store.commitEffect({ upserts: [node("n-old", "old")], deletes: [] }, { at: AT });
+          yield* taking.commitEffect({ upserts: [node("n-new", "new")], deletes: [] }, { at: AT });
+          withRawConnection(taking.path, (db) => db.run("PRAGMA wal_checkpoint(TRUNCATE)"));
+          copyFileSync(taking.path, `${store.path}.new`);
+          renameSync(`${store.path}.new`, store.path);
+
+          const refusal = yield* Effect.flip(
+            store.commitEffect({ upserts: [node("n-late", "late")], deletes: [] }, { at: AT }),
+          );
+          expect(refusal.message).toContain(`is kept in ${store.path}.bak`);
+
+          const root = dirname(dirname(store.path));
+          const there = yield* Effect.acquireRelease(
+            Effect.sync(() => new SqliteStore(root)),
+            (opened) => opened.closeEffect,
+          );
+          expect((yield* there.loadEffect).map((n) => n.id)).toEqual(["n-new"]);
+          withRawConnection(`${store.path}.bak`, (db) => {
+            expect(db.query("SELECT id FROM nodes").all()).toEqual([{ id: "n-old" }]);
+          });
         }),
       ),
     ));
@@ -212,8 +242,8 @@ describe("SqliteStore", () => {
             const version = db
               .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'schema_version'")
               .get();
-            // 8 since the tail records the person behind each commit; see `connection.ts`.
-            expect(present(version, "expected schema_version").value).toBe("8");
+            // 10 since a state's name has digits of its own; see `connection.ts`.
+            expect(present(version, "expected schema_version").value).toBe("10");
           });
         }),
       ),
@@ -413,8 +443,45 @@ describe("SqliteStore", () => {
           expect(made?.person).toEqual(ana);
           withRawConnection(store.path, (db) => {
             expect(db.query("SELECT value FROM meta WHERE key = 'schema_version'").get()).toEqual({
-              value: "8",
+              value: "10",
             });
+          });
+        }),
+      ),
+    ));
+
+  test("a schema-8 tail holds no call, and gains its column and index with the next commit", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* scratchStore;
+          yield* store.commitEffect({ upserts: [node("n-a", "a")], deletes: [] }, { at: AT });
+          yield* store.closeEffect;
+          // Back to schema 8: the tail as it was before the call was recorded.
+          withRawConnection(store.path, (db) => {
+            db.run("DROP INDEX tx_call");
+            db.run("ALTER TABLE tx DROP COLUMN callId");
+            db.run("UPDATE meta SET value = '8' WHERE key = 'schema_version'");
+          });
+          const reopened = new SqliteStore(dirname(dirname(store.path)));
+          yield* Effect.addFinalizer(() => reopened.closeEffect);
+          expect(reopened.txTail.holdsCall("call-b")).toBe(false);
+          yield* reopened.commitEffect(
+            { upserts: [node("n-b", "b")], deletes: [] },
+            { at: AT, callId: "call-b" },
+          );
+          expect(reopened.txTail.entries().map(({ callId }) => callId)).toEqual([
+            undefined,
+            "call-b",
+          ]);
+          expect(reopened.txTail.holdsCall("call-b")).toBe(true);
+          withRawConnection(store.path, (db) => {
+            const plan = db
+              .query<{ detail: string }, []>(
+                "EXPLAIN QUERY PLAN SELECT rev FROM tx WHERE callId = 'call-b' LIMIT 1",
+              )
+              .all();
+            expect(plan.map(({ detail }) => detail).join(" ")).toContain("tx_call");
           });
         }),
       ),
@@ -514,6 +581,27 @@ describe("SqliteStore", () => {
           } finally {
             rebuilt.mockRestore();
           }
+        }),
+      ),
+    ));
+
+  test("a schema-9 store's count goes on, and its next state's name is its own", () =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const store = yield* scratchStore;
+          yield* store.commitEffect({ upserts: [node("n-a", "a")], deletes: [] }, { at: AT });
+          withRawConnection(store.path, (db) => {
+            db.run("DROP TRIGGER nodes_rev_update");
+            db.run(`CREATE TRIGGER nodes_rev_update AFTER UPDATE ON nodes BEGIN
+              UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'rev';
+            END`);
+            db.run("UPDATE nodes SET body = body");
+            db.run("UPDATE meta SET value = '9' WHERE key = 'schema_version'");
+          });
+          expect(yield* store.fingerprint).toBe("2");
+          yield* store.commitEffect({ upserts: [node("n-a", "b")], deletes: [] }, { at: AT });
+          expect(yield* store.fingerprint).toMatch(/^3-[0-9a-f]{8}$/);
         }),
       ),
     ));

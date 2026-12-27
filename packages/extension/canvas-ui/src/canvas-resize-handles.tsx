@@ -1,3 +1,5 @@
+import { isFreeItem, type CanvasNode } from "@kb/canvas";
+import { keyHint } from "@kb/ui-sdk";
 import { CORNER_HANDLE_SIZE, ROTATE_HANDLE } from "./canvas-chrome";
 import type { ResizeCorner } from "./canvas-pointer";
 export type CanvasCorner = ResizeCorner;
@@ -6,18 +8,21 @@ export type CanvasCorner = ResizeCorner;
 /**
  * A selected card's handles, inside its face so they turn with it: a resize
  * handle at each corner, and tldraw's rotate handle on a stem above the
- * middle of its top edge, which turns the selection about its centre.
+ * middle of its top edge, which turns the selection about its centre. A
+ * locked card has none, since neither would move it (`isFreeItem`).
  */
 export function CanvasResizeHandles({
+  card,
   selected,
   onResizeStart,
   onRotateStart,
 }: {
+  card: CanvasNode;
   selected: boolean;
   onResizeStart: (event: React.PointerEvent, corner: CanvasCorner) => void;
   onRotateStart: (event: React.PointerEvent) => void;
 }) {
-  if (!selected) return null;
+  if (!selected || !isFreeItem(card)) return null;
   return (
     <>
       {(["nw", "ne", "se", "sw"] as const).map((corner) => (
@@ -46,7 +51,7 @@ export function CanvasResizeHandles({
       ))}
       <div
         data-rotate
-        title="Rotate (⌘ for free angles)"
+        title={`Rotate (${keyHint({ mod: true })} for free angles)`}
         className="pointer-events-auto absolute left-1/2 z-30 flex -translate-x-1/2 cursor-grab flex-col items-center"
         style={{
           top: -ROTATE_HANDLE.height,

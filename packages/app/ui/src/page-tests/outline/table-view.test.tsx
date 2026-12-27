@@ -17,7 +17,9 @@ import { OutlineListView, paramsFrom } from "@kb/views";
 import { Result } from "effect";
 import { useGraphStore } from "@/stores/graph.store";
 import { usePrefsStore } from "@/stores/prefs.store";
+import { useUiStore } from "@/stores/ui.store";
 import type { WireNode } from "@kb/contracts";
+import { installDomGlobals } from "@kb/ui-test-kit";
 import { syncPagePlugins } from "@/test-support/page-plugins";
 import {
   outlineFrameSubject,
@@ -129,14 +131,14 @@ describe("W7 TableView & ViewToolbar", () => {
   });
 
   afterEach(() => {
+    useUiStore.setState({ viewToolbars: {} });
     useGraphStore.getState().hydrateFromWire(fixtureGraph.nodes, fixtureGraph.rev, "fixtures");
     usePrefsStore.getState().setWidth("centered");
   });
 
   it("ViewToolbar mode switch mutation updates frame node view.mode prop", async () => {
-    const html = renderToStaticMarkup(
-      createElement(ViewToolbar, { frameId: "frame1", view: OutlineListView }),
-    );
+    useUiStore.setState({ viewToolbars: { frame1: true } });
+    const html = renderToStaticMarkup(createElement(ViewToolbar, { frameId: "frame1", depth: 0 }));
     expect(html).toContain('data-mode-button="table"');
     expect(html).toContain('data-mode-button="list"');
 
@@ -453,6 +455,17 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     expect(html).toContain('aria-label="Calculate score"');
   });
 
+  it("hides Calculate as every quiet action is hidden, so a press on blank space is not its", () => {
+    useGraphStore.getState().hydrateFromWire(calcGraph({}), 1, "fixtures");
+    const quiet =
+      /<td[^>]*group\/column[^>]*data-calc-cell[^>]*><span class="([^"]*)" data-reveal="column"[^>]*><button[^>]*aria-label="Calculate status"/.exec(
+        tableHtml(),
+      )?.[1];
+    expect(quiet).toContain("kb-hidden");
+    // Where nothing hovers it is drawn.
+    expect(quiet).toContain("[@media(hover:none)]:kb-shown");
+  });
+
   it("calculates over every row the filter leaves, past the page drawn", () => {
     useGraphStore.getState().hydrateFromWire(
       calcGraph({
@@ -487,25 +500,20 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
     expect(tableSettings().calc).toEqual({ f_status: "sum" });
   });
 
-  it("copies a result as shown, and its name opens the view settings", async () => {
+  it("copies a result as shown, and its name opens the choices under it", async () => {
     useGraphStore.getState().hydrateFromWire(calcGraph(calcOf({ f_score: "sum" })), 1, "fixtures");
-    const { Window } = await import("happy-dom");
     const { createRoot } = await import("react-dom/client");
     const { act } = await import("react");
-    const { useUiStore } = await import("@/stores/ui.store");
-    const win = new Window({ url: "https://kb.test/" });
-    const g = globalThis as typeof globalThis & { window: Window; document: Document };
-    const prev = { window: g.window, document: g.document, clipboard: navigator.clipboard };
-    g.window = win as unknown as Window & typeof globalThis.window;
-    g.document = win.document as unknown as Document;
+    const dom = installDomGlobals();
+    const { clipboard } = navigator;
     const writes: string[] = [];
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: async (text: string) => void writes.push(text) },
     });
-    const host = win.document.createElement("div");
-    win.document.body.appendChild(host);
-    const root = createRoot(host as unknown as Element);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
     try {
       await act(async () =>
         root.render(
@@ -522,63 +530,33 @@ describe("a table's calculation row (DESIGN-UI.md → Calculations)", () => {
         ),
       );
       const cell = present(host.querySelector('[data-calc-cell="f_score"]'), "score's cell");
-      const result = present(cell.querySelector('[data-calc-result="true"]'), "the result");
-      await act(async () => (result as unknown as HTMLElement).click());
+      const result = present(
+        cell.querySelector<HTMLElement>('[data-calc-result="true"]'),
+        "the result",
+      );
+      await act(async () => result.click());
       expect(writes).toEqual(["60"]);
       expect(useUiStore.getState().toasts.some((t) => t.text === "Sum copied")).toBe(true);
 
       const name = present(cell.querySelector("button"), "the calculation's name");
-      await act(async () => (name as unknown as HTMLElement).click());
-      expect(useUiStore.getState().viewSettingsFrameId).toBe("frame1");
+      await act(async () => name.click());
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      expect(options.map((option) => option.textContent)).toEqual([
+        "None",
+        "Count",
+        "Sum",
+        "Average",
+        "Median",
+        "Min",
+        "Max",
+      ]);
+      await act(async () => present(options[6], "Max").click());
+      expect(tableSettings().calc).toEqual({ f_score: "max" });
     } finally {
       await act(async () => root.unmount());
-      useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
-      Object.defineProperty(navigator, "clipboard", { configurable: true, value: prev.clipboard });
-      g.window = prev.window;
-      g.document = prev.document;
-    }
-  });
-
-  it("the view settings hold a calculation slot per field column", async () => {
-    useGraphStore.getState().hydrateFromWire(calcGraph(calcOf({ f_score: "max" })), 1, "fixtures");
-    const { Window } = await import("happy-dom");
-    const { createRoot } = await import("react-dom/client");
-    const { act } = await import("react");
-    const { useUiStore } = await import("@/stores/ui.store");
-    const { ViewSettingsPopoverHost } = await import("@kb/outline-ui");
-    const win = new Window({ url: "https://kb.test/" });
-    const g = globalThis as typeof globalThis & {
-      window: Window;
-      document: Document;
-      CSS: typeof CSS;
-    };
-    const prev = { window: g.window, document: g.document, CSS: g.CSS };
-    g.window = win as unknown as Window & typeof globalThis.window;
-    g.document = win.document as unknown as Document;
-    Object.assign(g, { CSS: { ...g.CSS, escape: (s: string) => s.replace(/"/g, '\\"') } });
-    const host = win.document.createElement("div");
-    win.document.body.appendChild(host);
-    const anchor = win.document.createElement("div");
-    anchor.setAttribute("data-node-block", "true");
-    anchor.setAttribute("data-node-id", "frame1");
-    win.document.body.appendChild(anchor);
-    const root = createRoot(host as unknown as Element);
-    try {
-      await act(async () => root.render(createElement(ViewSettingsPopoverHost)));
-      await act(async () => useUiStore.getState().setViewSettingsFrameId("frame1"));
-      const calc = present(
-        win.document.querySelector('[data-view-calc="frame1"]'),
-        "the calculations section",
-      );
-      expect(calc.textContent).toContain("status");
-      expect(calc.textContent).toContain("score");
-      expect(calc.textContent).toContain("Max");
-    } finally {
-      await act(async () => root.unmount());
-      useUiStore.setState({ viewSettingsFrameId: null, toasts: [] });
-      g.window = prev.window;
-      g.document = prev.document;
-      g.CSS = prev.CSS;
+      useUiStore.setState({ toasts: [] });
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+      dom.restore();
     }
   });
 });

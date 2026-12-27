@@ -158,18 +158,18 @@ const copyBackup = Effect.fn("kb.backups.take")(function* (
     root: canonical,
     backend,
     fingerprint: copied.fingerprint,
-    nodes: copied.nodes,
+    nodes: copied.nodes.length,
     at,
   };
   const manifest: typeof BackupManifest.Type = {
     version: 1,
     scope: "graph",
     excludes: [".kb/queries", ".kb/pages", ".kb/ui.json", ".kb/extensions", ".kb/assets"],
-    digest: graphDigest(yield* storeSnapshot(path)),
+    digest: graphDigest(copied.nodes),
     root: canonical,
     backend,
     fingerprint: copied.fingerprint,
-    nodes: copied.nodes,
+    nodes: copied.nodes.length,
     at,
   };
   // The manifest last: until it is written, the directory is not a backup.

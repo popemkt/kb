@@ -4,8 +4,8 @@
  * registers. A promise one scene keeps and another breaks goes red.
  *
  * - disposing leaves no live renderer, no loop and no canvas;
- * - a hidden scene draws nothing;
- * - under reduced motion no animation loop runs;
+ * - a hidden scene draws nothing, and asks for no frames;
+ * - under reduced motion no animation loop runs, three's own included;
  * - the device pixel ratio never exceeds 2, whatever the display's;
  * - a scene whose start fails gives its stage back.
  *
@@ -29,7 +29,7 @@ import type { SceneHandle } from "@kb/scene";
 // package's stand-ins, so a value import here would load the module its own
 // mock factory is waiting on. The classes are read when a test runs.
 import type { Object3D } from "three/webgpu";
-import { fakeCanvasContexts, gpu, renders, type FakeRenderer } from "./fake-gpu";
+import { asksForFrames, fakeCanvasContexts, gpu, renders, type FakeRenderer } from "./fake-gpu";
 
 /** How one registered scene mounts on a host element. */
 export type SceneMount = (host: HTMLElement, reducedMotion: boolean) => Promise<SceneHandle>;
@@ -139,7 +139,7 @@ function disposalPromises(mount: SceneMount, host: StageHost): void {
     tickLoop(renderer, 3);
     scene.dispose();
     expect(gpu.live.has(renderer)).toBe(false);
-    expect(renderer.loop).toBeNull();
+    expect(asksForFrames(renderer)).toBe(false);
     expect(el.querySelector("canvas")).toBeNull();
     const drawn = renders(renderer);
     flushFrames();
@@ -156,6 +156,11 @@ function disposalPromises(mount: SceneMount, host: StageHost): void {
     await expect(mount(host(), false)).rejects.toThrow("shader compile failed");
     expect(gpu.live.size).toBe(before);
   });
+
+  it("says 3D needs a GPU where there is none", async () => {
+    gpu.none = true;
+    await expect(mount(host(), false)).rejects.toThrow(/needs a GPU/);
+  });
 }
 
 /** A running scene draws only while shown, holds still under reduced motion, and caps its pixel ratio. */
@@ -167,7 +172,7 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
     flushFrames();
     tickLoop(renderer, 3);
     scene.setRunning(false);
-    expect(renderer.loop).toBeNull();
+    expect(asksForFrames(renderer)).toBe(false);
     const drawn = renders(renderer);
     scene.resize(640, 480);
     flushFrames();
@@ -183,13 +188,33 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
     flushFrames();
     scene.setReducedMotion(true);
     flushFrames();
-    expect(renderer.loop).toBeNull();
+    expect(asksForFrames(renderer)).toBe(false);
     // A change draws a still, once, and starts nothing.
     const drawn = renders(renderer);
     scene.resize(700, 500);
     flushFrames();
-    expect(renderer.loop).toBeNull();
+    expect(asksForFrames(renderer)).toBe(false);
     expect(renders(renderer) - drawn).toBeLessThanOrEqual(1);
+    scene.dispose();
+  });
+
+  it("draws no still again when it is run again unchanged, and what changed meanwhile once", async () => {
+    const scene = await mount(host(), true);
+    const renderer = latest();
+    scene.setRunning(true);
+    flushFrames();
+    const drawn = renders(renderer);
+    scene.setRunning(false);
+    scene.setRunning(true);
+    flushFrames();
+    expect(renders(renderer)).toBe(drawn);
+    scene.setRunning(false);
+    scene.resize(700, 500);
+    flushFrames();
+    expect(renders(renderer)).toBe(drawn);
+    scene.setRunning(true);
+    flushFrames();
+    expect(renders(renderer)).toBe(drawn + 1);
     scene.dispose();
   });
 
@@ -198,7 +223,7 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
     const renderer = latest();
     scene.setRunning(true);
     flushFrames();
-    expect(renderer.loop).toBeNull();
+    expect(asksForFrames(renderer)).toBe(false);
     scene.dispose();
   });
 
@@ -214,9 +239,12 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
   });
 }
 
+/** The first scene a file mounts loads three with it: seconds on a host running every suite at once. */
+const SCENE_MS = 60_000;
+
 /** Hold every scene in `scenes` to the contract, each under its name. */
 export function sceneContract(scenes: readonly (readonly [string, SceneMount])[]): void {
-  describe("scene contract", () => {
+  describe("scene contract", { timeout: SCENE_MS }, () => {
     let installed: ReturnType<typeof installWindow> | undefined;
     const hosts: HTMLElement[] = [];
 
@@ -226,6 +254,7 @@ export function sceneContract(scenes: readonly (readonly [string, SceneMount])[]
     afterAll(() => installed?.restore());
     afterEach(() => {
       gpu.failRender = false;
+      gpu.none = false;
       frameQueue = [];
       for (const el of hosts.splice(0)) el.remove();
     });

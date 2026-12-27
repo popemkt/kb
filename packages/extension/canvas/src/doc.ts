@@ -119,7 +119,7 @@ export interface CanvasNodeBase {
    * Whether the item is held where it is: no act that takes items — a
    * drag, a nudge, a turn or a scale, a resize, an arrangement, a group,
    * delete — takes it, and neither a marquee nor select-all gathers it
-   * (`./membership.ts` `freeItems`). It is still pressed, inspected and
+   * (`./free-items.ts` `freeItems`). It is still pressed, inspected and
    * unlocked, and rides with a frame that holds it. Written only when set.
    */
   locked?: boolean;
@@ -737,6 +737,14 @@ export function withElevation<N extends CanvasNode>(node: N, z: number): N {
 /** How far an item rises from its base: 0, flat, when it has no depth (or a negative one). */
 export function canvasDepth(node: CanvasNode): number {
   return Math.max(0, node.depth ?? 0);
+}
+
+/**
+ * Whether `node` fills its box: anything but a line lying flat, which is only
+ * its stroke. What has no surface shows no box round it and casts no shadow.
+ */
+export function hasSurface(node: CanvasNode): boolean {
+  return !isPathNode(node) || canvasDepth(node) > 0;
 }
 
 /** `node` extruded to `depth` (never below 0); flat again, it carries no `depth`. */

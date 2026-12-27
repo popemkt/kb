@@ -37,6 +37,8 @@ export interface FrameRowsInput {
   rowIds?: readonly string[];
   /** Pages revealed in a paginating view (1 = first page). Default 1. */
   pages?: number;
+  /** The rows drawn whatever page they fall on, by id: those a person just made. Default none. */
+  made?: Pick<ReadonlySet<string>, "has">;
   /** The day a calendar is open at (DESIGN-UI.md → Calendar); it shows no day without one. */
   day?: string;
 }
@@ -53,7 +55,7 @@ export interface FrameRows {
    * for a view without groups, and for a query's results, which do not move.
    */
   steps: ReadonlyMap<string, GroupSteps>;
-  /** Rows actually rendered — pagination applied for a paginating view. */
+  /** Rows actually rendered — pagination applied for a paginating view, and the rows just `made` past it. */
   rendered: OutlineNode[];
   hasMore: boolean;
 }
@@ -114,6 +116,7 @@ export function frameRows({
   view,
   rowIds,
   pages,
+  made,
   day,
 }: FrameRowsInput): FrameRows {
   const frame = nodes.get(frameId);
@@ -138,7 +141,10 @@ export function frameRows({
   // Pages, not an absolute row count: a pagesize change re-derives the limit
   // instead of leaving a stale reveal count behind.
   const limit = params.pagesize === undefined ? null : params.pagesize * Math.max(1, pages ?? 1);
-  const rendered = limit === null ? ordered : ordered.slice(0, limit);
+  const rendered =
+    limit === null
+      ? ordered
+      : ordered.filter((row, at) => at < limit || made?.has(row.id) === true);
 
   return {
     ordered,
@@ -146,6 +152,6 @@ export function frameRows({
     groupFieldId: grouping?.groupFieldId ?? null,
     steps: grouping?.steps ?? new Map(),
     rendered,
-    hasMore: limit !== null && ordered.length > limit,
+    hasMore: ordered.length > rendered.length,
   };
 }

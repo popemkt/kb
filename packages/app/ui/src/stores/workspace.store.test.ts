@@ -6,9 +6,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutView, layoutPanes, type LayoutTree } from "@kb/views";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
+import type * as Runtime from "@/session/runtime";
 
 const invoke = vi.fn();
-vi.mock("@/session/runtime", () => ({
+vi.mock("@/session/runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof Runtime>()),
   invoke: (id: string, input: unknown) => invoke(id, input),
   invokeLocal: ({ id, input }: { id: string; input: unknown }) => invoke(id, input),
   commitLocal: async ({ id, input }: { id: string; input: unknown }) => ({

@@ -1,0 +1,8 @@
+{
+  "reason": "A paste is one entry of the page's undo history (274 bytes measured): the write that adds a tree records what takes it back, with the empty row it was made in.",
+  "raise": {
+    "page-eager": {
+      "bytes": 300
+    }
+  }
+}

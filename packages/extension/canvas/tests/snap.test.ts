@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   IDENTITY,
   snapCanvasMove,
+  snapCanvasPoint,
   snapPrecise,
   snapToSurface,
   stillAbout,
@@ -31,6 +32,20 @@ it("names the alignment it snapped to on each axis it snapped", () => {
     { axis: "x", pos: 203 },
     { axis: "y", pos: 0 },
   ]);
+});
+it("snaps a point to the edges and centres of other items, and leaves one that is not near them", () => {
+  const others = [node("b", 200)];
+  expect(snapCanvasPoint({ x: 203, y: 28 }, others, 1)).toEqual({
+    at: { x: 200, y: 30 },
+    guides: [
+      { axis: "x", pos: 200 },
+      { axis: "y", pos: 30 },
+    ],
+  });
+  expect(snapCanvasPoint({ x: 220, y: 90 }, others, 1)).toEqual({
+    at: { x: 220, y: 90 },
+    guides: [],
+  });
 });
 /** A transform about the origin that only moves, along the canvas's axes or `axes`. */
 const moveBy = (move: CanvasVec, axes = IDENTITY): CanvasTransform => ({

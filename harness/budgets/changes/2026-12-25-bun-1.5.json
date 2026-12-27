@@ -1,0 +1,8 @@
+{
+  "reason": "Bun 1.5 prints the same eager graph 5,308 bytes larger than 1.4.2 did, measured over one tree with both; no module was added.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 5308
+    }
+  }
+}

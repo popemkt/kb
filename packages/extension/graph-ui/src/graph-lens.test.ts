@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
-import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
-import { DatascriptIndex } from "@kb/ui-test-kit";
+import { derivedWith, type EdnRunner, UNTAGGED_COLOR } from "@kb/ui-sdk";
+import { GraphIndex } from "@kb/ui-test-kit";
 import {
   buildTreeForest,
+  ALL_EDGE_KINDS,
   DEFAULT_EDGE_KINDS,
   DEFAULT_MAX_NODES,
   type LensPerspective,
@@ -25,8 +26,8 @@ import {
 } from "./graph-lens.ts";
 
 /** The datalog of `nodes`, read as the page reads its query answers. */
-function runOver(nodes: ConstructorParameters<typeof DatascriptIndex>[0]): EdnRunner {
-  const index = new DatascriptIndex(nodes, { derived: derivedWith({}) });
+function runOver(nodes: ConstructorParameters<typeof GraphIndex>[0]): EdnRunner {
+  const index = new GraphIndex(nodes, { derived: derivedWith({}) });
   return (edn) => index.runDatalog(edn);
 }
 
@@ -106,13 +107,9 @@ function baseGraph(): WireNode[] {
     }),
     node({
       id: GRAPH_IDS.lensAllMentions,
-      text: "All mentions",
+      text: "All connections",
       props: {
         [SYSTEM_IDS.viewField]: [{ t: "ref", v: "sys.view.graph.force2d" }],
-        [GRAPH_IDS.lensEdgeKindsField]: [
-          { t: "str", v: "mention" },
-          { t: "str", v: "child" },
-        ],
       },
     }),
   ];
@@ -121,7 +118,7 @@ function baseGraph(): WireNode[] {
 function perspective(patch: Partial<LensPerspective> = {}): LensPerspective {
   return {
     id: GRAPH_IDS.lensAllMentions,
-    label: "All mentions",
+    label: "All connections",
     query: "",
     renderer: "sys.view.graph.force2d",
     colorBy: "tag",
@@ -150,12 +147,13 @@ function perspective(patch: Partial<LensPerspective> = {}): LensPerspective {
 describe("parsePerspective / listPerspectiveNodes", () => {
   it("lists the view nodes whose view is a renderer, and applies defaults", () => {
     const nodes = baseGraph();
-    const listed = listPerspectiveNodes(runOver(nodes), nodes);
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const listed = listPerspectiveNodes(runOver(nodes), byId);
     expect(listed.map((n) => n.id)).toEqual([GRAPH_IDS.lensAllMentions]);
-    expect(listPerspectiveNodes(() => [], nodes)).toEqual([]);
+    expect(listPerspectiveNodes(() => [], byId)).toEqual([]);
     const p = parsePerspective(present(listed[0], "listed perspective"));
     expect(p.renderer).toBe("sys.view.graph.force2d");
-    expect(p.edgeKinds).toEqual(["mention", "child"]);
+    expect(p.edgeKinds).toEqual(DEFAULT_EDGE_KINDS);
     expect(p.colorBy).toBe("tag");
     expect(p.sizeBy).toBe("degree");
     expect(p.maxNodes).toBe(500);
@@ -172,13 +170,14 @@ describe("extractLensGraph", () => {
     nodes = baseGraph();
   });
 
-  it("includes mention + child edges by default", () => {
+  it("draws mentions, containment and typed relations by default, and no tag as a link", () => {
     const run = runOver(nodes);
     const g = extractLensGraph(run, nodes, perspective());
     const kinds = new Set(g.edges.map((e) => e.kind));
     expect(kinds.has("mention")).toBe(true);
     expect(kinds.has("child")).toBe(true);
-    expect(kinds.has("ref-prop")).toBe(false);
+    expect(kinds.has("prop:field.depends")).toBe(true);
+    expect(kinds.has("prop:sys.f.type")).toBe(false);
     expect(g.edges).toContainEqual({
       source: "n.a",
       target: "n.b",
@@ -219,16 +218,41 @@ describe("extractLensGraph", () => {
       run,
       nodes,
       perspective({
-        edgeKinds: ["mention", "child", "ref-prop"],
+        edgeKinds: [...ALL_EDGE_KINDS],
         traceFrom: "n.a1",
         traceTo: "n.c",
       }),
     );
     // n.a1 ← n.a → n.b → n.c, ends included, and the tag n.a and n.b carry: a node like any.
     expect(traced.nodes.map((n) => n.id)).toEqual(["n.a", "n.a1", "n.b", "n.c", "tag.todo"]);
-    const none = extractLensGraph(run, nodes, perspective({ traceFrom: "n.a", traceTo: "n.c" }));
+    const none = extractLensGraph(
+      run,
+      nodes,
+      perspective({ edgeKinds: ["mention", "child"], traceFrom: "n.a", traceTo: "n.c" }),
+    );
     // Under mentions and children alone nothing reaches n.c: no path, no nodes.
     expect(none.nodes).toEqual([]);
+  });
+
+  it("a hop bound walks from its focus among what the query names, though it does not name the focus", () => {
+    const run = runOver(nodes);
+    const near = perspective({ hops: 1, edgeKinds: ["mention", "child", "ref-prop"] });
+    const ids = (patch: Partial<LensPerspective>) =>
+      extractLensGraph(run, nodes, { ...near, ...patch }).nodes.map((n) => n.id);
+    const query =
+      '[:find ?id :where [?n :node/id ?id] [?n :f/sys.f.type ?t] [?t :node/id "tag.todo"]]';
+    expect(ids({ focus: "n.c", query })).toEqual(["n.b", "n.c"]);
+    expect(ids({ focus: "n.gone", query })).toEqual([]);
+  });
+
+  it("a saved trace is drawn whole, whatever the hop bound of the graph it was traced in", () => {
+    const run = runOver(nodes);
+    const traced = perspective({ focus: "n.c", hops: 1, traceFrom: "n.a1", traceTo: "n.b" });
+    expect(extractLensGraph(run, nodes, traced).nodes.map((n) => n.id)).toEqual([
+      "n.a",
+      "n.a1",
+      "n.b",
+    ]);
   });
 
   it("a saved trace from a node the graph elides starts there, as the server's trace does", () => {
@@ -333,6 +357,21 @@ describe("extractLensGraph", () => {
       "n.a",
     );
     expect(firstTagOf(a, byId)?.id).toBe("tag.todo");
+  });
+
+  it("groups a node by a deleted tag only when it has no other, and in no tag's colour", () => {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const a = present(byId.get("n.a"), "n.a");
+    const typed = (...tags: string[]): WireNode => ({
+      ...a,
+      props: { ...a.props, [SYSTEM_IDS.typeField]: tags.map((v) => ({ t: "ref", v })) },
+    });
+    expect(firstTagOf(typed("tag.gone", "tag.todo"), byId)?.id).toBe("tag.todo");
+    expect(firstTagOf(typed("tag.gone"), byId)).toEqual({
+      id: "tag.gone",
+      color: UNTAGGED_COLOR,
+    });
+    expect(firstTagOf(typed(), byId)).toBeNull();
   });
 
   it("resolveClusterKey covers none / parent / tag / prop", () => {

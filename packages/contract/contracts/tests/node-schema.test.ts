@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
-import { KbNodeSchema, PropValueSchema, nodeParseOptions } from "@kb/model";
+import fc from "fast-check";
+import { decodeStoredNode, KbNodeSchema, PropValueSchema } from "@kb/model";
 import { WireNodeSchema } from "../src/protocol.ts";
 
 const at = "2026-01-01T00:00:00.000Z";
@@ -55,7 +56,7 @@ describe("PropValueSchema discriminant", () => {
       createdAt: at,
       updatedAt: at,
     };
-    const decoded = Schema.decodeUnknownSync(KbNodeSchema, nodeParseOptions)(node);
+    const decoded = Schema.decodeUnknownSync(KbNodeSchema)(node);
     expect(WireNodeSchema.parse(decoded)).toMatchObject({ id: "n.1" });
   });
 
@@ -68,6 +69,56 @@ describe("PropValueSchema discriminant", () => {
       createdAt: at,
       updatedAt: at,
     };
-    expect(() => Schema.decodeUnknownSync(KbNodeSchema, nodeParseOptions)(node)).toThrow();
+    expect(() => Schema.decodeUnknownSync(KbNodeSchema)(node)).toThrow();
+  });
+});
+
+describe("a node as the wire carries it", () => {
+  /** A key a later kb wrote, on a node or on one of its values. */
+  const later = fc
+    .option(fc.string(), { nil: undefined })
+    .map((v) => (v === undefined ? {} : { later: v }));
+  const value = fc
+    .tuple(
+      fc.oneof(
+        fc.record({ t: fc.constantFrom("str", "date", "ref"), v: fc.string() }),
+        fc.record({
+          t: fc.constant("num"),
+          // JSON has one zero.
+          v: fc.double({ noNaN: true, noDefaultInfinity: true }).filter((n) => !Object.is(n, -0)),
+        }),
+        fc.record({ t: fc.constant("bool"), v: fc.boolean() }),
+      ),
+      later,
+    )
+    .map(([base, extra]) => ({ ...extra, ...base }));
+  const stored = fc
+    .tuple(
+      fc.record(
+        {
+          updatedAt: fc.string(),
+          children: fc.array(fc.string(), { maxLength: 4 }),
+          props: fc.dictionary(
+            fc.string({ minLength: 1 }).filter((field) => field !== "__proto__"),
+            fc.array(value, { maxLength: 3 }),
+          ),
+          id: fc.string(),
+          order: fc.string({ minLength: 1 }),
+          text: fc.string(),
+          createdAt: fc.string(),
+        },
+        { requiredKeys: ["id", "text", "props", "children", "createdAt", "updatedAt"] },
+      ),
+      later,
+    )
+    .map(([node, extra]) => decodeStoredNode({ ...extra, ...node }));
+
+  test("is the node as a store holds it, every key of it, a later kb's too", () => {
+    fc.assert(
+      fc.property(stored, (node) => {
+        const sent: unknown = JSON.parse(JSON.stringify(node));
+        expect(WireNodeSchema.parse(sent)).toEqual(node);
+      }),
+    );
   });
 });

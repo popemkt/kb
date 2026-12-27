@@ -179,13 +179,17 @@ describe("Settings", () => {
     }
   });
 
-  it("draws each setting's whole name, in Settings' own name column, wrapped where it must", () => {
+  it("draws every row's whole name in the page's one name column, wrapped where it must", () => {
     for (const part of SETTINGS_PARTS) {
       show(part);
+      // The page states the column; a field row reads it (`--kb-field-label`, `--kb-field-name-space`).
+      const columns = [...container.querySelectorAll(".kb-setting")];
+      expect(columns.map((el) => el.getAttribute("data-testid"))).toEqual(["settings-page"]);
+      for (const row of container.querySelectorAll("[data-field-row]")) {
+        expect(columns[0]?.contains(row)).toBe(true);
+      }
       for (const row of container.querySelectorAll("[data-setting]")) {
         const setting = row.getAttribute("data-setting") ?? "";
-        // The surface states its column; the field row reads it (`--kb-field-label`, `--kb-field-name-space`).
-        expect(row.classList.contains("kb-setting"), setting).toBe(true);
         const name = row.querySelector("[data-field-name] > span");
         expect(name?.getAttribute("style") ?? "", setting).toContain(
           "var(--kb-field-name-space, nowrap)",
@@ -202,6 +206,17 @@ describe("Settings", () => {
     expect(note(MOTION_FIELD_IDS.intensity)?.textContent).toBe("bold · set here");
     expect(note(MOTION_FIELD_IDS.style)?.getAttribute("data-motion-source")).toBe("default");
     expect(note(MOTION_FIELD_IDS.style)?.textContent).toMatch(/^unset here · \S+ by default$/);
+  });
+
+  it("draws text contrast beside the theme, by its name alone", () => {
+    show("appearance");
+    const rows = [...section("theme").querySelectorAll("[data-setting]")];
+    expect(rows.map((row) => row.getAttribute("data-setting"))).toEqual([
+      SYSTEM_IDS.designSystemField,
+      SYSTEM_IDS.textContrastField,
+    ]);
+    expect(rows[1]?.children).toHaveLength(1);
+    expect(rows[1]?.querySelector("[data-field-name]")?.textContent).toBe("text contrast");
   });
 
   it("says what is in force for a page-head setting core's node leaves unset", () => {

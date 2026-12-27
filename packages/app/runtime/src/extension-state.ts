@@ -14,6 +14,8 @@ export interface RootExtensionState {
   readonly root: string;
   readonly fingerprint: string;
   selection?: Effect.Effect<RootSelection>;
+  /** The installed trees found whole, by file-set hash: each one's directory, and where its files stood when they were checked. */
+  readonly trees: Map<string, { readonly at: string; readonly dir: string }>;
   readonly closures: Map<
     string,
     Effect.Effect<Effect.Success<ReturnType<typeof readClosures>>, never, FileSystem>
@@ -23,7 +25,7 @@ const states = new Map<string, RootExtensionState>();
 export function rootExtensionState(root: string, fingerprint: string): RootExtensionState {
   let held = states.get(root);
   if (held === undefined || held.fingerprint !== fingerprint) {
-    held = { root, fingerprint, closures: new Map() };
+    held = { root, fingerprint, trees: new Map(), closures: new Map() };
     states.set(root, held);
   }
   return held;

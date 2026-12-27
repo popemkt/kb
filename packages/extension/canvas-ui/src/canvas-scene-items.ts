@@ -49,6 +49,8 @@ import {
   boxFrame,
   boxToWorld,
   canvasDepth,
+  canvasElevation,
+  hasSurface,
   faceShare,
   faceStands,
   facesCamera,
@@ -200,16 +202,16 @@ function fingerprint(text: string): number {
 /** What a face shows, as a version: changes exactly when it must be repainted (size aside). */
 function faceVersion(face: CardFace, selected: boolean): string {
   const mark = selected ? "s" : "-";
-  const look = "style" in face ? fingerprint(JSON.stringify(face.style)) : 0;
+  const look = fingerprint(JSON.stringify(face.style));
   switch (face.kind) {
     case "note":
-      return `n${mark}${look}${fingerprint(face.text)}${face.tags.map((t) => `|${t.name}:${t.color}`).join("")}`;
+      return `n${mark}${look}${fingerprint(face.text)}${face.tags.map((t) => `|${t.name}:${t.state}:${t.color}`).join("")}`;
     case "shape":
       return `s${mark}${look}${face.item.shape}:${fingerprint(face.label)}`;
     case "text":
       return `t${mark}${look}${fingerprint(face.text)}`;
     case "image":
-      return `i${mark}${face.picture.state}:${face.src}`;
+      return `i${mark}${look}${face.picture.state}:${face.src}`;
     case "group":
       return `g${mark}${look}${fingerprint(face.label)}`;
     case "link":
@@ -218,9 +220,8 @@ function faceVersion(face: CardFace, selected: boolean): string {
       const { points, closed, fromHead, toHead } = face.path;
       return `p${mark}${look}${fingerprint(JSON.stringify([points, closed, fromHead, toHead]))}`;
     }
-    case "missing":
-    case "other":
-      return `${face.kind}${mark}${fingerprint(face.label)}`;
+    case "bare":
+      return `b${mark}${look}${fingerprint(face.says.words)}`;
     default:
       return "";
   }
@@ -317,6 +318,8 @@ export class ItemLayer {
   private readonly turn = new Matrix4();
   /** Which way the camera looks, which a flat billboard faces. */
   private axes: CanvasAxes = TOP_AXES;
+  /** The nodes the cards show, as the last sync gave them. */
+  private nodes: CanvasSceneContent["nodes"] = new Map();
   private repaint: ReturnType<typeof setTimeout> | null = null;
   private readonly wake: () => void;
   order: readonly string[] = [];
@@ -348,6 +351,7 @@ export class ItemLayer {
   }
 
   sync(content: CanvasSceneContent): void {
+    this.nodes = content.nodes;
     const items = paintOrder(content.doc.nodes);
     const clips = itemClips(content.doc.nodes);
     const seen = new Set<string>();
@@ -446,13 +450,18 @@ export class ItemLayer {
     this.stale.delete(entry);
   }
 
-  /** The picture at `src` loaded or proved missing: each face showing it is painted with it now. */
+  /**
+   * The picture at `src` loaded or proved missing: what each item waiting for
+   * it shows is worked out again (`cardFaceOf`) and painted now, so one whose
+   * picture is missing says so.
+   */
   private pictureSettled(src: string): void {
     for (const entry of this.items.values()) {
-      const { face, selected } = entry.shows;
-      if (face.kind !== "image" || face.src !== src) continue;
-      entry.shows = { face: { ...face, picture: this.pictures.get(src) }, selected };
-      this.paint(entry, faceVersion(entry.shows.face, selected));
+      const { face: waiting, selected } = entry.shows;
+      if (waiting.kind !== "image" || waiting.src !== src) continue;
+      const face = cardFaceOf(entry.item, this.nodes, (at) => this.pictures.get(at));
+      entry.shows = { face, selected };
+      this.paint(entry, faceVersion(face, selected));
     }
     this.wake();
   }
@@ -661,11 +670,14 @@ export class ItemLayer {
           : over(look, tint, 0.75),
     );
     entry.edgeMaterial.linewidth = selected ? EDGE_WIDTH_SELECTED : EDGE_WIDTH;
-    entry.edges.visible = selected || !entry.edgesWhenSelected;
+    // A line is its stroke, on its face: no box is drawn round it, and it casts nothing (`hasSurface`).
+    const surface = hasSurface(item);
+    entry.edges.visible = surface && (selected || !entry.edgesWhenSelected);
     // A raised item or a solid casts its footprint on the floor below: larger and fainter the
     // higher; a turned one casts its footprint as seen from above (its own axes, flattened).
-    const lift = Math.max(0, origin.z);
-    entry.groundShadow.visible = lift > 0.5 || depth > 0;
+    // It stands as high as the document says, not as its place in the paint order lifts it.
+    const lift = Math.max(0, origin.z - (z - canvasElevation(item)));
+    entry.groundShadow.visible = surface && (lift > 0.5 || depth > 0);
     const spread = 1 + Math.min(0.6, lift / 800);
     const reach = (1 / (1 - SHADOW_INSET * 2)) * (depth > 0 ? 1.04 : 0.8) * spread;
     const [a, b, , d, e] = frame.matrix;

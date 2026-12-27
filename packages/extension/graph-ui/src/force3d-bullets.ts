@@ -12,7 +12,8 @@
  * over one screen pixel, so a bullet is sharp however near the camera is.
  *
  * The light is the one `shadeNode`, in the theme's surface (flat: a bullet
- * is the colour it was laid in, a dimmed one sinks into the ground). At rest
+ * is the colour it was laid in, a dimmed one sinks into the ground, and
+ * behind what is present, as a solid does). At rest
  * it carries no lift or glow — a bullet looks the same whatever its degree,
  * as it does in the outline — so its emphasis is its presence and the focus
  * swell (`nodeRadius`). A bullet is opaque where the outline's shows (its
@@ -68,7 +69,13 @@ import {
 import { linearFromSrgb, NODE_OPS, type TslNode } from "@kb/scene-gpu";
 import type { Force3dTopology } from "./force3d-emphasis";
 import { shadeNode } from "./force3d-light";
-import { baseRadius, nodeRadius, type NodeLayer, type NodeLayerInit } from "./force3d-nodes";
+import {
+  baseRadius,
+  nodeRadius,
+  standing,
+  type NodeLayer,
+  type NodeLayerInit,
+} from "./force3d-nodes";
 
 /** A bullet's box, as a multiple of its halo's radius. */
 const BOX_PER_HALO = BULLET_GEOMETRY.box / BULLET_HALO_RADIUS;
@@ -210,7 +217,7 @@ export function bulletLayer(init: NodeLayerInit): NodeLayer {
   let { palette } = init;
   const n = Math.max(1, topology.nodes.length);
   const place = new InstancedBufferAttribute(new Float32Array(n * 4), 4);
-  const presence = new InstancedBufferAttribute(new Float32Array(n), 1);
+  const dims = new InstancedBufferAttribute(new Float32Array(n), 1);
   const entries = entryAttributes(n);
   const base = new Float32Array(n);
   /** How far each bullet shows, as a share of its halo. */
@@ -224,11 +231,12 @@ export function bulletLayer(init: NodeLayerInit): NodeLayer {
   const glyphMap = canvasTexture(glyphs.canvas, "linear");
   let glyphVersion = -1;
 
-  const material = new SpriteNodeMaterial();
+  const material = new SpriteNodeMaterial({ alphaTest: 0.5, alphaToCoverage: true });
   const at = instancedDynamicBufferAttribute<"vec4">(place, "vec4");
-  const present = instancedDynamicBufferAttribute<"float">(presence, "float");
+  const presence = instancedDynamicBufferAttribute<"float">(dims, "float").pow(2);
   material.positionNode = at.xyz;
   material.scaleNode = at.w;
+  material.depthNode = standing(presence);
 
   const tableSize = uniform(new Vector2(1, 1));
   const { hue, shown, tableSamples } = bulletFragment({
@@ -246,7 +254,7 @@ export function bulletLayer(init: NodeLayerInit): NodeLayer {
       ink: vec3(colors.ink),
       key: float(1),
       rim: float(0),
-      presence: present.pow(2),
+      presence,
       glow: float(0),
       lift: float(0),
     },
@@ -254,8 +262,6 @@ export function bulletLayer(init: NodeLayerInit): NodeLayer {
     theme.scene.bloom !== null,
   );
   material.opacityNode = shown;
-  material.alphaTest = 0.5;
-  material.alphaToCoverage = true;
   const sprite = new Sprite(material);
   sprite.count = topology.nodes.length;
   sprite.frustumCulled = false;
@@ -311,7 +317,7 @@ export function bulletLayer(init: NodeLayerInit): NodeLayer {
     },
     update: (positions) => {
       const q = place.array;
-      const e = presence.array;
+      const e = dims.array;
       for (let i = 0; i < topology.nodes.length; i++) {
         q[i * 4] = positions[i * 3] ?? 0;
         q[i * 4 + 1] = positions[i * 3 + 1] ?? 0;
@@ -320,7 +326,7 @@ export function bulletLayer(init: NodeLayerInit): NodeLayer {
         e[i] = fades.dim.values[i] ?? 1;
       }
       place.needsUpdate = true;
-      presence.needsUpdate = true;
+      dims.needsUpdate = true;
     },
   };
 }

@@ -9,6 +9,7 @@ import { useUiStore } from "@/stores/ui.store";
  */
 export function ReloadChip() {
   const reload = useUiStore((s) => s.reload);
+  const reachable = useUiStore((s) => s.wsStatus === "open");
   if (reload === "none") return null;
   const words: Record<Exclude<ReloadState, "none">, string> = {
     waiting: "kb was updated · reloads when you pause",
@@ -24,11 +25,17 @@ export function ReloadChip() {
       {reload === "reloading" ? null : (
         <button
           type="button"
+          // A reload with no server to load from would lose the page.
+          disabled={!reachable}
           // Pressed, it leaves the caret where it is, so the reload carries it.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => reloadNow()}
-          title="Reload into the new version now. Where you are is kept."
-          className="rounded-full px-1.5 text-label text-foreground/75 transition-colors hover:bg-foreground/[0.08] hover:text-foreground/90"
+          title={
+            reachable
+              ? "Reload into the new version now. Where you are is kept."
+              : "kb is not reachable"
+          }
+          className="rounded-full px-1.5 text-label text-muted-foreground transition-colors enabled:hover:bg-foreground/[0.08] enabled:hover:text-foreground disabled:kb-idle"
         >
           Reload now
         </button>

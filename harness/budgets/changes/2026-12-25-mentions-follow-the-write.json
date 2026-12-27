@@ -1,0 +1,6 @@
+{
+  "reason": "The unlinked mentions of the page's node are carried from one graph to the next. The references section is on the first screen, so it is eager.",
+  "raise": {
+    "page-eager": { "bytes": 400 }
+  }
+}

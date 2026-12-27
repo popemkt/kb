@@ -48,7 +48,7 @@ env:
 jobs:
   plan:
     # The plan times each package's tests, so it runs on the shards' runner.
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -58,10 +58,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Plan shards
         id: plan
@@ -73,10 +71,14 @@ jobs:
 
   shard:
     needs: plan
-    runs-on: macos-15
-    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
     strategy:
       fail-fast: false
+      # The account runs 20 jobs at once and one Validate run asks for up to
+      # 17, so the shards take the three it leaves: no pull request waits for
+      # them, and nothing waits for this run.
+      max-parallel: 3
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     name: shard (${{ matrix.shard.name }})
@@ -87,10 +89,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Set up
+        uses: ./.github/actions/setup
 
       # The baseline the last run on this branch saved, else the default
       # branch's: the key itself never exists yet (one per run), so the
@@ -125,7 +125,7 @@ jobs:
   report:
     needs: [plan, shard]
     if: always() && needs.plan.result == 'success'
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -133,10 +133,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Download shard reports
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

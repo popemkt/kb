@@ -11,12 +11,13 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@jitl/quickjs-singlefile-browser-release-sync": "catalog:",
     "@kb/sandbox": "workspace:*",
     "effect": "catalog:",
     "quickjs-emscripten-core": "catalog:"
   },
   "devDependencies": {
+    "@jitl/quickjs-singlefile-browser-release-sync": "catalog:",
+    "@jitl/quickjs-wasmfile-release-sync": "catalog:",
     "@kb/test-kit": "workspace:*",
     "@types/bun": "catalog:"
   },

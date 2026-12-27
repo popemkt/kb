@@ -21,7 +21,7 @@ import {
   type CapturePlanner,
   type KbContext,
 } from "@kb/contracts";
-import { domainError, present, type KbNode } from "@kb/model";
+import { domainError, present, StoreState, type KbNode } from "@kb/model";
 import { daysExtension } from "@kb/days";
 import { coreExtension, nodeAddEffect, nodeAddTreeEffect } from "@kb/operations";
 import { definePlugin, makeKernel, type Kernel } from "@kb/plugin";
@@ -79,10 +79,10 @@ const PLACE: KbNode = {
 };
 
 /** A target that answers `place`, making it the first time. */
-const placeTarget: CapturePlanner = (nodes) =>
+const placeTarget: CapturePlanner = (stored) =>
   Effect.succeed({
     parent: PLACE.id,
-    upserts: nodes.some((node) => node.id === PLACE.id) ? [] : [PLACE],
+    upserts: stored.has(PLACE.id) ? [] : [PLACE],
   });
 
 /** A target that refuses, so a call that asks it fails. */
@@ -186,7 +186,8 @@ function registryWith(days: CapturePlanner | null): Kernel {
   return kernel;
 }
 
-const answer = (kernel: Kernel) => Effect.runPromise(kernelCaptureTarget(kernel)([]));
+const answer = (kernel: Kernel) =>
+  Effect.runPromise(kernelCaptureTarget(kernel)(StoreState.of([])));
 
 describe("the registry's ui.capture-target", () => {
   test("core's default answers the top level, with nothing to make", async () => {

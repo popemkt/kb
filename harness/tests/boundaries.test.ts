@@ -7,6 +7,8 @@ import {
   isTestWorldDevDependency,
   layerSanction,
   matrixViolation,
+  STANDALONE,
+  standaloneViolation,
   testMayImportTestWorld,
 } from "../src/constraints.ts";
 import { readFileSync } from "node:fs";
@@ -108,6 +110,25 @@ describe("boundaries", () => {
       }
     }
     expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  test("a package that stands alone reaches no other, from its tests either", () => {
+    // Red cases: `import { own } from "@kb/model"` in packages/domain/datalog/src/own.ts,
+    // or `"@kb/test-kit": "workspace:*"` in the package's devDependencies.
+    const imported = importEdges().map((edge) => ({ ...edge, at: edge.file }));
+    const declared = declaredEdges().map((edge) => ({ ...edge, at: "manifest" }));
+    const violations = [...imported, ...declared].flatMap(({ source, target, at }) => {
+      const problem = standaloneViolation(source, target);
+      return problem === undefined ? [] : [`${problem}  [${at}]`];
+    });
+    expect(violations, violations.join("\n")).toEqual([]);
+    expect(standaloneViolation("@kb/datalog", "@kb/test-kit")).toContain("@kb/datalog -> ");
+    expect(standaloneViolation("@kb/query", "@kb/datalog")).toBeUndefined();
+  });
+
+  test("every package said to stand alone is in the workspace", () => {
+    const missing = Object.keys(STANDALONE).filter((name) => !axesOf.has(name));
+    expect(missing, missing.join("\n")).toEqual([]);
   });
 
   test("the declared package graph has no cycle", () => {

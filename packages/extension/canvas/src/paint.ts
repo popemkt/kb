@@ -8,9 +8,19 @@
  * canvas and the 3D scene read only this, so a look means one thing in both,
  * and the look contract holds them to it.
  */
-import { isGroupNode, isPathNode, isShapeNode, type CanvasEdge, type CanvasNode } from "./doc.ts";
+import { DELETED, type RefState } from "@kb/model";
+import {
+  isFileNode,
+  isGroupNode,
+  isKbNode,
+  isPathNode,
+  isPictureFile,
+  isShapeNode,
+  type CanvasEdge,
+  type CanvasNode,
+} from "./doc.ts";
 import { isOpenLine } from "./paths.ts";
-import { drawsGround, ownsWords, styleOf, type CanvasPaint } from "./style.ts";
+import { drawsGround, ownsWords, styleOf, type CanvasPaint, type CanvasStyle } from "./style.ts";
 import type {
   CanvasAlign,
   CanvasDash,
@@ -20,12 +30,17 @@ import type {
   CanvasVAlign,
 } from "./style-fields.ts";
 
-/** Where a tone's colour comes from: the page's ink or ground, the selection's primary, a paint. */
-export type ToneSource = "ink" | "ground" | "primary" | CanvasPaint;
+/** An ink words are set in: the page's own, or one of the two under it (DESIGN-UI.md → Design tokens → Inks). */
+type WordsInk = "ink" | "muted" | "faint";
+
+/** Where a tone's colour comes from: one of the page's inks or its ground, the selection's primary, a paint. */
+export type ToneSource = WordsInk | "ground" | "primary" | CanvasPaint;
 
 /** The design token each of the page's own tone sources is (a paint names its own). */
 export const TONE_TOKENS = {
   ink: "--foreground",
+  muted: "--muted-foreground",
+  faint: "--faint-foreground",
   ground: "--background",
   primary: "--primary",
 } as const satisfies { readonly [S in Extract<ToneSource, string>]: `--${string}` };
@@ -47,28 +62,29 @@ const tone = (of: ToneSource, amount = 1, over?: Tone): Tone =>
   over === undefined ? { of, amount } : { of, amount, over };
 
 /**
- * How much of the ink a kind takes where its paint names no colour, 0–1:
- * its outline (and the heads a line wears), the words it sets, and the
- * placeholder standing in for words it has not got.
+ * What a kind is drawn in where its paint names no colour: how much of the
+ * ink its outline takes (and the heads a line wears), 0–1, and the inks of
+ * the words it sets and of the placeholder standing in for words it has not
+ * got.
  */
 interface KindInks {
   readonly outline: number;
-  readonly words: number;
-  readonly hint: number;
+  readonly words: WordsInk;
+  readonly hint: WordsInk;
 }
 
 /** Each kind's inks (`KindInks`); a file, and a kind kb passes through unread, take `OTHER_INKS`. */
 const KIND_INKS: Readonly<Partial<Record<CanvasNode["type"], KindInks>>> = {
-  "kb-node": { outline: 0.12, words: 1, hint: 0.3 },
-  link: { outline: 0.12, words: 1, hint: 0.3 },
-  text: { outline: 0.12, words: 1, hint: 0.3 },
-  shape: { outline: 0.18, words: 0.85, hint: 0.25 },
+  "kb-node": { outline: 0.12, words: "ink", hint: "faint" },
+  link: { outline: 0.12, words: "ink", hint: "faint" },
+  text: { outline: 0.12, words: "ink", hint: "faint" },
+  shape: { outline: 0.18, words: "ink", hint: "faint" },
   // A frame's hairline stays firm enough to read when seen at a slant.
-  group: { outline: 0.24, words: 0.4, hint: 0.4 },
-  path: { outline: 0.6, words: 1, hint: 1 },
+  group: { outline: 0.24, words: "faint", hint: "faint" },
+  path: { outline: 0.6, words: "ink", hint: "faint" },
 };
 
-const OTHER_INKS: KindInks = { outline: 0.12, words: 0.4, hint: 0.4 };
+const OTHER_INKS: KindInks = { outline: 0.12, words: "faint", hint: "faint" };
 
 /** How much of its colour a semi fill washes over the ground. */
 const WASH = 0.14;
@@ -141,12 +157,34 @@ export interface CornerRadii {
 /** The corner radii in the default design system: what a painter with no document rounds by. */
 export const CORNER_RADII_FALLBACKS: CornerRadii = { radius: 18, shapeRadius: 8 };
 
+/** Whether an item is a card: anything but what is drawn on the page, a shape, a frame or a line. */
+const isCard = (item: CanvasNode): boolean =>
+  !isShapeNode(item) && !isGroupNode(item) && !isPathNode(item);
+
 /**
  * The radius an item's outline is rounded by in every projection
- * (`shapeOutline`): a shape's and a frame's, or a card's for any other item.
+ * (`shapeOutline`): a card's, or a shape's for what is drawn on the page.
  */
 export function cornerRadius(item: CanvasNode, radii: CornerRadii): number {
-  return isShapeNode(item) || isGroupNode(item) ? radii.shapeRadius : radii.radius;
+  return isCard(item) ? radii.radius : radii.shapeRadius;
+}
+
+/** How far a picture lies in from its card's edge, canvas units: inside the outline, which stays whole round it. */
+const PICTURE_INSET = 1;
+
+/** Where a picture lies in a card of this size, whose outline is rounded by `radius`: inside the outline, its corners rounded with it. */
+export function pictureBox(
+  { width, height }: { readonly width: number; readonly height: number },
+  radius: number,
+) {
+  const within = (length: number) => Math.max(0, length - 2 * PICTURE_INSET);
+  return {
+    x: PICTURE_INSET,
+    y: PICTURE_INSET,
+    width: within(width),
+    height: within(height),
+    radius: Math.max(0, radius - PICTURE_INSET),
+  };
 }
 
 /** The design system's face for each font (`--app-font*`). */
@@ -191,9 +229,8 @@ export interface WordsPaint {
   readonly valign: CanvasVAlign;
 }
 
-/** How an item's own ground and outline are drawn. */
+/** How an item's ground and outline are drawn. */
 export interface ChromePaint {
-  readonly fill: CanvasFill;
   /** What its ground is filled with; null for no ground (`fill: "none"`). */
   readonly ground: Tone | null;
   /** Null for no outline at all. */
@@ -202,12 +239,13 @@ export interface ChromePaint {
   readonly stroke: Tone;
   /** Whether its outline's ends and corners are round, as a line's are, or sharp, as a shape's. */
   readonly round: boolean;
+  /** Whether it stands off the page as a card, under a soft shadow; one with no ground casts none. */
+  readonly raised: boolean;
 }
 
 /** Everything a painter needs of an item's look. */
 export interface ItemPaint {
-  /** Null for an item that draws no ground of its own (`drawsGround`): a picture. */
-  readonly chrome: ChromePaint | null;
+  readonly chrome: ChromePaint;
   /** Null for an item whose words are not its own (`ownsWords`): a card's, a picture. */
   readonly words: WordsPaint | null;
   /** How long the heads its ends wear are (`pathHeads`); null for an item with no ends. */
@@ -230,9 +268,9 @@ function groundTone(fill: CanvasFill, color: CanvasPaint | undefined): Tone | nu
   }
 }
 
-/** The ink words are set in at `amount`: the fill's ground on a solid one, the ink otherwise. */
-function wordsTone(ground: Tone | null, fill: CanvasFill, amount: number): Tone {
-  return fill === "solid" && ground !== null ? tone("ground", amount, ground) : tone("ink", amount);
+/** The colour words are set in: the page's ground on a solid fill, their ink otherwise. */
+function wordsTone(fill: CanvasFill, ink: WordsInk): Tone {
+  return tone(fill === "solid" ? "ground" : ink);
 }
 
 /** How heavy `item`'s outline is at each size: a highlighter's stroke, a line's, or a shape's outline. */
@@ -241,9 +279,20 @@ function widthsOf(item: CanvasNode): { readonly [S in CanvasSize]: number } {
   return item.highlight === true ? HIGHLIGHT_WIDTHS : LINE_WIDTHS;
 }
 
+/**
+ * The looks an item's chrome is drawn in: its style's, or a plain card's
+ * where its style sets none (`drawsGround`): a picture's, a file's.
+ */
+function chromeLooks(item: CanvasNode): CanvasStyle {
+  const style = styleOf(item);
+  if (drawsGround(item)) return style;
+  const { color: _unread, ...looks } = style;
+  return { ...looks, fill: "semi", dash: "solid", size: "m" };
+}
+
 /** An item's look, as both projections paint it. */
 export function itemPaint(item: CanvasNode): ItemPaint {
-  const style = styleOf(item);
+  const style = chromeLooks(item);
   // A highlighter's stroke is wide and translucent, in yellow unless its paint names a colour.
   const highlight = isPathNode(item) && item.highlight === true;
   const color = style.color ?? (highlight ? HIGHLIGHT_COLOR : undefined);
@@ -259,7 +308,13 @@ export function itemPaint(item: CanvasNode): ItemPaint {
   const ground = groundTone(fill, color);
   const stroke = color === undefined ? tone("ink", inks.outline) : tone(color);
   return {
-    chrome: drawsGround(item) ? { fill, ground, outline, stroke, round: isPathNode(item) } : null,
+    chrome: {
+      ground,
+      outline,
+      stroke,
+      round: isPathNode(item),
+      raised: ground !== null && isCard(item),
+    },
     words: ownsWords(item)
       ? {
           step: TYPE_STEPS[style.size],
@@ -271,8 +326,32 @@ export function itemPaint(item: CanvasNode): ItemPaint {
       : null,
     heads: open ? { length: HEAD_LENGTHS[style.size] } : null,
     opacity: style.opacity * (highlight ? HIGHLIGHT_OPACITY : 1),
-    ink: { words: wordsTone(ground, fill, inks.words), hint: wordsTone(ground, fill, inks.hint) },
+    ink: { words: wordsTone(fill, inks.words), hint: wordsTone(fill, inks.hint) },
   };
+}
+
+/** What a card with nothing of its own to show says, and how. */
+export interface BarePaint {
+  readonly words: string;
+  readonly ink: Tone;
+  /** Of the node it stands for: `gone`, its words are struck through (DESIGN-UI.md → References to what is deleted). */
+  readonly state: RefState;
+}
+
+/**
+ * A card with nothing of its own to show, as every painter says it: one
+ * whose node is gone, a picture whose asset is, a file that is no picture,
+ * or a kind kb does not know. A canvas keeps no name of a node it shows, so
+ * a deleted one reads as the word that says so.
+ */
+export function barePaint(item: CanvasNode): BarePaint {
+  if (isKbNode(item)) {
+    return { words: DELETED, ink: wordsTone(chromeLooks(item).fill, "muted"), state: "gone" };
+  }
+  const { ink } = itemPaint(item);
+  const says = (words: string): BarePaint => ({ words, ink: ink.words, state: "live" });
+  if (!isFileNode(item)) return says(item.type);
+  return says(isPictureFile(item.file) ? "missing image" : item.file);
 }
 
 /** Everything a painter needs of an edge's look. */

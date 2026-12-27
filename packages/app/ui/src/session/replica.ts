@@ -23,10 +23,23 @@ export type SyncEvent =
 
 export type SyncPhase =
   | { readonly tag: "live" }
-  /** A `since(from)` is outstanding; a later gap from the same rev is the same question. */
-  | { readonly tag: "catching-up"; readonly from: number }
-  /** The server answered `snapshot-required`; only an installed snapshot leaves this. */
-  | { readonly tag: "awaiting-snapshot"; readonly fetching: boolean; readonly failures: number };
+  /**
+   * A `since(from)` is outstanding; a later gap from the same rev is the same
+   * question. `installed`: it was asked of the snapshot just installed at
+   * `from`, which is this socket's server's.
+   */
+  | { readonly tag: "catching-up"; readonly from: number; readonly installed: boolean }
+  /**
+   * The server answered `snapshot-required`; only an installed snapshot leaves
+   * this. `crossed`: a new socket said hello while the fetch was in flight, so
+   * what it brings may be the server's before it.
+   */
+  | {
+      readonly tag: "awaiting-snapshot";
+      readonly fetching: boolean;
+      readonly crossed: boolean;
+      readonly failures: number;
+    };
 
 /**
  * Where the machine's decisions land: the visible replica. `virtual`, the
@@ -34,6 +47,8 @@ export type SyncPhase =
  * comes with an apply that moved it and with every install.
  */
 export interface ReplicaView {
+  /** Whether what the page shows would still be an outline with `tx`, stored nodes all: every child there, under one parent. */
+  stands(tx: StoreTx): boolean;
   apply(tx: StoreTx, rev: number, virtual?: readonly KbNode[]): void;
   install(nodes: KbNode[], rev: number, virtual: readonly KbNode[]): void;
   /** The node as the replica shows it now, which for a held id is its local image. */
@@ -56,6 +71,13 @@ export class Hold {
 }
 
 const LIVE: SyncPhase = { tag: "live" };
+const NOTHING: StoreTx = { upserts: [], deletes: [] };
+const NOT_FETCHED = {
+  tag: "awaiting-snapshot",
+  fetching: false,
+  crossed: false,
+  failures: 0,
+} as const satisfies SyncPhase;
 const RETRY_INITIAL_MS = 500;
 const RETRY_MAX_MS = 10_000;
 
@@ -67,8 +89,9 @@ export class BrowserReplica {
   private readonly view: ReplicaView;
   private readonly link: () => ReplicaLink | null;
   /**
-   * What the visible replica takes from the events in hand, by id (`null`: it
-   * is gone), not yet applied. Each entry point applies it once, at its end.
+   * What the visible replica takes of the server image, by id (`null`: it is
+   * gone), not yet applied. Each entry point applies it once, at its end, all
+   * of it or, while it does not stand with what is held, none (`standing`).
    */
   private readonly taken = new Map<string, KbNode | null>();
   /** The rev the view was last given; a frame that changes nothing still moves it. */
@@ -122,13 +145,11 @@ export class BrowserReplica {
         if (awaiting === null) this.frame(event);
         return;
       case "hello":
-        if (awaiting !== null) this.fetch(awaiting);
-        else if (event.rev === this.rev) this.phase = LIVE;
-        // A new socket has no question outstanding, so a mismatch is always asked.
-        else this.ask();
+        this.greeted(event.rev);
         return;
       case "snapshot-required":
-        this.fetch(awaiting ?? { tag: "awaiting-snapshot", fetching: false, failures: 0 });
+        if (this.isInstalledHead(event.head)) this.phase = LIVE;
+        else this.fetch(awaiting ?? NOT_FETCHED);
         return;
       case "retry":
         if (awaiting !== null) this.fetch(awaiting);
@@ -139,7 +160,7 @@ export class BrowserReplica {
         this.link()?.retryAfter(Math.min(RETRY_INITIAL_MS * 2 ** awaiting.failures, RETRY_MAX_MS));
         return;
       case "snapshot":
-        if (awaiting !== null) this.install(event.snapshot);
+        if (awaiting !== null) this.install(event.snapshot, !awaiting.crossed);
         return;
       case "reconcile":
         if (awaiting === null && !this.asked()) this.ask();
@@ -147,6 +168,35 @@ export class BrowserReplica {
       // Exhaustive over SyncEvent['op']; switch-exhaustiveness-check guards it
       // no default
     }
+  }
+
+  /**
+   * A new socket, whose server is at `head`. It is asked `since` whatever the
+   * head: it has no question outstanding, and what commits between its hello
+   * and its reading `watch-tx` is sent to nobody. At this rev there may be
+   * nothing to answer, so no answer is awaited. A snapshot already awaited
+   * stays awaited: the fetch of one in flight may be answered by the server
+   * before this one.
+   * GAP [[01MAMTDBSGFZKFYBA1QNJ4B3SX]] a hello names no store, so another at this rev is taken for this one
+   */
+  private greeted(head: number): void {
+    if (this.phase.tag === "awaiting-snapshot") {
+      if (this.phase.fetching) this.phase = { ...this.phase, crossed: true };
+      else this.fetch(this.phase);
+      return;
+    }
+    this.ask();
+    if (head === this.rev) this.phase = LIVE;
+  }
+
+  /**
+   * Whether `snapshot-required` at `head` answers the `since` of a snapshot
+   * just installed at that head. A server whose log does not cover its store
+   * answers so for every rev up to its head until the next commit: another
+   * snapshot would be the same one, and asked about again.
+   */
+  private isInstalledHead(head: number): boolean {
+    return this.phase.tag === "catching-up" && this.phase.installed && head === this.rev;
   }
 
   /** Hold what a local write touched until its push settles. `into` is joined while unsettled. */
@@ -193,14 +243,23 @@ export class BrowserReplica {
     this.show(this.release(this.confirmedBy(this.rev)));
   }
 
-  private install(snapshot: GraphSnapshot): void {
+  /** `ofSocket`: the snapshot is this socket's server's, not one's before it. */
+  private install(snapshot: GraphSnapshot, ofSocket: boolean): void {
+    const known = [...this.server.keys(), ...this.taken.keys()];
     this.server.clear();
     for (const node of snapshot.nodes) this.server.set(node.id, node);
     this.virtual.clear();
     for (const id of snapshot.virtual ?? []) this.virtual.add(id);
-    this.virtualMoved = false;
+    this.virtualMoved = true;
     this.rev = snapshot.rev;
-    for (const hold of this.confirmedBy(this.rev)) this.holds.delete(hold);
+    this.phase = { tag: "catching-up", from: this.rev, installed: ofSocket };
+    // Frames were ignored while the snapshot was awaited; ask for any after it.
+    this.link()?.since(this.rev);
+    // The snapshot is all there is to take: nothing taken before it stands.
+    this.taken.clear();
+    this.show(this.release(this.confirmedBy(this.rev)));
+    this.show({ upserts: snapshot.nodes, deletes: known.filter((id) => !this.server.has(id)) });
+    if (this.standing() === null) return;
     const shown = new Map(this.server);
     for (const hold of this.holds) {
       for (const id of hold.ids) {
@@ -209,13 +268,10 @@ export class BrowserReplica {
         else shown.delete(id);
       }
     }
-    this.phase = { tag: "catching-up", from: this.rev };
-    // The snapshot is the whole visible replica: nothing taken before it stands.
     this.taken.clear();
     this.shownRev = this.rev;
+    this.virtualMoved = false;
     this.view.install(sortWireNodes([...shown.values()]), this.rev, this.virtualNodes());
-    // Frames were ignored while the snapshot was awaited; ask for any after it.
-    this.link()?.since(this.rev);
   }
 
   /** What `tx` does to the virtual set: a virtual frame is the set's; any other write takes its ids out. */
@@ -237,7 +293,7 @@ export class BrowserReplica {
 
   private fetch(awaiting: Extract<SyncPhase, { tag: "awaiting-snapshot" }>): void {
     if (awaiting.fetching) return;
-    this.phase = { ...awaiting, fetching: true };
+    this.phase = { ...awaiting, fetching: true, crossed: false };
     this.link()?.fetchSnapshot();
   }
 
@@ -246,7 +302,7 @@ export class BrowserReplica {
   }
 
   private ask(): void {
-    this.phase = { tag: "catching-up", from: this.rev };
+    this.phase = { tag: "catching-up", from: this.rev, installed: false };
     this.link()?.since(this.rev);
   }
 
@@ -280,19 +336,36 @@ export class BrowserReplica {
     for (const node of tx.upserts) this.taken.set(node.id, node);
   }
 
-  /** Apply what was taken, once; a later take of an id replaces an earlier one. */
-  private flush(): void {
-    if (this.taken.size === 0 && this.shownRev === this.rev) return;
+  /**
+   * What was taken, as one change to the page, but for what a write holds by
+   * now, whose release takes it again. Null while it does not stand with what
+   * is held: a row the person moved, and another writer moved too, would be
+   * under two parents, and no write over such an outline is taken. With
+   * nothing held the page becomes the server image, which stands.
+   */
+  private standing(): StoreTx | null {
     const upserts: KbNode[] = [];
     const deletes: string[] = [];
     for (const [id, node] of this.taken) {
+      if (this.isHeld(id)) continue;
       if (node === null) deletes.push(id);
       else upserts.push(node);
     }
-    this.taken.clear();
+    if (this.holds.size === 0) return { upserts, deletes };
+    const stored = upserts.filter((node) => !this.virtual.has(node.id));
+    return this.view.stands({ upserts: stored, deletes }) ? { upserts, deletes } : null;
+  }
+
+  /** Apply what was taken, once, if it stands; a later take of an id replaces an earlier one. */
+  private flush(): void {
+    const tx = this.taken.size === 0 ? NOTHING : this.standing();
+    if (tx !== null) this.taken.clear();
+    const change = tx ?? NOTHING;
+    const moved = this.shownRev !== this.rev || this.virtualMoved;
+    if (!moved && change.upserts.length + change.deletes.length === 0) return;
     this.shownRev = this.rev;
     const virtual = this.virtualMoved ? this.virtualNodes() : undefined;
     this.virtualMoved = false;
-    this.view.apply({ upserts, deletes }, this.rev, virtual);
+    this.view.apply(change, this.rev, virtual);
   }
 }

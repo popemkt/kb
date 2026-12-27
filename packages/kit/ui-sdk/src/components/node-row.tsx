@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { cn } from "../lib/cn";
 import { asInstance } from "../lib/dom";
 import { menuAnchor } from "../lib/menu-anchor";
+import { focusIsFree, takeFocus } from "../lib/page-keyboard";
 import { OutlineLine } from "./outline-line";
 
 export interface NodeRowProps {
@@ -15,12 +16,18 @@ export interface NodeRowProps {
    */
   inRange?: boolean;
   isActive?: boolean;
+  /** The row Tab stops at while none is selected: the one the keyboard was last on. */
+  isResting?: boolean;
+  /** Open or closed, for a row that can open; absent for one that cannot. */
+  isOpen?: boolean | undefined;
   /**
    * Row activation — click or Enter/Space. `SyntheticEvent`, not
    * `MouseEvent`: the keyboard path is the same activation, and the only
    * caller that reads the event asks `target === currentTarget`.
    */
   onRowClick?: (e: React.SyntheticEvent) => void;
+  /** What the row is to a screen reader: an item of its outline's tree, or a link to the node it names (`NodeLinkRow`). */
+  role?: "treeitem" | "link";
   bullet: React.ReactNode;
   /**
    * The row's one lead mark, a tag's box (`OutlineLine`'s `lead`): drawn
@@ -40,24 +47,47 @@ export interface NodeRowProps {
   instanceKey?: string;
 }
 
-const ROW_SELECTOR = '[data-node-row="true"]';
+/** What the selection can be on: a row, or a page's title. */
+const SELECTABLE = '[data-node-row="true"], [data-zoom-title="true"]';
 
 /**
  * What a row says of itself: selected (the head, or a row of the range),
- * edited, and, when it can be activated, its tree role and whether Tab
- * reaches it (the head and the row being edited only).
+ * edited, and, when it can be activated, its place in the tree and whether
+ * Tab reaches it (the head, the row being edited, and the resting one only).
+ * A link stands in no tree, so it has no level and is never selected.
  */
-function rowState(interactive: boolean, head: boolean, inRange: boolean, active: boolean) {
+function rowState({
+  interactive,
+  ...row
+}: { interactive: boolean } & Pick<
+  NodeRowProps,
+  "depth" | "isSelected" | "inRange" | "isActive" | "isResting" | "isOpen" | "role"
+>) {
+  const held = row.isSelected === true || row.isActive === true;
+  const marks = {
+    "data-selected": row.isSelected === true || row.inRange === true ? "true" : undefined,
+    "data-active": row.isActive === true ? "true" : undefined,
+  };
+  if (!interactive) return marks;
+  const reached = {
+    "aria-expanded": row.isOpen,
+    tabIndex: held || row.isResting === true ? 0 : -1,
+  };
+  if (row.role === "link") return { ...marks, ...reached, role: "link" };
   return {
-    "data-selected": head || inRange ? "true" : undefined,
-    "data-active": active ? "true" : undefined,
-    role: interactive ? "treeitem" : undefined,
-    "aria-selected": interactive ? head || inRange || active : undefined,
-    tabIndex: interactive ? (head || active ? 0 : -1) : undefined,
+    ...marks,
+    ...reached,
+    role: "treeitem",
+    "aria-level": row.depth + 1,
+    "aria-selected": held || row.inRange === true,
   };
 }
 
-/** Enter and Space activate the row, unless a nested editor or button is where they were pressed. */
+/**
+ * Enter and Space activate a row the selection is not on, unless a nested
+ * editor or button is where they were pressed. A selected row's keys are the
+ * selection's: activating it again would say nothing, and take them from it.
+ */
 function activatedByKeys(
   onRowClick: (e: React.SyntheticEvent) => void,
 ): (e: React.KeyboardEvent) => void {
@@ -86,7 +116,10 @@ export function NodeRow({
   isSelected = false,
   inRange = false,
   isActive = false,
+  isResting = false,
+  isOpen,
   onRowClick,
+  role = "treeitem",
   bullet,
   lead,
   content,
@@ -100,19 +133,18 @@ export function NodeRow({
   const holdsSelection = interactive && isSelected && !isActive;
   const drawnSelected = (isSelected || inRange) && !isActive;
   // Focus follows the selection. A row that becomes selected — Escape out of
-  // its editor, arrow navigation, a zoom — takes focus when it would otherwise
-  // fall to <body>, is still inside the row, or sits on the row the selection
-  // just left (which would keep answering Enter and Space), so Tab and screen
-  // readers stay on the selected row. It never takes focus from anything else
+  // its editor, arrow navigation — takes focus when it would otherwise fall to
+  // <body> or is the page's own (`page-keyboard`), is still inside the
+  // row, or sits on the row or title the selection just left (which would keep
+  // answering Enter and Space), so Tab and screen readers stay on the
+  // selected row. It never takes focus from anything else
   // (a palette, an input elsewhere, another row's editor).
   useEffect(() => {
     const el = ref.current;
     if (!holdsSelection || el === null) return;
     const focused = el.ownerDocument.activeElement;
-    const onRow = focused?.matches(ROW_SELECTOR) === true;
-    if (focused === null || focused === el.ownerDocument.body || el.contains(focused) || onRow) {
-      el.focus({ preventScroll: true });
-    }
+    const onRow = focused?.matches(SELECTABLE) === true;
+    if (focusIsFree(focused) || el.contains(focused) || onRow) takeFocus(el);
   }, [holdsSelection]);
   return (
     <OutlineLine
@@ -135,8 +167,6 @@ export function NodeRow({
         // and the focus ring is drawn on the same box.
         drawnSelected && "bg-primary/8",
         inRange && "rounded-none",
-        interactive &&
-          "outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-1 focus-visible:ring-offset-background",
         className,
       )}
       style={{ minHeight: "var(--kb-row-h)" }}
@@ -144,9 +174,9 @@ export function NodeRow({
       data-instance-key={instanceKey}
       {...(instanceKey === undefined ? {} : menuAnchor(instanceKey))}
       data-node-row="true"
-      {...rowState(interactive, isSelected, inRange, isActive)}
+      {...rowState({ interactive, depth, isSelected, inRange, isActive, isResting, isOpen, role })}
       onClick={onRowClick}
-      onKeyDown={onRowClick === undefined ? undefined : activatedByKeys(onRowClick)}
+      onKeyDown={onRowClick === undefined || isSelected ? undefined : activatedByKeys(onRowClick)}
     />
   );
 }

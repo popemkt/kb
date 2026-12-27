@@ -1,16 +1,9 @@
-import {
-  Suspense,
-  createContext,
-  lazy,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { cardinalityOf, declaresOptionSet, type FieldType } from "@kb/model";
 import { PlusIcon, XIcon } from "@phosphor-icons/react";
 import {
+  lazy,
+  LazyPart,
   fieldsSectionProps,
   fieldInkOn,
   browserHost,
@@ -22,9 +15,11 @@ import {
   IconButton,
   isValueMismatch,
   refCreationOf,
+  refStateIn,
   refSearchOf,
   ManagedNote,
   type PropValue,
+  Reveal,
   resolveFieldTypeById,
   resolveVisibleProps,
   rowTextOf,
@@ -36,16 +31,19 @@ import {
   useOptionPreview,
   type FieldHandle,
   type ValueKindSpec,
+  nodeOfInstance,
 } from "@kb/ui-sdk";
 import { backToRow } from "./back-to-row";
 import { useOutlineHost } from "./outline-host";
 import { outlineSource, releaseOutlineKeyboard, useOutlineStore } from "./outline.store";
+import { sectionLineBeside, stepOnto } from "./section-lines";
 import { rowAfter } from "./row-after";
 import { ValueSlot } from "./value-slot";
 import { FieldPicker } from "./field-picker";
 import { useSlotKind } from "./slot-kind";
-import { arriveAt, fieldSlot, slotAt } from "./value-slot-nav";
+import { arriveAt, fieldSlot, pressBlank, slotAt } from "./value-slot-nav";
 import { HiddenFieldsChips } from "./hidden-fields-chips";
+import { useRowPart } from "./row-rest";
 import { useRowOpening } from "./row-opening";
 import { fieldTargetsOf } from "./field-targets";
 import { pastedValues } from "./value-paste";
@@ -118,10 +116,14 @@ export function FieldValueStack({
   const { schema } = context;
   const { spec } = useSlotKind(fieldType, fieldId, schema);
   const many = cardinalityOf(schema.get(fieldId)?.props, (id) => schema.get(id)) === "many";
-  const { field, pending, setPending, picking, pickerQuery, setPicking, stackRef } = useFieldHandle(
-    { nodeId, fieldId, values, many, picks: spec.editor === "picker", instanceKey },
-  );
-  const drop = (id: number) => setPending((ids) => ids.filter((x) => x !== id));
+  const { field, pending, drop, picker, closePicker, closeNew, stackRef } = useFieldHandle({
+    nodeId,
+    fieldId,
+    values,
+    many,
+    picks: spec.editor === "picker",
+    instanceKey,
+  });
   const paste = usePasteValues({
     nodeId,
     fieldId,
@@ -131,10 +133,9 @@ export function FieldValueStack({
     values,
     many,
     readOnly,
-    setPending,
-    setPicking,
+    closeNew,
   });
-  const canAdd = !readOnly && many && values.length > 0 && !picking;
+  const canAdd = !readOnly && many && values.length > 0 && picker === null;
 
   return (
     <div
@@ -147,6 +148,9 @@ export function FieldValueStack({
       data-field-values={fieldId}
       data-layout={spec.layout}
       onPaste={paste}
+      onClick={(e) => {
+        if (!readOnly) pressBlank(e.currentTarget, e.target);
+      }}
     >
       {valueKeys(values).map(({ key, value }, i) => (
         <ValueItem
@@ -173,7 +177,7 @@ export function FieldValueStack({
 
       {values.length === 0 &&
         pending.length === 0 &&
-        !picking && (
+        picker === null && (
           // The one slot an unset field shows: nobody's gesture, so it opens closed.
           <ValueSlot
             value={null}
@@ -206,14 +210,14 @@ export function FieldValueStack({
         />
       ))}
 
-      {picking && (
+      {picker !== null && (
         <FieldPicker
           fieldId={fieldId}
           context={context}
           field={field}
-          initialQuery={pickerQuery}
+          initialQuery={picker.query}
           onReplace={(id) => field.add({ t: "ref", v: id })}
-          onClose={() => setPicking(false)}
+          onClose={closePicker}
         />
       )}
     </div>
@@ -294,8 +298,7 @@ function usePasteValues({
   values,
   many,
   readOnly,
-  setPending,
-  setPicking,
+  closeNew,
 }: {
   nodeId: string;
   fieldId: string;
@@ -305,8 +308,7 @@ function usePasteValues({
   values: readonly PropValue[];
   many: boolean;
   readOnly: boolean;
-  setPending: (ids: readonly number[]) => void;
-  setPicking: (open: boolean) => void;
+  closeNew: () => void;
 }) {
   return (e: React.ClipboardEvent) => {
     if (readOnly || !many) return;
@@ -315,8 +317,7 @@ function usePasteValues({
     if (done === null) return;
     e.preventDefault();
     e.stopPropagation();
-    setPending([]);
-    setPicking(false);
+    closeNew();
     void done.then((added) => {
       if (added > 0) field.focusSlot(values.length + added - 1);
     });
@@ -343,7 +344,8 @@ function valueKeys(values: readonly PropValue[]): Array<{ key: string; value: Pr
  * The keyboard leaves a node's fields for its row (`FieldHandle.leave`):
  * `back` goes back to the row from the focused value (`backToRow`), `up`
  * edits its text at the end, `down` edits the row after it (`rowAfter`,
- * drawn by outline host `host`). Drawn under no row instance (a story, a
+ * drawn by outline host `host`), or is on the next its page's sections draw
+ * (`sectionLineBeside`). Drawn under no row instance (a story, a
  * test), it stays.
  */
 function leaveFields(
@@ -359,7 +361,12 @@ function leaveFields(
     s.activateNode(nodeId, rowTextOf(outlineSource(), nodeId).text.length, instanceKey);
   else {
     const next = rowAfter(instanceKey, nodeId, host);
-    if (next !== null) s.activateNode(next.nodeId, 0, next.instanceKey);
+    if (next !== null) {
+      s.activateNode(next.nodeId, 0, next.instanceKey);
+      return;
+    }
+    const below = sectionLineBeside(instanceKey, 1);
+    if (below !== null) stepOnto(below);
   }
 }
 
@@ -392,8 +399,13 @@ function useFieldHandle({
   const nextPending = useRef(0);
   /** The field's picker is open (a many-valued field of picked values), with a query typed. */
   const [picker, setPicker] = useState<{ query: string } | null>(null);
-  /** A value the keyboard lands on once the field redraws with new values. */
-  const [landing, setLanding] = useState<{ index: number; values: PropValue[] } | null>(null);
+  /**
+   * A value the keyboard lands on: once the field redraws with other values
+   * than `values`, or, with null, now that it is drawn.
+   */
+  const [landing, setLanding] = useState<{ index: number; values: PropValue[] | null } | null>(
+    null,
+  );
   /** The landing already made: it is made until the field has redrawn, then once more. */
   const landed = useRef<typeof landing>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -425,21 +437,38 @@ function useFieldHandle({
       if (way === "back" && values.length === 0 && closeOpened?.(fieldId) === true) return;
       leaveFields(nodeId, instanceKey, host, way);
     },
-    claimKeyboard: releaseOutlineKeyboard,
+    claimKeyboard: () =>
+      releaseOutlineKeyboard(instanceKey === undefined ? nodeId : nodeOfInstance(instanceKey)),
     focusSlot: (index) => setLanding({ index, values }),
+  };
+  // Closed by Escape, the keyboard still in it, it hands the keyboard to the
+  // field's last value; closed by a blur, the keyboard is elsewhere.
+  const closePicker = () => {
+    setPicker(null);
+    const held = stackRef.current?.contains(document.activeElement) === true;
+    if (held) setLanding({ index: values.length, values: null });
   };
   return {
     field,
     pending,
-    setPending,
-    picking: picker !== null,
-    pickerQuery: picker?.query,
-    setPicking: (open: boolean) => setPicker(open ? { query: "" } : null),
+    /** The new slot `id` is written, or given up. */
+    drop: (id: number) => setPending((ids) => ids.filter((x) => x !== id)),
+    picker,
+    closePicker,
+    /** Close whatever a gesture opened for the next value: a new slot, the picker. */
+    closeNew: () => {
+      setPending([]);
+      closePicker();
+    },
     stackRef,
   };
 }
 
-/** One value in a stack, with the hover "×" that removes it. */
+/**
+ * One value in a stack, and its actions at the end of its first line
+ * (`.kb-value-actions`): the "×" that takes it out and, on the field's last
+ * value, the "+" that adds the next.
+ */
 function ValueItem({
   layout,
   onRemove,
@@ -459,105 +488,88 @@ function ValueItem({
   const inline = layout === "inline";
   return (
     <div
-      className={cn(
-        "group/value flex min-w-0 items-start",
-        inline ? "relative max-w-full gap-0.5" : "gap-1",
-      )}
+      className={cn("group/value flex min-w-0 items-start", inline && "max-w-full")}
       data-field-value="true"
     >
-      <div className={cn("min-w-0", !inline && "flex-1")}>{children}</div>
-      {onRemove !== null &&
-        (inline ? (
-          <ChipRemoveButton onRemove={onRemove} />
-        ) : (
-          <ValueAction>
-            <IconButton
-              label="Remove this value"
-              icon={XIcon}
-              // The keyboard's remove is Backspace on the value; this is the mouse's.
-              tabIndex={-1}
-              className="opacity-0 group-hover/value:opacity-100 focus-visible:opacity-100"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemove();
-              }}
-            />
-          </ValueAction>
-        ))}
-      {onAdd !== null && <AddValueButton onAdd={onAdd} />}
+      <div className={cn("min-w-0", !inline && "flex-auto")}>{children}</div>
+      <span
+        className="kb-value-actions"
+        // Pressing one leaves the focus where it is: a value being edited goes
+        // on, so its button is not moved from under the pointer.
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        {onRemove !== null &&
+          (inline ? (
+            <ChipRemoveButton onRemove={onRemove} />
+          ) : (
+            <Reveal by="value" touch="focus" className="h-6">
+              <IconButton
+                label="Remove this value"
+                icon={XIcon}
+                // The keyboard's remove is Backspace on the value; this is the pointer's.
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+              />
+            </Reveal>
+          ))}
+        {onAdd !== null && <AddValueButton onAdd={onAdd} />}
+      </span>
     </div>
-  );
-}
-
-/**
- * The slot a value's trailing action sits in: one text line tall (the `h-6`
- * the label column is aligned to), its button centred on it. Remove and add
- * both sit in it, so they share a line whichever of them a value shows.
- */
-function ValueAction({
-  zeroWidth = false,
-  children,
-}: {
-  zeroWidth?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <span className={cn("flex h-6 shrink-0 items-center", zeroWidth && "w-0")}>{children}</span>
   );
 }
 
 /**
  * A chip's remove: a badge over its corner, so chips sit as close as tags do.
  * It is part of the chip's anatomy, as a tag chip's "×" over its mark is,
- * rather than a button in the value's trailing space.
+ * rather than a button after the value. The badge is small, and the target
+ * round it is 24px.
  */
 function ChipRemoveButton({ onRemove }: { onRemove: () => void }) {
   return (
-    <button
-      type="button"
-      tabIndex={-1}
-      className={cn(
-        "absolute -right-1 -top-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center",
-        "rounded-full border border-border bg-popover text-foreground/40 hover:text-foreground/70",
-        "opacity-0 transition-opacity group-hover/value:opacity-100 focus-visible:opacity-100",
-        "focus-visible:ring-2 focus-visible:ring-primary/60 outline-none",
-      )}
-      title="Remove this value"
-      aria-label="Remove this value"
-      onClick={(e) => {
-        e.stopPropagation();
-        onRemove();
-      }}
-    >
-      <XIcon size={7} weight="bold" aria-hidden />
-    </button>
+    <Reveal by="value" touch="focus" className="-mt-0.5 mr-1 self-start last:-mr-1">
+      <button
+        type="button"
+        tabIndex={-1}
+        className={cn(
+          "relative flex h-3.5 w-3.5 shrink-0 items-center justify-center",
+          "after:absolute after:-inset-1.5",
+          "rounded-full border border-border bg-popover text-mark-foreground hover:text-muted-foreground",
+        )}
+        title="Remove this value"
+        aria-label="Remove this value"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        <XIcon size={7} weight="bold" aria-hidden />
+      </button>
+    </Reveal>
   );
 }
 
 /**
- * The mouse's way to add a value: a "+" in the trailing space of the last
- * value, shown while the field is hovered or holds the focus. Its slot is
- * zero-width, so it costs no line and no width — adding is Enter at the end
- * of a value, or the picker, for the keyboard.
+ * The mouse's way to add a value: a "+" at the end of the last value's line,
+ * shown while the field is hovered or holds the focus. Adding is Enter at the
+ * end of a value, or the picker, for the keyboard.
  */
 function AddValueButton({ onAdd }: { onAdd: () => void }) {
   return (
-    <ValueAction zeroWidth>
+    <Reveal by="field" touch="focus" className="h-6">
       <IconButton
         label="Add a value"
         icon={PlusIcon}
         tabIndex={-1}
-        className={cn(
-          "opacity-0 group-hover/field:opacity-100 group-focus-within/field:opacity-100",
-          "focus-visible:opacity-100",
-        )}
         data-add-value="true"
         onClick={(e) => {
           e.stopPropagation();
           onAdd();
         }}
       />
-    </ValueAction>
+    </Reveal>
   );
 }
 
@@ -632,12 +644,13 @@ export function NodeField({
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
       fieldId={fieldId}
       label={label}
+      state={refStateIn(context.schema, fieldId)}
       debug={debug}
       mismatch={values.some((v) => isValueMismatch(fieldType, v))}
       onFollow={follow}
     >
       {gallery ? (
-        <Suspense fallback={stack}>
+        <LazyPart fallback={stack}>
           <OptionGallery
             nodeId={nodeId}
             fieldId={fieldId}
@@ -647,7 +660,7 @@ export function NodeField({
             readOnly={readOnly}
             card={card}
           />
-        </Suspense>
+        </LazyPart>
       ) : (
         stack
       )}
@@ -673,6 +686,7 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
   const [landing, setLanding] = useState<{ on: "field" | "chip"; fieldId: string } | null>(null);
   const section = useRef<HTMLDivElement>(null);
   const host = useOutlineHost();
+  const part = useRowPart(depth + 1);
 
   useLayoutEffect(() => {
     if (landing?.on !== "field" || section.current === null) return;
@@ -707,7 +721,13 @@ export function FieldsSection({ nodeId, depth, instanceKey }: FieldsSectionProps
   };
 
   return (
-    <div className="fields-section" {...fieldsSectionProps(nodeId, instanceKey)} ref={section}>
+    <div
+      className="fields-section"
+      {...fieldsSectionProps(nodeId, instanceKey)}
+      {...part}
+      aria-label={part.role === undefined ? undefined : "Fields"}
+      ref={section}
+    >
       <CloseOpenedField.Provider value={close}>
         {rows.map((p) => (
           <Field

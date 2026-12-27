@@ -33,8 +33,7 @@ const MOVES: Readonly<Record<string, (day: string) => string>> = {
 /** A day of the month grid: picked, in the month shown, or outside it. */
 type DayTone = "picked" | "month" | "outside";
 
-const DAY_CELL =
-  "h-7 rounded-md text-label tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const DAY_CELL = "h-7 rounded-md text-label tabular-nums";
 
 /** One day to pick; each tone is its own element, so its text is read on its own ground. */
 function DayCell({
@@ -112,7 +111,7 @@ function Month({
   };
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 kb-finger-targets">
         <IconButton
           label="Previous month"
           icon={CaretLeftIcon}

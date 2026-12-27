@@ -1,15 +1,16 @@
 /** A table's calculations (DESIGN-UI.md → Calculations): what a column offers, and what one makes. */
 import { describe, expect, test } from "bun:test";
-import type { PropValue } from "@kb/model";
-import { calculate, calculationsFor } from "@kb/views";
+import type { FieldType, PropValue } from "@kb/model";
+import { calculate, calculationSetting } from "@kb/views";
 
 const num = (v: number): PropValue => ({ t: "num", v });
+const offered = (type: FieldType) => calculationSetting.choices(type).map(({ id }) => id);
 
 describe("a column's calculations", () => {
-  test("a number column offers all six, any other column count alone", () => {
-    expect(calculationsFor("number")).toEqual(["count", "sum", "average", "median", "min", "max"]);
-    expect(calculationsFor("text")).toEqual(["count"]);
-    expect(calculationsFor("date")).toEqual(["count"]);
+  test("a number column offers none and all six, any other column none and count", () => {
+    expect(offered("number")).toEqual(["none", "count", "sum", "average", "median", "min", "max"]);
+    expect(offered("text")).toEqual(["none", "count"]);
+    expect(offered("date")).toEqual(["none", "count"]);
   });
 
   test("count counts the rows that hold a value, of any type", () => {
@@ -28,5 +29,13 @@ describe("a column's calculations", () => {
 
   test("a number calculation with no number has no result", () => {
     expect(calculate("sum", [undefined, { t: "str", v: "a" }])).toBeNull();
+  });
+
+  test("a column picks from none and what it offers, and picking none drops its choice alone", () => {
+    const held = { score: "sum", status: "count" } as const;
+    expect(calculationSetting.picked(held, "score", "max")).toEqual({ ...held, score: "max" });
+    const [none] = calculationSetting.choices("number");
+    expect(calculationSetting.picked(held, "score", none?.id ?? "")).toEqual({ status: "count" });
+    expect(calculationSetting.chosen(undefined)).toBe(none?.id ?? "");
   });
 });

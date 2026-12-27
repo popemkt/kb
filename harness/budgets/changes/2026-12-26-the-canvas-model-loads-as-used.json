@@ -1,0 +1,12 @@
+{
+  "reason": "@kb/canvas says that loading it does nothing (sideEffects), so the page carries the part of it that its first load uses and the rest comes with the first canvas; and the command loads the SVG painter with the first canvas it exports as one.",
+  "raise": {
+    "cli-closure": {
+      "bytes": -6082,
+      "modules": -2
+    },
+    "page-eager": {
+      "bytes": -31328
+    }
+  }
+}

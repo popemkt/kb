@@ -39,15 +39,24 @@ async function writeStatus(request: APIRequestContext, id: string, state: string
   });
 }
 
-/** The occurrence node Done gave `routine`. */
+/**
+ * The occurrence node Done gave `routine`, once it is in the store: the page
+ * sends the write at the press, and a read may be answered before it lands.
+ */
 async function occurrenceOf(request: APIRequestContext, routine: string): Promise<string> {
-  const { node } = await invoke<{ node: { children?: { id: string }[] } }>(request, "node.get", {
-    id: routine,
-    depth: 1,
-  });
-  const child = node.children?.[0]?.id;
-  expect(child).toBeDefined();
-  return child ?? "";
+  let occurrence = "";
+  await expect
+    .poll(async () => {
+      const { node } = await invoke<{ node: { children?: { id: string }[] } }>(
+        request,
+        "node.get",
+        { id: routine, depth: 1 },
+      );
+      occurrence = node.children?.[0]?.id ?? "";
+      return occurrence;
+    })
+    .not.toBe("");
+  return occurrence;
 }
 
 /**

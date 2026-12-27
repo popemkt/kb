@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { Effect, Option, Predicate, Schema } from "effect";
 import { FileSystem } from "effect/FileSystem";
@@ -96,12 +97,14 @@ const decodePresence = Schema.decodeUnknownOption(Schema.fromJsonString(Presence
 const isPresentListener = Schema.is(PresentListenerSchema);
 
 /** The root as a server names it: absolute, with its symlinks resolved. */
-export const canonicalRoot = Effect.fn("kb.uiPresence.canonicalRoot")(function* (
-  root: string,
-): Effect.fn.Return<string, never, FileSystem> {
-  const fs = yield* FileSystem;
-  return yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => resolve(root)));
-});
+export const canonicalRoot = (root: string): Effect.Effect<string> =>
+  Effect.sync(() => {
+    try {
+      return realpathSync(root);
+    } catch {
+      return resolve(root);
+    }
+  });
 
 /** Record that the `kb ui` listening `at`, this process, serves `root`. */
 export const writeUiPresence = Effect.fn("kb.uiPresence.write")(function* (

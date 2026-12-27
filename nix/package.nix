@@ -7,9 +7,11 @@
   callPackage,
 }:
 
-# Single entry point: one `kb` binary with the SPA baked beside it.
-# Operator never minds KB_UI_DIST — the wrapper sets KB_PKG_ROOT so
-# paths.ts resolves `$out/lib/kb/packages/app/ui/dist` the same as a checkout.
+# Single entry point: one `kb` binary with the SPA baked beside it. It is kb
+# compiled to machine code (bin/build-cli --program), run by the Bun it was
+# compiled with. Operator never minds KB_UI_DIST — the wrapper sets
+# KB_PKG_ROOT so paths.ts resolves `$out/lib/kb/packages/app/ui/dist` the
+# same as a checkout.
 #
 # Dependencies come from bun.nix, which bun2nix generates from bun.lock (kb's
 # `postinstall`; its harness fails a stale copy). Each package is fetched
@@ -54,24 +56,22 @@ stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
     (cd packages/app/ui && bun run build)
-    sh bin/build-cli "$TMPDIR/bundle"
+    sh bin/build-cli --program "$out/lib/kb"
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    mkdir -p "$out/lib/kb/packages/app/ui" "$out/bin"
-    cp -a "$TMPDIR/bundle/." "$out/lib/kb/"
+    mkdir -p "$out/lib/kb/packages/app/ui"
     cp -a packages/app/ui/dist "$out/lib/kb/packages/app/ui/dist"
     # The agent skill, where a host links its agents to it (DESIGN.md → Surfaces).
     mkdir -p "$out/share/kb/skills"
     cp -R skills/kb "$out/share/kb/skills/kb"
-    cp bin/kb-bun "$out/lib/kb/launch"
-    patchShebangs "$out/lib/kb/launch"
-    cp packages/infrastructure/child-process/src/kb-launch-flags.txt "$out/lib/kb/launch-flags"
-    makeBinaryWrapper "$out/lib/kb/launch" "$out/bin/kb" \
+    launchFlags=$(tr '\n' ' ' <"$out/lib/kb/launch-flags")
+    makeBinaryWrapper "${lib.getExe bun}" "$out/bin/kb" \
       --set KB_PKG_ROOT "$out/lib/kb" \
-      --add-flags "${lib.getExe bun} $out/lib/kb/launch-flags $out/lib/kb/cli.js"
+      --unset BUN_OPTIONS \
+      --add-flags "$launchFlags $out/lib/kb/kb.aot"
     runHook postInstall
   '';
 
@@ -82,7 +82,7 @@ stdenvNoCC.mkDerivation {
     test -f "$out/share/kb/skills/kb/SKILL.md"
     export KB_HOME="$TMPDIR/kb-startup-home"
     export KB_DATA="$TMPDIR/kb-startup-data"
-    export KB_NIX_TEST_BIN="$out/bin/kb"
+    export KB_PACKAGE_BIN="$out/bin/kb"
     bun test packages/app/cli/tests/startup-contract.test.ts --timeout 30000
     runHook postInstallCheck
   '';

@@ -10,13 +10,17 @@ import {
   writesOf,
   rankTx,
   StoreState,
+  txIntegrityError,
   type DomainError,
   type KbNode,
   type StoreTx,
 } from "@kb/model";
 import { MemoryTxTail } from "@kb/tx-log";
 
-/** The graph immediately before and after one atomic local store commit. */
+/**
+ * One atomic local store commit: the part of the graph it can change
+ * (`StoreState.around`), immediately before it and immediately after.
+ */
 export interface LocalCommitChange {
   readonly before: KbNode[];
   readonly after: KbNode[];
@@ -60,8 +64,8 @@ export class BrowserStore implements EffectStore {
 
   /**
    * An `EffectStore` view of this store that reports each commit it makes
-   * with the exact state immediately before and after `apply`, so a caller's
-   * undo history sees only its own commits even when writes overlap.
+   * with what stood immediately before and after `apply`, so a caller's undo
+   * history sees only its own commits even when writes overlap.
    */
   scoped(onCommit: (change: LocalCommitChange) => void): EffectStore {
     return {
@@ -91,7 +95,7 @@ export class BrowserStore implements EffectStore {
 
   /**
    * The commit's critical section, as plain code: the check of the base, the
-   * apply, the tail's record, the snapshots either side and the fingerprint
+   * apply, the tail's record, the part either side and the fingerprint
    * returned all run in one synchronous step. An Effect step anywhere in it
    * would let the scheduler run another fiber's commit in between, and that
    * commit would then show in this one's `after`, so one Undo would revert
@@ -103,17 +107,16 @@ export class BrowserStore implements EffectStore {
     base: string,
     onCommit: ((change: LocalCommitChange) => void) | undefined,
   ): StoreCommit {
-    const before = onCommit === undefined ? null : [...this.state.values()];
     const applied = rankTx(this.state, tx);
+    const part = this.state.around(applied);
+    const before = this.state.nodesOf(part);
     const writes = writesOf(applied, (id) => this.state.get(id));
     this.apply(applied);
     const kept =
       applied.upserts.length > 0 || applied.deletes.length > 0
         ? this.txTail.record(applied, record)
         : null;
-    if (onCommit !== undefined && before !== null && kept !== null) {
-      onCommit({ before, after: [...this.state.values()], tx: applied });
-    }
+    if (kept !== null) onCommit?.({ before, after: this.state.nodesOf(part), tx: applied });
     return { base, fingerprint: String(this.generation), tx: applied, record: kept, writes };
   }
 
@@ -124,6 +127,11 @@ export class BrowserStore implements EffectStore {
   apply(tx: StoreTx): void {
     this.state.apply(tx);
     this.generation += 1;
+  }
+
+  /** Whether the nodes would still be an outline with a server tx (`ReplicaView.stands`); its values are the server's to judge. */
+  stands(tx: StoreTx): boolean {
+    return txIntegrityError(this.state, tx, tx.upserts) === null;
   }
 
   /** Replace the snapshot after an authoritative server snapshot. */

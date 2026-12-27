@@ -1,0 +1,12 @@
+{
+  "reason": "The inline grammar reads fenced code (@kb/model's fence.ts, which a document's blocks read by too) and a row draws it as a document does, so a fence in a row is one piece of code (DESIGN-UI.md → Outline editor).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 1300,
+      "modules": 1
+    },
+    "page-eager": {
+      "bytes": 1233
+    }
+  }
+}

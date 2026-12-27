@@ -1,0 +1,11 @@
+{
+  "reason": "`[[` and `@` offer to make a node by the name typed: the text host's trigger asks where captures go, makes the node with the text's own write, and orders its rows by the session's picks and Recent, all in the eager row (@kb/ui-sdk's lib/text-triggers, lib/refs): 858 bytes. The outline's `@` makes what `[[` makes, so @kb/ui-sdk shares linkTargetOf, linkTo, LinkTarget, referenceCandidates, REFERENCE_PICKS, selfAndAbove and capturePlace; refTrigger and captureTarget leave its surface.",
+  "raise": {
+    "page-eager": {
+      "bytes": 860
+    },
+    "surface": {
+      "@kb/ui-sdk": 5
+    }
+  }
+}

@@ -26,7 +26,7 @@ const nodes: LensNode[] = [
     color: TODO,
     size: 4,
     clusterKey: "todo",
-    tags: ["todo"],
+    tags: [{ id: "todo", name: "todo", state: "live" }],
     degree: 3,
   },
   {
@@ -35,7 +35,7 @@ const nodes: LensNode[] = [
     color: TODO,
     size: 4,
     clusterKey: "todo",
-    tags: ["todo"],
+    tags: [{ id: "todo", name: "todo", state: "live" }],
     degree: 1,
   },
   {
@@ -44,7 +44,7 @@ const nodes: LensNode[] = [
     color: WORK,
     size: 4,
     clusterKey: "work",
-    tags: ["work"],
+    tags: [{ id: "work", name: "work", state: "live" }],
     degree: 2,
   },
 ];
@@ -87,6 +87,7 @@ const meta = {
     onClearSelection: noop,
     onOpenNode: noop,
     onSearchChange: noop,
+    onArrive: noop,
     onFilterChange: noop,
   },
 } satisfies Meta<typeof GraphCanvasFrame>;
@@ -99,6 +100,18 @@ export const Idle: Story = {
     nodes,
     children: <FakeCanvas />,
   },
+};
+
+/** A compact frame, a phone's width: the legend stands folded. */
+export const Compact: Story = {
+  ...Idle,
+  decorators: [
+    (Story) => (
+      <div style={{ position: "relative", height: 480, width: 390 }}>
+        <Story />
+      </div>
+    ),
+  ],
 };
 
 /** No nodes at all: the legend hides itself (`buckets.length <= 1`), the

@@ -1,5 +1,6 @@
 import { present } from "@kb/model";
-import { act, lazy } from "react";
+import { act } from "react";
+import { lazy } from "./deferred";
 import { createRoot, type Root } from "react-dom/client";
 import { Window } from "happy-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";

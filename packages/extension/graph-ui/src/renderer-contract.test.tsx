@@ -27,7 +27,7 @@ import { EmphasisFade } from "./graph-fade";
 import { CONTRIBUTED_GRAPH_THEMES } from "./contributed-themes";
 import type { Force3dScene } from "./force3d-scene";
 import type { GraphFrame } from "./graph-frame";
-import { paletteStepsPlugin, type Appearance } from "@kb/ui-sdk";
+import { appearanceOf, paletteStepsPlugin, type Appearance } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 import { buildTreeForest, type LensEdge, type LensPerspective, type LensTheme } from "@kb/graph";
 import type * as UiSdk from "@kb/ui-sdk";
@@ -130,8 +130,8 @@ const PERSPECTIVE: LensPerspective = {
   traceTo: null,
   tracePaths: null,
 };
-const LIGHT: Appearance = { designSystem: "kb", dark: false, key: "kb:light" };
-const DARK: Appearance = { designSystem: "kb", dark: true, key: "kb:dark" };
+const LIGHT = appearanceOf("kb", false, "standard");
+const DARK = appearanceOf("kb", true, "standard");
 
 /** Every renderer view the graph plugin provides, by its name in `lens.renderer`. */
 const RENDERERS = (() => {

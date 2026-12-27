@@ -128,6 +128,7 @@ describe("extractMentions properties (fast-check)", () => {
       "[[a]]",
       "[[b|B]]",
       "`",
+      "\n```\n",
       "**",
       "*",
       "_",
@@ -148,7 +149,10 @@ describe("extractMentions properties (fast-check)", () => {
     );
   });
 
-  test("a token inside inline code is code, not a mention", () => {
+  test("a token inside inline or fenced code is code, not a mention", () => {
     expect(extractMentions("see `[[a]]` and [[b]]")).toEqual(["b"]);
+    expect(extractMentions("[[a]]\n```bash\nif [[ -f x ]]\n```\n[[b]]")).toEqual(["a", "b"]);
+    // Still typed: a fence nothing closes yet is code to the end.
+    expect(extractMentions("[[a]]\n```\n[[b]]")).toEqual(["a"]);
   });
 });

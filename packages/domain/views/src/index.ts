@@ -37,18 +37,26 @@ export {
   frameSettingWrite,
   isFrameViewKey,
   laysOutLanes,
-  parseViewFilterEdn,
   projectsRows,
-  serializeViewFilter,
   type CalendarViewSpan,
   type FrameViewKey,
   type FrameViewParams,
   type SortDir,
   type SortSpec,
   type ViewConfig,
-  type ViewFilter,
 } from "./frame.ts";
-export { CALCULATION_LABELS, calculate, calculationsFor, type Calculation } from "./calculation.ts";
+export {
+  FILTER_CARRIER,
+  parseViewFilterEdn,
+  serializeViewFilter,
+  type ViewFilter,
+} from "./view-filter.ts";
+export {
+  CALCULATION_LABELS,
+  calculate,
+  calculationSetting,
+  type Calculation,
+} from "./calculation.ts";
 export {
   FRAME_HOST,
   frameViewKey,
@@ -115,6 +123,7 @@ export {
   findPane,
   freshPaneId,
   layoutPanes,
+  LAYOUT_CARRIER,
   nodePath,
   neighbourOf,
   normalizeLayout,

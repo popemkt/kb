@@ -5,11 +5,10 @@
  * with (`read.ts`),
  * and typing a relation (`relation.ts`), which writes one ref prop.
  */
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
 import { z } from "zod";
 import {
   GraphEdgesAction,
-  EdgeKindSchema,
   edgeKinds,
   includeSystem,
   GraphWrites,
@@ -19,14 +18,12 @@ import {
 } from "@kb/contracts";
 import { KbIndexService, type NodeIndex } from "@kb/query";
 import { currentIso, domainError, type DomainError } from "@kb/model";
-import type { EdgeKind } from "./lens.ts";
+import { isEdgeKind, type EdgeKind } from "./edge-kinds.ts";
 import { edgesAmong, suggestOf, traceOf } from "./read.ts";
 import { typedRelation } from "./relation.ts";
 import { visibleNodes } from "./scaffolding.ts";
 import { SUGGEST_DEFAULTS } from "./suggest.ts";
 import { TRACE_DEFAULTS, TRACE_REASON_CODES } from "./trace.ts";
-
-const isEdgeKind = Schema.is(EdgeKindSchema);
 
 const traceInput = z.object({
   from: z.string().describe("The node the paths start at"),

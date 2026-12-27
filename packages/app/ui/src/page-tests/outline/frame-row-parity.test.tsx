@@ -42,6 +42,8 @@ describe("frame row parity (render vs nav)", () => {
     g.MouseEvent = dom.MouseEvent;
     g.Node = dom.Node;
     g.CSS = { escape: (s: string) => s };
+    // The table measures its scroller's edges (`useEdgeFade`).
+    g.ResizeObserver = dom.ResizeObserver;
   });
 
   afterAll(() => {

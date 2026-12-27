@@ -10,8 +10,9 @@
  * in the node's own colour, and a rim in the palette's ink that draws the
  * silhouette out of the ground. It stays inside the displayable range; only
  * glow (`force3d-emphasis`) lifts a node past 1, so only glowing nodes cross
- * the bloom threshold. A dimmed node sinks toward the ground colour rather
- * than turning transparent, so the graph needs no depth sorting.
+ * the bloom threshold. A dimmed node sinks toward the ground colour, and in
+ * depth behind every node that is present (`standing`), rather than turning
+ * transparent, so the graph needs no depth sorting.
  */
 import {
   BoxGeometry,
@@ -24,21 +25,25 @@ import {
   InstancedBufferAttribute,
 } from "three/webgpu";
 import {
+  cameraFar,
+  cameraNear,
   float,
   instancedDynamicBufferAttribute,
   max,
   normalView,
   normalize,
   positionLocal,
+  positionView,
   smoothstep,
   uv,
   vec3,
+  viewZToPerspectiveDepth,
 } from "three/tsl";
 import type { ScenePalette } from "@kb/scene";
 import { NODE_OPS, type PaletteUniforms, type TslNode } from "@kb/scene-gpu";
 import { toRenderableColor } from "@kb/ui-sdk";
 import { TIER, type Force3dFades, type Force3dTopology } from "./force3d-emphasis";
-import { KEY_DIRECTION, RIM_POWER, shadeNode } from "./force3d-light";
+import { KEY_DIRECTION, RIM_POWER, shadeNode, standingDepth } from "./force3d-light";
 import type { GraphTheme, SolidForm } from "./graph-themes";
 
 /** World radius per cube root of a lens node's size. */
@@ -144,6 +149,12 @@ export function baseRadius(size: number): number {
   return Math.cbrt(Math.max(0.5, size)) * RADIUS_PER_SIZE;
 }
 
+/** The depth what is as present as `presence` is drawn at (`standingDepth`), whatever its layer draws it as. */
+export function standing(presence: ScalarNode): ScalarNode {
+  const own = viewZToPerspectiveDepth(positionView.z, cameraNear, cameraFar);
+  return standingDepth(NODE_OPS, own, presence);
+}
+
 /** What a node layer is drawn from, whatever form its theme draws nodes in. */
 export interface NodeLayerInit {
   readonly topology: Force3dTopology;
@@ -177,7 +188,9 @@ function drawSolids(
   const at = instancedDynamicBufferAttribute<"vec4">(place, "vec4");
   const hue = instancedDynamicBufferAttribute<"vec3">(tint, "vec3");
   const emphasis = instancedDynamicBufferAttribute<"vec3">(look, "vec3");
+  const presence = emphasis.x.pow(2);
   material.positionNode = positionLocal.mul(at.w).add(at.xyz);
+  material.depthNode = standing(presence);
   const normal = normalize(normalView);
   const key = normal.dot(vec3(...KEY_DIRECTION)).max(0);
   const rim = solid.rim(normal);
@@ -189,7 +202,7 @@ function drawSolids(
       ink: vec3(colors.ink),
       key,
       rim,
-      presence: emphasis.x.pow(2),
+      presence,
       glow: emphasis.y,
       lift: emphasis.z,
     },

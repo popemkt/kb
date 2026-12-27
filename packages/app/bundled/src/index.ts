@@ -41,7 +41,7 @@ import { themesExtension } from "@kb/themes";
 import { transistorExtension } from "@kb/transistor";
 import { yorhaExtension } from "@kb/yorha";
 import { zzzExtension } from "@kb/zzz";
-import { derivedWith, type DerivedRef } from "@kb/query";
+import { derivedWith, type DerivedRef, type DerivedSources } from "@kb/query";
 
 /**
  * Every family kb's build declares, in order. The order is data a fresh
@@ -96,6 +96,7 @@ export const BUNDLED_DECLARATIONS: readonly ExtensionDeclaration[] = [
   ...HOSTED_FAMILIES,
 ];
 
+export { BUNDLED_CARRIERS } from "./carriers.ts";
 export { BUNDLED_MARKETPLACES } from "./marketplace/index.ts";
 
 /** The role catalog both hosts admit against, derived from the same declarations as the seed. */
@@ -128,31 +129,41 @@ export function bundledOwners(): ReadonlyMap<NodeId, string> {
 }
 
 /**
- * The derived ref attributes an index over `declarations` derives, read
+ * What an index over `declarations` derives its refs from, read
  * from their `fold` (`foldSeed` of the same declarations, which a caller
  * opening a store has already made): the core ones, with the reference
  * relation also fed by each field a declaration says carries references
  * (`refCarriers`), and each node the fold seeds owned by its declaration's
  * node under `sys.extensions` (`:node/owner`). Pure data, like the fold.
  */
-export function derivedOf(
+function derivedSourcesOf(
   declarations: readonly ExtensionDeclaration[],
   { owners }: Pick<FoldedSeed, "owners">,
-): readonly DerivedRef[] {
-  return derivedWith({
+): DerivedSources {
+  return {
     carriers: declarations.flatMap((declaration) => declaration.refCarriers ?? []),
     owners: new Map([...owners].map(([id, owner]) => [id, extensionNodeId(owner)] as const)),
-  });
+  };
+}
+
+/** The derived ref attributes an index over `declarations` builds ({@link derivedSourcesOf}). */
+export function derivedOf(...sources: Parameters<typeof derivedSourcesOf>): readonly DerivedRef[] {
+  return derivedWith(derivedSourcesOf(...sources));
 }
 
 /**
- * The derived ref attributes of the bundled fold alone, which the page and
+ * What the bundled fold alone derives refs from, which the page and
  * the client build their index with. The server's index derives from the
  * root's fold (`derivedOf`), whose repository extensions add owners and
  * `refCarriers`, so on a root that has any, References and ownership differ
  * between the hosts.
  */
 // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]] the page and client derive refs and ownership from the bundled fold only
+export function bundledSources(): DerivedSources {
+  return derivedSourcesOf(BUNDLED_DECLARATIONS, bundledFold());
+}
+
+/** The derived ref attributes of {@link bundledSources}. */
 export function bundledDerived(): readonly DerivedRef[] {
-  return derivedOf(BUNDLED_DECLARATIONS, bundledFold());
+  return derivedWith(bundledSources());
 }

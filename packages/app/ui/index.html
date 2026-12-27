@@ -2,7 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
+    />
+    <!-- Safari on an iPhone zooms the page to words under 16px as a person
+         starts to edit them, and leaves it zoomed. A largest scale stops that,
+         and its pinch still goes past it. Another phone's would not, so no
+         other is given one (DESIGN-UI.md → Everything that floats stays in view). -->
+    <script>
+      if (/iPhone|iPod/.test(navigator.userAgent))
+        document.querySelector('meta[name="viewport"]').content += ", maximum-scale=1";
+    </script>
     <title>kb</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -46,7 +57,8 @@
   </head>
   <body>
     <!-- Blocking no-FOUC design system: the painter's record of its last paint
-         (kb-design-system, stores/design-system.store.ts), its id and its sheet.
+         (kb-design-system, stores/design-system.store.ts), its id, its sheet and
+         the level of text contrast.
          In <body>, so the sheet lands after the bundle's stylesheet in <head>
          and beats layer 1, as the painter's own sheet does. The painter adopts
          the element; a stale record paints until the page paints its choice. -->
@@ -56,6 +68,8 @@
           var painted = JSON.parse(localStorage.getItem("kb-design-system") || "null");
           if (!painted || typeof painted.id !== "string") return;
           document.documentElement.setAttribute("data-theme", painted.id);
+          if (painted.textContrast)
+            document.documentElement.setAttribute("data-text-contrast", painted.textContrast);
           if (typeof painted.stylesheet !== "string" || painted.stylesheet === "") return;
           var sheet = document.createElement("style");
           sheet.setAttribute("data-design-system", painted.id);

@@ -5,7 +5,7 @@
  * (`toggleRowChecks`), as ⌘Enter does. Focused, it answers its own keys, and
  * Escape goes back to its row, selected.
  */
-import { CheckMark } from "./check-mark";
+import { CheckMark, pressKeepsKeyboard, useRowTab } from "@kb/ui-sdk";
 import { toggleRowChecks } from "./editing-writes";
 import { backToRow } from "./back-to-row";
 import type { RowCheckState } from "./row-check-state";
@@ -26,17 +26,18 @@ export function RowCheck({
   check: RowCheckState;
 }) {
   const { checked, label } = check;
+  const tab = useRowTab();
   return (
     <button
       type="button"
       role="checkbox"
+      tabIndex={tab}
       aria-checked={checked}
       aria-label={label}
       title={label}
       data-row-check={checked ? "checked" : "unchecked"}
-      className="group/check flex size-6 shrink-0 touch-manipulation items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-      // The box is not the text: pressing it leaves focus and the caret where they were.
-      onMouseDown={(e) => e.preventDefault()}
+      className="group/check flex size-6 shrink-0 touch-manipulation items-center justify-center rounded-sm"
+      onMouseDown={pressKeepsKeyboard}
       onClick={(e) => {
         e.stopPropagation();
         void toggleRowChecks([nodeId]);

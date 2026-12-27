@@ -105,10 +105,17 @@ export function resolveDark(theme: ThemePref, systemDark: boolean): boolean {
   return systemDark;
 }
 
-function systemPrefersDark(): boolean {
+const SYSTEM_DARK = "(prefers-color-scheme: dark)";
+const FORCED_COLORS = "(forced-colors: active)";
+const MORE_CONTRAST = "(prefers-contrast: more)";
+
+/** What the device answers `media` now. */
+function deviceSays(media: string): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return window.matchMedia(media).matches;
 }
+
+const systemPrefersDark = () => deviceSays(SYSTEM_DARK);
 
 /**
  * Push prefs onto <html>: the .dark class and the data-width attribute.
@@ -143,6 +150,10 @@ function writeStored(prefs: Prefs) {
 interface PrefsState extends Prefs {
   /** Live device signal, never persisted as an intentional preference. */
   systemDark: boolean;
+  /** Live device signal: its own palette is over the page's (forced colours). */
+  forcedColors: boolean;
+  /** Live device signal: it asks for more contrast, which text contrast answers while no level is chosen. */
+  moreContrast: boolean;
   setTheme: (theme: ThemePref) => void;
   setWidth: (width: WidthPref) => void;
   setSidebarOpen: (open: boolean) => void;
@@ -161,6 +172,8 @@ export const usePrefsStore = create<PrefsState>((set, get) => {
   return {
     ...readStored(),
     systemDark: systemPrefersDark(),
+    forcedColors: deviceSays(FORCED_COLORS),
+    moreContrast: deviceSays(MORE_CONTRAST),
     setTheme: (theme) => {
       const dark = resolveDark(theme, systemPrefersDark());
       const changesAppearance =
@@ -179,16 +192,21 @@ export const usePrefsStore = create<PrefsState>((set, get) => {
 let lastAppearance: Appearance | null = null;
 
 /**
- * The page's appearance: the design system painting it (`designSystem`, the
- * painter's) in `state`'s light or dark. The same object while its key
- * holds, so a reader that compares by identity (a selector,
- * `useSyncExternalStore`, a memo) sees a change only when there was one.
+ * The page's appearance: what the painter painted (its design system and
+ * level of text contrast), or the device's own colours, in `state`'s light or
+ * dark. The same object while its key holds, so a reader that compares by identity (a
+ * selector, `useSyncExternalStore`, a memo) sees a change only when there was
+ * one.
  */
 export function appearanceIn(
-  designSystem: string,
-  state: Pick<PrefsState, "theme" | "systemDark">,
+  { painted, textContrast }: { readonly painted: string; readonly textContrast: string },
+  state: Pick<PrefsState, "theme" | "systemDark" | "forcedColors">,
 ): Appearance {
-  const next = appearanceOf(designSystem, resolveDark(state.theme, state.systemDark));
+  const next = appearanceOf(
+    state.forcedColors ? "forced-colors" : painted,
+    resolveDark(state.theme, state.systemDark),
+    textContrast,
+  );
   if (lastAppearance === null || lastAppearance.key !== next.key) {
     lastAppearance = next;
     return next;
@@ -246,10 +264,15 @@ export function initPrefs() {
   applyPrefs(current());
 
   if (typeof window.matchMedia === "function") {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    mq.addEventListener("change", (e) => {
+    window.matchMedia(SYSTEM_DARK).addEventListener("change", (e) => {
       usePrefsStore.setState({ systemDark: e.matches });
       applyPrefs(current(), e.matches);
+    });
+    window.matchMedia(FORCED_COLORS).addEventListener("change", (e) => {
+      usePrefsStore.setState({ forcedColors: e.matches });
+    });
+    window.matchMedia(MORE_CONTRAST).addEventListener("change", (e) => {
+      usePrefsStore.setState({ moreContrast: e.matches });
     });
   }
 

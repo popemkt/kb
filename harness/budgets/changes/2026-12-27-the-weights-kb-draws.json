@@ -1,0 +1,6 @@
+{
+  "reason": "An icon comes in the four weights kb draws, without Phosphor's thin and light (DESIGN-UI.md → Delivery, \"In few files\").",
+  "raise": {
+    "page-eager": { "bytes": -53000 }
+  }
+}

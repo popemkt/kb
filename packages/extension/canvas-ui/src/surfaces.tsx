@@ -1,12 +1,13 @@
-import { lazy, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { PlusIcon, SquareIcon } from "@phosphor-icons/react";
 import { CanvasListView, CanvasView, type CanvasParams } from "@kb/canvas";
 import {
+  lazy,
   navigate,
   paramsOf,
   SidebarRow,
   SidebarSection,
-  useNodes,
+  useGraphRead,
   ViewErrorBoundary,
   type MatchedRoute,
   type ViewProps,
@@ -39,15 +40,17 @@ export function CanvasSurface({ params, host }: ViewProps<CanvasParams>) {
   if (host.placement === "preview") return <CanvasPreview canvasId={id} />;
   return (
     <ViewErrorBoundary title="Canvas crashed" resetKey={id}>
-      <CanvasPage canvasId={id} item={item} viewNode={host.viewNode} />
+      {/* A canvas's document, history and selection are its own: the next one starts afresh. */}
+      <CanvasPage key={id} canvasId={id} item={item} viewNode={host.viewNode} />
     </ViewErrorBoundary>
   );
 }
 
+/** The canvases of the whole graph, whatever scope the page shows. */
 export function CanvasSection({ route }: { readonly route: MatchedRoute | null }) {
   const open = paramsOf(route, CanvasView);
-  const nodes = useNodes();
-  const canvases = useMemo(() => listCanvasNavItems(nodes), [nodes]);
+  const { schema } = useGraphRead();
+  const canvases = useMemo(() => listCanvasNavItems(schema), [schema]);
   const [creating, setCreating] = useState(false);
   const onNew = async () => {
     if (creating) return;

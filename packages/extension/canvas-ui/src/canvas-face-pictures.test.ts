@@ -6,23 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { FacePictures } from "./canvas-face-pictures";
-
-/** A stand-in for the browser's image: it loads, or fails, when the test says. */
-class FakeImage extends EventTarget {
-  static made: FakeImage[] = [];
-  decoding = "";
-  src = "";
-  constructor() {
-    super();
-    FakeImage.made.push(this);
-  }
-  removeAttribute(name: string): void {
-    if (name === "src") this.src = "";
-  }
-  settle(how: "load" | "error"): void {
-    this.dispatchEvent(new Event(how));
-  }
-}
+import { FakeImage } from "./test-support/fake-image";
 
 const g = globalThis as Record<string, unknown>;
 let saved: unknown;

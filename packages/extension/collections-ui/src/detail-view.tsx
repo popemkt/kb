@@ -35,7 +35,7 @@ import {
 } from "@kb/ui-sdk";
 import { detailRowOf, type ParamsOf } from "@kb/views";
 import { CollectionDetailView } from "@kb/collections";
-import { AddRow } from "./add-row";
+import { FrameAddRow } from "./add-row";
 
 export function DetailView({
   frame,
@@ -67,7 +67,7 @@ export function DetailView({
       <div className="grid items-start gap-3 @min-[480px]:grid-cols-[minmax(10rem,18rem)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col" data-detail-list="true">
           {rows.length === 0 && (
-            <p className="px-2 py-1 text-ui text-foreground/45">No rows yet.</p>
+            <p className="px-2 py-1 text-ui text-faint-foreground">No rows yet.</p>
           )}
           {rows.map((row) => (
             <DetailListRow
@@ -79,7 +79,7 @@ export function DetailView({
               context={graph}
             />
           ))}
-          <AddRow frame={frame} filters={params.filters} label="Add a row" />
+          <FrameAddRow frame={frame} filters={params.filters} label="Add a row" />
         </div>
         {shown !== undefined && (
           <DetailPage row={shown} instanceKey={keyFor(shown.id)} frame={frame} context={graph} />
@@ -116,7 +116,7 @@ function DetailListRow({
     <div
       className={cn("rounded-sm", isShown && "bg-foreground/[0.04]")}
       data-detail-row={row.id}
-      data-shown={isShown ? "true" : undefined}
+      aria-current={isShown || undefined}
     >
       <NodeRow
         depth={0}

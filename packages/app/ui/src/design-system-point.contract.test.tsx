@@ -55,6 +55,7 @@ import {
 import { useGraphStore } from "@/stores/graph.store";
 import { PAGE_FAMILIES, sheetsOf } from "@/test-support/design-systems";
 import { syncPagePlugins } from "@/test-support/page-plugins";
+import { until } from "@/test-support/until";
 
 const VARIANTS: readonly Variant[] = ["light", "dark"];
 
@@ -63,15 +64,23 @@ const VARIANTS: readonly Variant[] = ["light", "dark"];
  * every variant layer 1 sets it, except:
  *  - shared tokens: the JSON Canvas presets are document colours — a card
  *    saved as "red" is red in every skin — so no system's sheet may set them;
- *  - derived tokens: a layer-1 value that is only a reference to another
- *    token (`--lab-accent: var(--primary)`) follows that token, so a system
- *    inherits it unless it restates it on purpose.
+ *  - derived tokens: what layer 1 works out wherever a system starts
+ *    (`--lab-accent: var(--primary)`) follows that system, so a system
+ *    inherits it unless it restates it on purpose. The inks the page draws in
+ *    it may not restate: it says its own (`--ink-*`), and a level of text
+ *    contrast moves them.
  */
 const isShared = (token: string) => token.startsWith("--canvas-color-");
 
 /** Layer 1's own declarations, read once: what a plugin's system copies and what each is held to. */
 const LAYER1 = sheetsOf([]).layer1;
-const isDerived = (token: string) => /^var\(--[\w-]+\)$/.test(LAYER1.base.get(token) ?? "");
+const isDerived = (token: string) => LAYER1.everySystem.has(token);
+/** What a level of text contrast works out: the page's inks, and what a tag's is moved toward. */
+const isMoved = (token: string) =>
+  token === "--ink-limit" || Object.values(LAYER1.contrast).some((level) => level.has(token));
+/** A colour that does not parse. What layer 1 works out from others is a formula, which the contrast guard works out. */
+const isNoColour = (token: string, value: string) =>
+  !isMoved(token) && value.startsWith("oklch(") && oklchToRgb(value) === null;
 const restated = (decls: ReadonlyMap<string, string>) =>
   [...decls].filter(([token]) => !isShared(token) && !isDerived(token));
 
@@ -135,6 +144,7 @@ function contractFailures(sheets: DesignSystemSheets, id: string): readonly stri
       failures.push(`${id}: its sheet holds a block for ${own.selector}`);
     for (const token of own.decls.keys()) {
       if (isShared(token)) failures.push(`${id}: sets the shared ${token}`);
+      else if (isMoved(token)) failures.push(`${id}: sets ${token}, which text contrast moves`);
       else if (!LAYER1.base.has(token))
         failures.push(`${id}: sets ${token}, which layer 1 does not`);
     }
@@ -150,7 +160,7 @@ function contractFailures(sheets: DesignSystemSheets, id: string): readonly stri
     for (const token of LAYER1.base.keys()) {
       try {
         const value = sheets.resolve(id, variant, token);
-        if (value.startsWith("oklch(") && oklchToRgb(value) === null)
+        if (isNoColour(token, value))
           failures.push(`${id}/${variant}: ${token} is no colour (${value})`);
       } catch (error) {
         failures.push(error instanceof Error ? error.message : String(error));
@@ -221,6 +231,12 @@ describe("every contributed design system", () => {
     for (const { key } of contributed()) expect(contractFailures(sheets, key.id)).toEqual([]);
   });
 
+  it("derives what it does not restate from its own values, a sample on another's page included", () => {
+    const fromOthers = [...LAYER1.base].filter(([, value]) => value.includes("var(--"));
+    expect(fromOthers.map(([token]) => token)).toContain("--app-font-display");
+    expect(fromOthers.filter(([token]) => !isDerived(token))).toEqual([]);
+  });
+
   it("is added to the page after every sheet already on it", () => {
     const after = [...document.head.children].findIndex((element) => element.id === "bundled");
     for (const { key, stylesheet } of contributed()) {
@@ -239,6 +255,7 @@ describe("every contributed design system", () => {
       expect(JSON.parse(localStorage.getItem(PAINTED_STORAGE_KEY) ?? "null")).toEqual({
         id: key.id,
         stylesheet,
+        textContrast: "standard",
       });
     }
   });
@@ -307,11 +324,21 @@ describe("every contributed design system", () => {
       ).toBe(true);
     });
 
-    it("a colour that does not parse", () => {
-      const sheet = PLAIN_SHEET.replace(/--foreground: [^;]+;/, "--foreground: oklch(nope);");
-      expect(broken(sheet).some((failure) => failure.includes("--foreground is no colour"))).toBe(
-        true,
+    it("an ink of the page's own, which no level of text contrast could move", () => {
+      const sheet = PLAIN_SHEET + block(baseSelector(PLAIN_KEY.id), [["--foreground", "red"]]);
+      expect(broken(sheet)).toContain(
+        `${PLAIN_KEY.id}: sets --foreground, which text contrast moves`,
       );
+    });
+
+    it("a colour that does not parse", () => {
+      const sheet = PLAIN_SHEET.replace(
+        /--ink-foreground: [^;]+;/,
+        "--ink-foreground: oklch(nope);",
+      );
+      expect(
+        broken(sheet).some((failure) => failure.includes("--ink-foreground is no colour")),
+      ).toBe(true);
     });
   });
 
@@ -325,17 +352,14 @@ describe("every contributed design system", () => {
       document.body.appendChild(container);
       root = createRoot(container);
       act(() => root.render(createElement(SettingsPage, { part: "appearance" })));
-      // A card loads behind lazy(): wait, inside act, until every card has landed.
+      // A card loads behind lazy().
       // Its own setting's cards: the backdrop field's are a gallery too, and may land first.
-      const landed = () =>
-        container.querySelectorAll(
-          `[data-setting="${SYSTEM_IDS.designSystemField}"] [data-option-card]`,
-        ).length > 0;
-      for (let tries = 0; tries < 100 && !landed(); tries += 1) {
-        await act(async () => {
-          await new Promise((done) => setTimeout(done, 10));
-        });
-      }
+      await until(
+        () =>
+          container.querySelector(
+            `[data-setting="${SYSTEM_IDS.designSystemField}"] [data-option-card]`,
+          ) !== null,
+      );
     });
     afterAll(() => {
       act(() => root.unmount());

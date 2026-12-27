@@ -79,6 +79,16 @@ export interface PointAbout {
    * it marks where it is.
    */
   readonly at?: string;
+  /** Where on the page to see it, for a point that is not on every page. */
+  readonly seen?: PointSeen;
+}
+
+/** How a person gets a point on their screen; one of the two at least. */
+export interface PointSeen {
+  /** The path of a page that draws it. */
+  readonly on?: string;
+  /** What to do there before it shows, or why it shows by itself; absent where the page alone shows it. */
+  readonly how?: string;
 }
 
 export interface PointSpec extends KernelSpec, RolePolicy {
@@ -87,6 +97,12 @@ export interface PointSpec extends KernelSpec, RolePolicy {
   readonly about?: PointAbout;
   /** Dot-separated member path; absent means contribution id. */
   readonly keyBy?: string;
+  /**
+   * Dot-separated member path to what a person calls a contribution: its
+   * label, or the id of the node that names it. Absent where a contribution
+   * has no name but its id.
+   */
+  readonly nameBy?: string;
   readonly contract?: StandardSchemaV1;
 }
 
@@ -174,8 +190,8 @@ export function pointKey<C>(name: string, spec: PointSpec, declarer?: string): P
   pointKeys.add(key);
   return key;
 }
-export function isPointKey(key: PointKey<unknown>): boolean {
-  return pointKeys.has(key);
+export function isPointKey(key: unknown): boolean {
+  return typeof key === "object" && key !== null && pointKeys.has(key);
 }
 
 /** A service, single point, or one keyed point cell, read through its elected provider. */

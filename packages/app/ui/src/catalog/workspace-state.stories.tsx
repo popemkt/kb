@@ -52,7 +52,7 @@ function MotionStudy() {
         <button
           type="button"
           onClick={() => setTake((value) => value + 1)}
-          className="shrink-0 rounded-full border border-border px-4 py-2 text-meta text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          className="shrink-0 rounded-full border border-border px-4 py-2 text-meta text-foreground transition-colors hover:bg-muted"
         >
           Replay arrival
         </button>
@@ -64,11 +64,13 @@ function MotionStudy() {
         <div className="bg-background">
           <WorkspaceState title="Opening your workspace…" loading />
         </div>
-        <div className="dark bg-background">
-          <WorkspaceState
-            title="Room for a little possibility"
-            description="A space for ideas to find each other."
-          />
+        <div className="dark">
+          <div data-theme="kb" className="bg-background">
+            <WorkspaceState
+              title="Room for a little possibility"
+              description="A space for ideas to find each other."
+            />
+          </div>
         </div>
       </div>
       <p className="mt-5 text-meta leading-relaxed text-muted-foreground">

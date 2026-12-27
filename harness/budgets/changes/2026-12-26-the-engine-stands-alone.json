@@ -1,0 +1,12 @@
+{
+  "reason": "The datalog engine is a package of its own, @kb/datalog, that depends on no other (DESIGN.md → Query layer): its entry is a module, and so is the one line it needs that @kb/model has too (`own`).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 21,
+      "modules": 2
+    },
+    "page-eager": {
+      "bytes": 43
+    }
+  }
+}

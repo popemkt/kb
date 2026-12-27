@@ -8,7 +8,7 @@
  * evaluator answers false across kinds, where DataScript orders them).
  */
 import {
-  DatascriptIndex,
+  GraphIndex,
   conditionGraph,
   conditionsMatcher,
   derivedWith,
@@ -156,7 +156,7 @@ const rowArb: fc.Arbitrary<Condition> = fc.oneof(
 
 function both(nodes: KbNode[], conditions: readonly Condition[]): [string[], string[]] {
   const derived = derivedWith({});
-  const index = new DatascriptIndex(nodes, { derived, clock: () => CLOCK });
+  const index = new GraphIndex(nodes, { derived, clock: () => CLOCK });
   const datalog = index
     .run(lowerIr(conditions))
     .map((row) => String(row[0]))

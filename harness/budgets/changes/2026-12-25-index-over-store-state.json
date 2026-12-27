@@ -1,0 +1,11 @@
+{
+  "reason": "NodeTable (@kb/query) keeps its stored nodes in a StoreState, which answers their parents and roots, in place of a bare map.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 321
+    },
+    "page-eager": {
+      "bytes": 354
+    }
+  }
+}

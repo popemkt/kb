@@ -13,11 +13,14 @@ import {
   MOTION_STYLES,
   motionEffectFieldId,
   motionOptionId,
+  TEXT_CONTRASTS,
+  TEXT_CONTRAST_OPTION_IDS,
   type MotionOptionSetting,
   type MotionSettings,
 } from "@kb/appearance";
 import {
   LOCK_KEEPS,
+  LIST_NAMES,
   LOCK_KEEPS_OPTION_IDS,
   MIGRATION_STATES,
   SYSTEM_IDS,
@@ -197,7 +200,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
   const relationInverseField = singleField(SYSTEM_IDS.relationInverseField, "inverse", "text");
   const acyclicField = singleField(SYSTEM_IDS.acyclicField, "acyclic", "checkbox");
   // Deliberately NOT self-typed. `sys.f.type` is the kind slot, and a ref to
-  // `sys.tag` there declares "this node is a supertag" — resolveTags skips it
+  // `sys.tag` there declares "this node is a supertag" — chipTagsOf skips it
   // precisely so it never renders as a chip. Listing sys.tag among selectable
   // tags would dress a kind change up as tag application, which is a second
   // mechanism for one concept. Promotion is its own gesture instead.
@@ -235,6 +238,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     cmd(SYSTEM_IDS.cmdToggleCheck, "Toggle check"),
     cmd(SYSTEM_IDS.cmdExpandAll, "Expand all"),
     cmd(SYSTEM_IDS.cmdCollapseAll, "Collapse all"),
+    cmd(SYSTEM_IDS.cmdUndo, "Undo"),
+    cmd(SYSTEM_IDS.cmdRedo, "Redo"),
     cmd(SYSTEM_IDS.cmdGoBack, "Go back"),
     cmd(SYSTEM_IDS.cmdGoForward, "Go forward"),
     cmd(SYSTEM_IDS.cmdViewFilter, "Filter…"),
@@ -433,7 +438,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * own here through the fold (`SeedSource.files`), as governance pins its
    * policies; every other pin is the person's own.
    */
-  const pinnedRoot = mk(SYSTEM_IDS.pinnedRoot, "Pinned");
+  const pinnedRoot = mk(SYSTEM_IDS.pinnedRoot, LIST_NAMES[SYSTEM_IDS.pinnedRoot]);
 
   /*
    * The Views list: where a view node the UI makes is filed — a saved graph,
@@ -441,7 +446,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
    * here, so a view node filed anywhere else is as much one. User-editable
    * for the Pinned list's reason: every new view writes a child into it.
    */
-  const viewsList = mk(SYSTEM_IDS.viewsList, "Views");
+  const viewsList = mk(SYSTEM_IDS.viewsList, LIST_NAMES[SYSTEM_IDS.viewsList]);
 
   const ontologyTag = seededTag(
     SYSTEM_IDS.ontologyTag,
@@ -606,6 +611,18 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     "ref",
     configuresCore,
   );
+  /*
+   * The page's text contrast (DESIGN-UI.md → Design tokens → Inks → Text
+   * contrast): a setting of core's node beside the design system, an option
+   * set of levels, unset by default.
+   */
+  const textContrastOptions = TEXT_CONTRASTS.map((level) =>
+    mk(TEXT_CONTRAST_OPTION_IDS[level], level),
+  );
+  const textContrastField: KbNode = {
+    ...singleField(SYSTEM_IDS.textContrastField, "text contrast", "ref", configuresCore),
+    children: textContrastOptions.map((option) => option.id),
+  };
   /*
    * How many backups of the store a machine keeps (DESIGN.md → Storage →
    * Backups): a setting of core's node, seeded with no value, so the
@@ -776,6 +793,8 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     backdropArtField,
     backdropVariantField,
     designSystemField,
+    textContrastField,
+    ...textContrastOptions,
     backupsKeptField,
     backupPinField,
     ...migrationFields,

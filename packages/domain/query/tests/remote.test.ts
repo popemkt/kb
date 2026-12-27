@@ -1,5 +1,5 @@
 /**
- * One contract, every port: a `RemoteIndex` answers what a `DatascriptIndex`
+ * One contract, every port: a `RemoteIndex` answers what a `GraphIndex`
  * driven by the same mutations answers, whether its engine runs in this
  * thread or in a worker, and a run that overruns its budget answers
  * `over-budget`, never rows. Over a worker the run is also stopped, and the
@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import type { KbNode, StoreTx } from "@kb/model";
 import {
-  DatascriptIndex,
+  GraphIndex,
   derivedWith,
   type EnginePort,
   type FromEngine,
@@ -27,8 +27,7 @@ const timers: Timers = {
 };
 
 const PORTS: Record<string, () => EnginePort> = {
-  "in thread": () =>
-    inThreadPort({ derived: derivedWith({}) }, () => performance.now(), queueMicrotask),
+  "in thread": () => inThreadPort({ carriers: [] }, () => performance.now(), queueMicrotask),
   worker: () => {
     const worker = new Worker(new URL("./fixtures/engine-worker.ts", import.meta.url).href);
     return {
@@ -60,6 +59,7 @@ function node(id: string, children: string[] = []): KbNode {
 }
 
 const IDS = "[:find ?id :where [?n :node/id ?id]]";
+const OWNERS = "[:find ?id ?o :where [?n :node/owner ?f] [?n :node/id ?id] [?f :node/id ?o]]";
 const CHILDREN = "[:find ?p ?c :where [?n :node/child ?k] [?n :node/id ?p] [?k :node/id ?c]]";
 
 function sorted(answer: QueryAnswer): string[] {
@@ -106,9 +106,9 @@ for (const [name, spawn] of Object.entries(PORTS)) {
     test("answers as an in-process index driven by the same transactions", async () => {
       await fc.assert(
         fc.asyncProperty(fc.array(txArb, { maxLength: 5 }), async (txs) => {
-          const remote = new RemoteIndex([], derivedWith({}), spawn, timers);
+          const remote = new RemoteIndex([], {}, spawn, timers);
           open.push(remote);
-          const local = new DatascriptIndex([], { derived: derivedWith({}) });
+          const local = new GraphIndex([], { derived: derivedWith({}) });
           for (const tx of txs) {
             remote.applyTx(tx);
             local.applyTx(tx);
@@ -126,8 +126,27 @@ for (const [name, spawn] of Object.entries(PORTS)) {
       );
     });
 
+    test("a seeded node's owner is what the host says, for one that arrives later too", async () => {
+      const owners = new Map([
+        ["a", "family"],
+        ["b", "family"],
+      ]);
+      const remote = new RemoteIndex(
+        [node("family"), node("a"), node("c")],
+        { owners },
+        spawn,
+        timers,
+      );
+      open.push(remote);
+      const ask = async () => sorted(await remote.transport.run({ edn: OWNERS, budgetMs: 10_000 }));
+      expect(await ask()).toEqual(["a family"]);
+      expect(remote.related("a", ":node/owner")).toEqual(["family"]);
+      remote.applyTx({ upserts: [node("b")], deletes: [] });
+      expect(await ask()).toEqual(["a family", "b family"]);
+    });
+
     test("a refused query is an error answer naming what the engine threw", async () => {
-      const remote = new RemoteIndex([node("a")], derivedWith({}), spawn, timers);
+      const remote = new RemoteIndex([node("a")], {}, spawn, timers);
       open.push(remote);
       const answer = await remote.transport.run({
         edn: "[:find ?x :where [?y :node/id ?z]]",
@@ -141,7 +160,7 @@ for (const [name, spawn] of Object.entries(PORTS)) {
       const chain = Array.from({ length: 40 }, (_, i) =>
         node(`n${i}`, i < 39 ? [`n${i + 1}`] : []),
       );
-      const remote = new RemoteIndex(chain, derivedWith({}), spawn, timers);
+      const remote = new RemoteIndex(chain, {}, spawn, timers);
       open.push(remote);
       const slow = await remote.transport.run({
         edn: "[:find ?a ?b :where [?x :node/id ?a] (reach ?x :node/child ?y) [?y :node/id ?b]]",
@@ -167,9 +186,9 @@ for (const [name, spawn] of Object.entries(PORTS)) {
               },
             };
           };
-          const remote = new RemoteIndex([], derivedWith({}), failing, timers);
+          const remote = new RemoteIndex([], {}, failing, timers);
           open.push(remote);
-          const local = new DatascriptIndex([], { derived: derivedWith({}) });
+          const local = new GraphIndex([], { derived: derivedWith({}) });
           for (const op of ops) {
             if (op.kind === "tx") {
               remote.applyTx(op.tx);
@@ -195,7 +214,7 @@ for (const [name, spawn] of Object.entries(PORTS)) {
       const fail: Array<() => void> = [];
       const remote = new RemoteIndex(
         [],
-        derivedWith({}),
+        {},
         () => {
           const port = spawn();
           return {
@@ -218,7 +237,7 @@ for (const [name, spawn] of Object.entries(PORTS)) {
     });
 
     test("a closed index answers every later run that it stopped, at once", async () => {
-      const remote = new RemoteIndex([node("a")], derivedWith({}), spawn, timers);
+      const remote = new RemoteIndex([node("a")], {}, spawn, timers);
       remote.close();
       const answer = await remote.transport.run({ edn: IDS, budgetMs: 10_000 });
       expect(answer.kind === "error" ? answer.name : answer.kind).toBe("QueryEngineStopped");
@@ -243,7 +262,7 @@ test("over a worker an overrun is stopped, and the engine is started again", asy
   };
   const remote = new RemoteIndex(
     chain,
-    derivedWith({}),
+    {},
     PORTS.worker ??
       (() => {
         throw new Error("no worker port");

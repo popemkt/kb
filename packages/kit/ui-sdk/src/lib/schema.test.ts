@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WireNode } from "@kb/contracts";
-import { isRowOpen, wireToOutlineMap } from "./graph-view";
+import { partOfGraph, wireToOutlineMap } from "./graph-projection";
+import { isRowOpen } from "./graph-view";
 import { placeOfInstance } from "./instance-key";
 import { schemaOf, schemaOfGraph } from "./schema";
 import { SYSTEM_IDS } from "@kb/model";
@@ -39,8 +40,8 @@ describe("isRowOpen", () => {
     if (found === undefined) throw new Error(id);
     return found;
   };
-  const open = (id: string, expansion: ReadonlyMap<string, boolean> = new Map()) =>
-    isRowOpen(node(id), `tree/${id}`, expansion);
+  const open = (id: string, opened: readonly string[] = []) =>
+    isRowOpen(node(id), `tree/${id}`, new Set(opened.map(placeOfInstance)));
 
   it("defaults: children, visible fields and a query collapse; a hidden value does not", () => {
     expect(["n.a", "n.fields", "n.query", "n.hidden", "n.b"].map((id) => open(id))).toEqual([
@@ -52,13 +53,13 @@ describe("isRowOpen", () => {
     ]);
   });
 
-  it("reads the reader's choice for the row's place over its default, either way", () => {
-    expect(open("n.a", new Map([[placeOfInstance("tree/n.a"), true]]))).toBe(true);
-    expect(open("n.hidden", new Map([[placeOfInstance("tree/n.hidden"), false]]))).toBe(false);
+  it("is open where the reader opened it, and nowhere else", () => {
+    expect(open("n.a", ["tree/n.a"])).toBe(true);
+    expect(open("n.a", ["ref:row:n.query/n.a"])).toBe(false);
   });
 
   it("builds nothing: the schema's rows are the projection at default collapse", () => {
-    expect([...schema.entries()]).toEqual([...wireToOutlineMap(snapshot(), snapshot()).entries()]);
+    expect([...schema.entries()]).toEqual([...wireToOutlineMap(snapshot()).entries()]);
   });
 });
 
@@ -94,18 +95,15 @@ describe("schemaOf identity follows content", () => {
 });
 
 describe("schemaOfGraph", () => {
-  it("takes a projection of the whole graph, however its wire array was handed over", () => {
-    const wireNodes = snapshot();
-    expect(schemaOfGraph(wireToOutlineMap(wireNodes)).get("n.a21")).toBeDefined();
-    const copy = wireToOutlineMap([...wireNodes], wireNodes);
-    expect(schemaOfGraph(copy).get("n.a21")).toBeDefined();
+  it("takes a projection of the whole graph", () => {
+    expect(schemaOfGraph(wireToOutlineMap(snapshot())).get("n.a21")).toBeDefined();
   });
 
   it("refuses a projection of part of the graph", () => {
     const wireNodes = snapshot();
-    const scoped = wireToOutlineMap(
+    const scoped = partOfGraph(
       wireNodes.filter((n) => n.id !== "n.b"),
-      wireNodes,
+      schemaOf({ wireNodes }),
     );
     expect(() => schemaOfGraph(scoped)).toThrow(/scoped projection/);
   });

@@ -17,6 +17,7 @@ import { setPostAction } from "@/api/action";
 import { loadManifest } from "@/lib/manifest";
 import { ISO, FILES, DIGEST, REPORT } from "@/test-support/extension-report-fixture";
 import { App } from "@/components/App";
+import { until } from "@/test-support/until";
 
 /** hello installed from a marketplace, pinned, and not yet trusted. */
 function installedHello(): ExtensionReport {
@@ -95,15 +96,6 @@ function buttonIn(scope: ParentNode, text: string): HTMLButtonElement {
     ),
     text,
   );
-}
-
-/** Wait, inside act, until `found` holds: the page's body loads behind lazy(). */
-async function until(found: () => boolean): Promise<void> {
-  for (let tries = 0; tries < 100 && !found(); tries += 1) {
-    await act(async () => {
-      await new Promise((done) => setTimeout(done, 10));
-    });
-  }
 }
 
 describe("Settings' Extensions (acceptance)", () => {
@@ -657,8 +649,8 @@ describe("Settings' Extensions (acceptance)", () => {
       ),
     };
     await act(async () => loadManifest());
-    await until(() => card("hello").querySelector(`code[title="${newerDigest}"]`) !== null);
     older.resolve({ status: "succeeded", id: "extension.list", output: REPORT, rev: 3 });
+    await until(() => card("hello").querySelector(`code[title="${newerDigest}"]`) !== null);
     await settle();
     expect(card("hello").querySelector(`code[title="${newerDigest}"]`)).not.toBeNull();
   });

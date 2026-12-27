@@ -81,51 +81,24 @@ describe("kb ext sdk", () => {
   });
 });
 
+/** The module README.md → External extension types shows, as a reader would copy it. */
+async function readmeExtension(): Promise<string> {
+  const readme = await readFile(join(import.meta.dir, "../../../../README.md"), "utf8");
+  const section = readme.split("### External extension types\n")[1] ?? "";
+  const module = /^```ts\n([\s\S]*?)^```$/m.exec(section)?.[1];
+  if (module === undefined) throw new Error("the README shows no extension");
+  return module;
+}
+
 describe("scratch external extension against shipped SDK", () => {
-  test("tsc --noEmit succeeds with zero repo-relative imports; extension loads", async () => {
+  test("the README's extension type-checks with no repo-relative import, loads and runs", async () => {
     const root = await tempRoot("kb-sdk-author-");
     await Effect.runPromise(writeSdkDts(root).pipe(Effect.provide(bunFileSystemLayer)));
 
     const extDir = join(root, ".kb", "extensions");
     await mkdir(extDir, { recursive: true });
 
-    // Hand-rolled schema — no zod / no kb src imports (sanctioned runtime surface).
-    const greet = `/// <reference path="../sdk.d.ts" />
-import { ActionPoint, Effect, defineExtension, definePlugin, extensionNamespace, provideAction, type ExtensionAction } from "kb-ext-sdk";
-
-const inputSchema = {
-  parse(input: unknown) {
-    const o = (input ?? {}) as { name?: unknown };
-    return { name: typeof o.name === "string" ? o.name : "world" };
-  },
-};
-const outputSchema = {
-  parse(input: unknown) {
-    return input;
-  },
-};
-
-const greet: ExtensionAction = {
-  id: "greet",
-  title: "Greet",
-  description: "scratch SDK author fixture",
-  mode: { kind: "read" },
-  inputSchema,
-  outputSchema,
-  handler: async (_ctx, input) => {
-    const name = (input as { name: string }).name;
-    return { message: \`hello \${name}\` };
-  },
-};
-
-export const declaration = defineExtension({ name: "greet", label: "Greet" });
-
-export default definePlugin({
-  name: declaration.name,
-  namespace: extensionNamespace(declaration.name),
-  apply: (ctx) => Effect.asVoid(ctx.contribute(ActionPoint, provideAction(greet))),
-});
-`;
+    const greet = await readmeExtension();
     // The plugin model's types are effect's: the author's repository has it as a dev dependency.
     await mkdir(join(root, "node_modules"), { recursive: true });
     await symlink(
@@ -171,6 +144,10 @@ export default definePlugin({
     if (receipt.status === "succeeded") {
       expect(receipt.output).toEqual({ message: "hello sdk" });
     }
+    expect(await invoke(ctx, { id: "ext.greet.greet", input: {} })).toMatchObject({
+      status: "failed",
+      code: "invalid_input",
+    });
     const registry = await Effect.runPromise(
       registryFor(root, NO_SWITCHES).pipe(Effect.provide(bunFileSystemLayer)),
     );

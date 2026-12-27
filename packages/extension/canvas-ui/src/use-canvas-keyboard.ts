@@ -79,7 +79,7 @@ interface CanvasKeyboardContext {
   byId: Map<string, CanvasNode>;
   docRef: RefObject<CanvasDoc>;
   selRef: RefObject<CanvasSelection>;
-  schedulePersist: (doc: CanvasDoc) => void;
+  editDoc: (doc: CanvasDoc) => void;
   undoCanvasDoc: () => void;
   redoCanvasDoc: () => void;
   setSelection: Dispatch<SetStateAction<CanvasSelection>>;
@@ -105,7 +105,7 @@ interface CanvasKeyboardContext {
 const CLONE_OFFSET = 24;
 
 function deleteSelection(context: CanvasKeyboardContext) {
-  context.schedulePersist(deleteSelected(context.docRef.current, context.selRef.current));
+  context.editDoc(deleteSelected(context.docRef.current, context.selRef.current));
   context.setSelection(EMPTY_SELECTION);
 }
 
@@ -128,7 +128,7 @@ function cutSelection(context: CanvasKeyboardContext) {
   const cut = context.selRef.current;
   copySelection(context)
     .then(() => {
-      context.schedulePersist(deleteSelected(context.docRef.current, cut));
+      context.editDoc(deleteSelected(context.docRef.current, cut));
       if (context.selRef.current === cut) context.setSelection(EMPTY_SELECTION);
     })
     // Refused (no permission, the page not focused): what was cut stays where it was.
@@ -148,7 +148,7 @@ function editSelection(context: CanvasKeyboardContext) {
 function pasteDoc(source: CanvasDoc, context: CanvasKeyboardContext, selectEdges: boolean) {
   const offset = { x: CLONE_OFFSET, y: CLONE_OFFSET };
   const pasted = pasteItems(context.docRef.current, source, offset, ulid);
-  context.schedulePersist(pasted.doc);
+  context.editDoc(pasted.doc);
   context.setSelection({
     nodeIds: new Set(pasted.nodeIds),
     edgeIds: new Set(selectEdges ? pasted.edgeIds : []),
@@ -188,7 +188,7 @@ function groupSelection(context: CanvasKeyboardContext) {
   const id = ulid();
   const grouped = groupItems(context.docRef.current, context.selRef.current.nodeIds, id, GRID_STEP);
   if (grouped === context.docRef.current) return;
-  context.schedulePersist(grouped);
+  context.editDoc(grouped);
   context.setSelection(selectNode(id));
 }
 
@@ -196,7 +196,7 @@ function groupSelection(context: CanvasKeyboardContext) {
 function ungroupSelection(context: CanvasKeyboardContext) {
   const { doc, released } = ungroupItems(context.docRef.current, context.selRef.current.nodeIds);
   if (doc === context.docRef.current) return;
-  context.schedulePersist(doc);
+  context.editDoc(doc);
   context.setSelection({ nodeIds: new Set(released), edgeIds: new Set() });
 }
 
@@ -222,7 +222,7 @@ function escapeCanvas(context: CanvasKeyboardContext) {
  * frame that holds it there.
  */
 function nudgeSelection(context: CanvasKeyboardContext, dx: number, dy: number) {
-  context.schedulePersist(
+  context.editDoc(
     nudgeItems(context.docRef.current, context.selRef.current.nodeIds, { x: dx, y: dy, z: 0 }),
   );
 }
@@ -244,7 +244,7 @@ function arrangeSelection(
     throw error;
   }
   // An arrangement that leaves every item where it was is no undo step.
-  if (stringifyCanvasDoc(next) !== stringifyCanvasDoc(doc)) context.schedulePersist(next);
+  if (stringifyCanvasDoc(next) !== stringifyCanvasDoc(doc)) context.editDoc(next);
 }
 
 /** The selection's items locked, or all unlocked when every one of them is locked already. */
@@ -254,7 +254,7 @@ function toggleLock(context: CanvasKeyboardContext): void {
   const chosen = doc.nodes.filter((node) => ids.has(node.id));
   if (chosen.length === 0) return;
   const on = !chosen.every((node) => node.locked === true);
-  context.schedulePersist({
+  context.editDoc({
     ...doc,
     nodes: doc.nodes.map((node) => (ids.has(node.id) ? withFlag(node, "locked", on) : node)),
   });

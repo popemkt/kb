@@ -118,8 +118,8 @@ function Stepper({
               onClick={() => onOpen(step)}
               className={cn(
                 "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui text-foreground",
-                step === open ? "bg-accent shadow-edge" : "hover:bg-accent/60",
-                !reachable && "cursor-not-allowed opacity-60 hover:bg-transparent",
+                "disabled:cursor-not-allowed disabled:kb-idle",
+                step === open ? "bg-accent shadow-edge" : "enabled:hover:bg-accent/60",
               )}
             >
               <StepMarker setup={setup} step={step} index={index} />

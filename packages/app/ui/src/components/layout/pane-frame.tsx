@@ -1,6 +1,7 @@
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   cn,
+  focusPageIn,
   matchRoute,
   NotFound,
   RoutePoint,
@@ -8,27 +9,23 @@ import {
   ViewSlot,
   WorkspaceState,
   type ResolvedRoute,
+  contributionMark,
   pointMark,
   ViewPoint,
 } from "@kb/ui-sdk";
 import { PageBackdropHost, ThemeArt } from "@kb/appearance-kit";
-import { RegionScrollbar } from "./region-scrollbar";
+import { pageEditor } from "@/stores/page-editor";
+import { scrollRegions } from "@/stores/pane-scroll";
 
 const NOT_FOUND = <NotFound what="Page" back={{ label: "Home", path: "/" }} />;
 
 /**
  * A pane's scroll region.
  *
- * It keeps no scrollbar gutter (index.css): its scrollbar is kb's own thumb
- * over its right edge (`RegionScrollbar`). So its content box is the pane's
- * whole width whether or not this view overflows and whatever scrollbars
- * the platform shows: a long view and a short one resolve to the same width
- * (a width that changed between them once shifted the centered column, the
- * breadcrumb with it, ~3px), and a breakout (a region-spanning backdrop, a
- * table) runs to the pane's edge, where a classic scrollbar's track would
- * have left it short (nothing inside a scroller paints under its own
- * scrollbar). Fixing it here is what keeps every downstream element free of
- * compensating offsets.
+ * Its scrollbar takes no room, as every scroller's here (`lib/scrollbars.ts`),
+ * so its content box is the pane's whole width whether or not this view
+ * overflows: a long view and a short one resolve to the same width, and a
+ * breakout (a region-spanning backdrop, a table) runs to the pane's edge.
  *
  * A scrolling region leaves room after the page's end, so whatever the page
  * ends with (an outline's References, a section below them) can be
@@ -49,23 +46,27 @@ function ScrollRegion({
   readonly scroll: boolean;
   readonly children: ReactNode;
 }) {
-  const region = useRef<HTMLElement>(null);
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <main
-        ref={region}
-        className={cn(
-          "isolate min-h-0 flex-1",
-          scroll ? "overflow-x-auto overflow-y-auto" : "overflow-hidden",
-          // The room after the page's end is the region's (above).
-          scroll && "pb-40",
-        )}
-        data-main-region={scroll ? "scroll" : "fixed"}
-      >
-        {children}
-      </main>
-      {scroll && <RegionScrollbar region={region} />}
-    </div>
+    <main
+      className={cn(
+        "isolate min-h-0 flex-1",
+        scroll ? "overflow-x-auto overflow-y-auto" : "overflow-hidden",
+        // The room after the page's end is the region's (above).
+        scroll && "pb-40",
+      )}
+      data-main-region={scroll ? "scroll" : "fixed"}
+      onClick={(e) => {
+        // The region's own space, beside the page and after its end, is the
+        // page's to a person: a click there lets go of the row they were in.
+        // A drag that selected text and ended there is no click on it.
+        if (e.target !== e.currentTarget) return;
+        if (document.getSelection()?.isCollapsed === false) return;
+        pageEditor().getState().selectNode(null);
+        focusPageIn(e.currentTarget);
+      }}
+    >
+      {children}
+    </main>
   );
 }
 
@@ -120,13 +121,27 @@ function RouteBody({ route, subject }: { route: ResolvedRoute; subject: string |
  * a repeat the slot refuses rather than a page drawn forever.
  */
 export function PaneFrame({ path, subject }: { readonly path: string; readonly subject?: string }) {
+  const pane = useRef<HTMLDivElement>(null);
+  // The region outlives the page it scrolled, so a page that follows another
+  // starts at its top; Back and Forward go on from there to where it was left
+  // (`pane-scroll`).
+  const shown = useRef(path);
+  useLayoutEffect(() => {
+    if (pane.current === null || shown.current === path) return;
+    shown.current = path;
+    scrollRegions(pane.current)[0]?.scrollTo({ top: 0, left: 0 });
+  }, [path]);
   const route = matchRoute(useContributions(RoutePoint), path);
   const body = route === null ? NOT_FOUND : <RouteBody route={route} subject={subject} />;
   return (
     <div
+      ref={pane}
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
       data-pane-path={path}
       {...pointMark(RoutePoint, ViewPoint)}
+      {...(route === null
+        ? {}
+        : contributionMark([RoutePoint, route.view.id], [ViewPoint, route.view.id]))}
     >
       {route?.chrome}
       {/* Above the router: the backdrop outlives the page under it, drawn in whichever head declares it. */}

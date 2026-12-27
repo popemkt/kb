@@ -4,31 +4,66 @@
 import { ASSET_MAX_BYTES, personWriteRefusal } from "@kb/operations";
 import { ulid } from "ulid";
 import { z } from "zod";
+import * as kit from "@kb/ui-sdk";
+import * as viewSpecs from "@kb/views";
 import type { FrameViewKey, SortSpec, ViewConfig, ViewFilter } from "@kb/views";
 import type { FieldType, KbNode, StoreTx, Writable } from "@kb/model";
-import { oneWrite, runOptimistic, type RunOptimisticResult } from "@/actions/optimistic";
 import {
+  oneWrite,
+  runOptimistic,
+  type RunOptimisticResult,
+  writeHere,
+  type WriteHow,
+} from "@/actions/optimistic";
+import {
+  frameSettingEdit,
+  frameViewIs,
   planAddChild,
+  planAddFieldTargetTag,
   planAddMatching,
   planAddRootNode,
   planAddTag,
+  planAddTagField,
+  planConsumeDraft,
   planDefineField,
+  planDefineOntology,
   planDefineTag,
   planDelete,
+  planEditFrameView,
   planIndent,
   planInitializeProp,
   planInsertSibling,
+  planMade,
+  planMakeDefaultView,
   planMergeInto,
   planMergeWithPrevious,
   planMove,
   planMoveNodes,
+  planMoveToGroup,
   planNewQueryNode,
+  planOntologyAddExtends,
+  planOntologyAddInclude,
+  planOntologyAddMember,
+  planOntologyExclude,
+  planOntologyRemoveExtends,
+  planOntologyRemoveInclude,
+  planOntologyRemoveMember,
+  planOntologySetClosure,
+  planOntologySetQuery,
+  planOntologyUnexclude,
   planOutdent,
-  planPinNode,
+  planProposeView,
+  planRemoveFieldTargetTag,
   planRemoveTag,
+  planRemoveTagField,
+  planReplaceField,
+  planSetFieldTargetQuery,
+  planSetFieldType,
   planSetProp,
+  planSetTagColor,
   planSplit,
   planToggleChecks,
+  planTogglePins,
   planUnsetProp,
   planUpdateText,
   type BlockStays,
@@ -36,41 +71,51 @@ import {
   type PlannedMutation,
 } from "@/actions/plan";
 import {
+  type DocumentWrite,
+  type HeldBySplit,
+  type HeldFromStart,
+  type MatchingAdd,
   type PageWrites,
-  pinnedRefIdsFor,
   type PropValue,
   type RefCreation,
+  type TakenRow,
   toast,
+  wordsOf,
   WORKSPACE_ROOT_ID,
-  captureTarget,
+  capturePlace,
   failureText,
+  isSpent,
   personRefusal,
   refusalNames,
 } from "@kb/ui-sdk";
 
 /** `asset.upload` answers with the repo-relative path it stored the bytes at. */
 const AssetUploadOutputSchema = z.object({ path: z.string() });
-/** What `node.addTree` answers that a write reads: the ids it made, in tree order. */
-const AddedTreeSchema = z.object({ ids: z.array(z.string()) });
-/** `node.add`'s answer, as far as a matching add reads it. */
-const AddedSchema = z.object({ unmet: z.number().optional() });
+/** What `node.addTree` answers that a write reads (`AddedTree`). */
+const AddedTreeSchema = z.object({
+  ids: z.array(z.string()),
+  text: z.array(z.object({ kind: z.enum(["tag", "field", "ref"]), text: z.string() })).default([]),
+});
 
 /** A size in whole megabytes, as a toast says it. */
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 import { restoreInvocations } from "@/actions/restore";
-import type { ActionRequest, WireNode } from "@kb/contracts";
-import { typeRefsOf, SYSTEM_IDS } from "@kb/model";
-import { shownNodes, useGraphStore } from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
-import { pageRows } from "@/stores/page"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
-import { pageEditor } from "@/stores/page-editor"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
+import { requestsOf, type HistoryAction } from "@/lib/history-action";
+import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
+import { contextualTargetOf, isEmptyRow, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
-  invoke,
-  invokeCoalesced,
-  invokeLocal,
-  invokeSettled,
-  type LocalCommitChange,
-} from "@/session/runtime";
+  type HistoryDirection,
+  type HistoryStep,
+  shownNodes,
+  standing,
+  type UndoEntry,
+  useGraphStore,
+} from "@/stores/graph.store"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
+import { pageRows } from "@/stores/page"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
+import { pageEditor, placeNow } from "@/stores/page-editor"; // GAP [[01M1RXMRB7AZB7DPFR6XBPBKQ9]]
+import { documentUpdate, onTheirs, sawDocument } from "@/session/document-write";
+import { invoke, type Invoked, type LocalCommitChange, sayRefused } from "@/session/runtime";
 
 /** The page's editor's state now: where a write lands the caret. */
 const editor = () => pageEditor().getState();
@@ -116,22 +161,21 @@ function indexed(id: string): KbNode | undefined {
   return useGraphStore.getState().index?.getNode(id);
 }
 
-function historyOf(commits: readonly LocalCommitChange[], plan: PlannedMutation) {
-  const undoText = plan.undoText;
-  const undo = commits.toReversed().flatMap(({ before, after }) => {
-    const restored =
-      undoText === undefined || undoText.size === 0
-        ? before
-        : before.map((node) => {
-            const text = undoText.get(node.id);
-            return text === undefined ? node : { ...node, text };
-          });
-    return restoreInvocations(after, restored);
+/**
+ * The actions that take `commits` back, `drafts` naming rows whose text the
+ * write consumed and the text each goes back to instead.
+ */
+function inverseOf(
+  commits: readonly LocalCommitChange[],
+  drafts: ReadonlyMap<string, string> = new Map(),
+): HistoryAction[] {
+  return commits.toReversed().flatMap(({ before, after }) => {
+    const restored = before.map((node) => {
+      const text = drafts.get(node.id);
+      return text === undefined ? node : { ...node, text };
+    });
+    return restoreInvocations(after, drafts.size === 0 ? before : restored);
   });
-  return {
-    undo,
-    redo: plan.redoActions ?? plan.actions,
-  };
 }
 
 /**
@@ -141,23 +185,112 @@ function historyOf(commits: readonly LocalCommitChange[], plan: PlannedMutation)
  */
 interface Gesture {
   actions: ActionRequest[];
-  redoActions: ActionRequest[];
   undoText: Map<string, string>;
   completion?: PlannedMutation["completion"];
   closed: boolean;
 }
 
-async function invokeAll(actions: Array<{ id: string; input: unknown }>): Promise<boolean> {
-  const localOnly = useGraphStore.getState().loadSource !== "api";
-  for (const action of oneWrite(actions)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- history is ordered for structural dependencies
-    const receipt = localOnly ? await invokeLocal(action) : await invoke(action.id, action.input);
-    if (receipt.status === "failed") {
-      toast(failureText(receipt));
-      return false;
-    }
+/**
+ * The node whose text is being edited (a contextual reference's is its
+ * target's), or null: the one row whose typing is not in the page's history yet.
+ */
+function editedText(): string | null {
+  const { activeNodeId } = editor();
+  if (activeNodeId === null) return null;
+  return contextualTargetOf(indexed(activeNodeId)) ?? activeNodeId;
+}
+
+/** The refusals that say what a step would change is no longer as the step left it. */
+const CHANGED_SINCE: ReadonlySet<string> = new Set([
+  "conflict",
+  "not_found",
+  "invalid_input",
+  "ambiguous",
+  "invalid_move",
+]);
+
+/** The history step being taken. The next waits for it: it may be the way back of the same write. */
+let stepping: Promise<unknown> = Promise.resolve();
+
+/**
+ * Take back (`undo`) or make again (`redo`) the last thing done on the page:
+ * the last write in its history, or what was typed since in the row being
+ * edited, which that row has taken back itself before it asks.
+ */
+function stepHistory(direction: HistoryDirection): Promise<boolean> {
+  const { beginStep, joinTyping, typedLast } = useGraphStore.getState();
+  const edited = editedText();
+  joinTyping(direction === "undo" && typedLast(edited) ? null : edited);
+  const asked = beginStep(direction);
+  if (asked === null) return Promise.resolve(false);
+  const step = stepping.then(() => takeStep(direction, asked));
+  stepping = step.catch(() => undefined);
+  return step;
+}
+
+/**
+ * Write the inverse of the first of the press's steps that can be taken,
+ * through the same actions. What that wrote is what the way back takes back,
+ * so nothing done to the graph in between is lost by it: a row added under a
+ * new row goes with it and comes back with it.
+ *
+ * A step refused, here or by the server later, says so in the person's words
+ * and goes back to its place in the history, to be tried again
+ * (`UndoEntry.refused`): it neither is lost nor keeps what is older from being
+ * taken. A press that goes on past it says no word of it, and one that finds
+ * nothing older to take says the words again.
+ */
+async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promise<boolean> {
+  const { beginStep, stepOver, stepBack } = useGraphStore.getState();
+  const { entry, again, found } = asked;
+  // Since the press, one before it settled a step this one was to try first and
+  // gave its own back to the history, or the server refused the write this one
+  // was to take back: what it is to take is looked for again.
+  const settled = again.some((step) => step.refused !== "now" || isSpent(step));
+  if (settled || (entry !== null && isSpent(entry))) {
+    if (entry !== null) stepBack(direction, entry, found);
+    const left = beginStep(direction);
+    return left === null ? false : takeStep(direction, left);
   }
-  return true;
+  const unsaid: string[] = [];
+  for (const step of entry === null ? again : [...again, entry]) {
+    // The press whose way back this is came to nothing while this one waited.
+    if (step === entry && step.refused !== undefined) continue;
+    const { inverse } = step;
+    let back = inverse;
+    /** Taken again or back since, or its write refused: that write says what became of it. */
+    const passed = () => step.inverse !== back;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one step is taken: the next is tried only when this one is refused
+    const result = await runOptimistic({ actions: requestsOf(inverse) }, (failure) => {
+      const said = `Could not ${direction}: ${CHANGED_SINCE.has(failure.code) ? "what it changed has been changed since." : failureText(failure)}`;
+      if (passed()) return null;
+      if (step.refused === undefined) return said;
+      unsaid.push(said);
+      return null;
+    });
+    if (!result.ok) {
+      step.refused = "now";
+      if (step === entry) stepBack(direction, step, found);
+      continue;
+    }
+    back = inverseOf(result.commits ?? []);
+    step.inverse = back;
+    step.refused = undefined;
+    if (step !== entry) {
+      stepOver(direction, step);
+      if (entry !== null) stepBack(direction, entry, found);
+    }
+    void result.confirmed?.then((taken) => {
+      if (taken || passed()) return;
+      step.inverse = inverse;
+      step.refused = "later";
+      stepBack(direction, step, found);
+    });
+    return true;
+  }
+  const [why] = unsaid;
+  if (entry === null && why !== undefined) toast(why);
+  return false;
 }
 
 /**
@@ -171,21 +304,34 @@ async function runPlanIn(
 ): Promise<RunOptimisticResult> {
   if (gesture !== null && !gesture.closed) {
     gesture.actions.push(...plan.actions);
-    gesture.redoActions.push(...(plan.redoActions ?? plan.actions));
     for (const [id, text] of plan.undoText ?? []) gesture.undoText.set(id, text);
     if (plan.completion !== undefined) gesture.completion = plan.completion;
     return { ok: true };
   }
+  const from = placeNow();
   const result = await runOptimistic(plan);
   if (!result.ok) return result;
-  const history = historyOf(result.commits ?? [], plan);
-  if (result.confirmed !== undefined && !(await result.confirmed)) return { ok: false };
-  if (result.focusId !== undefined) {
-    // Its row where the page is being edited: at the instance the write
-    // names, else the one the editor resolves.
-    editor().activateNode(result.focusId, result.focusCursor ?? 0, result.focusInstanceKey);
+  const inverse = inverseOf(result.commits ?? [], plan.undoText);
+  if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
+  const { focusId, focusCursor = 0, focusInstanceKey } = result;
+  // Before it opens: a view that pages its rows draws a row made wherever it falls.
+  for (const [id, madeWith] of plan.made ?? []) editor().markTransient(id, madeWith);
+  // Its row where the page is being edited: at the instance the write names,
+  // else the one the editor resolves.
+  if (focusId !== undefined) editor().activateNode(focusId, focusCursor, focusInstanceKey);
+  const to =
+    focusId === undefined
+      ? undefined
+      : { nodeId: focusId, instanceKey: focusInstanceKey, at: focusCursor };
+  if (inverse.length > 0) {
+    const { recordUndo, dropUndo } = useGraphStore.getState();
+    const entry: UndoEntry = { inverse, from, to };
+    recordUndo(entry);
+    // A write the server refuses, now or once it is back, is no step.
+    void result.confirmed?.then((taken) => {
+      if (!taken) dropUndo(entry);
+    });
   }
-  useGraphStore.getState().recordUndo(history);
   return result;
 }
 
@@ -198,13 +344,9 @@ async function editFrameViewIn(
   frameId: string,
   edit: FrameViewEdit,
 ): Promise<void> {
-  const { planEditFrameView } = await import("@/actions/plan");
   const newViewId = ulid();
   const plan = planEditFrameView(wire(), frameId, edit, newViewId);
-  if (plan === null) {
-    toast("There is no Views list to keep this frame's view in");
-    return;
-  }
+  if (plan === null) return;
   // A frame that names no view node gets one, then names it: ask the naming
   // first, so a refused one leaves no view node behind.
   const frame = indexed(frameId);
@@ -219,9 +361,23 @@ async function editFrameViewIn(
 }
 
 /** The frame settings a frame's view node holds now. */
-async function frameConfig(frameId: string): Promise<ViewConfig> {
-  const { frameConfigOf, schemaOf } = await import("@kb/ui-sdk");
-  return frameConfigOf(shownNodes().get(frameId), schemaOf(useGraphStore.getState()));
+// GAP [[01MANJR4CVWBVVKNJYVWN033F3]] `kit` and `viewSpecs` are imported whole: by name, the cohesion ledger counts groups it may not add
+function frameConfig(frameId: string): ViewConfig {
+  return kit.frameConfigOf(shownNodes().get(frameId), kit.schemaOf(useGraphStore.getState()));
+}
+
+/** A write the page has made. */
+interface Made extends Invoked {
+  readonly receipt: Extract<ActionReceipt, { status: "succeeded" }>;
+}
+
+/** Make `action` here, or say why it is refused (`sayRefused`). */
+async function madeHere(action: ActionRequest, how: WriteHow = {}): Promise<Made | null> {
+  const made = await writeHere(action, how);
+  const { receipt } = made;
+  if (receipt.status === "succeeded") return { ...made, receipt };
+  sayRefused(receipt, action.input);
+  return null;
 }
 
 interface WriteScope {
@@ -232,7 +388,7 @@ interface WriteScope {
   readonly writes: () => PageWrites;
 }
 
-function textAndCreateWrites({ runPlan, applyPlan }: WriteScope) {
+function textAndCreateWrites({ applyPlan, writes }: WriteScope) {
   return {
     async updateNodeContent(id: string, content: string): Promise<void> {
       const store = useGraphStore.getState();
@@ -240,16 +396,31 @@ function textAndCreateWrites({ runPlan, applyPlan }: WriteScope) {
       if (held === undefined) return;
 
       // GAP [[01M7Z8689FDT3YBPAQ74RB9VQ2]] The replica may hold newer text than the focused editor shows.
-      const plan = planUpdateText(id, content, held.text);
+      const plan = planUpdateText(id, content);
       const action = plan.actions[0];
       if (action === undefined) return;
       // Each keystroke commits here; the lane pushes the last of a pause, in
       // its place among this tab's writes (`invokeCoalesced`).
-      const receipt =
-        store.loadSource === "api"
-          ? (await invokeCoalesced(action, `text:${id}`)).receipt
-          : await invokeLocal(action);
-      if (receipt.status === "failed") toast(failureText(receipt));
+      if ((await madeHere(action, { run: `text:${id}` })) === null) return;
+      // The history as it was when the key was pressed: Enter's write may have joined it since.
+      const mark = standing(store.undoStack).at(-1) ?? null;
+      store.recordTyping({ nodeId: id, mark, before: held.text, after: content });
+    },
+
+    async writeDocument({ also, ...write }: DocumentWrite): Promise<boolean> {
+      const own = documentUpdate(write);
+      const node = indexed(write.nodeId);
+      // Made from what its editor last read, which the page may not show any more: judged here too.
+      const seen = node === undefined ? undefined : sawDocument(node, write);
+      const how = { again: onTheirs(write), saves: "Document" } as const;
+      if (also === undefined) {
+        const run = `document:${write.nodeId}:${write.fieldId}`;
+        return (await madeHere({ ...own, seen }, { ...how, run })) !== null;
+      }
+      const { nodeId: id, set: setProps, unset: unsetProps } = also;
+      const beside = { id: "node.update", input: { id, setProps, unsetProps } };
+      const [both = own] = oneWrite([own, beside]);
+      return (await madeHere({ ...both, seen }, how)) !== null;
     },
 
     setNodeText(id: string, text: string, expectedText?: string): Promise<boolean> {
@@ -259,57 +430,44 @@ function textAndCreateWrites({ runPlan, applyPlan }: WriteScope) {
       return applyPlan(planUpdateText(id, text, expectedText));
     },
 
-    async createNodeAfter(afterId: string): Promise<void> {
-      await applyPlan(planInsertSibling(wire(), afterId, "after", ulid()));
+    async captureNode(text: string, newId?: string): Promise<boolean> {
+      const place = await capturePlace();
+      return place !== null && writes().addChildNode(place.parent, text, newId);
     },
 
-    async captureNode(text: string, newId?: string): Promise<boolean> {
+    async addChildNode(parentId: string | null, text: string, newId?: string): Promise<boolean> {
       const id = newId ?? ulid();
-      const parent = await captureTarget().catch(() => undefined);
-      if (parent === undefined) {
-        toast("Nothing answered where a new node goes, so it was not made");
-        return false;
-      }
       return applyPlan(
-        parent === null ? planAddRootNode(text, id) : planAddChild(wire(), parent, id, text),
+        parentId === null ? planAddRootNode(text, id) : planAddChild(wire(), parentId, id, text),
       );
     },
 
-    async addChildNode(parentId: string, text: string, newId?: string): Promise<boolean> {
-      const id = newId ?? ulid();
-      return applyPlan(planAddChild(wire(), parentId, id, text));
-    },
-
-    async createEmptyNode(parentId: string, afterSiblingId: string | null): Promise<string | null> {
-      const newId = ulid();
-      let ok = false;
-      if (afterSiblingId !== null) {
-        // Directly below it in its group, a top-level row's included.
-        ok = await applyPlan(planInsertSibling(wire(), afterSiblingId, "after", newId));
-      } else if (parentId === WORKSPACE_ROOT_ID) {
-        ok = await applyPlan(planAddRootNode("", newId));
-      } else {
-        ok = await applyPlan(planAddChild(wire(), parentId, newId, ""));
-      }
-      if (!ok) return null;
-      // F4: single activation via runOptimistic — no post-await re-activation.
-      return newId;
-    },
-
-    async addMatchingNode(
-      add: Parameters<PageWrites["addMatchingNode"]>[0],
-    ): ReturnType<PageWrites["addMatchingNode"]> {
+    async createEmptyNode(
+      parentId: string,
+      afterSiblingId: string | null,
+      held?: HeldFromStart,
+    ): Promise<string | null> {
       const id = ulid();
-      const result = await runPlan(planAddMatching(id, add));
-      if (!result.ok) return null;
-      const added = AddedSchema.safeParse(result.outputs?.[0]);
-      return { id, unmet: added.success ? (added.data.unmet ?? 0) : 0 };
+      const planned =
+        afterSiblingId !== null
+          ? // Directly below it in its group, a top-level row's included.
+            planInsertSibling(wire(), afterSiblingId, "after", id, held)
+          : parentId === WORKSPACE_ROOT_ID
+            ? planAddRootNode("", id, held)
+            : planAddChild(wire(), parentId, id, "", held);
+      return (await applyPlan(planMade(planned, id, held))) ? id : null;
     },
 
-    async createEmptyNodeBefore(beforeId: string): Promise<string | null> {
+    async addMatchingNode(add: MatchingAdd): Promise<string | null> {
+      const id = ulid();
+      return (await applyPlan(planAddMatching(id, add))) ? id : null;
+    },
+
+    async createEmptyNodeBefore(beforeId: string, held?: HeldFromStart): Promise<string | null> {
+      const id = ulid();
       // Directly above it in its group, a top-level row's included.
-      const newId = ulid();
-      return (await applyPlan(planInsertSibling(wire(), beforeId, "before", newId))) ? newId : null;
+      const planned = planInsertSibling(wire(), beforeId, "before", id, held);
+      return (await applyPlan(planMade(planned, id, held))) ? id : null;
     },
   };
 }
@@ -317,37 +475,30 @@ function textAndCreateWrites({ runPlan, applyPlan }: WriteScope) {
 function schemaWrites({ applyPlan }: WriteScope) {
   return {
     async addTagField(tagId: string, fieldId: string): Promise<void> {
-      const { planAddTagField } = await import("@/actions/plan");
       await applyPlan(planAddTagField(wire(), tagId, fieldId));
     },
 
     async removeTagField(tagId: string, fieldId: string): Promise<void> {
-      const { planRemoveTagField } = await import("@/actions/plan");
       await applyPlan(planRemoveTagField(wire(), tagId, fieldId));
     },
 
     async setTagColor(tagId: string, color: string | null): Promise<void> {
-      const { planSetTagColor } = await import("@/actions/plan");
       await applyPlan(planSetTagColor(wire(), tagId, color));
     },
 
     async setFieldType(fieldId: string, fieldType: FieldType): Promise<void> {
-      const { planSetFieldType } = await import("@/actions/plan");
       await applyPlan(planSetFieldType(wire(), fieldId, fieldType));
     },
 
     async addFieldTargetTag(fieldId: string, tagId: string): Promise<void> {
-      const { planAddFieldTargetTag } = await import("@/actions/plan");
       await applyPlan(planAddFieldTargetTag(wire(), fieldId, tagId));
     },
 
     async removeFieldTargetTag(fieldId: string, tagId: string): Promise<void> {
-      const { planRemoveFieldTargetTag } = await import("@/actions/plan");
       await applyPlan(planRemoveFieldTargetTag(wire(), fieldId, tagId));
     },
 
     async setFieldTargetQuery(fieldId: string, edn: string | null): Promise<void> {
-      const { planSetFieldTargetQuery } = await import("@/actions/plan");
       await applyPlan(planSetFieldTargetQuery(wire(), fieldId, edn));
     },
 
@@ -381,21 +532,35 @@ function schemaWrites({ applyPlan }: WriteScope) {
 
 function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
   return {
-    async splitNode(id: string, cursor: number | "end", instanceKey?: string): Promise<void> {
+    async splitNode(
+      id: string,
+      cursor: number | "end",
+      instanceKey?: string,
+      held?: HeldBySplit,
+    ): Promise<string | null> {
       // An open row splits into its first child, as Tana does: open where it
       // is drawn, the row being edited when no instance is named.
       const page = pageEditor().getState();
       const row = instanceKey ?? (page.activeNodeId === id ? page.activeInstanceKey : null);
       const open = row === null ? pageRows().get(id)?.collapsed === false : page.isOpen(row);
-      await applyPlan(planSplit(wire(), id, cursor, ulid(), { open, instanceKey }));
+      const newId = ulid();
+      const planned = planSplit(wire(), id, cursor, newId, { open, instanceKey, held });
+      return (await applyPlan(planned)) ? newId : null;
     },
 
     async deleteNode(
       id: Parameters<PageWrites["deleteNode"]>[0],
-      draft?: Parameters<PageWrites["deleteNode"]>[1],
+      caret?: Parameters<PageWrites["deleteNode"]>[1],
     ): Promise<boolean> {
-      return applyPlan(planDelete(wire(), id, draft));
+      return applyPlan({
+        ...planDelete(id),
+        focusId: caret?.nodeId,
+        focusCursor: caret?.at,
+        focusInstanceKey: caret?.instanceKey,
+      });
     },
+
+    consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(id)),
 
     async mergeNextIntoThis(thisId: string, nextId: string): Promise<void> {
       const plan = planMergeInto(wire(), nextId, thisId);
@@ -420,7 +585,7 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
       const [head] = ids;
       if (head === undefined) return;
       // D05: reveal the new parent chain before caret restore so the row is
-      // guaranteed visible; focusSeq bump re-places the caret post-remount.
+      // guaranteed visible; the activation re-places the caret post-remount.
       editor().expandAncestors(head);
       // A row's own indent edits it where the page is being edited, under its
       // new parent; a block's leaves its selection to its caller.
@@ -466,7 +631,7 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       if (inGesture()) return made(writes());
       // Only the writes made through this gesture's own handle join it: an
       // edit made elsewhere in the tab meanwhile is a write of its own.
-      const open: Gesture = { actions: [], redoActions: [], undoText: new Map(), closed: false };
+      const open: Gesture = { actions: [], undoText: new Map(), closed: false };
       let result: T;
       try {
         result = await made(writesIn(open));
@@ -480,28 +645,19 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
     async proposeView(
       proposal: Parameters<PageWrites["proposeView"]>[0],
     ): ReturnType<PageWrites["proposeView"]> {
-      const { planProposeView } = await import("@/actions/plan");
       const id = ulid();
       const written = await runPlan(planProposeView(proposal, id));
       return written.ok ? { id } : { refused: written.refused ?? "view.propose was refused" };
     },
 
     history: () => {
+      useGraphStore.getState().joinTyping(editedText());
       const { undoStack, redoStack } = useGraphStore.getState();
-      return { undo: undoStack, redo: redoStack };
+      return { undo: standing(undoStack), redo: standing(redoStack) };
     },
 
-    async undo(): Promise<boolean> {
-      const entry = useGraphStore.getState().applyUndo();
-      if (!entry) return false;
-      return invokeAll(entry.undo);
-    },
-
-    async redo(): Promise<boolean> {
-      const entry = useGraphStore.getState().applyRedo();
-      if (!entry) return false;
-      return invokeAll(entry.redo);
-    },
+    undo: () => stepHistory("undo"),
+    redo: () => stepHistory("redo"),
 
     async updateProp(
       nodeId: string,
@@ -534,21 +690,8 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
       return id;
     },
 
-    async togglePin(nodeId: string): Promise<boolean> {
-      const pins = pinnedRefIdsFor(shownNodes(), nodeId);
-      if (pins.length > 0) {
-        // Every pin of the node goes, as one write.
-        await writes().together((batch) =>
-          Promise.all(pins.map((refId) => batch.deleteNode(refId))),
-        );
-        return true;
-      }
-      const plan = planPinNode(wire(), nodeId, ulid());
-      if (plan === null) {
-        toast("Pinned list is missing from this graph");
-        return false;
-      }
-      return applyPlan(plan);
+    togglePins(nodeIds: readonly string[]): Promise<boolean> {
+      return applyPlan(planTogglePins(wire(), nodeIds, ulid));
     },
 
     async toggleChecks(nodeIds: readonly string[]): Promise<boolean> {
@@ -560,11 +703,42 @@ function gestureAndPropWrites({ inGesture, runPlan, applyPlan, writes }: WriteSc
   };
 }
 
+/**
+ * Delete the row `id`, made with `madeWith`, while it is an empty one, with no
+ * undo step of its own; null when it is not, or is refused here. Nobody asked for it to go, so it
+ * stays without a word when the server refuses: another writer has put
+ * something in it, or under it, by then.
+ */
+export async function dropEmptyRow(
+  id: string,
+  madeWith: HeldFromStart["props"],
+): Promise<Invoked | null> {
+  const row = wire().find((node) => node.id === id);
+  if (row === undefined || !isEmptyRow(row, madeWith)) return null;
+  const gone = await writeHere({ id: "node.delete", input: { id } }, { words: () => null });
+  return gone.receipt.status === "failed" ? null : gone;
+}
+
+/**
+ * Delete the empty row `over` the tree of `step` was pasted in, as part of
+ * that step: once the server has taken the tree, so a refused one leaves the
+ * row. The row of a paste taken back meanwhile stays.
+ */
+async function replaced(step: UndoEntry, over: TakenRow): Promise<void> {
+  if (!useGraphStore.getState().undoStack.includes(step)) return;
+  const gone = await dropEmptyRow(over.id, over.madeWith);
+  if (gone === null) return;
+  const restore = inverseOf(gone.commits ?? []);
+  step.inverse = [...restore, ...step.inverse];
+  if ((await gone.settled).status === "failed")
+    step.inverse = step.inverse.filter((action) => !restore.includes(action));
+}
+
 function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
   return {
     async uploadAsset(file: File): Promise<string | null> {
       const store = useGraphStore.getState();
-      if (store.loadSource === "fixtures" || store.loadSource === null) {
+      if (store.loadSource !== "api") {
         toast("Cannot upload assets without a live kb server");
         return null;
       }
@@ -595,7 +769,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
         }
         return out.data.path;
       } catch (err) {
-        toast(err instanceof Error ? err.message : String(err));
+        toast(wordsOf(err));
         return null;
       }
     },
@@ -603,17 +777,30 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
     async addTree(
       tree: Parameters<PageWrites["addTree"]>[0],
       format: Parameters<PageWrites["addTree"]>[1],
-      place: Parameters<PageWrites["addTree"]>[2],
+      { over, ...place }: Parameters<PageWrites["addTree"]>[2],
     ): ReturnType<PageWrites["addTree"]> {
+      const from = placeNow();
+      const added = await madeHere({
+        id: "node.addTree",
+        input: { outline: tree, format, unresolved: "text", ...place },
+      });
+      if (added === null) return null;
+      const last = AddedTreeSchema.parse(added.receipt.output).ids.at(-1);
+      const to =
+        last === undefined ? undefined : { nodeId: last, at: indexed(last)?.text.length ?? 0 };
+      // A step from when it is drawn, as every write is, however long the server takes.
+      const step: UndoEntry = { inverse: inverseOf(added.commits ?? []), from, to };
+      const { recordUndo, dropUndo } = useGraphStore.getState();
+      recordUndo(step);
       // The server's answer, not the replica's: a refused tree made nothing, and
       // an older server may answer ids of its own (`confirmsMint`).
-      const { receipt: local, settled } = await invokeSettled({
-        id: "node.addTree",
-        input: { outline: tree, format, ...place },
-      });
-      const receipt = local.status === "failed" ? local : await settled;
-      if (receipt.status === "failed") throw new Error(receipt.message);
-      return AddedTreeSchema.parse(receipt.output).ids;
+      const receipt = await added.settled;
+      if (receipt.status === "failed") {
+        dropUndo(step);
+        return null;
+      }
+      if (over !== undefined) await replaced(step, over);
+      return AddedTreeSchema.parse(receipt.output);
     },
 
     async attachFileToNode(nodeId: string, file: File): Promise<boolean> {
@@ -637,7 +824,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
         await writes().updateNodeContent(nodeId, next);
         return true;
       } catch (err) {
-        toast(err instanceof Error ? err.message : String(err));
+        toast(wordsOf(err));
         return false;
       }
     },
@@ -656,43 +843,35 @@ function ontologyWrites({ applyPlan }: WriteScope) {
 
     async defineOntology(name = "New ontology"): Promise<string | null> {
       const newId = ulid();
-      const { planDefineOntology } = await import("@/actions/plan");
       const ok = await applyPlan(planDefineOntology(name, newId));
       return ok ? newId : null;
     },
 
     async ontologyAddInclude(ontoId: string, tagId: string): Promise<void> {
-      const { planOntologyAddInclude } = await import("@/actions/plan");
       await applyPlan(planOntologyAddInclude(wire(), ontoId, tagId));
     },
 
     async ontologyRemoveInclude(ontoId: string, tagId: string): Promise<void> {
-      const { planOntologyRemoveInclude } = await import("@/actions/plan");
       await applyPlan(planOntologyRemoveInclude(wire(), ontoId, tagId));
     },
 
     async ontologyAddMember(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyAddMember } = await import("@/actions/plan");
       await applyPlan(planOntologyAddMember(wire(), ontoId, nodeId));
     },
 
     async ontologyRemoveMember(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyRemoveMember } = await import("@/actions/plan");
       await applyPlan(planOntologyRemoveMember(wire(), ontoId, nodeId));
     },
 
     async ontologyExclude(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyExclude } = await import("@/actions/plan");
       await applyPlan(planOntologyExclude(wire(), ontoId, nodeId));
     },
 
     async ontologyUnexclude(ontoId: string, nodeId: string): Promise<void> {
-      const { planOntologyUnexclude } = await import("@/actions/plan");
       await applyPlan(planOntologyUnexclude(wire(), ontoId, nodeId));
     },
 
     async ontologyAddExtends(ontoId: string, parentId: string): Promise<boolean> {
-      const { planOntologyAddExtends } = await import("@/actions/plan");
       const plan = planOntologyAddExtends(wire(), ontoId, parentId);
       if (!plan) {
         toast("That would make an ontology extend itself");
@@ -702,17 +881,14 @@ function ontologyWrites({ applyPlan }: WriteScope) {
     },
 
     async ontologyRemoveExtends(ontoId: string, parentId: string): Promise<void> {
-      const { planOntologyRemoveExtends } = await import("@/actions/plan");
       await applyPlan(planOntologyRemoveExtends(wire(), ontoId, parentId));
     },
 
     async ontologySetQuery(ontoId: string, edn: string): Promise<void> {
-      const { planOntologySetQuery } = await import("@/actions/plan");
       await applyPlan(planOntologySetQuery(wire(), ontoId, edn));
     },
 
     async ontologySetClosure(ontoId: string, mode: "none" | "descendants"): Promise<void> {
-      const { planOntologySetClosure } = await import("@/actions/plan");
       await applyPlan(planOntologySetClosure(wire(), ontoId, mode));
     },
   };
@@ -721,17 +897,14 @@ function ontologyWrites({ applyPlan }: WriteScope) {
 function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
   return {
     async makeDefaultView(hostId: string, viewId: string): Promise<void> {
-      const { planMakeDefaultView } = await import("@/actions/plan");
       await applyPlan(planMakeDefaultView(wire(), hostId, viewId));
     },
 
     async setFrameView(frameId: string, view: FrameViewKey): Promise<void> {
-      const { frameViewIs } = await import("@/actions/plan");
       await editFrameView(frameId, frameViewIs(view.option));
     },
 
     async replaceField(nodeId: string, fieldId: string, values: PropValue[]): Promise<void> {
-      const { planReplaceField } = await import("@/actions/plan");
       await applyPlan(planReplaceField(wire(), nodeId, fieldId, values));
     },
 
@@ -743,12 +916,11 @@ function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
       key: K,
       value: Writable<ViewConfig[K]>,
     ): Promise<void> {
-      const { frameSettingEdit } = await import("@/actions/plan");
       await editFrameView(frameId, frameSettingEdit(key, value));
     },
 
     async toggleViewSort(frameId: string, fieldId: string): Promise<void> {
-      const current = (await frameConfig(frameId)).sort;
+      const current = frameConfig(frameId).sort;
       const existingIndex = current.findIndex((s) => s.fieldId === fieldId);
 
       let nextSort: SortSpec[];
@@ -765,26 +937,24 @@ function viewWrites({ applyPlan, editFrameView, writes }: WriteScope) {
     },
 
     async setColumnWidth(frameId: string, fieldId: string, widthPx: number): Promise<void> {
-      const nextColwidth = { ...(await frameConfig(frameId)).colwidth, [fieldId]: widthPx };
+      const nextColwidth = { ...frameConfig(frameId).colwidth, [fieldId]: widthPx };
       await writes().setFrameSetting(frameId, "colwidth", nextColwidth);
     },
 
     async addViewFilter(frameId: string, filter: ViewFilter): Promise<void> {
-      const next = [...(await frameConfig(frameId)).filters, filter];
+      const next = [...frameConfig(frameId).filters, filter];
       await writes().setFrameSetting(frameId, "filters", next);
     },
 
     async removeViewFilter(frameId: string, filter: ViewFilter): Promise<void> {
-      const { serializeViewFilter } = await import("@kb/views");
-      const gone = serializeViewFilter(filter);
-      const next = (await frameConfig(frameId)).filters.filter(
-        (f) => serializeViewFilter(f) !== gone,
+      const gone = viewSpecs.serializeViewFilter(filter);
+      const next = frameConfig(frameId).filters.filter(
+        (f) => viewSpecs.serializeViewFilter(f) !== gone,
       );
       await writes().setFrameSetting(frameId, "filters", next);
     },
 
     async moveToGroup(nodeId: string, fieldId: string, value: PropValue | null): Promise<void> {
-      const { planMoveToGroup } = await import("@/actions/plan");
       await applyPlan(planMoveToGroup(wire(), nodeId, fieldId, value));
     },
   };
