@@ -20,6 +20,7 @@ import {
   parseDay,
   pinnedFirst,
   templateFieldsOf,
+  type RefState,
   SYSTEM_IDS,
 } from "@kb/model";
 import { conditionGraph, conditionsMatcher, derivedWith } from "../query";
@@ -28,6 +29,7 @@ import type { RowCondition } from "./frame-subject";
 import type { OutlineNode, PropValue } from "./types";
 import { refNameIn, shownNode } from "./contextual-ref";
 import { textOr } from "./text";
+import { refLookOf } from "./ref-look";
 import type { SchemaIndex } from "./schema";
 import { isFieldHidden } from "./field-visibility";
 
@@ -252,6 +254,8 @@ export interface BoardColumn {
   /** The group's key, which a view's `collapsed` names it by (DESIGN-UI.md → Groups). */
   key: string;
   label: string;
+  /** Whether the node its value names is there (`RefName`); live where the value names none. */
+  state: RefState;
   /** Prop value for this column; null = "No <field>" empty column. */
   value: PropValue | null;
   nodes: OutlineNode[];
@@ -260,7 +264,13 @@ export interface BoardColumn {
 }
 
 function group(key: string, label: string, value: PropValue | null): BoardColumn {
-  return { key, label, value, nodes: [], collapsed: false };
+  return { key, label, state: "live", value, nodes: [], collapsed: false };
+}
+
+/** The group of the rows that hold `value`, named by it. */
+function valueGroup(value: PropValue, schema: SchemaIndex): BoardColumn {
+  const named = group(propValueKey(value, schema), propValueLabel(value, schema), value);
+  return value.t === "ref" ? { ...named, state: refLookOf(schema).state(value.v) } : named;
 }
 
 /**
@@ -284,11 +294,8 @@ export function groupChildrenForBoard(
   const options = new Map<string, BoardColumn>();
   if (declaresOptionSet(fieldNode)) {
     for (const optionId of fieldNode?.children ?? []) {
-      const value: PropValue = { t: "ref", v: optionId };
-      options.set(
-        propValueKey(value, schema),
-        group(propValueKey(value, schema), propValueLabel(value, schema), value),
-      );
+      const option = valueGroup({ t: "ref", v: optionId }, schema);
+      options.set(option.key, option);
     }
   }
   const others = new Map<string, BoardColumn>();
@@ -304,7 +311,7 @@ export function groupChildrenForBoard(
     const key = propValueKey(v, schema);
     let col = options.get(key) ?? others.get(key);
     if (!col) {
-      col = group(key, propValueLabel(v, schema), v);
+      col = valueGroup(v, schema);
       others.set(key, col);
     }
     col.nodes.push(child);

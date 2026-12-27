@@ -25,6 +25,7 @@ function sameTags(a: readonly TagBadge[], b: readonly TagBadge[]): boolean {
         other !== undefined &&
         tag.id === other.id &&
         tag.name === other.name &&
+        tag.state === other.state &&
         tag.color === other.color
       );
     })

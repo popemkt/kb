@@ -1502,20 +1502,21 @@ them are text, so no empty piece of code is ever drawn.
 
 **Links are two kinds, told apart at a glance** (Tana's). A reference
 (`[[id|label]]`) stays in the graph: it wears no mark, and its label is drawn in
-its target's first tag colour, inked the way a tag chip's text is (`refInkOf`
+its target's first tag colour, inked the way a tag chip's text is (`refInkIn`
 and `tagInk` in `lib/tag-color.ts`), or in the link colour when the target is
-untagged. A link — `[label](url)`, a bare url, a url field's value — leaves
+untagged. One whose target is deleted is no link
+([References to what is deleted](#references-to-what-is-deleted)). A link — `[label](url)`, a bare url, a url field's value — leaves
 the graph and wears the external-link mark after its label
 (`.kb-md-link::after` in `tokens.css`: a pseudo-element, so it is never text
 the editor serializes or a caret offset counts). After, not before, so a row
 or a value that starts with a link starts its words on the text column
 ([Outline layout](#outline-layout)). The kind is decided once, in
-the inline tree: `inlineNodes(text, ink)` takes a `RefInk` — how a reference's
-target is inked — from the surface, because `lib/md-edit.ts` knows no graph,
-and carries it on the reference as the `--kb-ref-ink` custom property. Every
-surface passes one (`useRefInk` for the read-only `MdView` surfaces, the
-schema they already hold for node text and text values); a missing one is a
-compile error, not an uncoloured reference. Tana also shows a target's own
+the inline tree: `inlineNodes(text, refs)` takes a `RefLook` — a reference's
+state, its ink and its name, by the id it points at — from the surface,
+because `lib/md-edit.ts` knows no graph, and carries the ink on the reference
+as the `--kb-ref-ink` custom property. Every surface passes the one its
+schema gives (`refLookOf`); a missing one is a compile error, not an
+uncoloured reference. Tana also shows a target's own
 icon or emoji before its label; kb's model has no node icon, so there is none
 to show.
 
@@ -2157,9 +2158,11 @@ as a reference:
   code, inline refs and `assets/` media all render as content. Returning a
   `[[targetId|label]]` token instead was tried and rejected after looking at the
   rendered page — a ref label is terminal in the inline grammar, so `**bold**`
-  showed up literally and the entire row went link-coloured. A missing target
-  renders as the `[[id]]` token, the way every other dangling ref renders, never
-  a blank row and never a throw. `ReferencesSection` calls the same function, so
+  showed up literally and the entire row went link-coloured. A reference whose
+  target is deleted has no text to show, so its row draws the bare `[[id]]`
+  token, which reads as any other
+  ([References to what is deleted](#references-to-what-is-deleted)), never a
+  blank row and never a throw. `ReferencesSection` calls the same function, so
   a referrer whose own text is empty is not a blank line in a backlinks list.
   What a ref _prop_ buys over a hand-typed `[[id|label]]`: the hand-typed label
   freezes at insert time, this resolves every render.
@@ -2206,7 +2209,7 @@ schema)` is the one answer to "which node does this row show" — the target
   written: the text of a node the page's index serves from its source file
   (`isVirtual`, read through `GraphRead` like any graph read; whether the
   row is that node or a reference to it) and a reference whose target is
-  missing; it supplies the padlock's wording. A system node's text is the
+  deleted; it supplies the padlock's wording. A system node's text is the
   person's. _History:_ until 2026-11-11 a `sys.*` row's text was read-only
   (r1 D20), and the page refused every write to a `sys.*` node before the
   commit saw it.
@@ -2299,6 +2302,46 @@ opens a sibling, where an expanded ordinary row opens its first child, because
 `planSplit` reads the row's own children. There is no global ⌘K entry: a contextual
 reference needs both a host row and a target, and the global palette has no
 two-step for that.
+
+### References to what is deleted
+
+A reference is stored by id, so a node can be deleted while others still
+point at it. Every surface that names what it points at shows that in one
+way: **the last name the reference stores, struck through in the muted ink;
+with no name stored, the word "deleted", drawn the same.** An id is never
+shown, in the words, a tooltip or an accessible name, and nothing is left
+out: a value, a tag or a pin that is there is drawn.
+
+- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live` or
+  `gone`, asked of the graph by id (`refStateOf`) at the one place that reads
+  it for a surface (`RefLook.state`, a `TagBadge`'s, a pin's, a board
+  column's, a graph node's cluster). A surface is handed the state and tests
+  it for `gone`; it never looks the node up to decide. The words are
+  `refName`'s (DESIGN.md → Display text).
+- **The look is one function**, `refStateLook` (`lib/ref-state.ts`). The
+  inline tree draws a pill with it, and every surface that draws a name
+  itself does so through `RefName`: a value, a tag's chip, a field's label, a
+  table or board heading, a pinned row, a query's slots, a view's filter, a
+  chart's heading, an ontology's chips, a graph's legend. It sets
+  `data-ref-state`, which `tokens.css` styles.
+- **It is heard as well as seen.** After a last known name a screen reader
+  is given ", deleted" as text (`.sr-only`, left out of a copy), and the
+  pointer's tooltip says _Deleted_. It is text and not an `aria-label`,
+  because a name inside a line, a button or a chip is part of what that
+  says. The bare word needs neither.
+- **It opens nothing.** A pill is no link and wears no link ink, so a click
+  on it is a click on the text around it. A chip does not navigate; it is
+  still taken off the node. A chip or a bullet takes no colour from a tag
+  that is gone. A pinned row opens the Pinned list, where the pin can be
+  removed.
+- **Painted surfaces say it with their own strike.** A canvas card stores no
+  name, so it reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
+  their ink and the state, and the 2D stage, the 3D texture and the SVG
+  export draw from it. A graph draws no node or edge for a target that is
+  gone; a cluster of nodes that share one is labelled "deleted".
+
+`packages/app/ui/src/gone-reference.contract.test.tsx` holds every surface to
+this with one check, and the canvas look contract holds the three painters.
 
 ### Lists in steps
 
@@ -3986,7 +4029,7 @@ the view node switches every page showing the canvas through it.
   shows is the frame's content, so every item is selected, moved and resized
   the same way. That holds for a card with nothing to show: one whose node
   is gone, a picture whose asset is, a file that is no picture, a kind kb
-  does not know. Such a card says what it is (`bareWords`) in 2D, in 3D and
+  does not know. Such a card says what it is (`barePaint`) in 2D, in 3D and
   in the export. A press is the one way a pointer selects an item. The click
   that follows it selects nothing, so a modified press adds a card or takes
   it away whatever it lands on. The words on the stage, its items' and those
@@ -4422,8 +4465,8 @@ both are answered from the node ⌘K menu rather than from a device switch.
   seeded `pinned` node's **children** are contextual references (`sys.f.ref.target`) to the pinned
   nodes, and that list _is_ the sidebar section. `mutations.togglePins`
   appends such children or deletes them, and nothing else. A list the person
-  deleted is made again by the next pin, in the pin's own write. Three things
-  follow that a `pinned` supertag could not give (DESIGN.md →
+  deleted is made again by the next pin, in the pin's own write. What
+  follows is what a `pinned` supertag could not give (DESIGN.md →
   [Kinds, roles and options](./DESIGN.md#kinds-roles-and-options)):
   - **Order is data.** A tag is a set, so the sidebar had to invent an order
     and sorted by label. Children are ordered, and the outline's existing
@@ -4431,6 +4474,9 @@ both are answered from the node ⌘K menu rather than from a device switch.
     dragging, because `pinned` is an ordinary node you can open and rearrange.
   - **One node kind, reused.** A pin _is_ a contextual reference: the row the
     outline already renders, backlinks already count, and ⌘K already mints.
+  - **A pin outlives its node.** The list keeps the reference, so the section
+    keeps its row
+    ([References to what is deleted](#references-to-what-is-deleted)).
   - **Nothing is written to the pinned node.** That is why the toggle no
     longer refuses `sys.*` targets — tagging edited the node's kind slot, so
     pinning `sys.queries` was a write to it; pointing at a node is not.
@@ -5526,7 +5572,7 @@ until "Save workspace".
   picker's row, a ref value's label, a tag, option or field name, a
   graph or canvas label, a toast. A `[[ref]]` pill reads as `refName` says:
   the label written into the text, else its target's name, else (its
-  target gone) its id. A label the picker writes is the plain name it
+  target deleted) the word "deleted". A label the picker writes is the plain name it
   offered. Editing the row or the title shows the stored text, the
   person's, references still pills, and the title follows what was typed
   once it is left. A click on a pill in the title follows it, as in a

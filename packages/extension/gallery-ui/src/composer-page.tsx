@@ -25,6 +25,7 @@ import {
   type GraphNode,
   type WorkflowKey,
 } from "@kb/gallery";
+import { refName } from "@kb/model";
 import { localIdOf } from "@kb/views";
 import {
   cn,
@@ -84,7 +85,8 @@ function WayIn({
   readonly frame: ComposerFrame;
 }) {
   const { blurb, steps, reads, writes } = workflow.workflow;
-  const tags = (ids: readonly string[]) => ids.map((id) => frame.node(id)?.text ?? id).join(", ");
+  const tags = (ids: readonly string[]) =>
+    ids.map((id) => refName(id, undefined, frame.node)).join(", ");
   const touches = `Reads ${tags(reads)}; makes ${tags(writes)}`;
   return (
     <button

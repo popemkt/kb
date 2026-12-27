@@ -10,6 +10,8 @@ describe("a node id's shape", () => {
   test("is every id kb mints, and every reserved one", () => {
     expect(isNodeIdShaped(Effect.runSync(freshId))).toBe(true);
     for (const id of Object.values(SYSTEM_IDS)) expect(isNodeIdShaped(id)).toBe(true);
+    const binding = "sys.shortcut.binding.canvas:canvas.rest:sys.cmd.keyboard.canvas.rest%3Aselect";
+    expect(isNodeIdShaped(binding)).toBe(true);
   });
 
   test("is not text, even text that holds an id", () => {

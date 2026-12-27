@@ -34,7 +34,7 @@
  */
 import type { SidebarNavItem } from "../components/sidebar-row";
 import type { NodeMap, OutlineNode } from "./types";
-import { contextualTargetOf, nodeName, SYSTEM_IDS } from "@kb/model";
+import { contextualTargetOf, refName, refStateOf, type RefState, SYSTEM_IDS } from "@kb/model";
 
 /** What the list is read from: the page's nodes, or the stored ones a write is planned over. */
 type ListNodes = ReadonlyMap<string, Pick<OutlineNode, "children" | "props">>;
@@ -59,29 +59,21 @@ export function isPinned(nodes: NodeMap, targetId: string): boolean {
   return pinnedRefIdsFor(nodes, targetId).length > 0;
 }
 
-/**
- * The pinned nodes themselves, in list order.
- *
- * A reference whose target has been deleted is dropped rather than rendered as
- * a dangling row: the sidebar is navigation, and a row that leads nowhere is
- * worse than a missing one. The reference node survives, so the outline still
- * shows it and the user can delete it there.
- */
-export function listPinnedNodes(nodes: NodeMap): OutlineNode[] {
-  const out: OutlineNode[] = [];
-  for (const refId of pinnedRefIds(nodes)) {
-    const targetId = contextualTargetOf(nodes.get(refId));
-    const target = targetId === null ? undefined : nodes.get(targetId);
-    if (target !== undefined) out.push(target);
-  }
-  return out;
+/** A row of the Pinned section, and whether the node it pins is there. */
+interface PinnedNavItem extends SidebarNavItem {
+  readonly state: RefState;
 }
 
-/** Targets of the Pinned list, in list order, as the Pinned section lists them. */
-export function listPinnedNavItems(nodes: NodeMap): SidebarNavItem[] {
+/**
+ * Targets of the Pinned list, in list order, as the Pinned section lists
+ * them. One deleted since has its row still: the pin is in the list, and a
+ * section that left it out would show less than the list it is.
+ */
+export function listPinnedNavItems(nodes: NodeMap): PinnedNavItem[] {
   const nodeOf = (id: string) => nodes.get(id);
-  return listPinnedNodes(nodes).map((n) => ({
-    id: n.id,
-    label: nodeName(n.id, nodeOf) || n.id,
-  }));
+  return pinnedRefIds(nodes).flatMap((refId) => {
+    const id = contextualTargetOf(nodeOf(refId));
+    if (id === null) return [];
+    return [{ id, label: refName(id, undefined, nodeOf), state: refStateOf(id, nodeOf) }];
+  });
 }

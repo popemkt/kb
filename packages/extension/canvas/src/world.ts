@@ -8,7 +8,7 @@
  * nodes they hold with {@link canvasWorld}, so a lint or a description
  * cannot read kb one way on the server and another in the page.
  */
-import { typeRefsOf, type KbNode, type NodeId } from "@kb/model";
+import { nodeName, typeRefsOf, type KbNode, type NodeId } from "@kb/model";
 import { readCanvasCamera, type CanvasCamera } from "./camera.ts";
 import { threadsByCanvas, type CanvasThread } from "./comments.ts";
 import { EMPTY_CANVAS_DOC, parseCanvasDoc, type CanvasDoc } from "./doc.ts";
@@ -16,8 +16,8 @@ import { CANVAS_IDS } from "./ids.ts";
 import { canvasViewIdOf } from "./view.ts";
 
 export interface CanvasWorld {
-  /** A node's text; undefined when the store does not hold it. */
-  readonly textOf: (id: NodeId) => string | undefined;
+  /** What a node is called (`nodeName`), "" for one with no words; undefined when the store does not hold it. */
+  readonly nameOf: (id: NodeId) => string | undefined;
   /**
    * A canvas's document: an empty one for a canvas that holds none kb can
    * read; undefined for a node that is no canvas, or is not there.
@@ -49,7 +49,7 @@ export function canvasWorld(nodes: Iterable<WorldNode>): CanvasWorld {
   };
   let threads: Map<NodeId, CanvasThread[]> | undefined;
   return {
-    textOf: (id) => byId.get(id)?.text,
+    nameOf: (id) => (byId.has(id) ? nodeName(id, (other) => byId.get(other)) : undefined),
     docOf,
     parentOf: (id) => parents.get(id),
     childrenOf: (id) => byId.get(id)?.children ?? [],

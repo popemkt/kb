@@ -23,6 +23,9 @@ const node = (id: string, text: string, props: KbNode["props"] = {}) =>
   ({ id, text, props, children: [], createdAt: AT, updatedAt: AT }) satisfies KbNode;
 
 const titled = seededTag("t.person", "person", ["f.role"], AT);
+/** An id kb would mint, with no node behind it. */
+const GONE = "01KX9GH0STN0DE000000000000";
+
 const graph = IndexedNodes.of([
   seededField(SYSTEM_IDS.tagTitleField, "title", "text", AT, { one: true }),
   seededField("f.role", "role", "text", AT, { one: true }),
@@ -33,11 +36,19 @@ const graph = IndexedNodes.of([
       [SYSTEM_IDS.tagTitleField]: [str("[[sys.f.node.text]] (**[[f.role]]**)")],
     },
   },
+  {
+    ...seededTag("t.task", "task", ["f.role"], AT),
+    props: { [SYSTEM_IDS.tagTitleField]: [str("[[sys.f.node.text]] ([[f.role]])")] },
+  },
   node("rob", "Rob"),
   node("bold", "**Bo** `b`"),
   node("empty", ""),
   node("loop", "see [[loop]]"),
   node("ann", "Ann", { [SYSTEM_IDS.typeField]: [ref("t.person")], "f.role": [str("lead")] }),
+  node("orphan", "Orphan", {
+    [SYSTEM_IDS.typeField]: [ref("t.task")],
+    "f.role": [ref(GONE)],
+  }),
 ]);
 const nodeOf = (id: string) => graph.get(id);
 
@@ -54,8 +65,8 @@ describe("what a reference reads as", () => {
     expect(refName("ann", undefined, nodeOf)).toBe("Ann (lead)");
   });
 
-  test("its id when the target is gone, Untitled when it has no words", () => {
-    expect(refName("gone", undefined, nodeOf)).toBe("gone");
+  test("deleted when the target is gone, Untitled when it has no words", () => {
+    expect(refName(GONE, undefined, nodeOf)).toBe("deleted");
     expect(refName("empty", undefined, nodeOf)).toBe("Untitled");
   });
 
@@ -68,7 +79,20 @@ describe("a text as plain words", () => {
   test("references read by refName", () => {
     expect(plainWords("Check up with [[rob|Rob]]", nodeOf)).toBe("Check up with Rob");
     expect(plainWords("Call [[rob]] today", nodeOf)).toBe("Call Rob today");
-    expect(plainWords("Ask [[gone|Ghost]] and [[gone]]", nodeOf)).toBe("Ask Ghost and gone");
+    expect(plainWords(`Ask [[${GONE}|Ghost]] and [[${GONE}]]`, nodeOf)).toBe(
+      "Ask Ghost and deleted",
+    );
+  });
+
+  test("a target typed as words reads as them, with no such node", () => {
+    expect(plainWords("A value, a [[ref]] or [[Reading list]]", nodeOf)).toBe(
+      "A value, a ref or Reading list",
+    );
+    expect(markupWords("See [[Reading list]]", nodeOf, "link")).toBe("See [[Reading list]]");
+  });
+
+  test("a title built from a field says it of a deleted target too", () => {
+    expect(nodeName("orphan", nodeOf)).toBe("Orphan (deleted)");
   });
 
   test("markup reads as its words: emphasis, code, links and media", () => {
@@ -119,6 +143,13 @@ describe("reference forms", () => {
   test("a link cannot hold brackets or a bar, so such words are written as words", () => {
     expect(markupWords("[[n2]]", formsOf, "link")).toBe("a ] b");
     expect(markupWords("[[n1|x|y]]", formsOf, "link")).toBe("x|y");
+  });
+
+  test("a deleted node with no name kept is a word, never a link to a page of that name", () => {
+    expect(markupWords(`[[${GONE}]] and [[${GONE}|Ghost]]`, formsOf, "link")).toBe(
+      "deleted and [[Ghost]]",
+    );
+    expect(markupWords(`[[${GONE}]]`, formsOf, "id")).toBe(`[[${GONE}]]`);
   });
 
   test("plainWords takes the form too", () => {

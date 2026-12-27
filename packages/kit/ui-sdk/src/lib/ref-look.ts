@@ -1,10 +1,10 @@
 /**
- * How references into a schema read in text (`RefLook`): the ink the tag
- * colours give them (`refInkIn`) and the name `refName` gives them
- * (DESIGN.md → Display text). One look per schema, so a memo keyed on it
- * survives until the graph changes.
+ * How references into a schema read (`RefLook`): whether what they name is
+ * there (`refStateOf`), the ink the tag colours give them (`refInkIn`) and
+ * the name `refName` gives them (DESIGN.md → Display text). One look per
+ * schema, so a memo keyed on it survives until the graph changes.
  */
-import { refName } from "@kb/model";
+import { refName, refStateOf } from "@kb/model";
 import type { RefLook } from "./md-edit";
 import type { SchemaIndex } from "./schema";
 import { refInkIn } from "./tag-color";
@@ -17,6 +17,7 @@ export function refLookOf(schema: SchemaIndex): RefLook {
   if (cached !== undefined) return cached;
   const nodeOf = (id: string) => schema.get(id);
   const look: RefLook = {
+    state: (id) => refStateOf(id, nodeOf),
     ink: (id) => refInkIn(schema, id),
     name: (id, label) => refName(id, label, nodeOf),
   };

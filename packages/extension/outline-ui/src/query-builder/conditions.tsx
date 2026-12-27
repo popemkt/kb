@@ -15,6 +15,8 @@ import type { WireNode } from "@kb/contracts";
 import { declaresOptionSet, pinnedFirst, templateFieldsOf, SYSTEM_IDS } from "@kb/model";
 import type { ConditionEdge, ConditionRow } from "@kb/query";
 import {
+  RefName,
+  refLookOf,
   refNameIn,
   cn,
   formatPropValue,
@@ -133,6 +135,11 @@ function subjectCandidates(builder: Builder): PickerCandidate[] {
   );
 }
 
+/** The node `id` names, as a slot that points at it draws it. */
+function Named({ read, id }: { read: GraphRead; id: string }) {
+  return <RefName name={refNameIn(read.schema, id)} state={refLookOf(read.schema).state(id)} />;
+}
+
 /** A given text as a slot names it: an empty one is `""`, so it reads as the value it is. */
 const shownText = (text: string): string => (text === "" ? '""' : text);
 
@@ -209,7 +216,9 @@ function ValuesShown({
         const option =
           value.t === "ref" && declaresOptionSet(field) ? read.schema.get(value.v) : undefined;
         return option === undefined ? (
-          <span key={`${value.t}:${String(value.v)}`}>{valueText(read, value)}</span>
+          <span key={`${value.t}:${String(value.v)}`}>
+            {value.t === "ref" ? <Named read={read} id={value.v} /> : valueText(read, value)}
+          </span>
         ) : (
           <OptionChip
             key={option.id}
@@ -414,7 +423,9 @@ function NodeSlots({
         pickLabel="Pick a node"
         placeholder="node"
         onPick={(id) => set(withTarget(line, id))}
-      />
+      >
+        <Named read={read} id={row.node} />
+      </ChoiceSlot>
       {(row.kind === "under" || row.kind === "above") && (
         <ChoiceSlot
           name="via"
@@ -465,6 +476,8 @@ function TagSlot({
   const { read, wireNodes } = builder;
   const candidates = useMemo(() => nodesOfKind(wireNodes, SYSTEM_IDS.tag), [wireNodes]);
   const name = operandLabel(given, refNameIn(read.schema, row.tag));
+  const state = refLookOf(read.schema).state(row.tag);
+  const color = state === "gone" ? "" : tagColorOf(row.tag, tagPalette(wireNodes));
   return (
     <ChoiceSlot
       name="tag"
@@ -476,7 +489,7 @@ function TagSlot({
       placeholder="tag"
       onPick={(id) => set(withTarget(line, id))}
     >
-      <TagChip tag={{ id: row.tag, name, color: tagColorOf(row.tag, tagPalette(wireNodes)) }} />
+      <TagChip tag={{ id: row.tag, name, state, color }} />
     </ChoiceSlot>
   );
 }
@@ -549,7 +562,9 @@ function ConditionLine({ builder, line, path }: { builder: Builder; line: Line; 
         placeholder="field or condition"
         autoOpen={builder.opening === key(path)}
         onPick={(id) => set(rowForSubject(subjectFromId(id), line))}
-      />
+      >
+        {subject?.t === "field" ? <Named read={read} id={subject.field} /> : null}
+      </ChoiceSlot>
       {row !== null && <RowSlots builder={builder} row={row} line={line} given={says} set={set} />}
       <RemoveButton
         label="remove condition"

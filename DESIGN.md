@@ -1352,10 +1352,15 @@ sys.extension.<name>` answers it.
 
   A reference reads the same in both (`refName`). It reads as its label,
   trimmed, when it has one; else as its target's name (the target's own
-  plain reading); else, its target gone, as its id. A target with no words
-  reads as "Untitled", and a bare reference that loops back to itself
-  through its targets' text reads as its id. So a pill and the words
-  beside it never disagree.
+  plain reading); else, its target deleted (`refStateOf` says `gone`), as
+  the word "deleted". A target with no id's shape (`isNodeIdShaped`) was
+  typed as words, `[[Reading list]]`, and with no such node it reads as
+  them. A target with no words reads as "Untitled", and a bare
+  reference that loops back to itself through its targets' text reads as its
+  id. So a pill and the words beside it never disagree. A title built from a
+  field whose value names a deleted node reads it as a bare reference to it.
+  How a page draws the state is
+  [DESIGN-UI.md → References to what is deleted](DESIGN-UI.md#references-to-what-is-deleted).
 
   The stored text takes no reading where it is source, meaning it is
   edited or read back. That covers the editor, and what the CLI and MCP
@@ -1366,7 +1371,9 @@ sys.extension.<name>` answers it.
   Text written out of kb names a reference in one of three forms
   (`RefForm`): its words (`label`, `refName`), a `[[words]]` link
   (`link`; words holding `[`, `]` or `|` cannot sit in one and are written
-  as words), or its token as stored (`id`). A writer that keeps the markup,
+  as words, and so is "deleted", which names no page), or its token as stored
+  (`id`). A tag that is deleted is left out of an export's tags, since its
+  word would be read back as a tag of that name. A writer that keeps the markup,
   such as a markdown export, reads the source with each reference in its
   form and the rest as written (`markupWords`); plain text is the plain
   reading with each reference in its form. Both live in `display-text.ts`,
@@ -3485,7 +3492,9 @@ than a rewrite.
 implementation: DFS with a `visiting` set, back-edges ignored _and reported_,
 depth capped at 32 (`DEFAULT_MAX_DEPTH`). Cycles, malformed EDN, unknown refs,
 a missing query runner, and the soft size cap (`DEFAULT_WARN_ABOVE` = 5000
-members) all surface as `warnings` on the resolution instead of failing it —
+members) all surface as `warnings` on the resolution instead of failing it,
+each naming the nodes it is about by reference (`[[id]]`), so a page draws
+them and an agent reads their ids —
 a broken definition must never make a page unopenable. Same posture as
 `buildTreeForest` in the graph lens.
 
@@ -5997,8 +6006,9 @@ a file is the caller's.
     DOM says them. The file's own `<style>` gives each token its
     default-system value (`COLOR_TOKEN_FALLBACKS`, `TYPE_STEP_FALLBACKS`), so
     it renders anywhere, and a page that defines the tokens repaints it.
-  - A card's words are its node's. A card with nothing to show says what it
-    is (`bareWords`). A picture is referenced by its asset
+  - A card's words are its node's name (`nodeName`), as every surface that
+    takes only a string says it. A card with nothing to show says what it
+    is (`barePaint`). A picture is referenced by its asset
     path, not embedded, since the asset port does not read. Only kb's own
     pictures are drawn, by the rule the page draws by (`isPictureFile`:
     `assets/…` and an image extension); any other file is never fetched by

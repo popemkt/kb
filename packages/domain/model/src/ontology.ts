@@ -48,7 +48,10 @@ export interface OntologyResolution {
   reasons: Map<NodeId, MemberReason[]>;
   /** Ids explicitly vetoed (rendered as "excluded", restorable). */
   excluded: Set<NodeId>;
-  /** Non-fatal: extends cycle, bad EDN, unknown ref, depth cap, size cap. */
+  /**
+   * Non-fatal: extends cycle, bad EDN, unknown ref, depth cap, size cap. Each
+   * names the nodes it is about by reference (`[[id]]`), as any kb text does.
+   */
   warnings: string[];
 }
 
@@ -183,7 +186,7 @@ function inheritExtends(
       warn(
         state,
         `cycle:${ontologyId}->${parentId}`,
-        `extends cycle ignored: ${ontologyId} → ${parentId} → ${ontologyId}`,
+        `extends cycle ignored: [[${ontologyId}]] → [[${parentId}]] → [[${ontologyId}]]`,
       );
       continue;
     }
@@ -191,13 +194,17 @@ function inheritExtends(
       warn(
         state,
         `depth:${ontologyId}`,
-        `extends depth cap (${state.maxDepth}) reached at ${ontologyId}; deeper parents skipped`,
+        `extends depth cap (${state.maxDepth}) reached at [[${ontologyId}]]; deeper parents skipped`,
       );
       continue;
     }
     const parent = state.byId.get(parentId);
     if (parent !== undefined && !isOntologyNode(parent)) {
-      warn(state, `notonto:${parentId}`, `extends target is not an #ontology node: ${parentId}`);
+      warn(
+        state,
+        `notonto:${parentId}`,
+        `extends target is not an #ontology node: [[${parentId}]]`,
+      );
       continue;
     }
     state.ancestors.add(parentId);
@@ -216,7 +223,7 @@ function includeTagged(
 ): void {
   for (const tagId of refValuesOf(onto, SYSTEM_IDS.ontoIncludeField)) {
     if (!state.byId.has(tagId)) {
-      warn(state, `unknowntag:${ontologyId}:${tagId}`, `include tag not found: ${tagId}`);
+      warn(state, `unknowntag:${ontologyId}:${tagId}`, `include tag not found: [[${tagId}]]`);
       continue;
     }
     for (const id of state.byTag.get(tagId) ?? []) {
@@ -233,7 +240,7 @@ function pinMembers(
 ): void {
   for (const id of refValuesOf(onto, SYSTEM_IDS.ontoMemberField)) {
     if (!state.byId.has(id)) {
-      warn(state, `unknownmember:${ontologyId}:${id}`, `explicit member not found: ${id}`);
+      warn(state, `unknownmember:${ontologyId}:${id}`, `explicit member not found: [[${id}]]`);
       continue;
     }
     addMember(result, id, { kind: "member" });
@@ -252,7 +259,7 @@ function runOntoQuery(
     warn(
       state,
       `norunner:${ontologyId}`,
-      `onto.query skipped (no query runner supplied): ${ontologyId}`,
+      `onto.query skipped (no query runner supplied): [[${ontologyId}]]`,
     );
     return;
   }
@@ -266,7 +273,7 @@ function runOntoQuery(
     warn(
       state,
       `badquery:${ontologyId}`,
-      `onto.query failed on ${ontologyId}: ${err instanceof Error ? err.message : String(err)}`,
+      `onto.query failed on [[${ontologyId}]]: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 }
@@ -313,7 +320,7 @@ function resolveInto(state: ResolveState, ontologyId: NodeId, depth: number): Pa
   };
   const onto = state.byId.get(ontologyId);
   if (onto === undefined) {
-    warn(state, `missing:${ontologyId}`, `unknown ontology reference: ${ontologyId}`);
+    warn(state, `missing:${ontologyId}`, `unknown ontology reference: [[${ontologyId}]]`);
     return result;
   }
 
@@ -366,7 +373,7 @@ export function resolveOntology(
   const warnAbove = opts.warnAbove ?? DEFAULT_WARN_ABOVE;
   if (resolved.members.size > warnAbove) {
     state.warnings.push(
-      `ontology ${ontologyId} resolved ${resolved.members.size} members (above ${warnAbove}); prefer tags/queries over explicit pins`,
+      `ontology [[${ontologyId}]] resolved ${resolved.members.size} members (above ${warnAbove}); prefer tags/queries over explicit pins`,
     );
   }
 

@@ -12,6 +12,7 @@ import {
   OpenNodeContext,
   paramsOf,
   recordRecent,
+  refNameIn,
   SidebarRow,
   SidebarSection,
   usePageGraph,
@@ -22,7 +23,7 @@ import {
   type ViewProps,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { refName } from "@kb/model";
+import { SYSTEM_IDS } from "@kb/model";
 
 /** Open node `id` as the page, the keyboard with it. */
 function openPage(id: string): void {
@@ -94,9 +95,11 @@ export function PinnedSection({ route }: { readonly route: MatchedRoute | null }
           <SidebarRow
             key={f.id}
             label={f.label}
+            state={f.state}
             icon={<PushPinIcon size={14} />}
             active={onOutline && rootNodeId === f.id}
-            onClick={() => openPage(f.id)}
+            // With no node to open, the list, where the pin is taken out.
+            onClick={() => openPage(f.state === "gone" ? SYSTEM_IDS.pinnedRoot : f.id)}
           />
         ))
       )}
@@ -115,9 +118,8 @@ export function RecentSection({ route }: { readonly route: MatchedRoute | null }
   const rootNodeId = usePageGraph((s) => s.rootNodeId);
   const onOutline = paramsOf(route, HomeView) !== null;
   const rows = recent.flatMap((id) => {
-    const node = schema.get(id);
-    if (node === undefined) return [];
-    return [{ id, label: refName(id, undefined, (other) => schema.get(other)) }];
+    if (schema.get(id) === undefined) return [];
+    return [{ id, label: refNameIn(schema, id) }];
   });
   return (
     <SidebarSection title="Recent">

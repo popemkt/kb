@@ -29,8 +29,7 @@ const legend = (nodes: LensNode[], compact: boolean, onFilterChange = vi.fn()) =
 const node = (id: string, tag: string): LensNode => ({
   id,
   label: id,
-  tags: ["Same name"],
-  tagIds: [tag],
+  tags: [{ id: tag, name: "Same name", state: "live" }],
   color: "#123456",
   size: 5,
   degree: 0,

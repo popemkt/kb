@@ -23,9 +23,9 @@ export type TemplateFn = (rows: unknown[][], ctx: TemplateContext) => string;
  * Render-backbone text helper. Templates themselves are policy and live in
  * extensions; resolving `[[id|label]]` mentions against the graph is
  * mechanism, so it ships beside {@link TemplateContext} and is offered to
- * template authors. `text` as markdown with each reference read as `refName` says (DESIGN.md →
- * Display text): its label, else its target's name, else its id. The rest
- * of the markup stays, since a template writes markdown.
+ * template authors. `text` as markdown with each reference read as `refName`
+ * says (DESIGN.md → Display text). The rest of the markup stays, since a
+ * template writes markdown.
  */
 export function renderText(text: string, ctx: TemplateContext): string {
   return replaceMentions(text, ({ id, label }) => refName(id, label, (ref) => ctx.nodes.get(ref)));

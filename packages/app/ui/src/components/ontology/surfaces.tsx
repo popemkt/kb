@@ -8,7 +8,7 @@ import {
   type OntologyScopeParams,
   viewNamed,
 } from "@kb/views";
-import { isOntologyNode } from "@kb/model";
+import { isOntologyNode, plainWords } from "@kb/model";
 import {
   lazy,
   useGraphRead,
@@ -64,7 +64,7 @@ export function OntologyChrome({ params }: { readonly params: OntologyScopeParam
       ontologyId={id}
       label={label}
       memberCount={members?.size ?? 0}
-      warnings={warnings}
+      warnings={warnings.map((warning) => plainWords(warning, (ref) => schema.get(ref)))}
       view={params.view}
       onExit={leaveScope}
     />

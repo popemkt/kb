@@ -147,7 +147,7 @@ describe("contextual reference model", () => {
     expect(reason("n.to-file")).toBe("Read from its source file — change it there");
     expect(reason("sys.query.todos")).toBe("Read from its source file — change it there");
     // A dangling reference has no text to write to.
-    expect(reason("n.dangling")).toBe("Reference target is missing");
+    expect(reason("n.dangling")).toBe("What this points at was deleted");
     expect(reason("n.root-a")).toBeNull();
   });
 });

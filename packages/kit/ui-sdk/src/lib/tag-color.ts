@@ -187,6 +187,9 @@ export function tagColorAlpha(color: string, percent: number): string {
 /** How strongly a tag chip's ground takes its tag colour, in percent. */
 const TAG_CHIP_TINT = 10;
 
+/** The ground of a chip that wears no tag's colour. */
+const NO_TAG_TINT = "color-mix(in oklab, currentColor 8%, transparent)";
+
 /**
  * The one paint of a tag chip: a faint tint of the tag colour for its ground,
  * and for its ink the tag colour moved toward the page's (`--tag-ink-toward`)
@@ -196,9 +199,12 @@ const TAG_CHIP_TINT = 10;
  * it on a dark one, and each design system sets the amount that keeps the
  * whole palette at 4.5:1 or better (`lib/design-systems.test.ts`). The tint
  * lets through what is under it, but over a page's backdrop it is laid on the
- * page's ground (`--tint-ground` in `tokens.css`).
+ * page's ground (`--tint-ground` in `tokens.css`). With no colour (""), for a
+ * tag that is gone and for what is no tag, the ground is a tint of the ink the
+ * chip stands in, and the ink is that one.
  */
-export function tagChipColors(color: string): { backgroundColor: string; color: string } {
+export function tagChipColors(color: string): { backgroundColor: string; color?: string } {
+  if (!hasText(color)) return { backgroundColor: NO_TAG_TINT };
   return {
     backgroundColor: `color-mix(in oklab, ${color} ${TAG_CHIP_TINT}%, var(--tint-ground))`,
     color: tagInk(color),

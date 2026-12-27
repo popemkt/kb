@@ -132,7 +132,11 @@ function textTitle(node: Titled, nodeOf: (id: NodeId) => Titled | undefined): st
   return isDocumentOf(node, nodeOf) ? documentTitle(node.text) : node.text;
 }
 
-/** `value` as a title shows it; a ref by its target's title. */
+/**
+ * `value` as a title shows it; a ref by its target's title, or, its target
+ * deleted, by its token, which each reading then says as it says any such
+ * reference (`display-text.ts`).
+ */
 function valueText(
   value: PropValue,
   nodeOf: (id: NodeId) => Titled | undefined,
@@ -141,7 +145,8 @@ function valueText(
 ): string {
   if (value.t !== "ref") return String(value.v);
   const target = nodeOf(value.v);
-  if (target === undefined || seen.has(value.v)) return target?.text ?? value.v;
+  if (target === undefined) return `[[${value.v}]]`;
+  if (seen.has(value.v)) return target.text;
   return titleWithin(value.v, target, nodeOf, hostOf, seen);
 }
 

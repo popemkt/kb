@@ -15,6 +15,7 @@ import {
   IconButton,
   isValueMismatch,
   refCreationOf,
+  refLookOf,
   refSearchOf,
   ManagedNote,
   type PropValue,
@@ -643,6 +644,7 @@ export function NodeField({
       ink={fieldInkOn(context.schema.get(nodeId), fieldId, context.schema)}
       fieldId={fieldId}
       label={label}
+      state={refLookOf(context.schema).state(fieldId)}
       debug={debug}
       mismatch={values.some((v) => isValueMismatch(fieldType, v))}
       onFollow={follow}

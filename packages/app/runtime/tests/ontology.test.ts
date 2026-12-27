@@ -138,7 +138,7 @@ describe("resolveOntology — include tags", () => {
       ontology("o.b", "B", { include: ["t.ghost"] }),
     ];
     expect(resolveOntology(nodes, "o.a").warnings).toEqual([]);
-    expect(resolveOntology(nodes, "o.b").warnings).toEqual(["include tag not found: t.ghost"]);
+    expect(resolveOntology(nodes, "o.b").warnings).toEqual(["include tag not found: [[t.ghost]]"]);
   });
 });
 
@@ -259,13 +259,13 @@ describe("resolveOntology — extends", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { extends: ["n.notes"] })];
     const r = resolveOntology(nodes, "o");
     expect(r.members.size).toBe(0);
-    expect(r.warnings).toEqual(["extends target is not an #ontology node: n.notes"]);
+    expect(r.warnings).toEqual(["extends target is not an #ontology node: [[n.notes]]"]);
   });
 
   test("extends ref to a missing node warns", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { extends: ["o.ghost"] })];
     const r = resolveOntology(nodes, "o");
-    expect(r.warnings).toEqual(["unknown ontology reference: o.ghost"]);
+    expect(r.warnings).toEqual(["unknown ontology reference: [[o.ghost]]"]);
   });
 
   // THE test: a cycle must terminate, warn, and still return the union.
@@ -352,14 +352,14 @@ describe("resolveOntology — onto.query", () => {
       },
     });
     expect(r.members.size).toBe(0);
-    expect(r.warnings).toEqual(["onto.query failed on o: EOF while reading"]);
+    expect(r.warnings).toEqual(["onto.query failed on [[o]]: EOF while reading"]);
   });
 
   test("absent runner warns and skips", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { query: EDN })];
     const r = resolveOntology(nodes, "o");
     expect(r.members.size).toBe(0);
-    expect(r.warnings).toEqual(["onto.query skipped (no query runner supplied): o"]);
+    expect(r.warnings).toEqual(["onto.query skipped (no query runner supplied): [[o]]"]);
   });
 });
 
@@ -439,7 +439,7 @@ describe("resolveOntology — provenance", () => {
     const nodes = [...baseGraph(), ontology("o", "O", { member: ["n.ghost"] })];
     const r = resolveOntology(nodes, "o");
     expect(r.members.size).toBe(0);
-    expect(r.warnings).toEqual(["explicit member not found: n.ghost"]);
+    expect(r.warnings).toEqual(["explicit member not found: [[n.ghost]]"]);
   });
 });
 
@@ -476,7 +476,7 @@ describe("resolveOntology — determinism and caps", () => {
   test("a missing ontology id resolves empty with a warning", () => {
     const r = resolveOntology(baseGraph(), "o.nope");
     expect(r.members.size).toBe(0);
-    expect(r.warnings).toEqual(["unknown ontology reference: o.nope"]);
+    expect(r.warnings).toEqual(["unknown ontology reference: [[o.nope]]"]);
   });
 });
 

@@ -20,7 +20,7 @@ import {
   StackIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { fieldTypeOf } from "@kb/model";
+import { fieldTypeOf, isNodeIdShaped } from "@kb/model";
 import {
   CALCULATION_LABELS,
   calculationSetting,
@@ -34,6 +34,8 @@ import {
   ChoiceMenu,
   type ChoiceMenuProps,
   cn,
+  RefName,
+  refLookOf,
   refNameIn,
   type PickerCandidate,
   usePageGraph,
@@ -310,10 +312,23 @@ function PageSizeSetting({ frame, pagesize }: { frame: ToolbarFrame; pagesize: n
 /** The choice that looks for the words typed in a row's text and fields. Never a node id. */
 const ANYWHERE = "\u0000anywhere";
 
-const filterWords = (filter: ViewFilter): string =>
-  filter.kind === "anywhere-contains"
-    ? `“${filter.text}”`
-    : `${nameOf(filter.field)}: ${nameOf(filter.values[0].v)}`;
+/** One piece of what a filter says: a node it names (`id`), or words of its own. */
+interface FilterPiece {
+  readonly words: string;
+  readonly id?: string;
+}
+
+/**
+ * What a filter says, in pieces. Its value is stored as text, so one that
+ * neither names a node nor has an id's shape is the words themselves.
+ */
+function filterPieces(filter: ViewFilter): readonly FilterPiece[] {
+  if (filter.kind === "anywhere-contains") return [{ words: `“${filter.text}”` }];
+  const named = (id: string): FilterPiece => ({ words: nameOf(id), id });
+  const { v } = filter.values[0];
+  const isId = browserHost().schema().get(v) !== undefined || isNodeIdShaped(v);
+  return [named(filter.field), { words: ": " }, isId ? named(v) : { words: v }];
+}
 
 /**
  * The menu that says a filter: a field, then one of the values its rows hold;
@@ -389,7 +404,8 @@ function FilterSetting({
         {...filterMenu(frame, fields, filters, null)}
       />
       {filters.map((filter) => {
-        const words = filterWords(filter);
+        const said = filterPieces(filter);
+        const words = said.map((piece) => piece.words).join("");
         return (
           <span
             key={serializeViewFilter(filter)}
@@ -401,7 +417,17 @@ function FilterSetting({
               className="min-w-0 cursor-pointer truncate rounded-l-full py-px pl-2 hover:underline pointer-coarse:min-w-11"
               {...filterMenu(frame, fields, filters, filter)}
             >
-              {words}
+              {said.map((piece) =>
+                piece.id === undefined ? (
+                  piece.words
+                ) : (
+                  <RefName
+                    key={piece.id}
+                    name={piece.words}
+                    state={refLookOf(browserHost().schema()).state(piece.id)}
+                  />
+                ),
+              )}
             </ChoiceMenu>
             <button
               type="button"

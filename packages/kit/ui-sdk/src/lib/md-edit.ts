@@ -17,8 +17,10 @@ import {
   parseInlineSource,
   type InlineSeg,
   type InlineSpan,
+  type RefState,
 } from "@kb/model";
 import { assetSrcUrl } from "./md-inline.ts";
+import { refStateLook } from "./ref-state.ts";
 export const KB_REF_ATTR = "data-kb-ref";
 /** The id a rendered reference points at, read by click routing. */
 export const KB_REF_ID_ATTR = "data-kb-ref-id";
@@ -30,6 +32,8 @@ export const KB_REF_ID_ATTR = "data-kb-ref-id";
  * error, not an unnamed or uncoloured ref.
  */
 export interface RefLook {
+  /** Whether the node it names is there to open (`refStateLook` draws it). */
+  readonly state: (id: string) => RefState;
   /**
    * The ink its label is drawn in, or null for the default link colour.
    * Links come in two kinds and the tree tells them apart: a reference is a
@@ -39,7 +43,7 @@ export interface RefLook {
   readonly ink: (id: string) => string | null;
   /**
    * The words its pill shows, from its label as written (`@kb/model`'s
-   * `refName`: the label, else the target's name, else the id).
+   * `refName`: the label, else the target's name, else "deleted").
    */
   readonly name: (id: string, label: string | undefined) => string;
 }
@@ -169,19 +173,24 @@ function spanNode(span: InlineSpan, refs: RefLook): MdNode {
   if (seg.t === "text") return seg.v;
   if (seg.t === "ref") {
     const color = refs.ink(seg.id);
+    const name = refs.name(seg.id, seg.label);
+    const state = refs.state(seg.id);
+    const { attrs, said } = refStateLook(state, name);
+    // With nothing to open it is no link, and a click on it is on the text.
+    const opens: Readonly<Record<string, string>> =
+      state === "gone" ? {} : { href: `#${seg.id}`, title: seg.id, [KB_REF_ID_ATTR]: seg.id };
     // Atomic: the caret never enters it, and it reads back as its token.
     return {
       tag: "a",
       attrs: {
         class: INLINE_TEXT_CLASSES.ref,
-        href: `#${seg.id}`,
-        title: seg.id,
         contenteditable: "false",
         [KB_REF_ATTR]: span.open,
-        [KB_REF_ID_ATTR]: seg.id,
+        ...opens,
+        ...attrs,
       },
       ...(color === null ? {} : { vars: { [REF_INK_VAR]: color } }),
-      children: [refs.name(seg.id, seg.label)],
+      children: said === "" ? [name] : [name, h("span", { class: "sr-only" }, said)],
     };
   }
   return h(

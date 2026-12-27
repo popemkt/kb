@@ -9,7 +9,7 @@
  * actions (`graph.trace`, `graph.suggest`) and the page's local read run
  * these same functions, so both hosts give one answer.
  */
-import { isScaffolding, nodeName, relationInverseOf } from "@kb/model";
+import { isScaffolding, nodeName, refName, relationInverseOf } from "@kb/model";
 import { collectEdges, type LensEdge, type LensSource } from "./edges.ts";
 import { explainHop, hopLabel, relationName, relationOfEdge, type HopLabels } from "./explain.ts";
 import { ALL_EDGE_KINDS, drawsEdgeKind, type EdgeKind } from "./edge-kinds.ts";
@@ -189,17 +189,17 @@ export function edgesAmong(nodes: readonly LensSource[], request: EdgesRequest):
 }
 
 /**
- * The labels a node set gives a hop: a node by its name (`nodeName`), and a
+ * The labels a node set gives a hop: a node by its name (`refName`), and a
  * relation by its field node's text, read back by the field's inverse label
  * when it has one. One with no name says so; an id is never a word.
  */
 export function hopLabelsOf(nodes: readonly LensSource[]): HopLabels {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const nameOf = (id: string): string => nodeName(id, (ref) => byId.get(ref));
+  const nodeOf = (id: string) => byId.get(id);
   return {
-    textOf: (id) => nameOf(id) || "Untitled",
+    textOf: (id) => refName(id, undefined, nodeOf),
     relationOf: (fieldId) => ({
-      label: nameOf(fieldId) || "Unnamed field",
+      label: nodeName(fieldId, nodeOf) || "Unnamed field",
       inverse: relationInverseOf(byId.get(fieldId)),
     }),
   };

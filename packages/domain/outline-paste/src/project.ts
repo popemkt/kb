@@ -11,6 +11,7 @@ import {
   fieldsInOrder,
   isDocumentOf,
   refName,
+  refStateOf,
   nodeWrittenTextOf,
   selectionRoots,
   shownWalk,
@@ -63,7 +64,10 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   return {
     text,
     document,
-    tags: chipTagsOf(shown, nodeOf).map((tag) => refName(tag, undefined, nodeOf)),
+    // A deleted tag has no name to write, and `#deleted` would read back as a tag of that name.
+    tags: chipTagsOf(shown, nodeOf).flatMap((tag) =>
+      refStateOf(tag, nodeOf) === "gone" ? [] : [refName(tag, undefined, nodeOf)],
+    ),
     fields: drawn.map(([field, values]) => ({
       line: 0,
       name: refName(field, undefined, nodeOf),

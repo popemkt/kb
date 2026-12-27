@@ -47,7 +47,7 @@ function graph(...nodes: WireNode[]): TagPalette {
 }
 
 function tag(id: string, color: string): TagBadge {
-  return { id, name: id, color };
+  return { id, name: id, state: "live", color };
 }
 
 describe("tag color hash (DESIGN-RESKIN §1.8)", () => {

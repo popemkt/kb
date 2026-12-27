@@ -40,7 +40,7 @@ describe("shared outline components (W8b)", () => {
     const color = hashTagColor("tag.todo");
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color },
+        tag: { id: "tag.todo", name: "todo", state: "live", color },
       }),
     );
     const paint = tagChipColors(color);
@@ -55,7 +55,7 @@ describe("shared outline components (W8b)", () => {
   it("a chip keeps its ink whole at rest, its mark's too, and the pointer fades the pill", () => {
     const chips = [
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onClick: () => undefined,
       }),
       createElement(OptionChip, { id: "o.doing", label: "Doing", color: "#112233" }),
@@ -70,7 +70,7 @@ describe("shared outline components (W8b)", () => {
   it("TagChip exposes navigation and remove as keyboard-reachable buttons", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onClick: () => undefined,
         onRemove: () => undefined,
       }),
@@ -83,7 +83,7 @@ describe("shared outline components (W8b)", () => {
   it("TagChip remove uses hash-overlay (opacity), never display toggle", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onRemove: () => undefined,
       }),
     );
@@ -99,7 +99,7 @@ describe("shared outline components (W8b)", () => {
   it("TagChip has no configure affordance", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#112233" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#112233" },
         onClick: () => undefined,
       }),
     );
@@ -115,9 +115,9 @@ describe("shared outline components (W8b)", () => {
     const html = renderToStaticMarkup(
       createElement(TagChipGroup, {
         tags: [
-          { id: "t1", name: "todo", color },
-          { id: "t2", name: "urgent", color },
-          { id: "t3", name: "work", color },
+          { id: "t1", name: "todo", state: "live", color },
+          { id: "t2", name: "urgent", state: "live", color },
+          { id: "t3", name: "work", state: "live", color },
         ],
       }),
     );
@@ -136,6 +136,7 @@ describe("shared outline components (W8b)", () => {
         tag: {
           id: "tag.todo",
           name: "todo",
+          state: "live",
           color: "#112233",
         },
       }),

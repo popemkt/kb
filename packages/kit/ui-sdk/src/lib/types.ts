@@ -1,4 +1,5 @@
 import type { WireNode } from "@kb/contracts";
+import type { RefState } from "@kb/model";
 
 /** Virtual forest root — not present in the graph snapshot. */
 export const WORKSPACE_ROOT_ID = "__kb_root__";
@@ -52,7 +53,9 @@ export interface OutlineNode {
 export interface TagBadge {
   id: string;
   name: string;
-  /** Resolved chip + bullet color (explicit tag color prop or hash). */
+  /** Whether the tag is there: one deleted since still has its chip, in no colour (`RefName`). */
+  state: RefState;
+  /** Resolved chip + bullet color (explicit tag color prop or hash); "" for a tag that is gone. */
   color: string;
 }
 

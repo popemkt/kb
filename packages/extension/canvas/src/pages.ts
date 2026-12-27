@@ -97,7 +97,7 @@ export function boardPages(world: CanvasWorld, id: NodeId): BoardPage[] {
   );
   return pages.map((page) => ({
     id: page,
-    name: world.textOf(page) ?? "",
+    name: world.nameOf(page) ?? "",
     links: links.get(page) ?? [],
     from: pages.filter((other) => links.get(other)?.some((link) => link.to === page) === true),
   }));

@@ -6,7 +6,7 @@ import { canvasSvg, canvasWorld, isNativeEdgeBound, type CanvasDoc } from "@kb/c
 export function svgFile(doc: CanvasDoc, readable: readonly KbNode[]): string {
   const byId = new Map(readable.map((node) => [node.id, node]));
   return canvasSvg(doc, {
-    textOf: canvasWorld(readable).textOf,
+    nameOf: canvasWorld(readable).nameOf,
     bound: (edge) => isNativeEdgeBound(edge, (nodeId, fieldId) => byId.get(nodeId)?.props[fieldId]),
   });
 }

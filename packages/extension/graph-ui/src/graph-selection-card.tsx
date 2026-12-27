@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { counted } from "@kb/graph";
-import { keyHint } from "@kb/ui-sdk";
+import { keyHint, RefName } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
 
 interface GraphSelectionCardProps {
@@ -53,13 +53,13 @@ export function GraphSelectionCard({
       </div>
       {meta.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {meta.tags.slice(0, 5).map((t) => (
-            <span
-              key={t}
+          {meta.tags.slice(0, 5).map((tag) => (
+            <RefName
+              key={tag.id}
               className="rounded-xs bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-faint-foreground"
-            >
-              {t}
-            </span>
+              name={tag.name}
+              state={tag.state}
+            />
           ))}
         </div>
       )}

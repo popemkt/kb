@@ -11,7 +11,11 @@ import {
 } from "@kb/ui-sdk";
 
 /** No graph behind the text: every reference keeps the default link colour. */
-const PLAIN_INK: RefLook = { ink: () => null, name: (id, label) => label ?? id };
+const PLAIN_INK: RefLook = {
+  state: () => "live",
+  ink: () => null,
+  name: (id, label) => label ?? id,
+};
 
 describe("the one bullet rule", () => {
   const plain = { metaKey: false, ctrlKey: false, shiftKey: false };

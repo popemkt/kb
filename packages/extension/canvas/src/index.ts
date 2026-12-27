@@ -18,7 +18,6 @@ export {
   isKbNode,
   isNativeEdgeBound,
   isPathNode,
-  bareWords,
   isPictureFile,
   isShapeNode,
   isTextNode,
@@ -135,6 +134,7 @@ export {
   TYPE_STEP_FALLBACKS,
   edgePaint,
   edgeReach,
+  barePaint,
   itemPaint,
 } from "./paint.ts";
 export type {

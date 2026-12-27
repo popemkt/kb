@@ -29,11 +29,14 @@ export {
 } from "./inline.ts";
 export { documentTitle, parseBlocks, type Block, type BlockAlign } from "./block.ts";
 export {
+  DELETED,
   markupWords,
   nodeName,
   plainWords,
   refName,
+  refStateOf,
   type RefForm,
+  type RefState,
   UNTITLED,
 } from "./display-text.ts";
 

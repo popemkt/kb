@@ -20,7 +20,7 @@
  * and the plain one take.
  */
 import { inlineSpanSource, parseInlineSource, type InlineSeg, type InlineSpan } from "./inline.ts";
-import type { NodeId } from "./model.ts";
+import { isNodeIdShaped, type NodeId } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 import { nodeTitleOf } from "./tag-behaviour.ts";
 import type { ViewHostOf } from "./view-node.ts";
@@ -31,11 +31,28 @@ type DisplayLookup = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefine
 /** What a node with no words is called. */
 export const UNTITLED = "Untitled";
 
+/** What a deleted node is called where nothing kept its name. */
+export const DELETED = "deleted";
+
+/**
+ * Whether the node a reference names can still be read: `live`, or `gone`,
+ * deleted since. A surface shows the state and never works it out
+ * (DESIGN-UI.md → References to what is deleted).
+ */
+export type RefState = "live" | "gone";
+
+/** The state of a reference to `id`. */
+export function refStateOf(id: NodeId, nodeOf: (id: NodeId) => unknown): RefState {
+  return nodeOf(id) === undefined ? "gone" : "live";
+}
+
 /**
  * What a reference reads as: its label, when it has one; else the name of
- * the node it names; else, that node gone, its id. A target with no words
- * reads as {@link UNTITLED}, and a bare reference that comes back to itself
- * through its target's text reads as its id.
+ * the node it names; else, that node gone, {@link DELETED}. A target that
+ * has no id's shape was typed as words (`[[Reading list]]`), so with no such
+ * node it reads as them. A target with no words reads as {@link UNTITLED},
+ * and a bare reference that comes back to itself through its target's text
+ * reads as its id.
  */
 export function refName(
   id: NodeId,
@@ -46,7 +63,8 @@ export function refName(
   const written = label?.trim() ?? "";
   if (written !== "") return written;
   const target = nodeOf(id);
-  if (target === undefined || seen.has(id)) return id;
+  if (target === undefined) return isNodeIdShaped(id) ? DELETED : id;
+  if (seen.has(id)) return id;
   return wordsOf(nodeTitleOf(id, target, nodeOf), nodeOf, new Set([...seen, id])) || UNTITLED;
 }
 
@@ -68,8 +86,11 @@ function refWritten(
   seen: ReadonlySet<NodeId>,
 ): string {
   if (form === "id") return span.open;
-  const words = refName(span.seg.id, span.seg.label, nodeOf, seen);
-  return form === "link" && !NOT_IN_LINK.test(words) ? `[[${words}]]` : words;
+  const { id, label } = span.seg;
+  const words = refName(id, label, nodeOf, seen);
+  // With no name left, the word that says so is no page to link to.
+  const nameless = words === DELETED && refStateOf(id, nodeOf) === "gone";
+  return form === "link" && !nameless && !NOT_IN_LINK.test(words) ? `[[${words}]]` : words;
 }
 
 const isRef = (span: InlineSpan): span is InlineSpan & { readonly seg: { readonly t: "ref" } } =>

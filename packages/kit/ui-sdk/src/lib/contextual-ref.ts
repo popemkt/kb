@@ -101,8 +101,8 @@ export function showsAncestor(
  */
 export function rowText(node: OutlineNode, schema: SchemaIndex): string {
   const shownId = shownNodeId(node);
-  // A dangling reference renders the way every other dangling ref in this app
-  // renders — as the `[[id]]` token — rather than as a blank row.
+  // Its target gone, it reads as the bare reference it is, which every reading
+  // draws as it draws any reference to a deleted node (`lib/ref-state.ts`).
   if (shownId !== node.id && schema.get(shownId) === undefined) return `[[${shownId}]]`;
   return shownNode(node, schema).text;
 }
@@ -187,7 +187,7 @@ export function rowTextReadOnlyReason(
 ): string | null {
   const shownId = node ? shownNodeId(node) : id;
   if (isVirtual(id) || isVirtual(shownId)) return `Read ${FROM_SOURCE}`;
-  if (shownId !== id && schema.get(shownId) === undefined) return "Reference target is missing";
+  if (shownId !== id && schema.get(shownId) === undefined) return "What this points at was deleted";
   const nodeOf = (nodeId: string) => schema.get(nodeId);
   const lock = nodeLockOf(schema.get(shownId) ?? node, nodeOf, "node");
   if (lock !== null) return keptByReason(lockHolderLabel(lock.holder, nodeOf));
