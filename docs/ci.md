@@ -336,7 +336,8 @@ Validate passed at that commit (`bin/validate-green`). Neither builds
 anything itself: both call `publish.yml`, the one path to a GitHub release.
 A published release then starts the dotfiles' `update-kb` workflow
 (`popemkt/mac-backup`), which bumps their kb pin to the newest release,
-builds it and merges, so shared-server runs it minutes later. That
+builds it and merges, so shared-server runs it minutes later (one that moved
+kb's Bun waits for the dotfiles' pin, `nix/bun.nix`). That
 workflow's hourly schedule ran with a median gap of 8 hours (100 runs,
 2026-11-06 to 12-11), the longest wait between a merge here and the hosts.
 

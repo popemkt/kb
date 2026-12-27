@@ -57,7 +57,12 @@ export function kbLaunchError(launch: KbLaunch): string | null {
     : null;
 }
 
-/** The command that starts the same kb again, before kb's own arguments. */
+/**
+ * The command that starts the same kb again, before kb's own arguments. The
+ * program's flag is also in its package's `launch-flags` (`bin/build-cli`),
+ * for the launchers, which run before kb does; the startup contract starts a
+ * kb both ways, so neither can move alone.
+ */
 export function kbCommand(launch: KbLaunch): readonly [string, ...string[]] {
   if (launch.compiled && launch.packageRoot !== null) {
     return [launch.runtime, "--aot-program-file", join(launch.packageRoot, KB_PROGRAM)];
