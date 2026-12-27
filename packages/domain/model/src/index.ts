@@ -210,6 +210,7 @@ export { closesCycle, type NodeLookup } from "./ref-chain.ts";
 export { IndexedNodes } from "./node-graph.ts";
 export { StoreState, type StoredGraph } from "./store-state.ts";
 export type { NodeGraph } from "./node-graph.ts";
+export { isUnder } from "./forest.ts";
 export {
   compareRootOrder,
   rankBetween,
@@ -222,6 +223,7 @@ export type { RankSlot, SiblingGroups, Slots } from "./order.ts";
 export {
   placedRank,
   planNodeAdd,
+  planNodeMove,
   planNodePutBack,
   projectPropEdits,
   type NodeAddPlanInput,

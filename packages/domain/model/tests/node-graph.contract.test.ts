@@ -4,7 +4,7 @@
  * write, dangling child ids allowed) — renames, retags, re-ranks, moves,
  * additions by `put` or by `insertChild`, a dangling child coming to exist —
  * each one answers every question exactly as a naive reading of the current
- * node set does: `get`, `has`, `typedNamed`, `parentOf`, `slots` for every
+ * node set does: `get`, `has`, `typedNamed`, `parentOf`, `parentsOf`, `slots` for every
  * group (the roots in visible order) with and without an excluded member,
  * `resolveFieldIn` / `resolveTagIn`, and `siblingSlots` over its `values()`.
  */
@@ -12,6 +12,7 @@ import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { SYSTEM_IDS, type KbNode, type NodeId } from "../src/model.ts";
 import { IndexedNodes, type NodeGraph } from "../src/node-graph.ts";
+import { planNodeMove } from "../src/node-write.ts";
 import { compareRootOrder, siblingSlots, type Slots } from "../src/order.ts";
 import { ResolveError, resolveFieldIn, resolveTagIn } from "../src/resolve.ts";
 import { StoreState } from "../src/store-state.ts";
@@ -273,6 +274,9 @@ function agrees(graph: NodeGraph, oracle: Oracle): void {
     expect(graph.get(id)).toEqual(oracle.nodes.get(id));
     expect(graph.has(id)).toBe(oracle.nodes.has(id));
     expect(graph.parentOf(id)).toBe(oracle.parentOf(id));
+    expect(graph.parentsOf(id).map((parent) => parent.id)).toEqual(
+      [oracle.parentOf(id)].flatMap((parent) => parent ?? []),
+    );
   }
   for (const typeId of [SYSTEM_IDS.field, SYSTEM_IDS.tag]) {
     for (const text of TEXTS) {
@@ -387,6 +391,7 @@ describe("a plan graph over a store's state", () => {
       has: () => graph.has("a"),
       typedNamed: () => graph.typedNamed(SYSTEM_IDS.field, "a"),
       parentOf: () => graph.parentOf("c"),
+      parentsOf: () => graph.parentsOf("c"),
       slots: () => graph.slots(null),
       "a view from before": () => group.at(0),
       values: () => [...graph.values()],
@@ -398,4 +403,16 @@ describe("a plan graph over a store's state", () => {
     state.apply({ upserts: [makeNode("e", "e", "plain", "z")], deletes: [] });
     expect(() => unwritten.slots(null).length).toThrow("the state it was made over moved");
   });
+});
+
+test("a move takes a node a hand edit left under two parents out of both", () => {
+  const under = (id: NodeId, ...children: NodeId[]): KbNode => ({
+    ...makeNode(id, id, "plain", "b"),
+    children,
+  });
+  const child = under("child");
+  const graph = IndexedNodes.of([under("one", "child"), under("two", "child"), under("to"), child]);
+  expect(graph.parentsOf("child").map(({ id }) => id)).toEqual(["one", "two"]);
+  expect(planNodeMove(graph, child, { parent: "to" }, "t1")).toEqual(["one", "two", "to", "child"]);
+  expect(graph.parentsOf("child").map(({ id }) => id)).toEqual(["to"]);
 });

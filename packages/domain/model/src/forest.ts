@@ -128,3 +128,13 @@ export function* walkUp(
     yield at;
   }
 }
+
+/** Whether `id` is `above`, or is under it. */
+export function isUnder(
+  nodes: { parentOf(id: NodeId): NodeId | null | undefined },
+  id: NodeId,
+  above: NodeId,
+): boolean {
+  for (const at of walkUp(id, (node) => nodes.parentOf(node))) if (at === above) return true;
+  return false;
+}

@@ -1,4 +1,5 @@
 import type { KbNode, NodeId } from "./model.ts";
+import { present } from "./present.ts";
 import { typeRefsOf } from "./node-like.ts";
 import { compareRootOrder, type SiblingGroups, type Slots } from "./order.ts";
 import type { NamedNodes } from "./resolve.ts";
@@ -15,9 +16,8 @@ import { StoreState, type StoredGraph } from "./store-state.ts";
  *
  * **Precondition: the set is a forest after every write** — no node is a
  * child of two nodes. A move therefore puts the old parent (child removed)
- * before the new one (child added), which is the order `node.update` emits
- * them in; `insertChild` files only a node that has no parent yet. A child
- * id may name no node (a dangling child): it is never a group member.
+ * before the new one (child added), as `planNodeMove` does; `insertChild`
+ * files only a node that has no parent yet. A child id may name no node (a dangling child): it is never a group member.
  *
  * There is no `delete`: a plan only adds nodes or moves them, and
  * `node.delete` plans nothing over a graph — it hands its ids to the commit.
@@ -36,6 +36,8 @@ export interface NodeGraph extends NamedNodes, SiblingGroups<KbNode> {
   has(id: NodeId): boolean;
   typedNamed(typeId: NodeId, text: string): readonly KbNode[];
   parentOf(id: NodeId): NodeId | undefined;
+  /** Every node that lists `id` as a child, as `StoredGraph` answers it: its one parent, or two in a set a hand edit left. */
+  parentsOf(id: NodeId): readonly KbNode[];
   /** A sibling group, as a view valid until the next write (it throws after one). */
   slots(parent: NodeId | null, excluding?: NodeId): Slots<KbNode>;
   /** Every node, in no promised order. */
@@ -169,6 +171,14 @@ export class IndexedNodes implements NodeGraph {
     this.#mustHold();
     const moved = this.#parentOf.get(id);
     return moved === undefined ? this.#base.parentOf(id) : (moved ?? undefined);
+  }
+
+  parentsOf(id: NodeId): readonly KbNode[] {
+    this.#mustHold();
+    if (!this.#base.isForest)
+      return Array.from(this.values()).filter((node) => node.children.includes(id));
+    const parent = this.parentOf(id);
+    return parent === undefined ? [] : [present(this.get(parent), "a parent is a node")];
   }
 
   slots(parent: NodeId | null, excluding?: NodeId): Slots<KbNode> {

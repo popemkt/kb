@@ -26,7 +26,8 @@ import {
   freshId,
   rankForInsert,
   type RankSlot,
-  IndexedNodes,
+  type IndexedNodes,
+  isUnder,
   resolveFieldIn,
   resolveTagIn,
   type DomainError,
@@ -35,8 +36,8 @@ import {
   own,
   present,
   syncDomain,
-  placedRank,
   planNodeAdd,
+  planNodeMove,
   isSysPrefixed,
   type NodeGraph,
   type StoredGraph,
@@ -319,20 +320,6 @@ function cloneNode(n: KbNode): KbNode {
   };
 }
 
-function isInSubtree(stored: StoredGraph, rootId: NodeId, targetId: NodeId): boolean {
-  const stack = [targetId];
-  const seen = new Set<NodeId>();
-  while (stack.length > 0) {
-    const id = stack.pop();
-    if (id === undefined) break;
-    if (id === rootId) return true;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    stack.push(...stored.parentsOf(id).map((parent) => parent.id));
-  }
-  return false;
-}
-
 function detachFromParents(stored: StoredGraph, childId: NodeId, at: string): KbNode[] {
   return stored.parentsOf(childId).map((parent) => {
     const c = cloneNode(parent);
@@ -352,14 +339,6 @@ function subtreeIds(stored: StoredGraph, node: KbNode): NodeId[] {
     open.push(...(stored.get(id)?.children ?? []));
   }
   return [...ids];
-}
-
-function insertChild(parent: KbNode, childId: NodeId, at: string, position?: number): KbNode {
-  const c = cloneNode(parent);
-  const pos = position === undefined || position > c.children.length ? c.children.length : position;
-  c.children = [...c.children.slice(0, pos), childId, ...c.children.slice(pos)];
-  c.updatedAt = at;
-  return c;
 }
 
 /** What `node` holds, its fields in the order fields are listed in (`fieldsInOrder`). */
@@ -539,12 +518,9 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
   if (input.expectedText !== undefined && node.text !== input.expectedText) {
     return yield* domainError("conflict", TEXT_CHANGED, { id: input.id });
   }
-  const upserts: KbNode[] = [];
-  const graph = IndexedNodes.over(stored);
-  if (input.createFields === true) {
-    const defined = yield* planMissingFields(graph, true, fieldsNamed(input.setProps), at);
-    upserts.push(...defined.map((id) => present(graph.get(id), "a defined field is in the graph")));
-  }
+  const { graph, upserts } = placedGraph(stored, []);
+  const { createFields } = input;
+  const written = yield* planMissingFields(graph, createFields, fieldsNamed(input.setProps), at);
 
   // Whether each field named holds a value, as the edit was planned on.
   const preconditions = [
@@ -567,44 +543,29 @@ export const planNodeUpdate = Effect.fn("node.update.plan")(function* (
       node.props = projectPropEdits(graph, node, input);
   });
 
-  // A placement is a move to `parent` (null: the forest roots), or — with
-  // only `position` — a reorder inside the group the node is already in. Both
-  // are one mechanism: leave the old group, join the new one at `position`,
-  // and take the rank that position implies.
+  // A placement is a move to `parent` (null: the forest roots), or, with only
+  // `position`, a reorder inside the group the node is already in.
   const placement =
     input.parent !== undefined
       ? input.parent
       : input.position !== undefined
-        ? (stored.parentsOf(input.id)[0]?.id ?? null)
+        ? (stored.parentOf(input.id) ?? null)
         : undefined;
-  if (placement !== undefined) {
-    if (placement !== null && isInSubtree(stored, input.id, placement)) {
-      return yield* domainError(
-        "invalid_move",
-        `cannot move ${input.id} under itself or its own descendant ${placement}`,
-        { id: input.id, parent: placement },
-      );
-    }
-    node.order = placedRank(graph, placement, node, input.position);
-    upserts.push(...detachFromParents(stored, input.id, at));
-    if (placement !== null) {
-      const parent = yield* syncDomain(() => {
-        const held = upserts.find((n) => n.id === placement) ?? nodeOf(placement);
-        if (!held) {
-          throw new ResolveError("not_found", `node not found: ${placement}`, { id: placement });
-        }
-        return cloneNode(held);
-      });
-      const updated = insertChild(parent, input.id, at, input.position);
-      const idx = upserts.findIndex((n) => n.id === parent.id);
-      if (idx >= 0) upserts[idx] = updated;
-      else upserts.push(updated);
-    }
+  if (placement === undefined) {
+    graph.put({ ...node, updatedAt: at });
+    written.push(node.id);
+  } else {
+    // A parent that is not stored is put, so the commit is what refuses it.
+    const parent = placement === null ? undefined : nodeOf(placement);
+    if (parent !== undefined && !graph.has(parent.id)) graph.put(parent);
+    const place = { parent: placement, position: input.position };
+    written.push(...(yield* syncDomain(() => planNodeMove(graph, node, place, at))));
   }
-
-  node.updatedAt = at;
-  upserts.push(node);
-  return { node, upserts, deletes: [] };
+  return {
+    node: present(graph.get(node.id), "an edited node is in the graph"),
+    upserts: upserts(written),
+    deletes: [],
+  };
 });
 
 export const nodeUpdateEffect = Effect.fn("node.update")(function* (
@@ -630,7 +591,7 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
     ctx,
     (stored) =>
       Effect.gen(function* () {
-        if (isInSubtree(stored, input.id, input.into)) {
+        if (isUnder(stored, input.into, input.id)) {
           return yield* domainError(
             "invalid_move",
             `cannot merge ${input.id} into itself or its own descendant ${input.into}`,
