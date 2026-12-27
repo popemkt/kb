@@ -363,3 +363,23 @@ export function referenceFields(
       if (id === target && field !== undefined) fields.add(field);
   return fields;
 }
+
+/**
+ * The ids `node` refers to, as who refers to a node is asked
+ * (`NodeIndex.referrersOf`): each field it holds, and what the reference
+ * relation's carriers in `derived` read off it, less what they read in a
+ * field that does not keep what it names (`weak`, `isWeakField`). Its
+ * children are not among them: a parent holds a node, and refers to none.
+ */
+export function refersTo(
+  node: KbNode,
+  derived: readonly DerivedRef[],
+  reads: GraphReads,
+  weak: (field: NodeId) => boolean,
+): Set<NodeId> {
+  const refs = new Set<NodeId>(Object.keys(node.props));
+  for (const carrier of referenceCarriers(derived))
+    for (const { id, field } of carrier.refsOf(node, reads))
+      if (field === undefined || !weak(field)) refs.add(id);
+  return refs;
+}

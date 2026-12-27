@@ -214,6 +214,7 @@
         "@kb/extension-test-kit": "workspace:*",
         "@kb/test-kit": "workspace:*",
         "@types/bun": "catalog:",
+        "fast-check": "catalog:",
         "zod": "catalog:",
       },
     },

@@ -1624,10 +1624,21 @@ values.
   does ([View nodes](#view-nodes)): its roots are rows, each with its day.
 - **A field may say its values do not keep what they name** (`sys.f.weak`, a
   checkbox on the field node, read by `isWeakField`). Such a value is no
-  reference that holds a node back when kb asks what still refers to it. It is
+  reference that holds a node back when kb asks what refers to it. It is
   data on the field, so any family declares it and no code lists fields. _In
   Trash since_ (a date names its day) and _was under_ hold it: that a node came
   from a place is no reason to keep the place.
+- **What refers to a node** is one question every index answers,
+  `NodeIndex.referrersOf(id)`. A node refers to another when it points at it in
+  the reference relation (`:node/mentions`, Refs in
+  [Data model](#data-model--everything-is-a-node)), whichever carrier reads
+  it, or when it holds a value of it as a field. Being its parent is no
+  reference, and a weak value is none. `kb backlinks` and References read the
+  same relation for another question, what links here: they list a weak value
+  and leave out who uses a field. The id asked about need not be a node's, so
+  what still names a deleted node is found too. The index works out who refers
+  to what the first time someone asks and keeps it right as writes land.
+  Nothing of it is stored, and until someone asks a write pays nothing for it.
 
 Deleting a node does not use Trash: `node.delete` removes it from the store.
 

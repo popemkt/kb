@@ -27,6 +27,7 @@ for (const implementation of implementations)
       index.withVirtual([virtual]);
       expect(index.runDatalog(mentions)).toEqual([]);
       expect(index.referencesOf(first)).not.toContain("b");
+      expect(index.referrersOf("b")).toEqual([]);
       const before = index.generation;
       const derived = derivedWith({
         carriers: [{ field: "f.carrier", refsOf: (value) => (value.t === "str" ? [value.v] : []) }],
@@ -38,6 +39,7 @@ for (const implementation of implementations)
       expect([...index.allNodes()]).toEqual([...stored, virtual]);
       expect(index.referencesOf(first)).toContain("b");
       expect(index.referencesOf(virtual)).toContain("b");
+      expect(index.referrersOf("b")).toEqual(["a", "virtual"]);
       expect(ordered(index.runDatalog(mentions))).toEqual(
         ordered([
           ["a", "b"],
@@ -60,6 +62,7 @@ for (const implementation of implementations)
       index.setDerived(derivedWith({}));
       expect(index.runDatalog(mentions)).toEqual([]);
       expect(index.referencesOf(virtual)).not.toContain("b");
+      expect(index.referrersOf("b")).toEqual([]);
       expect(index.getNode("virtual")).toEqual(virtual);
     });
   });

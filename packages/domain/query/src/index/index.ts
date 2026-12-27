@@ -77,6 +77,16 @@ export interface NodeIndex {
    */
   referenceFields(node: KbNode, target: NodeId): ReadonlySet<NodeId>;
 
+  /**
+   * The nodes that refer to `id`, virtual ones among them, sorted by id: each
+   * that holds a value of it as a field, or points at it by the reference
+   * relation (`:node/mentions`), whichever carrier reads it. A value of a
+   * field that does not keep what it names (`isWeakField`) is no reference
+   * here, and being a parent is none. `id` need not be a node the index
+   * holds, and one that refers to itself is among its own.
+   */
+  referrersOf(id: NodeId): readonly NodeId[];
+
   /** Every node the index answers over — stored plus virtual. */
   allNodes(): Iterable<KbNode>;
 
