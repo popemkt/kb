@@ -2,7 +2,7 @@
 
 A datalog engine in TypeScript. It reads a query as DataScript and Datomic
 write one, runs it over a graph that its host holds, and answers rows. It has
-no database, no state between runs and no dependency.
+no database and no dependency, and what it keeps between runs its host holds.
 
 kb's host is `@kb/query`: its facts are read off kb's nodes, and its functions
 are the `kb/` ones.
@@ -22,6 +22,9 @@ are the `kb/` ones.
   [`src/dialect.ts`](src/dialect.ts)): the names of those functions a stored
   query may call, and the two attributes that list an entity's members in
   their order.
+- **The walks of the runs before**, where it wants them kept (`KeptWalks`,
+  [`src/reach.ts`](src/reach.ts)). It hands each run the same ones, and tells
+  them what changes of the graph.
 
 `brokenPromises` ([`src/contract.ts`](src/contract.ts)) checks a host's facts
 against what the engine relies on. Every host runs it in its own tests.

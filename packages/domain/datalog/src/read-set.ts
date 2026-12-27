@@ -254,8 +254,7 @@ function walkRead(
   { walks }: World,
 ): FactRead {
   const metFrom = (starts: readonly Entity[] | undefined, end: End): ValueTest => {
-    const walk = walks.along(edge, maxHops - 1, end);
-    const met = starts?.map((start) => walk(start));
+    const met = starts?.map((start) => walks.named(edge, maxHops - 1, end, start));
     if (met === undefined || met.some(({ size }) => size > MAX_WALKED)) return ANY;
     const named = oneOf(starts);
     return (value) => named(value) || met.some((nodes: ReadonlySet<Value>) => nodes.has(value));

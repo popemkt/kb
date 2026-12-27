@@ -1,4 +1,5 @@
 import {
+  KeptWalks,
   programOf,
   runProgram,
   touches,
@@ -34,12 +35,12 @@ const keyOf = ({ edn, shown }: AskedQuery): string => (shown === true ? `shown $
  * build before the first one and nothing to rebuild after a write. What a
  * run reads of an attribute is kept (`NodeFacts`), and a transaction moves only
  * that. It also says which facts moved, which is what decides the answers
- * still standing.
+ * still standing, and the walks.
  */
 export class GraphIndex implements KbIndex {
   readonly #table: NodeTable;
-  /** The table as relations, from the first run after a rebuild. */
-  #facts: NodeFacts | null = null;
+  /** The table as relations, and the walks taken over them, from the first run after a rebuild. */
+  #read: { readonly facts: NodeFacts; readonly keptWalks: KeptWalks } | null = null;
   /** The derived ref attributes this index builds (`DerivedRef`). */
   #derived: readonly DerivedRef[];
   readonly #clock: ClockSampler | undefined;
@@ -90,7 +91,7 @@ export class GraphIndex implements KbIndex {
 
   #replaced(): void {
     this.#rebuilds += 1;
-    this.#facts = null;
+    this.#read = null;
     this.#forgetAnswers(() => true);
   }
 
@@ -107,10 +108,11 @@ export class GraphIndex implements KbIndex {
     this.#follow(this.#table.changeVirtual(nodes));
   }
 
-  /** Bring what has been read up to a change the table took, and forget the answers it touches. */
+  /** Bring what has been read up to a change the table took, and forget the walks and the answers it touches. */
   #follow(change: NodeChange | null): void {
-    if (change === null || this.#facts === null) return;
-    const changed = this.#facts.follow(change);
+    if (change === null || this.#read === null) return;
+    const changed = this.#read.facts.follow(change);
+    this.#read.keptWalks.follow(changed);
     this.#forgetAnswers((kept) => touches(kept.reads, changed));
   }
 
@@ -199,8 +201,12 @@ export class GraphIndex implements KbIndex {
 
   #answer(program: Program): Run {
     this.#runs += 1;
+    this.#read ??= {
+      facts: new NodeFacts(this.#table, this.#derived),
+      keptWalks: new KeptWalks(),
+    };
     const host: Host = {
-      facts: (this.#facts ??= new NodeFacts(this.#table, this.#derived)),
+      ...this.#read,
       functions: kbFunctions(this.#clock, "this index was built without one"),
     };
     return runProgram(program, host);

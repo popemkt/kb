@@ -8,9 +8,10 @@
  * node has a law of its own at the end, over an outline whose tree moves, and
  * for every way an index is kept and asked again.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import fc from "fast-check";
 import { bundledDerived } from "@kb/bundled";
+import { KeptWalks } from "@kb/datalog";
 import {
   applyTx,
   canonicalJsonl,
@@ -497,6 +498,21 @@ describe("a walk from a named node", () => {
     index.applyTx(write(under(TRASH, "live.0", "t")));
     expect(answers()).toEqual(tags.map((_, i) => (i === 0 ? [] : [[`live.${i}`]])));
     expect(index.runs - asked).toBe(20);
+  });
+
+  test("into Trash is taken once for every query shown, until what is there moves", () => {
+    const keep = spyOn(KeptWalks.prototype, "keep");
+    const index = new GraphIndex(outline(), options);
+    const walks = (...changes: readonly KbNode[]) => {
+      if (changes.length > 0) index.applyTx(write(...changes));
+      for (const tag of ["tag.todo", "tag.done", "tag.none"]) index.answerDatalog(shownOf(tag));
+      index.showDatalog("[:find ?n :in $ ?text :where [?n :node/text ?text]]", "a");
+      return new Set(keep.mock.calls.map(([, , met]) => met)).size;
+    };
+    expect(walks()).toBe(1);
+    expect(walks(under("home", "a", "new"), under("new"))).toBe(1);
+    expect(walks(under("b"), under("u", "c"))).toBe(2);
+    keep.mockRestore();
   });
 });
 

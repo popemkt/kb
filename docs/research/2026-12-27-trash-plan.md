@@ -646,7 +646,10 @@ that change no behaviour: a walk from a named node reads that node and the
 nodes it reached (`DESIGN.md`, A run's read set). Measured with 20 subscribed
 queries by tag and status, each asked so, over 5,000 rows and 200 in Trash: a
 new row used to run all 20 again, which took 3.5 to 8 ms on a busy machine, and
-now runs none.
+now runs none. The runs that are left share one walk, which the index keeps
+until something goes into Trash or comes out. Over 100,000 rows with 20,000 in
+Trash, a write to the tags of 20 queries cost 190 to 290 ms with a walk each,
+and costs 12 to 47 ms.
 
 **Text made from the graph.** The docs templates do not only read query rows.
 They walk every node for the gaps, and find a field by its name
@@ -843,7 +846,9 @@ undone paste; and the CLI output tests against section 7.1 word for word.
 *Red without it:* one test per surface with a trashed node, its child and its
 tag: rows, a count, a backlink, a search with a limit, a picker, a trashed gap
 in `docs/rules.md`, a duplicate field name; a query about Trash that answers;
-the store benchmark within its budget.
+a count of the runs an edit costs and of the walks into Trash. No benchmark
+asserts anything, so `bun run bench` only shows the cost, of queries asked as a
+person is shown them over an outline with a tenth of it in Trash.
 
 ### Phase 6. The page (L)
 

@@ -4,7 +4,7 @@ import type { Host } from "./functions.ts";
 import { endsIn, entityOf, resolved, type Facts } from "./facts.ts";
 import { boundBy, canRepeat, chainOf, once, Scope, type Step, type World } from "./plan.ts";
 import { bindsMany, callsOf, namesIn, type Binding, type Program } from "./program.ts";
-import { Walks } from "./reach.ts";
+import { KeptWalks, Walks } from "./reach.ts";
 import { readSetOf, type ReadSet } from "./read-set.ts";
 import { rowsOf } from "./rows.ts";
 import { RuleTables } from "./rules.ts";
@@ -31,7 +31,7 @@ export function runProgram(program: Program, host: Host): Run {
   ]);
   // Asked before the run, so a function that cannot tell its time is what the query is refused for.
   const soonest = heldUntil(called, host);
-  const walks = new Walks(host.facts);
+  const walks = new Walks(host.facts, host.keptWalks ?? new KeptWalks());
   const leftOut = leftOutOf(program, host.facts, walks);
   const asked = { ...host, rules, walks, leftOut, ends: endsIn(host.facts, leftOut) };
   const { whole } = new RuleTables(asked);
@@ -48,7 +48,7 @@ function leftOutOf({ leftOut }: Program, facts: Facts, walks: Walks): ReadonlySe
   const top = leftOut === null ? undefined : entityOf(leftOut.top, facts);
   return leftOut === null || top === undefined
     ? new Set()
-    : walks.along(leftOut.member, Infinity, "from")(top);
+    : walks.named(leftOut.member, Infinity, "from", top);
 }
 
 /** Until when every answer of the functions `called` holds: for good, where none of them says. */

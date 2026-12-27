@@ -3286,7 +3286,10 @@ same lane. One path to a client, whatever a node's provenance.
     there or leaves, at any depth, and not when one is made anywhere else. A
     run that leaves nodes out (`leavingOut`) reads the walk that finds them.
     The nodes are those the run itself met (`Walks`, `reach.ts`). With
-    neither end named, a walk reads every fact of its edge.
+    neither end named, a walk reads every fact of its edge. A walk from a
+    named node is kept for the runs after it (`KeptWalks`), until a change
+    touches an edge it read. So the queries on a page walk into Trash once
+    between them, and again only when something goes in or comes out.
   - *Negative reads.* Because the set is the clauses and not what they
     found, "no node has X" (`not`, `missing?`, a constant naming a node
     that does not exist) is a pattern like any other, and the fact that
@@ -3315,7 +3318,8 @@ same lane. One path to a client, whatever a node's provenance.
   - *Bounds.* `KEPT_ANSWERS` (256) answers, least recently asked forgotten
     first, none over `KEPT_ROWS` rows; a read set is the size of its query
     and of the walks it keeps, and a walk over `MAX_WALKED` (50,000) nodes
-    reads every fact of its edge.
+    reads every fact of its edge. Kept walks are at most `KEPT_WALKS` (64)
+    and `KEPT_NODES` (200,000) nodes together, but for the last one asked for.
     A live reader can retain its answer for the duration of the
     subscription, outside these eviction bounds, with the same read-set
     invalidation. A retained answer keeps its identity until it runs again.

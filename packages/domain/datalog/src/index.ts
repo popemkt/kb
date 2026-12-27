@@ -26,6 +26,7 @@ export { distinct, Entity, includes, sameValue, totalOrder, type Value } from ".
 export { Standing } from "./standing.ts";
 export { callForm, takes, type Callables } from "./call.ts";
 export type { DatalogFunction, Host, HostFunction } from "./functions.ts";
+export { KeptWalks } from "./reach.ts";
 export { brokenPromises, type StatedFact } from "./contract.ts";
 
 // A run: its answer, and what a change has to touch for it to be another.

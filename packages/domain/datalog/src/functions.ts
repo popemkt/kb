@@ -11,6 +11,7 @@ import { own } from "./own.ts";
 import { DatalogError } from "./datalog-error.ts";
 import { takes, type Callable, type Callables } from "./call.ts";
 import type { Ends, Facts } from "./facts.ts";
+import type { KeptWalks } from "./reach.ts";
 import { ONE_ANSWER, unknownName } from "./unknown-name.ts";
 import {
   Entity,
@@ -45,6 +46,8 @@ type HostFunctions = Readonly<Record<string, HostFunction>>;
 export interface Host {
   readonly facts: Facts;
   readonly functions: HostFunctions;
+  /** The walks of the runs before, where the host tells them what changes of the graph. */
+  readonly keptWalks?: KeptWalks;
 }
 
 /** Only `false` and no answer are false, as in Clojure: `0` and `""` hold. */

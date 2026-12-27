@@ -4,7 +4,8 @@
  *
  * A set of watched queries — query nodes, a view's family query, the
  * builder's condition rows — is asked again after every edit, as the page
- * asks every watched query when the replica moves. The edits are a seeded
+ * asks every watched query when the replica moves, and as a person is shown
+ * the rows, without what is in Trash. The edits are a seeded
  * mix of what a person does: type into a node, add one, set a status, tag
  * one, move one, delete one. The table says, per graph, how many queries were
  * asked, how many the engine actually ran, and the time it spent answering.
@@ -46,7 +47,7 @@ function readStore(path: string): KbNode[] {
     .map((line) => JSON.parse(line) as KbNode);
 }
 
-/** A seeded outline: a tree of `n` nodes, a tenth of them todos with a status and a due date, some mentioning others. */
+/** A seeded outline: a tree of `n` nodes, a tenth of them todos with a status and a due date, some mentioning others, and some in Trash with all they hold. */
 function generated(n: number): KbNode[] {
   const random = prng(7);
   const nodes: KbNode[] = bundledSeed(AT);
@@ -78,7 +79,9 @@ function generated(n: number): KbNode[] {
   const children = new Map<string, string[]>();
   for (let i = 1; i < n; i++) {
     const parent = ids[Math.floor(random() * Math.min(i, 2000))] ?? "";
-    children.set(parent, [...(children.get(parent) ?? []), ids[i] ?? ""]);
+    // The first rows hold the most, and stay.
+    const place = i > 500 && random() < 0.05 ? SYSTEM_IDS.trash : parent;
+    children.set(place, [...(children.get(place) ?? []), ids[i] ?? ""]);
   }
   for (const [i, id] of ids.entries()) {
     const props: KbNode["props"] = {};
@@ -102,7 +105,8 @@ function generated(n: number): KbNode[] {
       updatedAt: AT,
     });
   }
-  return nodes;
+  const trash = children.get(SYSTEM_IDS.trash) ?? [];
+  return nodes.map((made) => (made.id === SYSTEM_IDS.trash ? { ...made, children: trash } : made));
 }
 
 /** The ids a workload names: the todo tag, its status field, a root of the outline and a node to link to. */
@@ -236,7 +240,7 @@ function replay(name: string, nodes: KbNode[]): void {
   const queries = workload(anchors);
   const txs = editsOf(nodes, anchors, EDITS);
   const index = new GraphIndex(nodes, { derived: bundledDerived(), clock: () => CLOCK });
-  for (const edn of queries) index.answerDatalog({ edn });
+  for (const edn of queries) index.answerDatalog({ edn, shown: true });
   const runsBefore = index.runs;
   let asked = 0;
   let answerMs = 0;
@@ -248,7 +252,7 @@ function replay(name: string, nodes: KbNode[]): void {
     const started = performance.now();
     for (const edn of queries) {
       const before = index.runs;
-      index.answerDatalog({ edn });
+      index.answerDatalog({ edn, shown: true });
       perQuery.set(edn, (perQuery.get(edn) ?? 0) + (index.runs - before) / txs.length);
     }
     answerMs += performance.now() - started;
@@ -257,7 +261,7 @@ function replay(name: string, nodes: KbNode[]): void {
   const ran = index.runs - runsBefore;
   if (name !== "generated") perQuery.clear();
   writeOut(
-    `| ${name} | ${nodes.length} | ${queries.length} | ${txs.length} | ${(asked / txs.length).toFixed(2)} | ${(ran / txs.length).toFixed(2)} | ${(answerMs / txs.length).toFixed(2)} | ${(applyMs / txs.length).toFixed(2)} |`,
+    `| ${name} | ${nodes.length} | ${index.trashed.size} | ${queries.length} | ${txs.length} | ${(asked / txs.length).toFixed(2)} | ${(ran / txs.length).toFixed(2)} | ${(answerMs / txs.length).toFixed(2)} | ${(applyMs / txs.length).toFixed(2)} |`,
   );
 }
 
@@ -265,9 +269,9 @@ if (benchmarkEnabled)
   describe("query re-runs per edit", () => {
     test("replay", () => {
       writeOut(
-        "| graph | nodes | watched | edits | asked/edit | ran/edit | answer ms/edit | apply ms/edit |",
+        "| graph | nodes | in Trash | watched | edits | asked/edit | ran/edit | answer ms/edit | apply ms/edit |",
       );
-      writeOut("|---|---:|---:|---:|---:|---:|---:|---:|");
+      writeOut("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
       const extra = process.env["KB_BENCH_STORE"];
       if (extra !== undefined) replay(extra.split("/").at(-3) ?? extra, readStore(extra));
       replay("kb", readStore(join(import.meta.dir, "../../../../.kb/nodes.jsonl")));
