@@ -611,6 +611,7 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
     async function shown(software: typeof gpu.software) {
       gpu.software = software;
       gpu.last = null;
+      const context = vi.spyOn(installed.window.HTMLCanvasElement.prototype, "getContext");
       useGraphStore.getState().hydrateFromWire(graphChoosing(id), 1, "fixtures");
       container = document.createElement("div");
       document.body.appendChild(container);
@@ -621,6 +622,13 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       // A frame asked for once (a change to draw) is drawn; what goes on asking moves.
       frames(3);
       const moves = () => queued.size > 0 || (gpu.last?.loop ?? null) !== null;
+      const kinds = context.mock.calls.map<string>(([kind]) => kind);
+      context.mockRestore();
+      // None here is given a GPU context of its own making, so one that asks for it is not seen to stand still.
+      expect(
+        kinds.filter((kind) => kind !== "2d"),
+        `${id} makes a GPU context itself: give it a stand-in, as Unicorn's runtime has`,
+      ).toEqual([]);
       const onGpuContext = () => gpu.last !== null || vendor.scenes.size > 0;
       return { moves, onGpuContext: onGpuContext() };
     }
