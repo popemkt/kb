@@ -44,6 +44,7 @@ const init = (dark: boolean, reducedMotion: boolean): GpuBackdropInit => ({
   reducedMotion,
   timing: TIMING_FALLBACK,
   seed: 7,
+  stillSeed: 7,
   pointer: { now: () => null },
   content: { left: 0, width: 720 },
   budget: BACKDROP_BUDGETS.gpu,
@@ -99,6 +100,7 @@ sceneContract(
         ] as const,
     ),
   ),
+  "still",
 );
 
 it("draws a look for every variant the black hole's key declares, and no other", () => {

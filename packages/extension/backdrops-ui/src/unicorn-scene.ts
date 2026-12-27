@@ -7,16 +7,25 @@ export interface UnicornScene {
   isInView: boolean;
   /** The runtime's own cursor following, read each frame: `disabled` holds the cursor still. */
   readonly interactivity: { readonly mouse: { disabled: boolean } };
+  /** What the runtime draws the scene on. */
+  readonly curtain: { readonly gl: WebGLRenderingContext | WebGL2RenderingContext };
+  /** The runtime's own drawing of the scene, so many frames more than one (`drawOnce`). */
+  renderNFrames: (more: number) => void;
   destroy: () => void;
 }
 
 /**
  * The runtime's scene as `addScene` hands it over: it resolves before the
- * scene's planes are made, and `initializing` holds until they are.
+ * scene's planes are made, and `initializing` holds until they are. Where the
+ * browser gives the runtime no context, it hands over a scene without one.
  */
-interface StartingScene extends UnicornScene {
+interface StartingScene extends Omit<UnicornScene, "curtain"> {
   readonly initializing?: boolean;
+  readonly curtain?: { readonly gl: UnicornScene["curtain"]["gl"] | null };
 }
+
+const hasContext = (scene: StartingScene): scene is StartingScene & UnicornScene =>
+  (scene.curtain?.gl ?? null) !== null;
 
 interface UnicornRuntime {
   addScene: (options: {
@@ -78,7 +87,7 @@ function loadRuntime(): Promise<UnicornRuntime> {
  * `destroy` took, outside any promise kb holds; so a scene handed over is
  * one that can be destroyed at once.
  */
-function started(scene: StartingScene): Promise<UnicornScene> {
+function started(scene: StartingScene & UnicornScene): Promise<UnicornScene> {
   return new Promise((resolve) => {
     const look = () => {
       if (scene.initializing === true) requestAnimationFrame(look);
@@ -89,13 +98,16 @@ function started(scene: StartingScene): Promise<UnicornScene> {
 }
 
 /**
- * A scene in `element`, resolved once the runtime has started it. Aborted
- * before the runtime has loaded, no scene is started; aborted after, the
- * caller destroys the scene it is handed.
+ * A scene in `element`, resolved once the runtime has started it. `onContext`
+ * hears it sooner, once it has the context it is drawn on and before the
+ * runtime has drawn all of it. Aborted before the runtime has loaded, no
+ * scene is started; aborted after, the caller destroys the scene it is
+ * handed.
  */
 export async function createUnicornScene(
   element: HTMLElement,
   signal: AbortSignal,
+  onContext: (scene: UnicornScene) => void,
 ): Promise<UnicornScene> {
   const loaded = await loadRuntime();
   signal.throwIfAborted();
@@ -109,7 +121,22 @@ export async function createUnicornScene(
     // Still until the pointer source says the pointer is over its frame (`followPointer`).
     interactivity: { mouse: { disabled: true } },
   });
+  if (!hasContext(scene)) {
+    scene.destroy();
+    throw new Error("Unicorn Studio was given no WebGL context");
+  }
+  onContext(scene);
   return started(scene);
+}
+
+/**
+ * Have the runtime draw a scene that stands still once where it draws four
+ * frames: each time it has started the scene, and at each size it gives it,
+ * it draws three over and then one with all of the scene in. A moving scene
+ * goes on past them; a still shows the last, the same picture.
+ */
+export function drawOnce(scene: Pick<UnicornScene, "renderNFrames">) {
+  scene.renderNFrames = () => {};
 }
 
 /**

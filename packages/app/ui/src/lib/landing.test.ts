@@ -1,9 +1,9 @@
 /**
  * Where a page that loads at the root opens (DESIGN.md → Provider roles,
  * DESIGN-UI.md → Days): the `ui.landing` role, which core owns and days
- * replaces through its manifest, asked once per page load, only while the
- * page stands, unmoved, at the root with nothing in its URL, and for about
- * 4 s at most.
+ * replaces through its manifest, asked once per page load, only for a page
+ * that has stood at the root since its load began, with nothing in its URL,
+ * and for about 4 s at most.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bundledPlugin } from "@kb/contracts";
@@ -11,13 +11,13 @@ import { daysExtension } from "@kb/days";
 import { definePlugin } from "@kb/plugin";
 import {
   getPath,
-  land,
   landOnce,
   LandingService,
   navigate,
   setToastSink,
   syncUiPlugins,
   type Landing,
+  watchLanding,
 } from "@kb/ui-sdk";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -55,14 +55,14 @@ function counted(id: string) {
 describe("ui.landing", () => {
   it("with only core's default, a page at the root stays home", async () => {
     syncPagePlugins([]);
-    await land();
+    await watchLanding()();
     expect(getPath()).toBe("/");
   });
 
   it("days, elected over core, opens today's node in place of the root", async () => {
     syncPagePlugins([daysLanding(() => Promise.resolve("days.2026-11-11"))]);
     const depth = window.history.length;
-    await land();
+    await watchLanding()();
     expect(getPath()).toBe("/node/days.2026-11-11");
     expect(window.history.length).toBe(depth);
   });
@@ -72,7 +72,7 @@ describe("ui.landing", () => {
     try {
       const pending = Promise.withResolvers<string>();
       syncPagePlugins([daysLanding(() => pending.promise)]);
-      const landing = land();
+      const landing = watchLanding()();
       await vi.advanceTimersByTimeAsync(3_500);
       expect(getPath()).toBe("/");
       pending.resolve("days.2026-11-11");
@@ -89,7 +89,7 @@ describe("ui.landing", () => {
     syncPagePlugins([
       daysLanding(() => Promise.reject(new Error("2026-11-11's node was refused: locked"))),
     ]);
-    await land();
+    await watchLanding()();
     expect(getPath()).toBe("/");
     expect(told).toEqual(["Stayed home: 2026-11-11's node was refused: locked"]);
   });
@@ -98,7 +98,7 @@ describe("ui.landing", () => {
     const told: string[] = [];
     setToastSink((message) => told.push(message));
     syncPagePlugins([daysLanding(() => Promise.resolve(null))]);
-    await land();
+    await watchLanding()();
     expect(getPath()).toBe("/");
     expect(told).toEqual([]);
   });
@@ -107,10 +107,10 @@ describe("ui.landing", () => {
     const { calls, answer } = counted("days.2026-11-11");
     syncPagePlugins([daysLanding(answer)]);
     window.history.replaceState({}, "", "/settings");
-    await land();
+    await watchLanding()();
     expect(getPath()).toBe("/settings");
     window.history.replaceState({}, "", "/?q=x");
-    await land();
+    await watchLanding()();
     expect(getPath()).toBe("/");
     expect(calls.n).toBe(0);
   });
@@ -118,7 +118,7 @@ describe("ui.landing", () => {
   it("a person who moves while the answer is pending stays where they went", async () => {
     const pending = Promise.withResolvers<string>();
     syncPagePlugins([daysLanding(() => pending.promise)]);
-    const landing = land();
+    const landing = watchLanding()();
     await Promise.resolve();
     navigate("/settings");
     // It settles at the move, not at the answer: a shell that holds its
@@ -130,16 +130,31 @@ describe("ui.landing", () => {
     expect(getPath()).toBe("/settings");
   });
 
+  it.each([
+    ["loaded elsewhere", "/node/x"],
+    ["loaded at the root and left it", "/"],
+  ])("a page that %s, and goes home while it loads, stays home", async (_, loadedAt) => {
+    const { calls, answer } = counted("days.2026-11-11");
+    syncPagePlugins([daysLanding(answer)]);
+    window.history.replaceState({}, "", loadedAt);
+    const land = watchLanding();
+    navigate("/settings");
+    navigate("/");
+    await land();
+    expect(getPath()).toBe("/");
+    expect(calls.n).toBe(0);
+  });
+
   it("is asked once per page load: days switched on later, or reloaded, never moves the page", async () => {
     syncPagePlugins([]);
-    await landOnce();
+    await landOnce()();
     expect(getPath()).toBe("/");
     const { calls, answer } = counted("days.2026-11-11");
     syncPagePlugins([daysLanding(answer)]);
-    await landOnce();
+    await landOnce()();
     syncPagePlugins([]);
     syncPagePlugins([daysLanding(answer)]);
-    await landOnce();
+    await landOnce()();
     expect(getPath()).toBe("/");
     expect(calls.n).toBe(0);
   });

@@ -98,18 +98,20 @@ function paintOf(glyphs: readonly BackdropGlyph[] | null): readonly GlyphPaint[]
 /**
  * The art the medallion draws (`BackdropArt`, as the art setting's URL
  * names it): its relief, baked from kb's sigil or the art's image, and its
- * glyphs, kb's runes or the art's. `shown` hears where the relief's top lies
- * (the chain's bail). A part that will not load leaves the medallion's own:
- * a backdrop never fails a page.
+ * glyphs, kb's runes or the art's. `shown` hears each part put in place, which
+ * may be long after it was chosen, with where the relief's top lies (the
+ * chain's bail): a still is drawn only when asked. A part that will not load
+ * leaves the medallion's own: a backdrop never fails a page.
  */
 function medallionArt(relief: BakedRelief, glyphs: GlyphAtlas, shown: (bail: number) => void) {
   let art: string | null | undefined;
   let image: ReliefArt | null = null;
+  const placed = () => shown(image === null ? SIGIL_BAIL.y + SIGIL_BAIL.radius : image.top);
   const showRelief = (next: ReliefArt | null) => {
     image?.texture.dispose();
     image = next;
     relief.setArt(next);
-    shown(next === null ? SIGIL_BAIL.y + SIGIL_BAIL.radius : next.top);
+    placed();
   };
   showRelief(null);
   const reliefFrom = async (url: string | null, chosen: string | null) => {
@@ -127,7 +129,7 @@ function medallionArt(relief: BakedRelief, glyphs: GlyphAtlas, shown: (bail: num
     }
   };
   // Glyphs that will not draw leave the runes; runes that will not draw (no 2D canvas) leave the circle bare.
-  const glyphsFrom = async (own: readonly BackdropGlyph[] | null) => {
+  const glyphsFrom = async (own: readonly BackdropGlyph[] | null, chosen: string | null) => {
     const drawn = await glyphs.set(paintOf(own)).then(
       () => true,
       (error: unknown) => {
@@ -135,7 +137,9 @@ function medallionArt(relief: BakedRelief, glyphs: GlyphAtlas, shown: (bail: num
         return false;
       },
     );
-    if (!drawn && own !== null) await glyphsFrom(null);
+    if (art !== chosen) return;
+    if (drawn) placed();
+    else if (own !== null) await glyphsFrom(null, chosen);
   };
   return {
     /** Settles once the art asked for is shown (or has failed, leaving the medallion's own). */
@@ -147,7 +151,7 @@ function medallionArt(relief: BakedRelief, glyphs: GlyphAtlas, shown: (bail: num
         return OWN_ART;
       });
       if (art !== url) return;
-      await Promise.all([reliefFrom(parts.image, url), glyphsFrom(parts.glyphs)]);
+      await Promise.all([reliefFrom(parts.image, url), glyphsFrom(parts.glyphs, url)]);
     },
     /** An image still loading is dropped when it lands. */
     dispose: () => {
@@ -259,6 +263,8 @@ function wolfMedallion(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
       u.sway.value = swing.angle;
       u.twist.value = swing.speed * TWIST;
     },
+    // A still lights its eyes for it, so it is drawn.
+    noticed: () => stage.invalidate(),
     dispose: () => {
       clearTimeout(wake);
       chosen.dispose();
