@@ -23,6 +23,7 @@ import {
   type KeyRef,
 } from "./derived.ts";
 import type { NodeIndex } from "./index.ts";
+import { Pointers } from "./pointers.ts";
 import { ReadMemo } from "./read-memo.ts";
 import { TextSearch, type TextCandidates } from "./text-search.ts";
 
@@ -120,10 +121,8 @@ export class NodeTable implements NodeIndex {
 
   /** Who holds each value of each key field asked about: field → value → holders. */
   #holders = new Map<NodeId, Map<string, Set<NodeId>>>();
-  /** A key, as one string (`keyName`) → the nodes whose carriers asked who holds it. */
-  #keyReaders = new Map<string, Set<NodeId>>();
-  /** node → the keys its carriers asked about (the reverse of `#keyReaders`). */
-  #keysReadBy = new Map<NodeId, Set<string>>();
+  /** Each node whose carriers asked who holds a key, and the keys, each as one string (`keyName`). */
+  #keyReads = new Pointers();
 
   /**
    * What carriers read of the table beyond the node (`GraphReads`), on
@@ -137,7 +136,7 @@ export class NodeTable implements NodeIndex {
       fieldType: this.fieldTypes,
       ancestors: (tag) => this.#chains.get(tag),
       holders: (key) => {
-        if (reader !== null) this.#rememberKeyRead(reader, key);
+        if (reader !== null) this.#keyReads.add(reader, keyName(key));
         return [...(this.#holdersOf(key.field).get(key.value) ?? [])];
       },
     };
@@ -146,8 +145,7 @@ export class NodeTable implements NodeIndex {
   /** Read references by another definition: the nodes stand, and what was read of them by the last one goes. */
   setDerived(derived: readonly DerivedRef[]): void {
     this.#derived = derived;
-    this.#keyReaders = new Map();
-    this.#keysReadBy = new Map();
+    this.#keyReads = new Pointers();
     this.#generation += 1;
   }
 
@@ -158,8 +156,7 @@ export class NodeTable implements NodeIndex {
     this.#types.clear();
     this.#chains.clear();
     this.#holders = new Map();
-    this.#keyReaders = new Map();
-    this.#keysReadBy = new Map();
+    this.#keyReads = new Pointers();
     this.#text.invalidate();
     this.#generation += 1;
   }
@@ -230,7 +227,7 @@ export class NodeTable implements NodeIndex {
       if (node !== undefined) restated.set(reader, node);
     }
     // What they asked before, they ask again when they are read again.
-    for (const id of [...removed, ...restated.keys()]) this.#forgetKeyReads(id);
+    for (const id of [...removed, ...restated.keys()]) this.#keyReads.drop(id);
     this.#generation += 1;
     return { created, removed, restated: [...restated.values()], now: [...written.values()] };
   }
@@ -301,22 +298,6 @@ export class NodeTable implements NodeIndex {
     return values;
   }
 
-  #rememberKeyRead(reader: NodeId, key: KeyRef): void {
-    const name = keyName(key);
-    const readers = this.#keyReaders.get(name);
-    if (readers === undefined) this.#keyReaders.set(name, new Set([reader]));
-    else readers.add(reader);
-    const read = this.#keysReadBy.get(reader);
-    if (read === undefined) this.#keysReadBy.set(reader, new Set([name]));
-    else read.add(name);
-  }
-
-  #forgetKeyReads(reader: NodeId): void {
-    for (const name of this.#keysReadBy.get(reader) ?? [])
-      this.#keyReaders.get(name)?.delete(reader);
-    this.#keysReadBy.delete(reader);
-  }
-
   /** The keys `node` holds in the key fields indexed so far, by `keyName`. */
   #keysHeld(node: KbNode | undefined): Map<string, KeyRef> {
     const held = new Map<string, KeyRef>();
@@ -338,7 +319,7 @@ export class NodeTable implements NodeIndex {
       for (const [name, key] of before) {
         if (after.has(name)) continue;
         this.#holders.get(key.field)?.get(key.value)?.delete(id);
-        for (const reader of this.#keyReaders.get(name) ?? []) readers.add(reader);
+        for (const reader of this.#keyReads.at(name)) readers.add(reader);
       }
       for (const [name, key] of after) {
         if (before.has(name)) continue;
@@ -346,7 +327,7 @@ export class NodeTable implements NodeIndex {
         const holders = values.get(key.value);
         if (holders === undefined) values.set(key.value, new Set([id]));
         else holders.add(id);
-        for (const reader of this.#keyReaders.get(name) ?? []) readers.add(reader);
+        for (const reader of this.#keyReads.at(name)) readers.add(reader);
       }
     }
     return readers;
