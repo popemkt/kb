@@ -1,12 +1,14 @@
 # CI
 
-Six workflows: one gates the repository, one restarts what GitHub lost of
-that, one grades its tests, and three release it.
+Seven workflows: one gates the repository, one asks a Mac about each nightly
+once it is out, one restarts what GitHub lost of those, one grades the tests,
+and three release it.
 
 | Workflow | Trigger | What it answers |
 |---|---|---|
 | `validate.yml` | PR, push to `main` | Is the repo green? |
-| `rerun.yml` (Rerun lost jobs) | A Validate run failed | Did it fail only for want of a runner? Then start those jobs again |
+| `validate-macs.yml` (Validate Macs) | A nightly was published, manual | Does it build and run on a Mac? |
+| `rerun.yml` (Rerun lost jobs) | A Validate or Validate Macs run failed | Did it fail only for want of a runner? Then start those jobs again |
 | `kb-mutation.yml` | Weekly (Mon 04:00 UTC, incremental), monthly (full), manual | Which mutants does the test suite fail to kill? |
 | `release.yml` (Release) | Manual with a bump, or a hand-pushed `v<major.minor.patch>` tag | Cut a stable release: version, CHANGELOG, commit and tag, then publish |
 | `nightly.yml` (Nightly) | Validate green on a push to `main`, manual; daily 03:00 UTC retries green main and prunes | Publish that commit as a `-nightly.<UTC YYYYMMDDHHMMSS>` prerelease, unless a nightly holds it |
@@ -20,9 +22,9 @@ runs inside `nix develop`, so the tool versions — Bun included, the same one
 the pre-commit hook and `packages.kb` use — are the flake's. The `nix` job
 is the exception: it runs only `nix`, so it waits for no dev shell.
 
-- **`nix`** — `nix flake check`, which builds `packages.kb`. It runs on
-  `macos-15` and `ubuntu-24.04`, so the package is proven on Darwin and on
-  Linux.
+- **`nix`** — `nix flake check`, which builds `packages.kb`, on
+  `ubuntu-24.04`. On Darwin it is Validate Macs' to build
+  ([What waits for a Mac](#what-waits-for-a-mac)).
 - **`verify`** — `bun run verify`, then the lints of what `verify` does not
   read (`shellcheck` over the hook and every `bin/` script, `actionlint`,
   `nixfmt --check`) and the generated-docs check.
@@ -144,6 +146,21 @@ skipped only by its `if`, which reads the scope's answer for it, so once
 its gate; any other skip fails, as does a job the check maps to no gate.
 `verify` is a gate every change selects.
 
+### What waits for a Mac
+
+**A change waits for a Mac only for what a person sees in a browser there.**
+Those are the two `macos` render shards, before a merge: the page kb serves is
+drawn on a Mac whatever host serves it. Whether kb builds and runs on a Mac is
+asked of each nightly once it is out (`validate-macs.yml`, one runner for the
+Nix package and the published bundle). The hosts a nightly reaches first run
+Linux, and a Mac takes one only when a person installs it, by which time the
+answer is there. Until 2026-12-27 both came before: a pull request waited for
+the package build and a nightly for the smoke test, and GitHub had no runner
+for 7 of the 17 smoke tests asked for from 12-24 to 12-27, 15 minutes each. A
+stable release still passes on both platforms before it is published
+(`smoke-on` in `publish.yml`): nothing waits for one but the person who
+started it.
+
 **A macOS job is the expensive one, so a run asks for as few as it can.** The
 account runs five at once, and GitHub does not always have one to give: in
 the week to 2026-12-15 a runner came 5 to 13 minutes late for 15 of the 40
@@ -196,7 +213,7 @@ so the weight includes the wait it caused and excludes the separate
 `boot` measurement.
 
 The setup action owns Nix installation and dependency setup, including the
-flake-check store snapshot, which only the Linux `nix` job restores. On
+flake-check store snapshot, which only Validate's `nix` job restores. On
 `macos-15` the snapshot cost as much as it saved (run 44014077446: restore 170
 s then a 52 s check, against 223 s with no snapshot, where cache.nixos.org
 serves most of the ~3,700 bun2nix packages), and it is a 1.5 GB cache entry.
@@ -276,7 +293,8 @@ together, `macos-26` came at once in one and `macos-15` in none (CI probe
 51669841420), and a run that asked only for `macos-26` lost a job too
 (51673766885). `rerun.yml`
 starts after each failed run of Validate, which a pull request waits for, and
-of Nightly, which a deployment waits for, and asks `bin/ci-rerun`, which
+of Validate Macs, whose answer would otherwise not come, and asks
+`bin/ci-rerun`, which
 starts those jobs again, up to three times, and keeps the results of the jobs
 that passed. It re-runs nothing else: a run in which any job ran and did not
 pass is left as it is, since a second try would hide the fault. A run whose

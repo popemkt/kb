@@ -118,6 +118,9 @@ jobs:
       ref: ${{ needs.prepare.outputs.ref }}
       version: ${{ needs.prepare.outputs.version }}
       prerelease: true
+      # The hosts a nightly reaches first run Linux; a Mac is asked once it is
+      # out (validate-macs.yml).
+      smoke-on: '["ubuntu-latest"]'
       notes-since: ${{ needs.prepare.outputs.since }}
 
   # Runs whether or not a nightly was published, including on the schedule.

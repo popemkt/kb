@@ -13,21 +13,36 @@
   );
 }
 
+/*
+ * The scene's light leaves a point on its own edge. The frame stands that
+ * point clear of the page's top, a little right of the middle, and lets the
+ * picture go in an ellipse about it and softly at the edge it leaves, so the
+ * rays end by dimming and never along a side of the canvas.
+ */
 .kb-unicorn-backdrop {
   position: absolute;
   left: 50%;
-  top: 20px;
-  width: max(720px, 100%);
+  top: 0;
+  width: max(760px, 112%);
   aspect-ratio: 1430 / 666;
-  transform: translateX(-50%);
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    var(--foreground) 5%,
-    var(--foreground) 72%,
-    transparent
-  );
+  transform: translateX(-46%);
+  --kb-rays-from: 6%;
+  --kb-rays-edge: to bottom;
+  mask-image:
+    linear-gradient(var(--kb-rays-edge), transparent, var(--foreground) 58px),
+    radial-gradient(
+      ellipse 50% 88% at 53% var(--kb-rays-from),
+      var(--foreground) 22%,
+      color-mix(in oklab, var(--foreground) 62%, transparent) 52%,
+      transparent 100%
+    );
+  mask-composite: intersect;
   mix-blend-mode: multiply;
+}
+
+.kb-header-backdrop[data-direction="up"] .kb-unicorn-backdrop {
+  --kb-rays-from: 94%;
+  --kb-rays-edge: to top;
 }
 
 .kb-header-backdrop[data-direction="down"] .kb-unicorn-backdrop canvas {
@@ -42,11 +57,13 @@
   width: 100%;
   height: 100%;
   display: block;
-  filter: invert(1) grayscale(1) sepia(1) saturate(1.8) brightness(1.1);
+  filter: invert(1) grayscale(1) contrast(0.42) brightness(1.4) sepia(0.88) saturate(2.9)
+    hue-rotate(-14deg);
 }
 
+/* The rays are luminous: lifted a little from the vendor's own violet, its hot heart unclipped. */
 .dark .kb-unicorn-backdrop canvas {
-  filter: none;
+  filter: brightness(1.2) saturate(1.15);
 }
 
 /* The same flowing scene becomes sunlight on a light page. */

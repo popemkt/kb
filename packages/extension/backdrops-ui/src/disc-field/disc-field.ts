@@ -50,16 +50,16 @@ export function rampAt(stops: Ramp, t: number): Rgb {
 
 /** The vine leaves: five greens from olive to lime, each up to a pale, sunlit cream. */
 export const FOLIAGE: readonly Ramp[] = [
-  ramp("#5f8a24", "#93b13c", "#c2d45c", "#e9f08f", "#fdfdc9"),
-  ramp("#7a9055", "#a2b873", "#c6d392", "#e2e9b8", "#f7f7da"),
-  ramp("#66771f", "#8e9d30", "#b9bd48", "#dedc72", "#f9f4ad"),
-  ramp("#477a1c", "#68982c", "#92bd40", "#bddc62", "#e8f4a4"),
-  ramp("#8a8f3a", "#b3b653", "#d3d278", "#ebe6a0", "#faf3c4"),
+  ramp("#102e3a", "#255349", "#64842f", "#c2cf45", "#fff3aa"),
+  ramp("#143343", "#346556", "#699457", "#b8d473", "#fff9c6"),
+  ramp("#202d46", "#4b5c37", "#899533", "#d7c851", "#fff19b"),
+  ramp("#083b40", "#116452", "#5d973f", "#b8d955", "#f5f69c"),
+  ramp("#312f4a", "#565b33", "#959e3d", "#e0d968", "#fff5bb"),
 ];
 /** Vine stems and posts: weathered wood. */
 const WOOD = ramp("#6b4330", "#9a6a4c", "#c18f6c", "#e0b793", "#f4dcc3");
 /** The path's dust: terracotta to a pale peach. */
-const DUST = ramp("#b98762", "#d8a983", "#e8c29a", "#f4d7b0", "#fcebd0");
+const DUST = ramp("#8e4659", "#c97258", "#ec996a", "#ffc78e", "#fff2bf");
 /** The grass between the rows. */
 const GRASS = ramp("#7d9035", "#a3b04a", "#c6cc70", "#e3e39b", "#f6f3c6");
 /** Grapes: the one cool accent. */
@@ -206,7 +206,7 @@ function sampleClump(cloud: CloudBuilder, rng: Rng, clump: Clump, n: number): vo
     const lit = (dx * SUN[0] + dy * SUN[1] + dz * SUN[2]) * 0.5 + 0.5;
     const occlusion = Math.min(1, Math.max(0, (y - clump.floor) / (clump.ry * 1.3)));
     const grain = fbm3(x * 2.1, y * 2.1, z * 2.1) - 0.5;
-    const t = 0.08 + 0.8 * lit * (0.45 + 0.55 * occlusion) + grain * 0.45 + clump.tone;
+    const t = 0.01 + 0.93 * lit * (0.23 + 0.77 * occlusion) + grain * 0.68 + clump.tone;
     cloud.add(x, y, z, rampAt(clump.ramp, t), 0.5 + occlusion);
   }
 }
@@ -232,7 +232,7 @@ function plantingOf(vary: Variation): Planting {
   return {
     first: vary.range("disc.first", 1.5, 1.9),
     spacing: vary.range("disc.spacing", 2.6, 3.2),
-    sunward: vary.range("disc.sunward", 0.08, 0.18),
+    sunward: vary.range("disc.sunward", 0.04, 0.1),
     grapes: Math.round(vary.range("disc.grapes", 50, 90)),
     blooms: Math.round(vary.range("disc.blooms", 60, 110)),
   };
@@ -245,7 +245,7 @@ function foliage(rng: Rng, plant: Planting): Clump[] {
     for (let row = 0; row < 5; row++) {
       const x0 = side * (plant.first + row * plant.spacing);
       for (let z = 4.5; z > -150; z -= 0.62 + rng.next() * 0.25 + Math.max(0, -z) * 0.01) {
-        const h = 0.75 + rng.next() * 0.45 + (row === 0 ? 0.15 : 0);
+        const h = 0.64 + rng.next() * 0.39 + (row === 0 ? 0.15 : 0);
         clumps.push({
           x: x0 + (rng.next() - 0.5) * 0.35,
           y: h + groundAt(z),
@@ -308,7 +308,7 @@ function shares(clumps: readonly Clump[]): number[] {
   const weights = clumps.map((c) => {
     const area = c.rx * c.rz + c.rx * c.ry + c.ry * c.rz;
     const away = Math.hypot(c.x, c.z - 7) + 1;
-    return area / (1 + (away / 9) ** 1.25);
+    return area / (1 + (away / 10) ** 1.85);
   });
   const sum = weights.reduce((a, b) => a + b, 0);
   return weights.map((w) => w / sum);
@@ -344,12 +344,10 @@ function details(cloud: CloudBuilder, rng: Rng, plant: Planting, n: number): voi
   const perBunch = Math.max(6, Math.round((n * DETAIL.grapes) / plant.grapes));
   for (let i = 0; i < plant.grapes; i++) {
     const side = rng.next() < 0.55 ? 1 : -1;
-    const z = 4 - rng.next() * 26;
-    const x =
-      side * (plant.first - 0.3 + Math.floor(rng.next() * 3) * plant.spacing) +
-      (rng.next() - 0.5) * 0.8;
-    const k = 0.1 + rng.next() * 0.12;
-    const at = { x, y: 0.5 + rng.next() * 0.6 + groundAt(z), z, rx: k, ry: k, rz: k };
+    const z = 2 - rng.next() * 18;
+    const x = side * (plant.first - 0.66 + (rng.next() - 0.5) * 0.36);
+    const k = 0.047 + rng.next() * 0.068;
+    const at = { x, y: 0.52 + rng.next() * 0.68 + groundAt(z), z, rx: k, ry: k * 1.55, rz: k };
     sampleClump(
       cloud,
       rng,
@@ -360,10 +358,10 @@ function details(cloud: CloudBuilder, rng: Rng, plant: Planting, n: number): voi
   const perBloom = Math.max(4, Math.round((n * DETAIL.blooms) / plant.blooms));
   for (let i = 0; i < plant.blooms; i++) {
     // A flower never stands on the path: it is drawn at the lane's edge instead.
-    const across = (rng.next() - 0.5) * 9;
+    const across = (rng.next() - 0.5) * 3.5;
     const x = Math.sign(across) * Math.max(0.5, Math.abs(across));
-    const z = 4 - rng.next() * 26;
-    const k = 0.07 + rng.next() * 0.1;
+    const z = 2 - rng.next() * 18;
+    const k = 0.035 + rng.next() * 0.072;
     const at = { x, y: 0.08 + rng.next() * 0.55 + groundAt(z), z, rx: k, ry: k, rz: k };
     sampleClump(
       cloud,
@@ -377,25 +375,34 @@ function details(cloud: CloudBuilder, rng: Rng, plant: Planting, n: number): voi
 /** The ground: a peach dust path down the middle, grass in the lanes, denser near the eye. */
 function ground(cloud: CloudBuilder, rng: Rng, plant: Planting, n: number): void {
   for (let i = 0; i < n; i++) {
-    const z = 6 - 150 * rng.next() ** 1.9;
-    const half = 3 + (6 - z) * 0.6;
+    // Spend most samples between the two nearest rows. The path narrows
+    // with distance on screen, so thin its sampling logarithmically too.
+    const z = 2 - 5 * (30 ** rng.next() - 1);
+    // Keep the near dust closely packed. Stagger the vanishing point
+    // with tufts of grass as the rows converge.
+    const half = rng.next() < 0.64 ? plant.first : 3 + (2 - z) * 0.48;
     const x = (rng.next() * 2 - 1) * half;
     const across = (Math.abs(x) - plant.first) / plant.spacing;
     const lane = Math.abs(across % 1);
     const inRow = Math.abs(x) > 1.2 && Math.abs(Math.sin(across * Math.PI)) < 0.32;
     const broad = fbm3(x * 0.8, 0, z * 0.5);
     const fine = fbm3(x * 3.1 + 9, 0, z * 2.3, 2);
-    const dust = rampAt(DUST, 0.35 + 0.55 * broad + (fine - 0.5) * 0.3);
+    const dust = rampAt(
+      DUST,
+      0.19 + 0.66 * broad + (fine - 0.5) * 0.52 + Math.min(0.24, -z * 0.01) - 0.19 * Math.abs(x),
+    );
     const grassy =
-      Math.max(0, Math.min(1, (Math.abs(x) - 1) * 0.6 + (fine - 0.5) * 0.8)) *
-      (inRow || lane > 0.5 ? 0.85 : 0.45);
-    const grass = rampAt(GRASS, 0.3 + 0.6 * broad);
+      Math.max(
+        0,
+        Math.min(1, (Math.abs(x) - 0.84 + Math.max(0, -z - 27) * 0.027) * 1.6 + (fine - 0.5) * 0.8),
+      ) * (inRow || lane > 0.5 ? 1 : 0.78);
+    const grass = rampAt(GRASS, 0.06 + 0.58 * broad);
     const c: Rgb = [
       lerp(dust[0], grass[0], grassy),
       lerp(dust[1], grass[1], grassy),
       lerp(dust[2], grass[2], grassy),
     ];
-    cloud.add(x, groundAt(z), z, c, 0.15);
+    cloud.add(x, groundAt(z), z, c, 0);
   }
 }
 
@@ -408,10 +415,17 @@ export function bakeVineyard(vary: Variation, total: number): DiscCloud {
   const plant = plantingOf(vary);
   const cloud = new CloudBuilder();
   const clumps = foliage(rng, plant);
+  // Reserve a few marks for every distant vine *within* the foliage
+  // budget. Carry the fractional share forward across the whole row.
+  const budget = total * SHARE.foliage;
+  const reserve = Math.min(6, (budget * 0.12) / clumps.length);
+  let remainder = 0;
   shares(clumps).forEach((share, i) => {
     const clump = clumps[i];
-    if (clump !== undefined)
-      sampleClump(cloud, rng, clump, Math.max(6, Math.round(total * SHARE.foliage * share)));
+    remainder += reserve + (budget - reserve * clumps.length) * share;
+    const marks = Math.floor(remainder);
+    remainder -= marks;
+    if (clump !== undefined) sampleClump(cloud, rng, clump, marks);
   });
   details(cloud, rng, plant, Math.round(total * SHARE.details));
   ground(cloud, rng, plant, Math.round(total * SHARE.ground));

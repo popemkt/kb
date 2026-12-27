@@ -104,6 +104,21 @@ export const groundsOf = (stage: SceneStage): Grounds => ({
   paint: stage.paint,
 });
 
+/**
+ * How a scene that is light on a dark page and ink on a light one meets each:
+ * light blooms by `bloom` and fades into the ground as light adds; ink keeps
+ * its depth at any strength, so it fades in display values, and nothing
+ * blooms, or the white page would, a veil over the whole picture.
+ */
+export function lightOrInk(
+  stage: Pick<SceneStage, "setFadeSpace" | "setBloom">,
+  { dark }: Pick<GpuLook, "dark">,
+  bloom: number,
+) {
+  stage.setBloom(dark ? bloom : 0);
+  stage.setFadeSpace(dark ? "linear" : "display");
+}
+
 /** The frame as a backdrop lays itself out in it. */
 export interface BackdropLayout {
   /** CSS pixels. */

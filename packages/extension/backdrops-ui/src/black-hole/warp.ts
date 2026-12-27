@@ -81,6 +81,7 @@ export function warp(stage: SceneStage, _init: GpuBackdropInit, vary: Variation)
       u.dark.value = look.dark ? 1 : 0;
       stage.setBloom(look.dark ? 0.015 : 0.02);
       stage.setLens(look.dark ? LENS : LIGHT_LENS);
+      stage.setFadeSpace("linear");
     },
     frame: (dt: number, reactions: Reactions) => {
       u.time.value += dt;
