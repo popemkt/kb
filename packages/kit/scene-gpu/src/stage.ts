@@ -122,6 +122,9 @@ export type Projection =
   | { readonly kind: "perspective"; readonly fov: number }
   | { readonly kind: "orthographic"; readonly height: number };
 
+/** Where a frame fades into its ground: in linear light, or in display values (`StageOptions.fadeSpace`). */
+type FadeSpace = "linear" | "display";
+
 export interface StageOptions {
   readonly projection: Projection;
   /** The camera's clip range, in world units; a study's default is 0.1–400. */
@@ -149,9 +152,11 @@ export interface StageOptions {
    * Where the edges and the presence fade into the ground: in linear light
    * (the default), or in display values, as a CSS mask over the page blends.
    * A light page shows the difference: halfway to white in linear light
-   * reads nearly white, so a high-key picture's fade washes it out.
+   * reads nearly white, so a high-key picture's fade washes it out. What it
+   * starts with; a scene that is light on a dark page and ink on a light one
+   * changes it with its look (`setFadeSpace`).
    */
-  readonly fadeSpace?: "linear" | "display";
+  readonly fadeSpace?: FadeSpace;
   /** The tone curve the stage starts with (ACES by default). */
   readonly toneMapping?: SceneToneMapping;
   /** Depth of field (`focus.ts`): where the camera focuses, and how it loses focus either side. */
@@ -302,6 +307,22 @@ function applyFinish(
   });
 }
 
+/**
+ * The output's display values, `veil` of them the ground: mixed before the
+ * output transform (in linear light) or after it (`inDisplay` 1), the whole
+ * veil on one side or the other.
+ */
+function faded(
+  toned: TslNode<"vec3">,
+  ground: TslNode<"vec3">,
+  veil: TslNode<"float">,
+  inDisplay: TslNode<"float">,
+): TslNode<"vec4"> {
+  const before = mix(toned, ground, veil.mul(inDisplay.oneMinus()));
+  const shown = renderOutput(vec4(before, 1)).rgb;
+  return vec4(mix(shown, renderOutput(vec4(ground, 1)).rgb, veil.mul(inDisplay)), 1);
+}
+
 /** The post chain, and the handles a view turns. */
 function postChain(
   renderer: WebGPURenderer,
@@ -318,6 +339,8 @@ function postChain(
     shoulder: uniform(options.toneMapping === "shoulder" ? 1 : 0),
     /** How present the scene is over its ground, 0–1. */
     presence: uniform(1),
+    /** 1 while the ground is faded to in display values (`fadeSpace`), 0 in linear light. */
+    fadeDisplay: uniform(options.fadeSpace === "display" ? 1 : 0),
     /** Moves the grain each frame. */
     grainSeed: uniform(0),
     /** The lens's strengths, retuned by `setLens`. */
@@ -398,13 +421,7 @@ function postChain(
     knobs.shoulder,
     mix(composed, shoulder(composed), knobs.shoulder),
   );
-  const display =
-    options.fadeSpace === "display"
-      ? vec4(
-          mix(renderOutput(vec4(toned, 1)).rgb, renderOutput(vec4(colors.ground, 1)).rgb, veil),
-          1,
-        )
-      : renderOutput(vec4(mix(toned, colors.ground, veil), 1));
+  const display = faded(toned, colors.ground, veil, knobs.fadeDisplay);
   // Interleaved gradient noise: a fixed, even half-step pattern per pixel.
   const noise = fract(
     float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))),
@@ -720,6 +737,11 @@ function postControls(
     /** How present the scene is over its ground, 0–1: at 0 the frame is the ground alone. */
     setPresence: (presence: number) => {
       chain.knobs.presence.value = Math.min(1, Math.max(0, presence));
+      invalidate();
+    },
+    /** Fade into the ground in linear light or in display values from here on (`StageOptions.fadeSpace`). */
+    setFadeSpace: (space: FadeSpace) => {
+      chain.knobs.fadeDisplay.value = space === "display" ? 1 : 0;
       invalidate();
     },
     /**
