@@ -1380,12 +1380,13 @@ sys.extension.<name>` answers it.
   (`RefForm`): its words (`label`, `mentionReading`), a `[[words]]` link
   (`link`; words holding `[`, `]` or `|` cannot sit in one and are written
   as words, and so is "deleted", which names no page), or its token as stored
-  (`id`). A tag that is deleted is left out of an export's tags, since its
-  word would be read back as a tag of that name. A writer that keeps the markup,
-  such as a markdown export, reads the source with each reference in its
-  form and the rest as written (`markupWords`); plain text is the plain
-  reading with each reference in its form. Both live in `display-text.ts`,
-  so no writer names a reference itself ([Outline formats](#outline-formats--one-tree-one-codec-each)).
+  (`id`). In an export, the word "deleted" for a tag or a field would be read
+  back as its name. So a tag that is deleted is left out, and a field that is
+  deleted is written by its id, which keeps its values and keeps two such
+  fields apart. A writer that keeps the markup, such as a markdown export,
+  reads the source with each reference in its form and the rest as written
+  (`markupWords`); plain text is the plain reading with each reference in its
+  form. Both live in `display-text.ts`, so no writer names a reference itself ([Outline formats](#outline-formats--one-tree-one-codec-each)).
   A docs template's `renderText` reads every token as `:node/mentions`
   does, which is as the page draws it.
 

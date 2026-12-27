@@ -59,25 +59,23 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
   const document = isDocumentOf(shown, nodeOf);
   if (!withMarks) return { text, document, tags: [], fields: [] };
+  const isGone = (id: NodeId): boolean => refStateOf(id, nodeOf) === "gone";
   const drawn = heldFields(shown, nodeOf).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );
   return {
     text,
     document,
-    // A deleted tag has no name to write, and `#deleted` would read back as a tag of that name.
-    tags: chipTagsOf(shown, nodeOf).flatMap((tag) =>
-      refStateOf(tag, nodeOf) === "gone" ? [] : [refName(tag, nodeOf)],
-    ),
+    // The word "deleted" would read back as the name of a tag or a field, so
+    // a deleted tag is left out and a deleted field, which holds values, is
+    // written by its id.
+    tags: chipTagsOf(shown, nodeOf).flatMap((tag) => (isGone(tag) ? [] : [refName(tag, nodeOf)])),
     fields: drawn.map(([field, values]) => ({
       line: 0,
-      name: refName(field, nodeOf),
+      name: isGone(field) ? field : refName(field, nodeOf),
       values: values.map((value) => ({
         line: 0,
-        raw:
-          value.t === "ref" && refStateOf(value.v, nodeOf) === "gone"
-            ? goneMention(value.v)
-            : valueSource(value),
+        raw: value.t === "ref" && isGone(value.v) ? goneMention(value.v) : valueSource(value),
       })),
     })),
   };
