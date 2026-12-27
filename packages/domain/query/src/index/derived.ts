@@ -229,23 +229,27 @@ export interface ValueRefCarrier {
   readonly refsOf: (value: PropValue, field: ValueField) => Iterable<NodeId | KeyRef>;
 }
 
+/** The values `node` holds that a carrier of `field` reads, by the field they are in, in prop order. */
+function valuesIn(node: KbNode, field: NodeId | undefined): [NodeId, readonly PropValue[]][] {
+  if (field === undefined) return Object.entries(node.props);
+  const values = own(node.props, field);
+  return values === undefined ? [] : [[field, values]];
+}
+
 /** `carrier` as a node's carrier: what each value it reads points at, in prop order. */
 function valueCarrier({ field, refsOf }: ValueRefCarrier): RefCarrier {
   return {
-    refsOf: (node, reads) =>
-      Object.entries(node.props)
-        .filter(([held]) => field === undefined || held === field)
-        .flatMap(([held, values]) => {
-          const at: ValueField = { id: held, type: reads.fieldType(held) };
-          return values.flatMap((value) =>
-            [...refsOf(value, at)].flatMap((target) =>
-              (typeof target === "string" ? [target] : reads.holders(target)).map((id) => ({
-                id,
-                field: held,
-              })),
-            ),
-          );
-        }),
+    refsOf: (node, reads) => {
+      const refs: CarriedRef[] = [];
+      for (const [held, values] of valuesIn(node, field)) {
+        const at: ValueField = { id: held, type: reads.fieldType(held) };
+        for (const value of values)
+          for (const target of refsOf(value, at))
+            for (const id of typeof target === "string" ? [target] : reads.holders(target))
+              refs.push({ id, field: held });
+      }
+      return refs;
+    },
   };
 }
 
