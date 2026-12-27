@@ -22,8 +22,8 @@
  *   from a bake, and a ray crosses the flat space past the disk in one
  *   closed-form step (`FAR`).
  * - **Dark** pages see it as light on black; **light** pages as an eclipse
- *   by day: a high-key sky, a charcoal shadow, the disk as amber dust lit
- *   from the front, only its hot inner edge burning gold.
+ *   by day: a high-key sky, a charcoal shadow, the disk as threads of amber
+ *   lit from the front (`amber`), burnt far out, gilt at its hot inner edge.
  */
 import {
   Break,
@@ -249,6 +249,23 @@ function daySky(page: V3, d: V3): V3 {
     .mul(mix(vec3(1, 1, 1), vec3(1.03, 0.99, 0.93), smoothstep(-0.3, 0.4, sp.y)));
 }
 
+/** The gas by day, amber: burnt where it is cool, honey, and gold where it is hottest. */
+const BURNT = vec3(0.17, 0.05, 0.011);
+const HONEY = vec3(0.5, 0.18, 0.026);
+const GILT = vec3(0.95, 0.52, 0.15);
+
+/**
+ * The gas's own colour by day, lit from the front: gilt at its hot inner
+ * edge, burnt amber far out, and in it the filaments, the dense ones
+ * darker, so the stream reads as threads and never as a wash. The side
+ * coming toward us is the paler.
+ */
+const amber = (heat: F, gas: TslNode<"vec2">, beam: F): V3 =>
+  mix(mix(BURNT, HONEY, smoothstep(0.18, 0.62, heat)), GILT, smoothstep(0.55, 0.98, heat))
+    .mul(mix(1.35, 0.5, smoothstep(0.02, 0.7, gas.x)))
+    .mul(gas.y.mul(0.45).add(0.65))
+    .mul(clamp(beam.mul(0.42).add(0.66), 0.6, 1.5));
+
 /** What a ray's step through the slab reads and accumulates into. */
 interface SlabStep {
   readonly u: BlackHoleUniforms;
@@ -322,8 +339,9 @@ function throughSlab({
       const absorbed = float(1).sub(exp(gas.x.mul(sigmaScale).mul(ds).negate()));
       light.addAssign(emitted.mul(through.mul(absorbed)));
       dust.addAssign(
-        mix(vec3(0.26, 0.14, 0.06), vec3(0.9, 0.58, 0.22), clamp(beam.mul(0.55), 0, 1))
-          .mul(gas.y.mul(0.7).add(0.5))
+        amber(heat, gas, beam)
+          .add(flare.mul(0.12))
+          .mul(fade.mul(0.4).add(0.6))
           .mul(through.mul(absorbed)),
       );
       through.mulAssign(float(1).sub(absorbed));
@@ -467,7 +485,9 @@ export function blackHoleFragment(
     const through = float(1).toVar();
     const swallowed = float(0).toVar();
     const nearest = select(marches, float(99), passing.b).toVar();
-    const sigmaScale = mix(8, 3.2, u.dark);
+    const sigmaScale = mix(15, 3.2, u.dark);
+    // By day the arcs over and under the shadow are the disk seen face on, a thin veil of it: the
+    // gas is denser, so they keep their contour on a white page.
     // Typing dims the disk a little and each keystroke breathes into it; a write flares.
     const fade = float(1).sub(u.calm.mul(0.35)).add(u.pulse.mul(0.4));
 
@@ -532,10 +552,10 @@ export function blackHoleFragment(
     // The shadow's rim eased over the last rays that escape (closest to ~1.5, the
     // photon sphere), so the charcoal disc has an edge, not a staircase.
     const shade = max(swallowed, smoothstep(1.8, 1.5, nearest));
-    const sky = mix(daySky(page, away), vec3(0.03, 0.026, 0.024), shade).mul(
+    const sky = mix(daySky(page, away), vec3(0.016, 0.012, 0.011), shade).mul(
       float(1).sub(exp(max(nearest.sub(1.5), 0).mul(-0.45)).mul(0.38)),
     );
-    const day = paint(sky.mul(through).add(dust.mul(page).mul(1.25)).add(light.mul(0.05)));
+    const day = paint(sky.mul(through).add(dust.mul(page)).add(light.mul(0.05)));
     const frame = mix(day, night, u.dark);
     return vec4(mix(history(at).rgb, frame, u.blend), 1);
   })();

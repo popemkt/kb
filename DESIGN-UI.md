@@ -6236,7 +6236,10 @@ film grain, and a sparkle of grain that grows with the art's light, all
 only where the scene's art is, never on its ground, so the grain cannot
 shift the ground's level and draw the frame; the artefacts a stage is
 built with are retuned by `setLens`, as the bloom is by `setBloom`, so
-each look of a backdrop finishes its own picture), a feather along the frame's own sides, a presence knob and a
+each look of a backdrop finishes its own picture), a feather along the frame's own sides, a
+presence knob, both faded into the ground in linear light or in display values (`fadeSpace`, retuned
+by `setFadeSpace`: a scene that is light on a dark page and ink on a light one meets each as it
+should, `lightOrInk` in the backdrops' `gpu-scene.ts`), and a
 GPU frame meter, `gpuMs`), `offscreen` (`offscreenPass`: a full-frame
 shader drawn into a render target of its own size, optionally reading its
 last picture back, which a scene samples as a texture), `screen-fill`
@@ -7784,7 +7787,10 @@ A PR for a backdrop reports a score against each criterion.
   (`@kb/backdrops`, `@kb/backdrops-ui`; optional, on by default) declares
   and contributes the backdrops kb ships, the unicorn first:
   - `backdrops.unicorn` is the Unicorn Studio homepage scene over the wash,
-    in a taller frame that keeps its stars, feathered at its sides;
+    in a taller frame that keeps its stars, let go in an ellipse about the
+    point its rays leave and softly at the edge they leave by: violet light
+    screened over a dark page, honey sunlight on a light one, the vendor's
+    scene untouched;
   - `backdrops.gradient` is the compact tag/accent wash alone, with no
     direction and no feather, so it is not masked twice;
   - `backdrops.sky` is the open sky: bats against a moon glow by night,
@@ -8386,7 +8392,11 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   - Typing barely eases its pull, and each keystroke swells its mass a
     little. A write is a supernova beside it, lensed into two images, which
     a further write brightens rather than starts again.
-  - A light page shows the plate's negative.
+  - A light page shows the plate's negative, split-toned: thin gas a breath
+    of the filaments' warmth, denser gas the rim's own hue, the hot cores
+    ink. The star is the plate's clearest place, a pearl in a dark ring, and
+    the light it bends gathers about it. It thins a little under the head's
+    text (`textScrim`).
 - **Black hole.** One backdrop, two looks (its variants, `LOOKS` in
   `black-hole-scene.ts`), seen through one rig (`hole-rig.ts`): the
   camera's dolly, the flare's orbit, and the offscreen picture's density
@@ -8422,8 +8432,10 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     (the weak field's first order on the way in and out, and
     Schwarzschild's second to infinity); a ray that passes wide of it
     never marches. Within it the march runs as ever.
-  - A light page is an eclipse by day: a charcoal shadow, the disk's dust
-    lit amber.
+  - A light page is an eclipse by day: a charcoal shadow, the disk
+    threads of amber lit from the front, burnt far out and gilt at its hot
+    inner edge, the dense threads the darker, and dense enough that the arcs
+    over and under the shadow keep their contour on white.
 - **Black hole · Warp.** The lens-warp black hole after the demo in Bruno
   Simon's Awwwards 2022 workshop, made to match its picture. The demo is
   unlicensed, so it was studied and measured, never copied: the code is

@@ -88,7 +88,7 @@ const unicorn: Omit<Backdrop, "key"> = {
     height: 500,
     span: { reach: "content", maxWidth: 960 },
     offset: -8,
-    opacity: { subtle: 0.35, soft: 0.5, vivid: 0.75 },
+    opacity: { subtle: 0.62, soft: 0.8, vivid: 1 },
   },
   // GAP [[01M6RT9R6AXGVYZWCSTG26EET8]] a vendor runtime's frames are not metered against its budget
   budget: BACKDROP_BUDGETS.gpu,

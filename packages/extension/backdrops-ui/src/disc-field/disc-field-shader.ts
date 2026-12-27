@@ -81,7 +81,7 @@ export function discUniforms() {
     /** The hero's centre (frame units, y up) and its scale. */
     hero: uniform(new Vector3(0, 0, 1)),
     /** The silhouette's radii, in heights at scale 1. */
-    shape: uniform(new Vector2(0.9, 0.36)),
+    shape: uniform(new Vector2(0.89, 0.36)),
     /** Where the spray starts (`e`), its width, how many specks lie past it, and how far noise warps it. */
     edge: uniform(new Vector4(...edge)),
     /** A disc's least and greatest diameter (world units) and how strongly the draw favours small ones. */
@@ -91,14 +91,19 @@ export function discUniforms() {
     /** The frame's height in device pixels. */
     frame: uniform(720),
     /** How much distance hazes toward the page, from where to where. */
-    haze: uniform(new Vector3(0.62, 14, 150)),
+    haze: uniform(new Vector3(0.46, 22, 125)),
   };
 }
 
 export type DiscUniforms = ReturnType<typeof discUniforms>;
 
 /** How far out `p` (frame units, y up) lies on the silhouette's ellipse: 1 at its rim. */
-const reach = (u: DiscUniforms, p: V2): F => length(p.sub(u.hero.xy).div(u.shape.mul(u.hero.z)));
+function reach(u: DiscUniforms, p: V2): F {
+  const ellipse = length(p.sub(u.hero.xy).div(u.shape.mul(u.hero.z)));
+  // Turn the last row into spray before it meets the crop on a phone.
+  const margin = float(0.5).sub(p.x.abs().div(u.aspect));
+  return max(ellipse, smoothstep(0, 0.16, margin).oneMinus().mul(1.44));
+}
 
 /** 1 inside the silhouette at distance `e`, falling to 0 across the spray band. */
 const insideAt = (u: DiscUniforms, e: F): F =>
@@ -134,7 +139,8 @@ export function discSprite(
   );
 
   // The leaves stir: a few slow, unrelated motions per disc, by the wind, deeper while a write's passes.
-  const phase = draw.w.mul(Math.PI * 2);
+  // Neighbours bend with the same gust, with a little leaf flutter.
+  const phase = place.x.mul(1.5).add(place.z.mul(0.83)).add(draw.w.mul(1.5));
   const t = u.time;
   const stir = sway.mul(u.motion).mul(u.gust.mul(2.2).add(u.wind));
   const moved = place.add(
@@ -151,14 +157,20 @@ export function discSprite(
   const p = vec2(ndc.x.mul(u.aspect), ndc.y).mul(0.5);
   const { e, inside } = silhouette(u, p);
   const under = scrim.under(ndc.mul(0.5).add(0.5));
+  const reading = smoothstep(1.1, 1.9, u.aspect)
+    .oneMinus()
+    .mul(smoothstep(-0.42, 0.17, ndc.x).oneMinus());
 
   // Its size in device pixels: the draw, perspective, the floor, a little breathing.
-  const diameter = mix(u.size.x, u.size.y, pow(draw.x, u.size.z));
+  // Broader dabs on the still ground overlap even halfway down the
+  // lane. The leaves keep their much finer spray of small marks.
+  const bias = u.size.z.mul(mix(0.55, 1, smoothstep(0, 0.5, sway)));
+  const diameter = mix(u.size.x, u.size.y, pow(draw.x, bias));
   const breathe = sin(t.mul(1.7).add(phase.mul(3)))
     .mul(0.07)
     .mul(u.motion)
     .add(1);
-  const drawn = max(diameter.mul(u.pixels.x).div(away), u.pixels.y.mul(draw.x.mul(0.8).add(0.6)));
+  const drawn = max(diameter.mul(u.pixels.x).div(away), u.pixels.y.mul(draw.x.mul(0.98).add(0.57)));
   // In the body every disc; across the spray fewer and smaller; past it, specks.
   const body = step(draw.z, pow(inside, 1.4));
   const band = u.edge.z
@@ -168,17 +180,19 @@ export function discSprite(
     .mul(clamp(float(0.5).sub(p.y.sub(u.hero.y).div(u.shape.y.mul(u.hero.z))), 0.2, 1));
   const speck = step(fract(draw.z.mul(17.31).add(draw.w.mul(7.7))), band);
   const speckPx = u.frame.mul(draw.y.mul(0.005).add(0.003));
-  const calm = float(1).sub(under.mul(0.45));
+  const calm = float(1).sub(under.mul(0.15));
   const px = min(
     drawn.mul(breathe).mul(body).mul(inside.mul(0.7).add(0.3)).add(speck.mul(speckPx)).mul(calm),
-    u.pixels.z,
+    u.pixels.z.mul(draw.x.mul(0.44).add(0.56)),
   );
   // Under a pixel it is not drawn at all.
   const shown = step(0.9, px);
 
   const baked = mix(colours, darkGrade(colours, page), u.dark);
   const hazed = u.haze.x.mul(smoothstep(u.haze.y, u.haze.z, away));
-  const toPage = max(hazed, float(1).sub(inside).mul(0.45)).max(under.mul(0.4));
+  const toPage = max(hazed, float(1).sub(inside).mul(0.45))
+    .max(under.mul(0.32))
+    .max(reading.mul(0.67));
   const colour = paint(mix(baked, page, toPage)).toVertexStage();
 
   const material = new SpriteNodeMaterial({ transparent: false, depthWrite: true });
