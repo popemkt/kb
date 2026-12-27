@@ -3,7 +3,7 @@ description: >-
   Nix with the flake's dev shell and, unless turned off, the workspace's
   dependencies. With `flake-store`, the Nix store `nix flake check` builds is
   restored from, and saved to, the Actions cache. The one setup every
-  validation and release job shares.
+  validation, release and mutation job shares.
 
 inputs:
   flake-store:

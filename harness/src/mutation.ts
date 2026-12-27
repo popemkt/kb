@@ -46,7 +46,11 @@ import { calculateMetrics } from "mutation-testing-metrics";
 import { schema, type FileResult, type MutationTestResult } from "mutation-testing-report-schema";
 import { WORKSPACE_ROOT, gitWorkspaceFiles, workspacePackages } from "./workspace.ts";
 
-/** The longest a shard's mutants may take, by the plan's estimate: a margin under the job's 120 minutes. */
+/**
+ * The longest a shard's mutants may take, by the plan's estimate. The job may
+ * take four times it: a CI runner can be less than half as fast as the one
+ * that timed the plan (98 minutes for an estimated 41, run 52056715397).
+ */
 export const SHARD_BUDGET_SECONDS = 45 * 60;
 
 const BASE_CONFIG = join(WORKSPACE_ROOT, "stryker.config.json");
