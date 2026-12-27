@@ -812,32 +812,25 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "succeeded",
     );
 
-    // Rival migrations cannot edit locked data, disable Kitty, delete carriers, or hijack Kitty's tag.
-    expect(await runWith("migration.preview", { migration: "rival.steal" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "kept", id: expenseId, by: "Kitty" }),
-    });
-    expect(await runWith("migration.preview", { migration: "rival.disable-kitty" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "switch", id: extensionNodeId("kitty") }),
-    });
-    expect(await runWith("migration.preview", { migration: "rival.delete-carrier" })).toMatchObject(
-      {
+    // Rival migrations cannot apply edits to locked data, disable Kitty, delete carriers, or hijack Kitty's tag.
+    for (const [migration, details] of [
+      ["rival.steal", { rule: "kept", id: expenseId, by: "Kitty" }],
+      ["rival.disable-kitty", { rule: "switch", id: extensionNodeId("kitty") }],
+      ["rival.delete-carrier", { rule: "kept", id: EXPENSE, by: "Kitty" }],
+      ["rival.hijack-tag", { rule: "lock_target", id: EXPENSE }],
+    ] as const) {
+      expect((await runWith("store.backup", {})).status).toBe("succeeded");
+      expect((await runWith("migration.preview", { migration })).status).toBe("succeeded");
+      expect(await runWith("migration.apply", { migration })).toMatchObject({
         status: "failed",
         code: "forbidden",
-        details: expect.objectContaining({ rule: "kept", id: EXPENSE, by: "Kitty" }),
-      },
-    );
-    expect(await runWith("migration.preview", { migration: "rival.hijack-tag" })).toMatchObject({
-      status: "failed",
-      code: "forbidden",
-      details: expect.objectContaining({ rule: "lock_target", id: EXPENSE }),
-    });
+        details: expect.objectContaining(details),
+      });
+    }
     expect(ctx.index.getNode(expenseId)?.text).toBe("Flight");
 
     // Holder's own migration previews and applies cleanly over its locked node.
+    expect((await runWith("store.backup", {})).status).toBe("succeeded");
     const kittyPreview = await runWith("migration.preview", { migration: "kitty.normalize" });
     expect(kittyPreview.status).toBe("succeeded");
     const kittyApply = await runWith("migration.apply", { migration: "kitty.normalize" });

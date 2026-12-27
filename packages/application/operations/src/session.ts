@@ -2,6 +2,7 @@ import type { NodeIndex } from "@kb/query";
 import { seedRemovalNodes } from "@kb/seed";
 import { Clock, Effect, Random, Result } from "effect";
 import {
+  actorKind,
   currentIso,
   extensionNameOf,
   lockTxRefusal,
@@ -27,6 +28,7 @@ import {
   writeLockEnd,
   type ActionInvocation,
   type KbContext,
+  type RunningCall,
   type StoreCommit,
   type StoreFingerprint,
   type TxRecord,
@@ -35,7 +37,7 @@ import { currentActingFamily, isInsideExtension, withoutActingFamily } from "./a
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
-import { holdsFor, lockControlRefusal, personWriteRefusal } from "./write-refusal.ts";
+import { holdsFor, lockControlRefusal, nonLockPersonWriteRefusal } from "./write-refusal.ts";
 
 /**
  * The store as this session last saw it.
@@ -113,12 +115,63 @@ export const reloadEffect = Effect.fn("kb.reload")(function* (
  * Who answers for a commit's writes to system nodes: a person's write is
  * `checked` against the system-write rule; the owner's force (`forced`) and
  * kb's own code writing the schema it owns (`system`: a migration, a family
- * minting its nodes, a fixture) are not.
+ * minting its nodes, a fixture) are not. Locks are enforced on every write
+ * regardless of `systemWrites`, except the named host-only {@link LockBypassException} list.
  */
 type SystemWrites = "checked" | "forced" | "system";
 
+/**
+ * The short, named, host-only list of operations that bypass per-node lock
+ * checks at the single commit gate (DESIGN.md → Data model → Locks).
+ * Unreachable from extensions, scripts, or reactions. Outside `persistAttempt`,
+ * `copyStore` (`@kb/runtime`) and `kb merge-jsonl` (`@kb/cli`) are the only
+ * whole-store file exceptions.
+ */
+const LOCK_BYPASS_EXCEPTIONS = {
+  "store.restore":
+    "whole-store restore from a verified backup (store.restore and migration.rollback)",
+  "seed.reconcile":
+    "session-open seed reconciliation and value-shape migrations (reconcileSessionSchema)",
+  "views.migrate": "one-time migration of legacy view shapes to view nodes (views.migrate)",
+} as const;
+export type LockBypassException = keyof typeof LOCK_BYPASS_EXCEPTIONS;
+
+/**
+ * Refuse a named host-only lock-bypass exception when invoked from an
+ * extension, script, or reaction (or, for `seed.reconcile`, inside any action call).
+ */
+export const lockBypassRefusal = Effect.fnUntraced(function* (
+  exception: LockBypassException,
+  call: RunningCall | null,
+): Effect.fn.Return<DomainError | null> {
+  if (exception === "seed.reconcile") {
+    return call === null
+      ? null
+      : domainError("forbidden", `${exception} is host-only and cannot run inside an action call`, {
+          rule: "lock_bypass",
+          exception,
+        });
+  }
+  const acting = yield* currentActingFamily;
+  const insideExt = yield* isInsideExtension;
+  const automatedActor =
+    call !== null &&
+    (actorKind(call.invocation.actor) === "reaction" ||
+      actorKind(call.invocation.actor) === "script");
+  if (acting !== null || insideExt || automatedActor) {
+    return domainError(
+      "forbidden",
+      `${exception} is a host-only operation and cannot be called from an extension, script, or reaction`,
+      { rule: "lock_bypass", exception },
+    );
+  }
+  return null;
+});
+
 export interface PersistOptions {
   readonly systemWrites?: SystemWrites;
+  /** Host-only exception from {@link LOCK_BYPASS_EXCEPTIONS}; never reachable from extensions. */
+  readonly lockBypass?: LockBypassException;
   /**
    * The state the commit lands on, or it fails `conflict` and writes
    * nothing (the store's conditional commit): for a write decided on a
@@ -254,6 +307,50 @@ function graphRefusal(
 }
 
 /**
+ * The single write gate: lock checks run on every commit regardless of
+ * `systemWrites`, unless `lockBypass` names a host-only exception.
+ */
+const writeGateRefusal = Effect.fnUntraced(function* (
+  ctx: KbContext<NodeIndex>,
+  tx: StoreTx,
+  call: RunningCall | null,
+  { systemWrites = "checked", lockBypass }: PersistOptions,
+): Effect.fn.Return<DomainError | null> {
+  const action = call === null ? {} : { action: call.invocation.id };
+  if (lockBypass !== undefined) {
+    const denied = yield* lockBypassRefusal(lockBypass, call);
+    if (denied !== null) return denied;
+  } else {
+    const acting = yield* currentActingFamily;
+    const insideExt = yield* isInsideExtension;
+    const holds = holdsFor(acting);
+    const controlRefused = lockControlRefusal(
+      tx,
+      ctx.index,
+      { call, actingFamily: acting, insideExt },
+      holds,
+    );
+    if (controlRefused !== null) {
+      return domainError("forbidden", controlRefused.message, {
+        ...controlRefused.details,
+        ...action,
+      });
+    }
+    const locked = lockTxRefusal(tx, (id) => ctx.index.getNode(id), holds);
+    if (locked !== null) {
+      return domainError("forbidden", writeRefusalMessage(locked), { ...locked, ...action });
+    }
+  }
+  if (systemWrites === "checked") {
+    const refused = nonLockPersonWriteRefusal(tx, ctx.index);
+    if (refused !== null) {
+      return domainError("forbidden", writeRefusalMessage(refused), { ...refused, ...action });
+    }
+  }
+  return null;
+});
+
+/**
  * One attempt of {@link persistEffect}: catch up, check, and commit on the
  * state the checks read, or on the caller's `expected`.
  */
@@ -274,33 +371,8 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     return yield* domainError("internal", `${call.invocation.id} was committed already`);
   }
   const { systemWrites = "checked" } = options;
-  if (systemWrites !== "system") {
-    const acting = yield* currentActingFamily;
-    const insideExt = yield* isInsideExtension;
-    const holds = holdsFor(acting);
-    const controlRefused = lockControlRefusal(
-      tx,
-      ctx.index,
-      { call, actingFamily: acting, insideExt },
-      holds,
-    );
-    if (controlRefused !== null) {
-      return yield* domainError("forbidden", controlRefused.message, {
-        ...controlRefused.details,
-        ...(call === null ? {} : { action: call.invocation.id }),
-      });
-    }
-    const refused =
-      systemWrites === "checked"
-        ? personWriteRefusal(tx, ctx.index, holds)
-        : lockTxRefusal(tx, (id) => ctx.index.getNode(id), holds);
-    if (refused !== null) {
-      return yield* domainError("forbidden", writeRefusalMessage(refused), {
-        ...refused,
-        ...(call === null ? {} : { action: call.invocation.id }),
-      });
-    }
-  }
+  const gated = yield* writeGateRefusal(ctx, tx, call, options);
+  if (gated !== null) return yield* gated;
   if (call !== null) {
     const outOfReach = scriptWriteRefusal(call.invocation, tx, ctx);
     if (outOfReach !== null) {

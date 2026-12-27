@@ -295,41 +295,74 @@ function unionLocks(first: readonly Lock[], second: readonly Lock[]): Lock[] {
   return out;
 }
 
-/** Deleting a tag or field node carrying active lock attachments detaches those locks. */
-function carrierDeleteRefusal(
-  before: KbNode,
-  nodeOf: LockNodeOf,
-  holds: HoldsLock,
-): LockRefusal | null {
-  for (const attachField of [SYSTEM_IDS.locksTaggedField, SYSTEM_IDS.locksValuesField]) {
-    const lock = resolveActiveLocks(refValuesOf(before, attachField), nodeOf).find(
-      (entry) => !holds(entry.holder),
-    );
-    if (lock !== undefined) return refusalFor(before.id, lock, "lock", nodeOf, attachField);
-  }
-  return null;
+/** Both sides of a transaction: the stored graph before it and the prospective graph after it. */
+interface GraphDelta {
+  readonly nodeOf: LockNodeOf;
+  readonly afterNodeOf: LockNodeOf;
+  readonly beforeChains: ReturnType<typeof tagChains>;
+  readonly afterChains: ReturnType<typeof tagChains>;
 }
 
-/** Dropping a `sys.f.extends` ancestor carrying an active tag lock detaches it from subtags. */
-function extendsLockRefusal(
+/** Active tag locks carried directly by `tagId` or inherited through its `sys.f.extends` ancestors. */
+function tagLocksOf(tagId: NodeId, read: LockNodeOf, chains: ReturnType<typeof tagChains>): Lock[] {
+  return resolveActiveLocks(
+    chains
+      .ancestors(tagId)
+      .flatMap((ancestor) => refValuesOf(read(ancestor), SYSTEM_IDS.locksTaggedField)),
+    read,
+  );
+}
+
+/** Deleting a tag (including an intermediate subtag) or field node carrying active locks detaches them. */
+function carrierDeleteRefusal(
+  before: KbNode,
+  delta: GraphDelta,
+  holds: HoldsLock,
+): LockRefusal | null {
+  const inherited = tagLocksOf(before.id, delta.nodeOf, delta.beforeChains).find(
+    (entry) => !holds(entry.holder),
+  );
+  if (inherited !== undefined) {
+    return refusalFor(before.id, inherited, "lock", delta.nodeOf, SYSTEM_IDS.locksTaggedField);
+  }
+  const valueLock = resolveActiveLocks(
+    refValuesOf(before, SYSTEM_IDS.locksValuesField),
+    delta.nodeOf,
+  ).find((entry) => !holds(entry.holder));
+  return valueLock === undefined
+    ? null
+    : refusalFor(before.id, valueLock, "lock", delta.nodeOf, SYSTEM_IDS.locksValuesField);
+}
+
+/**
+ * Editing a tag's inheritance (`sys.f.extends`) or template (`sys.f.fields`)
+ * must not drop an inherited active lock or shrink a `fields`-locked tag's
+ * effective template (adding a template slot stays allowed: additive schema).
+ */
+function tagChangeRefusal(
   before: KbNode | undefined,
   next: KbNode,
-  nodeOf: LockNodeOf,
-  chains: ReturnType<typeof tagChains>,
+  delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
   if (before === undefined) return null;
-  const nextExtends = new Set(refValuesOf(next, SYSTEM_IDS.extendsField));
-  for (const dropped of refValuesOf(before, SYSTEM_IDS.extendsField)) {
-    if (nextExtends.has(dropped)) continue;
-    const lock = resolveActiveLocks(
-      chains
-        .ancestors(dropped)
-        .flatMap((tagId) => refValuesOf(nodeOf(tagId), SYSTEM_IDS.locksTaggedField)),
-      nodeOf,
-    ).find((entry) => !holds(entry.holder));
-    if (lock !== undefined)
-      return refusalFor(next.id, lock, "lock", nodeOf, SYSTEM_IDS.extendsField);
+  const beforeTagLocks = tagLocksOf(before.id, delta.nodeOf, delta.beforeChains);
+  const afterTagLocks = tagLocksOf(next.id, delta.afterNodeOf, delta.afterChains);
+  const lost = beforeTagLocks.find(
+    (entry) => !holds(entry.holder) && !afterTagLocks.some((after) => after.id === entry.id),
+  );
+  if (lost !== undefined)
+    return refusalFor(next.id, lost, "lock", delta.nodeOf, SYSTEM_IDS.extendsField);
+
+  const fieldsLock = unionLocks(beforeTagLocks, afterTagLocks).find(
+    (entry) => entry.keeps.includes("fields") && !holds(entry.holder),
+  );
+  if (fieldsLock === undefined) return null;
+  const afterTemplate = new Set(templateFieldsOf([next.id], delta.afterNodeOf));
+  for (const field of templateFieldsOf([before.id], delta.nodeOf)) {
+    if (!IGNORED_LOCK_FIELDS.has(field) && !afterTemplate.has(field)) {
+      return refusalFor(next.id, fieldsLock, "fields", delta.nodeOf, field);
+    }
   }
   return null;
 }
@@ -338,8 +371,7 @@ function extendsLockRefusal(
 function attachmentRefusal(
   before: KbNode | undefined,
   next: KbNode,
-  nodeOf: LockNodeOf,
-  afterNodeOf: LockNodeOf,
+  delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
   for (const attachField of LOCK_ATTACHMENT_FIELDS) {
@@ -350,28 +382,32 @@ function attachmentRefusal(
       ...[...beforeIds].filter((id) => !nextIds.has(id)),
     ];
     for (const lockId of touched) {
-      const lock = lockOf(lockId, nodeOf) ?? lockOf(lockId, afterNodeOf);
-      if (lock !== null && isLockHolderActive(lock.holder, nodeOf) && !holds(lock.holder)) {
-        return refusalFor(next.id, lock, "lock", nodeOf, attachField);
+      const lock = lockOf(lockId, delta.nodeOf) ?? lockOf(lockId, delta.afterNodeOf);
+      const active =
+        lock !== null &&
+        (isLockHolderActive(lock.holder, delta.nodeOf) ||
+          isLockHolderActive(lock.holder, delta.afterNodeOf));
+      if (active && !holds(lock.holder)) {
+        return refusalFor(next.id, lock, "lock", delta.nodeOf, attachField);
       }
     }
   }
   return null;
 }
 
-/** Check whether `before` → `next` violates a lock keeping children placement for `node`-locked children. */
+/** Check whether `before` → `next` violates placement for children `node`-locked before or after the write. */
 function childPlacementRefusal(
   beforeChildren: readonly NodeId[],
   nextChildren: readonly NodeId[],
-  nodeOf: LockNodeOf,
-  chains: ReturnType<typeof tagChains>,
+  delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
   if (sameIds(beforeChildren, nextChildren)) return null;
   const lockedChild = (childId: NodeId): Lock | null =>
-    locksOn(nodeOf(childId), nodeOf, chains).find(
-      (lock) => lock.keeps.includes("node") && !holds(lock.holder),
-    ) ?? null;
+    unionLocks(
+      locksOn(delta.nodeOf(childId), delta.nodeOf, delta.beforeChains),
+      locksOn(delta.afterNodeOf(childId), delta.afterNodeOf, delta.afterChains),
+    ).find((lock) => lock.keeps.includes("node") && !holds(lock.holder)) ?? null;
   if (keepsOrder(beforeChildren, nextChildren, (id) => lockedChild(id) !== null)) return null;
   const beforeKept = beforeChildren.filter((id) => lockedChild(id) !== null);
   const nextKept = nextChildren.filter((id) => lockedChild(id) !== null);
@@ -383,15 +419,15 @@ function childPlacementRefusal(
     beforeKept.find((id, at) => nextKept[at] !== id);
   if (offender === undefined) return null;
   const lock = lockedChild(offender);
-  return lock === null ? null : refusalFor(offender, lock, "place", nodeOf);
+  return lock === null ? null : refusalFor(offender, lock, "place", delta.nodeOf);
 }
 
-/** First unheld lock in `locks` or `valueLocksOf(field)` that keeps `field`'s values. */
+/** First unheld lock in `locks` or `valueLocksOf(field)` (before or after) that keeps `field`'s values. */
 function valueRefusalFor(
   id: NodeId,
   field: NodeId,
   locks: readonly Lock[],
-  nodeOf: LockNodeOf,
+  delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
   if (IGNORED_LOCK_FIELDS.has(field)) return null;
@@ -401,30 +437,33 @@ function valueRefusalFor(
         entry.keeps.includes("values") &&
         (entry.fields.length === 0 || entry.fields.includes(field)) &&
         !holds(entry.holder),
-    ) ?? valueLocksOf(field, nodeOf).find((entry) => !holds(entry.holder));
-  return lock === undefined ? null : refusalFor(id, lock, "value", nodeOf, field);
+    ) ??
+    unionLocks(valueLocksOf(field, delta.nodeOf), valueLocksOf(field, delta.afterNodeOf)).find(
+      (entry) => !holds(entry.holder),
+    );
+  return lock === undefined ? null : refusalFor(id, lock, "value", delta.nodeOf, field);
 }
 
-/** Check lock rules for a brand-new node (`before === undefined`). */
+/** Check lock rules for a brand-new node (`before === undefined`) against the resulting graph. */
 function newNodeRefusal(
   next: KbNode,
   nextLocks: readonly Lock[],
-  nodeOf: LockNodeOf,
+  delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
   const nodeLock = nextLocks.find((lock) => lock.keeps.includes("node") && !holds(lock.holder));
-  if (nodeLock !== undefined) return refusalFor(next.id, nodeLock, "tags", nodeOf);
+  if (nodeLock !== undefined) return refusalFor(next.id, nodeLock, "tags", delta.nodeOf);
 
   const fieldsLock = nextLocks.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
   if (fieldsLock !== undefined) {
-    const templated = new Set(templateFieldsOf(typeRefsOf(next), nodeOf));
-    const extra = changedFieldSet(templated, carriedFieldsOf(next, nodeOf));
-    if (extra !== null) return refusalFor(next.id, fieldsLock, "fields", nodeOf, extra);
+    const templated = new Set(templateFieldsOf(typeRefsOf(next), delta.afterNodeOf));
+    const extra = changedFieldSet(templated, carriedFieldsOf(next, delta.afterNodeOf));
+    if (extra !== null) return refusalFor(next.id, fieldsLock, "fields", delta.nodeOf, extra);
   }
 
   for (const [field, values] of Object.entries(next.props)) {
     if (values.length === 0) continue;
-    const refused = valueRefusalFor(next.id, field, nextLocks, nodeOf, holds);
+    const refused = valueRefusalFor(next.id, field, nextLocks, delta, holds);
     if (refused !== null) return refused;
   }
   return null;
@@ -450,32 +489,35 @@ function existingNodeAspectRefusal(
   return null;
 }
 
-/** Check lock rules for an existing node (`before !== undefined`). */
+/** Check lock rules for an existing node (`before !== undefined`) across before and after graphs. */
 function existingNodeRefusal(
   before: KbNode,
   next: KbNode,
-  locks: { readonly before: readonly Lock[]; readonly all: readonly Lock[] },
-  nodeOf: LockNodeOf,
+  allLocks: readonly Lock[],
+  delta: GraphDelta,
   holds: HoldsLock,
 ): LockRefusal | null {
-  const nodeRefused = existingNodeAspectRefusal(before, next, locks.all, nodeOf, holds);
+  const nodeRefused = existingNodeAspectRefusal(before, next, allLocks, delta.nodeOf, holds);
   if (nodeRefused !== null) return nodeRefused;
 
-  const childrenLock = locks.before.find(
+  const childrenLock = allLocks.find(
     (lock) => lock.keeps.includes("children") && !holds(lock.holder),
   );
   if (childrenLock !== undefined && !sameIds(before.children, next.children)) {
-    return refusalFor(next.id, childrenLock, "children", nodeOf);
+    return refusalFor(next.id, childrenLock, "children", delta.nodeOf);
   }
 
-  const fieldsLock = locks.all.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
+  const fieldsLock = allLocks.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
   if (fieldsLock !== undefined) {
-    const diff = changedFieldSet(carriedFieldsOf(before, nodeOf), carriedFieldsOf(next, nodeOf));
-    if (diff !== null) return refusalFor(next.id, fieldsLock, "fields", nodeOf, diff);
+    const diff = changedFieldSet(
+      carriedFieldsOf(before, delta.nodeOf),
+      carriedFieldsOf(next, delta.afterNodeOf),
+    );
+    if (diff !== null) return refusalFor(next.id, fieldsLock, "fields", delta.nodeOf, diff);
   }
 
   for (const field of changedFields(before, next)) {
-    const refused = valueRefusalFor(next.id, field, locks.all, nodeOf, holds);
+    const refused = valueRefusalFor(next.id, field, allLocks, delta, holds);
     if (refused !== null) return refused;
   }
   return null;
@@ -485,6 +527,9 @@ function existingNodeRefusal(
  * Why committing `tx` over the graph `nodeOf` reads is refused by a lock
  * that `holds` does not hold, or null when every lock admits it.
  *
+ * Evaluates both the graph before `tx` and the prospective graph after `tx`
+ * (including `tx.deletes` and `tx.upserts`), so deleting an intermediate tag,
+ * editing a tag template, or changing inheritance cannot drop or evade a lock.
  * Deletes are checked first, so a refused delete names the deleted node
  * rather than its parent's children list.
  */
@@ -493,52 +538,46 @@ export function lockTxRefusal(
   nodeOf: (id: NodeId) => KbNode | undefined,
   holds: HoldsLock,
 ): LockRefusal | null {
-  const chains = tagChains(nodeOf);
+  const deletedIds = new Set(tx.deletes);
+  const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
+  const afterNodeOf: LockNodeOf = (id) =>
+    deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? nodeOf(id));
+  const delta: GraphDelta = {
+    nodeOf,
+    afterNodeOf,
+    beforeChains: tagChains(nodeOf),
+    afterChains: tagChains(afterNodeOf),
+  };
 
-  // 1. Deletes first: deleting a `node`-locked node or an active lock carrier is refused by its own id.
+  // 1. Deletes first: deleting a `node`-locked node or an active lock carrier (direct or inherited) is refused.
   for (const id of tx.deletes) {
     const before = nodeOf(id);
     if (before === undefined) continue;
-    const lock = locksOn(before, nodeOf, chains).find(
+    const lock = locksOn(before, nodeOf, delta.beforeChains).find(
       (entry) => entry.keeps.includes("node") && !holds(entry.holder),
     );
     if (lock !== undefined) return refusalFor(id, lock, "delete", nodeOf);
-    const carrier = carrierDeleteRefusal(before, nodeOf, holds);
+    const carrier = carrierDeleteRefusal(before, delta, holds);
     if (carrier !== null) return carrier;
   }
 
-  const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
-  const afterNodeOf: LockNodeOf = (id) => upsertsById.get(id) ?? nodeOf(id);
-
-  // 2. Upserts: attachment changes, extends lock stripping, node/children/fields/values aspects, and placement.
+  // 2. Upserts: attachment changes, tag inheritance/template changes, aspects, and placement.
   for (const next of tx.upserts) {
     const before = nodeOf(next.id);
-    const attached = attachmentRefusal(before, next, nodeOf, afterNodeOf, holds);
+    const attached = attachmentRefusal(before, next, delta, holds);
     if (attached !== null) return attached;
-    const unextended = extendsLockRefusal(before, next, nodeOf, chains, holds);
-    if (unextended !== null) return unextended;
+    const tagChanged = tagChangeRefusal(before, next, delta, holds);
+    if (tagChanged !== null) return tagChanged;
 
-    const beforeLocks = locksOn(before, nodeOf, chains);
-    const nextLocks = locksOn(next, nodeOf, chains);
+    const beforeLocks = locksOn(before, nodeOf, delta.beforeChains);
+    const nextLocks = locksOn(next, afterNodeOf, delta.afterChains);
     const nodeRefused =
       before === undefined
-        ? newNodeRefusal(next, nextLocks, nodeOf, holds)
-        : existingNodeRefusal(
-            before,
-            next,
-            { before: beforeLocks, all: unionLocks(beforeLocks, nextLocks) },
-            nodeOf,
-            holds,
-          );
+        ? newNodeRefusal(next, nextLocks, delta, holds)
+        : existingNodeRefusal(before, next, unionLocks(beforeLocks, nextLocks), delta, holds);
     if (nodeRefused !== null) return nodeRefused;
 
-    const placed = childPlacementRefusal(
-      before?.children ?? [],
-      next.children,
-      nodeOf,
-      chains,
-      holds,
-    );
+    const placed = childPlacementRefusal(before?.children ?? [], next.children, delta, holds);
     if (placed !== null) return placed;
   }
 

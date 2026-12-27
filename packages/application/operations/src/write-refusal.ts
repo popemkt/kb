@@ -62,7 +62,7 @@ type NodeReader = (id: NodeId) => KbNode | undefined;
 type OwnerReader = (id: NodeId) => NodeId | undefined;
 
 /** Read a node's owning family node id (`sys.extension.<name>`) from the index. */
-export function ownerOfFrom(index: NodeIndex): OwnerReader {
+function ownerOfFrom(index: NodeIndex): OwnerReader {
   return (id) => (extensionNameOf(id) !== undefined ? id : index.related(id, ":node/owner")[0]);
 }
 
@@ -204,7 +204,7 @@ function lockTargetRefusal(
  *   nodes owned by the lock's holder; `sys.f.locks` cannot target a system node
  *   owned by another family or a node already locked by another holder.
  */
-export function lockControlTxRefusal(
+function lockControlTxRefusal(
   tx: StoreTx,
   nodeOf: NodeReader,
   ownerOf: OwnerReader,
@@ -267,6 +267,11 @@ function virtualWriteRefusal(tx: StoreTx, index: NodeIndex): WriteRefusal | null
   return id === undefined ? null : { rule: "virtual", id };
 }
 
+/** Non-lock write protection: virtual nodes and `sys.*` write rules. */
+export function nonLockPersonWriteRefusal(tx: StoreTx, index: NodeIndex): WriteRefusal | null {
+  return virtualWriteRefusal(tx, index) ?? systemTxRefusal(tx, (id) => index.getNode(id));
+}
+
 /**
  * Why a person may not commit `tx` over `index`, or null when they may:
  * locks first (`lockTxRefusal`, with `holds`), then a virtual node's write
@@ -279,10 +284,7 @@ export function personWriteRefusal(
   index: NodeIndex,
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
-  const nodeOf = (id: string) => index.getNode(id);
   return (
-    lockTxRefusal(tx, nodeOf, holds) ??
-    virtualWriteRefusal(tx, index) ??
-    systemTxRefusal(tx, nodeOf)
+    lockTxRefusal(tx, (id) => index.getNode(id), holds) ?? nonLockPersonWriteRefusal(tx, index)
   );
 }

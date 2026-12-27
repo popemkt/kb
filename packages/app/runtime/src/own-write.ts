@@ -97,7 +97,10 @@ export function persistOwnWrite(
   ctx: KbContext,
   plan: (stored: StoredGraph) => Effect.Effect<StoreTx | null, DomainError>,
 ): Effect.Effect<StoreTx | null, DomainError> {
-  return asOwnWrite(ctx, persistPlannedEffect(ctx, plan, { systemWrites: "system" }));
+  return asOwnWrite(
+    ctx,
+    persistPlannedEffect(ctx, plan, { systemWrites: "system", lockBypass: "seed.reconcile" }),
+  );
 }
 
 /** Make `ctx`'s store exist: commit nothing, which writes its files and records nothing. */
