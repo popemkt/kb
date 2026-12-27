@@ -160,6 +160,7 @@ describe.each([...STORE_BACKENDS])("node.putBack over a %s store", (backend) => 
     expect(ctx.log.head).toBe(head);
     expect(await call("node.batch", { calls: [putBack, set({ t: "num", v: 4 })] })).toEqual({
       ids: ["n.b", "n.b"],
+      removed: [],
     });
     expect(ctx.log.head).toBe(head + 1);
   });
