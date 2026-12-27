@@ -1731,12 +1731,13 @@ values.
   ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
   as one. A root with no day, from a hand-edited file or an
   older kb, does not say where it was.
-- **The commit says it, not the caller** (`withProvenance`, a step of
+- **The commit says it, not the caller** (`provenancesOf`, a step of
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own
   copy of the store say it alike, and it adds a node the write left alone where
-  only the lists around it changed. A write that names nothing in Trash is
-  committed as it is. The day is the commit's, whatever day the write gave.
+  only the lists around it changed. For a batch it is worked out call by call
+  ([Batches of writes](#batches-of-writes--nodebatch)). A write that names
+  nothing in Trash is committed as it is. The day is the commit's, whatever day the write gave.
 
   | A node goes                                           | The commit writes                                      |
   | ----------------------------------------------------- | ------------------------------------------------------ |
@@ -1754,9 +1755,11 @@ values.
   what it deletes, and what was outside Trash and is in it after the write,
   each with everything under it. Every rule about a removal is asked of that,
   as a `judgedWrite` (the nodes a write writes, and those it removes): the
-  write protection of `sys.*` nodes, locks and lock controls, and a script's
-  reach. So what may not be deleted may not be put in Trash, for the same
-  reason and past the same `--force`.
+  write protection of `sys.*` nodes, locks and lock controls. So what may not
+  be deleted may not be put in Trash, for the same
+  reason and past the same `--force`. A script puts nothing in Trash:
+  `sys.trash` is a place outside its subject, as any other is
+  ([Grants](#grants-and-the-script-actor)).
 - **Trash itself is never removed**: `sys.trash` is neither deleted nor put in
   Trash, and `--force` does not change that (`keptTxRefusal` in
   `@kb/operations`, which also asks the locks).
@@ -6610,7 +6613,9 @@ can use it to retag query results, and a script can call it through
 input is that action's own input, read by its own schema, less `force`,
 which the batch states once for the whole commit; a `node.add` names its
 `parent` (`null` for the top level), since a batch decides the place of every
-node it adds, and never asks the capture target for one. A batched `field.define` or
+node it adds, and never asks the capture target for one. For the same reason a
+`node.restore` that finds no place to go back to is refused there, unless `to`
+names one. A batched `field.define` or
 `tag.define` names its id so later calls can reference it, and is planned
 by its action's own definition planner (`fieldDefinitionInput`,
 `tagDefinitionInput`), so a tag made in a picker and the rows it tags are
@@ -6622,8 +6627,13 @@ before the next is planned, so a later call sees an
 earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
-`node.delete` does. Whether a deleted row keeps nothing is judged on that
-state too. A call finds a virtual node (a saved query, read from its
+`node.delete` does. The state takes with each call what a commit of it alone
+would say of where a node in Trash was ([What Trash is](#what-trash-is)), so
+the calls leave the nodes as they would one by one: a node a call put in Trash
+is one a later call can put back. Whether a deleted row keeps nothing is judged
+on that state too. The rules about the commit judge what the
+callers wrote, and the commit writes the rest (`PlannedWrite.says`). A call
+finds a virtual node (a saved query, read from its
 file) as its action does alone, so the commit refuses a batch that writes to
 one, as it refuses the action. A failure names its call (`call N:` in the
 message, `details.call`, 0-based), with the call's own message beside it
@@ -8089,17 +8099,18 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   just after the person's midnight lands in the person's yesterday.
 - **Captures land in today.** Where a node made with no chosen place goes
   is the role `ui.capture-target` ([Provider roles](#provider-roles)), on
-  the page and the registry alike: the page's captures and every
+  the page and the registry alike: the page's captures, every
   `node.add` or `node.addTree` that omits its parent, from `kb add`, MCP or
-  a script. Core owns it, and core's default answers the top level. The
+  a script, and a [`node.restore`](#taking-a-node-out-of-trash--noderestore)
+  of a node with no place to go back to. Core owns it, and core's default answers the top level. The
   days manifest claims a replacement at priority 50 that answers today's
   node: on the page in the page's day, and on the registry in the store's
   (`captureToday`), planning the day and whatever is missing above it into
-  the add's own transaction. A `node.add` with no parent run in a tab (a
+  the add's own transaction. Any of these run in a tab (by a
   WebMCP tool, a script) commits locally under the page's day and pushes
-  the place the page's capture target chose, as context it filled
-  (`asFilled`), so the server commits it under the same day and nothing
-  moves when the tab's day and the store's differ
+  the place the page's capture target chose, in the input its action
+  declares for one (`places`), so the server commits it under the same day
+  and nothing moves when the tab's day and the store's differ
   (`capture-zones.scenario.test.ts`); from `kb` or MCP it lands in the
   store's day. If
   days fails, the role's recovery demotes it and core's default answers.
@@ -8213,8 +8224,7 @@ is `@kb/sandbox` (`packages/contract/sandbox`); the engines are
   only where it starts; the bound holds on what it does, in three places:
   - **What it writes**, at the commit (`persistEffect` asks
     `scriptWriteRefusal`), which every write passes whichever action
-    planned it: each node the transaction removes ([Removal](#removal); where
-    one put in Trash goes is not asked), and each it writes as it
+    planned it: each node the transaction deletes, and each it writes as it
     was and as it will be, is the subject or under it, and so is each node a
     written node comes to point at (`KbIndex.referencesOf`: a child, a ref
     value, a `[[id]]` token, a canvas card — every carrier of the reference
@@ -8803,8 +8813,8 @@ page's key (`CaptureTargetService`) answers the page's own captures, and
 the registry's (`CapturePlannerService`) answers a write that omits its
 parent. The registry's is its first live server role. Given the store's
 nodes, it answers a place and what that place needs made first, and
-`node.add` and `node.addTree` commit both with the node in one transaction,
-with the place out of Trash first ([Removal](#removal)).
+`node.add`, `node.addTree` and `node.restore` commit both with the node in one
+transaction, with the place out of Trash first ([Removal](#removal)).
 A handler reaches it through the `CaptureTarget` service, which each
 runtime gives at the invoke tip (the registry's role on the server, the
 page's in a tab), so `kb add`, an MCP tool call and a script land where the

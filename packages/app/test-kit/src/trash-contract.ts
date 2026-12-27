@@ -42,6 +42,7 @@ import {
   saidOf,
   saying,
   succeeded,
+  type Opened,
   type Property,
   type Said,
   type World,
@@ -290,11 +291,23 @@ const theCommitRecordsNoSeedChoice = Effect.fn("trashContract.seedChoice")(funct
 ) {
   const seeded = SYSTEM_IDS.pinnedRoot;
   const was = present(world.nodeOf(seeded), "kb seeds it");
-  for (const move of Object.values(WAYS)) {
-    yield* move(world, seeded, trash, {});
-    expect(saidOf(world.nodeOf(seeded))[0]).toBe(TODAY);
-    yield* move(world, seeded, null, {});
-    expect(world.nodeOf(seeded)?.props).toEqual(was.props);
+  const back = { action: nodeRestoreDef.id, input: { id: seeded } };
+  const inAgain = { action: "node.update", input: { id: seeded, parent: trash } };
+  const outs: Readonly<Record<string, () => Effect.Effect<unknown, DomainError>>> = {
+    "a restore": () => restored(world, seeded),
+    "a restore in a batch": () => batched(world, [back]),
+    "several in one": () => batched(world, [back, inAgain, back]),
+  };
+  for (const [title, move] of Object.entries(WAYS)) {
+    for (const [how, out] of [
+      [title, () => move(world, seeded, null, {})] as const,
+      ...Object.entries(outs),
+    ]) {
+      yield* move(world, seeded, trash, {});
+      expect(saidOf(world.nodeOf(seeded))[0]).toBe(TODAY);
+      yield* out();
+      expect([title, how, world.nodeOf(seeded)?.props]).toEqual([title, how, was.props]);
+    }
   }
   expect([...(yield* world.stored).keys()].filter(isSeedChoiceId)).toEqual([]);
 });
@@ -484,11 +497,9 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
   const refusals: Readonly<Record<string, unknown>> = {
     system: { code: "forbidden", rule: "delete" },
     lock: { code: "forbidden", rule: "kept", part: "delete" },
-    script: { code: "forbidden", outside: expect.any(Array) },
     control: { code: "forbidden" },
   };
   const person = null;
-  const script = running({ subject: id("subject") });
   const rival = running({ family: "rival" });
   const holder = running({ family: HOLDER });
   const cases: readonly {
@@ -502,8 +513,6 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     { takes: id("locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("over-locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("lock"), by: rival, refused: "control", forced: "control" },
-    { takes: id("outside"), by: script, refused: "script", forced: "script" },
-    { takes: id("inside"), by: script },
     { takes: id("locked"), by: holder },
     { takes: id("outside"), by: person },
   ];
@@ -534,6 +543,14 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
       else expect([takes, trashed]).toMatchObject([takes, refusals[reason]]);
     }
   }
+  // A script deletes what its subject holds, and names no place outside it, which Trash is.
+  const script = running({ subject: id("subject") });
+  const inTrash = world.movedTx(id("inside"), trash);
+  expect(yield* verdictOf(world.write(inTrash, {}, script))).toMatchObject({
+    code: "forbidden",
+    outside: [trash],
+  });
+  expect(yield* verdictOf(world.write(deletedTx(id("inside")), {}, script))).toBe("lands");
   // An action and a batch are judged the same way.
   const move = { id: `sys.${run}.one`, parent: trash };
   for (const invocation of [
@@ -578,8 +595,7 @@ const trashIsNeverRemoved = Effect.fn("trashContract.itself")(function* (world: 
 /** What went into Trash comes back as it was, place among its siblings included, by a restore or by the moves that undo it. */
 const aRestoreGivesTheStoreBack = Effect.fn("trashContract.back")(function* (world: World) {
   const { id } = yield* planted(world, "back");
-  const batch = (calls: readonly { readonly action: string; readonly input: unknown }[]) =>
-    world.call({ id: "node.batch", input: { calls } }).pipe(Effect.map(succeeded));
+  const batch = (calls: readonly BatchCall[]) => batched(world, calls);
   const goes = (name: string) => ({
     action: "node.update",
     input: { id: id(name), parent: trash },
@@ -623,6 +639,16 @@ const aRestoreGivesTheStoreBack = Effect.fn("trashContract.back")(function* (wor
     expect([title, compared(yield* world.stored, ranks)]).toEqual([title, compared(was, ranks)]);
   }
 });
+
+/** One call as a batch makes it. */
+interface BatchCall {
+  readonly action: string;
+  readonly input: Record<string, unknown>;
+}
+
+/** `calls` in one transaction. */
+const batched = (world: World, calls: readonly BatchCall[]) =>
+  world.call({ id: "node.batch", input: { calls } }).pipe(Effect.map(succeeded));
 
 /**
  * A place in Trash is the one among the siblings that are still there, also
@@ -677,6 +703,120 @@ const aPlaceFollowsItsSiblings = Effect.fn("trashContract.respread")(function* (
   }
 });
 
+/** The outline a batch is made over, and the calls it makes there. */
+const BOTH = outline("both");
+const moving = (name: string, to: string | null, position?: number): BatchCall => ({
+  action: "node.update",
+  input: {
+    id: BOTH.id(name),
+    parent: to === null || to === trash ? to : BOTH.id(to),
+    ...(position === undefined ? {} : { position }),
+  },
+});
+const restoring = (name: string): BatchCall => ({
+  action: nodeRestoreDef.id,
+  input: { id: BOTH.id(name) },
+});
+const deleting = (name: string): BatchCall => ({
+  action: "node.delete",
+  input: { id: BOTH.id(name) },
+});
+const making = (under: string): BatchCall => ({
+  action: "node.add",
+  input: { id: BOTH.id("made"), text: "made", parent: BOTH.id(under) },
+});
+const sayingByHand = (name: string): BatchCall => ({
+  action: "node.update",
+  input: { id: BOTH.id(name), text: "said", ...setting(saying([LONG_AGO, null, null])) },
+});
+
+/** There and back; made there and put in; out and in again; moved first; and what it was under gone after. */
+const TOGETHER: readonly (readonly BatchCall[])[] = [
+  [moving("row", trash), restoring("row")],
+  [making("list"), moving("made", trash)],
+  [restoring("old"), moving("old", trash)],
+  [moving("old", "top"), moving("old", trash)],
+  [moving("row", "top"), moving("row", trash)],
+  [moving("row", trash), deleting("list")],
+];
+
+const NAMED = fc.constantFrom("list", "row", "under", "top", "old", "nested", "made");
+const batchCallArb: fc.Arbitrary<BatchCall> = fc.oneof(
+  {
+    weight: 5,
+    arbitrary: fc
+      .record({
+        name: NAMED,
+        to: fc.oneof(fc.constant(trash), fc.constant(null), NAMED),
+        position: fc.option(fc.nat(2), { nil: undefined }),
+      })
+      .map(({ name, to, position }) => moving(name, to, position)),
+  },
+  { weight: 3, arbitrary: NAMED.map(restoring) },
+  { weight: 1, arbitrary: NAMED.map(deleting) },
+  { weight: 1, arbitrary: fc.constantFrom("list", "old").map(making) },
+  { weight: 1, arbitrary: NAMED.map(sayingByHand) },
+);
+
+/** A world that holds {@link BOTH}, where a node with no place of its own goes to the top level. */
+const withBoth = Effect.fnUntraced(function* (opened: Opened) {
+  const world = yield* opened;
+  succeeded(yield* world.call({ id: "extension.switch", input: { name: HOLDER, on: false } }));
+  yield* planted(world, "both");
+  return world;
+});
+
+/**
+ * Calls made one by one in one store, and in one batch in another that held the
+ * same: both hold the same nodes after, what each says of where it was too. A
+ * call that is refused alone is not made in the batch, and a restore that has a
+ * place chosen for it says there the place it was given.
+ */
+const aBatchIsItsCallsOneByOne: Property[2] = Effect.fn("trashContract.batch")(
+  function* (_world, another) {
+    const seen = { entered: 0, left: 0 };
+    const same = Effect.fn("trashContract.batch.same")(function* (steps: readonly BatchCall[]) {
+      const alone = yield* withBoth(another);
+      const together = yield* withBoth(another);
+      const calls: BatchCall[] = [];
+      for (const call of steps) {
+        const receipt = yield* alone.call({ id: call.action, input: call.input });
+        if (receipt.status !== "succeeded") continue;
+        const answer = call.action === nodeRestoreDef.id ? receipt.output : undefined;
+        const placed = nodeRestoreDef.outputSchema.safeParse(answer).data;
+        const to = placed?.how === "placed" ? { to: placed.parent } : {};
+        calls.push({ ...call, input: { ...call.input, ...to } });
+      }
+      if (calls.length > 0) {
+        const receipt = yield* together.call({ id: "node.batch", input: { calls } });
+        // The outline's own rule: one write does not take a node to the top level from a tree it deletes.
+        if (receipt.status === "failed" && receipt.message.includes("would orphan")) return;
+        succeeded(receipt);
+      }
+      const one = compared(yield* alone.stored, true);
+      expect(compared(yield* together.stored, true)).toEqual(one);
+      expect([...(yield* together.stored).keys()].filter(isSeedChoiceId)).toEqual([]);
+      for (const { id, ...node } of one.nodes) {
+        const [at] = saidOf(node);
+        if (at === TODAY) seen.entered += 1;
+        if (at === null && [BOTH.id("old"), BOTH.id("nested")].includes(id)) seen.left += 1;
+      }
+    }, Effect.scoped);
+
+    for (const steps of TOGETHER) yield* same(steps);
+    const context = yield* Effect.context();
+    yield* Effect.promise(() =>
+      fc.assert(
+        fc.asyncProperty(fc.array(batchCallArb, { minLength: 2, maxLength: 6 }), (steps) =>
+          Effect.runPromiseWith(context)(same(steps)),
+        ),
+        { numRuns: 10 },
+      ),
+    );
+    for (const count of Object.values(seen)) expect(count).toBeGreaterThan(0);
+  },
+);
+
 /** A refused restore, by what it says of itself. */
 const refusedWith = (details: unknown) => ({ status: "failed", code: "invalid_move", details });
 
@@ -725,6 +865,11 @@ const aRestoreGoesWhereItCan = Effect.fn("trashContract.restore")(function* (wor
   // What it was under is gone, or nothing says what that was.
   yield* toTrash("held");
   yield* act("node.delete", { id: id("top") });
+  // A batch has no place chosen for a node, so a call in one says where.
+  const alone = { action: nodeRestoreDef.id, input: { id: id("held") } };
+  expect(yield* world.call({ id: "node.batch", input: { calls: [alone] } })).toMatchObject(
+    refusedWith({ call: 0, id: id("held") }),
+  );
   expect(yield* restored(world, id("held"))).toEqual({
     id: id("held"),
     parent: null,
@@ -983,6 +1128,13 @@ const PROPERTIES: readonly Property[] = [
     "off",
     aPlaceFollowsItsSiblings,
   ],
+  ...(["on", "off"] as const).map(
+    (onOrOff): Property => [
+      "a batch leaves the nodes as its calls made one by one do",
+      onOrOff,
+      aBatchIsItsCallsOneByOne,
+    ],
+  ),
   ["a restore goes back, or where it is told, or says why not", "off", aRestoreGoesWhereItCan],
   ["a place kb chooses is never in Trash", "off", noChosenPlaceIsInTrash],
   ["the list is what is there, and who refers to it from outside", "off", theListIsWhatIsThere],

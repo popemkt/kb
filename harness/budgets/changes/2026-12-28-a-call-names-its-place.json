@@ -1,0 +1,7 @@
+{
+  "reason": "An action declares which of its inputs names where its node goes (places), as it declares the one that names its id (mints), and the page sends the place its capture target chose there: parent for node.add and node.addTree, to for node.restore (DESIGN-UI.md → Mutations). It is one more key on three definitions both the command and the page hold.",
+  "raise": {
+    "page-eager": { "bytes": 86 },
+    "cli-closure": { "bytes": 71 }
+  }
+}

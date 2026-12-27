@@ -58,6 +58,7 @@ export const nodeRestoreDef = {
     "that is in Trash comes out alone only with to. What node.delete deleted for good cannot be " +
     "restored: its answer's outcome says when it did.",
   mode: { kind: "write" } as const,
+  places: "to",
   inputSchema: z.object({
     id: z.string(),
     to: z
@@ -122,14 +123,16 @@ const placeFor = Effect.fnUntraced(function* (
 type PlannedRestore = PlannedNodeWrite & { readonly answer: RestoreAnswer };
 
 /**
- * What one `node.restore` writes over `stored`, stated once for the action
- * and a batch of it (`node.batch`).
+ * What one `node.restore` writes over `stored` to put `id` back, or `to` where
+ * the call says, stated once for the action and a batch of it (`node.batch`).
+ * Null when there is no place to go back to: the action then has one chosen
+ * ({@link planPlaced}), and a batch, which chooses none, refuses.
  */
 export const planRestore = Effect.fn("node.restore.plan")(function* (
   stored: StoredGraph,
   { id, to }: Omit<NodeRestoreInput, "force">,
   at: string,
-): Effect.fn.Return<PlannedRestore, DomainError, CaptureTarget> {
+): Effect.fn.Return<PlannedRestore | null, DomainError> {
   if (!stored.has(id)) return yield* domainError("not_found", `node not found: ${id}`, { id });
   const name = nameIn(stored, id);
   const root = trashRootOf(stored, id);
@@ -158,9 +161,21 @@ export const planRestore = Effect.fn("node.restore.plan")(function* (
 
   const { graph, upserts } = placedGraph(stored, []);
   const back = yield* syncDomain(() => planReturn(graph, id, at));
-  if (back !== null)
-    return { upserts: upserts(back), deletes: [], answer: { id, parent: from, how: "back" } };
+  return back === null
+    ? null
+    : { upserts: upserts(back), deletes: [], answer: { id, parent: from, how: "back" } };
+});
 
+/** A batch's refusal of a restore that would have a place chosen for `id`. */
+export const noPlaceBack = (stored: StoredGraph, id: NodeId): DomainError =>
+  refused(`${nameIn(stored, id)} has no place to go back to: say where in to`, { id });
+
+/** `id`, a root with no place to go back to, put where a new node would go. */
+const planPlaced = Effect.fnUntraced(function* (
+  stored: StoredGraph,
+  id: NodeId,
+  at: string,
+): Effect.fn.Return<PlannedRestore, DomainError, CaptureTarget> {
   const place = yield* placeFor(stored, id);
   return {
     upserts: yield* movedTo(stored, id, place, at),
@@ -176,7 +191,9 @@ export const nodeRestoreEffect = Effect.fn("node.restore")(function* (
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => planRestore(stored, input, at),
+    Effect.fnUntraced(function* (stored) {
+      return (yield* planRestore(stored, input, at)) ?? (yield* planPlaced(stored, input.id, at));
+    }),
     forcedBy(input),
   );
   return present(planned, "a restore always writes").answer;

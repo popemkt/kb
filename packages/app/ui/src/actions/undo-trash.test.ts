@@ -44,8 +44,8 @@ const rows = (): KbNode[] => [
   row("n.a", "x1"),
   row("n.b", "x2"),
   row("n.c", "x3", "n.c1", "n.c2"),
-  row("n.c1", "a0"),
-  row("n.c2", "a1"),
+  row("n.c1", "a1"),
+  row("n.c2", "a2"),
   row("n.d", "x4"),
 ];
 
@@ -103,7 +103,7 @@ describe("undoing a move into Trash", () => {
     await toTrash("n.c1");
     const after = besidesPlaces();
     expect(rootOf("n.c1")).toBe("n.c1");
-    expect(trashProvenanceOf(nodeOf("n.c1"))).toMatchObject({ from: "n.c", rank: "a0" });
+    expect(trashProvenanceOf(nodeOf("n.c1"))).toMatchObject({ from: "n.c", rank: "a1" });
 
     expect(await mutations.undo()).toBe(true);
     expect(graph()).toEqual(before);

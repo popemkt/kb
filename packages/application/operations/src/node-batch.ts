@@ -2,31 +2,31 @@
  * `node.batch`: several node writes and field and tag definitions as
  * one transaction (DESIGN.md → Batches of writes). Each call is planned by
  * its action's own planner over one working state (`StoreState`), which
- * takes each call's writes before the next is planned, and the whole is
- * committed once.
+ * takes each call's writes, and what a commit of it alone would say of them,
+ * before the next is planned, and the whole is committed once.
  */
 import { Effect, Predicate } from "effect";
 import { z } from "zod";
+import { type ActionDefinition, KbCtx, type KbStore, NodeUpdateInputSchema } from "@kb/contracts";
 import {
-  type ActionDefinition,
-  type CaptureTarget,
-  KbCtx,
-  type KbStore,
-  NodeUpdateInputSchema,
-} from "@kb/contracts";
-import {
+  changedFields,
   currentIso,
   domainError,
   freshId,
   IndexedNodes,
   planNodeAdd,
+  provenancesOf,
+  splitProvenance,
   StoreState,
   syncDomain,
+  TRASH_FIELDS,
+  withProvenances,
   type DomainError,
   type KbNode,
   type NodeId,
   present,
   type StoredGraph,
+  type StoreTx,
 } from "@kb/model";
 import type { NodeIndex } from "@kb/query";
 import {
@@ -47,12 +47,13 @@ import {
 } from "./actions.ts";
 import { nodePutBackDef, planPutBack } from "./node-put-back.ts";
 import { persistPlannedEffect, type PlannedWrite } from "./session.ts";
-import { nodeRestoreDef, planRestore } from "./trash.ts";
+import { nodeRestoreDef, noPlaceBack, planRestore } from "./trash.ts";
 
 /**
  * One call of a batch: a part's own input, read by its own schema, less
  * `force`, which the batch states once. An add names its parent, since a
- * batch decides every place itself.
+ * batch decides every place itself; a restore says one where it has no place
+ * to go back to.
  */
 const BatchCallSchema = z.discriminatedUnion("action", [
   z.object({
@@ -101,7 +102,8 @@ export const nodeBatchDef = {
     "tag.define calls as one transaction: each call " +
     "is {action, input} with that action's own input (less force); each is planned over " +
     "what the calls before it wrote, so a later call sees an earlier one. A node.add names " +
-    "its parent (null for the top level). All or nothing; returns each call's node id in order.",
+    "its parent (null for the top level), and a node.restore of a node with no place to go back " +
+    "to names one in to. All or nothing; returns each call's node id in order.",
   mode: { kind: "write" } as const,
   mints: "ids",
   // Every call is a batch of these: a guard on any of them governs it too,
@@ -169,7 +171,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
   call: BatchCall,
   at: string,
   given: NodeId | undefined,
-): Effect.fn.Return<{ id: NodeId; write: PlannedWrite }, DomainError, CaptureTarget> {
+): Effect.fn.Return<{ id: NodeId; write: PlannedWrite }, DomainError> {
   if (call.action === "node.update") {
     const write = yield* planNodeUpdate(stored, call.input, at, reads.nodeOf);
     return { id: call.input.id, write };
@@ -179,7 +181,9 @@ const planCall = Effect.fn("node.batch.call")(function* (
     return { id: call.input.id, write };
   }
   if (call.action === "node.restore") {
-    return { id: call.input.id, write: yield* planRestore(stored, call.input, at) };
+    const { id } = call.input;
+    const write = yield* planRestore(stored, call.input, at);
+    return write === null ? yield* noPlaceBack(stored, id) : { id, write };
   }
   if (call.action === "node.putBack") {
     const [top] = call.input.nodes;
@@ -202,15 +206,46 @@ const planCall = Effect.fn("node.batch.call")(function* (
   return { id, write: { upserts, deletes: [] } };
 });
 
+/** What the callers have in the fields that say where a node was, of each node the commit says something of. */
+type Wrote = Map<NodeId, KbNode["props"]>;
+
+/**
+ * Lay `tx`, what one call writes, over `working` as a commit of it alone would
+ * leave it. That says where a node was as it goes into Trash or comes out
+ * (`provenancesOf`), and the next call reads it. It stays the commit's to say,
+ * so `wrote` keeps what the callers have there instead.
+ */
+const takeCall = Effect.fnUntraced(function* (working: StoreState, wrote: Wrote, tx: StoreTx) {
+  for (const node of tx.upserts) {
+    const held = wrote.get(node.id);
+    if (held === undefined) continue;
+    const byHand = changedFields(working.get(node.id), node)
+      .filter((field) => TRASH_FIELDS.includes(field))
+      .map((field) => [field, node.props[field] ?? []] as const);
+    wrote.set(node.id, { ...held, ...Object.fromEntries(byHand) });
+  }
+  for (const gone of tx.deletes) wrote.delete(gone);
+  const says = yield* provenancesOf(tx, working);
+  working.apply(tx);
+  if (says.size === 0) return;
+  for (const id of says.keys()) if (!wrote.has(id)) wrote.set(id, saidBy(working, id));
+  working.apply(withProvenances({ upserts: [], deletes: [] }, working, says));
+});
+
+/** What `id` says in `working` of where it was. */
+const saidBy = (working: StoreState, id: NodeId): KbNode["props"] =>
+  splitProvenance(working.get(id)?.props ?? {}).was;
+
 /**
  * The plan of `node.batch` over what `graph` stores, checked but not stored:
- * each call planned in order over what the calls before it left, and the
- * transaction that takes the stored nodes to the last of them.
+ * each call planned in order over what the calls before it left, the
+ * transaction that takes the stored nodes to the last of them as the callers
+ * wrote it, and what the commit says beside it.
  */
 const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   input: NodeBatchInput,
   graph: NodeIndex,
-): Effect.fn.Return<PlannedWrite & { readonly ids: NodeId[] }, DomainError, CaptureTarget> {
+): Effect.fn.Return<PlannedWrite & { readonly ids: NodeId[] }, DomainError> {
   const at = yield* currentIso;
   if (input.ids !== undefined && input.ids.length !== input.calls.length) {
     return yield* domainError(
@@ -229,6 +264,7 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const putBack: KbNode[] = [];
   // Judged on what the calls before it left, as the same calls one by one are.
   const reads: RemovalReads = { nodeOf, referrersOf: referrersIn(graph, nodeOf, touched) };
+  const wrote: Wrote = new Map();
   for (const [index, call] of input.calls.entries()) {
     const { id, write } = yield* planCall(working, reads, call, at, input.ids?.[index]).pipe(
       Effect.mapError(atCall(index)),
@@ -237,11 +273,18 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
     for (const node of write.upserts) touched.add(node.id);
     for (const gone of write.deletes) touched.add(gone);
     if (write.putBack !== undefined) putBack.push(...write.putBack);
-    working.apply({ upserts: [...write.upserts], deletes: [...write.deletes] });
+    yield* takeCall(working, wrote, {
+      upserts: [...write.upserts],
+      deletes: [...write.deletes],
+    });
   }
-  const upserts = [...touched].flatMap((id) => working.get(id) ?? []);
-  const deletes = [...touched].filter((id) => !working.has(id) && graph.getNode(id) !== undefined);
-  return { ids, upserts, deletes, putBack };
+  const left: StoreTx = {
+    upserts: [...touched].flatMap((id) => working.get(id) ?? []),
+    deletes: [...touched].filter((id) => !working.has(id) && graph.getNode(id) !== undefined),
+  };
+  const theirs = new Map([...wrote].filter(([id]) => touched.has(id)));
+  const says = new Map([...wrote.keys()].map((id) => [id, saidBy(working, id)]));
+  return { ids, ...withProvenances(left, graph.stored, theirs), putBack, says };
 });
 
 /**
@@ -252,11 +295,7 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
  */
 export const nodeBatchEffect = Effect.fn("node.batch")(function* (
   input: NodeBatchInput,
-): Effect.fn.Return<
-  z.infer<typeof nodeBatchDef.outputSchema>,
-  DomainError,
-  KbCtx | KbStore | CaptureTarget
-> {
+): Effect.fn.Return<z.infer<typeof nodeBatchDef.outputSchema>, DomainError, KbCtx | KbStore> {
   const ctx = yield* KbCtx;
   const planned = yield* persistPlannedEffect(
     ctx,

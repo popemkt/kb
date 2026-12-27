@@ -69,6 +69,7 @@ export const nodeAddTreeDef = {
   mode: { kind: "write" } as const,
   targets: ["parent"],
   mints: "ids",
+  places: "parent",
   // Every call is a batch of node.adds: a guard on node.add governs it too,
   // by node.add's own mode.
   batchOf: [nodeAddDef.id],

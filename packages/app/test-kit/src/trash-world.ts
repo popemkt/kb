@@ -4,7 +4,7 @@
  * stands still, an outline with nodes in Trash and outside it, and what a node
  * says of where it was.
  */
-import { Clock, Effect } from "effect";
+import { Clock, Effect, type Scope } from "effect";
 import {
   CurrentCall,
   onWire,
@@ -72,7 +72,7 @@ export const saying = ([at, from, rank]: Said): KbNode["props"] => ({
 });
 
 /** Whether deletes go to Trash in the store a property runs on: `unset` where its person never said. */
-export type TrashSetting = "on" | "off" | "unset";
+type TrashSetting = "on" | "off" | "unset";
 
 /** The call a person makes, who can change what Trash keeps. */
 export const PERSON = { actor: "human", approved: true } as const;
@@ -141,21 +141,28 @@ const openedTrash = Effect.fn("trashContract.opened")(function* (
   if (setting !== "unset") yield* setTrash(setting === "on");
   return { ctx, nodeOf, parentOf, stored, call, write, plant, movedTx, setTrash };
 });
-export type World = Effect.Success<ReturnType<typeof openedTrash>>;
+/** A fresh world, opened each time it is run. */
+export type Opened = ReturnType<typeof openedTrash>;
+export type World = Effect.Success<Opened>;
 
-/** What holds of Trash over any backend, and the setting of the store it is asked of. */
+/**
+ * What holds of Trash over any backend, and the setting of the store it is
+ * asked of; `another` opens one more like it, for what compares two.
+ */
 export type Property = readonly [
   title: string,
   setting: TrashSetting,
-  holds: (world: World) => Effect.Effect<void, DomainError>,
+  holds: (world: World, another: Opened) => Effect.Effect<void, DomainError, Scope.Scope>,
 ];
 
-export const holding = (makeStore: StoreFactory, [, setting, holds]: Property): Promise<void> =>
-  Effect.runPromise(
-    Effect.scoped(Effect.flatMap(openedTrash(makeStore, setting), holds)).pipe(
+export const holding = (makeStore: StoreFactory, [, setting, holds]: Property): Promise<void> => {
+  const opened = openedTrash(makeStore, setting);
+  return Effect.runPromise(
+    Effect.scoped(Effect.flatMap(opened, (world) => holds(world, opened))).pipe(
       Effect.provideService(Clock.Clock, stillClock),
     ),
   );
+};
 
 export function succeeded(receipt: ActionReceipt): unknown {
   if (receipt.status !== "succeeded") throw new Error(JSON.stringify(receipt));
