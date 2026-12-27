@@ -4,7 +4,7 @@
  * and none taken. Every other id may be added, moved or taken back around
  * them. The system-write rule asks it of a seeded node's lists (what its
  * owner ships), and the lock rule of any node's children (the ones a lock
- * keeps in place).
+ * keeps in place), which names the one that moved ({@link movedIn}).
  */
 import type { NodeId } from "./model.ts";
 
@@ -20,4 +20,20 @@ export function keepsOrder(
   kept: (id: NodeId) => boolean,
 ): boolean {
   return sameIds(before.filter(kept), next.filter(kept));
+}
+
+/**
+ * The id `kept` picks that a list moves as it goes from `before` to `next`:
+ * one it lets go, else one it takes in, else the first that is out of its
+ * order. Undefined when it moves none.
+ */
+export function movedIn(
+  before: readonly NodeId[],
+  next: readonly NodeId[],
+  kept: (id: NodeId) => boolean,
+): NodeId | undefined {
+  const were = before.filter(kept);
+  const are = next.filter(kept);
+  const [alone] = new Set(were).symmetricDifference(new Set(are));
+  return alone ?? were.find((id, at) => are[at] !== id);
 }
