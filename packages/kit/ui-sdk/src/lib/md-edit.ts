@@ -7,7 +7,7 @@
  * `.kb-md-mark` text beside the formatted element (hidden until revealed), so
  * {@link serializeEditable} reads the string straight back and a caret offset
  * into the DOM is an offset into the string. The two exceptions are atomic:
- * a reference renders as a non-editable link carrying its whole token, so a
+ * a reference renders as a non-editable run carrying its whole token, so a
  * raw ULID never faces the caret, and a media embed's element holds no text.
  */
 import { isElementNode, isTextNode } from "./dom";
@@ -17,19 +17,29 @@ import {
   parseInlineSource,
   type InlineSeg,
   type InlineSpan,
+  type MentionReading,
 } from "@kb/model";
 import { assetSrcUrl } from "./md-inline.ts";
+import { refStateLook } from "./ref-state.ts";
 export const KB_REF_ATTR = "data-kb-ref";
 /** The id a rendered reference points at, read by click routing. */
 export const KB_REF_ID_ATTR = "data-kb-ref-id";
 
 /**
- * How a reference reads in the tree, by the id it points at. The graph is
+ * How a reference in text reads in the tree. The graph is
  * the surface's to read — this module knows none — so every surface hands
- * its look in (`refLookOf`, lib/tag-color.ts); a missing one is a compile
+ * its look in (`refLookOf`, lib/ref-look.ts); a missing one is a compile
  * error, not an unnamed or uncoloured ref.
  */
 export interface RefLook {
+  /**
+   * What its pill says, and the state of what it names (`refStateLook` draws
+   * it): the reference as written, read by `@kb/model`'s `mentionReading`.
+   */
+  readonly read: (mention: {
+    readonly id: string;
+    readonly label: string | undefined;
+  }) => MentionReading;
   /**
    * The ink its label is drawn in, or null for the default link colour.
    * Links come in two kinds and the tree tells them apart: a reference is a
@@ -37,11 +47,6 @@ export interface RefLook {
    * the graph and wears the external-link mark (`.kb-md-link`, tokens.css).
    */
   readonly ink: (id: string) => string | null;
-  /**
-   * The words its pill shows, from its label as written (`@kb/model`'s
-   * `refName`: the label, else the target's name, else the id).
-   */
-  readonly name: (id: string, label: string | undefined) => string;
 }
 
 /** The custom property a reference's ink is carried in (`.kb-md-ref`, tokens.css). */
@@ -164,26 +169,33 @@ function contentNode(
   }
 }
 
+/**
+ * A reference's token as one atom: the caret never enters it, and it reads
+ * back as its token. It is a link while there is a node to open; one that is
+ * gone, or was words all along, is a run of the text, so a click on it is a
+ * click on the text round it.
+ */
+function refNode(token: string, seg: Extract<InlineSeg, { t: "ref" }>, refs: RefLook): MdNode {
+  const { name, state } = refs.read(seg);
+  const atom = { contenteditable: "false", [KB_REF_ATTR]: token };
+  if (state === "words") return h("span", atom, name);
+  const { attrs, said } = refStateLook(state, name);
+  const worn = { class: INLINE_TEXT_CLASSES.ref, ...atom };
+  const children = said === "" ? [name] : [name, h("span", { class: "sr-only" }, said)];
+  if (state === "gone") return h("span", { ...worn, ...attrs }, ...children);
+  const color = refs.ink(seg.id);
+  return {
+    tag: "a",
+    attrs: { ...worn, href: `#${seg.id}`, title: seg.id, [KB_REF_ID_ATTR]: seg.id, ...attrs },
+    ...(color === null ? {} : { vars: { [REF_INK_VAR]: color } }),
+    children,
+  };
+}
+
 function spanNode(span: InlineSpan, refs: RefLook): MdNode {
   const { seg } = span;
   if (seg.t === "text") return seg.v;
-  if (seg.t === "ref") {
-    const color = refs.ink(seg.id);
-    // Atomic: the caret never enters it, and it reads back as its token.
-    return {
-      tag: "a",
-      attrs: {
-        class: INLINE_TEXT_CLASSES.ref,
-        href: `#${seg.id}`,
-        title: seg.id,
-        contenteditable: "false",
-        [KB_REF_ATTR]: span.open,
-        [KB_REF_ID_ATTR]: seg.id,
-      },
-      ...(color === null ? {} : { vars: { [REF_INK_VAR]: color } }),
-      children: [refs.name(seg.id, seg.label)],
-    };
-  }
+  if (seg.t === "ref") return refNode(span.open, seg, refs);
   return h(
     "span",
     { class: INLINE_SEG_CLASS },

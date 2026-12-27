@@ -566,24 +566,24 @@ describe("a text value is node text", () => {
   });
 
   it("renders its inline markdown at rest: formatting and ref pills", async () => {
-    await mountText("**bold** and [[n.x|X]]");
+    await mountText("**bold** and [[n.target|X]]", linkContext);
     expect(editable().querySelector("strong")?.textContent).toBe("bold");
     expect(editable().querySelector("[data-kb-ref-id]")?.getAttribute("data-kb-ref-id")).toBe(
-      "n.x",
+      "n.target",
     );
   });
 
   it("a click on a ref pill follows it rather than editing", async () => {
-    const slot = await mountText("see [[n.x|X]]");
+    const slot = await mountText("see [[n.target|X]]", linkContext);
     await act(async () => {
       present(container.querySelector<HTMLElement>("[data-kb-ref-id]"), "pill").click();
     });
-    expect(followed).toEqual([{ kind: "node", id: "n.x" }]);
+    expect(followed).toEqual([{ kind: "node", id: "n.target" }]);
     expect(slot.getAttribute("data-editing")).toBeNull();
   });
 
   it("edits over the same tree, and writes the markdown back byte for byte", async () => {
-    const slot = await mountText("a **b** [[n.x|X]]");
+    const slot = await mountText("a **b** [[n.target|X]]", linkContext);
     await act(async () => {
       slot.click();
     });

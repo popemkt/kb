@@ -198,6 +198,26 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
     scene.dispose();
   });
 
+  it("draws no still again when it is run again unchanged, and what changed meanwhile once", async () => {
+    const scene = await mount(host(), true);
+    const renderer = latest();
+    scene.setRunning(true);
+    flushFrames();
+    const drawn = renders(renderer);
+    scene.setRunning(false);
+    scene.setRunning(true);
+    flushFrames();
+    expect(renders(renderer)).toBe(drawn);
+    scene.setRunning(false);
+    scene.resize(700, 500);
+    flushFrames();
+    expect(renders(renderer)).toBe(drawn);
+    scene.setRunning(true);
+    flushFrames();
+    expect(renders(renderer)).toBe(drawn + 1);
+    scene.dispose();
+  });
+
   it("starts still when mounted under reduced motion", async () => {
     const scene = await mount(host(), true);
     const renderer = latest();

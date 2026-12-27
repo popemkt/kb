@@ -1,0 +1,4 @@
+{
+  "reason": "The stored syntax of a view's filter leaves the frame's settings table for a module of its own, so what reads a filter need not load the table: the page's query engine will, in its worker. One module more, and no bytes: 2,488,775, under the limit as it was.",
+  "raise": { "cli-closure": { "modules": 1 } }
+}

@@ -101,7 +101,7 @@ const nodeUnder = (id: string, text: string, parentId: string, tag?: string) =>
     id,
     text,
     parentId,
-    tags: tag === undefined ? [] : [{ id: `t.${tag}`, name: tag, color: "gray" }],
+    tags: tag === undefined ? [] : [{ id: `t.${tag}`, name: tag, state: "live", color: "gray" }],
   });
 
 describe("the nodes a node picker offers", () => {

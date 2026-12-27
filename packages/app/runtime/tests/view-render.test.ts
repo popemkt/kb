@@ -28,6 +28,11 @@ const BOARD = {
   hideEmpty: false,
 };
 
+/** What links to "Ship it", and the same without the view nodes among it. */
+const LINKS_TO_SHIP =
+  '[:find ?id :where [?to :node/id "n.ship"] [?n :node/mentions ?to] [?n :node/id ?id]]';
+const NOTES_ON_SHIP = `[:find ?id :where [?to :node/id "n.ship"] [?n :node/mentions ?to] (not [?n :f/${SYSTEM_IDS.viewField} _]) [?n :node/id ?id]]`;
+
 let root: string;
 let ctx: KbContext;
 
@@ -106,6 +111,44 @@ describe("render.view by view node id", () => {
     const byName = await render({ name: "todos-by-id", format: "md" });
     expect(byName.content).toContain("Ship it");
     expect(await render({ id: "v.docs", format: "md" })).toEqual(byName);
+  });
+
+  // DESIGN.md → Refs: an id in a lens is a reference, so the lens is an answer to its own question.
+  test("a view of what links to a node shows every view that names it, itself too, unless it says not", async () => {
+    await mustInvoke("node.add", { id: "n.note", text: "about [[n.ship]]" });
+    const view = async (id: string, option: string, query: string) => {
+      const props = [
+        { field: SYSTEM_IDS.viewField, value: { t: "ref", v: option } },
+        { field: SYSTEM_IDS.lensQueryField, value: { t: "str", v: query } },
+      ];
+      await mustInvoke("node.add", { id, text: `Shows ${id}`, props });
+    };
+    const shown = async (id: string) => {
+      const { content } = await render({ id, format: "md" });
+      return [...content.matchAll(/^- .*\((\S+)\)$/gm)]
+        .flatMap(([, node]) => node ?? [])
+        .toSorted();
+    };
+    await view("v.links", "sys.view.graph.tree", LINKS_TO_SHIP);
+    expect(await shown("v.links")).toEqual(["n.note", "v.links"]);
+    await view("v.others", "sys.view.graph.tree", NOTES_ON_SHIP);
+    expect(await shown("v.others")).toEqual(["n.note"]);
+    expect(await shown("v.links")).toEqual(["n.note", "v.links", "v.others"]);
+
+    // A generated page gives its template the same rows.
+    const page = async (text: string, query: string) => {
+      const params = { query, template: "todos", output: `docs/kb/${text}.md` };
+      await mustInvoke("view.propose", { view: "docs.markdown", params, text });
+      const { content } = await render({ name: text, format: "md" });
+      return content.match(/^- .*$/gm)?.toSorted();
+    };
+    expect(await page("links-page", LINKS_TO_SHIP)).toEqual([
+      "- Shows v.links",
+      "- Shows v.others",
+      "- about Ship it",
+      "- links-page",
+    ]);
+    expect(await page("notes-page", NOTES_ON_SHIP)).toEqual(["- about Ship it"]);
   });
 
   test("a chart renders as its encoding and its query's rows, and its page as SVG", async () => {

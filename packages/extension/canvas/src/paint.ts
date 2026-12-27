@@ -8,7 +8,17 @@
  * canvas and the 3D scene read only this, so a look means one thing in both,
  * and the look contract holds them to it.
  */
-import { isGroupNode, isPathNode, isShapeNode, type CanvasEdge, type CanvasNode } from "./doc.ts";
+import { DELETED, type RefState } from "@kb/model";
+import {
+  isFileNode,
+  isGroupNode,
+  isKbNode,
+  isPathNode,
+  isPictureFile,
+  isShapeNode,
+  type CanvasEdge,
+  type CanvasNode,
+} from "./doc.ts";
 import { isOpenLine } from "./paths.ts";
 import { drawsGround, ownsWords, styleOf, type CanvasPaint, type CanvasStyle } from "./style.ts";
 import type {
@@ -318,6 +328,30 @@ export function itemPaint(item: CanvasNode): ItemPaint {
     opacity: style.opacity * (highlight ? HIGHLIGHT_OPACITY : 1),
     ink: { words: wordsTone(fill, inks.words), hint: wordsTone(fill, inks.hint) },
   };
+}
+
+/** What a card with nothing of its own to show says, and how. */
+export interface BarePaint {
+  readonly words: string;
+  readonly ink: Tone;
+  /** Of the node it stands for: `gone`, its words are struck through (DESIGN-UI.md → References to what is deleted). */
+  readonly state: RefState;
+}
+
+/**
+ * A card with nothing of its own to show, as every painter says it: one
+ * whose node is gone, a picture whose asset is, a file that is no picture,
+ * or a kind kb does not know. A canvas keeps no name of a node it shows, so
+ * a deleted one reads as the word that says so.
+ */
+export function barePaint(item: CanvasNode): BarePaint {
+  if (isKbNode(item)) {
+    return { words: DELETED, ink: wordsTone(chromeLooks(item).fill, "muted"), state: "gone" };
+  }
+  const { ink } = itemPaint(item);
+  const says = (words: string): BarePaint => ({ words, ink: ink.words, state: "live" });
+  if (!isFileNode(item)) return says(item.type);
+  return says(isPictureFile(item.file) ? "missing image" : item.file);
 }
 
 /** Everything a painter needs of an edge's look. */

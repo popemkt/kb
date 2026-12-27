@@ -159,6 +159,20 @@ describe("a markdown document's page", () => {
     expect(page.getAttribute("aria-label")).toBe("TypeScript Casting & Type Assertions Deep Dive");
   });
 
+  it("opens the text on a click on what opens nothing: a deleted reference, words in brackets", async () => {
+    seed("# Names\n\nIt asks [[01KX9GH0STN0DE000000000000|Ghost]] of [[Reading list]].\n");
+    for (const at of [0, 1]) {
+      const page = await open();
+      const reference = page.querySelectorAll("p [data-kb-ref]")[at];
+      if (reference === undefined) throw new Error("no reference drawn");
+      await act(async () => {
+        reference.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      });
+      expect(container.querySelector("[contenteditable='true']")).not.toBeNull();
+      await act(async () => useOutlineStore.getState().deactivateNode());
+    }
+  });
+
   it("opens the text as written on a click, and leaving it unchanged rewrites nothing", async () => {
     const page = await open();
     const paragraph = page.querySelector("p");

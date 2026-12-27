@@ -10,7 +10,6 @@ const look: CardLook = {
   muted: "rgb(80, 80, 80)",
   faint: "rgb(105, 105, 105)",
   primary: "rgb(200, 100, 0)",
-  danger: "rgb(200, 0, 0)",
   axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },
   palette: {},
   faces: { sans: "sans-serif", serif: "serif", mono: "monospace" },
@@ -33,7 +32,7 @@ describe("a card's face", () => {
       children: [],
       collapsed: false,
       props: {},
-      tags: [{ id: "t", name: "idea", color: "#22c55e" }],
+      tags: [{ id: "t", name: "idea", state: "live", color: "#22c55e" }],
       createdAt: "",
       updatedAt: "",
     };
@@ -42,15 +41,14 @@ describe("a card's face", () => {
     expect(face.kind).toBe("note");
     if (face.kind !== "note") return;
     expect(face.text).not.toContain("[[");
-    expect(face.tags).toEqual([{ name: "idea", color: "#22c55e" }]);
+    expect(face.tags).toEqual(node.tags);
   });
 
   test("a card whose node is gone says so", () => {
     const item: CanvasNode = { id: "c", type: "kb-node", nodeId: "gone", ...at };
     expect(cardFaceOf(item, new Map(), loading)).toMatchObject({
       kind: "bare",
-      label: "missing gone",
-      gone: true,
+      says: { words: "deleted", ink: { of: "muted" }, state: "gone" },
     });
   });
 
@@ -58,8 +56,7 @@ describe("a card's face", () => {
     const item: CanvasNode = { id: "l", type: "link", ...at };
     expect(cardFaceOf(item, new Map(), loading)).toMatchObject({
       kind: "bare",
-      label: "link",
-      gone: false,
+      says: { words: "link", state: "live" },
     });
   });
 
@@ -82,8 +79,7 @@ describe("a card's face", () => {
     const item: CanvasNode = { id: "i", type: "file", file: "assets/01ABC.png", ...at };
     expect(cardFaceOf(item, new Map(), () => ({ state: "missing" }))).toMatchObject({
       kind: "bare",
-      label: "missing image",
-      gone: false,
+      says: { words: "missing image", state: "live" },
     });
   });
 
@@ -94,7 +90,7 @@ describe("a card's face", () => {
       const face = cardFaceOf(item, new Map(), () => {
         throw new Error("nothing is fetched");
       });
-      expect(face).toMatchObject({ kind: "bare", label: file });
+      expect(face).toMatchObject({ kind: "bare", says: { words: file } });
     }
     expect(isPictureFile("assets/01ABC.png")).toBe(true);
   });
@@ -104,7 +100,7 @@ describe("a card's face", () => {
     const face = cardFaceOf(item, new Map(), () => {
       throw new Error("not a picture");
     });
-    expect(face).toMatchObject({ kind: "bare", label: "notes/plan.md" });
+    expect(face).toMatchObject({ kind: "bare", says: { words: "notes/plan.md" } });
   });
 
   test("a faint colour is composited over the face in sRGB, as the DOM does", () => {

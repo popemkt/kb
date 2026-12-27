@@ -9,19 +9,20 @@ import { Button, cn, browserHost, failureText, hasText, type ViewProps } from "@
 import type { ProcedureParams } from "@kb/views";
 import { PlanChanges } from "./plan-reading";
 import { ProcedureResult } from "./result-summary";
-import { useGraphStore } from "@/stores/graph.store";
+import { followGraph } from "@/stores/graph-settled";
 
 /** A procedure's checks own progress; this page holds only the current reading and last output. */
 function useProcedure(id: string) {
-  const rev = useGraphStore((state) => state.rev);
   const [status, setStatus] = useState<ProcedureStatus>();
   const [readError, setReadError] = useState<string>();
   const [actionError, setActionError] = useState<string>();
   const [output, setOutput] = useState<unknown>();
-  const [readKey, setReadKey] = useState<{ id: string; rev: number; refresh: number }>();
+  const [readKey, setReadKey] = useState<{ id: string; refresh: number }>();
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const key = useMemo(() => ({ id, rev, refresh }), [id, rev, refresh]);
+  // What the person asked for: this procedure, and each time they asked for it
+  // again. It is also read as the graph settles, which nobody waits for.
+  const key = useMemo(() => ({ id, refresh }), [id, refresh]);
   const loading = readKey !== key;
   const running = useRef(false);
   const alive = useRef(false);
@@ -47,9 +48,10 @@ function useProcedure(id: string) {
         if (!cancelled) setReadKey(key);
       }
     };
-    void read();
+    const stop = followGraph(read);
     return () => {
       cancelled = true;
+      stop();
     };
   }, [key, busy]);
   const run = useCallback(

@@ -981,7 +981,7 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
       Effect.gen(function* () {
         const { ctx, boardId } = yield* makeFixture();
         const receipt = yield* runOnPage(ctx, {
-          id: "node.restore",
+          id: "node.putBack",
           input: {
             nodes: [
               {
@@ -1259,7 +1259,7 @@ const COVERED_WRITE_MODULES: Readonly<Record<string, readonly string[]>> = {
   ],
   "packages/application/operations/src/node-add-tree.ts": ["import-outline", "paste"],
   "packages/application/operations/src/node-batch.ts": ["cli", "page"],
-  "packages/application/operations/src/node-restore.ts": ["undo"],
+  "packages/application/operations/src/node-put-back.ts": ["undo"],
   "packages/application/operations/src/store-backup.ts": [
     "store-restore",
     "store-restore-from-ext",
@@ -1283,7 +1283,7 @@ const COVERED_CORE_WRITE_ACTIONS: Readonly<Record<string, string>> = {
   "node.batch": "cli",
   "node.update": "cli",
   "node.delete": "redo",
-  "node.restore": "undo",
+  "node.putBack": "undo",
   "node.merge": "cli",
   "field.define": "cli",
   "tag.define": "cli",

@@ -48,6 +48,7 @@ import {
   fieldTypeOf,
   isSysPrefixed,
   nodeName,
+  refName,
   selectionRoots,
   SYSTEM_IDS,
   typeRefsOf,
@@ -210,6 +211,7 @@ const addValue: PaletteStep = {
  */
 function fieldOptions(wireNodes: readonly WireNode[]): PickerCandidate[] {
   const byId = new Map(wireNodes.map((n) => [n.id, n]));
+  const nameOf = (id: string) => refName(id, (other) => byId.get(other));
   return kindCandidates(byId, SYSTEM_IDS.field).flatMap((field) => {
     const node = byId.get(field.id);
     if (!declaresOptionSet(node)) return [];
@@ -220,7 +222,7 @@ function fieldOptions(wireNodes: readonly WireNode[]): PickerCandidate[] {
         : [
             {
               id: optionId,
-              label: `${field.label || field.id}: ${nodeName(optionId, (id) => byId.get(id)) || optionId}`,
+              label: `${nameOf(field.id)}: ${nameOf(optionId)}`,
             },
           ];
     });

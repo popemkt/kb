@@ -32,8 +32,10 @@ const SAVED_QUERY_ISO = "1970-01-01T00:00:00.000Z";
 /**
  * Saved queries (.kb/queries/*.edn) surfaced as query nodes under a
  * `sys.queries` root (DESIGN-REFINE §2 W4). Materialized at load into the
- * UI graph only — never duplicated into .kb/nodes.jsonl.
+ * UI graph only — never duplicated into .kb/nodes.jsonl. A one-shot command
+ * opens the store without them.
  */
+// GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]
 export function savedQueryNodes(saved: readonly SavedQuery[]): KbNode[] {
   if (saved.length === 0) return [];
   const mk = (id: string, text: string, props: KbNode["props"]): KbNode => ({

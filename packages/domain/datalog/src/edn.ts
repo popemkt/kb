@@ -29,8 +29,8 @@ const STRING_ESCAPES: Readonly<Record<string, string>> = {
   f: "\f",
 };
 
-/** Where the reader is in a text. */
-type Src = { readonly s: string; i: number };
+/** Where the reader is in a text, and how many values it is inside of there. */
+type Src = { readonly s: string; i: number; depth: number };
 
 /** What keeps a text from being one EDN value, and where in it. */
 class EdnFault extends Error {
@@ -60,7 +60,7 @@ export function ednFault(text: string): string | null {
 }
 
 function reading(text: string): Edn | EdnFault {
-  const src: Src = { s: text, i: 0 };
+  const src: Src = { s: text, i: 0, depth: 0 };
   try {
     const value = readValue(src);
     skip(src);
@@ -158,12 +158,32 @@ function take(src: Src, pattern: RegExp): string {
   return src.s.slice(at, src.i);
 }
 
+/**
+ * How many values may stand inside one another: many times what a query
+ * nests, and few enough that what goes through one, the reader first, has the
+ * stack for it. Any text a store holds may be read, so the reader says it.
+ */
+const DEEPEST = 256;
+
+/** Goes into the value that opens at `at`; its reader comes out of it with {@link comeOut}. */
+function goInto(src: Src, at: number): void {
+  src.depth += 1;
+  if (src.depth > DEEPEST)
+    throw new EdnFault(src, at, `more than ${DEEPEST} values stand inside one another here`);
+}
+
+function comeOut(src: Src): void {
+  src.depth -= 1;
+}
+
 /** Goes past what says nothing: white space, and each value a `#_` drops. */
 function skip(src: Src): void {
   take(src, SPACE);
   while (src.s.startsWith("#_", src.i)) {
+    goInto(src, src.i);
     src.i += 2;
     readValue(src);
+    comeOut(src);
     take(src, SPACE);
   }
 }
@@ -196,6 +216,7 @@ function readForm(src: Src): Edn {
 
 function readItems(src: Src, open: string, close: string): Edn[] {
   const at = src.i;
+  goInto(src, at);
   src.i += open.length;
   const items: Edn[] = [];
   for (;;) {
@@ -204,6 +225,7 @@ function readItems(src: Src, open: string, close: string): Edn[] {
     if (c === undefined) throw new EdnFault(src, at, `this '${open}' is never closed`);
     if (c === close) {
       src.i += 1;
+      comeOut(src);
       return items;
     }
     if (CLOSERS.has(c)) {

@@ -1,0 +1,7 @@
+{
+  "reason": "What finds the ids and the texts a query compares says what compares each (a pattern, a lookup ref, the function called), so the audit counts the three its rule names while the reference relation counts them all (AGENTS.md → Extensions; DESIGN.md → Refs). Measured: the CLI 2,491,569 to 2,491,738 bytes, the page's query worker 205,129 to 205,319.",
+  "raise": {
+    "cli-closure": { "bytes": 169 },
+    "page-eager": { "worker": 190 }
+  }
+}

@@ -9,7 +9,7 @@
  */
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { lookOf, looksOf, nameOf, type GraphNode, type WorkflowParams } from "@kb/gallery";
-import { nodeName } from "@kb/model";
+import { refName } from "@kb/model";
 import { navigate, useNodes } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 import { openLook, updateDraft, useDraft } from "../draft";
@@ -75,7 +75,7 @@ function NodeSearch({
                 onPicked();
               }}
             >
-              {nodeName(node.id, frame.node) || node.id}
+              {refName(node.id, frame.node)}
             </button>
           </li>
         ))}

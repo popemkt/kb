@@ -44,7 +44,7 @@ const GREEN = "#22c55e";
 const BLUE = "#3b82f6";
 
 function tag(id: string, color: string): TagBadge {
-  return { id, name: id, color };
+  return { id, name: id, state: "live", color };
 }
 
 function bulletHtml(node: OutlineNode, isRef = false): string {

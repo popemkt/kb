@@ -31,7 +31,7 @@ export function SectionHeading({
   /** The tags every row of the section carries, said here once. */
   readonly tags?: readonly TagBadge[];
   /** How many the section holds, after its name: a number, or a short summary. */
-  readonly count?: number | string;
+  readonly count?: ReactNode;
   /** The section folds, by this line; closed, its heading is all it draws. */
   readonly disclosure?: SectionDisclosure;
   /** What can be done with the section's list (Open as query). */

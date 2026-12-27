@@ -4,8 +4,9 @@
  * marked; each other row has a dot for what it is now. Clicking a row opens
  * it in this tab, ⌘-click (Ctrl-click) in a new one. A row that cannot be
  * opened says why and offers Forget; re-pointing it is a field edit in the
- * home store. The list is read again whenever the page regains focus, since
- * the servers it reports start and stop outside this page.
+ * home store. The list is a reading of the server
+ * (`BrowserHost.serverReading`), read again as each is and whenever the page
+ * regains focus, since the servers it reports start and stop outside this page.
  *
  * A home store that cannot be read is said in the section and nothing else:
  * the page over the current root is untouched (DESIGN.md → Locations → A
@@ -44,17 +45,26 @@ function StatusDot({ status }: { readonly status: LocationRow["status"] }) {
   );
 }
 
-/** The listing, read now and again each time the page regains focus. */
+/** The listing, read now, as every reading of the server is, and each time the page regains focus. */
 function useListing(): { readonly listing: Listing; readonly reload: () => void } {
   const [listing, setListing] = useState<Listing>({ kind: "loading" });
-  const reload = useCallback(() => {
-    void listLocations(browserHost().invoke).then(setListing);
-  }, []);
+  const [reading] = useState(() =>
+    browserHost().serverReading(
+      () => listLocations(browserHost().invoke),
+      setListing,
+      ({ kind }) => kind === "failed",
+    ),
+  );
+  const reload = useCallback(() => void reading.ask(), [reading]);
   useEffect(() => {
     reload();
+    const stop = reading.follow();
     window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [reload]);
+    return () => {
+      stop();
+      window.removeEventListener("focus", reload);
+    };
+  }, [reading, reload]);
   return { listing, reload };
 }
 

@@ -230,7 +230,7 @@ export function nodeCommands(program: Command): void {
 
   program
     .command("rm")
-    .description("Delete a node")
+    .description("Delete a node, with everything under it")
     .argument("<id>", "node id")
     .option("--force", "allow deleting sys.* nodes", false)
     .action(

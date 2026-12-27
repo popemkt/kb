@@ -20,13 +20,14 @@ import {
   parseDay,
   pinnedFirst,
   templateFieldsOf,
+  type RefState,
   SYSTEM_IDS,
 } from "@kb/model";
 import { conditionGraph, conditionsMatcher, derivedWith } from "../query";
 import type { SortSpec, ViewFilter } from "@kb/views";
 import type { RowCondition } from "./frame-subject";
 import type { OutlineNode, PropValue } from "./types";
-import { nameIn, shownNode } from "./contextual-ref";
+import { refNameIn, refStateIn, shownNode } from "./contextual-ref";
 import { textOr } from "./text";
 import type { SchemaIndex } from "./schema";
 import { isFieldHidden } from "./field-visibility";
@@ -39,7 +40,7 @@ function propValueKey(v: PropValue, _schema: SchemaIndex): string {
 }
 
 function propValueLabel(v: PropValue, schema: SchemaIndex): string {
-  if (v.t === "ref") return textOr(nameIn(schema, v.v), v.v);
+  if (v.t === "ref") return refNameIn(schema, v.v);
   if (v.t === "bool") return v.v ? "true" : "false";
   return String(v.v);
 }
@@ -68,7 +69,7 @@ export interface TableColumnSpec {
 
 /** A field id paired with the label a column header shows. */
 function toColumnSpec(fieldId: string, schema: SchemaIndex): TableColumnSpec {
-  return { fieldId, label: textOr(nameIn(schema, fieldId), fieldId) };
+  return { fieldId, label: refNameIn(schema, fieldId) };
 }
 
 /**
@@ -252,6 +253,8 @@ export interface BoardColumn {
   /** The group's key, which a view's `collapsed` names it by (DESIGN-UI.md → Groups). */
   key: string;
   label: string;
+  /** Whether the node its value names is there (`RefName`); live where the value names none. */
+  state: RefState;
   /** Prop value for this column; null = "No <field>" empty column. */
   value: PropValue | null;
   nodes: OutlineNode[];
@@ -260,7 +263,13 @@ export interface BoardColumn {
 }
 
 function group(key: string, label: string, value: PropValue | null): BoardColumn {
-  return { key, label, value, nodes: [], collapsed: false };
+  return { key, label, state: "live", value, nodes: [], collapsed: false };
+}
+
+/** The group of the rows that hold `value`, named by it. */
+function valueGroup(value: PropValue, schema: SchemaIndex): BoardColumn {
+  const named = group(propValueKey(value, schema), propValueLabel(value, schema), value);
+  return value.t === "ref" ? { ...named, state: refStateIn(schema, value.v) } : named;
 }
 
 /**
@@ -280,15 +289,12 @@ export function groupChildrenForBoard(
   }
 
   const fieldNode = schema.get(groupFieldId);
-  const fieldLabel = textOr(nameIn(schema, groupFieldId), groupFieldId);
+  const fieldLabel = refNameIn(schema, groupFieldId);
   const options = new Map<string, BoardColumn>();
   if (declaresOptionSet(fieldNode)) {
     for (const optionId of fieldNode?.children ?? []) {
-      const value: PropValue = { t: "ref", v: optionId };
-      options.set(
-        propValueKey(value, schema),
-        group(propValueKey(value, schema), propValueLabel(value, schema), value),
-      );
+      const option = valueGroup({ t: "ref", v: optionId }, schema);
+      options.set(option.key, option);
     }
   }
   const others = new Map<string, BoardColumn>();
@@ -304,7 +310,7 @@ export function groupChildrenForBoard(
     const key = propValueKey(v, schema);
     let col = options.get(key) ?? others.get(key);
     if (!col) {
-      col = group(key, propValueLabel(v, schema), v);
+      col = valueGroup(v, schema);
       others.set(key, col);
     }
     col.nodes.push(child);
@@ -400,7 +406,7 @@ export function groupRowsByDay(
   shown: readonly string[],
   schema: SchemaIndex,
 ): BoardColumn[] {
-  const label = fieldId === null ? "date" : textOr(schema.get(fieldId)?.text, fieldId);
+  const label = fieldId === null ? "date" : refNameIn(schema, fieldId);
   const empty = group(EMPTY_GROUP_KEY, `No ${label}`, null);
   const byDay = new Map(
     shown.map((day) => {

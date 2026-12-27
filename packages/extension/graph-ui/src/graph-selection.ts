@@ -3,12 +3,12 @@
  * from a lens node. Lives beside the card that displays it rather than inside
  * it, so every renderer imports the shape from one place.
  */
-import type { LensNode } from "./graph-lens";
+import type { LensNode, LensTag } from "./graph-lens";
 
 export interface GraphSelection {
   nodeId: string;
   label: string;
-  tags: string[];
+  tags: LensTag[];
   degree: number;
 }
 

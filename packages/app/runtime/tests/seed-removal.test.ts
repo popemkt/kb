@@ -32,9 +32,7 @@ for (const backend of STORE_BACKENDS) {
         const editable = ctx.nodes.filter(({ id }) => !isSysPrefixed(id) && !placed.has(id));
         expect(editable.map(({ id }) => id)).toEqual(expect.arrayContaining(["pinned", "views"]));
         for (const { id } of editable) {
-          succeeded(
-            await invoke(ctx, { id: "node.delete", input: { id, descendants: "cascade" } }),
-          );
+          succeeded(await invoke(ctx, { id: "node.delete", input: { id } }));
         }
 
         const reopened = await openKb(root);

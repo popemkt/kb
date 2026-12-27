@@ -1,0 +1,8 @@
+{
+  "reason": "node.batch finds a virtual node (a saved query, read from its file) as each action alone does, so a batched delete of one is refused where it answered as done and wrote nothing (DESIGN.md → Batches of writes): the one lookup its calls read a node by, and the same one for what it deletes (88 bytes measured over the commit before).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 88
+    }
+  }
+}

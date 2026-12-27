@@ -98,11 +98,19 @@ const done = (): Promise<void> => Promise.resolve();
 const refused = (): Promise<boolean> => Promise.resolve(false);
 const none = (): Promise<string | null> => Promise.resolve(null);
 
-/** A stand-in has no connection to lose, so its readings are asked again only as its manifest is. */
+/**
+ * A stand-in has no connection to lose, so its readings are asked again only
+ * as its manifest is. As on the page, only the latest asking is published.
+ */
 const readingOf =
   (host: () => BrowserHost): BrowserHost["serverReading"] =>
   (read, publish) => {
-    const ask = () => read().then(publish);
+    let asked = 0;
+    const ask = async () => {
+      const mine = ++asked;
+      const answer = await read();
+      if (mine === asked) publish(answer);
+    };
     return { ask, follow: () => host().subscribeManifest(() => void ask()) };
   };
 

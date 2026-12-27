@@ -195,7 +195,7 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
       systemWrites: "system",
       lockBypass: "store.restore",
       expected,
-      restores: "state",
+      putsBack: "state",
     }).pipe(Effect.as(planned));
   });
   return {

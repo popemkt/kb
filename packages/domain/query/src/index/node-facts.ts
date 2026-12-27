@@ -22,6 +22,7 @@ import {
   type Value,
 } from "@kb/datalog";
 import { own, type KbNode, type NodeId } from "@kb/model";
+import { fieldAttr, fieldOf } from "../ir/kb-dialect.ts";
 import { derivedTargets, type DerivedRef } from "./derived.ts";
 import type { NodeChange, NodeTable } from "./node-table.ts";
 
@@ -314,10 +315,7 @@ function among(values: readonly Value[]): (v: Value) => boolean {
   return (v) => plain.has(v) || (Array.isArray(v) && includes(values, v));
 }
 
-/** A field's attribute, `:f/<field id>`. */
-const FIELD = ":f/";
-
-/** The attributes a node states itself, in the order a wildcard lists them; its fields are `:f/<id>`. */
+/** The attributes a node states itself, in the order a wildcard lists them, before its fields' ({@link fieldAttr}). */
 const STATED = [
   ":node/id",
   ":node/text",
@@ -366,16 +364,14 @@ export class NodeFacts implements Facts {
   attributes(): readonly string[] {
     const fields = new Set<string>();
     for (const { node } of this.#entities.values())
-      for (const field of Object.keys(node?.props ?? {})) fields.add(`${FIELD}${field}`);
+      for (const field of Object.keys(node?.props ?? {})) fields.add(fieldAttr(field));
     return [...STATED, ...this.#derived.map(({ attr }) => attr), ...fields];
   }
 
   /** Those of a node itself, then its fields by id. */
   attributesOf({ node }: NodeEntity): readonly string[] {
     if (node === undefined) return [];
-    const fields = Object.keys(node.props)
-      .toSorted()
-      .map((field) => `${FIELD}${field}`);
+    const fields = Object.keys(node.props).toSorted().map(fieldAttr);
     return [...STATED, ...this.#derived.map(({ attr }) => attr), ...fields];
   }
 
@@ -460,15 +456,15 @@ export class NodeFacts implements Facts {
 
   /** Whether a node holds at most one value of `attr`: its own columns, its children as one vector, a derived attribute that says so. */
   #holdsOne(attr: string): boolean {
-    if (attr.startsWith(FIELD) || attr === ":node/child" || attr === ":node/child-order")
+    if (fieldOf(attr) !== undefined || attr === ":node/child" || attr === ":node/child-order")
       return false;
     return this.#derived.find((each) => each.attr === attr)?.cardinality !== "many";
   }
 
   /** How a field's or a derived attribute's values are read off a node; an attribute nobody states has none. */
   #reader(attr: string): Reading {
-    if (attr.startsWith(FIELD)) {
-      const field = attr.slice(FIELD.length);
+    const field = fieldOf(attr);
+    if (field !== undefined) {
       return (node, e) => {
         const values = own(node.props, field);
         if (values === undefined) return NONE;

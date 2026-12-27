@@ -4,7 +4,7 @@
  * extraction: the graph page draws it, and it answers the kit's
  * `NodeLinkGraphService` for any other half that reads the graph (the lab).
  */
-import type { NodeProps } from "@kb/model";
+import type { NodeProps, RefState } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
 import {
   collectEdges,
@@ -31,11 +31,15 @@ import {
   queryFamilyViewNodes,
   tagColorOf,
   tagPalette,
+  type TagBadge,
   type TagPalette,
   UNTAGGED_COLOR,
 } from "@kb/ui-sdk";
-import { nodeName, SYSTEM_IDS } from "@kb/model";
+import { chipTagsOf, refName, refStateOf, SYSTEM_IDS } from "@kb/model";
 import { pictureOf } from "./graph-picture";
+
+/** A tag a graph node wears, as its card says it. */
+export type LensTag = Pick<TagBadge, "id" | "name" | "state">;
 
 /**
  * A node as the graph draws it: the kit's node-link node (`NodeLinkNode`),
@@ -46,11 +50,13 @@ export interface LensNode extends NodeLinkNode {
   size: number;
   /** Human presentation of the cluster identity, resolved before renderer projection. */
   clusterLabel?: string;
-  tags: string[];
-  tagIds?: string[];
+  /** Of the node its cluster is of; absent for a cluster that is of none, as `colorState` is. */
+  clusterState?: RefState;
+  tags: LensTag[];
   weight?: number;
   colorKey?: string;
   colorLabel?: string;
+  colorState?: RefState;
   /** The bullet the outline draws for this node, where a renderer draws it so (`lib/bullet-mode`). */
   bullet?: BulletAppearance;
 }
@@ -69,33 +75,26 @@ export interface GraphLens extends NodeLinkGraph {
   queryError: string | null;
 }
 
-function isTagNode(node: WireNode | undefined): boolean {
-  if (!node) return false;
-  const types = node.props[SYSTEM_IDS.typeField] ?? [];
-  return types.some((v) => v.t === "ref" && v.v === SYSTEM_IDS.tag);
-}
-
-/** A node's name in the workspace graph (`nodeName`), Untitled when it has none. */
+/** What a node is called in the workspace graph (`refName`). */
 function nameOf(id: string, byId: Map<string, WireNode>): string {
-  return nodeName(id, (ref) => byId.get(ref)) || "Untitled";
+  return refName(id, (ref) => byId.get(ref));
 }
 
-/** First content tag (skips sys.tag / sys.field type markers). */
-/** `byId` is the whole workspace graph, so the default palette is its palette. */
+/**
+ * The tag a node is grouped and coloured by: the first its chips show
+ * (`chipTagsOf`) that is there, else the first, which is gone and gives it no
+ * colour. `byId` is the whole workspace graph, so the default palette is its
+ * palette.
+ */
 export function firstTagOf(
   wire: WireNode,
   byId: Map<string, WireNode>,
   palette: TagPalette = tagPalette(byId),
 ): { id: string; color: string } | null {
-  const types = wire.props[SYSTEM_IDS.typeField] ?? [];
-  for (const pv of types) {
-    if (pv.t !== "ref") continue;
-    if (pv.v === SYSTEM_IDS.tag || pv.v === SYSTEM_IDS.field) continue;
-    const target = byId.get(pv.v);
-    if (!isTagNode(target)) continue;
-    return { id: pv.v, color: tagColorOf(pv.v, palette) };
-  }
-  return null;
+  const tags = chipTagsOf(wire, (ref) => byId.get(ref));
+  const id = tags.find((tag) => byId.has(tag)) ?? tags[0];
+  if (id === undefined) return null;
+  return { id, color: tagColorOf(id, palette) || UNTAGGED_COLOR };
 }
 
 /**
@@ -156,6 +155,8 @@ export function buildParentMap(
 interface LensCluster {
   key: string;
   label: string;
+  /** Of the node it is of; absent for one that is of none. */
+  state?: RefState;
 }
 
 function resolveCluster(
@@ -169,6 +170,7 @@ function resolveCluster(
   const node = (id: string): LensCluster => ({
     key: id,
     label: nameOf(id, byId),
+    state: refStateOf(id, (ref) => byId.get(ref)),
   });
   const mode = (clusterBy || DEFAULT_CLUSTER_BY).trim();
   if (mode === "tag") {
@@ -403,18 +405,13 @@ export function extractLensGraph(
       .map((value) => (value.t === "ref" ? nameOf(value.v, byId) : String(value.v)))
       .filter(Boolean)
       .join(", ");
-    const wireTags: string[] = [];
-    const tagIds: string[] = [];
-    const types = wire.props[SYSTEM_IDS.typeField] ?? [];
-    for (const pv of types) {
-      if (pv.t === "ref") {
-        const target = byId.get(pv.v);
-        if (target && isTagNode(target)) {
-          wireTags.push(nameOf(target.id, byId));
-          tagIds.push(target.id);
-        }
-      }
-    }
+    const tags = chipTagsOf(wire, (ref) => byId.get(ref)).map(
+      (tag): LensTag => ({
+        id: tag,
+        name: nameOf(tag, byId),
+        state: refStateOf(tag, (ref) => byId.get(ref)),
+      }),
+    );
     nodes.push({
       id,
       label: label || nameOf(id, byId),
@@ -423,10 +420,11 @@ export function extractLensGraph(
       weight,
       colorKey: category.key,
       colorLabel: category.label,
+      ...(category.state !== undefined && { colorState: category.state }),
       clusterKey: cluster.key,
       clusterLabel: cluster.label,
-      tags: wireTags,
-      tagIds,
+      ...(cluster.state !== undefined && { clusterState: cluster.state }),
+      tags,
       degree: degrees.get(id) ?? 0,
     });
   }

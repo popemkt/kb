@@ -1,0 +1,6 @@
+{
+  "reason": "An export writes a deleted field by its id, because the word \"deleted\" would be read back as a field of that name and two such fields would become one. The projection the command exports with asks for it (29 bytes).",
+  "raise": {
+    "cli-closure": { "bytes": 29 }
+  }
+}

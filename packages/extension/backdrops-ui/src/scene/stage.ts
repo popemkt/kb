@@ -7,9 +7,8 @@
  * that lowers detail before a busy page feels the scene. It knows nothing of
  * bats, and a composition (`composition.ts`) knows nothing of the clock.
  */
-import { meterFrames, type PointerSource } from "@kb/appearance-kit";
+import { meterFrames, watchPlayback, type PointerSource } from "@kb/appearance-kit";
 import type { BackdropBudget } from "@kb/ui-sdk";
-import { watchPlayback } from "../playback.ts";
 import type { Composition, SceneConfig } from "./composition.ts";
 import { clamp } from "./math.ts";
 import { sceneClock } from "./clock.ts";
@@ -117,7 +116,7 @@ export function createStage(
     configure();
   });
   observer.observe(canvas);
-  const watch = watchPlayback(canvas, options.reducedMotion, play);
+  const watch = watchPlayback(canvas, play, options.reducedMotion);
   play(watch.playing());
 
   return {
