@@ -6208,9 +6208,12 @@ the write a caller most needs to name on its own: a guard matches an action
 by its id ([Action registry](#action-registry) → Interception).
 
 A node is deleted with everything under it, and every parent lets go of it.
-What should stay is moved out first. One planner says what that writes
-(`planRemoval`), for the action, for a call of it in a batch, and for the
-node a `node.merge` takes in, whose children have gone to the other by then.
+What should stay is moved out first. The answer is `{id, outcome}`:
+`deleted`, or `absent` when there was no such node, and then nothing is
+written. A delete made twice is therefore no failure. One planner says what a
+removal writes (`planRemoval`), for the action, for a call of it in a batch,
+and for the node a `node.merge` takes in, whose children have gone to the
+other by then.
 
 ### Conditional text edits
 

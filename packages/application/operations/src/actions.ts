@@ -114,7 +114,8 @@ export const nodeUpdateDef = {
 export const nodeDeleteDef = {
   id: "node.delete",
   title: "Delete node",
-  description: "Delete a node, with everything under it",
+  description:
+    "Delete a node, with everything under it. The answer's outcome is deleted, or absent when there was no such node.",
   mode: { kind: "write" } as const,
   targets: ["id"],
   inputSchema: z.object({
@@ -124,7 +125,7 @@ export const nodeDeleteDef = {
   }),
   outputSchema: z.object({
     id: z.string(),
-    deleted: z.literal(true),
+    outcome: z.enum(["deleted", "absent"]),
   }),
 } satisfies ActionDefinition;
 
@@ -471,6 +472,9 @@ export interface PlannedNodeWrite {
   readonly deletes: NodeId[];
 }
 
+/** What a removal writes, and what became of the node: `absent` when there was none. */
+type Removal = PlannedNodeWrite & Pick<z.infer<typeof nodeDeleteDef.outputSchema>, "outcome">;
+
 /**
  * What taking `node` out of `stored` writes, stated once for every action
  * that does (`node.delete`, a batch of it, and the node a `node.merge` takes
@@ -478,26 +482,27 @@ export interface PlannedNodeWrite {
  * is given as it stands when it goes, since a merge has given its children
  * away by then; without one there is nothing to write.
  */
-export function planRemoval(
-  stored: StoredGraph,
-  node: KbNode | undefined,
-  at: string,
-): PlannedNodeWrite {
-  if (node === undefined) return { upserts: [], deletes: [] };
-  return { upserts: detachFromParents(stored, node.id, at), deletes: subtreeIds(stored, node) };
+export function planRemoval(stored: StoredGraph, node: KbNode | undefined, at: string): Removal {
+  if (node === undefined) return { outcome: "absent", upserts: [], deletes: [] };
+  return {
+    outcome: "deleted",
+    upserts: detachFromParents(stored, node.id, at),
+    deletes: subtreeIds(stored, node),
+  };
 }
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   input: z.infer<typeof nodeDeleteDef.inputSchema>,
-): Effect.fn.Return<{ id: string; deleted: true }, DomainError, KbWriteEnv> {
+): Effect.fn.Return<z.infer<typeof nodeDeleteDef.outputSchema>, DomainError, KbWriteEnv> {
   const ctx = yield* KbCtx;
   const at = yield* currentIso;
-  yield* persistPlannedEffect(
+  const planned = yield* persistPlannedEffect(
     ctx,
     (stored) => Effect.succeed(planRemoval(stored, nodeById(ctx, input.id), at)),
     forcedBy(input),
   );
-  return { id: input.id, deleted: true };
+  const { outcome } = present(planned, "a removal always says what became of the node");
+  return { id: input.id, outcome };
 });
 
 /**
