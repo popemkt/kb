@@ -501,14 +501,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A touch gesture for a range that does not take the bullet's hold, which is the menu's and the drag's: a hold on the row's text, or a Select command in the row's menu after which a tap on another row moves the range's head (extendSelection).
 - **node** — `01M7CY02KHSSAAENWJ67EA1EPH`
 
-### GAP: a read of a SQLite store can fail with "database is locked" while another process closes it
-
-- **expected** — A read waits out the moment another process opens or closes the store, as a write already waits through takeWriteLock and as the store port promises for every backend.
-- **current** — Every handle uses busy_timeout = 0 and a read does not retry (packages/infrastructure/store-sqlite/src/connection.ts, peek), so a read that meets an exclusive lock fails at once. The likely holder is the last write connection checkpointing its WAL as it closes; that cause is inferred, not traced.
-- **impact** — location.list fails with "home store unreadable" now and then when a kb ui has just started on a SQLite home store. locations-contract.test.ts ("opening a closed root through the real serve") fails for it on a loaded host.
-- **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
-- **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
-
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
 - **expected** — A ref value's bullet expands the target's children inline under the field, the way a reference row's bullet expands its target.

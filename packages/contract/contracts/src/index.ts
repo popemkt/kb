@@ -301,6 +301,7 @@ export {
   WRITE_LOCK_RETRY,
   WRITE_LOCK_WAIT,
   takeWriteLock,
+  waitForLock,
   writeLockEnd,
 } from "./write-lock-wait.ts";
 

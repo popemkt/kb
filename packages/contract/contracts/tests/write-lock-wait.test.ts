@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { Clock, Duration, Effect, Fiber, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { takeWriteLock, WRITE_LOCK_WAIT, WriteLockDeadline, WriteLockTaken } from "../src/index.ts";
+import {
+  takeWriteLock,
+  waitForLock,
+  WRITE_LOCK_WAIT,
+  WriteLockDeadline,
+  WriteLockTaken,
+} from "../src/index.ts";
 
 test("lock attempts spend the caller's deadline across calls", () =>
   Effect.runPromise(
@@ -76,6 +82,28 @@ test("taking the lock tells WriteLockTaken, and a wait that expires does not", (
         );
         expect(expired).toMatchObject({ failure: "lock wait expired" });
         expect(told).toBe(1);
+      }),
+    ).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("a wait that takes no write lock tries until it gets through, and tells WriteLockTaken nothing", () =>
+  Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        let told = 0;
+        let tries = 0;
+        const read = waitForLock(
+          () => Effect.sync(() => ((tries += 1) < 3 ? Option.none() : Option.some("read"))),
+          Effect.fail("lock wait expired"),
+        ).pipe(
+          Effect.provideService(WriteLockTaken, () => {
+            told += 1;
+          }),
+        );
+        const waiting = yield* Effect.forkScoped(read, { startImmediately: true });
+        yield* TestClock.adjust(50);
+        expect(yield* Fiber.join(waiting)).toBe("read");
+        expect({ tries, told }).toEqual({ tries: 3, told: 0 });
       }),
     ).pipe(Effect.provide(TestClock.layer())),
   ));
