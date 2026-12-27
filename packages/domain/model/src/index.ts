@@ -31,10 +31,12 @@ export { documentTitle, parseBlocks, type Block, type BlockAlign } from "./block
 export {
   DELETED,
   markupWords,
+  mentionReading,
   nodeName,
   plainWords,
   refName,
   refStateOf,
+  type MentionReading,
   type RefForm,
   type RefState,
   UNTITLED,

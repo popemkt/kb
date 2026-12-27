@@ -171,9 +171,7 @@ export class GraphProjection {
   /** Each id named as a kind → what its chip says, or null where no chip shows it. */
   readonly #chips = new ReadMemo<Chip | null>(
     (id, nodeOf) =>
-      isChipTag(id, nodeOf)
-        ? { name: refName(id, undefined, nodeOf), state: refStateOf(id, nodeOf) }
-        : null,
+      isChipTag(id, nodeOf) ? { name: refName(id, nodeOf), state: refStateOf(id, nodeOf) } : null,
     (id) => this.#graph.get(id),
     (a, b) => a?.name === b?.name && a?.state === b?.state,
   );

@@ -27,9 +27,8 @@ import { conditionGraph, conditionsMatcher, derivedWith } from "../query";
 import type { SortSpec, ViewFilter } from "@kb/views";
 import type { RowCondition } from "./frame-subject";
 import type { OutlineNode, PropValue } from "./types";
-import { refNameIn, shownNode } from "./contextual-ref";
+import { refNameIn, refStateIn, shownNode } from "./contextual-ref";
 import { textOr } from "./text";
-import { refLookOf } from "./ref-look";
 import type { SchemaIndex } from "./schema";
 import { isFieldHidden } from "./field-visibility";
 
@@ -270,7 +269,7 @@ function group(key: string, label: string, value: PropValue | null): BoardColumn
 /** The group of the rows that hold `value`, named by it. */
 function valueGroup(value: PropValue, schema: SchemaIndex): BoardColumn {
   const named = group(propValueKey(value, schema), propValueLabel(value, schema), value);
-  return value.t === "ref" ? { ...named, state: refLookOf(schema).state(value.v) } : named;
+  return value.t === "ref" ? { ...named, state: refStateIn(schema, value.v) } : named;
 }
 
 /**

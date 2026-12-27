@@ -40,6 +40,7 @@ import {
   type ValueSurfaceProps,
   nameIn,
   refNameIn,
+  refStateIn,
   HANGING_GLYPH,
   useRowTab,
 } from "@kb/ui-sdk";
@@ -808,7 +809,7 @@ function GoneValue({
   const { schema } = context;
   return (
     <span className={cn(editableClass, "block cursor-text truncate")}>
-      <RefName name={textOr(display, refNameIn(schema, id))} state={refLookOf(schema).state(id)} />
+      <RefName name={textOr(display, refNameIn(schema, id))} state={refStateIn(schema, id)} />
     </span>
   );
 }

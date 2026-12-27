@@ -75,7 +75,7 @@ function NodeSearch({
                 onPicked();
               }}
             >
-              {refName(node.id, undefined, frame.node)}
+              {refName(node.id, frame.node)}
             </button>
           </li>
         ))}

@@ -35,8 +35,8 @@ import {
   type ChoiceMenuProps,
   cn,
   RefName,
-  refLookOf,
   refNameIn,
+  refStateIn,
   type PickerCandidate,
   usePageGraph,
   useRowTab,
@@ -424,7 +424,7 @@ function FilterSetting({
                   <RefName
                     key={piece.id}
                     name={piece.words}
-                    state={refLookOf(browserHost().schema()).state(piece.id)}
+                    state={refStateIn(browserHost().schema(), piece.id)}
                   />
                 ),
               )}

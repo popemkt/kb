@@ -66,11 +66,11 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
     document,
     // A deleted tag has no name to write, and `#deleted` would read back as a tag of that name.
     tags: chipTagsOf(shown, nodeOf).flatMap((tag) =>
-      refStateOf(tag, nodeOf) === "gone" ? [] : [refName(tag, undefined, nodeOf)],
+      refStateOf(tag, nodeOf) === "gone" ? [] : [refName(tag, nodeOf)],
     ),
     fields: drawn.map(([field, values]) => ({
       line: 0,
-      name: refName(field, undefined, nodeOf),
+      name: refName(field, nodeOf),
       values: values.map((value) => ({ line: 0, raw: valueSource(value) })),
     })),
   };

@@ -16,7 +16,7 @@ export function RefName({
 }: {
   /** What it reads as (`refNameIn`). */
   name: string;
-  /** `RefLook.state` of the node it names. */
+  /** The state of the node it names (`refStateIn`). */
   state: RefState;
   className?: string | undefined;
   /** An ink of its own, where the page's is not what it stands on: a canvas card's. */

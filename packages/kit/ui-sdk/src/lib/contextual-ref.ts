@@ -46,6 +46,8 @@ import {
   nodeTitleOf,
   plainWords,
   refName,
+  refStateOf,
+  type RefState,
   shownNodeOf,
 } from "@kb/model";
 
@@ -151,7 +153,12 @@ export function nameIn(schema: SchemaIndex, id: string): string {
  * field's label, a heading, a condition and a picker all read it.
  */
 export function refNameIn(schema: SchemaIndex, id: string): string {
-  return nameIn(schema, id) || refName(id, undefined, (other) => schema.get(other));
+  return nameIn(schema, id) || refName(id, (other) => schema.get(other));
+}
+
+/** The state of what a place in `schema` points at, which it draws the name in ({@link refNameIn}). */
+export function refStateIn(schema: SchemaIndex, id: string): RefState {
+  return refStateOf(id, (other) => schema.get(other));
 }
 
 /**

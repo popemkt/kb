@@ -17,7 +17,7 @@ import {
   parseInlineSource,
   type InlineSeg,
   type InlineSpan,
-  type RefState,
+  type MentionReading,
 } from "@kb/model";
 import { assetSrcUrl } from "./md-inline.ts";
 import { refStateLook } from "./ref-state.ts";
@@ -26,14 +26,20 @@ export const KB_REF_ATTR = "data-kb-ref";
 export const KB_REF_ID_ATTR = "data-kb-ref-id";
 
 /**
- * How a reference reads in the tree, by the id it points at. The graph is
+ * How a reference in text reads in the tree. The graph is
  * the surface's to read — this module knows none — so every surface hands
- * its look in (`refLookOf`, lib/tag-color.ts); a missing one is a compile
+ * its look in (`refLookOf`, lib/ref-look.ts); a missing one is a compile
  * error, not an unnamed or uncoloured ref.
  */
 export interface RefLook {
-  /** Whether the node it names is there to open (`refStateLook` draws it). */
-  readonly state: (id: string) => RefState;
+  /**
+   * What its pill says, and the state of what it names (`refStateLook` draws
+   * it): the reference as written, read by `@kb/model`'s `mentionReading`.
+   */
+  readonly read: (mention: {
+    readonly id: string;
+    readonly label: string | undefined;
+  }) => MentionReading;
   /**
    * The ink its label is drawn in, or null for the default link colour.
    * Links come in two kinds and the tree tells them apart: a reference is a
@@ -41,11 +47,6 @@ export interface RefLook {
    * the graph and wears the external-link mark (`.kb-md-link`, tokens.css).
    */
   readonly ink: (id: string) => string | null;
-  /**
-   * The words its pill shows, from its label as written (`@kb/model`'s
-   * `refName`: the label, else the target's name, else "deleted").
-   */
-  readonly name: (id: string, label: string | undefined) => string;
 }
 
 /** The custom property a reference's ink is carried in (`.kb-md-ref`, tokens.css). */
@@ -173,8 +174,7 @@ function spanNode(span: InlineSpan, refs: RefLook): MdNode {
   if (seg.t === "text") return seg.v;
   if (seg.t === "ref") {
     const color = refs.ink(seg.id);
-    const name = refs.name(seg.id, seg.label);
-    const state = refs.state(seg.id);
+    const { name, state } = refs.read(seg);
     const { attrs, said } = refStateLook(state, name);
     // With nothing to open it is no link, and a click on it is on the text.
     const opens: Readonly<Record<string, string>> =

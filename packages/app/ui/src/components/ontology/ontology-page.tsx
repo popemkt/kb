@@ -56,10 +56,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
   const onto = byId.get(ontologyId);
 
   // Reads the whole graph, so a node the scope leaves out is still named.
-  const labelFor = useCallback(
-    (id: string): string => refName(id, undefined, (ref) => byId.get(ref)),
-    [byId],
-  );
+  const labelFor = useCallback((id: string): string => refName(id, (ref) => byId.get(ref)), [byId]);
   const follow = useFollow();
   const schema = useSchema();
   const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref));

@@ -759,9 +759,8 @@ describe("node command palette", () => {
     dom.document.body.appendChild(editor as unknown as never);
     const draw = (text: string) =>
       renderInlineMarkdown(editor, text, {
-        state: () => "live",
+        read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
         ink: () => null,
-        name: (id, label) => label ?? id,
       });
     draw("Plain **node** here");
     const range = () => dom.document.getSelection().getRangeAt(0);

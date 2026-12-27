@@ -7,6 +7,7 @@ import {
   IndexedNodes,
   SYSTEM_IDS,
   markupWords,
+  mentionReading,
   nodeName,
   plainWords,
   refName,
@@ -54,24 +55,24 @@ const nodeOf = (id: string) => graph.get(id);
 
 describe("what a reference reads as", () => {
   test("its label, trimmed, when it has one", () => {
-    expect(refName("rob", " Robert ", nodeOf)).toBe("Robert");
-    expect(refName("gone", "Ghost", nodeOf)).toBe("Ghost");
+    expect(mentionReading({ id: "rob", label: " Robert " }, nodeOf).name).toBe("Robert");
+    expect(mentionReading({ id: GONE, label: "Ghost" }, nodeOf).name).toBe("Ghost");
   });
 
   test("else its target's name, in plain words", () => {
-    expect(refName("rob", undefined, nodeOf)).toBe("Rob");
-    expect(refName("rob", "  ", nodeOf)).toBe("Rob");
-    expect(refName("bold", undefined, nodeOf)).toBe("Bo b");
-    expect(refName("ann", undefined, nodeOf)).toBe("Ann (lead)");
+    expect(refName("rob", nodeOf)).toBe("Rob");
+    expect(mentionReading({ id: "rob", label: "  " }, nodeOf).name).toBe("Rob");
+    expect(refName("bold", nodeOf)).toBe("Bo b");
+    expect(refName("ann", nodeOf)).toBe("Ann (lead)");
   });
 
   test("deleted when the target is gone, Untitled when it has no words", () => {
-    expect(refName(GONE, undefined, nodeOf)).toBe("deleted");
-    expect(refName("empty", undefined, nodeOf)).toBe("Untitled");
+    expect(refName(GONE, nodeOf)).toBe("deleted");
+    expect(refName("empty", nodeOf)).toBe("Untitled");
   });
 
   test("a bare reference that comes back to itself ends at its id", () => {
-    expect(refName("loop", undefined, nodeOf)).toBe("see loop");
+    expect(refName("loop", nodeOf)).toBe("see loop");
   });
 });
 

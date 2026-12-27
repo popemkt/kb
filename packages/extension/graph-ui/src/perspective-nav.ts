@@ -7,6 +7,6 @@ import { listPerspectiveNodes } from "./graph-lens";
 export function listPerspectiveNavItems(run: EdnRunner, schema: SchemaIndex): SidebarNavItem[] {
   return listPerspectiveNodes(run, schema).map((n) => ({
     id: n.id,
-    label: refName(n.id, undefined, (id) => schema.get(id)),
+    label: refName(n.id, (id) => schema.get(id)),
   }));
 }

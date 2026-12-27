@@ -82,6 +82,6 @@ export function relationFieldsFor(
 ): RelationFieldChoice[] {
   return [...nodes.values()]
     .filter((node) => relationFieldFit(node, target, nodes, runQuery) === "fits")
-    .map((node) => ({ id: node.id, name: refName(node.id, undefined, (id) => nodes.get(id)) }))
+    .map((node) => ({ id: node.id, name: refName(node.id, (id) => nodes.get(id)) }))
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }

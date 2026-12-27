@@ -63,7 +63,7 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
   if (node === undefined) throw new Error("a write names its node before or after");
   const lookup: Lookup = (id) => (id === node.id ? node : nodeOf(id));
   const valued = (value: PropValue): WriteValue =>
-    value.t === "ref" ? { value, name: refName(value.v, undefined, lookup) } : { value };
+    value.t === "ref" ? { value, name: refName(value.v, lookup) } : { value };
   const childrenOf = (held: KbNode | undefined) =>
     (held?.children ?? []).map((child) => valued({ t: "ref", v: child }));
   const kind: WriteKind =
@@ -75,7 +75,7 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
   const fields = changedFields(before, after).map(
     (field): WritePart => ({
       part: field,
-      label: refName(field, undefined, lookup),
+      label: refName(field, lookup),
       before: (own(before?.props, field) ?? []).map(valued),
       after: (own(after?.props, field) ?? []).map(valued),
     }),

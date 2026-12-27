@@ -836,7 +836,7 @@ function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[
     .map((viewId) => ({
       hostId: targetId,
       viewId,
-      label: `Make default view: ${refName(viewId, undefined, nodeOf)}`,
+      label: `Make default view: ${refName(viewId, nodeOf)}`,
     }));
   const ofView = isViewNode(target)
     ? ctx.outline.wireNodes
@@ -844,7 +844,7 @@ function defaultViewCommands(ctx: CommandContext): readonly CommandRegistration[
         .map((host) => ({
           hostId: host.id,
           viewId: targetId,
-          label: `Make default view of ${refName(host.id, undefined, nodeOf)}`,
+          label: `Make default view of ${refName(host.id, nodeOf)}`,
         }))
     : [];
   return [...ofHost, ...ofView].map(

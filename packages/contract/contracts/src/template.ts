@@ -1,5 +1,5 @@
 import { Context } from "effect";
-import { refName, replaceMentions, type KbNode, type NodeId } from "@kb/model";
+import { mentionReading, replaceMentions, type KbNode, type NodeId } from "@kb/model";
 
 /**
  * Render templates: named functions (query rows → markdown). No
@@ -23,12 +23,15 @@ export type TemplateFn = (rows: unknown[][], ctx: TemplateContext) => string;
  * Render-backbone text helper. Templates themselves are policy and live in
  * extensions; resolving `[[id|label]]` mentions against the graph is
  * mechanism, so it ships beside {@link TemplateContext} and is offered to
- * template authors. `text` as markdown with each reference read as `refName`
- * says (DESIGN.md → Display text). The rest of the markup stays, since a
+ * template authors. `text` as markdown with each reference read as
+ * `mentionReading` says (DESIGN.md → Display text). The rest of the markup stays, since a
  * template writes markdown.
  */
 export function renderText(text: string, ctx: TemplateContext): string {
-  return replaceMentions(text, ({ id, label }) => refName(id, label, (ref) => ctx.nodes.get(ref)));
+  return replaceMentions(
+    text,
+    (mention) => mentionReading(mention, (ref) => ctx.nodes.get(ref)).name,
+  );
 }
 
 /** `text` as one markdown table cell's: on one line, with each `|`, which would end the cell, escaped. */

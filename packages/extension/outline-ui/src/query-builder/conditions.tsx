@@ -16,8 +16,8 @@ import { declaresOptionSet, pinnedFirst, templateFieldsOf, SYSTEM_IDS } from "@k
 import type { ConditionEdge, ConditionRow } from "@kb/query";
 import {
   RefName,
-  refLookOf,
   refNameIn,
+  refStateIn,
   cn,
   formatPropValue,
   type GraphRead,
@@ -137,7 +137,7 @@ function subjectCandidates(builder: Builder): PickerCandidate[] {
 
 /** The node `id` names, as a slot that points at it draws it. */
 function Named({ read, id }: { read: GraphRead; id: string }) {
-  return <RefName name={refNameIn(read.schema, id)} state={refLookOf(read.schema).state(id)} />;
+  return <RefName name={refNameIn(read.schema, id)} state={refStateIn(read.schema, id)} />;
 }
 
 /** A given text as a slot names it: an empty one is `""`, so it reads as the value it is. */
@@ -476,7 +476,7 @@ function TagSlot({
   const { read, wireNodes } = builder;
   const candidates = useMemo(() => nodesOfKind(wireNodes, SYSTEM_IDS.tag), [wireNodes]);
   const name = operandLabel(given, refNameIn(read.schema, row.tag));
-  const state = refLookOf(read.schema).state(row.tag);
+  const state = refStateIn(read.schema, row.tag);
   const color = state === "gone" ? "" : tagColorOf(row.tag, tagPalette(wireNodes));
   return (
     <ChoiceSlot

@@ -83,7 +83,7 @@ function isTagNode(node: WireNode | undefined): boolean {
 
 /** What a node is called in the workspace graph (`refName`). */
 function nameOf(id: string, byId: Map<string, WireNode>): string {
-  return refName(id, undefined, (ref) => byId.get(ref));
+  return refName(id, (ref) => byId.get(ref));
 }
 
 /** First content tag (skips sys.tag / sys.field type markers). */

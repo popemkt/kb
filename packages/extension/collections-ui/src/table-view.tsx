@@ -21,7 +21,7 @@ import {
   pressKeepsKeyboard,
   type SchemaIndex,
   RefName,
-  refLookOf,
+  refStateIn,
   resolveRowChrome,
   resolveTableColumns,
   shownNode,
@@ -200,7 +200,7 @@ export function TableView({
                 onSort={handleHeaderSortClick}
                 onResize={handleResizeStart}
                 label={col.label}
-                state={refLookOf(schema).state(col.fieldId)}
+                state={refStateIn(schema, col.fieldId)}
               />
             ))}
           </tr>

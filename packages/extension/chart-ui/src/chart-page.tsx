@@ -19,8 +19,8 @@ import {
   useAppearance,
   nameIn,
   RefName,
-  refLookOf,
   refNameIn,
+  refStateIn,
   useNode,
   usePane,
   WorkspaceState,
@@ -116,7 +116,7 @@ export function ChartPage({ params, host }: ViewProps<ChartParams>) {
         <h2 className="min-w-0 truncate text-ui font-medium text-foreground">
           <RefName
             name={viewName || label}
-            state={named === undefined ? "live" : refLookOf(schema).state(named)}
+            state={named === undefined ? "live" : refStateIn(schema, named)}
           />
         </h2>
         {data.kind === "rows" ? (

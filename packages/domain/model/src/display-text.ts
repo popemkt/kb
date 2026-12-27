@@ -13,8 +13,9 @@
  *   string fits: a breadcrumb, a tab, a list, a picker, a label, a tooltip,
  *   a toast.
  *
- * Both readings name a reference the same way, by {@link refName}. So a
- * pill and the words beside it never disagree about what a reference says.
+ * Both readings name a reference the same way, by {@link mentionReading},
+ * and a place that stores one by {@link refName}. So a pill and the words
+ * beside it never disagree about what a reference says.
  * Text written out of kb names a reference in one of three forms
  * ({@link RefForm}), which the markup-keeping reading ({@link markupWords})
  * and the plain one take.
@@ -47,25 +48,49 @@ export function refStateOf(id: NodeId, nodeOf: (id: NodeId) => unknown): RefStat
 }
 
 /**
- * What a reference reads as: its label, when it has one; else the name of
- * the node it names; else, that node gone, {@link DELETED}. A target that
- * has no id's shape was typed as words (`[[Reading list]]`), so with no such
- * node it reads as them. A target with no words reads as {@link UNTITLED},
- * and a bare reference that comes back to itself through its target's text
- * reads as its id.
+ * What a reference to `id` reads as: the name of the node it names; else,
+ * that node gone, {@link DELETED}. A target that has no id's shape was
+ * typed as words (`[[Reading list]]`), so with no such node it reads as
+ * them. A target with no words reads as {@link UNTITLED}, and a reference
+ * that comes back to itself through its target's text reads as its id.
  */
 export function refName(
   id: NodeId,
-  label: string | undefined,
   nodeOf: DisplayLookup,
   seen: ReadonlySet<NodeId> = new Set(),
 ): string {
-  const written = label?.trim() ?? "";
-  if (written !== "") return written;
   const target = nodeOf(id);
   if (target === undefined) return isNodeIdShaped(id) ? DELETED : id;
   if (seen.has(id)) return id;
   return wordsOf(nodeTitleOf(id, target, nodeOf), nodeOf, new Set([...seen, id])) || UNTITLED;
+}
+
+/** A reference as text writes it, `[[id|label]]`: a parsed segment, or a token's span. */
+interface Mention {
+  readonly id: NodeId;
+  readonly label: string | undefined;
+}
+
+/** What a reference written in text says, and the state of what it names. */
+export interface MentionReading {
+  readonly name: string;
+  readonly state: RefState;
+}
+
+/**
+ * What a reference written in text reads as: its label, when it has one,
+ * else what {@link refName} says of its target.
+ */
+export function mentionReading(
+  { id, label }: Mention,
+  nodeOf: DisplayLookup,
+  seen: ReadonlySet<NodeId> = new Set(),
+): MentionReading {
+  const written = label?.trim() ?? "";
+  return {
+    name: written === "" ? refName(id, nodeOf, seen) : written,
+    state: refStateOf(id, nodeOf),
+  };
 }
 
 /**
@@ -86,11 +111,10 @@ function refWritten(
   seen: ReadonlySet<NodeId>,
 ): string {
   if (form === "id") return span.open;
-  const { id, label } = span.seg;
-  const words = refName(id, label, nodeOf, seen);
+  const { name, state } = mentionReading(span.seg, nodeOf, seen);
   // With no name left, the word that says so is no page to link to.
-  const nameless = words === DELETED && refStateOf(id, nodeOf) === "gone";
-  return form === "link" && !nameless && !NOT_IN_LINK.test(words) ? `[[${words}]]` : words;
+  const nameless = name === DELETED && state === "gone";
+  return form === "link" && !nameless && !NOT_IN_LINK.test(name) ? `[[${name}]]` : name;
 }
 
 const isRef = (span: InlineSpan): span is InlineSpan & { readonly seg: { readonly t: "ref" } } =>
@@ -109,7 +133,7 @@ function segmentWords(seg: InlineSeg, nodeOf: DisplayLookup, seen: ReadonlySet<N
     case "media":
       return seg.alt;
     case "ref":
-      return refName(seg.id, seg.label, nodeOf, seen);
+      return mentionReading(seg, nodeOf, seen).name;
     default: {
       const unhandled: never = seg;
       throw new Error(`unhandled inline segment: ${JSON.stringify(unhandled)}`);
@@ -137,7 +161,7 @@ function wordsOf(
 /**
  * `text` as plain words: what a person reads in it, with no markup. Text
  * and emphasis read as their words, code as its content, a link as its
- * label, media as its alt text, and a reference as {@link refName} says.
+ * label, media as its alt text, and a reference as {@link mentionReading} says.
  * Runs of whitespace, line breaks included, read as one space. Text
  * written out of kb may name its references in another `form`.
  */

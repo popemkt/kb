@@ -85,8 +85,7 @@ function WayIn({
   readonly frame: ComposerFrame;
 }) {
   const { blurb, steps, reads, writes } = workflow.workflow;
-  const tags = (ids: readonly string[]) =>
-    ids.map((id) => refName(id, undefined, frame.node)).join(", ");
+  const tags = (ids: readonly string[]) => ids.map((id) => refName(id, frame.node)).join(", ");
   const touches = `Reads ${tags(reads)}; makes ${tags(writes)}`;
   return (
     <button

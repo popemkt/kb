@@ -1511,8 +1511,8 @@ the graph and wears the external-link mark after its label
 the editor serializes or a caret offset counts). After, not before, so a row
 or a value that starts with a link starts its words on the text column
 ([Outline layout](#outline-layout)). The kind is decided once, in
-the inline tree: `inlineNodes(text, refs)` takes a `RefLook` — a reference's
-state, its ink and its name, by the id it points at — from the surface,
+the inline tree: `inlineNodes(text, refs)` takes a `RefLook` — what a reference
+says, the state of what it names, and its ink — from the surface,
 because `lib/md-edit.ts` knows no graph, and carries the ink on the reference
 as the `--kb-ref-ink` custom property. Every surface passes the one its
 schema gives (`refLookOf`); a missing one is a compile error, not an
@@ -2286,7 +2286,7 @@ reference open. It is the tab's alone too, and is opened again when the
 reference is.
 
 **Remove reference…** (⌘K, the node menu's make group) turns a reference
-in the row's text back into plain text, as `refName` reads it (DESIGN.md
+in the row's text back into plain text, as `mentionReading` reads it (DESIGN.md
 → Display text): its label, else the target's name. It is a step that lists the text's references, and
 a pick turns every reference to that node in the text back, in one text
 write that is one undo step (`setNodeText`, below). Both steps are offered
@@ -2314,10 +2314,10 @@ out: a value, a tag or a pin that is there is drawn.
 
 - **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live` or
   `gone`, asked of the graph by id (`refStateOf`) at the one place that reads
-  it for a surface (`RefLook.state`, a `TagBadge`'s, a pin's, a board
+  it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a board
   column's, a graph node's cluster). A surface is handed the state and tests
   it for `gone`; it never looks the node up to decide. The words are
-  `refName`'s (DESIGN.md → Display text).
+  `refName`'s, or `mentionReading`'s for one written in text (DESIGN.md → Display text).
 - **The look is one function**, `refStateLook` (`lib/ref-state.ts`). The
   inline tree draws a pill with it, and every surface that draws a name
   itself does so through `RefName`: a value, a tag's chip, a field's label, a
@@ -5570,7 +5570,7 @@ until "Save workspace".
   plain reading (`rowName`, `nameIn`): a crumb, a pane's title and the
   tab's (`{name} — kb`, the focused pane's), Recent and Pinned, a ⌘K row, a
   picker's row, a ref value's label, a tag, option or field name, a
-  graph or canvas label, a toast. A `[[ref]]` pill reads as `refName` says:
+  graph or canvas label, a toast. A `[[ref]]` pill reads as `mentionReading` says:
   the label written into the text, else its target's name, else (its
   target deleted) the word "deleted". A label the picker writes is the plain name it
   offered. Editing the row or the title shows the stored text, the

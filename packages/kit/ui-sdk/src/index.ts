@@ -232,6 +232,7 @@ export {
   rowName,
   nameIn,
   refNameIn,
+  refStateIn,
   rowTextOf,
   rowTextReadOnlyReason,
   shownNode,

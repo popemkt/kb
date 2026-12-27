@@ -6,7 +6,7 @@
  * names them.
  */
 import { ArrowsOutLineVerticalIcon, LinkBreakIcon } from "@phosphor-icons/react";
-import { mentionSpans, nodeName, refName, replaceMentions } from "@kb/model";
+import { mentionReading, mentionSpans, nodeName, replaceMentions } from "@kb/model";
 import {
   browserHost,
   type NodeMap,
@@ -85,7 +85,7 @@ export const removeReference: PaletteStep = {
     if (text === undefined) return;
     const next = replaceMentions(text.text, (span) =>
       span.id === pickedId
-        ? refName(span.id, span.label, (ref) => nodes.get(ref))
+        ? mentionReading(span, (ref) => nodes.get(ref)).name
         : text.text.slice(span.start, span.end),
     );
     // A command's write, not a keystroke's: one undo step (`setNodeText`).

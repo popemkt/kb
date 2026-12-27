@@ -12,9 +12,8 @@ import { documentNodes, MD_FROM_ATTR } from "./md-blocks";
 import type { RefLook } from "./md-edit";
 
 const PLAIN_INK: RefLook = {
-  state: () => "live",
+  read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
   ink: () => null,
-  name: (id, label) => label ?? id,
 };
 
 const LESSON = [

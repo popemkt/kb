@@ -27,16 +27,14 @@ import { InlineMarkdown } from "../components/md-view";
 
 /** No graph behind the text: every reference keeps the default link colour, named by its label, else its id. */
 const PLAIN_INK: RefLook = {
-  state: () => "live",
+  read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
   ink: () => null,
-  name: (id, label) => label ?? id,
 };
 
 /** One tagged target, `n.tagged`, inked red. */
 const TAGGED_RED: RefLook = {
-  state: () => "live",
+  read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
   ink: (id) => (id === "n.tagged" ? "red" : null),
-  name: (id, label) => label ?? id,
 };
 
 /** The ink each reference under `root` carries, in order. */

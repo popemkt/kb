@@ -197,7 +197,7 @@ export function hopLabelsOf(nodes: readonly LensSource[]): HopLabels {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const nodeOf = (id: string) => byId.get(id);
   return {
-    textOf: (id) => refName(id, undefined, nodeOf),
+    textOf: (id) => refName(id, nodeOf),
     relationOf: (fieldId) => ({
       label: nodeName(fieldId, nodeOf) || "Unnamed field",
       inverse: relationInverseOf(byId.get(fieldId)),

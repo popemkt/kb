@@ -1350,7 +1350,8 @@ sys.extension.<name>` answers it.
     picker), a graph or canvas label, a tooltip, a toast, an accessible
     name.
 
-  A reference reads the same in both (`refName`). It reads as its label,
+  A reference reads the same in both (`mentionReading`), and where a node
+  stores one as a value, a tag or a field, `refName` says it. It reads as its label,
   trimmed, when it has one; else as its target's name (the target's own
   plain reading); else, its target deleted (`refStateOf` says `gone`), as
   the word "deleted". A target with no id's shape (`isNodeIdShaped`) was
@@ -1369,7 +1370,7 @@ sys.extension.<name>` answers it.
   names a node, so markup and ids stay intact.
 
   Text written out of kb names a reference in one of three forms
-  (`RefForm`): its words (`label`, `refName`), a `[[words]]` link
+  (`RefForm`): its words (`label`, `mentionReading`), a `[[words]]` link
   (`link`; words holding `[`, `]` or `|` cannot sit in one and are written
   as words, and so is "deleted", which names no page), or its token as stored
   (`id`). A tag that is deleted is left out of an export's tags, since its
