@@ -240,6 +240,10 @@ export async function mountBackdrop(
         backdrop,
         relayout,
         frame: (dt: number) => {
+          // The meter reads the previous frame. A quality change can resize
+          // and clear a target, so lay out before drawing any pass the stage
+          // will sample this frame.
+          if (dt > 0) measure(dt);
           const at = init.pointer.now();
           if (at === null) reactions.clearPointer();
           else reactions.setPointer(at.x, at.y);
@@ -248,7 +252,6 @@ export async function mountBackdrop(
           // What a spec reads to see the scene carry on (`clock`), never start over.
           canvas.dataset.clock = clock.elapsed().toFixed(3);
           backdrop.frame(moved, reactions);
-          if (dt > 0) measure(dt);
           return true;
         },
         resize: (w: number, h: number) => {
