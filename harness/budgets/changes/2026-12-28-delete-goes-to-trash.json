@@ -1,11 +1,11 @@
 {
-  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval). It is a module beside the one that plans an add and a move. What a row was made with is said in one shape, its text and its values (Made).",
+  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval). It is a module beside the one that plans an add and a move. What a row was made with is said in one shape, its text and its values (Made). The page finds what names a node it is about to take back with the reader a merge of two clones uses (writtenIn).",
   "raise": {
     "surface": {
-      "@kb/model": 3
+      "@kb/model": 5
     },
     "cli-closure": {
-      "bytes": 101,
+      "bytes": 115,
       "modules": 1
     }
   }

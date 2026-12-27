@@ -199,6 +199,7 @@ export {
 } from "./trash.ts";
 export type { JudgedWrite, TrashProvenance } from "./trash.ts";
 export { planRemoval, type Removal } from "./removal.ts";
+export { writtenIn, type Written } from "./written.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
   isA,
