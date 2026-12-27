@@ -22,5 +22,12 @@ export const KB_DIALECT: Dialect = {
   listing: { member: ":node/child", place: ":node/child-order" },
 };
 
+/** The attribute a query reads a field's values by: `:f/<field id>`. */
+export const fieldAttr = (field: string): `:f/${string}` => `:f/${field}`;
+
+/** The field whose values `attr` reads, or undefined for an attribute of no field. */
+export const fieldOf = (attr: string): string | undefined =>
+  attr.startsWith(":f/") ? attr.slice(":f/".length) : undefined;
+
 /** A stored query of kb's as the IR; `raw` where it is outside what the IR covers. */
 export const parseEdn = (edn: string): Ir => parse(edn, KB_DIALECT);
