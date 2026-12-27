@@ -497,9 +497,11 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
   const refusals: Readonly<Record<string, unknown>> = {
     system: { code: "forbidden", rule: "delete" },
     lock: { code: "forbidden", rule: "kept", part: "delete" },
+    script: { code: "forbidden", outside: expect.any(Array) },
     control: { code: "forbidden" },
   };
   const person = null;
+  const script = running({ subject: id("subject") });
   const rival = running({ family: "rival" });
   const holder = running({ family: HOLDER });
   const cases: readonly {
@@ -513,6 +515,8 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
     { takes: id("locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("over-locked"), by: person, refused: "lock", forced: "lock" },
     { takes: id("lock"), by: rival, refused: "control", forced: "control" },
+    { takes: id("outside"), by: script, refused: "script", forced: "script" },
+    { takes: id("inside"), by: script },
     { takes: id("locked"), by: holder },
     { takes: id("outside"), by: person },
   ];
@@ -543,14 +547,6 @@ const aMoveIntoTrashIsARemoval = Effect.fn("trashContract.removal")(function* (w
       else expect([takes, trashed]).toMatchObject([takes, refusals[reason]]);
     }
   }
-  // A script deletes what its subject holds, and names no place outside it, which Trash is.
-  const script = running({ subject: id("subject") });
-  const inTrash = world.movedTx(id("inside"), trash);
-  expect(yield* verdictOf(world.write(inTrash, {}, script))).toMatchObject({
-    code: "forbidden",
-    outside: [trash],
-  });
-  expect(yield* verdictOf(world.write(deletedTx(id("inside")), {}, script))).toBe("lands");
   // An action and a batch are judged the same way.
   const move = { id: `sys.${run}.one`, parent: trash };
   for (const invocation of [

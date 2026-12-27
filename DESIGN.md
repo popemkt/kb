@@ -1755,11 +1755,9 @@ values.
   what it deletes, and what was outside Trash and is in it after the write,
   each with everything under it. Every rule about a removal is asked of that,
   as a `judgedWrite` (the nodes a write writes, and those it removes): the
-  write protection of `sys.*` nodes, locks and lock controls. So what may not
-  be deleted may not be put in Trash, for the same
-  reason and past the same `--force`. A script puts nothing in Trash:
-  `sys.trash` is a place outside its subject, as any other is
-  ([Grants](#grants-and-the-script-actor)).
+  write protection of `sys.*` nodes, locks and lock controls, and a script's
+  reach. So what may not be deleted may not be put in Trash, for the same
+  reason and past the same `--force`.
 - **Trash itself is never removed**: `sys.trash` is neither deleted nor put in
   Trash, and `--force` does not change that (`keptTxRefusal` in
   `@kb/operations`, which also asks the locks).
@@ -8224,7 +8222,8 @@ is `@kb/sandbox` (`packages/contract/sandbox`); the engines are
   only where it starts; the bound holds on what it does, in three places:
   - **What it writes**, at the commit (`persistEffect` asks
     `scriptWriteRefusal`), which every write passes whichever action
-    planned it: each node the transaction deletes, and each it writes as it
+    planned it: each node the transaction removes ([Removal](#removal); where
+    one put in Trash goes is not asked), and each it writes as it
     was and as it will be, is the subject or under it, and so is each node a
     written node comes to point at (`KbIndex.referencesOf`: a child, a ref
     value, a `[[id]]` token, a canvas card — every carrier of the reference

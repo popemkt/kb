@@ -496,6 +496,44 @@ const aStaleViewLosesNothing = Effect.fn("trashContract.stale")(function* (world
 /** A checkbox, as a write takes its value. */
 const flag = (field: NodeId, v: boolean) => [{ field, value: { t: "bool", v } }];
 
+/**
+ * A script deletes what its subject holds, and it goes where any delete goes;
+ * it deletes nothing else, and does not say itself that a row goes to Trash.
+ */
+const aScriptDeletesWhatItsSubjectHolds =
+  (becomes: Outcome): Property[2] =>
+  (world) =>
+    Effect.gen(function* () {
+      const { id } = yield* planted(world, "script");
+      const grant = { reads: "subject", actions: ["node.delete", "node.update"] } as const;
+      const asks = (action: string, input: DeleteInput) =>
+        world.call({ id: action, input, script: { subject: id("list"), grant } });
+      const was = yield* world.stored;
+      for (const [action, input] of [
+        ["node.delete", { id: id("held") }],
+        ["node.update", { id: id("row"), parent: trash }],
+      ] as const)
+        expect([action, yield* asks(action, input)]).toMatchObject([
+          action,
+          { status: "failed", code: "forbidden" },
+        ]);
+      expect(unstamped(yield* world.stored)).toEqual(unstamped(was));
+      // What a row was made with is not a script's to say.
+      for (const name of ["row", "first"]) {
+        const input = { id: id(name), made: { text: name } };
+        expect(outcomeOf(succeeded(yield* asks("node.delete", input)))).toBe(becomes);
+      }
+      const now = yield* world.stored;
+      expect(present(now.get(id("list")), "list").children).toEqual([id("last")]);
+      const there = becomes === "trashed";
+      expect(["row", "under", "first"].map((name) => now.has(id(name)))).toEqual([
+        there,
+        there,
+        there,
+      ]);
+      expect(present(now.get(trash), "Trash").children.includes(id("row"))).toBe(there);
+    });
+
 /** What decides what is kept is a person's to change, by any write and with any force. */
 const onlyAPersonChangesWhatIsKept = Effect.fn("trashContract.settings")(function* (world: World) {
   yield* world.write({ upserts: [...FIELDS], deletes: [] });
@@ -569,5 +607,15 @@ export const DELETE_PROPERTIES: readonly Property[] = [
   ],
   ["a merge keeps in Trash what it cannot take", "on", aMergeKeepsWhatItCannotTake],
   ["what was changed since it was seen is not lost", "on", aStaleViewLosesNothing],
+  [
+    "a script deletes what its subject holds, into Trash",
+    "on",
+    aScriptDeletesWhatItsSubjectHolds("trashed"),
+  ],
+  [
+    "a script deletes what its subject holds, for good",
+    "off",
+    aScriptDeletesWhatItsSubjectHolds("deleted"),
+  ],
   ["only a person changes what is kept", "on", onlyAPersonChangesWhatIsKept],
 ];

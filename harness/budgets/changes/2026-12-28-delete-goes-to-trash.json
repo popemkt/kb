@@ -1,17 +1,17 @@
 {
-  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval, and Keeps, what it asks beside the node). It is a module beside the one that plans an add and a move. It reads whether the store's Trash is on (isTrashOn). What a row was made with is said in one shape, its text and its values (Made), and node.delete takes it with any value a store holds (PropValueSchema of the contracts). The page finds what names a node it is about to take back with the reader a merge of two clones uses (writtenIn). Core contributes the guard that keeps the setting a person's to change (trashSettingsGuard). Deleting for good is an action (node.purge) planned by the model over whole subtrees (planPurge, subtreesOf), and trash.list says what such a call must carry (SeenSchema of the contracts). They are two modules of their own (trash-list, node-purge), and the command line's words and its question before a purge are one more (removal), which reads a delete by its definition (nodeDeleteDef). The bytes are the planner, the guard, the setting's seed, that action, the longer list and the words an agent reads about them. The page runs the same planner over its own copy, and says what it made a row with when it takes the row back; the list of what is in Trash is no longer in its bundle, since a page asks the server for it (2,546 bytes beside what the ranks of a place in Trash add). Its query worker answers what an unstored node refers to (134).",
+  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval, and Keeps, what it asks beside the node). It is a module beside the one that plans an add and a move. It reads whether the store's Trash is on (isTrashOn). What a row was made with is said in one shape, its text and its values (Made), and node.delete takes it with any value a store holds (PropValueSchema of the contracts). The page finds what names a node it is about to take back with the reader a merge of two clones uses (writtenIn). Core contributes the guard that keeps the setting a person's to change (trashSettingsGuard). Deleting for good is an action (node.purge) planned by the model over whole subtrees (planPurge, subtreesOf), and trash.list says what such a call must carry (SeenSchema of the contracts). They are two modules of their own (trash-list, node-purge), and the command line's words and its question before a purge are one more (removal), which reads a delete by its definition (nodeDeleteDef). A script's reach is asked of what a write removes (removedBy of the model), as its delete now puts a node in Trash. The bytes are the planner, the guard, the setting's seed, that action, the longer list, a script's way into Trash and the words an agent reads about them. The page runs the same planner over its own copy, and says what it made a row with when it takes the row back; the list of what is in Trash is no longer in its bundle, since a page asks the server for it (2,752 bytes beside what the ranks of a place in Trash add). Its query worker answers what an unstored node refers to (134).",
   "raise": {
     "surface": {
       "@kb/contracts": 2,
-      "@kb/model": 9,
+      "@kb/model": 10,
       "@kb/operations": 3
     },
     "cli-closure": {
-      "bytes": 9383,
+      "bytes": 9788,
       "modules": 3
     },
     "page-eager": {
-      "bytes": 2546,
+      "bytes": 2752,
       "worker": 134
     }
   }
