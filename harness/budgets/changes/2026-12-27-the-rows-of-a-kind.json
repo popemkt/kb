@@ -1,0 +1,7 @@
+{
+  "reason": "The rows of one kind are read off the page's schema in one place (`rowsOfKind`, @kb/ui-sdk), which the tag, field, canvas and ontology lists of the outline, the canvas and the page call, where each had a scan of its own; the model gives back `listOntologyNodes`, which the page alone read. The worker's 32 bytes are what Trash's floor and the walk that reads where it went add to each other: each was measured without the other.",
+  "raise": {
+    "surface": { "@kb/ui-sdk": 1, "@kb/model": -1 },
+    "page-eager": { "worker": 32 }
+  }
+}

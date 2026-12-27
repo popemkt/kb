@@ -17,7 +17,6 @@ import {
   PlusIcon,
   TextTIcon,
 } from "@phosphor-icons/react";
-import type { WireNode } from "@kb/contracts";
 import type { ContributionEntry } from "@kb/plugin";
 import {
   asOneWrite,
@@ -27,11 +26,14 @@ import {
   nodeCandidates,
   orderCandidates,
   type NodeMap,
+  type OutlineNode,
   type PaletteStep,
   type PickerCandidate,
   refUses,
   resolveFieldTypeById,
   resolveVisibleProps,
+  rowsOfKind,
+  schemaOf,
   shownNode,
   type SchemaIndex,
   notePick,
@@ -56,31 +58,29 @@ import {
 import { fieldGlyphOf } from "./value-views";
 import { landInFieldsOf } from "./value-slot-nav";
 
-/**
- * Nodes whose kind slot points at `kind`, by name: the tags (`sys.tag`) the
- * add-tag step offers, the fields (`sys.field`) the add-field step offers,
- * and the same candidates wherever else a tag or a field is picked.
- */
-export function nodesOfKind(wireNodes: readonly WireNode[], kind: string): PickerCandidate[] {
-  return kindCandidates(new Map(wireNodes.map((n) => [n.id, n])), kind);
-}
-
-function kindCandidates(byId: ReadonlyMap<string, WireNode>, kind: string): PickerCandidate[] {
-  const nodeOf = (id: string) => byId.get(id);
-  return [...byId.values()]
-    .filter((n) => typeRefsOf(n).includes(kind))
-    .map((n) => ({ id: n.id, label: nodeName(n.id, nodeOf), hint: descriptionOf(n) }))
+/** `nodes` as candidates, by name. */
+function byName(schema: SchemaIndex, nodes: readonly OutlineNode[]): PickerCandidate[] {
+  return nodes
+    .map((n) => ({
+      id: n.id,
+      label: nodeName(n.id, (id) => schema.get(id)),
+      hint: descriptionOf(n),
+    }))
     .toSorted((a, b) => a.label.localeCompare(b.label));
 }
 
-function schemaCandidates(
-  wireNodes: readonly WireNode[],
-  scope: "tag" | "field",
-): PickerCandidate[] {
-  const byId = new Map(wireNodes.map((node) => [node.id, node]));
-  const nodeOf = (id: string) => byId.get(id);
-  const uses = scope === "tag" ? refUses(wireNodes, SYSTEM_IDS.typeField) : fieldUses(wireNodes);
-  const candidates = kindCandidates(byId, SYSTEM_IDS[scope]).map((candidate) => {
+/**
+ * The nodes of `kind` by name (`rowsOfKind`): the tags (`sys.tag`) the
+ * add-tag step offers, the fields (`sys.field`) the add-field step offers,
+ * and the same candidates wherever else a tag or a field is picked.
+ */
+export const kindCandidates = (schema: SchemaIndex, kind: string): PickerCandidate[] =>
+  byName(schema, rowsOfKind(schema, kind));
+
+function schemaCandidates(schema: SchemaIndex, scope: "tag" | "field"): PickerCandidate[] {
+  const nodeOf = (id: string) => schema.get(id);
+  const uses = scope === "tag" ? refUses(schema, SYSTEM_IDS.typeField) : fieldUses(schema);
+  const candidates = kindCandidates(schema, SYSTEM_IDS[scope]).map((candidate) => {
     const { id } = candidate;
     const count = uses.get(id) ?? 0;
     const Glyph =
@@ -103,7 +103,7 @@ export const addTag: PaletteStep = {
   placeholder: "Search or name a tag...",
   icon: <HashIcon size={12} weight="bold" />,
   createLabel: (name) => `Create tag "${name}"`,
-  candidates: (graph) => schemaCandidates(graph.wireNodes, "tag"),
+  candidates: (graph) => schemaCandidates(schemaOf(graph), "tag"),
   commit: async ({ targetNodeIds, pickedId, creating, name, writes: page }) => {
     // A tag made here and the rows it tags are one write, even over one row:
     // a refused tagging leaves no tag behind. Nothing here reads what it wrote.
@@ -119,26 +119,24 @@ export const addTag: PaletteStep = {
 };
 
 /** The tags the rows carry, by id: their kind slot, less the kinds themselves. */
-function tagsCarried(wireNodes: readonly WireNode[], rows: readonly string[]): Set<string> {
-  const held = new Set(rows);
-  return new Set(
-    wireNodes
-      .filter((n) => held.has(n.id))
-      .flatMap((n) => typeRefsOf(n).filter((id) => !isSysPrefixed(id))),
-  );
-}
+const tagsCarried = (schema: SchemaIndex, rows: readonly string[]): Set<string> =>
+  new Set(rows.flatMap((id) => typeRefsOf(schema.get(id)).filter((tag) => !isSysPrefixed(tag))));
 
 const removeTag: PaletteStep = {
   label: "Remove tag",
   placeholder: "Search the tags these carry...",
   icon: <HashIcon size={12} weight="regular" />,
   candidates: (graph) => {
-    const carried = tagsCarried(graph.wireNodes, graph.targetNodeIds);
-    return nodesOfKind(graph.wireNodes, SYSTEM_IDS.tag).filter((tag) => carried.has(tag.id));
+    const schema = schemaOf(graph);
+    const carried = tagsCarried(schema, graph.targetNodeIds);
+    return byName(
+      schema,
+      [...carried].flatMap((id) => schema.get(id) ?? []),
+    );
   },
   commit: async ({ targetNodeIds, pickedId, writes: page }) => {
-    const graph = browserHost().graph.state().wireNodes;
-    const carrying = targetNodeIds.filter((id) => tagsCarried(graph, [id]).has(pickedId));
+    const schema = browserHost().schema();
+    const carrying = targetNodeIds.filter((id) => tagsCarried(schema, [id]).has(pickedId));
     await asOneWrite(page, carrying, (writes) =>
       Promise.all(carrying.map((id) => writes.removeTag(id, pickedId))),
     );
@@ -150,7 +148,7 @@ export const addField: PaletteStep<string | null> = {
   placeholder: "Search or name a field...",
   icon: <TextTIcon size={12} weight="bold" />,
   createLabel: (name) => `Create field "${name}"`,
-  candidates: (graph) => schemaCandidates(graph.wireNodes, "field"),
+  candidates: (graph) => schemaCandidates(schemaOf(graph), "field"),
   commit: async ({ targetNodeIds, schema, pickedId, creating, name, writes: page }) => {
     const id = await asOneWrite(page, targetNodeIds, async (writes) => {
       const fieldId = creating ? await writes.defineField(name) : pickedId;
@@ -209,14 +207,13 @@ const addValue: PaletteStep = {
  * option": what Set field offers. An option is its field's child, so the
  * option picked names its field.
  */
-function fieldOptions(wireNodes: readonly WireNode[]): PickerCandidate[] {
-  const byId = new Map(wireNodes.map((n) => [n.id, n]));
-  const nameOf = (id: string) => refName(id, (other) => byId.get(other));
-  return kindCandidates(byId, SYSTEM_IDS.field).flatMap((field) => {
-    const node = byId.get(field.id);
+function fieldOptions(schema: SchemaIndex): PickerCandidate[] {
+  const nameOf = (id: string) => refName(id, (other) => schema.get(other));
+  return kindCandidates(schema, SYSTEM_IDS.field).flatMap((field) => {
+    const node = schema.get(field.id);
     if (!declaresOptionSet(node)) return [];
     return (node?.children ?? []).flatMap((optionId) => {
-      const option = byId.get(optionId);
+      const option = schema.get(optionId);
       return option === undefined
         ? []
         : [
@@ -234,7 +231,7 @@ const setField: PaletteStep = {
   label: "Set field",
   placeholder: "Search a field's options...",
   icon: <PencilSimpleLineIcon size={12} weight="regular" />,
-  candidates: (graph) => fieldOptions(graph.wireNodes),
+  candidates: (graph) => fieldOptions(schemaOf(graph)),
   commit: async ({ targetNodeIds, pickedId, writes: page }) => {
     const { graph } = browserHost();
     const field = graph.state().wireNodes.find((n) => n.children.includes(pickedId));

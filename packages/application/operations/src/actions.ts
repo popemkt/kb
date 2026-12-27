@@ -801,7 +801,7 @@ export const tagDefineEffect = Effect.fn("tag.define")(function* (
 export const graphQueryEffect = Effect.fn("graph.query")(function* (
   input: z.infer<typeof graphQueryDef.inputSchema>,
 ): Effect.fn.Return<{ rows: unknown }, DomainError, QueryEngineService> {
-  const rows = yield* datalogRows(input.query, input.inputs);
+  const rows = yield* datalogRows({ edn: input.query, inputs: input.inputs });
   return { rows };
 });
 
@@ -819,7 +819,7 @@ export const graphRunEffect = Effect.fn("graph.run")(function* (
       name: input.name,
     });
   }
-  const rows = yield* datalogRows(edn, input.inputs);
+  const rows = yield* datalogRows({ edn, inputs: input.inputs });
   return { name: input.name, query: edn.trim(), rows };
 });
 

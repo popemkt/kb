@@ -22,14 +22,14 @@ export const docsViewsEffect = Effect.fn("docs.views")(function* (): Effect.fn.R
   never,
   KbCtx
 > {
-  return docsViewsOf((yield* KbCtx).nodes);
+  return docsViewsOf((yield* KbCtx).index.stored);
 });
 
 /** The docs view `name` names, or why there is none it can be (`docsViewNamed`). */
 export const docsViewEffect = Effect.fn("docs.view")(function* (
   name: string,
 ): Effect.fn.Return<DocsView, DocsError, KbCtx> {
-  const view = docsViewNamed((yield* KbCtx).nodes, name);
+  const view = docsViewNamed((yield* KbCtx).index.stored, name);
   if (Result.isSuccess(view)) return view.success;
   const { code, message, details } = view.failure;
   return yield* Effect.fail(new DocsError(code, message, details));

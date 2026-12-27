@@ -1,9 +1,13 @@
 import type { KbIndex } from "./index.ts";
 
-/** One query as an engine runs it: datalog, and the inputs after `$` its `:in` names. */
-export interface QueryRequest {
+/** One query as an engine is asked it: datalog, and the inputs after `$` its `:in` names. */
+export interface AskedQuery {
   readonly edn: string;
   readonly inputs?: readonly unknown[];
+}
+
+/** One query as an engine runs it under a budget. */
+export interface QueryRequest extends AskedQuery {
   /** How long the run may take, in milliseconds, before its answer is that it took too long. */
   readonly budgetMs: number;
 }

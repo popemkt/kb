@@ -22,6 +22,7 @@
  * a story — is its own schema ({@link schemaOfGraph}).
  */
 import type { WireNode } from "@kb/contracts";
+import { typeRefsOf } from "@kb/model";
 import type { QueryAnswers } from "./replica-queries";
 import { GraphProjection, isPartialProjection } from "./graph-projection";
 import { graphRowsOf, type GraphRows } from "./graph-rows";
@@ -78,6 +79,11 @@ export function schemaOfGraph(graph: ReadonlyMap<string, OutlineNode>): SchemaIn
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place a map becomes a SchemaIndex; the caller hands the whole graph
   return graphRowsOf(graph) as unknown as SchemaIndex;
+}
+
+/** The rows of `schema` whose kind slot names `kind`: a picker's tags (`sys.tag`) or fields (`sys.field`). */
+export function rowsOfKind(schema: SchemaIndex, kind: string): readonly OutlineNode[] {
+  return schema.naming(kind).filter((row) => typeRefsOf(row).includes(kind));
 }
 
 /**

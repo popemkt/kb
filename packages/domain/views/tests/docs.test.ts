@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Result } from "effect";
-import { SYSTEM_IDS, docsViewProps, type KbNode, type NodeProps } from "@kb/model";
+import { StoreState, SYSTEM_IDS, docsViewProps, type KbNode, type NodeProps } from "@kb/model";
 import {
   DocsMarkdownView,
   docsSpecOf,
@@ -74,8 +74,10 @@ describe("the docs views a graph holds", () => {
     }),
   ];
 
+  const graph = StoreState.of(nodes);
+
   test("every readable one is a view, by name; each unreadable one is a warning", () => {
-    const { views, warnings } = docsViewsOf(nodes);
+    const { views, warnings } = docsViewsOf(graph);
     expect(views.map((view) => [view.name, view.id, view.spec.output])).toEqual([
       ["a", "v.a", "b.md"],
       ["b", "v.b", "a.md"],
@@ -84,10 +86,10 @@ describe("the docs views a graph holds", () => {
   });
 
   test("a name is its view, or why it cannot be read, or not found", () => {
-    expect(Result.map(docsViewNamed(nodes, "a"), (view) => view.id)).toEqual(Result.succeed("v.a"));
-    const bare = docsViewNamed(nodes, "bare");
+    expect(Result.map(docsViewNamed(graph, "a"), (view) => view.id)).toEqual(Result.succeed("v.a"));
+    const bare = docsViewNamed(graph, "bare");
     expect(Result.isFailure(bare) && bare.failure.code).toBe("invalid_input");
-    const ghost = docsViewNamed(nodes, "ghost");
+    const ghost = docsViewNamed(graph, "ghost");
     expect(Result.isFailure(ghost) && ghost.failure).toEqual({
       code: "not_found",
       message: "view not found: ghost",

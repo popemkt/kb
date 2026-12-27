@@ -10,6 +10,7 @@ import {
   type KbNode,
   type NodeId,
   type NodeProps,
+  type StoredGraph,
 } from "@kb/model";
 import { issueText, paramsIssues, viewKey } from "./view-key.ts";
 
@@ -143,19 +144,24 @@ function docsViewOf(node: KbNode, name: string): Result.Result<DocsView, DocsVie
   });
 }
 
+/** What the docs views of a graph are found by. */
+type DocsGraph = Pick<StoredGraph, "holding">;
+
+/** Every docs view node of `held`: a view node whose view is `docs.markdown`. */
+const docsNodesOf = (held: DocsGraph): KbNode[] =>
+  [...held.holding(SYSTEM_IDS.viewField)].filter(isDocsView);
+
 /**
- * Every docs view node — a view node whose view is `docs.markdown` — sorted
- * by name, as the view it is or, by the name it goes by, why it cannot be
- * one: its name is no workspace name or another docs view goes by it too
- * (`docsViewNameError`), or a param it cannot be read without is missing.
+ * Each of `nodes`, docs view nodes, sorted by name, as the view it is or, by
+ * the name it goes by, why it cannot be one: its name is no workspace name
+ * or another of them goes by it too (`docsViewNameError`), or a param it
+ * cannot be read without is missing.
  */
 function readDocsViews(nodes: readonly KbNode[]): {
   views: DocsView[];
   faults: Map<string, DocsViewFault>;
 } {
-  const docs = nodes
-    .filter(isDocsView)
-    .toSorted((a, b) => a.text.localeCompare(b.text) || a.id.localeCompare(b.id));
+  const docs = nodes.toSorted((a, b) => a.text.localeCompare(b.text) || a.id.localeCompare(b.id));
   const views: DocsView[] = [];
   const faults = new Map<string, DocsViewFault>();
   for (const node of docs) {
@@ -182,22 +188,23 @@ export interface DocsViews {
 }
 
 /**
- * Every docs view in `nodes`, sorted by name. One that cannot be read is a
+ * Every docs view of `held`, sorted by name. One that cannot be read is a
  * warning, not a failure: it leaves the rest to `docs.check`, pre-commit and
  * MCP's resource list.
  */
-export function docsViewsOf(nodes: readonly KbNode[]): DocsViews {
-  const { views, faults } = readDocsViews(nodes);
+export function docsViewsOf(held: DocsGraph): DocsViews {
+  const { views, faults } = readDocsViews(docsNodesOf(held));
   return { views, warnings: [...faults.values()].map((fault) => fault.message) };
 }
 
-/** The docs view in `nodes` that `name` names, or why there is none it can be. */
+/** The docs view of `held` that `name` names, or why there is none it can be. */
 export function docsViewNamed(
-  nodes: readonly KbNode[],
+  held: DocsGraph,
   name: string,
 ): Result.Result<DocsView, DocsViewFault> {
-  const { views, faults } = readDocsViews(nodes);
-  const view = views.find((candidate) => candidate.name === name);
+  const named = docsNodesOf(held).filter((node) => docsViewNameOf(node) === name);
+  const { views, faults } = readDocsViews(named);
+  const [view] = views;
   if (view !== undefined) return Result.succeed(view);
   return Result.fail(
     faults.get(name) ?? {

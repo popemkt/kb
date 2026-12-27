@@ -424,6 +424,7 @@ export {
   fieldContextOf,
   type FieldContextSource,
   type SchemaIndex,
+  rowsOfKind,
   schemaOf,
   schemaOfGraph,
 } from "./lib/schema";

@@ -1,6 +1,7 @@
 import { Context, Effect, Schema } from "effect";
 import { DatalogError } from "@kb/datalog";
 import { domainError, type DomainError } from "@kb/model";
+import type { AskedQuery } from "./answer.ts";
 import type { KbIndex } from "./index.ts";
 
 /**
@@ -21,11 +22,8 @@ export class QueryError extends Schema.TaggedError<QueryError>()("QueryError", {
  * the `NodeIndex`'s, which every host keeps where its writes run.
  */
 export interface QueryEngine {
-  /** Raw datalog in the engine's dialect, as rows (`KbIndex.runDatalog`). */
-  readonly runDatalog: (
-    edn: string,
-    inputs?: ReadonlyArray<unknown>,
-  ) => Effect.Effect<Array<Array<unknown>>, QueryError>;
+  /** Datalog in the engine's dialect, as rows (`KbIndex.runDatalog`). */
+  readonly runDatalog: (query: AskedQuery) => Effect.Effect<Array<Array<unknown>>, QueryError>;
 }
 
 export class QueryEngineService extends Context.Service<QueryEngineService, QueryEngine>()(
@@ -57,19 +55,18 @@ export function classifyQueryError(err: unknown, queryString: string): DomainErr
  * and what a family reads the graph with.
  */
 export const datalogRows = Effect.fn("datalogRows")(function* (
-  edn: string,
-  inputs?: unknown[],
+  query: AskedQuery,
 ): Effect.fn.Return<unknown[][], DomainError, QueryEngineService> {
   const engine = yield* QueryEngineService;
   return yield* engine
-    .runDatalog(edn, inputs)
-    .pipe(Effect.mapError(({ cause }) => classifyQueryError(cause, edn)));
+    .runDatalog(query)
+    .pipe(Effect.mapError(({ cause }) => classifyQueryError(cause, query.edn)));
 });
 
 /** The engine of an index that runs in this process: each answer is the index's own, at once. */
 export function engineOf(index: KbIndex): QueryEngine {
   return {
-    runDatalog: (edn, inputs = []) =>
+    runDatalog: ({ edn, inputs = [] }) =>
       Effect.try({
         try: () => index.runDatalog(edn, ...inputs),
         catch: (cause) => new QueryError({ cause }),
@@ -87,21 +84,20 @@ const MAX_ROUNDS = 64;
 type Answer = { readonly rows: unknown[][] } | { readonly threw: unknown };
 
 /**
- * What `read` answers when its queries are run on `engine`.
+ * What `read` answers when `ask` answers its queries.
  *
  * A pure reader (`resolveOntology`, `allowedRefIdsOf`, …) takes a
  * synchronous runner and may decide its next query from the last one's
  * rows. This runs it against any engine: each round it reads with the
- * answers so far (an unanswered query reads as no rows), asks the engine
- * for the queries it named and had no answer to, and reads again, until a
- * round names nothing new. A query the engine refused throws, in later
- * rounds, what the engine threw, as an in-process runner would. Only the
- * last round's value is returned, so what the reader made of a missing
- * answer never escapes.
+ * answers so far (an unanswered query reads as no rows), asks for the queries
+ * it named and had no answer to, and reads again, until a round names nothing
+ * new. A query the engine refused throws, in later rounds, what the engine
+ * threw, as an in-process runner would. Only the last round's value is
+ * returned, so what the reader made of a missing answer never escapes.
  */
 export const answered = Effect.fn("answered")(function* <T>(
   read: (run: EdnRunner) => T,
-  engine: QueryEngine,
+  ask: (edn: string) => ReturnType<QueryEngine["runDatalog"]>,
 ): Effect.fn.Return<T> {
   const answers = new Map<string, Answer>();
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
@@ -117,7 +113,7 @@ export const answered = Effect.fn("answered")(function* <T>(
     });
     if (missing.size === 0) return value;
     for (const edn of missing) {
-      const answer = yield* engine.runDatalog(edn).pipe(
+      const answer = yield* ask(edn).pipe(
         Effect.map((rows): Answer => ({ rows })),
         Effect.catch(({ cause }) => Effect.succeed<Answer>({ threw: cause })),
       );

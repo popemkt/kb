@@ -15,7 +15,6 @@ import {
   DEFAULT_MAX_DEPTH,
   fieldTypeOf,
   isOntologyNode,
-  listOntologyNodes,
   ontologyClosureMode,
   present,
   resolveOntology,
@@ -485,7 +484,7 @@ describe("resolveOntology — determinism and caps", () => {
 // ── 8. helpers ─────────────────────────────────────────────────────────────
 
 describe("ontology helpers", () => {
-  test("isOntologyNode / listOntologyNodes sort by label then id", () => {
+  test("isOntologyNode says which nodes are tagged #ontology", () => {
     const nodes: NodeLike[] = [...baseGraph(), ontology("o.z", "Alpha"), ontology("o.a", "Beta")];
     expect(
       isOntologyNode(
@@ -503,7 +502,6 @@ describe("ontology helpers", () => {
         ),
       ),
     ).toBe(false);
-    expect(listOntologyNodes(nodes).map((n) => n.id)).toEqual(["o.z", "o.a"]);
   });
 
   test("closesCycle over extends catches self, direct, and transitive cycles", () => {

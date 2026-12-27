@@ -77,9 +77,9 @@ const selectedViews = Effect.fn("ext.docs.views")(function* (
   DomainError,
   KbCtx
 > {
-  const { nodes } = yield* KbCtx;
-  if (input.view === undefined) return docsViewsOf(nodes);
-  const named = docsViewNamed(nodes, input.view);
+  const { stored } = (yield* KbCtx).index;
+  if (input.view === undefined) return docsViewsOf(stored);
+  const named = docsViewNamed(stored, input.view);
   if (Result.isSuccess(named)) return { views: [named.success], warnings: [] };
   const { code, message, details } = named.failure;
   return yield* domainError(code, message, details);

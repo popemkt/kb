@@ -77,7 +77,7 @@ describe("how much a value is used", () => {
     text: "x",
     props: { "f.open": [{ t: "ref", v: "y" }], "f.opts": [{ t: "ref", v: "o.1" }] },
   });
-  const held = [...nodes.values(), own];
+  const held = new Map([...nodes, [own.id, own]]);
 
   it("counts the person's nodes that hold each value of a field, never kb's own", () => {
     expect(refUses(held, "f.open")).toEqual(

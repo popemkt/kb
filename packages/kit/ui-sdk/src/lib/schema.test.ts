@@ -3,7 +3,7 @@ import type { WireNode } from "@kb/contracts";
 import { partOfGraph, wireToOutlineMap } from "./graph-projection";
 import { isRowOpen } from "./graph-view";
 import { placeOfInstance } from "./instance-key";
-import { schemaOf, schemaOfGraph } from "./schema";
+import { rowsOfKind, schemaOf, schemaOfGraph } from "./schema";
 import { SYSTEM_IDS } from "@kb/model";
 
 const ISO = "2026-10-16T00:00:00.000Z";
@@ -107,4 +107,11 @@ describe("schemaOfGraph", () => {
     );
     expect(() => schemaOfGraph(scoped)).toThrow(/scoped projection/);
   });
+});
+
+it("the rows of a kind are those whose kind slot names it", () => {
+  const typed = (id: string, field: string) =>
+    wire(id, [], { [field]: [{ t: "ref", v: SYSTEM_IDS.tag }] });
+  const schema = schemaOf({ wireNodes: [typed("t", SYSTEM_IDS.typeField), typed("n", "f.about")] });
+  expect(rowsOfKind(schema, SYSTEM_IDS.tag).map(({ id }) => id)).toEqual(["t"]);
 });

@@ -111,7 +111,7 @@ const querySpecEffect = Effect.fn("ext.canvas.diagram.query")(function* (
   CanvasFail,
   QueryEngineService | FamilyKernels
 > {
-  const rows = yield* datalogRows(query);
+  const rows = yield* datalogRows({ edn: query });
   const ids = rowIds(rows);
   if (ids.length === 0) {
     return yield* Effect.fail(new CanvasTxError("the query names no node in its first column"));

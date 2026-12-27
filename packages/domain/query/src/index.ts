@@ -15,7 +15,7 @@ export {
 } from "./index/engine.ts";
 export type { EdnRunner, QueryEngine } from "./index/engine.ts";
 export { answerOf } from "./index/answer.ts";
-export type { QueryAnswer, QueryRequest, QueryTransport } from "./index/answer.ts";
+export type { AskedQuery, QueryAnswer, QueryRequest, QueryTransport } from "./index/answer.ts";
 export { inThreadPort, RemoteIndex, serveIndex } from "./index/remote.ts";
 export type { EnginePort, FromEngine, Timers, ToEngine } from "./index/remote.ts";
 export { parseEdn } from "./ir/kb-dialect.ts";

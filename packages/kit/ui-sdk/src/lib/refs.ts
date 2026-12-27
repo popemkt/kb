@@ -104,12 +104,9 @@ type Holder = Pick<OutlineNode, "id" | "props">;
  * own nodes (`sys.*`) are not counted: what a picker offers first is the
  * person's vocabulary, not the one kb describes itself with.
  */
-function usesOf(
-  nodes: Iterable<Holder>,
-  heldBy: (node: Holder) => Iterable<string>,
-): Map<string, number> {
+function usesOf(nodes: NodeMap, heldBy: (node: Holder) => Iterable<string>): Map<string, number> {
   const uses = new Map<string, number>();
-  for (const node of nodes) {
+  for (const node of nodes.values()) {
     if (isSysPrefixed(node.id)) continue;
     for (const id of new Set(heldBy(node))) uses.set(id, (uses.get(id) ?? 0) + 1);
   }
@@ -121,11 +118,11 @@ function usesOf(
  * a ref value of the kind field, so the same count serves the tag and field
  * value pickers.
  */
-export const refUses = (nodes: Iterable<Holder>, fieldId: string): Map<string, number> =>
+export const refUses = (nodes: NodeMap, fieldId: string): Map<string, number> =>
   usesOf(nodes, (node) => refValuesOf(node, fieldId));
 
 /** How many of the person's nodes hold a value of each field. */
-export const fieldUses = (nodes: Iterable<Holder>): Map<string, number> =>
+export const fieldUses = (nodes: NodeMap): Map<string, number> =>
   usesOf(nodes, (node) =>
     Object.entries(node.props).flatMap(([id, values]) => (values.length > 0 ? [id] : [])),
   );

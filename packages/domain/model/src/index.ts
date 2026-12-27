@@ -159,7 +159,6 @@ export {
   ONTOLOGY_TARGET_QUERY,
   describeReason,
   isOntologyNode,
-  listOntologyNodes,
   ontologyClosureMode,
   resolveOntology,
 } from "./ontology.ts";

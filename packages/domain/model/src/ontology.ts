@@ -88,14 +88,6 @@ export function isOntologyNode(node: NodeLike): boolean {
   return typeRefsOf(node).includes(SYSTEM_IDS.ontologyTag);
 }
 
-/** `#ontology` nodes sorted by label then id (stable picker/sidebar order). */
-export function listOntologyNodes<T extends NodeLike>(nodes: readonly T[]): T[] {
-  return nodes
-    .filter(isOntologyNode)
-    .slice()
-    .toSorted((a, b) => (a.text || a.id).localeCompare(b.text || b.id) || a.id.localeCompare(b.id));
-}
-
 export function ontologyClosureMode(node: NodeLike): OntologyClosureMode {
   const raw = strValueOf(node, SYSTEM_IDS.ontoClosureField);
   return raw === "descendants" ? "descendants" : "none";
