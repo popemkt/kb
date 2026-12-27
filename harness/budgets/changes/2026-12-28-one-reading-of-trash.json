@@ -1,0 +1,8 @@
+{
+  "reason": "What is in Trash is read once and carried from one version of the page's rows to the next until a write can have moved it (`GraphRows.trashed`, `movesTrash`), where each letter typed had it read again, and a component depends on it as one read. The rule is one function for the page and a host's index. 1,958,936 bytes from 1,958,267 in the page, 212,387 from 212,286 in its worker, and 2,679,055 from 2,678,802 in the command's eager graph. @kb/model exports `movesTrash`, and @kb/ui-sdk `viewHostsIn`, which the palette reads in place of a walk of its own.",
+  "raise": {
+    "surface": { "@kb/model": 1, "@kb/ui-sdk": 1 },
+    "cli-closure": { "bytes": 253 },
+    "page-eager": { "bytes": 669, "worker": 101 }
+  }
+}

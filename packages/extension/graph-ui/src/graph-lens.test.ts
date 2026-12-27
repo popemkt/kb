@@ -268,7 +268,7 @@ describe("extractLensGraph", () => {
       from: "field.depends",
       to: "n.c",
       kinds,
-      within: new Set(visibleNodes(nodes).map((n) => n.id)),
+      within: new Set(visibleNodes(nodes, { trashed: new Set() }).map((n) => n.id)),
     });
     expect(server.paths).not.toEqual([]);
     expect(new Set(traced.nodes.map((n) => n.id))).toEqual(
@@ -305,6 +305,24 @@ describe("extractLensGraph", () => {
     expect(ids.has("n.b")).toBe(true);
     expect(ids.has("n.a1")).toBe(false);
     expect(ids.has("n.c")).toBe(false);
+  });
+
+  it("draws nothing in Trash, and a query about Trash as it answers", () => {
+    const graph = [
+      ...nodes,
+      node({ id: SYSTEM_IDS.trash, text: "Trash", children: ["n.gone"] }),
+      node({ id: "n.gone", text: "Gone, of [[n.a]]", children: ["n.under"] }),
+      node({ id: "n.under", text: "Under it" }),
+    ];
+    const index = new GraphIndex(graph, { derived: derivedWith({}) });
+    const drawn = (query: string) =>
+      extractLensGraph((edn) => index.showDatalog(edn), graph, perspective({ query })).nodes.map(
+        ({ id }) => id,
+      );
+    expect(drawn("")).toContain("n.a");
+    expect(drawn("").filter((id) => ["n.gone", "n.under"].includes(id))).toEqual([]);
+    const inTrash = `[?t :node/id "${SYSTEM_IDS.trash}"] (reach ?t :node/child ?n)`;
+    expect(drawn(`[:find ?id :where ${inTrash} [?n :node/id ?id]]`)).toEqual(["n.gone", "n.under"]);
   });
 
   it("bad EDN query yields empty set and warns (never all-nodes)", () => {

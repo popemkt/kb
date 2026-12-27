@@ -1,12 +1,12 @@
 /**
  * A tag's field template resolved from the schema (`lib/schema.ts`): the
  * fields the tag already templates, and the existing fields it could add —
- * every field in the graph, not only those an ontology scope shows. Split out so it
+ * every field not in Trash, not only those an ontology scope shows. Split out so it
  * can be exercised without a store or a live component, and so the config
  * component's module exports components only.
  */
-import { descriptionOf, type RefState, typeRefsOf, SYSTEM_IDS } from "@kb/model";
-import { refNameIn, refStateIn, rowName, type SchemaIndex } from "@kb/ui-sdk";
+import { descriptionOf, type RefState, SYSTEM_IDS } from "@kb/model";
+import { refNameIn, refStateIn, rowName, rowsOfKind, type SchemaIndex } from "@kb/ui-sdk";
 
 export interface TagFieldRef {
   id: string;
@@ -31,11 +31,9 @@ export function resolveTagFields(
     .map((v) => v.v);
 
   const all: TagFieldRef[] = [];
-  for (const [id, node] of schema) {
-    if (typeRefsOf(node).includes(SYSTEM_IDS.field)) {
-      const hint = descriptionOf(node);
-      all.push({ id, name: rowName(node, schema), ...(hint === null ? {} : { hint }) });
-    }
+  for (const node of rowsOfKind(schema, SYSTEM_IDS.field)) {
+    const hint = descriptionOf(node);
+    all.push({ id: node.id, name: rowName(node, schema), ...(hint === null ? {} : { hint }) });
   }
   all.sort((a, b) => a.name.localeCompare(b.name));
 

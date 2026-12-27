@@ -111,7 +111,7 @@ const querySpecEffect = Effect.fn("ext.canvas.diagram.query")(function* (
   CanvasFail,
   QueryEngineService | FamilyKernels
 > {
-  const rows = yield* datalogRows(query);
+  const rows = yield* datalogRows({ edn: query, shown: true });
   const ids = rowIds(rows);
   if (ids.length === 0) {
     return yield* Effect.fail(new CanvasTxError("the query names no node in its first column"));
@@ -148,7 +148,7 @@ const querySpecEffect = Effect.fn("ext.canvas.diagram.query")(function* (
     },
     reported: ids
       .filter((id) => !shown.has(id))
-      .map((id) => `${id} is scaffolding the graph elides: not drawn`),
+      .map((id) => `${id} is scaffolding or in Trash, which the graph elides: not drawn`),
   };
 });
 

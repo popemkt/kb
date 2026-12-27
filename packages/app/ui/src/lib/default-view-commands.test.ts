@@ -107,4 +107,12 @@ describe("Make default view", () => {
     expect(defaultOf("h.other")).toBe("v.board");
     expect(defaultOf("h.page")).toBe("v.table");
   });
+
+  it("on a view node, offers no host in Trash", () => {
+    const trashed = graph().map((n) =>
+      n.id === SYSTEM_IDS.trash ? { ...n, children: ["h.page"] } : n,
+    );
+    useGraphStore.getState().hydrateFromWire(trashed, fixtureGraph.rev, "fixtures");
+    expect(offered("v.board").map((c) => c.label)).toEqual(["Make default view of Other"]);
+  });
 });

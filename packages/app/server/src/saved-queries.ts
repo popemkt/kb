@@ -3,7 +3,7 @@ import type { FileSystem } from "effect/FileSystem";
 import { SavedQueries, VIRTUAL_ORIGIN, type KbContext, type SavedQuery } from "@kb/contracts";
 import { savedQueriesLayer } from "@kb/workspace-fs";
 import { bunFileSystemLayer } from "@kb/runtime";
-import { SYSTEM_IDS, diffTx, type KbNode } from "@kb/model";
+import { diffTx, type KbNode } from "@kb/model";
 
 /**
  * `GET /api/queries` and the virtual query nodes both want the same thing —
@@ -26,36 +26,6 @@ export function listSavedQueries(root: string): Promise<readonly SavedQuery[]> {
   return Effect.runPromise(listSavedQueriesEffect(root).pipe(Effect.provide(bunFileSystemLayer)));
 }
 
-/** Stable timestamp keeps virtual nodes out of the content-hash noise. */
-const SAVED_QUERY_ISO = "1970-01-01T00:00:00.000Z";
-
-/**
- * Saved queries (.kb/queries/*.edn) surfaced as query nodes under a
- * `sys.queries` root (DESIGN-REFINE §2 W4). Materialized at load into the
- * UI graph only — never duplicated into .kb/nodes.jsonl. A one-shot command
- * opens the store without them.
- */
-// GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]
-export function savedQueryNodes(saved: readonly SavedQuery[]): KbNode[] {
-  if (saved.length === 0) return [];
-  const mk = (id: string, text: string, props: KbNode["props"]): KbNode => ({
-    id,
-    text,
-    props,
-    children: [],
-    createdAt: SAVED_QUERY_ISO,
-    updatedAt: SAVED_QUERY_ISO,
-  });
-  const queries = saved.map((q) =>
-    mk(`sys.query.${q.name}`, q.name, {
-      [SYSTEM_IDS.queryField]: [{ t: "str", v: q.edn.trim() }],
-    }),
-  );
-  const root = mk(SYSTEM_IDS.queriesRoot, "Saved queries", {});
-  root.children = queries.map((q) => q.id);
-  return [root, ...queries];
-}
-
 /**
  * The saved-query virtual set, as a logged transaction.
  *
@@ -71,23 +41,17 @@ export function savedQueryNodes(saved: readonly SavedQuery[]): KbNode[] {
  * transaction, carrying {@link VIRTUAL_ORIGIN}. One path to a client, whatever
  * a node's provenance.
  *
- * {@link adopt} and {@link sync} are the same pair the index has in `rebuild`
- * and `applyTx`, and for the same reason: the first set is what the snapshot
- * carries, so logging it would spend a rev telling every client something its
- * snapshot already said.
+ * It starts from what the index holds. That is what the snapshot carries, so
+ * logging it would spend a rev telling every client something its snapshot
+ * already said.
  */
 export class SavedQuerySet {
   private readonly ctx: KbContext;
-  private current: KbNode[] = [];
+  private current: readonly KbNode[];
 
   constructor(ctx: KbContext) {
     this.ctx = ctx;
-  }
-
-  /** Install the initial set. Not logged: the snapshot is taken after it. */
-  adopt(nodes: readonly KbNode[]): void {
-    this.current = [...nodes];
-    if (nodes.length > 0) this.ctx.index.withVirtual(this.current);
+    this.current = [...ctx.index.allNodes()].filter(({ id }) => ctx.index.isVirtual(id));
   }
 
   /**

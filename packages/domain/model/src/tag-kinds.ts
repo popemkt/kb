@@ -21,6 +21,7 @@ import type { NodeId } from "./model.ts";
 import { SYSTEM_IDS } from "./model.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import { refChain, type NodeLookup } from "./ref-chain.ts";
+import { trashedIn } from "./trash.ts";
 
 /**
  * The kinds of one graph, as one read of it asks them: each tag's chain is
@@ -82,16 +83,18 @@ export function isA(
 }
 
 /**
- * The nodes of `nodes` that are a `tag`, in the map's order: every node of
- * the tag and of each tag that extends it, as one scan that walks each
- * chain once. The map is the graph the chains are read in.
+ * The nodes of `nodes` that are a `tag`, but for those in Trash, in the
+ * map's order: every node of the tag and of each tag that extends it, as one
+ * scan that walks each chain once. The map is the graph the chains are read
+ * in, a tag in Trash among them.
  */
-export function nodesOfKind<N extends Pick<NodeLike, "props">>(
+export function nodesOfKind<N extends Pick<NodeLike, "id" | "props" | "children">>(
   nodes: ReadonlyMap<NodeId, N>,
   tag: NodeId,
 ): N[] {
   const { isA: is } = tagChains((id) => nodes.get(id));
-  return [...nodes.values()].filter((node) => is(node, tag));
+  const trashed = trashedIn(nodes);
+  return [...nodes.values()].filter((node) => is(node, tag) && !trashed.has(node.id));
 }
 
 /**

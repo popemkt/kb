@@ -26,9 +26,9 @@ const OTHER = "[:find ?t :where [?n :node/text ?t]]";
 function countRuns(index: KbIndex): () => number {
   let runs = 0;
   const real = index.answerDatalog.bind(index);
-  index.answerDatalog = (edn, ...inputs) => {
+  index.answerDatalog = (asked) => {
     runs += 1;
-    return real(edn, ...inputs);
+    return real(asked);
   };
   return () => runs;
 }

@@ -44,7 +44,7 @@ function chartRecordsOf(
   if (def === null)
     return { missing: `${name} is no query node with a query, so it draws nothing.` };
   try {
-    const rows = ctx.index.runDatalog(def.edn);
+    const rows = ctx.index.showDatalog(def.edn);
     return chartRecords(def, rows);
   } catch (err) {
     return {

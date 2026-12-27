@@ -24,7 +24,7 @@
  */
 import { extensionModule, writeTrustedExtensionEffect } from "./extension-files.ts";
 import { describe, expect, onTestFinished, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -44,6 +44,7 @@ import {
   type UiListener,
 } from "@kb/contracts";
 import { SYSTEM_IDS, extensionNodeId, type DomainError } from "@kb/model";
+import { backlinksQuery } from "@kb/query";
 import {
   bunFileSystemLayer,
   deployGovernance,
@@ -223,6 +224,10 @@ const CALLS: readonly ActionRequest[] = [
       ],
     },
   },
+  { id: "trash.list", input: {} },
+  // A restore kb refuses writes nothing: a node that is not in Trash, and one that is not there.
+  { id: "node.restore", input: { id: "sys.tag" } },
+  { id: "node.restore", input: { id: "n.surface-contract-missing", to: null } },
   // A proposal kb refuses writes nothing, so every surface sees the same refusal.
   { id: "view.propose", input: { view: "outline.nope" } },
   { id: "view.propose", input: { view: "outline.board", params: { groupFieldId: 7 } } },
@@ -248,6 +253,19 @@ const CALLS: readonly ActionRequest[] = [
   { id: "ui.select", input: { focus: "sys.tag" }, session: MISSING_TAB },
 ];
 
+/** The root's saved query file: named by its file, and naming the node every store holds as {@link EXTENSION_NODE}. */
+const SAVED_QUERY = {
+  name: "about-core",
+  edn: `[:find ?id :where [?n :node/id "${EXTENSION_NODE}"]]`,
+};
+
+/** What asks for that file: whom the node is referred to by, a search for its name, and the node it is. */
+const SAVED_QUERY_CALLS: readonly ActionRequest[] = [
+  { id: "graph.query", input: { query: backlinksQuery(EXTENSION_NODE) } },
+  { id: "graph.search", input: { text: SAVED_QUERY.name } },
+  { id: "node.get", input: { id: `sys.query.${SAVED_QUERY.name}`, depth: 0 } },
+];
+
 /** `kb.manifest`'s output: each action with what is decided about its caller's call. */
 const DecidedManifestSchema = z.object({ actions: z.array(DecidedEntrySchema) });
 
@@ -267,11 +285,16 @@ function byId(actions: readonly ListedAction[]): ListedAction[] {
   return actions.map(({ id, mode }) => ({ id, mode })).toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
-/** A scratch root holding the gated extension, removed when the scope closes. */
+/** A scratch root holding the gated extension and a saved query file, removed when the scope closes. */
 const scratchRoot = Effect.acquireRelease(
   Effect.gen(function* () {
     const root = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "kb-surface-contract-")));
     yield* writeTrustedExtensionEffect(root, "gated.ts", GATED_EXTENSION);
+    const queries = join(root, ".kb", "queries");
+    yield* Effect.promise(() => mkdir(queries, { recursive: true }));
+    yield* Effect.promise(() =>
+      writeFile(join(queries, `${SAVED_QUERY.name}.edn`), SAVED_QUERY.edn),
+    );
     return root;
   }),
   (root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
@@ -510,6 +533,24 @@ const PROPERTIES: ReadonlyArray<
             { discard: true },
           );
         }),
+      ),
+  ],
+  [
+    "a saved query file is a node every surface finds, among what refers to the node it names, " +
+      "whether a kb ui answers or the surface's own process",
+    (set) =>
+      overSurfaces(set, ({ name, core, via }) =>
+        Effect.forEach(
+          SAVED_QUERY_CALLS,
+          (call) =>
+            Effect.gen(function* () {
+              const receipt = yield* via(call);
+              expect({ name, call, receipt }).toMatchObject({ receipt: { status: "succeeded" } });
+              expect(JSON.stringify(receipt)).toContain(`sys.query.${SAVED_QUERY.name}`);
+              expect({ name, call, receipt }).toEqual({ name, call, receipt: yield* core(call) });
+            }),
+          { discard: true },
+        ),
       ),
   ],
   [

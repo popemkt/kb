@@ -158,7 +158,14 @@ export type ExtensionAction = ActionDefinition & {
  * namespacing and optional bare-id `aliases`. Must be deterministic.
  */
 export interface TemplateContext {
+  /** Every node by its id, those in Trash too: what a row names, and the name of whatever a node names. */
   nodes: Map<NodeId, KbNode>;
+  /**
+   * The stored nodes that are not in Trash: what a template finds beside its
+   * rows, it finds here. A node made of a file, as a saved query's is, is in
+   * {@link nodes} alone.
+   */
+  shown: readonly KbNode[];
   /** Unique-text lookup among sys.field nodes; undefined if absent or ambiguous. */
   fieldIdByName(name: string): NodeId | undefined;
 }

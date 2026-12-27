@@ -109,7 +109,9 @@ export const graphTraceEffect = Effect.fn("ext.graph.trace")(function* (
   const { index, nodes } = yield* KbCtx;
   yield* existing(index, [input.from, input.to]);
   const { includeSystem: whole, kinds, ...request } = input;
-  const within = new Set(visibleNodes(nodes, { includeSystem: whole }).map((node) => node.id));
+  const { trashed } = index;
+  const shown = visibleNodes(nodes, { trashed, includeSystem: whole });
+  const within = new Set(shown.map((node) => node.id));
   const answer = traceOf(nodes, { ...request, kinds: kindsOf(kinds), within });
   return traceOutput.parse(answer);
 });
@@ -120,7 +122,9 @@ export const graphSuggestEffect = Effect.fn("ext.graph.suggest")(function* (
   const { index, nodes } = yield* KbCtx;
   yield* existing(index, [input.id]);
   const { includeSystem: whole, kinds, ...request } = input;
-  const within = new Set(visibleNodes(nodes, { includeSystem: whole }).map((node) => node.id));
+  const { trashed } = index;
+  const shown = visibleNodes(nodes, { trashed, includeSystem: whole });
+  const within = new Set(shown.map((node) => node.id));
   return suggestOutput.parse({
     suggestions: suggestOf(nodes, { ...request, kinds: kindsOf(kinds), within }),
   });
@@ -131,7 +135,8 @@ export const graphEdgesEffect = Effect.fn("ext.graph.edges")(function* (
 ): Effect.fn.Return<z.infer<typeof GraphEdgesAction.definition.outputSchema>, DomainError, KbCtx> {
   const { index, nodes } = yield* KbCtx;
   yield* existing(index, input.ids);
-  const shown = visibleNodes(nodes, { includeSystem: input.includeSystem });
+  const { trashed } = index;
+  const shown = visibleNodes(nodes, { trashed, includeSystem: input.includeSystem });
   const within = new Set(shown.map((node) => node.id));
   return GraphEdgesAction.definition.outputSchema.parse(
     edgesAmong(nodes, { ids: input.ids, kinds: kindsOf(input.kinds), within }),

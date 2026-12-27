@@ -1,0 +1,6 @@
+{
+  "reason": "Leaving what is in Trash out of the page's lists, the sidebar's recent pages last, had used the 28 bytes the first load of main was under its limit. Main has used them too since (Home pressed while a page loads, and the still backdrop), so the two together measure 1,958,192 bytes, 28 over the sum of what each declared.",
+  "raise": {
+    "page-eager": { "bytes": 28 }
+  }
+}

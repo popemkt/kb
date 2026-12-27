@@ -1,6 +1,6 @@
 import { Predicate } from "effect";
 import { requiresApproval, type ActionMode, type ActionReceipt } from "@kb/contracts";
-import { isSysPrefixed } from "@kb/model";
+import { excerptOf, isSysPrefixed } from "@kb/model";
 
 /** An action's declared mode: its kind, then the approval it declares and whether it reaches outside its root. */
 export function formatMode(mode: ActionMode): string {
@@ -63,17 +63,27 @@ function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
+/** What came out of Trash for the place kb chose, a line each: an answer's `restored`. */
+export function restoredLines(output: unknown): string[] {
+  const restored = asObject(output)?.restored;
+  if (!Array.isArray(restored)) return [];
+  return restored.map((node) => `restored ${excerptOf(asString(asObject(node)?.text))} from Trash`);
+}
+
 function formatNodeAdd(output: unknown): string {
   const o = asObject(output);
   const text = asObject(o?.node)?.text;
   const suffix = typeof text === "string" && text !== "" ? `  ${text}` : "";
-  return `added ${asString(o?.id)}${suffix}`;
+  return [`added ${asString(o?.id)}${suffix}`, ...restoredLines(output)].join("\n");
 }
+
+/** `count` nodes, as a line says it. */
+export const countOf = (count: number): string => `${count} node${count === 1 ? "" : "s"}`;
 
 function formatNodeAddTree(output: unknown): string {
   const lines = asObject(asObject(output)?.lines) ?? {};
   const rows = Object.entries(lines).map(([line, id]) => `  line ${line}  ${asString(id)}`);
-  return [`added ${rows.length} node${rows.length === 1 ? "" : "s"}`, ...rows].join("\n");
+  return [`added ${countOf(rows.length)}`, ...rows, ...restoredLines(output)].join("\n");
 }
 
 function formatNodeUpdate(output: unknown): string {
@@ -161,17 +171,17 @@ function shortId(id: string): string {
 function formatTable(rows: unknown): string {
   if (!Array.isArray(rows)) return String(rows);
   if (rows.length === 0) return "(no rows)";
-  const asRows = rows.map((r) => (Array.isArray(r) ? r : [r]));
+  return aligned(rows.map((r) => (Array.isArray(r) ? r : [r]).map(cellString))).join("\n");
+}
+
+/** `rows` as lines, each column as wide as its widest cell. */
+export function aligned(rows: readonly (readonly string[])[]): string[] {
   const widths: number[] = [];
-  for (const row of asRows) {
+  for (const row of rows)
     row.forEach((cell, i) => {
-      const s = cellString(cell);
-      widths[i] = Math.max(widths[i] ?? 0, s.length);
+      widths[i] = Math.max(widths[i] ?? 0, cell.length);
     });
-  }
-  return asRows
-    .map((row) => row.map((cell, i) => cellString(cell).padEnd(widths[i] ?? 0)).join("  "))
-    .join("\n");
+  return rows.map((row) => row.map((cell, i) => cell.padEnd(widths[i] ?? 0)).join("  "));
 }
 
 function cellString(cell: unknown): string {

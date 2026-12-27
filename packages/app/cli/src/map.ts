@@ -269,13 +269,13 @@ export function mapTagDefine(opts: {
   };
 }
 
+/** The rows of one of kb's own queries, as a person is shown them. */
+function mapShown(query: string): PlannedAction {
+  return { id: "graph.query", input: { query, shown: true } };
+}
+
 export function mapFieldList(): PlannedAction {
-  return {
-    id: "graph.query",
-    input: {
-      query: LIST_FIELDS_QUERY,
-    },
-  };
+  return mapShown(LIST_FIELDS_QUERY);
 }
 
 /**
@@ -348,22 +348,12 @@ export function mapFieldTargetQuery(opts: {
 }
 
 export function mapTagList(): PlannedAction {
-  return {
-    id: "graph.query",
-    input: {
-      query: LIST_TAGS_QUERY,
-    },
-  };
+  return mapShown(LIST_TAGS_QUERY);
 }
 
 /** All `#ontology` nodes (id + text). */
 export function mapOntologyList(): PlannedAction {
-  return {
-    id: "graph.query",
-    input: {
-      query: LIST_ONTOLOGIES_QUERY,
-    },
-  };
+  return mapShown(LIST_ONTOLOGIES_QUERY);
 }
 
 /** Resolve one ontology's membership, optionally with provenance. */
@@ -412,12 +402,7 @@ export function mapSearch(text: string): PlannedAction {
 }
 
 export function mapBacklinks(id: string): PlannedAction {
-  return {
-    id: "graph.query",
-    input: {
-      query: backlinksQuery(id),
-    },
-  };
+  return mapShown(backlinksQuery(id));
 }
 
 export function mapChildren(id: string): PlannedAction {

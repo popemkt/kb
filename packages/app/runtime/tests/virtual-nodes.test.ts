@@ -1,6 +1,6 @@
 /**
- * A write plan reads the stored graph only: the index's virtual nodes (saved
- * queries materialised by `kb ui`) never reach the store, so `node.add`
+ * A write plan reads the stored graph only: the index's virtual nodes (a
+ * root's saved query files) never reach the store, so `node.add`
  * neither files a node under one nor counts its id as taken; and a virtual
  * node is its source file's, so the commit refuses a person's write to one
  * and takes the owner's force.

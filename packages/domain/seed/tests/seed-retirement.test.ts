@@ -216,7 +216,7 @@ describe("the seed's retirement table", () => {
         ? { ...n, props: { "sys.probe.f.look": [{ t: "ref" as const, v: "sys.probe.look.dim" }] } }
         : n,
     );
-    const merged = mergeNodeSets(base, ours, theirs).nodes;
+    const merged = mergeNodeSets(base, ours, theirs, { year: 2026, month: 10, day: 27 }).nodes;
     const opened = ensureSystemSeed(merged, fold(AFTER));
     for (const old of OLD) expect(named(opened.nodes).has(old), old).toBe(false);
     expect(ensureSystemSeed(opened.nodes, fold(AFTER)).seeded).toBe(false);

@@ -131,8 +131,8 @@ function refusal(answer: Exclude<QueryAnswer, { kind: "rows" }>): Error {
  */
 function pageEngine(queries: QueryAnswers): QueryEngine {
   return {
-    runDatalog: (edn, inputs) =>
-      Effect.promise(() => queries.once({ edn, ...(inputs === undefined ? {} : { inputs }) })).pipe(
+    runDatalog: (query) =>
+      Effect.promise(() => queries.once(query)).pipe(
         Effect.flatMap((answer) =>
           answer.kind === "rows"
             ? Effect.succeed(answer.rows)
@@ -594,7 +594,7 @@ export async function invokeSettled(
   // place, the ids it created them with, and what it saw itself take the
   // place of.
   const { context } = receipt;
-  const filled = asPlaced(asFilled(invocation, context), placed);
+  const filled = asPlaced(asFilled(invocation, context), local.def.places, placed);
   const pushed = asSeen(asMinted(filled, local.def.mints, receipt.output), commits);
   const settled = settledOf(receipt, send(pushed, hold, how.again), () => pushed, how);
   return { receipt, settled, commits };
@@ -673,19 +673,24 @@ function asSeen(invocation: ActionRequest, commits: readonly LocalCommitChange[]
 type Placed = { readonly parent: string | null } | null;
 
 /**
- * `invocation` with the place its capture target answered given as its
- * `parent`, the input whose absence asks the capture target, so the server
- * commits the node where the tab did. An undefined `parent` is an absent
- * one, as `node.add` reads it and as JSON drops it on the way.
+ * `invocation` with the place its capture target answered given in the input
+ * its action declares for one (`places`), so the server commits the node
+ * where the tab did. An undefined one is absent, as the action reads it and
+ * as JSON drops it on the way.
  */
-function asPlaced(invocation: ActionRequest, placed: Placed): ActionRequest {
+function asPlaced(
+  invocation: ActionRequest,
+  key: string | undefined,
+  placed: Placed,
+): ActionRequest {
   if (
+    key === undefined ||
     placed === null ||
     !Predicate.isObject(invocation.input) ||
-    invocation.input["parent"] !== undefined
+    invocation.input[key] !== undefined
   )
     return invocation;
-  return { ...invocation, input: { ...invocation.input, parent: placed.parent } };
+  return { ...invocation, input: { ...invocation.input, [key]: placed.parent } };
 }
 
 /** `invocation` with the inputs its tab session filled given, as the local commit ran it. */

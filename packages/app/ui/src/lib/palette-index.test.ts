@@ -3,7 +3,7 @@ import { bundledSeed } from "@kb/bundled";
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import { SYSTEM_IDS } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
-import type { OutlineNode } from "@kb/ui-sdk";
+import { type OutlineNode, schemaOf } from "@kb/ui-sdk";
 import { NODE_NAMES } from "@/fixtures/node-names";
 import {
   browsePalette,
@@ -91,6 +91,24 @@ describe("palette index", () => {
     expect(index.commands.map(({ id }) => id)).toEqual([SYSTEM_IDS.cmdAddNode]);
     expect(index.nodes().map(({ id }) => id)).toEqual(["tag.todo", "n.1"]);
     expect(index.system().map(({ id }) => id)).toEqual([SYSTEM_IDS.field, SYSTEM_IDS.command]);
+  });
+
+  it("offers nothing in Trash, among its nodes, its commands or the last stood at", () => {
+    const index = withRecent(
+      buildPaletteIndex([
+        { ...node(SYSTEM_IDS.trash, "Trash"), children: ["n.gone", "cmd.gone"] },
+        { ...node("n.gone", "Shelf plan"), children: ["n.under"] },
+        node("n.under", "Shelf under it"),
+        node("cmd.gone", "Shelf command", COMMAND),
+        node("n.live", "Shelf"),
+      ]),
+      ["n.gone", "n.live"],
+    );
+    expect(idsOf(index, "shelf")).toEqual(["n.live"]);
+    const lead = browsePalette(index, ["n.gone", "n.live"], []);
+    expect(lead.flatMap((row) => (row.kind === "item" ? [row.id] : []))).toEqual(["n.live"]);
+    // Trash itself is offered, to a query for it.
+    expect(idsOf(index, "trash")).toEqual([SYSTEM_IDS.trash]);
   });
 
   it("puts the node each query means first, and has every one of them in its rows", () => {
@@ -232,11 +250,15 @@ describe("palette index", () => {
       },
     });
     const recent = Array.from({ length: 10 }, (_, i) => node(`n.${i}`, `Recent ${i}`));
-    const index = buildPaletteIndex([
+    const nodes = [
       ...recent,
       ...Array.from({ length: 30 }, (_, i) => node(`sys.cmd.${i}`, `Command ${i}`, COMMAND)),
       counting(node("n.other", "Check up with Rob")),
-    ]);
+    ];
+    // The page has the rows of a snapshot before a palette opens on it.
+    schemaOf({ wireNodes: nodes });
+    named = 0;
+    const index = buildPaletteIndex(nodes);
     const lead = { id: "menu", label: "Commands for Today…" };
     const ids = browsePalette(index, ["n.gone", ...recent.map(({ id }) => id)], [lead]).map(
       ({ id }) => id,

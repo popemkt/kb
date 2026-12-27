@@ -2,25 +2,31 @@
  * `node.batch`: several node writes and field and tag definitions as
  * one transaction (DESIGN.md → Batches of writes). Each call is planned by
  * its action's own planner over one working state (`StoreState`), which
- * takes each call's writes before the next is planned, and the whole is
- * committed once.
+ * takes each call's writes, and what a commit of it alone would say of them,
+ * before the next is planned, and the whole is committed once.
  */
 import { Effect, Predicate } from "effect";
 import { z } from "zod";
 import { type ActionDefinition, KbCtx, type KbStore, NodeUpdateInputSchema } from "@kb/contracts";
 import {
+  changedFields,
   currentIso,
   domainError,
   freshId,
   IndexedNodes,
   planNodeAdd,
+  provenancesOf,
+  splitProvenance,
   StoreState,
   syncDomain,
+  TRASH_FIELDS,
+  withProvenances,
   type DomainError,
   type KbNode,
   type NodeId,
   present,
   type StoredGraph,
+  type StoreTx,
 } from "@kb/model";
 import type { NodeIndex } from "@kb/query";
 import {
@@ -39,11 +45,13 @@ import {
 } from "./actions.ts";
 import { nodePutBackDef, planPutBack } from "./node-put-back.ts";
 import { persistPlannedEffect, type PlannedWrite } from "./session.ts";
+import { nodeRestoreDef, noPlaceBack, planRestore } from "./trash.ts";
 
 /**
  * One call of a batch: a part's own input, read by its own schema, less
  * `force`, which the batch states once. An add names its parent, since a
- * batch decides every place itself.
+ * batch decides every place itself; a restore says one where it has no place
+ * to go back to.
  */
 const BatchCallSchema = z.discriminatedUnion("action", [
   z.object({
@@ -59,6 +67,10 @@ const BatchCallSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("node.delete"),
     input: nodeDeleteDef.inputSchema.omit({ force: true }),
+  }),
+  z.object({
+    action: z.literal("node.restore"),
+    input: nodeRestoreDef.inputSchema.omit({ force: true }),
   }),
   z.object({
     action: z.literal("node.putBack"),
@@ -84,11 +96,12 @@ export const nodeBatchDef = {
   id: "node.batch",
   title: "Batch node writes",
   description:
-    "Run node.add, node.update, node.delete, node.putBack, field.define and tag.define calls " +
-    "as one transaction: each call " +
+    "Run node.add, node.update, node.delete, node.restore, node.putBack, field.define and " +
+    "tag.define calls as one transaction: each call " +
     "is {action, input} with that action's own input (less force); each is planned over " +
     "what the calls before it wrote, so a later call sees an earlier one. A node.add names " +
-    "its parent (null for the top level). All or nothing; returns each call's node id in order.",
+    "its parent (null for the top level), and a node.restore of a node with no place to go back " +
+    "to names one in to. All or nothing; returns each call's node id in order.",
   mode: { kind: "write" } as const,
   mints: "ids",
   // Every call is a batch of these: a guard on any of them governs it too,
@@ -97,6 +110,7 @@ export const nodeBatchDef = {
     nodeAddDef.id,
     nodeUpdateDef.id,
     nodeDeleteDef.id,
+    nodeRestoreDef.id,
     nodePutBackDef.id,
     fieldDefineDef.id,
     tagDefineDef.id,
@@ -113,7 +127,7 @@ export const nodeBatchDef = {
     force: z.boolean().optional(),
   }),
   outputSchema: z.object({
-    /** Each call's node, in call order: the node added, updated, deleted or put back. */
+    /** Each call's node, in call order: the node added, updated, deleted, restored or put back. */
     ids: z.array(z.string()),
   }),
 } satisfies ActionDefinition;
@@ -163,6 +177,11 @@ const planCall = Effect.fn("node.batch.call")(function* (
     const { id } = call.input;
     return { id, write: planRemoval(stored, id, nodeOf(id), at) };
   }
+  if (call.action === "node.restore") {
+    const { id } = call.input;
+    const write = yield* planRestore(stored, call.input, at);
+    return write === null ? yield* noPlaceBack(stored, id) : { id, write };
+  }
   if (call.action === "node.putBack") {
     const [top] = call.input.nodes;
     return {
@@ -184,10 +203,41 @@ const planCall = Effect.fn("node.batch.call")(function* (
   return { id, write: { upserts, deletes: [] } };
 });
 
+/** What the callers have in the fields that say where a node was, of each node the commit says something of. */
+type Wrote = Map<NodeId, KbNode["props"]>;
+
+/**
+ * Lay `tx`, what one call writes, over `working` as a commit of it alone would
+ * leave it. That says where a node was as it goes into Trash or comes out
+ * (`provenancesOf`), and the next call reads it. It stays the commit's to say,
+ * so `wrote` keeps what the callers have there instead.
+ */
+const takeCall = Effect.fnUntraced(function* (working: StoreState, wrote: Wrote, tx: StoreTx) {
+  for (const node of tx.upserts) {
+    const held = wrote.get(node.id);
+    if (held === undefined) continue;
+    const byHand = changedFields(working.get(node.id), node)
+      .filter((field) => TRASH_FIELDS.includes(field))
+      .map((field) => [field, node.props[field] ?? []] as const);
+    wrote.set(node.id, { ...held, ...Object.fromEntries(byHand) });
+  }
+  for (const gone of tx.deletes) wrote.delete(gone);
+  const says = yield* provenancesOf(tx, working);
+  working.apply(tx);
+  if (says.size === 0) return;
+  for (const id of says.keys()) if (!wrote.has(id)) wrote.set(id, saidBy(working, id));
+  working.apply(withProvenances({ upserts: [], deletes: [] }, working, says));
+});
+
+/** What `id` says in `working` of where it was. */
+const saidBy = (working: StoreState, id: NodeId): KbNode["props"] =>
+  splitProvenance(working.get(id)?.props ?? {}).was;
+
 /**
  * The plan of `node.batch` over what `graph` stores, checked but not stored:
- * each call planned in order over what the calls before it left, and the
- * transaction that takes the stored nodes to the last of them.
+ * each call planned in order over what the calls before it left, the
+ * transaction that takes the stored nodes to the last of them as the callers
+ * wrote it, and what the commit says beside it.
  */
 const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   input: NodeBatchInput,
@@ -209,6 +259,7 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const ids: NodeId[] = [];
   const touched = new Set<NodeId>();
   const putBack: KbNode[] = [];
+  const wrote: Wrote = new Map();
   for (const [index, call] of input.calls.entries()) {
     const { id, write } = yield* planCall(working, nodeOf, call, at, input.ids?.[index]).pipe(
       Effect.mapError(atCall(index)),
@@ -217,11 +268,18 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
     for (const node of write.upserts) touched.add(node.id);
     for (const gone of write.deletes) touched.add(gone);
     if (write.putBack !== undefined) putBack.push(...write.putBack);
-    working.apply({ upserts: [...write.upserts], deletes: [...write.deletes] });
+    yield* takeCall(working, wrote, {
+      upserts: [...write.upserts],
+      deletes: [...write.deletes],
+    });
   }
-  const upserts = [...touched].flatMap((id) => working.get(id) ?? []);
-  const deletes = [...touched].filter((id) => !working.has(id) && graph.getNode(id) !== undefined);
-  return { ids, upserts, deletes, putBack };
+  const left: StoreTx = {
+    upserts: [...touched].flatMap((id) => working.get(id) ?? []),
+    deletes: [...touched].filter((id) => !working.has(id) && graph.getNode(id) !== undefined),
+  };
+  const theirs = new Map([...wrote].filter(([id]) => touched.has(id)));
+  const says = new Map([...wrote.keys()].map((id) => [id, saidBy(working, id)]));
+  return { ids, ...withProvenances(left, graph.stored, theirs), putBack, says };
 });
 
 /**

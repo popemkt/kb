@@ -10,7 +10,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { lookOf, looksOf, nameOf, type GraphNode, type WorkflowParams } from "@kb/gallery";
 import { refName } from "@kb/model";
-import { navigate, useNodes } from "@kb/ui-sdk";
+import { navigate } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 import { openLook, updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
@@ -41,10 +41,9 @@ function NodeSearch({
   readonly frame: ComposerFrame;
   readonly onPicked: () => void;
 }) {
-  const nodes = useNodes();
   const [text, setText] = useState("");
   const query = useDeferredValue(text);
-  const found = useMemo(() => findNodes(nodes.values(), query), [nodes, query]);
+  const found = useMemo(() => findNodes(frame.listed, query), [frame.listed, query]);
   return (
     <section className="flex flex-col gap-2">
       <span className={HEADING}>What is the look for?</span>
@@ -93,10 +92,9 @@ function ForNode({
   readonly node: GraphNode;
   readonly onChange: () => void;
 }) {
-  const nodes = useNodes();
   const looks = useMemo(
-    () => looksFor(looksOf(nodes.values()), node.id, frame.node),
-    [nodes, node.id, frame.node],
+    () => looksFor(looksOf(frame.listed), node.id, frame.node),
+    [frame.listed, node.id, frame.node],
   );
   const words = seedOf(node, frame.node).split("\n");
   return (

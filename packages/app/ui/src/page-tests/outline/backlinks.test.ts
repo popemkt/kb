@@ -97,6 +97,22 @@ describe("unlinkedMentionsOf", () => {
     expect(unlinkedMentionsOf("n.short")(run, schema)).toEqual([]);
   });
 
+  it("offers none in Trash", () => {
+    const wireNodes = [
+      row("n.spec", "Write spec"),
+      row("n.live", "to write spec"),
+      row("n.gone", "once write spec", ["n.under"]),
+      row("n.under", "under write spec"),
+      row(SYSTEM_IDS.trash, "Trash", ["n.gone"]),
+    ];
+    const db = new GraphIndex(wireNodes, { derived: derivedWith({}) });
+    const matches = unlinkedMentionsOf("n.spec")(
+      (edn: string) => db.runDatalog(edn),
+      schemaOf({ wireNodes }),
+    );
+    expect(matches.map(({ node }) => node.id)).toEqual(["n.live"]);
+  });
+
   it("offers a mention in a tag as in any node", () => {
     const tag = row("n.tag", "Things to write spec for");
     tag.props[SYSTEM_IDS.typeField] = [{ t: "ref", v: SYSTEM_IDS.tag }];

@@ -1,0 +1,7 @@
+{
+  "reason": "A walk from a named node reads the edges of the nodes it went on from, not every edge of its kind (DESIGN.md → A run's read set), so a row made elsewhere runs no query again that leaves out what is under Trash. It is one function of the read set (`walkRead`, @kb/datalog's `read-set.ts`). The CLI's eager graph is 2,494,040 bytes from 2,493,451, and the page's query worker 206,104 from 205,754.",
+  "raise": {
+    "cli-closure": { "bytes": 589 },
+    "page-eager": { "worker": 350 }
+  }
+}

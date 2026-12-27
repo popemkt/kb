@@ -1,0 +1,6 @@
+{
+  "reason": "Opening a session reads the root's saved query files into its graph, so that a command run alone answers over them as a host does. That is one call in the function that opens it.",
+  "raise": {
+    "cli-closure": { "bytes": 68 }
+  }
+}

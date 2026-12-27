@@ -7,7 +7,13 @@
 import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { acquireFileWriteLockEffect, releaseFileWriteLock } from "@kb/file-write";
-import { logContract, storeContract, tailContract, reactionContract } from "@kb/test-kit";
+import {
+  logContract,
+  storeContract,
+  tailContract,
+  trashContract,
+  reactionContract,
+} from "@kb/test-kit";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,6 +32,7 @@ storeContract("JsonlStore", {
   },
 });
 reactionContract("JsonlStore", (root) => new JsonlStore(root));
+trashContract("JsonlStore", (root) => new JsonlStore(root));
 
 const scratchRoot = Effect.acquireRelease(
   Effect.promise(() => mkdtemp(join(tmpdir(), "kb-tail-contract-"))),

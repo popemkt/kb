@@ -72,6 +72,10 @@ implementation modules under `packages/app/server/src/` split by concern:
   When an action declares `mints`, the page takes the final id or ids from
   that key in the local receipt and sends them in the same input key. The
   server therefore commits the identities the page already shows.
+  When it declares `places`, the input that names where a node goes, and a
+  call omits it, the page sends the place its capture target answered there,
+  so the server puts the node where the page shows it
+  ([Days](./DESIGN.md#days)).
 - **Change flow**: server fs-watches `.kb/` (catches CLI/MCP/agent writes
   too) → reloads nodes → applies what moved to its index → broadcasts node-level
   deltas on WS → the client applies deltas → open queries re-run.
@@ -364,9 +368,14 @@ query text, each as of a generation of the replica.
   asks again too. A reader with no such place throws the same
   `QueryFailure` to the error boundary around it, whose **Try again** asks
   the query again.
+- **An answer is one a person is shown**, so
+  [what is in Trash](DESIGN.md#out-of-sight) is in none of them. The page says
+  so with the query (`QueryRequest.shown`) and the engine leaves it out, so
+  the page's own bundle does not carry the code that does.
 - **Actions.** An isomorphic action that runs on the page asks datalog of
   `QueryEngineService`, which the page binds to the same engine, one query
-  at a time, outside the shared answers (its query may carry inputs).
+  at a time, outside the shared answers (its query may carry inputs). It says
+  itself whether its rows are shown, as it does on the server.
 
 ### Delivery
 
@@ -674,7 +683,8 @@ is made at the top level, appears there. The graph, a day's touched
 nodes, a canvas's node picker and unlinked mentions read the same
 predicate, and search, ⌘K (but where [its own rule](#the-node-menu) shows
 them) and the `[[` picker leave out only `sys.*` nodes, so a tag is found
-wherever a node is. Showing fields too is taking
+wherever a node is. All of them leave out
+[what is in Trash](DESIGN.md#out-of-sight). Showing fields too is taking
 the field kind out of `isScaffolding`'s kinds, in one line.
 
 **Transient nodes replace ghost rows.** There is no permanent phantom bullet at
@@ -1396,7 +1406,10 @@ empty row that went when it was left) has nothing left to write, so a press
 goes on past it to the one before.
 What the commit derived for itself is no part of a step: undoing the delete
 of a node kb ships brings it back and leaves its seed choice (DESIGN.md →
-Extension families).
+Extension families). Undoing a move into Trash is a move back to the place the
+row had, and a redo one into Trash again: where the row was is left out of both,
+since the commit clears it as the row leaves and says it anew as it goes in
+(DESIGN.md → Removal).
 
 A write the server refuses is no step. It is one from when the page shows it,
 and leaves the history once it is refused, wherever it stands there by then,
@@ -3003,7 +3016,9 @@ members only, and resolves its rows' tag chips against the full snapshot.
 Pinned, Canvases and Recent hold inside a scope what they hold outside it,
 and the hint to pin a node shows only when nothing is pinned anywhere. A pin
 that is no member leaves the scope as any navigation to a non-member does,
-and a canvas is a page of its own, outside every scope.
+and a canvas is a page of its own, outside every scope. A pin whose node is
+[in Trash](DESIGN.md#out-of-sight) has no row there and stays in the list, so
+it is back when the node is.
 
 **Scope never dead-ends.** Navigating to a non-member leaves the scope with a
 toast rather than silently doing nothing, and the scope chip
@@ -4536,9 +4551,10 @@ both are answered from the node ⌘K menu rather than from a device switch.
   and the zoom are: kept in `localStorage` (`kb-recent`, in the
   `loadIdSet` encoding, in order), never written to the store, so the CLI
   and MCP never read it and viewing a node writes nothing to the graph. An
-  id the graph no longer holds is not drawn, and the next visit drops it.
-  The pickers that make a reference lead with it (The one node picker), and
-  so does ⌘K ([The node menu](#the-node-menu)).
+  id the graph no longer holds is not drawn, and the next visit drops it;
+  one [in Trash](DESIGN.md#out-of-sight) is not drawn either, and is back
+  when the node is. The pickers that make a reference lead with it (The one
+  node picker), and so does ⌘K ([The node menu](#the-node-menu)).
   Recents do not follow a person to another device
   (GAP [[01M7D6DPTPPKEY515V7J3FJDM4]]).
 
@@ -6564,9 +6580,10 @@ which also lists the workflows judged and not built.
   workflows provided (`familyViews`), in their pickers' order, and draws
   the chosen one through a `<ViewSlot>`; another family adds a workflow by
   providing a view of the family from its own UI half. What a workflow
-  works on is the host's, not config: the library, the look being made
-  and the services the page has travel in the `ComposerFrame` context, as
-  a graph renderer's frame does. A workflow's params name what it starts
+  works on is the host's, not config: the nodes it may list, the library
+  read from them, the look being made and the services the page has travel
+  in the `ComposerFrame` context, as a graph renderer's frame does. A
+  workflow's params name what it starts
   from (`from`, a node id), so `/gallery/<workflow>/<id>` opens a
   workflow on a visual, a look or any node.
 - **Opening `/gallery` asks where the person is starting from.** The

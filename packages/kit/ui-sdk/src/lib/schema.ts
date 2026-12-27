@@ -22,6 +22,7 @@
  * a story — is its own schema ({@link schemaOfGraph}).
  */
 import type { WireNode } from "@kb/contracts";
+import { trashedIn, typeRefsOf } from "@kb/model";
 import type { QueryAnswers } from "./replica-queries";
 import { GraphProjection, isPartialProjection } from "./graph-projection";
 import { graphRowsOf, type GraphRows } from "./graph-rows";
@@ -78,6 +79,32 @@ export function schemaOfGraph(graph: ReadonlyMap<string, OutlineNode>): SchemaIn
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place a map becomes a SchemaIndex; the caller hands the whole graph
   return graphRowsOf(graph) as unknown as SchemaIndex;
+}
+
+/**
+ * Every node of `nodes` that is in Trash, each with its root: what a whole
+ * graph's rows hold of it (`GraphRows.trashed`), or read off a map that is
+ * no such rows. A list code draws leaves them out, as the page's queries do
+ * by themselves (DESIGN.md → Removal → Out of sight).
+ */
+export function trashedOf(
+  nodes: Parameters<typeof trashedIn>[0] & Partial<Pick<GraphRows, "trashed">>,
+): ReadonlyMap<string, string> {
+  return nodes.trashed?.() ?? trashedIn(nodes);
+}
+
+/** The rows of `nodes` that are not in Trash: what a list that walks them all is of. */
+export function liveRows(nodes: ReadonlyMap<string, OutlineNode>): readonly OutlineNode[] {
+  const trashed = trashedOf(nodes);
+  return [...nodes.values()].filter((row) => !trashed.has(row.id));
+}
+
+/** The rows of `schema` whose kind slot names `kind`, but for those in Trash: a picker's tags (`sys.tag`) or fields (`sys.field`). */
+export function rowsOfKind(schema: SchemaIndex, kind: string): readonly OutlineNode[] {
+  const trashed = trashedOf(schema);
+  return schema
+    .naming(kind)
+    .filter((row) => typeRefsOf(row).includes(kind) && !trashed.has(row.id));
 }
 
 /**

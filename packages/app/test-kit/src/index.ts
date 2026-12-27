@@ -58,3 +58,4 @@ export {
 export { EXAMPLE_PAGE_MODULE, examplePageHalf, examplePageModule } from "./example-page.ts";
 
 export { reactionContract } from "./reaction-contract.ts";
+export { trashContract } from "./trash-contract.ts";

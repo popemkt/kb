@@ -100,6 +100,7 @@ function counting(inner: NodeGraph) {
       return found;
     },
     parentOf: (id) => (work.reads++, inner.parentOf(id)),
+    parentsOf: (id) => (work.reads++, inner.parentsOf(id)),
     slots: (parent, excluding) => view(inner.slots(parent, excluding)),
     values: () => inner.values(),
     put: (node) => {

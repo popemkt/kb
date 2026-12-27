@@ -1,4 +1,4 @@
-import { answerProgram, parseEdn, programOf, takes, type Dialect, type Value } from "@kb/datalog";
+import { parseEdn, programOf, runProgram, takes, type Dialect, type Value } from "@kb/datalog";
 import { MemoryFacts, to } from "./memory-facts.ts"; // a whole host: a graph held as a list
 
 const facts = new MemoryFacts([
@@ -17,4 +17,5 @@ const dialect: Dialect = {
 const query =
   "[:find ?b ?half :where [_ :person/knows ?b] [?b :person/age ?n] [(my/half ?n) ?half]]";
 const program = programOf(parseEdn(query, dialect), dialect);
-export const { rows } = answerProgram(program, { facts, functions }); // [["bob", 20.5]]
+const { answer } = runProgram(program, { facts, functions });
+export const { rows } = answer; // [["bob", 20.5]]
