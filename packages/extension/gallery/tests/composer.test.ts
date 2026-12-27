@@ -151,8 +151,15 @@ describe("a look", () => {
     const [first] = saved.pins;
     if (first === undefined) throw new Error("no pin read back");
     const edited = { ...saved, pins: [{ ...first, note: "the light" }] };
+    // A pin that goes says the visual it holds, and leaves its note to be kept.
     expect(lookWrites(edited, saved, null)).toEqual([
-      { id: "node.delete", input: { id: "p2" } },
+      {
+        id: "node.delete",
+        input: {
+          id: "p2",
+          made: { props: [{ field: GALLERY_IDS.referenceField, value: { t: "ref", v: "v2" } }] },
+        },
+      },
       { id: "node.update", input: { id: "p1", text: "the light" } },
     ]);
   });

@@ -28,6 +28,20 @@ const naming = (id: string, named: string): WireNode => ({
   props: { f: [{ t: "ref", v: named }] },
 });
 
+/** The delete that takes back `node`, saying what it was made with. */
+const takenBack = ({ id, text, props }: WireNode) => ({
+  id: "node.delete",
+  input: {
+    id,
+    made: {
+      text,
+      props: Object.entries(props).flatMap(([field, values]) =>
+        values.map((value) => ({ field, value })),
+      ),
+    },
+  },
+});
+
 /** `node` with its id read through a getter that counts each read. */
 function counted(node: WireNode, reads: { n: number }): WireNode {
   const { id, ...rest } = node;
@@ -49,7 +63,7 @@ describe("restoreInvocations", () => {
   it("takes an added node back out", () => {
     const before = [wire("root", ["a"]), wire("a")];
     const after = [wire("root", ["a", "b"]), wire("a"), wire("b")];
-    expect(undoing(after, before)).toEqual([{ id: "node.delete", input: { id: "b" } }]);
+    expect(undoing(after, before)).toEqual([takenBack(wire("b"))]);
   });
 
   it("puts a deleted subtree back as it was, in one write at its place", () => {
@@ -136,7 +150,7 @@ describe("restoreInvocations", () => {
     const before = [wire("p", ["x", "y"]), wire("x"), wire("y")];
     const after = [wire("p", ["x", "y"]), wire("y")];
     expect(undoing(before, after)).toEqual([
-      { id: "node.delete", input: { id: "x" } },
+      takenBack(wire("x")),
       { id: "node.update", input: { id: "y", parent: "p", position: 0 } },
     ]);
   });
@@ -154,7 +168,7 @@ describe("restoreInvocations", () => {
     const after = [wire("p", ["q"]), wire("q", ["x"]), wire("x")];
     expect(undoing(after, before)).toEqual([
       { id: "node.update", input: { id: "x", parent: null } },
-      { id: "node.delete", input: { id: "q" } },
+      takenBack(wire("q")),
       { id: "node.update", input: { id: "x", parent: "p", position: 0 } },
     ]);
   });
@@ -172,7 +186,7 @@ describe("restoreInvocations", () => {
           unsetProps: [{ field: "f", value: { t: "ref", v: "new" } }],
         },
       },
-      { id: "node.delete", input: { id: "new" } },
+      takenBack(wire("new")),
       { id: "node.putBack", input: { nodes: [wire("old")], parent: null, position: 1 } },
       {
         id: "node.update",
@@ -196,8 +210,15 @@ describe("restoreInvocations", () => {
       names("x", "y"),
       names("y", "x"),
     ];
-    expect(undoing(after, []).map(({ input }) => input)).toEqual(
-      ["c", "e", "d", "f", "p", "y", "x"].map((id) => ({ id })),
+    expect(undoing(after, [])).toEqual(
+      ["c", "e", "d", "f", "p", "y", "x"].map((id) =>
+        takenBack(
+          present(
+            after.find((node) => node.id === id),
+            id,
+          ),
+        ),
+      ),
     );
   });
 
@@ -282,7 +303,7 @@ describe("restoreInvocations", () => {
     const after = [wire("root", [...ids, "new"]), ...ids.map((id) => wire(id)), wire("new")].map(
       (n) => counted(n, reads),
     );
-    expect(undoing(after, before)).toEqual([{ id: "node.delete", input: { id: "new" } }]);
+    expect(undoing(after, before)).toEqual([takenBack(wire("new"))]);
     expect(reads.n / (before.length + after.length)).toBeLessThan(64);
   });
 });

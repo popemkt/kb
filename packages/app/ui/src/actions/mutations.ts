@@ -551,16 +551,17 @@ function treeStructureWrites({ inGesture, applyPlan }: WriteScope) {
     async deleteNode(
       id: Parameters<PageWrites["deleteNode"]>[0],
       caret?: Parameters<PageWrites["deleteNode"]>[1],
+      madeWith?: Parameters<PageWrites["deleteNode"]>[2],
     ): Promise<boolean> {
       return applyPlan({
-        ...planDelete(id),
+        ...planDelete(id, madeWith && { props: madeWith }),
         focusId: caret?.nodeId,
         focusCursor: caret?.at,
         focusInstanceKey: caret?.instanceKey,
       });
     },
 
-    consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(id)),
+    consumeDraft: (id: string): Promise<boolean> => applyPlan(planConsumeDraft(wire(), id)),
 
     async mergeNextIntoThis(thisId: string, nextId: string): Promise<void> {
       const plan = planMergeInto(wire(), nextId, thisId);
@@ -714,8 +715,9 @@ export async function dropEmptyRow(
   madeWith: HeldFromStart["props"],
 ): Promise<Invoked | null> {
   const row = wire().find((node) => node.id === id);
-  if (row === undefined || !isEmptyRow(row, { props: madeWith })) return null;
-  const gone = await writeHere({ id: "node.delete", input: { id } }, { words: () => null });
+  const made = { props: madeWith };
+  if (row === undefined || !isEmptyRow(row, made)) return null;
+  const gone = await writeHere({ id: "node.delete", input: { id, made } }, { words: () => null });
   return gone.receipt.status === "failed" ? null : gone;
 }
 

@@ -88,9 +88,21 @@ export function editRoutine(
   return [updateNode(id, changed, text)];
 }
 
-/** Delete a node: a routine with its occurrence facts, or one fact. */
+/** Delete a node a person made: a routine with its occurrence facts, or a setup. */
 export function deleteNode(id: string): NodeCall {
   return { id: "node.delete", input: { id } };
+}
+
+/** What the calendar makes a fact with: its original day for a text, and its settings. */
+const factOfSettings = (settings: Partial<OccurrenceSettings>) => ({
+  text: settings.on ?? "",
+  props: propsOf(occurrenceWrite(settings)),
+});
+
+/** Take a fact back. What the calendar wrote in it is no loss; with a person's notes it is kept in Trash. */
+function dropOccurrence({ id, on, state, movedTo, at }: Occurrence): NodeCall {
+  const made = factOfSettings({ on, state, movedTo: movedTo ?? "", at: at ?? "" });
+  return { id: "node.delete", input: { id, made } };
 }
 
 function addOccurrence(
@@ -103,9 +115,8 @@ function addOccurrence(
     input: {
       id,
       parent: routine,
-      text: settings.on ?? "",
       tags: [T.occurrence],
-      props: propsOf(occurrenceWrite(settings)),
+      ...factOfSettings(settings),
     },
   };
 }
@@ -132,7 +143,7 @@ export function setEntryState(
   if (fact === null)
     return state === null ? [] : [addOccurrence(mint(), entry.routine, { on: entry.on, state })];
   if (state !== null) return [updateNode(fact.id, occurrenceWrite({ state }))];
-  if (fact.movedTo === null) return [deleteNode(fact.id)];
+  if (fact.movedTo === null) return [dropOccurrence(fact)];
   return [updateNode(fact.id, occurrenceWrite({ state: "moved" }))];
 }
 
@@ -168,7 +179,7 @@ function moveOne(
         ];
   if (home)
     return fact.state === "moved"
-      ? [deleteNode(fact.id)]
+      ? [dropOccurrence(fact)]
       : [updateNode(fact.id, occurrenceWrite({ movedTo: "", at: "" }))];
   return [updateNode(fact.id, occurrenceWrite({ movedTo: to.day, at }))];
 }

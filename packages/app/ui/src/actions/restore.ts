@@ -14,6 +14,7 @@ import {
   IndexedNodes,
   TRASH_FIELDS,
   trashRootOf,
+  type Made,
   type NodeGraph,
   type PropEntry,
   writtenIn,
@@ -58,6 +59,14 @@ function propEdits(
     ...(setProps.length > 0 ? { setProps } : {}),
   };
 }
+
+/** What the write being taken back made `node` with: a row that holds more by now is kept in Trash. */
+const madeOf = ({ text, props }: WireNode): Made => ({
+  text,
+  props: Object.entries(props).flatMap(([field, values]) =>
+    values.map((value) => ({ field, value })),
+  ),
+});
 
 /**
  * `removed` in the order they are deleted, so that each holds nothing and is
@@ -212,8 +221,8 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
   // what stays steps out first; its own place is given to it below.
   for (const child of removed.flatMap((node) => node.children))
     if (toById.has(child)) update(child, { parent: null });
-  for (const { id } of inDeleteOrder(removed, written))
-    actions.push({ id: "node.delete", input: { id } });
+  for (const node of inDeleteOrder(removed, written))
+    actions.push({ id: "node.delete", input: { id: node.id, made: madeOf(node) } });
 
   const placementIn = placements(toGraph);
   const missing = to.filter((node) => !fromById.has(node.id));

@@ -13,6 +13,7 @@ import {
   contextualTargetOf,
   LIST_NAMES,
   type FieldType,
+  type Made,
   togglesChecked,
   type Writable,
   SYSTEM_IDS,
@@ -203,12 +204,13 @@ export function planProposeView(proposal: ViewProposal, id: string): PlannedMuta
     },
   });
 }
-export const planDelete = (id: string): PlannedMutation =>
-  plan({ id: "node.delete", input: { id } });
+/** Delete `id`. A row that holds only what the page `made` it with goes for good (DESIGN.md → Removal). */
+export const planDelete = (id: string, made?: Made): PlannedMutation =>
+  plan({ id: "node.delete", input: { id, ...(made === undefined ? {} : { made }) } });
 
-/** Delete a line whose text was a gesture's draft: undone, it comes back empty. */
-export const planConsumeDraft = (id: string): PlannedMutation => ({
-  ...planDelete(id),
+/** Delete a line whose text was a gesture's draft, which lives on in what it made: undone, it comes back empty. */
+export const planConsumeDraft = (nodes: WireNode[], id: string): PlannedMutation => ({
+  ...planDelete(id, { text: requireNode(nodes, id).text }),
   undoText: new Map([[id, ""]]),
   completion: "confirmed",
 });

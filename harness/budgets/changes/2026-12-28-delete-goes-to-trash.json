@@ -1,5 +1,5 @@
 {
-  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval, and Keeps, what it asks beside the node). It is a module beside the one that plans an add and a move. It reads whether the store's Trash is on (isTrashOn). What a row was made with is said in one shape, its text and its values (Made), and node.delete takes it with any value a store holds (PropValueSchema of the contracts). The page finds what names a node it is about to take back with the reader a merge of two clones uses (writtenIn). Core contributes the guard that keeps the setting a person's to change (trashSettingsGuard). The bytes are the planner, the guard, the setting's seed and the words an agent reads about a delete.",
+  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval, and Keeps, what it asks beside the node). It is a module beside the one that plans an add and a move. It reads whether the store's Trash is on (isTrashOn). What a row was made with is said in one shape, its text and its values (Made), and node.delete takes it with any value a store holds (PropValueSchema of the contracts). The page finds what names a node it is about to take back with the reader a merge of two clones uses (writtenIn). Core contributes the guard that keeps the setting a person's to change (trashSettingsGuard). The bytes are the planner, the guard, the setting's seed and the words an agent reads about a delete. The page runs the same planner over its own copy, and says what it made a row with when it takes the row back (3,733 bytes, 1,965,780 to 1,969,513), and its query worker answers what an unstored node refers to (134).",
   "raise": {
     "surface": {
       "@kb/contracts": 1,
@@ -7,8 +7,12 @@
       "@kb/operations": 1
     },
     "cli-closure": {
-      "bytes": 3842,
+      "bytes": 4064,
       "modules": 1
+    },
+    "page-eager": {
+      "bytes": 3733,
+      "worker": 134
     }
   }
 }

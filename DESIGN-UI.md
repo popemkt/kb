@@ -651,12 +651,13 @@ handoff with the honest cut list.
 
 Pruning an empty session-transient invokes `node.delete` through the ordered
 write lane after its `node.add`, without adding an undo entry
-(`PageGraphPort.drop`). The deletion detaches it from its parent locally and
+(`PageGraphPort.drop`), and says what the row was made with (`made`), so it is
+not kept in Trash. The deletion detaches it from its parent locally and
 on the server; it is never a local-only removal, on a page change included.
 It takes the row only while it is empty: when another writer has put
 something in it or under it by the time the server has the call, the row
-stays, and nothing is said, since nobody asked for it to go. It does not go
-to Trash either (DESIGN.md → What a call saw).
+stays, and nothing is said, since nobody asked for it to go. It is not put in
+Trash then either (DESIGN.md → What a call saw).
 The page's history then says nothing of the node (`forgetNode`): undoing the
 Enter that made it does the rest of what Enter did, if anything, and never
 fails. A redo that would put words or rows in the node again is not made at
@@ -1401,6 +1402,11 @@ Extension families). Undoing a move into Trash is a move back to the place the
 row had, and a redo one into Trash again: where the row was is left out of both,
 since the commit clears it as the row leaves and says it anew as it goes in
 (DESIGN.md → Removal).
+What the step made goes for good, also where deletes go to Trash: each row is
+deleted saying what it was made with (`made`, DESIGN.md → Removal), what is under
+it first, and what names it before it. One that someone has written in, filed
+something under or referred to since is kept in Trash. So are rows of the step
+that name each other, since no order lets go of both.
 
 A write the server refuses is no step. It is one from when the page shows it,
 and leaves the history once it is refused, wherever it stands there by then,
@@ -6802,6 +6808,9 @@ as they are, since a person's Cloud project registered them.
   through the page's invoke path; the engine sees the write and pushes it.
   - Moving one instance of a series writes its `#occurrence` (state moved,
     moved to, at).
+  - Taking an instance's tick, skip or move back deletes that fact, saying
+    what the calendar wrote in it (`made`, DESIGN.md → Removal), so one a
+    person has added notes to is kept in Trash, where that is on.
   - Moving the series, or a one-off, moves everything by the dragged
     instance's displacement. That covers the routine's start and time, its
     rule's weekdays, each fact's original day, and each moved instance's
