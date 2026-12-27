@@ -74,7 +74,7 @@ export function TableView({
   context: contextProp,
   widthPref: widthPrefProp,
 }: TableViewProps) {
-  const { frameId, rowKey, rowIds, pages, made, revealMorePages, RowText } = frame;
+  const { frameId, rowKey, rowIds, pages, made, revealMorePages, RowText, bulletPress } = frame;
   const Field = useFieldEditor();
   const graph = useGraphRead();
   const nodes = nodesProp ?? graph.outline;
@@ -220,6 +220,7 @@ export function TableView({
                 context={context}
                 graph={graph}
                 RowText={RowText}
+                bulletPress={bulletPress}
                 Field={Field}
               />
             );
@@ -320,6 +321,7 @@ const TableRow = memo(function TableRow({
   context,
   graph,
   RowText,
+  bulletPress,
   Field,
 }: {
   child: OutlineNode;
@@ -329,6 +331,7 @@ const TableRow = memo(function TableRow({
   /** What a column read off the graph is read from (`fieldValuesOf`). */
   graph: GraphRead;
   RowText: FrameSubject["RowText"];
+  bulletPress: FrameSubject["bulletPress"];
   Field: ComponentType<FieldEditorProps>;
 }) {
   const isActive = useIsActive(child.id, childKey);
@@ -372,6 +375,7 @@ const TableRow = memo(function TableRow({
               collapsed={!open}
               collapsible={chrome.isExpandable}
               isRef={chrome.bulletIsRef}
+              {...bulletPress(child.id, childKey)}
               onMouseDown={pressKeepsKeyboard}
               onClick={(e) => {
                 const intent = bulletClickIntent(e, true);

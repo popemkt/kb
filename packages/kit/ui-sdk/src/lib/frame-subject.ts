@@ -15,6 +15,7 @@
 import { createContext, useContext, type ComponentType } from "react";
 import type { Condition } from "@kb/query";
 import type { ViewFilter } from "@kb/views";
+import type { BulletPress } from "../components/bullet";
 import type { FrameRowsInput } from "./frame-rows";
 import type { OutlineNode, TagBadge } from "./types";
 
@@ -78,6 +79,12 @@ export interface FrameSubject {
   /** Open the frame's calendar at `day`, as the host keeps it. */
   readonly showDay: (day: string) => void;
   readonly RowText: ComponentType<FrameRowTextProps>;
+  /**
+   * What the host hears on the bullet of the row `nodeId` at `instanceKey`:
+   * the press that opens its menu, and the one that carries it elsewhere. The
+   * one way a view gives its rows both.
+   */
+  readonly bulletPress: (nodeId: string, instanceKey: string) => BulletPress;
   /**
    * The children a row shows, in their own frame view, as the host draws
    * them under a row in a list (DESIGN-UI.md → Frame views): the one way a

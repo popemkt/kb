@@ -336,12 +336,11 @@ class RowDrag {
     this.line.hidden = true;
     document.body.append(this.ghost, this.line);
     for (const key of picked.keys) {
-      const block = document.querySelector<HTMLElement>(
-        `[data-node-block][data-instance-key="${CSS.escape(key)}"]`,
-      );
-      if (block !== null) {
-        block.style.opacity = "0.4";
-        this.dimmed.push(block);
+      // The outermost element of the row: its block in a list, its row in a table, its card.
+      const drawn = document.querySelector<HTMLElement>(`[data-instance-key="${CSS.escape(key)}"]`);
+      if (drawn !== null) {
+        drawn.style.opacity = "0.4";
+        this.dimmed.push(drawn);
       }
     }
     document.documentElement.style.cursor = "grabbing";

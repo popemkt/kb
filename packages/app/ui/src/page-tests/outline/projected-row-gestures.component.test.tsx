@@ -15,6 +15,7 @@ import { fieldContextOf, frameConfigOf, projectedRowKey, schemaOf } from "@kb/ui
 import { paramsFrom } from "@kb/views";
 import { Result } from "effect";
 import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
 import { installDomGlobals } from "@kb/ui-test-kit";
 import { resetOutlineStore, rowClosed } from "@/test-support/outline-store";
 import { framedAs } from "@/fixtures/view-fields";
@@ -116,6 +117,18 @@ describe("projected query-result rows behave like owned rows", () => {
     expect(rowClosed("n.root-b", key)).toBe(!collapsed);
     await act(async () => click(bullet(), { metaKey: true }));
     expect(useGraphStore.getState().rootNodeId).toBe("n.root-b");
+  });
+
+  it("table: a right click on the bullet opens the node menu on its row", async () => {
+    await renderTable();
+    await act(async () => {
+      bullet().dispatchEvent(
+        new dom.MouseEvent("contextmenu", { bubbles: true, cancelable: true }) as unknown as Event,
+      );
+    });
+    expect(useOutlineStore.getState().selectedInstanceKey).toBe(key);
+    expect(useUiStore.getState().nodePaletteOpen).toBe(true);
+    useUiStore.getState().setNodePaletteOpen(false);
   });
 
   it("cards: a row click selects the result, the bullet opens it", async () => {

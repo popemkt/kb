@@ -73,7 +73,7 @@ export function BoardCardsView({
   context: contextProp,
   widthPref: widthPrefProp,
 }: BoardCardsViewProps) {
-  const { frameId, rowIds, isQuerySource, RowText, rowKey: instanceKeyFor } = frame;
+  const { frameId, rowIds, isQuerySource, RowText, bulletPress, rowKey: instanceKeyFor } = frame;
   const Field = useFieldEditor();
   const generation = usePageGraph((s) => s.index?.generation ?? 0);
   const graph = useGraphRead();
@@ -190,6 +190,7 @@ export function BoardCardsView({
               context={context}
               graph={graph}
               RowText={RowText}
+              bulletPress={bulletPress}
               Field={Field}
               draggable={false}
             />
@@ -237,6 +238,7 @@ export function BoardCardsView({
                       context={context}
                       graph={graph}
                       RowText={RowText}
+                      bulletPress={bulletPress}
                       Field={Field}
                       draggable={!isQuerySource && groupFieldId !== null}
                       onDragStart={handleCardDragStart}
@@ -335,7 +337,7 @@ function Lane({
   const isSelected = useIsSelected(row.id, instanceKey);
   const follow = useFollow();
   const shown = shownNode(row, context.schema);
-  const { RowText, RowChildren } = frame;
+  const { RowText, RowChildren, bulletPress } = frame;
   return (
     <div
       className="w-72 shrink-0 rounded-md border border-foreground/[0.06] bg-foreground/[0.02] pb-1"
@@ -358,6 +360,7 @@ function Lane({
               collapsed={false}
               collapsible={false}
               isRef={isReferenceRow(row, isProjectedRow(instanceKey))}
+              {...bulletPress(row.id, instanceKey)}
               onClick={(e) => {
                 e.stopPropagation();
                 // A lane always shows its rows, so its bullet opens it rather than folding.
@@ -429,6 +432,7 @@ const ViewCard = memo(function ViewCard({
   context,
   graph,
   RowText,
+  bulletPress,
   Field,
   draggable,
   onDragStart,
@@ -442,6 +446,7 @@ const ViewCard = memo(function ViewCard({
   /** What a field read off the graph is read from (`fieldValuesOf`). */
   graph: GraphRead;
   RowText: FrameSubject["RowText"];
+  bulletPress: FrameSubject["bulletPress"];
   Field: ComponentType<FieldEditorProps>;
   draggable: boolean;
   onDragStart?: (id: string) => void;
@@ -450,6 +455,8 @@ const ViewCard = memo(function ViewCard({
   const isActive = useIsActive(child.id, instanceKey);
   const isSelected = useIsSelected(child.id, instanceKey);
   const follow = useFollow();
+  // A card that is dragged between groups is carried by the card itself.
+  const press = bulletPress(child.id, instanceKey);
   // The card's content is the shown node's (`lib/contextual-ref`); the card is `child`.
   const shown = shownNode(child, context.schema);
 
@@ -484,6 +491,7 @@ const ViewCard = memo(function ViewCard({
             collapsed={child.collapsed}
             collapsible={false}
             isRef={isReferenceRow(child, isProjectedRow(instanceKey))}
+            {...(draggable ? { onMenu: press.onMenu } : press)}
             onClick={(e) => {
               e.stopPropagation();
               // A card's bullet cannot toggle: its children are not drawn.

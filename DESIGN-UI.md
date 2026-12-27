@@ -5582,7 +5582,9 @@ until "Save workspace".
   Outline layout). It is a button, so Tab reaches it. A click on the bullet stays as resolved.
 - **The bullet's menu.** A right click on a row's bullet, or a finger held on
   it for `LONG_PRESS_MS` (`usePressGesture`, `@kb/ui-sdk`), opens the node
-  menu on it, as ⌘K does. A row that is not being edited is selected first. A
+  menu on it, as ⌘K does, wherever the row is drawn: a list, a table, a card
+  or a lane (`FrameSubject.bulletPress`). A row that is not being edited is
+  selected first. A
   long press opens it under the finger, so the rest of that touch is the
   hold's: moving drags the row ("A drag", Outline editor), and the click the
   finger lifts with lands nowhere, on the bullet or on the menu opened over
