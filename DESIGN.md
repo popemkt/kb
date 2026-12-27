@@ -2623,7 +2623,9 @@ whether its outline is a forest, asked once and kept by every write that keeps
 one, so a transaction is checked by the nodes it writes, the subtrees it
 deletes and the ancestors of what it places. Only a transaction that breaks
 the forest, or a set that was never one (a hand edit), is read whole, to name
-what is wrong. `forest.property.test.ts` holds the answer to the one a
+what is wrong. What was under a node the transaction deletes goes with it, or is
+written by it: a row a batch takes to the top level before it deletes the tree
+stands. `forest.property.test.ts` holds the answer to the one a
 reading of every node gives.
 
 **A guard asks for the nodes it is about.** A `StoreState` also answers the
