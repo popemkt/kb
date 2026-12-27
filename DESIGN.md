@@ -1966,7 +1966,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   or text is `v`, or a literal whose text is), and `{:text "<s>"}` is
   `anywhere-contains` (the node's text or any value's label contains `s`,
   ignoring case), a row only the narrowing holds, as the IR cannot say "any
-  field" (GAP [[01M5E7S398F4GM2490R3RZ3ZPP]]). `@kb/views`' `frame.ts` is
+  field" (GAP [[01M5E7S398F4GM2490R3RZ3ZPP]]). `@kb/views`' `view-filter.ts` is
   the one reader and writer of the syntax, so stored filters read as they
   always did and nothing is migrated; a filter is written back in its
   canonical spelling. `frameRows` narrows in JS through the model's

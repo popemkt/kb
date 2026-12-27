@@ -37,17 +37,15 @@ export {
   frameSettingWrite,
   isFrameViewKey,
   laysOutLanes,
-  parseViewFilterEdn,
   projectsRows,
-  serializeViewFilter,
   type CalendarViewSpan,
   type FrameViewKey,
   type FrameViewParams,
   type SortDir,
   type SortSpec,
   type ViewConfig,
-  type ViewFilter,
 } from "./frame.ts";
+export { parseViewFilterEdn, serializeViewFilter, type ViewFilter } from "./view-filter.ts";
 export {
   CALCULATION_LABELS,
   calculate,

@@ -2115,7 +2115,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form
 
 - **expected** — sys.f.view.filter holds a view's narrowing as the printed :where of its conditions (printEdn), the form sys.f.query holds, so any condition the query placement can hold the narrowing can too, and both lift and lower through one IR
-- **current** — frame.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
+- **current** — view-filter.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
 - **impact** — A view's narrowing can hold only the two rows the legacy syntax spells; the narrowing placement has one row the query placement lacks
 - **closes** — An IR form for text-anywhere (an attribute-variable pattern, or a derived searchable-text attribute the index builds), then storing the narrowing as printed EDN with the legacy maps read on the way in
 - **node** — `01M5E7S398F4GM2490R3RZ3ZPP`
