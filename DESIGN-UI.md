@@ -6300,7 +6300,9 @@ that keeps a scene in step with its element and disposes one whose mount
 lands after the element has gone; a surface whose scene pauses for more
 than a hidden tab hands it the watch that says so, as a page head's
 backdrop does (`watchPlayback`); each surface wraps it in a thin React host
-of its own, so the kit holds no React), `palette` (the five palette
+of its own, so the kit holds no React), `backend` (which path draws a scene,
+and whether the processor draws it for want of a graphics card,
+`drawnInSoftware`, by the name its own context gives), `palette` (the five palette
 roles, filled from whichever tokens the caller names), `sphere` (seeded
 places on a sphere) and `shade-ops` (the arithmetic a shading formula is
 written over once, run as TSL nodes through `@kb/scene-gpu`'s `NODE_OPS` and
@@ -6379,13 +6381,24 @@ every registered scene — each study in `LAB_STUDIES`, the 3D graph and the
 3D canvas, and `@kb/backdrops-ui` runs it over the GPU backdrops:
 disposing leaves no live renderer, loop or canvas; a hidden scene draws
 nothing and asks for no frames; under reduced motion no animation loop runs,
-and a change draws one still frame (M7); the device pixel ratio never exceeds
+and a change draws one still frame (M7), where the size or the motion it
+already has is no change; drawn by the processor, a backdrop stands still
+just so, and a view somebody opened moves as it does on a graphics card; the
+device pixel ratio never exceeds
 2 (P3); a scene whose build or reveal fails gives its stage back. The loop
-that keeps these is the stage's: it runs while the scene is visible, motion is
-not reduced, and the scene's frame reports that something still moves, so a
+that keeps these is the stage's: it runs while the scene is visible, does not
+stand still, and the scene's frame reports that something still moves, so a
 study (always moving) and the graph (moving while it lays out, flies or fades)
 share one rule. three counts frames on a loop of its own, drawn or not; the
 stage runs that count with its loop and stops it too.
+A scene stands still when reduced motion is asked for, unless its view hands
+the stage a rule of its own (`StageOptions.still`), which is told whether the
+processor draws the view: the stage reads that once, from the device or the
+context three made, before the first frame. Every GPU backdrop hands over the
+rule of all backdrops (Page-head backdrops → **Drawn by the processor**). The
+studies, the 3D graph and the 3D canvas hand over none: a person opened them
+to see them move, and the graph and the canvas come to rest by themselves and
+then ask for no frame.
 Shadows (`StageOptions.shadows`) and ambient occlusion (`ao`) are decided
 once, when the stage is built; the rig casts shadows exactly on a stage that
 has them. Under occlusion the scene pass is single-sampled: three r186's GTAO
@@ -7096,9 +7109,11 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   (`sys.f.days.openOn`: `today` or `home`; empty reads as `today`) says
   home. The shell asks once per page load, when the graph and the
   families' plugins are first in (`landOnce`), so switching days on later,
-  or reloading a plugin, never moves the page. The shell asks only while
-  the page is at `/` with nothing in its URL, and moves only if the page
-  has not moved by the time the answer comes. Until the answer settles the
+  or reloading a plugin, never moves the page. The shell asks only for a
+  page that has stood at `/` since its load began, with nothing in its URL,
+  and moves only if the page has not moved by the time the answer comes.
+  The sidebar is drawn before the load is done, so Home, pressed there on
+  a page still loading somewhere else, opens Home. Until the answer settles the
   workspace shows its neutral "Opening your workspace…" state, never the
   root, so a load that opens on today paints today first; a navigation
   while it is asked (a sidebar row, Back) ends the wait where the person
@@ -8145,13 +8160,15 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     composition in `configure` (`SceneConfig.knobs`, the backdrop's values
     but speed and seed, which the stage keeps), so a change lays the scene
     out again as a resize does and a look equal to the one drawn does not.
-- **A page at rest.** A moving backdrop pauses for four reasons: the owner
-  asked for reduced motion, the tab is hidden, the frame is scrolled out of
-  view, or the page rests. One watch states them (`watchPlayback`,
-  `@kb/appearance-kit`) and every backdrop moves by it: the 2D stage, the GPU
-  host, the Unicorn scene and YoRHa's Arena ask it, and a loop a sheet runs
-  plays on `--kb-ambient-play`, which the watch sets on the backdrop's frame
-  and on a theme's planes (`holdAmbient`).
+- **A page at rest.** A moving backdrop pauses while the tab is hidden, the
+  frame is scrolled out of view, or the page rests, and never moves while it
+  stands still: the owner asked for reduced motion, or the processor draws it
+  (`standsStill`; **Drawn by the processor**, below). One file states these
+  reasons (`playback.ts`, `@kb/appearance-kit`) and every backdrop moves by
+  its watch (`watchPlayback`): the 2D stage, the GPU host, the Unicorn scene
+  and YoRHa's Arena ask it, and a loop a sheet runs plays on
+  `--kb-ambient-play`, which the watch sets on the backdrop's frame and on a
+  theme's planes (`holdAmbient`).
   - The page rests 30 seconds after anything last stirred it
     (`REST_AFTER_MS`, `page-rest.ts`). A person stirs it by a move or a press
     of the pointer, a key, the wheel, a finger's drag or a scroll.
@@ -8177,6 +8194,22 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
     drawn.
   - A repository extension's backdrop has the CSS half of this only
     (GAP [[01MATT9XHR6FSBC687V0AZSQ7M]]).
+- **Drawn by the processor.** With no graphics card (a virtual machine, a
+  remote desktop, a CI runner, a driver the browser refuses) the browser draws
+  WebGL and WebGPU on the processor. A shader over a page's head then takes
+  all of it, every frame, and the page answers a key seconds late. So a
+  backdrop drawn that way (a GPU scene, the Unicorn scene, YoRHa's Arena)
+  stands still, as under reduced motion: one good frame, and another when its
+  size, its look or its content changes.
+  - Who draws is read once, before the first loop, from what the scene
+    already draws on, so no context is made to ask: a WebGPU device whose
+    adapter says it is a fallback, or a WebGL context whose renderer goes by
+    a name that is no card's (`drawnInSoftware`, `@kb/scene`). A browser that
+    hides the name is taken to have a card.
+  - The 2D scenes and the loops a sheet runs go on moving. They cost a tenth
+    to two thirds of one processor (Chromium with no card), but a key is
+    answered within about a tenth of a second of how soon it is over a
+    still, and nothing blocks the page's thread for long.
 - **Its actions.** A double-click on the backdrop's own area shows what
   it offers, in a small corner of the head (`BackdropCorner`, top right):
   each action contributed to `BackdropActionPoint` (a label, an icon, and
@@ -8273,7 +8306,11 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
   family is unloaded on the way; reducing motion during a crossfade or a
   hold cuts it, and the next page swaps without a fade. On a page at rest
   each asks for no frame, and goes on from its picture on the same clock at
-  a move and at a write.
+  a move and at a write. One on the scene kit's stage that stands still
+  is drawn once, and not again for typing, a move to another page or a change
+  from elsewhere (but the medallion, whose eyes light for one). Where the
+  processor draws it (each backdrop that has a GPU context) it asks for no
+  frame from the start, and neither typing nor the pointer has it drawn again.
 
 #### Variation
 
@@ -8288,7 +8325,8 @@ picture.
   draws the variant, and the scenes their variation (`scene/seed.ts`,
   `useBackdropSeed`), the 2D stage and the GPU one alike: a backdrop
   mounted again in the same load (Settings' cards, the head) shows the same
-  variant and variation. Reduced motion shows the one curated still.
+  variant and variation. A backdrop that stands still shows the one curated
+  still.
 - **Draws by name** (`variation(seed)`): `range`, `pick`, `sign`, `phase`,
   and a `stream` for a layout that draws many. Each name has a stream of its
   own, so adding a draw never moves another, and a fixed seed draws the same
@@ -8371,10 +8409,13 @@ The canvas retains the reference scene's aspect ratio. Dark pages blend its
 light with screen. Light pages turn the flowing rays into warm sunlight, with a
 soft solar core and halo painted by `--header-sun`; multiply blending keeps the
 canvas ground transparent on the page. It has no pointer targets,
-pauses as every backdrop does (**A page at rest**, above), and is released
-when the header unmounts or the choice changes. A paused scene asks for no
+pauses and stands still as every backdrop does (**A page at rest**, above),
+and is released when the header unmounts or the choice changes. A paused scene asks for no
 frames: the runtime draws every scene from one loop, which ends when none
-plays (`playScene`). A scene is handed over only once
+plays (`playScene`). One that stands still is drawn once when it has started
+and once at each new size, where the runtime would draw it four times over
+(`drawOnce`): on a processor each of those is a second in which the page
+answers nothing. A scene is handed over only once
 the runtime has started it: `addScene` resolves before the scene's planes are
 made, and a scene destroyed sooner leaves the rest of its start reading what
 `destroy` took. So a scene whose header goes while it starts cold is destroyed
@@ -8513,7 +8554,9 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   canvas is never replaced and no frame is blank; on a phone it is drawn
   in its panel composition. Below a frame about 1000px wide the glass is
   slid in and made smaller to stay whole.
-- **Cost.** It pauses as every backdrop does (**A page at rest**, above).
+- **Cost.** It pauses as every backdrop does (**A page at rest**, above), and
+  where the processor would draw it, it stands still (**Drawn by the
+  processor**).
   Each frame's GPU time is metered against its budget
   (`Backdrop.budget`, 6 ms for every GPU backdrop kb ships); while it
   runs over, the backdrop steps its quality down (the offscreen pass's
@@ -8522,7 +8565,15 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   WebGL2 it reads the frame interval. The meter is the kit's frame meter
   (`meterFrames`, floor 0.4), so the canvas carries `data-quality` and
   `data-gpu-ms`.
-- **Reduced motion** shows one still frame, of the curated seed (**Variation**).
+- **Standing still**, for reduced motion or because the processor draws it, a
+  scene shows one frame, of the curated seed (**Variation**).
+  A still is drawn once, and again only for what changes its picture: its
+  size, its look (each part of its art as that arrives), its knobs and where
+  the content lies. What passes, a keystroke, a write, a move to another page
+  or something that happens on it, shows only in the frames a moving scene goes
+  on drawing, so it costs a still nothing. A scene whose still does show what
+  happened asks for that frame itself (`BackdropParts.noticed`): the medallion,
+  whose eyes light.
 - **One scene for the life of the head.** The host mounts a scene once for
   its head: an edit, a keystroke, a new colour or theme reaches it as a
   call (`setLook`, `write`, `setEditing`), never as a remount, and its

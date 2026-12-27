@@ -61,4 +61,4 @@ const SCENES: readonly (readonly [string, SceneMount])[] = Object.entries(LAB_ST
   ],
 );
 
-sceneContract(SCENES);
+sceneContract(SCENES, "moves");

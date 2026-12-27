@@ -28,9 +28,43 @@ class FakePost {
   dispose() {}
 }
 
+/** The two paths a renderer draws on (`SceneBackend`). */
+type FakePath = "WebGPU" | "WebGL2";
+
+/** How the context a graphics card draws and the one the processor draws name themselves, as Chromium on Linux does. */
+const GL_NAMES = {
+  card: "ANGLE (Intel, Vulkan 1.4.305 (Intel(R) UHD Graphics 620 (KBL GT2)), Intel open-source Mesa driver)",
+  processor:
+    "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+} as const;
+
+/**
+ * A WebGL context by what it says of who draws it, as Chromium's says it:
+ * nothing under `RENDERER`, the name once unmasked.
+ */
+export function fakeGl(drawnBy: keyof typeof GL_NAMES): WebGL2RenderingContext {
+  const UNMASKED_RENDERER_WEBGL = 0x9246;
+  const said = {
+    RENDERER: 0x1f01,
+    getExtension: (name: string) =>
+      name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL } : null,
+    getParameter: (asked: number) =>
+      asked === UNMASKED_RENDERER_WEBGL ? GL_NAMES[drawnBy] : "WebKit WebGL",
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stand-in says only who it is
+  return said as unknown as WebGL2RenderingContext;
+}
+
+/** What a stand-in renderer draws on (`gpu.software`), as three's backends hold it. */
+function fakeBackend(software: FakePath | null) {
+  if (software === "WebGL2") return { gl: fakeGl("processor") };
+  const isFallbackAdapter = software !== null;
+  return { isWebGPUBackend: true, device: { adapterInfo: { isFallbackAdapter } } };
+}
+
 class FakeRenderer {
   domElement: HTMLCanvasElement = document.createElement("canvas");
-  backend = { isWebGPUBackend: true };
+  backend = fakeBackend(gpu.software);
   shadowMap = { enabled: false, type: 0 };
   toneMapping = 0;
   pixelRatio = 1;
@@ -89,12 +123,17 @@ class FakeRenderer {
 
 export type { FakeRenderer };
 
-/** What the stand-ins saw: the live renderers, the last one made, and switches to fail the first frame and to give no GPU at all. */
+/**
+ * What the stand-ins saw: the live renderers, the last one made, and switches
+ * to fail the first frame, to give nothing to draw with at all, and to leave
+ * the drawing to the processor, on the path named.
+ */
 export const gpu = {
   live: new Set<FakeRenderer>(),
   last: null as FakeRenderer | null,
   failRender: false,
   none: false,
+  software: null as FakePath | null,
 };
 
 /** The `three/webgpu` exports a suite replaces. */

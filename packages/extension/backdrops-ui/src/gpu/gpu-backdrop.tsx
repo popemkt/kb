@@ -21,11 +21,12 @@ import {
   logWarn,
   readTiming,
   useAppearance,
+  useLoadSeed,
   useReducedMotion,
   type Appearance,
 } from "@kb/ui-sdk";
 import { stirPage, watchPlayback, type BackdropProps } from "@kb/appearance-kit";
-import { useBackdropSeed } from "../scene/seed";
+import { backdropSeed } from "../scene/seed";
 import { readStagePalette } from "../scene/tokens";
 import { useTellOwner } from "../scene/owner";
 import { TintBackdrop } from "../tint-backdrop";
@@ -97,26 +98,16 @@ function watchContent(el: HTMLElement, onChange: (content: ContentBox) => void):
 interface Latest {
   editing: boolean;
   reducedMotion: boolean;
-  seed: number;
 }
 
 /** The init a scene mounted now in `el` starts from. */
 function initNow(
   el: HTMLElement,
   look: GpuLook,
-  latest: Latest,
-  { pointer, budget }: Pick<BackdropProps, "pointer" | "budget">,
+  { reducedMotion }: Latest,
+  given: Pick<GpuBackdropInit, "pointer" | "budget" | "seed" | "stillSeed">,
 ): GpuBackdropInit {
-  const { reducedMotion, seed } = latest;
-  return {
-    ...look,
-    reducedMotion,
-    seed,
-    timing: readTiming(),
-    pointer,
-    content: contentOf(el),
-    budget,
-  };
+  return { ...look, ...given, reducedMotion, timing: readTiming(), content: contentOf(el) };
 }
 
 /**
@@ -163,22 +154,19 @@ export default function GpuBackdrop({
   const { color, opacity, activity, node, pointer, budget, knobs } = backdrop;
   // A pinned seed is a composition of its own: a new pin mounts the scene again.
   const pinned = knobValue(knobs, SEED_KNOB);
-  const seed = useBackdropSeed(reducedMotion, pinned);
+  const load = useLoadSeed();
   const [state, setState] = useState<SceneState>("loading");
   const nodeId = node?.id;
   const { editing } = activity;
   // A load mounts its scene once: a change of look, motion or editing reaches
   // the scene it mounted, and never mounts another (only another backdrop does).
-  const latest = useRef<Latest>({ editing, reducedMotion, seed });
+  const latest = useRef<Latest>({ editing, reducedMotion });
   const looked = useLook(mounted, backdrop, appearance);
 
   useEffect(() => {
-    // The seed is the next mount's; the scene already mounted keeps its own. Set before the
-    // mount below runs, so a new pin mounts with it.
-    latest.current.seed = seed;
     latest.current.reducedMotion = reducedMotion;
     mounted.current?.setReducedMotion(reducedMotion);
-  }, [reducedMotion, seed]);
+  }, [reducedMotion]);
 
   useEffect(() => {
     const el = host.current;
@@ -190,19 +178,9 @@ export default function GpuBackdrop({
       SCENES[id]().then((mount) => {
         // Gone while its scene loaded: nothing is mounted to be disposed.
         turn.signal.throwIfAborted();
-        // A pin is the mount's seed whatever the load's (`backdropSeed`).
-        return mount(
-          el,
-          initNow(
-            el,
-            look,
-            { ...latest.current, seed: pinned ?? latest.current.seed },
-            {
-              pointer,
-              budget,
-            },
-          ),
-        );
+        const seed = backdropSeed(load, false, pinned);
+        const stillSeed = backdropSeed(load, true, pinned);
+        return mount(el, initNow(el, look, latest.current, { pointer, budget, seed, stillSeed }));
       });
     const pending = sample ? inTurn(start, turn.signal) : start();
     const unwatch = watchContent(el, (content) => {
@@ -216,7 +194,7 @@ export default function GpuBackdrop({
         onReady: (made) => {
           mounted.current = made;
           // The page may have changed while the scene loaded.
-          if (looked.current !== null) made.setLook(looked.current);
+          if (looked.current !== null && looked.current !== look) made.setLook(looked.current);
           made.setReducedMotion(latest.current.reducedMotion);
           made.setEditing(latest.current.editing);
           stirPage();
@@ -235,7 +213,7 @@ export default function GpuBackdrop({
       detach();
       mounted.current = null;
     };
-  }, [id, pointer, budget, pinned, looked, sample]);
+  }, [id, pointer, budget, load, pinned, looked, sample]);
 
   useEffect(() => {
     latest.current.editing = editing;
