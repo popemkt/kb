@@ -273,20 +273,13 @@ export async function mountBackdrop(
   return {
     ...handle,
     setLook,
-    write: () => {
-      reactions.write();
-      stage.invalidate();
-    },
-    navigate: () => {
-      reactions.navigate();
-      stage.invalidate();
-    },
+    // What passes shows in the frames a moving scene goes on drawing; a still has none to show it in.
+    write: reactions.write,
+    navigate: reactions.navigate,
+    setEditing: reactions.setEditing,
+    // A still may hold what it noticed (the medallion's eyes, lit), so it is drawn.
     notice: (kind) => {
       reactions.notice(kind);
-      stage.invalidate();
-    },
-    setEditing: (next) => {
-      reactions.setEditing(next);
       stage.invalidate();
     },
     setContent: (next) => {

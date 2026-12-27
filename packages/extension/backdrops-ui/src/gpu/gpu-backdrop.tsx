@@ -214,7 +214,7 @@ export default function GpuBackdrop({
         onReady: (made) => {
           mounted.current = made;
           // The page may have changed while the scene loaded.
-          if (looked.current !== null) made.setLook(looked.current);
+          if (looked.current !== null && looked.current !== look) made.setLook(looked.current);
           made.setReducedMotion(latest.current.reducedMotion);
           made.setEditing(latest.current.editing);
           stirPage();

@@ -639,6 +639,7 @@ function frameLoop(
       else sync();
     },
     setReducedMotion: (next: boolean) => {
+      if (next === reduced) return;
       reduced = next;
       invalidate();
     },
@@ -788,16 +789,20 @@ function project(camera: PerspectiveCamera, projection: Projection, aspect: numb
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
-/** Sizes the canvas and the view to the host's (CSS pixels); false for a host with no size. */
+/** Sizes the canvas and the view to the host's (CSS pixels); false for a host with no size, or the size they have. */
 function sizer(
   renderer: WebGPURenderer,
   camera: PerspectiveCamera,
   projection: Projection,
   chain: ReturnType<typeof postChain>,
 ) {
+  let has = { width: 0, height: 0, ratio: 0 };
   return (width: number, height: number): boolean => {
     if (width <= 0 || height <= 0) return false;
-    renderer.setPixelRatio(pixelRatio());
+    const ratio = pixelRatio();
+    if (width === has.width && height === has.height && ratio === has.ratio) return false;
+    has = { width, height, ratio };
+    renderer.setPixelRatio(ratio);
     chain.focus?.scale(renderer.getPixelRatio());
     renderer.setSize(width, height, false);
     project(camera, projection, width / height);

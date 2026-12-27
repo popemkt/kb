@@ -19,6 +19,9 @@
  * frame, holds its picture, and goes on from it, the same instance on the
  * same clock, at the next move or when something happens on the page.
  *
+ * One that stands still is drawn once: it is not drawn again for what the
+ * owner types or for a move to another page, which nothing of it shows.
+ *
  * A page that shows another backdrop crossfades to it: the one shown fades
  * out and its scene is let go once it has, or at once under reduced motion,
  * or at once when its family is unloaded on the way.
@@ -49,6 +52,7 @@ import {
   fakeCanvasContexts,
   gpu,
   installDomGlobals,
+  renders,
   type InstalledDom,
 } from "@kb/ui-test-kit";
 import type * as ThreeWebGpu from "three/webgpu";
@@ -216,6 +220,10 @@ class Sized {
     Sized.live.delete(this);
   }
 }
+
+/** The backdrop a page head in `container` shows. */
+const shownIn = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>(".kb-header-backdrop")?.dataset.backdrop;
 
 /** What of a page head is not there yet: a lazy chunk, or a GPU scene. */
 const ON_ITS_WAY = "[data-deferred-pending], [data-scene-state='loading']";
@@ -493,6 +501,51 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       }
       expect(container.querySelector(".kb-header-backdrop")?.firstElementChild).toBe(shown);
       expect(gpu.last).toBe(renderer);
+    });
+  });
+
+  describe.each(DECLARED)("%s standing still", (id) => {
+    let container: HTMLElement;
+    let root: Root;
+    const show = (at: string) =>
+      act(() => root.render(createElement(HoldStill, null, createElement(Pane, { at }))));
+
+    beforeAll(async () => {
+      useGraphStore.getState().hydrateFromWire(graphChoosing(id), 1, "fixtures");
+      gpu.last = null;
+      container = document.createElement("div");
+      document.body.appendChild(container);
+      root = createRoot(container);
+      show(PAGE_A);
+      await settle(container);
+    });
+    afterAll(() => {
+      act(() => root.unmount());
+      container.remove();
+      act(() => providePageEditor(EMPTY_EDITOR));
+    });
+
+    it("is not drawn again for 30 keystrokes and a move to another page", async () => {
+      expect(shownIn(container)).toBe(id);
+      const renderer = gpu.last;
+      // A picture no scene on a GPU draws: nothing of it is counted here.
+      if (renderer === null) return;
+      const drawn = renders(renderer);
+      expect(drawn).toBeGreaterThan(0);
+      if (container.querySelector(".kb-gpu-backdrop") !== null) expect(drawn).toBe(1);
+
+      act(() => providePageEditor(editing(TYPED)));
+      let text = "";
+      for (let key = 0; key < 30; key++) {
+        text += "x";
+        await act(() => mutations.updateNodeContent(TYPED, text));
+        frames(2);
+      }
+      act(() => providePageEditor(editing(null)));
+      show(PAGE_B);
+      await settle(container);
+      expect(gpu.last).toBe(renderer);
+      expect(renders(renderer)).toBe(drawn);
     });
   });
 

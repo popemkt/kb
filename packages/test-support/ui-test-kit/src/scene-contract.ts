@@ -5,7 +5,9 @@
  *
  * - disposing leaves no live renderer, no loop and no canvas;
  * - a hidden scene draws nothing, and asks for no frames;
- * - under reduced motion no animation loop runs, three's own included;
+ * - under reduced motion no animation loop runs, three's own included, and a
+ *   still is drawn again only for a change: never for the size or the motion
+ *   it already has;
  * - the device pixel ratio never exceeds 2, whatever the display's;
  * - a scene whose start fails gives its stage back.
  *
@@ -213,6 +215,11 @@ function runningPromises(mount: SceneMount, host: StageHost, window: () => Windo
     flushFrames();
     expect(renders(renderer)).toBe(drawn);
     scene.setRunning(true);
+    flushFrames();
+    expect(renders(renderer)).toBe(drawn + 1);
+    // Told what it already is, it has nothing new to show.
+    scene.resize(700, 500);
+    scene.setReducedMotion(true);
     flushFrames();
     expect(renders(renderer)).toBe(drawn + 1);
     scene.dispose();

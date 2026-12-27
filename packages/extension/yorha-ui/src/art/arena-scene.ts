@@ -551,10 +551,8 @@ export async function mountArena(host: HTMLElement, init: ArenaInit): Promise<Ar
       parts.setLook(look);
       stage.invalidate();
     },
-    write: () => {
-      parts.write();
-      stage.invalidate();
-    },
+    // It shows in the frames a moving play goes on drawing; a still has none to show it in.
+    write: parts.write,
     setEditing: (next) => {
       editing = next;
     },

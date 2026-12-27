@@ -98,9 +98,8 @@ export function ArenaBackdrop({ color, opacity, activity, pointer }: BackdropPro
   useEffect(() => {
     if (activity.writes === seen.current) return;
     seen.current = activity.writes;
-    // A write is a passing gesture, and no gesture plays under reduced motion.
-    if (!reducedMotion) scene?.write();
-  }, [scene, activity.writes, reducedMotion]);
+    scene?.write();
+  }, [scene, activity.writes]);
 
   return (
     <div

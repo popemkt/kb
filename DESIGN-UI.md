@@ -6284,7 +6284,8 @@ every registered scene — each study in `LAB_STUDIES`, the 3D graph and the
 3D canvas, and `@kb/backdrops-ui` runs it over the GPU backdrops:
 disposing leaves no live renderer, loop or canvas; a hidden scene draws
 nothing and asks for no frames; under reduced motion no animation loop runs,
-and a change draws one still frame (M7); the device pixel ratio never exceeds
+and a change draws one still frame (M7), where the size or the motion it
+already has is no change; the device pixel ratio never exceeds
 2 (P3); a scene whose build or reveal fails gives its stage back. The loop
 that keeps these is the stage's: it runs while the scene is visible, motion is
 not reduced, and the scene's frame reports that something still moves, so a
@@ -8415,6 +8416,11 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   (`meterFrames`, floor 0.4), so the canvas carries `data-quality` and
   `data-gpu-ms`.
 - **Reduced motion** shows one still frame, of the curated seed (**Variation**).
+  A still is drawn once, and again only for what changes its picture: its
+  size, its look, its knobs, where the content lies, and something noticed on
+  the page, which it may hold. What passes, a keystroke, a write or a move to
+  another page, shows only in the frames a moving scene goes on drawing, so
+  it costs a still nothing.
 - **One scene for the life of the head.** The host mounts a scene once for
   its head: an edit, a keystroke, a new colour or theme reaches it as a
   call (`setLook`, `write`, `setEditing`), never as a remount, and its
