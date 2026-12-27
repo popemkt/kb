@@ -871,7 +871,9 @@ pressed while focus rests on a dialog is the dialog's. Chrome the
 keyboard skips, such as the bullet, leaves its keys to the selection. Focus hand-offs are specified per operation (split → new
 node at 0; indent/outdent → same offset; merge → the join boundary) and
 tested. A deletion selects the row drawn before the rows it took, else the one
-after (`rowBeside`). The outline does it as it follows the graph, so it is the
+after (`rowBeside`), and so does whatever takes rows into Trash or out of it
+([Trash](#trash)), since they leave the list they were drawn in (`staysAfter`).
+The outline does it as it follows the graph, so it is the
 same for a key, the node menu, the slash menu, another tab and an agent, but
 for the row being written in: when somebody else deletes that one, no row
 takes the caret, so the next letters land in no row they were not meant for.

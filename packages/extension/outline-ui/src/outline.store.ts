@@ -983,16 +983,37 @@ function landOn(id: string, key: string): void {
   bringIntoView(key, { block: "center", behavior: "smooth" });
 }
 
-/** The selected and active rows that still have a row in `nodes`. */
+/** Whether the row of node `id` at `key` is one still, over a moved graph. */
+type StaysRow = (id: string, key: string | null) => boolean;
+
+/** Whether node `id` is in Trash over `graph`, by itself or under what is. */
+const isTrashedIn = (graph: PageGraphState, id: string): boolean =>
+  schemaOf(graph).trashRootOf(id) !== undefined;
+
+/**
+ * Which rows a move from `prev` to `next` leaves: of a node that is there
+ * still, on the side of Trash it was on. One that went to Trash is off every
+ * list it was in, as one deleted for good is, and so is one that came out of
+ * it. A page's title is no row of a list: it stays with its page.
+ */
+function staysAfter(prev: PageGraphState, next: PageGraphState): StaysRow {
+  const to = shownNodesOf(next);
+  return (id, key) =>
+    to.has(id) &&
+    (isTrashedIn(prev, id) === isTrashedIn(next, id) ||
+      (key !== null && key === pageTitleInstanceKey(id, walkHostOf(key))));
+}
+
+/** The selected and active nodes that still have their row. */
 function keptIds(
   prev: OutlineStateData,
-  nodes: NodeMap,
+  stays: StaysRow,
 ): Pick<OutlineStateData, "selectedNodeId" | "activeNodeId"> {
+  const kept = (id: string | null, key: string | null) =>
+    id !== null && stays(id, key) ? id : null;
   return {
-    selectedNodeId:
-      prev.selectedNodeId !== null && nodes.has(prev.selectedNodeId) ? prev.selectedNodeId : null,
-    activeNodeId:
-      prev.activeNodeId !== null && nodes.has(prev.activeNodeId) ? prev.activeNodeId : null,
+    selectedNodeId: kept(prev.selectedNodeId, prev.selectedInstanceKey),
+    activeNodeId: kept(prev.activeNodeId, prev.activeInstanceKey),
   };
 }
 
@@ -1017,24 +1038,28 @@ function rowBeside(
 }
 
 /**
- * The row being written in that a move from `prev` takes away, when somebody
- * else made it: null when it stays, or when this page deleted it. The person's
- * next letters are for that row, so they are given to no other one.
+ * The row being written in that a move from `prev` takes away, for good or to
+ * Trash, when somebody else made it: null when it stays, or when this page
+ * deleted it. The person's next letters are for that row, so they are given to
+ * no other one.
  */
 function writtenIn(
   change: GraphChange,
-  { activeNodeId: id }: OutlineStateData,
+  { activeNodeId: id, activeInstanceKey: key }: OutlineStateData,
   prev: PageGraphState,
   next: PageGraphState,
 ): OutlineNode | null {
   if ((change !== "tx" && change !== "resync") || id === null) return null;
   // Out of the scope the page shows, it is not deleted.
-  return next.index?.getNode(id) === undefined ? (shownNodesOf(prev).get(id) ?? null) : null;
+  const isDeleted =
+    next.index?.getNode(id) === undefined ||
+    (isTrashedIn(next, id) && !staysAfter(prev, next)(id, key));
+  return isDeleted ? (shownNodesOf(prev).get(id) ?? null) : null;
 }
 
-/** The focus that survives a graph move to `nodes`: what still has a row there. */
-function keptFocus(prev: OutlineStateData, nodes: NodeMap): Partial<OutlineStateData> {
-  const { selectedNodeId, activeNodeId } = keptIds(prev, nodes);
+/** The focus that survives a move of the graph: what still has its row. */
+function keptFocus(prev: OutlineStateData, stays: StaysRow): Partial<OutlineStateData> {
+  const { selectedNodeId, activeNodeId } = keptIds(prev, stays);
   return {
     // A range is drawn again over the moved graph (`follow`); here it is its head.
     ...selectionOf(selectedNodeId, prev.selectedInstanceKey),
@@ -1076,7 +1101,7 @@ function keptOpen(expansion: Expansion, prev: PageGraphState, next: PageGraphSta
 /** The focus each move other than a fresh load keeps: what still has a row, or none at a scope. */
 const KEPT_FOCUS: Record<
   Exclude<GraphChange, "load">,
-  (prev: OutlineStateData, to: NodeMap) => Partial<OutlineStateData>
+  (prev: OutlineStateData, stays: StaysRow) => Partial<OutlineStateData>
 > = {
   tx: keptFocus,
   resync: keptFocus,
@@ -1109,10 +1134,9 @@ function follow(change: GraphChange, prev: PageGraphState, next: PageGraphState)
     });
     return;
   }
-  const to = shownNodesOf(next);
   const open = keptOpen(outline.expansion, prev, next);
   const expansion = keptExpansion(outline.expansion, schemaOf(prev), open, schema);
-  const kept = KEPT_FOCUS[change](outline, to);
+  const kept = KEPT_FOCUS[change](outline, staysAfter(prev, next));
   const focus = { ...outline, ...kept };
   const taken = writtenIn(change, outline, prev, next);
   const left =
