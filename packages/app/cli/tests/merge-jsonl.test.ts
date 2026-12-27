@@ -55,7 +55,10 @@ function scrubbedEnv(): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(Bun.env).filter(([key]) => !key.startsWith("GIT_")));
 }
 
-/** Run git in the scratch repo, with `env` over the scrubbed environment. */
+/** The zone this run reads its day in: `bun test` sets its own, which a child process does not inherit. */
+const TZ = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Run git in the scratch repo, in this run's zone, with `env` over the scrubbed environment. */
 async function gitWith(
   env: Record<string, string>,
   ...args: string[]
@@ -64,7 +67,7 @@ async function gitWith(
     cwd: repo,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...scrubbedEnv(), GIT_CONFIG_NOSYSTEM: "1", HOME: repo, ...env },
+    env: { ...scrubbedEnv(), GIT_CONFIG_NOSYSTEM: "1", HOME: repo, TZ, ...env },
   });
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
