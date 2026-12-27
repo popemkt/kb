@@ -1,6 +1,6 @@
 /**
  * What a node write means over a graph, stated once for every writer: core's
- * `node.add`, `node.addTree`, `node.update` and `node.restore`, a view
+ * `node.add`, `node.addTree`, `node.update` and `node.putBack`, a view
  * proposal, and a family planning its own write (a canvas import, a day's
  * missing periods, days' untag interceptor). It is pure — a graph in, the
  * graph or the props out — so a planner with no services (a capture target,
@@ -175,7 +175,7 @@ export function planNodeAdd(
 }
 
 /** What putting a node back says: the node and what was under it as a store held them, and its place. */
-interface NodeRestorePlanInput {
+interface NodePutBackPlanInput {
   /** The node, then each node that was under it, in any order. */
   readonly nodes: readonly KbNode[];
   readonly parent?: NodeId | undefined;
@@ -194,11 +194,11 @@ interface NodeRestorePlanInput {
  * It answers the nodes as it put them back and every id it wrote into
  * `nodes`. It throws {@link ResolveError}, and a refused one writes nothing.
  */
-export function planNodeRestore(
+export function planNodePutBack(
   nodes: NodeGraph,
-  input: NodeRestorePlanInput,
+  input: NodePutBackPlanInput,
   at: string,
-): { restored: KbNode[]; written: NodeId[] } {
+): { putBack: KbNode[]; written: NodeId[] } {
   const { parent, position } = input;
   const held = new Map(input.nodes.map((node) => [node.id, node]));
   const [top] = input.nodes;
@@ -213,7 +213,7 @@ export function planNodeRestore(
   }
 
   const filed = new Set<NodeId>([top.id]);
-  const restored: KbNode[] = [
+  const putBack: KbNode[] = [
     {
       ...top,
       children: [...top.children],
@@ -221,12 +221,12 @@ export function planNodeRestore(
     },
   ];
   // Each node filed is read in its turn, so the list grows as it is walked.
-  for (const node of restored) {
+  for (const node of putBack) {
     node.children = node.children.filter((id) => {
       const child = held.get(id);
       if (child === undefined || filed.has(id)) return false;
       filed.add(id);
-      restored.push({ ...child });
+      putBack.push({ ...child });
       return true;
     });
   }
@@ -237,6 +237,6 @@ export function planNodeRestore(
 
   // Filed before it is put, so the node never passes through the roots.
   if (parent !== undefined) nodes.insertChild(parent, top.id, position, at);
-  for (const node of restored) nodes.put(node);
-  return { restored, written: [...filed, ...(parent === undefined ? [] : [parent])] };
+  for (const node of putBack) nodes.put(node);
+  return { putBack, written: [...filed, ...(parent === undefined ? [] : [parent])] };
 }

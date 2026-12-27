@@ -300,7 +300,7 @@ describe("shared tag pills across surfaces", () => {
         createElement(NodeLinkRow, {
           id: "n.hoang",
           text: "Hoang",
-          tags: [{ id: "t.member", name: "member", color: "#3b82f6" }],
+          tags: [{ id: "t.member", name: "member", state: "live", color: "#3b82f6" }],
         }),
       ),
     );

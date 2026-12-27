@@ -13,14 +13,16 @@
  *   string fits: a breadcrumb, a tab, a list, a picker, a label, a tooltip,
  *   a toast.
  *
- * Both readings name a reference the same way, by {@link refName}. So a
- * pill and the words beside it never disagree about what a reference says.
+ * Both readings name a reference the same way, by {@link mentionReading},
+ * and a place that stores one by {@link refName}. So a pill and the words
+ * beside it never disagree about what a reference says.
  * Text written out of kb names a reference in one of three forms
  * ({@link RefForm}), which the markup-keeping reading ({@link markupWords})
  * and the plain one take.
  */
 import { inlineSpanSource, parseInlineSource, type InlineSeg, type InlineSpan } from "./inline.ts";
-import type { NodeId } from "./model.ts";
+import { DELETED } from "./mention.ts";
+import { isNodeIdShaped, type NodeId } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 import { nodeTitleOf } from "./tag-behaviour.ts";
 import type { ViewHostOf } from "./view-node.ts";
@@ -32,22 +34,68 @@ type DisplayLookup = (id: NodeId) => Pick<NodeLike, "text" | "props"> | undefine
 export const UNTITLED = "Untitled";
 
 /**
- * What a reference reads as: its label, when it has one; else the name of
- * the node it names; else, that node gone, its id. A target with no words
- * reads as {@link UNTITLED}, and a bare reference that comes back to itself
- * through its target's text reads as its id.
+ * Whether the node a reference names can still be read: `live`, or `gone`,
+ * deleted since. A surface shows the state and never works it out
+ * (DESIGN-UI.md → References to what is deleted).
+ */
+export type RefState = "live" | "gone";
+
+/** The state of a reference to `id`. */
+export function refStateOf(id: NodeId, nodeOf: (id: NodeId) => unknown): RefState {
+  return nodeOf(id) === undefined ? "gone" : "live";
+}
+
+/**
+ * What a stored reference to `id` (a value, a tag, a field, a card) reads
+ * as: the name of the node it names; else, that node gone, {@link DELETED}.
+ * A target with no words reads as {@link UNTITLED}, and a reference that
+ * comes back to itself through its target's text reads as its id.
  */
 export function refName(
   id: NodeId,
-  label: string | undefined,
   nodeOf: DisplayLookup,
   seen: ReadonlySet<NodeId> = new Set(),
 ): string {
-  const written = label?.trim() ?? "";
-  if (written !== "") return written;
   const target = nodeOf(id);
-  if (target === undefined || seen.has(id)) return id;
+  if (target === undefined) return DELETED;
+  if (seen.has(id)) return id;
   return wordsOf(nodeTitleOf(id, target, nodeOf), nodeOf, new Set([...seen, id])) || UNTITLED;
+}
+
+/** A reference as text writes it, `[[id|label]]`: a parsed segment, or a token's span. */
+interface Mention {
+  readonly id: NodeId;
+  readonly label: string | undefined;
+}
+
+/**
+ * What a token in text says, and the state of what it names: `words` when
+ * it never named a node (`[[Reading list]]`), so there is nothing to open
+ * and nothing was deleted.
+ */
+export interface MentionReading {
+  readonly name: string;
+  readonly state: RefState | "words";
+}
+
+/**
+ * What a token in text reads as: its label, when it has one, else what
+ * {@link refName} says of its target. Only text can hold a target that was
+ * never an id, so this is the one place that asks: with no such node, a
+ * target that has no id's shape was typed as words, and reads as them,
+ * unless kb wrote the token for a reference it holds (`goneMention`).
+ */
+export function mentionReading(
+  { id, label }: Mention,
+  nodeOf: DisplayLookup,
+  seen: ReadonlySet<NodeId> = new Set(),
+): MentionReading {
+  const written = label?.trim() ?? "";
+  const state = refStateOf(id, nodeOf);
+  if (state === "gone" && written !== DELETED && !isNodeIdShaped(id)) {
+    return { name: written === "" ? id : written, state: "words" };
+  }
+  return { name: written === "" ? refName(id, nodeOf, seen) : written, state };
 }
 
 /**
@@ -68,8 +116,10 @@ function refWritten(
   seen: ReadonlySet<NodeId>,
 ): string {
   if (form === "id") return span.open;
-  const words = refName(span.seg.id, span.seg.label, nodeOf, seen);
-  return form === "link" && !NOT_IN_LINK.test(words) ? `[[${words}]]` : words;
+  const { name, state } = mentionReading(span.seg, nodeOf, seen);
+  // With no name left, the word that says so is no page to link to.
+  const nameless = name === DELETED && state === "gone";
+  return form === "link" && !nameless && !NOT_IN_LINK.test(name) ? `[[${name}]]` : name;
 }
 
 const isRef = (span: InlineSpan): span is InlineSpan & { readonly seg: { readonly t: "ref" } } =>
@@ -88,7 +138,7 @@ function segmentWords(seg: InlineSeg, nodeOf: DisplayLookup, seen: ReadonlySet<N
     case "media":
       return seg.alt;
     case "ref":
-      return refName(seg.id, seg.label, nodeOf, seen);
+      return mentionReading(seg, nodeOf, seen).name;
     default: {
       const unhandled: never = seg;
       throw new Error(`unhandled inline segment: ${JSON.stringify(unhandled)}`);
@@ -116,7 +166,7 @@ function wordsOf(
 /**
  * `text` as plain words: what a person reads in it, with no markup. Text
  * and emphasis read as their words, code as its content, a link as its
- * label, media as its alt text, and a reference as {@link refName} says.
+ * label, media as its alt text, and a reference as {@link mentionReading} says.
  * Runs of whitespace, line breaks included, read as one space. Text
  * written out of kb may name its references in another `form`.
  */

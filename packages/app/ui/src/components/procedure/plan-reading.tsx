@@ -6,13 +6,13 @@
  * (`PlanReadingSchema`), the diff and the marks `@kb/model`'s, so the page
  * shows what `kb migrate --plan` prints and builds no diff of its own.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { PlanReadingSchema, type ProcedureCall } from "@kb/contracts";
 import { WRITE_KINDS, partDiff, visibleText } from "@kb/model";
 import { Button, browserHost, cn, failureText, usePane } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
-import { useGraphStore } from "@/stores/graph.store";
+import { followGraph } from "@/stores/graph-settled";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 
 type Reading = z.infer<typeof PlanReadingSchema>;
@@ -29,21 +29,18 @@ const GROUP_TITLE: Readonly<Record<Kind, string>> = {
   delete: "Deletes",
 };
 
-/** The reading of `call`, read again when the store moves; what the card says while it is unread or unreadable. */
+/** The reading of `call`, read again when the graph has settled; what the card says while it is unread or unreadable. */
 function useReading(call: ProcedureCall) {
-  const rev = useGraphStore((state) => state.rev);
   const [read, setRead] = useState<
     { readonly reading: Reading } | { readonly problem: string } | undefined
   >();
   const { action, input } = call;
   const inputKey = JSON.stringify(input);
-  // What a reading is of: the call, at this revision of the store.
-  const key = useMemo(() => ({ action, inputKey, rev }), [action, inputKey, rev]);
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       try {
-        const receipt = await browserHost().invoke(key.action, JSON.parse(key.inputKey) as unknown);
+        const receipt = await browserHost().invoke(action, JSON.parse(inputKey) as unknown);
         if (cancelled) return;
         if (receipt.status === "failed") throw new Error(failureText(receipt));
         setRead({ reading: PlanReadingSchema.parse(receipt.output) });
@@ -51,11 +48,12 @@ function useReading(call: ProcedureCall) {
         if (!cancelled) setRead({ problem: String(cause) });
       }
     };
-    void load();
+    const stop = followGraph(load);
     return () => {
       cancelled = true;
+      stop();
     };
-  }, [key]);
+  }, [action, inputKey]);
   return read;
 }
 

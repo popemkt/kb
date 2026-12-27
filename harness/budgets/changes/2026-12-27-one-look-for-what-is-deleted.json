@@ -1,0 +1,8 @@
+{
+  "reason": "A reference to a deleted node has a state (RefState) beside its name. @kb/model says what the two are: the type, the word such a reference reads as when it kept no name (DELETED), and the one reading of the state (refStateOf). The kit draws it as RefName, which every surface that prints a name itself uses. The command's exports read the same rule, so its eager graph and the query worker carry the word, the reading and the shape of an id, which tells a deleted node from words typed between brackets.",
+  "raise": {
+    "cli-closure": { "bytes": 701 },
+    "page-eager": { "worker": 192 },
+    "surface": { "@kb/model": 3, "@kb/ui-sdk": 1 }
+  }
+}

@@ -12,7 +12,7 @@
 import { documentTitle } from "./block.ts";
 import { cardinalityOf, fieldTypeOf } from "./field-type.ts";
 import { conformsToType, withValue } from "./field-value.ts";
-import { replaceMentions } from "./mention.ts";
+import { goneMention, replaceMentions } from "./mention.ts";
 import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
 import { refValuesOf, typeRefsOf } from "./node-like.ts";
@@ -132,7 +132,11 @@ function textTitle(node: Titled, nodeOf: (id: NodeId) => Titled | undefined): st
   return isDocumentOf(node, nodeOf) ? documentTitle(node.text) : node.text;
 }
 
-/** `value` as a title shows it; a ref by its target's title. */
+/**
+ * `value` as a title shows it; a ref by its target's title, or, its target
+ * deleted, by its token, which each reading then says as it says any such
+ * reference (`display-text.ts`).
+ */
 function valueText(
   value: PropValue,
   nodeOf: (id: NodeId) => Titled | undefined,
@@ -141,7 +145,8 @@ function valueText(
 ): string {
   if (value.t !== "ref") return String(value.v);
   const target = nodeOf(value.v);
-  if (target === undefined || seen.has(value.v)) return target?.text ?? value.v;
+  if (target === undefined) return goneMention(value.v);
+  if (seen.has(value.v)) return target.text;
   return titleWithin(value.v, target, nodeOf, hostOf, seen);
 }
 

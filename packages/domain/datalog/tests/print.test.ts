@@ -148,5 +148,8 @@ describe("whether text reads as EDN", () => {
     expect(ednFault('[:find ?x\n :where [?n :node/text "unterminated]]')).toBe(
       "line 2, column 24: this text is never closed",
     );
+    expect(ednFault("[".repeat(300))).toBe(
+      "line 1, column 257: more than 256 values stand inside one another here",
+    );
   });
 });

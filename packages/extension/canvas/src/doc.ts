@@ -187,17 +187,6 @@ export function isPictureFile(file: string): boolean {
 }
 
 /**
- * What an item with nothing of its own to show says on its card: one whose
- * node is gone, a picture whose asset is, a file that is no picture, or a
- * kind kb does not know.
- */
-export function bareWords(item: CanvasNode): string {
-  if (isKbNode(item)) return `missing ${item.nodeId}`;
-  if (!isFileNode(item)) return item.type;
-  return isPictureFile(item.file) ? "missing image" : item.file;
-}
-
-/**
  * A line drawn through points, kb's own item type: a line, or an arrow when
  * its ends wear heads. Its points are anchors of its box (0–1 across and
  * down it, `CanvasAnchor`), so it moves, resizes and turns as its box does.

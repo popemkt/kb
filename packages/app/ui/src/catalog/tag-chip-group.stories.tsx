@@ -13,8 +13,8 @@ type Story = StoryObj<typeof meta>;
 export const Pair: Story = {
   args: {
     tags: [
-      { id: "t1", name: "todo", color: "#3b82f6" },
-      { id: "t2", name: "work", color: "#22c55e" },
+      { id: "t1", name: "todo", state: "live", color: "#3b82f6" },
+      { id: "t2", name: "work", state: "live", color: "#22c55e" },
     ],
     onFollow: () => undefined,
   },
@@ -24,12 +24,12 @@ export const Pair: Story = {
 export const Wrapping: Story = {
   args: {
     tags: [
-      { id: "t1", name: "todo", color: "#3b82f6" },
-      { id: "t2", name: "work", color: "#22c55e" },
-      { id: "t3", name: "urgent", color: "#ef4444" },
-      { id: "t4", name: "personal", color: "#a855f7" },
-      { id: "t5", name: "reading", color: "#eab308" },
-      { id: "t6", name: "someday", color: "#64748b" },
+      { id: "t1", name: "todo", state: "live", color: "#3b82f6" },
+      { id: "t2", name: "work", state: "live", color: "#22c55e" },
+      { id: "t3", name: "urgent", state: "live", color: "#ef4444" },
+      { id: "t4", name: "personal", state: "live", color: "#a855f7" },
+      { id: "t5", name: "reading", state: "live", color: "#eab308" },
+      { id: "t6", name: "someday", state: "live", color: "#64748b" },
     ],
     onFollow: () => undefined,
     onTagRemove: () => undefined,

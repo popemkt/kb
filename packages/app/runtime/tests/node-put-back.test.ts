@@ -1,5 +1,5 @@
 /**
- * `node.restore` takes a delete back (DESIGN.md → Putting a node back): the
+ * `node.putBack` takes a delete back (DESIGN.md → Putting a node back): the
  * nodes come back as the store held them, whatever they hold, and only their
  * place is judged. Its promises are the action's, not a backend's, so they
  * hold over every store backend.
@@ -33,10 +33,10 @@ const set = (value: KbNode["props"][string][number]) => ({
   input: { id: "n.b", setProps: [{ field: "n.f", value }] },
 });
 
-describe.each([...STORE_BACKENDS])("node.restore over a %s store", (backend) => {
+describe.each([...STORE_BACKENDS])("node.putBack over a %s store", (backend) => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "kb-node-restore-"));
+    root = await mkdtemp(join(tmpdir(), "kb-node-put-back-"));
     await Effect.runPromise(createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer)));
     resetRegistryCache();
   });
@@ -54,10 +54,10 @@ describe.each([...STORE_BACKENDS])("node.restore over a %s store", (backend) => 
     await call("node.add", { id: "n.top", text: "top", parent: null });
     for (const id of ["n.a", "n.z"]) await call("node.add", { id, text: id, parent: "n.top" });
     const nodeOf = (id: string) => ctx.nodes.find((one) => one.id === id);
-    /** Restore `input`: what it answered, after checking a refused one left the store as it was. */
+    /** Put `input` back: what it answered, after checking a refused one left the store as it was. */
     const refused = async (input: Record<string, unknown>) => {
       const head = ctx.log.head;
-      const receipt = await invoke(ctx, { id: "node.restore", input });
+      const receipt = await invoke(ctx, { id: "node.putBack", input });
       expect(ctx.log.head).toBe(head);
       return receipt.status === "failed" ? receipt.code : receipt.status;
     };
@@ -83,7 +83,7 @@ describe.each([...STORE_BACKENDS])("node.restore over a %s store", (backend) => 
       }),
     ];
     const head = ctx.log.head;
-    expect(await call("node.restore", { nodes, parent: "n.top", position: 1 })).toEqual({
+    expect(await call("node.putBack", { nodes, parent: "n.top", position: 1 })).toEqual({
       ids: ["n.b", "n.b1", "n.f"],
     });
     expect(ctx.log.head).toBe(head + 1);
@@ -101,7 +101,7 @@ describe.each([...STORE_BACKENDS])("node.restore over a %s store", (backend) => 
   test("leaves out a child that is not put back with it, whether it is gone or stands elsewhere", async () => {
     const { call, nodeOf } = await opened();
     const top = node("n.b", { children: ["n.a", "n.gone", "n.b1"] });
-    await call("node.restore", { nodes: [top, node("n.b1")], parent: null });
+    await call("node.putBack", { nodes: [top, node("n.b1")], parent: null });
     expect(nodeOf("n.b")?.children).toEqual(["n.b1"]);
     expect(nodeOf("n.top")?.children).toEqual(["n.a", "n.z"]);
   });
@@ -128,19 +128,19 @@ describe.each([...STORE_BACKENDS])("node.restore over a %s store", (backend) => 
       [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.field)],
       [SYSTEM_IDS.fieldTypeField]: [ref(SYSTEM_IDS.ftNumber)],
     };
-    await call("node.restore", { nodes: [node("n.f", { props: typed })], parent: null });
-    const restore = {
-      action: "node.restore",
+    await call("node.putBack", { nodes: [node("n.f", { props: typed })], parent: null });
+    const putBack = {
+      action: "node.putBack",
       input: { nodes: [node("n.b", { props: { "n.f": [{ t: "str", v: "old" }] } })], parent: null },
     };
     const head = ctx.log.head;
     const bad = await invoke(ctx, {
       id: "node.batch",
-      input: { calls: [restore, set({ t: "str", v: "new" })] },
+      input: { calls: [putBack, set({ t: "str", v: "new" })] },
     });
     expect(bad).toMatchObject({ status: "failed", code: "invalid_input" });
     expect(ctx.log.head).toBe(head);
-    expect(await call("node.batch", { calls: [restore, set({ t: "num", v: 4 })] })).toEqual({
+    expect(await call("node.batch", { calls: [putBack, set({ t: "num", v: 4 })] })).toEqual({
       ids: ["n.b", "n.b"],
     });
     expect(ctx.log.head).toBe(head + 1);

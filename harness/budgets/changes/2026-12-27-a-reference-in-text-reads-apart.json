@@ -1,0 +1,12 @@
+{
+  "reason": "A reference written in text and one a node stores are read by two names, since a label is only ever written in text: mentionReading says a token's words and the state of what it names, refName what a stored one reads as. The kit says a stored one's state from the page's schema as refStateIn, beside refNameIn. The command's exports read the split too, 25 bytes longer.",
+  "raise": {
+    "cli-closure": {
+      "bytes": 25
+    },
+    "surface": {
+      "@kb/model": 2,
+      "@kb/ui-sdk": 1
+    }
+  }
+}

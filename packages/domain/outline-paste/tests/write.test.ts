@@ -3,8 +3,11 @@
  * format writes of a tree, and that reading it back gives the tree written.
  */
 import { describe, expect, test } from "bun:test";
+import { SYSTEM_IDS, type NodeLike } from "@kb/model";
 import {
+  EXPORT_DEFAULTS,
   OUTLINE_FORMATS,
+  exportOutline,
   outlineFormat,
   parseOutline,
   type OutlineFormatId,
@@ -297,6 +300,46 @@ describe("reference forms", () => {
     expect(md.write(item, { ...SOURCE, refs: "id", nodeOf: adaOf })).toBe(
       "- see [[01KZ0000000000000000000000]]",
     );
+  });
+});
+
+describe("a tag and fields that are deleted", () => {
+  const nodes: Record<string, NodeLike> = {
+    row: {
+      id: "row",
+      text: "Row",
+      children: [],
+      props: {
+        [SYSTEM_IDS.typeField]: [{ t: "ref", v: "01KX9GH0STTAG0000000000000" }],
+        "01KX9GH0STF1E1D00000000001": [{ t: "str", v: "kept" }],
+        "01KX9GH0STF1E1D00000000002": [{ t: "ref", v: "01KX9GH0STN0DE000000000000" }],
+      },
+    },
+  };
+
+  test("are left out, and written by their ids, in every format that writes them", () => {
+    for (const { id, read } of OUTLINE_FORMATS) {
+      if (read === undefined || id === "plain") continue;
+      const { text } = exportOutline(
+        ["row"],
+        { nodeOf: (at) => nodes[at], parentOf: () => null },
+        { ...EXPORT_DEFAULTS, format: id },
+      );
+      expect([id, readBack(id, text)]).toEqual([
+        id,
+        bare(
+          tree([
+            {
+              text: "Row",
+              fields: [
+                ["01KX9GH0STF1E1D00000000001", ["kept"]],
+                ["01KX9GH0STF1E1D00000000002", ["deleted"]],
+              ],
+            },
+          ]),
+        ),
+      ]);
+    }
   });
 });
 

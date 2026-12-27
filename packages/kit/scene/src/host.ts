@@ -10,7 +10,9 @@
  * - a scene that finishes mounting after its element has gone is disposed at
  *   once, so an in-flight mount never leaks a renderer;
  * - the scene is sized to its element on arrival and on every resize;
- * - it runs only while the tab is visible (P3: a hidden tab draws nothing);
+ * - it runs only while its watch says it may: while the tab is visible (P3: a
+ *   hidden tab draws nothing), or for the reasons a surface watches its own
+ *   element for (`WatchRunning`);
  * - detaching disposes it: every GPU resource, loop, worker and listener.
  *
  * `host.test.ts` proves these over a stand-in scene; what a scene promises
@@ -24,7 +26,7 @@ export interface SceneHandle {
   readonly backend: SceneBackend;
   /** CSS pixels; the stage clamps the device pixel ratio itself. */
   resize(width: number, height: number): void;
-  /** Off while the tab is hidden: no frames are drawn. */
+  /** Off while it may not run (`WatchRunning`): no frames are drawn. */
   setRunning(running: boolean): void;
   /** Under reduced motion no animation loop runs (M7). */
   setReducedMotion(reduced: boolean): void;
@@ -39,22 +41,43 @@ export interface SceneEvents<H extends SceneHandle> {
   readonly onError: (error: Error) => void;
 }
 
+/**
+ * Watch `el` for the reasons its scene may not run: `playing` answers now, and
+ * `onChange` hears the answer when it changes, until disposed.
+ */
+export type WatchRunning = (
+  el: HTMLElement,
+  onChange: (running: boolean) => void,
+) => { readonly playing: () => boolean; readonly dispose: () => void };
+
 function visible(): boolean {
   return document.visibilityState !== "hidden";
 }
 
+/** A scene runs while its tab is visible. */
+const watchTab: WatchRunning = (_el, onChange) => {
+  const tell = () => onChange(visible());
+  document.addEventListener("visibilitychange", tell);
+  return {
+    playing: visible,
+    dispose: () => document.removeEventListener("visibilitychange", tell),
+  };
+};
+
 /**
  * Keep the scene `pending` is mounting into `el` in step with it until the
  * returned detach is called; detaching disposes the scene, or the scene that
- * arrives later.
+ * arrives later. It runs while `watch` says it may.
  */
 export function attachScene<H extends SceneHandle>(
   el: HTMLElement,
   pending: Promise<H>,
   events: SceneEvents<H>,
+  watch: WatchRunning = watchTab,
 ): () => void {
   let gone = false;
   let mounted: H | null = null;
+  const running = watch(el, (may) => mounted?.setRunning(may));
   pending
     .then((handle) => {
       if (gone) {
@@ -63,7 +86,7 @@ export function attachScene<H extends SceneHandle>(
       }
       mounted = handle;
       handle.resize(el.clientWidth, el.clientHeight);
-      handle.setRunning(visible());
+      handle.setRunning(running.playing());
       events.onReady(handle);
       return undefined;
     })
@@ -72,12 +95,10 @@ export function attachScene<H extends SceneHandle>(
     });
   const resize = new ResizeObserver(() => mounted?.resize(el.clientWidth, el.clientHeight));
   resize.observe(el);
-  const onVisibility = () => mounted?.setRunning(visible());
-  document.addEventListener("visibilitychange", onVisibility);
   return () => {
     gone = true;
     resize.disconnect();
-    document.removeEventListener("visibilitychange", onVisibility);
+    running.dispose();
     mounted?.dispose();
     mounted = null;
   };

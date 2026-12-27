@@ -429,16 +429,24 @@ in. kb's CLI has one build, `bin/build-cli`, in two forms, and each keeps that
 its own way:
 
 - **JavaScript** (`cli.js` and its chunks) runs on any Bun on any supported
-  platform. The checkout and the release archive run it through `bin/kb-bun`,
+  platform. The checkout and the release's bundle run it through `bin/kb-bun`,
   which passes the exact arguments in
-  `packages/infrastructure/child-process/src/kb-launch-flags.txt` (shipped
-  verbatim as `lib/kb/launch-flags`) and clears `BUN_OPTIONS`. An external
-  wrapper that starts Bun itself must do both.
+  `packages/infrastructure/child-process/src/kb-launch-flags.txt` and clears
+  `BUN_OPTIONS`. An external wrapper that starts Bun itself must do both.
 - **The program** (`kb.aot`) is the same CLI compiled to machine code by
   `bun compile`. It runs only on the Bun and the platform it was built with,
-  so the Nix package, which pins both, ships it. Its flags are compiled in
-  from the same file, and it runs no preload. It may load code from disk,
-  which is how a root's trusted extensions run.
+  so what ships it says which: the Nix package pins both, and a release has
+  one archive for each platform it is for ([docs/ci.md](docs/ci.md#releases)),
+  `kb-<version>-<platform>.tar.gz` with the platform named as Nix names it,
+  whose `lib/kb/bun-version` holds the exact Bun version, alone on its line.
+  Its launcher refuses any other version, exit 78, naming both; a wrapper that
+  brings its own Bun compares the file when it is built. Its flags are
+  compiled in from the same file, and it runs no preload. It may load code
+  from disk, which is how a root's trusted extensions run.
+
+Beside either form the build writes `lib/kb/launch-flags`, what a launcher
+gives Bun before that file, one argument per line: the arguments above for
+`cli.js`, `--aot-program-file` for `kb.aot`.
 
 `@kb/child-process` holds the contract for both: `thisLaunch` is how this
 process was started, `kbLaunchError` why it may not run so, and `kbCommand`
@@ -453,10 +461,12 @@ arguments. This cannot undo code a Bun preload ran before entry JS, or
 authenticate process state that already-executed code forged: the launchers
 provide prevention.
 
-`KB startup contract` runs the same properties over every launcher (checkout,
-release and program): a hostile directory configures nothing, a kb starts the
-same kb again, and a view's code runs in the sandbox. Nix's install check adds
-its built artifact to that suite.
+`KB startup contract` runs the same properties over every launcher (the
+checkout's, and a release's in both forms): a hostile directory configures
+nothing, a kb starts the same kb again, and a view's code runs in the sandbox.
+Whoever builds a package adds it to that suite by naming its `kb` in
+`KB_PACKAGE_BIN`: Nix's install check, and `bin/release-smoke` for each
+archive.
 It also proves that the hostile dotenv and preload fixture really runs without
 protection, and that missing or extra startup flags refuse before a store
 opens.
@@ -1182,8 +1192,8 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   field already says what its values are, and a flag that disagreed with it
   would only be refused by the write check.
 - **Refs / `:node/mentions` (the reference relationship, carrier-independent).**
-  Two things carry a reference in this model, and `:node/mentions` is emitted
-  from **both**:
+  Three things carry a reference in this model, and `:node/mentions` is emitted
+  from **each**:
   1. a wiki-link in **text** — `[[node-id|label]]` or bare `[[node-id]]`,
      read by the inline grammar, the token's one statement
      (`@kb/model`'s `inline.ts`, `refTokenAt`; `mention.ts`'s
@@ -1194,7 +1204,30 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
      holds (`nodeMentions` in `@kb/query`): a text field's value is written,
      rendered and followed exactly like node text (DESIGN-UI.md → Field
      values), so a token in it references exactly like one in node text;
-  2. a `{t:"ref"}` **prop value** — a typed field pointing at a node.
+  2. a `{t:"ref"}` **prop value** — a typed field pointing at a node;
+  3. an id written in a **stored query or a view's filter**, so a saved
+     query, a lens and a view are referrers of what they are about. A
+     `{t:"str"}` value that is one datalog query is a stored query, in
+     whichever field it is: the field that holds one is a text field, so
+     only the value can say it. A query points at each node whose id it
+     compares with `:node/id` (in a pattern, a lookup ref, or a predicate
+     that compares for equality) and at each field it reads
+     (`:f/<field id>`). A [view's filter](#view-nodes) points at its field,
+     and at the value it asks for when that can only be an id: a ULID or a
+     `sys.` id, not a label that is also one (`pinned`). Both are parsed,
+     never searched: a query's other strings, a query that does not
+     parse and a filter for words point at nothing. A node kb ships is no
+     exception: `sys.f.type` lists the queries that read a node's tags,
+     which are what a change to it would reach. A saved query file is a
+     referrer only where it is a node, under a host
+     (GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]). So a query that asks what links
+     to a node is one of its own answers, with every other stored query, lens
+     and view that names the node (a view focused on it is one by its ref).
+     `kb query`, a generated page, a graph lens and an ontology give that
+     answer whole; only the outline leaves a query's own node out of the
+     results it draws under it. A query that wants none of them says so:
+     `(not [?n :f/sys.f.view _])` leaves out the view nodes and
+     `(not [?n :f/sys.f.query _])` the query nodes.
 
   Each is a **carrier** (`RefCarrier`) of the derived attribute, and the
   index reads them through one table: the derived ref attributes
@@ -1209,7 +1242,9 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   values that carry references (`refCarriers`, `ValueRefCarrier`;
   Extension families), which `derivedWith` adds to the mention entry: one
   field's values (`field`, as canvas reads its document field) or every
-  field's (no `field`, as a date carrier reads any date-typed field). The
+  field's (no `field`, as a date carrier reads any date-typed field). Core
+  declares the third kind the same way (`QUERY_CARRIER` in `@kb/query`,
+  `FILTER_CARRIER` in `@kb/views`). The
   carrier reads each value with the field it is in, the field's id and
   declared type (`ValueField`, typed by `fieldTypeOf`), because a date and
   a text are both stored as `{t:"str"}` and only the field says which. A
@@ -1245,7 +1280,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   `backlinksQuery` is the single owner of that EDN, and the browser reads it
   through the `@kb/queries` alias rather than keeping a copy.)
 
-  **Why both carriers, one attribute.** A ref prop _is_ a relationship. When
+  **Why one attribute for every carrier.** A ref prop _is_ a relationship. When
   only text tokens made the reference, `kb backlinks` and the UI's References
   section silently missed every prop-borne reference — a status value did not
   know its tasks, a tag did not know its instances, and a contextual reference
@@ -1257,7 +1292,8 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   therefore read from its own carrier (`collectEdges` in `@kb/graph`,
   `packages/extension/graph/src/edges.ts`, scans text tokens — `nodeMentions`,
   the same reader the index uses — children and ref props separately and
-  never queries `:node/mentions`, which would double every prop edge). The
+  never queries `:node/mentions`, which would double every prop edge); an id
+  in a query or a filter has no edge kind, so a graph draws none for it. The
   field a reference comes through is the other lens: each carrier reads a
   reference with the field whose value holds it (none for the node's own
   text or its owner), and `NodeIndex.referenceFields(node, target)` answers
@@ -1350,12 +1386,25 @@ sys.extension.<name>` answers it.
     picker), a graph or canvas label, a tooltip, a toast, an accessible
     name.
 
-  A reference reads the same in both (`refName`). It reads as its label,
-  trimmed, when it has one; else as its target's name (the target's own
-  plain reading); else, its target gone, as its id. A target with no words
-  reads as "Untitled", and a bare reference that loops back to itself
-  through its targets' text reads as its id. So a pill and the words
-  beside it never disagree.
+  A reference reads the same in both. One a node stores (a value, a tag, a
+  field, a card) is an id whatever it looks like, and `refName` says it: its
+  target's name (the target's own plain reading), or, its target deleted
+  (`refStateOf` says `gone`), the word "deleted". A target with no words
+  reads as "Untitled", and one that loops back to itself through its
+  targets' text reads as its id. How a page draws the state is
+  [DESIGN-UI.md → References to what is deleted](DESIGN-UI.md#references-to-what-is-deleted).
+
+  A token in text, `[[id|label]]`, reads as its label, trimmed, when it has
+  one, else as `refName` says. `mentionReading` answers its words and its
+  state together, so a pill and the words beside it never disagree. Only
+  text can hold a target that was never an id, `[[Reading list]]`: with no
+  such node, a target that has no id's shape (`isNodeIdShaped`) names
+  nothing. It reads as the words it was typed as, and its state is `words`,
+  neither live nor deleted. So an id of a shape kb does not mint, typed in
+  text, reads as itself once its node is deleted. Where kb writes a token
+  into a text it makes, for a reference whose target is deleted (a title
+  from a field, a reference's row, an ontology's warning), it labels it with
+  the word (`goneMention`), so that one is never taken for words.
 
   The stored text takes no reading where it is source, meaning it is
   edited or read back. That covers the editor, and what the CLI and MCP
@@ -1364,13 +1413,16 @@ sys.extension.<name>` answers it.
   names a node, so markup and ids stay intact.
 
   Text written out of kb names a reference in one of three forms
-  (`RefForm`): its words (`label`, `refName`), a `[[words]]` link
+  (`RefForm`): its words (`label`, `mentionReading`), a `[[words]]` link
   (`link`; words holding `[`, `]` or `|` cannot sit in one and are written
-  as words), or its token as stored (`id`). A writer that keeps the markup,
-  such as a markdown export, reads the source with each reference in its
-  form and the rest as written (`markupWords`); plain text is the plain
-  reading with each reference in its form. Both live in `display-text.ts`,
-  so no writer names a reference itself ([Outline formats](#outline-formats--one-tree-one-codec-each)).
+  as words, and so is "deleted", which names no page), or its token as stored
+  (`id`). In an export, the word "deleted" for a tag or a field would be read
+  back as its name. So a tag that is deleted is left out, and a field that is
+  deleted is written by its id, which keeps its values and keeps two such
+  fields apart. A writer that keeps the markup, such as a markdown export,
+  reads the source with each reference in its form and the rest as written
+  (`markupWords`); plain text is the plain reading with each reference in its
+  form. Both live in `display-text.ts`, so no writer names a reference itself ([Outline formats](#outline-formats--one-tree-one-codec-each)).
   A docs template's `renderText` reads every token as `:node/mentions`
   does, which is as the page draws it.
 
@@ -1966,7 +2018,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   or text is `v`, or a literal whose text is), and `{:text "<s>"}` is
   `anywhere-contains` (the node's text or any value's label contains `s`,
   ignoring case), a row only the narrowing holds, as the IR cannot say "any
-  field" (GAP [[01M5E7S398F4GM2490R3RZ3ZPP]]). `@kb/views`' `frame.ts` is
+  field" (GAP [[01M5E7S398F4GM2490R3RZ3ZPP]]). `@kb/views`' `view-filter.ts` is
   the one reader and writer of the syntax, so stored filters read as they
   always did and nothing is migrated; a filter is written back in its
   canonical spelling. `frameRows` narrows in JS through the model's
@@ -2596,7 +2648,7 @@ reads the target back. It keeps the copy only when it holds what the source
 held and the source is still in that state.
 
 Putting a backup back is a commit on the live store, but of a state a store
-held, so it is not judged as a new write is (`PersistOptions.restores`):
+held, so it is not judged as a new write is (`PersistOptions.putsBack`):
 only the sibling ranks are settled, as by every commit. `storeContract` holds
 every backend to all of it, over any set of nodes at all: any state a store
 holds can be copied, backed up and restored.
@@ -2894,9 +2946,12 @@ same lane. One path to a client, whatever a node's provenance.
   one character; and a number is one however it is written (`12N`, `1.5M`,
   `0x1F`, and `3/2`, which is 1.5). What has no value here is refused by name:
   a tag (`#inst`), `##Inf`, a number with a 0 in front, and what Clojure's
-  reader adds to EDN (`'x`, `::x`, `#"x"`). A text that is not one value is
-  told what is wrong and at which line and column, in the same words on every
-  surface; the query builder's EDN tab says them while a person types.
+  reader adds to EDN (`'x`, `::x`, `#"x"`). So is a value more than 256 deep
+  in others: every text in the store is asked whether it is a query
+  ([Data model](#data-model--everything-is-a-node) → Refs), and none may cost
+  the asker its stack. A text that is not one value is told what is wrong and
+  at which line and column, in the same words on every surface; the query
+  builder's EDN tab says them while a person types.
 - **Beside its clauses**, a query says what it is given and what a row is.
   `:in` names the inputs, each once, and a query of what they bind needs no
   `:where`. One of them may be a pull's pattern, `(pull ?n ?p)`, as a list
@@ -3485,7 +3540,9 @@ than a rewrite.
 implementation: DFS with a `visiting` set, back-edges ignored _and reported_,
 depth capped at 32 (`DEFAULT_MAX_DEPTH`). Cycles, malformed EDN, unknown refs,
 a missing query runner, and the soft size cap (`DEFAULT_WARN_ABOVE` = 5000
-members) all surface as `warnings` on the resolution instead of failing it —
+members) all surface as `warnings` on the resolution instead of failing it,
+each naming the nodes it is about by reference (`[[id]]`), so a page draws
+them and an agent reads their ids —
 a broken definition must never make a page unopenable. Same posture as
 `buildTreeForest` in the graph lens.
 
@@ -4365,7 +4422,9 @@ migration is for what a person wrote.
   label and its values before and after (none on the side where it has
   none). A value is the value the store holds, typed and by id
   (`PropValue`: the text is a `str`, a child a `ref`), and a reference
-  carries its target's name beside its id. A reading never reduces a value
+  carries its target's name beside its id. A field or a target with no node
+  in the store is named by its id, never by the word "deleted", which would
+  not say which one the plan is about. A reading never reduces a value
   to words, so two values that read alike (two nodes named Alex, the number
   3 and the text "3") stay two values for an agent as for a person. The
   node's timestamps are bookkeeping and are not parts. The reading is `@kb/model`'s `writeChange` over a `NodeWrite`, so
@@ -5997,8 +6056,9 @@ a file is the caller's.
     DOM says them. The file's own `<style>` gives each token its
     default-system value (`COLOR_TOKEN_FALLBACKS`, `TYPE_STEP_FALLBACKS`), so
     it renders anywhere, and a page that defines the tokens repaints it.
-  - A card's words are its node's. A card with nothing to show says what it
-    is (`bareWords`). A picture is referenced by its asset
+  - A card's words are its node's name (`nodeName`), as every surface that
+    takes only a string says it. A card with nothing to show says what it
+    is (`barePaint`). A picture is referenced by its asset
     path, not embedded, since the asset port does not read. Only kb's own
     pictures are drawn, by the rule the page draws by (`isPictureFile`:
     `assets/…` and an image extension); any other file is never fetched by
@@ -6172,8 +6232,8 @@ answers `{canvasId, items, edges, reported}`.
 | `node.export`                                                                | read  | write nodes, and what is under them, as text in an outline format (`kb export`; [Outline formats](#outline-formats--one-tree-one-codec-each)) |
 | `node.batch`                                                                 | write | node writes and field definitions in one transaction ([Batches of writes](#batches-of-writes--nodebatch)) |
 | `node.update`                                                                | write | edit text / set-unset props / move                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `node.delete`                                                                | write | delete a node, its descendants with it unless `descendants: "reparent"` (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `node.restore`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--noderestore))                                                                                                                                                                                                                                                                                                                                                             |
+| `node.delete`                                                                | write | delete a node, with everything under it (`kb rm`)                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `node.putBack`                                                               | write | put a deleted node back as the store held it, with what was under it ([Putting a node back](#putting-a-node-back--nodeputback))                                                                                                                                                                                                                                                                                                                                                             |
 | `node.get`                                                                   | read  | pull subtree to depth N                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `field.define` / `tag.define`                                                | write | mint field/tag nodes (sugar over node.add)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `graph.query`                                                                | read  | raw datalog → JSON rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -6202,10 +6262,25 @@ answers `{canvasId, items, edges, reported}`.
 | `sandbox.trusted`                                                            | read  | which of these code digests a person trusted on this machine ([Sandbox](#trust))                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 **Breaking change (roadmap step 5c), with no alias:** deleting is
-`node.delete`. `node.update` no longer takes `delete` or `descendants`, and
-its output always carries the node. Deleting is its own action because it is
+`node.delete`. `node.update` no longer takes `delete`, and its output always
+carries the node. Deleting is its own action because it is
 the write a caller most needs to name on its own: a guard matches an action
 by its id ([Action registry](#action-registry) → Interception).
+
+A node is deleted with everything under it, and every list that names it lets
+go of it. What should stay is moved out first. The answer is `{id, outcome}`:
+`deleted`, or `absent` when there was no such node. A delete made twice is
+therefore no failure, and the second one writes nothing.
+
+A list may still name a node that is gone, after a hand edit or a text merge
+that lost its line. The outline is then no forest, so the store takes no
+write until the list is mended. Deleting the missing node mends it: the
+answer is `absent`, and the list lets go of the id. When several nodes are
+missing, one batch that deletes them all does it.
+
+One planner says what a removal writes (`planRemoval`), for the action, for
+a call of it in a batch, and for the node a `node.merge` takes in, whose
+children have gone to the other by then.
 
 ### Conditional text edits
 
@@ -6220,9 +6295,9 @@ and then writes it, an undo step's, a command's that worked on the text for
 a while. What a call finds and replaces as it commits is not said here but
 in its `seen` ([Action registry](#action-registry) → What a call saw).
 
-### Putting a node back — `node.restore`
+### Putting a node back — `node.putBack`
 
-`node.restore` takes a delete back. It takes `{nodes, parent, position?,
+`node.putBack` takes a delete back. It takes `{nodes, parent, position?,
 force?}`: the node, then every node that was under it, each whole, as the
 store held it, and the place the node goes to. They come back as they were:
 their values, their dates, their ranks where those still fit, and the keys
@@ -6240,7 +6315,7 @@ parent is there, and locks, the system-write rule and the commit guards hold.
 So a node that holds a value under someone else's lock comes back only inside
 the holder's own call, or once the holding extension is switched off. A value
 another call of the same batch adds is a new one, and is judged as one
-(`txIntegrityError`'s `restored`).
+(`txIntegrityError`'s `putBack`).
 
 kb keeps the ids a transaction deleted and not what they held, so it takes
 its caller's word for it. The action declares no `targets`, so a script
@@ -6250,7 +6325,7 @@ cannot call it (Sandbox → Grants).
 
 `node.batch` takes `{calls, ids?, force?}`, where each call has an
 `{action, input}` naming `node.add`, `node.update`, `node.delete`,
-`node.restore`, `field.define` or `tag.define`. It commits the calls in one
+`node.putBack`, `field.define` or `tag.define`. It commits the calls in one
 transaction. The outline uses it to tag, move or delete a multi-row selection
 (DESIGN-UI.md → Outline editor, "A selection is a range of rows"). An agent
 can use it to retag query results, and a script can call it through
@@ -6270,8 +6345,10 @@ before the next is planned, so a later call sees an
 earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
-`node.delete` does. A failure names its call (`call N:` in the message,
-`details.call`, 0-based), with the call's own message beside it
+`node.delete` does. A call finds a virtual node (a saved query, read from its
+file) as its action does alone, so the commit refuses a batch that writes to
+one, as it refuses the action. A failure names its call (`call N:` in the
+message, `details.call`, 0-based), with the call's own message beside it
 (`details.reason`), which is what a page shows a person. Any failure writes
 nothing. The result is committed once (`persistPlannedEffect`): one integrity
 check, one approval and guard decision over all of it, one transaction-tail

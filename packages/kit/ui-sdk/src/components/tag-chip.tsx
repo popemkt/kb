@@ -14,6 +14,7 @@ import { tagChipColors } from "../lib/tag-color";
 import { tagOpeningOf, type TagOpening } from "../lib/tag-opening";
 import type { OutlineNode, TagBadge } from "../lib/types";
 import { ViewPoint } from "../lib/view-point.ts";
+import { RefName } from "./ref-name";
 import { Reveal } from "./reveal";
 import { useRowTab } from "./row-tab";
 
@@ -145,7 +146,8 @@ function useRemoveArm(enabled: boolean) {
 }
 
 export function TagChip({ tag, onClick, onRemove, action, className }: TagChipProps) {
-  const canNavigate = Boolean(onClick);
+  // A tag that is gone has no page to go to; it is still taken off the node here.
+  const canNavigate = onClick !== undefined && tag.state !== "gone";
   const tab = useRowTab();
   const removeArm = useRemoveArm(Boolean(onRemove));
 
@@ -166,11 +168,16 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
     </span>
   );
 
-  const label = <span className="truncate">{tag.name}</span>;
+  const label = <RefName className="truncate" name={tag.name} state={tag.state} />;
 
   return (
     <span
-      className={cn(CHIP_CLASS, "group/tag gap-1", className)}
+      className={cn(
+        CHIP_CLASS,
+        "group/tag gap-1",
+        tag.state === "gone" && "text-muted-foreground",
+        className,
+      )}
       style={tagChipColors(tag.color)}
       data-tag-chip="true"
       {...removeArm.chipProps}

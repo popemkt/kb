@@ -511,8 +511,7 @@ const CALM_OUT = 0.55;
 
 /**
  * Mount the Arena into `host`, as its own small host until it moves onto the
- * shared one: the reactions (typing eased into `calm`, the pointer polled),
- * a frame only while the tab is visible and the frame is on screen.
+ * shared one: the reactions (typing eased into `calm`, the pointer polled).
  */
 export async function mountArena(host: HTMLElement, init: ArenaInit): Promise<ArenaScene> {
   let pointer = init.pointer;
@@ -545,26 +544,8 @@ export async function mountArena(host: HTMLElement, init: ArenaInit): Promise<Ar
       };
     },
   );
-  let tab = true;
-  let onScreen = true;
-  const watch =
-    typeof IntersectionObserver === "undefined"
-      ? null
-      : new IntersectionObserver(([entry]) => {
-          onScreen = entry?.isIntersecting ?? true;
-          handle.setRunning(tab && onScreen);
-        });
-  watch?.observe(host);
   return {
     ...handle,
-    setRunning: (running) => {
-      tab = running;
-      handle.setRunning(tab && onScreen);
-    },
-    dispose: () => {
-      watch?.disconnect();
-      handle.dispose();
-    },
     setLook: (look) => {
       stage.setPalette(look.palette);
       parts.setLook(look);

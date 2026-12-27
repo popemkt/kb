@@ -22,6 +22,7 @@ import {
   resolveTableColumns,
   shownNode,
   shownNodeId,
+  RefName,
   TagChipGroup,
   useDebugFields,
   useFieldEditor,
@@ -31,6 +32,7 @@ import {
   useIsSelected,
   usePageGraph,
 } from "@kb/ui-sdk";
+import type { RefState } from "@kb/model";
 import { laysOutLanes, localIdOf, type ParamsOf, type ViewFilter } from "@kb/views";
 import { CollectionBoardView, CollectionCardsView } from "@kb/collections";
 import { FrameAddRow } from "./add-row";
@@ -216,6 +218,7 @@ export function BoardCardsView({
             >
               <GroupHeader
                 label={col.label || "All"}
+                state={col.state}
                 count={col.nodes.length}
                 collapsed={col.collapsed}
                 onToggle={() => toggleFold(col.key)}
@@ -377,11 +380,13 @@ function Lane({
  */
 function GroupHeader({
   label,
+  state,
   count,
   collapsed,
   onToggle,
 }: {
   label: string;
+  state: RefState;
   count: number;
   collapsed: boolean;
   onToggle: () => void;
@@ -405,7 +410,7 @@ function GroupHeader({
       }}
     >
       <Caret size={10} weight="bold" aria-hidden="true" />
-      <span className="truncate">{label}</span>
+      <RefName className="truncate" name={label} state={state} />
       <span className="text-faint-foreground" data-group-count="true">
         {count}
       </span>

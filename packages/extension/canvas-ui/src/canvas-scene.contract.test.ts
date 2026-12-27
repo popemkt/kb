@@ -61,7 +61,6 @@ sceneContract([
           muted: "rgb(80, 80, 80)",
           faint: "rgb(105, 105, 105)",
           primary: "rgb(210, 140, 40)",
-          danger: "rgb(220, 60, 60)",
           axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },
           palette: {},
           faces: { sans: "sans-serif", serif: "serif", mono: "monospace" },

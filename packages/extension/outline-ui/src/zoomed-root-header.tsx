@@ -12,7 +12,7 @@ import {
   nodeTagColors,
   OptionChip,
   menuAnchor,
-  nameIn,
+  refNameIn,
   OutlineLine,
   pageTitleInstanceKey,
   type OutlineNode,
@@ -341,7 +341,7 @@ function useOwner(id: string) {
       <span>Owned by</span>
       <OptionChip
         id={owner.id}
-        label={nameIn(schema, owner.id) || owner.id}
+        label={refNameIn(schema, owner.id)}
         color={nodeTagColors(owner)[0] ?? UNTAGGED_COLOR}
       />
     </div>

@@ -5,7 +5,7 @@
  */
 import { extractMentions, type KbNode, SYSTEM_IDS, typeRefsOf } from "@kb/model";
 import type { Condition, ConditionValue } from "@kb/query";
-import { nameIn, type SchemaIndex } from "@kb/ui-sdk";
+import { nameIn, refNameIn, type SchemaIndex } from "@kb/ui-sdk";
 import type { ReferenceReader } from "./backlinks";
 import type { RelationGroup } from "./reference-groups";
 
@@ -45,7 +45,7 @@ export function relationQuery(
   const tags = group.tags.filter((tag) =>
     referrers.every((node) => typeRefsOf(node).includes(tag.id)),
   );
-  const field = nameIn(schema, group.field) || group.field;
+  const field = refNameIn(schema, group.field);
   return {
     conditions: [
       ...tags.map((tag) => tagged(tag.id)),

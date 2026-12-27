@@ -9,8 +9,10 @@ import {
   chipTagsOf,
   fieldShowOf,
   fieldsInOrder,
+  goneMention,
   isDocumentOf,
-  nodeName,
+  refName,
+  refStateOf,
   nodeWrittenTextOf,
   selectionRoots,
   shownWalk,
@@ -40,9 +42,6 @@ export interface ProjectOptions {
 /** One item's parts, before its line in tree order is known. */
 type Parts = Pick<OutlineItem, "text" | "document" | "tags" | "fields">;
 
-/** A node's name where a person reads it, its id when it has none. */
-const named = (id: NodeId, nodeOf: OutlineGraph["nodeOf"]): string => nodeName(id, nodeOf) || id;
-
 /** The fields a node holds, in the order fields are listed in, less its kinds (`sys.f.type`, written as tags). */
 function heldFields(
   node: NodeLike,
@@ -60,17 +59,24 @@ function reading({ shown }: ShownRow<NodeLike>, nodes: OutlineGraph, withMarks: 
   const text = nodeWrittenTextOf(shown.id, shown, nodeOf);
   const document = isDocumentOf(shown, nodeOf);
   if (!withMarks) return { text, document, tags: [], fields: [] };
+  const isGone = (id: NodeId): boolean => refStateOf(id, nodeOf) === "gone";
   const drawn = heldFields(shown, nodeOf).filter(
     ([field]) => fieldShowOf(nodeOf(field)?.props) !== "never",
   );
   return {
     text,
     document,
-    tags: chipTagsOf(shown, nodeOf).map((tag) => named(tag, nodeOf)),
+    // The word "deleted" would read back as the name of a tag or a field, so
+    // a deleted tag is left out and a deleted field, which holds values, is
+    // written by its id.
+    tags: chipTagsOf(shown, nodeOf).flatMap((tag) => (isGone(tag) ? [] : [refName(tag, nodeOf)])),
     fields: drawn.map(([field, values]) => ({
       line: 0,
-      name: named(field, nodeOf),
-      values: values.map((value) => ({ line: 0, raw: valueSource(value) })),
+      name: isGone(field) ? field : refName(field, nodeOf),
+      values: values.map((value) => ({
+        line: 0,
+        raw: value.t === "ref" && isGone(value.v) ? goneMention(value.v) : valueSource(value),
+      })),
     })),
   };
 }

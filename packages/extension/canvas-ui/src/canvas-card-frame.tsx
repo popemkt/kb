@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
-import { bareWords, isKbNode, itemPaint, type CanvasNode, type CanvasSide } from "@kb/canvas";
-import { cn } from "@kb/ui-sdk";
+import { barePaint, itemPaint, type CanvasNode, type CanvasSide } from "@kb/canvas";
+import { cn, RefName } from "@kb/ui-sdk";
 import { CanvasCardHandles } from "./canvas-card-handles";
 import { inkStyle, outlineRadius } from "./canvas-dom-paint";
 import { ItemOutline } from "./canvas-item-outline";
@@ -80,16 +80,13 @@ export function CardFrame({
   );
 }
 
-/** A card with nothing of its own to show, saying why (`bareWords`): a node card's node is gone, which is an error. */
+/** A card with nothing of its own to show, saying why (`barePaint`). */
 export function BareCard({ card, box, hold }: Pick<CardFrameProps, "card" | "box" | "hold">) {
-  const gone = isKbNode(card);
+  const { words, ink, state } = barePaint(card);
   return (
     <CardFrame card={card} box={box} hold={hold}>
-      <div
-        className={cn("relative truncate p-3 text-label", gone && "text-destructive")}
-        style={gone ? undefined : inkStyle(itemPaint(card).ink.words)}
-      >
-        {bareWords(card)}
+      <div className="relative truncate p-3 text-label">
+        <RefName name={words} state={state} style={inkStyle(ink)} />
       </div>
     </CardFrame>
   );

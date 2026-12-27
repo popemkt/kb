@@ -215,13 +215,13 @@ describe("a backlink's typed relations", () => {
     const g = useGraphStore.getState();
     const rows = await answered(g, (run) => backlinkRows(run, schemaOf(g), g.index, "n.a"));
     expect(rows.find((r) => r.id === "n.source")?.relations).toEqual([
-      { field: "f.influences", label: "influenced by" },
-      { field: "f.owner", label: "as owner" },
+      { field: "f.influences", lead: "", name: "influenced by", state: "live" },
+      { field: "f.owner", lead: "as ", name: "owner", state: "live" },
     ]);
     // A token in the node's own text is a mention, in no field; one in a text value is in that field.
     expect(rows.find((r) => r.id === "n.mention")).toMatchObject({ relations: [], mentions: true });
     expect(rows.find((r) => r.id === "n.noted")).toMatchObject({
-      relations: [{ field: "f.notes", label: "as notes" }],
+      relations: [{ field: "f.notes", lead: "as ", name: "notes", state: "live" }],
       mentions: false,
     });
   });
@@ -243,7 +243,7 @@ describe("a backlink's relation through a date", () => {
     const g = useGraphStore.getState();
     const rows = await answered(g, (run) => backlinkRows(run, schemaOf(g), g.index, "n.day"));
     expect(rows.find((r) => r.id === "n.task")?.relations).toEqual([
-      { field: "f.due", label: "as due" },
+      { field: "f.due", lead: "as ", name: "due", state: "live" },
     ]);
   });
 });

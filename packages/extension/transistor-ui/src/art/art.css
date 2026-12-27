@@ -4,7 +4,8 @@
  * page (its chart palette is the theme's art palette), so the art follows
  * light and dark. Everything that moves animates transform, opacity or
  * filter on a small or short-lived element; an ambient loop's period is at
- * least the system's `--motion-ambient-period`. Under reduced motion the
+ * least the system's `--motion-ambient-period`, and it plays on
+ * `--kb-ambient-play`, so it rests with the page. Under reduced motion the
  * global rule stops every loop, and no gesture is drawn (the last block
  * below; the shell hides the veil).
  */
@@ -91,6 +92,7 @@
 
 .kb-cloudbank-windows .kb-cloudbank-twinkle {
   animation: kb-cloudbank-twinkle calc(var(--motion-ambient-period) * 1.4) ease-in-out infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 @keyframes kb-cloudbank-twinkle {
@@ -122,6 +124,7 @@
   opacity: 0.5;
   translate: -45cqw 0;
   animation: kb-cloudbank-rail 24s linear infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 @keyframes kb-cloudbank-rail {
@@ -301,6 +304,7 @@
   corner-shape: round;
   border: 1.5px dashed color-mix(in oklab, var(--kb-head) 45%, transparent);
   animation: kb-cloudbank-halo-turn calc(var(--motion-ambient-period) * 5) linear infinite;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 .kb-cloudbank-sun span:nth-child(1) {
@@ -405,6 +409,7 @@
   mask-composite: intersect;
   opacity: 0.8;
   animation: kb-ovc-lights var(--motion-ambient-period) ease-in-out infinite alternate;
+  animation-play-state: var(--kb-ambient-play, running);
 }
 
 @keyframes kb-ovc-lights {
@@ -592,6 +597,7 @@
   /* One blink rate, editing or not: a changed duration would jump the
    * running blink. Editing lights it in the head's colour instead. */
   animation: kb-ovc-cursor calc(var(--motion-ambient-period) / 12) steps(1, end) infinite;
+  animation-play-state: var(--kb-ambient-play, running);
   transition: background-color var(--motion-duration-quick) var(--motion-settle);
 }
 

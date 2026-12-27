@@ -10,26 +10,33 @@ import {
   typeRefsOf,
   SYSTEM_IDS,
   nodeName,
+  plainWords,
+  refName,
+  refStateOf,
+  type RefState,
 } from "@kb/model";
 import {
   browserHost,
   cn,
   EdnEditor,
-  hasText,
+  MdView,
   navigate,
   NotFound,
+  RefName,
+  refLookOf,
   tagChipColors,
   tagColorOf,
   tagPalette,
-  textOr,
   useAnswered,
+  useSchema,
   IconButton,
   Reveal,
 } from "@kb/ui-sdk";
 import { MemberRow } from "@/components/ontology/member-row";
 import { RefAddPopover } from "@/components/ontology/ref-add-popover";
 import { excludedRows, memberRows } from "@/lib/ontology-scope";
-import { pageProjection, useGraphStore, useShownNodes } from "@/stores/graph.store";
+import { useFollow } from "@/stores/follow";
+import { pageProjection, useGraphStore } from "@/stores/graph.store";
 
 export interface OntologyPageProps {
   ontologyId: string;
@@ -44,24 +51,15 @@ export interface OntologyPageProps {
  */
 export function OntologyPage({ ontologyId }: OntologyPageProps) {
   const wireNodes = useGraphStore((s) => s.wireNodes);
-  const nodes = useShownNodes();
 
   const byId = useMemo(() => new Map(wireNodes.map((n) => [n.id, n])), [wireNodes]);
   const onto = byId.get(ontologyId);
 
-  // Consults the unscoped wire nodes first, so a node the scope excludes still
-  // resolves to its text instead of showing a raw id.
-  const labelFor = useCallback(
-    (id: string): string =>
-      textOr(
-        nodeName(id, (ref) => byId.get(ref)),
-        textOr(
-          nodeName(id, (ref) => nodes.get(ref)),
-          id,
-        ),
-      ),
-    [byId, nodes],
-  );
+  // Reads the whole graph, so a node the scope leaves out is still named.
+  const labelFor = useCallback((id: string): string => refName(id, (ref) => byId.get(ref)), [byId]);
+  const follow = useFollow();
+  const schema = useSchema();
+  const stateOf = (id: string): RefState => refStateOf(id, (ref) => byId.get(ref));
 
   // The scope's query is answered by the replica's engine; until it is, the
   // members read as those the tags, extends and pins give.
@@ -69,6 +67,10 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
     (runQuery) => resolveOntology(wireNodes, ontologyId, { runQuery }),
     [wireNodes, ontologyId],
   );
+
+  const queryWarning = resolution.warnings
+    .filter((w) => w.startsWith("onto.query"))
+    .map((w) => plainWords(w, (ref) => byId.get(ref)))[0];
 
   const members = useMemo(() => memberRows(resolution, labelFor), [resolution, labelFor]);
   const excluded = useMemo(() => excludedRows(resolution, labelFor), [resolution, labelFor]);
@@ -136,7 +138,9 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             includeTags.map((tagId) => (
               <Chip
                 key={tagId}
-                label={`#${labelFor(tagId)}`}
+                mark="#"
+                name={labelFor(tagId)}
+                state={stateOf(tagId)}
                 color={tagColorOf(tagId, tagPalette(wireNodes))}
                 onRemove={() => void browserHost().writes.ontologyRemoveInclude(ontologyId, tagId)}
                 removeLabel={`Remove include ${labelFor(tagId)}`}
@@ -159,7 +163,9 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             extendsIds.map((parentId) => (
               <Chip
                 key={parentId}
-                label={`⬡ ${labelFor(parentId)}`}
+                mark="⬡ "
+                name={labelFor(parentId)}
+                state={stateOf(parentId)}
                 onRemove={() =>
                   void browserHost().writes.ontologyRemoveExtends(ontologyId, parentId)
                 }
@@ -183,7 +189,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
             value={storedQuery}
             label="Ontology query (EDN)"
             placeholder="[:find ?id :where …]  — parameter-free EDN"
-            warning={resolution.warnings.find((w) => w.startsWith("onto.query"))}
+            warning={queryWarning}
             onCommit={(text) => void browserHost().writes.ontologySetQuery(ontologyId, text)}
           />
         </DefinitionRow>
@@ -207,7 +213,7 @@ export function OntologyPage({ ontologyId }: OntologyPageProps) {
         >
           {resolution.warnings.map((w) => (
             <li key={w} className="text-label text-warning">
-              {w}
+              <MdView text={w} className="text-label" onFollow={follow} refs={refLookOf(schema)} />
             </li>
           ))}
         </ul>
@@ -344,12 +350,17 @@ function EmptyHint({ children }: { children: React.ReactNode }) {
 }
 
 function Chip({
-  label,
-  color,
+  mark,
+  name,
+  state,
+  color = "",
   onRemove,
   removeLabel,
 }: {
-  label: string;
+  /** What says what kind of node it names. */
+  mark: string;
+  name: string;
+  state: RefState;
   color?: string;
   onRemove: () => void;
   removeLabel: string;
@@ -357,13 +368,12 @@ function Chip({
   return (
     <span
       className="group/chip inline-flex h-[18px] max-w-full items-center gap-0.5 rounded-sm px-1.5 text-label font-medium leading-[18px]"
-      style={
-        hasText(color)
-          ? tagChipColors(color)
-          : { backgroundColor: "color-mix(in oklab, currentColor 8%, transparent)" }
-      }
+      style={tagChipColors(color)}
     >
-      <span className="truncate">{label}</span>
+      <span className="truncate">
+        {mark}
+        <RefName name={name} state={state} />
+      </span>
       {/* Into the chip's own end padding, so the chip is no wider for a button of the shared size. */}
       <Reveal by="chip" touch="rest" className="-mr-1.5 shrink-0">
         <IconButton icon={XIcon} label={removeLabel} onClick={onRemove} />

@@ -1,9 +1,11 @@
 import { WarningIcon, type Icon } from "@phosphor-icons/react";
+import type { RefState } from "@kb/model";
 import { cn } from "../lib/cn";
 import { followHowOf, nodeTarget, type Follow } from "../lib/follow";
 import { FIELD_LABEL } from "../lib/indent";
 import { IconButton } from "./icon-button";
 import { OutlineLine } from "./outline-line";
+import { RefName } from "./ref-name";
 
 export interface FieldRowProps {
   depth?: number;
@@ -19,6 +21,8 @@ export interface FieldRowProps {
   ink?: string | null;
   fieldId?: string;
   label: string;
+  /** Whether the field node is there (`RefName`): a value outlives a field deleted since. */
+  state?: RefState;
   labelTitle?: string;
   debug?: boolean;
   /** Subtle type-mismatch affordance (UI-only; writes stay permissive). */
@@ -39,18 +43,20 @@ export interface FieldRowProps {
  * The field's type glyph, for the row's glyph column. Given a field node and
  * a follow, it is the field's own button: the field is a node, and its page
  * is where it is configured, so the glyph opens it (⌘/Ctrl-click reveals it
- * in place). A row that stands for no field node (a preference) has nothing
- * to open, and draws it still.
+ * in place). A row that stands for no field node (a preference), or for one
+ * that is gone, has nothing to open, and draws it still.
  */
 function FieldGlyph({
   icon: Glyph,
   ink,
   fieldId,
   label,
+  state,
   onFollow,
-}: Pick<FieldRowProps, "icon" | "ink" | "fieldId" | "label" | "onFollow">) {
+}: Pick<FieldRowProps, "icon" | "ink" | "fieldId" | "label" | "state" | "onFollow">) {
   const inked = ink === undefined || ink === null ? undefined : { color: ink };
-  if (fieldId === undefined || onFollow === undefined) return <InertGlyph icon={Glyph} />;
+  if (fieldId === undefined || state === "gone" || onFollow === undefined)
+    return <InertGlyph icon={Glyph} />;
   return (
     <IconButton
       size="md"
@@ -78,9 +84,13 @@ function FieldGlyph({
 function FieldName({
   fieldId,
   label,
+  state,
   labelTitle,
   debug,
-}: Pick<FieldRowProps, "fieldId" | "label" | "labelTitle"> & { debug: boolean }) {
+}: Pick<FieldRowProps, "fieldId" | "label" | "labelTitle"> & {
+  state: RefState;
+  debug: boolean;
+}) {
   return (
     <span
       className={cn(
@@ -90,10 +100,13 @@ function FieldName({
       )}
       style={FIELD_LABEL}
       data-field-name=""
-      title={labelTitle ?? (fieldId !== undefined ? `${label} (${fieldId})` : label)}
+      title={
+        labelTitle ??
+        (fieldId === undefined ? label : state === "gone" ? undefined : `${label} (${fieldId})`)
+      }
     >
       <span className="overflow-hidden text-ellipsis" style={FIELD_NAME_SPACE}>
-        {label}
+        <RefName name={label} state={state} />
       </span>
       {debug && fieldId !== undefined && (
         <span className="ml-1 truncate font-mono text-caption">{fieldId}</span>
@@ -142,6 +155,7 @@ export function FieldRow({
   ink,
   fieldId,
   label,
+  state = "live",
   labelTitle,
   debug = false,
   mismatch = false,
@@ -183,11 +197,24 @@ export function FieldRow({
     <OutlineLine
       depth={depth + 1}
       glyph={
-        <FieldGlyph icon={icon} ink={ink} fieldId={fieldId} label={label} onFollow={onFollow} />
+        <FieldGlyph
+          icon={icon}
+          ink={ink}
+          fieldId={fieldId}
+          label={label}
+          state={state}
+          onFollow={onFollow}
+        />
       }
       text={
         <>
-          <FieldName fieldId={fieldId} label={label} labelTitle={labelTitle} debug={debug} />
+          <FieldName
+            fieldId={fieldId}
+            label={label}
+            state={state}
+            labelTitle={labelTitle}
+            debug={debug}
+          />
           {value}
         </>
       }

@@ -1,15 +1,19 @@
 #!/bin/sh
-# Smoke-tests a packed release bundle the way a consumer meets it:
+# Smoke-tests a packed release archive (bin/release-bundle) the way a consumer
+# meets it, on this platform:
 #   bin/release-smoke out/kb-<version>.tar.gz
+#   bin/release-smoke out/kb-<version>-<platform>.tar.gz
 # checks the .sha256 beside it, unpacks into a temp dir, then runs the
 # launcher: --version must print the version in the archive's name, --help
 # must succeed, and `kb ui` on a fresh temp store must serve the UI page. The
-# agent skill must sit where hosts link it, share/kb/skills/kb.
+# agent skill must sit where hosts link it, share/kb/skills/kb. Last, the
+# launcher is held to the startup contract every kb is (DESIGN.md, Runtime
+# launch contract). Needs bun and installed deps.
 set -eu
 
 tarball=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 base=$(basename "$tarball" .tar.gz)
-expected=${base#kb-}
+cd "$(dirname "$0")/.."
 
 dir=$(cd "$(dirname "$tarball")" && pwd)
 if command -v sha256sum >/dev/null 2>&1; then
@@ -21,7 +25,10 @@ fi
 tmp=$(mktemp -d)
 pid=""
 cleanup() {
-  if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
+  if [ -n "$pid" ]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT INT TERM
@@ -40,8 +47,10 @@ if [ ! -f "$tmp/$base/share/kb/skills/kb/SKILL.md" ]; then
 fi
 
 got=$(cd "$tmp" && "$kb" --version)
-if [ "$got" != "$expected" ]; then
-  echo "release-smoke: kb --version printed '$got', expected '$expected'" >&2
+name="kb-$got"
+if [ -f "$tmp/$base/lib/kb/bun-version" ]; then name="$name-$(bin/release-platform)"; fi
+if [ "$base" != "$name" ]; then
+  echo "release-smoke: $base should be named $name: kb --version printed '$got'" >&2
   exit 1
 fi
 (cd "$tmp" && "$kb" --help >/dev/null)
@@ -69,4 +78,6 @@ if ! grep -qi '<html' "$page"; then
   head -c 400 "$page" >&2
   exit 1
 fi
-echo "release-smoke: $base ok (version $got, ui served on :$port)"
+KB_PACKAGE_BIN="$kb" bun test ./packages/app/cli/tests/startup-contract.test.ts \
+  --timeout 30000 --test-name-pattern 'built package'
+echo "release-smoke: $base ok (version $got, ui served on :$port, startup contract held)"

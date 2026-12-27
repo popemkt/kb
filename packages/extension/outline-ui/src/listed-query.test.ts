@@ -8,7 +8,7 @@ import type { WireNode } from "@kb/contracts";
 import { present, type PropValue, SYSTEM_IDS } from "@kb/model";
 import { GraphIndex } from "@kb/ui-test-kit";
 import { conditionsEdn, queryFieldCarriers, queryTaggedInstances, schemaOf } from "@kb/ui-sdk";
-import { backlinkRows } from "./backlinks";
+import { backlinkRows, relationWords } from "./backlinks";
 import { instancesQuery, relationQuery } from "./listed-query";
 import { groupByRelation } from "./reference-groups";
 
@@ -91,7 +91,7 @@ describe("groupByRelation", () => {
       groups.find((group) => group.field === "f.due"),
       "due",
     );
-    expect(due.label).toBe("as due");
+    expect(relationWords(due)).toBe("as due");
     expect(due.tags.map(({ id }) => id)).toEqual(["t.task"]);
     expect(due.rows.map(({ id, tags }) => [id, tags.map((tag) => tag.id)])).toEqual([
       ["n.a", ["t.urgent"]],
@@ -99,8 +99,8 @@ describe("groupByRelation", () => {
     ]);
   });
 
-  it("puts the field with the most referrers first, then by label", () => {
-    expect(groups.map(({ label, rows }) => [label, rows.length])).toEqual([
+  it("puts the field with the most referrers first, then by its words", () => {
+    expect(groups.map((group) => [relationWords(group), group.rows.length])).toEqual([
       ["as notes", 3],
       ["as due", 2],
       ["as about", 1],

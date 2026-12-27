@@ -1,0 +1,7 @@
+{
+  "reason": "A reference a node stores reads as deleted whatever its id looks like, and only text asks whether a target was ever an id. The token kb writes for a stored reference whose node is gone (goneMention) says which it is, and is read by the page, the ontology's warnings, a title from a field and an export, so the command's eager graph carries it (308 bytes).",
+  "raise": {
+    "cli-closure": { "bytes": 308 },
+    "surface": { "@kb/model": 1 }
+  }
+}

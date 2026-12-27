@@ -1,0 +1,6 @@
+{
+  "reason": "A plan's reading names a field or a target the store does not hold by its id, since a person approves the plan by what it says (DESIGN.md → Plugin data migrations, \"A plan is read node by node, and exactly\"). The command prints that reading: 47 bytes.",
+  "raise": {
+    "cli-closure": { "bytes": 47 }
+  }
+}

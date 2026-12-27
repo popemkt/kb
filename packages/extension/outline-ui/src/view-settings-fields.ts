@@ -5,11 +5,10 @@
  */
 import { declaresOptionSet, pinnedFirst, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
-  rowName,
   browserHost,
   isFieldHidden,
   isSysPrefixed,
-  nameIn,
+  refNameIn,
   resolveTableColumns,
   type NodeMap,
   type OutlineNode,
@@ -86,7 +85,7 @@ export function frameFieldCandidates(
     if (seen.has(node.id) || isSysPrefixed(node.id)) continue;
     if (!typeRefsOf(node).includes(SYSTEM_IDS.field)) continue;
     if (isFieldHidden(node.id, schema)) continue;
-    others.push({ id: node.id, label: rowName(node, schema) || node.id });
+    others.push({ id: node.id, label: refNameIn(schema, node.id) });
   }
   return pinnedFirst(
     [...templated, ...others.toSorted((a, b) => a.label.localeCompare(b.label))],
@@ -112,7 +111,7 @@ export function frameFieldValues(
   const frame = nodes.get(frameId);
   const field = schema.get(fieldId);
   if (!frame) return [];
-  const nameOf = (id: string) => nameIn(schema, id) || id;
+  const nameOf = (id: string) => refNameIn(schema, id);
   const options = declaresOptionSet(field) ? (field?.children ?? []) : [];
   const values = new Map(options.map((id) => [id, nameOf(id)]));
   const held = frameRowNodes(frame, nodes, rowIds)

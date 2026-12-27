@@ -205,7 +205,7 @@ function faceVersion(face: CardFace, selected: boolean): string {
   const look = fingerprint(JSON.stringify(face.style));
   switch (face.kind) {
     case "note":
-      return `n${mark}${look}${fingerprint(face.text)}${face.tags.map((t) => `|${t.name}:${t.color}`).join("")}`;
+      return `n${mark}${look}${fingerprint(face.text)}${face.tags.map((t) => `|${t.name}:${t.state}:${t.color}`).join("")}`;
     case "shape":
       return `s${mark}${look}${face.item.shape}:${fingerprint(face.label)}`;
     case "text":
@@ -221,7 +221,7 @@ function faceVersion(face: CardFace, selected: boolean): string {
       return `p${mark}${look}${fingerprint(JSON.stringify([points, closed, fromHead, toHead]))}`;
     }
     case "bare":
-      return `b${mark}${look}${fingerprint(face.label)}`;
+      return `b${mark}${look}${fingerprint(face.says.words)}`;
     default:
       return "";
   }

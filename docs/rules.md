@@ -227,6 +227,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — The upserts are checked with the node schema in the commit, and the store contract suite holds that a malformed node is refused and the store still opens.
 - **node** — `01MANC8CAERYQFWM8B9A1KKCRE`
 
+### GAP: a compiled kb release needs its exact Bun installed, and not every platform has one
+
+- **expected** — Each release, nightlies too, carries for aarch64-darwin, x86_64-linux and aarch64-linux a compiled kb that brings the Bun it runs on, so kb runs without bun installed.
+- **current** — A release carries kb compiled for each platform it is for, beside the JavaScript bundle: x86_64-linux in every release, aarch64-darwin in stable ones only, because a nightly waits for no Mac, and aarch64-linux in none, because nothing in CI runs kb there. The archive leaves the Bun runtime out (bun compile --no-compile-runtime): its launcher runs it on a bun of exactly the version lib/kb/bun-version names.
+- **impact** — A machine without bun, or with another version of it, cannot run a compiled release. A Mac that follows nightlies, and any aarch64-linux machine, has only the JavaScript bundle.
+- **closes** — The Bun: the archive brings the runtime it was compiled with, which bun compile writes with the program, and its launcher and kbCommand start that. A nightly on a Mac: Validate Macs, which already asks one Mac about each nightly once it is out, builds and tests the archive there and adds it to that nightly, attested; whoever takes it then checks that workflow as the signer too, and waits for a nightly that has it. aarch64-linux: ubuntu-24.04-arm among the runners a release names in smoke-on, once Validate runs kb there.
+- **node** — `01M56H9MA14N5TG8640BN6PHXP`
+
 ### GAP: a dashboard's inner panes are not in the screen state
 
 - **expected** — every pane on screen, including those inside a dashboard, is listed in the screen state and can be targeted
@@ -367,8 +375,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: a mutation shard cannot split a file that alone passes its budget
 
 - **expected** — Every shard fits SHARD_BUDGET_SECONDS: a file whose mutants alone pass it is cut into line ranges (Stryker mutate accepts file:start-end, and the instrumenter gives each mutant's line).
-- **current** — The plan deals whole files onto shards, so one file over the budget is one over-budget shard. Today's largest, model/src/svg-sanitize.ts with 516 mutants, estimates ~40 min on CI against the 45 min budget and the 120 min job timeout.
-- **impact** — One large file can grow a shard past its budget and, past ~2.5x, past the job's timeout, so that shard is cancelled and its files are retested every run.
+- **current** — The plan deals whole files onto shards, so one file over the budget is one over-budget shard. Today's largest, datalog/src/program.ts with 1476 mutants, estimates ~39 min on CI against the 45 min budget and the 180 min job timeout.
+- **impact** — One large file can grow a shard past its budget and, past ~1.7x on a runner as slow as the slowest seen, past the job's timeout, so that shard is cancelled and its files are retested every run.
 - **closes** — packageShards packs mutants by line range instead of by file, emitting file:start-end entries in a shard's mutate.
 - **node** — `01M558MRWHR92991GYFRC5WWXY`
 
@@ -403,6 +411,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Not measured. It grows with the size of the scope.
 - **closes** — Move the scope's members and rows by the nodes a write changed, and hold them to the property in schema-carried.property.test.ts.
 - **node** — `01MANMP0TQWSK7QQX2V6W9TH8Q`
+
+### GAP: a page takes a server at its own rev for the server it knew, whichever store it serves
+
+- **expected** — The hello names the store its rev counts, and a page whose graph is of another store fetches a snapshot
+- **current** — The hello carries rev and protocol only. A rev counts one store's transactions, so a server restarted over another store at the same rev, with a whole log, has nothing to send to since(rev), and the page keeps the graph it had
+- **impact** — A tab left open while another store is served at its address can show the first store's nodes until the next commit, when the revs happen to agree
+- **closes** — A store identity in the hello, compared by BrowserReplica.greeted, with a scenario of two stores at one rev
+- **node** — `01MAMTDBSGFZKFYBA1QNJ4B3SX`
 
 ### GAP: a page-head backdrop hears where the pointer is, never when it presses
 
@@ -493,14 +509,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
 - **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
 
-### GAP: a read only the server runs holds up the saves behind it
-
-- **expected** — Writes go to the server one at a time, in the order a person made them. A read waits for the writes made before it, and nothing waits for a read.
-- **current** — The page sends every call that only the server can run through one lane, one at a time (packages/app/ui/src/session/runtime.ts, send): writes, and reads such as extension.list, the marketplace's list and migration.list.
-- **impact** — While a slow read runs (a marketplace fetch over the network), an edit made after it is drawn but not yet saved. The test of a late answer, settings-extensions' "an older report cannot replace a newer one", can only answer the older one first.
-- **closes** — A call says whether it writes (the action's mode, which the page has in its manifest). The lane keeps writes in order; a read is sent once the writes before it are answered and does not hold the lane, and its caller drops an answer older than one it has.
-- **node** — `01MANR3W6CE90Y9A5KABVCQ772`
-
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
 - **expected** — A ref value's bullet expands the target's children inline under the field, the way a reference row's bullet expands its target.
@@ -532,6 +540,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — Reordering or adding in a very long flat list is slow; the same writes under a short list cost about 20 ms at any store size measured.
 - **closes** — Settle a group from the moved member and its neighbours, using that StoreState already knows the group was well ranked. A test like write-reach.test.ts, over one parent with thousands of children, holds it.
 - **node** — `01MANC86GVYB8NH6HBM76069TX`
+
+### GAP: a repository extension's scripted backdrop cannot hear the page rest
+
+- **expected** — A backdrop a repository extension draws by script pauses for the same reasons as kb's own: reduced motion, a hidden tab, out of view, and a page at rest (DESIGN-UI.md → Page-head backdrops → A page at rest)
+- **current** — The page half's SDK (packages/app/ui/src/page-extension-sdk.ts) offers meterFrames and useReducedMotion but not watchPlayback. Loops in the extension's CSS rest by reading --kb-ambient-play; a loop its script runs must watch for a hidden tab itself, and never hears the page rest
+- **impact** — such a backdrop goes on drawing on a page nobody touches, which costs the power the rest saves
+- **closes** — export watchPlayback from the page half's SDK, with its declaration and its line in the surface budget, and use it in the example extension's backdrop
+- **node** — `01MATT9XHR6FSBC687V0AZSQ7M`
 
 ### GAP: a routine day returned to its series' default has no node to say its write waits
 
@@ -583,6 +599,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A 'save to this layout' gesture when the open workspace came from a layout node, writing its sys.f.layout through view.propose's check.
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYMXMMZC9S8GS00CE6DFB`
+
+### GAP: a saved query file is a node only while a host serves the store
+
+- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
+- **current** — `savedQueryNodes` makes each file a node of the host's index (`sys.query.<name>`). A one-shot command opens the store with no such node, so it lists no saved query file among the references of what the file names.
+- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
+- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
+- **rule** — Hosts are accelerators: the store is the truth
+- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
 
 ### GAP: a seeded tag or field takes a description only with force
 
@@ -788,14 +813,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M40WSVNKVH3ZY8QE0GN5DY8X`
 
-### GAP: an abandoned landing call can stay pending for the page session
-
-- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
-- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
-- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
-- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
-- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
-
 ### GAP: an approval-required action cannot be invoked over MCP
 
 - **expected** — an MCP caller can obtain approval and then invoke an approval-required write
@@ -898,8 +915,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: Arena runs its own GPU backdrop host beside the shared one
 
 - **expected** — Arena is BackdropParts on the shared mountBackdrop host (backdrops-ui/src/gpu, PR #36): one host for every GPU backdrop
-- **current** — yorha-ui/src/art/arena-backdrop.tsx mounts its own scene and lifecycle (visibility, reduced motion, quality, disposal); the shared host (mountBackdrop, GpuBackdrop with its reactions, meter, playback and tint) is the backdrops family's, backdrops-ui/src/gpu, which the YoRHa family may not import
-- **impact** — two hosts to keep in step: quality, visibility and no-restart fixes land twice
+- **current** — yorha-ui/src/art/arena-backdrop.tsx mounts its own scene and lifecycle (reduced motion, quality, disposal); the shared host (mountBackdrop, GpuBackdrop with its reactions, meter and tint) is the backdrops family's, backdrops-ui/src/gpu, which the YoRHa family may not import. What pauses a backdrop is the kit's (watchPlayback), and both hosts hand it to attachScene
+- **impact** — two hosts to keep in step: quality and no-restart fixes land twice
 - **closes** — move the shared GPU backdrop host out of backdrops-ui into a kit package (beside @kb/scene-gpu) with its scene registry passed in, then port arena-scene.ts onto mountBackdrop and delete Arena's wrapper; the port drops Arena's write() and its Pod re-fire in favour of reactions.impulse / reactions.stir read in frame(), and Arena passes backdrop-continuity.contract.test.tsx
 - **node** — `01M5SYY397F5NPN3CHWGCSPQSY`
 
@@ -1601,6 +1618,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — put the host in the query-row instance key
 - **node** — `01M411FPC839XBJJ873V1VYYYD`
 
+### GAP: reading the migrations costs the server the whole store, from every tab
+
+- **expected** — Reading the migrations costs what changed since they were last read, and tabs that ask at the same revision cost one reading.
+- **current** — Each migration.list, migration.plan and procedure.status of a migration builds the graph without the migrations' ledger again for each migration it plans (packages/application/operations/src/migration.ts, graphOf): one pass over every node, and a map of them all by id. On a sqlite store of 101,000 nodes with two migrations declared, migration.list took 115 ms (the median of 20, on a busy machine), against 8 ms for node.get; a map of that many ids alone takes about 43 ms to build. The page asks once the graph has settled, not on each write.
+- **impact** — The server computes on one thread, so each open tab holds up every other call for that long after a pause in the writes: a node.update sent beside a migration.list took 87 ms where it takes 12 ms alone.
+- **closes** — graphOf reads a node by id from the index, which has the map, and leaves the ledger's ids out on the way; the list builds its graph once for all the migrations it plans. An answer kept by the store's fingerprint would make it one reading for all tabs.
+- **node** — `01MAV475HEZWTYGT280S4WM9S5`
+
 ### GAP: Recent nodes are one browser's, not a person's
 
 - **expected** — Recent follows the person: the nodes they last stood at on any device, if cross-device recents come to matter
@@ -1624,14 +1649,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — a turned or round item reads larger than it is
 - **closes** — oriented-box and volume tests
 - **node** — `01M42Q9GJKTE064D3SG8JEPA4M`
-
-### GAP: releases ship no standalone compiled binaries
-
-- **expected** — Each release carries bun build --compile binaries for darwin-arm64, linux-x64 and linux-arm64 beside the bundle, so kb runs without bun installed.
-- **current** — A compiled kb runs its CLI, but kb ui answers 503 ui_not_built: the UI dist is located on disk through KB_PKG_ROOT (packages/app/server/src/paths.ts) and is not embedded in the binary, so the release ships only the bun bundle (lib/kb/cli.js + UI dist) behind an sh launcher.
-- **impact** — Every consumer needs bun on PATH; a machine without bun cannot run a release.
-- **closes** — The server reads the UI dist through one asset source that a compiled build fills from embedded files (Bun.embeddedFiles) and a bundle fills from disk; then publish.yml, the one release path, adds a compile matrix and release-smoke runs on each binary.
-- **node** — `01M56H9MA14N5TG8640BN6PHXP`
 
 ### GAP: replacement approval inspection awaits the keybinding consumer
 
@@ -2115,7 +2132,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form
 
 - **expected** — sys.f.view.filter holds a view's narrowing as the printed :where of its conditions (printEdn), the form sys.f.query holds, so any condition the query placement can hold the narrowing can too, and both lift and lower through one IR
-- **current** — frame.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
+- **current** — view-filter.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
 - **impact** — A view's narrowing can hold only the two rows the legacy syntax spells; the narrowing placement has one row the query placement lacks
 - **closes** — An IR form for text-anywhere (an attribute-variable pattern, or a derived searchable-text attribute the index builds), then storing the narrowing as printed EDN with the legacy maps read on the way in
 - **node** — `01M5E7S398F4GM2490R3RZ3ZPP`
@@ -2131,7 +2148,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the write check covers written values only, so a retype or a delete can strand stored ones
 
 - **expected** — Every stored value conforms to its field's declared type and every ref names a stored node, whatever order the writes came in.
-- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place. A backup, a copy of a store and node.restore carry such values as they were held, on purpose, so that what a person wrote is never lost for a rule that came later.
+- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place. A backup, a copy of a store and node.putBack carry such values as they were held, on purpose, so that what a person wrote is never lost for a rule that came later.
 - **impact** — kb field type <f> number on a field full of strings succeeds and leaves each of them nonconforming; kb rm on a ref target leaves refs that name nothing. Readers still have to tolerate mismatched values, which is why the UI keeps its mismatch hint.
 - **closes** — Make a retype or delete that would strand values either fail (listing them) or carry their migration in the same transaction, and add an on-open audit that reports legacy mismatches the way migrateFieldTypeValues repairs legacy type values.
 - **node** — `01M39YM7VRD0K4H70E48R71VRP`
@@ -2691,6 +2708,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Add one registry output parser for Effect-native and Promise handlers, map mismatch to an internal contract failure, and add invalid-output tests.
 - **rule** — Domain typing — parse unknown at the boundary
 - **node** — `01M1PJSSQYFV2E160JANGBPKCK`
+
+### GAP: an abandoned landing call can stay pending for the page session
+
+- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
+- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
+- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
+- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
+- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
 
 ### GAP: an empty number slot draws its editor starter, 0, as if it were a value
 

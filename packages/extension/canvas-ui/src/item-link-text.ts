@@ -4,7 +4,7 @@
  * after `#`, or an item on this canvas as `#item`.
  */
 import { isLinkUrl, type CanvasItemLink, type CanvasWorld } from "@kb/canvas";
-import { extractMentions } from "@kb/model";
+import { extractMentions, UNTITLED } from "@kb/model";
 
 /** A node as the row takes it: one `[[id]]` token, or a bare id. */
 function nodeOfText(text: string): string | undefined {
@@ -46,8 +46,6 @@ export function leadsTo(link: CanvasItemLink, world: CanvasWorld): string {
   if ("url" in link) return `Opens ${link.url}`;
   const item = link.item === undefined ? "" : `, at ${link.item}`;
   if (!("node" in link)) return `Shows ${link.item} on this canvas`;
-  const text = world.textOf(link.node);
-  return text === undefined
-    ? `Leads to ${link.node}, which is gone`
-    : `Opens ${text || "∅"}${item}`;
+  const name = world.nameOf(link.node);
+  return name === undefined ? "Leads to a deleted node" : `Opens ${name || UNTITLED}${item}`;
 }

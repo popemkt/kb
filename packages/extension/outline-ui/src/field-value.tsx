@@ -17,11 +17,13 @@ import {
   useOptionPreview,
   optionColorOf,
   readInlineInput,
+  RefName,
   refLookOf,
   renderInlineMarkdown,
   serializeEditable,
   setCaretSerializedOffset,
   TAG_PALETTE,
+  textOr,
   CheckMark,
   TagChipGroup,
   useRevealMarkup,
@@ -37,6 +39,8 @@ import {
   type TriggerPick,
   type ValueSurfaceProps,
   nameIn,
+  refNameIn,
+  refStateIn,
   HANGING_GLYPH,
   useRowTab,
 } from "@kb/ui-sdk";
@@ -766,9 +770,7 @@ function ResolvedRefRow({
           // than one; tags that do not fit after it take the next.
           <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-1.5" data-ref-value="">
             {/* The label is a pointer segment: a plain click follows it, the
-              way a `[[ref]]` pill does. The rest of the row edits the value.
-              A resolved target's name is the label; the caller's
-              `display` is only ever a fallback for an *un*resolved id. */}
+              way a `[[ref]]` pill does. The rest of the row edits the value. */}
             <span
               className={cn(
                 KB_TEXT_CLASS,
@@ -788,41 +790,26 @@ function ResolvedRefRow({
 }
 
 /**
- * A ref whose target is not in the graph.
- *
- * A display label makes it a known node rendered by label — the chip stays
- * quiet. Without one there is nothing to show but the id, and that is what the
- * warning glyph is for: a specific unresolved id, not a generic complaint.
+ * A value whose node is gone, named as every reference to one is
+ * (`RefName`): words in the value column, a press on which edits the slot.
  */
-function UnresolvedRefChip({ refId, display }: { refId: string; display: string }) {
-  const hasDisplay = Boolean(display && display !== refId);
+function GoneValue({
+  id,
+  display,
+  context,
+}: Pick<ValueSurfaceProps, "display" | "context"> & { id: string }) {
+  const { schema } = context;
   return (
-    <span
-      className={cn(
-        "inline-flex cursor-pointer items-center gap-1 rounded-sm px-1.5 py-px",
-        "kb-text text-muted-foreground",
-        hasDisplay ? "bg-primary/8 hover:bg-primary/12" : "bg-warning/10 hover:bg-warning/15",
-        "transition-colors duration-100",
-      )}
-      title={hasDisplay ? `Node: ${refId}` : `Unresolved ref: ${refId}`}
-      data-unresolved-ref={!hasDisplay ? "true" : undefined}
-    >
-      {!hasDisplay && <span className="text-warning text-label leading-none">⚠</span>}
-      <span
-        className={cn(
-          "h-1 w-1 shrink-0 rounded-full",
-          hasDisplay ? "bg-foreground/35" : "bg-warning/60",
-        )}
-      />
-      <span className="max-w-[200px] truncate">{hasDisplay ? display : refId}</span>
+    <span className={cn(editableClass, "block cursor-text truncate")}>
+      <RefName name={textOr(display, refNameIn(schema, id))} state={refStateIn(schema, id)} />
     </span>
   );
 }
 
 /**
  * A ref value: one of four states. While the slot edits, the search; at rest,
- * the target's row, the unresolved chip, or the quiet placeholder of an unset
- * slot.
+ * the target's row, the name of one that is gone, or the quiet placeholder of
+ * an unset slot.
  *
  * The field's declared targets are an *input* to candidate resolution, never
  * a filter over its output — lib/refs owns membership (`refSearchOf`), and a
@@ -858,7 +845,7 @@ export function RefSurface({
     const name = nameIn(context.schema, refId);
     return <ResolvedRefRow refId={refId} target={target} name={name} onFollow={onFollow} />;
   }
-  if (refId) return <UnresolvedRefChip refId={refId} display={display} />;
+  if (refId) return <GoneValue id={refId} display={display} context={context} />;
   return (
     <span
       className={cn(editableClass, "block cursor-text empty-placeholder")}
@@ -906,13 +893,13 @@ export function OptionSurface({
         {preview?.(optionId)}
         <OptionChip
           id={optionId}
-          label={nameIn(context.schema, optionId) || optionId}
+          label={refNameIn(context.schema, optionId)}
           color={optionColorOf(option, context.schema.get(fieldId))}
         />
       </span>
     );
   }
-  if (optionId) return <UnresolvedRefChip refId={optionId} display={display} />;
+  if (optionId) return <GoneValue id={optionId} display={display} context={context} />;
   return (
     <span
       className={cn(editableClass, "block cursor-text empty-placeholder")}

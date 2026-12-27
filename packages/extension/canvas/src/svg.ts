@@ -21,7 +21,6 @@ import {
   isPictureFile,
   isShapeNode,
   isTextNode,
-  bareWords,
   type CanvasDoc,
   type CanvasEdge,
   type CanvasFileNode,
@@ -41,8 +40,10 @@ import {
   TYPE_STEPS,
   TYPE_STEP_FALLBACKS,
   cornerRadius,
+  barePaint,
   edgePaint,
   itemPaint,
+  type BarePaint,
   type ItemPaint,
   type Tone,
   type WordsPaint,
@@ -55,8 +56,8 @@ import { CANVAS_FONTS, type CanvasFont } from "./style-fields.ts";
 
 /** What the painter reads beyond the document: a card's words, and whether an edge's link holds. */
 interface SvgSource {
-  /** The words of the node a `kb-node` card shows; none when the store has no such node. */
-  readonly textOf: (nodeId: string) => string | undefined;
+  /** What the node a `kb-node` card shows is called (`CanvasWorld.nameOf`); undefined when the store has no such node. */
+  readonly nameOf: (nodeId: string) => string | undefined;
   /** Whether an edge's native link still holds (`isNativeEdgeBound`); one that does not is faint. */
   readonly bound: (edge: CanvasEdge) => boolean;
 }
@@ -169,6 +170,8 @@ interface WordsSet extends Pick<WordsPaint, "align" | "valign"> {
   /** The step's size, px, which lines are broken and spaced by. */
   readonly size: number;
   readonly ink: Tone;
+  /** Whether a line runs through the words: the name of a node that is gone. */
+  readonly struck?: boolean;
 }
 
 /** `text` set in a box `w` × `h` as `set` says. */
@@ -209,6 +212,7 @@ function wordsElement(
         "font-family": `var(${set.face})`,
         "font-size": `var(${set.step})`,
         fill: toneCss(set.ink),
+        ...(set.struck === true && { "text-decoration": "line-through" }),
       }),
     },
     spans,
@@ -265,12 +269,15 @@ function placement(item: CanvasNode): string {
   return `translate(${round(cx)} ${round(cy)}) matrix(${turn}) translate(${round(-item.width / 2)} ${round(-item.height / 2)})`;
 }
 
-/** The words on a card that are not its own: its node's text, its page's title over its host, or what an item with nothing to show says (`bareWords`). */
-function cardWords(item: CanvasNode, source: SvgSource): string {
-  if (isKbNode(item)) return source.textOf(item.nodeId) ?? bareWords(item);
-  if (!isLinkNode(item)) return bareWords(item);
-  const { title, host } = linkCard(item.url);
-  return host === "" ? title : `${title}\n${host}`;
+/** The words on a card that are not its own: its node's name, its page's title over its host, or what an item with nothing to show says (`barePaint`). */
+function cardWords(item: CanvasNode, paint: ItemPaint, source: SvgSource): BarePaint {
+  const says = (words: string): BarePaint => ({ words, ink: paint.ink.words, state: "live" });
+  if (isLinkNode(item)) {
+    const { title, host } = linkCard(item.url);
+    return says(host === "" ? title : `${title}\n${host}`);
+  }
+  const name = isKbNode(item) ? source.nameOf(item.nodeId) : undefined;
+  return name === undefined ? barePaint(item) : says(name);
 }
 
 /** Cuts what `clip-path` is said on to `shape`, an element of the drawing's units: the reference to say. */
@@ -299,14 +306,16 @@ function itemElement(item: CanvasNode, source: SvgSource, cut: Cut): string {
     parts.push(pictureElement(item, cut));
   } else if (!isPathNode(item)) {
     // A card's words are its node's, or its page's, set as the outline sets them.
+    const { words, ink, state } = cardWords(item, paint, source);
     parts.push(
-      wordsElement(cardWords(item, source), box, {
+      wordsElement(words, box, {
         align: "start",
         valign: "top",
         face: FONT_FACES.sans,
         step: CARD_BODY_STEP,
         size: CARD_BODY_FALLBACK,
-        ink: paint.ink.words,
+        ink,
+        struck: state === "gone",
       }),
     );
   }

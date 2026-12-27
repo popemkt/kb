@@ -20,11 +20,16 @@ import { SectionHeading } from "./section-heading";
 import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import { isShipped, SYSTEM_IDS } from "@kb/model";
 import { useSlotKind } from "./slot-kind";
-import { movedTemplate, resolveTagFields, type TagFieldRef } from "./tag-fields";
+import {
+  movedTemplate,
+  resolveTagFields,
+  type TagFieldRef,
+  type TemplateField,
+} from "./tag-fields";
 
 export interface TagFieldsConfigViewProps {
   /** Fields this tag templates onto its members, in `sys.f.fields` order. */
-  template: TagFieldRef[];
+  template: TemplateField[];
   /** Existing fields not yet on this tag, offered so names get reused. */
   suggestions: TagFieldRef[];
   /**
@@ -189,7 +194,7 @@ function TemplateFieldRow({
   onFollow,
   schema,
 }: {
-  field: TagFieldRef;
+  field: TemplateField;
   at: number;
   count: number;
   mine: boolean;
@@ -229,7 +234,14 @@ function TemplateFieldRow({
       }}
     >
       {/* The row's glyph opens the field (FieldRow), where it is configured. */}
-      <FieldRow depth={-1} icon={icon} label={field.name} fieldId={field.id} onFollow={onFollow}>
+      <FieldRow
+        depth={-1}
+        icon={icon}
+        label={field.name}
+        state={field.state}
+        fieldId={field.id}
+        onFollow={onFollow}
+      >
         {/* As tall as the field's name, so what it holds is on the name's middle. */}
         <div className="flex min-h-6 min-w-0 flex-1 items-center justify-end">
           {mine ? (

@@ -304,7 +304,7 @@ describe("view-config", () => {
       props: {},
       createdAt: "",
       updatedAt: "",
-      tags: [{ id: "tag1", name: "todo", color: "#fff" }],
+      tags: [{ id: "tag1", name: "todo", state: "live", color: "#fff" }],
     };
 
     // Case 1: display refs present

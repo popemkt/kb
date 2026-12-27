@@ -1,0 +1,8 @@
+{
+  "reason": "node.delete answers what became of the node, deleted or absent (DESIGN.md → Operations), and kb rm says it in words, where it printed the answer as JSON: the two outcomes in the one planner of a removal, a description that tells them apart, and the CLI's two sentences (271 bytes measured over main, 380 over the commit before, which gave 109 back).",
+  "raise": {
+    "cli-closure": {
+      "bytes": 271
+    }
+  }
+}

@@ -231,6 +231,8 @@ export {
   rowIsDocument,
   rowName,
   nameIn,
+  refNameIn,
+  refStateIn,
   rowTextOf,
   rowTextReadOnlyReason,
   shownNode,
@@ -613,6 +615,7 @@ export {
   UNTAGGED_COLOR,
 } from "./lib/tag-color";
 export { refLookOf } from "./lib/ref-look";
+export { RefName } from "./components/ref-name";
 export { hasText, textOr } from "./lib/text";
 export {
   type Appearance,

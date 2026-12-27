@@ -34,7 +34,10 @@ import {
   ChoiceMenu,
   type ChoiceMenuProps,
   cn,
-  nameIn,
+  RefName,
+  refNameIn,
+  refLookOf,
+  refStateIn,
   type PickerCandidate,
   usePageGraph,
   useRowTab,
@@ -56,7 +59,7 @@ export interface ToolbarFrame {
   readonly rowIds?: readonly string[] | undefined;
 }
 
-const nameOf = (id: string): string => nameIn(browserHost().schema(), id) || id;
+const nameOf = (id: string): string => refNameIn(browserHost().schema(), id);
 
 /** The fields the frame's rows may be sorted, grouped and filtered by, read again as the graph changes. */
 function useFields({ frameId, rowIds }: ToolbarFrame): PickerCandidate[] {
@@ -310,10 +313,23 @@ function PageSizeSetting({ frame, pagesize }: { frame: ToolbarFrame; pagesize: n
 /** The choice that looks for the words typed in a row's text and fields. Never a node id. */
 const ANYWHERE = "\u0000anywhere";
 
-const filterWords = (filter: ViewFilter): string =>
-  filter.kind === "anywhere-contains"
-    ? `“${filter.text}”`
-    : `${nameOf(filter.field)}: ${nameOf(filter.values[0].v)}`;
+/** One piece of what a filter says: a node it names (`id`), or words of its own. */
+interface FilterPiece {
+  readonly words: string;
+  readonly id?: string;
+}
+
+/**
+ * What a filter says, in pieces. Its value is stored as text, a node's id or
+ * words, and is told apart as a token's target is (`mentionReading`).
+ */
+function filterPieces(filter: ViewFilter): readonly FilterPiece[] {
+  if (filter.kind === "anywhere-contains") return [{ words: `“${filter.text}”` }];
+  const named = (id: string): FilterPiece => ({ words: nameOf(id), id });
+  const { v } = filter.values[0];
+  const { state } = refLookOf(browserHost().schema()).read({ id: v, label: undefined });
+  return [named(filter.field), { words: ": " }, state === "words" ? { words: v } : named(v)];
+}
 
 /**
  * The menu that says a filter: a field, then one of the values its rows hold;
@@ -389,7 +405,8 @@ function FilterSetting({
         {...filterMenu(frame, fields, filters, null)}
       />
       {filters.map((filter) => {
-        const words = filterWords(filter);
+        const said = filterPieces(filter);
+        const words = said.map((piece) => piece.words).join("");
         return (
           <span
             key={serializeViewFilter(filter)}
@@ -401,7 +418,17 @@ function FilterSetting({
               className="min-w-0 cursor-pointer truncate rounded-l-full py-px pl-2 hover:underline pointer-coarse:min-w-11"
               {...filterMenu(frame, fields, filters, filter)}
             >
-              {words}
+              {said.map((piece) =>
+                piece.id === undefined ? (
+                  piece.words
+                ) : (
+                  <RefName
+                    key={piece.id}
+                    name={piece.words}
+                    state={refStateIn(browserHost().schema(), piece.id)}
+                  />
+                ),
+              )}
             </ChoiceMenu>
             <button
               type="button"

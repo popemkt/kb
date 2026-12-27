@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WireNode } from "@kb/contracts";
 import { present, SYSTEM_IDS } from "@kb/model";
-import { derivedWith, type EdnRunner } from "@kb/ui-sdk";
+import { derivedWith, type EdnRunner, UNTAGGED_COLOR } from "@kb/ui-sdk";
 import { GraphIndex } from "@kb/ui-test-kit";
 import {
   buildTreeForest,
@@ -357,6 +357,21 @@ describe("extractLensGraph", () => {
       "n.a",
     );
     expect(firstTagOf(a, byId)?.id).toBe("tag.todo");
+  });
+
+  it("groups a node by a deleted tag only when it has no other, and in no tag's colour", () => {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const a = present(byId.get("n.a"), "n.a");
+    const typed = (...tags: string[]): WireNode => ({
+      ...a,
+      props: { ...a.props, [SYSTEM_IDS.typeField]: tags.map((v) => ({ t: "ref", v })) },
+    });
+    expect(firstTagOf(typed("tag.gone", "tag.todo"), byId)?.id).toBe("tag.todo");
+    expect(firstTagOf(typed("tag.gone"), byId)).toEqual({
+      id: "tag.gone",
+      color: UNTAGGED_COLOR,
+    });
+    expect(firstTagOf(typed(), byId)).toBeNull();
   });
 
   it("resolveClusterKey covers none / parent / tag / prop", () => {
