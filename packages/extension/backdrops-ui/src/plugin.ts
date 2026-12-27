@@ -238,7 +238,7 @@ const gradientOrbs: Omit<Backdrop, "key"> = {
   presentation: { ...sceneFrame, span: { reach: "region" } },
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
-    { cue: "pointer", does: "the light bends and the orbs shift in depth" },
+    { cue: "pointer", does: "brush or tap either orb to press in its surface and bend the light" },
     { cue: "editing", does: "the orbs settle and the light slows" },
     { cue: "writes", does: "a pulse of light spreads through the air" },
   ],

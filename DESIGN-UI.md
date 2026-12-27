@@ -8731,20 +8731,31 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     soft light into one filtered half-float picture, at a texel per CSS
     pixel or less as the frame meter lowers quality. The stage composites
     it over the page with grain and dither at device resolution.
-  - **Motion.** A seed sets separate paths (22–40 seconds), breaths
+  - **Surface.** Short, curled tufts catch the light along each limb
+    and thin out across the face and into the mist. The fibres move
+    with the sphere and soften as their spacing approaches a texel.
+    Brushing either face or tapping blank space over it compresses the
+    down under the pointer. A shadow faces the source and the opposite
+    side catches light. Towards the edge the hollow turns into a dent
+    in the silhouette, displacing material to either side. On release
+    the patch springs back, with its neighbours following a little later.
+  - **Motion.** A seed sets separate paths (20–28 seconds), breaths
     (about 3% over 8–14 seconds) and travelling light on each sphere.
+    A smaller rise on a shorter cycle gives each path a second rhythm.
     A longer arc draws them together on wider heads. Two slower colour
     cycles overlap. As the gap closes, light crosses
     it and the facing surfaces pull gently toward each other, relaxing
     as they part. Pointer motion bends the light and shifts the nearer
-    layers farther. Typing slows the clocks and eases out the pull.
+    layers farther. Typing slows the clocks and eases out the pull and pressure.
     A write warms the rising source, spreads through the air and reaches
     the departing orb last. Reduced motion holds the composition still.
   - **Knobs.** Alongside Speed and Seed, the scene exposes Hue, Orb size
     and Glow. Motion groups Drift, Breathing, Colour shift, Light flow
     and Atmosphere. Interaction groups Light bridge, Pointer pull and
-    Write pulse. These last two groups set independent amounts, with
-    zero removing that effect and 1× giving the original composition.
+    Write pulse. Surface groups Fluff (depth of the down), Squish
+    (compression) and Rebound (spring overshoot). Each amount in these
+    groups runs from zero to 2× with a default of 1×. Zero Rebound
+    gives a smooth return without overshoot.
 - **Wolf medallion.** kb's own sigil, never another work's emblem: a round
   steel disk with a raised, notched rim, and on it a front-facing wolf mask
   cut in straight planes (pointed ears, a ruff in two steps, a long closed

@@ -1,5 +1,6 @@
 /** The page supplies the clock, the content anchor and the owner's eased signals. */
 import { offscreenPass, type SceneStage } from "@kb/scene-gpu";
+import { smoothstep } from "../scene/math";
 import { hueTurn, variation } from "../scene/seed";
 import {
   mountBackdrop,
@@ -9,11 +10,12 @@ import {
   groundsOf,
 } from "../gpu/gpu-scene.ts";
 import { orbFrame, orbUniforms, orbFragment } from "./orbs-shader";
-import { layoutOrbs, ORB_FRAMING, orbMotion, orbsLook, placeOrbs } from "./orbs";
+import { layoutOrbs, ORB_FRAMING, orbMotion, orbContact, orbsLook, placeOrbs } from "./orbs";
 
 function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   const pair = layoutOrbs(variation(init.seed));
   const advance = orbMotion();
+  const contacts = { rising: orbContact(), departing: orbContact() };
   const u = orbUniforms();
   const sky = offscreenPass(stage.renderer, () => orbFragment(u), { history: false });
   stage.scene.backgroundNode = orbFrame(u, sky.picture, groundsOf(stage));
@@ -21,11 +23,18 @@ function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
   let anchor = { x: 0, y: 0, scale: 1 };
   let width = 1;
   let height = 1;
+  // Touch has no hover. Give a tap time to compress the same spring.
+  let tap: { x: number; y: number; remaining: number } | null = null;
+  const stop = init.pointer.onPress?.(({ x, y }) => {
+    if (init.reducedMotion) return;
+    tap = { x, y, remaining: 0.23 };
+    stage.invalidate();
+  });
   return {
     ...ORB_FRAMING,
     layout: (layout) => {
       ({ width, height, anchor } = layout);
-      // The smallest feature is a diffuse limb several CSS pixels wide.
+      // The shader filters the nap at the actual texel footprint.
       // The final dither and grain still land at device resolution.
       const texels = 0.45 + 0.55 * layout.quality;
       sky.setSize(width * texels, height * texels);
@@ -37,6 +46,7 @@ function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       u.dark.value = next.dark ? 1 : 0;
       u.glow.value = look.glow;
       u.air.value = look.air;
+      u.fluff.value = look.fluff;
     },
     frame: (dt, reactions) => {
       const pointer = reactions.pointer;
@@ -45,8 +55,16 @@ function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
         y: 0.5 - pointer.y / height,
       });
       const placed = placeOrbs(pair, { ...anchor, aspect: width / height }, look, motion);
+      const brush = tap ?? init.pointer.now();
+      const point = brush && { x: (brush.x - width / 2) / height, y: 0.5 - brush.y / height };
+      const force = (tap ? 1.45 : 1) * (1 - reactions.calm);
+      if (tap && (tap.remaining -= dt) <= 0) tap = null;
       for (const key of ["rising", "departing"] as const) {
         const orb = placed[key];
+        // A brush across the text below the small orb should glide past it.
+        const reach = key === "departing" && point ? smoothstep(0.12, 0.26, point.y) : 1;
+        const patch = contacts[key](dt, orb, point, force * reach, look);
+        u[key].contact.value.set(patch.x, patch.y, patch.depth, patch.displaced);
         u[key].body.value.set(orb.x, orb.y, orb.r);
         u[key].light.value.set(orb.lightX, orb.lightY);
       }
@@ -59,7 +77,10 @@ function gradientOrbs(stage: SceneStage, init: GpuBackdropInit): BackdropParts {
       u.echo.value = placed.echo;
       sky.render();
     },
-    dispose: sky.dispose,
+    dispose: () => {
+      stop?.();
+      sky.dispose();
+    },
   };
 }
 
