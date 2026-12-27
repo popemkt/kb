@@ -45,8 +45,9 @@ export interface RowOpening extends TagOpening {
 export function useRowOpening(node: OutlineNode | undefined): RowOpening | null {
   const { schema } = useGraphRead();
   const views = useContributions(ViewPoint);
+  const catalog = browserHost().viewCatalog();
   return useMemo(() => {
-    const opening = tagOpeningOf(node, browserHost().viewCatalog(), views, (id) => schema.get(id));
+    const opening = tagOpeningOf(node, catalog, views, (id) => schema.get(id));
     if (opening === null) return null;
     const Icon = opening.picker?.icon;
     const shown = eachDisplayOption((option) => displayShownOf(node, opening, option));
@@ -58,7 +59,7 @@ export function useRowOpening(node: OutlineNode | undefined): RowOpening | null 
       shown,
       revealed: new Set(shown.properties ? template : []),
     };
-  }, [node, schema, views]);
+  }, [node, schema, views, catalog]);
 }
 
 /**
@@ -68,9 +69,10 @@ export function useRowOpening(node: OutlineNode | undefined): RowOpening | null 
 export function useRowView(node: OutlineNode | undefined): HeldTagView | null {
   const { schema } = useGraphRead();
   const views = useContributions(ViewPoint);
+  const catalog = browserHost().viewCatalog();
   return useMemo(
-    () => tagRowViewOf(node, browserHost().viewCatalog(), views, (id) => schema.get(id)),
-    [node, schema, views],
+    () => tagRowViewOf(node, catalog, views, (id) => schema.get(id)),
+    [node, schema, views, catalog],
   );
 }
 

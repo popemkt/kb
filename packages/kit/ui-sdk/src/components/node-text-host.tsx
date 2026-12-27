@@ -32,6 +32,7 @@ import type { OpenTrigger, TextTrigger, TriggerPick } from "../lib/text-triggers
 import { rowTextReadOnlyReason, shownNode, shownNodeId } from "../lib/contextual-ref";
 import { refLookOf } from "../lib/ref-look";
 import type { SchemaIndex } from "../lib/schema";
+import type { TagOpening } from "../lib/tag-opening";
 import type { NodeMap, TagBadge } from "../lib/types";
 import type { PageWrites } from "../lib/page-writes";
 import type { CaretSpot } from "../lib/text-history";
@@ -128,6 +129,8 @@ export interface NodeTextHostProps extends NodeTextHostBinding {
   ingest: IngestPort;
   /** The surface's writes: the text's node is the surface's to name (`shownNodeId`). */
   onRemoveTag: (tagId: string) => void;
+  /** Pre-resolved `tagOpeningOf` when the row already computed it for row chrome. */
+  tagOpening?: TagOpening | null | undefined;
   /**
    * The surface's own triggers, beside the `[[` every text has
    * (DESIGN-UI.md → Triggers in the text), first open first.
@@ -226,6 +229,7 @@ export function NodeTextHost({
   unregisterTextHost,
   ingest,
   onRemoveTag,
+  tagOpening,
   triggers: own,
   openReferences,
 }: NodeTextHostProps) {
@@ -613,6 +617,7 @@ export function NodeTextHost({
               isVirtual={isVirtual}
               onFollow={onFollow}
               onRemoveTag={onRemoveTag}
+              tagOpening={tagOpening}
             />
             {trailing}
           </span>

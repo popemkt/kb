@@ -125,14 +125,25 @@
 
 /* The two states of an action its box shows on hover or focus: not to be seen
  * and not to be pressed, or both. One utility each, so no site can take the
- * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. */
+ * one without the other. `Reveal` (`@kb/ui-sdk`) is their one user. Pointer
+ * events stay off until the fade-in finishes (`step-end` + `allow-discrete`),
+ * and drop off immediately on hide, so a quick press onto an invisible action
+ * never triggers it. */
 @utility kb-hidden {
   opacity: 0;
   pointer-events: none;
+  transition-property: opacity, pointer-events;
+  transition-duration: 100ms, 0ms;
+  transition-timing-function: ease, linear;
+  transition-behavior: allow-discrete;
 }
 @utility kb-shown {
   opacity: 1;
   pointer-events: auto;
+  transition-property: opacity, pointer-events;
+  transition-duration: 100ms, 100ms;
+  transition-timing-function: ease, step-end;
+  transition-behavior: allow-discrete;
 }
 
 /* What cannot act now (DESIGN-UI.md → Design tokens → Inks): it keeps its ink

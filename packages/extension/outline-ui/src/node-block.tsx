@@ -246,6 +246,7 @@ export const NodeBlock = memo(function NodeBlock({
                 instanceKey={instanceKey}
                 isActive={isActive}
                 tags={shown.tags}
+                tagOpening={opening}
                 rowView={rowView?.key ?? null}
                 trailing={
                   chrome.showsViewControl ? (

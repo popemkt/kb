@@ -1,18 +1,15 @@
 /**
- * Tag pills under a page title (`ZoomedRootHeader`), on inline outline rows
- * (`NodeBlock` / `NodeTextHost`), on cards (`ViewCard`), and on detail pages
- * (`DetailPage`) share one implementation (`NodeTagChips` / `BoundNodeTagChips`):
- * - plain click opens the tag, Shift-click opens it beside, ⌘/Ctrl-click reveals it;
- * - hover/focus exposes the remove button, which untags the node without navigating;
- * - a tag whose default view this page draws exposes its "Open in …" action segment;
- * - locked and virtual (read-only) nodes omit the remove button everywhere and keep navigation;
- * - read-only link/ref rows (`NodeLinkRow`, `ResolvedRefRow`) omit removal while sharing navigation.
+ * Shared tag-pill wiring across title (`ZoomedRootHeader`), inline rows
+ * (`NodeTextHost`), Cards, Detail, ref fields, and link rows. Real browser
+ * hit-testing, quick-press safety, Tab order, undo, touch, and protected server
+ * writes live in `packages/test-support/render-tests/tests-render/tag-pill.e2e.ts`.
  */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Window } from "happy-dom";
 import { Effect } from "effect";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { bundledSeed } from "@kb/bundled";
 import { collectionsUiPlugin } from "@kb/collections-ui";
 import { ViewKeyPoint, type WireNode } from "@kb/contracts";
 import {
@@ -30,9 +27,7 @@ import {
   browserHost,
   MAIN_PANE,
   NodeLinkRow,
-  NodeTextHost,
   provideView,
-  schemaOf,
   syncUiPlugins,
   ViewPoint,
 } from "@kb/ui-sdk";
@@ -40,8 +35,7 @@ import { installDomGlobals } from "@kb/ui-test-kit";
 import { layoutPanes, nodePath, NoParams, singlePane, viewKey } from "@kb/views";
 import { mutations } from "@/actions/mutations";
 import { setPostAction } from "@/api/action";
-import { fixtureGraph } from "@/api/fixture-graph";
-import { framedAs, viewFieldNodes } from "@/fixtures/view-fields";
+import { framedAs } from "@/fixtures/view-fields";
 import { resetPushLaneForTests } from "@/session/runtime";
 import { pageProjection, useGraphStore } from "@/stores/graph.store";
 import { useUiStore } from "@/stores/ui.store";
@@ -62,7 +56,6 @@ const wire = (
 const DEMO_EXT = extensionNodeId("demo");
 const DEMO_LOCK = lockNodeId("demo", "item");
 const TAG_VIEW = viewKey("test.board", "Board", NoParams);
-const TAG_VIEW_OPTION = TAG_VIEW.option;
 
 const boardViewPlugin = definePlugin({
   name: "test-board-view",
@@ -83,13 +76,9 @@ const boardViewPlugin = definePlugin({
     ),
 });
 
-function buildFixture(): WireNode[] {
-  const base = fixtureGraph.nodes.filter(
-    (n) => !viewFieldNodes.some((v) => v.id === n.id) && n.id !== DEMO_EXT,
-  );
+function fixture(): WireNode[] {
   return [
-    ...base,
-    ...viewFieldNodes,
+    ...bundledSeed(AT),
     wire(DEMO_EXT, "Demo"),
     wire(DEMO_LOCK, "Demo lock", {
       [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.lockTag)],
@@ -101,78 +90,64 @@ function buildFixture(): WireNode[] {
       [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)],
       [SYSTEM_IDS.fieldsField]: [ref("f.members")],
     }),
-    wire("t.member", "member", {
-      [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)],
-    }),
-    wire("t.extra", "extra", {
-      [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)],
-    }),
-    wire(TAG_VIEW_OPTION, "Board"),
+    wire("t.member", "member", { [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)] }),
+    wire(TAG_VIEW.option, "Board"),
     wire("t.board", "board", {
       [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)],
-      [SYSTEM_IDS.viewDefaultField]: [ref(TAG_VIEW_OPTION)],
+      [SYSTEM_IDS.viewDefaultField]: [ref(TAG_VIEW.option)],
     }),
     wire("t.locked", "locked-item", {
       [SYSTEM_IDS.typeField]: [ref(SYSTEM_IDS.tag)],
       [SYSTEM_IDS.locksTaggedField]: [ref(DEMO_LOCK)],
     }),
-    wire("n.hoang", "Hoang", {
-      [SYSTEM_IDS.typeField]: [ref("t.member")],
-    }),
+    wire("n.hoang", "Hoang", { [SYSTEM_IDS.typeField]: [ref("t.member")] }),
     wire(
       "n.stuff",
       "Stuff",
       {
-        [SYSTEM_IDS.typeField]: [ref("t.group"), ref("t.extra")],
+        [SYSTEM_IDS.typeField]: [ref("t.group"), ref("t.board")],
         "f.members": [ref("n.hoang")],
       },
       ["n.child"],
     ),
-    wire("n.child", "Inline row", {
-      [SYSTEM_IDS.typeField]: [ref("t.member"), ref("t.extra")],
-    }),
-    wire("n.board-page", "Board Page", { [SYSTEM_IDS.typeField]: [ref("t.board")] }, [
-      "n.board-child",
-    ]),
-    wire("n.board-child", "Board Row", {
-      [SYSTEM_IDS.typeField]: [ref("t.board")],
-    }),
+    wire("n.child", "Inline row", { [SYSTEM_IDS.typeField]: [ref("t.member"), ref("t.board")] }),
     wire("n.locked", "Locked Stuff", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }, [
       "n.locked-child",
     ]),
-    wire("n.locked-child", "Locked Child", {
-      [SYSTEM_IDS.typeField]: [ref("t.locked")],
-    }),
-    ...framedAs(wire("n.cards", "Cards", {}, ["n.card-a", "n.card-locked"]), "cards", {}),
+    wire("n.locked-child", "Locked Child", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }),
+    ...framedAs(wire("n.cards", "Cards", {}, ["n.card-a", "n.card-locked"]), "cards"),
     wire("n.card-a", "Card A", { [SYSTEM_IDS.typeField]: [ref("t.group")] }),
     wire("n.card-locked", "Locked Card", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }),
-    ...framedAs(wire("n.detail", "Detail", {}, ["n.detail-a", "n.detail-locked"]), "detail", {}),
+    ...framedAs(wire("n.detail", "Detail", {}, ["n.detail-a", "n.detail-locked"]), "detail"),
     wire("n.detail-a", "Detail A", { [SYSTEM_IDS.typeField]: [ref("t.group")] }),
     wire("n.detail-locked", "Locked Detail", { [SYSTEM_IDS.typeField]: [ref("t.locked")] }),
   ];
 }
 
-function clickWith(el: HTMLElement, init: MouseEventInit = {}): void {
+const click = (el: HTMLElement, init: MouseEventInit = {}) =>
   el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
-}
 
-describe("title tag pill matches inline tag pill", () => {
+const panePaths = () => layoutPanes(useWorkspaceStore.getState().layout).map((p) => p.path);
+
+const noop = () => {};
+
+describe("shared tag pills across surfaces", () => {
   let dom: Window;
-  const installed = { restore: () => {} };
+  let restore = noop;
   let container: HTMLDivElement;
   let root: Root;
 
   beforeAll(() => {
     syncPagePlugins([outlineUiPlugin, collectionsUiPlugin, boardViewPlugin]);
-    const fresh = installDomGlobals();
-    dom = fresh.window;
-    installed.restore = fresh.restore;
+    const installed = installDomGlobals();
+    dom = installed.window;
+    restore = installed.restore;
     (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   });
 
   afterAll(() => {
     syncUiPlugins([]);
-    installed.restore();
+    restore();
   });
 
   beforeEach(() => {
@@ -182,7 +157,7 @@ describe("title tag pill matches inline tag pill", () => {
       layout: singlePane({ id: MAIN_PANE, path: "/node/n.stuff" }),
       focused: MAIN_PANE,
     });
-    useGraphStore.getState().hydrateFromWire(buildFixture(), 1, "fixtures");
+    useGraphStore.getState().hydrateFromWire(fixture(), 1, "fixtures");
     useGraphStore.getState().zoomTo("n.stuff");
     resetPushLaneForTests();
     setPostAction(null);
@@ -197,164 +172,66 @@ describe("title tag pill matches inline tag pill", () => {
     vi.restoreAllMocks();
   });
 
-  const titleChip = (name: string) =>
-    present(
-      container.querySelector<HTMLElement>(
-        `[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag ${name}"])`,
-      ),
-      `title chip ${name}`,
+  const q = (sel: string) => present(container.querySelector<HTMLElement>(sel), sel);
+
+  it("matches follow modifiers, tag-view action, and removal across title and inline pills", async () => {
+    await act(async () => root.render(createElement(OutlineEditor)));
+    const revealSpy = vi.spyOn(pageProjection(), "reveal");
+    const navigateSpy = vi.spyOn(browserHost(), "navigatePane");
+
+    // Shift opens beside and Meta/Ctrl reveals on both title and inline pills.
+    await act(async () =>
+      click(q('[data-zoomed-root-header] [aria-label="Go to tag group"]'), { shiftKey: true }),
+    );
+    await act(async () =>
+      click(q('[data-node-id="n.child"] [aria-label="Go to tag member"]'), { shiftKey: true }),
+    );
+    expect(panePaths()).toEqual(
+      expect.arrayContaining([nodePath("t.group"), nodePath("t.member")]),
     );
 
-  const inlineChip = (nodeId: string, name: string) =>
-    present(
-      container.querySelector<HTMLElement>(
-        `[data-node-id="${nodeId}"] [data-tag-chip]:has([aria-label="Go to tag ${name}"])`,
-      ),
-      `inline chip ${name} on ${nodeId}`,
+    await act(async () =>
+      click(q('[data-zoomed-root-header] [aria-label="Go to tag group"]'), { metaKey: true }),
     );
-
-  it("removes a tag from the page node via the title pill, just like an inline row pill", async () => {
-    await act(async () => {
-      root.render(createElement(OutlineEditor));
-    });
-
-    const titleGo = present(
-      titleChip("group").querySelector<HTMLButtonElement>('button[aria-label="Go to tag group"]'),
-      "title go button",
+    expect(revealSpy).toHaveBeenCalledWith("t.group");
+    await act(async () => useGraphStore.getState().zoomTo("n.stuff"));
+    await act(async () =>
+      click(q('[data-node-id="n.child"] [aria-label="Go to tag member"]'), { ctrlKey: true }),
     );
-    const titleRemove = present(
-      titleChip("group").querySelector<HTMLButtonElement>("[data-tag-remove]"),
-      "title remove button",
-    );
-    const inlineRemove = present(
-      inlineChip("n.child", "member").querySelector<HTMLButtonElement>("[data-tag-remove]"),
-      "inline remove button",
-    );
+    expect(revealSpy).toHaveBeenCalledWith("t.member");
 
-    // Same accessible name, tooltip, and pointer cursor on title and inline pills.
-    expect(titleRemove.getAttribute("aria-label")).toBe("Remove tag group");
-    expect(titleRemove.getAttribute("title")).toBe("Remove #group");
-    expect(titleGo.className).toContain("cursor-pointer");
-    expect(titleRemove.className).toContain("cursor-pointer");
-    expect(inlineRemove.className).toContain("cursor-pointer");
+    // Default-view action segment works on both title and inline pills.
+    await act(async () => useGraphStore.getState().zoomTo("n.stuff"));
+    await act(async () => q("[data-zoomed-root-header] [data-tag-action]").click());
+    expect(navigateSpy).toHaveBeenCalledWith(MAIN_PANE, nodePath("n.stuff", TAG_VIEW.option));
+    await act(async () => q('[data-node-id="n.child"] [data-tag-action]').click());
+    expect(navigateSpy).toHaveBeenCalledWith(MAIN_PANE, nodePath("n.child", TAG_VIEW.option));
 
-    // Clicking remove on the title pill untags Stuff without navigating away.
-    await act(async () => {
-      titleRemove.click();
-    });
-    expect(useGraphStore.getState().rootNodeId).toBe("n.stuff");
+    // Remove untags without navigating away; plain click opens the tag.
+    await act(async () => q('[data-zoomed-root-header] [aria-label="Remove tag group"]').click());
+    await act(async () => q('[data-node-id="n.child"] [aria-label="Remove tag member"]').click());
     expect(
       outlineNodes()
         .get("n.stuff")
         ?.tags.map((t) => t.id),
-    ).toEqual(["t.extra"]);
-
-    // Clicking remove on the inline row pill untags Inline row without navigating away.
-    await act(async () => {
-      inlineRemove.click();
-    });
-    expect(useGraphStore.getState().rootNodeId).toBe("n.stuff");
+    ).toEqual(["t.board"]);
     expect(
       outlineNodes()
         .get("n.child")
         ?.tags.map((t) => t.id),
-    ).toEqual(["t.extra"]);
+    ).toEqual(["t.board"]);
+    expect(useGraphStore.getState().rootNodeId).toBe("n.stuff");
+
+    await act(async () => click(q('[data-zoomed-root-header] [aria-label="Go to tag board"]')));
+    expect(useGraphStore.getState().rootNodeId).toBe("t.board");
   });
 
-  it("follows plain click, Shift-click (open beside), and Cmd/Ctrl-click (reveal) identically on title and inline pills", async () => {
-    await act(async () => {
-      root.render(createElement(OutlineEditor));
-    });
-
-    const revealSpy = vi.spyOn(pageProjection(), "reveal");
-
-    // Shift-click on title pill opens tag in a new pane beside.
-    const titleGo = present(
-      titleChip("group").querySelector<HTMLButtonElement>('button[aria-label="Go to tag group"]'),
-      "title go button",
-    );
-    await act(async () => clickWith(titleGo, { shiftKey: true }));
-    expect(layoutPanes(useWorkspaceStore.getState().layout).map((p) => p.path)).toContain(
-      nodePath("t.group"),
-    );
-
-    // Shift-click on inline pill also opens tag beside.
-    const inlineGo = present(
-      inlineChip("n.child", "member").querySelector<HTMLButtonElement>(
-        'button[aria-label="Go to tag member"]',
-      ),
-      "inline go button",
-    );
-    await act(async () => clickWith(inlineGo, { shiftKey: true }));
-    expect(layoutPanes(useWorkspaceStore.getState().layout).map((p) => p.path)).toContain(
-      nodePath("t.member"),
-    );
-
-    // Cmd/Ctrl-click reveals on both title and inline pills.
-    await act(async () => clickWith(titleGo, { metaKey: true }));
-    expect(revealSpy).toHaveBeenCalledWith("t.group");
-
-    // Revealing unzoomed to show t.group; return to n.stuff to test the inline pill and plain click.
-    await act(async () => useGraphStore.getState().zoomTo("n.stuff"));
-    const inlineGoAfter = present(
-      inlineChip("n.child", "member").querySelector<HTMLButtonElement>(
-        'button[aria-label="Go to tag member"]',
-      ),
-      "inline go button",
-    );
-    await act(async () => clickWith(inlineGoAfter, { ctrlKey: true }));
-    expect(revealSpy).toHaveBeenCalledWith("t.member");
-
-    // Plain click opens the tag page.
-    await act(async () => useGraphStore.getState().zoomTo("n.stuff"));
-    const titleGoAfter = present(
-      titleChip("group").querySelector<HTMLButtonElement>('button[aria-label="Go to tag group"]'),
-      "title go button",
-    );
-    await act(async () => clickWith(titleGoAfter));
-    expect(useGraphStore.getState().rootNodeId).toBe("t.group");
-  });
-
-  it("offers and invokes the tag default-view action on both the title pill and inline row pill", async () => {
-    useGraphStore.getState().zoomTo("n.board-page");
-    await act(async () => {
-      root.render(createElement(OutlineEditor));
-    });
-
-    const navigateSpy = vi.spyOn(browserHost(), "navigatePane");
-    const titleAction = present(
-      titleChip("board").querySelector<HTMLButtonElement>("[data-tag-action]"),
-      "title tag action",
-    );
-    const inlineAction = present(
-      inlineChip("n.board-child", "board").querySelector<HTMLButtonElement>("[data-tag-action]"),
-      "inline tag action",
-    );
-
-    expect(titleAction.getAttribute("aria-label")).toBe("Open in Board");
-    expect(inlineAction.getAttribute("aria-label")).toBe("Open in Board");
-    expect(titleAction.className).toContain("group-hover/header:opacity-70");
-
-    await act(async () => titleAction.click());
-    expect(navigateSpy).toHaveBeenCalledWith(MAIN_PANE, nodePath("n.board-page", TAG_VIEW.option));
-    expect(useGraphStore.getState().rootNodeId).toBe("n.board-page");
-
-    await act(async () => inlineAction.click());
-    expect(navigateSpy).toHaveBeenCalledWith(MAIN_PANE, nodePath("n.board-child", TAG_VIEW.option));
-  });
-
-  it("omits removal on locked nodes for both title and inline pills while keeping navigation and commit refusal", async () => {
+  it("omits removal on locked, system-field protected, and virtual nodes while keeping navigation", async () => {
+    // 1. Locked node (title + inline) omits Remove, keeps commit refusal and navigation.
     useGraphStore.getState().zoomTo("n.locked");
-    await act(async () => {
-      root.render(createElement(OutlineEditor));
-    });
-
-    const title = titleChip("locked-item");
-    const inline = inlineChip("n.locked-child", "locked-item");
-    expect(title.querySelector("[data-tag-remove]")).toBeNull();
-    expect(inline.querySelector("[data-tag-remove]")).toBeNull();
-
-    // Commit layer still refuses untagging the locked node.
+    await act(async () => root.render(createElement(OutlineEditor)));
+    expect(container.querySelector("[data-zoomed-root-header] [data-tag-remove]")).toBeNull();
+    expect(container.querySelector('[data-node-id="n.locked-child"] [data-tag-remove]')).toBeNull();
     await mutations.removeTag("n.locked", "t.locked");
     expect(
       outlineNodes()
@@ -365,121 +242,70 @@ describe("title tag pill matches inline tag pill", () => {
       "Kept by Demo — change it in Demo.",
     ]);
 
-    // Navigation on the locked title pill still opens the tag.
-    const titleGo = present(
-      title.querySelector<HTMLButtonElement>('button[aria-label="Go to tag locked-item"]'),
-      "locked title go button",
-    );
-    await act(async () => titleGo.click());
-    expect(useGraphStore.getState().rootNodeId).toBe("t.locked");
+    // 2. System-field protected node (`isWritableField` closed on `sys.f.type`) omits Remove.
+    await act(async () => useGraphStore.getState().zoomTo("sys.gallery.source.openverse"));
+    expect(container.querySelector("[data-zoomed-root-header] [data-tag-chip]")).not.toBeNull();
+    expect(container.querySelector("[data-zoomed-root-header] [data-tag-remove]")).toBeNull();
+    await act(async () => click(q("[data-zoomed-root-header] [data-tag-chip] button")));
+    expect(useGraphStore.getState().rootNodeId).not.toBe("sys.gallery.source.openverse");
+
+    // 3. Virtual node omits Remove on both title and inline surfaces.
+    const index = present(useGraphStore.getState().index, "graph index");
+    vi.spyOn(index, "isVirtual").mockImplementation((id) => id === "n.stuff" || id === "n.child");
+    await act(async () => useGraphStore.getState().zoomTo("n.stuff"));
+    expect(container.querySelector("[data-zoomed-root-header] [data-tag-remove]")).toBeNull();
+    expect(container.querySelector('[data-node-id="n.child"] [data-tag-remove]')).toBeNull();
   });
 
-  it("omits tag removal on virtual (read-only file) nodes", async () => {
-    const schema = schemaOf(useGraphStore.getState());
-    const stuff = present(outlineNodes().get("n.stuff"), "n.stuff");
-    await act(async () => {
-      root.render(
-        createElement(NodeTextHost, {
-          nodeId: "n.stuff",
-          instanceKey: "tree/n.stuff",
-          content: stuff.text,
-          shown: stuff.text,
-          isActive: false,
-          tags: stuff.tags,
-          nodes: outlineNodes(),
-          schema,
-          isVirtual: (id) => id === "n.stuff",
-          onActivate: () => undefined,
-          onBlur: () => undefined,
-          onChange: () => undefined,
-          writeText: () => Promise.resolve(),
-          readText: () => stuff.text,
-          onKeyDown: () => undefined,
-          pendingCaret: null,
-          onFollow: () => undefined,
-          consumeCaret: () => null,
-          placeCaret: () => undefined,
-          registerTextHost: () => undefined,
-          unregisterTextHost: () => undefined,
-          ingest: { accepts: () => false, offer: () => false },
-          onRemoveTag: () => undefined,
-          triggers: [],
-        }),
-      );
-    });
-    expect(container.querySelector("[data-tag-remove]")).toBeNull();
-  });
-
-  it("unifies tag pills on cards and detail pages, and keeps ref/link rows read-only with modifier follow", async () => {
-    // 1. Cards view: editable card removes tag and supports Shift-click; locked card omits remove.
+  it("wires cards pills for Shift-click navigation, removal, and lock gating", async () => {
     useGraphStore.getState().zoomTo("n.cards");
-    await act(async () => {
-      root.render(createElement(FrameViewSlot, { frameId: "n.cards", depth: 0 }));
-    });
-    const cardRemove = present(
-      container.querySelector<HTMLButtonElement>('[data-node-id="n.card-a"] [data-tag-remove]'),
-      "card tag remove",
+    await act(async () =>
+      root.render(createElement(FrameViewSlot, { frameId: "n.cards", depth: 0 })),
     );
     expect(container.querySelector('[data-node-id="n.card-locked"] [data-tag-remove]')).toBeNull();
-    await act(async () => cardRemove.click());
+    await act(async () =>
+      click(q('[data-node-id="n.card-a"] [aria-label="Go to tag group"]'), { shiftKey: true }),
+    );
+    expect(panePaths()).toContain(nodePath("t.group"));
+    await act(async () => q('[data-node-id="n.card-a"] [data-tag-remove]').click());
     expect(outlineNodes().get("n.card-a")?.tags).toEqual([]);
+  });
 
-    // 2. Detail view: detail page removes tag and supports Shift-click.
+  it("wires detail page pills for Shift-click navigation, removal, and lock gating", async () => {
     useGraphStore.getState().zoomTo("n.detail");
-    await act(async () => {
-      root.render(createElement(FrameViewSlot, { frameId: "n.detail", depth: 0 }));
-    });
-    const detailRemove = present(
-      container.querySelector<HTMLButtonElement>(
-        '[data-detail-page="n.detail-a"] [data-tag-remove]',
-      ),
-      "detail page tag remove",
+    await act(async () =>
+      root.render(createElement(FrameViewSlot, { frameId: "n.detail", depth: 0 })),
     );
-    await act(async () => detailRemove.click());
+    await act(async () =>
+      click(q('[data-detail-page="n.detail-a"] [aria-label="Go to tag group"]'), {
+        shiftKey: true,
+      }),
+    );
+    expect(panePaths()).toContain(nodePath("t.group"));
+    await act(async () => q('[data-detail-page="n.detail-a"] [data-tag-remove]').click());
     expect(outlineNodes().get("n.detail-a")?.tags).toEqual([]);
+  });
 
-    // 3. Ref field value row (ResolvedRefRow) omits removal but follows Shift-click beside.
-    useWorkspaceStore.setState({
-      layout: singlePane({ id: MAIN_PANE, path: "/node/n.stuff" }),
-      focused: MAIN_PANE,
-    });
-    useGraphStore.getState().zoomTo("n.stuff");
-    await act(async () => {
-      root.render(createElement(OutlineEditor));
-    });
-    const refChip = present(
-      container.querySelector<HTMLElement>("[data-ref-value] [data-tag-chip]"),
-      "ref field tag chip",
-    );
+  it("keeps reference field value pills read-only with modifier follow", async () => {
+    await act(async () => root.render(createElement(OutlineEditor)));
+    const refChip = q("[data-ref-value] [data-tag-chip]");
     expect(refChip.querySelector("[data-tag-remove]")).toBeNull();
-    const refGo = present(refChip.querySelector<HTMLButtonElement>("button"), "ref tag button");
-    await act(async () => clickWith(refGo, { shiftKey: true }));
-    expect(layoutPanes(useWorkspaceStore.getState().layout).map((p) => p.path)).toContain(
-      nodePath("t.member"),
-    );
+    await act(async () => click(q("[data-ref-value] [data-tag-chip] button"), { shiftKey: true }));
+    expect(panePaths()).toContain(nodePath("t.member"));
+  });
 
-    // 4. NodeLinkRow omits removal and follows Shift-click beside.
-    useWorkspaceStore.setState({
-      layout: singlePane({ id: MAIN_PANE, path: "/node/n.stuff" }),
-      focused: MAIN_PANE,
-    });
-    await act(async () => {
+  it("keeps NodeLinkRow pills read-only with modifier follow", async () => {
+    await act(async () =>
       root.render(
         createElement(NodeLinkRow, {
           id: "n.hoang",
           text: "Hoang",
           tags: [{ id: "t.member", name: "member", color: "#3b82f6" }],
         }),
-      );
-    });
+      ),
+    );
     expect(container.querySelector("[data-tag-remove]")).toBeNull();
-    const linkGo = present(
-      container.querySelector<HTMLButtonElement>("[data-tag-chip] button"),
-      "link row tag button",
-    );
-    await act(async () => clickWith(linkGo, { shiftKey: true }));
-    expect(layoutPanes(useWorkspaceStore.getState().layout).map((p) => p.path)).toContain(
-      nodePath("t.member"),
-    );
+    await act(async () => click(q("[data-tag-chip] button"), { shiftKey: true }));
+    expect(panePaths()).toContain(nodePath("t.member"));
   });
 });

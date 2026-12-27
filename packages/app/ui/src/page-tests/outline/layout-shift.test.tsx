@@ -28,14 +28,16 @@ describe("layout-shift regressions (i10)", () => {
       }),
     );
 
-    // Remove control is present but absolutely positioned in a fixed mark slot.
+    // Remove control is a sibling overlay positioned over the fixed 1em mark slot.
     expect(withRemove).toContain('data-tag-chip="true"');
     expect(withRemove).toContain('data-tag-remove="true"');
-    expect(withRemove).toContain("absolute inset-0");
+    expect(withRemove).toContain("absolute top-1/2 left-0 h-[1em] w-[1em]");
     expect(withRemove).toContain("kb-hidden");
     expect(withRemove).toContain("group-hover/tag:kb-shown");
     expect(withRemove).not.toContain("group-hover/tag:flex");
     expect(withRemove).toContain('data-tag-mark="true"');
+    // Go and Remove are sibling buttons, never nested.
+    expect(withRemove).not.toMatch(/<button\b[^>]*>(?:(?!<\/button>).)*<button\b/s);
     // Mark scales in em off --type-tag rather than pinning its own px box.
     expect(withRemove).toContain("w-[1em]");
 
@@ -52,7 +54,7 @@ describe("layout-shift regressions (i10)", () => {
       path.join(browserSource("@kb/ui-sdk"), "components/tag-chip.tsx"),
       "utf8",
     );
-    expect(src).toContain("absolute inset-0");
+    expect(src).toContain("absolute top-1/2 left-0 h-[1em] w-[1em]");
     expect(src).not.toMatch(/hidden[\s\S]*group-hover\/tag:flex/);
   });
 

@@ -15,18 +15,27 @@ import { nothingHovers } from "../lib/viewport";
  * them from the source.
  */
 const SHOWN_BY = {
-  card: "group-hover/card:kb-shown group-focus-within/card:kb-shown",
-  chip: "group-hover/chip:kb-shown group-focus-within/chip:kb-shown",
-  column: "group-hover/column:kb-shown group-focus-within/column:kb-shown",
-  day: "group-hover/day:kb-shown group-focus-within/day:kb-shown",
-  field: "group-hover/field:kb-shown group-focus-within/field:kb-shown",
-  ghost: "group-hover/ghost:kb-shown group-focus-within/ghost:kb-shown",
-  header: "group-hover/header:kb-shown group-focus-within/header:kb-shown",
-  member: "group-hover/member:kb-shown group-focus-within/member:kb-shown",
-  node: "group-hover/node:kb-shown group-focus-within/node:kb-shown",
-  tab: "group-hover/tab:kb-shown group-focus-within/tab:kb-shown",
-  tag: "group-hover/tag:kb-shown group-focus-within/tag:kb-shown",
-  value: "group-hover/value:kb-shown group-focus-within/value:kb-shown",
+  card: "group-hover/card:kb-shown group-focus-within/card:kb-shown group-focus-within/card:duration-0",
+  chip: "group-hover/chip:kb-shown group-focus-within/chip:kb-shown group-focus-within/chip:duration-0",
+  column:
+    "group-hover/column:kb-shown group-focus-within/column:kb-shown group-focus-within/column:duration-0",
+  day: "group-hover/day:kb-shown group-focus-within/day:kb-shown group-focus-within/day:duration-0",
+  field:
+    "group-hover/field:kb-shown group-focus-within/field:kb-shown group-focus-within/field:duration-0",
+  ghost:
+    "group-hover/ghost:kb-shown group-focus-within/ghost:kb-shown group-focus-within/ghost:duration-0",
+  header:
+    "group-hover/header:kb-shown group-focus-within/header:kb-shown group-focus-within/header:duration-0",
+  member:
+    "group-hover/member:kb-shown group-focus-within/member:kb-shown group-focus-within/member:duration-0",
+  node: "group-hover/node:kb-shown group-focus-within/node:kb-shown group-focus-within/node:duration-0",
+  tab: "group-hover/tab:kb-shown group-focus-within/tab:kb-shown group-focus-within/tab:duration-0",
+  // A tag chip's Remove sits over the Go button's hash, so focusing Go (e.g. a
+  // touch tap or Tab onto Go) must not reveal Remove over Go; Remove reveals on
+  // hover or when Remove itself receives focus.
+  tag: "group-hover/tag:kb-shown focus-within:kb-shown focus-within:duration-0",
+  value:
+    "group-hover/value:kb-shown group-focus-within/value:kb-shown group-focus-within/value:duration-0",
 } as const;
 
 /**
@@ -37,7 +46,7 @@ const SHOWN_BY = {
 type RevealTouch = "rest" | "focus";
 
 const ON_TOUCH: Record<RevealTouch, string> = {
-  rest: "[@media(hover:none)]:kb-shown",
+  rest: "[@media(hover:none)]:kb-shown [@media(hover:none)]:duration-0",
   // The box's focus shows it (`SHOWN_BY`), there as everywhere.
   focus: "",
 };
@@ -70,12 +79,10 @@ export function Reveal({ by, touch, className, children, ...rest }: RevealProps)
       onMouseDown={keepFocus}
       {...rest}
       className={cn(
-        "inline-flex items-center kb-finger-targets transition-opacity duration-100",
-        by !== null && [
-          "kb-hidden has-[[aria-expanded=true]]:kb-shown",
-          SHOWN_BY[by],
-          ON_TOUCH[touch],
-        ],
+        "inline-flex items-center kb-finger-targets",
+        by === null
+          ? "transition-opacity duration-100"
+          : ["kb-hidden has-[[aria-expanded=true]]:kb-shown", SHOWN_BY[by], ON_TOUCH[touch]],
         className,
       )}
       data-reveal={by ?? undefined}

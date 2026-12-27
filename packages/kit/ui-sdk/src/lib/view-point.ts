@@ -174,3 +174,12 @@ export function findView<P>(kernel: Pick<Kernel, "lookup">, key: ViewKey<P>): Vi
   const provided = kernel.lookup(ViewPoint, key.id)?.value;
   return provided?.key === key ? asViewOf(key, provided) : null;
 }
+
+/** The view `views` provides under `key`, or null when absent: same check as {@link findView} over a shared snapshot. */
+export function findViewIn<P>(
+  views: readonly Contribution<ProvidedView>[],
+  key: ViewKey<P>,
+): View<P> | null {
+  const provided = views.find(({ value }) => value.key === key)?.value;
+  return provided === undefined ? null : asViewOf(key, provided);
+}

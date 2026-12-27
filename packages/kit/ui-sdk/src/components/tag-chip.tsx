@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { ArrowSquareOutIcon, HashIcon, XIcon } from "@phosphor-icons/react";
-import { lockGestureRefusal } from "@kb/model";
+import { isWritableField, lockGestureRefusal, SYSTEM_IDS } from "@kb/model";
 import { nodePath } from "@kb/views";
 import { browserHost, BrowserHostService } from "../host";
 import { useFollow, useGraphRead } from "../hooks";
@@ -8,12 +8,12 @@ import { cn } from "../lib/cn";
 import { followTag, type Follow } from "../lib/follow";
 import { KB_REF_ID_ATTR } from "../lib/md-edit";
 import { usePane } from "../lib/pane";
-import { currentService, useContributions } from "../lib/plugins.ts";
+import { currentService } from "../lib/plugins.ts";
 import type { SchemaIndex } from "../lib/schema";
 import { tagChipColors } from "../lib/tag-color";
-import { tagOpeningOf } from "../lib/tag-opening";
+import { tagOpeningOf, type TagOpening } from "../lib/tag-opening";
 import type { OutlineNode, TagBadge } from "../lib/types";
-import { ViewPoint } from "../lib/view-point.ts";
+import { useViewSnapshot } from "../lib/view-snapshot";
 import { Reveal } from "./reveal";
 import { useRowTab } from "./row-tab";
 
@@ -81,45 +81,23 @@ export interface TagChipProps {
  * that hovers it grows in while the row is hovered or holds focus, so it
  * costs the row nothing at rest; on touch it is always there.
  */
-// GAP [[01MANQ27GYPZWRYSM8FAE9RYFE]]: the remove button is inside the go button.
 export function TagChip({ tag, onClick, onRemove, action, className }: TagChipProps) {
   const canNavigate = Boolean(onClick);
   const tab = useRowTab();
   const mark = (
     <span
-      className="relative inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
+      className="inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
       data-tag-mark="true"
     >
       <HashIcon
         size="1em"
         weight="bold"
         className={cn(
-          "transition-opacity",
-          onRemove && "group-hover/tag:opacity-0 group-focus-within/tag:opacity-0",
+          "transition-opacity duration-100",
+          onRemove && "group-hover/tag:opacity-0 group-has-[[data-tag-remove]:focus]:opacity-0",
         )}
         aria-hidden
       />
-      {onRemove ? (
-        <Reveal by="tag" touch="focus" className="absolute inset-0">
-          <button
-            type="button"
-            className={cn(
-              "flex size-full cursor-pointer items-center justify-center rounded-sm",
-              "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
-            )}
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemove(e);
-            }}
-            title={`Remove #${tag.name}`}
-            aria-label={`Remove tag ${tag.name}`}
-            tabIndex={tab}
-            data-tag-remove="true"
-          >
-            <XIcon size="1em" weight="bold" />
-          </button>
-        </Reveal>
-      ) : null}
     </span>
   );
 
@@ -131,24 +109,51 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
       style={tagChipColors(tag.color)}
       data-tag-chip="true"
     >
-      {canNavigate ? (
-        <button
-          type="button"
-          className="flex min-w-0 cursor-pointer items-center gap-0.5 rounded-sm"
-          onClick={onClick}
-          title={`Go to: ${tag.name}`}
-          aria-label={`Go to tag ${tag.name}`}
-          tabIndex={tab}
-        >
-          {mark}
-          {label}
-        </button>
-      ) : (
-        <span className="flex min-w-0 items-center gap-0.5">
-          {mark}
-          {label}
-        </span>
-      )}
+      <span className="relative flex min-w-0 items-center gap-0.5">
+        {canNavigate ? (
+          <button
+            type="button"
+            className="flex min-w-0 cursor-pointer items-center gap-0.5 rounded-sm"
+            onClick={onClick}
+            title={`Go to: ${tag.name}`}
+            aria-label={`Go to tag ${tag.name}`}
+            tabIndex={tab}
+          >
+            {mark}
+            {label}
+          </button>
+        ) : (
+          <span className="flex min-w-0 items-center gap-0.5">
+            {mark}
+            {label}
+          </span>
+        )}
+        {onRemove ? (
+          <Reveal
+            by="tag"
+            touch="focus"
+            className="absolute top-1/2 left-0 h-[1em] w-[1em] -translate-y-1/2"
+          >
+            <button
+              type="button"
+              className={cn(
+                "flex size-full cursor-pointer items-center justify-center rounded-sm",
+                "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemove(e);
+              }}
+              title={`Remove #${tag.name}`}
+              aria-label={`Remove tag ${tag.name}`}
+              tabIndex={tab}
+              data-tag-remove="true"
+            >
+              <XIcon size="1em" weight="bold" />
+            </button>
+          </Reveal>
+        ) : null}
+      </span>
       {action === undefined ? null : (
         <button
           type="button"
@@ -191,7 +196,6 @@ export type TagChipGroupProps =
       readonly tags: TagBadge[];
       /** Follow a clicked tag pill through `followTag` (plain = open, Shift = beside, ⌘/Ctrl = reveal). */
       readonly onFollow?: Follow;
-      readonly onTagClick?: (tag: TagBadge, e: React.MouseEvent) => void;
       readonly onTagRemove?: (tag: TagBadge, e: React.MouseEvent) => void;
       /** Whether a given tag's remove button is offered; absent means every tag. */
       readonly canRemoveTag?: (tag: TagBadge) => boolean;
@@ -212,13 +216,12 @@ export type TagChipGroupProps =
  */
 export function TagChipGroup(props: TagChipGroupProps) {
   if (props.node !== undefined) return <ConnectedNodeTagChips node={props.node} />;
-  const { tags, onFollow, onTagClick, onTagRemove, canRemoveTag, tagAction } = props;
+  const { tags, onFollow, onTagRemove, canRemoveTag, tagAction } = props;
   if (tags.length === 0) return null;
   const handleClick =
-    onTagClick ??
-    (onFollow === undefined
+    onFollow === undefined
       ? undefined
-      : (tag: TagBadge, e: React.MouseEvent) => followTag(onFollow, tag, e));
+      : (tag: TagBadge, e: React.MouseEvent) => followTag(onFollow, tag, e);
   return (
     <div
       className="kb-tag-group flex max-w-full min-w-0 flex-wrap items-center gap-x-1"
@@ -243,7 +246,8 @@ export function TagChipGroup(props: TagChipGroupProps) {
 
 /**
  * Whether a person may remove `tagId` from `nodeId`: never on a virtual node
- * served from its source file, and never when an active lock refuses the
+ * served from its source file, never when the core system-write rule closes
+ * `sys.f.type` (`isWritableField`), and never when an active lock refuses the
  * untag (`lockGestureRefusal`). One rule for every surface that offers a
  * node's tags.
  */
@@ -254,6 +258,10 @@ function canRemoveNodeTag(
   isVirtual: (id: string) => boolean,
 ): boolean {
   if (isVirtual(nodeId)) return false;
+  const node = schema.get(nodeId) ?? { id: nodeId, props: {} };
+  if (!isWritableField(node, SYSTEM_IDS.typeField, schema.get(SYSTEM_IDS.typeField))) {
+    return false;
+  }
   return lockGestureRefusal({ kind: "untag", id: nodeId, tagId }, (id) => schema.get(id)) === null;
 }
 
@@ -261,18 +269,26 @@ function canRemoveNodeTag(
  * The tag-opening action segment (`TagChipAction`) for `node`, when one of
  * its tags opens it in a view this page draws (`tagOpeningOf`): "Open in …",
  * navigating the current pane to that view. Absent when no tag names one or
- * no host is mounted (such as in a standalone story).
+ * no host is mounted (such as in a standalone story). When a caller such as
+ * `NodeBlock` has already resolved `tagOpeningOf`, pass `resolved` to avoid a
+ * duplicate lookup.
  */
 function useNodeTagAction(
   node: Pick<OutlineNode, "id" | "props"> | undefined,
   schema: SchemaIndex,
+  resolved?: TagOpening | null,
 ): (TagChipAction & { readonly tag: string }) | undefined {
-  const views = useContributions(ViewPoint);
+  const snapshot = useViewSnapshot(resolved !== undefined || node === undefined);
   const pane = usePane();
   return useMemo(() => {
     const host = currentService(BrowserHostService);
     if (node === undefined || host === undefined) return undefined;
-    const opening = tagOpeningOf(node, host.viewCatalog(), views, (id) => schema.get(id));
+    const opening =
+      resolved !== undefined
+        ? resolved
+        : tagOpeningOf(node, snapshot.catalog ?? host.viewCatalog(), snapshot.views, (id) =>
+            schema.get(id),
+          );
     if (opening === null) return undefined;
     return {
       tag: opening.tag,
@@ -280,7 +296,7 @@ function useNodeTagAction(
       icon: <ArrowSquareOutIcon size="1em" weight="bold" />,
       run: () => host.navigatePane(pane, nodePath(node.id, opening.key.option)),
     };
-  }, [node, schema, views, pane]);
+  }, [node, schema, resolved, snapshot, pane]);
 }
 
 /**
@@ -296,6 +312,7 @@ export function BoundNodeTagChips({
   isVirtual,
   onFollow,
   onRemoveTag,
+  tagOpening,
 }: {
   readonly nodeId: string;
   readonly node: Pick<OutlineNode, "id" | "props"> | undefined;
@@ -304,8 +321,10 @@ export function BoundNodeTagChips({
   readonly isVirtual: (id: string) => boolean;
   readonly onFollow: Follow;
   readonly onRemoveTag: (tagId: string) => void;
+  /** Pre-resolved `tagOpeningOf` when the row already computed it (e.g. `NodeBlock`). */
+  readonly tagOpening?: TagOpening | null | undefined;
 }) {
-  const tagAction = useNodeTagAction(tags.length > 0 ? node : undefined, schema);
+  const tagAction = useNodeTagAction(tags.length > 0 ? node : undefined, schema, tagOpening);
   if (tags.length === 0) return null;
   return (
     <TagChipGroup

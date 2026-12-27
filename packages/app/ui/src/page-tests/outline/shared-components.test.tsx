@@ -67,7 +67,7 @@ describe("shared outline components (W8b)", () => {
     }
   });
 
-  it("TagChip exposes navigation and remove as keyboard-reachable buttons", () => {
+  it("TagChip exposes navigation and remove as sibling keyboard-reachable buttons", () => {
     const html = renderToStaticMarkup(
       createElement(TagChip, {
         tag: { id: "tag.todo", name: "todo", color: "#112233" },
@@ -78,6 +78,8 @@ describe("shared outline components (W8b)", () => {
     expect(html).toContain('aria-label="Go to tag todo"');
     expect(html).toContain('aria-label="Remove tag todo"');
     expect(html.match(/<button/g) ?? []).toHaveLength(2);
+    // Go and Remove are sibling buttons, never nested.
+    expect(html).not.toMatch(/<button\b[^>]*>(?:(?!<\/button>).)*<button\b/s);
   });
 
   it("TagChip remove uses hash-overlay (opacity), never display toggle", () => {
