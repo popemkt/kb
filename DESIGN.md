@@ -1210,7 +1210,14 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
      exception: `sys.f.type` lists the queries that read a node's tags,
      which are what a change to it would reach. A saved query file is a
      referrer only where it is a node, under a host
-     (GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]).
+     (GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]). So a query that asks what links
+     to a node is one of its own answers, with every other stored query, lens
+     and view that names the node (a view focused on it is one by its ref).
+     `kb query`, a generated page, a graph lens and an ontology give that
+     answer whole; only the outline leaves a query's own node out of the
+     results it draws under it. A query that wants none of them says so:
+     `(not [?n :f/sys.f.view _])` leaves out the view nodes and
+     `(not [?n :f/sys.f.query _])` the query nodes.
 
   Each is a **carrier** (`RefCarrier`) of the derived attribute, and the
   index reads them through one table: the derived ref attributes
