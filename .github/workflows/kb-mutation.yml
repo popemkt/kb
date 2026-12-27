@@ -75,9 +75,9 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      # The account runs 20 jobs at once and one Validate run asks for 17, so
-      # the shards take the three it leaves: no pull request waits for them,
-      # and nothing waits for this run.
+      # The account runs 20 jobs at once and one Validate run asks for up to
+      # 17, so the shards take the three it leaves: no pull request waits for
+      # them, and nothing waits for this run.
       max-parallel: 3
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
