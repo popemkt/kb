@@ -94,7 +94,6 @@ async function seed(request: APIRequestContext) {
 }
 
 interface QuickPressCase {
-  readonly url: string;
   readonly selector: string;
   readonly nodeId: string;
   readonly tagId: string;
@@ -111,8 +110,10 @@ function hitAt(loc: Locator, dxRatio: number) {
 
 /**
  * Move from outside the pill straight onto the visible `#` mark and press
- * immediately: Remove must NOT be the hit target while hidden, the tag must
- * stay on the node, and pressing the visible `#` must navigate to the tag.
+ * after `waitMs` (0 ms or 33 ms): Remove must NOT be the hit target while
+ * unarmed, the tag must stay on the node, and pressing the visible `#` must
+ * navigate to the tag. Returns via `page.goBack()` so the caller stays on the
+ * same page without paying another full SPA boot.
  */
 async function assertQuickHashPressNeverRemoves(
   page: Page,
@@ -120,9 +121,8 @@ async function assertQuickHashPressNeverRemoves(
   target: QuickPressCase,
   waitMs = 0,
 ) {
-  const { url, selector, nodeId, tagId } = target;
+  const { selector, nodeId, tagId } = target;
   const chip = page.locator(selector);
-  await page.goto(url);
   await expect(chip).toBeVisible();
   // Sibling buttons only — never a nested <button> inside a <button>.
   await expect(chip.locator("button button")).toHaveCount(0);
@@ -162,6 +162,7 @@ async function assertQuickHashPressNeverRemoves(
     () => (window as unknown as { __tpHits?: { isRemove: boolean }[] }).__tpHits ?? [],
   );
   for (const hit of hits) expect(hit.isRemove).toBe(false);
+  await page.goBack();
 }
 
 for (const motion of ["no-preference", "reduce"] as const) {
@@ -176,48 +177,67 @@ for (const motion of ["no-preference", "reduce"] as const) {
       if (msg.type() === "error") errors.push(msg.text());
     });
 
-    const cases: readonly QuickPressCase[] = [
-      {
-        url: "/node/tp.stuff",
-        selector: '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
-        nodeId: "tp.stuff",
-        tagId: "tp.group",
-      },
-      {
-        url: "/node/tp.stuff",
-        selector: '[data-node-id="tp.inline"] [data-tag-chip]:has([aria-label="Go to tag member"])',
-        nodeId: "tp.inline",
-        tagId: "tp.member",
-      },
-      {
-        url: "/node/tp.cards",
-        selector: '[data-node-id="tp.card"] [data-tag-chip]:has([aria-label="Go to tag group"])',
-        nodeId: "tp.card",
-        tagId: "tp.group",
-      },
-      {
-        url: "/node/tp.detail",
-        selector:
-          '[data-detail-page="tp.detail.item"] [data-tag-chip]:has([aria-label="Go to tag group"])',
-        nodeId: "tp.detail.item",
-        tagId: "tp.group",
-      },
-    ];
+    const pages: readonly { readonly url: string; readonly targets: readonly QuickPressCase[] }[] =
+      [
+        {
+          url: "/node/tp.cards",
+          targets: [
+            {
+              selector:
+                '[data-node-id="tp.card"] [data-tag-chip]:has([aria-label="Go to tag group"])',
+              nodeId: "tp.card",
+              tagId: "tp.group",
+            },
+          ],
+        },
+        {
+          url: "/node/tp.detail",
+          targets: [
+            {
+              selector:
+                '[data-detail-page="tp.detail.item"] [data-tag-chip]:has([aria-label="Go to tag group"])',
+              nodeId: "tp.detail.item",
+              tagId: "tp.group",
+            },
+          ],
+        },
+        {
+          url: "/node/tp.stuff",
+          targets: [
+            {
+              selector:
+                '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
+              nodeId: "tp.stuff",
+              tagId: "tp.group",
+            },
+            {
+              selector:
+                '[data-node-id="tp.inline"] [data-tag-chip]:has([aria-label="Go to tag member"])',
+              nodeId: "tp.inline",
+              tagId: "tp.member",
+            },
+          ],
+        },
+      ];
 
     // Both immediate (0 ms) and 33 ms presses land on Go, never Remove, even with reduced motion.
-    for (const target of cases) {
-      await assertQuickHashPressNeverRemoves(page, request, target, 0);
-      await assertQuickHashPressNeverRemoves(page, request, target, 33);
+    for (const group of pages) {
+      await page.goto(group.url);
+      for (const target of group.targets) {
+        await assertQuickHashPressNeverRemoves(page, request, target, 0);
+        await assertQuickHashPressNeverRemoves(page, request, target, 33);
+      }
     }
 
-    // Hovering past the 100 ms safety delay makes Remove and Go distinct hit targets,
-    // removes the tag without navigating, and Undo puts it back.
-    await page.goto("/node/tp.stuff");
+    // Already back on `/node/tp.stuff`: hovering past the safety delay makes Remove
+    // and Go distinct hit targets, removes the tag without navigating, and Undo puts it back.
     const titleChip = page.locator(
       '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
     );
+    await expect(titleChip).toBeVisible();
     const remove = titleChip.locator("[data-tag-remove]");
     const go = titleChip.locator('[aria-label="Go to tag group"]');
+    await page.mouse.move(8, 8);
     await titleChip.hover();
     await expect(remove).toHaveCSS("pointer-events", "auto");
 
