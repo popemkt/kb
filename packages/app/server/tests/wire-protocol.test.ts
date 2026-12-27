@@ -160,9 +160,14 @@ import { startUi, type UiServerHandle } from "../src/index.ts";
 // `kb.manifest` leaves out the actions' schemas when it is asked to, and a
 // listing may come without them. An earlier server lists them all the same,
 // and an earlier page asks for them: no new protocol.
+// Protocol 16: `node.restore` is `node.putBack`, with no alias. A page of
+// protocol 15 undoes a delete by the old id, which this server does not have.
+// `node.delete` no longer takes `descendants`: a page only ever sent the
+// default, which is all it does now. It answers `outcome` in place of
+// `deleted`, which no page read.
 const RECORDED = {
-  protocol: 15,
-  fingerprint: "d12026495c7be0f24296047cc078be657e12c49efa21d1ef98514d9bc3131afb",
+  protocol: 16,
+  fingerprint: "41ed43f5cea7e43751c63f2a9db8b645215d803d95ef243ac38a88ef20cea507",
 };
 
 /** JSON with every object's keys sorted, so the fingerprint is the shape's, not its order's. */

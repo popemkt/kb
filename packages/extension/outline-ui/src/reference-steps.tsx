@@ -6,7 +6,7 @@
  * names them.
  */
 import { ArrowsOutLineVerticalIcon, LinkBreakIcon } from "@phosphor-icons/react";
-import { mentionSpans, nodeName, refName, replaceMentions } from "@kb/model";
+import { mentionReading, mentionSpans, nodeName, replaceMentions } from "@kb/model";
 import {
   browserHost,
   type NodeMap,
@@ -28,13 +28,11 @@ function textNodeOf(nodes: NodeMap, rowId: string | null) {
   return row === undefined ? undefined : shownNode(row, browserHost().schema());
 }
 
-/** The node a reference in `text` names, by its name; a gone one by the reference's label, else its id. */
+/** What a reference in `text` is offered as: its node by its name, else as the text reads it. */
 function referenceLabel(nodes: NodeMap, text: string, id: string): string {
+  const nodeOf = (ref: string) => nodes.get(ref);
   const label = mentionSpans(text).find((span) => span.id === id)?.label;
-  return textOr(
-    nodeName(id, (ref) => nodes.get(ref)),
-    textOr(label?.trim(), id),
-  );
+  return textOr(nodeName(id, nodeOf), mentionReading({ id, label }, nodeOf).name);
 }
 
 /** The references the text of the step's row names, as rows, `note` saying what to add. */
@@ -85,7 +83,7 @@ export const removeReference: PaletteStep = {
     if (text === undefined) return;
     const next = replaceMentions(text.text, (span) =>
       span.id === pickedId
-        ? refName(span.id, span.label, (ref) => nodes.get(ref))
+        ? mentionReading(span, (ref) => nodes.get(ref)).name
         : text.text.slice(span.start, span.end),
     );
     // A command's write, not a keystroke's: one undo step (`setNodeText`).

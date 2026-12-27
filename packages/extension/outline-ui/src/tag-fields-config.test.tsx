@@ -18,7 +18,7 @@ import { installDomGlobals } from "@kb/ui-test-kit";
 import { renderToStaticMarkup } from "react-dom/server";
 import { outlineValueKindsPlugin } from "./slot-kind";
 import { TagFieldsConfigView } from "./tag-fields-config";
-import { movedTemplate, resolveTagFields, type TagFieldRef } from "./tag-fields";
+import { movedTemplate, resolveTagFields, type TemplateField } from "./tag-fields";
 
 // The outline's kinds of the built-in field types, which a field's glyph is read from.
 beforeAll(() => syncUiPlugins([outlineValueKindsPlugin]));
@@ -94,7 +94,7 @@ const typed = (type: string): TestNode => ({
 const view = (over: Partial<Parameters<typeof TagFieldsConfigView>[0]> = {}) =>
   renderToStaticMarkup(
     createElement(TagFieldsConfigView, {
-      template: [{ id: "f_owner", name: "owner" }],
+      template: [{ id: "f_owner", name: "owner", state: "live" }],
       suggestions: [{ id: "f_severity", name: "severity" }],
       shipped: new Set<string>(),
       onAdd: () => undefined,
@@ -132,7 +132,7 @@ describe("resolveTagFields", () => {
       ],
     ]);
     const { template } = resolveTagFields(schemaFor(orphaned), "tag_x");
-    expect(template).toEqual<TagFieldRef[]>([{ id: "f_gone", name: "f_gone" }]);
+    expect(template).toEqual<TemplateField[]>([{ id: "f_gone", name: "deleted", state: "gone" }]);
   });
 
   it("finds nothing for a tag with no fields", () => {
@@ -159,8 +159,8 @@ describe("TagFieldsConfigView", () => {
   it("moves a person's field up and down, and offers no step past either end", () => {
     const html = view({
       template: [
-        { id: "f_owner", name: "owner" },
-        { id: "f_due", name: "due" },
+        { id: "f_owner", name: "owner", state: "live" },
+        { id: "f_due", name: "due", state: "live" },
       ],
     });
     expect(html).toContain('aria-label="Move owner down"');
@@ -173,8 +173,8 @@ describe("TagFieldsConfigView", () => {
   it("keeps a shipped field where its owner put it: no move and no drag", () => {
     const html = view({
       template: [
-        { id: "sys.f.shipped", name: "when" },
-        { id: "f_mine", name: "location" },
+        { id: "sys.f.shipped", name: "when", state: "live" },
+        { id: "f_mine", name: "location", state: "live" },
       ],
       shipped: new Set(["sys.f.shipped"]),
     });
@@ -195,8 +195,8 @@ describe("TagFieldsConfigView", () => {
         root.render(
           createElement(TagFieldsConfigView, {
             template: [
-              { id: "f_owner", name: "owner" },
-              { id: "f_due", name: "due" },
+              { id: "f_owner", name: "owner", state: "live" },
+              { id: "f_due", name: "due", state: "live" },
             ],
             suggestions: [],
             shipped: new Set<string>(),
@@ -221,7 +221,7 @@ describe("TagFieldsConfigView", () => {
   it("leads each field with its own type's glyph, as a node that has the field does", () => {
     const types = ["text", "number", "date", "checkbox", "ref"];
     const html = view({
-      template: types.map((type) => ({ id: `f_${type}`, name: type })),
+      template: types.map((type) => ({ id: `f_${type}`, name: type, state: "live" as const })),
       schema: schemaFor(new Map(types.map((type) => [`f_${type}`, typed(type)]))),
     });
     const glyphs = [...html.matchAll(/data-field-configure="f_\w+".*?<path d="([^"]+)"/g)].map(
@@ -252,7 +252,7 @@ describe("TagFieldsConfigView", () => {
       await act(async () => {
         root.render(
           createElement(TagFieldsConfigView, {
-            template: [{ id: "f_owner", name: "owner" }],
+            template: [{ id: "f_owner", name: "owner", state: "live" }],
             suggestions: [{ id: "f_severity", name: "severity" }],
             shipped: new Set<string>(),
             onAdd: () => undefined,
@@ -342,8 +342,8 @@ describe("TagFieldsConfigView", () => {
   it("takes a person's field on a tag whose owner ships some, and keeps the shipped ones", () => {
     const html = view({
       template: [
-        { id: "sys.f.shipped", name: "when" },
-        { id: "f_mine", name: "location" },
+        { id: "sys.f.shipped", name: "when", state: "live" },
+        { id: "f_mine", name: "location", state: "live" },
       ],
       shipped: new Set(["sys.f.shipped"]),
     });

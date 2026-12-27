@@ -1,6 +1,8 @@
+import type { RefState } from "@kb/model";
 import type { MouseEvent, ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { hasText } from "../lib/text";
+import { RefName } from "./ref-name";
 
 /** What a section lists: the node a row opens, and the label it shows. */
 export interface SidebarNavItem {
@@ -15,6 +17,7 @@ export interface SidebarNavItem {
  */
 export function SidebarRow({
   label,
+  state = "live",
   icon,
   active,
   indented,
@@ -22,6 +25,8 @@ export function SidebarRow({
   muted,
 }: {
   label: string;
+  /** Whether the node the row names is there (`RefName`); a row that names none is live. */
+  state?: RefState;
   icon?: ReactNode;
   active?: boolean;
   indented?: boolean;
@@ -32,7 +37,7 @@ export function SidebarRow({
     <button
       type="button"
       onClick={onClick}
-      title={label}
+      title={state === "live" ? label : undefined}
       aria-current={active === true ? true : undefined}
       className={cn(
         "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-meta transition-colors duration-100",
@@ -48,7 +53,7 @@ export function SidebarRow({
       {icon !== undefined && icon !== null ? (
         <span className="flex h-4 w-4 shrink-0 items-center justify-center">{icon}</span>
       ) : null}
-      <span className="min-w-0 truncate">{label}</span>
+      <RefName className="min-w-0 truncate" name={label} state={state} />
     </button>
   );
 }

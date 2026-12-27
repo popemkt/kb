@@ -12,6 +12,7 @@ import { describe, expect, test } from "bun:test";
 import { SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
 import {
   GraphIndex,
+  QUERY_CARRIER,
   derivedWith,
   inThreadPort,
   RemoteIndex,
@@ -256,5 +257,35 @@ for (const [name, make] of Object.entries(INDEXES))
       const index = make([due, note, keyed("held", "2026-11-12")], KEYED);
       expect(index.referencesOf(task)).toContain("held");
       expect(index.referencesOf(node("x", { "f.due": str("2026-11-14") }))).not.toContain("held");
+    });
+  });
+
+const QUERIES: Sources = { carriers: [QUERY_CARRIER] };
+const asking = (...ids: string[]) =>
+  node("asks", {
+    "f.note": str(
+      `[:find ?n :where [?n :f/f.due ?d] (or ${ids.map((id) => `[?n :node/id "${id}"]`).join(" ")})]`,
+    ),
+  });
+
+for (const [name, make] of Object.entries(INDEXES))
+  describe(`${name}: a stored query mentions what it names`, () => {
+    test("in a text field, each node and field, by the field that holds it", async () => {
+      const index = make([due, note, task, asking("task", "gone")], QUERIES);
+      expect(await index.mentions()).toEqual(["asks f.due", "asks task"]);
+      expect([...index.referenceFields(asking("task"), "task")]).toEqual(["f.note"]);
+    });
+
+    test("the mentions follow the query as it is edited, and a target as it goes and returns", async () => {
+      const index = make([due, note, task, dayOne, asking("task")], QUERIES);
+      index.applyTx({ upserts: [asking(dayOne.id)], deletes: [] });
+      expect(await index.mentions()).toEqual(["asks day.2026-11-12", "asks f.due"]);
+      index.applyTx({ upserts: [], deletes: [dayOne.id] });
+      expect(await index.mentions()).toEqual(["asks f.due"]);
+      index.applyTx({ upserts: [dayOne], deletes: [] });
+      const fresh = make([due, note, task, dayOne, asking(dayOne.id)], QUERIES);
+      expect(await index.mentions()).toEqual(await fresh.mentions());
+      index.applyTx({ upserts: [], deletes: ["asks"] });
+      expect(await index.mentions()).toEqual([]);
     });
   });

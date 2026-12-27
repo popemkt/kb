@@ -191,7 +191,7 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
     return persistEffect(ctx, planned, {
       systemWrites: "system",
       expected,
-      restores: "state",
+      putsBack: "state",
     }).pipe(Effect.as(planned));
   });
   return {

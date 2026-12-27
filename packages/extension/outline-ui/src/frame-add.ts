@@ -26,9 +26,8 @@ import {
 } from "@kb/query";
 import {
   browserHost,
-  nameIn,
+  refNameIn,
   schemaOf,
-  textOr,
   toast,
   type FrameSubject,
   type HeldFromStart,
@@ -159,7 +158,7 @@ function whyNotAdded(refused: Refusal): string {
   const schema = schemaOf(browserHost().graph.state());
   const words = refused.conditions.map((condition) =>
     conditionWords(condition, {
-      nameOf: (id) => textOr(nameIn(schema, id), id),
+      nameOf: (id) => refNameIn(schema, id),
       kindOf: (field) =>
         operandKindOf(fieldTypeOf(schema.get(field)?.props, (id) => schema.get(id))),
     }),

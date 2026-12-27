@@ -17,7 +17,8 @@ import {
   isContextualRef,
   isScaffolding,
   type NodeLike,
-  nodeName,
+  refName,
+  refStateOf,
   shownNodeOf,
   StoreState,
   type StoreTx,
@@ -30,6 +31,9 @@ import { sameOutlineNode } from "./graph-view";
 import type { SchemaIndex } from "./schema";
 import { isTag, tagColorOf, tagPalette, type TagPalette } from "./tag-color";
 import { type NodeMap, type OutlineNode, type TagBadge, WORKSPACE_ROOT_ID } from "./types";
+
+/** What a tag's chip says of the tag, whatever node wears it. */
+type Chip = Pick<TagBadge, "name" | "state">;
 
 /** What a row reads of the graph beside its node and its place. */
 interface Definitions {
@@ -164,10 +168,12 @@ export class GraphProjection {
   #graph = new StoreState();
   #rows = new RowMap();
   #palette: TagPalette = new Map();
-  /** Each id named as a kind → its name as a chip says it, or null where no chip shows it. */
-  readonly #chips = new ReadMemo<string | null>(
-    (id, nodeOf) => (isChipTag(id, nodeOf) ? nodeName(id, nodeOf) || id : null),
+  /** Each id named as a kind → what its chip says, or null where no chip shows it. */
+  readonly #chips = new ReadMemo<Chip | null>(
+    (id, nodeOf) =>
+      isChipTag(id, nodeOf) ? { name: refName(id, nodeOf), state: refStateOf(id, nodeOf) } : null,
     (id) => this.#graph.get(id),
+    (a, b) => a?.name === b?.name && a?.state === b?.state,
   );
   /** Each field and each tag named → whether it draws a field ({@link FieldsDrawn}). */
   readonly #fields = new ReadMemo<boolean>(
@@ -189,8 +195,9 @@ export class GraphProjection {
   readonly #definitions: Definitions = {
     tagsOf: (node) =>
       typeRefsOf(node).flatMap((id) => {
-        const name = this.#chips.get(id);
-        return name === null ? [] : [{ id, name, color: tagColorOf(id, this.#palette) }];
+        const chip = this.#chips.get(id);
+        if (chip === null) return [];
+        return [{ id, ...chip, color: tagColorOf(id, this.#palette) }];
       }),
     opens: (node) =>
       isContextualRef(node)

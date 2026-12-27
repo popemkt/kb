@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { NodeTextHost, type NodeTextHostBinding, schemaOfGraph } from "@kb/ui-sdk";
+import { NodeTextHost, type NodeTextHostBinding, schemaOfGraph, type TagBadge } from "@kb/ui-sdk";
 
 const noop = (): void => undefined;
 const noopActivate = (): void => undefined;
@@ -17,7 +17,7 @@ const binding: NodeTextHostBinding = {
   unregisterTextHost: noop,
 };
 
-const oneTag = [{ id: "tag.todo", name: "todo", color: "#3b82f6" }];
+const oneTag: TagBadge[] = [{ id: "tag.todo", name: "todo", state: "live", color: "#3b82f6" }];
 
 const LONG_TEXT =
   "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon";
@@ -88,7 +88,7 @@ export const ReadOnlyFileNode: Story = {
     nodeId: "sys.query.todos",
     content: "todos",
     isActive: false,
-    tags: [{ id: "tag.core", name: "core", color: "#64748b" }],
+    tags: [{ id: "tag.core", name: "core", state: "live", color: "#64748b" }],
   },
 };
 

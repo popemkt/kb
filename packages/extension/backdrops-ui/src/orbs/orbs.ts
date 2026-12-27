@@ -1,193 +1,203 @@
-/**
- * Gradient orbs, as the CPU holds them: two great spheres floating in front
- * of a deep blue field, and a dim one far behind them that belongs to the
- * field, each resting where the composition puts it and drifting about that
- * rest on Lissajous paths of its own (twenty to forty seconds round), so
- * the two great ones drift nearer and part, their radii breathing. Each
- * has a depth: the near ones slide further than the far one as the eye
- * leans (parallax), and the shader hazes and softens an orb by it
- * (`orbs-shader.ts`), back to front.
- *
- * Pure, so the layout and the drift are tested without a GPU.
- */
-import { ORBS_GLOW_KNOB, ORBS_HUE_KNOB, ORBS_SIZE_KNOB } from "@kb/backdrops";
+/** The two travelling light sources and the bodies that carry them, in frame heights, y up. */
+import { ORBS_GLOW_KNOB, ORBS_HUE_KNOB, ORBS_SIZE_KNOB, ORBS_MOTION } from "@kb/backdrops";
 import { knobValue, type KnobValues } from "@kb/model";
-import type { Rng } from "../scene/rng";
-import { TAU } from "../scene/math";
+import type { Anchor } from "../gpu/framing";
+import { damp, smoothstep, TAU } from "../scene/math";
+import type { Reactions } from "../scene/reactions";
+import type { Variation } from "../scene/seed";
 
-/** How many orbs the shader reads. */
-export const ORBS = 3;
-
-/** One orb: where it rests, its size, its light and depth, and how it drifts. */
-export interface Orb {
-  /** Rest, frame units from the composition's centre (y up), at full scale. */
-  readonly x: number;
-  readonly y: number;
-  /** Radius, frame heights at full scale. */
-  readonly r: number;
-  /** 0 in the light's shadow, 1 fully lit. */
-  readonly light: number;
-  /** Which way its lit limb faces at rest (radians from +x, y up); the lamp leans it (`litToward`). */
-  readonly facing: number;
-  /** 0 nearest to 1 farthest: a far orb is hazier, softer and slides less; at 1 it is the field's. */
-  readonly depth: number;
-  /** How far its glow lights the field round it, past its limb (frame units, at full scale): the field is these glows. */
-  readonly halo: number;
-  /** Drift reach (frame units), and its two periods (s) and phases. */
-  readonly reach: number;
-  readonly periods: readonly [number, number];
-  readonly phases: readonly [number, number];
-}
-
-/**
- * The reference composition (the owner's picture), as objects floating in
- * the frame: a great orb right of the title, half again as wide as the
- * frame is tall, cut by the frame's top and lit on its right; a second,
- * two thirds its size, high at the left above the title, only its lower
- * cap showing under the frame's top, lit on its lower right; and a dim one
- * in shadow far behind, between them. Both great ones stay clear of the
- * frame's bottom wherever they drift, so only the top (under the app's
- * bar) ever cuts them. The seed varies each a little, and where each faces.
- */
-export function layoutOrbs(rng: Rng): readonly Orb[] {
-  const jitter = (v: number, by: number) => v + rng.range(-by, by);
-  const drift = (reach: number): Pick<Orb, "reach" | "periods" | "phases"> => ({
-    reach,
-    periods: [rng.range(20, 32), rng.range(26, 40)],
-    phases: [rng.range(0, TAU), rng.range(0, TAU)],
-  });
-  return [
-    {
-      x: jitter(0.62, 0.03),
-      y: jitter(0.41, 0.015),
-      r: jitter(0.72, 0.015),
-      light: 1,
-      facing: jitter(Math.PI / 7, 0.1),
-      depth: 0,
-      halo: 0.55,
-      ...drift(0.03),
-    },
-    {
-      x: jitter(-0.84, 0.04),
-      y: jitter(0.76, 0.02),
-      r: jitter(0.5, 0.015),
-      light: 0.85,
-      facing: jitter(-Math.PI / 3, 0.12),
-      depth: 0.4,
-      halo: 0.45,
-      ...drift(0.035),
-    },
-    {
-      x: jitter(-0.12, 0.05),
-      y: jitter(0.24, 0.03),
-      r: jitter(0.5, 0.02),
-      light: 0.25,
-      facing: jitter(0, 0.3),
-      depth: 1,
-      halo: 0.65,
-      ...drift(0.05),
-    },
-  ];
-}
-
-/**
- * What the owner's knobs set (DESIGN-UI.md → Page-head backdrops → Knobs):
- * how far the hue is turned past the load's own (radians), how large the
- * orbs are against their layout, and how brightly they glow at rest.
- */
-export interface OrbsLook {
-  readonly hue: number;
-  readonly size: number;
-  readonly glow: number;
-}
-
-export function orbsLook(knobs: KnobValues): OrbsLook {
+export function orbsLook(knobs: KnobValues) {
   return {
     hue: (knobValue(knobs, ORBS_HUE_KNOB) * Math.PI) / 180,
     size: knobValue(knobs, ORBS_SIZE_KNOB),
     glow: knobValue(knobs, ORBS_GLOW_KNOB),
+    drift: knobValue(knobs, ORBS_MOTION.drift),
+    breath: knobValue(knobs, ORBS_MOTION.breath),
+    colour: knobValue(knobs, ORBS_MOTION.colour),
+    flow: knobValue(knobs, ORBS_MOTION.flow),
+    air: knobValue(knobs, ORBS_MOTION.air),
+    bridge: knobValue(knobs, ORBS_MOTION.bridge),
+    pointer: knobValue(knobs, ORBS_MOTION.pointer),
+    pulse: knobValue(knobs, ORBS_MOTION.pulse),
   };
 }
 
-/** The orbs at `size` of their layout's: each where it rests, its radius and its glow's reach scaled alike. */
-export function sizedOrbs(orbs: readonly Orb[], size: number): readonly Orb[] {
-  return orbs.map((orb) => ({ ...orb, r: orb.r * size, halo: orb.halo * size }));
-}
+type Look = ReturnType<typeof orbsLook>;
 
-/** How bright the orbs' glow is: the owner's level, lifted by their writes (`impulse`, 0–1). */
-export const glowAt = (level: number, impulse: number): number => level * (1 + 0.6 * impulse);
+// The anchor is the rising orb. Across a narrow head the same diagonal fits
+// higher, with enough room for both the light and the opening between them.
+export const ORB_FRAMING = {
+  panel: { x: 0.15, y: 0.73, scale: 0.54, presence: 1 },
+  wide: { x: 0.43, y: 1.075, scale: 1, presence: 1 },
+};
 
-/** Where the composition puts its centre, how large the whole is, and how far the eye has moved off it. */
-export interface OrbFrame {
+interface Point {
   readonly x: number;
   readonly y: number;
-  readonly scale: number;
-  /** The eye's offset (frame units): a near orb slides against it, the far one barely. */
-  readonly lean: readonly [number, number];
 }
 
-/** An orb placed at time `t` (s): centre, radius and glow in frame units, its light, facing and depth. */
-export interface PlacedOrb {
-  readonly x: number;
-  readonly y: number;
-  readonly r: number;
-  readonly halo: number;
-  readonly light: number;
-  readonly facing: number;
-  readonly depth: number;
-}
+const wave = (time: number, period: number, phase: number) =>
+  Math.sin((TAU * time) / period + phase);
 
-/** How far the nearest orb slides for a unit of `lean`. */
-const PARALLAX = 0.05;
-
-/**
- * Every orb at `t`: drifted about its rest, its radius breathing by a few
- * percent and swelling by `swell` (the owner's writes, 0–1), slid against
- * the eye by its depth, set about the composition at `frame`.
- */
-export function placeOrbs(
-  orbs: readonly Orb[],
-  t: number,
-  frame: OrbFrame,
-  swell: number,
-): PlacedOrb[] {
-  return orbs.map((orb) => {
-    const [px, py] = orb.periods;
-    const [ax, ay] = orb.phases;
-    const dx = orb.reach * Math.sin((TAU * t) / px + ax);
-    const dy = orb.reach * 0.7 * Math.sin((TAU * t) / py + ay);
-    const breathe = 1 + 0.03 * Math.sin((TAU * t) / (px * 0.4) + ay) + 0.04 * swell;
-    const slide = (1 - 0.8 * orb.depth) * PARALLAX;
+/** A load's independent paths. Each keeps its phase when a slider moves. */
+export function layoutOrbs(vary: Variation) {
+  const path = (name: string, radius: number, facing: number) => {
+    const rng = vary.stream(name);
     return {
-      x: frame.x + (orb.x + dx) * frame.scale - frame.lean[0] * slide,
-      y: frame.y + (orb.y + dy) * frame.scale - frame.lean[1] * slide,
-      r: orb.r * breathe * frame.scale,
-      halo: orb.halo * frame.scale,
-      light: orb.light,
-      facing: orb.facing,
-      depth: orb.depth,
+      radius: radius + rng.range(-0.018, 0.018),
+      facing: facing + rng.range(-0.075, 0.075),
+      x: rng.range(-0.045, 0.045),
+      y: rng.range(-0.021, 0.021),
+      horizontal: rng.range(22, 32),
+      vertical: rng.range(31, 40),
+      breath: rng.range(8.5, 13.8),
+      flow: rng.range(25, 43),
+      phase: rng.range(0, TAU),
+      offset: rng.range(0, TAU),
     };
-  });
+  };
+  return {
+    rising: path("rising", 0.78, 0.925),
+    departing: path("departing", 0.72, -1.16),
+    weather: vary.phase("weather"),
+    hue: vary.range("hue", -0.073, 0.073),
+  };
 }
 
-/** How far the lamp leans an orb's lit side from where it faces, against that facing's 1. */
-const LEAN = 0.7;
+type Pair = ReturnType<typeof layoutOrbs>;
 
-/**
- * The way `orb`'s lit limb faces with the lamp at `lamp` (frame units), as
- * a unit vector: where the composition turns it, leaned toward the lamp.
- * One light could not light the reference's two orbs on the sides it does,
- * so each keeps its own and the lamp only swings it.
- */
-export function litToward(
-  orb: PlacedOrb,
-  lamp: { readonly x: number; readonly y: number },
-): readonly [number, number] {
-  const dx = lamp.x - orb.x;
-  const dy = lamp.y - orb.y;
-  const far = Math.hypot(dx, dy) || 1;
-  const x = Math.cos(orb.facing) + (LEAN * dx) / far;
-  const y = Math.sin(orb.facing) + (LEAN * dy) / far;
-  const length = Math.hypot(x, y) || 1;
-  return [x / length, y / length];
+/** The pulse travels outward: the source answers first, then the air follows it. */
+export function orbMotion() {
+  let time = 0;
+  let x = 0;
+  let y = 0;
+  let warmth = 0;
+  let afterglow = 0;
+  let echo = 0;
+  let lastCalm = 0;
+  return (dt: number, reactions: Reactions, pointer: Point) => {
+    const { calm, stir } = reactions;
+    time += dt * (1 - 0.85 * calm);
+    const pull = reactions.pointer.near * (1 - calm);
+    x = damp(x, Math.tanh(pointer.x) * pull, 5, dt);
+    y = damp(y, Math.tanh(pointer.y * 2) * pull, 5, dt);
+    // The first keystroke can deliver a full write in the same frame
+    // that editing begins. Discard that impulse and its tail as the
+    // scene settles, without cutting short light already in flight.
+    const heat = calm > lastCalm ? 0 : Math.max(0, stir - calm);
+    lastCalm = calm;
+    warmth = damp(warmth, heat, 4, dt);
+    afterglow = damp(afterglow, warmth, 1.55, dt);
+    echo = damp(echo, afterglow, 1.6, dt);
+    return { time, x, y, warmth, afterglow, echo };
+  };
+}
+
+type Motion = ReturnType<ReturnType<typeof orbMotion>>;
+
+/** A smooth limit on an excursion. A hard stop would leave a stationary
+ * patch at the turn of the path, most obvious at the top of a breath. */
+function atMost(value: number, limit: number): number {
+  const width = 0.045;
+  const overlap = Math.max(0, width - Math.abs(limit - value));
+  return Math.min(value, limit) - (overlap * overlap) / (4 * width);
+}
+
+export function placeOrbs(
+  pair: Pair,
+  anchor: Anchor & { readonly aspect: number },
+  look: Look,
+  motion: Motion,
+) {
+  const { time: t } = motion;
+  const { scale } = anchor;
+  const wide = smoothstep(ORB_FRAMING.panel.scale, ORB_FRAMING.wide.scale, scale);
+  const swell = motion.warmth * look.pulse;
+  const eyeX = motion.x * look.pointer;
+  const eyeY = motion.y * look.pointer;
+
+  function sphere(
+    path: Pair["rising"],
+    rest: Point,
+    depth: number,
+    travel: number,
+    radius: number,
+  ) {
+    const { phase, offset } = path;
+    const dx = wave(t, path.horizontal, phase) + 0.31 * wave(t, 37.3, offset);
+    const dy = wave(t, path.vertical, offset) + 0.25 * wave(t, 23.1, phase);
+    const breath = wave(t, path.breath, offset) + 0.17 * wave(t, 13.9, phase);
+    const turn = wave(t, path.flow, phase) + 0.4 * wave(t, 56.7, offset);
+    // Bend the source along the surface tangent. Even a pointer far outside
+    // the composition cannot flip it through the middle of the sphere.
+    const bend = eyeY * Math.cos(path.facing) - eyeX * Math.sin(path.facing);
+    const angle = path.facing + 0.37 * Math.tanh(0.4 * look.flow * turn + 0.72 * bend);
+    return {
+      x: anchor.x + scale * (rest.x + path.x + travel * look.drift * dx - depth * eyeX * 0.047),
+      y: anchor.y + scale * (rest.y + path.y + 0.04 * look.drift * dy - depth * eyeY * 0.028),
+      r: scale * look.size * radius * (1 + 0.029 * look.breath * breath + 0.017 * swell),
+      lightX: Math.cos(angle),
+      lightY: Math.sin(angle),
+    };
+  }
+
+  // Smaller orbs draw in together, so the Size control keeps the warm
+  // shoulders in view even when the centres are outside the head.
+  const inset = 1 - look.size;
+  const near = sphere(
+    pair.rising,
+    { x: inset * -0.24, y: inset * 0.63 },
+    1,
+    0.08,
+    pair.rising.radius,
+  );
+  const rising = {
+    ...near,
+    x: atMost(near.x, anchor.aspect / 2 - 0.014 - near.r * near.lightX),
+    y: atMost(near.y, 0.405 - near.r),
+  };
+  // On a wide head a longer arc occasionally brings the distant
+  // shoulder back into reach of the rising one.
+  const approach = wide * look.drift * smoothstep(0.28, 1, wave(t, 64, pair.weather));
+  const upper = sphere(
+    pair.departing,
+    {
+      x: -1.1 - 0.31 * wide + 0.65 * inset + 0.17 * approach,
+      y: 1.42 + 0.16 * wide - 0.6 * inset - 0.145 * approach,
+    },
+    0.45,
+    0.083 + wide * 0.047,
+    pair.departing.radius + wide * 0.08,
+  );
+  // Their facing surfaces give a little before contact. Let the departing
+  // orb yield up the diagonal so both remain round at the largest settings.
+  const distance = Math.hypot(rising.x - upper.x, rising.y - upper.y);
+  const gap = distance / (rising.r + upper.r) - 1;
+  const yieldBy = -atMost(gap - 0.045, 0) / (1 + gap);
+  const departing = {
+    ...upper,
+    x: upper.x + yieldBy * (upper.x - rising.x),
+    y: upper.y + yieldBy * (upper.y - rising.y),
+  };
+  const close = 1 - smoothstep(0.018, 0.41, gap);
+  const weather = pair.weather;
+  const tide = wave(t, 62.3, weather) + 0.47 * wave(t, 87.1, weather + 1.9);
+  return {
+    rising,
+    departing,
+    bridge: look.bridge * close,
+    hue: look.hue + pair.hue + 0.105 * look.colour * tide,
+    warmth: swell,
+    afterglow: motion.afterglow * look.pulse,
+    echo: motion.echo * look.pulse,
+    current: t * 0.018 + weather,
+    far: {
+      x:
+        anchor.x -
+        0.87 * smoothstep(3, 6, anchor.aspect) -
+        scale * (1.32 + 0.16 * look.drift * wave(t, 107, weather) + eyeX * 0.009),
+      y: 0.32 + 0.055 * look.drift * wave(t, 83, weather + 1.1),
+      presence: wide,
+    },
+  };
 }

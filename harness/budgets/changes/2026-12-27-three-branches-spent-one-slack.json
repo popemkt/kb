@@ -1,0 +1,6 @@
+{
+  "reason": "Three branches that each fit the budget are joined: one removal, ids inside queries as references, one look for what is deleted. Each was measured alone against the same few spare bytes of main, so together they are 18 over. No code was added in the join.",
+  "raise": {
+    "cli-closure": { "bytes": 18 }
+  }
+}

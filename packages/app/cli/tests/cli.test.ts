@@ -227,7 +227,8 @@ describe("cli e2e (tmpdir)", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function kb(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  /** What a person sees of `kb <args>`: its words, not its JSON. */
+  async function said(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
     const stdout: string[] = [];
     const stderr: string[] = [];
     const outWrite = process.stdout.write.bind(process.stdout);
@@ -242,7 +243,7 @@ describe("cli e2e (tmpdir)", () => {
     };
     try {
       process.exitCode = 0;
-      const code = await main(["bun", "kb", "--root", root, "--json", ...args]);
+      const code = await main(["bun", "kb", "--root", root, ...args]);
       return {
         code,
         stdout: stdout.join(""),
@@ -253,6 +254,8 @@ describe("cli e2e (tmpdir)", () => {
       process.stderr.write = errWrite;
     }
   }
+
+  const kb = (args: string[]) => said(["--json", ...args]);
 
   test("init seeds example content, and --bare does not", async () => {
     const withExamples = await kb(["init", "--json"]);
@@ -278,6 +281,23 @@ describe("cli e2e (tmpdir)", () => {
     const nodes = await readFile(join(root, ".kb", "nodes.jsonl"), "utf8");
     expect(nodes).toContain("sys.field");
     expect(nodes).not.toContain("ex.");
+  });
+
+  test("rm deletes a node with what is under it, and says so when there is none to delete", async () => {
+    expect((await kb(["init", "--bare"])).code).toBe(0);
+    for (const id of ["n.a", "n.b"]) {
+      await kb(["add", id, "--id", id, "--top"]);
+      await kb(["add", "under", "--id", `${id}.under`, "--parent", id]);
+    }
+    expect(await said(["rm", "n.a"])).toMatchObject({ code: 0, stdout: "deleted n.a\n" });
+    expect(await said(["rm", "n.a"])).toMatchObject({
+      code: 0,
+      stdout: "nothing to delete: there is no node n.a\n",
+    });
+    expect((await kb(["get", "n.a.under"])).code).toBe(1);
+    const outcome = async () => JSON.parse((await kb(["rm", "n.b"])).stdout).output;
+    expect(await outcome()).toEqual({ id: "n.b", outcome: "deleted" });
+    expect(await outcome()).toEqual({ id: "n.b", outcome: "absent" });
   });
 
   test("set parses its value as the field's declared type", async () => {

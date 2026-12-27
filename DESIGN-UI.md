@@ -103,7 +103,9 @@ a rev.
   every other id its server image, once the two make an outline together
   (_Apply a frame_).
 - The **phase** is one of `live`, `catching-up(from)` (a `since(from)` is
-  outstanding) or `awaiting-snapshot(fetching, failures)`.
+  outstanding, asked of a snapshot just installed or not) or
+  `awaiting-snapshot(fetching, crossed, failures)` (`crossed`: a new socket
+  said hello while the fetch was in flight).
 
 **Transitions.** Each row is an event and each column a phase. "fetch" means
 `GET /api/graph`, and "fetch unless fetching" leaves an in-flight fetch alone.
@@ -113,9 +115,9 @@ a rev.
 | `tx`, rev ≤ `rev`           | ignore                             | ignore                                                       | ignore                                                        |
 | `tx`, rev = `rev`+1         | apply                              | apply, → `live`                                              | ignore: the snapshot and its `since` cover it                 |
 | `tx`, rev > `rev`+1         | `since(rev)`, → `catching-up(rev)` | `since(rev)` unless `from` = `rev`                           | ignore                                                        |
-| `hello`, head = `rev`       | stay                               | → `live`                                                     | fetch unless fetching                                         |
-| `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch unless fetching                                         |
-| `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`                                 | fetch unless fetching                                         |
+| `hello`, head = `rev`       | `since(rev)`, stay                 | `since(rev)` again, → `live`                                 | fetch, or mark the one in flight `crossed`                    |
+| `hello`, head ≠ `rev`       | `since(rev)`, → `catching-up(rev)` | `since(rev)` again: a new socket has no question outstanding | fetch, or mark the one in flight `crossed`                    |
+| `snapshot-required`         | fetch, → `awaiting-snapshot`       | fetch, → `awaiting-snapshot`; see "One snapshot per answer"  | fetch unless fetching                                         |
 | snapshot fetched            | ignore                             | ignore                                                       | install, `since(snapshot.rev)`, → `catching-up(snapshot.rev)` |
 | snapshot fetch failed       | —                                  | —                                                            | not fetching; retry after 500 ms, doubling to 10 s            |
 | retry due                   | —                                  | —                                                            | fetch unless fetching                                         |
@@ -140,9 +142,10 @@ its end, at the rev it ended on: the net change per id, so a burst of frames
 is one outline projection, not one per frame. An installed snapshot replaces
 whatever the burst had taken before it. `api/live.ts`, the one place live
 events enter the machine (socket messages, the fetched snapshot, a retry),
-queues them and hands them over as one burst per animation frame (on a timer
-in a hidden tab), so the live stream costs at most one store update per
-frame. Holding an event for a frame is latency to the machine, which the
+queues them and hands them over as one burst per animation frame, or after
+100 ms where no frame comes, so the live stream costs at most one store
+update per frame. A page nobody sees paints none: a hidden tab, or a page in
+a frame its host hides, which still reads as visible. Holding an event for a frame is latency to the machine, which the
 table already tolerates.
 
 **Install a snapshot.** The snapshot becomes the server image and `rev`
@@ -191,6 +194,16 @@ the document's editor make the edit again on it (`rebase`), and sends that in
 the refused write's place, before whatever is queued behind it
 (`session/document-write.ts`).
 
+A call only the server can run goes over the same lane. One that writes takes
+its turn there. One that only reads, as the server's manifest lists it, is
+asked once every write the tab committed before it is answered, so it sees
+them, and holds none: no write waits for its answer, and none is sent sooner,
+later or in other pieces for it. So text still being typed is not sent for a
+read, which waits for the pause the text waits for. Reads may be answered in
+another order than they were asked in, so whoever asks twice says which answer
+stands. An action the manifest does not list, or any before the page has read
+it, takes a write's turn.
+
 A write whose refusal stands is said once, as a change that was not saved,
 whether the server refused its push, whose hold is dropped, or the page
 refused it before (`sayRefused`). When it carried words, which nothing on the
@@ -224,25 +237,38 @@ run of a document's edits what the first of them was made from.
 **A server that is away.** An unreached write parks the lane
 (`session/push-lane.ts`). It stays at the head and what the person does next
 queues behind it in order, with no toast. The lane sends again when the live
-socket opens, or by itself after 500 ms, doubling to 10 s. Every sending of a
-write carries the same call id, so one the server had already is not
-committed twice (DESIGN.md → Action registry → A call that is repeated); its
-answer has no output, and the settled receipt keeps the tab's own. A write
-that was ever sent is never joined by a later keystroke, since the server may
-have it. One that was not still is, so a run of typing waits as one write. An
-action only the server can run does not wait: it fails at once with _kb is
-not reachable. Try again when it is back._, or, when kb had taken it and its
-answer was cut or came too late (504), with _kb did not finish answering, so
-this may have been done. Look before you do it again._ The writes that wait
-are in this tab's memory and nowhere else, as a refused text a toast holds
-is, so while there are any, closing or reloading the tab asks first (the
-browser's own question, `stores/connection.ts`).
+socket opens, or by itself after 500 ms, doubling to 10 s. What the page asks
+for as the socket opens goes behind the writes that waited. Every sending of a
+write carries the same call id, so one the server had already is not committed
+twice (DESIGN.md → Action registry → A call that is repeated); its answer has
+no output, and the settled receipt keeps the tab's own. A write that was ever
+sent is never joined by a later keystroke, since the server may have it. One
+that was not still is, so a run of typing waits as one write. An action only
+the server can run does not wait, whether it writes or reads: it fails at once
+with _kb is not reachable. Try again when it is back._, or, when kb had taken
+it and its answer was cut or came too late (504), with _kb did not finish
+answering, so this may have been done. Look before you do it again._ The
+writes that wait are in this tab's memory and nowhere else, as a refused text
+a toast holds is, so while there are any, closing or reloading the tab asks
+first (the browser's own question, `stores/connection.ts`).
 
 **What the table guarantees.**
 
 - Only the server escalates to a snapshot. The browser fetches `/api/graph`
   only after the server answered `snapshot-required`. Dropping a hold asks
   `since` and nothing more.
+- No commit is lost while a connection opens. The server sends frames only
+  once it has read the socket's `watch-tx`, after its hello, so a hello at
+  the replica's own rev does not say that nothing follows. The `since(rev)`
+  asked at every hello is read after `watch-tx`, and brings what committed
+  before it. Where nothing did, no answer comes, so none is awaited.
+- One snapshot per answer. A server whose log does not cover its store
+  answers `snapshot-required` for every rev up to its head, until its next
+  commit. When that answers the `since` asked of a snapshot just installed,
+  and names its rev as the head, the snapshot is already that head's: the
+  phase becomes `live` and nothing is fetched. A snapshot whose fetch a hello
+  crossed may be the server's before this one, at the same rev with other
+  contents, so the answer to its `since` is fetched for.
 - `awaiting-snapshot` is left only by installing a snapshot. A hello at the
   replica's rev does not clear it, and a failed fetch is retried until one
   lands.
@@ -524,14 +550,26 @@ be kept, never how it is sent.
 - **Asked again, when it failed.** What the page reads of what its server
   composed is one kind of reading (`stores/server-reading.ts`; an extension's
   page has it as `BrowserHost.serverReading`): the migrations, Settings'
-  report and marketplaces, the Atlas's and Backdrop Studio's reports, and the
-  browser halves of the families. It is asked again when the page reads the
-  manifest again. One that failed, because kb was away or a chunk did not
-  arrive, is also asked again when kb is back, which is what a waiting view
-  opens on: the live socket opening, or a moment later when it is open
-  already (`onReachable`, `stores/reload.ts`). What was read is not asked for
-  again, since a connection that only dropped moved nothing. One that fails
-  each time is asked once for each connection, not over and over.
+  report and marketplaces, the Atlas's and Backdrop Studio's reports, the
+  Locations section's list, and the browser halves of the families. It is
+  asked again when the page reads the manifest again. One that failed, because
+  kb was away or a chunk did not arrive, is also asked again when kb is back,
+  which is what a waiting view opens on: the live socket opening, or a moment
+  later when it is open already (`onReachable`, `stores/reload.ts`). What was
+  read is not asked for again, since a connection that only dropped moved
+  nothing. One that fails each time is asked once for each connection, not
+  over and over.
+- **Read of the graph, by the server.** What the page asks its server to read
+  of the graph, since only the server can (the migrations while any is
+  declared, a procedure's progress and its plan, and the actions an agent in
+  the browser is listed, which a guard may decide by graph data), is asked for
+  again once the graph the server holds has settled: a second after the last
+  change it committed, whoever wrote it, or every five seconds while the
+  changes never pause (`stores/graph-settled.ts`). It is never asked for on
+  each write, which would cost the server the whole reading for each one, from
+  every open tab, and each such reading waits for the one before it to end. A
+  write the server does not have yet, as one made while kb is away, asks for
+  nothing.
 
 ## SubscriptionHub — the "other apps can subscribe" layer
 
@@ -1343,7 +1381,7 @@ the write changed, a field's values one by one, and a text goes back only over
 the text the write left. So what another tab has written to the row since
 stays; only a field of one value takes its old value back whatever it holds
 by then. A row that was deleted is put back as the store held it, with what
-was under it (`node.restore`, DESIGN.md → Putting a node back), so a delete can
+was under it (`node.putBack`, DESIGN.md → Putting a node back), so a delete can
 be taken back whatever the rows held: a value whose tag is gone, a field and
 the rows that use it. The graph store keeps bounded `undoStack` / `redoStack`
 of entries, one per write, each `UNDO_DEPTH` deep (`@kb/ui-sdk`: the one depth
@@ -1502,20 +1540,23 @@ them are text, so no empty piece of code is ever drawn.
 
 **Links are two kinds, told apart at a glance** (Tana's). A reference
 (`[[id|label]]`) stays in the graph: it wears no mark, and its label is drawn in
-its target's first tag colour, inked the way a tag chip's text is (`refInkOf`
+its target's first tag colour, inked the way a tag chip's text is (`refInkIn`
 and `tagInk` in `lib/tag-color.ts`), or in the link colour when the target is
-untagged. A link — `[label](url)`, a bare url, a url field's value — leaves
+untagged. One with nothing to open is no link: its target is deleted
+([References to what is deleted](#references-to-what-is-deleted)), or it was
+only ever words between brackets, `[[Reading list]]`, which are drawn as the
+text they are (DESIGN.md → Display text). A link — `[label](url)`, a bare url, a url field's value — leaves
 the graph and wears the external-link mark after its label
 (`.kb-md-link::after` in `tokens.css`: a pseudo-element, so it is never text
 the editor serializes or a caret offset counts). After, not before, so a row
 or a value that starts with a link starts its words on the text column
 ([Outline layout](#outline-layout)). The kind is decided once, in
-the inline tree: `inlineNodes(text, ink)` takes a `RefInk` — how a reference's
-target is inked — from the surface, because `lib/md-edit.ts` knows no graph,
-and carries it on the reference as the `--kb-ref-ink` custom property. Every
-surface passes one (`useRefInk` for the read-only `MdView` surfaces, the
-schema they already hold for node text and text values); a missing one is a
-compile error, not an uncoloured reference. Tana also shows a target's own
+the inline tree: `inlineNodes(text, refs)` takes a `RefLook` — what a reference
+says, the state of what it names, and its ink — from the surface,
+because `lib/md-edit.ts` knows no graph, and carries the ink on the reference
+as the `--kb-ref-ink` custom property. Every surface passes the one its
+schema gives (`refLookOf`); a missing one is a compile error, not an
+uncoloured reference. Tana also shows a target's own
 icon or emoji before its label; kb's model has no node icon, so there is none
 to show.
 
@@ -2157,9 +2198,11 @@ as a reference:
   code, inline refs and `assets/` media all render as content. Returning a
   `[[targetId|label]]` token instead was tried and rejected after looking at the
   rendered page — a ref label is terminal in the inline grammar, so `**bold**`
-  showed up literally and the entire row went link-coloured. A missing target
-  renders as the `[[id]]` token, the way every other dangling ref renders, never
-  a blank row and never a throw. `ReferencesSection` calls the same function, so
+  showed up literally and the entire row went link-coloured. A reference whose
+  target is deleted has no text to show, so its row draws a token for it
+  (`goneMention`), which reads as any other
+  ([References to what is deleted](#references-to-what-is-deleted)), never a
+  blank row and never a throw. `ReferencesSection` calls the same function, so
   a referrer whose own text is empty is not a blank line in a backlinks list.
   What a ref _prop_ buys over a hand-typed `[[id|label]]`: the hand-typed label
   freezes at insert time, this resolves every render.
@@ -2206,7 +2249,7 @@ schema)` is the one answer to "which node does this row show" — the target
   written: the text of a node the page's index serves from its source file
   (`isVirtual`, read through `GraphRead` like any graph read; whether the
   row is that node or a reference to it) and a reference whose target is
-  missing; it supplies the padlock's wording. A system node's text is the
+  deleted; it supplies the padlock's wording. A system node's text is the
   person's. _History:_ until 2026-11-11 a `sys.*` row's text was read-only
   (r1 D20), and the page refused every write to a `sys.*` node before the
   commit saw it.
@@ -2283,7 +2326,7 @@ reference open. It is the tab's alone too, and is opened again when the
 reference is.
 
 **Remove reference…** (⌘K, the node menu's make group) turns a reference
-in the row's text back into plain text, as `refName` reads it (DESIGN.md
+in the row's text back into plain text, as `mentionReading` reads it (DESIGN.md
 → Display text): its label, else the target's name. It is a step that lists the text's references, and
 a pick turns every reference to that node in the text back, in one text
 write that is one undo step (`setNodeText`, below). Both steps are offered
@@ -2299,6 +2342,50 @@ opens a sibling, where an expanded ordinary row opens its first child, because
 `planSplit` reads the row's own children. There is no global ⌘K entry: a contextual
 reference needs both a host row and a target, and the global palette has no
 two-step for that.
+
+### References to what is deleted
+
+A reference is stored by id, so a node can be deleted while others still
+point at it. Every surface that names what it points at shows that in one
+way: **the last name the reference stores, struck through in the muted ink;
+with no name stored, the word "deleted", drawn the same.** An id is never
+shown, in the words, a tooltip or an accessible name, and nothing is left
+out: a value, a tag or a pin that is there is drawn.
+
+- **The state is `RefState`** (`@kb/model`'s `display-text.ts`): `live` or
+  `gone`, asked of the graph by id (`refStateOf`) at the one place that reads
+  it for a surface (`refStateIn`, a `TagBadge`'s, a pin's, a board
+  column's, a graph node's cluster). A surface is handed the state and tests
+  it for `gone`; it never looks the node up to decide. The words are
+  `refName`'s, or `mentionReading`'s for one written in text (DESIGN.md → Display text).
+- **The look is one function**, `refStateLook` (`lib/ref-state.ts`). The
+  inline tree draws a pill with it, and every surface that draws a name
+  itself does so through `RefName`: a value, a tag's chip, a field's label (on
+  a node and among a tag's own fields), a table or board heading, a pinned
+  row, a query's slots, a view's filter, the field a References heading names,
+  a chart's heading, an ontology's chips, a graph's legend. It sets
+  `data-ref-state`, which `tokens.css` styles.
+- **It is heard as well as seen.** After a last known name a screen reader
+  is given ", deleted" as text (`.sr-only`, left out of a copy), and the
+  pointer's tooltip says _Deleted_. It is text and not an `aria-label`,
+  because a name inside a line, a button or a chip is part of what that
+  says. The bare word needs neither.
+- **It opens nothing.** A pill is no link, in its ink or its element (a
+  `span`, never an `a`), so a click on it is a click on the text around it. A chip does not navigate; it is
+  still taken off the node. A chip or a bullet takes no colour from a tag
+  that is gone, which the workspace's palette does not hold (`tagColorOf`).
+  A pinned row opens the Pinned list, where the pin can be removed.
+- **Painted surfaces say it with their own strike.** A canvas card stores no
+  name, so it reads "deleted": `barePaint` (`@kb/canvas`) gives its words,
+  their ink and the state, and the 2D stage, the 3D texture and the SVG
+  export draw from it. A graph draws no node or edge for a target that is
+  gone; a cluster of nodes that share one is labelled "deleted". Grouped by
+  tag, a node is grouped by its first tag that is there, and by a deleted one
+  only when it has no other.
+
+`packages/app/ui/src/gone-reference.contract.test.tsx` holds each of these to
+this with one check. A surface that joins them joins it by a row of its own.
+The canvas look contract holds the three painters.
 
 ### Lists in steps
 
@@ -2353,7 +2440,7 @@ asks for more (`references-section.tsx`).
 - **Mentioned in, by place.** Every other reference is under **Mentioned
   in**: a node whose own text names this one, and one that points here
   through a system field only (a canvas that places it, a tag that has the
-  field). They are grouped by place: the parent, the node whose page shows
+  field, a query or a view's filter that names it). They are grouped by place: the parent, the node whose page shows
   the reference in context (`groupByPlace`). Each place is drawn as its own
   row, and its references are drawn under it one level in, so the list reads
   as that place's outline does. The place written in most recently comes
@@ -3986,7 +4073,7 @@ the view node switches every page showing the canvas through it.
   shows is the frame's content, so every item is selected, moved and resized
   the same way. That holds for a card with nothing to show: one whose node
   is gone, a picture whose asset is, a file that is no picture, a kind kb
-  does not know. Such a card says what it is (`bareWords`) in 2D, in 3D and
+  does not know. Such a card says what it is (`barePaint`) in 2D, in 3D and
   in the export. A press is the one way a pointer selects an item. The click
   that follows it selects nothing, so a modified press adds a card or takes
   it away whatever it lands on. The words on the stage, its items' and those
@@ -4422,8 +4509,8 @@ both are answered from the node ⌘K menu rather than from a device switch.
   seeded `pinned` node's **children** are contextual references (`sys.f.ref.target`) to the pinned
   nodes, and that list _is_ the sidebar section. `mutations.togglePins`
   appends such children or deletes them, and nothing else. A list the person
-  deleted is made again by the next pin, in the pin's own write. Three things
-  follow that a `pinned` supertag could not give (DESIGN.md →
+  deleted is made again by the next pin, in the pin's own write. What
+  follows is what a `pinned` supertag could not give (DESIGN.md →
   [Kinds, roles and options](./DESIGN.md#kinds-roles-and-options)):
   - **Order is data.** A tag is a set, so the sidebar had to invent an order
     and sorted by label. Children are ordered, and the outline's existing
@@ -4431,6 +4518,9 @@ both are answered from the node ⌘K menu rather than from a device switch.
     dragging, because `pinned` is an ordinary node you can open and rearrange.
   - **One node kind, reused.** A pin _is_ a contextual reference: the row the
     outline already renders, backlinks already count, and ⌘K already mints.
+  - **A pin outlives its node.** The list keeps the reference, so the section
+    keeps its row
+    ([References to what is deleted](#references-to-what-is-deleted)).
   - **Nothing is written to the pinned node.** That is why the toggle no
     longer refuses `sys.*` targets — tagging edited the node's kind slot, so
     pinning `sys.queries` was a write to it; pointing at a node is not.
@@ -5524,9 +5614,9 @@ until "Save workspace".
   plain reading (`rowName`, `nameIn`): a crumb, a pane's title and the
   tab's (`{name} — kb`, the focused pane's), Recent and Pinned, a ⌘K row, a
   picker's row, a ref value's label, a tag, option or field name, a
-  graph or canvas label, a toast. A `[[ref]]` pill reads as `refName` says:
+  graph or canvas label, a toast. A `[[ref]]` pill reads as `mentionReading` says:
   the label written into the text, else its target's name, else (its
-  target gone) its id. A label the picker writes is the plain name it
+  target deleted) the word "deleted". A label the picker writes is the plain name it
   offered. Editing the row or the title shows the stored text, the
   person's, references still pills, and the title follows what was typed
   once it is left. A click on a pill in the title follows it, as in a
@@ -5927,8 +6017,10 @@ the settings. The record of why is
   and the same pending (`stores/migrations.store.ts`). It is read once
   the page has its manifest and when Extensions opens, and follows the
   server from then on ([Delivery](#delivery)). While any family declares a
-  migration, it is also read after each write, so a step taken on any
-  surface moves both. With none declared, a write costs no reading.
+  migration, it is also read as what the server reads of the graph is, so a
+  step taken on any surface moves both a second after the store's writes
+  pause, and within five while they do not. With none declared, a write
+  costs no reading.
 - **A link into a part lands on its section.** A Settings path with a
   `#<address>` scrolls that section or group into view and opens its
   fold. The Migrations line uses it, as does the banner's link to a
@@ -6021,9 +6113,12 @@ visit, before the backup is taken; once it is done, the Apply card does:
   shared text is cut to its last and first words around the change, with
   `…`.
 - **Read with the status.** The reading is read when the step that draws
-  it changes and when the store does, as the status is. While it is being
-  read the card says so; when it cannot be read it says why, and the
-  step's actions stay as they are. A plan with nothing in it says
+  it changes and when the graph has settled ([Delivery](#delivery)), as the
+  status is, which is also read as soon as a step was taken or a person asks.
+  Only a reading they asked for holds the step's actions until it is there: one
+  made because the graph settled changes what is drawn once it is read. Until
+  the plan is read the card says so; when it cannot be read it says why, and
+  the step's actions stay as they are. A plan with nothing in it says
   _Nothing to write_.
 - **At 360 px** a part's label sits above its before and after, and long
   text wraps anywhere rather than widening the card.
@@ -7020,8 +7115,8 @@ edited` (`sys.f.days.touched`: `hidden` or `shown`; empty reads
   workspace shows its neutral "Opening your workspace…" state, never the
   root, so a load that opens on today paints today first; a navigation
   while it is asked (a sidebar row, Back) ends the wait where the person
-  went. The move replaces the root's
-  history entry, so Back leaves the page. Days answers once today's node
+  went, and leaves the call it asked under the same deadline. The move
+  replaces the root's history entry, so Back leaves the page. Days answers once today's node
   is in the page's replica, which on a slow machine or connection is when
   the live connection brings it. The wait is bounded by one deadline over
   the whole election, about 4 s: if days fails (the action refused today's node) or has not
@@ -7830,8 +7925,8 @@ A PR for a backdrop reports a score against each criterion.
     opens onto a faint cosmos;
   - `backdrops.floating-geometry` is a web of low-poly glass facets on a
     deep navy field, gold light gathering where they meet;
-  - `backdrops.gradient-orbs` is two great orbs floating in front of a
-    deep blue field, lit from the upper right in violet, pink and cream;
+  - `backdrops.gradient-orbs` is two great, internally lit spheres passing
+    diagonally through blue air;
   - `backdrops.wolf-medallion` is kb's own steel wolf medallion over smoke
     and rising embers, a faint circle of five glyphs turning behind it; its
     eyes flare when something happens on the page;
@@ -8365,7 +8460,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     Every pixel of a field dissolves by the ragged rim (`dissolve`). A scene
     that does so asks the stage for only a thin feather, as a last guard.
   - **A far layer across the region** (`farField`). A frame that spans the
-    scroll region carries its far layers (distant shards, far orbs, plumes of
+    scroll region carries its far layers (distant shards, plumes of
     smoke, sparks, glyph haze) across its whole width, seeded one to a cell
     in heights, so a wider frame adds more of the same. A far shape is never
     cut by a reach: it fades whole by where its centre stands, toward the
@@ -8373,10 +8468,11 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     field), toward its bottom and under the head's text, each a little sooner
     or later by its own draw, so the layer thins out shape by shape and no
     line marks where.
-  - **Objects stand in front of their field.** Where a scene has objects
-    (orbs, glass, a medallion), only the field behind them dissolves; the
+  - **Objects stand in front of their field.** Where a scene has whole objects
+    (glass, a medallion), only the field behind them dissolves; the
     objects are whole and in focus, kept inside the frame by their
-    composition or cut only by its top. What sets them in front is the
+    composition or cut only by its top. In **Gradient orbs** the rising
+    sphere emerges partway through mist. What sets them in front is the
     scene's: a back light on their edges, a shadow they cast on the field,
     parallax against it, and the farther ones hazier. The text scrim quiets
     the field under the head's text, never an object.
@@ -8710,77 +8806,40 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     periwinkle and apricot ink, and the web behind in fainter ink over the
     wash, its panes fainter still. The text scrim keeps the field quiet under the head's text in
     both, never the piece.
-- **Gradient orbs.** Two great orbs floating in front of a deep blue field,
-  after the owner's reference: a great orb right of the title, half again
-  as wide as the frame is tall, cut by the frame's top and lit on its
-  right; a second, two thirds its size, high at the left above the title,
-  only its lower cap showing under the frame's top, lit on its lower right;
-  and a dim one far behind between them, part of the field. In a panel or
-  on a phone, where the title and the first rows cross the whole frame,
-  they stand small and high, off the text, the great orb whole in the top
-  right corner. Each load varies
-  that composition a little and turns the whole hue a few degrees
-  (`orbs.ts`, **Variation**). Its frame spans the scroll region
-  (**A frame that spans the region**): the field is full-bleed to the
-  region's sides at every width, a phone's too, and the orbs are placed
-  from the content, so they hold their place and size whatever the width.
-  - One pass, no offscreen picture: each orb is a circle's distance field
-    shaded as a sphere and laid over the ones behind it. One key, high
-    toward the side its lit limb faces, lights it (where the composition
-    turns it, the lamp leaning it, `litToward`), wrapped, so the light
-    falls off smoothly across the whole face: deep blue in shadow through
-    periwinkle and rose to a cream crescent on the lit side. No gloss, no
-    hot spot, no bands; a limb softened as a lens's depth of field softens a
-    large near shape, a little for the great orb, more the farther. Where
-    the light turns away, the face runs through a richer, darker violet
-    terminator before the shadow, as light scattered just under a soft
-    surface does.
-  - **Two layers.** The field is deep blue air, royal toward the top and
-    the lamp, lit by the orbs' glows, with the far orb far out of focus in
-    it. Behind the great orbs, far orbs are seeded one to a broad cell in
-    heights, few and large and far out of focus (no speckle of small ones),
-    under half the cells showing a soft, dim disc lit toward the lamp, each
-    fading whole by where it stands (`farField`). Every cell's orb lights the
-    field about it with a glow much wider than tall, shrunk until it clears
-    the frame's bottom, and the field is the union of those glows and the
-    great orbs' own (`glowAbout`), each whole out to its orb's limb, so an
-    orb always sits in its own light, and easing smoothly to nothing past
-    it: full-bleed across the frame, its lower edge their round glows, wide
-    and gone well above the frame's bottom, so it falls away as a few long,
-    smooth curves, never a ragged bank, a band, a scallop, an ellipse or a
-    side feather (the frame has none). Where it thins out it is a lit haze
-    thinning, never a dark bank. Its light falls away from the great orbs
-    in heights, so a wider frame adds a dimmer field, graded by broad, slow
-    banks of violet haze so it has depth, never a flat indigo. The two great
-    orbs are never faded, the text scrim included, and stay clear of the
-    frame's bottom wherever they drift; only its top cuts them.
-  - **In front of the field**: Fresnel on the lit side only, the face
-    brightening toward its limb where the light wraps it, the shadowed limb
-    left dark, so no line outlines an orb; its light spilling off the lit
-    limb, a tight glow hugging it and a deep bloom past it, broad and soft
-    out into the field, and a faint cool glow all round, the shadowed limb
-    too, each falling away from the limb, never a ring, dissolving with the
-    field; a soft shadow each casts on the field away from the lamp and a
-    little below, wider than itself and deep, as it hangs over the field,
-    and a darker contact close round each near orb where it crosses what is
-    behind it, deepest on its shadowed side; the second orb a little hazier and bluer
-    than the first, the far one far out of focus; and parallax, the near
-    orb sliding further than the far one as the eye leans with the pointer
-    (idly without one).
-  - Each orb drifts about its rest on paths of its own (twenty to forty
-    seconds round), and breathes; the hue leans from periwinkle, rose and
-    cream toward indigo, magenta and amber and back over 48 seconds. The
-    lamp follows the pointer on a slow spring, so the orbs turn their lit
-    sides toward it, and wanders at the upper right without one. Typing
-    slows the drift; writes (`impulse`) swell the orbs a little and lift
-    their glow, and they ease back.
-  - A light page paints the pastel pair on the paper: lilac and periwinkle
-    shadow, blush and cream toward the lamp, each in a lilac glow of its own
-    over a periwinkle wash that is the field's light version, full-bleed
-    and paling away from the orbs, the far orbs pastel in it, their shadows
-    lilac on it. On paper an orb's limb is softer than on a dark page and
-    its shadowed limb pales toward the wash, as haze would take it, so a
-    pastel orb never sits on the white as a cut-out.
+- **Gradient orbs.** A great orb rises from below the right of the head.
+  The other leaves through the top left. Open blue air runs diagonally
+  between them. Both follow the content centre in frame heights. In a
+  panel the same arc fits higher and the pair draws together. On wider
+  heads one distant, deeply defocused orb passes slowly behind them,
+  farther out on the flank as the scroll region opens up.
+  - **Light.** Each sphere carries its own source. Distance along and
+    across the light sets the gradient from indigo through violet and
+    coral to cream. Blue returns below the warm limb. Light grazes the
+    departing orb from underneath. A close glow and a longer diagonal
+    plume scatter into the air. On paper the shadows are periwinkle and
+    the light runs through peach into the page's own white. Hue turns
+    the air and both bodies, with a smaller turn in the coral and none
+    at the cream source.
+  - **Depth.** The air spans the scroll region. Its currents drift at
+    two scales. A broad, gently inclined bank of mist softens the lower
+    arc into the page independently of the moving light. The scene kit draws the
+    soft light into one filtered half-float picture, at a texel per CSS
+    pixel or less as the frame meter lowers quality. The stage composites
+    it over the page with grain and dither at device resolution.
+  - **Motion.** A seed sets separate paths (22–40 seconds), breaths
+    (about 3% over 8–14 seconds) and travelling light on each sphere.
+    A longer arc draws them together on wider heads. Two slower colour
+    cycles overlap. As the gap closes, light crosses
+    it and the facing surfaces pull gently toward each other, relaxing
+    as they part. Pointer motion bends the light and shifts the nearer
+    layers farther. Typing slows the clocks and eases out the pull.
+    A write warms the rising source, spreads through the air and reaches
+    the departing orb last. Reduced motion holds the composition still.
+  - **Knobs.** Alongside Speed and Seed, the scene exposes Hue, Orb size
+    and Glow. Motion groups Drift, Breathing, Colour shift, Light flow
+    and Atmosphere. Interaction groups Light bridge, Pointer pull and
+    Write pulse. These last two groups set independent amounts, with
+    zero removing that effect and 1× giving the original composition.
 - **Wolf medallion.** kb's own sigil, never another work's emblem: a round
   steel disk with a raised, notched rim, and on it a front-facing wolf mask
   cut in straight planes (pointed ears, a ruff in two steps, a long closed
@@ -9165,8 +9224,7 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     composite (feather, tone, dither, a little grain); no bloom.
 - **Painted scenes keep their colour.** Toon sea, Silk and Disc field were drawn as
   high-key pictures, and the page must show them as drawn (Gradient orbs
-  takes the frame and the fade too; it is drawn for the dark page, so it
-  needs no grade):
+  takes the frame and the fade too, with its own palette for each page):
   - a strength barely veils them (`sceneFrame`: 0.95, 0.98, 1), since a
     veil toward a light page is a wash;
   - they fade into the page in display values (`fadeSpace: "display"`), as

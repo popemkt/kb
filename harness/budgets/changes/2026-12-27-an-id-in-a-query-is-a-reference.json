@@ -1,0 +1,8 @@
+{
+  "reason": "The reference relation reads the ids in a stored query and in a view's filter (DESIGN.md → Refs), so every index carries the two carriers and what finds the ids in a query's EDN. The page's query engine answers References in its worker: 204,893 bytes from 202,446, half for the queries and half for the filter's reader and its schema (some 900 bytes compressed). The CLI loads two modules more, @kb/datalog's `named.ts`, which the audit had for itself before, and @kb/query's `query-references.ts`: 2,491,231 bytes from 2,488,914. @kb/views says one name more, the filter's carrier, which core declares and the worker is built with.",
+  "raise": {
+    "cli-closure": { "bytes": 2231, "modules": 2 },
+    "page-eager": { "worker": 2493 },
+    "surface": { "@kb/views": 1 }
+  }
+}

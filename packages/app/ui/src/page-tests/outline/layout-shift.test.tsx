@@ -16,14 +16,14 @@ describe("layout-shift regressions (i10)", () => {
   it("TagChip remove overlay never changes chip width on hover", () => {
     const withRemove = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#8b5cf6" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#8b5cf6" },
         onClick: () => undefined,
         onRemove: () => undefined,
       }),
     );
     const withoutRemove = renderToStaticMarkup(
       createElement(TagChip, {
-        tag: { id: "tag.todo", name: "todo", color: "#8b5cf6" },
+        tag: { id: "tag.todo", name: "todo", state: "live", color: "#8b5cf6" },
         onClick: () => undefined,
       }),
     );

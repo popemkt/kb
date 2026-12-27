@@ -309,7 +309,7 @@ describe("where a row's node lives", () => {
       outline("n.day", "Fri, Dec 25"),
       outline("n.milk", "Buy milk", { parentId: "n.day" }),
       outline("n.ann", "Buy Ann a gift", {
-        tags: [{ id: "t.todo", name: "todo", color: undefined } as never],
+        tags: [{ id: "t.todo", name: "todo", state: "live", color: undefined } as never],
       }),
       outline("n.lone", "Buy time"),
       outline("t.buy", "Buy", {

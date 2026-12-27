@@ -54,6 +54,12 @@ const card = (id: string, nodeId: string, x: number) => ({
   height: 80,
 });
 
+/** A stored query for the node `id`, by the vocabulary every query is written in and words that are no node's. */
+const asking = (id: string): PropValue => ({
+  t: "str",
+  v: `[:find ?n :where [?n :f/f.leads ?to] [?to :node/id "${id}"] [?n :f/${SYSTEM_IDS.typeField} ?t] [?t :node/text "secret words"]]`,
+});
+
 async function board(root: string): Promise<KbContext> {
   const ctx = await openKb(root);
   const add = (input: Record<string, unknown>) => invoke(ctx, { id: "node.add", input });
@@ -131,6 +137,11 @@ describe("a script's reach", () => {
       { text: `see [[${SECRET}]]`, parent: KEPT },
     ],
     [
+      "stores a query that names a node outside its subject",
+      "node.update",
+      { id: KEPT, setProps: [{ field: SYSTEM_IDS.queryField, value: asking(SECRET) }] },
+    ],
+    [
       "sets a ref outside its subject",
       "node.update",
       { id: KEPT, setProps: [{ field: "f.leads", value: { t: "ref", v: SECRET } }] },
@@ -176,6 +187,10 @@ describe("a script's reach", () => {
           parent: KEPT,
           props: [{ field: "f.leads", value: { t: "ref", v: "n.kept2" } }],
         },
+      ],
+      [
+        "node.update",
+        { id: KEPT, setProps: [{ field: SYSTEM_IDS.queryField, value: asking("n.kept2") }] },
       ],
       ["node.update", { id: KEPT, position: 1 }],
       ["node.delete", { id: "n.new" }],

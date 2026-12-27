@@ -412,6 +412,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Move the scope's members and rows by the nodes a write changed, and hold them to the property in schema-carried.property.test.ts.
 - **node** — `01MANMP0TQWSK7QQX2V6W9TH8Q`
 
+### GAP: a page takes a server at its own rev for the server it knew, whichever store it serves
+
+- **expected** — The hello names the store its rev counts, and a page whose graph is of another store fetches a snapshot
+- **current** — The hello carries rev and protocol only. A rev counts one store's transactions, so a server restarted over another store at the same rev, with a whole log, has nothing to send to since(rev), and the page keeps the graph it had
+- **impact** — A tab left open while another store is served at its address can show the first store's nodes until the next commit, when the revs happen to agree
+- **closes** — A store identity in the hello, compared by BrowserReplica.greeted, with a scenario of two stores at one rev
+- **node** — `01MAMTDBSGFZKFYBA1QNJ4B3SX`
+
 ### GAP: a page-head backdrop hears where the pointer is, never when it presses
 
 - **expected** — A press over a backdrop's frame reaches it as a declared cue (a press BackdropCue Studio can list and act out), from the head that owns the frame, which keeps every press meant for the head's own text and controls
@@ -500,14 +508,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — location.list fails with "home store unreadable" now and then when a kb ui has just started on a SQLite home store. locations-contract.test.ts ("opening a closed root through the real serve") fails for it on a loaded host.
 - **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
 - **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
-
-### GAP: a read only the server runs holds up the saves behind it
-
-- **expected** — Writes go to the server one at a time, in the order a person made them. A read waits for the writes made before it, and nothing waits for a read.
-- **current** — The page sends every call that only the server can run through one lane, one at a time (packages/app/ui/src/session/runtime.ts, send): writes, and reads such as extension.list, the marketplace's list and migration.list.
-- **impact** — While a slow read runs (a marketplace fetch over the network), an edit made after it is drawn but not yet saved. The test of a late answer, settings-extensions' "an older report cannot replace a newer one", can only answer the older one first.
-- **closes** — A call says whether it writes (the action's mode, which the page has in its manifest). The lane keeps writes in order; a read is sent once the writes before it are answered and does not hold the lane, and its caller drops an answer older than one it has.
-- **node** — `01MANR3W6CE90Y9A5KABVCQ772`
 
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
@@ -599,6 +599,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A 'save to this layout' gesture when the open workspace came from a layout node, writing its sys.f.layout through view.propose's check.
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYMXMMZC9S8GS00CE6DFB`
+
+### GAP: a saved query file is a node only while a host serves the store
+
+- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
+- **current** — `savedQueryNodes` makes each file a node of the host's index (`sys.query.<name>`). A one-shot command opens the store with no such node, so it lists no saved query file among the references of what the file names.
+- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
+- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
+- **rule** — Hosts are accelerators: the store is the truth
+- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
 
 ### GAP: a seeded tag or field takes a description only with force
 
@@ -803,14 +812,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — a thread/message node model the bridge writes, and resume from it
 - **rule** — Hosts are accelerators: the store is the truth
 - **node** — `01M40WSVNKVH3ZY8QE0GN5DY8X`
-
-### GAP: an abandoned landing call can stay pending for the page session
-
-- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
-- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
-- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
-- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
-- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
 
 ### GAP: an approval-required action cannot be invoked over MCP
 
@@ -1617,6 +1618,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — put the host in the query-row instance key
 - **node** — `01M411FPC839XBJJ873V1VYYYD`
 
+### GAP: reading the migrations costs the server the whole store, from every tab
+
+- **expected** — Reading the migrations costs what changed since they were last read, and tabs that ask at the same revision cost one reading.
+- **current** — Each migration.list, migration.plan and procedure.status of a migration builds the graph without the migrations' ledger again for each migration it plans (packages/application/operations/src/migration.ts, graphOf): one pass over every node, and a map of them all by id. On a sqlite store of 101,000 nodes with two migrations declared, migration.list took 115 ms (the median of 20, on a busy machine), against 8 ms for node.get; a map of that many ids alone takes about 43 ms to build. The page asks once the graph has settled, not on each write.
+- **impact** — The server computes on one thread, so each open tab holds up every other call for that long after a pause in the writes: a node.update sent beside a migration.list took 87 ms where it takes 12 ms alone.
+- **closes** — graphOf reads a node by id from the index, which has the map, and leaves the ledger's ids out on the way; the list builds its graph once for all the migrations it plans. An answer kept by the store's fingerprint would make it one reading for all tabs.
+- **node** — `01MAV475HEZWTYGT280S4WM9S5`
+
 ### GAP: Recent nodes are one browser's, not a person's
 
 - **expected** — Recent follows the person: the nodes they last stood at on any device, if cross-device recents come to matter
@@ -2123,7 +2132,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form
 
 - **expected** — sys.f.view.filter holds a view's narrowing as the printed :where of its conditions (printEdn), the form sys.f.query holds, so any condition the query placement can hold the narrowing can too, and both lift and lower through one IR
-- **current** — frame.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
+- **current** — view-filter.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
 - **impact** — A view's narrowing can hold only the two rows the legacy syntax spells; the narrowing placement has one row the query placement lacks
 - **closes** — An IR form for text-anywhere (an attribute-variable pattern, or a derived searchable-text attribute the index builds), then storing the narrowing as printed EDN with the legacy maps read on the way in
 - **node** — `01M5E7S398F4GM2490R3RZ3ZPP`
@@ -2139,7 +2148,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the write check covers written values only, so a retype or a delete can strand stored ones
 
 - **expected** — Every stored value conforms to its field's declared type and every ref names a stored node, whatever order the writes came in.
-- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place. A backup, a copy of a store and node.restore carry such values as they were held, on purpose, so that what a person wrote is never lost for a rule that came later.
+- **current** — txIntegrityError checks the values a transaction writes - those an upserted node holds that its stored version did not. Values already stored are not rechecked, so changing a field's sys.f.fieldType, deleting a node that refs name, and anything a store held before the check existed all leave nonconforming values in place. A backup, a copy of a store and node.putBack carry such values as they were held, on purpose, so that what a person wrote is never lost for a rule that came later.
 - **impact** — kb field type <f> number on a field full of strings succeeds and leaves each of them nonconforming; kb rm on a ref target leaves refs that name nothing. Readers still have to tolerate mismatched values, which is why the UI keeps its mismatch hint.
 - **closes** — Make a retype or delete that would strand values either fail (listing them) or carry their migration in the same transaction, and add an on-open audit that reports legacy mismatches the way migrateFieldTypeValues repairs legacy type values.
 - **node** — `01M39YM7VRD0K4H70E48R71VRP`
@@ -2699,6 +2708,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Add one registry output parser for Effect-native and Promise handlers, map mismatch to an internal contract failure, and add invalid-output tests.
 - **rule** — Domain typing — parse unknown at the boundary
 - **node** — `01M1PJSSQYFV2E160JANGBPKCK`
+
+### GAP: an abandoned landing call can stay pending for the page session
+
+- **expected** — When the person navigates away while the landing is asked, the provider call it started still ends by the one deadline: it is answered, refused or given up on within about 4 s, and its fault, if any, is recorded as any overrun's is.
+- **current** — land() (packages/kit/ui-sdk/src/lib/landing.ts:93) clears the deadline in its finally as soon as the page moves, so the late promise never rejects, and a provider that never answers leaves callPageRole's fiber, and the role call, pending for the rest of the page session.
+- **impact** — A stalled landing abandoned by navigation is never faulted and its call never settles: a small leak per page load, and a misbehaving provider escapes the fault that would demote it. The page itself is not held.
+- **closes** — Keep the deadline running until the election settles rather than until land() returns (clear it when answer settles, not in land's finally), so a move ends the wait for the shell but not the bound on the call; a test with fake timers that navigates mid-call and sees the stalled provider faulted at 4 s.
+- **node** — `01M7ZVVWGXA8E93YK4X099N7AQ`
 
 ### GAP: an empty number slot draws its editor starter, 0, as if it were a value
 
