@@ -429,16 +429,24 @@ in. kb's CLI has one build, `bin/build-cli`, in two forms, and each keeps that
 its own way:
 
 - **JavaScript** (`cli.js` and its chunks) runs on any Bun on any supported
-  platform. The checkout and the release archive run it through `bin/kb-bun`,
+  platform. The checkout and the release's bundle run it through `bin/kb-bun`,
   which passes the exact arguments in
-  `packages/infrastructure/child-process/src/kb-launch-flags.txt` (shipped
-  verbatim as `lib/kb/launch-flags`) and clears `BUN_OPTIONS`. An external
-  wrapper that starts Bun itself must do both.
+  `packages/infrastructure/child-process/src/kb-launch-flags.txt` and clears
+  `BUN_OPTIONS`. An external wrapper that starts Bun itself must do both.
 - **The program** (`kb.aot`) is the same CLI compiled to machine code by
   `bun compile`. It runs only on the Bun and the platform it was built with,
-  so the Nix package, which pins both, ships it. Its flags are compiled in
-  from the same file, and it runs no preload. It may load code from disk,
-  which is how a root's trusted extensions run.
+  so what ships it says which: the Nix package pins both, and a release has
+  one archive for each platform it is for ([docs/ci.md](docs/ci.md#releases)),
+  `kb-<version>-<platform>.tar.gz` with the platform named as Nix names it,
+  whose `lib/kb/bun-version` holds the exact Bun version, alone on its line.
+  Its launcher refuses any other version, exit 78, naming both; a wrapper that
+  brings its own Bun compares the file when it is built. Its flags are
+  compiled in from the same file, and it runs no preload. It may load code
+  from disk, which is how a root's trusted extensions run.
+
+Beside either form the build writes `lib/kb/launch-flags`, what a launcher
+gives Bun before that file, one argument per line: the arguments above for
+`cli.js`, `--aot-program-file` for `kb.aot`.
 
 `@kb/child-process` holds the contract for both: `thisLaunch` is how this
 process was started, `kbLaunchError` why it may not run so, and `kbCommand`
@@ -453,10 +461,12 @@ arguments. This cannot undo code a Bun preload ran before entry JS, or
 authenticate process state that already-executed code forged: the launchers
 provide prevention.
 
-`KB startup contract` runs the same properties over every launcher (checkout,
-release and program): a hostile directory configures nothing, a kb starts the
-same kb again, and a view's code runs in the sandbox. Nix's install check adds
-its built artifact to that suite.
+`KB startup contract` runs the same properties over every launcher (the
+checkout's, and a release's in both forms): a hostile directory configures
+nothing, a kb starts the same kb again, and a view's code runs in the sandbox.
+Whoever builds a package adds it to that suite by naming its `kb` in
+`KB_PACKAGE_BIN`: Nix's install check, and `bin/release-smoke` for each
+archive.
 It also proves that the hostile dotenv and preload fixture really runs without
 protection, and that missing or extra startup flags refuse before a store
 opens.
