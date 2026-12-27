@@ -263,7 +263,13 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const touched = new Set<NodeId>();
   const putBack: KbNode[] = [];
   // Judged on what the calls before it left, as the same calls one by one are.
-  const reads: RemovalReads = { nodeOf, referrersOf: referrersIn(graph, nodeOf, touched) };
+  const going = input.calls.flatMap((call) =>
+    call.action === "node.delete" ? [call.input.id] : [],
+  );
+  const reads: RemovalReads = {
+    nodeOf,
+    referrersOf: referrersIn(graph, going, nodeOf, touched),
+  };
   const wrote: Wrote = new Map();
   for (const [index, call] of input.calls.entries()) {
     const { id, write } = yield* planCall(working, reads, call, at, input.ids?.[index]).pipe(

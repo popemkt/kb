@@ -24,4 +24,7 @@ function queryReferences(value: PropValue): NodeId[] {
 }
 
 /** Every stored query as a carrier of the reference relation: what core declares. */
-export const QUERY_CARRIER: ValueRefCarrier = { refsOf: queryReferences };
+export const QUERY_CARRIER: ValueRefCarrier = {
+  refsOf: queryReferences,
+  writes: "id",
+};

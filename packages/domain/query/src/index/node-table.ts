@@ -18,6 +18,7 @@ import {
   fieldTypesIn,
   keyHolders,
   keysOf,
+  mayReferTo,
   nodeRefs,
   referenceFields,
   refersTo,
@@ -126,14 +127,11 @@ export class NodeTable implements NodeIndex {
     (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
   );
 
-  /** Whether each field keeps what its values name (`isWeakField`): read by {@link referrersOf} alone. */
+  /** Whether each field keeps what its values name (`isWeakField`): read by {@link refersTo} alone. */
   #weak = new ReadMemo<boolean>(
     (field, nodeOf) => isWeakField(nodeOf(field)),
     (id) => this.getNode(id),
   );
-
-  /** Each node and what it refers to (`refersTo`), once someone asks who refers to a node. */
-  #refers: Pointers | null = null;
 
   /** Who holds each value of each key field asked about: field → value → holders. */
   #holders = new Map<NodeId, Map<string, Set<NodeId>>>();
@@ -162,7 +160,6 @@ export class NodeTable implements NodeIndex {
   setDerived(derived: readonly DerivedRef[]): void {
     this.#derived = derived;
     this.#keyReads = new Pointers();
-    this.#refers = null;
     this.#generation += 1;
   }
 
@@ -176,7 +173,6 @@ export class NodeTable implements NodeIndex {
     this.#weak.clear();
     this.#holders = new Map();
     this.#keyReads = new Pointers();
-    this.#refers = null;
     this.#text.invalidate();
     this.#generation += 1;
   }
@@ -230,7 +226,7 @@ export class NodeTable implements NodeIndex {
     const touched = [...new Set([...written.keys(), ...tx.deletes])];
     const typed = this.#types.forget(touched);
     const chained = this.#chains.forget(touched);
-    const weakened = this.#weak.forget(touched);
+    this.#weak.forget(touched);
     const keysWere = new Map(touched.map((id) => [id, this.#keysHeld(this.getNode(id))]));
 
     const trashed = this.#trashed;
@@ -252,12 +248,6 @@ export class NodeTable implements NodeIndex {
     }
     // What they asked before, they ask again when they are read again.
     for (const id of [...removed, ...restated.keys()]) this.#keyReads.drop(id);
-    if (this.#refers !== null) {
-      for (const id of removed) this.#refers.drop(id);
-      for (const node of restated.values()) this.#readRefers(this.#refers, node);
-      for (const field of this.#weak.changed(weakened))
-        for (const node of this.#having(field)) this.#readRefers(this.#refers, node);
-    }
     this.#generation += 1;
     return { created, removed, restated: [...restated.values()], now: [...written.values()] };
   }
@@ -286,27 +276,18 @@ export class NodeTable implements NodeIndex {
     return referenceFields(node, target, this.#derived, this.readsOf(null));
   }
 
-  referrersOf(id: NodeId): readonly NodeId[] {
-    if (this.#refers === null) {
-      this.#refers = new Pointers();
-      for (const node of this.allNodes()) this.#readRefers(this.#refers, node);
-    }
-    return [...this.#refers.at(id)].toSorted();
+  referrersOf(ids: Iterable<NodeId>): ReadonlyMap<NodeId, readonly NodeId[]> {
+    const asked = new Set(ids);
+    const found = new Map([...asked].map((id) => [id, new Array<NodeId>()]));
+    if (asked.size === 0) return found;
+    const mayRefer = mayReferTo(asked, this.#derived, (id) => this.getNode(id));
+    for (const node of this.allNodes())
+      if (mayRefer(node)) for (const to of this.refersTo(node)) found.get(to)?.push(node.id);
+    return new Map([...found].map(([id, by]) => [id, by.toSorted()]));
   }
 
   refersTo(node: KbNode): ReadonlySet<NodeId> {
-    return this.#refersTo(node, null);
-  }
-
-  /** Read what `node` refers to, in place of what it did. */
-  #readRefers(refers: Pointers, node: KbNode): void {
-    refers.drop(node.id);
-    for (const ref of this.#refersTo(node, node.id)) refers.add(node.id, ref);
-  }
-
-  /** What `node` refers to, the graph it reads for that noted as read by `reader`, if anyone keeps it. */
-  #refersTo(node: KbNode, reader: NodeId | null): ReadonlySet<NodeId> {
-    return refersTo(node, this.#derived, this.readsOf(reader), (id) => this.#weak.get(id));
+    return refersTo(node, this.#derived, this.readsOf(null), (id) => this.#weak.get(id));
   }
 
   get stored(): StoredGraph {

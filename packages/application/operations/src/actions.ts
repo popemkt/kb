@@ -478,15 +478,18 @@ export interface RemovalReads {
 }
 
 /**
- * Who refers to a node in a graph planned over `index`'s stored one, as
+ * Who refers to each of `ids` in a graph planned over `index`'s stored one, as
  * `NodeIndex.referrersOf` answers for that: `nodeOf` reads the planned graph,
- * and `written` are the nodes it holds otherwise than the index does.
+ * and `written` are the nodes it holds otherwise than the index does. The index
+ * is asked once, of all of them, when the first is asked about.
  */
 export function referrersIn(
   index: NodeIndex,
+  ids: Iterable<NodeId>,
   nodeOf: (id: NodeId) => KbNode | undefined,
   written: ReadonlySet<NodeId>,
 ): Keeps["referrersOf"] {
+  let stored: ReturnType<NodeIndex["referrersOf"]> | undefined;
   // Worked out once for each writing of a node: a batch asks again for every row it deletes.
   const refs = new WeakMap<KbNode, ReadonlySet<NodeId>>();
   const refersTo = (by: NodeId): ReadonlySet<NodeId> | undefined => {
@@ -496,10 +499,15 @@ export function referrersIn(
     refs.set(node, known);
     return known;
   };
-  return (id) => [
-    ...index.referrersOf(id).filter((by) => !written.has(by)),
-    ...[...written].filter((by) => refersTo(by)?.has(id) === true),
-  ];
+  return (id) => {
+    stored ??= index.referrersOf(ids);
+    return [
+      ...present(stored.get(id), "a plan deletes the nodes it asked about").filter(
+        (by) => !written.has(by),
+      ),
+      ...[...written].filter((by) => refersTo(by)?.has(id) === true),
+    ];
+  };
 }
 
 /**
@@ -534,7 +542,7 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   const at = yield* currentIso;
   const reads: RemovalReads = {
     nodeOf: (id) => nodeById(ctx, id),
-    referrersOf: (id) => ctx.index.referrersOf(id),
+    referrersOf: (id) => ctx.index.referrersOf([id]).get(id) ?? [],
   };
   const planned = yield* persistPlannedEffect(
     ctx,
@@ -662,7 +670,7 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   const written = new Set([input.id, input.into, ...placed]);
   const keeps = {
     made: { text: source.text },
-    referrersOf: referrersIn(ctx.index, (id) => graph.get(id), written),
+    referrersOf: referrersIn(ctx.index, [input.id], (id) => graph.get(id), written),
   };
   const removal = yield* syncDomain(() => planRemoval(graph, input.id, keeps, at));
   return {

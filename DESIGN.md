@@ -1777,19 +1777,27 @@ values.
   [capture receipt](#raw-capture)'s _Captured node_: a receipt says what was
   captured, and does not keep it.
 - **What refers to a node** is one question every index answers,
-  `NodeIndex.referrersOf(id)`. A node refers to another when it points at it in
+  `NodeIndex.referrersOf(ids)`, of all the nodes a write or a list is about.
+  A node refers to another when it points at it in
   the reference relation (`:node/mentions`, Refs in
   [Data model](#data-model--everything-is-a-node)), whichever carrier reads
   it, or when it holds a value of it as a field. Being its parent is no
   reference, and a weak value is none. `kb backlinks`, References and what
   switching a family off would reach (`seedReferences`) read the same relation
   for another question, what links here: they count a weak value and leave out
-  who uses a field. The id asked about need not be a node's, so
+  who uses a field. An id asked about need not be a node's, so
   what still names a deleted node is found too. `NodeIndex.refersTo(node)` is the
   same relation from the other end, asked of a node a plan has written and nobody
-  has stored. The index works out who refers
-  to what the first time someone asks and keeps it right as writes land.
-  Nothing of it is stored, and until someone asks a write pays nothing for it.
+  has stored. The index keeps nothing for it, so no write pays for it and no
+  first question waits for a map of the whole store. It looks at every node
+  once, however many ids are asked about, for one of them written in a text or a
+  value or held as a field, and works out what a node refers to only where it
+  finds one. Two carriers name a node whose id is not written: a date, by its
+  day's key, which is looked for beside the id, and a seeded node's owner, so
+  every seeded node is worked out. A carrier a family declares says what its
+  values write of a node, the id or a key (`ValueRefCarrier.writes`). One that
+  does not say has every value it reads worked out, so leaving it unsaid costs
+  time and never a referrer.
 
 #### Taking a node out of Trash — `node.restore`
 

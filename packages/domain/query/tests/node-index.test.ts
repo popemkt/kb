@@ -12,7 +12,7 @@ import { applyTx, SYSTEM_IDS, trashedIn, type KbNode, type StoreTx } from "@kb/m
 import { GraphIndex, backlinksQuery, derivedWith, type NodeIndex } from "@kb/query";
 import { NodeTable } from "../src/index/node-table.ts";
 
-const IDS = ["a", "b", "c", "d", "e", SYSTEM_IDS.trash] as const;
+const IDS = ["a", "b", "c(+", "d", "e", SYSTEM_IDS.trash] as const;
 
 const nodeArb: fc.Arbitrary<KbNode> = fc.record({
   id: fc.constantFrom(...IDS),
@@ -41,10 +41,10 @@ type Step =
   | { kind: "rebuild"; nodes: KbNode[] }
   | { kind: "virtual"; nodes: KbNode[] };
 
-/** Who seeds whom: `c` is its own, which a node never is (`ownerCarrier`). */
+/** Who seeds whom: `c(+` is its own, which a node never is (`ownerCarrier`). */
 const OWNERS = new Map([
   ["a", "b"],
-  ["c", "c"],
+  ["c(+", "c(+"],
   ["d", SYSTEM_IDS.trash],
 ]);
 const DERIVED_ATTRS = [":node/mentions", ":node/owner"] as const;
@@ -78,6 +78,9 @@ function apply(index: NodeIndex, step: Step): void {
   else index.withVirtual(step.nodes);
 }
 
+/** Ids no node has, more than an index looks for one by one. */
+const MANY_MORE = Array.from({ length: 1200 }, (_, at) => `none.${at}`);
+
 /** Everything a point reader can ask, as one comparable value. */
 function reads(index: NodeIndex) {
   return {
@@ -89,7 +92,7 @@ function reads(index: NodeIndex) {
     refs: [...index.allNodes()].map((n) => [...index.referencesOf(n)].toSorted()),
     related: IDS.map((id) => DERIVED_ATTRS.map((attr) => index.related(id, attr))),
     trashed: index.trashed,
-    referrers: IDS.map((id) => index.referrersOf(id)),
+    referrers: index.referrersOf(IDS),
     refersTo: [...index.allNodes()].map((n) => [...index.refersTo(n)].toSorted()),
     search: index.search("[[", 3).map((n) => n.id),
   };
@@ -158,7 +161,7 @@ describe("NodeIndex contract", () => {
         // Who seeds a node: one owner at most, never itself.
         for (const id of IDS)
           expect(index.related(id, ":node/owner").length).toBeLessThanOrEqual(1);
-        expect(index.related("c", ":node/owner")).toEqual([]);
+        expect(index.related("c(+", ":node/owner")).toEqual([]);
       }),
     );
   });
@@ -169,12 +172,16 @@ describe("NodeIndex contract", () => {
         const index = new GraphIndex(start, { derived: derivedWith({ owners: OWNERS }) });
         for (const step of steps) {
           apply(index, step);
+          const asked = [...IDS, "f.one"];
+          const referrers = index.referrersOf(asked);
+          const withMore = index.referrersOf([...asked, ...MANY_MORE]);
+          for (const id of asked) expect(withMore.get(id)).toEqual(referrers.get(id));
           for (const id of IDS.filter((each) => index.getNode(each) !== undefined)) {
             const backlinks = index.runDatalog(backlinksQuery(id)).map(([from]) => String(from));
-            expect(index.referrersOf(id), `who refers to ${id}`).toEqual(backlinks.toSorted());
+            expect(referrers.get(id), `who refers to ${id}`).toEqual(backlinks.toSorted());
           }
           const holding = [...index.allNodes()].filter(({ props }) => "f.one" in props);
-          expect(index.referrersOf("f.one")).toEqual(holding.map(({ id }) => id).toSorted());
+          expect(referrers.get("f.one")).toEqual(holding.map(({ id }) => id).toSorted());
         }
       }),
     );
@@ -194,7 +201,7 @@ describe("NodeIndex contract", () => {
           expect(index.refersTo(planned)).toEqual(refersTo);
           for (const id of [...IDS, "f.one", "f.two"]) {
             const by = [...index.allNodes()].filter((node) => index.refersTo(node).has(id));
-            expect(index.referrersOf(id)).toEqual(by.map((node) => node.id).toSorted());
+            expect(index.referrersOf([id]).get(id)).toEqual(by.map((node) => node.id).toSorted());
           }
         },
       ),

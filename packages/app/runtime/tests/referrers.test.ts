@@ -46,6 +46,11 @@ const doc = (nodeId: NodeId) =>
     edges: [],
   });
 
+/** `to` with its last character given by its code after `escape`, as a text that is read may spell it. */
+const spelled = (to: NodeId, escape: string) =>
+  `${to.slice(0, -1)}${escape}${to.slice(-1).charCodeAt(0).toString(16)}`;
+const UNICODE = String.raw`\u00`;
+
 const asking = (to: NodeId) =>
   `[:find ?id :where [?p :node/id "${to}"] [?p :node/child ?n] [?n :node/id ?id]]`;
 
@@ -54,6 +59,7 @@ const WAYS: readonly { readonly field?: NodeId; readonly of: (id: NodeId) => str
   { of: (to) => `see [[${to}]]` },
   { of: (to) => `see [[${to}|by name]] too` },
   { of: asking },
+  { of: (to) => asking(spelled(to, UNICODE)) },
   { of: (to) => `[:find ?id :where [?n :f/${to} _] [?n :node/id ?id]]` },
   { field: SYSTEM_IDS.viewFilterField, of: (to) => `{:field ${to} :eq "words"}` },
   { field: SYSTEM_IDS.viewFilterField, of: (to) => `{:field f.words :eq "${to}"}` },
@@ -61,7 +67,12 @@ const WAYS: readonly { readonly field?: NodeId; readonly of: (id: NodeId) => str
     field: SYSTEM_IDS.layoutField,
     of: (to) => JSON.stringify({ tabs: [{ id: "pane", path: `/node/${to}` }] }),
   },
+  {
+    field: SYSTEM_IDS.layoutField,
+    of: (to) => JSON.stringify({ tabs: [{ id: "pane", path: `/node/${spelled(to, "%")}` }] }),
+  },
   { field: CANVAS_IDS.canvasField, of: doc },
+  { field: CANVAS_IDS.canvasField, of: (to) => doc(to).replace(to, () => spelled(to, UNICODE)) },
 ];
 /** What names nobody, though it holds an id: words around one, and a query's other strings. */
 const IDLE = [
@@ -191,10 +202,11 @@ const aTx: fc.Arbitrary<StoreTx> = fc.record({
   deletes: fc.uniqueArray(anId, { maxLength: 1 }),
 });
 
-/** Every node asked for, as `index` answers and as a scan of what it holds does. */
+/** Every node asked for, alone and with the others, as `index` answers and as a scan of what it holds does. */
 function agrees(index: NodeIndex): void {
-  const asked = (who: (id: NodeId) => readonly NodeId[]) => IDS.map((to) => [to, who(to)]);
-  expect(asked((to) => index.referrersOf(to))).toEqual(asked((to) => scan(index.allNodes(), to)));
+  const scanned = new Map(IDS.map((to) => [to, scan(index.allNodes(), to)]));
+  expect(index.referrersOf(IDS)).toEqual(scanned);
+  for (const to of IDS) expect(index.referrersOf([to]).get(to)).toEqual(scanned.get(to));
 }
 
 /** The two forms an index has: one with its engine, and the node table a host keeps beside an engine elsewhere. */
@@ -285,7 +297,7 @@ describe.each([...STORE_BACKENDS])("who refers to a node, over a %s store", (bac
           }
           const after = await openKb(root);
           agrees(after.index);
-          expect(after.index.referrersOf(id(1))).toContain("sys.query.asks");
+          expect(after.index.referrersOf([id(1)]).get(id(1))).toContain("sys.query.asks");
           for (const ctx of [writer, reader, after]) await Effect.runPromise(ctx.store.closeEffect);
         } finally {
           await rm(root, { recursive: true, force: true });
