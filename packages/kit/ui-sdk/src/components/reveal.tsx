@@ -73,8 +73,7 @@ export function Reveal({ by, touch, className, children, ...rest }: RevealProps)
       onMouseDown={keepFocus}
       {...rest}
       className={cn(
-        "inline-flex items-center kb-finger-targets",
-        by !== "tag" && "transition-opacity duration-100",
+        "inline-flex items-center kb-finger-targets transition-opacity duration-100",
         by !== null && [
           "kb-hidden has-[[aria-expanded=true]]:kb-shown",
           SHOWN_BY[by],

@@ -118,6 +118,7 @@ async function assertQuickHashPressNeverRemoves(
   page: Page,
   request: APIRequestContext,
   target: QuickPressCase,
+  waitMs = 0,
 ) {
   const { url, selector, nodeId, tagId } = target;
   const chip = page.locator(selector);
@@ -151,6 +152,7 @@ async function assertQuickHashPressNeverRemoves(
   });
 
   await page.mouse.move(markBox.x + markBox.width / 2, markBox.y + markBox.height / 2);
+  if (waitMs > 0) await page.waitForTimeout(waitMs);
   await page.mouse.down();
   await page.mouse.up();
 
@@ -162,75 +164,80 @@ async function assertQuickHashPressNeverRemoves(
   for (const hit of hits) expect(hit.isRemove).toBe(false);
 }
 
-test("quick press on visible hash navigates instead of removing, and visible remove + Undo work across title, inline, cards, and detail", async ({
-  page,
-  request,
-}) => {
-  await seed(request);
-  const errors: string[] = [];
-  page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(msg.text());
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`quick press on visible hash navigates instead of removing under ${motion} motion, and visible remove + Undo work across title, inline, cards, and detail`, async ({
+    page,
+    request,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await seed(request);
+    const errors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    const cases: readonly QuickPressCase[] = [
+      {
+        url: "/node/tp.stuff",
+        selector: '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
+        nodeId: "tp.stuff",
+        tagId: "tp.group",
+      },
+      {
+        url: "/node/tp.stuff",
+        selector: '[data-node-id="tp.inline"] [data-tag-chip]:has([aria-label="Go to tag member"])',
+        nodeId: "tp.inline",
+        tagId: "tp.member",
+      },
+      {
+        url: "/node/tp.cards",
+        selector: '[data-node-id="tp.card"] [data-tag-chip]:has([aria-label="Go to tag group"])',
+        nodeId: "tp.card",
+        tagId: "tp.group",
+      },
+      {
+        url: "/node/tp.detail",
+        selector:
+          '[data-detail-page="tp.detail.item"] [data-tag-chip]:has([aria-label="Go to tag group"])',
+        nodeId: "tp.detail.item",
+        tagId: "tp.group",
+      },
+    ];
+
+    // Both immediate (0 ms) and 33 ms presses land on Go, never Remove, even with reduced motion.
+    for (const target of cases) {
+      await assertQuickHashPressNeverRemoves(page, request, target, 0);
+      await assertQuickHashPressNeverRemoves(page, request, target, 33);
+    }
+
+    // Hovering past the 100 ms safety delay makes Remove and Go distinct hit targets,
+    // removes the tag without navigating, and Undo puts it back.
+    await page.goto("/node/tp.stuff");
+    const titleChip = page.locator(
+      '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
+    );
+    const remove = titleChip.locator("[data-tag-remove]");
+    const go = titleChip.locator('[aria-label="Go to tag group"]');
+    await titleChip.hover();
+    await expect(remove).toHaveCSS("pointer-events", "auto");
+
+    // Hit-testing while visible: mark hits Remove, label hits Go.
+    expect(await hitAt(remove, 0.5)).toBe("Remove tag group");
+    expect(await hitAt(go, 0.75)).toBe("Go to tag group");
+
+    await remove.click();
+    await expect(page).toHaveURL(/\/node\/tp\.stuff$/);
+    await expect(titleChip).toHaveCount(0);
+    await expect.poll(() => tagsOf(request, "tp.stuff")).toEqual(["tp.extra"]);
+
+    // Undo restores the removed tag.
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(titleChip).toBeVisible();
+    await expect.poll(() => tagsOf(request, "tp.stuff")).toEqual(["tp.group", "tp.extra"]);
+
+    expect(errors.filter((e) => e.includes("cannot be a descendant of <button>"))).toEqual([]);
   });
-
-  const cases: readonly QuickPressCase[] = [
-    {
-      url: "/node/tp.stuff",
-      selector: '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
-      nodeId: "tp.stuff",
-      tagId: "tp.group",
-    },
-    {
-      url: "/node/tp.stuff",
-      selector: '[data-node-id="tp.inline"] [data-tag-chip]:has([aria-label="Go to tag member"])',
-      nodeId: "tp.inline",
-      tagId: "tp.member",
-    },
-    {
-      url: "/node/tp.cards",
-      selector: '[data-node-id="tp.card"] [data-tag-chip]:has([aria-label="Go to tag group"])',
-      nodeId: "tp.card",
-      tagId: "tp.group",
-    },
-    {
-      url: "/node/tp.detail",
-      selector:
-        '[data-detail-page="tp.detail.item"] [data-tag-chip]:has([aria-label="Go to tag group"])',
-      nodeId: "tp.detail.item",
-      tagId: "tp.group",
-    },
-  ];
-
-  for (const target of cases) {
-    await assertQuickHashPressNeverRemoves(page, request, target);
-  }
-
-  // Hovering until Remove is visible makes Remove and Go distinct hit targets,
-  // removes the tag without navigating, and Undo puts it back.
-  await page.goto("/node/tp.stuff");
-  const titleChip = page.locator(
-    '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
-  );
-  const remove = titleChip.locator("[data-tag-remove]");
-  const go = titleChip.locator('[aria-label="Go to tag group"]');
-  await titleChip.hover();
-  await expect(remove).toHaveCSS("pointer-events", "auto");
-
-  // Hit-testing while visible: mark hits Remove, label hits Go.
-  expect(await hitAt(remove, 0.5)).toBe("Remove tag group");
-  expect(await hitAt(go, 0.75)).toBe("Go to tag group");
-
-  await remove.click();
-  await expect(page).toHaveURL(/\/node\/tp\.stuff$/);
-  await expect(titleChip).toHaveCount(0);
-  await expect.poll(() => tagsOf(request, "tp.stuff")).toEqual(["tp.extra"]);
-
-  // Undo restores the removed tag.
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect(titleChip).toBeVisible();
-  await expect.poll(() => tagsOf(request, "tp.stuff")).toEqual(["tp.group", "tp.extra"]);
-
-  expect(errors.filter((e) => e.includes("cannot be a descendant of <button>"))).toEqual([]);
-});
+}
 
 test("Tab visits Go then Remove as sibling stops, and Enter activates each", async ({
   page,

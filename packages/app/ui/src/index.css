@@ -469,23 +469,6 @@
     max-width: calc(100cqw - var(--breakout-shift, 0px));
     margin-left: 0;
   }
-  /* A tag chip's Remove overlays Go's visible hash: on hover pointer-events
-   * wait for the fade-in (`step-end` + `allow-discrete`) and drop immediately
-   * on hide so a quick press onto the visible `#` lands on Go instead of
-   * removing. Keyboard focus on Remove itself reveals immediately. */
-  [data-reveal="tag"] {
-    transition-property: opacity, pointer-events;
-    transition-duration: 100ms, 0ms;
-    transition-timing-function: ease, linear;
-    transition-behavior: allow-discrete;
-  }
-  .group\/tag:hover [data-reveal="tag"] {
-    transition-duration: 100ms, 100ms;
-    transition-timing-function: ease, step-end;
-  }
-  [data-reveal="tag"]:focus-within {
-    transition-duration: 0ms, 0ms;
-  }
 }
 /* State changes remain visible without motion; this also covers shared chrome
  * transitions, palette scrolling, and every projected view consistently. The

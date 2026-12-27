@@ -1,15 +1,8 @@
 import { Suspense, useContext, useMemo, type ReactElement } from "react";
 import { EnclosingSlots } from "./slot-chain";
 import { ViewErrorBoundary } from "./view-error-boundary";
-import { ViewSnapshotContext } from "../lib/plugins.ts";
-import {
-  findViewIn,
-  type Drawn,
-  type Placement,
-  type RowSubject,
-  type ViewHost,
-} from "../lib/view-point.ts";
-import { useViewSnapshot } from "../lib/view-snapshot";
+import { useView } from "../lib/plugins.ts";
+import type { Drawn, Placement, RowSubject, ViewHost } from "../lib/view-point.ts";
 import { slotLink, slotRenders, type SlotChain } from "../lib/view-key";
 import type { ViewKey } from "@kb/views";
 
@@ -65,9 +58,7 @@ function drawnOf(placement: Placement, row: RowSubject | undefined): Drawn | nul
  */
 export function ViewSlot<P>(props: SlotProps<P> & Drawn) {
   const { view, params, fallback, subject, viewNode, pending = PENDING } = props;
-  const outerSnapshot = useContext(ViewSnapshotContext);
-  const snapshot = useViewSnapshot(false);
-  const provided = findViewIn(snapshot.views, view);
+  const provided = useView(view);
   const outer = useContext(EnclosingSlots);
   const { placement, row } = props;
   const host = useMemo((): ViewHost | null => {
@@ -87,7 +78,7 @@ export function ViewSlot<P>(props: SlotProps<P> & Drawn) {
   const { Component } = provided;
   // A view that throws is contained here: its box shows the error, its host
   // stays up. A view that suspends waits here too, so its host never blanks.
-  const slot = (
+  return (
     <EnclosingSlots.Provider value={chain}>
       <ViewErrorBoundary title="View crashed" resetKey={link}>
         <Suspense fallback={pending}>
@@ -95,10 +86,5 @@ export function ViewSlot<P>(props: SlotProps<P> & Drawn) {
         </Suspense>
       </ViewErrorBoundary>
     </EnclosingSlots.Provider>
-  );
-  return outerSnapshot === null ? (
-    <ViewSnapshotContext.Provider value={snapshot}>{slot}</ViewSnapshotContext.Provider>
-  ) : (
-    slot
   );
 }

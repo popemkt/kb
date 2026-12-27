@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowSquareOutIcon, HashIcon, XIcon } from "@phosphor-icons/react";
 import { isWritableField, lockGestureRefusal, SYSTEM_IDS } from "@kb/model";
 import { nodePath } from "@kb/views";
@@ -8,12 +8,12 @@ import { cn } from "../lib/cn";
 import { followTag, type Follow } from "../lib/follow";
 import { KB_REF_ID_ATTR } from "../lib/md-edit";
 import { usePane } from "../lib/pane";
-import { currentService } from "../lib/plugins.ts";
+import { currentService, useContributions } from "../lib/plugins.ts";
 import type { SchemaIndex } from "../lib/schema";
 import { tagChipColors } from "../lib/tag-color";
 import { tagOpeningOf, type TagOpening } from "../lib/tag-opening";
 import type { OutlineNode, TagBadge } from "../lib/types";
-import { useViewSnapshot } from "../lib/view-snapshot";
+import { ViewPoint } from "../lib/view-point.ts";
 import { Reveal } from "./reveal";
 import { useRowTab } from "./row-tab";
 
@@ -54,7 +54,7 @@ export function OptionChip({ id, label, color }: { id: string; label: string; co
  * beside going to the tag (the chip of the tag a node opens through names
  * that view: "Open in Canvas").
  */
-export interface TagChipAction {
+interface TagChipAction {
   readonly label: string;
   readonly icon: ReactNode;
   readonly run: (e: React.MouseEvent) => void;
@@ -81,9 +81,74 @@ export interface TagChipProps {
  * that hovers it grows in while the row is hovered or holds focus, so it
  * costs the row nothing at rest; on touch it is always there.
  */
+/**
+ * Safety wait before a tag chip's overlaid Remove button becomes visible and
+ * hittable on pointer hover. Kept in JS rather than CSS transition duration so
+ * reduced-motion rules never shorten it: a quick press landing on `#` as the
+ * pointer arrives always reaches Go instead of accidentally removing the tag.
+ */
+const REMOVE_ARM_DELAY_MS = 150;
+
+function useRemoveArm(enabled: boolean) {
+  const [armed, setArmed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hovered = useRef(false);
+
+  const clearTimer = () => {
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+    },
+    [],
+  );
+
+  return {
+    armed,
+    chipProps: {
+      onPointerEnter: (e: React.PointerEvent) => {
+        if (!enabled || e.pointerType !== "mouse") return;
+        hovered.current = true;
+        clearTimer();
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          setArmed(true);
+        }, REMOVE_ARM_DELAY_MS);
+      },
+      onPointerDown: () => {
+        // A press that started before Remove armed belongs to Go: do not arm
+        // Remove mid-press before pointerup, or the click on Go would be lost.
+        if (!armed) clearTimer();
+      },
+      onPointerLeave: () => {
+        hovered.current = false;
+        clearTimer();
+        setArmed(false);
+      },
+    },
+    armImmediately: () => {
+      clearTimer();
+      setArmed(true);
+    },
+    disarmIfUnhovered: () => {
+      if (!hovered.current) setArmed(false);
+    },
+  };
+}
+
 export function TagChip({ tag, onClick, onRemove, action, className }: TagChipProps) {
   const canNavigate = Boolean(onClick);
   const tab = useRowTab();
+  const removeArm = useRemoveArm(Boolean(onRemove));
+
   const mark = (
     <span
       className="inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
@@ -94,7 +159,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
         weight="bold"
         className={cn(
           "transition-opacity duration-100",
-          onRemove && "group-hover/tag:opacity-0 group-has-[[data-tag-remove]:focus]:opacity-0",
+          onRemove && removeArm.armed && "opacity-0",
         )}
         aria-hidden
       />
@@ -108,6 +173,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
       className={cn(CHIP_CLASS, "group/tag gap-1", className)}
       style={tagChipColors(tag.color)}
       data-tag-chip="true"
+      {...removeArm.chipProps}
     >
       <span className="relative flex min-w-0 items-center gap-0.5">
         {canNavigate ? (
@@ -133,6 +199,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
             by="tag"
             touch="focus"
             className="absolute top-1/2 left-0 h-[1em] w-[1em] -translate-y-1/2"
+            style={removeArm.armed ? undefined : { opacity: 0, pointerEvents: "none" }}
           >
             <button
               type="button"
@@ -140,6 +207,8 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
                 "flex size-full cursor-pointer items-center justify-center rounded-sm",
                 "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
               )}
+              onFocus={removeArm.armImmediately}
+              onBlur={removeArm.disarmIfUnhovered}
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove(e);
@@ -266,54 +335,27 @@ function canRemoveNodeTag(
 }
 
 /**
- * The tag-opening action segment (`TagChipAction`) for `node`, when one of
- * its tags opens it in a view this page draws (`tagOpeningOf`): "Open in …",
- * navigating the current pane to that view. Absent when no tag names one or
- * no host is mounted (such as in a standalone story). When a caller such as
- * `NodeBlock` has already resolved `tagOpeningOf`, pass `resolved` to avoid a
- * duplicate lookup.
+ * Build the chip action segment ("Open in …") from an already-resolved
+ * `TagOpening`, navigating the current pane to that view.
  */
-function useNodeTagAction(
+function useTagOpeningAction(
   node: Pick<OutlineNode, "id" | "props"> | undefined,
-  schema: SchemaIndex,
-  resolved?: TagOpening | null,
+  opening: TagOpening | null,
 ): (TagChipAction & { readonly tag: string }) | undefined {
-  const snapshot = useViewSnapshot(resolved !== undefined || node === undefined);
   const pane = usePane();
   return useMemo(() => {
     const host = currentService(BrowserHostService);
-    if (node === undefined || host === undefined) return undefined;
-    const opening =
-      resolved !== undefined
-        ? resolved
-        : tagOpeningOf(node, snapshot.catalog ?? host.viewCatalog(), snapshot.views, (id) =>
-            schema.get(id),
-          );
-    if (opening === null) return undefined;
+    if (node === undefined || host === undefined || opening === null) return undefined;
     return {
       tag: opening.tag,
       label: `Open in ${opening.key.label}`,
       icon: <ArrowSquareOutIcon size="1em" weight="bold" />,
       run: () => host.navigatePane(pane, nodePath(node.id, opening.key.option)),
     };
-  }, [node, schema, resolved, snapshot, pane]);
+  }, [node, opening, pane]);
 }
 
-/**
- * A node's own tag pills wired to explicit graph, follow and remove bindings:
- * shared by `TagChipGroup` (when given `node`) and `NodeTextHost` (which also
- * runs in standalone stories without a host).
- */
-export function BoundNodeTagChips({
-  nodeId,
-  node,
-  tags,
-  schema,
-  isVirtual,
-  onFollow,
-  onRemoveTag,
-  tagOpening,
-}: {
+interface BoundNodeTagChipsProps {
   readonly nodeId: string;
   readonly node: Pick<OutlineNode, "id" | "props"> | undefined;
   readonly tags: TagBadge[];
@@ -323,9 +365,19 @@ export function BoundNodeTagChips({
   readonly onRemoveTag: (tagId: string) => void;
   /** Pre-resolved `tagOpeningOf` when the row already computed it (e.g. `NodeBlock`). */
   readonly tagOpening?: TagOpening | null | undefined;
-}) {
-  const tagAction = useNodeTagAction(tags.length > 0 ? node : undefined, schema, tagOpening);
-  if (tags.length === 0) return null;
+}
+
+function ResolvedNodeTagChips({
+  nodeId,
+  node,
+  tags,
+  schema,
+  isVirtual,
+  onFollow,
+  onRemoveTag,
+  opening,
+}: Omit<BoundNodeTagChipsProps, "tagOpening"> & { readonly opening: TagOpening | null }) {
+  const tagAction = useTagOpeningAction(node, opening);
   return (
     <TagChipGroup
       tags={tags}
@@ -338,6 +390,33 @@ export function BoundNodeTagChips({
       tagAction={tagAction}
     />
   );
+}
+
+/** Resolves `tagOpeningOf` via `ViewPoint` when the surface did not pre-resolve it. */
+function ResolvingNodeTagChips(props: Omit<BoundNodeTagChipsProps, "tagOpening">) {
+  const { node, schema } = props;
+  const views = useContributions(ViewPoint);
+  const opening = useMemo(() => {
+    const host = currentService(BrowserHostService);
+    if (node === undefined || host === undefined) return null;
+    return tagOpeningOf(node, host.viewCatalog(), views, (id) => schema.get(id));
+  }, [node, schema, views]);
+  return <ResolvedNodeTagChips {...props} opening={opening} />;
+}
+
+/**
+ * A node's own tag pills wired to explicit graph, follow and remove bindings:
+ * shared by `TagChipGroup` (when given `node`) and `NodeTextHost` (which also
+ * runs in standalone stories without a host). When a caller such as
+ * `NodeBlock` already resolved `tagOpeningOf`, it passes `tagOpening` so the
+ * pills reuse it without subscribing to `ViewPoint` or resolving a second time.
+ */
+export function BoundNodeTagChips(props: BoundNodeTagChipsProps) {
+  if (props.tags.length === 0) return null;
+  if (props.tagOpening !== undefined || props.node === undefined) {
+    return <ResolvedNodeTagChips {...props} opening={props.tagOpening ?? null} />;
+  }
+  return <ResolvingNodeTagChips {...props} />;
 }
 
 /** Host-connected editing pills for `TagChipGroup` when given `node`. */

@@ -272,7 +272,7 @@ describe("outline update cost", () => {
     expect(referenceCandidates).toHaveBeenCalled();
   });
 
-  it("shares the view snapshot and resolves tagOpeningOf once per row in a tagged outline", async () => {
+  it("resolves tagOpeningOf once per row with zero extra subscriptions in a tagged outline", async () => {
     const untaggedKids = Array.from({ length: CHILDREN }, (_, i) =>
       wire(`n.ukid-${i}`, `Untagged ${i}`),
     );
@@ -321,10 +321,9 @@ describe("outline update cost", () => {
     });
 
     expect(container.querySelectorAll('[data-node-row="true"]')).toHaveLength(CHILDREN);
-    // Tagging every row adds zero UI-kernel subscriptions: rows and chips share the
-    // ViewSlot boundary snapshot (only one non-view subscriber per row remains, from ingest).
+    // Tagging every outline row adds zero UI-kernel subscriptions because NodeBlock
+    // passes its already-resolved `useRowOpening` down to `BoundNodeTagChips`.
     expect(kernelSubs.active - subsAtRest).toBe(untaggedSubs);
-    expect(kernelSubs.active - subsAtRest).toBeLessThanOrEqual(CHILDREN + 2);
     // Each row resolves tagOpeningOf once in useRowOpening and shares it with its tag pills.
     expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(CHILDREN);
 
@@ -343,7 +342,7 @@ describe("outline update cost", () => {
     expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(1);
   });
 
-  it("shares the view snapshot and keeps row cost bounded in a tagged table", async () => {
+  it("resolves tagOpeningOf once per tagged row and bounds subscriptions in a tagged table", async () => {
     const untagged = Array.from({ length: CHILDREN }, (_, i) => wire(`n.utbl-${i}`, `Row ${i}`));
     const [untaggedFrame, untaggedViewNode] = framedAs(
       wire(
@@ -400,10 +399,10 @@ describe("outline update cost", () => {
     });
 
     expect(container.querySelectorAll('[data-node-row="true"]')).toHaveLength(CHILDREN);
-    // Tagging every table row adds zero UI-kernel subscriptions and resolves
-    // tagOpeningOf once per tagged row via the shared ViewSlot snapshot.
-    expect(kernelSubs.active - subsAtRest).toBe(untaggedSubs);
-    expect(kernelSubs.active - subsAtRest).toBeLessThanOrEqual(CHILDREN + 2);
+    // Table rows do not pre-resolve a row opening, so each tagged row resolves
+    // `tagOpeningOf` once via `useContributions(ViewPoint)` (+1 listener per tagged row,
+    // 0 for untagged rows).
+    expect(kernelSubs.active - subsAtRest).toBe(untaggedSubs + CHILDREN);
     expect(vi.mocked(tagOpeningOf)).toHaveBeenCalledTimes(CHILDREN);
 
     const subsBeforeUpdate = kernelSubs.active;

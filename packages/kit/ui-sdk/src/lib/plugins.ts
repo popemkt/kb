@@ -12,14 +12,7 @@
  * `shell-points.ts`); their contract is stated once, in DESIGN-UI.md → UI
  * points: routes and views.
  */
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useSyncExternalStore,
-  type ComponentType,
-} from "react";
+import { useCallback, useMemo, useSyncExternalStore, type ComponentType } from "react";
 import { Cause, Effect } from "effect";
 import { runtimeFootprint, type FamilyKernel, type FootprintRow } from "@kb/contracts";
 import {
@@ -37,22 +30,7 @@ import { roleSelections, type KbNode } from "@kb/model";
 import { roleComponent } from "./roles";
 import { toast, wordsOf } from "./toast";
 import type { FamilyView } from "./view-key";
-import type { KeyCatalog } from "./tag-opening";
-import { familyViews, findView, ViewPoint, type ProvidedView, type View } from "./view-point.ts";
-
-/**
- * A shared snapshot of the page's provided views and view catalog, held once
- * at a view boundary (`ViewSlot`) so rows and tag chips read it without
- * subscribing per item to the plugin kernel.
- */
-export interface ViewSnapshot {
-  readonly views: readonly Contribution<ProvidedView>[];
-  readonly catalog: KeyCatalog | null;
-}
-
-export const ViewSnapshotContext = createContext<ViewSnapshot | null>(null);
-
-export const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+import { familyViews, findView, ViewPoint, type View } from "./view-point.ts";
 
 /** One kernel per page: everything the UI shows is contributed to it. */
 const uiKernel = makeKernel({ host: "page" });
@@ -192,29 +170,21 @@ export function useService<S>(key: ServiceKey<S>): S | undefined {
   return useSyncExternalStore(uiKernel.subscribe, read, read);
 }
 
-function sharedViewsFor<C>(
-  point: PointReference<C>,
-  snapshot: ViewSnapshot | null,
-): readonly Contribution<C>[] | null {
-  if (snapshot === null || !Object.is(point, ViewPoint)) return null;
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.is(point, ViewPoint) proves C is ProvidedView
-  return snapshot.views as unknown as readonly Contribution<C>[];
-}
-
 /** A point's contributions, re-read whenever the kernel changes. */
 export function useContributions<C>(point: PointReference<C>): readonly Contribution<C>[] {
-  const snapshot = useContext(ViewSnapshotContext);
-  const shared = sharedViewsFor(point, snapshot);
-  const read = useMemo(
-    () => (shared !== null ? () => shared : pointReader(point)),
-    [shared, point],
-  );
-  return useSyncExternalStore(shared !== null ? NOOP_SUBSCRIBE : uiKernel.subscribe, read, read);
+  const read = useMemo(() => pointReader(point), [point]);
+  return useSyncExternalStore(uiKernel.subscribe, read, read);
 }
 
 /** The view provided under `key` now, for a reader outside React. */
 export function currentView<P>(key: ViewKey<P>): View<P> | null {
   return findView(uiKernel, key);
+}
+
+/** The view provided under `key`, live: null while its owner is unloaded. */
+export function useView<P>(key: ViewKey<P>): View<P> | null {
+  const read = useCallback(() => currentView(key), [key]);
+  return useSyncExternalStore(uiKernel.subscribe, read, read);
 }
 
 /**
