@@ -24,15 +24,23 @@ describe("an empty row", () => {
 
   test("is not filled by a value it was made with, and is by any other", () => {
     const doing: PropValue = { t: "ref", v: "o.doing" };
-    const madeWith = [{ field: "f.status", value: doing }];
-    expect(isEmptyRow(row({ props: { "f.status": [doing] } }), madeWith)).toBe(true);
+    const made = { props: [{ field: "f.status", value: doing }] };
+    expect(isEmptyRow(row({ props: { "f.status": [doing] } }), made)).toBe(true);
     // Taken away again, it holds nothing.
-    expect(isEmptyRow(row(), madeWith)).toBe(true);
+    expect(isEmptyRow(row(), made)).toBe(true);
 
     const done: PropValue = { t: "ref", v: "o.done" };
-    expect(isEmptyRow(row({ props: { "f.status": [done] } }), madeWith)).toBe(false);
-    expect(isEmptyRow(row({ props: { "f.status": [doing, done] } }), madeWith)).toBe(false);
-    expect(isEmptyRow(row({ props: { "f.next": [doing] } }), madeWith)).toBe(false);
-    expect(isEmptyRow(row({ text: "a", props: { "f.status": [doing] } }), madeWith)).toBe(false);
+    expect(isEmptyRow(row({ props: { "f.status": [done] } }), made)).toBe(false);
+    expect(isEmptyRow(row({ props: { "f.status": [doing, done] } }), made)).toBe(false);
+    expect(isEmptyRow(row({ props: { "f.next": [doing] } }), made)).toBe(false);
+    expect(isEmptyRow(row({ text: "a", props: { "f.status": [doing] } }), made)).toBe(false);
+  });
+
+  test("is not filled by the text it was made with, and is by any other", () => {
+    expect(isEmptyRow(row({ text: ">due soon" }), { text: ">due soon" })).toBe(true);
+    // Its text taken away again, it holds nothing.
+    expect(isEmptyRow(row(), { text: ">due soon" })).toBe(true);
+    expect(isEmptyRow(row({ text: ">due sooner" }), { text: ">due soon" })).toBe(false);
+    expect(isEmptyRow(row({ text: "a", children: ["n.a"] }), { text: "a" })).toBe(false);
   });
 });

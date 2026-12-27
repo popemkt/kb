@@ -173,6 +173,7 @@ export {
   strValueOf,
   tagIdsNamed,
   typeRefsOf,
+  type Made,
   type NodeLike,
 } from "./node-like.ts";
 export { isScaffolding } from "./scaffolding.ts";

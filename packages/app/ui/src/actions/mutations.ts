@@ -714,7 +714,7 @@ export async function dropEmptyRow(
   madeWith: HeldFromStart["props"],
 ): Promise<Invoked | null> {
   const row = wire().find((node) => node.id === id);
-  if (row === undefined || !isEmptyRow(row, madeWith)) return null;
+  if (row === undefined || !isEmptyRow(row, { props: madeWith })) return null;
   const gone = await writeHere({ id: "node.delete", input: { id } }, { words: () => null });
   return gone.receipt.status === "failed" ? null : gone;
 }
