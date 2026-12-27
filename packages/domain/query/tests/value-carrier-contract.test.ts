@@ -45,6 +45,7 @@ interface Subject {
   readonly mentions: () => Promise<string[]>;
   readonly referencesOf: (node: KbNode) => ReadonlySet<string>;
   readonly referenceFields: (node: KbNode, target: string) => ReadonlySet<string>;
+  readonly referrersOf: (ids: Iterable<string>) => ReadonlyMap<string, readonly string[]>;
   readonly applyTx: (tx: StoreTx) => void;
 }
 
@@ -57,6 +58,7 @@ const INDEXES: Record<string, (nodes: KbNode[], sources: Sources) => Subject> = 
       mentions: () => Promise.resolve(sortedRows(index.runDatalog(MENTIONS))),
       referencesOf: (n) => index.referencesOf(n),
       referenceFields: (n, target) => index.referenceFields(n, target),
+      referrersOf: (ids) => index.referrersOf(ids),
       applyTx: (tx) => index.applyTx(tx),
     };
   },
@@ -79,6 +81,7 @@ const INDEXES: Record<string, (nodes: KbNode[], sources: Sources) => Subject> = 
       },
       referencesOf: (n) => index.referencesOf(n),
       referenceFields: (n, target) => index.referenceFields(n, target),
+      referrersOf: (ids) => index.referrersOf(ids),
       applyTx: (tx) => index.applyTx(tx),
     };
   },
@@ -102,6 +105,11 @@ for (const [name, make] of Object.entries(INDEXES))
       expect(await index.mentions()).toEqual(["task day.2026-11-12"]);
       expect(index.referencesOf(task)).toContain("day.2026-11-12");
       expect(index.referencesOf(task)).not.toContain("day.2026-11-13");
+    });
+
+    test("who refers to a node is found where its id is not written, though the carrier does not say so", () => {
+      const index = make([due, note, task, ...days], DERIVED);
+      expect(index.referrersOf([dayOne.id]).get(dayOne.id)).toEqual(["task"]);
     });
 
     test("a field that becomes a date, or stops being one, moves its holders' mentions", async () => {

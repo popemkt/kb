@@ -1,4 +1,9 @@
 {
-  "reason": "Trash is on the page. What every visit loads of it is what any page may need before a person asks for anything: its row in the sidebar and the drop on it, the two node commands with their words and the icon of Restore (1.2 kB of the raise), what a delete and a restore say, the state a reference and a view's column read, and the table named for it in the seed. The bar over a page in Trash, a row's actions there, and the question before a deletion for good with all it reads load when they are drawn. The worker's 7 bytes are not the page's: they came with the write that takes a row to the top and deletes the tree it was in, whose check the worker carries too.",
-  "raise": { "page-eager": { "bytes": 8525, "worker": 7 } }
+  "reason": "Trash is on the page. What every visit loads of it is what any page may need before a person asks for anything: its row in the sidebar and the drop on it, the two node commands with their words and the icon of Restore (1.2 kB of the raise), what a delete and a restore say, the state a reference and a view's column read, and the table named for it in the seed. The bar over a page in Trash, a row's actions there, and the question before a deletion for good with all it reads load when they are drawn. The page looks for who refers to the rows of a view once for all of them (stores/graph-read.ts), since the index keeps no map to answer from. Beside the page's own: 0.9 kB of the raise and the worker's bytes are how the index looks (mayReferTo), which came with the branch under this one and which that branch states for the command line alone.",
+  "raise": {
+    "page-eager": {
+      "bytes": 9645,
+      "worker": 644
+    }
+  }
 }

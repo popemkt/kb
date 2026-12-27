@@ -56,14 +56,15 @@ export const nodePurgeEffect = Effect.fn("node.purge")(function* (
     > {
       const items = yield* inTrash(stored, input.ids);
       const going = new Set([...items.values()].flatMap((members) => [...members]));
-      const used = inUse(ctx.index, going, going);
+      const referrers = ctx.index.referrersOf(going);
+      const used = inUse(ctx.index, referrers, going, going);
       if (used !== null) return yield* domainError("conflict", used.message, { id: used.id });
       const { graph, upserts } = placedGraph(stored, []);
       const { written, deletes } = planPurge(graph, [...items.keys()], at);
       return {
         upserts: upserts(written),
         deletes: [...deletes],
-        answer: { deleted: deletes.length, referrers: referrersTo(ctx.index, going) },
+        answer: { deleted: deletes.length, referrers: referrersTo(ctx.index, referrers, going) },
       };
     }),
     forcedBy(input),

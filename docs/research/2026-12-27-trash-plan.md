@@ -269,8 +269,8 @@ Emptying leaves out what would be refused and says so.
 ## 3. Who refers to it
 
 Two things need one answer to "what refers to this node?": the question asked
-before deleting for good, and the clean-up. `NodeIndex.referrersOf(id)` gives
-it. It counts:
+before deleting for good, and the clean-up. `NodeIndex.referrersOf(ids)` gives
+it, for any number of nodes at once. It counts:
 
 - a mention in text, a reference value, a use as a field, membership of a tag
   (all in the index today);
@@ -282,8 +282,11 @@ it. It counts:
 
 It leaves out being someone's child, and values of a field marked `sys.f.weak`.
 
-The index keeps it as a reverse map built on first need, as `StoreState`
-already does for `holding(field)`. Nothing extra is stored. `refersTo(node)` is
+The index keeps nothing for it. Each question looks at every node once, however
+many ids it asks about, so whoever has several asks for them together.
+(Corrected in phase 4. The first design was a reverse map built on first need,
+and building it froze the page at the first Backspace on an empty row; the
+figures are in section 5.) `refersTo(node)` is
 the same relation from the other end. A batch and a merge ask it of the nodes
 they have planned and nobody has stored, so that a row is judged by what the
 calls before it left.
@@ -490,6 +493,16 @@ A later question takes less than 0.01 ms, and a write in the page's index about
 0.015 ms more than before someone asked. So phase 4 asks whether anything refers
 to an empty row only after every cheaper part of *keeps nothing*, and phase 8
 measures a one-shot delete again before it ships.
+
+Corrected again in phase 4: the map is gone. In the page it was built on the
+main thread by the first Backspace on an empty row, 0.25 s on a desktop and
+1.1 s on a processor four times slower, at 100,000 nodes, and it held 22 to
+49 MB there. Now each question reads the nodes once, looking for the id as it is
+written, and asks `refersTo` only of a node that holds it. That takes 14 to
+33 ms for up to 1,000 ids, on 100,000 made-up nodes, and 43 to 60 ms on as many
+copied from this repository's own store; above 1,000 ids it asks `refersTo` of every node, 100 to
+400 ms. A one-shot delete pays one such look where it paid for the map, and the
+clean-up asks for all its due nodes in one look.
 
 ---
 

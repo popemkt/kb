@@ -2,6 +2,7 @@ import {
   extractMentions,
   fieldTypeOf,
   own,
+  SYSTEM_IDS,
   tagChains,
   typeRefsOf,
   type FieldType,
@@ -127,6 +128,20 @@ export interface CarriedRef {
  */
 interface RefCarrier {
   readonly refsOf: (node: KbNode, reads: GraphReads) => Iterable<CarriedRef>;
+  readonly unwritten: Unwritten;
+}
+
+/**
+ * What a carrier may read a reference from where the id it names is not
+ * written: the value a node holds as its key in a field, any value of the
+ * fields it says, or the nodes it says. None of them where it says none. Who
+ * refers to a node is looked for among the nodes its id is written in
+ * ({@link mayReferTo}), so each of these is looked for or read besides.
+ */
+interface Unwritten {
+  readonly key?: NodeId;
+  readonly field?: (field: NodeId) => boolean;
+  readonly node?: (id: NodeId) => boolean;
 }
 
 /**
@@ -162,7 +177,7 @@ function textTokens(node: Pick<KbNode, "text" | "props">): CarriedRef[] {
 }
 
 /** A `[[id]]` token in text, the node's own or a text value's (`nodeMentions`). */
-const TEXT_TOKENS: RefCarrier = { refsOf: textTokens };
+const TEXT_TOKENS: RefCarrier = { refsOf: textTokens, unwritten: {} };
 
 /** A `{t:"ref"}` prop value, in any field. */
 const REF_PROPS: RefCarrier = {
@@ -170,6 +185,7 @@ const REF_PROPS: RefCarrier = {
     Object.entries(node.props).flatMap(([field, values]) =>
       values.flatMap((pv) => (pv.t === "ref" ? [{ id: pv.v, field }] : [])),
     ),
+  unwritten: {},
 };
 
 /**
@@ -180,6 +196,7 @@ const REF_PROPS: RefCarrier = {
 const KINDS: RefCarrier = {
   refsOf: (node, reads) =>
     typeRefsOf(node).flatMap((tag) => reads.ancestors(tag).map((id) => ({ id }))),
+  unwritten: { field: (id) => id === SYSTEM_IDS.typeField },
 };
 
 /** The reference relation's attribute: "this node references that one" (`CORE_DERIVED`). */
@@ -227,6 +244,15 @@ export interface ValueRefCarrier {
    * the nodes it means hold ({@link KeyRef}); none for a value it cannot read.
    */
   readonly refsOf: (value: PropValue, field: ValueField) => Iterable<NodeId | KeyRef>;
+  /**
+   * What is written, in a value it reads, of each node the value points at: its
+   * `id`, or what it holds in the field `key` ({@link KeyRef}), as it is or
+   * spelled with a backslash. Who refers to a node (`NodeIndex.referrersOf`)
+   * is looked for by what is written. Unsaid, as for an id worked out from the
+   * value, every value it reads is read for that, which is always right and
+   * takes longer.
+   */
+  readonly writes?: "id" | { readonly key: NodeId };
 }
 
 /** The values `node` holds that a carrier of `field` reads, by the field they are in, in prop order. */
@@ -237,8 +263,10 @@ function valuesIn(node: KbNode, field: NodeId | undefined): [NodeId, readonly Pr
 }
 
 /** `carrier` as a node's carrier: what each value it reads points at, in prop order. */
-function valueCarrier({ field, refsOf }: ValueRefCarrier): RefCarrier {
+function valueCarrier({ field, refsOf, writes }: ValueRefCarrier): RefCarrier {
+  const anywhere: Unwritten = { field: (held) => (field ?? held) === held };
   return {
+    unwritten: writes === undefined ? anywhere : writes === "id" ? {} : writes,
     refsOf: (node, reads) => {
       const refs: CarriedRef[] = [];
       for (const [held, values] of valuesIn(node, field)) {
@@ -261,6 +289,7 @@ function valueCarrier({ field, refsOf }: ValueRefCarrier): RefCarrier {
  */
 function ownerCarrier(owners: ReadonlyMap<NodeId, NodeId>): RefCarrier {
   return {
+    unwritten: { node: (id) => owners.has(id) },
     refsOf: (node) => {
       const owner = owners.get(node.id);
       return owner === undefined || owner === node.id ? [] : [{ id: owner }];
@@ -382,4 +411,45 @@ export function refersTo(
     for (const { id, field } of carrier.refsOf(node, reads))
       if (field === undefined || !weak(field)) refs.add(id);
   return refs;
+}
+
+/** The most names looked for as one pattern: above it, reading what every node refers to costs no more. */
+const MOST_NAMES_IN_A_PATTERN = 1000;
+
+/** Whether one of `names` may be written in a text: one is, or an escape, or there are too many to look for. */
+function mayBeWritten(names: ReadonlySet<string>): (text: string) => boolean {
+  if (names.size > MOST_NAMES_IN_A_PATTERN) return () => true;
+  const plain = ["\\", ...names].map((name) =>
+    name.replace(/[\\^$.*+?()[\]{}|]/gu, String.raw`\$&`),
+  );
+  const pattern = new RegExp(plain.join("|"));
+  return (text) => pattern.test(text);
+}
+
+/**
+ * Whether a node may refer to one of `ids`, asked before what it refers to is
+ * read ({@link refersTo}), which costs far more: one is written in its text or
+ * in a value, or is a field of it, or a carrier may read one off it that is
+ * not written there ({@link Unwritten}). `nodeOf` reads the nodes asked about.
+ */
+export function mayReferTo(
+  ids: ReadonlySet<NodeId>,
+  derived: readonly DerivedRef[],
+  nodeOf: (id: NodeId) => KbNode | undefined,
+): (node: KbNode) => boolean {
+  const unwritten = referenceCarriers(derived).map((carrier) => carrier.unwritten);
+  const keys = unwritten.flatMap(({ key }) => key ?? []);
+  const held = [...ids].flatMap((id) => keys.flatMap((key) => [...keysOf(nodeOf(id), key)]));
+  const isWritten = mayBeWritten(new Set([...ids, ...held]));
+  const ofField = unwritten.flatMap(({ field }) => field ?? []);
+  const ofNode = unwritten.flatMap(({ node }) => node ?? []);
+  return ({ id, text, props }) => {
+    if (isWritten(text) || ofNode.some((mayRefer) => mayRefer(id))) return true;
+    for (const field in props) {
+      if (ids.has(field) || ofField.some((mayRefer) => mayRefer(field))) return true;
+      for (const { v } of props[field] ?? [])
+        if (typeof v === "string" && isWritten(v)) return true;
+    }
+    return false;
+  };
 }

@@ -26,9 +26,12 @@ test("what refers to a node or to one under it, from outside, once and by id", (
     ],
     { derived: derivedWith({}) },
   );
-  const of = (id: string) => referrersInto(index, subtreesOf(index.stored, [id]));
+  const referrers = index.referrersOf(["plan", "step", "b"]);
+  const of = (id: string) => referrersInto(referrers, subtreesOf(index.stored, [id]));
   expect(of("plan")).toEqual(["a", "z"]);
   // The parent of a node asked about alone is outside it.
   expect(of("step")).toEqual(["a"]);
   expect(of("b")).toEqual([]);
+  // One nobody asked about is not taken for one nothing refers to.
+  expect(() => of("a")).toThrow();
 });

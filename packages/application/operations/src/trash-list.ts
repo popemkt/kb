@@ -16,6 +16,7 @@ import {
   isTrashOn,
   type NodeId,
   own,
+  present,
   refName,
   seenOf,
   type StoredGraph,
@@ -40,12 +41,17 @@ export const ReferrersSchema = z.object({
   first: z.array(NamedNodeSchema).describe(`the first ${NAMED_REFERRERS} of them`),
 });
 
-/** The nodes outside `going` that refer to one of it. */
+/** Who refers to each node a question here is about, asked of the index once for all of them. */
+type Referrers = ReturnType<NodeIndex["referrersOf"]>;
+const ASKED = "who refers to a node was asked before";
+
+/** The nodes outside `going` that refer to one of it, by what `referrers` says of each. */
 export function referrersTo(
   index: NodeIndex,
+  referrers: Referrers,
   going: ReadonlySet<NodeId>,
 ): z.infer<typeof ReferrersSchema> {
-  const by = referrersInto(index, going);
+  const by = referrersInto(referrers, going);
   const named = (id: NodeId) => ({ id, text: refName(id, (at) => index.getNode(at)) });
   return { count: by.length, first: by.slice(0, NAMED_REFERRERS).map(named) };
 }
@@ -57,11 +63,12 @@ export function referrersTo(
  */
 export function inUse(
   index: NodeIndex,
+  referrers: Referrers,
   members: Iterable<NodeId>,
   going: ReadonlySet<NodeId>,
 ): { readonly id: NodeId; readonly message: string } | null {
   for (const id of members) {
-    const users = index.referrersOf(id).filter((by) => {
+    const users = present(referrers.get(id), ASKED).filter((by) => {
       const node = going.has(by) ? undefined : index.getNode(by);
       return (
         node !== undefined && (own(node.props, id) !== undefined || typeRefsOf(node).includes(id))
@@ -154,7 +161,11 @@ const rootsIn = ({ trashed }: Pick<NodeIndex, "trashed">): readonly NodeId[] =>
   [...trashed].flatMap(([id, root]) => (id === root ? [id] : []));
 
 /** Why each of `items` cannot be deleted for good with the rest of them, for those that cannot. */
-function refusals(index: NodeIndex, items: Members): ReadonlyMap<NodeId, string> {
+function refusals(
+  index: NodeIndex,
+  referrers: Referrers,
+  items: Members,
+): ReadonlyMap<NodeId, string> {
   const stays = new Map<NodeId, string>();
   const going = new Set([...items.values()].flatMap((members) => [...members]));
   const leave = (item: NodeId, members: ReadonlySet<NodeId>, why: string): void => {
@@ -169,7 +180,7 @@ function refusals(index: NodeIndex, items: Members): ReadonlyMap<NodeId, string>
   for (let before = -1; before !== stays.size;) {
     before = stays.size;
     for (const [item, members] of items) {
-      const why = stays.has(item) ? null : inUse(index, members, going);
+      const why = stays.has(item) ? null : inUse(index, referrers, members, going);
       if (why !== null) leave(item, members, why.message);
     }
   }
@@ -193,7 +204,9 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
       ([id]) => olderThanDays === undefined || (saidOf(id)?.at ?? since) < since,
     ),
   );
-  const stays = refusals(index, items);
+  const all = [...items.values()].flatMap((members) => [...members]);
+  const referrers = index.referrersOf(all);
+  const stays = refusals(index, referrers, items);
   const itemOf = ([id, members]: [NodeId, ReadonlySet<NodeId>]): TrashItem => {
     const said = saidOf(id);
     const parent = stored.parentOf(id);
@@ -207,16 +220,15 @@ export const trashListEffect = Effect.fn("trash.list")(function* ({
         from === null
           ? null
           : { id: from, text: stored.has(from) ? refName(from, (at) => index.getNode(at)) : null },
-      referrers: referrersTo(index, members),
+      referrers: referrersTo(index, referrers, members),
       refused: stays.get(id) ?? null,
     };
   };
   const list = { on: isTrashOn(stored), items: [...items].map(itemOf) };
   if (ids === undefined && olderThanDays === undefined) return list;
-  const asked = [...items.values()].flatMap((members) => [...members]);
   return {
     ...list,
-    referrers: referrersTo(index, new Set(asked)),
-    seen: seenOf(asked.map((id) => ({ before: stored.get(id), after: undefined }))),
+    referrers: referrersTo(index, referrers, new Set(all)),
+    seen: seenOf(all.map((id) => ({ before: stored.get(id), after: undefined }))),
   };
 });

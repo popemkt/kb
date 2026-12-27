@@ -1,6 +1,6 @@
 import { Context } from "effect";
 import type { DatalogAnswer, Ir } from "@kb/datalog";
-import type { KbNode, NodeId, StoredGraph, StoreTx } from "@kb/model";
+import { type KbNode, type NodeId, present, type StoredGraph, type StoreTx } from "@kb/model";
 import type { DerivedRef } from "./derived.ts";
 import type { ClockSampler } from "../ir/kb-functions.ts";
 import type { TextCandidates } from "./text-search.ts";
@@ -78,14 +78,17 @@ export interface NodeIndex {
   referenceFields(node: KbNode, target: NodeId): ReadonlySet<NodeId>;
 
   /**
-   * The nodes that refer to `id`, virtual ones among them, sorted by id: each
-   * that holds a value of it as a field, or points at it by the reference
-   * relation (`:node/mentions`), whichever carrier reads it. A value of a
-   * field that does not keep what it names (`isWeakField`) is no reference
-   * here, and being a parent is none. `id` need not be a node the index
-   * holds, and one that refers to itself is among its own.
+   * The nodes that refer to each of `ids`, virtual ones among them, sorted by
+   * id: each that holds a value of it as a field, or points at it by the
+   * reference relation (`:node/mentions`), whichever carrier reads it. A value
+   * of a field that does not keep what it names (`isWeakField`) is no reference
+   * here, and being a parent is none. An id asked about need not be of a node
+   * the index holds, and a node that refers to itself is among its own.
+   *
+   * Every node is looked at once however many ids are asked about, and nothing
+   * is kept, so ask of all of them together.
    */
-  referrersOf(id: NodeId): readonly NodeId[];
+  referrersOf(ids: Iterable<NodeId>): ReadonlyMap<NodeId, readonly NodeId[]>;
 
   /**
    * The ids `node` refers to, as {@link referrersOf} counts them. Asked of any
@@ -145,17 +148,20 @@ export interface NodeIndex {
 export const liveNodes = (index: NodeIndex): KbNode[] =>
   index.storedNodes().filter(({ id }) => !index.trashed.has(id));
 
+const ASKED = "who refers to each of them was asked of the index";
+
 /**
  * The nodes outside `members` that refer to one of them, each once, sorted by
  * id: who would miss them, were they gone. A subtree is asked of with every
  * node in it (`subtreesOf` in `@kb/model`), since a reference to one under it
- * breaks as one to its top does.
+ * breaks as one to its top does. `referrers` is what the index answered of
+ * them and of any others ({@link NodeIndex.referrersOf}), asked once for all.
  */
 export function referrersInto(
-  index: Pick<NodeIndex, "referrersOf">,
+  referrers: ReadonlyMap<NodeId, readonly NodeId[]>,
   members: ReadonlySet<NodeId>,
 ): readonly NodeId[] {
-  return [...new Set([...members].flatMap((id) => index.referrersOf(id)))]
+  return [...new Set([...members].flatMap((id) => present(referrers.get(id), ASKED)))]
     .filter((id) => !members.has(id))
     .toSorted();
 }

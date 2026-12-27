@@ -1,7 +1,12 @@
 {
-  "reason": "Who refers to a node or to one under it is a field a view can name: one seeded field node, whose values the page reads off the graph by the reading trash.list already answers with (referrersInto, now in @kb/query for both). The kit gains what a view asks of such a field: its values, and that rows are not ordered by it.",
+  "reason": "Who refers to a node or to one under it is a field a view can name: one seeded field node, whose values the page reads off the graph by the reading trash.list already answers with (referrersInto, now in @kb/query for both). The kit gains what a view asks of such a field: its values, and that rows are not ordered by it. The reading takes what the index answered of all the nodes asked about, once, and refuses to answer of one nobody asked about.",
   "raise": {
-    "surface": { "@kb/query": 1, "@kb/ui-sdk": 3 },
-    "cli-closure": { "bytes": 278 }
+    "surface": {
+      "@kb/query": 1,
+      "@kb/ui-sdk": 3
+    },
+    "cli-closure": {
+      "bytes": 421
+    }
   }
 }
