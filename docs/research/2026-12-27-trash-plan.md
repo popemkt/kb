@@ -171,8 +171,9 @@ caller, and with Trash it would be a second meaning of delete. The answer's
 **What agents get.** Over MCP: `node_delete`, `node_restore`, `trash_list`.
 `node.purge` declares `approval: "required"`, and an MCP call never carries
 approval, so it is refused there. `node.batch` takes `node.delete` and
-`node.restore`, never `node.purge`. The purge does not run on the page's local
-copy, so it cannot enter the page's undo.
+`node.restore`, never `node.purge`. Neither the purge nor `trash.list` runs on the
+page's local copy: the purge cannot enter the page's undo, and what a person is shown
+before it is what the store holds.
 
 **Limits to state in `DESIGN.md`.** Who is calling is declared, not proven
 (GAP `01M413SP3QSSQJMKKDK3W3J6G8`), and an agent can still blank a node's
@@ -867,7 +868,9 @@ property test that `referrersOf` equals a plain scan; `seed.golden.jsonl`;
   `seen`; `kb rm --purge`, `kb trash empty`; the stale-view rule;
   `locations-fs/src/actions.ts`; MCP descriptions; `skills/kb/SKILL.md`.
 - `trash.list` takes `ids` and `olderThanDays`, and says of the items asked for
-  what a purge must carry (`seen`) and whether they can be deleted for good.
+  what a purge must carry (`seen`) and whether they can be deleted for good. It is
+  one of the server's actions from here on, beside `node.purge`
+  (`operations/src/{trash-list,node-purge}.ts`).
 - `WIRE_PROTOCOL` 17: a page and a server that do not agree on what a delete
   does would show a node in Trash that is gone, or offer an undo that is refused.
 - `made`: `model/src/node-like.ts`, and its callers

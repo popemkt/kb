@@ -55,7 +55,10 @@ function scrubbedEnv(): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(Bun.env).filter(([key]) => !key.startsWith("GIT_")));
 }
 
-/** Run git in the scratch repo, with `env` over the scrubbed environment. */
+/**
+ * Run git in the scratch repo, with `env` over the scrubbed environment. The
+ * driver it starts reads the day where this process does: `bun test` is in UTC.
+ */
 async function gitWith(
   env: Record<string, string>,
   ...args: string[]
@@ -64,7 +67,7 @@ async function gitWith(
     cwd: repo,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...scrubbedEnv(), GIT_CONFIG_NOSYSTEM: "1", HOME: repo, ...env },
+    env: { ...scrubbedEnv(), GIT_CONFIG_NOSYSTEM: "1", HOME: repo, TZ: "UTC", ...env },
   });
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
