@@ -2,7 +2,6 @@ import type { NodeIndex } from "@kb/query";
 import { seedRemovalNodes } from "@kb/seed";
 import { Clock, Effect, Random, Result } from "effect";
 import {
-  actorKind,
   currentIso,
   extensionNameOf,
   lockTxRefusal,
@@ -33,7 +32,7 @@ import {
   type StoreFingerprint,
   type TxRecord,
 } from "@kb/contracts";
-import { currentActingFamily, isInsideExtension, withoutActingFamily } from "./acting-family.ts";
+import { hasLiveHostGrant, inspectFrame, withoutAuthority } from "./acting-family.ts";
 import { CurrentCommitFrame, isRepeat } from "./commit-frame.ts";
 import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
@@ -116,62 +115,13 @@ export const reloadEffect = Effect.fn("kb.reload")(function* (
  * `checked` against the system-write rule; the owner's force (`forced`) and
  * kb's own code writing the schema it owns (`system`: a migration, a family
  * minting its nodes, a fixture) are not. Locks are enforced on every write
- * regardless of `systemWrites`, except the named host-only {@link LockBypassException} list.
+ * regardless of `systemWrites`, unless private host code supplies a live
+ * operation-specific {@link HostBypassGrant}.
  */
 type SystemWrites = "checked" | "forced" | "system";
 
-/**
- * The short, named, host-only list of operations that bypass per-node lock
- * checks at the single commit gate (DESIGN.md → Data model → Locks).
- * Unreachable from extensions, scripts, or reactions. Outside `persistAttempt`,
- * `copyStore` (`@kb/runtime`) and `kb merge-jsonl` (`@kb/cli`) are the only
- * whole-store file exceptions.
- */
-const LOCK_BYPASS_EXCEPTIONS = {
-  "store.restore":
-    "whole-store restore from a verified backup (store.restore and migration.rollback)",
-  "seed.reconcile":
-    "session-open seed reconciliation and value-shape migrations (reconcileSessionSchema)",
-  "views.migrate": "one-time migration of legacy view shapes to view nodes (views.migrate)",
-} as const;
-export type LockBypassException = keyof typeof LOCK_BYPASS_EXCEPTIONS;
-
-/**
- * Refuse a named host-only lock-bypass exception when invoked from an
- * extension, script, or reaction (or, for `seed.reconcile`, inside any action call).
- */
-export const lockBypassRefusal = Effect.fnUntraced(function* (
-  exception: LockBypassException,
-  call: RunningCall | null,
-): Effect.fn.Return<DomainError | null> {
-  if (exception === "seed.reconcile") {
-    return call === null
-      ? null
-      : domainError("forbidden", `${exception} is host-only and cannot run inside an action call`, {
-          rule: "lock_bypass",
-          exception,
-        });
-  }
-  const acting = yield* currentActingFamily;
-  const insideExt = yield* isInsideExtension;
-  const automatedActor =
-    call !== null &&
-    (actorKind(call.invocation.actor) === "reaction" ||
-      actorKind(call.invocation.actor) === "script");
-  if (acting !== null || insideExt || automatedActor) {
-    return domainError(
-      "forbidden",
-      `${exception} is a host-only operation and cannot be called from an extension, script, or reaction`,
-      { rule: "lock_bypass", exception },
-    );
-  }
-  return null;
-});
-
 export interface PersistOptions {
   readonly systemWrites?: SystemWrites;
-  /** Host-only exception from {@link LOCK_BYPASS_EXCEPTIONS}; never reachable from extensions. */
-  readonly lockBypass?: LockBypassException;
   /**
    * The state the commit lands on, or it fails `conflict` and writes
    * nothing (the store's conditional commit): for a write decided on a
@@ -308,28 +258,25 @@ function graphRefusal(
 
 /**
  * The single write gate: lock checks run on every commit regardless of
- * `systemWrites`, unless `lockBypass` names a host-only exception.
+ * `systemWrites`, unless private host code supplied a live operation-specific
+ * {@link HostBypassGrant}. Missing or revoked provenance never grants anything.
  */
 const writeGateRefusal = Effect.fnUntraced(function* (
   ctx: KbContext<NodeIndex>,
   tx: StoreTx,
   call: RunningCall | null,
-  { systemWrites = "checked", lockBypass }: PersistOptions,
+  { systemWrites = "checked" }: PersistOptions,
 ): Effect.fn.Return<DomainError | null> {
   const action = call === null ? {} : { action: call.invocation.id };
-  if (lockBypass !== undefined) {
-    const denied = yield* lockBypassRefusal(lockBypass, call);
-    if (denied !== null) return denied;
-  } else {
-    const acting = yield* currentActingFamily;
-    const insideExt = yield* isInsideExtension;
+  if (!(yield* hasLiveHostGrant)) {
+    const frame = yield* inspectFrame;
+    const acting = frame.kind === "live" ? frame.state.holder : null;
+    const directOrHost =
+      frame.kind === "live" &&
+      !frame.state.insideExtension &&
+      (frame.state.provenance === "direct" || frame.state.provenance === "host");
     const holds = holdsFor(acting);
-    const controlRefused = lockControlRefusal(
-      tx,
-      ctx.index,
-      { call, actingFamily: acting, insideExt },
-      holds,
-    );
+    const controlRefused = lockControlRefusal(tx, ctx.index, directOrHost, holds);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
@@ -381,7 +328,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     const writes = writesOf(tx, (id) => ctx.index.getNode(id));
     // The commit's guards decide about it as the call, at read scope and with no
     // acting family: a guard cannot write or claim the enclosing family's lock authority.
-    const outcome = yield* withoutActingFamily(
+    const outcome = yield* withoutAuthority(
       guardCommit(yield* CurrentInterception, {
         ctx,
         ...call,

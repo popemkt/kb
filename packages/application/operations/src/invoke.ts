@@ -42,7 +42,12 @@ import {
   sealedPart,
 } from "./interception.ts";
 import { CurrentCommitFrame, commitFrame, onceOnly } from "./commit-frame.ts";
-import { familyOfSource, stampHandler, withoutActingFamily } from "./acting-family.ts";
+import {
+  familyOfSource,
+  stampHandler,
+  tryPromiseInCurrentAsyncFrame,
+  withoutAuthority,
+} from "./acting-family.ts";
 import { callWithin, scriptRefusal } from "@kb/sandbox";
 import { fillFromSession, withContextHint } from "./context-fill.ts";
 /**
@@ -115,25 +120,15 @@ function dispatch<R>(
     return Effect.scoped(effect(asDeclaredInput(parsed))).pipe(Effect.mapError(mapHandlerError));
   }
   if (handler) {
-    return Effect.tryPromise({
-      try: () => handler(ctx, asDeclaredInput(parsed)),
-      catch: mapHandlerError,
-    });
+    return tryPromiseInCurrentAsyncFrame(
+      () => handler(ctx, asDeclaredInput(parsed)),
+      mapHandlerError,
+    );
   }
   return null;
 }
 
-/**
- * A result that does not match its own `outputSchema` is a broken contract on
- * kb's side, not a caller error: the manifest published that shape and a
- * surface is about to publish a success receipt claiming it. So the same
- * parser runs on the way out, and a mismatch becomes an `internal` failure
- * carrying the schema's issues — a typed receipt, never a throw across the
- * boundary.
- *
- * The parsed value is what the receipt carries. Parsing that did not decide
- * the output would be a check performed and then discarded.
- */
+/** Validate handler output against `outputSchema`; mismatches become `internal` DomainErrors. */
 const parseOutput = Effect.fnUntraced(function* (
   id: string,
   schema: ActionDefinition["outputSchema"],
@@ -315,7 +310,7 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const asRead =
     (as: ActionInvocation) =>
     <A, E, Env>(eff: Effect.Effect<A, E, Env>) =>
-      withoutActingFamily(eff.pipe(asCall(as, "read")));
+      withoutAuthority(eff.pipe(asCall(as, "read")));
   const invocation = yield* interceptInput(interception, { ctx, invocation: held, action }).pipe(
     Effect.flatMap(sealedPart),
     asRead(held),
@@ -344,6 +339,7 @@ const invokeCall = Effect.fn("kb.invoke")(function* <R>(
   const produced = yield* stampHandler(run, {
     write: entry.def.mode.kind === "write",
     family,
+    invocation,
     enteringScript: madeByScript(invocation) && (outer === null || !madeByScript(outer.invocation)),
   }).pipe(asCall(invocation, entry.def.mode.kind));
   const output = interceptOutput(interception, { ctx, invocation, action }, produced).pipe(

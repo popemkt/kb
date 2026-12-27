@@ -1,7 +1,8 @@
 {
-  "reason": "Private host-stamped acting-family authority (acting-family.ts), host-only lock-bypass list at the single persistAttempt gate, and before/after graph lock checks in @kb/model (isomorphic operations + model add 2,695 bytes to the page eager bundle).",
+  "reason": "Private host-stamped execution frame and operation-specific host bypass grants (acting-family.ts, seed-reconcile.ts; +1 net export on @kb/operations for reconcileSeedEffect and installAsyncFrameCarrier replacing storeRestoreEffect), single persistAttempt gate, and before/after graph lock checks in @kb/model.",
   "raise": {
-    "cli-closure": { "bytes": 5000, "modules": 1 },
-    "page-eager": { "bytes": 2695 }
+    "surface": { "@kb/operations": 1 },
+    "cli-closure": { "bytes": 7000, "modules": 2 },
+    "page-eager": { "bytes": 3496 }
   }
 }

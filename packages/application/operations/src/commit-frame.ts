@@ -16,7 +16,7 @@ import {
 } from "@kb/contracts";
 import { changedFields, type NodeWrite, typeRefsOf } from "@kb/model";
 import { sealedPart } from "./interception.ts";
-import { withoutActingFamily } from "./acting-family.ts";
+import { withoutAuthority } from "./acting-family.ts";
 import { budgeted, whyFailed } from "./listener-budget.ts";
 
 export const MAX_REACTION_DEPTH = 4;
@@ -138,7 +138,7 @@ export function commitFrame<R>(
               return Effect.succeed(
                 failed(id, "forbidden", `reaction ${listener.id} is no longer running`),
               );
-            return withoutActingFamily(
+            return withoutAuthority(
               invoke({
                 id,
                 input,
@@ -179,7 +179,7 @@ export function commitFrame<R>(
     if (failure !== null) yield* Effect.logWarning(`tx/after ${listener.id}: ${failure}`);
   });
 
-  const drain = withoutActingFamily(
+  const drain = withoutAuthority(
     Effect.gen(function* () {
       while (pending.length > 0) {
         const batch = pending.splice(0);

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { reconcileSessionSchema } from "./session-schema.ts";
 import { validateInstallLocks } from "./installed-extensions.ts";
 import { extensionStorageLayer } from "@kb/workspace-fs";
@@ -46,12 +47,19 @@ import { roleSelections, type ActionSchemaError, type DomainError } from "@kb/mo
 import {
   coreActions,
   coreExtension,
+  installAsyncFrameCarrier,
   interceptionFrom,
   reactionsFrom,
   invokeReceiptWith,
   invokeWith,
   type RegisteredAction,
 } from "@kb/operations";
+
+const asyncFrame = new AsyncLocalStorage<unknown>();
+installAsyncFrameCarrier({
+  run: (value, fn) => asyncFrame.run(value, fn),
+  get: () => asyncFrame.getStore(),
+});
 import { viewCatalogOf, type ViewCatalogOf } from "@kb/views";
 import {
   definePlugin,

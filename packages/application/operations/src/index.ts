@@ -38,6 +38,8 @@ export {
 } from "./render.ts";
 export { graphWritesLayer } from "./graph-writes.ts";
 export { noteStoreSynced, persistEffect, persistPlannedEffect, reloadEffect } from "./session.ts";
+export { reconcileSeedEffect } from "./seed-reconcile.ts";
+export { installAsyncFrameCarrier } from "./acting-family.ts";
 export { uiCaptureDef, uiNavigateDef, uiScreenDef, uiSelectDef } from "./ui.ts";
 export {
   MAX_CALL_DEPTH,
@@ -54,12 +56,7 @@ export { extensionInstallDef } from "./extension-install.ts";
 export { coreActions } from "./core-actions.ts";
 export { procedureListDef, procedureStatusDef, procedureStepDef } from "./procedure.ts";
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
-export {
-  storeBackupDef,
-  storeBackupsDef,
-  storeRestoreDef,
-  storeRestoreEffect,
-} from "./store-backup.ts";
+export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
 export { isomorphicActions } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";

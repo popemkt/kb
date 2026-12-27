@@ -1260,6 +1260,7 @@ const COVERED_WRITE_MODULES: Readonly<Record<string, readonly string[]>> = {
   "packages/application/operations/src/node-add-tree.ts": ["import-outline", "paste"],
   "packages/application/operations/src/node-batch.ts": ["cli", "page"],
   "packages/application/operations/src/node-put-back.ts": ["undo"],
+  "packages/application/operations/src/seed-reconcile.ts": ["seed-reconcile"],
   "packages/application/operations/src/store-backup.ts": [
     "store-restore",
     "store-restore-from-ext",
@@ -1321,7 +1322,7 @@ const COVERED_CORE_WRITE_ACTIONS: Readonly<Record<string, string>> = {
 };
 
 const STORE_WRITE_CALL =
-  /\b(?:persistEffect|persistPlannedEffect|persistOwnWrite|createOwnStore)\s*\(|\.(?:commitEffect|fillEffect|writeHome)\s*\(|\bmergeNodeSets\s*\(/;
+  /\b(?:persistEffect|persistPlannedEffect|reconcileSeedEffect|createOwnStore)\s*\(|\.(?:commitEffect|fillEffect|writeHome)\s*\(|\bmergeNodeSets\s*\(/;
 
 const INFRA_EXEMPT = new Set([
   "packages/application/operations/src/session.ts",

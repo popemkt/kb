@@ -20,14 +20,8 @@ import {
   type KbContext,
   type StoreFingerprint,
 } from "@kb/contracts";
-import {
-  clockSampler,
-  type DomainError,
-  type KbNode,
-  type StoredGraph,
-  type StoreTx,
-} from "@kb/model";
-import { noteStoreSynced, persistEffect, persistPlannedEffect } from "@kb/operations";
+import { clockSampler, type DomainError, type KbNode } from "@kb/model";
+import { noteStoreSynced, persistEffect } from "@kb/operations";
 import { GraphIndex, type DerivedRef, type TextCandidates } from "@kb/query";
 import { StoreTxLog } from "@kb/tx-log";
 
@@ -85,21 +79,6 @@ function asOwnWrite<A>(
     Effect.provideService(KbStore, ctx.store),
     Effect.provideService(CurrentCall, null),
     Effect.provideService(TxOrigin, undefined),
-  );
-}
-
-/**
- * Commit what `plan` makes of the nodes `ctx`'s store holds as the commit
- * finds them, as kb's own write, planned again when the store moved first;
- * a plan answers null for nothing to write.
- */
-export function persistOwnWrite(
-  ctx: KbContext,
-  plan: (stored: StoredGraph) => Effect.Effect<StoreTx | null, DomainError>,
-): Effect.Effect<StoreTx | null, DomainError> {
-  return asOwnWrite(
-    ctx,
-    persistPlannedEffect(ctx, plan, { systemWrites: "system", lockBypass: "seed.reconcile" }),
   );
 }
 

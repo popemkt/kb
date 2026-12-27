@@ -15,7 +15,6 @@
 import { Effect, Schema } from "effect";
 import { z } from "zod";
 import {
-  CurrentCall,
   FamilyKernels,
   KbCtx,
   KbRoots,
@@ -48,8 +47,8 @@ import {
   type NodeId,
 } from "@kb/model";
 import { trustDigest } from "@kb/sandbox";
-import { withActingFamily } from "./acting-family.ts";
-import { lockBypassRefusal, persistPlannedEffect, reloadEffect } from "./session.ts";
+import { requireDirectBypass, withMigrationFamily } from "./acting-family.ts";
+import { persistPlannedEffect, reloadEffect } from "./session.ts";
 import { currentBackup, storeRestoreEffect } from "./store-backup.ts";
 
 /** What the digest of a plan covers; a change to it makes every preview stale. */
@@ -656,7 +655,7 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
   const ctx = yield* KbCtx;
   const now = yield* currentIso;
   let applied: { record: MigrationRecord; plan: Plan } | undefined;
-  yield* withActingFamily(
+  yield* withMigrationFamily(
     migration.owner,
     persistPlannedEffect(
       ctx,
@@ -681,7 +680,6 @@ export const migrationApplyEffect = Effect.fn("migration.apply")(function* (
       // Kb's own write: the plan may write a family's system nodes, and writes the record.
       { systemWrites: "system" },
     ),
-    { extensionFrame: false },
   );
   if (applied === undefined) return yield* domainError("internal", `${id} applied no plan`);
   return {
@@ -828,8 +826,7 @@ export const migrationRollbackEffect = Effect.fn("migration.rollback")(function*
   DomainError,
   KbCtx | KbStore | KbRoots | FamilyKernels
 > {
-  const denied = yield* lockBypassRefusal("store.restore", yield* CurrentCall);
-  if (denied !== null) return yield* denied;
+  yield* requireDirectBypass("store.restore");
   const id = input.migration;
   const migration = yield* migrationOf(id);
   const ctx = yield* KbCtx;

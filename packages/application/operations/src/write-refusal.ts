@@ -6,10 +6,8 @@
  * its details.
  */
 import type { NodeIndex } from "@kb/query";
-import type { RunningCall } from "@kb/contracts";
 import {
   SYSTEM_IDS,
-  actorKind,
   changedFields,
   extensionNameOf,
   isSysPrefixed,
@@ -37,7 +35,7 @@ export function holdsFor(actingFamily: string | null): HoldsLock {
   return (holder) => extensionNameOf(holder) === actingFamily;
 }
 
-/** Lock-definition fields on a `sys.tag.lock` node that rival extensions may never tamper with. */
+/** Lock-definition fields on a `sys.tag.lock` node that non-direct callers may never tamper with. */
 const LOCK_DEFINITION_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   SYSTEM_IDS.lockHolderField,
@@ -45,18 +43,6 @@ const LOCK_DEFINITION_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.lockFieldsField,
   SYSTEM_IDS.lockEditField,
 ]);
-
-/** Whether the commit runs inside an extension, migration, script, or reaction (not a direct surface call). */
-function isAutomatedLockCaller(
-  call: RunningCall | null,
-  actingFamily: string | null,
-  insideExt: boolean,
-): boolean {
-  if (actingFamily !== null || insideExt) return true;
-  if (call === null) return false;
-  const kind = actorKind(call.invocation.actor);
-  return kind === "reaction" || kind === "script";
-}
 
 type NodeReader = (id: NodeId) => KbNode | undefined;
 type OwnerReader = (id: NodeId) => NodeId | undefined;
@@ -241,18 +227,18 @@ function lockControlTxRefusal(
   return null;
 }
 
-/** Commit-time wrapper around {@link lockControlTxRefusal} using host-stamped authority. */
+/**
+ * Commit-time wrapper around {@link lockControlTxRefusal}.
+ * Any caller not positively known to be a direct person/owner surface or the
+ * host (`directOrHost === false`) is held to lock-control protection.
+ */
 export function lockControlRefusal(
   tx: StoreTx,
   index: NodeIndex,
-  caller: {
-    readonly call: RunningCall | null;
-    readonly actingFamily: string | null;
-    readonly insideExt: boolean;
-  },
+  directOrHost: boolean,
   holds: HoldsLock,
 ): ControlRefusal | null {
-  if (!isAutomatedLockCaller(caller.call, caller.actingFamily, caller.insideExt)) return null;
+  if (directOrHost) return null;
   return lockControlTxRefusal(tx, (id) => index.getNode(id), ownerOfFrom(index), holds);
 }
 

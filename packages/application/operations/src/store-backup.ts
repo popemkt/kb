@@ -9,7 +9,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
 import {
-  CurrentCall,
   KbCtx,
   KbRoots,
   KbStore,
@@ -26,7 +25,8 @@ import {
   type DomainError,
   type KbNode,
 } from "@kb/model";
-import { lockBypassRefusal, persistEffect } from "./session.ts";
+import { requireDirectBypass, withDirectHostGrant } from "./acting-family.ts";
+import { persistEffect } from "./session.ts";
 
 /** How many backups a machine keeps of a store whose `backups kept` is unset. */
 const DEFAULT_BACKUPS_KEPT = 3;
@@ -170,8 +170,7 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
   DomainError,
   KbCtx | KbStore | KbRoots
 > {
-  const denied = yield* lockBypassRefusal("store.restore", yield* CurrentCall);
-  if (denied !== null) return yield* denied;
+  yield* requireDirectBypass("store.restore");
   const ctx = yield* KbCtx;
   const roots = yield* KbRoots;
   const restored = (yield* roots.backups(ctx.root)).find((held) => held.id === input.backup);
@@ -191,12 +190,14 @@ export const storeRestoreEffect = Effect.fn("store.restore")(function* (input: {
   const expected = replaced.fingerprint;
   const tx = yield* roots.useBackup(replaced, (before) => {
     const planned = diffTx(before, nodes);
-    return persistEffect(ctx, planned, {
-      systemWrites: "system",
-      lockBypass: "store.restore",
-      expected,
-      putsBack: "state",
-    }).pipe(Effect.as(planned));
+    return withDirectHostGrant(
+      "store.restore",
+      persistEffect(ctx, planned, {
+        systemWrites: "system",
+        expected,
+        putsBack: "state",
+      }),
+    ).pipe(Effect.as(planned));
   });
   return {
     restored,

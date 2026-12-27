@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
 import {
-  CurrentCall,
   KbCtx,
   LegacyDocsViews,
   SessionSeed,
@@ -16,7 +15,8 @@ import {
   VIEWS_MIGRATION,
   type DomainError,
 } from "@kb/model";
-import { lockBypassRefusal, persistPlannedEffect } from "./session.ts";
+import { requireDirectBypass, withDirectHostGrant } from "./acting-family.ts";
+import { persistPlannedEffect } from "./session.ts";
 
 /**
  * The move to view nodes, run on purpose (DESIGN.md → Kinds, roles and
@@ -45,8 +45,7 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
   DomainError,
   KbCtx | KbStore | LegacyDocsViews | SessionSeed
 > {
-  const denied = yield* lockBypassRefusal("views.migrate", yield* CurrentCall);
-  if (denied !== null) return yield* denied;
+  yield* requireDirectBypass("views.migrate");
   const ctx = yield* KbCtx;
   const legacy = yield* LegacyDocsViews;
   const files = yield* legacy.read;
@@ -57,15 +56,20 @@ export const viewsMigrateEffect = Effect.fn("views.migrate")(function* (): Effec
     retirements: seed.retired,
     seededText: (id: string) => seed.nodes.find((node) => node.id === id)?.text,
   };
-  const planned = yield* persistPlannedEffect(
-    ctx,
-    (stored) => {
-      const before = [...stored.values()];
-      const migration = migrateToViewNodes(before, options);
-      const tx = migration.changed ? diffTx(before, migration.nodes) : { upserts: [], deletes: [] };
-      return Effect.succeed({ ...tx, migration });
-    },
-    { systemWrites: "system", lockBypass: "views.migrate" },
+  const planned = yield* withDirectHostGrant(
+    "views.migrate",
+    persistPlannedEffect(
+      ctx,
+      (stored) => {
+        const before = [...stored.values()];
+        const migration = migrateToViewNodes(before, options);
+        const tx = migration.changed
+          ? diffTx(before, migration.nodes)
+          : { upserts: [], deletes: [] };
+        return Effect.succeed({ ...tx, migration });
+      },
+      { systemWrites: "system" },
+    ),
   );
   const { migration } = present(planned, "the migration always reports its plan");
   // Only once the nodes are committed: a spec file is never removed before its view node exists.
