@@ -283,15 +283,20 @@ function changedFieldSet(before: ReadonlySet<NodeId>, next: ReadonlySet<NodeId>)
   return null;
 }
 
-/** Combine two lock lists without duplicates, preserving order. */
+function lockPolicyKey(lock: Lock): string {
+  return `${lock.id}\0${lock.holder}\0${lock.keeps.join(",")}\0${lock.fields.join(",")}`;
+}
+
+/** Combine two lock lists without exact-policy duplicates, preserving order. */
 function unionLocks(first: readonly Lock[], second: readonly Lock[]): Lock[] {
   if (second.length === 0) return [...first];
   if (first.length === 0) return [...second];
-  const seen = new Set(first.map((lock) => lock.id));
+  const seen = new Set(first.map(lockPolicyKey));
   const out = [...first];
   for (const lock of second) {
-    if (!seen.has(lock.id)) {
-      seen.add(lock.id);
+    const key = lockPolicyKey(lock);
+    if (!seen.has(key)) {
+      seen.add(key);
       out.push(lock);
     }
   }
@@ -597,10 +602,13 @@ function existingNodeRefusal(
 
   const fieldsLock = allLocks.find((lock) => lock.keeps.includes("fields") && !holds(lock.holder));
   if (fieldsLock !== undefined) {
-    const diff = changedFieldSet(
-      carriedFieldsOf(before, delta.nodeOf),
-      carriedFieldsOf(next, delta.afterNodeOf),
-    );
+    // Additive template slots added to `before`'s existing tags in this same
+    // transaction are allowed schema growth, not an instance field-set edit.
+    const beforeCarried = carriedFieldsOf(before, delta.nodeOf);
+    for (const field of templateFieldsOf(typeRefsOf(before), delta.afterNodeOf)) {
+      if (!IGNORED_LOCK_FIELDS.has(field)) beforeCarried.add(field);
+    }
+    const diff = changedFieldSet(beforeCarried, carriedFieldsOf(next, delta.afterNodeOf));
     if (diff !== null) return refusalFor(next.id, fieldsLock, "fields", delta.nodeOf, diff);
   }
 

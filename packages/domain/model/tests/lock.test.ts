@@ -738,6 +738,90 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       { rule: "kept", id: newRec.id, part: "tags", holder: KITTY },
     );
   });
+
+  test("adding a template slot and editing an instance title in one batch is allowed", () => {
+    const fieldsLock = lockNode("sys.lock.kitty.shape", KITTY, ["fields"]);
+    const fAmount = node("f.amount", "Amount");
+    const fNotes = node("f.notes", "Notes");
+    const fExtra = node("f.extra", "Extra");
+    const tag = node("tag.item", "Item", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }],
+      [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: fAmount.id }],
+      [SYSTEM_IDS.locksTaggedField]: [{ t: "ref", v: fieldsLock.id }],
+    });
+    const item = node("n.item", "Original title", {
+      [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
+      [fAmount.id]: [{ t: "num", v: 10 }],
+    });
+    const nodeOf = graph(node(KITTY, "Kitty"), fieldsLock, fAmount, fNotes, fExtra, tag, item);
+
+    const grownTag: KbNode = {
+      ...tag,
+      props: {
+        ...tag.props,
+        [SYSTEM_IDS.fieldsField]: [
+          { t: "ref", v: fAmount.id },
+          { t: "ref", v: fNotes.id },
+        ],
+      },
+    };
+
+    // Adding a template slot and renaming an instance in one batch passes.
+    expect(
+      lockTxRefusal(
+        { upserts: [grownTag, { ...item, text: "Renamed title" }], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+
+    // Filling the newly added template slot in the same batch also passes.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [
+            grownTag,
+            {
+              ...item,
+              text: "Renamed title",
+              props: { ...item.props, [fNotes.id]: [{ t: "str", v: "memo" }] },
+            },
+          ],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toBeNull();
+
+    // Adding an untemplated field on the instance in the same batch is still refused.
+    expect(
+      lockTxRefusal(
+        {
+          upserts: [
+            grownTag,
+            {
+              ...item,
+              props: { ...item.props, [fExtra.id]: [{ t: "str", v: "sneaky" }] },
+            },
+          ],
+          deletes: [],
+        },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: item.id, part: "fields", field: fExtra.id });
+
+    // Tightening a lock node's own policy in the same batch is evaluated on both sides.
+    const widenedLock = lockNode(fieldsLock.id, KITTY, ["fields", "node"]);
+    expect(
+      lockTxRefusal(
+        { upserts: [widenedLock, { ...item, text: "Renamed while tightening" }], deletes: [] },
+        nodeOf,
+        PERSON,
+      ),
+    ).toMatchObject({ rule: "kept", id: item.id, part: "text", holder: KITTY });
+  });
 });
 
 describe("kept WriteRefusal wording and schema", () => {
