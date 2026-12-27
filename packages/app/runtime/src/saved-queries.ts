@@ -31,7 +31,6 @@ export function savedQueryNodes(saved: readonly SavedQuery[]): KbNode[] {
 }
 
 /** Read the saved query files as they stand into the graph `ctx` answers over, beside its store's nodes. */
-// GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]
 export const holdSavedQueries = Effect.fn("kb.holdSavedQueries")(function* (
   ctx: KbContext,
 ): Effect.fn.Return<void, DomainError, SavedQueries> {

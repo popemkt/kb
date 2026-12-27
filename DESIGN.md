@@ -1218,9 +1218,9 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
      never searched: a query's other strings, a query that does not
      parse and a filter for words point at nothing. A node kb ships is no
      exception: `sys.f.type` lists the queries that read a node's tags,
-     which are what a change to it would reach. A saved query file is a
-     referrer only where it is a node, under a host
-     (GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]). So a query that asks what links
+     which are what a change to it would reach. A saved query file is a node
+     of every session's graph ([Query layer](#query-layer-horizontal)), and
+     so a referrer as a stored one is. So a query that asks what links
      to a node is one of its own answers, with every other stored query, lens
      and view that names the node (a view focused on it is one by its ref).
      `kb query`, a generated page, a graph lens and an ontology give that
@@ -2918,14 +2918,14 @@ writes — so `LogAdapter` carries the one line that injects each (a line off th
 file / a row out of the table; a chmod / an aborting trigger), the way `s1`
 left the mid-write abort in the sqlite package.
 
-**Saved queries are a logged transaction.** `savedQueryNodes()` materialises
-`.kb/queries/*.edn` as `sys.query.*` nodes that answer queries and never reach
-the store. They used to be handed to the hub once at construction and never
+**Saved queries are a logged transaction.** The saved query files a session
+holds as nodes ([Query layer](#query-layer-horizontal)) never reach the store.
+They used to be handed to the hub once at construction and never
 appear in a frame, so a client catching up with `since` ended with a graph a
-fresh snapshot disagreed with. `SavedQuerySet` (`app/server`) owns the set now:
-`adopt` installs the first one (the snapshot carries it, so logging it would
-spend a rev saying what the client already has) and `sync` diffs and appends
-with `origin: "virtual"`. `.kb/queries/` is watched with the same
+fresh snapshot disagreed with. `SavedQuerySet` (`app/server`) records them now:
+it starts from what the session was opened with (the snapshot carries it, so
+logging it would spend a rev saying what the client already has), and `sync`
+diffs and appends with `origin: "virtual"`. `.kb/queries/` is watched with the same
 `directorySignals` the store's `changes` is built on, and ingested through the
 same lane. One path to a client, whatever a node's provenance.
 
@@ -3396,6 +3396,14 @@ same lane. One path to a client, whatever a node's provenance.
   The tool stays generic; repo-specific
   queries travel with the repo's data dir. Any repo adopting `kb` brings its
   own `.kb/queries/`. Shell-script wrappers optional on top, zero baked-in.
+- **A saved query file is a node of the graph a session reads.** Opening a
+  session reads the root's files into the index, `sys.query.<name>` for each
+  under `sys.queries` (`holdSavedQueries` in `@kb/runtime`), as virtual nodes
+  that never reach the store. So `kb query`, `kb search` and `kb backlinks`
+  find a file, and what it names, whether a host answers or a one-shot
+  command does. A session that outlives a call reads the files again: `kb ui`
+  when their folder changes, `kb mcp` before each request. `@kb/client`
+  reads the store alone.
 - Built-in shorthands limited to structural ones: `kb backlinks <id>`,
   `kb children <id>`, `kb search <text>` — `kb search` delegates to the
   first-class `graph.search` action. The node index matches case-insensitive

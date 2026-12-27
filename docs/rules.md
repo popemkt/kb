@@ -592,15 +592,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYMXMMZC9S8GS00CE6DFB`
 
-### GAP: a saved query file is a node only while a host serves the store
-
-- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
-- **current** — `savedQueryNodes` makes each file a node of the host's index (`sys.query.<name>`). A one-shot command opens the store with no such node, so it lists no saved query file among the references of what the file names.
-- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
-- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
-- **rule** — Hosts are accelerators: the store is the truth
-- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
-
 ### GAP: a seeded tag or field takes a description only with force
 
 - **expected** — A description is a setting any node takes, a seeded tag's or field's included: a person describes a family's tag and its hint shows in the tag picker, without force, and takes it back.
@@ -2599,6 +2590,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — After /indent or /outdent, ⌘Z while still typing in the row does not undo the indent; the person has to leave the row first. Tab-indent while editing has the same limit today.
 - **closes** — The page editor (outline.store.ts, WP-4's file in the 2026-11-20 parity work) keeps the active row's text history across a re-key of its instance, or the text host falls through to PageWrites.undo/redo when its history is empty, with the editor following the row to its new instance.
 - **node** — `01M7X9MKS1DM5JEAR2DRWS7KT6`
+
+### GAP: a saved query file is a node only while a host serves the store
+
+- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
+- **current** — Fixed: opening a session reads the files into its graph (`holdSavedQueries`), a one-shot command included, and `kb mcp` reads them again before each request. The surface contract asks every surface who refers to what a file names.
+- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
+- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
+- **rule** — Hosts are accelerators: the store is the truth
+- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
 
 ### GAP: a seeded default the owner deletes comes back on the next open
 

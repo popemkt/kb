@@ -24,7 +24,6 @@ import {
   bunFileSystemLayer,
   sessionRegistry,
   childProcessEnv,
-  holdSavedQueries,
   openKbScoped,
   registerOpenedRoot,
   savedQueryNodes,
@@ -36,7 +35,6 @@ import {
   codeTrustLayer,
   currentCache,
   queriesDir,
-  savedQueriesLayer,
   writeUiPresence,
 } from "@kb/workspace-fs";
 import { ensureUiBuilt, type UiBuildError, type UiEnsureResult } from "./build.ts";
@@ -620,7 +618,6 @@ const startUiIn = Effect.fn("kb.startUiIn")(function* (
   yield* identityLoaded(kernel, opts.identity ?? []);
   const observation = yield* observeExtensions(ctx, hosted, hub);
   yield* Scope.addFinalizer(lifetime, Effect.sync(observation.unsubscribe));
-  yield* holdSavedQueries(ctx).pipe(Effect.provide(savedQueriesLayer(opts.root)));
   const queries = new SavedQuerySet(ctx);
 
   const layer = serverRuntimeLayer(ctx, hub.screens, hosted);

@@ -9,8 +9,9 @@ import type { FileSystem } from "effect/FileSystem";
 import { legacyViewShapes, type DomainError, type KbNode, type SeedRetirement } from "@kb/model";
 import { derivedWith, type TextCandidates } from "@kb/query";
 import type { KbContext } from "@kb/contracts";
-import { readLegacyDocsViews } from "@kb/workspace-fs";
+import { readLegacyDocsViews, savedQueriesLayer } from "@kb/workspace-fs";
 import { sessionOver } from "./own-write.ts";
+import { holdSavedQueries } from "./saved-queries.ts";
 import { reconcileSessionSchema, sessionSeed } from "./session-schema.ts";
 import { selectStore } from "./store-selection.ts";
 
@@ -39,7 +40,9 @@ const reportLegacyViews = Effect.fn("kb.open.legacyViews")(function* (
 });
 
 /**
- * Open a session over the root's store.
+ * Open a session over the root's store, its graph holding the saved query
+ * files beside the store's nodes. A session that outlives a call reads them
+ * again itself (`holdSavedQueries`).
  *
  * Opening is a read. It writes only when a real migration runs — the
  * system seed adds or retires nodes, a field-type value or a legacy date
@@ -75,6 +78,7 @@ export const openKbEffect = Effect.fn("kb.open")(function* (
           textCandidates,
         );
         yield* reconcileSessionSchema(ctx);
+        yield* holdSavedQueries(ctx).pipe(Effect.provide(savedQueriesLayer(root)));
         yield* reportLegacyViews(root, ctx.nodes, sessionSeed(ctx).retired);
         return ctx;
       }),

@@ -248,8 +248,8 @@ it. It counts:
 - **an id written inside a stored query, a lens or a view's filter.** Nothing
   reads these today, so a node only a saved view names looks unused. One new
   core carrier reads them. Saved query files (`.kb/queries/*.edn`) are nodes
-  only under a host, so one-shot commands read them through the `SavedQueries`
-  service, and both modes give one answer.
+  of every session's graph, read through the `SavedQueries` service as it
+  opens, so a one-shot command and a host give one answer.
 
 It leaves out being someone's child, and values of a field marked `sys.f.weak`.
 
