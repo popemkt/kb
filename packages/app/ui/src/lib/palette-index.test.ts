@@ -3,7 +3,7 @@ import { bundledSeed } from "@kb/bundled";
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import { SYSTEM_IDS } from "@kb/model";
 import type { WireNode } from "@kb/contracts";
-import type { OutlineNode } from "@kb/ui-sdk";
+import { type OutlineNode, schemaOf } from "@kb/ui-sdk";
 import { NODE_NAMES } from "@/fixtures/node-names";
 import {
   browsePalette,
@@ -250,11 +250,15 @@ describe("palette index", () => {
       },
     });
     const recent = Array.from({ length: 10 }, (_, i) => node(`n.${i}`, `Recent ${i}`));
-    const index = buildPaletteIndex([
+    const nodes = [
       ...recent,
       ...Array.from({ length: 30 }, (_, i) => node(`sys.cmd.${i}`, `Command ${i}`, COMMAND)),
       counting(node("n.other", "Check up with Rob")),
-    ]);
+    ];
+    // The page has the rows of a snapshot before a palette opens on it.
+    schemaOf({ wireNodes: nodes });
+    named = 0;
+    const index = buildPaletteIndex(nodes);
     const lead = { id: "menu", label: "Commands for Today…" };
     const ids = browsePalette(index, ["n.gone", ...recent.map(({ id }) => id)], [lead]).map(
       ({ id }) => id,

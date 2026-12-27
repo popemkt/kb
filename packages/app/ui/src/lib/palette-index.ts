@@ -6,16 +6,7 @@
  */
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import type { WireNode } from "@kb/contracts";
-import {
-  descriptionOf,
-  isSysPrefixed,
-  nodeTitleOf,
-  plainWords,
-  SYSTEM_IDS,
-  trashedIn,
-  type ViewHostOf,
-  viewHostsOf,
-} from "@kb/model";
+import { descriptionOf, isSysPrefixed, nodeTitleOf, plainWords, SYSTEM_IDS } from "@kb/model";
 import {
   type NodeMap,
   orderCandidates,
@@ -23,7 +14,10 @@ import {
   type PickerRow,
   pickerRows,
   placeOf,
+  schemaOf,
   schemaZoomKind,
+  trashedOf,
+  viewHostsIn,
 } from "@kb/ui-sdk";
 
 /** What the palette offers, which is nothing in Trash: commands, then every other node. */
@@ -66,18 +60,17 @@ const lastEditedFirst = (a: WireNode, b: WireNode): number =>
 export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const nodeOf = (id: string) => byId.get(id);
+  const schema = schemaOf({ wireNodes: nodes });
+  const trashed = trashedOf(schema);
+  const hostOf = viewHostsIn(schema);
   const commands: WireNode[] = [];
   const own: WireNode[] = [];
   const system: WireNode[] = [];
-  const trashed = trashedIn(byId);
   for (const node of nodes) {
     if (trashed.has(node.id)) continue;
     if (!isCommandNode(node)) (isSysPrefixed(node.id) ? system : own).push(node);
     else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
   }
-  // Who names a view node is read off the whole graph, only when a view node is named by it.
-  const hosts = once(() => viewHostsOf(nodes));
-  const hostOf: ViewHostOf = (view) => hosts()(view);
   const words = (text: string) => plainWords(text, nodeOf);
   const offered = (node: WireNode): PickerCandidate => {
     const title = nodeTitleOf(node.id, node, nodeOf, hostOf);

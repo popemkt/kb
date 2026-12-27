@@ -1663,10 +1663,13 @@ and whatever names it still finds it.
   (`AskedQuery.shown`, `graph.query`'s `shown`), as `kb`'s own lists and a
   routine's do.
 - **A list read by code leaves it out where it is made**, from one reading of
-  what is in Trash per version of the graph: `NodeIndex.trashed` for a host,
-  `trashedOf` beside the page's schema (`liveRows`, `rowsOfKind`). The model's
-  scans leave it out for every caller: `nodesOfKind`, an ontology's members,
-  the nodes a graph draws (`visibleNodes`), a canvas's comment threads.
+  what is in Trash, which stands until a write can have put a node there or
+  taken one out (`movesTrash`): `NodeIndex.trashed` for a host, and for the
+  page its rows' own (`GraphRows.trashed`, which `trashedOf`, `liveRows` and
+  `rowsOfKind` read). The nodes a graph draws (`visibleNodes`) are given it. A
+  scan that walks a whole graph as a plain map reads Trash in that walk
+  (`trashedIn`), so it leaves it out for every caller: `nodesOfKind`, an
+  ontology's members, a canvas's comment threads and what the checks read.
 - **Search leaves it out before its limit**, so what is in Trash takes no
   place of a hit.
 - **A name means a live node first** (`meantBy`). One in Trash is meant only

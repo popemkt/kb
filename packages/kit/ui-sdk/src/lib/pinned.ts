@@ -76,7 +76,7 @@ export function listPinnedNavItems(nodes: NodeMap): PinnedNavItem[] {
   const trashed = trashedOf(nodes);
   return pinnedRefIds(nodes).flatMap((refId) => {
     const id = contextualTargetOf(nodeOf(refId));
-    if (id === null || trashed.has(id) || trashed.has(refId)) return [];
+    if (id === null || trashed.has(id)) return [];
     return [{ id, label: refName(id, nodeOf), state: refStateOf(id, nodeOf) }];
   });
 }

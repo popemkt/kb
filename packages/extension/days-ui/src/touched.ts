@@ -4,7 +4,8 @@
  * page's zone, without the store's scaffolding and what is in Trash.
  */
 import { DAYS_IDS, dayKeyAt, isDayKey, weekKey, yearKey } from "@kb/days";
-import { isScaffolding, trashedIn, type NodeLike } from "@kb/model";
+import { isScaffolding, type NodeLike } from "@kb/model";
+import { trashedOf } from "@kb/ui-sdk";
 
 /** The most "made or edited" rows a period's page lists. */
 const MOST_TOUCHED = 30;
@@ -53,7 +54,7 @@ export function touchedIn(
   zone: string,
 ): readonly string[] {
   const scaffold = scaffoldIds(nodes);
-  const trashed = trashedIn(nodes);
+  const trashed = trashedOf(nodes);
   return [...nodes.values()]
     .filter(
       (node) =>

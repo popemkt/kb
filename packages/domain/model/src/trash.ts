@@ -46,6 +46,20 @@ export function trashedIn(nodes: {
 }
 
 /**
+ * Whether a write to `written` can move what is in Trash, which was
+ * `trashed`: a node goes in or comes out by a write to one that is there, or
+ * by being made, since a parent there may list it before it is.
+ */
+export function movesTrash(
+  trashed: ReadonlyMap<NodeId, NodeId>,
+  { written, made }: { readonly written: Iterable<NodeId>; readonly made: boolean },
+): boolean {
+  if (made) return true;
+  for (const id of written) if (id === SYSTEM_IDS.trash || trashed.has(id)) return true;
+  return false;
+}
+
+/**
  * Those of `named`, the nodes that carry one name, that the name means: the
  * ones not in Trash, or all of them when every one is there. So a name a
  * person types is a live node's first, and still finds one in Trash.

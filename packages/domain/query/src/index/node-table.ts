@@ -1,5 +1,6 @@
 import {
   diffTx,
+  movesTrash,
   StoreState,
   SYSTEM_IDS,
   tagAncestors,
@@ -220,11 +221,8 @@ export class NodeTable implements NodeIndex {
     const chained = this.#chains.forget(touched);
     const keysWere = new Map(touched.map((id) => [id, this.#keysHeld(this.getNode(id))]));
 
-    // A node comes in or goes out by a write to one there, but for a new one its parent already lists.
-    if (
-      created.length > 0 ||
-      touched.some((id) => id === SYSTEM_IDS.trash || this.#trashed?.has(id) === true)
-    )
+    const trashed = this.#trashed;
+    if (trashed !== null && movesTrash(trashed, { written: touched, made: created.length > 0 }))
       this.#trashed = null;
     apply();
     this.#text.change(touched);

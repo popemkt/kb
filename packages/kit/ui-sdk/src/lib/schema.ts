@@ -81,20 +81,16 @@ export function schemaOfGraph(graph: ReadonlyMap<string, OutlineNode>): SchemaIn
   return graphRowsOf(graph) as unknown as SchemaIndex;
 }
 
-const trashedByRows = new WeakMap<ReadonlyMap<string, OutlineNode>, ReadonlyMap<string, string>>();
-
 /**
- * Every node of `nodes` that is in Trash, each with its root (`trashedIn`),
- * read once a version. A list code draws leaves them out, as the page's
- * queries do by themselves (DESIGN.md → Removal → Out of sight).
+ * Every node of `nodes` that is in Trash, each with its root: what a whole
+ * graph's rows hold of it (`GraphRows.trashed`), or read off a map that is
+ * no such rows. A list code draws leaves them out, as the page's queries do
+ * by themselves (DESIGN.md → Removal → Out of sight).
  */
-export function trashedOf(nodes: ReadonlyMap<string, OutlineNode>): ReadonlyMap<string, string> {
-  let trashed = trashedByRows.get(nodes);
-  if (trashed === undefined) {
-    trashed = trashedIn(nodes);
-    trashedByRows.set(nodes, trashed);
-  }
-  return trashed;
+export function trashedOf(
+  nodes: Parameters<typeof trashedIn>[0] & Partial<Pick<GraphRows, "trashed">>,
+): ReadonlyMap<string, string> {
+  return nodes.trashed?.() ?? trashedIn(nodes);
 }
 
 /** The rows of `nodes` that are not in Trash: what a list that walks them all is of. */

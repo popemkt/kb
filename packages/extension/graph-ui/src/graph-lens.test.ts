@@ -268,7 +268,7 @@ describe("extractLensGraph", () => {
       from: "field.depends",
       to: "n.c",
       kinds,
-      within: new Set(visibleNodes(nodes).map((n) => n.id)),
+      within: new Set(visibleNodes(nodes, { trashed: new Set() }).map((n) => n.id)),
     });
     expect(server.paths).not.toEqual([]);
     expect(new Set(traced.nodes.map((n) => n.id))).toEqual(
