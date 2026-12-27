@@ -489,16 +489,18 @@
   --kb-after-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z'/%3E%3C/svg%3E");
 }
 
-/* A mark after a name, in the name's ink: a link's, and that of a node in Trash. */
+/*
+ * A mark after a name, in the name's ink: a link's, and that of a node in
+ * Trash. It is drawn in the box of a no-break space, so a line never ends
+ * between the name and its mark, as it may before a box of its own.
+ */
 :is(.kb-md-link, [data-ref-state="trashed"])::after {
-  content: "";
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  margin-inline-start: 0.2em;
-  vertical-align: -0.05em;
+  content: "\00a0";
+  padding-inline-start: 0.75em;
+  /* The strike over that space is masked with the mark; its halo would cut it. */
+  text-shadow: none;
   background-color: currentColor;
-  mask: var(--kb-after-mark) center / contain no-repeat;
+  mask: var(--kb-after-mark) right center / 0.8em 0.8em no-repeat;
 }
 
 :is(.kb-md-ref, .kb-md-link)[href]:hover {
