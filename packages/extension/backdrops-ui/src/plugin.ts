@@ -189,6 +189,11 @@ const sceneFrame: Backdrop["presentation"] = {
   opacity: { subtle: 0.95, soft: 0.98, vivid: 1 },
 };
 
+/** Region-wide scenes keep the opacity of their material as the frame spans the page. */
+const region = { reach: "region" } as const;
+const regionGpuFrame = { ...gpuFrame, span: region };
+const regionSceneFrame = { ...sceneFrame, span: region };
+
 /** A cel-shaded sea under anime-game clouds. */
 const toonSea: Omit<Backdrop, "key"> = {
   presentation: sceneFrame,
@@ -218,7 +223,7 @@ const silk: Omit<Backdrop, "key"> = {
  * centred as a wider scroll region reveals more of the distant field.
  */
 const floatingGeometry: Omit<Backdrop, "key"> = {
-  presentation: { ...gpuFrame, span: { reach: "region" } },
+  presentation: regionGpuFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "glass spins" },
@@ -235,7 +240,7 @@ const floatingGeometry: Omit<Backdrop, "key"> = {
  * window's sides, the orbs placed from the content.
  */
 const gradientOrbs: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, span: { reach: "region" } },
+  presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "brush or tap either orb to press in its surface and bend the light" },
@@ -246,7 +251,7 @@ const gradientOrbs: Omit<Backdrop, "key"> = {
 };
 
 const glasshouse: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, space: 278, minSpace: 265, span: { reach: "region" } },
+  presentation: { ...regionSceneFrame, space: 278, minSpace: 265 },
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "approach the brass knob, then press the door to open or close it" },
@@ -257,7 +262,7 @@ const glasshouse: Omit<Backdrop, "key"> = {
 };
 
 const redString: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, span: { reach: "region" }, space: 304, minSpace: 292 },
+  presentation: { ...regionSceneFrame, space: 304, minSpace: 292 },
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "brush the silk to set it swaying" },
@@ -272,7 +277,7 @@ const redString: Omit<Backdrop, "key"> = {
  * smoke spans the scroll region, the medallion placed from the content.
  */
 const wolfMedallion: Omit<Backdrop, "key"> = {
-  presentation: { ...gpuFrame, span: { reach: "region" } },
+  presentation: regionGpuFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "the eyes glow as the cursor nears; moving it scatters embers" },
@@ -290,7 +295,7 @@ const wolfMedallion: Omit<Backdrop, "key"> = {
  * the scroll region, the knot of light placed from the content.
  */
 const lightTrails: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, span: { reach: "region" } },
+  presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "the trails burn brighter and lean toward the cursor" },
@@ -305,7 +310,7 @@ const lightTrails: Omit<Backdrop, "key"> = {
  * the instrument placed from the content.
  */
 const astral: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, span: { reach: "region" } },
+  presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "the light swings toward the cursor and nearby stars glint" },
@@ -324,7 +329,7 @@ const astral: Omit<Backdrop, "key"> = {
  * dissolving into the page by its own spray, so a wider window adds page.
  */
 const discField: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, span: { reach: "region" } },
+  presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "the view leans toward the cursor" },
@@ -339,7 +344,7 @@ const discField: Omit<Backdrop, "key"> = {
  * open ocean seamlessly while dissolving organically into the page ground.
  */
 const gliding: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, span: { reach: "region" } },
+  presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     {
@@ -356,7 +361,7 @@ const gliding: Omit<Backdrop, "key"> = {
  * Mountain and bioluminescent aquarium kiosk in stylized PBR + cel shading.
  */
 const ichiraku: Omit<Backdrop, "key"> = {
-  presentation: { ...sceneFrame, span: { reach: "region" } },
+  presentation: regionSceneFrame,
   budget: BACKDROP_BUDGETS.gpu,
   interactions: [
     { cue: "pointer", does: "the alley camera pans subtly toward the cursor" },
@@ -392,8 +397,7 @@ export const backdropsUiPlugin = definePlugin({
           BackdropPoint,
           provideBackdrop(RAIN_RELAY_BACKDROP, {
             presentation: {
-              ...sceneFrame,
-              span: { reach: "region" },
+              ...regionSceneFrame,
               space: 302,
               minSpace: 270,
               height: 326,
