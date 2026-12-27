@@ -113,3 +113,18 @@ function cycleAbove(
   }
   return undefined;
 }
+
+/**
+ * `from`, then each node above it, nearest first. A set edited by hand can
+ * hold a cycle, so the walk ends at a node it has passed.
+ */
+export function* walkUp(
+  from: NodeId | null | undefined,
+  parentOf: (id: NodeId) => NodeId | null | undefined,
+): IterableIterator<NodeId> {
+  const passed = new Set<NodeId>();
+  for (let at = from; at !== null && at !== undefined && !passed.has(at); at = parentOf(at)) {
+    passed.add(at);
+    yield at;
+  }
+}
