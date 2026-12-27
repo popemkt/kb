@@ -1561,7 +1561,7 @@ side's value so nothing is lost.
 | --------- | --------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- |
 | existence | the id is in the set                                                        | a side added or deleted it          | only a deletion can disagree — rule 1                                                        |
 | content   | everything but `id`, position and `updatedAt`: `text`, `props`, `createdAt` | its bytes differ from the base's    | the newer `updatedAt` wins; an equal stamp keeps ours and reports `modified-both-same-stamp` |
-| position  | the parent id and the rank, **one value**                                   | either part differs from the base's | ours, reported `modified-both-position`                                                      |
+| position  | the parent id, the rank and, in Trash, where it was before, **one value**   | any part differs from the base's    | ours, reported `modified-both-position`                                                      |
 
 A node's slot among its siblings is its rank, so a reorder, a reparent and a
 re-rank are all the one position concern: one side's reorder and the other
@@ -1600,6 +1600,39 @@ committed side reads back unchanged.
 Swapping ours and theirs changes nothing unless a conflict is reported:
 "ours" is only ever the tie-break of a reported conflict.
 
+#### Trash in a merge
+
+Each side's own outline says what is in [Trash](#removal) there, and the
+fields that say where a node was before go with its position: a node put in
+Trash on one side and edited on the other keeps both. Six rules hold beside
+the five above.
+
+1. **In Trash on both sides is no conflict.** The position is the one of the
+   later day. Of one day it is the greater by its bytes, whichever side has it.
+2. **In Trash and unchanged on one side, deleted for good on the other: gone.**
+3. **What one side deleted for good goes or comes back whole**, when the other
+   has it in Trash or took it out of there: the highest such node, and all
+   that was deleted under it. It comes back when a node of it entered or left
+   Trash on that other side, or lives by any other rule. One report,
+   `deleted-and-modified`, names the decision.
+4. **Work is never put in Trash without a word.** What one side made, wrote or
+   placed in a node the other put in Trash is in Trash with it. The node is
+   reported `deleted-and-modified`; for one the other side does not have in
+   Trash, the nearest above it that it does.
+5. **Gone by rule 2, but named by what the merge keeps**: it comes back by
+   rule 3, and is reported, when a node names it in a way the side that deleted
+   it does not hold. A reference that was there when it was deleted is not
+   asked about again. `writtenIn` (`@kb/model`) looks for the id as plain text:
+   in a text, in a value (so in a query too) and as a field in use, but not in
+   the value of a field that keeps nothing (`sys.f.weak`).
+6. **A root is in Trash since the day of the merge**, unless both sides had it
+   there and no side had a node of it outside: then since the later of their
+   days. So a branch merged late, and a node that comes back, do not say they
+   were in Trash while a side had them elsewhere or not at all. The day is
+   given to `mergeNodeSets`; the driver reads the clock. A root put in Trash
+   without saying where it was says where the other side has it, and what the
+   merge leaves outside Trash says nothing of it.
+
 ### Removal
 
 **Trash is a node.** Core seeds `sys.trash`, named Trash, at the top level,
@@ -1617,8 +1650,9 @@ values.
   (`sys.f.managedBy`): `sys.f.trash.at` (_in Trash since_), a day, since kb's
   dates are days; `sys.f.trash.from` (_was under_), the parent it left, where
   none beside a day means the top level; and `sys.f.trash.rank` (_was at_),
-  its [rank](#sibling-ranks) among its siblings there. `trashProvenanceOf`
-  reads the three as one. A root with no day, from a hand-edited file or an
+  its [rank](#sibling-ranks) among its siblings there. They go with its place
+  ([Trash in a merge](#trash-in-a-merge)). `trashProvenanceOf` reads the three
+  as one. A root with no day, from a hand-edited file or an
   older kb, does not say where it was.
 - **The commit says it, not the caller** (`withProvenance`, a step of
   `persistEffect`). It compares the graph before and after the write, so an

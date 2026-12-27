@@ -82,7 +82,7 @@ function placeSaidBy(
 }
 
 /** `provenance` as the values a root holds, which {@link trashProvenanceOf} reads back. */
-const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["props"] => ({
+export const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["props"] => ({
   [SYSTEM_IDS.trashAtField]: [{ t: "str", v: at }],
   ...(from === null ? {} : { [SYSTEM_IDS.trashFromField]: [{ t: "ref", v: from }] }),
   ...(rank === null ? {} : { [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] }),

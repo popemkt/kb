@@ -23,6 +23,8 @@ import { present } from "../src/present.ts";
 import { txIntegrityError } from "../src/tx.ts";
 
 const T0 = "2026-01-01T00:00:00.000Z";
+/** The day every merge here is made on: nothing here is in Trash, so it is written nowhere. */
+const TODAY = { year: 2026, month: 12, day: 27 };
 const STAMPS = ["2026-02-01T00:00:00.000Z", "2026-03-01T00:00:00.000Z"] as const;
 
 interface Draft {
@@ -186,7 +188,7 @@ const modified = (before: Draft | undefined, after: Draft | undefined) =>
   (before === undefined || before.text !== after.text || !samePosition(before, after));
 
 function merge(base: Store, ours: Store, theirs: Store): MergeResult {
-  return mergeNodeSets(toNodes(base), toNodes(ours), toNodes(theirs));
+  return mergeNodeSets(toNodes(base), toNodes(ours), toNodes(theirs), TODAY);
 }
 
 /** A merge result, read the way the survival property asks about it. */
