@@ -4375,7 +4375,9 @@ migration is for what a person wrote.
   label and its values before and after (none on the side where it has
   none). A value is the value the store holds, typed and by id
   (`PropValue`: the text is a `str`, a child a `ref`), and a reference
-  carries its target's name beside its id. A reading never reduces a value
+  carries its target's name beside its id. A field or a target with no node
+  in the store is named by its id, never by the word "deleted", which would
+  not say which one the plan is about. A reading never reduces a value
   to words, so two values that read alike (two nodes named Alex, the number
   3 and the text "3") stay two values for an agent as for a person. The
   node's timestamps are bookkeeping and are not parts. The reading is `@kb/model`'s `writeChange` over a `NodeWrite`, so

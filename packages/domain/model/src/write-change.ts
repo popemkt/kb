@@ -23,7 +23,7 @@ import { changedFields, type NodeWrite } from "./tx.ts";
 export const WRITE_KINDS = ["change", "create", "delete"] as const;
 type WriteKind = (typeof WRITE_KINDS)[number];
 
-/** One value a part holds: as the store holds it, and for a reference the name of the node it names. */
+/** One value a part holds: as the store holds it, and for a reference the name of the node it names, or its id with no such node. */
 interface WriteValue {
   readonly value: PropValue;
   readonly name?: string;
@@ -62,8 +62,11 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
   const node = after ?? before;
   if (node === undefined) throw new Error("a write names its node before or after");
   const lookup: Lookup = (id) => (id === node.id ? node : nodeOf(id));
+  // A plan is approved by what it says, so what has no node is named by its id: "deleted" would
+  // not say which, and reads as what the plan does.
+  const nameOf = (id: NodeId) => (lookup(id) === undefined ? id : refName(id, lookup));
   const valued = (value: PropValue): WriteValue =>
-    value.t === "ref" ? { value, name: refName(value.v, lookup) } : { value };
+    value.t === "ref" ? { value, name: nameOf(value.v) } : { value };
   const childrenOf = (held: KbNode | undefined) =>
     (held?.children ?? []).map((child) => valued({ t: "ref", v: child }));
   const kind: WriteKind =
@@ -75,7 +78,7 @@ export function writeChange(write: NodeWrite, nodeOf: Lookup): WriteChange {
   const fields = changedFields(before, after).map(
     (field): WritePart => ({
       part: field,
-      label: refName(field, lookup),
+      label: nameOf(field),
       before: (own(before?.props, field) ?? []).map(valued),
       after: (own(after?.props, field) ?? []).map(valued),
     }),
