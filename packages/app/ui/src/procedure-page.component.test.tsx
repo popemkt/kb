@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import type { ProcedureStatus } from "@kb/contracts";
+import { fixtureGraph } from "@/api/fixture-graph";
 import { ProcedurePage } from "@/components/procedure/procedure-page";
 import { useGraphStore } from "@/stores/graph.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
@@ -97,16 +98,50 @@ it("keeps a nested failure visible after refreshing progress and never repeats t
   expect(container.textContent).toContain("store moved");
   expect(invoke.mock.calls.filter((c) => c[0] === "procedure.step")).toHaveLength(1);
 });
-it("retains the result when its action advances the page's graph revision", async () => {
-  await show();
-  invoke.mockImplementation(async (id: string) => {
-    if (id !== "procedure.step") return success(id, status);
-    useGraphStore.setState((s) => ({ rev: s.rev + 1 }));
-    return success(id, { receipt: success("x.keep", { trial: "saved" }), status });
-  });
-  await click("Keep");
-  expect(container.textContent).toContain('"trial": "saved"');
-  expect(container.textContent).toContain("has not advanced");
+it("reads progress again once for a run of writes, retains the result, and holds no action for it", async () => {
+  vi.useFakeTimers();
+  try {
+    useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
+    await show();
+    const reads = () => invoke.mock.calls.filter(([id]) => id === "procedure.status").length;
+    const keep = () =>
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "Keep");
+    invoke.mockImplementation(async (id: string) =>
+      id === "procedure.step"
+        ? success(id, { receipt: success("x.keep", { trial: "saved" }), status })
+        : success(id, status),
+    );
+    await click("Keep");
+    // Read at first, and again as soon as the step was taken.
+    expect(reads()).toBe(2);
+    // What the step wrote reaches the page, and is read about a second later, slowly.
+    let finish: (value: unknown) => void = vi.fn();
+    invoke.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await act(async () => {
+      for (const [n, node] of fixtureGraph.nodes.slice(0, 5).entries())
+        useGraphStore.getState().applyTx([{ ...node, text: "kept" }], [], { rev: 2 + n });
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(reads()).toBe(3);
+    expect(keep()?.disabled).toBe(false);
+    expect(container.textContent).not.toContain("Reading progress");
+    await act(async () => finish(success("procedure.status", { ...status, title: "Read since" })));
+    expect(container.textContent).toContain("Read since");
+    expect(container.textContent).toContain('"trial": "saved"');
+    expect(container.textContent).toContain("has not advanced");
+    // A reading the person asks for holds them until it is there.
+    await click("Refresh status");
+    expect(keep()?.disabled).toBe(true);
+    await act(async () => finish(success("procedure.status", status)));
+    expect(keep()?.disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("ignores an old route's delayed status", async () => {
   let finish: (value: unknown) => void = vi.fn();

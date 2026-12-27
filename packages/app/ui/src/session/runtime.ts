@@ -48,6 +48,7 @@ import {
   failureText,
   isMissing,
 } from "@kb/ui-sdk";
+import { servedAsRead } from "@/lib/manifest";
 import { livePageCatalog } from "@/lib/view-catalog";
 import { BrowserStore, type LocalCommitChange } from "./browser-store";
 import { type Again, PushLane, type Push } from "./push-lane";
@@ -277,15 +278,10 @@ function requireSession(): BrowserSession {
  * The one ordered network lane for this tab's writes (DESIGN-UI.md → Replica
  * sync → Push lane). The server is handed the writes in the order the tab
  * committed them, so it judges each against the graph the person saw when
- * they made it. A receipt that confirms the write settles its hold. A read
- * that goes to the server takes a turn here too, and holds back what is
- * behind it. GAP [[01MAMJNZ7X9XQXAHETEQE4MZR8]]
+ * they made it. A receipt that confirms the write settles its hold.
  */
-function send(invocation: ActionRequest, hold?: Hold, again?: Again): Promise<ActionResponse> {
-  // GAP [[01MANR3W6CE90Y9A5KABVCQ772]]: a read only the server runs holds up what is behind it.
-  return hold === undefined
-    ? lane.push(invocation, { waits: false }).answer
-    : confirmed(lane.push(invocation, { waits: true, again }), hold);
+function send(invocation: ActionRequest, hold: Hold, again?: Again): Promise<ActionResponse> {
+  return confirmed(lane.push(invocation, { waits: true, again }), hold);
 }
 
 /** `push`'s answer, once its hold is settled by it, or dropped. */
@@ -604,9 +600,16 @@ export async function invokeSettled(
   return { receipt, settled, commits };
 }
 
-/** Run an action only the server can: it fails at once while the server is away. */
+/**
+ * Run an action only the server can: it fails at once while the server is
+ * away. The server's manifest says which of them only read, and so hold no
+ * write.
+ */
 function askServer(invocation: ActionRequest): Promise<ActionReceipt> {
-  return send(invocation).catch((error: unknown): ActionReceipt => {
+  const answer = servedAsRead(invocation.id)
+    ? lane.read(invocation)
+    : lane.push(invocation, { waits: false }).answer;
+  return answer.catch((error: unknown): ActionReceipt => {
     if (error instanceof Unreached) return failed(invocation.id, "internal", error.message);
     throw error;
   });

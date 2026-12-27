@@ -509,22 +509,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
 - **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
 
-### GAP: a read only the server runs holds up the saves behind it
-
-- **expected** — Writes go to the server one at a time, in the order a person made them. A read waits for the writes made before it, and nothing waits for a read.
-- **current** — The page sends every call that only the server can run through one lane, one at a time (packages/app/ui/src/session/runtime.ts, send): writes, and reads such as extension.list, the marketplace's list and migration.list.
-- **impact** — While a slow read runs (a marketplace fetch over the network), an edit made after it is drawn but not yet saved. The test of a late answer, settings-extensions' "an older report cannot replace a newer one", can only answer the older one first.
-- **closes** — A call says whether it writes (the action's mode, which the page has in its manifest). The lane keeps writes in order; a read is sent once the writes before it are answered and does not hold the lane, and its caller drops an answer older than one it has.
-- **node** — `01MANR3W6CE90Y9A5KABVCQ772`
-
-### GAP: a read that goes to the server holds back every write behind it
-
-- **expected** — A read sent to the server waits for the writes the tab committed before it and holds back nothing that follows it: the push lane orders the tab's writes.
-- **current** — Every action that runs on the server, reads included, takes a turn in the one lane, and the next is sent only once it is answered (send, packages/app/ui/src/session/runtime.ts). On each load location.list and two migration.list reads go ahead of what the landing asks.
-- **impact** — A slow read delays typed text and the landing. With migration.list slowed by 2.5 s, 4 of 4 loads at the root gave up on today after 4 s, and the landing's own request was never sent (measured 2026-12-25).
-- **closes** — A read waits for the lane's tail as it stands and does not become it. Proven by a runtime test in which a read that never answers holds back no later write, and a write before a read still reaches the server first.
-- **node** — `01MAMJNZ7X9XQXAHETEQE4MZR8`
-
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
 - **expected** — A ref value's bullet expands the target's children inline under the field, the way a reference row's bullet expands its target.
@@ -1633,6 +1617,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — the same query open in two panes shares row instances; keyboard navigation in query results goes to the main pane
 - **closes** — put the host in the query-row instance key
 - **node** — `01M411FPC839XBJJ873V1VYYYD`
+
+### GAP: reading the migrations costs the server the whole store, from every tab
+
+- **expected** — Reading the migrations costs what changed since they were last read, and tabs that ask at the same revision cost one reading.
+- **current** — Each migration.list, migration.plan and procedure.status of a migration builds the graph without the migrations' ledger again for each migration it plans (packages/application/operations/src/migration.ts, graphOf): one pass over every node, and a map of them all by id. On a sqlite store of 101,000 nodes with two migrations declared, migration.list took 115 ms (the median of 20, on a busy machine), against 8 ms for node.get; a map of that many ids alone takes about 43 ms to build. The page asks once the graph has settled, not on each write.
+- **impact** — The server computes on one thread, so each open tab holds up every other call for that long after a pause in the writes: a node.update sent beside a migration.list took 87 ms where it takes 12 ms alone.
+- **closes** — graphOf reads a node by id from the index, which has the map, and leaves the ledger's ids out on the way; the list builds its graph once for all the migrations it plans. An answer kept by the store's fingerprint would make it one reading for all tabs.
+- **node** — `01MAV475HEZWTYGT280S4WM9S5`
 
 ### GAP: Recent nodes are one browser's, not a person's
 

@@ -194,6 +194,16 @@ the document's editor make the edit again on it (`rebase`), and sends that in
 the refused write's place, before whatever is queued behind it
 (`session/document-write.ts`).
 
+A call only the server can run goes over the same lane. One that writes takes
+its turn there. One that only reads, as the server's manifest lists it, is
+asked once every write the tab committed before it is answered, so it sees
+them, and holds none: no write waits for its answer, and none is sent sooner,
+later or in other pieces for it. So text still being typed is not sent for a
+read, which waits for the pause the text waits for. Reads may be answered in
+another order than they were asked in, so whoever asks twice says which answer
+stands. An action the manifest does not list, or any before the page has read
+it, takes a write's turn.
+
 A write whose refusal stands is said once, as a change that was not saved,
 whether the server refused its push, whose hold is dropped, or the page
 refused it before (`sayRefused`). When it carried words, which nothing on the
@@ -227,19 +237,20 @@ run of a document's edits what the first of them was made from.
 **A server that is away.** An unreached write parks the lane
 (`session/push-lane.ts`). It stays at the head and what the person does next
 queues behind it in order, with no toast. The lane sends again when the live
-socket opens, or by itself after 500 ms, doubling to 10 s. Every sending of a
-write carries the same call id, so one the server had already is not
-committed twice (DESIGN.md → Action registry → A call that is repeated); its
-answer has no output, and the settled receipt keeps the tab's own. A write
-that was ever sent is never joined by a later keystroke, since the server may
-have it. One that was not still is, so a run of typing waits as one write. An
-action only the server can run does not wait: it fails at once with _kb is
-not reachable. Try again when it is back._, or, when kb had taken it and its
-answer was cut or came too late (504), with _kb did not finish answering, so
-this may have been done. Look before you do it again._ The writes that wait
-are in this tab's memory and nowhere else, as a refused text a toast holds
-is, so while there are any, closing or reloading the tab asks first (the
-browser's own question, `stores/connection.ts`).
+socket opens, or by itself after 500 ms, doubling to 10 s. What the page asks
+for as the socket opens goes behind the writes that waited. Every sending of a
+write carries the same call id, so one the server had already is not committed
+twice (DESIGN.md → Action registry → A call that is repeated); its answer has
+no output, and the settled receipt keeps the tab's own. A write that was ever
+sent is never joined by a later keystroke, since the server may have it. One
+that was not still is, so a run of typing waits as one write. An action only
+the server can run does not wait, whether it writes or reads: it fails at once
+with _kb is not reachable. Try again when it is back._, or, when kb had taken
+it and its answer was cut or came too late (504), with _kb did not finish
+answering, so this may have been done. Look before you do it again._ The
+writes that wait are in this tab's memory and nowhere else, as a refused text
+a toast holds is, so while there are any, closing or reloading the tab asks
+first (the browser's own question, `stores/connection.ts`).
 
 **What the table guarantees.**
 
@@ -539,14 +550,26 @@ be kept, never how it is sent.
 - **Asked again, when it failed.** What the page reads of what its server
   composed is one kind of reading (`stores/server-reading.ts`; an extension's
   page has it as `BrowserHost.serverReading`): the migrations, Settings'
-  report and marketplaces, the Atlas's and Backdrop Studio's reports, and the
-  browser halves of the families. It is asked again when the page reads the
-  manifest again. One that failed, because kb was away or a chunk did not
-  arrive, is also asked again when kb is back, which is what a waiting view
-  opens on: the live socket opening, or a moment later when it is open
-  already (`onReachable`, `stores/reload.ts`). What was read is not asked for
-  again, since a connection that only dropped moved nothing. One that fails
-  each time is asked once for each connection, not over and over.
+  report and marketplaces, the Atlas's and Backdrop Studio's reports, the
+  Locations section's list, and the browser halves of the families. It is
+  asked again when the page reads the manifest again. One that failed, because
+  kb was away or a chunk did not arrive, is also asked again when kb is back,
+  which is what a waiting view opens on: the live socket opening, or a moment
+  later when it is open already (`onReachable`, `stores/reload.ts`). What was
+  read is not asked for again, since a connection that only dropped moved
+  nothing. One that fails each time is asked once for each connection, not
+  over and over.
+- **Read of the graph, by the server.** What the page asks its server to read
+  of the graph, since only the server can (the migrations while any is
+  declared, a procedure's progress and its plan, and the actions an agent in
+  the browser is listed, which a guard may decide by graph data), is asked for
+  again once the graph the server holds has settled: a second after the last
+  change it committed, whoever wrote it, or every five seconds while the
+  changes never pause (`stores/graph-settled.ts`). It is never asked for on
+  each write, which would cost the server the whole reading for each one, from
+  every open tab, and each such reading waits for the one before it to end. A
+  write the server does not have yet, as one made while kb is away, asks for
+  nothing.
 
 ## SubscriptionHub — the "other apps can subscribe" layer
 
@@ -5994,8 +6017,10 @@ the settings. The record of why is
   and the same pending (`stores/migrations.store.ts`). It is read once
   the page has its manifest and when Extensions opens, and follows the
   server from then on ([Delivery](#delivery)). While any family declares a
-  migration, it is also read after each write, so a step taken on any
-  surface moves both. With none declared, a write costs no reading.
+  migration, it is also read as what the server reads of the graph is, so a
+  step taken on any surface moves both a second after the store's writes
+  pause, and within five while they do not. With none declared, a write
+  costs no reading.
 - **A link into a part lands on its section.** A Settings path with a
   `#<address>` scrolls that section or group into view and opens its
   fold. The Migrations line uses it, as does the banner's link to a
@@ -6088,9 +6113,12 @@ visit, before the backup is taken; once it is done, the Apply card does:
   shared text is cut to its last and first words around the change, with
   `…`.
 - **Read with the status.** The reading is read when the step that draws
-  it changes and when the store does, as the status is. While it is being
-  read the card says so; when it cannot be read it says why, and the
-  step's actions stay as they are. A plan with nothing in it says
+  it changes and when the graph has settled ([Delivery](#delivery)), as the
+  status is, which is also read as soon as a step was taken or a person asks.
+  Only a reading they asked for holds the step's actions until it is there: one
+  made because the graph settled changes what is drawn once it is read. Until
+  the plan is read the card says so; when it cannot be read it says why, and
+  the step's actions stay as they are. A plan with nothing in it says
   _Nothing to write_.
 - **At 360 px** a part's label sits above its before and after, and long
   text wraps anywhere rather than widening the card.

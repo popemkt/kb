@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionRequest } from "@kb/contracts";
 import type { ActionResponse } from "@/api/action";
@@ -30,7 +31,8 @@ function server() {
 }
 
 const write = (id: string, input: unknown = {}): ActionRequest => ({ id, input });
-const answerOf = async (push: Push) =>
+const done = (id: string): ActionResponse => ({ status: "succeeded", id, output: null, rev: 1 });
+const answerOf = async (push: Pick<Push, "answer">) =>
   push.answer.then(
     ({ status }) => status,
     (error: unknown) => (error instanceof Error ? error.message : "?"),
@@ -74,6 +76,42 @@ describe("the push lane over a server that goes away", () => {
     set("up");
     await vi.advanceTimersByTimeAsync(10_000);
     expect(lane.state()).toEqual({ waiting: 0, pace: "moving" });
+  });
+
+  it("takes calls again once the server is back, also while it is asking again already", async () => {
+    const answers: PromiseWithResolvers<ActionResponse>[] = [];
+    const asked: string[] = [];
+    const lane = new PushLane(
+      ({ id }) => {
+        asked.push(id);
+        const next = Promise.withResolvers<ActionResponse>();
+        answers.push(next);
+        return next.promise;
+      },
+      () => "call",
+    );
+    lane.push(write("a"), { waits: true });
+    answers[0]?.reject(new Unreached("refused"));
+    await vi.advanceTimersByTimeAsync(500);
+    // It asks again by itself, and has no answer yet: still parked, until it is told.
+    expect([asked, lane.state().pace]).toEqual([["a", "a"], "parked"]);
+    lane.resume();
+    expect(lane.state()).toEqual({ waiting: 1, pace: "catching-up" });
+    const read = answerOf({ answer: lane.read(write("read")) });
+    answers[1]?.resolve(done("a"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toEqual(["a", "a", "read"]);
+    answers[2]?.resolve(done("read"));
+    expect(await read).toBe("succeeded");
+    expect(lane.state()).toEqual({ waiting: 0, pace: "moving" });
+    // A server that was not back after all parks it again.
+    lane.push(write("b"), { waits: true });
+    answers[3]?.reject(new Unreached("refused"));
+    await vi.advanceTimersByTimeAsync(500);
+    lane.resume();
+    answers[4]?.reject(new Unreached("refused"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lane.state()).toEqual({ waiting: 1, pace: "parked" });
   });
 
   it("asks again under the same call id, so a write whose answer was lost commits once", async () => {
@@ -128,19 +166,24 @@ describe("the push lane over a server that goes away", () => {
     expect(await answerOf(lane.push(write("b"), { waits: true, again }))).toBe("failed");
   });
 
-  it("refuses at once what does not wait: asked alone, queued behind a write, or asked while parked", async () => {
-    const { lane, set, asked } = server();
-    const away = "kb is not reachable. Try again when it is back.";
-    set("down");
-    expect(await answerOf(lane.push(write("read"), { waits: false }))).toBe(away);
-    expect(lane.state()).toEqual({ waiting: 0, pace: "moving" });
-    lane.push(write("a"), { waits: true });
-    const queued = answerOf(lane.push(write("read"), { waits: false }));
-    expect(await queued).toBe(away);
-    expect(await answerOf(lane.push(write("read"), { waits: false }))).toBe(away);
-    expect(asked.map(({ id }) => id)).toEqual(["read", "a"]);
-    expect(lane.state()).toEqual({ waiting: 1, pace: "parked" });
-  });
+  it.each([
+    ["a write", (lane: PushLane) => lane.push(write("ask"), { waits: false }).answer],
+    ["a read", (lane: PushLane) => lane.read(write("ask"))],
+  ])(
+    "refuses at once %s that does not wait: asked alone, behind a write, or while parked",
+    async (_, ask) => {
+      const { lane, set, asked } = server();
+      const away = "kb is not reachable. Try again when it is back.";
+      set("down");
+      expect(await answerOf({ answer: ask(lane) })).toBe(away);
+      expect(lane.state()).toEqual({ waiting: 0, pace: "moving" });
+      lane.push(write("a"), { waits: true });
+      expect(await answerOf({ answer: ask(lane) })).toBe(away);
+      expect(await answerOf({ answer: ask(lane) })).toBe(away);
+      expect(asked.map(({ id }) => id)).toEqual(["ask", "a"]);
+      expect(lane.state()).toEqual({ waiting: 1, pace: "parked" });
+    },
+  );
 
   it("lets a keystroke join the last write that was never sent, and no other", async () => {
     const { lane, set, committed } = server();
@@ -167,5 +210,74 @@ describe("the push lane over a server that goes away", () => {
       ["text", "abc"],
       ["split", {}],
     ]);
+  });
+});
+
+/** What a person's page does, `after` ms from what it did before. */
+interface Step {
+  readonly does: "types" | "writes" | "reads";
+  readonly after: number;
+}
+
+/**
+ * The page's writes as a server that takes 40 ms for each got them, and when,
+ * with or without the reads among `steps`, none of which is ever answered.
+ * Each write carries the number of the step it holds the last of.
+ */
+async function writesOf(steps: readonly Step[], reading: boolean) {
+  const sent: (readonly [at: number, id: string, upTo: unknown])[] = [];
+  /** For each read asked: the last write made before it, and the last the server had answered. */
+  const seen: { readonly made: number; readonly held: number }[] = [];
+  const start = Date.now();
+  let held = -1;
+  const lane = new PushLane(
+    ({ id, input }) =>
+      id === "read"
+        ? new Promise(() => seen.push({ made: Number(input), held }))
+        : new Promise((resolve) => {
+            sent.push([Date.now() - start, id, input]);
+            setTimeout(() => {
+              held = Number(input);
+              resolve({ status: "succeeded", id, output: null, rev: held });
+            }, 40);
+          }),
+    () => "call",
+  );
+  let made = -1;
+  let typed: Push | undefined;
+  for (const [n, { does, after }] of steps.entries()) {
+    await vi.advanceTimersByTimeAsync(after);
+    if (does === "reads") {
+      if (reading) void lane.read(write("read", made));
+      continue;
+    }
+    made = n;
+    if (does === "writes") lane.push(write("write", n), { waits: true });
+    else if (typed !== undefined && lane.joinable(typed))
+      lane.rejoin(typed, write("text", n), LINGER);
+    else typed = lane.push(write("text", n), { waits: true, linger: LINGER });
+  }
+  await vi.advanceTimersByTimeAsync(10_000);
+  return { sent, seen };
+}
+
+describe("a read on the push lane", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("changes nothing of the writes, and is asked once those before it are answered", async () => {
+    const step = fc.record({
+      does: fc.constantFrom("types", "types", "writes", "reads"),
+      after: fc.constantFrom(0, 10, 60, 200, 300),
+    } as const);
+    await fc.assert(
+      fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 20 }), async (steps) => {
+        const { sent, seen } = await writesOf(steps, true);
+        expect(sent).toEqual((await writesOf(steps, false)).sent);
+        expect(seen).toHaveLength(steps.filter(({ does }) => does === "reads").length);
+        for (const { made, held } of seen) expect(held).toBeGreaterThanOrEqual(made);
+      }),
+      { numRuns: 200 },
+    );
   });
 });

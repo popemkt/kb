@@ -5,7 +5,11 @@ import { fixtureGraph } from "@/api/fixture-graph";
 import { useGraphStore } from "@/stores/graph.store";
 import { resetOutlineStore } from "@/test-support/outline-store";
 import { setPostAction } from "@/api/action";
-import { servedManifest } from "@/lib/manifest";
+import { Unreached } from "@/api/reach";
+import { loadManifest, servedManifest } from "@/lib/manifest";
+import { invoke, pushes, resetPushLaneForTests } from "@/session/runtime";
+import { onReachable } from "@/stores/reload";
+import { useUiStore } from "@/stores/ui.store";
 import { extensionRow } from "@kb/contracts";
 import { createLiveClient } from "./live";
 import { FakeWsSocket } from "@/test-support/ws";
@@ -110,6 +114,50 @@ describe("live wiring: a gap is caught up, a snapshot is the fallback", () => {
     } finally {
       client.disconnect();
       stopWatching();
+    }
+  });
+
+  it("has what waits for kb to be back asked again behind the writes that waited, not refused", async () => {
+    useGraphStore.getState().hydrateFromWire(structuredClone(fixtureGraph.nodes), 1, "api");
+    useUiStore.getState().setWsStatus("closed");
+    await loadManifest(
+      Promise.resolve({
+        manifest: {
+          actions: [
+            {
+              id: "x.list",
+              title: "List",
+              description: "",
+              mode: { kind: "read" },
+              decision: "allow",
+            },
+          ],
+          views: [],
+          extensions: [],
+        },
+      }),
+    );
+    const asked: string[] = [];
+    setPostAction(() => Promise.reject(new Unreached("away")));
+    await invoke("node.update", { id: "n.root-a", text: "written while kb was away" });
+    await until(() => pushes.state().pace === "parked");
+    const back = Promise.withResolvers<unknown>();
+    const stop = onReachable(() => back.resolve(invoke("x.list", {})));
+    const socket = new FakeWsSocket();
+    const client = createLiveClient({ url: "ws://test/ws", makeSocket: () => socket });
+    try {
+      setPostAction(async ({ id }) => {
+        asked.push(id);
+        return { status: "succeeded", id, output: {}, rev: 2 };
+      });
+      client.connect();
+      socket.accept();
+      expect(await back.promise).toMatchObject({ status: "succeeded" });
+      expect(asked).toEqual(["node.update", "x.list"]);
+    } finally {
+      stop();
+      client.disconnect();
+      resetPushLaneForTests();
     }
   });
 

@@ -36,6 +36,14 @@ export function servedManifest(): ServedManifest | null {
   return served;
 }
 
+/**
+ * Whether the server lists the action `id` as one that only reads. One it
+ * does not list, and any while no manifest was read, is taken for a write.
+ */
+export function servedAsRead(id: string): boolean {
+  return served?.actions?.find((action) => action.id === id)?.mode.kind === "read";
+}
+
 /** Called whenever the server's manifest is read again. */
 export function subscribeManifest(listener: () => void): () => void {
   listeners.add(listener);
