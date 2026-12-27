@@ -46,8 +46,10 @@ The build needs no npm package and no Capacitor CLI:
   next to the page at build time (`kbDesignSystem`).
 
 The debug APK is signed with the SDK's generated debug key, which is enough
-for `adb install`. Nothing here signs with anyone's account or publishes to
-a store. The Gradle project is not part of the Bun workspace
+for `adb install`. `bin/release-android` builds the published APK, signed with
+kb's own key; Nightly runs it when something the app is built from has
+changed ([`docs/ci.md`](../../docs/ci.md#the-apps)). Nothing is published to
+an app store. The Gradle project is not part of the Bun workspace
 (`packages/*/*`): `bun install`, `bun run verify` and Nx do not see it.
 Validate's `android` job runs the two commands above, in the same shell, on
 every change that reaches the app ([`docs/ci.md`](../../docs/ci.md)).
@@ -75,6 +77,24 @@ shared. The script's header lists what it does not reach yet.
 Nothing runs it on a schedule (GAP [[01M7YGA1ZSD4MARTYMA8K0KJVA]]).
 
 ## Install
+
+Open
+<https://github.com/popemkt/kb/releases/download/apps/kb.apk> on the phone
+and install the file, allowing installs from the browser when Android asks. A
+debug build has another key, so uninstall one first; that drops its queue and
+its pairings.
+
+From then on the app updates itself. Twice a day, on any network, it asks for
+a newer build and fetches it. Android wants your word for the first update
+(a notification, or **Update** under Stores, asks for it) and for the right to
+install apps. From Android 12 on, later ones install by themselves while the
+app is not on screen; before that, Android asks each time. **Stores** shows the
+version you have and checks at once. The rule it follows is in `DESIGN.md` →
+The apps update themselves.
+
+A published build reaches stores over HTTPS only.
+
+### A debug build
 
 1. On the phone, turn on Developer options, then **USB debugging** (or
    **Wireless debugging**).
@@ -200,7 +220,8 @@ only when Android names the referrer.
 | `delivery/` | The host client, the delivery decisions, `Notices`, and the WorkManager worker |
 | `share/` | The share-sheet receiver |
 | `shell/` | The activity and its two WebViews (Capacitor's for the shell's page, `StoreWebView` for a store's UI, with no bridge), `Routes` (which pane shows a URL: launch, links, back, offline), `Shell` (the page's moves over the core) and the `KbShell` plugin |
-| `device/` | The widget, the quick-settings tile and the delivery notifications |
+| `device/` | The widget, the quick-settings tile and the notifications |
+| `update/` | The app's own updates: the feed and what waits, the background worker, and handing an APK to Android |
 | `assets/public/` | The shell's page: Stores, Queue and Capture |
 
 The unit tests (`app/src/test`) run on the JVM, with no emulator. They cover:
@@ -212,6 +233,8 @@ The unit tests (`app/src/test`) run on the JVM, with no emulator. They cover:
   keeps (`CrashDisk`);
 - every delivery outcome, and what it notifies, against a scripted host;
 - the shell's routing and its page's moves;
+- the app's updates: what is fetched, what is refused, and what waits across
+  a restart. What Android does with the APK is not reached;
 - the real activity, Capacitor included, on Robolectric: a store's UI loads
   only in the WebView with no bridge, even where Capacitor falls back to an
   origin-wide interface.

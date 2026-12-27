@@ -19,12 +19,13 @@ import app.kb.capture.shell.ShellActivity
 /** What the app notifies about, each a channel the person can silence in Android's settings. */
 enum class Channel(val id: String, @StringRes val label: Int, @StringRes val about: Int, val importance: Int) {
     Delivery("delivery", R.string.channel_delivery, R.string.channel_delivery_description, NotificationManager.IMPORTANCE_DEFAULT),
+    Updates("updates", R.string.channel_updates, R.string.channel_updates_description, NotificationManager.IMPORTANCE_LOW),
 }
 
 /** Posts the app's local notifications, when the person allowed them. */
 class Notifier(private val context: Context) {
     /** Posts [title] and [text] in place of the last one with [id] on [channel]; a tap opens [tap]. */
-    fun post(channel: Channel, id: Int, title: String, text: String, tap: Intent) {
+    fun post(channel: Channel, id: Int, title: String, text: String, tap: Intent = page("kb://stores")) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

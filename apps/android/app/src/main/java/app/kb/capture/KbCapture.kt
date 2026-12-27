@@ -15,6 +15,9 @@ import app.kb.capture.queue.CaptureQueue
 import app.kb.capture.shell.Shell
 import app.kb.capture.storage.RealDisk
 import app.kb.capture.storage.fsyncDirectory
+import app.kb.capture.update.ApkInstaller
+import app.kb.capture.update.HttpFeed
+import app.kb.capture.update.Updates
 import java.io.File
 
 /**
@@ -31,7 +34,20 @@ class KbCapture : Application() {
     val notifier by lazy { Notifier(this) }
     val deliverer by lazy { Deliverer(queue, pairings, host, DeliveryNotices(notifier)) }
     val pairer by lazy { Pairer(queue, pairings, host) }
-    val shell by lazy { Shell(queue, pairings, pairer, deliverSoon = { DeliveryWorker.schedule(this) }, deviceName = Build.MODEL ?: "Android") }
+    val installer by lazy { ApkInstaller(this) }
+    val updates by lazy { Updates(File(filesDir, "updates"), BuildConfig.VERSION_CODE, BuildConfig.FEED.takeIf { it.isNotEmpty() }?.let { HttpFeed(it) }) }
+    val shell by lazy {
+        Shell(
+            queue,
+            pairings,
+            pairer,
+            deliverSoon = { DeliveryWorker.schedule(this) },
+            deviceName = Build.MODEL ?: "Android",
+            updates = updates,
+            install = installer::install,
+            version = BuildConfig.VERSION_NAME,
+        )
+    }
 
     companion object {
         fun of(context: Context): KbCapture = context.applicationContext as KbCapture

@@ -5,8 +5,11 @@ name: Validate Macs
 # and the hosts a nightly reaches first run Linux. A Mac takes a release only
 # when a person installs it there. It asks for one runner per nightly: the
 # Nix package, built from source, and the published bundle, met the way a
-# person meets it (bin/release-smoke). Why this comes after and not before:
-# docs/ci.md → What waits for a Mac.
+# person meets it (bin/release-smoke). That Mac then builds the desktop app
+# around the bundle it tested, since Electrobun builds for no other platform,
+# and the app is published for the installed ones to update themselves to
+# (bin/app-release). Why this comes after and not before: docs/ci.md → What
+# waits for a Mac.
 
 on:
   workflow_run:
@@ -43,7 +46,7 @@ jobs:
         run: |
           tag=$(gh release list --limit 30 --json tagName,publishedAt,isPrerelease |
             jq -r --arg since "$SINCE" '
-              map(select(.isPrerelease)) | max_by(.publishedAt) // empty |
+              map(select(.isPrerelease and (.tagName | startswith("v")))) | max_by(.publishedAt) // empty |
               select(.publishedAt >= $since) | .tagName')
           echo "${tag:-no nightly since ${SINCE:-ever}}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -78,3 +81,50 @@ jobs:
           gh release download "$TAG" --dir dist-release \
             --pattern "kb-${TAG#v}.tar.gz" --pattern "kb-${TAG#v}.tar.gz.sha256"
           nix develop -c bin/release-smoke "dist-release/kb-${TAG#v}.tar.gz"
+
+      # Only when kb itself passed: the app runs the bundle it carries.
+      - name: Build the desktop app
+        run: |
+          version=${TAG#v}
+          mkdir -p out
+          tar -xzf "dist-release/kb-$version.tar.gz" -C out
+          nix develop -c bin/release-desktop "$version"
+      - name: Upload the desktop app
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kb-desktop
+          path: out/kb-desktop-aarch64-darwin.tar.gz
+          if-no-files-found: error
+
+  # Apart from the job that builds it, so nothing that ran the build holds a
+  # token that writes releases.
+  desktop:
+    needs: [published, macs]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out the nightly's commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.published.outputs.tag }}
+          persist-credentials: false
+      - name: Download the desktop app
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kb-desktop
+          path: out
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: out/kb-desktop-aarch64-darwin.tar.gz
+      - name: Publish the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.published.outputs.tag }}
+        run: |
+          bin/app-release publish desktop-aarch64-darwin "${TAG#v}" "$(bin/app-release build)" \
+            out/kb-desktop-aarch64-darwin.tar.gz

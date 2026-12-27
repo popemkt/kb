@@ -1,0 +1,40 @@
+#!/bin/sh
+# Builds the desktop app to publish, for this machine's platform: Electrobun
+# builds for no other.
+#   bin/release-desktop <version>
+# carries the kb release out/kb-<version> (bin/release-bundle's, or a
+# published bundle unpacked there) and is stamped with its build number and
+# its feed (bin/app-release), so it updates itself. Packed as
+#   out/kb-desktop-<platform>.tar.gz
+# holding the app alone: kb.app on macOS, kb/ on Linux. The name has no
+# version because the app is published under one name, replaced each time.
+# Needs bun and installed deps.
+set -eu
+
+version=${1:?usage: bin/release-desktop <version>}
+kb=$(cd "$(dirname "$0")/.." && pwd)
+cd "$kb"
+platform=$(bin/release-platform)
+out="$kb/out/kb-desktop-$platform.tar.gz"
+desktop="$kb/packages/app/desktop"
+
+rm -rf "$desktop/artifacts" "$out"
+KB_DESKTOP_RELEASE=$(printf '{"version":"%s","build":%s,"feed":"%s"}' \
+  "$version" "$(bin/app-release build)" "$(bin/app-release feed "desktop-$platform")")
+export KB_DESKTOP_RELEASE
+(cd "$desktop" && bunx electrobun build --env=stable)
+
+# Electrobun leaves the app only inside its own zstd archive, which macOS's
+# tar does not read. gzip is what an installed app, and a person, unpack.
+set -- "$desktop"/artifacts/stable-*.tar.zst
+[ -f "$1" ] || {
+  echo "release-desktop: Electrobun left no app archive in $desktop/artifacts" >&2
+  exit 1
+}
+bun -e 'const [from, to] = process.argv.slice(1); await Bun.write(to, Bun.gzipSync(await Bun.zstdDecompress(await Bun.file(from).bytes())));' "$1" "$out"
+tar -tzf "$out" | grep -q '/app/kb/bin/kb$' || {
+  echo "release-desktop: Electrobun left kb-$version out of the app" >&2
+  rm -f "$out"
+  exit 1
+}
+echo "$out"

@@ -4,7 +4,10 @@ import app.kb.capture.delivery.Answer
 import app.kb.capture.delivery.Deliverer
 import app.kb.capture.delivery.Pairer
 import app.kb.capture.queue.Status
+import app.kb.capture.shell.AppView
 import app.kb.capture.shell.Shell
+import app.kb.capture.update.Updates
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,7 +20,31 @@ class ShellTest {
     private val pairings = newPairings(root)
     private val host = FakeHost()
     private var runs = 0
-    private val shell = Shell(queue, pairings, Pairer(queue, pairings, host), deliverSoon = { runs++ }, deviceName = "Pixel")
+    private val feed = FakeFeed()
+    private val installed = mutableListOf<String>()
+    private val shell =
+        Shell(
+            queue,
+            pairings,
+            Pairer(queue, pairings, host),
+            deliverSoon = { runs++ },
+            deviceName = "Pixel",
+            updates = Updates(File(root, "updates"), installed = 4, feed),
+            install = { installed += it.name },
+            version = "0.0.4",
+        )
+
+    @Test
+    fun `the page shows the app's version, and installs a newer one only when asked`() {
+        assertEquals(AppView("0.0.4", follows = true, waiting = null), shell.state().app)
+        shell.update()
+        feed.publish(5)
+        shell.checkUpdate()
+        assertEquals("0.0.5", shell.state().app.waiting)
+        assertEquals(emptyList<String>(), installed)
+        shell.update()
+        assertEquals(listOf("5-0.0.5.apk"), installed)
+    }
 
     @Test
     fun `pairing records the store as current, names the device, and starts delivery`() {

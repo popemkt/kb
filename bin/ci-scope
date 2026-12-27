@@ -14,8 +14,9 @@ set -eu
 
 # The Android app (apps/android), a Gradle project outside the workspace: its
 # own tree, the dev shell it builds in, the files its build reads from the
-# workspace (`../../` paths in app/build.gradle.kts), and this gate itself.
-android='^(apps/android/|nix/android-shell\.nix$|flake\.(nix|lock)$|packages/app/ui/src/design-system\.css$|bin/ci-scope$|\.github/workflows/validate\.yml$|\.github/actions/setup-android/)'
+# workspace (`../../` paths in app/build.gradle.kts), what it is published
+# with (bin/release-android, bin/app-release), and this gate itself.
+android='^(apps/android/|nix/android-shell\.nix$|flake\.(nix|lock)$|packages/app/ui/src/design-system\.css$|bin/(ci-scope|release-android|app-release)$|\.github/workflows/validate\.yml$|\.github/actions/setup-android/)'
 
 if [ "${1-}" = --inputs ]; then
   files=$(git ls-tree -r HEAD | INPUTS=$android awk -F '\t' '$2 ~ ENVIRON["INPUTS"]')

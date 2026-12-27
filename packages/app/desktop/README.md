@@ -6,7 +6,32 @@ a first version to try out and change. The plan it follows is
 `docs/research/2026-11-18-desktop-and-phone-apps.md` (branch
 `research/apps-raw-capture`).
 
-## Run it on a Mac (arm64)
+## Install it on a Mac (arm64)
+
+```sh
+curl -L https://github.com/popemkt/kb/releases/download/apps/kb-desktop-aarch64-darwin.tar.gz | tar -xz -C /Applications
+open /Applications/kb.app
+```
+
+This is the build of main's newest nightly that passed on a Mac (Validate
+Macs, `docs/ci.md`), carrying that nightly's kb. The app is not signed. macOS
+asks about an unsigned app only when a browser downloaded it, which `curl`
+is not.
+
+From then on it updates itself. It asks at launch and every six hours, and
+fetches a newer build in the background. The menu says where it stands:
+**Check for updates**, **Fetching an update…**, **kb is up to date** (choose
+it to ask again) or **Restart to update**. Quitting puts a waiting build in
+place too, for the next launch. With `stopStartedHostsOnQuit: false` it does
+not, because the hosts left running run the kb inside the app; **Restart to
+update** then stops the hosts this app started. The rule it follows is in
+`DESIGN.md` → The apps update themselves.
+
+The new build is kept beside the app, in `/Applications/.kb.app.update`, and
+the replaced one stays there until the next launch. So the app has to be in a
+folder you may write to, and it says so when it is not.
+
+## Build it on a Mac (arm64)
 
 Electrobun builds only for the OS it runs on, so the macOS app has to be
 built on the Mac. From a checkout of this branch:
@@ -65,10 +90,10 @@ the same PATH, with the places Nix, Homebrew and bun install to added. A kb
 (the carried release, the checkout's `bin/kb`) execs `bun` by name, and a
 Mac may have none installed, so the directory of the app's own Bun
 (`process.execPath`) goes last: an installed Bun wins, and the app's is
-there when none is. The build pins the app's Bun to the version it ran
-with (`bunVersion` in `electrobun.config.ts`), so that Bun is one kb runs
-on. A `kb ui` that kb starts runs on the same Bun as the kb that started
-it.
+there when none is. That one is the Bun Electrobun ships (1.3.13 in
+Electrobun 1.18.1), older than kb's. kb runs on it, and Electrobun's native
+calls do not work on Bun 1.5.0. A `kb ui` that kb starts runs on the same Bun
+as the kb that started it.
 
 If the store list says it could not list your stores, its message names the
 kb that ran. Set `"kb"` in `settings.json` to the full path of a kb that
@@ -175,19 +200,23 @@ offset), source: {app: "kb desktop"}, text}`. The host maps the text to
   (GAP `01M7QTTSVH7B0ND5PTVD0475SB`).
 - **Capture is text only.** There are no files, URL fields or drag-in yet.
   The contract supports them.
-- No icon, signing, notarization, DMG or auto-update.
+- No icon, signing, notarization or DMG.
+- **Updates are published for macOS on arm64 only**, the one platform with a
+  runner that builds the app. An app built by hand (`build:mac`, `build:app`)
+  follows no feed.
 - On Linux, a deep link only arrives as a launch argument (there is no
   single-instance handoff). Electrobun has no application menu on Linux.
 
 ## Where things live
 
-| Path                                        | What                                                                                                                                                                                                                                                                  |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/`                                 | Everything that decides, independent of the shell: the store list (through one-shot `kb` commands), store windows, quick capture, menu, deep links, quit, and the control server that serves the desktop's own two pages                                              |
-| `src/core/shell.ts`                         | The shell port: windows, hotkey, menu, OS events, exit                                                                                                                                                                                                                |
-| `src/core/services.ts`                      | The services the composition root provides (shell, settings, kb CLI, focus return, capture client, credential keychain). `Desktop` and `StoreDirectory` are layers over them                                                                                          |
-| `src/shell/electrobun/`                     | The Electrobun adapter and entry. Nothing in it decides anything                                                                                                                                                                                                      |
-| `~/Library/Application Support/kb-desktop/` | `settings.json` (`kb`, `hotkey`, `captureStore`, `stopStartedHostsOnQuit`, `remotes`: key, name, origin, device id and accepted contracts, never a credential) and `windows.json`. On Linux it is under `$XDG_CONFIG_HOME/kb-desktop`. `KB_DESKTOP_HOME` overrides it |
+| Path                                        | What                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/`                                 | Everything that decides, independent of the shell: the store list (through one-shot `kb` commands), store windows, quick capture, menu, deep links, quit, and the control server that serves the desktop's own two pages                                                                             |
+| `src/core/updates.ts`                       | The app's own updates: asking the feed, fetching a newer build beside the app, and putting it in place. Electrobun's own updater is not used: it deletes the app before the new one is in place, and applying needs the network and does nothing when a newer build was published since the download |
+| `src/core/shell.ts`                         | The shell port: windows, hotkey, menu, OS events, exit                                                                                                                                                                                                                                               |
+| `src/core/services.ts`                      | The services the composition root provides (shell, settings, kb CLI, focus return, capture client, credential keychain). `Desktop` and `StoreDirectory` are layers over them                                                                                                                         |
+| `src/shell/electrobun/`                     | The Electrobun adapter and entry. Nothing in it decides anything                                                                                                                                                                                                                                     |
+| `~/Library/Application Support/kb-desktop/` | `settings.json` (`kb`, `hotkey`, `captureStore`, `stopStartedHostsOnQuit`, `remotes`: key, name, origin, device id and accepted contracts, never a credential) and `windows.json`. On Linux it is under `$XDG_CONFIG_HOME/kb-desktop`. `KB_DESKTOP_HOME` overrides it                                |
 
 **Swapping Electrobun for Tauri v2.** The core is plain TypeScript on Bun and
 draws its own pages over a loopback control server. The swap would go like

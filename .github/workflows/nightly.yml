@@ -123,6 +123,64 @@ jobs:
       smoke-on: '["ubuntu-latest"]'
       notes-since: ${{ needs.prepare.outputs.since }}
 
+  # The Android app's newest build, which an installed app updates itself to
+  # (bin/app-release). It shows the store's own page, so few commits change
+  # it: it is built only when something it reads has (bin/ci-scope --inputs)
+  # since the build that is published.
+  android:
+    needs: [prepare, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: nix develop .#android -c bash -e {0}
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - name: Compare with the published app
+        id: app
+        shell: bash
+        run: |
+          inputs=$(bin/ci-scope --inputs)
+          published=$(curl -fsSL "$(bin/app-release feed android)" | jq -r .inputs) ||
+            echo "::notice::no published app to compare with"
+          echo "inputs=$inputs" >>"$GITHUB_OUTPUT"
+          if [ "$inputs" = "$published" ]; then
+            echo "::notice::the Android app has not changed; nothing to publish"
+          else
+            echo "changed=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Set up
+        if: steps.app.outputs.changed
+        uses: ./.github/actions/setup-android
+      - name: Build and sign the app
+        if: steps.app.outputs.changed
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          KB_ANDROID_KEYSTORE: ${{ secrets.KB_ANDROID_KEYSTORE }}
+          KB_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KB_ANDROID_KEYSTORE_PASSWORD }}
+        run: bin/release-android "$VERSION"
+      - name: Attest build provenance
+        if: steps.app.outputs.changed
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: out/kb.apk
+      - name: Publish the app
+        if: steps.app.outputs.changed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          INPUTS: ${{ steps.app.outputs.inputs }}
+        run: bin/app-release publish android "$VERSION" "$(bin/app-release build)" out/kb.apk "$INPUTS"
+
   # Runs whether or not a nightly was published, including on the schedule.
   prune:
     needs: publish
