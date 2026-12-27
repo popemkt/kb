@@ -587,8 +587,8 @@ was is deleted`. `--top` names the top level, as it does for `kb add`.
 
 Listing. Until phase 8 there is no day to say, so the first line is `4 in Trash`
 and the last column names who refers to an item: `referred to by 2 nodes: Projects,
-Meeting notes`. With Trash off and nothing in it, `kb trash` says `Trash is off in this
-store: a delete is final.` alone.
+Meeting notes`. With Trash off, `kb trash` says so and how to turn it on, whether or
+not something is there.
 
 ```
 $ kb trash
@@ -605,7 +605,8 @@ $ kb trash
 Trash is empty
 
 $ kb trash
-Trash is off in this store: a delete is final. 2 from before are still here.
+Trash is off in this store: a delete is final. 2 in Trash.
+Turn it on: kb set sys.extension.core sys.f.trash.enabled true
 01KX4…  Old draft      4 nodes  2026-12-27  from Plan for spring  stays: Trash is off
 …
 
@@ -639,6 +640,7 @@ When a field or tag in it is still used:
 
 ```
 error [conflict] Priority is used on 42 nodes. Take it off them first, or leave it in Trash.
+Priority stays in Trash · kb restore 01KF3…
 ```
 
 Emptying:
@@ -779,9 +781,11 @@ clean-up instead. The release note names it.
 
 ## 9. What is proven over every store backend
 
-One new suite, `packages/app/test-kit/src/trash-contract.ts`, over
-`STORE_BACKENDS` like its neighbours. Properties that concern the page's copy
-run there too.
+Three new suites in `packages/app/test-kit/src`, over `STORE_BACKENDS` like their
+neighbours, with one world to ask in (`trash-world.ts`): being in Trash and
+coming out of it (`trash-contract.ts`), a delete (`trash-delete-contract.ts`) and
+deleting for good (`trash-purge-contract.ts`). Properties that concern the page's
+copy run there too.
 
 **Moving and restoring**
 1. After a delete of a node that keeps something, the store holds every node,

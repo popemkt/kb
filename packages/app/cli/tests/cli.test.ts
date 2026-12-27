@@ -323,7 +323,8 @@ describe("cli e2e (tmpdir)", () => {
   test("trash lists what is there: its size, its day, where it was and who refers to it", async () => {
     await withADraft();
     const off = "Trash is off in this store: a delete is final.";
-    expect(await said(["trash"])).toEqual({ code: 0, stdout: `${off}\n`, stderr: "" });
+    const how = "Turn it on: kb set sys.extension.core sys.f.trash.enabled true";
+    expect(await said(["trash"])).toEqual({ code: 0, stdout: `${off}\n${how}\n`, stderr: "" });
     for (const id of ["n.draft", "n.list", "n.plan"])
       expect((await said(["mv", id, "sys.trash"])).stdout).toBe(`updated ${id}\n`);
     const { items } = JSON.parse((await kb(["trash"])).stdout).output;
@@ -365,7 +366,8 @@ describe("cli e2e (tmpdir)", () => {
       },
     ]);
     expect(await lines("trash")).toEqual([
-      `${off} 3 from before are still here.`,
+      `${off} 3 in Trash.`,
+      how,
       `n.draft  Old draft        2 nodes  ${at}  from Plan for spring  referred to by 2 nodes: And the costs, See Old draft`,
       `n.list   Reading list     1 node   ${at}  from the top level`,
       `n.plan   Plan for spring  1 node   ${at}  from Projects`,
@@ -374,7 +376,7 @@ describe("cli e2e (tmpdir)", () => {
     // A long text is quoted, as in any line, and only the first three who refer to an item are named.
     const long = "A note about the garden that goes on for many words";
     for (const id of ["n.1", "n.2"]) await kb(["add", `[[n.draft]] ${long}`, "--id", id, "--top"]);
-    expect((await lines("trash"))[1]).toEndWith(
+    expect((await lines("trash"))[2]).toEndWith(
       "referred to by 4 nodes: Old draft A note about the garden that g…, " +
         "Old draft A note about the garden that g…, And the costs, …",
     );
@@ -391,7 +393,8 @@ describe("cli e2e (tmpdir)", () => {
     );
     expect((await kb(["unset", "n.list", "sys.f.trash.at"])).code).toBe(0);
     expect(await lines("trash")).toEqual([
-      `${off} 2 from before are still here.`,
+      `${off} 2 in Trash.`,
+      how,
       `n.draft  Old draft     2 nodes  ${at}  where it was is deleted  referred to by 2 nodes: And the costs, See Old draft`,
       "n.list   Reading list  1 node   no date",
     ]);

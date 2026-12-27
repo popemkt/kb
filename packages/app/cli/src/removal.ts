@@ -7,15 +7,7 @@
 import { Effect } from "effect";
 import type { z } from "zod";
 import { type ActionReceipt, failed, type KbContext, onWire } from "@kb/contracts";
-import {
-  excerptOf,
-  type FailureCode,
-  isTrashOn,
-  type NodeId,
-  refName,
-  subtreesOf,
-  trashRootOf,
-} from "@kb/model";
+import { excerptOf, isTrashOn, type NodeId, refName, subtreesOf, trashRootOf } from "@kb/model";
 import { nodeDeleteDef, nodePurgeDef, trashListDef } from "@kb/operations";
 import { writeOut } from "@kb/runtime";
 import {
@@ -81,19 +73,19 @@ const askedPurge = Effect.fn("cli.purge")(function* (
   return yield* invokeCliEffect(ctx, onWire(ACTION_INVOKE_WIRE, call), shown);
 });
 
-/** {@link report}, and after a refusal by `code` what is so now, for a person. */
+/** {@link report}, and after a refusal what is so now, for a person. */
 function reportPurge(
   receipt: ActionReceipt,
   globals: GlobalOpts,
   said: (deleted: number) => string,
-  { code, now }: { readonly code: FailureCode; readonly now: string },
+  now: string,
 ): number {
   const exit = report(
     receipt,
     globals,
     outputLines(nodePurgeDef, ({ deleted }) => [said(deleted)]),
   );
-  if (globals.json !== true && receipt.status === "failed" && receipt.code === code) writeOut(now);
+  if (globals.json !== true && receipt.status === "failed") writeOut(now);
   return exit;
 }
 
@@ -125,7 +117,7 @@ export const removeNode = Effect.fn("cli.rm")(function* (
       yield* askedPurge(ctx, input, (items) => items.map(sized)),
       globals,
       (deleted) => `deleted for good: ${sized({ text, nodes: deleted })}`,
-      { code: "approval_required", now: `${excerptOf(text)} stays in Trash · kb restore ${id}` },
+      `${excerptOf(text)} stays in Trash · kb restore ${id}`,
     );
   }
   const became = {
@@ -180,6 +172,6 @@ export const emptyTrash = Effect.fn("cli.trash.empty")(function* (
     purged,
     globals,
     (deleted) => `deleted for good: ${ids.length} (${countOf(deleted)})`,
-    { code: "conflict", now: "Nothing was deleted · kb trash shows what is there now" },
+    "Nothing was deleted · kb trash shows what is there now",
   );
 });

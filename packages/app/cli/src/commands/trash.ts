@@ -2,7 +2,14 @@
 import type { Command } from "commander";
 import { Effect, Predicate } from "effect";
 import { type ActionReceipt, type KbContext, onWire } from "@kb/contracts";
-import { excerptOf, type NodeId, refName, trashProvenanceOf } from "@kb/model";
+import {
+  excerptOf,
+  extensionNodeId,
+  type NodeId,
+  refName,
+  SYSTEM_IDS,
+  trashProvenanceOf,
+} from "@kb/model";
 import { nodeRestoreDef } from "@kb/operations";
 import { toDays } from "../arguments.ts";
 import {
@@ -26,12 +33,15 @@ function wasIn({ at, from }: TrashItem): string {
   return from.text === null ? "where it was is deleted" : `from ${excerptOf(from.text)}`;
 }
 
-/** The first line of `kb trash`: how many items there are, and whether another delete adds to them. */
-function howMany({ on, items }: TrashList): string {
-  if (on) return items.length === 0 ? "Trash is empty" : `${items.length} in Trash`;
+/** The first lines of `kb trash`: how many items there are, and where no delete adds to them, how a person changes that. */
+function howMany({ on, items }: TrashList): string[] {
+  const count = `${items.length} in Trash`;
+  if (on) return [items.length === 0 ? "Trash is empty" : count];
   const off = "Trash is off in this store: a delete is final.";
-  if (items.length === 0) return off;
-  return `${off} ${items.length} from before ${items.length === 1 ? "is" : "are"} still here.`;
+  return [
+    items.length === 0 ? off : `${off} ${count}.`,
+    `Turn it on: kb set ${extensionNodeId("core")} ${SYSTEM_IDS.trashEnabledField} true`,
+  ];
 }
 
 /** What is in Trash as lines: how many items, then each with its size, its day, where it was and who refers to it. */
@@ -45,7 +55,7 @@ export function trashLines(list: TrashList): string[] {
     wasIn(item),
     item.referrers.count === 0 ? "" : `referred to by ${referredTo(item.referrers)}`,
   ]);
-  return [howMany(list), ...aligned(rows).map((line) => line.trimEnd())];
+  return [...howMany(list), ...aligned(rows).map((line) => line.trimEnd())];
 }
 
 /** Why a restored node is not where it was, read from what it said in Trash (`from`). */

@@ -284,7 +284,7 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const answer: BatchAnswer = { ids: [], removed: [] };
   const touched = new Set<NodeId>();
   const putBack: KbNode[] = [];
-  // Judged on what the calls before it left, as the same calls one by one are.
+  // Each delete is judged on what the calls before it left, together with those right after it.
   const deleted = input.calls.flatMap((call) =>
     call.action === "node.delete" ? [call.input.id] : [],
   );
