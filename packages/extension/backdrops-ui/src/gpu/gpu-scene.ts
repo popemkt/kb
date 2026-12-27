@@ -55,10 +55,13 @@ export interface GpuLook {
 }
 
 export interface GpuBackdropInit extends GpuLook {
+  /** Whether reduced motion is asked for; its build is told whether its stage stands still. */
   readonly reducedMotion: boolean;
   readonly timing: Timing;
-  /** This mount's seed; a still (reduced motion) is always the same curated one. */
+  /** This mount's seed (`backdropSeed`); its build is told the still's where its stage stands still. */
   readonly seed: number;
+  /** The seed of its still. */
+  readonly stillSeed: number;
   readonly pointer: PointerSource;
   /** Where the head's content lies across the frame as it mounts. */
   readonly content: ContentBox;
@@ -215,7 +218,9 @@ export async function mountBackdrop(
       gpuTiming: true,
     },
     (on) => {
-      const backdrop = build(on, init);
+      const still = on.reduced();
+      const seed = still ? init.stillSeed : init.seed;
+      const backdrop = build(on, { ...init, reducedMotion: still, seed });
       // Its first frame is already the page's look.
       backdrop.setLook(init);
       const canvas = on.renderer.domElement;

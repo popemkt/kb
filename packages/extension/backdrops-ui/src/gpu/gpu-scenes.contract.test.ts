@@ -39,6 +39,7 @@ const init = (dark: boolean, reducedMotion: boolean): GpuBackdropInit => ({
   reducedMotion,
   timing: TIMING_FALLBACK,
   seed: 7,
+  stillSeed: 7,
   pointer: { now: () => null },
   content: { left: 0, width: 720 },
   budget: BACKDROP_BUDGETS.gpu,

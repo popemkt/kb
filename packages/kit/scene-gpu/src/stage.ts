@@ -482,6 +482,17 @@ async function mountRenderer(
   return renderer;
 }
 
+/** What a renderer draws on: its device on WebGPU. */
+interface DrawnOn {
+  readonly device?: Partial<Pick<GPUDevice, "queue">>;
+}
+
+/** What `renderer` draws on, which three keeps on its backend and types nowhere. */
+function drawnOn(renderer: WebGPURenderer): DrawnOn {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- three r186's own types leave out what its backends hold
+  return renderer.backend as unknown as DrawnOn;
+}
+
 /** three's count of its frames, as it runs it. */
 interface FrameClock {
   /** Count a frame now, and one every animation frame after it. */
@@ -682,12 +693,7 @@ async function pictureOf(
  */
 // GAP [[01M5STYVVX474T8WBT4FY341CM]] queue completion, not timestamp queries (unreliable on Metal)
 function gpuTimer(renderer: WebGPURenderer, enabled: boolean) {
-  const { backend } = renderer;
-  const device = "device" in backend ? backend.device : undefined;
-  const queue =
-    enabled && typeof GPUDevice !== "undefined" && device instanceof GPUDevice
-      ? device.queue
-      : undefined;
+  const queue = enabled ? drawnOn(renderer).device?.queue : undefined;
   let ms: number | null = null;
   let timing = false;
   return {
