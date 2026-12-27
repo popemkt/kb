@@ -6285,8 +6285,10 @@ before the next is planned, so a later call sees an
 earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
-`node.delete` does. A failure names its call (`call N:` in the message,
-`details.call`, 0-based), with the call's own message beside it
+`node.delete` does. A call finds a virtual node (a saved query, read from its
+file) as its action does alone, so the commit refuses a batch that writes to
+one, as it refuses the action. A failure names its call (`call N:` in the
+message, `details.call`, 0-based), with the call's own message beside it
 (`details.reason`), which is what a page shows a person. Any failure writes
 nothing. The result is committed once (`persistPlannedEffect`): one integrity
 check, one approval and guard decision over all of it, one transaction-tail
