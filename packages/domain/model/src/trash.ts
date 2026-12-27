@@ -106,14 +106,22 @@ const isElsewhere = (nodes: Placed, id: NodeId): boolean =>
  * Whether `tx` writes in Trash: it writes or deletes `sys.trash`, or a node
  * under it. No other write takes a node there or out of it: of the nodes it
  * writes above one that is there after it, the topmost was there before it,
- * or is `sys.trash`. It is asked first, so a write elsewhere costs a walk up
- * from each node it names.
+ * or is `sys.trash`. It is asked first, so a write elsewhere costs one step for
+ * each node it names and each above them, and nothing more.
  */
 function writesInTrash({ upserts, deletes }: StoreTx, before: Placed): boolean {
   const named = [...deletes, ...upserts.map(({ id }) => id)];
   if (named.includes(SYSTEM_IDS.trash)) return true;
-  const holdsAny = (before.get(SYSTEM_IDS.trash)?.children.length ?? 0) > 0;
-  return holdsAny && named.some((id) => trashRootOf(before, id) !== undefined);
+  if ((before.get(SYSTEM_IDS.trash)?.children.length ?? 0) === 0) return false;
+  // What is above a node is the same for all under it, so no node is passed twice.
+  const passed = new Set<NodeId>();
+  for (const id of named)
+    for (let at: NodeId | undefined = id; at !== undefined; at = before.parentOf(at)) {
+      if (at === SYSTEM_IDS.trash) return true;
+      if (passed.has(at)) break;
+      passed.add(at);
+    }
+  return false;
 }
 
 /**

@@ -13,7 +13,6 @@ import {
   changedFields,
   extensionNameOf,
   isSysPrefixed,
-  judgedWrite,
   lockHolderLabel,
   lockOf,
   locksOn,
@@ -25,7 +24,6 @@ import {
   type JudgedWrite,
   type KbNode,
   type NodeId,
-  type StoreTx,
   type WriteRefusal,
 } from "@kb/model";
 
@@ -261,8 +259,11 @@ export function lockControlRefusal(
  * refused: a stored copy would shadow the file, and the two would drift. Its
  * source is where it changes.
  */
-function virtualWriteRefusal(tx: StoreTx, index: NodeIndex): WriteRefusal | null {
-  const id = [...tx.upserts.map((n) => n.id), ...tx.deletes].find((each) => index.isVirtual(each));
+function virtualWriteRefusal(
+  { upserts, removes }: JudgedWrite,
+  index: NodeIndex,
+): WriteRefusal | null {
+  const id = [...upserts.map((n) => n.id), ...removes].find((each) => index.isVirtual(each));
   return id === undefined ? null : { rule: "virtual", id };
 }
 
@@ -283,22 +284,21 @@ export function keptTxRefusal(
 }
 
 /**
- * Why a person may not commit `tx` over `index`, or null when they may: what
+ * Why a person may not commit `write` over `index`, or null when they may: what
  * no force passes first (`keptTxRefusal`, with `holds`), then a virtual node's
  * write (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
  * ahead of a gesture whose later step would be refused after its earlier
  * ones landed, it is the same rule, not a second one.
  */
 export function personWriteRefusal(
-  tx: StoreTx,
+  write: JudgedWrite,
   index: NodeIndex,
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
   const nodeOf = (id: string) => index.getNode(id);
-  const write = judgedWrite(tx, index.stored);
   return (
     keptTxRefusal(write, nodeOf, holds) ??
-    virtualWriteRefusal(tx, index) ??
+    virtualWriteRefusal(write, index) ??
     systemTxRefusal(write, nodeOf)
   );
 }

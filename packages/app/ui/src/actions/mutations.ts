@@ -103,7 +103,7 @@ const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 import { restoreInvocations } from "@/actions/restore";
 import { requestsOf, type HistoryAction } from "@/lib/history-action";
 import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
-import { contextualTargetOf, isEmptyRow, typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import { contextualTargetOf, isEmptyRow, judgedWrite, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
   type HistoryDirection,
   type HistoryStep,
@@ -151,7 +151,7 @@ function wire(): WireNode[] {
  */
 function landsAhead(tx: StoreTx): boolean {
   const { index } = useGraphStore.getState();
-  const refused = index === null ? null : personWriteRefusal(tx, index);
+  const refused = index === null ? null : personWriteRefusal(judgedWrite(tx, index.stored), index);
   if (refused !== null) toast(personRefusal(refused, refusalNames(index)));
   return refused === null;
 }

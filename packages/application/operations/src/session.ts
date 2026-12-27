@@ -297,7 +297,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
     }
     const refused =
       systemWrites === "checked"
-        ? personWriteRefusal(tx, ctx.index, holds)
+        ? personWriteRefusal(judged, ctx.index, holds)
         : keptTxRefusal(judged, (id) => ctx.index.getNode(id), holds);
     if (refused !== null) {
       return yield* domainError("forbidden", writeRefusalMessage(refused), {

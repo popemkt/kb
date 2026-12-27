@@ -9,7 +9,7 @@
  *   that goes there or leaves (`withProvenance`), over any write from one
  *   outline to another: many nodes moved, added, edited and deleted at once.
  */
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Effect } from "effect";
 import fc from "fast-check";
 import { present } from "../src/present.ts";
@@ -285,4 +285,18 @@ test("a write elsewhere is given back as it is, whatever is in Trash", () => {
     }),
     { numRuns: 500 },
   );
+});
+
+test("a write elsewhere passes each node once, however many it names under one another", () => {
+  const ids = Array.from({ length: 300 }, (_, at): NodeId => `n-deep-${at}`);
+  const chain = ids.map((id, at) => nodeOf(id, ids.slice(at + 1, at + 2)));
+  const before = StoreState.of([
+    nodeOf(SYSTEM_IDS.trash, ["n-old"]),
+    nodeOf("n-old", []),
+    ...chain,
+  ]);
+  const steps = spyOn(before, "parentOf");
+  const tx: StoreTx = { upserts: chain.toReversed(), deletes: [] };
+  expect(removedBy(tx, before)).toBe(tx.deletes);
+  expect(steps.mock.calls.length).toBe(ids.length);
 });
