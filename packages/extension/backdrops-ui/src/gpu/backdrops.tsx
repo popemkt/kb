@@ -41,9 +41,13 @@ export function SilkBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="silk" backdrop={props} />;
 }
 
-/** A web of glass facets on deep navy, gold light where they meet (`floating-geometry/`). */
+/** Suspended glass octahedron and shards (DESIGN-UI.md → Floating geometry). */
 export function FloatingGeometryBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="floatingGeometry" backdrop={props} />;
+}
+
+export function GlasshouseBackdrop(props: BackdropProps) {
+  return <GpuBackdropHost scene="glasshouse" backdrop={props} />;
 }
 
 /** Two great orbs floating in front of a deep blue field (`orbs/`). */
@@ -86,4 +90,8 @@ export function IchirakuBackdrop(props: BackdropProps) {
 
 export function GlidingPaintBackdrop(props: BackdropProps) {
   return <GpuBackdropHost scene="glidingPaint" backdrop={props} />;
+}
+
+export function RedStringBackdrop(props: BackdropProps) {
+  return <GpuBackdropHost scene="redString" backdrop={props} />;
 }

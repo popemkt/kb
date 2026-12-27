@@ -1,0 +1,6 @@
+{
+  "reason": "The backdrops merged on main and the parts of Trash each fitted the bytes that were spare before the other. Joined, the command line's import closure is 32 bytes over, with nothing new in it.",
+  "raise": {
+    "cli-closure": { "bytes": 32 }
+  }
+}

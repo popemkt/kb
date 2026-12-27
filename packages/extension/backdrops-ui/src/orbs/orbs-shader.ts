@@ -17,7 +17,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { Matrix3, Vector2, Vector3 } from "three/webgpu";
+import { Matrix3, Vector2, Vector3, Vector4 } from "three/webgpu";
 import type { PictureSampler, TslNode } from "@kb/scene-gpu";
 import type { Grounds } from "../gpu/gpu-scene";
 import { gnoise } from "../gpu/noise";
@@ -27,7 +27,11 @@ type V2 = TslNode<"vec2">;
 type V3 = TslNode<"vec3">;
 
 function sphere() {
-  return { body: uniform(new Vector3(0, 0, 1)), light: uniform(new Vector2(0, 1)) };
+  return {
+    body: uniform(new Vector3(0, 0, 1)),
+    light: uniform(new Vector2(0, 1)),
+    contact: uniform(new Vector4(1, 0, 0, 0)),
+  };
 }
 
 export function orbUniforms() {
@@ -39,6 +43,7 @@ export function orbUniforms() {
     dark: uniform(1),
     glow: uniform(1),
     air: uniform(1),
+    fluff: uniform(1),
     current: uniform(0),
     bridge: uniform(0),
     warmth: uniform(0),
@@ -56,13 +61,53 @@ const ink = (u: Uniforms, night: V3, day: V3) => mix(day, night, u.dark);
 /** Along the diagonal the opposite limb tugs gently at the silhouette.
  * This same patch of surface receives the light crossing the gap. */
 function surface(p: V2, own: Uniforms["rising"], other: Uniforms["rising"]) {
-  const q = p.sub(own.body.xy).div(own.body.z).toVar();
+  const local = p.sub(own.body.xy).div(own.body.z).toVar();
+  const radial = local.div(length(local).max(0.001)).toVar();
+  // A finger on the face pushes into the page. Near the silhouette
+  // the same pressure pushes across it, into the body of the orb.
+  const radius = length(own.contact.xy).toVar();
+  const rim = smoothstep(0.63, 0.94, radius).toVar();
+  const spot = local.sub(own.contact.xy).mul(5.4).toVar();
+  const indent = cloud(spot).mul(own.contact.z).mul(rim.oneMinus()).toVar();
+  const slope = dot(spot, own.light).mul(1.52).add(0.29);
+  const direction = own.contact.xy.div(radius.max(0.01));
+  const tangent = vec2(direction.y.negate(), direction.x);
+  const offset = dot(radial, tangent).toVar();
+  const arc = dot(radial, direction).oneMinus().max(0).mul(15).toVar();
+  const hollow = exp(arc.negate()).mul(own.contact.z).mul(rim).toVar();
+  // Return displaced material in two broad shoulders, a little more
+  // on the side facing the light. Sample the light in material space.
+  const bank = dot(own.light, tangent).mul(offset).mul(1.08).add(1);
+  const ridge = exp(arc.mul(-0.72))
+    .mul(arc)
+    .mul(0.72)
+    .mul(own.contact.w)
+    .mul(rim)
+    .mul(bank)
+    .toVar();
+  const press = hollow.sub(ridge).toVar();
+  const q = local.div(press.oneMinus()).toVar();
   const d = length(q).toVar();
   const across = p.sub(other.body.xy).div(other.body.z);
   const facing = exp(sq(length(across).sub(0.93)).mul(-3.5)).toVar();
   const along = dot(q, own.light).toVar();
   const side = dot(q, vec2(own.light.y, own.light.x.negate())).toVar();
-  return { q, d, facing, along, side };
+  return {
+    q,
+    radial,
+    d,
+    facing,
+    along,
+    side,
+    hollow,
+    ridge,
+    tangent,
+    offset,
+    indent,
+    slope,
+    spot,
+    height: p.y,
+  };
 }
 
 type Surface = ReturnType<typeof surface>;
@@ -72,14 +117,50 @@ function warm(u: Uniforms, colour: V3) {
   return mix(colour, u.turn.mul(colour), 0.24);
 }
 
+function fibres(u: Uniforms, s: Surface, depth: number) {
+  const { q, d } = s;
+  // The nap follows the body, parting to either side of the brush.
+  // Broad curls turn the finer fibres. Filter those finer than a texel
+  // before they can alias as the head shrinks or the meter steps down.
+  const parted = q
+    .sub(s.tangent.mul(s.offset.mul(s.hollow).mul(0.39)))
+    .sub(s.spot.mul(s.indent).mul(0.35))
+    .toVar();
+  const tuft = gnoise(parted.mul(23)).sub(0.5).toVar();
+  const nap = mix(parted, s.radial, 0.5).add(tuft.mul(0.025)).toVar();
+  const pixel = fwidth(q.x).max(fwidth(q.y)).toVar();
+  const fibre = (scale: number) =>
+    gnoise(nap.mul(scale))
+      .sub(0.5)
+      .mul(smoothstep(0.48, 1.26, pixel.mul(scale)).oneMinus());
+  const down = fibre(73).add(fibre(145).mul(0.7)).toVar();
+  const loft = u.fluff
+    .mul(1.5)
+    .div(u.fluff.add(0.5))
+    .mul(s.hollow.add(s.indent).mul(-4.1).add(1))
+    .toVar();
+  const height = smoothstep(-0.22, 0.045 + depth * 0.25, s.height);
+  const velvet = smoothstep(0.49, 1, d).mul(height);
+  const pile = tuft
+    .mul(0.014)
+    .add(down.mul(0.038))
+    .mul(loft)
+    .mul(height)
+    .mul(1 - depth * 0.19);
+  const fleece = tuft.mul(0.042).add(down.mul(0.094)).mul(loft).mul(velvet);
+  return { loft, pile, fleece };
+}
+
 /** A shallow source under the rising limb, a deeper, grazing one across the
  * departing limb. Heat falls off more slowly along the tangent. */
 function layer(u: Uniforms, s: Surface, behind: V3, depth: number): V3 {
   const { q, d, facing, along, side } = s;
   const exchange = facing.mul(u.bridge);
-  const edge = d.sub(1).sub(exchange.mul(0.034)).toVar();
-  const soft = fwidth(edge)
+  const { loft, pile, fleece } = fibres(u, s, depth);
+  const edge = d.sub(1).sub(exchange.mul(0.034)).sub(pile).toVar();
+  const soft = fwidth(d)
     .add(u.dark.oneMinus().mul(0.009))
+    .add(u.fluff.mul(0.029))
     .add(0.009 + depth * 0.003);
   const cover = smoothstep(soft.negate(), soft, edge).oneMinus();
   const source = mix(along, d, depth * 0.78).sub(0.941 + 0.148 * depth);
@@ -148,7 +229,29 @@ function layer(u: Uniforms, s: Surface, behind: V3, depth: number): V3 {
     exchange.mul(smoothstep(0.62, 1.03, d)).mul(0.45),
   );
 
-  return mix(shadedAir, lit, cover);
+  // Compress the down in the hollow. Its shadow and the light caught
+  // by the raised shoulders travel with the deformed silhouette.
+  const fold = smoothstep(0.56, 0.91, d);
+  const dip = s.slope.mul(s.indent).mul(3.8).toVar();
+  // Blend the slopes through a rounded floor. The hollow picks up
+  // violet from the body, the shoulders pick up cream from the source.
+  const bowl = sq(dip)
+    .add(sq(s.indent.mul(1.7)))
+    .sqrt()
+    .toVar();
+  const dentShade = s.hollow.mul(fold).mul(1.86).add(bowl.add(dip).mul(0.5));
+  const cool = ink(u, blue.mul(0.59), vec3(0.4, 0.34, 0.82));
+  const shade = mix(lit, u.turn.mul(cool), dentShade);
+  const lip = ink(u, u.turn.mul(vec3(0.57, 0.49, 1.25)), vec3(0.87, 0.86, 1.06));
+  const cushion = mix(shade, lip, bowl.sub(dip).mul(0.79));
+  const quilt = mix(cushion, cream, s.ridge.mul(fold).mul(2.65));
+  const scatter = exp(sq(edge.mul(8)).negate())
+    .mul(loft)
+    .mul(0.14);
+  const blush = mix(u.turn.mul(violet), cream, smoothstep(0.2, 0.92, along));
+  const face = mix(quilt, blush, scatter).add(fleece.mul(hot.mul(-0.64).add(1)));
+  const air = mix(shadedAir, face, scatter.mul(0.86));
+  return mix(air, face, cover);
 }
 
 /** The field extends past both sides. Two scales of drifting haze turn

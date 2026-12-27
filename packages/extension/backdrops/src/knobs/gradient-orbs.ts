@@ -55,6 +55,9 @@ export const ORBS_MOTION = {
   bridge: amount("light-bridge", "Light bridge", "Interaction"),
   pointer: amount("pointer", "Pointer pull", "Interaction"),
   pulse: amount("write-pulse", "Write pulse", "Interaction"),
+  fluff: amount("fluff", "Fluff", "Surface"),
+  squish: amount("squish", "Squish", "Surface"),
+  rebound: amount("rebound", "Rebound", "Surface"),
 };
 
 export const GRADIENT_ORBS_KNOBS: readonly Knob[] = [

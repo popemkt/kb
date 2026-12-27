@@ -7754,6 +7754,12 @@ A PR for a backdrop reports a score against each criterion.
     (`trackPointerOver`). The slot hands the hook's callback ref to its
     frame (`usePointerOver`'s `attach`), so a frame that mounts late is
     followed from the moment it attaches.
+    A scene may also subscribe to `pointer.onPress` where available. A
+    single unmodified primary click or tap on blank space reaches it in
+    the same coordinates, after a short interval for a double-click.
+    The target must contain the inert frame itself. Presses on content,
+    controls or a Studio panel stay with the page. Studio gates both inputs
+    with Interact. A scene never takes focus or cancels a gesture.
 - **One slot.** `PageBackdrop` (`@kb/ui-sdk`) is the one page-head slot:
   the head's space, at the top of the page, as tall as the chosen
   backdrop's presentation asks (`space`, at most 24vw, at least its
@@ -7935,10 +7941,16 @@ A PR for a backdrop reports a score against each criterion.
     bioluminescent wakes;
   - `backdrops.silk` is silk ribbons in three depths, lit on a stage that
     opens onto a faint cosmos;
-  - `backdrops.floating-geometry` is a web of low-poly glass facets on a
-    deep navy field, gold light gathering where they meet;
+  - `backdrops.floating-geometry` suspends a long glass octahedron among
+    shards in midnight blue. Gold gathers at its waist.
   - `backdrops.gradient-orbs` is two great, internally lit spheres passing
     diagonally through blue air;
+  - `backdrops.glasshouse` is a blue door standing in shallow water.
+    Its brass latch stirs near the pointer. A press swings the door to
+    reveal a different sky and a second press closes it. Door opening
+    sets the hinge directly, including under reduced motion.
+  - `backdrops.red-string` suspends braided silk above a valley in Twilight Knot
+    and over starlit water in Celestial Loom. See the [motion and layer guide](packages/extension/backdrops-ui/src/red-string/README.md).
   - `backdrops.wolf-medallion` is kb's own steel wolf medallion over smoke
     and rising embers, a faint circle of five glyphs turning behind it; its
     eyes flare when something happens on the page;
@@ -8712,116 +8724,54 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
   - The same scrim sits under the head's text, the cosmos keeps clear of
     it, and in a panel the ribbons rise above the title.
   - A light page is the paper itself, with a pastel breath of gas.
-- **Floating geometry.** A crumpled piece of low-poly glass floating in
-  front of deep navy air, gold light gathering where its facets meet (the
-  owner's reference: crumpled, gold-lit glass). Each load lays out its own
-  glass (`web.ts`): three sheets of facets, each a lattice of jittered
-  triangles solved per pixel, so shared corners and seams are one, never
-  pieces apart. Its frame spans the scroll region (**A frame that spans the
-  region**): the piece is placed from the content, and the field behind it
-  reaches the region's sides. Each load also moves the main knot a little, sizes the
-  glass within a tenth, and turns the light's hue a few degrees
-  (**Variation**).
-  - **Two layers.** The near sheet is the piece: the facets whose three
-    corners, strayed as they rest (`restingAt`), lie within reach of three
-    knots, the main one, where the light gathers, and one either side of
-    it, a little above at the right and a little below at the left, so the
-    piece is one mass wider than tall. Each facet is whole, so the piece's
-    edge is its own seams. It never fades and is never cut: the
-    composition places it right of the title and fits the whole cluster
-    inside the frame, clear of its sides, of the strip under the app's bar
-    and a little of its bottom (`fitPiece`, from the reach of its knots,
-    how far a corner sways and how far the sheet slides; a corner judged
-    where it rests needs no room for its stray, so the bound is tight and
-    the piece fills the head's height), sliding it in before it shrinks
-    it. The wide composition leaves room at a desktop head's right, so
-    at 1280 the piece seldom needs to slide and the hero holds whatever the
-    width. In a panel or on a phone, where the
-    title and the rows cross the frame, it is small and sits above the
-    title's row. Between the piece and the web hang a few **great
-    shards** (`shards.ts`), one to a cell of the frame's width in heights
-    (so a wider frame has more): long planes of clear glass crossing the
-    head, hazed inside and brighter toward the lamp, their edges glowing,
-    warm near the lamp and cool far from it, each fading whole by where it
-    stands and thinning where it crosses the text or nears the frame's
-    bottom, its lowest corner kept clear of it, so they fill the head as
-    the reference's sweep of big shards does. Behind them, a middle and a far sheet, larger facets turned against
-    it, are part of the field: every facet, out of focus (each pane's edges
-    soft, the farther the softer), barely warmed by the lamps, a few of its
-    planes catching the light, in broad slow pools of light across the
-    frame with the web dark between them, all half lost in the haze.
-    **Far glints** burn in it: one to a cell of the frame's width in heights
-    (so a wider frame has more), above the title's line and clear of the
-    piece, each heating the vertices of the sheets behind near it as the
-    lamps heat the piece's, so a corner there burns and light runs along
-    its creases, smaller and hazier than the piece's. The frame has two or
-    three lights, never one, and the field round the title has a focus.
-    Each pane, seam and corner of theirs fades whole by where it stands
-    (`farField`), a seam or corner by itself so the facets either side of
-    it agree, thinning out toward the frame's sides, low under the head's
-    rows and under the title (over a little of the frame at either side, so
-    the field and its glints reach the title's side), and a long seam thins
-    along its own length too, so none runs on to the frame's bottom. The
-    field is a dark, contrasty navy air lit by the lamps and the
-    piece, brightest about the piece and falling away from it by its own
-    light within a round glow about it (`glowAbout`), over a haze that is
-    the piece's light in the air, dimmer away from it in heights, lit by
-    the pools, its lower edge softened by its smoke and spread over half
-    the frame's height, gone before its bottom, so no level line marks it.
-    The frame has no side feather: the haze meets the region's own sides.
-  - **In front of the field**: the piece is translucent, hiding a little of
-    the air behind it, so the warm air the lamps light shows through its
-    faces; its outline is lit from behind, cool, warming where light runs along
-    it; it casts a soft shadow on the field below it; and the near sheet
-    slides further than the far one and the field as the eye leans
-    (parallax).
-  - **The light**: three lamps stand behind the knots, the main one
-    brightest, the second nearly as hot, a second warm core, and the third
-    a glint of its own; a corner's heat is
-    the lamps near it, squared, so a few points burn and the rest barely
-    warm. The near sheet has a
-    corner on the main knot and the main lamp rests on it: a warm-white core
-    with a long soft amber bloom. Light runs along a crease from a hot
-    corner and dies out within a quarter of the piece, a fine stroke turning
-    white-hot where it is hottest with a soft spill and a broad bloom into
-    both facets (the caustic where they fold), so the light, not the line,
-    carries the edges that meet at a hot point; each crease is as sharp as
-    its own hash, and most seams fall to a hair of steel. A hot corner pours a fan of light into
-    each facet that meets there, hugging the seams that leave it, as much as
-    the facet passes of the lamp behind (transmission; a sheet behind passes
-    little, so a far glint is a point and its creases, never a muddy pane).
-    Each facet's body is
-    dark slate glass, lighter as it faces the key and toward the lamp's side
-    of the facet, so every plane reads by its turn, and it holds light as
-    glass does, never a wireframe: its edges glow from within, where the
-    glass is thickest, a haze fills it, and the core's light sweeps through
-    it, warm near the core and cooling to a blue-violet across the piece.
-    Where light piles up it rolls off softly, keeping its hue.
-  - Every vertex folds in depth on a clock of its own (9 to 17 s) and
-    sways a little; each sheet slides slowly about its rest, and the
-    piece's knots slide with it, so its facets never change. The glass is
-    drawn offscreen at up to 1.5 texels a CSS pixel, fewer as quality
-    steps down; the field (the sheets behind it, the air and the haze) is a
-    pass of its own at half a texel a CSS pixel, so it is cheap however wide
-    the frame, and as out of focus as a far layer; a pixel spends nothing on
-    the piece where it cannot be.
-  - A band of light sweeps across every 11 seconds (typing rests it), so
-    seam after seam of the piece glints, the sheets behind barely; a still
-    rests with it through the main knot.
-  - The main lamp follows the pointer on a soft spring (about two
-    seconds) and wanders a little about its corner without one; the other
-    two breathe on their own clocks. Typing slows the drift. Writes swell
-    the lamps (`impulse`), and a write outside typing (`stir`) or a new
-    page (`ripple`) folds the glass a little further, which eases back.
-  - A light page is the glass as an engraving on the paper: a periwinkle
-    wash for the air, each facet a frost, deeper as it turns from the key
-    and peach where light passes it, its edges deepening inward to a
-    periwinkle the glass holds, so each plane has body, its seams fine
-    periwinkle ink turning apricot where light runs along them, the hot
-    point an apricot bloom, and the piece's lilac shadow; the shards in
-    periwinkle and apricot ink, and the web behind in fainter ink over the
-    wash, its panes fainter still. The text scrim keeps the field quiet under the head's text in
-    both, never the piece.
+- **Floating geometry.** One elongated glass octahedron hangs at the
+  centre of the head. Four vertices at its waist meet the two tips in
+  eight triangular faces. A narrow champagne reflection catches the
+  front ridge. The back facets show through the smoky sapphire. On
+  paper the glass casts blue and lavender shadows with copper along
+  the cuts. Single panes of triangular and four-sided glass float
+  among larger folded shards, the nearest pieces soft at the margins.
+  Smaller, softly defocused fragments turn more slowly behind the
+  crystal, in front of the long planes that recede into the smoke.
+  Both tips stay in frame on a
+  phone and a wider head reveals more of the field. The seed sets the
+  pose, cut, positions, shard shapes, light and colour.
+  - All the glass in `web.ts` shares one projection. Each corner moves
+    once, each pair of adjacent faces shares one rim. A pointer passing
+    across the octahedron spins it about the line joining its tips. It
+    can turn through full revolutions. A brush near a loose shard turns
+    it about an axis set by the direction and offset of the stroke.
+    Speed sets the impulse. Each piece coasts under its own drag, keeps
+    its orientation and tumbles slowly at rest. A counterstroke brakes
+    and reverses the spin. Typing slows motion and quiets reflections.
+  - A write sends a brief gold pulse from the front of the waist to
+    adjacent corners, then out through the shards, delayed by 110 ms per
+    step at normal speed. Navigation lifts the amber light.
+  - **Shard count** sets the number of near and in-focus pieces.
+    Each pair adds one distant fragment. Changing the count keeps
+    the position, orientation and momentum of the pieces that remain.
+    **Camera sway** sets the pointer parallax, strongest on near shards.
+    At zero the camera stays still and the brush still spins the glass.
+    **Cut depth** sets the radius at the waist and the depth of the
+    broken glass. **Drift** sets idle motion, **Gold light** the warmth
+    and **Sweep** the strength of travelling reflections. **Speed**
+    controls scene time.
+  - Draw the field and foreground in depth order, each in two instanced
+    draws, faces then seams. The back cuts of the crystal draw first
+    through every turn. Each face refracts the smoky ground along
+    its normal. Bands of reflected sky cross it at different angles and
+    the warm light pools at corners and along selected bevels. The text
+    scrim holds the picture back behind the words. Only the smoke pass
+    runs at reduced resolution as the meter steps down.
+  - Faces and hairlines use the actual drawing buffer's pixel footprint.
+    Padded strips leave room for the filter even beyond a sharp tip.
+    Each face combines the coverage of the sides meeting at a corner.
+    As a face turns edge on, subtract the outside fractions so a thin
+    wedge disappears continuously. Integrate a
+    Gaussian along each finite rim with a smooth falloff at both ends.
+    Its area per unit length is independent of slope and subpixel phase.
+    A broader footprint softens glass outside the focal plane. Moving
+    reflections change the brightness of the cuts at constant width.
 - **Gradient orbs.** A great orb rises from below the right of the head.
   The other leaves through the top left. Open blue air runs diagonally
   between them. Both follow the content centre in frame heights. In a
@@ -8842,20 +8792,31 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
     soft light into one filtered half-float picture, at a texel per CSS
     pixel or less as the frame meter lowers quality. The stage composites
     it over the page with grain and dither at device resolution.
-  - **Motion.** A seed sets separate paths (22–40 seconds), breaths
+  - **Surface.** Short, curled tufts catch the light along each limb
+    and thin out across the face and into the mist. The fibres move
+    with the sphere and soften as their spacing approaches a texel.
+    Brushing either face or tapping blank space over it compresses the
+    down under the pointer. A shadow faces the source and the opposite
+    side catches light. Towards the edge the hollow turns into a dent
+    in the silhouette, displacing material to either side. On release
+    the patch springs back, with its neighbours following a little later.
+  - **Motion.** A seed sets separate paths (20–28 seconds), breaths
     (about 3% over 8–14 seconds) and travelling light on each sphere.
+    A smaller rise on a shorter cycle gives each path a second rhythm.
     A longer arc draws them together on wider heads. Two slower colour
     cycles overlap. As the gap closes, light crosses
     it and the facing surfaces pull gently toward each other, relaxing
     as they part. Pointer motion bends the light and shifts the nearer
-    layers farther. Typing slows the clocks and eases out the pull.
+    layers farther. Typing slows the clocks and eases out the pull and pressure.
     A write warms the rising source, spreads through the air and reaches
     the departing orb last. Reduced motion holds the composition still.
   - **Knobs.** Alongside Speed and Seed, the scene exposes Hue, Orb size
     and Glow. Motion groups Drift, Breathing, Colour shift, Light flow
     and Atmosphere. Interaction groups Light bridge, Pointer pull and
-    Write pulse. These last two groups set independent amounts, with
-    zero removing that effect and 1× giving the original composition.
+    Write pulse. Surface groups Fluff (depth of the down), Squish
+    (compression) and Rebound (spring overshoot). Each amount in these
+    groups runs from zero to 2× with a default of 1×. Zero Rebound
+    gives a smooth return without overshoot.
 - **Wolf medallion.** kb's own sigil, never another work's emblem: a round
   steel disk with a raised, notched rim, and on it a front-facing wolf mask
   cut in straight planes (pointed ears, a ruff in two steps, a long closed
