@@ -5,6 +5,9 @@
 # releases by weeks. When its `bun` reaches this version, delete this file and
 # take `pkgs.bun`. To move: the version, and each archive's `sha256` from the
 # GitHub release, through `nix hash convert --hash-algo sha256 --to sri`.
+# Whoever installs kb's compiled archive pins this version too, by hand: the
+# dotfiles do (popemkt/mac-backup, pkgs/kb/bun.nix), and take no new kb until
+# theirs has moved.
 {
   bun,
   fetchurl,

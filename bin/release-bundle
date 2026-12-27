@@ -1,24 +1,35 @@
 #!/bin/sh
-# Builds kb's platform-independent release bundle from this checkout:
-#   out/kb-<version>/bin/kb                         sh launcher
-#   out/kb-<version>/lib/kb/cli.js                  the CLI's entry, and its chunks
-#                                                   beside it (bin/build-cli)
-#   out/kb-<version>/lib/kb/packages/app/ui/dist    the UI it serves
-#   out/kb-<version>/share/kb/skills/kb             the agent skill
-# packed as out/kb-<version>.tar.gz with out/kb-<version>.tar.gz.sha256.
-# The version is package.json's, or the one given as `bin/release-bundle
-# <version>` — a nightly's, which is derived, never committed
-# (bin/release-version). A given version is stamped into the SDK module the
-# CLI reads `--version` from for this build only; the committed module is put
-# back afterwards. The lib/kb layout is the one KB_PKG_ROOT names
+# Builds a kb release archive from this checkout, in either form of the CLI
+# (bin/build-cli):
+#   bin/release-bundle [<version>]             kb-<version>, JavaScript, for
+#                                              any platform and the reader's Bun
+#   bin/release-bundle --program [<version>]   kb-<version>-<platform>, compiled
+#                                              for this platform and this Bun
+# Both are one layout:
+#   out/<name>/bin/kb                         sh launcher (bin/kb-launcher)
+#   out/<name>/lib/kb                         the CLI and what its launcher reads
+#   out/<name>/lib/kb/packages/app/ui/dist    the UI it serves
+#   out/<name>/share/kb/skills/kb             the agent skill
+# packed as out/<name>.tar.gz with out/<name>.tar.gz.sha256.
+# The version is package.json's, or the one given: a nightly's, which is
+# derived, never committed (bin/release-version). It is stamped into the SDK
+# module the CLI reads `--version` from for this build only; the committed
+# module is put back afterwards. The lib/kb layout is the one KB_PKG_ROOT names
 # (packages/app/server/src/paths.ts). Needs bun and installed deps.
 set -eu
 
 kb=$(cd "$(dirname "$0")/.." && pwd)
 cd "$kb"
 
+form=
+platform=
+if [ "${1-}" = --program ]; then
+  form=--program
+  platform="-$(bin/release-platform)"
+  shift
+fi
 version=${1:-$(bun -p 'require("./package.json").version')}
-name="kb-$version"
+name="kb-$version$platform"
 out="$kb/out"
 stage="$out/$name"
 rm -rf "$stage" "$out/$name.tar.gz" "$out/$name.tar.gz.sha256"
@@ -30,42 +41,17 @@ trap 'mv "$out/sdk-dts.text.ts.committed" "$sdk"' EXIT
 bun packages/contract/ext-sdk/scripts/generate.ts --version "$version"
 
 (cd packages/app/ui && bun run build)
-sh bin/build-cli "$stage/lib/kb"
+sh bin/build-cli ${form:+"$form"} "$stage/lib/kb"
 
 mkdir -p "$stage/bin" "$stage/lib/kb/packages/app/ui"
+cp bin/kb-launcher "$stage/bin/kb"
 cp bin/kb-bun "$stage/lib/kb/launch"
-cp packages/infrastructure/child-process/src/kb-launch-flags.txt "$stage/lib/kb/launch-flags"
 cp -R packages/app/ui/dist "$stage/lib/kb/packages/app/ui/dist"
 mkdir -p "$stage/share/kb/skills"
 cp -R skills/kb "$stage/share/kb/skills/kb"
 for f in README.md LICENSE; do
   if [ -f "$f" ]; then cp "$f" "$stage/"; fi
 done
-
-cat >"$stage/bin/kb" <<'LAUNCHER'
-#!/bin/sh
-# kb launcher: runs the bundled CLI on the bun on PATH, and tells it where the
-# UI it serves sits. Follows symlinks, so it can be linked onto PATH.
-set -eu
-self=$0
-while [ -L "$self" ]; do
-  link=$(readlink "$self")
-  case $link in
-    /*) self=$link ;;
-    *) self=$(dirname "$self")/$link ;;
-  esac
-done
-root=$(cd "$(dirname "$self")/.." && pwd)
-runtime=${KB_BUN:-bun}
-if ! command -v "$runtime" >/dev/null 2>&1; then
-  echo "kb: bun is not on PATH; kb runs on bun (https://bun.sh)" >&2
-  exit 127
-fi
-KB_PKG_ROOT="$root/lib/kb"
-export KB_PKG_ROOT
-exec "$root/lib/kb/launch" "$runtime" "$root/lib/kb/launch-flags" "$root/lib/kb/cli.js" "$@"
-LAUNCHER
-chmod +x "$stage/bin/kb"
 
 tar -C "$out" -czf "$out/$name.tar.gz" "$name"
 cd "$out"

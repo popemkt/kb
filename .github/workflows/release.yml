@@ -6,7 +6,7 @@ name: Release
 #     tip, then runs bin/release there — version, SDK module, CHANGELOG.md,
 #     `chore: release vX.Y.Z` commit, annotated tag — and pushes both to main.
 #     With dry_run it prints the version and notes bin/release computes and
-#     builds and smoke-tests that bundle, but commits, tags and publishes
+#     builds and smoke-tests its archives, but commits, tags and publishes
 #     nothing.
 #   - A v<major.minor.patch> tag pushed by hand, which must equal
 #     package.json's version at the tagged commit.
