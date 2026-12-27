@@ -1,7 +1,7 @@
 # Trash in kb: the plan
 
-Status: **being built, one phase per pull request.** Section 15 lists what is
-still the owner's to decide; phases 1 and 2 do not depend on it.
+Status: **being built, one phase per pull request.** Nothing in it waits for
+the owner: the five questions it raised are answered in section 15.
 
 Read against the code at `2909c0e1` (2026-12-27). It replaces the parts of
 [the November design](2026-11-17-safe-deletion.md) it differs from; section 13
@@ -9,7 +9,7 @@ lists each difference. The owner's four decisions of 2026-12-27 are taken as
 given. Sizes are S, M and L, by the amount of code and tests.
 
 Corrected the same day after two reviews. What was run, and what was only
-read, is in section 14; what the owner still has to decide is in section 15;
+read, is in section 14; what the owner decided since is in section 15;
 what of the reviews was not taken, and why, is in section 16.
 
 ---
@@ -447,7 +447,7 @@ With `sys.f.trash.enabled` unchecked:
   from that day.
 
 Both settings need a person (section 2.2). An agent's delete in a store with
-Trash off is then final; that is the first question for the owner (section 15).
+Trash off is then final, as the owner decided (section 15).
 
 ---
 
@@ -955,14 +955,19 @@ readers of `tx.deletes` for removals. Phases 3 and 4 prove both.
 
 ---
 
-## 15. Questions for the owner
+## 15. The owner's decisions on this plan
 
-| # | Question | Recommended |
+The plan raised five questions, each with a recommended answer. On 2026-12-27
+the owner agreed to the recommended answer to all five. The numbers below are
+this plan's; "decision 1" to "decision 4" in section 13 are the four it was
+written from.
+
+| # | Question | Decision |
 |---|---|---|
-| 1 | With Trash off, may an agent's delete be final? Decision 1 says an agent never deletes for good, decision 3 says a delete is then final | Yes. Only a person can switch Trash off, and that is the person saying so. The other way is that an agent's delete asks a person there, which stops agents working on a store kept in git |
-| 2 | When does clean-up ship? | On by default as decided, but as the last release, after a few weeks of Trash without it. The first version that has it removes nothing for 30 days |
+| 1 | With Trash off, may an agent's delete be final? The owner's first decision says an agent never deletes for good, the third says a delete is then final | Yes. Only a person can switch Trash off, and that is the person saying so. The other way was that an agent's delete asks a person there, which stops agents working on a store kept in git |
+| 2 | When does clean-up ship? | On by default as decided before, but as the last release, after a few weeks of Trash without it. The first version that has it removes nothing for 30 days |
 | 3 | Trash on or off for kb's own repository? | Off. Git is the way back there, agents delete often, and source code names gaps by id, which clean-up cannot see |
-| 4 | Capturing after "Daily notes" or this week was deleted | Bring it back, whole, and say so. The other way is to refuse the capture |
+| 4 | Capturing after "Daily notes" or this week was deleted | It is brought back, whole, and kb says so. The other way was to refuse the capture |
 | 5 | An event in Trash: does its copy in Google Calendar go at once? | Yes, and a restore publishes it again |
 
 ---
