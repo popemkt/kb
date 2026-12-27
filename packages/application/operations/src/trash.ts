@@ -1,13 +1,21 @@
 /**
  * What a person or an agent does about Trash (DESIGN.md → Removal):
- * `node.restore` takes a node out of it, and `trash.list` says what is in it.
- * What being there means, and where a node goes back to, is `@kb/model`'s
- * (`trash.ts`); a move in is any move under `sys.trash`.
+ * `node.restore` takes a node out of it, `trash.list` says what is in it, and
+ * the guard below keeps what protects a node a person's to change. What being
+ * there means, and where a node goes back to, is `@kb/model`'s (`trash.ts`);
+ * a move in is any move under `sys.trash`, and a delete's (`removal.ts`).
  */
 import { Effect } from "effect";
 import { z } from "zod";
-import { type ActionDefinition, type CaptureTarget, KbCtx, type KbStore } from "@kb/contracts";
 import {
+  type ActionDefinition,
+  type ActionGuard,
+  type CaptureTarget,
+  KbCtx,
+  type KbStore,
+} from "@kb/contracts";
+import {
+  changedFields,
   currentIso,
   domainError,
   type DomainError,
@@ -15,6 +23,7 @@ import {
   isUnder,
   type KbNode,
   type NodeId,
+  own,
   planNodeMove,
   planReturn,
   present,
@@ -42,13 +51,13 @@ export const nodeRestoreDef = {
   id: "node.restore",
   title: "Restore node",
   description:
-    "Take a node out of Trash (the node sys.trash; node.update with that parent puts one in), " +
+    "Take a node out of Trash (the node sys.trash, where node.delete puts one), " +
     "with everything under it. It goes back under the node it was under, at its old place there " +
     "(how: back). When that node is gone, or nothing says where it was, it goes where a new node " +
     "with no parent goes (placed), and the answer's parent says where. When that node is itself " +
     "in Trash the call is refused: restore that one first, or say where in to. A node inside one " +
-    "that is in Trash comes out alone only with to. node.delete does not go through Trash, so " +
-    "what it deleted cannot be restored here.",
+    "that is in Trash comes out alone only with to. What node.delete deleted for good cannot be " +
+    "restored: its answer's outcome says when it did.",
   mode: { kind: "write" } as const,
   inputSchema: z.object({
     id: z.string(),
@@ -173,6 +182,28 @@ export const nodeRestoreEffect = Effect.fn("node.restore")(function* (
   );
   return present(planned, "a restore always writes").answer;
 });
+
+/** The fields that decide what is kept, each with what a value of it says: a person's to change. */
+const KEPT_BY: Readonly<Record<NodeId, string>> = {
+  [SYSTEM_IDS.trashEnabledField]: "whether this store's deletes go to Trash",
+  [SYSTEM_IDS.weakField]: "whether a field keeps what its values name",
+};
+
+/**
+ * Asks for a person where a write changes one of {@link KEPT_BY}, whoever
+ * forces it: an agent that could would have a way to delete for good.
+ */
+export const trashSettingsGuard: Omit<ActionGuard, "match"> = {
+  commit: ({ writes }) =>
+    Effect.sync(() => {
+      const [decides] = writes
+        .flatMap(({ before, after }) => changedFields(before, after))
+        .flatMap((field) => own(KEPT_BY, field) ?? []);
+      return decides === undefined
+        ? { decision: "allow" }
+        : { decision: "ask", rule: "trash-settings", message: `Only a person changes ${decides}` };
+    }),
+};
 
 /** How many of the nodes that refer to an item the list names. */
 const NAMED_REFERRERS = 3;

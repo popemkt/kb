@@ -45,7 +45,8 @@ the node.
 
 ### Words for the code
 
-One module owns the concept, `packages/domain/model/src/trash.ts`:
+One module owns the concept, `packages/domain/model/src/trash.ts`, but for what a
+removal writes, which is `removal.ts` beside it:
 
 | Function | Answers |
 |---|---|
@@ -55,9 +56,10 @@ One module owns the concept, `packages/domain/model/src/trash.ts`:
 | `removedBy(tx, before)` | every node a write takes from the person: those it deletes, and whole subtrees it moves into Trash |
 | `planReturn(nodes, id, at)` | puts a root back where it was, into the graph a write is planned in; null when it has no place to go back to |
 | `outOfTrash(nodes, id, at)` | brings `id` out of Trash there, root by root, for a place kb chose, and answers the roots |
-| `trashSettingsOf(graph)` | whether Trash is on, and how many days |
+| `isTrashOn(nodes)` | whether this store's deletes go to Trash. How many days it keeps comes with phase 8, the day something reads it |
+| `planRemoval(nodes, id, keeps, at)` | takes a node away as section 2.5 says, and answers what became of it |
 | `withProvenance(tx, before)` | the commit step of section 4, an Effect: it lays the write over the graph itself, and reads the day only when a node goes in |
-| `keepsNothing(node, graph, made?)` | whether deleting it loses anything; its row half is `isEmptyRow`, which exists |
+| `keepsNothing(node, keeps)`, inside `planRemoval` | whether deleting it loses anything, `keeps` being what it was `made` with and who refers to it; its row half is `isEmptyRow`, which exists |
 
 ---
 
@@ -96,7 +98,7 @@ known date. It is never cleaned up, and is restored by placement.
 
 | Id | Name shown | Type | Unset means |
 |---|---|---|---|
-| `sys.f.trash.enabled` | trash | checkbox | on |
+| `sys.f.trash.enabled` | trash | checkbox | on, from the last commit of phase 7; off until then, decided in one line (`TRASH_UNLESS_SAID`, `trash.ts`) |
 | `sys.f.trash.days` | days kept in Trash | number | 30 |
 
 `days` is seeded in phase 8, with the code that reads it. `0` means never. Any
@@ -107,7 +109,8 @@ must remove nothing.
 set one day, and so delete for good. Core contributes one commit guard at the
 point that exists for this (`ActionGuardPoint`; days contributes three there).
 It asks when a write changes a value of either setting, of `since`, or of the
-mark in section 2.3. The page's own gesture is the answer, the CLI asks on the
+mark in section 2.3 (`trashSettingsGuard`; phase 4 guards the two that exist by
+then, `enabled` and the mark). The page's own gesture is the answer, the CLI asks on the
 terminal, and MCP is refused with `approval_required`. A `--force` does not
 pass it.
 
@@ -271,7 +274,10 @@ it. It counts:
 It leaves out being someone's child, and values of a field marked `sys.f.weak`.
 
 The index keeps it as a reverse map built on first need, as `StoreState`
-already does for `holding(field)`. Nothing extra is stored.
+already does for `holding(field)`. Nothing extra is stored. `refersTo(node)` is
+the same relation from the other end. A batch and a merge ask it of the nodes
+they have planned and nobody has stored, so that a row is judged by what the
+calls before it left.
 
 **What no carrier reads.** Ids are also written in places nothing reads as
 references: the input of a stored shortcut or command (`#call`, JSON text), a
@@ -700,7 +706,7 @@ resolving names, since a trashed node's name still shows.
 |---|---|
 | days | A day, week or year in Trash keeps its key, so no second one can be made, and the family's setting still names a journal in Trash. Opening today or capturing to it restores it, and what it is under, with a notice (`outOfTrash`, section 2.5): deleting "Daily notes" and then capturing brings all of it back. Merely loading the app restores nothing |
 | routines, Google | a trashed event, calendar or account reads as removed: its copy in Google goes, and a restore publishes it again. `routines-host/src/graph.ts` reads raw rows, so it filters |
-| locations | `forget` goes through `planRemoval`; the register leaves trashed places out |
+| locations | `forget` goes through `planRemoval`; the register leaves trashed places out (both in phase 4, since a forgotten place would else stay listed) |
 | canvas | cards of trashed nodes stay, in the trashed look; canvas lists and comments leave them out |
 | gallery, pins, Views | leave them out; a dropped pin with no note vanishes, one with a note goes to Trash |
 | capture | a parent named in advance that is in Trash is refused, naming it: the phone keeps the capture, and nobody would read a remark in the answer |
@@ -846,12 +852,15 @@ property test that `referrersOf` equals a plain scan; `seed.golden.jsonl`;
 
 ### Phase 4. Delete goes there (M)
 
-- `planRemoval` reads the setting; `sys.f.trash.enabled`; core's commit guard
+- `planRemoval` reads the setting; `sys.f.trash.enabled`, unset meaning off until
+  phase 7; core's commit guard
   (`app/runtime/src/registry.ts`, where core's plugin is); `node.purge` with
   `seen`; `kb rm --purge`, `kb trash empty`; the stale-view rule;
   `locations-fs/src/actions.ts`; MCP descriptions; `skills/kb/SKILL.md`.
 - `trash.list` takes `ids` and `olderThanDays`, and says of the items asked for
   what a purge must carry (`seen`) and whether they can be deleted for good.
+- `WIRE_PROTOCOL` 17: a page and a server that do not agree on what a delete
+  does would show a node in Trash that is gone, or offer an undo that is refused.
 - `made`: `model/src/node-like.ts`, and its callers
   `ui/src/actions/{restore,mutations,plan}.ts`, `gallery/src/look.ts`,
   `routines/src/calendar-edits.ts`.
@@ -905,7 +914,7 @@ package.
 ### Phase 7. Families, then on by default (M)
 
 - Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`, `pinned.ts`, the Views
-  list, `locations`, `capture-submit.ts`, duplicates on restoring an
+  list, `capture-submit.ts`, duplicates on restoring an
   occurrence. Last commit: unset means on.
 - Phase 3 brings the capture target's place out of Trash for an add, an outline
   and a capture that name none, on the server. What is left is

@@ -15,6 +15,7 @@ import {
 import {
   SYSTEM_IDS,
   TRASH_FIELDS,
+  extensionNodeId,
   present,
   siblingSlots,
   type DomainError,
@@ -70,8 +71,17 @@ export const saying = ([at, from, rank]: Said): KbNode["props"] => ({
   ...(rank === null ? {} : { [trashRankField]: [str(rank)] }),
 });
 
+/** Whether deletes go to Trash in the store a property runs on: `unset` where its person never said. */
+export type TrashSetting = "on" | "off" | "unset";
+
+/** The call a person makes, who can change what Trash keeps. */
+export const PERSON = { actor: "human", approved: true } as const;
+
 /** A session over a fresh store of the backend, and what the properties ask of it. */
-const openedTrash = Effect.fn("trashContract.opened")(function* (makeStore: StoreFactory) {
+const openedTrash = Effect.fn("trashContract.opened")(function* (
+  makeStore: StoreFactory,
+  setting: TrashSetting,
+) {
   const root = yield* backendRoot(makeStore);
   const ctx = yield* Effect.acquireRelease(
     openSession(root),
@@ -118,16 +128,31 @@ const openedTrash = Effect.fn("trashContract.opened")(function* (makeStore: Stor
     }
     return { upserts: [...upserts.values()], deletes: [] };
   };
-  return { ctx, nodeOf, parentOf, stored, call, write, plant, movedTx };
+  /** Say whether deletes go to Trash, as the person whose store it is. */
+  const setTrash = (on: boolean) =>
+    call({
+      id: "node.update",
+      input: {
+        id: extensionNodeId("core"),
+        setProps: [{ field: SYSTEM_IDS.trashEnabledField, value: { t: "bool", v: on } }],
+      },
+      ...PERSON,
+    }).pipe(Effect.map(succeeded));
+  if (setting !== "unset") yield* setTrash(setting === "on");
+  return { ctx, nodeOf, parentOf, stored, call, write, plant, movedTx, setTrash };
 });
 export type World = Effect.Success<ReturnType<typeof openedTrash>>;
 
-export const holding = (
-  makeStore: StoreFactory,
-  property: (world: World) => Effect.Effect<void, DomainError>,
-): Promise<void> =>
+/** What holds of Trash over any backend, and the setting of the store it is asked of. */
+export type Property = readonly [
+  title: string,
+  setting: TrashSetting,
+  holds: (world: World) => Effect.Effect<void, DomainError>,
+];
+
+export const holding = (makeStore: StoreFactory, [, setting, holds]: Property): Promise<void> =>
   Effect.runPromise(
-    Effect.scoped(Effect.flatMap(openedTrash(makeStore), property)).pipe(
+    Effect.scoped(Effect.flatMap(openedTrash(makeStore, setting), holds)).pipe(
       Effect.provideService(Clock.Clock, stillClock),
     ),
   );

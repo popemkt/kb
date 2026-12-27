@@ -93,7 +93,8 @@ function formatNodeUpdate(output: unknown): string {
 function formatNodeDelete(output: unknown): string {
   const o = asObject(output);
   const id = asString(o?.id);
-  return o?.outcome === "absent" ? `nothing to delete: there is no node ${id}` : `deleted ${id}`;
+  if (o?.outcome === "absent") return `nothing to delete: there is no node ${id}`;
+  return o?.outcome === "trashed" ? `in Trash: ${id}` : `deleted ${id}`;
 }
 
 function formatDefine(actionId: string, output: unknown): string {

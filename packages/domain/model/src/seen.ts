@@ -9,7 +9,9 @@ import { canonicalJson } from "./canonical.ts";
 import { excerptOf } from "./graphemes.ts";
 import type { KbNode, NodeId, PropValue } from "./model.ts";
 import { own } from "./own.ts";
-import { changedFields, type NodeWrite } from "./tx.ts";
+import type { StoredGraph } from "./store-state.ts";
+import { removedBy } from "./trash.ts";
+import { changedFields, type StoreTx } from "./tx.ts";
 
 export interface Seen {
   /**
@@ -129,34 +131,51 @@ interface SeenRefusal {
 }
 
 /**
- * Why `writes`, about to land, are not what their caller saw them take the
- * place of, or null when they are: a node deleted that was not among
- * `seen.gone`, or that changed since, a text replaced that is another one
- * now, or a value taken away that its field did not hold then. A value added
- * beside another writer's takes none away. A text or a field the caller's own
+ * Why `tx`, about to land on `stored`, does not take the place of what its
+ * caller saw, or null when it does: a text replaced that is another one now, a
+ * value taken away that its field did not hold then, or a node that goes and
+ * is not as the caller said it goes ({@link stays}). A value added beside
+ * another writer's takes none away. A text or a field the caller's own
  * write did not change is replaced by the action itself (an interceptor's
- * doing), and nothing the caller can answer for. `nodeOf` reads a field's name.
+ * doing), and nothing the caller can answer for.
  */
-export function seenError(
-  seen: Seen,
-  writes: readonly NodeWrite[],
-  nodeOf: (id: NodeId) => KbNode | undefined,
-): SeenRefusal | null {
-  for (const { before, after } of writes) {
+export function seenError(seen: Seen, tx: StoreTx, stored: StoredGraph): SeenRefusal | null {
+  for (const after of tx.upserts) {
+    const { id } = after;
+    const before = stored.get(id);
     if (before === undefined) continue;
-    const { id, text } = before;
-    if (after === undefined) {
-      const was = own(seen.gone, id);
-      if (was !== contentDigest(before))
-        return { id, message: staysError(before, was !== undefined) };
-      continue;
-    }
     const was = own(seen.texts, id);
-    if (after.text !== text && was !== undefined && was !== digest(text))
+    if (after.text !== before.text && was !== undefined && was !== digest(before.text))
       return { id, message: TEXT_CHANGED };
     const field = fieldTaken(before, after, own(seen.values, id));
     if (field !== undefined)
-      return { id, field, message: valueError(nodeOf(field)?.text ?? field) };
+      return { id, field, message: valueError(stored.get(field)?.text ?? field) };
+  }
+  const deleted = new Set(tx.deletes);
+  for (const id of removedBy(tx, stored)) {
+    const node = stored.get(id);
+    if (node === undefined) continue;
+    const message = stays(seen, node, stored.parentOf(id), deleted.has(id));
+    if (message !== null) return { id, message };
   }
   return null;
+}
+
+/**
+ * Why `node`, which was under `parent`, stays when a write would take it; null
+ * when it may. One the caller said goes must be as it was then. One it did not
+ * name was filed since: it is not deleted, and it goes to Trash, where nothing
+ * is lost, unless what it is in was to go for good. So a row its writer drops
+ * for being empty is never put away with what someone has written in it since.
+ */
+function stays(
+  { gone }: Seen,
+  node: KbNode,
+  parent: NodeId | undefined,
+  deleted: boolean,
+): string | null {
+  const was = own(gone, node.id);
+  if (was !== undefined) return was === contentDigest(node) ? null : staysError(node, true);
+  const inOneThatGoes = parent !== undefined && own(gone, parent) !== undefined;
+  return deleted || inOneThatGoes ? staysError(node, false) : null;
 }

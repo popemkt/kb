@@ -25,6 +25,7 @@ import {
 import { nodeRestoreDef, storeBackupDef, trashListDef } from "@kb/operations";
 import { isSeedChoiceId } from "@kb/seed";
 import { plainNode, type StoreFactory } from "./store-session.ts";
+import { DELETE_PROPERTIES } from "./trash-delete-contract.ts";
 import {
   LONG_AGO,
   NAMES,
@@ -39,6 +40,7 @@ import {
   saidOf,
   saying,
   succeeded,
+  type Property,
   type Said,
   type World,
 } from "./trash-world.ts";
@@ -878,48 +880,56 @@ const aDayWrittenByHandStaysBehind = Effect.fn("trashContract.byHand")(function*
   expect(saidOf((yield* world.stored).get(id("row")))).toEqual([TODAY, from, rank]);
 });
 
-const PROPERTIES: readonly (readonly [
-  string,
-  (world: World) => Effect.Effect<void, DomainError>,
-])[] = [
+/** Each with the setting of its store: what a delete does is no part of these but where they make one, which is then final. */
+const PROPERTIES: readonly Property[] = [
   ...Object.entries(WAYS).map(
-    ([way, move]) =>
-      [
-        `a node that ${way} puts in Trash says where it was and today, and one it takes out says nothing`,
-        eachMoveSaysWhereANodeWas(move),
-      ] as const,
+    ([way, move]): Property => [
+      `a node that ${way} puts in Trash says where it was and today, and one it takes out says nothing`,
+      "on",
+      eachMoveSaysWhereANodeWas(move),
+    ],
   ),
-  ["an action answers with the node as the commit left it", anAnswerIsWhatIsStored],
+  ["an action answers with the node as the commit left it", "on", anAnswerIsWhatIsStored],
   [
     "a merge of two nodes takes what was under one into Trash, or out of it",
+    "off",
     aMergeMovesWhatWasUnderIt,
   ],
   [
     "a node new to the store in Trash keeps the place it came with, since today",
+    "on",
     aNodeNewInTrashKeepsItsPlace,
   ],
   [
     "a seeded node put in Trash and taken out is no choice against its seed",
+    "on",
     theCommitRecordsNoSeedChoice,
   ],
-  ["a store put back whole says what the backup said", aStorePutBackSaysWhatItSaid],
-  ["a store that holds no Trash is written as ever", aStoreWithoutTrashIsWrittenAsEver],
-  ["every reading of being in Trash agrees after any moves", everyReadingAgrees],
+  ["a store put back whole says what the backup said", "off", aStorePutBackSaysWhatItSaid],
+  ["a store that holds no Trash is written as ever", "off", aStoreWithoutTrashIsWrittenAsEver],
+  ["every reading of being in Trash agrees after any moves", "on", everyReadingAgrees],
   [
     "what may not be deleted may not be put in Trash, for the same reason",
+    "on",
     aMoveIntoTrashIsARemoval,
   ],
-  ["Trash itself is never removed, forced or not", trashIsNeverRemoved],
-  ["a node put in Trash comes back as it was, by a restore or an undo", aRestoreGivesTheStoreBack],
-  ["a restore goes back, or where it is told, or says why not", aRestoreGoesWhereItCan],
-  ["a place kb chooses is never in Trash", noChosenPlaceIsInTrash],
-  ["the list is what is there, and who refers to it from outside", theListIsWhatIsThere],
-  ["a day written by hand does not come back with a node", aDayWrittenByHandStaysBehind],
+  ["Trash itself is never removed, forced or not", "on", trashIsNeverRemoved],
+  [
+    "a node put in Trash comes back as it was, by a restore or an undo",
+    "on",
+    aRestoreGivesTheStoreBack,
+  ],
+  ["a restore goes back, or where it is told, or says why not", "off", aRestoreGoesWhereItCan],
+  ["a place kb chooses is never in Trash", "off", noChosenPlaceIsInTrash],
+  ["the list is what is there, and who refers to it from outside", "off", theListIsWhatIsThere],
+  ["a day written by hand does not come back with a node", "on", aDayWrittenByHandStaysBehind],
+  ...DELETE_PROPERTIES,
 ];
 
 /** Trash over the adapter `makeStore` opens. */
 export function trashContract(name: string, makeStore: StoreFactory): void {
   describe(`${name}: Trash`, () => {
-    for (const [title, property] of PROPERTIES) test(title, () => holding(makeStore, property));
+    for (const property of PROPERTIES)
+      test(`${property[0]} (Trash ${property[1]})`, () => holding(makeStore, property));
   });
 }

@@ -4,11 +4,14 @@ import {
   type ActionDefinition,
   type CaptureTarget,
   type KbContext,
+  CurrentCall,
+  hasPerson,
   KbCtx,
   type KbStore,
   CreateFieldsSchema,
   NodeUpdateInputSchema,
   PropInputSchema,
+  PropValueSchema as StoredValueSchema,
   SavedQueries,
   viaWithin,
   requireNode,
@@ -36,6 +39,7 @@ import {
   planNodeAdd,
   planNodeMove,
   planRemoval,
+  type Keeps,
   type Removal,
   isSysPrefixed,
   type NodeGraph,
@@ -113,6 +117,12 @@ export const nodeUpdateDef = {
   }),
 } satisfies ActionDefinition;
 
+/** What a row was made with, as whoever made it says it (`Made`), with any value a store holds. */
+const MadeSchema = z.object({
+  text: z.string().optional(),
+  props: z.array(z.object({ field: z.string(), value: StoredValueSchema })).optional(),
+});
+
 /**
  * Deleting is its own action, not a flag on `node.update`: it is the one
  * write whose loss a person cannot see in the node that remains, so it is
@@ -123,17 +133,24 @@ export const nodeDeleteDef = {
   id: "node.delete",
   title: "Delete node",
   description:
-    "Delete a node, with everything under it. The answer's outcome is deleted, or absent when there was no such node.",
+    "Move a node, with everything under it, to Trash. It can be restored with node_restore. In a store whose Trash is off it is deleted for good; the answer's outcome says which.",
   mode: { kind: "write" } as const,
   targets: ["id"],
   inputSchema: z.object({
     id: z.string(),
+    made: MadeSchema.optional().describe(
+      "the text and values a person made this row with, and now takes back: a row that holds only those is deleted, not kept in Trash. It counts only from a person",
+    ),
     /** Bypass sys.* write-guard (browse yes / break no). */
     force: z.boolean().optional(),
   }),
   outputSchema: z.object({
     id: z.string(),
-    outcome: z.enum(["deleted", "absent"]),
+    outcome: z
+      .enum(["trashed", "deleted", "absent"])
+      .describe(
+        "trashed: it is in Trash, now or already; deleted: it is gone for good, as it held nothing or Trash is off; absent: there was no such node",
+      ),
   }),
 } satisfies ActionDefinition;
 
@@ -141,7 +158,7 @@ export const nodeDeleteDef = {
  * Merging one node into another is one write, so it commits as one
  * transaction: the other takes its text after its own and its children
  * after its own, ranked there as a placement is (`placedRank`), and it is
- * deleted. Made as the update and the delete it is (`batchOf`), so a guard
+ * removed as a delete removes it. Made as the update and the delete it is (`batchOf`), so a guard
  * on either governs it; and whole, so the commit takes or refuses all of
  * it, never the text without the children.
  */
@@ -149,7 +166,7 @@ export const nodeMergeDef = {
   id: "node.merge",
   title: "Merge node",
   description:
-    "Merge a node into another: its text is appended to the other's, its children follow the other's, and it is deleted, in one transaction",
+    "Merge a node into another: its text is appended to the other's, its children follow the other's, and it is removed as node.delete removes it, in one transaction. What it still holds, or is referred to by, keeps it in Trash with its own text",
   mode: { kind: "write" } as const,
   targets: ["id", "into"],
   batchOf: [nodeUpdateDef.id, nodeDeleteDef.id],
@@ -450,33 +467,75 @@ export interface PlannedNodeWrite {
   readonly deletes: NodeId[];
 }
 
+/** How a removal reads the graph it is planned over, beside the stored nodes themselves. */
+export interface RemovalReads {
+  /** The node that goes: a virtual one is found too, for the commit to refuse. */
+  readonly nodeOf: (id: NodeId) => KbNode | undefined;
+  readonly referrersOf: Keeps["referrersOf"];
+}
+
+/**
+ * Who refers to a node in a graph planned over `index`'s stored one, as
+ * `NodeIndex.referrersOf` answers for that: `nodeOf` reads the planned graph,
+ * and `written` are the nodes it holds otherwise than the index does.
+ */
+export function referrersIn(
+  index: NodeIndex,
+  nodeOf: (id: NodeId) => KbNode | undefined,
+  written: ReadonlySet<NodeId>,
+): Keeps["referrersOf"] {
+  // Worked out once for each writing of a node: a batch asks again for every row it deletes.
+  const refs = new WeakMap<KbNode, ReadonlySet<NodeId>>();
+  const refersTo = (by: NodeId): ReadonlySet<NodeId> | undefined => {
+    const node = nodeOf(by);
+    if (node === undefined) return undefined;
+    const known = refs.get(node) ?? index.refersTo(node);
+    refs.set(node, known);
+    return known;
+  };
+  return (id) => [
+    ...index.referrersOf(id).filter((by) => !written.has(by)),
+    ...[...written].filter((by) => refersTo(by)?.has(id) === true),
+  ];
+}
+
 /**
  * What one `node.delete` writes over `stored`, stated once for the action and
- * a batch of it (`node.batch`): the removal ({@link planRemoval}) of the node
- * `nodeOf` reads, and what became of it.
+ * a batch of it (`node.batch`): the removal of its node
+ * ({@link planRemoval}), and what became of it. What the row was `made` with counts
+ * only with a person behind the call: from an agent it would be a way to
+ * delete for good.
  */
-export function planNodeDelete(
+export const planNodeDelete = Effect.fn("node.delete.plan")(function* (
   stored: StoredGraph,
-  id: NodeId,
+  { id, made }: Pick<z.infer<typeof nodeDeleteDef.inputSchema>, "id" | "made">,
+  { nodeOf, referrersOf }: RemovalReads,
   at: string,
-  nodeOf: (id: NodeId) => KbNode | undefined,
-): PlannedNodeWrite & Pick<Removal, "outcome"> {
+): Effect.fn.Return<PlannedNodeWrite & Pick<Removal, "outcome">, DomainError> {
+  const call = yield* CurrentCall;
+  const counts = call !== null && hasPerson(call.invocation);
   const { graph, upserts } = placedGraph(stored, []);
   // A node that is not stored is put, so the commit is what refuses it.
   const node = nodeOf(id);
   if (node !== undefined && !graph.has(id)) graph.put(node);
-  const { outcome, written, deletes } = planRemoval(graph, id, at);
+  const { outcome, written, deletes } = yield* syncDomain(() =>
+    planRemoval(graph, id, { made: counts ? made : undefined, referrersOf }, at),
+  );
   return { outcome, upserts: upserts(written), deletes: [...deletes] };
-}
+});
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   input: z.infer<typeof nodeDeleteDef.inputSchema>,
 ): Effect.fn.Return<z.infer<typeof nodeDeleteDef.outputSchema>, DomainError, KbWriteEnv> {
   const ctx = yield* KbCtx;
   const at = yield* currentIso;
+  const reads: RemovalReads = {
+    nodeOf: (id) => nodeById(ctx, id),
+    referrersOf: (id) => ctx.index.referrersOf(id),
+  };
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => Effect.succeed(planNodeDelete(stored, input.id, at, (id) => nodeById(ctx, id))),
+    (stored) => planNodeDelete(stored, input, reads, at),
     forcedBy(input),
   );
   const { outcome } = present(planned, "a removal always says what became of the node");
@@ -596,7 +655,13 @@ const planNodeMerge = Effect.fn("node.merge.plan")(function* (
   const placed = yield* syncDomain(() =>
     moved.flatMap((child) => planNodeMove(graph, child, { parent: input.into }, at)),
   );
-  const removal = planRemoval(graph, input.id, at);
+  // Its text lives on in the other, so it is no loss: only what else it holds is.
+  const written = new Set([input.id, input.into, ...placed]);
+  const keeps = {
+    made: { text: source.text },
+    referrersOf: referrersIn(ctx.index, (id) => graph.get(id), written),
+  };
+  const removal = yield* syncDomain(() => planRemoval(graph, input.id, keeps, at));
   return {
     node: present(graph.get(input.into), "a merge keeps its target"),
     upserts: upserts([input.into, ...placed, ...removal.written]),

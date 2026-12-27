@@ -285,11 +285,19 @@ export class NodeTable implements NodeIndex {
     return [...this.#refers.at(id)].toSorted();
   }
 
+  refersTo(node: KbNode): ReadonlySet<NodeId> {
+    return this.#refersTo(node, null);
+  }
+
   /** Read what `node` refers to, in place of what it did. */
   #readRefers(refers: Pointers, node: KbNode): void {
     refers.drop(node.id);
-    const refs = refersTo(node, this.#derived, this.readsOf(node.id), (id) => this.#weak.get(id));
-    for (const ref of refs) refers.add(node.id, ref);
+    for (const ref of this.#refersTo(node, node.id)) refers.add(node.id, ref);
+  }
+
+  /** What `node` refers to, the graph it reads for that noted as read by `reader`, if anyone keeps it. */
+  #refersTo(node: KbNode, reader: NodeId | null): ReadonlySet<NodeId> {
+    return refersTo(node, this.#derived, this.readsOf(reader), (id) => this.#weak.get(id));
   }
 
   get stored(): StoredGraph {

@@ -655,7 +655,8 @@ write lane after its `node.add`, without adding an undo entry
 on the server; it is never a local-only removal, on a page change included.
 It takes the row only while it is empty: when another writer has put
 something in it or under it by the time the server has the call, the row
-stays, and nothing is said, since nobody asked for it to go.
+stays, and nothing is said, since nobody asked for it to go. It does not go
+to Trash either (DESIGN.md → What a call saw).
 The page's history then says nothing of the node (`forgetNode`): undoing the
 Enter that made it does the rest of what Enter did, if anything, and never
 fails. A redo that would put words or rows in the node again is not made at

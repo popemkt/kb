@@ -40,6 +40,8 @@ import {
   planMissingFields,
   planNodeDelete,
   planNodeUpdate,
+  referrersIn,
+  type RemovalReads,
   tagDefineDef,
   tagDefinitionInput,
 } from "./actions.ts";
@@ -158,22 +160,23 @@ function addInputOf(
 
 /**
  * One call planned over `stored`, by its action's own planner: its node, and
- * what it writes. `nodeOf` reads the node a call edits or deletes.
+ * what it writes. `reads` finds the node a call edits or deletes, and who
+ * refers to it by then.
  */
 const planCall = Effect.fn("node.batch.call")(function* (
   stored: StoredGraph,
-  nodeOf: (id: NodeId) => KbNode | undefined,
+  reads: RemovalReads,
   call: BatchCall,
   at: string,
   given: NodeId | undefined,
 ): Effect.fn.Return<{ id: NodeId; write: PlannedWrite }, DomainError, CaptureTarget> {
   if (call.action === "node.update") {
-    const write = yield* planNodeUpdate(stored, call.input, at, nodeOf);
+    const write = yield* planNodeUpdate(stored, call.input, at, reads.nodeOf);
     return { id: call.input.id, write };
   }
   if (call.action === "node.delete") {
-    const { id } = call.input;
-    return { id, write: planNodeDelete(stored, id, at, nodeOf) };
+    const write = yield* planNodeDelete(stored, call.input, reads, at);
+    return { id: call.input.id, write };
   }
   if (call.action === "node.restore") {
     return { id: call.input.id, write: yield* planRestore(stored, call.input, at) };
@@ -224,8 +227,10 @@ const planNodeBatch = Effect.fn("node.batch.plan")(function* (
   const ids: NodeId[] = [];
   const touched = new Set<NodeId>();
   const putBack: KbNode[] = [];
+  // Judged on what the calls before it left, as the same calls one by one are.
+  const reads: RemovalReads = { nodeOf, referrersOf: referrersIn(graph, nodeOf, touched) };
   for (const [index, call] of input.calls.entries()) {
-    const { id, write } = yield* planCall(working, nodeOf, call, at, input.ids?.[index]).pipe(
+    const { id, write } = yield* planCall(working, reads, call, at, input.ids?.[index]).pipe(
       Effect.mapError(atCall(index)),
     );
     ids.push(id);

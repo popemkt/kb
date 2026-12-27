@@ -216,6 +216,7 @@ export {
   KbVersionSchema,
   SavedQuerySchema,
   NO_EMBEDDING,
+  PropValueSchema,
   ServerIdentitySchema,
   ServerMessageSchema,
   UI_DEFAULT_PORT,

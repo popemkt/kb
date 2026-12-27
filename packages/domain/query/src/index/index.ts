@@ -87,6 +87,13 @@ export interface NodeIndex {
    */
   referrersOf(id: NodeId): readonly NodeId[];
 
+  /**
+   * The ids `node` refers to, as {@link referrersOf} counts them. Asked of any
+   * node, as `referencesOf` is, so a plan can ask it of a node it has written
+   * and nobody has stored.
+   */
+  refersTo(node: KbNode): ReadonlySet<NodeId>;
+
   /** Every node the index answers over — stored plus virtual. */
   allNodes(): Iterable<KbNode>;
 

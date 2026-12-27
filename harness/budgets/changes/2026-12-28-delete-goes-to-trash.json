@@ -1,11 +1,13 @@
 {
-  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval). It is a module beside the one that plans an add and a move. What a row was made with is said in one shape, its text and its values (Made). The page finds what names a node it is about to take back with the reader a merge of two clones uses (writtenIn).",
+  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval, and Keeps, what it asks beside the node). It is a module beside the one that plans an add and a move. It reads whether the store's Trash is on (isTrashOn). What a row was made with is said in one shape, its text and its values (Made), and node.delete takes it with any value a store holds (PropValueSchema of the contracts). The page finds what names a node it is about to take back with the reader a merge of two clones uses (writtenIn). Core contributes the guard that keeps the setting a person's to change (trashSettingsGuard). The bytes are the planner, the guard, the setting's seed and the words an agent reads about a delete.",
   "raise": {
     "surface": {
-      "@kb/model": 5
+      "@kb/contracts": 1,
+      "@kb/model": 7,
+      "@kb/operations": 1
     },
     "cli-closure": {
-      "bytes": 115,
+      "bytes": 3842,
       "modules": 1
     }
   }

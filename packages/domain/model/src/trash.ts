@@ -3,13 +3,22 @@
  * means. A node is in Trash when `sys.trash` is above it, which is read off
  * the outline and never stored; the child of `sys.trash` it is, or is under,
  * is its root, and the root says where it came from. This module is the one
- * owner of both readings, of what a write takes there, of what the commit says
- * of a node that goes there or leaves, and of where a root goes back to.
+ * owner of both readings, of whether a store's deletes go there, of what a
+ * write takes there, of what the commit says of a node that goes there or
+ * leaves, and of where a root goes back to. What a delete itself writes is
+ * `removal.ts`'s.
  */
 import { Effect } from "effect";
 import { walkUp } from "./forest.ts";
 import { formatDay, parseDay } from "./local-date.ts";
-import { currentLocalDate, SYSTEM_IDS, type KbNode, type NodeId } from "./model.ts";
+import {
+  currentLocalDate,
+  extensionNodeId,
+  SYSTEM_IDS,
+  type KbNode,
+  type NodeId,
+} from "./model.ts";
+import { firstBool } from "./node-config.ts";
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { planNodeMove } from "./node-write.ts";
@@ -52,6 +61,18 @@ export function trashedIn(nodes: {
     }
   }
   return rootOf;
+}
+
+/**
+ * What a store that does not say means by it: Trash is off, and a delete is
+ * final. The one place that decides it.
+ */
+const TRASH_UNLESS_SAID = false;
+
+/** Whether what is deleted goes to Trash in the store that holds `nodes`: core's setting there. */
+export function isTrashOn(nodes: Pick<StoredGraph, "get">): boolean {
+  const core = nodes.get(extensionNodeId("core"));
+  return firstBool(SYSTEM_IDS.trashEnabledField)(core?.props ?? {}) ?? TRASH_UNLESS_SAID;
 }
 
 /** Where a root in Trash came from, and when. */

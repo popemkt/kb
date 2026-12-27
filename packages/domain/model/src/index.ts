@@ -187,6 +187,7 @@ export {
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
 export {
+  isTrashOn,
   judgedWrite,
   outOfTrash,
   planReturn,
@@ -198,7 +199,7 @@ export {
   withProvenance,
 } from "./trash.ts";
 export type { JudgedWrite, TrashProvenance } from "./trash.ts";
-export { planRemoval, type Removal } from "./removal.ts";
+export { planRemoval, type Keeps, type Removal } from "./removal.ts";
 export { writtenIn, type Written } from "./written.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {

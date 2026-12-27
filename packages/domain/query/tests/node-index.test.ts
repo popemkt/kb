@@ -89,6 +89,7 @@ function reads(index: NodeIndex) {
     refs: [...index.allNodes()].map((n) => [...index.referencesOf(n)].toSorted()),
     related: IDS.map((id) => DERIVED_ATTRS.map((attr) => index.related(id, attr))),
     referrers: IDS.map((id) => index.referrersOf(id)),
+    refersTo: [...index.allNodes()].map((n) => [...index.refersTo(n)].toSorted()),
     search: index.search("[[", 3).map((n) => n.id),
   };
 }
@@ -175,6 +176,27 @@ describe("NodeIndex contract", () => {
           expect(index.referrersOf("f.one")).toEqual(holding.map(({ id }) => id).toSorted());
         }
       }),
+    );
+  });
+
+  test("what a node refers to is who it is a referrer of, also before it is stored", () => {
+    fc.assert(
+      fc.property(
+        uniqueNodes,
+        fc.array(stepArb, { maxLength: 8 }),
+        nodeArb,
+        (start, steps, planned) => {
+          const index = new NodeTable(start, derivedWith({ owners: OWNERS }));
+          for (const step of steps) apply(index, step);
+          const refersTo = index.refersTo(planned);
+          index.applyTx({ upserts: [planned], deletes: [] });
+          expect(index.refersTo(planned)).toEqual(refersTo);
+          for (const id of [...IDS, "f.one", "f.two"]) {
+            const by = [...index.allNodes()].filter((node) => index.refersTo(node).has(id));
+            expect(index.referrersOf(id)).toEqual(by.map((node) => node.id).toSorted());
+          }
+        },
+      ),
     );
   });
 

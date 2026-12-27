@@ -4,11 +4,14 @@
  * and forgetting that never reaches past the home store.
  */
 import { describe, expect, test } from "bun:test";
-import { SYSTEM_IDS, type KbNode } from "@kb/model";
+import { extensionNodeId, SYSTEM_IDS, type KbNode } from "@kb/model";
 import { LOCATION_IDS, forgetWrites, locationEntries, registerWrites } from "../src/index.ts";
 import { defaultLabel, locationMints } from "../src/writes.ts";
 
 const AT = "2026-01-01T00:00:00.000Z";
+
+/** Nobody refers to any node. */
+const nobody = () => [];
 
 /** The home store after applying `upserts` and `deletes` over `nodes`. */
 function apply(
@@ -112,16 +115,44 @@ describe("location writes", () => {
     ]);
     expect(entries[2]?.paths).toEqual(["/work/c", "/work/d"]);
 
-    const forgot = forgetWrites([...nodes, byHand, pin, pinned], "l.a", AT);
+    const forgot = forgetWrites([...nodes, byHand, pin, pinned], "l.a", nobody, AT);
     expect(forgot?.deletes.toSorted()).toEqual(["l.a", "pin.a"]);
     const after = apply([...nodes, byHand, pin, pinned], forgot ?? { upserts: [], deletes: [] });
     expect(after.find((node) => node.id === SYSTEM_IDS.pinnedRoot)?.children).toEqual([]);
     expect(after.find((node) => node.id === LOCATION_IDS.list)?.children).toEqual(["l.b"]);
   });
 
+  test("in a home store whose Trash is on, a forgotten location is in Trash, listed no more, and its pin goes", () => {
+    const { trash, trashEnabledField } = SYSTEM_IDS;
+    const plain = (id: string, over: Partial<KbNode> = {}): KbNode => ({
+      id,
+      text: "",
+      props: {},
+      children: [],
+      createdAt: AT,
+      updatedAt: AT,
+      ...over,
+    });
+    const nodes = [
+      ...register([], "/work/a", "l.a").nodes,
+      plain(trash),
+      plain(extensionNodeId("core"), { props: { [trashEnabledField]: [{ t: "bool", v: true }] } }),
+      plain("pin.a", { props: { [SYSTEM_IDS.refTargetField]: [{ t: "ref", v: "l.a" }] } }),
+      plain(SYSTEM_IDS.pinnedRoot, { children: ["pin.a"] }),
+    ];
+    const forgot = forgetWrites(nodes, "l.a", nobody, AT);
+    expect(forgot?.deletes).toEqual(["pin.a"]);
+    const after = apply(nodes, forgot ?? { upserts: [], deletes: [] });
+    expect(after.find((node) => node.id === trash)?.children).toEqual(["l.a"]);
+    expect(locationEntries(after)).toEqual([]);
+    // Registering its path again makes a new one, and the one in Trash stays there.
+    const again = register(after, "/work/a", "l.new").nodes;
+    expect(locationEntries(again).map((entry) => entry.id)).toEqual(["l.new"]);
+  });
+
   test("forgetting what is no location writes nothing", () => {
     const { nodes } = register([], "/work/a", "l.a");
-    expect(forgetWrites(nodes, LOCATION_IDS.list, AT)).toBeNull();
-    expect(forgetWrites(nodes, "l.none", AT)).toBeNull();
+    expect(forgetWrites(nodes, LOCATION_IDS.list, nobody, AT)).toBeNull();
+    expect(forgetWrites(nodes, "l.none", nobody, AT)).toBeNull();
   });
 });

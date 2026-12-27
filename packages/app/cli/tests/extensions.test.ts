@@ -331,8 +331,9 @@ describe("kb ext list", () => {
     expect(tagsOf("governance")).toEqual(["governance"]);
     expect(tagsOf("canvas")).toEqual(["canvas"]);
     const guards = output.points.find(({ point }) => point === "action/guard")?.listeners;
-    // Core owns required approval; governance contributes no policy guard.
+    // Core owns required approval, and who may change what Trash keeps; governance contributes no policy guard.
     expect(guards?.map(({ id }) => id)).toEqual([
+      "trash-settings",
       "ext.canvas.run-fields",
       "ext.code.script-run",
       "ext.days.unique-key",

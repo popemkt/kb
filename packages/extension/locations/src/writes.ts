@@ -15,6 +15,8 @@ import {
   SYSTEM_IDS,
   seededField,
   seededTag,
+  trashedIn,
+  type Keeps,
   type KbNode,
   type PropValue,
 } from "@kb/model";
@@ -55,12 +57,16 @@ function pinnedTargets(byId: ReadonlyMap<string, KbNode>): string[] {
 /**
  * The home store's locations in the order a picker lists them: the pinned
  * ones first, in Pinned order, then the Locations list's order, then any
- * node tagged by hand that the list does not hold.
+ * node tagged by hand that the list does not hold. One in Trash is
+ * forgotten, so it is none of them.
  */
 export function locationEntries(nodes: readonly KbNode[]): LocationEntry[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const listed = byId.get(LOCATION_IDS.list)?.children ?? [];
-  const tagged = nodes.filter(isLocation).map((node) => node.id);
+  const trashed = trashedIn(byId);
+  const tagged = nodes
+    .filter((node) => isLocation(node) && !trashed.has(node.id))
+    .map((node) => node.id);
   const pinned = new Set(pinnedTargets(byId));
   const order = [...new Set([...listed, ...tagged])].flatMap((id) => {
     const node = byId.get(id);
@@ -179,13 +185,15 @@ export function registerWrites(
 }
 
 /**
- * What forgetting the location `id` writes: its removal (`planRemoval`), and
- * that of each row of the Pinned list that shows it; null when `id` is no
- * location. The directory it names is never touched.
+ * What forgetting the location `id` writes: its removal, as a delete's
+ * (`planRemoval`), and that of each row of the Pinned list that shows it;
+ * null when `id` is no location. `referrersOf` says who refers to a node of
+ * the home store. The directory the location names is never touched.
  */
 export function forgetWrites(
   nodes: readonly KbNode[],
   id: string,
+  referrersOf: Keeps["referrersOf"],
   at: string,
 ): LocationWrite | null {
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -196,7 +204,7 @@ export function forgetWrites(
     return target?.t === "ref" && target.v === id;
   });
   const graph = IndexedNodes.of(nodes);
-  const removals = [id, ...pins].map((one) => planRemoval(graph, one, at));
+  const removals = [id, ...pins].map((one) => planRemoval(graph, one, { referrersOf }, at));
   const written = new Set(removals.flatMap((removal) => removal.written));
   return {
     id,

@@ -373,7 +373,10 @@ describe("cli e2e (tmpdir)", () => {
     );
     for (const id of ["n.1", "n.2"]) expect((await kb(["rm", id])).code).toBe(0);
 
-    // What a hand edit left there says no day, and what it was under can be gone for good.
+    // What a hand edit left there says no day, and what it was under can be gone for good:
+    // this store's Trash is off, and what is in it stays there.
+    expect((await said(["rm", "n.plan"])).stdout).toBe("in Trash: n.plan\n");
+    expect((await kb(["mv", "n.plan", "--root-parent"])).code).toBe(0);
     expect((await said(["rm", "n.plan"])).stdout).toBe("deleted n.plan\n");
     expect((await kb(["unset", "n.list", "sys.f.trash.at"])).code).toBe(0);
     expect(await lines("trash")).toEqual([
