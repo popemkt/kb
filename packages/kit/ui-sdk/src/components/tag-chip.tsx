@@ -84,16 +84,26 @@ export interface TagChipProps {
  */
 /**
  * Safety wait before a tag chip's overlaid Remove button becomes visible and
- * hittable on pointer hover. Kept in JS rather than CSS transition duration so
- * reduced-motion rules never shorten it: a quick press landing on `#` as the
- * pointer arrives always reaches Go instead of accidentally removing the tag.
+ * pressable on pointer hover (DESIGN-UI.md → Hidden, it takes no press).
  */
 const REMOVE_ARM_DELAY_MS = 200;
 
-function useRemoveArm(enabled: boolean) {
-  const [armed, setArmed] = useState(false);
+/**
+ * Decides whether a tag chip's overlaid Remove button is shown (`keyboardFocused
+ * || hoverArmed`). `shown` flips hash visibility, Remove's opacity, and Remove's
+ * pointer events in the same render with no fade, in every motion setting.
+ *
+ * - `keyboardFocused` tracks Remove's own `:focus-visible` and blur only;
+ *   pointer leave never clears it.
+ * - `hoverArmed` arms 200 ms after a real `pointermove` inside the pill for any
+ *   non-touch pointer (mouse or hovering pen). Stationary reflow when a
+ *   neighbouring tag disappears emits only `pointerenter` (no `pointermove`),
+ *   so the sliding pill stays unarmed until the person moves the pointer.
+ */
+function useRemoveShown(enabled: boolean) {
+  const [keyboardFocused, setKeyboardFocused] = useState(false);
+  const [hoverArmed, setHoverArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hovered = useRef(false);
 
   const clearTimer = () => {
     if (timer.current !== null) {
@@ -113,34 +123,29 @@ function useRemoveArm(enabled: boolean) {
   );
 
   return {
-    armed,
+    shown: enabled && (keyboardFocused || hoverArmed),
     chipProps: {
-      onPointerEnter: (e: React.PointerEvent) => {
-        if (!enabled || e.pointerType !== "mouse") return;
-        hovered.current = true;
-        clearTimer();
+      onPointerMove: (e: React.PointerEvent) => {
+        if (!enabled || e.pointerType === "touch" || e.buttons !== 0) return;
+        if (hoverArmed || timer.current !== null) return;
         timer.current = setTimeout(() => {
           timer.current = null;
-          setArmed(true);
+          setHoverArmed(true);
         }, REMOVE_ARM_DELAY_MS);
       },
       onPointerDown: () => {
-        // A press that started before Remove armed belongs to Go: do not arm
-        // Remove mid-press before pointerup, or the click on Go would be lost.
-        if (!armed) clearTimer();
+        if (!hoverArmed) clearTimer();
       },
       onPointerLeave: () => {
-        hovered.current = false;
         clearTimer();
-        setArmed(false);
+        setHoverArmed(false);
       },
     },
-    armImmediately: () => {
-      clearTimer();
-      setArmed(true);
-    },
-    disarmIfUnhovered: () => {
-      if (!hovered.current) setArmed(false);
+    removeProps: {
+      onFocus: (e: React.FocusEvent<HTMLButtonElement>) => {
+        if (e.currentTarget.matches(":focus-visible")) setKeyboardFocused(true);
+      },
+      onBlur: () => setKeyboardFocused(false),
     },
   };
 }
@@ -149,22 +154,14 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
   // A tag that is gone has no page to go to; it is still taken off the node here.
   const canNavigate = onClick !== undefined && tag.state !== "gone";
   const tab = useRowTab();
-  const removeArm = useRemoveArm(Boolean(onRemove));
+  const remove = useRemoveShown(Boolean(onRemove));
 
   const mark = (
     <span
       className="inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
       data-tag-mark="true"
     >
-      <HashIcon
-        size="1em"
-        weight="bold"
-        className={cn(
-          "transition-opacity duration-100",
-          onRemove && removeArm.armed && "opacity-0",
-        )}
-        aria-hidden
-      />
+      <HashIcon size="1em" weight="bold" className={cn(remove.shown && "opacity-0")} aria-hidden />
     </span>
   );
 
@@ -180,7 +177,7 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
       )}
       style={tagChipColors(tag.color)}
       data-tag-chip="true"
-      {...removeArm.chipProps}
+      {...remove.chipProps}
     >
       <span className="relative flex min-w-0 items-center gap-0.5">
         {canNavigate ? (
@@ -205,17 +202,17 @@ export function TagChip({ tag, onClick, onRemove, action, className }: TagChipPr
           <Reveal
             by="tag"
             touch="focus"
-            className="absolute top-1/2 left-0 h-[1em] w-[1em] -translate-y-1/2"
-            style={removeArm.armed ? undefined : { opacity: 0, pointerEvents: "none" }}
+            className="absolute top-1/2 left-0 h-[1em] w-[1em] -translate-y-1/2 transition-none"
+            style={
+              remove.shown
+                ? { opacity: 1, pointerEvents: "auto" }
+                : { opacity: 0, pointerEvents: "none" }
+            }
           >
             <button
               type="button"
-              className={cn(
-                "flex size-full cursor-pointer items-center justify-center rounded-sm",
-                "opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100",
-              )}
-              onFocus={removeArm.armImmediately}
-              onBlur={removeArm.disarmIfUnhovered}
+              className="flex size-full cursor-pointer items-center justify-center rounded-sm opacity-60 hover:opacity-100 focus-visible:opacity-100"
+              {...remove.removeProps}
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove(e);

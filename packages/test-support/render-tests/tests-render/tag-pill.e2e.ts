@@ -405,3 +405,249 @@ test.describe("touch phone width", () => {
     }
   });
 });
+
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`first hittable frame of Remove already has final opacity and hidden hash (${motion} motion)`, async ({
+    page,
+    request,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await seed(request);
+    await page.goto("/node/tp.stuff");
+
+    const chip = page.locator(
+      '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
+    );
+    await expect(chip).toBeVisible();
+    await page.mouse.move(8, 8);
+    await expect(chip.locator("[data-tag-remove]")).toHaveCSS("pointer-events", "none");
+
+    const markBox = present(await chip.locator("[data-tag-mark]").boundingBox(), "tag mark");
+    const chipBox = present(await chip.boundingBox(), "title chip");
+    const cx = markBox.x + markBox.width / 2;
+    const cy = markBox.y + markBox.height / 2;
+    const labelX = chipBox.x + chipBox.width * 0.75;
+
+    // Sample every animation frame and capture the exact first frame Remove can be hit.
+    const firstHitPromise = chip.evaluate(
+      (el, pt) =>
+        new Promise<{
+          revealOpacity: number;
+          removeOpacity: number;
+          hashOpacity: number;
+          revealPE: string;
+          animations: number;
+        }>((resolve, reject) => {
+          const deadline = performance.now() + 3000;
+          const tick = () => {
+            const hit = document.elementFromPoint(pt.cx, pt.cy);
+            if (hit?.closest("[data-tag-remove]") !== null) {
+              const remove = el.querySelector("[data-tag-remove]");
+              const reveal = remove?.closest("[data-reveal]");
+              const hash = el.querySelector("[data-tag-mark] svg");
+              const revealStyle = reveal ? getComputedStyle(reveal) : null;
+              const removeStyle = remove ? getComputedStyle(remove) : null;
+              const hashStyle = hash ? getComputedStyle(hash) : null;
+              const animations = [reveal, remove, hash]
+                .filter((node): node is Element => node !== null && node !== undefined)
+                .flatMap((node) => node.getAnimations()).length;
+              resolve({
+                revealOpacity: revealStyle ? Number(revealStyle.opacity) : -1,
+                removeOpacity: removeStyle ? Number(removeStyle.opacity) : -1,
+                hashOpacity: hashStyle ? Number(hashStyle.opacity) : -1,
+                revealPE: revealStyle?.pointerEvents ?? "",
+                animations,
+              });
+              return;
+            }
+            if (performance.now() > deadline) {
+              reject(new Error("Remove never became hittable"));
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      { cx, cy },
+    );
+
+    // Move onto the pill label so Remove reveals without a separate hover fade.
+    await page.mouse.move(labelX, cy);
+
+    const frame = await firstHitPromise;
+    await page.waitForTimeout(150);
+    const settled = await chip.evaluate((el) => {
+      const remove = el.querySelector("[data-tag-remove]");
+      const reveal = remove?.closest("[data-reveal]");
+      const hash = el.querySelector("[data-tag-mark] svg");
+      return {
+        revealOpacity: reveal ? Number(getComputedStyle(reveal).opacity) : -1,
+        removeOpacity: remove ? Number(getComputedStyle(remove).opacity) : -1,
+        hashOpacity: hash ? Number(getComputedStyle(hash).opacity) : -1,
+      };
+    });
+    expect(frame.revealPE).toBe("auto");
+    expect(frame.revealOpacity).toBe(1);
+    expect(frame.removeOpacity).toBe(settled.removeOpacity);
+    expect(frame.removeOpacity).toBeGreaterThanOrEqual(0.6);
+    expect(frame.hashOpacity).toBe(0);
+    expect(frame.revealOpacity).toBe(settled.revealOpacity);
+    expect(frame.hashOpacity).toBe(settled.hashOpacity);
+    expect(frame.animations).toBe(0);
+  });
+}
+
+test("removing the first of two neighbouring tags with a still pointer does not arm the second", async ({
+  page,
+  request,
+}) => {
+  await seed(request);
+  await page.goto("/node/tp.stuff");
+
+  const firstChip = page.locator(
+    '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
+  );
+  const secondChip = page.locator(
+    '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag extra"])',
+  );
+  await expect(firstChip).toBeVisible();
+  await expect(secondChip).toBeVisible();
+
+  const markBox = present(await firstChip.locator("[data-tag-mark]").boundingBox(), "first mark");
+  const cx = markBox.x + markBox.width / 2;
+  const cy = markBox.y + markBox.height / 2;
+
+  await page.mouse.move(8, 8);
+  await page.mouse.move(cx + 6, cy);
+  await page.mouse.move(cx, cy);
+  await expect(firstChip.locator("[data-tag-remove]")).toHaveCSS("pointer-events", "auto");
+
+  // Click to remove #group without moving the pointer.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(firstChip).toHaveCount(0);
+  await expect.poll(() => tagsOf(request, "tp.stuff")).toEqual(["tp.extra"]);
+
+  // #extra slid under the stationary pointer: wait well past 200 ms.
+  const underPointer = await page.evaluate(
+    (pt) => document.elementFromPoint(pt.cx, pt.cy)?.closest("[data-tag-chip]")?.textContent ?? "",
+    { cx, cy },
+  );
+  expect(underPointer).toContain("extra");
+
+  await page.waitForTimeout(450);
+  await expect(secondChip.locator("[data-tag-remove]")).toHaveCSS("pointer-events", "none");
+
+  // Pressing again at the same coordinates navigates to #extra and keeps the tag.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/node\/tp\.extra$/);
+  expect(await tagsOf(request, "tp.stuff")).toEqual(["tp.extra"]);
+});
+
+test("hovering pen reveals Remove after the wait and removes the tag", async ({
+  page,
+  request,
+}) => {
+  await seed(request);
+  await page.goto("/node/tp.stuff");
+
+  const chip = page.locator(
+    '[data-node-id="tp.inline"] [data-tag-chip]:has([aria-label="Go to tag member"])',
+  );
+  await expect(chip).toBeVisible();
+  const remove = chip.locator("[data-tag-remove]");
+  const markBox = present(await chip.locator("[data-tag-mark]").boundingBox(), "inline mark");
+  const cx = markBox.x + markBox.width / 2;
+  const cy = markBox.y + markBox.height / 2;
+
+  const cdp = await page.context().newCDPSession(page);
+  // Isolate Chromium pen input from Blink's synthetic mouse boundary events.
+  await page.evaluate(() => {
+    for (const type of ["pointerover", "pointerenter", "pointermove", "mouseover", "mouseenter"]) {
+      window.addEventListener(
+        type,
+        (e) => {
+          if (e instanceof PointerEvent && e.pointerType === "mouse") {
+            e.stopImmediatePropagation();
+          }
+        },
+        true,
+      );
+    }
+  });
+  await cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: cx + 8,
+    y: cy,
+    pointerType: "pen",
+  });
+  await cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: cx,
+    y: cy,
+    pointerType: "pen",
+  });
+
+  await expect(remove).toHaveCSS("pointer-events", "auto");
+  await cdp.send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: cx,
+    y: cy,
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+    pointerType: "pen",
+  });
+  await cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: cx,
+    y: cy,
+    button: "left",
+    buttons: 0,
+    clickCount: 1,
+    pointerType: "pen",
+  });
+
+  await expect(chip).toHaveCount(0);
+  await expect(page).toHaveURL(/\/node\/tp\.stuff$/);
+  await expect.poll(() => tagsOf(request, "tp.inline")).toEqual(["tp.extra"]);
+});
+
+test("Tab to Remove keeps Remove visible when mouse moves in and out, and Enter removes the tag", async ({
+  page,
+  request,
+}) => {
+  await seed(request);
+  await page.goto("/node/tp.stuff");
+
+  const chip = page.locator(
+    '[data-zoomed-root-header] [data-tag-chip]:has([aria-label="Go to tag group"])',
+  );
+  const go = chip.locator('[aria-label="Go to tag group"]');
+  const remove = chip.locator("[data-tag-remove]");
+  const reveal = chip.locator("[data-reveal]");
+  const hash = chip.locator("[data-tag-mark] svg");
+
+  await go.focus();
+  await page.keyboard.press("Tab");
+  await expect(remove).toBeFocused();
+  await expect(remove).toHaveCSS("pointer-events", "auto");
+  await expect(reveal).toHaveCSS("opacity", "1");
+  await expect(hash).toHaveCSS("opacity", "0");
+
+  // Move mouse into the pill and then out of it: keyboard focus keeps Remove visible.
+  const box = present(await chip.boundingBox(), "title chip");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(8, 8);
+
+  await expect(remove).toBeFocused();
+  await expect(remove).toHaveCSS("pointer-events", "auto");
+  await expect(reveal).toHaveCSS("opacity", "1");
+  await expect(hash).toHaveCSS("opacity", "0");
+
+  await page.keyboard.press("Enter");
+  await expect(chip).toHaveCount(0);
+  await expect(page).toHaveURL(/\/node\/tp\.stuff$/);
+  await expect.poll(() => tagsOf(request, "tp.stuff")).toEqual(["tp.extra"]);
+});
