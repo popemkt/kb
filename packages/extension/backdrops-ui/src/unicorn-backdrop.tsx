@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { logWarn, useReducedMotion } from "@kb/ui-sdk";
-import type { BackdropProps } from "@kb/appearance-kit";
-import { watchPlayback } from "./playback";
+import { watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import { TintBackdrop } from "./tint-backdrop";
 import { createUnicornScene, followPointer, playScene, type UnicornScene } from "./unicorn-scene";
 
@@ -34,7 +33,7 @@ function UnicornBackdrop({ opacity, pointer }: Pick<BackdropProps, "opacity" | "
       followPointer(shown, pointer);
       frame = requestAnimationFrame(() => follow(shown));
     };
-    const watch = watchPlayback(element, reducedMotion, play);
+    const watch = watchPlayback(element, play, reducedMotion);
     void createUnicornScene(element, controller.signal)
       .then((ready) => {
         if (disposed) {

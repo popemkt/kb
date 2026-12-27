@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
-import { watchPlayback } from "./playback";
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { watchPlayback } from "./playback.ts";
 
 /** An IntersectionObserver the test drives by hand. */
 class FakeObserver {
@@ -20,19 +20,16 @@ class FakeObserver {
 }
 
 describe("watchPlayback", () => {
-  let installed: InstalledDom;
   beforeEach(() => {
-    installed = installDomGlobals();
-    (globalThis as Record<string, unknown>).IntersectionObserver = FakeObserver;
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
   });
   afterEach(() => {
-    installed.restore();
-    delete (globalThis as Record<string, unknown>).IntersectionObserver;
+    vi.unstubAllGlobals();
   });
 
   it("plays while visible and on screen, and tells each change once", () => {
     const heard: boolean[] = [];
-    const watch = watchPlayback(document.createElement("div"), false, (p) => heard.push(p));
+    const watch = watchPlayback(document.createElement("div"), (p) => heard.push(p));
     expect(watch.playing()).toBe(true);
     FakeObserver.current?.show(false);
     FakeObserver.current?.show(false);
@@ -44,7 +41,7 @@ describe("watchPlayback", () => {
 
   it("never plays under reduced motion", () => {
     const heard: boolean[] = [];
-    const watch = watchPlayback(document.createElement("div"), true, (p) => heard.push(p));
+    const watch = watchPlayback(document.createElement("div"), (p) => heard.push(p), true);
     FakeObserver.current?.show(true);
     expect(watch.playing()).toBe(false);
     expect(heard).toEqual([false]);

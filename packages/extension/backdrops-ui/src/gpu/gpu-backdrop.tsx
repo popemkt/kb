@@ -23,8 +23,7 @@ import {
   useReducedMotion,
   type Appearance,
 } from "@kb/ui-sdk";
-import type { BackdropProps } from "@kb/appearance-kit";
-import { watchPlayback } from "../playback";
+import { watchPlayback, type BackdropProps } from "@kb/appearance-kit";
 import { useBackdropSeed } from "../scene/seed";
 import { readStagePalette } from "../scene/tokens";
 import { useTellOwner } from "../scene/owner";
@@ -183,15 +182,6 @@ export default function GpuBackdrop({
     const look = looked.current;
     if (el === null || look === null) return undefined;
     setState("loading");
-    // Running needs both: the tab shown (the scene host's) and the frame in view (`watchPlayback`).
-    let shown = true;
-    let inView = true;
-    let scene: GpuBackdropScene | null = null;
-    const apply = () => scene?.setRunning(shown && inView);
-    const watch = watchPlayback(el, false, (playing) => {
-      inView = playing;
-      apply();
-    });
     const turn = new AbortController();
     const start = () =>
       SCENES[id]().then((mount) => {
@@ -212,19 +202,10 @@ export default function GpuBackdrop({
         );
       });
     const pending = sample ? inTurn(start, turn.signal) : start();
-    const unwatch = watchContent(el, (content) => scene?.setContent(content));
+    const unwatch = watchContent(el, (content) => mounted.current?.setContent(content));
     const detach = attachScene(
       el,
-      pending.then((made): GpuBackdropScene => {
-        scene = made;
-        return {
-          ...made,
-          setRunning: (running) => {
-            shown = running;
-            apply();
-          },
-        };
-      }),
+      pending,
       {
         onReady: (made) => {
           mounted.current = made;
@@ -239,10 +220,10 @@ export default function GpuBackdrop({
           logWarn("header backdrop", error);
         },
       },
+      watchPlayback,
     );
     return () => {
       turn.abort();
-      watch.dispose();
       unwatch();
       detach();
       mounted.current = null;

@@ -36,6 +36,7 @@ export {
 export { decodeBackdrop, type RefusedBackdrop } from "./lib/backdrop-decode.ts";
 export { usePointerOver, type PointerPlace, type PointerSource } from "./lib/pointer-over.ts";
 export { type FrameMeterReading, meterFrames, readFrameMeter } from "./lib/frame-meter.ts";
+export { watchPlayback } from "./lib/playback.ts";
 export {
   BackdropFrame,
   HeadBackdropFrame,

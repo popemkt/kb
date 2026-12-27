@@ -898,8 +898,8 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: Arena runs its own GPU backdrop host beside the shared one
 
 - **expected** — Arena is BackdropParts on the shared mountBackdrop host (backdrops-ui/src/gpu, PR #36): one host for every GPU backdrop
-- **current** — yorha-ui/src/art/arena-backdrop.tsx mounts its own scene and lifecycle (visibility, reduced motion, quality, disposal); the shared host (mountBackdrop, GpuBackdrop with its reactions, meter, playback and tint) is the backdrops family's, backdrops-ui/src/gpu, which the YoRHa family may not import
-- **impact** — two hosts to keep in step: quality, visibility and no-restart fixes land twice
+- **current** — yorha-ui/src/art/arena-backdrop.tsx mounts its own scene and lifecycle (reduced motion, quality, disposal); the shared host (mountBackdrop, GpuBackdrop with its reactions, meter and tint) is the backdrops family's, backdrops-ui/src/gpu, which the YoRHa family may not import. What pauses a backdrop is the kit's (watchPlayback), and both hosts hand it to attachScene
+- **impact** — two hosts to keep in step: quality and no-restart fixes land twice
 - **closes** — move the shared GPU backdrop host out of backdrops-ui into a kit package (beside @kb/scene-gpu) with its scene registry passed in, then port arena-scene.ts onto mountBackdrop and delete Arena's wrapper; the port drops Arena's write() and its Pod re-fire in favour of reactions.impulse / reactions.stir read in frame(), and Arena passes backdrop-continuity.contract.test.tsx
 - **node** — `01M5SYY397F5NPN3CHWGCSPQSY`
 

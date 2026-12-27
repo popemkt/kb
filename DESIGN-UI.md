@@ -6202,8 +6202,10 @@ second. `@kb/scene` holds `host` (`SceneHandle`, the one interface
 every mounted scene meets — sized, paused while the tab is hidden, told of
 reduced motion, disposed — and `attachScene`, the one non-React mechanism
 that keeps a scene in step with its element and disposes one whose mount
-lands after the element has gone; each surface wraps it in a thin React
-host of its own, so the kit holds no React), `palette` (the five palette
+lands after the element has gone; a surface whose scene pauses for more
+than a hidden tab hands it the watch that says so, as a page head's
+backdrop does (`watchPlayback`); each surface wraps it in a thin React host
+of its own, so the kit holds no React), `palette` (the five palette
 roles, filled from whichever tokens the caller names), `sphere` (seeded
 places on a sphere) and `shade-ops` (the arithmetic a shading formula is
 written over once, run as TSL nodes through `@kb/scene-gpu`'s `NODE_OPS` and

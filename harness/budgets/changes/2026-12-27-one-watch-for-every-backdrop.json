@@ -1,0 +1,6 @@
+{
+  "reason": "What pauses a moving backdrop is the appearance kit's, so a theme's own scene pauses for the same reasons as the backdrops family's and keeps no copy of them (DESIGN-UI.md → Page-head backdrops → 2D scenes): one name, watchPlayback.",
+  "raise": {
+    "surface": { "@kb/appearance-kit": 1 }
+  }
+}

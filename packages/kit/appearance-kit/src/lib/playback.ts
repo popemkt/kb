@@ -14,12 +14,14 @@ export interface PlaybackWatch {
 /**
  * Watch `element` for the reasons to pause; `onChange` hears every change of
  * whether the animation should run, and is not called for a change that
- * leaves the answer as it was.
+ * leaves the answer as it was. A GPU scene stands still under reduced motion
+ * by itself (`SceneHandle.setReducedMotion`), so its host leaves
+ * `reducedMotion` out and hands the scene host this watch as it is.
  */
 export function watchPlayback(
   element: Element,
-  reducedMotion: boolean,
   onChange: (playing: boolean) => void,
+  reducedMotion = false,
 ): PlaybackWatch {
   let visible = true;
   let last: boolean | null = null;
