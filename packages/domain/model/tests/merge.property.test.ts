@@ -1,10 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { canonicalJsonl } from "../src/canonical.ts";
-import { mergeNodeSets } from "../src/merge.ts";
+import { mergeNodeSets as mergeOnDay } from "../src/merge.ts";
 import type { KbNode } from "../src/model.ts";
 import { compareRootOrder, ranksFor } from "../src/order.ts";
 import { present } from "../src/present.ts";
+
+/** The day every merge here is made on; what it means is told by `merge.trash.test.ts`. */
+const TODAY = { year: 2026, month: 12, day: 27 };
+const mergeNodeSets = (
+  base: readonly KbNode[],
+  ours: readonly KbNode[],
+  theirs: readonly KbNode[],
+) => mergeOnDay(base, ours, theirs, TODAY);
 
 const AT = "2026-09-26T13:51:00.000Z";
 const LATER = "2026-09-26T14:51:00.000Z";

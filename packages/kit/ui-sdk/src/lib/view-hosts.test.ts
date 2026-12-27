@@ -33,3 +33,24 @@ it("a title asks who names a view node for a view node only", () => {
   expect(title("v.table")).toBe("Table · [[library]]");
   expect(naming.mock.calls).toEqual([[SYSTEM_IDS.viewsField]]);
 });
+
+it("a view node is one of a node in Trash only where no other names it", () => {
+  const names = { [SYSTEM_IDS.viewsField]: [ref("v.table")] };
+  const titled = (trash: WireNode["children"]) => {
+    const schema = schemaOf({
+      wireNodes: [
+        { ...node(SYSTEM_IDS.trash, "Trash"), children: trash },
+        { ...node("shelf", "Shelf"), children: ["old"] },
+        node("old", "Old", names),
+        node("library", "Library", names),
+        node("v.table", "", { [SYSTEM_IDS.viewField]: [ref(TABLE)] }),
+        node(TABLE, "Table"),
+      ],
+    });
+    return rowTitle(present(schema.get("v.table"), "v.table"), schema);
+  };
+  expect(titled([])).toBe("Table · [[old]]");
+  // Neither host is written here: what one is under went in.
+  expect(titled(["shelf"])).toBe("Table · [[library]]");
+  expect(titled(["shelf", "library"])).toBe("Table · [[old]]");
+});

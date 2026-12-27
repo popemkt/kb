@@ -760,6 +760,25 @@ describe("core locks across callers and nested invokeAction chains", () => {
           run: () => ({ upserts: [], deletes: [EXPENSE] }),
         },
         {
+          id: "trash-carrier",
+          title: "Try to put Kitty tag carrier in Trash via migration",
+          run: (graph: MigrationGraph) => ({
+            upserts: graph.nodes
+              .filter((node) => node.id === SYSTEM_IDS.trash || node.children.includes(EXPENSE))
+              .map((node) => {
+                const rest = node.children.filter((id) => id !== EXPENSE);
+                const children = node.id === SYSTEM_IDS.trash ? [...rest, EXPENSE] : rest;
+                return { ...node, children, updatedAt: graph.at };
+              }),
+            deletes: [],
+          }),
+        },
+        {
+          id: "delete-trash",
+          title: "Try to delete Trash via migration",
+          run: () => ({ upserts: [], deletes: [SYSTEM_IDS.trash] }),
+        },
+        {
           id: "hijack-tag",
           title: "Try to attach rival lock onto Kitty tag via migration",
           run: (graph: MigrationGraph) => ({
@@ -814,11 +833,14 @@ describe("core locks across callers and nested invokeAction chains", () => {
       "succeeded",
     );
 
-    // Rival migrations cannot apply edits to locked data, disable Kitty, delete carriers, or hijack Kitty's tag.
+    // Rival migrations cannot apply edits to locked data, disable Kitty, delete or trash
+    // carriers, remove Trash itself, or hijack Kitty's tag.
     for (const [migration, details] of [
       ["rival.steal", { rule: "kept", id: expenseId, by: "Kitty" }],
       ["rival.disable-kitty", { rule: "switch", id: extensionNodeId("kitty") }],
       ["rival.delete-carrier", { rule: "kept", id: EXPENSE, by: "Kitty" }],
+      ["rival.trash-carrier", { rule: "kept", id: EXPENSE, by: "Kitty", part: "lock" }],
+      ["rival.delete-trash", { rule: "trash", id: SYSTEM_IDS.trash }],
       ["rival.hijack-tag", { rule: "lock_target", id: EXPENSE }],
     ] as const) {
       expect((await runWith("store.backup", {})).status).toBe("succeeded");

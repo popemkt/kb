@@ -57,6 +57,7 @@ export { coreActions } from "./core-actions.ts";
 export { procedureListDef, procedureStatusDef, procedureStepDef } from "./procedure.ts";
 export { migrationListDef, migrationPlanDef } from "./migration.ts";
 export { storeBackupDef, storeBackupsDef, storeRestoreDef } from "./store-backup.ts";
+export { nodeRestoreDef, trashListDef } from "./trash.ts";
 export { isomorphicActions } from "./isomorphic-actions.ts";
 
 export { sandboxTrustDef } from "./trust.ts";

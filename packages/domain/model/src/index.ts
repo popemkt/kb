@@ -64,6 +64,7 @@ export {
   isAcyclicField,
   targetQueryOf,
   targetTagsOf,
+  isWeakField,
 } from "./field-type.ts";
 export type { Cardinality, FieldType } from "./field-type.ts";
 export {
@@ -158,7 +159,6 @@ export {
   ONTOLOGY_TARGET_QUERY,
   describeReason,
   isOntologyNode,
-  listOntologyNodes,
   ontologyClosureMode,
   resolveOntology,
 } from "./ontology.ts";
@@ -184,6 +184,23 @@ export {
 } from "./contextual-ref.ts";
 export { own } from "./own.ts";
 export { selectionRoots } from "./selection.ts";
+export {
+  meantBy,
+  movesTrash,
+  splitProvenance,
+  TRASH_FIELDS,
+  trashProvenanceOf,
+  trashRootOf,
+  trashedIn,
+} from "./trash.ts";
+export {
+  judgedWrite,
+  outOfTrash,
+  planReturn,
+  provenancesOf,
+  withProvenances,
+} from "./trash-write.ts";
+export type { JudgedWrite, Provenances } from "./trash-write.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
   isA,
@@ -199,18 +216,14 @@ export { closesCycle, type NodeLookup } from "./ref-chain.ts";
 export { IndexedNodes } from "./node-graph.ts";
 export { StoreState, type StoredGraph } from "./store-state.ts";
 export type { NodeGraph } from "./node-graph.ts";
-export {
-  compareRootOrder,
-  rankBetween,
-  rankForInsert,
-  rankOf,
-  rankTx,
-  siblingSlots,
-} from "./order.ts";
+export { isUnder } from "./forest.ts";
+export { compareRootOrder, rankBetween, rankForInsert, rankOf, siblingSlots } from "./order.ts";
+export { rankTx } from "./rank-tx.ts";
 export type { RankSlot, SiblingGroups, Slots } from "./order.ts";
 export {
   placedRank,
   planNodeAdd,
+  planNodeMove,
   planNodePutBack,
   projectPropEdits,
   type NodeAddPlanInput,

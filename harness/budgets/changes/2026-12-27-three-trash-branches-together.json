@@ -1,0 +1,6 @@
+{
+  "reason": "The three groundwork branches for Trash (one removal, one look for what is deleted, ids inside queries as references) each measured the page alone, and together they are 96 bytes over the sum of what they asked for.",
+  "raise": {
+    "page-eager": { "bytes": 96 }
+  }
+}

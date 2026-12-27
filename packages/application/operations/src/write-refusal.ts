@@ -21,6 +21,7 @@ import {
   systemTxRefusal,
   writeRefusalMessage,
   type HoldsLock,
+  type JudgedWrite,
   type KbNode,
   type NodeId,
   type StoredGraph,
@@ -77,7 +78,12 @@ function switchControlRefusal(
   };
 }
 
-function extensionHoldsLock(extId: NodeId, base: StoredGraph, nodeOf: NodeReader): boolean {
+function extensionHoldsLock(
+  extId: NodeId,
+  base: StoredGraph | undefined,
+  nodeOf: NodeReader,
+): boolean {
+  if (base === undefined) return true;
   for (const node of base.values()) {
     const lock = lockOf(node.id, nodeOf);
     if (lock !== null && lock.holder === extId) return true;
@@ -203,28 +209,32 @@ function lockTargetRefusal(
 /**
  * Protect lock controls and attachment targets from automated writers
  * (extensions, reactions, and migrations — even under `force`):
- * - Toggling `sys.f.extension.enabled` (or deleting an extension node) releases
+ * - Toggling `sys.f.extension.enabled` (or removing an extension node) releases
  *   that family's locks and must be a direct surface call.
- * - Deleting or altering another holder's lock node (`sys.tag.lock`) is refused.
+ * - Removing or altering another holder's lock node (`sys.tag.lock`) is refused.
  * - Attaching `sys.f.locks.tagged` / `sys.f.locks.values` is allowed only on
  *   nodes owned by the lock's holder; `sys.f.locks` cannot target a system node
  *   owned by another family or a node already locked by another holder.
  */
+interface LockControlScope {
+  readonly caller?: "unapproved" | "restricted";
+  readonly base?: StoredGraph;
+}
+
 function lockControlTxRefusal(
-  tx: StoreTx,
-  base: StoredGraph,
-  caller: "unapproved" | "restricted",
+  { upserts, removes }: JudgedWrite,
+  nodeOf: NodeReader,
   ownerOf: OwnerReader,
   holds: HoldsLock,
+  { caller = "restricted", base }: LockControlScope = {},
 ): ControlRefusal | null {
-  const nodeOf: NodeReader = (id) => base.get(id);
   const switchRefusal = (id: NodeId, releasesLocks: boolean): ControlRefusal | null => {
     if (caller === "unapproved" && (!releasesLocks || !extensionHoldsLock(id, base, nodeOf)))
       return null;
     return switchControlRefusal(id, nodeOf, caller);
   };
 
-  for (const id of tx.deletes) {
+  for (const id of removes) {
     if (extensionNameOf(id) !== undefined) {
       const refused = switchRefusal(id, true);
       if (refused !== null) return refused;
@@ -233,10 +243,10 @@ function lockControlTxRefusal(
     if (lockRefused !== null) return lockRefused;
   }
 
-  const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
+  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: NodeReader = (id) => upsertsById.get(id) ?? nodeOf(id);
 
-  for (const next of tx.upserts) {
+  for (const next of upserts) {
     const before = nodeOf(next.id);
     if (extensionNameOf(next.id) !== undefined) {
       const touched =
@@ -272,14 +282,17 @@ function lockControlTxRefusal(
  *   or absent/revoked frames) are held to all lock-control rules.
  */
 export function lockControlRefusal(
-  tx: StoreTx,
+  write: JudgedWrite,
   index: NodeIndex,
   caller: LockControlCaller,
   holds: HoldsLock,
   base: StoredGraph = index.stored,
 ): ControlRefusal | null {
   if (caller === "direct_or_host") return null;
-  return lockControlTxRefusal(tx, base, caller, ownerOfFrom(index), holds);
+  return lockControlTxRefusal(write, (id) => base.get(id), ownerOfFrom(index), holds, {
+    caller,
+    base,
+  });
 }
 
 /**
@@ -288,29 +301,55 @@ export function lockControlRefusal(
  * refused: a stored copy would shadow the file, and the two would drift. Its
  * source is where it changes.
  */
-function virtualWriteRefusal(tx: StoreTx, index: NodeIndex): WriteRefusal | null {
-  const id = [...tx.upserts.map((n) => n.id), ...tx.deletes].find((each) => index.isVirtual(each));
+function virtualWriteRefusal(
+  { upserts, removes }: JudgedWrite,
+  index: NodeIndex,
+): WriteRefusal | null {
+  const id = [...upserts.map((n) => n.id), ...removes].find((each) => index.isVirtual(each));
   return id === undefined ? null : { rule: "virtual", id };
 }
 
 /** Non-lock write protection: virtual nodes and `sys.*` write rules. */
-export function nonLockPersonWriteRefusal(tx: StoreTx, index: NodeIndex): WriteRefusal | null {
-  return virtualWriteRefusal(tx, index) ?? systemTxRefusal(tx, (id) => index.getNode(id));
+export function nonLockPersonWriteRefusal(
+  write: JudgedWrite,
+  index: NodeIndex,
+): WriteRefusal | null {
+  return virtualWriteRefusal(write, index) ?? systemTxRefusal(write, (id) => index.getNode(id));
 }
 
 /**
- * Why a person may not commit `tx` over `index`, or null when they may:
- * locks first (`lockTxRefusal`, with `holds`), then a virtual node's write
- * (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
+ * Why `write` is no one's to commit over the graph `nodeOf` reads, the
+ * owner's force included, or null when force may: a lock `holds` does not
+ * hold keeps what it changes (`lockTxRefusal`), or it removes `sys.trash`,
+ * the place a removed node goes.
+ */
+export function keptTxRefusal(
+  write: JudgedWrite,
+  nodeOf: NodeReader,
+  holds: HoldsLock,
+  stored?: StoredGraph,
+  authored?: StoreTx,
+): WriteRefusal | null {
+  const locked = lockTxRefusal(write, nodeOf, holds, stored, authored);
+  if (locked !== null) return locked;
+  return write.removes.includes(SYSTEM_IDS.trash) ? { rule: "trash", id: SYSTEM_IDS.trash } : null;
+}
+
+/**
+ * Why a person may not commit `write` over `index`, or null when they may: what
+ * no force passes first (`keptTxRefusal`, with `holds`), then a virtual node's
+ * write (`virtualWriteRefusal`), then a system node's (`systemTxRefusal`). Asked
  * ahead of a gesture whose later step would be refused after its earlier
  * ones landed, it is the same rule, not a second one.
  */
 export function personWriteRefusal(
-  tx: StoreTx,
+  write: JudgedWrite,
   index: NodeIndex,
   holds: HoldsLock = () => false,
 ): WriteRefusal | null {
   return (
-    lockTxRefusal(tx, (id) => index.getNode(id), holds) ?? nonLockPersonWriteRefusal(tx, index)
+    keptTxRefusal(write, (id) => index.getNode(id), holds) ??
+    virtualWriteRefusal(write, index) ??
+    systemTxRefusal(write, (id) => index.getNode(id))
   );
 }

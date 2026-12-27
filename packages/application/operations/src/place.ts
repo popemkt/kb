@@ -2,31 +2,73 @@
  * Where an add puts its node (DESIGN.md → Provider roles, the capture
  * target): the place its input names, or the capture target's for none,
  * and the graph the add is planned in with what that place needs made.
+ *
+ * A place kb chose is never in Trash (DESIGN.md → Removal): what holds it
+ * there is brought out first, in the add's own transaction.
  */
 import { Effect } from "effect";
+import { z } from "zod";
 import { CaptureTarget, type CapturePlan } from "@kb/contracts";
 import {
+  currentIso,
   IndexedNodes,
+  outOfTrash,
   present,
+  refName,
   type DomainError,
   type KbNode,
   type NodeId,
   type StoredGraph,
 } from "@kb/model";
 
+/** A node as an answer names it: its id, and its plain name (`refName`). */
+export const NamedNodeSchema = z.object({ id: z.string(), text: z.string() });
+type NamedNode = z.infer<typeof NamedNodeSchema>;
+
+/** The place of an add, with what is written before it is one. */
+export interface Place extends CapturePlan {
+  /** What came out of Trash so the place is not in it, the outermost first. */
+  readonly restored: readonly NamedNode[];
+}
+
+/** The place a caller names, taken as named: nothing is made, and nothing comes out of Trash. */
+export const namedPlace = (parent: NodeId | null): Place => ({ parent, upserts: [], restored: [] });
+
 /**
  * Where `node.add`'s input puts the node, in the store that holds `stored`:
  * under the parent it names, at the top level for null, and where the
- * capture target says for none, with what the target makes there first.
+ * capture target says for none, with what the target makes there first and
+ * out of Trash.
  */
 export const placeOf = Effect.fn("node.add.place")(function* (
   parent: NodeId | null | undefined,
   stored: StoredGraph,
-): Effect.fn.Return<CapturePlan, DomainError, CaptureTarget> {
-  if (parent !== undefined) return { parent, upserts: [] };
+): Effect.fn.Return<Place, DomainError, CaptureTarget> {
+  if (parent !== undefined) return namedPlace(parent);
   const target = yield* CaptureTarget;
-  return yield* target(stored);
+  const chosen = yield* target(stored);
+  if (chosen.parent === null) return { ...chosen, restored: [] };
+  const at = yield* currentIso;
+  const { graph, upserts } = placedGraph(stored, chosen.upserts);
+  const { restored, written } = outOfTrash(graph, chosen.parent, at);
+  return {
+    parent: chosen.parent,
+    upserts: upserts(written),
+    restored: restored.map((id) => ({ id, text: refName(id, (of) => graph.get(of)) })),
+  };
 });
+
+/** What an answer says came out of Trash for a place kb chose; absent when nothing did. */
+export const RestoredSchema = z
+  .array(NamedNodeSchema)
+  .optional()
+  .describe(
+    "what came out of Trash because the place kb chose was in it, the outermost first; absent when nothing did",
+  );
+
+/** `place` as an answer says it, by {@link RestoredSchema}. */
+export const sayingRestored = ({ restored }: Place): { restored?: NamedNode[] } =>
+  restored.length === 0 ? {} : { restored: [...restored] };
 
 /**
  * The graph over `stored` an add is planned in, with what its place needs

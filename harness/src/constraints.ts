@@ -756,6 +756,7 @@ export const RESTRICTED_SYMBOLS: Readonly<
       "application/operations/src/node-batch.ts",
       "application/operations/src/node-put-back.ts",
       "application/operations/src/seed-reconcile.ts",
+      "application/operations/src/trash.ts",
       "application/operations/src/view-propose.ts",
       "application/operations/src/views-migrate.ts",
     ],

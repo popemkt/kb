@@ -396,6 +396,14 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — Escape the separator in the one place that nests a key and read it back in the ones that split it, with a property over ids that hold a slash and a percent sign
 - **node** — `01MAMSZRXNXR5VJ8E483X5H4JP`
 
+### GAP: A note captured on the page while today is in Trash does not bring today out
+
+- **expected** — Every place kb chooses comes out of Trash first, in the write that needs it (DESIGN.md, Removal), on the page as on the server: the page's own captures, an add a program makes in the tab, and Go to today.
+- **current** — The page's own captures name the day they go to, so the server takes it as named and the note is in Trash with the day. An add with no parent made in the tab goes to the top level while today is in Trash. ext.days.today answers the day where it is.
+- **impact** — A person who put today in Trash and then captures on the page finds the note in Trash, where no list will show it once Trash is hidden.
+- **closes** — Phase 7 of docs/research/2026-12-27-trash-plan.md: ext.days.today brings the day out as placeOf does, and the page's captures ask it for a day that is in Trash.
+- **node** — `01MAW5WW1X3MZA0XBHC9WVSQGX`
+
 ### GAP: a number knob's range is the declaration's, not data on its field node
 
 - **expected** — A knob field carries its own range and step as data, so every surface that writes it (kb set, node.update, the field editor) refuses a value outside them, as it refuses a value of the wrong type.
@@ -599,15 +607,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A 'save to this layout' gesture when the open workspace came from a layout node, writing its sys.f.layout through view.propose's check.
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYMXMMZC9S8GS00CE6DFB`
-
-### GAP: a saved query file is a node only while a host serves the store
-
-- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
-- **current** — `savedQueryNodes` makes each file a node of the host's index (`sys.query.<name>`). A one-shot command opens the store with no such node, so it lists no saved query file among the references of what the file names.
-- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
-- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
-- **rule** — Hosts are accelerators: the store is the truth
-- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
 
 ### GAP: a seeded tag or field takes a description only with force
 
@@ -2607,6 +2606,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **impact** — After /indent or /outdent, ⌘Z while still typing in the row does not undo the indent; the person has to leave the row first. Tab-indent while editing has the same limit today.
 - **closes** — The page editor (outline.store.ts, WP-4's file in the 2026-11-20 parity work) keeps the active row's text history across a re-key of its instance, or the text host falls through to PageWrites.undo/redo when its history is empty, with the editor following the row to its new instance.
 - **node** — `01M7X9MKS1DM5JEAR2DRWS7KT6`
+
+### GAP: a saved query file is a node only while a host serves the store
+
+- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
+- **current** — Fixed: opening a session reads the files into its graph (`holdSavedQueries`), a one-shot command included, and `kb mcp` reads them again before each request. The surface contract asks every surface who refers to what a file names.
+- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
+- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
+- **rule** — Hosts are accelerators: the store is the truth
+- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
 
 ### GAP: a seeded default the owner deletes comes back on the next open
 

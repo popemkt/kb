@@ -66,6 +66,11 @@ const SURFACES: LockWritePathSurfaces = {
     return ActionReceiptSchema.parse(JSON.parse(stdout));
   },
 
+  async restoreCli(root, id) {
+    const { stdout } = await spawnKb(root, ["--json", "restore", id]);
+    return ActionReceiptSchema.parse(JSON.parse(stdout));
+  },
+
   async invokeHttp(root, request) {
     const ui = await Effect.runPromise(
       startUi({ root, port: 0, openBrowser: false }).pipe(Effect.provide(bunFileSystemLayer)),
@@ -179,4 +184,4 @@ const SURFACES: LockWritePathSurfaces = {
   },
 };
 
-lockWritePathContract(SURFACES);
+lockWritePathContract(SURFACES, { backends: ["jsonl", "sqlite"] });

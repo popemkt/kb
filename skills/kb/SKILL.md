@@ -28,6 +28,7 @@ An MCP tool's name is its action id with `.` as `_`: `node.add` is `node_add`. `
 | --- | --- | --- |
 | Find | `graph.search`, `node.get`, `graph.query`, `ontology.members`, `ext.graph.edges`, `ext.graph.trace`, `ext.graph.suggest` | `kb search`, `kb get`, `kb children`, `kb backlinks`, `kb query`, `kb run`, `kb trace`, `kb suggest` |
 | Write nodes | `node.add`, `node.addTree`, `node.update`, `node.batch`, `node.merge`, `node.delete` | `kb add` (`--outline` for a tree), `kb set`, `kb unset`, `kb mv`, `kb rm` |
+| Trash | `trash.list`, `node.restore` | `kb trash`, `kb restore` |
 | Tags and fields | `tag.define`, `field.define`, `ext.graph.relation.type` | `kb tag`, `kb field`, `kb relate` |
 | Views and docs | `render.views`, `render.view`, `view.propose`, `ext.docs.materialize`, `ext.docs.check` | `kb docs` |
 | A person's open tab | `ui.screen`, `ui.navigate`, `ui.select`, `ui.capture` | none |
@@ -39,7 +40,8 @@ An MCP tool's name is its action id with `.` as `_`: `node.add` is `node_add`. `
 - **Find before you add.** Search first. Reuse an existing tag or field rather than minting a near-duplicate.
 - **Refer by id.** Queries, references and filters name nodes by id (`[?t :node/id "<id>"]`), never by text, because text is a label the person may rename. Resolve a name to an id once, by search, then use the id.
 - **Values are multi-valued.** Setting a value adds one. To replace a value, put the old one in `unsetProps` and the new one in `setProps` of a single `node.update` (unset runs first), so the change is one transaction. From a shell, send that same `node.update` through `kb action-invoke`. `kb unset` followed by `kb set` is two transactions.
-- **A delete takes everything under the node.** Move what should stay first. The answer's `outcome` is `deleted`, or `absent` when there was no such node, which is not an error.
+- **A delete is final, and takes everything under the node.** Move what should stay first. The answer's `outcome` is `deleted`, or `absent` when there was no such node, which is not an error.
+- **Trash keeps what it is given.** To take a node away without losing it, move it under `sys.trash`, with everything under it. `trash.list` says what is there and which nodes refer to it. `node.restore` puts one back where it was, or where a new node goes when that place is gone: `how` and `parent` in its answer say where it went, so read them before you say it is back. When that place is in Trash itself, the call is refused and names the node to restore first.
 - **Related writes go in one transaction.** Use `node.batch`, or `node.addTree` for an outline. They then land together and undo together.
 - **`sys.*` nodes belong to kb and its families.** You may change a `sys.*` node's text, add your own children or template fields, and set its settings. Anything else is refused with a reason. Report the reason; don't retry with `force`, which is the owner's.
 - **Approval is the person's.** An action that `kb.manifest` marks `ask` is not yours to run: for example `migration.apply`, `migration.rollback`, `store.restore`, trusting code, or running a script. Tell the person what to approve, and where.

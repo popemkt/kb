@@ -43,10 +43,17 @@ import {
   canonicalJsonl,
   extensionNodeId,
   present,
+  trashRootOf,
   type KbNode,
   type StoreTx,
 } from "@kb/model";
-import { coreActions, interceptionOf, invokeReceiptWith, persistEffect } from "@kb/operations";
+import {
+  coreActions,
+  interceptionOf,
+  invokeReceiptWith,
+  persistEffect,
+  reloadEffect,
+} from "@kb/operations";
 import { makeKernel } from "@kb/plugin";
 import { codeDigest } from "@kb/sandbox";
 import {
@@ -56,6 +63,7 @@ import {
   kbRuntimeLayer,
   openKb,
   resetRegistryCache,
+  type StoreBackend,
 } from "@kb/runtime";
 import { pointHomeAt } from "./home-env.ts";
 import { CONTRACT_AT } from "./store-session.ts";
@@ -91,6 +99,7 @@ type WritePathExpectation =
 /** Surface adapters supplied by the composition package reaching every delivery surface. */
 export interface LockWritePathSurfaces {
   invokeCli(root: string, request: ActionRequest): Promise<ActionReceipt>;
+  restoreCli(root: string, id: string): Promise<ActionReceipt>;
   invokeHttp(root: string, request: ActionRequest): Promise<ActionReceipt>;
   invokeMcp(root: string, toolName: string, args: Record<string, unknown>): Promise<ActionReceipt>;
   commitDirectClient(
@@ -115,11 +124,12 @@ export interface LockWritePathSurfaces {
 const BackupSchema = z.object({ backup: z.object({ id: z.string() }) });
 const PairCodeSchema = z.object({ code: z.string(), deviceId: z.string() });
 const ReceiptsSchema = z.array(ActionReceiptSchema);
+const IdSchema = z.object({ id: z.string() });
 
 interface WritePathRow {
   readonly id: string;
   readonly expect: WritePathExpectation;
-  readonly run: (surfaces: LockWritePathSurfaces) => Effect.Effect<void>;
+  readonly run: (surfaces: LockWritePathSurfaces, backend: StoreBackend) => Effect.Effect<void>;
 }
 
 function checkFailure(eff: Effect.Effect<unknown, { code: string; details?: unknown }>) {
@@ -142,15 +152,51 @@ function refusedRow(
   return {
     id,
     expect: { kind: "refused" },
-    run: (surfaces) =>
+    run: (surfaces, backend) =>
       Effect.gen(function* () {
-        const fixture = yield* openLockFixture();
+        const fixture = yield* openLockFixture(backend);
         const before = yield* snapshotOf(fixture.ctx);
         const [receipt, rule, nodeId] = yield* invoke(fixture, surfaces);
         yield* expectRefused(fixture.ctx, before, receipt, rule, nodeId);
       }),
   };
 }
+
+/** An unlocked parent and mid with a Kitty-protected expense under the mid. */
+const deepProtected = (ctx: LockFixture["ctx"], prefix = "n") =>
+  Effect.gen(function* () {
+    const parentId = `${prefix}.parent`;
+    const midId = `${prefix}.mid`;
+    expect(
+      yield* runInProcess(ctx, {
+        id: "node.add",
+        input: { id: parentId, text: "Parent", parent: null },
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    expect(
+      yield* runInProcess(ctx, {
+        id: "node.add",
+        input: { id: midId, text: "Mid", parent: parentId },
+      }),
+    ).toMatchObject({ status: "succeeded" });
+    const inner = unwrapInner(
+      yield* runInProcess(ctx, {
+        id: "ext.kitty.record",
+        input: { text: "Deep expense", amount: 10, parent: midId },
+        approved: true,
+      }),
+    );
+    expect(inner).toMatchObject({ status: "succeeded" });
+    const expenseId = IdSchema.parse(inner.status === "succeeded" ? inner.output : null).id;
+    return { parentId, midId, expenseId };
+  });
+
+/** Inner receipt of an extension action that must itself have succeeded. */
+const innerSucceeded = (outer: ActionReceipt): ActionReceipt => {
+  const inner = unwrapInner(outer);
+  expect(inner).toMatchObject({ status: "succeeded" });
+  return inner;
+};
 
 const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   refusedRow("page-isomorphic-replica", ({ ctx, expenseId }) =>
@@ -192,9 +238,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "core-node-actions",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId, unlockedId } = yield* openLockFixture();
+        const { ctx, expenseId, unlockedId } = yield* openLockFixture(backend);
         const before = yield* snapshotOf(ctx);
         const cases: ReadonlyArray<readonly [ActionRequest, string | undefined]> = [
           [{ id: "node.add", input: { text: "Forged expense", tags: [EXPENSE_TAG] } }, undefined],
@@ -224,9 +270,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "schema-define-actions",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx } = yield* openLockFixture();
+        const { ctx } = yield* openLockFixture(backend);
         yield* attachLockInStore(ctx, SYSTEM_IDS.field, SYSTEM_IDS.locksTaggedField, EXPENSE_LOCK);
         yield* attachLockInStore(ctx, SYSTEM_IDS.tag, SYSTEM_IDS.locksTaggedField, EXPENSE_LOCK);
         const before = yield* snapshotOf(ctx);
@@ -241,9 +287,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "capture-actions",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, boardId } = yield* openLockFixture();
+        const { ctx, boardId } = yield* openLockFixture(backend);
         const beforeSubmit = yield* snapshotOf(ctx);
         yield* expectRefused(
           ctx,
@@ -283,9 +329,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "script",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx } = yield* openLockFixture();
+        const { ctx } = yield* openLockFixture(backend);
         yield* commitFixtureNodes(ctx, [
           mkNode(CODE_LOCK, "Code lock", {
             [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.lockTag }],
@@ -329,9 +375,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "ext-holder-action",
     expect: { kind: "allowed", holder: "kitty" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId } = yield* openLockFixture();
+        const { ctx, expenseId } = yield* openLockFixture(backend);
         const kernel = makeKernel({ host: "server" });
         yield* kernel
           .load({
@@ -380,9 +426,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "ext-rival-and-switch",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId } = yield* openLockFixture();
+        const { ctx, expenseId } = yield* openLockFixture(backend);
         const before = yield* snapshotOf(ctx);
         yield* expectRefused(
           ctx,
@@ -416,9 +462,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "nested-core",
     expect: { kind: "allowed", holder: "kitty" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId } = yield* openLockFixture();
+        const { ctx, expenseId } = yield* openLockFixture(backend);
         const inner = unwrapInner(
           yield* runInProcess(ctx, {
             id: "ext.kitty.edit",
@@ -433,9 +479,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "reaction",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId, originalText } = yield* openLockFixture();
+        const { ctx, expenseId, originalText } = yield* openLockFixture(backend);
         expect(
           yield* runInProcess(ctx, {
             id: "node.add",
@@ -456,9 +502,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "guard-and-interceptor",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId } = yield* openLockFixture();
+        const { ctx, expenseId } = yield* openLockFixture(backend);
         const target = present(ctx.index.getNode(expenseId), "expense node");
         const before = yield* snapshotOf(ctx);
         const failures: Record<string, unknown> = {};
@@ -542,9 +588,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "migration-lifecycle",
     expect: { kind: "allowed", holder: "kitty" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId, originalText } = yield* openLockFixture();
+        const { ctx, expenseId, originalText } = yield* openLockFixture(backend);
         const hosted = migrationHost(expenseId);
         const run = (
           id: string,
@@ -582,9 +628,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "migration-apply-rival",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId } = yield* openLockFixture();
+        const { ctx, expenseId } = yield* openLockFixture(backend);
         const hosted = migrationHost(expenseId);
         yield* runInProcess(ctx, { id: "store.backup", input: {}, approved: true }, hosted);
         yield* runInProcess(
@@ -609,9 +655,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "import-and-paste-outline",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { root, ctx, boardId } = yield* openLockFixture();
+        const { root, ctx, boardId } = yield* openLockFixture(backend);
         const before = yield* snapshotOf(ctx);
         yield* expectRefused(
           ctx,
@@ -651,9 +697,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "undo-put-back-and-redo-delete",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, boardId, expenseId } = yield* openLockFixture();
+        const { ctx, boardId, expenseId } = yield* openLockFixture(backend);
         const before = yield* snapshotOf(ctx);
         yield* expectRefused(
           ctx,
@@ -677,9 +723,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "sync-routines",
     expect: { kind: "refused" },
-    run: (surfaces) =>
+    run: (surfaces, backend) =>
       Effect.gen(function* () {
-        const { root, ctx, expenseId } = yield* openLockFixture();
+        const { root, ctx, expenseId } = yield* openLockFixture(backend);
         const before = yield* snapshotOf(ctx);
         const result = yield* Effect.promise(() =>
           surfaces.syncRoutines(root, expenseId, "Routines sync edit"),
@@ -697,9 +743,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "seed-reconcile",
     expect: { kind: "exception", exception: "seed.reconcile" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { root, ctx, expenseId, originalText } = yield* openLockFixture();
+        const { root, ctx, expenseId, originalText } = yield* openLockFixture(backend);
         const seeded = present(
           ctx.nodes.find((n) => n.id.startsWith("sys.") && Object.keys(n.props).length > 0),
           "seeded node with props",
@@ -719,9 +765,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "views-migrate",
     expect: { kind: "exception", exception: "views.migrate" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId, originalText } = yield* openLockFixture();
+        const { ctx, expenseId, originalText } = yield* openLockFixture(backend);
         const lensRenderer = present(
           ctx.index.getNode(PERSPECTIVE_RENDERER_FIELD),
           "seeded lens.renderer",
@@ -763,17 +809,17 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "store-restore-and-backup-copy",
     expect: { kind: "exception", exception: "store.restore" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { root, ctx, expenseId, originalText } = yield* openLockFixture();
+        const { root, ctx, expenseId, originalText } = yield* openLockFixture(backend);
         const backup = yield* runInProcess(ctx, { id: "store.backup", input: {}, approved: true });
         const backupId = BackupSchema.parse(backup.status === "succeeded" ? backup.output : null)
           .backup.id;
         const copyTarget = yield* scratchDir("kb-lock-copy-");
-        const copied = yield* copyStore(
-          { root, backend: "jsonl" },
-          { root: copyTarget, backend: "jsonl" },
-        ).pipe(Effect.provide(bunFileSystemLayer), Effect.orDie);
+        const copied = yield* copyStore({ root, backend }, { root: copyTarget, backend }).pipe(
+          Effect.provide(bunFileSystemLayer),
+          Effect.orDie,
+        );
         expect(copied.nodes.find((n) => n.id === expenseId)?.text).toBe(originalText);
         yield* runInProcess(ctx, {
           id: "ext.kitty.edit",
@@ -806,9 +852,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "direct-client",
     expect: { kind: "refused" },
-    run: (surfaces) =>
+    run: (surfaces, backend) =>
       Effect.gen(function* () {
-        const { root, ctx, expenseId } = yield* openLockFixture();
+        const { root, ctx, expenseId } = yield* openLockFixture(backend);
         const before = yield* snapshotOf(ctx);
         const result = yield* Effect.promise(() =>
           surfaces.commitDirectClient(root, (nodes) => {
@@ -827,9 +873,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "merge-jsonl",
     expect: { kind: "exception", exception: "merge-jsonl" },
-    run: (surfaces) =>
+    run: (surfaces, backend) =>
       Effect.gen(function* () {
-        const { ctx, expenseId } = yield* openLockFixture();
+        const { ctx, expenseId } = yield* openLockFixture(backend);
         const dir = yield* scratchDir("kb-lock-merge-");
         const baseNodes = ctx.nodes;
         const target = present(
@@ -861,9 +907,9 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
   {
     id: "system-writes-and-home-write",
     expect: { kind: "refused" },
-    run: () =>
+    run: (_surfaces, backend) =>
       Effect.gen(function* () {
-        const { root, ctx, expenseId } = yield* openLockFixture();
+        const { root, ctx, expenseId } = yield* openLockFixture(backend);
         const before = yield* snapshotOf(ctx);
         const target = present(ctx.index.getNode(expenseId), "expense node");
         const tx: StoreTx = { upserts: [{ ...target, text: "System write bypass" }], deletes: [] };
@@ -895,6 +941,259 @@ const LOCK_WRITE_PATHS: readonly WritePathRow[] = [
         }).pipe(Effect.ensuring(Effect.sync(restoreHome)));
       }),
   },
+  {
+    id: "trash-protected-moves",
+    expect: { kind: "refused" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, expenseId } = yield* openLockFixture(backend);
+        const before = yield* snapshotOf(ctx);
+        const move = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: { id: expenseId, parent: SYSTEM_IDS.trash },
+        });
+        expect(move).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: expenseId, part: "delete" }),
+        });
+        yield* expectUnchanged(ctx, before);
+
+        const deep = yield* deepProtected(ctx);
+        const deepBefore = yield* snapshotOf(ctx);
+        const deepMove = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: { id: deep.parentId, parent: SYSTEM_IDS.trash },
+        });
+        expect(deepMove).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: deep.expenseId, part: "delete" }),
+        });
+        yield* expectUnchanged(ctx, deepBefore);
+
+        const batchBefore = yield* snapshotOf(ctx);
+        const batch = yield* runInProcess(ctx, {
+          id: "node.batch",
+          input: {
+            calls: [{ action: "node.update", input: { id: expenseId, parent: SYSTEM_IDS.trash } }],
+          },
+        });
+        expect(batch).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: expenseId, part: "delete" }),
+        });
+        yield* expectUnchanged(ctx, batchBefore);
+
+        // Ways out of Trash: node.update and node.batch refuse a protected root too.
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: expenseId },
+            approved: true,
+          }),
+        );
+        const trashedBefore = yield* snapshotOf(ctx);
+        const outByUpdate = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: { id: expenseId, parent: null },
+        });
+        expect(outByUpdate).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: expenseId, part: "place" }),
+        });
+        const outByBatch = yield* runInProcess(ctx, {
+          id: "node.batch",
+          input: {
+            calls: [{ action: "node.restore", input: { id: expenseId } }],
+          },
+        });
+        expect(outByBatch).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: expenseId, part: "place" }),
+        });
+        yield* expectUnchanged(ctx, trashedBefore);
+      }),
+  },
+  {
+    id: "trash-holder-allowed",
+    expect: { kind: "allowed", holder: "kitty" },
+    run: (_surfaces, backend) =>
+      Effect.gen(function* () {
+        const { ctx, expenseId } = yield* openLockFixture(backend);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: expenseId },
+            approved: true,
+          }),
+        );
+        expect(trashRootOf(ctx.index.stored, expenseId)).toBe(expenseId);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.restore",
+            input: { id: expenseId },
+            approved: true,
+          }),
+        );
+        expect(trashRootOf(ctx.index.stored, expenseId)).toBeUndefined();
+        expect(present(ctx.index.getNode(expenseId), "protected expense").text).toBe("Flight");
+
+        const deep = yield* deepProtected(ctx);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: deep.parentId },
+            approved: true,
+          }),
+        );
+        expect(trashRootOf(ctx.index.stored, deep.parentId)).toBe(deep.parentId);
+        expect(trashRootOf(ctx.index.stored, deep.expenseId)).toBe(deep.parentId);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.restore",
+            input: { id: deep.parentId },
+            approved: true,
+          }),
+        );
+        expect(trashRootOf(ctx.index.stored, deep.parentId)).toBeUndefined();
+        expect(trashRootOf(ctx.index.stored, deep.expenseId)).toBeUndefined();
+        expect(present(ctx.index.getNode(deep.expenseId), "deep expense").text).toBe(
+          "Deep expense",
+        );
+      }),
+  },
+  {
+    id: "trash-restore-inside-elsewhere",
+    expect: { kind: "allowed", holder: "person" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { root, ctx } = yield* openLockFixture(backend);
+        const deep = yield* deepProtected(ctx);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: deep.parentId },
+            approved: true,
+          }),
+        );
+        expect(trashRootOf(ctx.index.stored, deep.expenseId)).toBe(deep.parentId);
+
+        // A person taking the unprotected root out moves the protected child with
+        // its parent unchanged; it keeps its parent and is not stopped.
+        const out = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: { id: deep.parentId, parent: null },
+        });
+        expect(out).toMatchObject({ status: "succeeded" });
+        expect(trashRootOf(ctx.index.stored, deep.parentId)).toBeUndefined();
+        expect(trashRootOf(ctx.index.stored, deep.expenseId)).toBeUndefined();
+        expect(ctx.index.stored.parentOf(deep.expenseId)).toBe(deep.midId);
+        expect(present(ctx.index.getNode(deep.expenseId), "deep expense").text).toBe(
+          "Deep expense",
+        );
+
+        // The same through node.restore on the CLI command.
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: deep.parentId },
+            approved: true,
+          }),
+        );
+        const restored = yield* Effect.promise(() => surfaces.restoreCli(root, deep.parentId));
+        expect(restored).toMatchObject({ status: "succeeded" });
+        yield* reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx)), Effect.orDie);
+        expect(trashRootOf(ctx.index.stored, deep.expenseId)).toBeUndefined();
+        expect(ctx.index.stored.parentOf(deep.expenseId)).toBe(deep.midId);
+      }),
+  },
+  {
+    id: "trash-protected-neighbours",
+    expect: { kind: "allowed", holder: "person" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { root, ctx, expenseId, unlockedId } = yield* openLockFixture(backend);
+        const topMove = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: { id: unlockedId, parent: SYSTEM_IDS.trash },
+        });
+        expect(topMove).toMatchObject({ status: "succeeded" });
+        expect(trashRootOf(ctx.index.stored, unlockedId)).toBe(unlockedId);
+        expect(trashRootOf(ctx.index.stored, expenseId)).toBeUndefined();
+        const topBack = yield* Effect.promise(() => surfaces.restoreCli(root, unlockedId));
+        expect(topBack).toMatchObject({ status: "succeeded" });
+        yield* reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx)), Effect.orDie);
+        expect(trashRootOf(ctx.index.stored, unlockedId)).toBeUndefined();
+
+        const parentId = "n.shared";
+        const neighbourId = "n.neighbour";
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.add",
+            input: { id: parentId, text: "Shared", parent: null },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        expect(
+          yield* runInProcess(ctx, {
+            id: "node.add",
+            input: { id: neighbourId, text: "Neighbour", parent: parentId },
+          }),
+        ).toMatchObject({ status: "succeeded" });
+        const inner = unwrapInner(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.record",
+            input: { text: "Sibling expense", amount: 4, parent: parentId },
+            approved: true,
+          }),
+        );
+        expect(inner).toMatchObject({ status: "succeeded" });
+        const protectedId = IdSchema.parse(inner.status === "succeeded" ? inner.output : null).id;
+
+        const away = yield* runInProcess(ctx, {
+          id: "node.update",
+          input: { id: neighbourId, parent: SYSTEM_IDS.trash },
+        });
+        expect(away).toMatchObject({ status: "succeeded" });
+        expect(trashRootOf(ctx.index.stored, neighbourId)).toBe(neighbourId);
+        expect(ctx.index.stored.parentOf(protectedId)).toBe(parentId);
+        expect(trashRootOf(ctx.index.stored, protectedId)).toBeUndefined();
+
+        const back = yield* Effect.promise(() => surfaces.restoreCli(root, neighbourId));
+        expect(back).toMatchObject({ status: "succeeded" });
+        yield* reloadEffect(ctx).pipe(Effect.provide(kbRuntimeLayer(ctx)), Effect.orDie);
+        expect(ctx.index.stored.parentOf(neighbourId)).toBe(parentId);
+        expect(ctx.index.stored.parentOf(protectedId)).toBe(parentId);
+        expect(trashRootOf(ctx.index.stored, protectedId)).toBeUndefined();
+      }),
+  },
+  {
+    id: "trash-cli-restore-protected",
+    expect: { kind: "refused" },
+    run: (surfaces, backend) =>
+      Effect.gen(function* () {
+        const { root, ctx, expenseId } = yield* openLockFixture(backend);
+        innerSucceeded(
+          yield* runInProcess(ctx, {
+            id: "ext.kitty.trash",
+            input: { id: expenseId },
+            approved: true,
+          }),
+        );
+        const before = yield* snapshotOf(ctx);
+        const receipt = yield* Effect.promise(() => surfaces.restoreCli(root, expenseId));
+        exercisedActions.add("node.restore");
+        expect(receipt).toMatchObject({
+          status: "failed",
+          code: "forbidden",
+          details: expect.objectContaining({ rule: "kept", id: expenseId, part: "place" }),
+        });
+        yield* expectUnchanged(ctx, before);
+      }),
+  },
 ];
 
 /** Core write actions that mutate only off-graph host state (no graph nodes). */
@@ -917,19 +1216,31 @@ const NON_GRAPH_WRITE_ACTIONS: ReadonlySet<string> = new Set([
   "ui.select",
 ]);
 
+export interface LockWritePathOptions {
+  readonly backends?: readonly StoreBackend[];
+}
+
 /** Run the shared write-path lock contract over every write path in the map. */
-export function lockWritePathContract(surfaces: LockWritePathSurfaces): void {
+export function lockWritePathContract(
+  surfaces: LockWritePathSurfaces,
+  options: LockWritePathOptions = {},
+): void {
+  const backends = options.backends ?? ["jsonl"];
   describe("lock write-path contract", () => {
     afterAll(() => Effect.runPromise(cleanupFixtureDirs));
 
-    for (const row of LOCK_WRITE_PATHS) {
-      const label =
-        row.expect.kind === "allowed"
-          ? `allowed (${row.expect.holder})`
-          : row.expect.kind === "exception"
-            ? `exception (${row.expect.exception})`
-            : "refused";
-      test(`${row.id}: ${label}`, () => Effect.runPromise(row.run(surfaces)));
+    for (const backend of backends) {
+      describe(`on ${backend}`, () => {
+        for (const row of LOCK_WRITE_PATHS) {
+          const label =
+            row.expect.kind === "allowed"
+              ? `allowed (${row.expect.holder})`
+              : row.expect.kind === "exception"
+                ? `exception (${row.expect.exception})`
+                : "refused";
+          test(`${row.id}: ${label}`, () => Effect.runPromise(row.run(surfaces, backend)));
+        }
+      });
     }
 
     test("every graph-writing core action was genuinely exercised by a row above", () => {

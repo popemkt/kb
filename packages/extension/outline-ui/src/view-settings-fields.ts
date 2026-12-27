@@ -3,13 +3,14 @@
  * filtered, grouped and shown by, the values those hold, its current
  * columns, and the page sizes. Each answer is a function of the graph.
  */
-import { declaresOptionSet, pinnedFirst, typeRefsOf, SYSTEM_IDS } from "@kb/model";
+import { declaresOptionSet, pinnedFirst, SYSTEM_IDS } from "@kb/model";
 import {
   browserHost,
   isFieldHidden,
   isSysPrefixed,
   refNameIn,
   resolveTableColumns,
+  rowsOfKind,
   type NodeMap,
   type OutlineNode,
   type PickerCandidate,
@@ -81,11 +82,9 @@ export function frameFieldCandidates(
   ).map((c) => ({ id: c.fieldId, label: c.label }));
   const seen = new Set(templated.map((c) => c.id));
   const others: PickerCandidate[] = [];
-  for (const node of schema.values()) {
-    if (seen.has(node.id) || isSysPrefixed(node.id)) continue;
-    if (!typeRefsOf(node).includes(SYSTEM_IDS.field)) continue;
-    if (isFieldHidden(node.id, schema)) continue;
-    others.push({ id: node.id, label: refNameIn(schema, node.id) });
+  for (const { id } of rowsOfKind(schema, SYSTEM_IDS.field)) {
+    if (seen.has(id) || isSysPrefixed(id) || isFieldHidden(id, schema)) continue;
+    others.push({ id, label: refNameIn(schema, id) });
   }
   return pinnedFirst(
     [...templated, ...others.toSorted((a, b) => a.label.localeCompare(b.label))],

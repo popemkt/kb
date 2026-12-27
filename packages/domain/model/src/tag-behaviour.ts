@@ -12,6 +12,7 @@
 import { documentTitle } from "./block.ts";
 import { cardinalityOf, fieldTypeOf } from "./field-type.ts";
 import { conformsToType, withValue } from "./field-value.ts";
+import { walkUp } from "./forest.ts";
 import { goneMention, replaceMentions } from "./mention.ts";
 import { sameValue, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import type { NodeLike } from "./node-like.ts";
@@ -55,9 +56,7 @@ function nearestValues(
   source: NodeId,
   accepts: (value: PropValue) => boolean,
 ): PropValue[] {
-  const seen = new Set<NodeId>();
-  for (let at = from; at !== undefined && !seen.has(at); at = nodes.parentOf(at)) {
-    seen.add(at);
+  for (const at of walkUp(from, (id) => nodes.parentOf(id))) {
     const held = (own(nodes.get(at)?.props, source) ?? []).filter(accepts);
     if (held.length > 0) return held;
   }

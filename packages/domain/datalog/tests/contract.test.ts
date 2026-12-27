@@ -6,11 +6,11 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import {
-  answerProgram,
   brokenPromises,
   Entity,
   parseEdn,
   programOf,
+  runProgram,
   Standing,
   type Facts,
   type Relation,
@@ -103,7 +103,8 @@ describe("a host that names its entities by an attribute of its own", () => {
 
   test("is asked by it: a lookup ref, a pull and a row all name an entity so", () => {
     const answer = (edn: string) =>
-      answerProgram(programOf(parseEdn(edn, DIALECT), DIALECT), { facts: people, functions: {} });
+      runProgram(programOf(parseEdn(edn, DIALECT), DIALECT), { facts: people, functions: {} })
+        .answer;
     expect(answer('[:find ?who :where [?who :person/knows [:person/name "bob"]]]').rows).toEqual([
       ["ann"],
     ]);

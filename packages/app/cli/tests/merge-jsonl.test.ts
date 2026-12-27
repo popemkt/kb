@@ -15,7 +15,16 @@ import { realpathSync } from "node:fs";
 import { mkdtemp, rm, writeFile, readFile, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { canonicalJsonl, present, type KbNode } from "@kb/model";
+import { Effect } from "effect";
+import {
+  canonicalJsonl,
+  currentLocalDate,
+  formatDay,
+  present,
+  SYSTEM_IDS,
+  trashProvenanceOf,
+  type KbNode,
+} from "@kb/model";
 
 /** What a clone registers: the wrapper, which runs the id-based driver when it can. */
 const DRIVER = resolve(import.meta.dir, "../../../../bin/merge-jsonl");
@@ -46,7 +55,10 @@ function scrubbedEnv(): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(Bun.env).filter(([key]) => !key.startsWith("GIT_")));
 }
 
-/** Run git in the scratch repo, with `env` over the scrubbed environment. */
+/** The zone this run reads its day in: `bun test` sets its own, which a child process does not inherit. */
+const TZ = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Run git in the scratch repo, in this run's zone, with `env` over the scrubbed environment. */
 async function gitWith(
   env: Record<string, string>,
   ...args: string[]
@@ -55,7 +67,7 @@ async function gitWith(
     cwd: repo,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...scrubbedEnv(), GIT_CONFIG_NOSYSTEM: "1", HOME: repo, ...env },
+    env: { ...scrubbedEnv(), GIT_CONFIG_NOSYSTEM: "1", HOME: repo, TZ, ...env },
   });
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
@@ -86,6 +98,9 @@ async function setUpRepo(): Promise<void> {
   await mkdir(join(repo, ".kb"), { recursive: true });
   await writeFile(join(repo, ".gitattributes"), `${STORE} merge=kb-jsonl\n`);
 }
+
+/** The day it is, as the driver reads it. */
+const today = async (): Promise<string> => formatDay(await Effect.runPromise(currentLocalDate));
 
 /** Commit `nodes` on a branch cut from `main`, then return to main. */
 async function branchWith(name: string, nodes: KbNode[]): Promise<void> {
@@ -324,6 +339,49 @@ describe("nodes.jsonl merge driver", () => {
     for (const line of body.trimEnd().split("\n").filter(Boolean)) {
       expect(() => JSON.parse(line)).not.toThrow();
     }
+  });
+
+  test("what a branch put in Trash is there since the day git merges it", async () => {
+    const trash: KbNode = { ...node(SYSTEM_IDS.trash, "Trash"), order: "t" };
+    const plan: KbNode = { ...node("01PLAN", "Plan"), order: "c", children: ["01STEP"] };
+    const step: KbNode = { ...node("01STEP", "Step"), order: "i" };
+    const note: KbNode = { ...node("01NOTE", "Note"), order: "m" };
+    await writeStore([trash, plan, step, note]);
+    await git("add", "-A");
+    await git("commit", "-qm", "base");
+
+    // Put in Trash long ago, on a branch that is merged only now.
+    await branchWith("theirs", [
+      { ...trash, children: [plan.id] },
+      {
+        ...plan,
+        props: {
+          [SYSTEM_IDS.trashAtField]: [{ t: "str", v: "2020-01-01" }],
+          [SYSTEM_IDS.trashRankField]: [{ t: "str", v: "c" }],
+        },
+      },
+      step,
+      note,
+    ]);
+    await writeStore([trash, plan, step, { ...note, text: "Note, edited" }]);
+    await git("commit", "-qam", "ours");
+
+    const before = await today();
+    const merge = await git("merge", "--no-edit", "theirs");
+    const after = await today();
+
+    expect(merge.stderr).toBe("");
+    expect(merge.code).toBe(0);
+    const merged = (await readStore())
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as KbNode);
+    const byId = new Map(merged.map((n) => [n.id, n]));
+    expect(byId.get(SYSTEM_IDS.trash)?.children).toEqual([plan.id]);
+    expect(byId.get(plan.id)?.children).toEqual([step.id]);
+    expect(byId.get(note.id)?.text).toBe("Note, edited");
+    // The day it was when git ran the driver: one of the two read around it.
+    expect([before, after]).toContain(trashProvenanceOf(byId.get(plan.id))?.at ?? "");
   });
 
   test("two conflict kinds on one id count as one node needing a decision", async () => {

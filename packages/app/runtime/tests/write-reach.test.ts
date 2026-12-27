@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import type { KbContext } from "@kb/contracts";
-import { StoreState, type KbNode, type NodeId } from "@kb/model";
+import { present, StoreState, SYSTEM_IDS, type KbNode, type NodeId } from "@kb/model";
 import { persist } from "@kb/test-kit";
 import { invoke } from "../src/index.ts";
 import { bunFileSystemLayer } from "../src/platform.ts";
@@ -24,6 +24,8 @@ import { createStore } from "../src/store-selection.ts";
 const AT = "2026-12-25T00:00:00.000Z";
 const PAGES = 300;
 const ROWS = 10;
+/** The pages from this one on are in Trash, which a write elsewhere does not read. */
+const TRASHED = 260;
 
 function node(id: NodeId, text: string, children: NodeId[] = []): KbNode {
   return { id, text, props: {}, children, createdAt: AT, updatedAt: AT };
@@ -58,6 +60,14 @@ const WRITES: Record<string, (page: number) => { id: string; input: unknown }> =
   "a move to another page": (page) => ({
     id: "node.update",
     input: { id: rowId(page, 1), parent: pageId(page + 1) },
+  }),
+  "a move into Trash": (page) => ({
+    id: "node.update",
+    input: { id: rowId(page, 2), parent: SYSTEM_IDS.trash },
+  }),
+  "a move out of Trash": (page) => ({
+    id: "node.update",
+    input: { id: rowId(TRASHED + page, 2), parent: pageId(page) },
   }),
   "a delete": (page) => ({ id: "node.delete", input: { id: rowId(page, 3) } }),
 };
@@ -94,6 +104,9 @@ async function nodesReadBy(size: number, run: () => Promise<void>): Promise<numb
 test("each kind of write reads a bounded number of nodes in a store of thousands", async () => {
   const ctx = await openKb(root);
   await persist(ctx, { upserts: pages(), deletes: [] });
+  const trash = present(ctx.index.getNode(SYSTEM_IDS.trash), "a store holds Trash");
+  const trashed = Array.from({ length: PAGES - TRASHED }, (_, at) => pageId(TRASHED + at));
+  await persist(ctx, { upserts: [{ ...trash, children: trashed }], deletes: [] });
   const size = ctx.nodes.length;
   expect(size).toBeGreaterThan(PAGES * ROWS);
   let page = 0;

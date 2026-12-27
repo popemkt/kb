@@ -8,11 +8,11 @@
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { applyTx, SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
-import { GraphIndex, derivedWith, type NodeIndex } from "@kb/query";
+import { applyTx, SYSTEM_IDS, trashedIn, type KbNode, type StoreTx } from "@kb/model";
+import { GraphIndex, backlinksQuery, derivedWith, type NodeIndex } from "@kb/query";
 import { NodeTable } from "../src/index/node-table.ts";
 
-const IDS = ["a", "b", "c", "d", "e", "f"] as const;
+const IDS = ["a", "b", "c", "d", "e", SYSTEM_IDS.trash] as const;
 
 const nodeArb: fc.Arbitrary<KbNode> = fc.record({
   id: fc.constantFrom(...IDS),
@@ -45,7 +45,7 @@ type Step =
 const OWNERS = new Map([
   ["a", "b"],
   ["c", "c"],
-  ["d", "f"],
+  ["d", SYSTEM_IDS.trash],
 ]);
 const DERIVED_ATTRS = [":node/mentions", ":node/owner"] as const;
 
@@ -88,6 +88,8 @@ function reads(index: NodeIndex) {
     virtual: IDS.map((id) => index.isVirtual(id)),
     refs: [...index.allNodes()].map((n) => [...index.referencesOf(n)].toSorted()),
     related: IDS.map((id) => DERIVED_ATTRS.map((attr) => index.related(id, attr))),
+    trashed: index.trashed,
+    referrers: IDS.map((id) => index.referrersOf(id)),
     search: index.search("[[", 3).map((n) => n.id),
   };
 }
@@ -160,6 +162,23 @@ describe("NodeIndex contract", () => {
     );
   });
 
+  test("who refers to a node is who its backlinks name, and who refers to a field is who holds it too", () => {
+    fc.assert(
+      fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
+        const index = new GraphIndex(start, { derived: derivedWith({ owners: OWNERS }) });
+        for (const step of steps) {
+          apply(index, step);
+          for (const id of IDS.filter((each) => index.getNode(each) !== undefined)) {
+            const backlinks = index.runDatalog(backlinksQuery(id)).map(([from]) => String(from));
+            expect(index.referrersOf(id), `who refers to ${id}`).toEqual(backlinks.toSorted());
+          }
+          const holding = [...index.allNodes()].filter(({ props }) => "f.one" in props);
+          expect(index.referrersOf("f.one")).toEqual(holding.map(({ id }) => id).toSorted());
+        }
+      }),
+    );
+  });
+
   test("a virtual node is one the index serves and does not store", () => {
     fc.assert(
       fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
@@ -168,6 +187,24 @@ describe("NodeIndex contract", () => {
         const stored = new Set(table.storedNodes().map((n) => n.id));
         for (const id of IDS)
           expect(table.isVirtual(id)).toBe(table.getNode(id) !== undefined && !stored.has(id));
+      }),
+    );
+  });
+
+  test("what is in Trash is what stands under it now, and no search finds it", () => {
+    fc.assert(
+      fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
+        const index = new NodeTable(start, derivedWith({}));
+        for (const step of steps) {
+          expect(index.trashed).toBe(index.trashed);
+          apply(index, step);
+          const nodes = new Map([...index.allNodes()].map((n) => [n.id, n]));
+          const trashed = trashedIn(nodes);
+          expect(index.trashed).toEqual(trashed);
+          const live = [...nodes.keys()].filter((id) => !trashed.has(id)).toSorted();
+          expect(index.search("").map((n) => n.id)).toEqual(live);
+          expect(index.search("", 2).map((n) => n.id)).toEqual(live.slice(0, 2));
+        }
       }),
     );
   });

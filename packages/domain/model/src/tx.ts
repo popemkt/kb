@@ -7,6 +7,7 @@ import type { KbNode, NodeId } from "./model.ts";
 import { own } from "./own.ts";
 import type { StoredGraph } from "./store-state.ts";
 import { TxOver } from "./tx-over.ts";
+import { trashRootOf } from "./trash.ts";
 import { docsViewNameError, docsViewNameOf, isDocsView } from "./view-node.ts";
 
 /**
@@ -145,7 +146,11 @@ function writtenDocsViewNameError(next: TxOver): string | null {
     const was = next.heldOf(node.id);
     if (was !== undefined && isDocsView(was) && docsViewNameOf(was) === docsViewNameOf(node))
       continue;
-    const err = docsViewNameError(node, next.values());
+    // One in Trash takes no name, as with a field's: `meantBy` finds this one before it.
+    const live = [...next.values()].filter(
+      (other) => isDocsView(other) && trashRootOf(next, other.id) === undefined,
+    );
+    const err = docsViewNameError(node, live);
     if (err !== null) return `node ${node.id}: ${err}`;
   }
   return null;

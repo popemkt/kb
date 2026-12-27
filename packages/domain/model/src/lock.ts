@@ -7,7 +7,7 @@
  * - `sys.f.lock.keeps` (refs, many): which aspects it keeps, from
  *   {@link LOCK_KEEPS}:
  *   - `node`: text, tags (`sys.f.type`), own `order`, deletion, and place
- *     among siblings (`keepsOrder`).
+ *     among siblings (`movedIn`).
  *   - `children`: the node's children list may not change at all. Leaving it
  *     out allows adding or editing children that no lock keeps under a locked
  *     node.
@@ -43,13 +43,15 @@ import {
   type KbNode,
   type NodeId,
 } from "./model.ts";
-import { keepsOrder } from "./kept-order.ts";
+import { keepsOrder, sameIds } from "./kept-order.ts";
 import { firstBool, firstRef, firstStr } from "./node-config.ts";
 import { refValuesOf, typeRefsOf, type NodeLike } from "./node-like.ts";
 import { compareRootOrder, rankOf } from "./order.ts";
 import type { StoredGraph } from "./store-state.ts";
 import type { NodeOf } from "./system-write.ts";
 import { tagChains, templateFieldsOf } from "./tag-kinds.ts";
+import { TRASH_FIELDS } from "./trash.ts";
+import type { JudgedWrite } from "./trash-write.ts";
 import { changedFields } from "./tx.ts";
 import { TxOver } from "./tx-over.ts";
 import type { LockRefusal, LockRefusalPart } from "./write-refusal.ts";
@@ -81,6 +83,9 @@ const LOCK_ATTACHMENT_FIELDS: readonly NodeId[] = [
 const IGNORED_LOCK_FIELDS: ReadonlySet<NodeId> = new Set([
   SYSTEM_IDS.typeField,
   ...LOCK_ATTACHMENT_FIELDS,
+  // What the commit says of where a node was in Trash is not the caller's change
+  // (DECISIONS.md → Four things a lock can protect).
+  ...TRASH_FIELDS,
 ]);
 
 /** A lock declared by an extension family (`ExtensionDeclaration.locks`). */
@@ -251,10 +256,6 @@ function refusalFor(
     ...(field === undefined ? {} : { field }),
     ...(lock.edit === null ? {} : { edit: lock.edit }),
   };
-}
-
-function sameIds(a: readonly NodeId[], b: readonly NodeId[]): boolean {
-  return a.length === b.length && a.every((id, index) => b[index] === id);
 }
 
 function sameProps(
@@ -787,25 +788,30 @@ function existingNodeRefusal(
 }
 
 /**
- * Why committing `tx` over the graph `nodeOf` reads is refused by a lock
+ * Why committing `write` over the graph `nodeOf` reads is refused by a lock
  * that `holds` does not hold, or null when every lock admits it.
  *
- * Evaluates both the graph before `tx` and the prospective graph after `tx`
- * (including `tx.deletes` and `tx.upserts`), so deleting an intermediate tag,
+ * Evaluates both the graph before the write and the prospective graph after it
+ * (including its deletes and upserts), so deleting an intermediate tag,
  * editing a tag template, or changing inheritance cannot drop or evade a lock.
- * Deletes are checked first, so a refused delete names the deleted node
+ * Removals are checked first, so a refused removal names the node removed
  * rather than its parent's children list.
  */
 export function lockTxRefusal(
-  tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
+  write: JudgedWrite,
   nodeOf: (id: NodeId) => KbNode | undefined,
   holds: HoldsLock,
   stored?: StoredGraph,
   authored?: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] },
 ): LockRefusal | null {
+  const { upserts, removes } = write;
+  const tx: { readonly upserts: readonly KbNode[]; readonly deletes: readonly NodeId[] } = {
+    upserts,
+    deletes: write.deletes ?? removes,
+  };
   const readBefore = memoizedNodeOf(nodeOf);
   const deletedIds = new Set(tx.deletes);
-  const upsertsById = new Map(tx.upserts.map((node) => [node.id, node] as const));
+  const upsertsById = new Map(upserts.map((node) => [node.id, node] as const));
   const afterNodeOf: FullNodeOf = (id) =>
     deletedIds.has(id) ? undefined : (upsertsById.get(id) ?? readBefore(id));
   const schemaUnchanged = !touchesLockSchema(tx, readBefore);
@@ -827,8 +833,8 @@ export function lockTxRefusal(
         : new Map(authored.upserts.map((node) => [node.id, node] as const)),
   };
 
-  // 1. Deletes first: deleting a `node`-locked node or an active lock carrier (direct or inherited) is refused.
-  for (const id of tx.deletes) {
+  // 1. Removals first: removing a `node`-locked node or an active lock carrier (direct or inherited) is refused.
+  for (const id of removes) {
     const before = readBefore(id);
     if (before === undefined) continue;
     const lock = cachedBeforeLocks(before, delta).find(
@@ -840,7 +846,7 @@ export function lockTxRefusal(
   }
 
   // 2. Upserts: attachment changes, tag inheritance/template changes, aspects, and placement.
-  for (const next of tx.upserts) {
+  for (const next of upserts) {
     const before = readBefore(next.id);
     const attached = attachmentRefusal(before, next, delta, holds);
     if (attached !== null) return attached;
@@ -891,7 +897,7 @@ function moveGestureRefusal(
   const parent = parentNodeOf(parentId, nodeOf);
   if (parent !== undefined && parent.children.includes(id)) {
     return lockTxRefusal(
-      { upserts: [{ ...parent, children: parent.children.filter((c) => c !== id) }], deletes: [] },
+      { upserts: [{ ...parent, children: parent.children.filter((c) => c !== id) }], removes: [] },
       nodeOf,
       PERSON_HOLDS,
     );
@@ -913,7 +919,7 @@ function untagGestureRefusal(
   const props = { ...node.props };
   if (kept.length === 0) delete props[SYSTEM_IDS.typeField];
   else props[SYSTEM_IDS.typeField] = kept;
-  return lockTxRefusal({ upserts: [{ ...node, props }], deletes: [] }, nodeOf, PERSON_HOLDS);
+  return lockTxRefusal({ upserts: [{ ...node, props }], removes: [] }, nodeOf, PERSON_HOLDS);
 }
 
 /**
@@ -931,7 +937,7 @@ export function lockGestureRefusal(
         parent === undefined
           ? []
           : [{ ...parent, children: parent.children.filter((child) => child !== gesture.id) }];
-      return lockTxRefusal({ upserts, deletes: [gesture.id] }, nodeOf, PERSON_HOLDS);
+      return lockTxRefusal({ upserts, removes: [gesture.id] }, nodeOf, PERSON_HOLDS);
     }
     case "move":
       return moveGestureRefusal(gesture.id, gesture.parentId, nodeOf);
@@ -947,7 +953,7 @@ export function lockGestureRefusal(
           { t: "ref" as const, v: "__kb_lock_probe_tag__" },
         ],
       };
-      return lockTxRefusal({ upserts: [{ ...node, props }], deletes: [] }, nodeOf, PERSON_HOLDS);
+      return lockTxRefusal({ upserts: [{ ...node, props }], removes: [] }, nodeOf, PERSON_HOLDS);
     }
     case "addField": {
       const node = nodeOf(gesture.id);
@@ -956,7 +962,7 @@ export function lockGestureRefusal(
         ...node.props,
         __kb_lock_probe_field__: [{ t: "str" as const, v: "" }],
       };
-      return lockTxRefusal({ upserts: [{ ...node, props }], deletes: [] }, nodeOf, PERSON_HOLDS);
+      return lockTxRefusal({ upserts: [{ ...node, props }], removes: [] }, nodeOf, PERSON_HOLDS);
     }
     default:
       return null;

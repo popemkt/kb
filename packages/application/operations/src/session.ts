@@ -4,7 +4,8 @@ import { Clock, Effect, Random, Result } from "effect";
 import {
   currentIso,
   extensionNameOf,
-  lockTxRefusal,
+  judgedWrite,
+  provenancesOf,
   rankTx,
   SYSTEM_IDS,
   type DomainError,
@@ -12,9 +13,11 @@ import {
   seenError,
   txIntegrityError,
   writeRefusalMessage,
+  withProvenances,
   writesOf,
   type KbNode,
   type NodeId,
+  type Provenances,
   type StoredGraph,
   type StoreTx,
 } from "@kb/model";
@@ -44,6 +47,7 @@ import { guardCommit, refusalOf } from "./interception.ts";
 import { scriptWriteRefusal } from "@kb/sandbox";
 import {
   holdsFor,
+  keptTxRefusal,
   lockControlRefusal,
   nonLockPersonWriteRefusal,
   type LockControlCaller,
@@ -148,6 +152,12 @@ export interface PersistOptions {
    * for the values it held.
    */
   readonly putsBack?: "state" | readonly KbNode[];
+  /**
+   * What the commit says of where nodes were, where the plan worked it out:
+   * several calls committed as one say what each alone would (`node.batch`).
+   * Without it, the commit works it out of the transaction.
+   */
+  readonly says?: Provenances;
 }
 
 /**
@@ -187,6 +197,12 @@ export interface PersistOptions {
  * the store is touched, whoever planned it. A commit made with the owner's
  * force, or by kb's own code writing its own schema, says so in
  * `systemWrites`; nothing skips the check by not calling it.
+ *
+ * What the commit says of a node that goes into Trash or leaves it
+ * (`provenancesOf`) is worked out here too, so an action, a raw
+ * transaction and the page's own copy say it alike. It is after the
+ * refusals, which judge what the caller wrote, and after the seed choices, which record
+ * what a person cleared. A store put back whole is as it was.
  *
  * Inside a script's invocation, what the commit writes is bounded to the
  * script's subject (`scriptWriteRefusal`), so no action can write past it.
@@ -299,16 +315,17 @@ const makeCommitValidator = Effect.fnUntraced(function* (
             : "restricted"
         : "restricted";
     const holds = holdsFor(acting);
-    const controlRefused = lockControlRefusal(applied, ctx.index, caller, holds, base);
+    const judged = judgedWrite(applied, base);
+    const controlRefused = lockControlRefusal(judged, ctx.index, caller, holds, base);
     if (controlRefused !== null) {
       return domainError("forbidden", controlRefused.message, {
         ...controlRefused.details,
         ...action,
       });
     }
-    const locked = lockTxRefusal(applied, (id) => base.get(id), holds, base, authored);
-    if (locked !== null) {
-      return domainError("forbidden", writeRefusalMessage(locked), { ...locked, ...action });
+    const kept = keptTxRefusal(judged, (id) => base.get(id), holds, base, authored);
+    if (kept !== null) {
+      return domainError("forbidden", writeRefusalMessage(kept), { ...kept, ...action });
     }
     return null;
   };
@@ -338,21 +355,6 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   }
   const { systemWrites = "checked" } = options;
   const action = call === null ? {} : { action: call.invocation.id };
-  if (systemWrites === "checked") {
-    const refused = nonLockPersonWriteRefusal(tx, ctx.index);
-    if (refused !== null) {
-      return yield* domainError("forbidden", writeRefusalMessage(refused), {
-        ...refused,
-        ...action,
-      });
-    }
-  }
-  if (call !== null) {
-    const outOfReach = scriptWriteRefusal(call.invocation, tx, ctx);
-    if (outOfReach !== null) {
-      return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
-    }
-  }
   const at = yield* currentIso;
   // GAP [[01M549TK1WP4E6T4QHNDRSDYQA]]: a direct client's index knows only bundled owners.
   const choices =
@@ -367,11 +369,31 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
               ctx.index.getNode(SYSTEM_IDS.extensionsRoot)?.children.includes(id) === true),
           at,
         );
-  const write = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
-  const finalized = rankTx(ctx.index.stored, write);
+  const chosen = choices.length === 0 ? tx : { ...tx, upserts: [...tx.upserts, ...choices] };
+  const { stored } = ctx.index;
+  const write =
+    options.putsBack === "state"
+      ? chosen
+      : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
+  const finalized = rankTx(stored, write);
   const validate = yield* makeCommitValidator(ctx, call, options, write);
-  const gated = validate(finalized, ctx.index.stored);
+  const gated = validate(finalized, stored);
   if (gated !== null) return yield* gated;
+  if (systemWrites === "checked") {
+    const refused = nonLockPersonWriteRefusal(judgedWrite(tx, stored), ctx.index);
+    if (refused !== null) {
+      return yield* domainError("forbidden", writeRefusalMessage(refused), {
+        ...refused,
+        ...action,
+      });
+    }
+  }
+  if (call !== null) {
+    const outOfReach = scriptWriteRefusal(call.invocation, tx, ctx);
+    if (outOfReach !== null) {
+      return yield* domainError("forbidden", outOfReach.message, outOfReach.details);
+    }
+  }
   if (call !== null) {
     const writes = writesOf(finalized, (id) => ctx.index.getNode(id));
     // The commit's guards decide about it as the call, at read scope and with no
@@ -419,8 +441,12 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   return commit;
 });
 
-/** What a plan answers: the transaction, and which of its nodes it puts back as a store held them. */
-export interface PlannedWrite {
+/**
+ * What a plan answers: the transaction, which of its nodes it puts back as a
+ * store held them, and what the commit says of it where the plan knows
+ * ({@link PersistOptions.says}).
+ */
+export interface PlannedWrite extends Pick<PersistOptions, "says"> {
   readonly upserts: readonly KbNode[];
   readonly deletes: readonly NodeId[];
   readonly putBack?: readonly KbNode[];
@@ -485,6 +511,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
         ...options,
         expected,
         ...(putsBack === undefined ? {} : { putsBack }),
+        ...(write.says === undefined ? {} : { says: write.says }),
       };
       return yield* Effect.result(
         Effect.as(

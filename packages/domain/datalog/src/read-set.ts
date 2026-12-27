@@ -19,18 +19,26 @@ import { DatalogError } from "./datalog-error.ts";
 import { own } from "./own.ts";
 import { holds, pureFunction, readsGraph, type Host } from "./functions.ts";
 import { entityOf, idLookedUp, resolved, reversed, type ChangedFact, type Facts } from "./facts.ts";
-import type { Arg, Program, ProgramClause, PullItem } from "./program.ts";
-import { includes, type Value } from "./values.ts";
+import type { World } from "./plan.ts";
+import type { Arg, LeftOut, Program, ProgramClause, PullItem } from "./program.ts";
+import type { End } from "./reach.ts";
+import { includes, type Entity, type Value } from "./values.ts";
 
-/** Whether a fact's value may be one a clause matches: false only when it certainly is not. */
+/** Whether a fact's node or its value may be one a clause matches: false only when it certainly is not. */
 type ValueTest = (value: Value) => boolean;
 
-/** One clause a run read: the facts of `attr`, of these nodes when named, whose value is among these and passes every test. */
+/** One clause a run read: the facts of `attr` whose node and whose value each pass. */
 interface FactRead {
   readonly attr: string;
-  readonly entities?: readonly Value[];
-  readonly values?: readonly Value[];
-  readonly tests?: readonly ValueTest[];
+  readonly node: ValueTest;
+  readonly value: ValueTest;
+}
+
+const ANY: ValueTest = () => true;
+
+/** One of `among`, or any where nothing says which. */
+function oneOf(among: readonly Value[] | undefined): ValueTest {
+  return among === undefined ? ANY : (value) => includes(among, value);
 }
 
 /** What a run read: its clauses, or everything when it could not say. */
@@ -43,40 +51,54 @@ const EVERYTHING: ReadSet = { kind: "everything" };
 /** Past this many clauses a run reads everything: a bound on what one remembered answer holds. */
 const MAX_READS = 64;
 
-/** What a conjunction requires of one variable: that it is one of `among`, and passes `tests`. */
+/** Past this many nodes a walk reads every fact of its edge: the same bound, on the nodes of one walk. */
+const MAX_WALKED = 50_000;
+
+/** What a conjunction requires of one variable: that it is one of the nodes `among`, and passes `tests`. */
 interface Narrowing {
-  readonly among?: readonly Value[];
+  readonly among?: readonly Entity[];
   readonly tests: readonly ValueTest[];
 }
 
 type Scope = ReadonlyMap<string, Narrowing>;
 
 /**
- * The read set of `program` run over `host`. The nodes it names are as of
+ * The read set of `program` run in `world`. The nodes it names are as of
  * that run: one created later is a fact of its id, which the set reads.
  */
-export function readSetOf(program: Program, host: Host): ReadSet {
+export function readSetOf(program: Program, world: World): ReadSet {
   const reads: (FactRead | null)[] = [];
-  const scope = conjunctionReads(program.where, new Map(), host, reads);
+  const scope = conjunctionReads(program.where, new Map(), world, reads);
   for (const item of program.find) {
     if (item.kind === "pull") pullReads(item.pattern, scope.get(item.of)?.among, reads);
   }
+  if (program.leftOut !== null)
+    conjunctionReads(leftOutClauses(program.leftOut), new Map(), world, reads);
   const known = reads.filter((read) => read !== null);
   return known.length < reads.length || known.length > MAX_READS
     ? EVERYTHING
     : { kind: "facts", reads: known };
 }
 
-/** `read`, of these nodes when they are known. */
-function ofNodes(read: FactRead, entities: readonly Value[] | undefined): FactRead {
-  return entities === undefined ? read : { ...read, entities };
+/** What a run asks to know the nodes it leaves out, as a query would ask it. */
+function leftOutClauses({ id, member, top }: LeftOut): ProgramClause[] {
+  return [
+    {
+      kind: "pattern",
+      entity: { t: "var", name: "top" },
+      attr: { t: "const", value: id },
+      value: { t: "const", value: top },
+    },
+    { kind: "reach", from: "top", to: "node", edge: member, maxHops: Infinity },
+  ];
 }
 
 /** What these nodes hold of `attr`, or of one named from its other end, what holds them. */
 function heldRead(attr: string, nodes: readonly Value[] | undefined): FactRead {
   const reverse = reversed(attr);
-  if (reverse === null) return ofNodes({ attr }, nodes);
-  return { attr: reverse, ...(nodes === undefined ? {} : { values: nodes }) };
+  return reverse === null
+    ? { attr, node: oneOf(nodes), value: ANY }
+    : { attr: reverse, node: ANY, value: oneOf(nodes) };
 }
 
 /** The facts a pull reads off the nodes it starts from, and off whatever it follows from them. */
@@ -105,21 +127,22 @@ function pullReads(
 function conjunctionReads(
   clauses: readonly ProgramClause[],
   outer: Scope,
-  host: Host,
+  world: World,
   reads: (FactRead | null)[],
 ): Scope {
   const scope = new Map(outer);
-  for (const clause of clauses) narrow(scope, clause, host);
-  // A node's id comes and goes with every other fact it has, so where
-  // another clause here requires one, the id tells nothing that one would not.
+  for (const clause of clauses) narrow(scope, clause, world);
+  // A node's id comes and goes with every other fact it has, and with every
+  // edge a walk meets it by, so where another clause here requires one, the
+  // id tells nothing that one would not.
   const held = new Set(
-    clauses.flatMap((c) =>
-      c.kind === "pattern" && c.entity.t === "var" && constantOf(c.attr) !== host.facts.id
-        ? [c.entity.name]
-        : [],
-    ),
+    clauses.flatMap((c) => {
+      if (c.kind === "reach") return [c.from, c.to];
+      const has = c.kind === "pattern" && constantOf(c.attr) !== world.facts.id;
+      return has && c.entity.t === "var" ? [c.entity.name] : [];
+    }),
   );
-  for (const clause of clauses) clauseReads(clause, { scope, held, host, reads });
+  for (const clause of clauses) clauseReads(clause, { scope, held, world, reads });
   return scope;
 }
 
@@ -139,17 +162,17 @@ function clauseReads(
   at: {
     readonly scope: Scope;
     readonly held: ReadonlySet<string>;
-    readonly host: Host;
+    readonly world: World;
     readonly reads: (FactRead | null)[];
   },
 ): void {
-  const { scope, held, host, reads } = at;
-  const { facts } = host;
+  const { scope, held, world, reads } = at;
+  const { facts } = world;
   // A node named in place is one read by its id: made, or gone, it is another answer.
   const named = constantsOf(c)
     .map((value) => idLookedUp(value, facts))
     .filter((id) => id !== undefined);
-  if (named.length > 0) reads.push({ attr: facts.id, values: named });
+  if (named.length > 0) reads.push({ attr: facts.id, node: ANY, value: oneOf(named) });
   switch (c.kind) {
     case "pattern": {
       const known = c.attr.t === "const" && c.attr.value === facts.id && c.value.t !== "const";
@@ -158,7 +181,7 @@ function clauseReads(
       return;
     }
     case "reach":
-      reads.push({ attr: c.edge });
+      reads.push(walkRead(c, scope, world));
       return;
     case "rule":
       reads.push(null);
@@ -168,10 +191,13 @@ function clauseReads(
       return;
     case "or":
       for (const branch of c.branches)
-        conjunctionReads(branch, sharing(scope, c.join), host, reads);
+        conjunctionReads(branch, sharing(scope, c.join), world, reads);
       return;
     case "not":
-      conjunctionReads(c.clauses, sharing(scope, c.join), host, reads);
+      conjunctionReads(c.clauses, sharing(scope, c.join), world, reads);
+      return;
+    case "kept":
+      // Which nodes are left out is one read of the whole run's (`leftOutClauses`).
       return;
     default: {
       const _exhaustive: never = c;
@@ -204,14 +230,39 @@ function patternRead(
   const attr = constantOf(c.attr);
   if (typeof attr !== "string") return null;
   // The clause that names a node is what its narrowing stands on: it reads that id of any node, one made later too.
-  if (attr === facts.id && c.value.t === "const") return { attr, values: [c.value.value] };
-  const values = amongOf(c.value, scope, facts);
+  if (attr === facts.id && c.value.t === "const")
+    return { attr, node: ANY, value: oneOf([c.value.value]) };
+  const among = oneOf(amongOf(c.value, scope, facts));
   const tests = c.value.t === "var" ? (scope.get(c.value.name)?.tests ?? []) : [];
   return {
-    ...ofNodes({ attr }, amongOf(c.entity, scope, facts)),
-    ...(values === undefined ? {} : { values }),
-    ...(tests.length === 0 ? {} : { tests }),
+    attr,
+    node: oneOf(amongOf(c.entity, scope, facts)),
+    value: (value) => among(value) && tests.every((test) => test(value)),
   };
+}
+
+/**
+ * A walk from a node the scope names reads the edges of the nodes it went on
+ * from, that one and each less than its hops away. A change that leads it
+ * elsewhere, or no longer where it went, changes one of these: along any way
+ * it gains or loses, the first edge that changed leaves a node it had met.
+ * With neither end named, it reads every edge.
+ */
+function walkRead(
+  { from, to, edge, maxHops }: Extract<ProgramClause, { kind: "reach" }>,
+  scope: Scope,
+  { walks }: World,
+): FactRead {
+  const metFrom = (starts: readonly Entity[] | undefined, end: End): ValueTest => {
+    const met = starts?.map((start) => walks.named(edge, maxHops - 1, end, start));
+    if (met === undefined || met.some(({ size }) => size > MAX_WALKED)) return ANY;
+    const named = oneOf(starts);
+    return (value) => named(value) || met.some((nodes: ReadonlySet<Value>) => nodes.has(value));
+  };
+  const starts = scope.get(from)?.among;
+  return starts === undefined
+    ? { attr: edge, node: ANY, value: metFrom(scope.get(to)?.among, "to") }
+    : { attr: edge, node: metFrom(starts, "from"), value: ANY };
 }
 
 /** `(missing? $ ?e :attr)` and its like read `?e`'s facts of each attribute they name. */
@@ -273,19 +324,13 @@ function testOf(
   };
 }
 
-function matches(read: FactRead, { e, v }: ChangedFact): boolean {
-  if (read.entities?.includes(e) === false) return false;
-  if (read.values !== undefined && !includes(read.values, v)) return false;
-  return read.tests === undefined || read.tests.every((test) => test(v));
-}
-
 /** Whether a transaction that changed these facts, by attribute, can change the answer of a run that read `set`. */
 export function touches(
   set: ReadSet,
   changed: ReadonlyMap<string, readonly ChangedFact[]>,
 ): boolean {
   if (set.kind === "everything") return changed.size > 0;
-  return set.reads.some((read) =>
-    (changed.get(read.attr) ?? []).some((fact) => matches(read, fact)),
+  return set.reads.some(({ attr, node, value }) =>
+    (changed.get(attr) ?? []).some(({ e, v }) => node(e) && value(v)),
   );
 }

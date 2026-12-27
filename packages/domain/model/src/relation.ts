@@ -14,6 +14,7 @@ import { allowedRefIdsOf, fieldTypeOf } from "./field-type.ts";
 import { isSysPrefixed, SYSTEM_IDS, type NodeId, type PropValue } from "./model.ts";
 import { refName } from "./display-text.ts";
 import { typeRefsOf, type NodeLike } from "./node-like.ts";
+import { nodesOfKind } from "./tag-kinds.ts";
 
 /** A field node's inverse label, or null when it names none. */
 export function relationInverseOf(
@@ -71,16 +72,16 @@ export interface RelationFieldChoice {
 }
 
 /**
- * The fields a relation to `target` can be typed as: every node
- * `relationFieldFit` says fits, by name. What a "Link as…" picker and a
- * canvas edge's field menu offer.
+ * The fields a relation to `target` can be typed as: every one not in Trash
+ * that `relationFieldFit` says fits, by name. What a "Link as…" picker and a
+ * canvas edge's field menu offer; a write may still name one in Trash.
  */
 export function relationFieldsFor(
   nodes: ReadonlyMap<NodeId, NodeLike>,
   target: NodeId,
   runQuery: ((edn: string) => unknown[][]) | null,
 ): RelationFieldChoice[] {
-  return [...nodes.values()]
+  return nodesOfKind(nodes, SYSTEM_IDS.field)
     .filter((node) => relationFieldFit(node, target, nodes, runQuery) === "fits")
     .map((node) => ({ id: node.id, name: refName(node.id, (id) => nodes.get(id)) }))
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

@@ -77,8 +77,25 @@ export interface NodeIndex {
    */
   referenceFields(node: KbNode, target: NodeId): ReadonlySet<NodeId>;
 
+  /**
+   * The nodes that refer to `id`, virtual ones among them, sorted by id: each
+   * that holds a value of it as a field, or points at it by the reference
+   * relation (`:node/mentions`), whichever carrier reads it. A value of a
+   * field that does not keep what it names (`isWeakField`) is no reference
+   * here, and being a parent is none. `id` need not be a node the index
+   * holds, and one that refers to itself is among its own.
+   */
+  referrersOf(id: NodeId): readonly NodeId[];
+
   /** Every node the index answers over — stored plus virtual. */
   allNodes(): Iterable<KbNode>;
+
+  /**
+   * Every node in Trash, each with its root (`trashedIn` in `@kb/model`):
+   * what a list read by code leaves out, as `shownQuery` leaves it out of a
+   * query. Read once, and the same map until a change moves what is in it.
+   */
+  readonly trashed: ReadonlyMap<NodeId, NodeId>;
 
   /**
    * The stored nodes: everything except the virtual set. This is what a
@@ -103,17 +120,30 @@ export interface NodeIndex {
   /**
    * Case-insensitive substring search over node text and node title
    * (`nodeTitleOf`: DESIGN.md → Data model → tag behaviours), sorted by id.
+   * What is in Trash ({@link trashed}) is no hit, so it takes no place of `limit`.
    */
   search(text: string, limit?: number): Array<KbNode>;
 
   /**
-   * Index-only nodes: they answer queries and never reach the store. Saved
-   * queries are materialised this way by `kb ui`. Replaces the set wholesale;
+   * Index-only nodes: they answer queries and never reach the store. A
+   * session holds its root's saved query files so. Replaces the set wholesale;
    * a stored node of the same id always wins. What changes is the set's
    * delta, applied as a transaction is: a node that reads the same stays as
    * it is, and an answer that read none of what moved still holds.
    */
   withVirtual(nodes: ReadonlyArray<KbNode>): void;
+}
+
+/** The stored nodes of `index` that are not in Trash: what a list of nodes read by code is read from. */
+export const liveNodes = (index: NodeIndex): KbNode[] =>
+  index.storedNodes().filter(({ id }) => !index.trashed.has(id));
+
+/** One query as an engine is asked it: datalog, and the inputs after `$` its `:in` names. */
+export interface AskedQuery {
+  readonly edn: string;
+  readonly inputs?: readonly unknown[] | undefined;
+  /** Whether its rows are for a person to see, so that what is in Trash is left out (`shownQuery`). */
+  readonly shown?: boolean | undefined;
 }
 
 /**
@@ -155,12 +185,15 @@ export interface KbIndex extends NodeIndex {
    */
   runDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
 
+  /** {@link runDatalog}'s rows as a person is shown them, without what is in Trash (`shownQuery`). */
+  showDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): Array<Array<unknown>>;
+
   /**
-   * {@link runDatalog}'s rows, and until when they hold: a query that read
-   * the clock (`kb/today`, …) answers for a while only
+   * The answer to one request: its rows, and until when they hold. A query
+   * that read the clock (`kb/today`, …) answers for a while only
    * (`HostFunction.until`), one that did not until the graph moves (null).
    */
-  answerDatalog(edn: string, ...inputs: ReadonlyArray<unknown>): DatalogAnswer;
+  answerDatalog(asked: AskedQuery): DatalogAnswer;
 
   /**
    * Retain this no-input query's answer beyond ordinary cache eviction until

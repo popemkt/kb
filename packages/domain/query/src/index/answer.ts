@@ -1,9 +1,7 @@
-import type { KbIndex } from "./index.ts";
+import type { AskedQuery, KbIndex } from "./index.ts";
 
-/** One query as an engine runs it: datalog, and the inputs after `$` its `:in` names. */
-export interface QueryRequest {
-  readonly edn: string;
-  readonly inputs?: readonly unknown[];
+/** One query as an engine runs it under a budget. */
+export interface QueryRequest extends AskedQuery {
   /** How long the run may take, in milliseconds, before its answer is that it took too long. */
   readonly budgetMs: number;
 }
@@ -57,7 +55,7 @@ export function answerOf(
 ): QueryAnswer {
   const started = now();
   try {
-    const { rows, holdsUntilMs } = index.answerDatalog(request.edn, ...(request.inputs ?? []));
+    const { rows, holdsUntilMs } = index.answerDatalog(request);
     if (now() - started > request.budgetMs) {
       return { kind: "over-budget", budgetMs: request.budgetMs, generation };
     }

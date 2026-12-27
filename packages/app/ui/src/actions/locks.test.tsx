@@ -26,6 +26,7 @@ import { NodeTextHost, rowTextReadOnlyReason, schemaOf, type CommandContext } fr
 import { outlineNodes, useOutlineStore } from "@kb/outline-ui";
 import { installDomGlobals, type InstalledDom } from "@kb/ui-test-kit";
 import { mutations } from "@/actions/mutations";
+import { invokeLocal } from "@/session/runtime";
 import { commandTargetNodeId, listNodeCommands, viewTargetFrameId } from "@/lib/commands";
 import { useDebugFieldsStore } from "@/stores/debug-fields.store";
 import { useGraphStore } from "@/stores/graph.store";
@@ -98,9 +99,10 @@ function hydrateLocks(extra: WireNode[] = []): void {
     wire("n.exp-child", "My personal note"),
     ...extra,
   ];
-  const ids = new Set(nodes.map((n) => n.id));
+  const overridden = [...new Map(nodes.map((n) => [n.id, n] as const)).values()];
+  const ids = new Set(overridden.map((n) => n.id));
   const kept = seeded.filter((n) => !ids.has(n.id));
-  useGraphStore.getState().hydrateFromWire([...kept, ...nodes], 1, "fixtures");
+  useGraphStore.getState().hydrateFromWire([...kept, ...overridden], 1, "fixtures");
 }
 
 function commandContext(nodeId: string): CommandContext {
@@ -190,6 +192,86 @@ describe("locks on the browser page", () => {
     await mutations.deleteNode("n.exp-child");
     expect(outlineNodes().has("n.exp-child")).toBe(false);
     expect(toasts()).toEqual([]);
+  });
+
+  it("enforces locks on Trash moves and restores through the browser store, without blocking neighbours", async () => {
+    // Moving a protected node into Trash is a removal for its node aspect.
+    const move = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.exp", parent: SYSTEM_IDS.trash },
+    });
+    expect(move).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.exp", part: "delete" }),
+    });
+    expect(outlineNodes().has("n.exp")).toBe(true);
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).not.toContain("n.exp");
+
+    // A parent with the protected node deep inside is refused as a whole.
+    hydrateLocks([wire("n.parent", "Parent", {}, ["n.exp"])]);
+    const deepMove = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.parent", parent: SYSTEM_IDS.trash },
+    });
+    expect(deepMove).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.exp", part: "delete" }),
+    });
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toEqual(["n.exp"]);
+
+    // Taking a protected root out of Trash is a change of place, refused for a person.
+    hydrateLocks([wire(SYSTEM_IDS.trash, "Trash", {}, ["n.exp"])]);
+    const restore = await invokeLocal({
+      id: "node.restore",
+      input: { id: "n.exp", to: null },
+    });
+    expect(restore).toMatchObject({
+      status: "failed",
+      code: "forbidden",
+      details: expect.objectContaining({ rule: "kept", id: "n.exp", part: "place" }),
+    });
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).toContain("n.exp");
+
+    // A protected node that comes out inside something else keeps its parent and is not stopped.
+    hydrateLocks([
+      wire(SYSTEM_IDS.trash, "Trash", {}, ["n.parent"]),
+      wire("n.parent", "Parent", {}, ["n.exp"]),
+    ]);
+    const restoreParent = await invokeLocal({
+      id: "node.restore",
+      input: { id: "n.parent", to: null },
+    });
+    expect(restoreParent).toMatchObject({ status: "succeeded" });
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).not.toContain(
+      "n.parent",
+    );
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toContain("n.exp");
+
+    // An uninvolved protected sibling does not block trashing or restoring its neighbour.
+    hydrateLocks([
+      wire("n.parent", "Parent", {}, ["n.exp", "n.neighbour"]),
+      wire("n.neighbour", "Neighbour"),
+    ]);
+    const away = await invokeLocal({
+      id: "node.update",
+      input: { id: "n.neighbour", parent: SYSTEM_IDS.trash },
+    });
+    expect(away).toMatchObject({ status: "succeeded" });
+    expect(present(outlineNodes().get(SYSTEM_IDS.trash), "trash").children).toContain(
+      "n.neighbour",
+    );
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toEqual(["n.exp"]);
+    const back = await invokeLocal({
+      id: "node.restore",
+      input: { id: "n.neighbour", to: "n.parent" },
+    });
+    expect(back).toMatchObject({ status: "succeeded" });
+    expect(present(outlineNodes().get("n.parent"), "parent").children).toEqual([
+      "n.exp",
+      "n.neighbour",
+    ]);
   });
 
   it("drives the hover padlock, hides tag remove buttons, and degrades click activation to selection", async () => {

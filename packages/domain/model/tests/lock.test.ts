@@ -140,7 +140,7 @@ describe("lock readers", () => {
 
     expect(locksOn(item, nodeOf)).toEqual([]);
     expect(
-      lockTxRefusal({ upserts: [{ ...item, text: "Dinner" }], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [{ ...item, text: "Dinner" }], removes: [] }, nodeOf, PERSON),
     ).toBeNull();
   });
 });
@@ -172,7 +172,7 @@ describe("lockTxRefusal — node aspect", () => {
 
   test("refuses text edit, untagging, rank change, delete, reparent and reorder for non-holder", () => {
     expect(
-      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], removes: [] }, nodeOf, PERSON),
     ).toEqual({
       rule: "kept",
       id: "n.exp",
@@ -184,24 +184,24 @@ describe("lockTxRefusal — node aspect", () => {
     });
 
     expect(
-      lockTxRefusal({ upserts: [{ ...expense, props: {} }], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [{ ...expense, props: {} }], removes: [] }, nodeOf, PERSON),
     ).toMatchObject({ rule: "kept", id: "n.exp", part: "tags" });
 
     expect(
-      lockTxRefusal({ upserts: [{ ...expense, order: "b0" }], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [{ ...expense, order: "b0" }], removes: [] }, nodeOf, PERSON),
     ).toMatchObject({ rule: "kept", id: "n.exp", part: "place" });
 
     // Setting or clearing `order` on a node-locked node is also refused.
     const { order: _dropped, ...unrankedExpense } = expense;
     expect(
-      lockTxRefusal({ upserts: [unrankedExpense], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [unrankedExpense], removes: [] }, nodeOf, PERSON),
     ).toMatchObject({ rule: "kept", id: "n.exp", part: "place" });
     const unrankedLockNode = node("n.unranked", "Unranked", {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
     });
     expect(
       lockTxRefusal(
-        { upserts: [{ ...unrankedLockNode, order: "a0" }], deletes: [] },
+        { upserts: [{ ...unrankedLockNode, order: "a0" }], removes: [] },
         graph(kitty, lock, tag, unrankedLockNode),
         PERSON,
       ),
@@ -212,7 +212,7 @@ describe("lockTxRefusal — node aspect", () => {
       lockTxRefusal(
         {
           upserts: [{ ...parent, children: ["n.exp2"] }],
-          deletes: ["n.exp"],
+          removes: ["n.exp"],
         },
         nodeOf,
         PERSON,
@@ -222,7 +222,7 @@ describe("lockTxRefusal — node aspect", () => {
     // Reordering locked siblings is refused.
     expect(
       lockTxRefusal(
-        { upserts: [{ ...parent, children: ["n.exp2", "n.exp"] }], deletes: [] },
+        { upserts: [{ ...parent, children: ["n.exp2", "n.exp"] }], removes: [] },
         nodeOf,
         PERSON,
       ),
@@ -231,7 +231,7 @@ describe("lockTxRefusal — node aspect", () => {
     // Reparenting a locked child out of its parent is refused.
     expect(
       lockTxRefusal(
-        { upserts: [{ ...parent, children: ["n.exp2"] }], deletes: [] },
+        { upserts: [{ ...parent, children: ["n.exp2"] }], removes: [] },
         nodeOf,
         PERSON,
       ),
@@ -239,17 +239,17 @@ describe("lockTxRefusal — node aspect", () => {
 
     // Another extension is also refused.
     expect(
-      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], deletes: [] }, nodeOf, AS_OTHER),
+      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], removes: [] }, nodeOf, AS_OTHER),
     ).toMatchObject({ rule: "kept", id: "n.exp", part: "text" });
   });
 
   test("allows holder writes for every node mutation", () => {
     expect(
-      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], deletes: [] }, nodeOf, AS_KITTY),
+      lockTxRefusal({ upserts: [{ ...expense, text: "Tea" }], removes: [] }, nodeOf, AS_KITTY),
     ).toBeNull();
     expect(
       lockTxRefusal(
-        { upserts: [{ ...parent, children: ["n.exp2"] }], deletes: ["n.exp"] },
+        { upserts: [{ ...parent, children: ["n.exp2"] }], removes: ["n.exp"] },
         nodeOf,
         AS_KITTY,
       ),
@@ -260,18 +260,18 @@ describe("lockTxRefusal — node aspect", () => {
     const forged = node("n.new", "Forged", {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }],
     });
-    expect(lockTxRefusal({ upserts: [forged], deletes: [] }, nodeOf, PERSON)).toMatchObject({
+    expect(lockTxRefusal({ upserts: [forged], removes: [] }, nodeOf, PERSON)).toMatchObject({
       rule: "kept",
       id: "n.new",
       part: "tags",
     });
-    expect(lockTxRefusal({ upserts: [forged], deletes: [] }, nodeOf, AS_KITTY)).toBeNull();
+    expect(lockTxRefusal({ upserts: [forged], removes: [] }, nodeOf, AS_KITTY)).toBeNull();
 
     const taggedNote: KbNode = {
       ...note,
       props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] },
     };
-    expect(lockTxRefusal({ upserts: [taggedNote], deletes: [] }, nodeOf, PERSON)).toMatchObject({
+    expect(lockTxRefusal({ upserts: [taggedNote], removes: [] }, nodeOf, PERSON)).toMatchObject({
       rule: "kept",
       id: "n.note",
       part: "tags",
@@ -282,17 +282,17 @@ describe("lockTxRefusal — node aspect", () => {
     const newChild = node("n.note2", "Another note");
     expect(
       lockTxRefusal(
-        { upserts: [newChild, { ...expense, children: ["n.note", "n.note2"] }], deletes: [] },
+        { upserts: [newChild, { ...expense, children: ["n.note", "n.note2"] }], removes: [] },
         nodeOf,
         PERSON,
       ),
     ).toBeNull();
     expect(
-      lockTxRefusal({ upserts: [{ ...note, text: "Edited note" }], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [{ ...note, text: "Edited note" }], removes: [] }, nodeOf, PERSON),
     ).toBeNull();
     expect(
       lockTxRefusal(
-        { upserts: [{ ...expense, children: [] }], deletes: ["n.note"] },
+        { upserts: [{ ...expense, children: [] }], removes: ["n.note"] },
         nodeOf,
         PERSON,
       ),
@@ -304,7 +304,7 @@ describe("lockTxRefusal — node aspect", () => {
       lockTxRefusal(
         {
           upserts: [freeSibling, { ...parent, children: ["n.exp", "n.free", "n.exp2"] }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -326,13 +326,13 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
 
     expect(
       lockTxRefusal(
-        { upserts: [{ ...folder, children: ["n.a", "n.b"] }, node("n.b")], deletes: [] },
+        { upserts: [{ ...folder, children: ["n.a", "n.b"] }, node("n.b")], removes: [] },
         nodeOf,
         PERSON,
       ),
     ).toMatchObject({ rule: "kept", id: "n.folder", part: "children" });
     expect(
-      lockTxRefusal({ upserts: [{ ...folder, text: "Renamed" }], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [{ ...folder, text: "Renamed" }], removes: [] }, nodeOf, PERSON),
     ).toBeNull();
   });
 
@@ -354,7 +354,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...item, props: { ...item.props, "f.amount": [{ t: "num", v: 12 }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -366,7 +366,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...item, props: { ...item.props, "f.notes": [{ t: "str", v: "hi" }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -378,7 +378,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...item, props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: tag.id }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -415,7 +415,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...item, props: { ...item.props, "f.amount": [{ t: "num", v: 99 }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -427,7 +427,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...item, props: { ...item.props, "f.note": [{ t: "str", v: "changed" }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -439,7 +439,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...plain, props: { "f.extId": [{ t: "str", v: "gcal-1" }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -450,7 +450,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [node("n.fresh", "Fresh", { "f.extId": [{ t: "str", v: "gcal-2" }] })],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -462,7 +462,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...plain, props: { "f.extId": [{ t: "str", v: "gcal-1" }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         AS_KITTY,
@@ -483,7 +483,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...free, props: { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -492,7 +492,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
 
     // Non-holder detaching
     expect(
-      lockTxRefusal({ upserts: [{ ...locked, props: {} }], deletes: [] }, nodeOf, PERSON),
+      lockTxRefusal({ upserts: [{ ...locked, props: {} }], removes: [] }, nodeOf, PERSON),
     ).toMatchObject({ rule: "kept", id: "n.locked", part: "lock", field: SYSTEM_IDS.locksField });
 
     // Holder attaching & detaching succeeds
@@ -500,14 +500,14 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...free, props: { [SYSTEM_IDS.locksField]: [{ t: "ref", v: lock.id }] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         AS_KITTY,
       ),
     ).toBeNull();
     expect(
-      lockTxRefusal({ upserts: [{ ...locked, props: {} }], deletes: [] }, nodeOf, AS_KITTY),
+      lockTxRefusal({ upserts: [{ ...locked, props: {} }], removes: [] }, nodeOf, AS_KITTY),
     ).toBeNull();
   });
 
@@ -533,13 +533,13 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
     const nodeOf = graph(kittyOn, tagLock, valLock, tag, subtag, field);
 
     // Non-holder deleting tag or field carrier is refused.
-    expect(lockTxRefusal({ upserts: [], deletes: [tag.id] }, nodeOf, AS_OTHER)).toMatchObject({
+    expect(lockTxRefusal({ upserts: [], removes: [tag.id] }, nodeOf, AS_OTHER)).toMatchObject({
       rule: "kept",
       id: tag.id,
       part: "lock",
       field: SYSTEM_IDS.locksTaggedField,
     });
-    expect(lockTxRefusal({ upserts: [], deletes: [field.id] }, nodeOf, PERSON)).toMatchObject({
+    expect(lockTxRefusal({ upserts: [], removes: [field.id] }, nodeOf, PERSON)).toMatchObject({
       rule: "kept",
       id: field.id,
       part: "lock",
@@ -552,7 +552,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
           upserts: [
             { ...subtag, props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: SYSTEM_IDS.tag }] } },
           ],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         AS_OTHER,
@@ -565,12 +565,12 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
     });
     // Holder succeeds on all three.
     expect(
-      lockTxRefusal({ upserts: [], deletes: [tag.id, field.id] }, nodeOf, AS_KITTY),
+      lockTxRefusal({ upserts: [], removes: [tag.id, field.id] }, nodeOf, AS_KITTY),
     ).toBeNull();
     // Switching holder off releases carrier delete protection for the owner escape hatch.
     const nodeOfOff = graph(kittyOff, tagLock, valLock, tag, subtag, field);
     expect(
-      lockTxRefusal({ upserts: [], deletes: [tag.id, field.id] }, nodeOfOff, PERSON),
+      lockTxRefusal({ upserts: [], removes: [tag.id, field.id] }, nodeOfOff, PERSON),
     ).toBeNull();
   });
 
@@ -594,21 +594,21 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
     });
     const nodeOf = graph(kitty, tagLock, rootTag, midTag, leafTag, record);
 
-    expect(lockTxRefusal({ upserts: [], deletes: [midTag.id] }, nodeOf, PERSON)).toMatchObject({
+    expect(lockTxRefusal({ upserts: [], removes: [midTag.id] }, nodeOf, PERSON)).toMatchObject({
       rule: "kept",
       id: midTag.id,
       part: "lock",
       field: SYSTEM_IDS.locksTaggedField,
       holder: KITTY,
     });
-    expect(lockTxRefusal({ upserts: [], deletes: [leafTag.id] }, nodeOf, PERSON)).toMatchObject({
+    expect(lockTxRefusal({ upserts: [], removes: [leafTag.id] }, nodeOf, PERSON)).toMatchObject({
       rule: "kept",
       id: leafTag.id,
       part: "lock",
       field: SYSTEM_IDS.locksTaggedField,
       holder: KITTY,
     });
-    expect(lockTxRefusal({ upserts: [], deletes: [midTag.id] }, nodeOf, AS_KITTY)).toBeNull();
+    expect(lockTxRefusal({ upserts: [], removes: [midTag.id] }, nodeOf, AS_KITTY)).toBeNull();
   });
 
   test("a template or inheritance change is checked against the resulting graph", () => {
@@ -666,7 +666,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
               props: { ...expenseTag.props, [SYSTEM_IDS.fieldsField]: [{ t: "ref", v: fNote.id }] },
             },
           ],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -676,7 +676,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
       lockTxRefusal(
         {
           upserts: [{ ...subTag, props: { ...subTag.props, [SYSTEM_IDS.fieldsField]: [] } }],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -700,7 +700,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
               },
             },
           ],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -714,14 +714,14 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
     };
     expect(
       lockTxRefusal(
-        { upserts: [extendedOpen, { ...openRecord, text: "Edited in batch" }], deletes: [] },
+        { upserts: [extendedOpen, { ...openRecord, text: "Edited in batch" }], removes: [] },
         nodeOf,
         PERSON,
       ),
     ).toMatchObject({ rule: "kept", id: openRecord.id, part: "text", holder: KITTY });
     expect(
       lockTxRefusal(
-        { upserts: [extendedOpen, { ...parent, children: [] }], deletes: [] },
+        { upserts: [extendedOpen, { ...parent, children: [] }], removes: [] },
         nodeOf,
         PERSON,
       ),
@@ -735,7 +735,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
     const newRec = node("rec.new", "New record", {
       [SYSTEM_IDS.typeField]: [{ t: "ref", v: newSub.id }],
     });
-    expect(lockTxRefusal({ upserts: [newSub, newRec], deletes: [] }, nodeOf, PERSON)).toMatchObject(
+    expect(lockTxRefusal({ upserts: [newSub, newRec], removes: [] }, nodeOf, PERSON)).toMatchObject(
       { rule: "kept", id: newRec.id, part: "tags", holder: KITTY },
     );
   });
@@ -770,7 +770,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
     // Adding a template slot and renaming an instance in one batch passes.
     expect(
       lockTxRefusal(
-        { upserts: [grownTag, { ...item, text: "Renamed title" }], deletes: [] },
+        { upserts: [grownTag, { ...item, text: "Renamed title" }], removes: [] },
         nodeOf,
         PERSON,
       ),
@@ -788,7 +788,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
               props: { ...item.props, [fNotes.id]: [{ t: "str", v: "memo" }] },
             },
           ],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -806,7 +806,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
               props: { ...item.props, [fExtra.id]: [{ t: "str", v: "sneaky" }] },
             },
           ],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -817,7 +817,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
     const widenedLock = lockNode(fieldsLock.id, KITTY, ["fields", "node"]);
     expect(
       lockTxRefusal(
-        { upserts: [widenedLock, { ...item, text: "Renamed while tightening" }], deletes: [] },
+        { upserts: [widenedLock, { ...item, text: "Renamed while tightening" }], removes: [] },
         nodeOf,
         PERSON,
       ),
@@ -842,7 +842,7 @@ describe("lockTxRefusal — children, fields, values and attachment aspects", ()
             { ...parent, children: [unlocked.id, locked.id] },
             { ...locked, order: "d" },
           ],
-          deletes: [],
+          removes: [],
         },
         nodeOf,
         PERSON,
@@ -888,7 +888,7 @@ describe("lockTxRefusal — lookup budget per write", () => {
     };
 
     expect(
-      lockTxRefusal({ upserts: [{ ...plain, text: "Edited" }], deletes: [] }, counted, PERSON),
+      lockTxRefusal({ upserts: [{ ...plain, text: "Edited" }], removes: [] }, counted, PERSON),
     ).toBeNull();
     expect(reads).toBeLessThanOrEqual(1);
 
@@ -898,7 +898,7 @@ describe("lockTxRefusal — lookup budget per write", () => {
       lockTxRefusal(
         {
           upserts: [appended, { ...parent, children: [...parent.children, appended.id] }],
-          deletes: [],
+          removes: [],
         },
         counted,
         PERSON,

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { KbIndexService } from "@kb/query";
+import { KbIndexService, liveNodes } from "@kb/query";
 import { z } from "zod";
 import {
   inProcess,
@@ -210,8 +210,8 @@ export const listViewNamesEffect = Effect.fn("render.listViews")(function* (): E
 });
 
 /**
- * Every view a surface can offer to render: the docs views by name, then
- * every other view node by id, in id order.
+ * Every view a surface can offer to render, those in Trash left out: the docs
+ * views by name, then every other view node by id, in id order.
  */
 export const listViewRefsEffect = Effect.fn("render.listViewRefs")(function* (): Effect.fn.Return<
   ViewRef[],
@@ -220,7 +220,7 @@ export const listViewRefsEffect = Effect.fn("render.listViewRefs")(function* ():
 > {
   const ctx = yield* KbCtx;
   const names = yield* listViewNamesEffect();
-  const nodes = ctx.nodes
+  const nodes = liveNodes(ctx.index)
     .filter((node) => isViewNode(node) && !isDocsView(node))
     .map((node) => node.id)
     .toSorted();

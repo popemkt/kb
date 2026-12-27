@@ -14,7 +14,7 @@
  * - `plugins` — the server as a plugin host: the `UiHost` it provides, and its channels
  * - `session` — Effect SubscriptionHub (message/publish/cleanup)
  * - `server` — Bun.serve / Effect runtime boundary, fs-watch, CLI entry
- * - `saved-queries` — Effect listing of `.kb/queries/*.edn` + virtual nodes
+ * - `saved-queries` — the saved query files: their listing, and what became of them, logged
  * - `paths` — the one place `process.env` is read for kb's install layout
  */
 export { openBrowser, runUiCli, startUi } from "./server.ts";

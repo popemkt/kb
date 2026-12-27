@@ -6,15 +6,7 @@
  */
 import { SHORTCUT_IDS } from "@kb/keybindings";
 import type { WireNode } from "@kb/contracts";
-import {
-  descriptionOf,
-  isSysPrefixed,
-  nodeTitleOf,
-  plainWords,
-  SYSTEM_IDS,
-  type ViewHostOf,
-  viewHostsOf,
-} from "@kb/model";
+import { descriptionOf, isSysPrefixed, nodeTitleOf, plainWords, SYSTEM_IDS } from "@kb/model";
 import {
   type NodeMap,
   orderCandidates,
@@ -22,10 +14,13 @@ import {
   type PickerRow,
   pickerRows,
   placeOf,
+  schemaOf,
   schemaZoomKind,
+  trashedOf,
+  viewHostsIn,
 } from "@kb/ui-sdk";
 
-/** What the palette offers: commands, then every other node. */
+/** What the palette offers, which is nothing in Trash: commands, then every other node. */
 export interface PaletteIndex {
   /** The commands of the node the palette acts on, in its menu's order (`withNodeCommands`). */
   readonly nodeCommands: readonly PickerCandidate[];
@@ -38,7 +33,7 @@ export interface PaletteIndex {
   readonly nodes: () => readonly PickerCandidate[];
   /** kb's own nodes (`sys.*`): offered to a query for one, or that nothing else answers. */
   readonly system: () => readonly PickerCandidate[];
-  /** Node `id` as it is offered, or null when the graph holds none. */
+  /** Node `id` as it is offered, or null when the palette offers none. */
   readonly node: (id: string) => PickerCandidate | null;
 }
 
@@ -65,16 +60,17 @@ const lastEditedFirst = (a: WireNode, b: WireNode): number =>
 export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const nodeOf = (id: string) => byId.get(id);
+  const schema = schemaOf({ wireNodes: nodes });
+  const trashed = trashedOf(schema);
+  const hostOf = viewHostsIn(schema);
   const commands: WireNode[] = [];
   const own: WireNode[] = [];
   const system: WireNode[] = [];
   for (const node of nodes) {
+    if (trashed.has(node.id)) continue;
     if (!isCommandNode(node)) (isSysPrefixed(node.id) ? system : own).push(node);
     else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
   }
-  // Who names a view node is read off the whole graph, only when a view node is named by it.
-  const hosts = once(() => viewHostsOf(nodes));
-  const hostOf: ViewHostOf = (view) => hosts()(view);
   const words = (text: string) => plainWords(text, nodeOf);
   const offered = (node: WireNode): PickerCandidate => {
     const title = nodeTitleOf(node.id, node, nodeOf, hostOf);
@@ -96,7 +92,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
     system: listed(system),
     node: (id) => {
       const node = nodeOf(id);
-      return node === undefined ? null : offered(node);
+      return node === undefined || trashed.has(id) ? null : offered(node);
     },
   };
 }

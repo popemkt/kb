@@ -226,12 +226,12 @@ export function docsViewNameOf(node: { readonly text: string }): string {
 }
 
 /**
- * Why a docs view's name cannot name it among `nodes` (the whole graph), or
- * null. The name is what `render.view`, `docs.materialize`/`docs.check` and
+ * Why a docs view's name cannot name it among `nodes`, or null. The name is
+ * what `render.view`, `docs.materialize`/`docs.check` and
  * `ui://kb/view/<name>` address it by, so it is a workspace name
  * (`isValidWorkspaceName`) and no other docs view goes by it. The write check
- * refuses a docs view that breaks this; `docs.check` reports one already
- * stored.
+ * refuses a docs view that breaks this, over those not in Trash; `docs.check`
+ * reports one already stored.
  */
 export function docsViewNameError(
   node: NamedCarrier,

@@ -25,10 +25,13 @@ import { invokeReceiptWith, isomorphicActions } from "@kb/operations";
 import { makeKernel } from "@kb/plugin";
 import {
   IN_PROCESS_WIRE,
+  bunFileSystemLayer,
+  createStore,
   invokeReceiptEffect,
   kbRuntimeLayer,
   openKb,
   resetRegistryCache,
+  type StoreBackend,
 } from "@kb/runtime";
 import { writeTrustedExtensionEffect } from "./extension-files.ts";
 import { CONTRACT_AT } from "./store-session.ts";
@@ -64,6 +67,8 @@ export default definePlugin({
     act("record", ({ text, amount, parent }) => invokeAction("node.add", { text, tags: [EXPENSE], ...(parent ? { parent } : {}), props: [{ field: AMOUNT, value: { t: "num", v: amount } }] })),
     act("makeBoard", ({ text }) => invokeAction("node.add", { text, tags: [BOARD] })),
     act("edit", ({ id, text }) => invokeAction("node.update", { id, text })),
+    act("trash", ({ id }) => invokeAction("node.update", { id, parent: ${JSON.stringify(SYSTEM_IDS.trash)} })),
+    act("restore", ({ id, to }) => invokeAction("node.restore", { id, ...(to === undefined ? {} : { to }) })),
     act("callRival", ({ id, text }) => invokeAction("ext.rival.tamper", { id, text })),
   ], (entry) => ctx.contribute(ActionPoint, entry), { discard: true }),
 });`;
@@ -221,39 +226,42 @@ export const attachLockInStore = (
     ]);
   });
 
-export const openLockFixture = Effect.fn("lockContract.openLockFixture")(
-  function* (): Effect.fn.Return<LockFixture> {
-    const root = yield* scratchDir("kb-lock-paths-");
-    yield* writeTrustedExtensionEffect(root, "kitty.ts", KITTY_EXT).pipe(Effect.orDie);
-    yield* writeTrustedExtensionEffect(root, "rival.ts", RIVAL_EXT).pipe(Effect.orDie);
-    resetRegistryCache();
-    const ctx = yield* Effect.promise(() => openKb(root));
-    const originalText = "Flight";
-    const created = unwrapInner(
-      yield* runInProcess(ctx, {
-        id: "ext.kitty.record",
-        input: { text: originalText, amount: 300 },
-        approved: true,
-      }),
-    );
-    const board = unwrapInner(
-      yield* runInProcess(ctx, {
-        id: "ext.kitty.makeBoard",
-        input: { text: "Kitty Board" },
-        approved: true,
-      }),
-    );
-    const unlocked = yield* runInProcess(ctx, { id: "node.add", input: { text: "Unlocked note" } });
-    return {
-      root,
-      ctx,
-      expenseId: IdSchema.parse(created.status === "succeeded" ? created.output : null).id,
-      boardId: IdSchema.parse(board.status === "succeeded" ? board.output : null).id,
-      unlockedId: IdSchema.parse(unlocked.status === "succeeded" ? unlocked.output : null).id,
-      originalText,
-    };
-  },
-);
+export const openLockFixture = Effect.fn("lockContract.openLockFixture")(function* (
+  backend: StoreBackend = "jsonl",
+): Effect.fn.Return<LockFixture> {
+  const root = yield* scratchDir("kb-lock-paths-");
+  if (backend !== "jsonl") {
+    yield* createStore(root, backend).pipe(Effect.provide(bunFileSystemLayer), Effect.orDie);
+  }
+  yield* writeTrustedExtensionEffect(root, "kitty.ts", KITTY_EXT).pipe(Effect.orDie);
+  yield* writeTrustedExtensionEffect(root, "rival.ts", RIVAL_EXT).pipe(Effect.orDie);
+  resetRegistryCache();
+  const ctx = yield* Effect.promise(() => openKb(root));
+  const originalText = "Flight";
+  const created = unwrapInner(
+    yield* runInProcess(ctx, {
+      id: "ext.kitty.record",
+      input: { text: originalText, amount: 300 },
+      approved: true,
+    }),
+  );
+  const board = unwrapInner(
+    yield* runInProcess(ctx, {
+      id: "ext.kitty.makeBoard",
+      input: { text: "Kitty Board" },
+      approved: true,
+    }),
+  );
+  const unlocked = yield* runInProcess(ctx, { id: "node.add", input: { text: "Unlocked note" } });
+  return {
+    root,
+    ctx,
+    expenseId: IdSchema.parse(created.status === "succeeded" ? created.output : null).id,
+    boardId: IdSchema.parse(board.status === "succeeded" ? board.output : null).id,
+    unlockedId: IdSchema.parse(unlocked.status === "succeeded" ? unlocked.output : null).id,
+    originalText,
+  };
+});
 
 export function migrationHost(expenseId: string): HostedFamilies {
   const mkDecl = (name: string, id: string, title: string, rewrite: (n: KbNode) => KbNode) =>

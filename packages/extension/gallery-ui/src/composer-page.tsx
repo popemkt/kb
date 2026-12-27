@@ -14,15 +14,11 @@
  */
 import { useMemo, useState } from "react";
 import {
-  GALLERY_IDS,
-  imageSourcesOf,
   isWorkflowKey,
-  libraryOf,
   lookOf,
   looksOf,
   nameOf,
   type ComposerParams,
-  type GraphNode,
   type WorkflowKey,
 } from "@kb/gallery";
 import { refName } from "@kb/model";
@@ -39,7 +35,7 @@ import {
   type FamilyView,
 } from "@kb/ui-sdk";
 import { lastWorkflow, openLook, rememberWorkflow, useDraft } from "./draft";
-import { ComposerFrameContext, type ComposerFrame } from "./frame";
+import { ComposerFrameContext, graphFrameOf, type ComposerFrame } from "./frame";
 import { LookPanel } from "./look-panel";
 import { ComposerModelPoint } from "./model";
 import { MoodboardPoint } from "./moodboard";
@@ -47,27 +43,18 @@ import { galleryPath } from "./routes";
 import { Starter } from "./starter";
 import { Tabs } from "./tabs";
 
-const SAVE_INTO = "sys.extension.gallery";
-
-function saveIntoOf(node: (id: string) => GraphNode | undefined): string | null {
-  const value = node(SAVE_INTO)?.props[GALLERY_IDS.saveIntoField]?.find((v) => v.t === "ref");
-  return value?.t === "ref" ? value.v : null;
-}
-
 function useFrame(): ComposerFrame {
   const nodes = useNodes();
-  const library = useMemo(() => libraryOf(nodes.values()), [nodes]);
-  const sources = useMemo(() => imageSourcesOf(nodes.values()), [nodes]);
+  const graph = useMemo(() => graphFrameOf(nodes), [nodes]);
   const model = useContributions(ComposerModelPoint)[0]?.value ?? null;
   const board = useContributions(MoodboardPoint)[0]?.value ?? null;
   return useMemo(() => {
-    const node = (id: string) => nodes.get(id);
     const open = (workflow: string, from?: string) => {
       rememberWorkflow(workflow);
       navigate(galleryPath({ workflow, ...(from === undefined ? {} : { from }) }));
     };
-    return { library, node, sources, saveInto: saveIntoOf(node), model, board, open };
-  }, [nodes, library, sources, model, board]);
+    return { ...graph, model, board, open };
+  }, [graph, model, board]);
 }
 
 /** How many ways in the chooser draws large, the family's first: the two the gallery is for. */
@@ -120,8 +107,7 @@ function Chooser({
   readonly workflows: readonly FamilyView<WorkflowKey>[];
   readonly frame: ComposerFrame;
 }) {
-  const nodes = useNodes();
-  const looks = useMemo(() => looksOf(nodes.values()), [nodes]);
+  const looks = useMemo(() => looksOf(frame.listed), [frame.listed]);
   const last = lastWorkflow();
   // The last way in is offered first, and large, with the family's leading ones.
   const leading = new Set([

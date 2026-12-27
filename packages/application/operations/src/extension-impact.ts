@@ -17,9 +17,12 @@ function seedKind(target: string): SeedReference["kind"] {
   return "other";
 }
 
-/** The reverse seed footprint, grouped by owner. Both the referent and the owner come from the index. */
+/**
+ * The reverse seed footprint, grouped by owner. Both the referent and the owner
+ * come from the index; what is in Trash refers to nothing here.
+ */
 export function seedReferences(index: KbIndex): ReadonlyMap<string, SeedReference[]> {
-  const rows = index.runDatalog(`[:find ?family ?node ?target
+  const rows = index.showDatalog(`[:find ?family ?node ?target
     :where [?m :node/owner ?e]
            [?n :node/mentions ?m]
            (not [?n :node/owner ?e])
