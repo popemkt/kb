@@ -55,14 +55,19 @@ export function ArenaBackdrop({ color, opacity, activity, pointer }: BackdropPro
   const appearance = useAppearance();
   const reducedMotion = useReducedMotion();
   const seen = useRef(activity.writes);
+  /** What the look the scene was last given was read from. */
+  const given = useRef({ appearance, color });
   // The mount starts from the page as it is when it starts.
-  const initOf = useEffectEvent(() => ({
-    ...readLook(appearance.dark, color),
-    timing: readTiming(),
-    reducedMotion,
-    pointer,
-    seed: 7,
-  }));
+  const initOf = useEffectEvent(() => {
+    given.current = { appearance, color };
+    return {
+      ...readLook(appearance.dark, color),
+      timing: readTiming(),
+      reducedMotion,
+      pointer,
+      seed: 7,
+    };
+  });
   const ready = useEffectEvent((next: ArenaScene) => {
     if (host.current !== null) host.current.dataset.sceneState = "ready";
     stirPage();
@@ -90,8 +95,14 @@ export function ArenaBackdrop({ color, opacity, activity, pointer }: BackdropPro
       setScene(null);
     };
   }, []);
-  // By the time this runs <html> carries the new appearance, so the tokens hold its values.
-  useEffect(() => scene?.setLook(readLook(appearance.dark, color)), [scene, appearance, color]);
+  // By the time this runs <html> carries the new appearance, so the tokens hold its values. The
+  // look the scene has already is not given again: a still would be drawn for it a second time.
+  useEffect(() => {
+    const had = given.current;
+    if (scene === null || (had.appearance === appearance && had.color === color)) return;
+    given.current = { appearance, color };
+    scene.setLook(readLook(appearance.dark, color));
+  }, [scene, appearance, color]);
   useEffect(() => scene?.setReducedMotion(reducedMotion), [scene, reducedMotion]);
   useEffect(() => scene?.setPointer(pointer), [scene, pointer]);
   useEffect(() => scene?.setEditing(activity.editing), [scene, activity.editing]);

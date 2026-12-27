@@ -579,8 +579,7 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       // A picture no scene on a GPU draws: nothing of it is counted here.
       if (renderer === null) return;
       const drawn = renders(renderer);
-      expect(drawn).toBeGreaterThan(0);
-      if (container.querySelector(".kb-gpu-backdrop") !== null) expect(drawn).toBe(1);
+      expect(drawn).toBe(1);
 
       act(() => providePageEditor(editing(TYPED)));
       let text = "";
