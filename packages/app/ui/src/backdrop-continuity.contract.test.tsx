@@ -20,7 +20,8 @@
  * same clock, at the next move or when something happens on the page.
  *
  * One that stands still is drawn once: it is not drawn again for what the
- * owner types or for a move to another page, which nothing of it shows.
+ * owner types, for a move to another page or for a change from elsewhere,
+ * which nothing of it shows (but the medallion's eyes, which light for one).
  *
  * Where there is no graphics card and the processor draws a GPU scene, none of
  * them moves: one drawn on a GPU context stands still from the moment it is
@@ -67,6 +68,7 @@ import { mutations } from "@/actions/mutations";
 import { PageFrame } from "@/components/layout/pane-frame";
 import { fixtureGraph } from "@/api/fixture-graph";
 import { useGraphStore } from "@/stores/graph.store";
+import { useUiStore } from "@/stores/ui.store";
 import { providePageEditor } from "@/stores/page-editor";
 import { PaneWithHead } from "@/test-support/page-head";
 import { syncPagePlugins } from "@/test-support/page-plugins";
@@ -95,6 +97,8 @@ const GPU_BACKDROPS = new Set([
   "backdrops.gliding",
   "backdrops.gliding-paint",
 ]);
+/** The backdrops whose still shows what happened on the page: the medallion's eyes, lit. */
+const SHOWS_WHAT_HAPPENED = new Set(["backdrops.wolf-medallion"]);
 
 /** The browser entries of the families on in a store with no switch written, as the page loads them. */
 const PAGE_FAMILIES = await Promise.all(
@@ -573,7 +577,7 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       act(() => providePageEditor(EMPTY_EDITOR));
     });
 
-    it("is not drawn again for 30 keystrokes and a move to another page", async () => {
+    it("is not drawn again for 30 keystrokes, a move to another page or a change from elsewhere", async () => {
       expect(shownIn(container)).toBe(id);
       const renderer = gpu.last;
       // A picture no scene on a GPU draws: nothing of it is counted here.
@@ -593,6 +597,10 @@ describe("a keystroke or an edit never restarts a page-head backdrop", () => {
       await settle(container);
       expect(gpu.last).toBe(renderer);
       expect(renders(renderer)).toBe(drawn);
+
+      act(() => useUiStore.getState().noteEvent("arrivals"));
+      frames(3);
+      expect(renders(renderer)).toBe(drawn + (SHOWS_WHAT_HAPPENED.has(id) ? 1 : 0));
     });
   });
 

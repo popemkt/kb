@@ -259,6 +259,8 @@ function wolfMedallion(stage: SceneStage, init: GpuBackdropInit): BackdropParts 
       u.sway.value = swing.angle;
       u.twist.value = swing.speed * TWIST;
     },
+    // A still lights its eyes for it, so it is drawn.
+    noticed: () => stage.invalidate(),
     dispose: () => {
       clearTimeout(wake);
       chosen.dispose();

@@ -8292,9 +8292,11 @@ sys.backdrop-variant.backdrops.astral.orrery`; `set` appends, so
   family is unloaded on the way; reducing motion during a crossfade or a
   hold cuts it, and the next page swaps without a fade. On a page at rest
   each asks for no frame, and goes on from its picture on the same clock at
-  a move and at a write. Where the processor draws it (each backdrop that
-  has a GPU context) it is drawn once, asks for no frame from the start, and
-  neither typing nor the pointer has it drawn again.
+  a move and at a write. One on the scene kit's stage that stands still
+  is drawn once, and not again for typing, a move to another page or a change
+  from elsewhere (but the medallion, whose eyes light for one). Where the
+  processor draws it (each backdrop that has a GPU context) it asks for no
+  frame from the start, and neither typing nor the pointer has it drawn again.
 
 #### Variation
 
@@ -8552,10 +8554,11 @@ WebGPU with three's WebGL2 fallback), hosted by `@kb/backdrops-ui`'s `gpu/`.
 - **Standing still**, for reduced motion or because the processor draws it, a
   scene shows one frame, of the curated seed (**Variation**).
   A still is drawn once, and again only for what changes its picture: its
-  size, its look, its knobs, where the content lies, and something noticed on
-  the page, which it may hold. What passes, a keystroke, a write or a move to
-  another page, shows only in the frames a moving scene goes on drawing, so
-  it costs a still nothing.
+  size, its look, its knobs and where the content lies. What passes, a
+  keystroke, a write, a move to another page or something that happens on it,
+  shows only in the frames a moving scene goes on drawing, so it costs a still
+  nothing. A scene whose still does show what happened asks for that frame
+  itself (`BackdropParts.noticed`): the medallion, whose eyes light.
 - **One scene for the life of the head.** The host mounts a scene once for
   its head: an edit, a keystroke, a new colour or theme reaches it as a
   call (`setLook`, `write`, `setEditing`), never as a remount, and its

@@ -151,6 +151,11 @@ export interface BackdropParts {
    */
   readonly layout: (layout: BackdropLayout) => Anchor | null;
   readonly setLook: (look: GpuLook) => void;
+  /**
+   * Something happened on the page, which the frame reads (`Reactions.noticed`). A scene whose still
+   * shows it asks the stage for that frame; one that shows it only as it moves leaves this out.
+   */
+  readonly noticed?: () => void;
   /** Release what the stage's scene traversal does not reach. */
   readonly dispose: () => void;
   /** What it needs before its first frame is shown (`SceneParts.ready`). */
@@ -285,14 +290,14 @@ export async function mountBackdrop(
   return {
     ...handle,
     setLook,
-    // What passes shows in the frames a moving scene goes on drawing; a still has none to show it in.
+    // What passes shows in the frames a moving scene goes on drawing; a still has none to show it in,
+    // but for what its scene holds in one (`noticed`).
     write: reactions.write,
     navigate: reactions.navigate,
     setEditing: reactions.setEditing,
-    // A still may hold what it noticed (the medallion's eyes, lit), so it is drawn.
     notice: (kind) => {
       reactions.notice(kind);
-      stage.invalidate();
+      backdrop.noticed?.();
     },
     setContent: (next) => {
       content = next;
