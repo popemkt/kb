@@ -241,6 +241,20 @@ function ownedIn(index: KbIndex, owner: string): readonly string[] {
     .toSorted();
 }
 
+/** `source` with its node `id`, and where it puts it: what files it, and what opens in it; or all but those. */
+function seedOf(source: ExtensionDeclaration, id: string, which: "only" | "but") {
+  const is = (other: string) => (other === id) === (which === "only");
+  return {
+    seed: (at: string) => (source.seed?.(at) ?? []).filter((node) => is(node.id)),
+    files: Object.fromEntries(
+      Object.entries(source.files ?? {}).map(([list, ids]) => [list, ids.filter(is)]),
+    ),
+    nodeViews: Object.fromEntries(
+      Object.entries(source.nodeViews ?? {}).filter(([, view]) => is(view)),
+    ),
+  };
+}
+
 /**
  * The ownership promises: the fold says what the family seeds, every store
  * answers it as `:node/owner`, and an id that moves to another declaration
@@ -275,16 +289,22 @@ function ownershipPromises(declaration: ExtensionDeclaration, host: SwitchingHos
   if (moved === undefined || receiver === undefined) return;
   test("an id its seed hands to another declaration is answered by that one, and opening writes nothing", () => {
     const before = foldSeed(foldWith(declaration), CONTRACT_AT);
-    const after = foldWith(declaration).map((source) =>
-      source === declaration
-        ? {
-            ...source,
-            seed: (at: string) => (source.seed?.(at) ?? []).filter(({ id }) => id !== moved.id),
-          }
-        : source === receiver
-          ? { ...source, seed: (at: string) => [...(source.seed?.(at) ?? []), moved] }
-          : source,
-    );
+    // The node goes with where its declaration puts it, which only what seeds a node may say.
+    const handed = seedOf(declaration, moved.id, "only");
+    const after = foldWith(declaration).map((source) => {
+      if (source === declaration) return { ...source, ...seedOf(source, moved.id, "but") };
+      if (source !== receiver) return source;
+      const lists = Object.entries(handed.files).map(([list, ids]) => [
+        list,
+        [...(source.files?.[list] ?? []), ...ids],
+      ]);
+      return {
+        ...source,
+        seed: (at: string) => [...(source.seed?.(at) ?? []), ...handed.seed(at)],
+        files: { ...source.files, ...Object.fromEntries(lists) },
+        nodeViews: { ...source.nodeViews, ...handed.nodeViews },
+      };
+    });
     const stored = ensureSystemSeed([], before).nodes;
     const afterFold = foldSeed(after, CONTRACT_AT);
     const reopened = ensureSystemSeed(stored, afterFold);
