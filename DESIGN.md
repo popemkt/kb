@@ -1665,7 +1665,8 @@ caller most needs to name on its own: a guard matches an action by its id
 ([Action registry](#action-registry) → Interception).
 
 A node goes with everything under it. What should stay is moved out first. The
-answer is `{id, outcome}`, and the first line that fits decides it:
+answer is `{id, outcome}`, and the first line that fits decides it. A batch and a
+`node.merge` answer the same of each node they take away, as `removed`:
 
 | The node                                                | What is written                                      | `outcome` |
 | ------------------------------------------------------- | ---------------------------------------------------- | --------- |
@@ -1686,13 +1687,16 @@ The page's undo takes one back, out of Trash or
 - **Keeping nothing** means that nobody loses anything: the node has no text but
   spaces, no children, and no value but its tags, what a reference row shows
   and where it was, it is not a `sys.*` node, and no other node
-  [refers to it](#what-trash-is).
+  [refers to it](#what-trash-is). Deletes that follow one another in a
+  [batch](#batches-of-writes--nodebatch) are taken together: a row under it or
+  one that refers to it, which goes with it and keeps nothing either, holds
+  nothing back. So rows that only name each other go.
 - **Taking back what was just made is no loss either.** A caller says what it
   put in the row when it made it (`made`: `{text?, props?}`), and a row that
   holds only that keeps nothing. The stored node is judged by it, so one that
-  holds anything more goes to Trash whole. It counts only when a person is
-  behind the call (`hasPerson`); from anyone else it is ignored, or it would be
-  a way to delete for good.
+  holds anything more, a tag put on its words since included, goes to Trash
+  whole. It counts only when a person is behind the call (`hasPerson`); from
+  anyone else it is ignored, or it would be a way to delete for good.
 - **Only a person changes what is kept.** Core guards every commit
   (`trashSettingsGuard`, [Action registry](#action-registry) → Interception)
   and asks for one when a write changes the setting, or marks a field as
@@ -1714,8 +1718,8 @@ One planner says what a removal writes (`planRemoval`, `@kb/model`'s
 `removal.ts`), for the action, for a call of it in a batch, for a location a
 person forgets ([Locations](#locations)), and for the node a `node.merge` takes
 in. That one is judged as the merge leaves it: its text and its children have
-gone to the other. What it still holds, or that something refers to it, keeps
-it in Trash, with its own text to know it by.
+gone to the other. What it still holds, a tag too, or that something refers to
+it, keeps it in Trash, with its own text to know it by.
 
 #### What Trash is
 
@@ -1872,7 +1876,9 @@ keeps something.
   What a person says yes to is then what the store holds, and no undo repeats a
   purge or takes it back.
 - **What was shown is what goes.** The call carries the `seen` that `trash.list`
-  gave with the ids; without one it is refused. A node changed since, or filed
+  gave with the ids; without one it is refused. It may tell of more than the
+  call names, as when one of the items was taken out of Trash since: only `ids`
+  go. A node changed since, or filed
   under one of them since, is a `conflict`, and nothing goes. What was taken out
   of Trash since stays out. So there is no action that empties Trash: one that
   worked out what is there after the person said yes would take what that person
@@ -4425,7 +4431,9 @@ match, {before, commit})`) answers `allow`, `ask` or `deny`. It is
     row another writer added under a deleted one. A move into Trash loses
     nothing, so it is refused only where the caller said the node goes (`gone`):
     a row it drops for being empty is not put away with what another writer has
-    put in it since. It is judged on the state
+    put in it since. One the caller itself puts there goes there whatever became
+    of what it was under, and is refused where Trash is off by now, since it
+    would be deleted. It is judged on the state
     the write lands on (`persistPlannedEffect`), so a write racing it is
     judged too.
     - What the write does not take away does not count: a node's place, its
@@ -6685,25 +6693,34 @@ in its `seen` ([Action registry](#action-registry) → What a call saw).
 
 ### Putting a node back — `node.putBack`
 
-`node.putBack` takes a delete back. It takes `{nodes, parent, position?,
-force?}`: the node, then every node that was under it, each whole, as the
-store held it, and the place the node goes to. They come back as they were:
-their values, their dates, their ranks where those still fit, and the keys
-this kb does not know. Nothing is worked out of them, as `node.add` does of
-what it is told: no name is resolved, no child tag or filled field is added.
-A child that is not among `nodes` is left out of the list that names it,
+`node.putBack` takes back a delete that was final (its `outcome` was
+`deleted`); what went to Trash comes back with
+[`node.restore`](#taking-a-node-out-of-trash--noderestore). It takes `{nodes,
+parent, position?, force?}`: the node, then every node that was under it, each
+whole, as the store held it, and the place the node goes to. They come back as
+they were: their values, their dates, their ranks where those still fit, and
+the keys this kb does not know. Nothing is worked out of them, as `node.add`
+does of what it is told: no name is resolved, no child tag or filled field is
+added. A child that is not among `nodes` is left out of the list that names it,
 since it is gone or stands somewhere else.
+
+One of `nodes` that is in Trash was kept when the others went: someone had
+written in it by then, or referred to it. It is moved out to the place it is
+given, and is not written over: it holds what it holds by now, and what was put
+under it since comes with it. So a page that thought all of them gone gets all
+of them back.
 
 What the nodes held is not judged, since it is not written now. A store may
 hold what no write of today could make (a value that names a node deleted
-since, a field and an older node that uses it, a form an earlier kb wrote),
-and a delete of it must have a way back. Everything else about the write is
-judged as any write is: the outline stays a forest, no id is taken twice, the
-parent is there, and locks, the system-write rule and the commit guards hold.
-So a node that holds a value under someone else's lock comes back only inside
-the holder's own call, or once the holding extension is switched off. A value
-another call of the same batch adds is a new one, and is judged as one
-(`txIntegrityError`'s `putBack`).
+since, a field and an older node that uses it, a form an earlier kb wrote), and
+a delete of it must have a way back. Everything else about the write is judged
+as any write is: the outline stays a forest, no id is taken twice (one of
+`nodes` that is there and not in Trash is `ambiguous`), the parent is there,
+and locks, the system-write rule and the commit guards hold. So a node that
+holds a value under someone else's lock comes back only inside the holder's own
+call, or once the holding extension is switched off. A value another call of
+the same batch adds is a new one, and is judged as one (`txIntegrityError`'s
+`putBack`).
 
 kb keeps the ids a transaction deleted and not what they held, so it takes
 its caller's word for it. The action declares no `targets`, so a script
@@ -6729,27 +6746,29 @@ by its action's own definition planner (`fieldDefinitionInput`,
 `tagDefinitionInput`), so a tag made in a picker and the rows it tags are
 one transaction: a refused tagging leaves no tag behind.
 
-The calls are planned in order over one working state of the nodes, each by
-its action's own planner, and it takes each call's writes
-before the next is planned, so a later call sees an
-earlier one: two moves into one parent at `position` and `position + 1` land
-in that order, and an update of a node an earlier call deleted is refused
-as `not_found`, while a delete of a node already gone deletes nothing, as
-`node.delete` does. The state takes with each call what a commit of it alone
-would say of where a node in Trash was ([What Trash is](#what-trash-is)), so
-the calls leave the nodes as they would one by one: a node a call put in Trash
-is one a later call can put back. Whether a deleted row keeps nothing is judged
-on that state too. The rules about the commit judge what the
-callers wrote, and the commit writes the rest (`PlannedWrite.says`). A call
-finds a virtual node (a saved query, read from its
-file) as its action does alone, so the commit refuses a batch that writes to
-one, as it refuses the action. A failure names its call (`call N:` in the
-message, `details.call`, 0-based), with the call's own message beside it
-(`details.reason`), which is what a page shows a person. Any failure writes
-nothing. The result is committed once (`persistPlannedEffect`): one integrity
-check, one approval and guard decision over all of it, one transaction-tail
-record, one undo step. Over a store that moved while it was planned, the
-whole batch is planned again, as `node.addTree` is.
+The calls are planned in order over one working state of the nodes, each by its
+action's own planner, and it takes each call's writes before the next is
+planned, so a later call sees an earlier one: two moves into one parent at
+`position` and `position + 1` land in that order, and an update of a node an
+earlier call deleted is refused as `not_found`, while a delete of a node
+already gone deletes nothing, as `node.delete` does. The state takes with each
+call what a commit of it alone would say of where a node in Trash was ([What
+Trash is](#what-trash-is)), so the calls leave the nodes as they would one by
+one: a node a call put in Trash is one a later call can put back. Whether a
+deleted row keeps nothing is judged on that state too, together with the
+deletes right after it ([Removal](#removal)). The rules about the commit judge
+what the callers wrote, and the commit writes the rest (`PlannedWrite.says`). A
+call finds a virtual node (a saved query, read from its file) as its action
+does alone, so the commit refuses a batch that writes to one, as it refuses the
+action. A failure names its call (`call N:` in the message, `details.call`,
+0-based), with the call's own message beside it (`details.reason`), which is
+what a page shows a person. Any failure writes nothing. The answer is `{ids,
+removed}`: each call's node, and what became of each one a `node.delete` named
+([Removal](#removal)), both in call order. The result is committed once
+(`persistPlannedEffect`): one integrity check, one approval and guard decision
+over all of it, one transaction-tail record, one undo step. Over a store that
+moved while it was planned, the whole batch is planned again, as `node.addTree`
+is.
 
 A `node.update` can name fields in `requireUnset` to require that they
 currently hold no values, or in `requireSet` to require that they hold one.

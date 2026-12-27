@@ -5,7 +5,7 @@
  * instance or its series, resizing it, ticking or skipping an instance, and
  * saving an edit each make the fewest node calls that say it.
  */
-import { canonicalJson, parseDay, type NodeLike, type PropValue } from "@kb/model";
+import { canonicalJson, parseDay, SYSTEM_IDS, type NodeLike, type PropValue } from "@kb/model";
 import { clockMinutes, clockText, type CalendarEntry } from "./calendar.ts";
 import {
   occurrenceWrite,
@@ -101,8 +101,9 @@ const factOfSettings = (settings: Partial<OccurrenceSettings>) => ({
 
 /** Take a fact back. What the calendar wrote in it is no loss; with a person's notes it is kept in Trash. */
 function dropOccurrence({ id, on, state, movedTo, at }: Occurrence): NodeCall {
-  const made = factOfSettings({ on, state, movedTo: movedTo ?? "", at: at ?? "" });
-  return { id: "node.delete", input: { id, made } };
+  const { text, props } = factOfSettings({ on, state, movedTo: movedTo ?? "", at: at ?? "" });
+  const tag = { field: SYSTEM_IDS.typeField, value: { t: "ref" as const, v: T.occurrence } };
+  return { id: "node.delete", input: { id, made: { text, props: [tag, ...props] } } };
 }
 
 function addOccurrence(

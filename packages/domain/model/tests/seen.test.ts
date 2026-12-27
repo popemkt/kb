@@ -90,6 +90,31 @@ describe("what a write saw", () => {
     });
   });
 
+  test("a row the caller puts in Trash goes there, also from under one that goes, and no further", () => {
+    const [over, row] = [node("n.over", { children: ["n.row"] }), node("n.row")];
+    const trash = node(SYSTEM_IDS.trash);
+    const filled = { ...trash, children: ["n.row"] };
+    const seen = present(
+      seenOf([deleted(over), written(row, row.text), { before: trash, after: filled }]),
+      "what it takes the place of",
+    );
+    const theirs = { ...row, text: "theirs" };
+    expect(refused(seen, [deleted(over), { before: trash, after: filled }], theirs)).toBeNull();
+    // Someone switched Trash off since, so the same delete is final.
+    expect(refused(seen, [deleted(over), deleted(theirs)])).toEqual({
+      id: "n.row",
+      message:
+        "“theirs” was to go to Trash, and by now it would be gone for good, so it was not deleted.",
+    });
+    // One it did not name was put there by someone else since.
+    const added = node("n.added");
+    const both = { ...trash, children: ["n.row", "n.added"] };
+    const wide = { ...over, children: ["n.row", "n.added"] };
+    expect(refused(seen, [deleted(wide), { before: trash, after: both }], row, added)?.id).toBe(
+      "n.added",
+    );
+  });
+
   test("a text written as it was read replaces no other one", () => {
     const seen = present(seenOf([written(node("n"), "a row")]), "what it takes the place of");
     expect(refused(seen, [written(node("n"), "a row")])).toBeNull();

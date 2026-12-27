@@ -121,7 +121,7 @@ function actionOf(made: Write, serial: number): { id: string; input: unknown } {
 }
 
 const inverse = (commits: readonly LocalCommitChange[]) =>
-  commits.toReversed().flatMap(({ before, after }) => restoreInvocations(after, before));
+  commits.toReversed().flatMap(({ before, after }) => restoreInvocations(after, before, "undo"));
 
 const sorted = (actions: ReturnType<typeof inverse>): string[] =>
   actions.map((action) => JSON.stringify(action)).toSorted();
@@ -148,7 +148,7 @@ describe("a commit's inverse", () => {
           if (commits.length === 0) continue;
           expect(commits).toHaveLength(1);
           const undo = inverse(commits);
-          expect(sorted(undo)).toEqual(sorted(restoreInvocations(wire(), before)));
+          expect(sorted(undo)).toEqual(sorted(restoreInvocations(wire(), before, "undo")));
           inverses.unshift(undo);
         }
         await make(inverses.flat());

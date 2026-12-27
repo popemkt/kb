@@ -98,10 +98,15 @@ export function seenOf(writes: readonly SeenWrite[]): Seen | undefined {
   return says ? { texts, values, gone } : undefined;
 }
 
-/** Why a node a write would delete stays: it is not as the caller saw it, or the caller never saw it. */
-function staysError({ text }: KbNode, seen: boolean): string {
+/** Why a node a write would delete stays: it is not as the caller saw it, the caller never saw it, or it was to be kept in Trash. */
+const STAYS = {
+  changed: "was changed after you last saw it",
+  added: "was added after you last saw it",
+  final: "was to go to Trash, and by now it would be gone for good",
+} as const;
+function staysError({ text }: KbNode, why: keyof typeof STAYS): string {
   const row = text.trim() === "" ? "A row" : `“${excerptOf(text)}”`;
-  return `${row} was ${seen ? "changed" : "added"} after you last saw it, so it was not deleted.`;
+  return `${row} ${STAYS[why]}, so it was not deleted.`;
 }
 
 /** The refusal of a write that replaces or takes away a value its caller never saw. */
@@ -163,19 +168,22 @@ export function seenError(seen: Seen, tx: StoreTx, stored: StoredGraph): SeenRef
 
 /**
  * Why `node`, which was under `parent`, stays when a write would take it; null
- * when it may. One the caller said goes must be as it was then. One it did not
- * name was filed since: it is not deleted, and it goes to Trash, where nothing
- * is lost, unless what it is in was to go for good. So a row its writer drops
- * for being empty is never put away with what someone has written in it since.
+ * when it may. One the caller said goes must be as it was then. One it put in
+ * Trash itself, as it says by editing it, goes there and no further. One it
+ * did not name was filed since: it is not deleted, and it goes to Trash, where
+ * nothing is lost, unless what it is in was to go for good. So a row its
+ * writer drops for being empty is never put away with what someone has
+ * written in it since.
  */
 function stays(
-  { gone }: Seen,
+  { gone, texts }: Seen,
   node: KbNode,
   parent: NodeId | undefined,
   deleted: boolean,
 ): string | null {
   const was = own(gone, node.id);
-  if (was !== undefined) return was === contentDigest(node) ? null : staysError(node, true);
+  if (was !== undefined) return was === contentDigest(node) ? null : staysError(node, "changed");
+  if (own(texts, node.id) !== undefined) return deleted ? staysError(node, "final") : null;
   const inOneThatGoes = parent !== undefined && own(gone, parent) !== undefined;
-  return deleted || inOneThatGoes ? staysError(node, false) : null;
+  return deleted || inOneThatGoes ? staysError(node, "added") : null;
 }

@@ -42,8 +42,10 @@ const held = (nodes: ReadonlyMap<NodeId, KbNode>) => compared(nodes, true).nodes
 
 /** What was shown goes, with everything under it; nothing else is written but the list it was in. */
 const whatWasShownGoes = Effect.fn("trashContract.purged")(function* (world: World) {
-  for (const [run, names, going, list] of [
+  for (const [run, names, going, list, shown = names] of [
     ["root", ["old"], ["old", "nested", "deep", "plain"], trash],
+    // What was shown beside it and is not named stays.
+    ["fewer", ["old"], ["old", "nested", "deep", "plain"], trash, ["old", "other"]],
     // One under another that is in Trash, alone; the one it is under stays, less it.
     ["inner", ["nested"], ["nested", "deep"], "old"],
     // One named beside what it is under is not another item.
@@ -55,7 +57,8 @@ const whatWasShownGoes = Effect.fn("trashContract.purged")(function* (world: Wor
       deletes: [],
     });
     const was = yield* world.stored;
-    const receipt = yield* world.call(yield* asked(world, names.map(id)));
+    const call = yield* asked(world, shown.map(id));
+    const receipt = yield* world.call({ ...call, input: { ids: names.map(id) } });
     expect(nodePurgeDef.outputSchema.parse(succeeded(receipt))).toEqual({
       deleted: going.length,
       referrers: { count: 1, first: [{ id: id("by"), text: "see deep and nested" }] },

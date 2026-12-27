@@ -102,11 +102,10 @@ const AddedTreeSchema = z.object({
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 import { restoreInvocations } from "@/actions/restore";
-import { requestsOf, type HistoryAction } from "@/lib/history-action";
+import { requestsOf, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
 import type { ActionReceipt, ActionRequest, WireNode } from "@kb/contracts";
 import { contextualTargetOf, isEmptyRow, judgedWrite, typeRefsOf, SYSTEM_IDS } from "@kb/model";
 import {
-  type HistoryDirection,
   type HistoryStep,
   shownNodes,
   standing,
@@ -163,11 +162,13 @@ function indexed(id: string): KbNode | undefined {
 }
 
 /**
- * The actions that take `commits` back, `drafts` naming rows whose text the
- * write consumed and the text each goes back to instead.
+ * The actions that take `commits` back when `press` is pressed, `drafts`
+ * naming rows whose text the write consumed and the text each goes back to
+ * instead.
  */
 function inverseOf(
   commits: readonly LocalCommitChange[],
+  press: HistoryDirection,
   drafts: ReadonlyMap<string, string> = new Map(),
 ): HistoryAction[] {
   return commits.toReversed().flatMap(({ before, after }) => {
@@ -175,7 +176,7 @@ function inverseOf(
       const text = drafts.get(node.id);
       return text === undefined ? node : { ...node, text };
     });
-    return restoreInvocations(after, drafts.size === 0 ? before : restored);
+    return restoreInvocations(after, drafts.size === 0 ? before : restored, press);
   });
 }
 
@@ -275,7 +276,7 @@ async function takeStep(direction: HistoryDirection, asked: HistoryStep): Promis
       if (step === entry) stepBack(direction, step, found);
       continue;
     }
-    back = inverseOf(result.commits ?? []);
+    back = inverseOf(result.commits ?? [], direction === "undo" ? "redo" : "undo");
     step.inverse = back;
     step.refused = undefined;
     if (step !== entry) {
@@ -313,7 +314,7 @@ async function runPlanIn(
   const from = placeNow();
   const result = await runOptimistic(plan);
   if (!result.ok) return result;
-  const inverse = inverseOf(result.commits ?? [], plan.undoText);
+  const inverse = inverseOf(result.commits ?? [], "undo", plan.undoText);
   if (plan.completion === "confirmed" && (await result.confirmed) !== true) return { ok: false };
   const { focusId, focusCursor = 0, focusInstanceKey } = result;
   // Before it opens: a view that pages its rows draws a row made wherever it falls.
@@ -734,7 +735,7 @@ async function replaced(step: UndoEntry, over: TakenRow): Promise<void> {
   if (!useGraphStore.getState().undoStack.includes(step)) return;
   const gone = await dropEmptyRow(over.id, over.madeWith);
   if (gone === null) return;
-  const restore = inverseOf(gone.commits ?? []);
+  const restore = inverseOf(gone.commits ?? [], "undo");
   step.inverse = [...restore, ...step.inverse];
   if ((await gone.settled).status === "failed")
     step.inverse = step.inverse.filter((action) => !restore.includes(action));
@@ -795,7 +796,7 @@ function assetAndQueryWrites({ applyPlan, writes }: WriteScope) {
       const to =
         last === undefined ? undefined : { nodeId: last, at: indexed(last)?.text.length ?? 0 };
       // A step from when it is drawn, as every write is, however long the server takes.
-      const step: UndoEntry = { inverse: inverseOf(added.commits ?? []), from, to };
+      const step: UndoEntry = { inverse: inverseOf(added.commits ?? [], "undo"), from, to };
       const { recordUndo, dropUndo } = useGraphStore.getState();
       recordUndo(step);
       // The server's answer, not the replica's: a refused tree made nothing, and

@@ -41,7 +41,10 @@ function removed(nodes: IndexedNodes, id: NodeId, by: readonly NodeId[] = []) {
     asked.push(of);
     return by;
   };
-  return { ...planRemoval(nodes, id, { referrersOf }, AT), asked };
+  return {
+    ...planRemoval(nodes, id, { going: new Map([[id, undefined]]), referrersOf }, AT),
+    asked,
+  };
 }
 
 describe("a removal", () => {

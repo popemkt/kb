@@ -22,7 +22,7 @@ import {
 } from "@kb/model";
 import { isSeedChoiceId } from "@kb/seed";
 import type { PropValue } from "@kb/ui-sdk";
-import { placedAmong, type HistoryAction } from "@/lib/history-action";
+import { placedAmong, type HistoryAction, type HistoryDirection } from "@/lib/history-action";
 
 const saysSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -71,7 +71,8 @@ const madeOf = ({ text, props }: WireNode): Made => ({
 /**
  * `removed` in the order they are deleted, so that each holds nothing and is
  * named by nothing by the time it goes: after what is under it, and after
- * what names it (`written`). Two that name each other go in either order.
+ * what names it (`written`). So each is judged by itself, but for rows that
+ * name each other: those have no such order, and are judged together.
  */
 function inDeleteOrder(removed: readonly WireNode[], written: Written): WireNode[] {
   const byId = new Map(removed.map((node) => [node.id, node]));
@@ -195,8 +196,16 @@ interface Edit {
  * names it and a value is taken off while its field is there; the deletes;
  * what comes back; and last the values and places that need it, each place
  * counted over the siblings that are there by then.
+ *
+ * `press` is what they are for. An undo deletes what the gesture made, and
+ * says so (`made`): that is no loss. A redo deletes what the gesture deleted,
+ * so it says nothing of it and that goes where a delete goes by now.
  */
-export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAction[] {
+export function restoreInvocations(
+  from: WireNode[],
+  to: WireNode[],
+  press: HistoryDirection,
+): HistoryAction[] {
   const fromById = new Map(from.map((node) => [node.id, node]));
   const toById = new Map(to.map((node) => [node.id, node]));
   const isMissing = (id: string | null): boolean =>
@@ -221,8 +230,10 @@ export function restoreInvocations(from: WireNode[], to: WireNode[]): HistoryAct
   // what stays steps out first; its own place is given to it below.
   for (const child of removed.flatMap((node) => node.children))
     if (toById.has(child)) update(child, { parent: null });
-  for (const node of inDeleteOrder(removed, written))
-    actions.push({ id: "node.delete", input: { id: node.id, made: madeOf(node) } });
+  for (const node of inDeleteOrder(removed, written)) {
+    const input = { id: node.id, ...(press === "undo" ? { made: madeOf(node) } : {}) };
+    actions.push({ id: "node.delete", input });
+  }
 
   const placementIn = placements(toGraph);
   const missing = to.filter((node) => !fromById.has(node.id));

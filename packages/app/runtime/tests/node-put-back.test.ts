@@ -106,6 +106,24 @@ describe.each([...STORE_BACKENDS])("node.putBack over a %s store", (backend) => 
     expect(nodeOf("n.top")?.children).toEqual(["n.a", "n.z"]);
   });
 
+  test("moves each out of Trash to its own place, however they were filed there since", async () => {
+    const { call, nodeOf } = await opened();
+    // Under each other the other way round, with a node of someone else's between them.
+    await call("node.add", { id: "n.b2", text: "n.b2", parent: SYSTEM_IDS.trash });
+    await call("node.add", { id: "n.theirs", text: "theirs", parent: "n.b2" });
+    await call("node.add", { id: "n.b1", text: "n.b1", parent: "n.theirs" });
+    const nodes = [node("n.b", { children: ["n.b1"] }), node("n.b1", { children: ["n.b2"] })];
+    await call("node.putBack", { nodes: [...nodes, node("n.b2")], parent: "n.top", position: 1 });
+    expect(["n.top", "n.b", "n.b1", "n.b2", "n.theirs"].map((id) => nodeOf(id)?.children)).toEqual([
+      ["n.a", "n.b", "n.z"],
+      ["n.b1"],
+      ["n.b2"],
+      ["n.theirs"],
+      [],
+    ]);
+    expect(nodeOf(SYSTEM_IDS.trash)?.children).toEqual([]);
+  });
+
   test("is refused, and writes nothing, where it has no place", async () => {
     const { refused } = await opened();
     const b = node("n.b", { children: ["n.b1"] });

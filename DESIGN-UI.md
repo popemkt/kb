@@ -1419,11 +1419,13 @@ Extension families). Undoing a move into Trash is a move back to the place the
 row had, and a redo one into Trash again: where the row was is left out of both,
 since the commit clears it as the row leaves and says it anew as it goes in
 (DESIGN.md → Removal).
-What the step made goes for good, also where deletes go to Trash: each row is
-deleted saying what it was made with (`made`, DESIGN.md → Removal), what is under
-it first, and what names it before it. One that someone has written in, filed
-something under or referred to since is kept in Trash. So are rows of the step
-that name each other, since no order lets go of both.
+What the step made goes for good, also where deletes go to Trash: an undo
+deletes each row saying what it was made with (`made`, DESIGN.md → Removal),
+what is under it first, and what names it before it. One that someone has
+written in, filed something under, tagged or referred to since is kept in
+Trash. A redo says nothing of the kind: what the gesture deleted goes where a
+delete goes by now, so a delete made while Trash was off goes there once it is
+on. The row a merge took in goes there too, with its text.
 
 A write the server refuses is no step. It is one from when the page shows it,
 and leaves the history once it is refused, wherever it stands there by then,

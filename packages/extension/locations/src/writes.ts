@@ -204,7 +204,9 @@ export function forgetWrites(
     return target?.t === "ref" && target.v === id;
   });
   const graph = IndexedNodes.of(nodes);
-  const removals = [id, ...pins].map((one) => planRemoval(graph, one, { referrersOf }, at));
+  const rows = [id, ...pins];
+  const keeps = { going: new Map(rows.map((one) => [one, undefined])), referrersOf };
+  const removals = rows.map((one) => planRemoval(graph, one, keeps, at));
   const written = new Set(removals.flatMap((removal) => removal.written));
   return {
     id,
