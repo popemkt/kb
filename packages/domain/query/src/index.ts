@@ -1,7 +1,7 @@
 export { GraphIndex } from "./index/graph-index.ts";
 export { derivedWith, nodeMentions } from "./index/derived.ts";
 export type { DerivedRef, DerivedSources, KeyRef, ValueRefCarrier } from "./index/derived.ts";
-export { KbIndexService, liveNodes } from "./index/index.ts";
+export { KbIndexService, liveNodes, referrersInto } from "./index/index.ts";
 export type { SearchDocument, TextCandidates } from "./index/text-search.ts";
 export type { AskedQuery, KbIndex, NodeIndex } from "./index/index.ts";
 export { ReadMemo } from "./index/read-memo.ts";

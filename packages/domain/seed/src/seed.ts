@@ -517,6 +517,10 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
       props: managedByCore,
     }),
   ];
+  // Read off the graph where a view names it, never stored; a value put on it by hand keeps nothing.
+  const nodeReferrersField = typedField(SYSTEM_IDS.nodeReferrersField, "referred to by", "ref", {
+    props: managedWeak,
+  });
   const trash = mk(SYSTEM_IDS.trash, "Trash");
   /*
    * Locks (DESIGN.md → Data model → Locks): a lock is a node of `sys.tag.lock`
@@ -783,6 +787,7 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     viewSpanField,
     viewFilterField,
     nodeTextField,
+    nodeReferrersField,
     viewField,
     viewsField,
     viewDefaultField,

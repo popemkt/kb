@@ -13,6 +13,7 @@ import {
   type Follow,
   formatPropValue,
   IconButton,
+  isReadOffGraph,
   isValueMismatch,
   refCreationOf,
   refStateIn,
@@ -90,6 +91,19 @@ export interface FieldValueStackProps {
   instanceKey?: string;
 }
 
+/** How many values of a field read off the graph are drawn before the rest are counted. */
+const READ_DRAWN = 3;
+
+/** How many more values there are than are drawn; nothing when that is none. */
+function MoreValues({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="px-2 text-label text-faint-foreground" data-values-more="true">
+      +{count}
+    </span>
+  );
+}
+
 /**
  * The values of one field, stacked under one label.
  *
@@ -102,6 +116,9 @@ export interface FieldValueStackProps {
  * and removes values, mints picker targets, and — for a many-valued field of
  * picked values — draws the one picker that edits them all, after the values,
  * so toggling a value off never closes the picker it was toggled in.
+ *
+ * Of a field read off the graph (`isReadOffGraph`) it draws the first few and
+ * counts the rest: nobody chose how many there are.
  */
 export function FieldValueStack({
   nodeId,
@@ -136,6 +153,8 @@ export function FieldValueStack({
     closeNew,
   });
   const canAdd = !readOnly && many && values.length > 0 && picker === null;
+  const slot = { fieldType, fieldId, context, field, onFollow };
+  const drawn = isReadOffGraph(fieldId) ? values.slice(0, READ_DRAWN) : values;
 
   return (
     <div
@@ -152,7 +171,7 @@ export function FieldValueStack({
         if (!readOnly) pressBlank(e.currentTarget, e.target);
       }}
     >
-      {valueKeys(values).map(({ key, value }, i) => (
+      {valueKeys(drawn).map(({ key, value }, i) => (
         <ValueItem
           key={key}
           layout={spec.layout}
@@ -162,11 +181,7 @@ export function FieldValueStack({
           <ValueSlot
             value={value}
             display={formatPropValue(value, schema)}
-            fieldType={fieldType}
-            fieldId={fieldId}
-            context={context}
-            field={field}
-            onFollow={onFollow}
+            {...slot}
             onCommit={(next: PropValue) =>
               void browserHost().writes.updateProp(nodeId, fieldId, next, value)
             }
@@ -175,19 +190,13 @@ export function FieldValueStack({
         </ValueItem>
       ))}
 
+      <MoreValues count={values.length - drawn.length} />
+
       {values.length === 0 &&
         pending.length === 0 &&
         picker === null && (
           // The one slot an unset field shows: nobody's gesture, so it opens closed.
-          <ValueSlot
-            value={null}
-            fieldType={fieldType}
-            fieldId={fieldId}
-            context={context}
-            field={field}
-            onFollow={onFollow}
-            onCommit={field.add}
-          />
+          <ValueSlot value={null} {...slot} onCommit={field.add} />
         )}
 
       {pending.map((id) => (
@@ -195,13 +204,9 @@ export function FieldValueStack({
         <ValueSlot
           key={`new-${id}`}
           value={null}
-          fieldType={fieldType}
-          fieldId={fieldId}
+          {...slot}
           autoOpen
           placeholder="Enter to add another · Esc to finish"
-          context={context}
-          field={field}
-          onFollow={onFollow}
           onCommit={(next: PropValue) => {
             drop(id);
             field.add(next);

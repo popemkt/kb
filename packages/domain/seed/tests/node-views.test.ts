@@ -74,7 +74,7 @@ describe("the view a seeded node opens in", () => {
     expect(() => foldSeed([CORE, ...sources], AT)).toThrow(refusal);
   });
 
-  test("Trash opens in a table that says where each was and since when, and is not in Trash", () => {
+  test("Trash opens in a table that says where each was, since when and who refers to it, and is not in Trash", () => {
     const seed = bundledSeed(AT);
     const nodes = new Map(seed.map((each) => [each.id, each]));
     const [id = "none", ...others] = viewsOf(seed, trash);
@@ -84,6 +84,7 @@ describe("the view a seeded node opens in", () => {
     expect(refValuesOf(view, SYSTEM_IDS.viewDisplayField)).toEqual([
       SYSTEM_IDS.trashFromField,
       SYSTEM_IDS.trashAtField,
+      SYSTEM_IDS.nodeReferrersField,
     ]);
     // A person sorts it and sizes its columns as any view of theirs.
     expect(isSysPrefixed(id)).toBe(false);

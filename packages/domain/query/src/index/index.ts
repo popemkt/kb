@@ -145,6 +145,21 @@ export interface NodeIndex {
 export const liveNodes = (index: NodeIndex): KbNode[] =>
   index.storedNodes().filter(({ id }) => !index.trashed.has(id));
 
+/**
+ * The nodes outside `members` that refer to one of them, each once, sorted by
+ * id: who would miss them, were they gone. A subtree is asked of with every
+ * node in it (`subtreesOf` in `@kb/model`), since a reference to one under it
+ * breaks as one to its top does.
+ */
+export function referrersInto(
+  index: Pick<NodeIndex, "referrersOf">,
+  members: ReadonlySet<NodeId>,
+): readonly NodeId[] {
+  return [...new Set([...members].flatMap((id) => index.referrersOf(id)))]
+    .filter((id) => !members.has(id))
+    .toSorted();
+}
+
 /** One query as an engine is asked it: datalog, and the inputs after `$` its `:in` names. */
 export interface AskedQuery {
   readonly edn: string;

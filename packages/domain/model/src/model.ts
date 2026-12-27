@@ -220,6 +220,12 @@ export const SYSTEM_IDS = {
    */
   nodeTextField: "sys.f.node.text",
   /**
+   * Who refers to a node or to one under it, as a field a view can name. It
+   * holds no values either: the answer is the graph's (`referrersInto` in
+   * `@kb/query`), read where the field is shown.
+   */
+  nodeReferrersField: "sys.f.node.referrers",
+  /**
    * View nodes (`view-node.ts`; DESIGN → Kinds, roles and options → View
    * nodes). A node carrying `sys.f.view` — a ref to one of `sys.views`'
    * option children — is a view node, and its other props are that view's

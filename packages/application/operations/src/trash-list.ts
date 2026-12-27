@@ -26,7 +26,7 @@ import {
   typeRefsOf,
   writeRefusalMessage,
 } from "@kb/model";
-import type { NodeIndex } from "@kb/query";
+import { type NodeIndex, referrersInto } from "@kb/query";
 import { NamedNodeSchema } from "./place.ts";
 import { nameIn } from "./trash.ts";
 import { personWriteRefusal } from "./write-refusal.ts";
@@ -45,9 +45,7 @@ export function referrersTo(
   index: NodeIndex,
   going: ReadonlySet<NodeId>,
 ): z.infer<typeof ReferrersSchema> {
-  const by = [...new Set([...going].flatMap((id) => index.referrersOf(id)))]
-    .filter((id) => !going.has(id))
-    .toSorted();
+  const by = referrersInto(index, going);
   const named = (id: NodeId) => ({ id, text: refName(id, (at) => index.getNode(at)) });
   return { count: by.length, first: by.slice(0, NAMED_REFERRERS).map(named) };
 }

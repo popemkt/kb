@@ -229,6 +229,7 @@ export function testBrowserHost(overrides: Partial<BrowserHost> = {}): TestBrows
     queries: () => null,
     isVirtual: () => false,
     ownerOf: () => null,
+    referrersInto: () => [],
     node: (id) => nodes.get(id),
     isActive: (nodeId, instanceKey) =>
       active?.nodeId === nodeId && active.instanceKey === instanceKey,

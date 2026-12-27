@@ -25,8 +25,8 @@
  * answer, and is watched while the component is mounted, so a move of the
  * replica asks it again (`useAnswered` reads queries the same way); any other
  * use of the answers depends on every answer arriving. A point read of the
- * index ({@link IndexReads}: whether a node is virtual, who seeds it) is
- * recorded with what it answered, as a query is.
+ * index ({@link IndexReads}: whether a node is virtual, who seeds it, who
+ * refers to it) is recorded with what it answered, as a query is.
  *
  * Reads always answer from the source's current maps, never from the
  * snapshot the view was made on; the recording only decides when the view is
@@ -63,6 +63,8 @@ interface IndexReads {
    * (`NodeIndex.related` of `:node/owner`).
    */
   readonly ownerOf: (id: string) => string | null;
+  /** The nodes outside `id` that refer to it or to a node under it (`referrersInto`). */
+  readonly referrersInto: (id: string) => readonly string[];
 }
 
 /** An index point read, by name: what a read view records and compares. */
@@ -109,6 +111,7 @@ function sourcesOf(source: GraphSource): Sources {
     answers: queries?.version ?? 0,
     isVirtual: source.isVirtual,
     ownerOf: source.ownerOf,
+    referrersInto: source.referrersInto,
   };
 }
 
@@ -136,6 +139,12 @@ class MapReads {
 
 function identical<V>(a: V, b: V): boolean {
   return a === b;
+}
+
+/** Whether a point read answers the same: one value, or a list of the same ones in order. */
+function sameAnswer(a: unknown, b: unknown): boolean {
+  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+  return a.length === b.length && a.every((each, at) => each === b[at]);
 }
 
 /**
@@ -324,6 +333,7 @@ class Reader {
             }),
       isVirtual: (id) => this.#record("isVirtual", id, this.#sources.isVirtual(id)),
       ownerOf: (id) => this.#record("ownerOf", id, this.#sources.ownerOf(id)),
+      referrersInto: (id) => this.#record("referrersInto", id, this.#sources.referrersInto(id)),
     };
   }
 
@@ -356,7 +366,7 @@ class Reader {
     for (const [id, root] of this.#trashRoots)
       if (next.schema.trashRootOf(id) !== root) return false;
     for (const { read, id, answer } of this.#points.values())
-      if (next[read](id) !== answer) return false;
+      if (!sameAnswer(next[read](id), answer)) return false;
     this.#sources = next;
     return true;
   }

@@ -1094,6 +1094,11 @@ type PropValue =
   view-config readers resolve the sentinel to the field in sort keys and in
   column widths, so the next write of either stores the real id, with no
   migration pass.
+- **So is who refers to it** — `sys.f.node.referrers`, _referred to by_: the
+  nodes outside a node that refer to it or to one under it
+  ([What Trash is](#what-trash-is)). It holds no values either. A view that
+  names it reads them off the graph where it draws them (`fieldValuesOf` in
+  `@kb/ui-sdk`), so they are always the ones the graph has now.
 - **A node may carry a description** (descriptions): a short text that says
   what the node is for, as Tana's does, held as the value of a core field,
   `sys.f.description` (text, one), on any node. It is a field because a
@@ -1766,8 +1771,9 @@ values.
 - **Where a node was is not copied.** Undo and redo leave it to the commit
   (DESIGN-UI.md → Undo/redo is action-level), and an outline is written
   without it ([Outline formats](#outline-formats--one-tree-one-codec-each)).
-- **Trash opens in a table** of its roots, with where each was and since when:
-  a view node the collections family seeds and names for it (`nodeViews`,
+- **Trash opens in a table** of its roots, with where each was, since when and
+  who refers to it (`sys.f.node.referrers`, [View nodes](#view-nodes)): a view
+  node the collections family seeds and names for it (`nodeViews`,
   [View nodes](#view-nodes)). It is filed under that family's node, since one
   under `sys.trash` would be in Trash. A store that has Trash gains it on its
   next open. With the family switched off, Trash says that this view is not
@@ -1789,7 +1795,9 @@ values.
   switching a family off would reach (`seedReferences`) read the same relation
   for another question, what links here: they count a weak value and leave out
   who uses a field. The id asked about need not be a node's, so
-  what still names a deleted node is found too. `NodeIndex.refersTo(node)` is the
+  what still names a deleted node is found too. What refers to a node or to one
+  under it is that question asked of the whole subtree (`referrersInto`), which
+  is what `trash.list` answers and the page shows. `NodeIndex.refersTo(node)` is the
   same relation from the other end, asked of a node a plan has written and nobody
   has stored. The index works out who refers
   to what the first time someone asks and keeps it right as writes land.

@@ -332,9 +332,11 @@ export {
 } from "./lib/frame-view";
 export {
   applyViewFilters,
+  fieldValuesOf,
   flattenBoardOrder,
   groupChildrenForBoard,
   groupWhere,
+  isReadOffGraph,
   resolveTableColumns,
   sortChildrenForTable,
   type GroupSteps,
@@ -457,6 +459,7 @@ export {
   queryFamilyViewNodes,
   queryRecords,
   type QueryRecords,
+  referrersInto,
   RemoteIndex,
   type Timers,
 } from "./query";

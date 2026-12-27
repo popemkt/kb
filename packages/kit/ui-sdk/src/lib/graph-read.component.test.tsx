@@ -43,6 +43,7 @@ function snapshots(first: KbNode[]) {
     queries: () => null,
     isVirtual: () => false,
     ownerOf: () => null,
+    referrersInto: () => [],
   };
   const move = (next: KbNode[]) =>
     act(() => {
@@ -120,6 +121,7 @@ describe("a graph view's query reads (component)", () => {
       queries: () => queries,
       isVirtual: () => false,
       ownerOf: () => null,
+      referrersInto: () => [],
     };
     function Ids() {
       const graph = useGraphReadThrough(source);

@@ -69,7 +69,8 @@ removal writes, which is `removal.ts` beside it:
 
 | Id | Name shown | Type | What it is |
 |---|---|---|---|
-| `sys.trash` | Trash | node | the place. It opens in the store's default view until phase 6 gives it a table over `trash.at` and `trash.from`: the table is the collections family's view, and core's seed names no family's view (`DESIGN.md`, View nodes) |
+| `sys.trash` | Trash | node | the place. It opens in the store's default view until phase 6 gives it a table over `trash.at`, `trash.from` and `node.referrers`: the table is the collections family's view, and core's seed names no family's view (`DESIGN.md`, View nodes) |
+| `sys.f.node.referrers` | referred to by | ref | who refers to a node or to one under it, as a column a view can name (phase 6). It holds no values: the page reads them off the graph, as `trash.list` does |
 | `sys.f.trash.at` | in Trash since | date | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
 | `sys.f.trash.from` | was under | ref, hidden | the parent it left. Absent while `at` is present means it was at the top level |
 | `sys.f.trash.rank` | was at | text, hidden | its order among its old siblings |

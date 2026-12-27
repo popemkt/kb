@@ -9,9 +9,11 @@ import {
   cn,
   type FieldContext,
   type FieldEditorProps,
+  fieldValuesOf,
   frameRows,
   groupWhere,
   type FrameSubject,
+  type GraphRead,
   isProjectedRow,
   isReferenceRow,
   type NodeMap,
@@ -186,6 +188,7 @@ export function BoardCardsView({
               instanceKey={instanceKeyFor(child.id)}
               displayCols={displayCols}
               context={context}
+              graph={graph}
               RowText={RowText}
               Field={Field}
               draggable={false}
@@ -232,6 +235,7 @@ export function BoardCardsView({
                       instanceKey={instanceKeyFor(child.id)}
                       displayCols={displayCols}
                       context={context}
+                      graph={graph}
                       RowText={RowText}
                       Field={Field}
                       draggable={!isQuerySource && groupFieldId !== null}
@@ -423,6 +427,7 @@ const ViewCard = memo(function ViewCard({
   instanceKey,
   displayCols,
   context,
+  graph,
   RowText,
   Field,
   draggable,
@@ -434,6 +439,8 @@ const ViewCard = memo(function ViewCard({
   displayCols: Array<{ fieldId: string; label: string }>;
   /** What the card's field values resolve against (`fieldContextOf`). */
   context: FieldContext;
+  /** What a field read off the graph is read from (`fieldValuesOf`). */
+  graph: GraphRead;
   RowText: FrameSubject["RowText"];
   Field: ComponentType<FieldEditorProps>;
   draggable: boolean;
@@ -508,7 +515,7 @@ const ViewCard = memo(function ViewCard({
               nodeId={shown.id}
               fieldId={col.fieldId}
               label={col.label}
-              values={shown.props[col.fieldId] ?? []}
+              values={fieldValuesOf(shown, col.fieldId, graph)}
               context={context}
             />
           ))}

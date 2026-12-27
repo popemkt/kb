@@ -21,10 +21,10 @@ import {
 
 /**
  * The view node Trash opens in (DESIGN.md → Removal): a table of what went
- * there, with where each was and since when. It is outside the reserved
- * `sys.` ids, as a seeded graph is, so a person sorts it, sizes its columns
- * and turns it into another view as any view of their own. It has no text,
- * so it is named by what it is.
+ * there, with where each was, since when and who refers to it. It is outside
+ * the reserved `sys.` ids, as a seeded graph is, so a person sorts it, sizes
+ * its columns and turns it into another view as any view of their own. It has
+ * no text, so it is named by what it is.
  */
 const TRASH_VIEW: NodeId = `view.${SYSTEM_IDS.trash}`;
 
@@ -33,9 +33,11 @@ const trashView = (at: string): KbNode => ({
   text: "",
   props: {
     [SYSTEM_IDS.viewField]: [{ t: "ref", v: viewOptionId(CollectionTableView.id) }],
-    [SYSTEM_IDS.viewDisplayField]: [SYSTEM_IDS.trashFromField, SYSTEM_IDS.trashAtField].map(
-      (v) => ({ t: "ref", v }),
-    ),
+    [SYSTEM_IDS.viewDisplayField]: [
+      SYSTEM_IDS.trashFromField,
+      SYSTEM_IDS.trashAtField,
+      SYSTEM_IDS.nodeReferrersField,
+    ].map((v) => ({ t: "ref", v })),
   },
   children: [],
   createdAt: at,

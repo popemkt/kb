@@ -26,6 +26,7 @@ import {
 import { conditionGraph, conditionsMatcher, derivedWith } from "../query";
 import type { SortSpec, ViewFilter } from "@kb/views";
 import type { RowCondition } from "./frame-subject";
+import type { GraphRead } from "./graph-read";
 import type { OutlineNode, PropValue } from "./types";
 import { refNameIn, refStateIn, shownNode } from "./contextual-ref";
 import { textOr } from "./text";
@@ -65,6 +66,29 @@ export function applyViewFilters(
 export interface TableColumnSpec {
   fieldId: string;
   label: string;
+}
+
+/** What a field read off the graph asks of it. */
+type GraphValues = Pick<GraphRead, "referrersInto">;
+
+/**
+ * The fields no node holds a value of, each read off the graph: who refers to
+ * a node or to one under it. The answer is the graph's and not the row's, so a
+ * view shows it and counts it, and does not order rows by it.
+ */
+const READ_OFF_GRAPH: Readonly<Record<string, (id: string, reads: GraphValues) => PropValue[]>> = {
+  [SYSTEM_IDS.nodeReferrersField]: (id, { referrersInto }) =>
+    referrersInto(id).map((v) => ({ t: "ref", v })),
+};
+
+/** Whether `fieldId`'s values are read off the graph, no node holding one. */
+export function isReadOffGraph(fieldId: string): boolean {
+  return Object.hasOwn(READ_OFF_GRAPH, fieldId);
+}
+
+/** What `node` shows in `fieldId`: the values it holds, or those read off the graph for it. */
+export function fieldValuesOf(node: OutlineNode, fieldId: string, reads: GraphValues): PropValue[] {
+  return READ_OFF_GRAPH[fieldId]?.(node.id, reads) ?? node.props[fieldId] ?? [];
 }
 
 /** A field id paired with the label a column header shows. */

@@ -1932,6 +1932,11 @@ any, take that depth's columns.
 - **A table's head stands in its cells' columns.** The Name column's rows
   are lines, so its head is one too (`OutlineLine`), after an empty glyph
   column. Every other head starts where its column's values start.
+- **A column may be read off the graph.** _Referred to by_
+  (`sys.f.node.referrers`, DESIGN.md → Data model) holds no values: a table's
+  cell or a card draws who refers to the row or to one under it, the first
+  three and the count of the rest ("+12"), and none of them is edited there.
+  What it says is not the row's own, so its head sorts nothing.
 - **A calendar's chip has no columns.** Its inked edge is its mark, so its
   line sets both widths to nothing and its words have the chip's whole width.
 

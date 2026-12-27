@@ -10,8 +10,11 @@ import {
   EDGE_FADE_CLASS,
   type FieldContext,
   type FieldEditorProps,
+  fieldValuesOf,
   frameRows,
   type FrameSubject,
+  type GraphRead,
+  isReadOffGraph,
   type NodeMap,
   NodeRow,
   Reveal,
@@ -197,7 +200,7 @@ export function TableView({
                 fieldId={col.fieldId}
                 width={localColwidth[col.fieldId] ?? settings.colwidth[col.fieldId] ?? 160}
                 sort={settings.sort}
-                onSort={handleHeaderSortClick}
+                onSort={isReadOffGraph(col.fieldId) ? null : handleHeaderSortClick}
                 onResize={handleResizeStart}
                 label={col.label}
                 state={refStateIn(schema, col.fieldId)}
@@ -215,6 +218,7 @@ export function TableView({
                 childKey={childKey}
                 columns={columns}
                 context={context}
+                graph={graph}
                 RowText={RowText}
                 Field={Field}
               />
@@ -232,6 +236,7 @@ export function TableView({
                 settings={settings.calc}
                 rows={rows.ordered}
                 schema={schema}
+                graph={graph}
               />
             ))}
           </tr>
@@ -257,8 +262,8 @@ export function TableView({
 }
 
 /**
- * A column's head: its name, which sorts by it, and the handle that sets its
- * width. The name starts where the words of the column's cells start, so a
+ * A column's head: its name, which sorts by it where the rows can be ordered
+ * by its field, and the handle that sets its width. The name starts where the words of the column's cells start, so a
  * head stands in the same columns they do: the Name column's cells are lines
  * of the outline, after a bullet; a field's are values, a text inset in.
  */
@@ -277,13 +282,17 @@ function ColumnHead({
   state: RefState;
   width: number;
   sort: readonly SortSpec[];
-  onSort: (fieldId: string) => void;
+  /** Null for a field rows are not ordered by (`isReadOffGraph`). */
+  onSort: ((fieldId: string) => void) | null;
   onResize: (fieldId: string, width: number, e: React.MouseEvent) => void;
 }) {
   const head = (
     <div
-      className="flex h-6 cursor-pointer items-center gap-1 hover:text-foreground"
-      onClick={() => onSort(fieldId)}
+      className={cn(
+        "flex h-6 items-center gap-1",
+        onSort !== null && "cursor-pointer hover:text-foreground",
+      )}
+      onClick={() => onSort?.(fieldId)}
     >
       <RefName className="truncate" name={label} state={state} />
       <SortIndicator sort={sort} fieldId={fieldId} />
@@ -309,6 +318,7 @@ const TableRow = memo(function TableRow({
   childKey,
   columns,
   context,
+  graph,
   RowText,
   Field,
 }: {
@@ -316,6 +326,8 @@ const TableRow = memo(function TableRow({
   childKey: string;
   columns: TableColumnSpec[];
   context: FieldContext;
+  /** What a column read off the graph is read from (`fieldValuesOf`). */
+  graph: GraphRead;
   RowText: FrameSubject["RowText"];
   Field: ComponentType<FieldEditorProps>;
 }) {
@@ -382,7 +394,7 @@ const TableRow = memo(function TableRow({
             nodeId={shown.id}
             fieldId={col.fieldId}
             label={col.label}
-            values={shown.props[col.fieldId] ?? []}
+            values={fieldValuesOf(shown, col.fieldId, graph)}
             context={context}
           />
         </td>
@@ -407,12 +419,14 @@ function CalcCell({
   settings,
   rows,
   schema,
+  graph,
 }: {
   frameId: string;
   column: TableColumnSpec;
   settings: Readonly<Record<string, Calculation>>;
   rows: readonly OutlineNode[];
   schema: SchemaIndex;
+  graph: GraphRead;
 }) {
   const calc = settings[column.fieldId];
   const type = fieldTypeOf(schema.get(column.fieldId)?.props, (id) => schema.get(id));
@@ -449,7 +463,7 @@ function CalcCell({
     return <td className={cell} data-calc-cell={column.fieldId} />;
   const result = calculate(
     calc,
-    rows.map((row) => shownNode(row, schema).props[column.fieldId]?.[0]),
+    rows.map((row) => fieldValuesOf(shownNode(row, schema), column.fieldId, graph)[0]),
   );
   const shown = result === null ? "–" : shownResult(result);
   return (
