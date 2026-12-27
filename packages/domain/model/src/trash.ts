@@ -14,7 +14,7 @@ import { currentLocalDate, SYSTEM_IDS, type KbNode, type NodeId } from "./model.
 import { refValuesOf, strValueOf, type NodeLike } from "./node-like.ts";
 import type { NodeGraph } from "./node-graph.ts";
 import { planNodeMove } from "./node-write.ts";
-import { positionOf } from "./order.ts";
+import { positionOf, type RankSlot } from "./order.ts";
 import { own } from "./own.ts";
 import { present } from "./present.ts";
 import type { StoredGraph } from "./store-state.ts";
@@ -85,6 +85,27 @@ function placeSaidBy(
   const [from = null] = refValuesOf(root, SYSTEM_IDS.trashFromField);
   return { from, rank: strValueOf(root, SYSTEM_IDS.trashRankField) };
 }
+
+/**
+ * The places nodes in Trash hold in the group under `parent` (null: the top
+ * level): each node that says it was there, with the rank it had. One that went
+ * under another root holds its place still, as it may be a root again.
+ */
+export function placesIn(
+  nodes: { get(id: NodeId): Pick<NodeLike, "children" | "props"> | undefined },
+  parent: NodeId | null,
+): RankSlot[] {
+  return [...trashedIn(nodes).keys()].flatMap((id) => {
+    const said = trashProvenanceOf(nodes.get(id));
+    return said?.from === parent ? [{ id, order: said.rank ?? undefined }] : [];
+  });
+}
+
+/** `node`, in Trash, saying it held `rank`: where its place is once the group it left is ranked anew. */
+export const withPlaceRanked = (node: KbNode, rank: string): KbNode => ({
+  ...node,
+  props: { ...node.props, [SYSTEM_IDS.trashRankField]: [{ t: "str", v: rank }] },
+});
 
 /** `provenance` as the values a root holds, which {@link trashProvenanceOf} reads back. */
 export const provenanceProps = ({ at, from, rank }: TrashProvenance): KbNode["props"] => ({

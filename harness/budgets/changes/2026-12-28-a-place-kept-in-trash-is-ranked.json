@@ -1,0 +1,7 @@
+{
+  "reason": "A re-spread of a sibling group counts the places kept in Trash in and writes their ranks anew, and a node that leaves a list no commit ranked has its place ranked with the rest (rank-tx.ts, trash.ts, order.ts; DESIGN.md → Sibling ranks). The command and the page both commit, so both carry it. The worker's bytes are the plan graph's: it now keeps the names it wrote apart and joins the stored ones only when they are asked for (node-graph.ts), so an edit in a batch does not read the whole store.",
+  "raise": {
+    "page-eager": { "bytes": 733, "worker": 58 },
+    "cli-closure": { "bytes": 1239 }
+  }
+}

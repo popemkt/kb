@@ -5,8 +5,10 @@
  */
 import { sameIds } from "./kept-order.ts";
 import type { KbNode, NodeId } from "./model.ts";
-import { compareRootOrder, repairGroup } from "./order.ts";
+import { compareRootOrder, rankOf, repairGroup, type RankSlot } from "./order.ts";
+import { present } from "./present.ts";
 import type { StoredGraph } from "./store-state.ts";
+import { placesIn, withPlaceRanked } from "./trash.ts";
 import type { StoreTx } from "./tx.ts";
 import { TxOver } from "./tx-over.ts";
 
@@ -26,30 +28,62 @@ import { TxOver } from "./tx-over.ts";
  * the state holds well ranked is settled again only when the tx moves a
  * member or a rank in it, so what settling costs is what the tx changes, not
  * the size of the groups it writes in, and never the store.
+ *
+ * A node in Trash says where it was by the rank it had there (DESIGN.md →
+ * Removal), so where a group is ranked anew that rank is written anew with it.
+ * What is in Trash is read only then.
  */
 export function rankTx(base: StoredGraph, tx: StoreTx): StoreTx {
   if (tx.upserts.length === 0) return tx;
   const next = new TxOver(base, tx);
 
-  const ranks = new Map<NodeId, string>();
+  const settled = new Map<NodeId, KbNode>();
   for (const parent of groupsToSettle(next)) {
     const members =
       parent === null
         ? next.roots().toSorted(compareRootOrder)
         : (next.get(parent)?.children ?? []).flatMap((id) => next.get(id) ?? []);
-    for (const [id, rank] of repairGroup(members)) ranks.set(id, rank);
+    const slots = withTaken(next, parent, members);
+    const counted = new Set(slots.map(({ id }) => id));
+    const kept = () =>
+      placesIn(next, parent).filter((place) => rankOf(place).ranked && !counted.has(place.id));
+    const ranks = repairGroup(slots, kept);
+    if (ranks.size === 0) continue;
+    const inGroup = new Set(members.map(({ id }) => id));
+    for (const [id, order] of ranks) {
+      const node = present(settled.get(id) ?? next.get(id), "a slot is a node's");
+      settled.set(id, inGroup.has(id) ? { ...node, order } : withPlaceRanked(node, order));
+    }
   }
-  if (ranks.size === 0) return tx;
+  if (settled.size === 0) return tx;
 
-  const upserts = tx.upserts.map((node) => {
-    const rank = ranks.get(node.id);
-    return rank === undefined ? node : { ...node, order: rank };
-  });
-  for (const [id, rank] of ranks) {
-    const node = next.get(id);
-    if (node !== undefined && !next.written.has(id)) upserts.push({ ...node, order: rank });
-  }
+  const upserts = tx.upserts.map((node) => settled.get(node.id) ?? node);
+  for (const [id, node] of settled) if (!next.written.has(id)) upserts.push(node);
   return { upserts, deletes: tx.deletes };
+}
+
+/**
+ * `members`, the group under `parent`, with the nodes the write takes from it
+ * into Trash still among them, each after the sibling it was after. Only for a
+ * group the base holds unranked, as a hand edit or an older kb left it: a node
+ * of one leaves no rank that says its place, so its place is ranked with the rest.
+ */
+function withTaken(next: TxOver, parent: NodeId | null, members: KbNode[]): readonly RankSlot[] {
+  const { base } = next;
+  if (base.isRanked(parent)) return members;
+  const were = base.group(parent);
+  const left = new Set(placesIn(next, parent).map(({ id }) => id));
+  const stays = new Set(members.map(({ id }) => id));
+  const after = new Map<NodeId | null, RankSlot[]>();
+  let last: NodeId | null = null;
+  for (let at = 0; at < were.length; at++) {
+    const sibling = were.at(at);
+    if (sibling === undefined) continue;
+    if (stays.has(sibling.id)) last = sibling.id;
+    else if (left.has(sibling.id)) after.set(last, [...(after.get(last) ?? []), sibling]);
+  }
+  const takenAfter = (id: NodeId | null) => after.get(id) ?? [];
+  return [...takenAfter(null), ...members.flatMap((node) => [node, ...takenAfter(node.id)])];
 }
 
 /**

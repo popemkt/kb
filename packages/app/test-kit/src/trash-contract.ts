@@ -798,6 +798,59 @@ const restored = (world: World, id: NodeId, input: Record<string, unknown> = {})
     .call({ id: nodeRestoreDef.id, input: { id, ...input } })
     .pipe(Effect.map((receipt) => nodeRestoreDef.outputSchema.parse(succeeded(receipt))));
 
+/**
+ * A place in Trash is the one among the siblings that are still there, also
+ * once the commit ranked them anew: many rows put in one gap, each alone or as
+ * one outline, make the ranks around it too long to keep. Of a list and of the
+ * top level, of a root and of one that went under a root before it was one.
+ */
+const aPlaceFollowsItsSiblings = Effect.fn("trashContract.respread")(function* (world: World) {
+  const MANY = 64;
+  const act = (action: string, input: Record<string, unknown>) =>
+    world.call({ id: action, input }).pipe(Effect.map(succeeded));
+  const ways: Readonly<
+    Record<string, (parent: NodeId | null, position: number) => Effect.Effect<void, DomainError>>
+  > = {
+    "one after another": Effect.fnUntraced(function* (parent, position) {
+      for (let at = 0; at < MANY; at++)
+        yield* act("node.add", { text: `more ${at}`, parent, position: position + at });
+    }),
+    "as one outline": Effect.fnUntraced(function* (parent, position) {
+      const rows = Array.from({ length: MANY }, (_, at) => `- more ${at}`);
+      yield* act("node.addTree", { outline: rows.join("\n"), parent, position });
+    }),
+  };
+  for (const [title, fill] of Object.entries(ways)) {
+    for (const atTop of [false, true]) {
+      const list = `n-list-${title}-${atTop}`;
+      const rows = Array.from({ length: 10 }, (_, at): NodeId => `${list}-${at}`);
+      const parent = atTop ? null : list;
+      if (!atTop) yield* act("node.add", { id: list, text: list, parent: null });
+      for (const id of rows) yield* act("node.add", { id, text: id, parent });
+      const group = Effect.map(world.stored, (nodes) =>
+        siblingSlots(nodes.values(), parent).map(({ id }) => id),
+      );
+      const [first = "", second = "", third = "", , , sixth = "", , , , last = ""] = rows;
+      for (const id of [second, sixth, last]) yield* act("node.update", { id, parent: trash });
+      // One that went under another in Trash, and is a root again after the rows are ranked anew.
+      yield* act("node.update", { id: third, parent: trash });
+      yield* act("node.update", { id: third, parent: second });
+
+      const ranks = Effect.map(world.stored, (nodes) =>
+        rows.map((id) => present(nodes.get(id), id).order),
+      );
+      const [was] = yield* ranks;
+      yield* fill(parent, (yield* group).indexOf(first) + 1);
+      expect([title, (yield* ranks)[0]]).not.toEqual([title, was]);
+
+      yield* act("node.update", { id: third, parent: trash });
+      for (const id of [sixth, last, third, second])
+        expect(yield* restored(world, id)).toEqual({ id, parent, how: "back" });
+      expect([title, (yield* group).filter((id) => rows.includes(id))]).toEqual([title, rows]);
+    }
+  }
+});
+
 /** A refused restore, by what it says of itself. */
 const refusedWith = (details: unknown) => ({ status: "failed", code: "invalid_move", details });
 
@@ -1089,6 +1142,10 @@ const PROPERTIES: readonly (readonly [
   ],
   ["Trash itself is never removed, forced or not", trashIsNeverRemoved],
   ["a node put in Trash comes back as it was, by a restore or an undo", aRestoreGivesTheStoreBack],
+  [
+    "a place in Trash is among the same siblings once they are ranked anew",
+    aPlaceFollowsItsSiblings,
+  ],
   ["a restore goes back, or where it is told, or says why not", aRestoreGoesWhereItCan],
   ["a place kb chooses is never in Trash", noChosenPlaceIsInTrash],
   ["the list is what is there, and who refers to it from outside", theListIsWhatIsThere],

@@ -192,14 +192,14 @@ export function compareRootOrder(a: RankSlot, b: RankSlot): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** Where `rank` stands among `siblings`, a group in visible order: past every member ranked below it. */
+/** Where `rank` stands among `siblings`, a group in visible order: right after the last member ranked below it. */
 export function positionOf(siblings: Slots<RankSlot>, rank: RankSlot): number {
-  let at = 0;
-  for (; at < siblings.length; at++) {
-    const sibling = siblings.at(at);
-    if (sibling !== undefined && compareRootOrder(sibling, rank) > 0) break;
+  for (let at = siblings.length; at > 0; at--) {
+    const sibling = siblings.at(at - 1);
+    if (rankOf(sibling).ranked && sibling !== undefined && compareRootOrder(sibling, rank) < 0)
+      return at;
   }
-  return at;
+  return 0;
 }
 
 /** The first usable rank at or after `from` that leaves room above `low`. */
@@ -252,11 +252,20 @@ export function rankForInsert(
  * and a group whose ranks disagree with its children array are repaired with
  * the fewest writes. A group holding a rank no one could have written (too
  * long, malformed) is re-spread whole, which is also what keeps ranks short.
+ *
+ * A rank kept elsewhere (`kept`: a place a node in Trash holds in the group)
+ * says something only beside the ranks it was read among. So a re-spread, which
+ * leaves none of them as it was, counts it in and answers what it is now.
  */
-export function repairGroup(members: readonly RankSlot[]): Map<NodeId, string> {
+export function repairGroup(
+  members: readonly RankSlot[],
+  kept: () => readonly RankSlot[],
+): Map<NodeId, string> {
   const respread = (): Map<NodeId, string> => {
-    const spread = ranksFor(members.map((m) => m.id));
-    for (const m of members) if (spread.get(m.id) === m.order) spread.delete(m.id);
+    const slots = [...members];
+    for (const place of kept()) slots.splice(positionOf(slots, place), 0, place);
+    const spread = ranksFor(slots.map(({ id }) => id));
+    for (const { id, order } of slots) if (spread.get(id) === order) spread.delete(id);
     return spread;
   };
   if (members.some((m) => rankOf(m).ranked && usableRank(m) === undefined)) return respread();

@@ -1478,6 +1478,13 @@ current)` is the one derivation; it keeps a moved node's rank when it still
   which groups are well ranked, so a group is settled again only when the
   transaction moves a member or a rank in it, and an edit of a node's text
   settles nothing.
+- **A place kept in Trash is ranked with its group.** A node in Trash holds the
+  rank it had among its siblings ([What Trash is](#what-trash-is)), and that
+  says where it was only beside the ranks it was read among. So a re-spread
+  counts the place in and writes its rank anew with theirs. A group no commit
+  has ranked, from a hand edit or an older kb, gives a node that leaves it for
+  Trash no rank to hold: the commit that takes it away ranks its place with
+  the rest.
 - **A merge settles ranks like a commit.** `mergeNodeSets` ends with the same
   `rankTx`, so two branches that each appended a root from one read never
   merge into a tie ([Merge](#merge)).

@@ -134,15 +134,16 @@ export class StoreState {
     return places.forest;
   }
 
+  /** The sibling group under `parent` (null: the roots) in visible order. */
+  group(parent: NodeId | null): Slots<KbNode> {
+    return parent === null ? this.roots() : this.nodesOf(this.#nodes.get(parent)?.children ?? []);
+  }
+
   /** Whether the group under `parent` (null: the roots) is well ranked: a commit has nothing to settle in it. */
   isRanked(parent: NodeId | null): boolean {
     const { ranked } = this.#placed();
     if (ranked.has(parent)) return true;
-    const members =
-      parent === null
-        ? this.roots()
-        : (this.#nodes.get(parent)?.children ?? []).flatMap((id) => this.#nodes.get(id) ?? []);
-    if (!isWellRanked(members)) return false;
+    if (!isWellRanked(this.group(parent))) return false;
     ranked.add(parent);
     return true;
   }
