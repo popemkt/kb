@@ -89,84 +89,28 @@ export function goldenSeedOpensUnwritten(makeStore: StoreFactory): Promise<void>
   );
 }
 
+/** What the seed gained since an earlier kb: nodes, and on a node that kb had, a value of one field. */
+interface Gained {
+  readonly nodes?: readonly NodeId[];
+  readonly values?: ReadonlyMap<NodeId, NodeId>;
+}
+
 /**
- * What the seed gained since an earlier kb, `additions`, reaches a store that
- * kb seeded on its first open, in exactly one write of those nodes and
- * nothing else. No later open writes.
+ * What the seed gained since an earlier kb reaches a store that kb seeded on
+ * its first open, in exactly one write of the nodes it concerns and nothing
+ * else. No later open writes.
  */
 function additionsReachEarlierStoreOnce(
   makeStore: StoreFactory,
-  additions: readonly NodeId[],
+  { nodes = [], values = new Map() }: Gained,
 ): Promise<void> {
-  const earlier = seedGoldenNodes().filter((node) => !additions.includes(node.id));
-  return Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const root = yield* backendRoot(makeStore);
-        yield* makeStore(root).commitEffect({ upserts: earlier, deletes: [] }, { at: AT });
-        const before = makeStore(root).txTail.entries().length;
-        yield* openSession(root);
-        const after = makeStore(root).txTail.entries();
-        expect(after.length).toBe(before + 1);
-        expect(
-          after
-            .at(-1)
-            ?.ops.upserts.map(({ id }) => id)
-            .toSorted(),
-        ).toEqual(additions.toSorted());
-        expect(after.at(-1)?.ops.deletes).toEqual([]);
-        yield* opensWithoutWriting(makeStore, root);
-      }),
-    ),
-  );
-}
-
-/** The role schema and owner nodes reach an older store through the ordinary seed pass, once. */
-export const providerRolesReachEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
-  additionsReachEarlierStoreOnce(makeStore, [
-    SYSTEM_IDS.roleTag,
-    SYSTEM_IDS.providerField,
-    ...BUNDLED_DECLARATIONS.flatMap(({ roles }) =>
-      (roles ?? []).map(({ role }) => roleNodeId(role)),
-    ),
-  ]);
-
-/** Trash, its fields and the mark they carry reach an older store the same way. */
-export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
-  additionsReachEarlierStoreOnce(makeStore, [
-    SYSTEM_IDS.trash,
-    SYSTEM_IDS.trashAtField,
-    SYSTEM_IDS.trashFromField,
-    SYSTEM_IDS.trashRankField,
-    SYSTEM_IDS.weakField,
-  ]);
-
-/**
- * A store an earlier kb seeded before the default view type existed — the
- * golden without `sys.f.view.default` or any of its store and group
- * choices — gains them on its first open in exactly one write, through
- * the seed's fill-absent pass.
- */
-export function defaultViewTypeReachesEarlierStoreOnce(makeStore: StoreFactory): Promise<void> {
-  const field = SYSTEM_IDS.viewDefaultField;
-  const defaults = new Map([
-    [SYSTEM_IDS.viewsRoot, viewOptionId("outline.main")],
-    ...BUNDLED_DECLARATIONS.flatMap(({ familyDefaultViews }) =>
-      Object.entries(familyDefaultViews ?? {}).map(
-        ([family, key]) => [declaredOptionId(VIEW_FAMILY_OPTIONS, family), key.option] as const,
-      ),
-    ),
-  ]);
-  const earlier = seedGoldenNodes()
-    .filter((node) => node.id !== field)
-    .map((node) =>
-      defaults.has(node.id)
-        ? {
-            ...node,
-            props: Object.fromEntries(Object.entries(node.props).filter(([k]) => k !== field)),
-          }
-        : node,
-    );
+  const golden = seedGoldenNodes();
+  const earlier = golden
+    .filter((node) => !nodes.includes(node.id))
+    .map((node) => {
+      const field = values.get(node.id);
+      return field === undefined ? node : without(node, field);
+    });
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -178,19 +122,71 @@ export function defaultViewTypeReachesEarlierStoreOnce(makeStore: StoreFactory):
         expect(after.length).toBe(before + 1);
         const write = after.at(-1)?.ops;
         expect(write?.deletes).toEqual([]);
-        expect(write?.upserts.map((node) => node.id).toSorted()).toEqual(
-          [field, ...defaults.keys()].toSorted(),
+        expect(write?.upserts.map(({ id }) => id).toSorted()).toEqual(
+          [...nodes, ...values.keys()].toSorted(),
         );
         const loaded = new Map((yield* makeStore(root).loadEffect).map((node) => [node.id, node]));
-        expect(loaded.has(field)).toBe(true);
-        for (const [carrier, option] of defaults) {
-          expect(loaded.get(carrier)?.props[field]).toEqual([{ t: "ref", v: option }]);
+        for (const { id, props } of golden) {
+          const field = values.get(id);
+          if (field === undefined) continue;
+          expect(props[field]).toBeDefined();
+          expect(loaded.get(id)?.props[field]).toEqual(props[field]);
         }
         yield* opensWithoutWriting(makeStore, root);
       }),
     ),
   );
 }
+
+/** The role schema and owner nodes reach an older store through the ordinary seed pass, once. */
+export const providerRolesReachEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, {
+    nodes: [
+      SYSTEM_IDS.roleTag,
+      SYSTEM_IDS.providerField,
+      ...BUNDLED_DECLARATIONS.flatMap(({ roles }) =>
+        (roles ?? []).map(({ role }) => roleNodeId(role)),
+      ),
+    ],
+  });
+
+/** Trash, its fields and the mark they carry reach an older store the same way. */
+export const trashReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, {
+    nodes: [
+      SYSTEM_IDS.trash,
+      SYSTEM_IDS.trashAtField,
+      SYSTEM_IDS.trashFromField,
+      SYSTEM_IDS.trashRankField,
+      SYSTEM_IDS.weakField,
+    ],
+  });
+
+/** So does the mark on the field a capture's receipt names its node in, a field that store had. */
+export const weakReceiptReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, {
+    values: new Map([["sys.f.capture.result", SYSTEM_IDS.weakField]]),
+  });
+
+/**
+ * A store an earlier kb seeded before the default view type existed, without
+ * `sys.f.view.default` or any of its store and group choices, gains them
+ * through the seed's fill-absent pass.
+ */
+export const defaultViewTypeReachesEarlierStoreOnce = (makeStore: StoreFactory): Promise<void> =>
+  additionsReachEarlierStoreOnce(makeStore, {
+    nodes: [SYSTEM_IDS.viewDefaultField],
+    values: new Map(
+      [
+        SYSTEM_IDS.viewsRoot,
+        ...BUNDLED_DECLARATIONS.flatMap(({ familyDefaultViews }) =>
+          Object.keys(familyDefaultViews ?? {}).map((family) =>
+            declaredOptionId(VIEW_FAMILY_OPTIONS, family),
+          ),
+        ),
+      ].map((carrier) => [carrier, SYSTEM_IDS.viewDefaultField]),
+    ),
+  });
 
 /** Whether two lists of ids hold the same ids in the same order. */
 function sameOrder(a: readonly string[], b: readonly string[]): boolean {

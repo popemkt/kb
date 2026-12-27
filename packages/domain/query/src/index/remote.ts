@@ -208,6 +208,10 @@ export class RemoteIndex implements NodeIndex {
     return this.#table.referenceFields(...args);
   }
 
+  referrersOf(...args: Parameters<NodeIndex["referrersOf"]>): ReturnType<NodeIndex["referrersOf"]> {
+    return this.#table.referrersOf(...args);
+  }
+
   allNodes(): ReturnType<NodeIndex["allNodes"]> {
     return this.#table.allNodes();
   }

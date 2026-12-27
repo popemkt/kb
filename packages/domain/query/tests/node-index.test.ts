@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { applyTx, SYSTEM_IDS, type KbNode, type StoreTx } from "@kb/model";
-import { GraphIndex, derivedWith, type NodeIndex } from "@kb/query";
+import { GraphIndex, backlinksQuery, derivedWith, type NodeIndex } from "@kb/query";
 import { NodeTable } from "../src/index/node-table.ts";
 
 const IDS = ["a", "b", "c", "d", "e", "f"] as const;
@@ -88,6 +88,7 @@ function reads(index: NodeIndex) {
     virtual: IDS.map((id) => index.isVirtual(id)),
     refs: [...index.allNodes()].map((n) => [...index.referencesOf(n)].toSorted()),
     related: IDS.map((id) => DERIVED_ATTRS.map((attr) => index.related(id, attr))),
+    referrers: IDS.map((id) => index.referrersOf(id)),
     search: index.search("[[", 3).map((n) => n.id),
   };
 }
@@ -156,6 +157,23 @@ describe("NodeIndex contract", () => {
         for (const id of IDS)
           expect(index.related(id, ":node/owner").length).toBeLessThanOrEqual(1);
         expect(index.related("c", ":node/owner")).toEqual([]);
+      }),
+    );
+  });
+
+  test("who refers to a node is who its backlinks name, and who refers to a field is who holds it too", () => {
+    fc.assert(
+      fc.property(uniqueNodes, fc.array(stepArb, { maxLength: 8 }), (start, steps) => {
+        const index = new GraphIndex(start, { derived: derivedWith({ owners: OWNERS }) });
+        for (const step of steps) {
+          apply(index, step);
+          for (const id of IDS.filter((each) => index.getNode(each) !== undefined)) {
+            const backlinks = index.runDatalog(backlinksQuery(id)).map(([from]) => String(from));
+            expect(index.referrersOf(id), `who refers to ${id}`).toEqual(backlinks.toSorted());
+          }
+          const holding = [...index.allNodes()].filter(({ props }) => "f.one" in props);
+          expect(index.referrersOf("f.one")).toEqual(holding.map(({ id }) => id).toSorted());
+        }
       }),
     );
   });

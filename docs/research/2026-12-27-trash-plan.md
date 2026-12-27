@@ -248,8 +248,8 @@ it. It counts:
 - **an id written inside a stored query, a lens or a view's filter.** Nothing
   reads these today, so a node only a saved view names looks unused. One new
   core carrier reads them. Saved query files (`.kb/queries/*.edn`) are nodes
-  only under a host, so one-shot commands read them through the `SavedQueries`
-  service, and both modes give one answer.
+  of every session's graph, read through the `SavedQueries` service as it
+  opens, so a one-shot command and a host give one answer.
 
 It leaves out being someone's child, and values of a field marked `sys.f.weak`.
 
@@ -431,6 +431,16 @@ whole-store look at references 120 to 143 ms, and only when something is due.
 Looking for the ids in all text took me 18 to 40 ms for 1 to 2,000 due ids, on
 105,000 made-up nodes. While something due is held back, each one-shot delete
 pays both once.
+
+Corrected when `referrersOf` was built: the first time a process asks costs far
+more than that look, since every text is read and the map is made. On 101,000
+made-up nodes, on a busy machine, it took 2 to 2.5 s of processor time in a
+fresh process, a little less than the first `kb backlinks` does there, and the
+map holds about 100 MB. Reading alone, with no map, is under half of the time.
+A later question takes less than 0.01 ms, and a write in the page's index about
+0.015 ms more than before someone asked. So phase 4 asks whether anything refers
+to an empty row only after every cheaper part of *keeps nothing*, and phase 8
+measures a one-shot delete again before it ships.
 
 ---
 
