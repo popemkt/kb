@@ -493,14 +493,6 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **closes** — A bounded wait on open and read in @kb/store-sqlite, held by a property in the store contract suite that reads while another process opens and closes.
 - **node** — `01MANC8A9HRD2JM1WK6EWG4F3J`
 
-### GAP: a read only the server runs holds up the saves behind it
-
-- **expected** — Writes go to the server one at a time, in the order a person made them. A read waits for the writes made before it, and nothing waits for a read.
-- **current** — The page sends every call that only the server can run through one lane, one at a time (packages/app/ui/src/session/runtime.ts, send): writes, and reads such as extension.list, the marketplace's list and migration.list.
-- **impact** — While a slow read runs (a marketplace fetch over the network), an edit made after it is drawn but not yet saved. The test of a late answer, settings-extensions' "an older report cannot replace a newer one", can only answer the older one first.
-- **closes** — A call says whether it writes (the action's mode, which the page has in its manifest). The lane keeps writes in order; a read is sent once the writes before it are answered and does not hold the lane, and its caller drops an answer older than one it has.
-- **node** — `01MANR3W6CE90Y9A5KABVCQ772`
-
 ### GAP: a ref value's bullet follows instead of expanding the target inline
 
 - **expected** — A ref value's bullet expands the target's children inline under the field, the way a reference row's bullet expands its target.

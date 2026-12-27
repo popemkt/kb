@@ -111,8 +111,9 @@ export function createLiveClient(overrides: Partial<KbWsClientOptions> = {}): Kb
   const next = new KbWsClient({
     onGraph: deliver,
     onStatus: (status) => {
-      useUiStore.getState().setWsStatus(status);
+      // The lane first: what the page asks again once the status says kb is back goes on it.
       if (status === "open") resumePushes();
+      useUiStore.getState().setWsStatus(status);
     },
     onPerson: (person, embedding) => {
       useUiStore.getState().setPerson(person);
