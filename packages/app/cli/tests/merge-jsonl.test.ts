@@ -363,8 +363,10 @@ describe("nodes.jsonl merge driver", () => {
     await writeStore([trash, plan, step, { ...note, text: "Note, edited" }]);
     await git("commit", "-qam", "ours");
 
+    // The driver counts days where the test does: `bun test` runs in UTC, whatever the machine's zone.
+    const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
     const before = await today();
-    const merge = await git("merge", "--no-edit", "theirs");
+    const merge = await gitWith({ TZ: timeZone }, "merge", "--no-edit", "theirs");
     const after = await today();
 
     expect(merge.stderr).toBe("");
