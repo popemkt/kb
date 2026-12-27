@@ -4,19 +4,31 @@
  * sequence of transactions, the answer the index gives is the answer an
  * index built fresh over the same nodes gives, in the same order. The
  * examples pin which edits a read set lets through and which it does not,
- * negative reads and clocked answers included.
+ * negative reads and clocked answers included. A walk (`reach`) from a named
+ * node has a law of its own at the end, over an outline whose tree moves, and
+ * for every way an index is kept and asked again.
  */
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { bundledDerived } from "@kb/bundled";
 import {
+  applyTx,
   canonicalJsonl,
+  diffTx,
   type ClockSample,
   type KbNode,
   type PropValue,
   type StoreTx,
 } from "@kb/model";
-import { GraphIndex, lowerIr, parseEdn, printEdn } from "@kb/query";
+import {
+  derivedWith,
+  GraphIndex,
+  inThreadPort,
+  lowerIr,
+  parseEdn,
+  printEdn,
+  RemoteIndex,
+} from "@kb/query";
 import { treeArb } from "./condition-arb.ts";
 import { ednCorpus } from "./edn-corpus.ts";
 
@@ -361,4 +373,285 @@ describe("a read set", () => {
     index.answerDatalog(edn, "x");
     expect(index.runs).toBe(2);
   });
+});
+
+const TRASH = "sys.trash";
+/** Not in Trash, as a query says it: no walk down from Trash meets `?n`. */
+const LIVE = `(not-join [?n] [?trash :node/id "${TRASH}"] (reach ?trash :node/child ?n))`;
+
+describe("a walk from a named node", () => {
+  /** home > a > b > c, and Trash > t > u; every one of them a todo, `loose` under nothing. */
+  const outline = () => [
+    node("tag.todo"),
+    ...[
+      node("home", { children: ["a"] }),
+      node("a", { children: ["b"] }),
+      node("b", { children: ["c"] }),
+      node("c"),
+      node(TRASH, { children: ["t"] }),
+      node("t", { children: ["u"] }),
+      node("u"),
+      node("loose"),
+    ].map((n) => ({ ...n, props: tagged("tag.todo") })),
+  ];
+  const [down, up, near, between, live] = [
+    `[:find ?id :where [?r :node/id "a"] (reach ?r :node/child ?n) [?n :node/id ?id]]`,
+    `[:find ?id :where [?r :node/id "c"] (reach ?n :node/child ?r) [?n :node/id ?id]]`,
+    `[:find ?id :where [?r :node/id "a"] (reach ?r :node/child ?n 1) [?n :node/id ?id]]`,
+    `[:find ?id :where [?r :node/id "a"] [?n :node/id "loose"] (reach ?r :node/child ?n) [?n :node/id ?id]]`,
+    `[:find ?id :where [?t :node/id "tag.todo"] [?n :f/sys.f.type ?t] ${LIVE} [?n :node/id ?id]]`,
+  ];
+  const todo = tagged("tag.todo");
+  const under = (id: string, ...children: string[]) => node(id, { children, props: todo });
+  const plain = (id: string) => node(id);
+
+  test.each<[what: string, edn: string, tx: StoreTx, runs: number]>([
+    ["a new row beside it", down, write(under("home", "a", "new"), plain("new")), 0],
+    ["a row that moves beside it", down, write(under("home", "a", "t"), under(TRASH)), 0],
+    ["a typed word in it", down, write({ ...under("b", "c"), text: "typed" }), 0],
+    ["a new row in it", down, write(under("b", "c", "new"), plain("new")), 1],
+    ["a level under its last row", down, write(under("c", "new"), plain("new")), 1],
+    ["a row that moves out of it", down, write(under("a"), under("home", "a", "b")), 1],
+    ["a row that moves into it", down, write(under("b", "c", "t"), under(TRASH)), 1],
+    ["a row of it deleted, which its parent still names", down, write("c"), 1],
+    ["the node it starts at deleted", down, write("a"), 1],
+    ["walked up, a new row under a parent", up, write(under("a", "b", "new"), plain("new")), 0],
+    ["walked up, a new row under where it starts", up, write(under("c", "new"), plain("new")), 0],
+    ["walked up, a second parent", up, write(under("t", "u", "b")), 1],
+    ["walked up, a new row above it all", up, write(under("new", "home")), 1],
+    ["walked up, a parent that lets go", up, write(under("a"), under("home", "a", "b")), 1],
+    ["bounded, a new row past the bound", near, write(under("b", "c", "new"), plain("new")), 0],
+    ["bounded, a new row within it", near, write(under("a", "b", "new"), plain("new")), 1],
+    [
+      "between two, a way of two new edges",
+      between,
+      write(under("c", "x"), under("x", "loose")),
+      1,
+    ],
+    ["not in Trash, a new row anywhere", live, write(under("home", "a", "new"), plain("new")), 0],
+    ["not in Trash, a row that moves", live, write(under("a"), under("home", "a", "b")), 0],
+    ["not in Trash, a row put there", live, write(under("b"), under(TRASH, "t", "c")), 1],
+    ["not in Trash, a row put deep there", live, write(under("b"), under("u", "c")), 1],
+    ["not in Trash, a row brought back", live, write(under("t"), under("b", "c", "u")), 1],
+  ])("%s", (_what, edn, change, runs) => {
+    const index = new GraphIndex(outline(), options);
+    expect(rerunsAfter(index, edn, change)).toBe(runs);
+    const fresh = new GraphIndex(opened(index.storedNodes()), options);
+    expect(outcome(index, edn)).toBe(outcome(fresh, edn));
+  });
+
+  test("a node it starts at that is not there yet is read by its id", () => {
+    const later = down.replace(`"a"`, `"later"`);
+    const index = new GraphIndex(outline(), options);
+    expect(rerunsAfter(index, later, write(under("c", "new"), plain("new")))).toBe(0);
+    expect(rerunsAfter(index, later, write(under("later", "loose")))).toBe(1);
+    expect(index.answerDatalog(later).rows).toEqual([["loose"]]);
+  });
+
+  test("from a node nothing names it reads every edge", () => {
+    const any = `[:find ?id :where [?r :node/text "a"] (reach ?r :node/child ?n) [?n :node/id ?id]]`;
+    const index = new GraphIndex(outline(), options);
+    expect(rerunsAfter(index, any, write(under("t", "u", "new"), plain("new")))).toBe(1);
+  });
+
+  test("past 50,000 nodes it reads every edge, so what a kept answer holds has a bound", () => {
+    const many = Array.from({ length: 50_001 }, (_, i) => `m${i}`);
+    const grown = [...outline(), under("big", ...many), ...many.map(plain)];
+    const index = new GraphIndex(grown, options);
+    const asked = `[:find (count ?n) :where [?r :node/id "big"] (reach ?r :node/child ?n)]`;
+    expect(rerunsAfter(index, asked, write(under("c", "new"), plain("new")))).toBe(1);
+    expect(index.answerDatalog(asked).rows).toEqual([[50_001]]);
+  });
+
+  test("a new row runs none of 20 subscribed queries that leave Trash out, and a row put there runs each once", () => {
+    const tags = Array.from({ length: 20 }, (_, i) => `tag.${i}`);
+    const rows = tags.flatMap((tag, i) => [
+      node(tag),
+      node(`live.${i}`, { props: tagged(tag) }),
+      node(`gone.${i}`, { props: tagged(tag) }),
+    ]);
+    const index = new GraphIndex(
+      [...outline(), ...rows, under("u", ...tags.map((_, i) => `gone.${i}`))],
+      options,
+    );
+    const shown = tags.map((tag) => live.replace("tag.todo", tag));
+    for (const edn of shown) index.retainDatalog(edn);
+    const answers = () => shown.map((edn) => index.answerDatalog(edn).rows);
+    expect(answers()).toEqual(tags.map((_, i) => [[`live.${i}`]]));
+    const asked = index.runs;
+    for (let i = 0; i < 20; i += 1) {
+      index.applyTx(write(under("c", ...Array.from({ length: i + 1 }, (_, at) => `new.${at}`))));
+      index.applyTx(write(plain(`new.${i}`)));
+      answers();
+    }
+    expect(index.runs - asked).toBe(0);
+    index.applyTx(write(under(TRASH, "live.0", "t")));
+    expect(answers()).toEqual(tags.map((_, i) => (i === 0 ? [] : [[`live.${i}`]])));
+    expect(index.runs - asked).toBe(20);
+  });
+});
+
+/** A write: each node given whole, and each id deleted. */
+function write(...changes: readonly (KbNode | string)[]): StoreTx {
+  return {
+    upserts: changes.filter((change) => typeof change !== "string"),
+    deletes: changes.filter((change) => typeof change === "string"),
+  };
+}
+
+/** A query, and the rules it is asked with where it reads one. */
+interface Asked {
+  readonly edn: string;
+  readonly inputs: readonly unknown[];
+}
+
+/** An index as something asks it again after each write. */
+interface Reader {
+  readonly applyTx: (change: StoreTx) => void;
+  readonly answer: (asked: Asked) => string | Promise<string>;
+  /** How many times it ran a query, where it can tell. */
+  readonly runs: () => number;
+}
+
+const plainOptions = { derived: derivedWith({}) };
+const engineHere = () => inThreadPort({ carriers: [] }, () => 0, queueMicrotask);
+
+/** Every way an index is kept in step and asked again. */
+const READERS: Record<string, (nodes: KbNode[], asked: readonly Asked[]) => Reader> = {
+  "that remembers its answers": (nodes) => reading(new GraphIndex(nodes, plainOptions)),
+  "whose answers a subscription holds": (nodes, asked) => {
+    const index = new GraphIndex(nodes, plainOptions);
+    for (const { edn, inputs } of asked) if (inputs.length === 0) index.retainDatalog(edn);
+    return reading(index);
+  },
+  "behind a port": (nodes) => {
+    const index = new RemoteIndex(nodes, {}, engineHere, { set: () => () => undefined });
+    return {
+      applyTx: (change) => index.applyTx(change),
+      answer: async ({ edn, inputs }) => {
+        const answer = await index.transport.run({ edn, inputs, budgetMs: 1 });
+        return JSON.stringify(answer.kind === "rows" ? answer.rows : answer);
+      },
+      runs: () => 0,
+    };
+  },
+};
+
+function reading(index: GraphIndex): Reader {
+  return {
+    applyTx: (change) => index.applyTx(change),
+    answer: ({ edn, inputs }) => JSON.stringify(index.answerDatalog(edn, ...inputs).rows),
+    runs: () => index.runs,
+  };
+}
+
+/** Few enough that edits and walks meet. The outline starts with three, so a walk may name a node made later. */
+const OUTLINE = [TRASH, "a", "b", "c", "d", "e", "f", "g"];
+
+/** One thing done to an outline: a row filed, linked, let go, deleted with its parents still naming it or not, typed into, pointed elsewhere. */
+const editArb = fc.record({
+  kind: pick(["file", "file", "file", "link", "let go", "delete", "erase", "type", "point"]),
+  id: pick(OUTLINE),
+  at: pick(OUTLINE),
+});
+type Edit = typeof editArb extends fc.Arbitrary<infer E> ? E : never;
+
+/** `nodes` after `edit`; what is filed or pointed at is made where it is not there. */
+function edited(nodes: readonly KbNode[], { kind, id, at }: Edit): KbNode[] {
+  const all = new Map(nodes.map((n) => [n.id, n]));
+  const make = (made: string): KbNode => all.get(made) ?? node(made);
+  const letGo = (): void => {
+    for (const n of all.values())
+      if (n.children.includes(id))
+        all.set(n.id, { ...n, children: n.children.filter((child) => child !== id) });
+  };
+  if (["file", "let go", "erase"].includes(kind)) letGo();
+  if (kind === "delete" || kind === "erase") all.delete(id);
+  if ((kind === "file" || kind === "link") && id !== at) {
+    all.set(id, make(id));
+    const parent = make(at);
+    all.set(at, { ...parent, children: [...new Set([id, ...parent.children])] });
+  }
+  if (kind === "type") all.set(id, { ...make(id), text: `see [[${at}]]` });
+  if (kind === "point") {
+    const props = { ...tagged(at), up: [{ t: "ref" as const, v: at }] };
+    all.set(id, { ...make(id), props });
+  }
+  return [...all.values()];
+}
+
+/** A walk that binds `?n`, down or up, from a node a clause names or from any. */
+const walkArb = fc
+  .record({
+    start: pick([...OUTLINE, null]),
+    edge: pick([":node/child", ":node/child", ":node/_child", ":f/up", ":node/mentions"]),
+    hops: pick(["", "", " 1", " 2", " 3"]),
+    down: fc.boolean(),
+  })
+  .map(({ start, edge, hops, down }) => {
+    const [from, to] = down ? ["?s", "?n"] : ["?n", "?s"];
+    return `${start === null ? "" : `[?s :node/id "${start}"] `}(reach ${from} ${edge} ${to}${hops})`;
+  });
+
+/** A walk where a query may hold one: found, to a named node, left out, in one branch of two, before another, and in a rule. */
+const walkedArb: fc.Arbitrary<Asked> = fc
+  .tuple(walkArb, walkArb, pick(OUTLINE), fc.nat(9))
+  .map(([walk, other, tag, shape]) => {
+    const inTag = `[?n :f/sys.f.type ?tag] [?tag :node/id "${tag}"]`;
+    const where = [
+      `${walk} [?n :node/id ?id]`,
+      `${walk} [?n :node/text ?id]`,
+      `${walk} [?n :node/id "${tag}"] [?n :node/id ?id]`,
+      `${inTag} (not-join [?n] ${walk}) [?n :node/id ?id]`,
+      `[?n :node/id ?id] (not ${walk})`,
+      `(or-join [?n] (and ${walk}) (and ${other})) [?n :node/id ?id]`,
+      `${walk} (not-join [?n] ${other}) [?n :node/id ?id]`,
+      `${walk} (reach ?n :f/up ?m) [?m :node/id ?id]`,
+      `[?n :node/id ?id] (not-join [?n] [?n :node/child ?k] (not-join [?k] ${walk.replaceAll("?n", "?k")}))`,
+    ][shape];
+    if (where !== undefined) return { edn: `[:find ?id :where ${where}]`, inputs: [] };
+    return { edn: "[:find ?n :in $ % :where (led ?n)]", inputs: [`[[(led ?n) ${walk}]]`] };
+  });
+
+describe("an answer that walked", () => {
+  test.each(Object.keys(READERS))(
+    "is the answer a fresh run gives, after any edits, from an index %s",
+    async (name) => {
+      const seen = { asked: 0, runs: 0 };
+      await fc.assert(
+        fc.asyncProperty(
+          fc.array(editArb, { maxLength: 12 }),
+          fc.array(walkedArb, { minLength: 1, maxLength: 6 }),
+          fc.array(fc.array(editArb, { minLength: 1, maxLength: 3 }), {
+            minLength: 1,
+            maxLength: 8,
+          }),
+          async (before, asked, changes) => {
+            let nodes = before.reduce<KbNode[]>(edited, [node("a"), node("b"), node(TRASH)]);
+            const reader = READERS[name]?.(nodes, asked);
+            if (reader === undefined) throw new Error(`no reader ${name}`);
+            for (const each of asked) await reader.answer(each);
+            for (const edits of changes) {
+              const change = diffTx(nodes, edits.reduce(edited, nodes));
+              nodes = [...applyTx(nodes, change).values()];
+              reader.applyTx(change);
+              const fresh = reading(new GraphIndex(opened(nodes), plainOptions));
+              const start = reader.runs();
+              for (const each of asked)
+                expect({ ...each, rows: await reader.answer(each) }).toEqual({
+                  ...each,
+                  rows: await fresh.answer(each),
+                });
+              seen.asked += asked.length;
+              seen.runs += reader.runs() - start;
+            }
+          },
+        ),
+        { numRuns: 200 },
+      );
+      // The law says nothing of an index that runs every query every time.
+      expect(seen.runs).toBeLessThan(seen.asked * 0.75);
+    },
+    60_000,
+  );
 });

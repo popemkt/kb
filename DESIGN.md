@@ -3197,6 +3197,14 @@ same lane. One path to a client, whatever a node's provenance.
     node's text, a children list, a tag's members (`sys.f.type` valued at the
     tag) and a node's backlinks (`:node/mentions` valued at it) are each a
     narrowed pattern.
+  - *Walks.* A `reach` with a named node at either end is narrowed to where
+    it went: it reads the edges of that node and of each node it met less
+    than its hops away. Along any way a change adds or cuts, the first edge
+    that changed is one of these, so no other can lead the walk elsewhere. A
+    query for what is, or is not, under a node runs again when a row goes
+    there or leaves, at any depth, and not when one is made anywhere else.
+    The nodes are those the run itself met (`Walks`, `reach.ts`). With
+    neither end named, a walk reads every fact of its edge.
   - *Negative reads.* Because the set is the clauses and not what they
     found, "no node has X" (`not`, `missing?`, a constant naming a node
     that does not exist) is a pattern like any other, and the fact that
@@ -3212,16 +3220,20 @@ same lane. One path to a client, whatever a node's provenance.
     set (`rebuild`, `setDerived`) forgets every answer.
   - *Soundness.* A narrowing holds wherever it is written, since a
     conjunction has no order. `[?n :node/id ?id]` is dropped when another
-    clause of its conjunction already has `?n` as its entity: a node's id
-    comes and goes with all of its other facts. The law — after any edits, a
-    remembered answer is what a fresh run answers, errors included — is
+    clause of its conjunction already has `?n` as its entity, or as an end of
+    a walk: a node's id comes and goes with all of its other facts, and with
+    every edge that leads to it. The law — after any edits, a remembered
+    answer is what a fresh run answers, errors included — is
     `read-set.test.ts`'s property, over the builder's conditions, the
-    repository's queries and hand-written edge cases.
+    repository's queries, hand-written edge cases, and walks over an outline
+    whose tree moves.
   - *Everything.* A caller's rules (`%`), an attribute that is a variable, a
     pull of `*`, or more than `MAX_READS` clauses reads everything: any
     transaction forgets it. A query with inputs is never remembered.
   - *Bounds.* `KEPT_ANSWERS` (256) answers, least recently asked forgotten
-    first, none over `KEPT_ROWS` rows; a read set is the size of its query.
+    first, none over `KEPT_ROWS` rows; a read set is the size of its query
+    and of the walks it keeps, and a walk over `MAX_WALKED` (50,000) nodes
+    reads every fact of its edge.
     A live reader can retain its answer for the duration of the
     subscription, outside these eviction bounds, with the same read-set
     invalidation. A retained answer keeps its identity until it runs again.
@@ -3232,7 +3244,7 @@ same lane. One path to a client, whatever a node's provenance.
     A clocked answer is given again only before `holdsUntilMs`, read from the
     index's clock.
   - *Not narrowed.* A read set is derived from the query and the ids it
-    names, not from the rows a run walked: `[?n :f/sys.f.type ?t] [?t
+    names, not from the rows a run found: `[?n :f/sys.f.type ?t] [?t
     :node/text "todo"] [?n :node/text ?x]` reads every node's text, so any
     typing runs it again. `bun run bench` (`read-set.benchmark.test.ts`)
     replays a page's watched queries over seeded edits and prints runs per

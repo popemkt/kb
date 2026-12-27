@@ -628,12 +628,14 @@ or one of its fields, nothing is added, so a person can ask what went in last
 week.
 
 **What it costs.** An index runs a query again when a write touches what its
-last run read. Today a walk down the tree (`reach`) is recorded as reading
-every parent and child in the store (`packages/domain/datalog/src/read-set.ts`,
-line 161), so with the clause each new row anywhere would run every shown query
-again: about 2 to 3 ms per row for one query over 5,000 rows. So phase 5 starts
-with a commit that changes no behaviour: a walk from a named node reads that
-node and the nodes it reached. With it the same test ran nothing again.
+last run read. A walk down the tree (`reach`) used to be recorded as reading
+every parent and child in the store, so with the clause each new row anywhere
+would have run every shown query again. Phase 5 started with commits that
+change no behaviour: a walk from a named node reads that node and the nodes it
+reached (`DESIGN.md`, A run's read set). Measured with 20 subscribed queries by
+tag and status, each with the clause, over 5,000 rows and 200 in Trash: a new
+row used to run all 20 again, which took 3.5 to 8 ms on a busy machine, and now
+runs none.
 
 **Text made from the graph.** The docs templates do not only read query rows.
 They walk every node for the gaps, and find a field by its name
@@ -811,6 +813,7 @@ undone paste; and the CLI output tests against section 7.1 word for word.
 - First, alone and with no change in behaviour: the narrower read of `reach`
   (`datalog/src/read-set.ts`), held by `read-set.test.ts` with walks from a
   named node, and by a count of re-runs, since the benchmark asserts nothing.
+  Done; section 7.4 has the numbers.
 - `shownQuery` in `@kb/query`, used by `operations/src/{actions,ontology,
   view-markdown}.ts`, `operations/src/docs/docs.ts`, `chart`, `canvas`,
   `graph`, and `ui-sdk`'s query hooks; the shown nodes in `TemplateContext`
