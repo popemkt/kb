@@ -51,46 +51,55 @@ const SAMENESS = new Set([
   "identity",
 ]);
 
+/** A text a query compares an attribute with, and what compares them: a `pattern`, a `lookup` ref, or the function it calls (`=`). */
+interface Comparison {
+  readonly by: string;
+  readonly text: string;
+}
+
 /**
- * The value term of `[?e <attr> x]` or `[$src ?e <attr> x]`, and of a lookup
- * ref, `[<attr> x]`; null for any other form.
+ * The value term of `[?e <attr> x]` or `[$src ?e <attr> x]`, a pattern, and
+ * of `[<attr> x]`, a lookup ref; null for any other form.
  */
-function valueOf(form: Edn, attr: string): Edn | null {
+function valueOf(form: Edn, attr: string): { readonly by: string; readonly value: Edn } | null {
   if (form.k !== "vec") return null;
   const at = form.v.findIndex((item) => item.k === "kw" && item.v === attr);
   if (at < 0 || at > 2 || form.v.length !== at + 2) return null;
   if (at === 2 && form.v[0]?.k !== "sym") return null;
-  return form.v[at + 1] ?? null;
+  const value = form.v[at + 1];
+  return value === undefined ? null : { by: at === 0 ? "lookup" : "pattern", value };
 }
 
-/** Whether `form` is a clause that calls one of {@link SAMENESS}, `[(= a b)]` or `[(ground a) ?x]`. */
-function isSameness(form: Edn): boolean {
+/** Which of {@link SAMENESS} the clause `form` calls, as `[(= a b)]` and `[(ground a) ?x]` do; null for any other form. */
+function samenessOf(form: Edn): string | null {
   const call = form.k === "vec" ? form.v[0] : undefined;
   const fn = call?.k === "list" ? call.v[0] : undefined;
-  return fn?.k === "sym" && SAMENESS.has(fn.v);
+  return fn?.k === "sym" && SAMENESS.has(fn.v) ? fn.v : null;
 }
 
 /**
- * The texts `query` compares `attr` with by equality: `"todo"` in
+ * What `query` compares `attr` with by equality: `"todo"` in
  * `[?n <attr> "todo"]`, in a lookup ref, `[<attr> "todo"]`, and in
  * `[(= ?t "todo")]`, `[(contains? #{"todo"} ?t)]` or their like where a
  * pattern binds `?t` to `attr`. A variable is matched wherever the query
  * binds it, inside `or` and `not` too, so the answer errs towards finding.
  */
-export function textsComparedWith(query: Edn, attr: string): string[] {
-  const texts: string[] = [];
+export function comparisonsWith(query: Edn, attr: string): Comparison[] {
+  const found: Comparison[] = [];
   const bound = new Set<string>();
-  const comparisons: Edn[] = [];
+  const calls: { readonly by: string; readonly clause: Edn }[] = [];
   for (const form of formsIn(query)) {
-    const value = valueOf(form, attr);
-    if (value?.k === "str") texts.push(value.v);
-    else if (value?.k === "sym" && value.v.startsWith("?")) bound.add(value.v);
-    if (isSameness(form)) comparisons.push(form);
+    const matched = valueOf(form, attr);
+    if (matched?.value.k === "str") found.push({ by: matched.by, text: matched.value.v });
+    else if (matched?.value.k === "sym" && matched.value.v.startsWith("?"))
+      bound.add(matched.value.v);
+    const by = samenessOf(form);
+    if (by !== null) calls.push({ by, clause: form });
   }
-  for (const comparison of comparisons) {
-    const forms = [...formsIn(comparison)];
+  for (const { by, clause } of calls) {
+    const forms = [...formsIn(clause)];
     if (!forms.some((form) => form.k === "sym" && bound.has(form.v))) continue;
-    for (const form of forms) if (form.k === "str") texts.push(form.v);
+    for (const form of forms) if (form.k === "str") found.push({ by, text: form.v });
   }
-  return texts;
+  return found;
 }

@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { KbCtx, SavedQueries } from "@kb/contracts";
-import { queryForm, textsComparedWith } from "@kb/datalog";
+import { comparisonsWith, queryForm } from "@kb/datalog";
 import { SYSTEM_IDS, type KbNode, type NodeId } from "@kb/model";
 import { parseViewFilterEdn } from "@kb/views";
 import {
@@ -154,10 +154,18 @@ const findHomeBroken = Effect.fn("ext.check.findHomeBroken")(function* (
   return homeBroken;
 });
 
-/** What a query names by text: the literals it matches node text against by equality. */
+/** The comparisons with node text that name a node by it, as the rule counts them (AGENTS.md → Extensions, `ref-by-text`). */
+const NAMING: ReadonlySet<string> = new Set(["pattern", "=", "not="]);
+
+/** What a query names by text: the literals it matches node text against, by {@link NAMING}. */
 function queryTextRef(edn: string): string | undefined {
   const query = queryForm(edn);
-  const texts = query === null ? [] : textsComparedWith(query, ":node/text");
+  const texts =
+    query === null
+      ? []
+      : comparisonsWith(query, ":node/text").flatMap(({ by, text }) =>
+          NAMING.has(by) ? [text] : [],
+        );
   return texts.length === 0
     ? undefined
     : `matches node text against ${texts.map((text) => JSON.stringify(text)).join(", ")}`;

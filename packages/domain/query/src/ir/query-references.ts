@@ -4,7 +4,7 @@
  * whichever field it is: every field that holds one is a text field, so the
  * field cannot say it, as it cannot say which texts hold a `[[id]]` token.
  */
-import { formsIn, queryForm, textsComparedWith } from "@kb/datalog";
+import { comparisonsWith, formsIn, queryForm } from "@kb/datalog";
 import type { NodeId, PropValue } from "@kb/model";
 import type { ValueRefCarrier } from "../index/derived.ts";
 import { fieldOf } from "./kb-dialect.ts";
@@ -16,7 +16,7 @@ function queryReferences(value: PropValue): NodeId[] {
   const fields = [...formsIn(query)].flatMap((form) =>
     form.k === "kw" ? (fieldOf(form.v) ?? []) : [],
   );
-  return [...textsComparedWith(query, ":node/id"), ...fields];
+  return [...comparisonsWith(query, ":node/id").map(({ text }) => text), ...fields];
 }
 
 /** Every stored query as a carrier of the reference relation: what core declares. */

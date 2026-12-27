@@ -1,17 +1,17 @@
 /**
  * What a query says in so many words, read off its text. The audit's
- * `ref-by-text` finding stands on `textsComparedWith`. Red case: drop the
+ * `ref-by-text` finding stands on `comparisonsWith`. Red case: drop the
  * predicate walk, and the `=` cases below stop being found.
  */
 import { describe, expect, test } from "bun:test";
-import { formsIn, queryForm, readEdn, textsComparedWith } from "@kb/datalog";
+import { comparisonsWith, formsIn, queryForm, readEdn } from "@kb/datalog";
 
 const compared = (text: string, attr = ":node/text"): readonly string[] | null => {
   const query = queryForm(text);
-  return query === null ? null : textsComparedWith(query, attr);
+  return query === null ? null : comparisonsWith(query, attr).map((each) => each.text);
 };
 
-describe("textsComparedWith", () => {
+describe("comparisonsWith", () => {
   test("a pattern holding a literal is a comparison", () => {
     expect(compared('[:find ?n :where [?n :node/text "todo"]]')).toEqual(["todo"]);
   });
@@ -37,6 +37,20 @@ describe("textsComparedWith", () => {
     expect(id('[(identity "a") ?id]')).toEqual(["a"]);
     expect(id('[[:node/id "a"] :node/child ?n]')).toEqual(["a"]);
     expect(id('[?n :node/child [:node/id "a"]]')).toEqual(["a"]);
+  });
+
+  test("each says what compares it, so a reader can count only some", () => {
+    const query = queryForm(
+      '[:find ?n :where [?n :node/text "a"] [$ ?n :node/text "b"] [?n :node/child [:node/text "c"]] [?n :node/text ?t] [(= ?t "d")] [(contains? #{"e"} ?t)]]',
+    );
+    if (query === null) throw new Error("the text is a query");
+    expect(comparisonsWith(query, ":node/text").map(({ by, text }) => [by, text])).toEqual([
+      ["pattern", "a"],
+      ["pattern", "b"],
+      ["lookup", "c"],
+      ["=", "d"],
+      ["contains?", "e"],
+    ]);
   });
 
   test("only the attribute asked about is read", () => {
