@@ -15,13 +15,15 @@ import { SYSTEM_IDS } from "@kb/model";
 import { definePlugin } from "@kb/plugin";
 import {
   derivedWith,
+  MAIN_PANE,
+  PanePageContext,
   provideView,
   syncUiPlugins,
   ViewPoint,
   ViewSlot,
   wireToOutlineMap,
 } from "@kb/ui-sdk";
-import { NoParams, viewKey } from "@kb/views";
+import { nodePath, NoParams, viewKey } from "@kb/views";
 import {
   answersOver,
   GraphIndex,
@@ -71,7 +73,7 @@ const groupViewPlugin = definePlugin({
         ctx.contribute(
           ViewPoint,
           provideView(GROUP_VIEW, {
-            placements: ["page"],
+            placements: ["page", "inline"],
             sample: {},
             Component: () =>
               createElement(
@@ -119,10 +121,17 @@ const serve = (next: readonly DecidedEntry[] | null) => {
   for (const reader of manifestReaders) reader();
 };
 const calls: { readonly id: string; readonly input: unknown }[] = [];
+const navigated: { readonly pane: string; readonly path: string }[] = [];
 const queries = answersOver(new GraphIndex([...GRAPH], { derived: derivedWith({}) }));
 const host = testBrowserHost({
   queries: () => queries,
   viewCatalog: () => ({ keyOf: (id) => (id === GROUP_VIEW.id ? GROUP_VIEW : null) }),
+  navigatePane: (pane, path) => {
+    navigated.push({ pane, path });
+  },
+  follow: (at, target, how) => {
+    if (target.kind === "node" && how === "open") at.open?.(target.id);
+  },
   invoke: (id, input) => {
     calls.push({ id, input });
     return Promise.resolve(
@@ -161,6 +170,7 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
     calls.length = 0;
+    navigated.length = 0;
     serve(null);
   });
   afterEach(() => {
@@ -233,7 +243,7 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
     expect(container.textContent).toBe("n.other,n.trip");
   });
 
-  it("draws a node's own tags with NodeTags and omits Open in … inside that tag's own view slot", async () => {
+  it("draws a node's own tags with NodeTags, navigates in-pane, remounts on nodeId change, and hides Open in … only for the matching pane page", async () => {
     // Missing or untagged node renders nothing.
     await draw(
       createElement(
@@ -245,27 +255,62 @@ describe("kb-ext-sdk/page's graph reads and calls (component)", () => {
     );
     expect(container.querySelector("[data-tag-chip]")).toBeNull();
 
-    // Outside the tag's own view slot, the tag pill offers "Open in Group View".
+    // Outside the tag's own page, the tag pill offers "Open in Group View" and
+    // plain click follows inside the current pane through `OpenNodeContext`.
     await draw(createElement(NodeTags, { nodeId: "n.trip" }));
-    expect(container.querySelector('[aria-label="Go to tag group"]')).not.toBeNull();
+    const tripGo = container.querySelector<HTMLButtonElement>('[aria-label="Go to tag group"]');
+    const tripRemove = container.querySelector<HTMLButtonElement>("[data-tag-remove]");
+    expect(tripGo).not.toBeNull();
+    expect(tripRemove).not.toBeNull();
     expect(container.querySelector('[aria-label="Open in Group View"]')).not.toBeNull();
+    await act(async () => {
+      tripGo?.click();
+    });
+    expect(navigated).toEqual([{ pane: MAIN_PANE, path: nodePath(GROUP_TAG) }]);
 
-    // Inside Group View for n.trip, n.trip's own pill omits "Open in Group View",
-    // while a pill for a different node (n.other) still offers it.
+    // Switching nodeId replaces the Remove button instance (cancels an in-flight press).
+    await draw(createElement(NodeTags, { nodeId: "n.other" }));
+    const otherRemove = container.querySelector<HTMLButtonElement>("[data-tag-remove]");
+    expect(otherRemove).not.toBeNull();
+    expect(otherRemove).not.toBe(tripRemove);
+
+    // Full-page placement whose pane page is GROUP_VIEW for n.trip: hides "Open in Group View"
+    // on n.trip's own pill, while keeping it on a different node (n.other).
     await draw(
-      createElement(ViewSlot, {
-        view: GROUP_VIEW,
-        params: {},
-        placement: "page",
-        subject: "n.trip",
-        fallback: createElement("div"),
-      }),
+      createElement(
+        PanePageContext.Provider,
+        { value: { view: GROUP_VIEW.id, nodeId: "n.trip" } },
+        createElement(ViewSlot, {
+          view: GROUP_VIEW,
+          params: {},
+          placement: "page",
+          subject: "n.trip",
+          fallback: createElement("div"),
+        }),
+      ),
     );
     expect(container.querySelector('[data-self] [aria-label="Go to tag group"]')).not.toBeNull();
     expect(container.querySelector("[data-self] [data-tag-action]")).toBeNull();
     expect(
       container.querySelector('[data-other] [aria-label="Open in Group View"]'),
     ).not.toBeNull();
+
+    // Embedded inline placement of the exact same view and subject inside another page:
+    // keeps "Open in Group View" because navigating the pane opens it as a full page.
+    await draw(
+      createElement(
+        PanePageContext.Provider,
+        { value: { view: "outline.main", nodeId: "n.parent" } },
+        createElement(ViewSlot, {
+          view: GROUP_VIEW,
+          params: {},
+          placement: "inline",
+          subject: "n.trip",
+          fallback: createElement("div"),
+        }),
+      ),
+    );
+    expect(container.querySelector('[data-self] [aria-label="Open in Group View"]')).not.toBeNull();
   });
 
   it("calls an action through the page's invoke path, and answers its receipt", async () => {

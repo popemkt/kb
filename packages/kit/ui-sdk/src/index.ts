@@ -555,7 +555,7 @@ export {
 export { isImageFile } from "./lib/image-files";
 export { assetSrcUrl, KB_TEXT_CLASS } from "./lib/md-inline";
 export { HeldStill, prefersReducedMotion, useReducedMotion } from "./lib/motion";
-export { MAIN_PANE, PaneContext, usePane } from "./lib/pane";
+export { MAIN_PANE, PaneContext, PanePageContext, usePane } from "./lib/pane";
 export {
   type PaneReport,
   type PaneScreenPort,

@@ -75,10 +75,10 @@ function dispatchPointer(
   });
 }
 
-/** A key pressed on the document, as the canvas hears it. */
+/** A key pressed on the window, as the canvas hears it. */
 const key = (init: KeyboardEventInit) =>
   act(() => {
-    document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
   });
 
 /** A right-click on `target`; whether its menu was taken from the browser. */
@@ -275,7 +275,7 @@ describe("CanvasPage pointer interactions", () => {
     ).not.toBeNull();
 
     act(() => {
-      document.dispatchEvent(
+      window.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, code: "Space", key: " " }),
       );
     });
@@ -283,9 +283,7 @@ describe("CanvasPage pointer interactions", () => {
     dispatchPointer(pointerSurface, "pointermove", { button: 0, clientX: 140, clientY: 130 });
     dispatchPointer(pointerSurface, "pointerup", { button: 0, clientX: 140, clientY: 130 });
     act(() => {
-      document.dispatchEvent(
-        new KeyboardEvent("keyup", { bubbles: true, code: "Space", key: " " }),
-      );
+      window.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, code: "Space", key: " " }));
     });
     expect(transformLayer.getAttribute("style")).toContain("translate(80px, 70px)");
 
@@ -319,7 +317,7 @@ describe("CanvasPage pointer interactions", () => {
     });
 
     act(() => {
-      document.dispatchEvent(
+      window.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "z", metaKey: true }),
       );
     });
@@ -379,13 +377,13 @@ describe("CanvasPage pointer interactions", () => {
     expect(selected()).toEqual(["a"]);
     expect(chip()?.textContent).toContain("Ideas");
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
     });
     expect(chip()).toBeNull();
     expect(selected()).toEqual(["f"]);
 
     act(() => {
-      document.dispatchEvent(
+      window.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "G", metaKey: true, shiftKey: true }),
       );
     });
@@ -498,7 +496,7 @@ describe("CanvasPage pointer interactions", () => {
       root.render(<CanvasPage canvasId="canvas" />);
     });
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "r" }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "r" }));
     });
     const frame = present(container.querySelector('[data-card-id="f"] .group\\/card'), "frame");
     const canvasStage = present(container.querySelector("[data-canvas-stage]"), "stage contents");
@@ -894,7 +892,7 @@ describe("CanvasPage pointer interactions", () => {
     const grab = () => {
       dispatchPointer(pointerSurface, "pointermove", { buttons: 0, clientX: 60, clientY: 60 });
       act(() => {
-        document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "g" }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "g" }));
       });
       dispatchPointer(pointerSurface, "pointermove", { buttons: 0, clientX: 110, clientY: 60 });
       expect(readout()).not.toBeNull();
@@ -914,7 +912,7 @@ describe("CanvasPage pointer interactions", () => {
       expect(menu()).toBe(true);
       expect(contextMenu()).not.toBeNull();
       act(() => {
-        document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
       });
       expect(contextMenu()).toBeNull();
       await settle();

@@ -8,7 +8,6 @@ import {
   currentKeymap,
   keyChordEvent,
   hasText,
-  isTextEntry,
   keyCallOf,
   landOnce,
   menuAnchorOf,
@@ -27,7 +26,6 @@ import { HeaderButton } from "@/lib/header-button";
 import { SettingsTrigger } from "@/lib/settings-trigger";
 import { SidebarToggle } from "@/components/sidebar/sidebar-toggle";
 import { ThemeArt } from "@kb/appearance-kit";
-import { mutations } from "@/actions/mutations";
 import { fixturesForced, loadGraph } from "@/api/graph";
 import { ensureLiveConnection } from "@/api/live";
 import { Unreached } from "@/api/reach";
@@ -350,24 +348,6 @@ export function App() {
     };
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
-  }, []);
-
-  useEffect(() => {
-    // Action-level undo/redo (`Mod+Z` / `Mod+Shift+Z`) belongs to the shell's
-    // mutation stack, so any page surface (outline, extension page, read view)
-    // undoes graph writes outside text entries unless a view with its own
-    // history (e.g. Canvas) already handled the key.
-    const onUndoRedo = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.key.toLowerCase() !== "z") return;
-      if (isTextEntry(e.target)) return;
-      e.preventDefault();
-      if (e.shiftKey) void mutations.redo();
-      else void mutations.undo();
-    };
-    window.addEventListener("keydown", onUndoRedo);
-    return () => window.removeEventListener("keydown", onUndoRedo);
   }, []);
 
   return (

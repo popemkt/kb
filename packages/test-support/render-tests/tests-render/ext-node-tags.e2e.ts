@@ -6,7 +6,7 @@
 // omitting "Open in …" when the page already shows that tag's own view, a
 // locked node, a read-only system node, and a node with no tags.
 import type { APIRequestContext } from "playwright/test";
-import { LOCK_KEEPS_OPTION_IDS, SYSTEM_IDS } from "@kb/model";
+import { LOCK_KEEPS_OPTION_IDS, present, SYSTEM_IDS } from "@kb/model";
 import { expect, test } from "./harness-test.ts";
 
 test.use({ harnessOptions: { example: true } });
@@ -44,10 +44,16 @@ test("NodeTags on an extension page: click, Shift/Mod-click, remove + undo, Tab 
   });
   await ok(request, "tag.define", { id: "ent.extra", name: "extra" });
 
-  // Regular tagged node, untagged node, and locked node.
+  // Regular tagged nodes, untagged node, and locked node.
   await ok(request, "node.add", {
     id: "ent.item",
     text: "Board Item",
+    parent: ROOT,
+    tags: ["ent.board-tag", "ent.extra"],
+  });
+  await ok(request, "node.add", {
+    id: "ent.item-b",
+    text: "Board Item B",
     parent: ROOT,
     tags: ["ent.board-tag", "ent.extra"],
   });
@@ -107,7 +113,7 @@ test("NodeTags on an extension page: click, Shift/Mod-click, remove + undo, Tab 
   await extraChip.locator('[aria-label="Go to tag extra"]').click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator('[data-node-row="true"][data-node-id="ent.extra"]')).toBeVisible();
 
-  // 5. Back on the extension page: hover Remove, click to untag, and Undo restores it.
+  // 5. Back on the extension page: hover Remove, click to untag, and Undo via ⌘K Undo command restores it.
   await page.goto("/node/ent.item");
   await expect(board).toBeVisible();
   const extraRemove = extraChip.locator("[data-tag-remove]");
@@ -119,9 +125,36 @@ test("NodeTags on an extension page: click, Shift/Mod-click, remove + undo, Tab 
   await expect(extraChip).toHaveCount(0);
   await expect.poll(() => tagsOf(request, "ent.item")).toEqual(["ent.board-tag"]);
 
-  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+k");
+  const paletteInput = page.locator('[role="dialog"] input');
+  await expect(paletteInput).toBeVisible();
+  await paletteInput.fill("Undo");
+  await page
+    .getByRole("option", { name: /^Undo\b/ })
+    .first()
+    .click();
   await expect(extraChip).toBeVisible();
   await expect.poll(() => tagsOf(request, "ent.item")).toEqual(["ent.board-tag", "ent.extra"]);
+
+  // 5b. Press Remove on ent.item, switch the page to ent.item-b while the mouse
+  // is held down, then release: neither node loses its tag.
+  await page.mouse.move(8, 8);
+  await extraChip.hover();
+  await expect(extraRemove).toHaveCSS("pointer-events", "auto");
+  const removeBox = present(await extraRemove.boundingBox(), "extra remove button");
+  await page.mouse.move(removeBox.x + removeBox.width / 2, removeBox.y + removeBox.height / 2);
+  await page.mouse.down();
+  await ok(request, "ui.navigate", { node: "ent.item-b" });
+  await expect(page).toHaveURL(/\/node\/ent\.item-b$/);
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  expect(await tagsOf(request, "ent.item")).toEqual(["ent.board-tag", "ent.extra"]);
+  expect(await tagsOf(request, "ent.item-b")).toEqual(["ent.board-tag", "ent.extra"]);
+  await expect(extraRemove).toHaveCSS("pointer-events", "none");
+
+  // Return to ent.item for keyboard checks.
+  await page.goto("/node/ent.item");
+  await expect(board).toBeVisible();
 
   // 7. Tab visits Go then Remove; Enter on Go navigates, Enter on Remove untags.
   const extraGo = extraChip.locator('[aria-label="Go to tag extra"]');

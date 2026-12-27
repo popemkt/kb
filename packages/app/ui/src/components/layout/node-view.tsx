@@ -1,21 +1,14 @@
 import { useMemo, type ReactNode } from "react";
 import { Result } from "effect";
-import {
-  nodePath,
-  paramsFrom,
-  resolveNodeView,
-  type NodeParams,
-  type NodeViewTarget,
-} from "@kb/views";
+import { paramsFrom, resolveNodeView, type NodeParams, type NodeViewTarget } from "@kb/views";
 import {
   logWarn,
   NotFound,
-  OpenNodeContext,
   pageFrameOf,
+  PanePageContext,
   RoutePoint,
   schemaOf,
   useContributions,
-  usePane,
   ViewPoint,
   ViewSlot,
   ViewNotLoaded,
@@ -27,7 +20,6 @@ import {
 import { PageFrame } from "./pane-frame";
 import { usePageCatalog } from "@/lib/view-catalog";
 import { useGraphStore } from "@/stores/graph.store";
-import { useWorkspaceStore } from "@/stores/workspace.store";
 
 /**
  * `/node/<id>[/<view>]`: a node in its default view, or through one view
@@ -42,11 +34,6 @@ export function NodeViewSurface({ params }: ViewProps<NodeParams>) {
   const catalog = usePageCatalog();
   const routes = useContributions(RoutePoint);
   const views = useContributions(ViewPoint);
-  const pane = usePane();
-  const open = useMemo(
-    () => (id: string) => useWorkspaceStore.getState().navigatePane(pane, nodePath(id)),
-    [pane],
-  );
   const page = useMemo(() => {
     const target = resolveNodeView(
       params,
@@ -57,9 +44,9 @@ export function NodeViewSurface({ params }: ViewProps<NodeParams>) {
     return nodePage(params, target, routes, views);
   }, [params, catalog, schema, routes, views]);
   return (
-    <OpenNodeContext.Provider value={open}>
+    <PanePageContext.Provider value={page.panePage}>
       <PageFrame frame={page.frame}>{page.body}</PageFrame>
-    </OpenNodeContext.Provider>
+    </PanePageContext.Provider>
   );
 }
 
@@ -76,10 +63,15 @@ function nodePage(
   target: Result.Result<NodeViewTarget, string>,
   routes: Parameters<typeof pageFrameOf>[0],
   views: Parameters<typeof pageFrameOf>[1],
-): { readonly frame: ResolvedRoute["frame"]; readonly body: ReactNode } {
+): {
+  readonly frame: ResolvedRoute["frame"];
+  readonly panePage: { readonly view: string; readonly nodeId: string } | null;
+  readonly body: ReactNode;
+} {
   if (Result.isFailure(target))
     return {
       frame: "scroll",
+      panePage: null,
       body: <NotFound what="Node" id={params.node} back={{ label: "Home", path: "/" }} />,
     };
   const found = target.success;
@@ -87,6 +79,7 @@ function nodePage(
   if (found.key === null)
     return {
       frame: "scroll",
+      panePage: null,
       body:
         "broken" in found ? (
           <ViewUnavailable why={found.broken} placement="page" />
@@ -98,10 +91,12 @@ function nodePage(
   if (Result.isFailure(decoded))
     return {
       frame: "scroll",
+      panePage: null,
       body: <WorkspaceState title="This view cannot be shown" description={decoded.failure} />,
     };
   return {
     frame: pageFrameOf(routes, views, found.key, decoded.success) ?? "fixed",
+    panePage: found.viewNode === undefined ? { view: found.key.id, nodeId: params.node } : null,
     body: (
       <ViewSlot
         view={found.key}

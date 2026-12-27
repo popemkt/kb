@@ -429,7 +429,9 @@ describe("node page references", () => {
     expect(useGraphStore.getState().undoStack).toHaveLength(1);
 
     await act(async () => {
-      await browserHost().writes.undo();
+      dom.window.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", { key: "z", ctrlKey: true }),
+      );
     });
     // Back among the unlinked mentions, which stay open as they were.
     await settled(() =>
