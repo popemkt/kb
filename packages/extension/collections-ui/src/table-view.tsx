@@ -20,6 +20,8 @@ import {
   type OutlineNode,
   pressKeepsKeyboard,
   type SchemaIndex,
+  RefName,
+  refStateIn,
   resolveRowChrome,
   resolveTableColumns,
   shownNode,
@@ -36,7 +38,7 @@ import {
 } from "@kb/ui-sdk";
 import { FrameAddRow } from "./add-row";
 import { useViewBreakout } from "./breakout";
-import { fieldTypeOf, SYSTEM_IDS } from "@kb/model";
+import { fieldTypeOf, type RefState, SYSTEM_IDS } from "@kb/model";
 import {
   CALCULATION_LABELS,
   calculate,
@@ -187,6 +189,7 @@ export function TableView({
               onSort={handleHeaderSortClick}
               onResize={handleResizeStart}
               label="Name"
+              state="live"
             />
             {columns.map((col) => (
               <ColumnHead
@@ -197,6 +200,7 @@ export function TableView({
                 onSort={handleHeaderSortClick}
                 onResize={handleResizeStart}
                 label={col.label}
+                state={refStateIn(schema, col.fieldId)}
               />
             ))}
           </tr>
@@ -261,6 +265,7 @@ export function TableView({
 function ColumnHead({
   fieldId,
   label,
+  state,
   width,
   sort,
   onSort,
@@ -268,6 +273,8 @@ function ColumnHead({
 }: {
   fieldId: string;
   label: string;
+  /** Whether the field it heads is there: a frame may name one deleted since. */
+  state: RefState;
   width: number;
   sort: readonly SortSpec[];
   onSort: (fieldId: string) => void;
@@ -278,7 +285,7 @@ function ColumnHead({
       className="flex h-6 cursor-pointer items-center gap-1 hover:text-foreground"
       onClick={() => onSort(fieldId)}
     >
-      <span className="truncate">{label}</span>
+      <RefName className="truncate" name={label} state={state} />
       <SortIndicator sort={sort} fieldId={fieldId} />
     </div>
   );

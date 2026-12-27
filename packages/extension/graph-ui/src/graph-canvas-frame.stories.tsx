@@ -26,7 +26,7 @@ const nodes: LensNode[] = [
     color: TODO,
     size: 4,
     clusterKey: "todo",
-    tags: ["todo"],
+    tags: [{ id: "todo", name: "todo", state: "live" }],
     degree: 3,
   },
   {
@@ -35,7 +35,7 @@ const nodes: LensNode[] = [
     color: TODO,
     size: 4,
     clusterKey: "todo",
-    tags: ["todo"],
+    tags: [{ id: "todo", name: "todo", state: "live" }],
     degree: 1,
   },
   {
@@ -44,7 +44,7 @@ const nodes: LensNode[] = [
     color: WORK,
     size: 4,
     clusterKey: "work",
-    tags: ["work"],
+    tags: [{ id: "work", name: "work", state: "live" }],
     degree: 2,
   },
 ];

@@ -6,7 +6,7 @@
  * that must keep working: a node merely *tagged* `pinned` is not pinned.
  */
 import { describe, expect, it } from "vitest";
-import { isPinned, listPinnedNodes, pinnedRefIds, pinnedRefIdsFor } from "./pinned";
+import { isPinned, listPinnedNavItems, pinnedRefIds, pinnedRefIdsFor } from "./pinned";
 import type { NodeMap, OutlineNode } from "./types";
 import { SYSTEM_IDS } from "@kb/model";
 
@@ -43,7 +43,7 @@ describe("pinned membership", () => {
     const nodes = graph(["p1"], pin("p1", "a"), outline({ id: "a", text: "Pinned A" }));
     expect(pinnedRefIds(nodes)).toEqual(["p1"]);
     expect(isPinned(nodes, "a")).toBe(true);
-    expect(listPinnedNodes(nodes).map((n) => n.id)).toEqual(["a"]);
+    expect(listPinnedNavItems(nodes).map((n) => n.id)).toEqual(["a"]);
   });
 
   it("keeps list order — the whole reason a list beats a tag", () => {
@@ -55,7 +55,7 @@ describe("pinned membership", () => {
       outline({ id: "a", text: "beta" }),
     );
     // Neither label order nor id order: the order the children are in.
-    expect(listPinnedNodes(nodes).map((n) => n.id)).toEqual(["z", "a"]);
+    expect(listPinnedNavItems(nodes).map((n) => n.id)).toEqual(["z", "a"]);
   });
 
   it("a node merely TAGGED `pinned` is not pinned", () => {
@@ -68,11 +68,11 @@ describe("pinned membership", () => {
       id: "a",
       text: "Looks pinned",
       props: { [SYSTEM_IDS.typeField]: [{ t: "ref", v: "tag.pinned" }] },
-      tags: [{ id: "tag.pinned", name: "pinned", color: "#fff" }],
+      tags: [{ id: "tag.pinned", name: "pinned", state: "live", color: "#fff" }],
     });
     const nodes = graph([], tag, tagged);
     expect(isPinned(nodes, "a")).toBe(false);
-    expect(listPinnedNodes(nodes)).toEqual([]);
+    expect(listPinnedNavItems(nodes)).toEqual([]);
   });
 
   it("reports every row pinning a target, so unpin clears all of them", () => {
@@ -83,23 +83,26 @@ describe("pinned membership", () => {
       outline({ id: "a", text: "A" }),
     );
     expect(pinnedRefIdsFor(nodes, "a")).toEqual(["p1", "p2"]);
-    expect(listPinnedNodes(nodes).map((n) => n.id)).toEqual(["a", "a"]);
+    expect(listPinnedNavItems(nodes).map((n) => n.id)).toEqual(["a", "a"]);
   });
 
-  it("a pin whose target is gone drops out of the sidebar, not out of the graph", () => {
+  it("a pin whose target is gone keeps its row, which says so", () => {
     const nodes = graph(
       ["p1", "p2"],
-      pin("p1", "gone"),
+      pin("p1", "01KX9GH0STN0DE000000000000"),
       pin("p2", "a"),
       outline({ id: "a", text: "A" }),
     );
-    expect(listPinnedNodes(nodes).map((n) => n.id)).toEqual(["a"]);
+    expect(listPinnedNavItems(nodes)).toEqual([
+      { id: "01KX9GH0STN0DE000000000000", label: "deleted", state: "gone" },
+      { id: "a", label: "A", state: "live" },
+    ]);
     expect(pinnedRefIds(nodes)).toEqual(["p1", "p2"]);
   });
 
   it("an unseeded graph has an empty list, not a throw", () => {
     expect(pinnedRefIds(new Map())).toEqual([]);
     expect(isPinned(new Map(), "a")).toBe(false);
-    expect(listPinnedNodes(new Map())).toEqual([]);
+    expect(listPinnedNavItems(new Map())).toEqual([]);
   });
 });

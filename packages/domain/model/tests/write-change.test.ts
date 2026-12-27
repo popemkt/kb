@@ -96,6 +96,21 @@ describe("writeChange", () => {
     ]);
   });
 
+  test("what has no node is named by its id, so a reading says which", () => {
+    const GONE = "01KX9GH0STN0DE000000000000";
+    const before = node("a", "Task", {
+      props: {
+        "sys.f.old.a": [{ t: "num", v: 1 }],
+        "sys.f.old.b": [{ t: "ref", v: GONE }],
+      },
+    });
+    const { parts } = writeChange({ before, after: { ...before, props: {} } }, graph(before));
+    expect(parts.map((part) => `${part.label}: ${drawn(part)}`)).toEqual([
+      "sys.f.old.a: [-1-]",
+      `sys.f.old.b: [-${GONE}-]`,
+    ]);
+  });
+
   test("children are a part, each by id with its name", () => {
     const one = node("c1", "One");
     const two = node("c2", "Two");

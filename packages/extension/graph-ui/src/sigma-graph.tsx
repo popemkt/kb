@@ -3,6 +3,7 @@ import {
   prefersReducedMotion,
   readTiming,
   readTokenColor,
+  RefName,
   type Appearance,
 } from "@kb/ui-sdk";
 import type { LensNode } from "./graph-lens";
@@ -340,6 +341,7 @@ export function SigmaGraph(props: SigmaGraphProps) {
     refresh();
   }, [selectedNodeId, highlightIds, filterIds, traceIds, isolated, refresh]);
   const meta = hover ? nodes.find((n) => n.id === hover.id) : null;
+  const isolatedNode = nodes.find((n) => n.clusterKey === isolated);
   return (
     <div
       className="relative h-full w-full min-h-0 kb-workspace-reveal"
@@ -356,7 +358,11 @@ export function SigmaGraph(props: SigmaGraphProps) {
           onClick={() => setIsolated(null)}
         >
           Clear cluster:{" "}
-          {nodes.find((n) => n.clusterKey === isolated)?.clusterLabel ?? "Selected group"} ×
+          <RefName
+            name={isolatedNode?.clusterLabel ?? "Selected group"}
+            state={isolatedNode?.clusterState ?? "live"}
+          />{" "}
+          ×
         </button>
       ) : null}
       {hover && meta && showsHoverCard(selectedNodeId) ? (

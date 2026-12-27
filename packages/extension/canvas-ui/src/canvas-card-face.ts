@@ -45,7 +45,7 @@ import {
   CARD_BODY_STEP,
   CORNER_RADII_FALLBACKS,
   type CornerRadii,
-  bareWords,
+  barePaint,
   itemPaint,
   isPictureFile,
   pictureBox,
@@ -65,7 +65,9 @@ import {
   readTokenColor,
   toRenderableColor,
   wrapGraphLabel,
+  nodeTagColors,
   type OutlineNode,
+  type TagBadge,
 } from "@kb/ui-sdk";
 import type { ColorToken } from "@kb/contracts";
 import { nodeName } from "@kb/model";
@@ -75,7 +77,7 @@ export type CardFace =
   | {
       readonly kind: "note";
       readonly text: string;
-      readonly tags: readonly { readonly name: string; readonly color: string }[];
+      readonly tags: readonly TagBadge[];
       readonly style: ItemPaint;
     }
   | { readonly kind: "text"; readonly text: string; readonly style: ItemPaint }
@@ -102,11 +104,10 @@ export type CardFace =
       readonly picture: FacePicture;
       readonly style: ItemPaint;
     }
-  /** A card with nothing of its own to show, saying why (`bareWords`); one whose node is gone, as an error. */
+  /** A card with nothing of its own to show, saying why (`barePaint`). */
   | {
       readonly kind: "bare";
-      readonly label: string;
-      readonly gone: boolean;
+      readonly says: ReturnType<typeof barePaint>;
       readonly style: ItemPaint;
     };
 
@@ -121,23 +122,22 @@ export function cardFaceOf(
   picture: (src: string) => FacePicture,
 ): CardFace {
   const style = itemPaint(item);
-  const bare = { kind: "bare", label: bareWords(item), gone: isKbNode(item), style } as const;
+  const bare = (): CardFace => ({ kind: "bare", says: barePaint(item), style });
   if (isKbNode(item)) {
     const node = nodes.get(item.nodeId);
-    if (node === undefined) return bare;
+    if (node === undefined) return bare();
     const text = nodeName(item.nodeId, (id) => nodes.get(id)) || "Untitled";
-    const tags = node.tags.map((t) => ({ name: t.name, color: t.color }));
-    return { kind: "note", text, tags, style };
+    return { kind: "note", text, tags: node.tags, style };
   }
   if (isTextNode(item)) return { kind: "text", text: item.text, style };
   if (isShapeNode(item)) return { kind: "shape", item, label: item.label ?? "", style };
   if (isGroupNode(item)) return { kind: "group", label: item.label ?? "", style };
   if (isPathNode(item)) return { kind: "path", path: item, style };
   if (isLinkNode(item)) return { kind: "link", ...linkCard(item.url), style };
-  if (!isFileNode(item) || !isPictureFile(item.file)) return bare;
+  if (!isFileNode(item) || !isPictureFile(item.file)) return bare();
   const src = assetSrcUrl(item.file);
   const shown = picture(src);
-  return shown.state === "missing" ? bare : { kind: "image", src, picture: shown, style };
+  return shown.state === "missing" ? bare() : { kind: "image", src, picture: shown, style };
 }
 
 /** The tokens the 3D canvas is painted with, resolved to colours and pixels: its faces, and all else it draws. */
@@ -148,7 +148,6 @@ export interface CardLook {
   readonly muted: string;
   readonly faint: string;
   readonly primary: string;
-  readonly danger: string;
   /** The three axes' colours (`AXIS_TOKENS`): the gizmo's handles. */
   readonly axes: Readonly<Record<CanvasAxis, string>>;
   /** The palette's colours by id (`CANVAS_PALETTE`); an entry missing is painted as no colour. */
@@ -239,7 +238,6 @@ export function readCardLook(): CardLook {
     muted: readTokenColor(TONE_TOKENS.muted),
     faint: readTokenColor(TONE_TOKENS.faint),
     primary: readTokenColor(TONE_TOKENS.primary),
-    danger: readTokenColor("--destructive"),
     axes: {
       x: readTokenColor(AXIS_TOKENS.x),
       y: readTokenColor(AXIS_TOKENS.y),
@@ -421,10 +419,20 @@ function setFont(ctx: Ctx, face: string, size: number, weight = 400): void {
   ctx.font = `${weight} ${size}px ${face}`;
 }
 
+/** A line through `text`, set in `size` from `x` about its middle `y`, in the ink it was painted in. */
+function strike(ctx: Ctx, text: string, x: number, y: number, size: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + ctx.measureText(text).width, y);
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineWidth = Math.max(1, size / 14);
+  ctx.stroke();
+}
+
 /** Tag chips right-aligned on the first line; returns how much of the line they took. */
 function paintTags(
   ctx: Ctx,
-  tags: readonly { readonly name: string; readonly color: string }[],
+  tags: readonly TagBadge[],
   { right, top, line }: { readonly right: number; readonly top: number; readonly line: number },
   look: CardLook,
 ): number {
@@ -437,11 +445,15 @@ function paintTags(
     x -= w;
     ctx.beginPath();
     ctx.roundRect(x, top + (line - h) / 2, w, h, 6);
-    ctx.fillStyle = over(look, tag.color, 0.13);
+    // A tag that is gone has no colour left to wear (`TagBadge.color`): its chip is in the page's muted ink.
+    const gone = tag.state === "gone";
+    const ink = gone ? look.muted : tag.color;
+    ctx.fillStyle = over(look, ink, 0.13);
     ctx.fill();
-    ctx.fillStyle = tag.color;
+    ctx.fillStyle = ink;
     ctx.textBaseline = "middle";
     ctx.fillText(tag.name, x + 6, top + line / 2 + 0.5);
+    if (gone) strike(ctx, tag.name, x + 6, top + line / 2 + 0.5, size);
     x -= 4;
   }
   return right - x;
@@ -518,7 +530,7 @@ function paintNote(
     face.tags.length > 0
       ? paintTags(ctx, face.tags, { right: box.width - PAD, top: PAD, line }, look)
       : 0;
-  const tint = face.tags[0]?.color;
+  const tint = nodeTagColors(face)[0];
   ctx.beginPath();
   ctx.arc(bulletX, PAD + line / 2, 3, 0, Math.PI * 2);
   ctx.fillStyle = tint ?? over(look, look.ink, 0.45);
@@ -688,9 +700,12 @@ function paintBare(
   paintChrome(ctx, face.style, box, look, cardOutline(box, look));
   const size = look.steps["--type-label"];
   setFont(ctx, look.faces.sans, size);
-  ctx.fillStyle = face.gone ? look.danger : toneColor(look, face.style.ink.words);
-  const [line = ""] = wrapText(ctx, face.label, Math.max(20, box.width - PAD * 2), 1);
-  paintLines(ctx, [line], PAD, PAD, size * BARE_LEADING);
+  const { words, ink, state } = face.says;
+  ctx.fillStyle = toneColor(look, ink);
+  const [line = ""] = wrapText(ctx, words, Math.max(20, box.width - PAD * 2), 1);
+  const leading = size * BARE_LEADING;
+  paintLines(ctx, [line], PAD, PAD, leading);
+  if (state === "gone") strike(ctx, line, PAD, PAD + leading / 2, size);
 }
 
 /** The words a face shows, as a standing label says them; an image says none. */
@@ -706,8 +721,9 @@ export function faceWords(face: CardFace): string {
       return face.title;
     case "shape":
     case "group":
-    case "bare":
       return face.label;
+    case "bare":
+      return face.says.words;
     default:
       return "";
   }

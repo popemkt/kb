@@ -73,7 +73,7 @@ const round = (v: number) => Math.round(v * 100) / 100;
 function deadLink(link: CanvasItemLink, doc: CanvasDoc, world: CanvasWorld): string | undefined {
   if ("url" in link) return undefined;
   const node = "node" in link ? link.node : undefined;
-  if (node !== undefined && world.textOf(node) === undefined) {
+  if (node !== undefined && world.nameOf(node) === undefined) {
     return `leads to node ${node}, which is gone`;
   }
   if (link.item === undefined) return undefined;
@@ -124,7 +124,7 @@ export function lintCanvas(canvasId: string, doc: CanvasDoc, world: CanvasWorld)
     }
   }
   for (const node of doc.nodes) {
-    if (node.nodeId !== undefined && world.textOf(node.nodeId) === undefined) {
+    if (node.nodeId !== undefined && world.nameOf(node.nodeId) === undefined) {
       lints.push({
         rule: "missing-node",
         ids: [node.id],
@@ -175,7 +175,7 @@ function linkLints(canvasId: string, doc: CanvasDoc, world: CanvasWorld): Canvas
   const unreached = unreachablePages(world, canvasId).map((page) => ({
     rule: "unreachable-page" as const,
     ids: [page],
-    message: `page ${world.textOf(page) ?? page} (${page}) is reached by no link from its board`,
+    message: `page ${world.nameOf(page) ?? page} (${page}) is reached by no link from its board`,
   }));
   return [...dead, ...unreached];
 }

@@ -338,7 +338,10 @@ describe("allowed ref targets: resolution vs display", () => {
         id,
         {
           ...n,
-          tags: id === "n.root-c" ? [{ id: SYSTEM_IDS.tag, name: "tag", color: "#fff" }] : [],
+          tags:
+            id === "n.root-c"
+              ? [{ id: SYSTEM_IDS.tag, name: "tag", state: "live", color: "#fff" }]
+              : [],
         },
       ]),
     );

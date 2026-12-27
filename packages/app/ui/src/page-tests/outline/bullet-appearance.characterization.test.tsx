@@ -86,7 +86,11 @@ describe("one shape per kind", () => {
     [
       "canvas",
       "◇",
-      stubOutlineNode({ id: "n.c", text: "c", tags: [{ id: "t.c", name: "canvas", color: "" }] }),
+      stubOutlineNode({
+        id: "n.c",
+        text: "c",
+        tags: [{ id: "t.c", name: "canvas", state: "live", color: "" }],
+      }),
     ],
     [
       "ontology",
@@ -94,7 +98,7 @@ describe("one shape per kind", () => {
       stubOutlineNode({
         id: "n.o",
         text: "o",
-        tags: [{ id: "t.o", name: "ontology", color: "" }],
+        tags: [{ id: "t.o", name: "ontology", state: "live", color: "" }],
       }),
     ],
     ["media", "▣", stubOutlineNode({ id: "n.m", text: "![](assets/x.png)" })],

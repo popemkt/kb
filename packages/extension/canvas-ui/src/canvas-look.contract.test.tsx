@@ -36,7 +36,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  bareWords,
+  barePaint,
   CORNER_RADII_FALLBACKS,
   cornerRadius,
   edgeHead,
@@ -290,6 +290,16 @@ const doc: CanvasDoc = {
       height: 140,
     },
     { id: "gone", type: "kb-node", nodeId: "n.gone", x: 1100, y: 160, width: 240, height: 72 },
+    {
+      id: "gone-solid",
+      type: "kb-node",
+      nodeId: "n.gone",
+      x: 1400,
+      y: 160,
+      width: 240,
+      height: 72,
+      style: { fill: "solid" },
+    },
     { id: "plan", type: "file", file: "notes/plan.md", x: 1100, y: 260, width: 240, height: 72 },
     { id: "future", type: "x-future", x: 1100, y: 360, width: 240, height: 72 },
     // A stroke drawn by hand runs smooth through its points; a highlighter's is wide and faint.
@@ -679,11 +689,15 @@ describe("canvas look contract", () => {
       probe.dispose();
     });
 
-    it("says what a card with nothing to show is", async () => {
+    it("says what a card with nothing to show is, and strikes through one whose node is gone", async () => {
       const probe = await mount(scene);
-      for (const id of ["gone", "plan", "future"]) {
-        const item = doc.nodes.find((n) => n.id === id);
-        expect(probe.textOf(id)).toBe(item === undefined ? null : bareWords(item));
+      const bare = doc.nodes.filter((n) => ["gone", "gone-solid", "plan", "future"].includes(n.id));
+      expect(bare).toHaveLength(4);
+      for (const item of bare) {
+        const { words, ink, state } = barePaint(item);
+        const said = { words, ink: colorOf(ink), struck: state === "gone" };
+        expect(probe.bareOf(item.id), item.id).toEqual(said);
+        expect(said.struck, item.id).toBe(item.type === "kb-node");
       }
       probe.dispose();
     });

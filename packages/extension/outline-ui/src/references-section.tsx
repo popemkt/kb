@@ -7,11 +7,12 @@
  * the unlinked mentions wait behind their own. Nothing opens everything at
  * once.
  */
-import { type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import {
   nameIn,
   NodeLinkRow,
   projectedRowKey,
+  RefName,
   rowTitle,
   schemaOf,
   shownNode,
@@ -22,7 +23,7 @@ import {
   usePane,
   WORKSPACE_ROOT_ID,
 } from "@kb/ui-sdk";
-import { backlinkRows, type BacklinkRow } from "./backlinks";
+import { type BacklinkRelation, backlinkRows, type BacklinkRow } from "./backlinks";
 import { LinkedRow } from "./linked-row";
 import { relationQuery } from "./listed-query";
 import {
@@ -65,15 +66,27 @@ function summary(
   relations: readonly RelationGroup[],
   mentioned: number,
   unlinked: number,
-): string {
-  const parts = relations
-    .slice(0, RELATIONS_NAMED)
-    .map(({ label, rows }) => `${rows.length} ${label}`);
+): ReactNode {
+  const parts: ReactNode[] = relations.slice(0, RELATIONS_NAMED).map((group) => (
+    <Fragment key={group.field}>
+      {group.rows.length} <RelationWords relation={group} />
+    </Fragment>
+  ));
   if (relations.length > RELATIONS_NAMED) parts.push(`+${relations.length - RELATIONS_NAMED} more`);
   if (mentioned > 0) parts.push(`${mentioned} ${mentioned === 1 ? "mention" : "mentions"}`);
   if (parts.length > 1) parts.unshift(String(total));
   if (unlinked > 0) parts.push(`${unlinked} unlinked`);
-  return parts.join(" · ");
+  return parts.flatMap((part, at) => (at === 0 ? [part] : [" · ", part]));
+}
+
+/** A relation's words where they are drawn, its field's name in the state of the field. */
+function RelationWords({ relation }: { readonly relation: BacklinkRelation }) {
+  return (
+    <>
+      {relation.lead}
+      <RefName name={relation.name} state={relation.state} />
+    </>
+  );
 }
 
 export function ReferencesSection({ nodeId }: { nodeId: string }) {
@@ -222,7 +235,7 @@ function Relation({
   return (
     <div data-reference-relation={group.field}>
       <SectionHeading tags={group.tags} count={group.rows.length} disclosure={fold} action={action}>
-        {group.label}
+        <RelationWords relation={group} />
       </SectionHeading>
       {fold.open && (
         <RowsInSteps

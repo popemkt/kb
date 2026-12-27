@@ -264,8 +264,8 @@ describe("the tag chip's action", () => {
       root.render(
         createElement(TagChipGroup, {
           tags: [
-            { id: "sys.tag.board", name: "board", color: "" },
-            { id: "t.other", name: "other", color: "" },
+            { id: "sys.tag.board", name: "board", state: "live", color: "" },
+            { id: "t.other", name: "other", state: "live", color: "" },
           ],
           onTagClick,
           tagAction: { tag: "sys.tag.board", label: "Open in Board", icon: null, run },

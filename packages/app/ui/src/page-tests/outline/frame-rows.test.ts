@@ -337,7 +337,7 @@ describe("contextual references act as their targets in views", () => {
         f_prio: [{ t: "num", v: 2 }],
         f_due: [{ t: "str", v: "2026-11-20" }],
       }),
-      tags: [{ id: "t_task", name: "task", color: "" }],
+      tags: [{ id: "t_task", name: "task", state: "live", color: "" }],
     };
     const tB: OutlineNode = {
       ...node("t_b", "Alpha", {
@@ -346,7 +346,7 @@ describe("contextual references act as their targets in views", () => {
         f_prio: [{ t: "num", v: 1 }],
         f_due: [{ t: "str", v: "2026-11-21" }],
       }),
-      tags: [{ id: "t_task", name: "task", color: "" }],
+      tags: [{ id: "t_task", name: "task", state: "live", color: "" }],
     };
     map.set(tA.id, tA);
     map.set(tB.id, tB);

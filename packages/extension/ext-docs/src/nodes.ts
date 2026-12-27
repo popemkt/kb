@@ -1,4 +1,4 @@
-import { typeRefsOf, type KbNode, type NodeId } from "@kb/model";
+import { refName, typeRefsOf, type KbNode, type NodeId } from "@kb/model";
 import { markdownCell, renderText, type TemplateContext } from "@kb/contracts";
 
 /**
@@ -22,7 +22,7 @@ export function rowIds(rows: unknown[][]): string[] {
 
 /** A value as text: a ref as its target's text, mentions resolved. */
 function valueText(ctx: TemplateContext, value: KbNode["props"][string][number]): string {
-  if (value.t === "ref") return ctx.nodes.get(value.v)?.text ?? value.v;
+  if (value.t === "ref") return refName(value.v, (id) => ctx.nodes.get(id));
   return renderText(String(value.v), ctx);
 }
 
@@ -53,7 +53,7 @@ export function fieldLines(
     const first = node.props[fieldId]?.[0];
     const shown = first === undefined ? "" : valueText(ctx, first);
     if (shown === "") continue;
-    const name = ctx.nodes.get(fieldId)?.text ?? fieldId;
+    const name = refName(fieldId, (id) => ctx.nodes.get(id));
     lines.push(`- **${name}** — ${shown.replaceAll(/\s*\n\s*/g, " ")}`);
   }
   return lines;

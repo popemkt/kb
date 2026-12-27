@@ -85,6 +85,13 @@ export interface DrawnLook {
   } | null;
 }
 
+/** What a card with nothing of its own to show says, as drawn: its words, their colour, and whether a line runs through them. */
+interface DrawnWords {
+  readonly words: string;
+  readonly ink: string | null;
+  readonly struck: boolean;
+}
+
 /** A line item as drawn, in its box's own units: its line, and each mark it wears with its colour. */
 export interface DrawnLine {
   readonly line: readonly Point[];
@@ -104,6 +111,8 @@ export interface LookProbe {
   lineOf(id: string): DrawnLine | null;
   /** The words an item's face shows, run together in the order drawn; null when not drawn. */
   textOf(id: string): string | null;
+  /** What a card with nothing of its own to show says (`barePaint`); null when not drawn. */
+  bareOf(id: string): DrawnWords | null;
   update(next: CanvasDoc): Promise<void>;
   dispose(): void;
 }
@@ -517,6 +526,19 @@ const mount2d: Mount = async (view, scene) => {
       return { line: pathPolygon(d), marks };
     },
     textOf: (id) => card(id)?.textContent ?? null,
+    bareOf: (id) => {
+      const el = card(id);
+      const words = [...(el?.querySelectorAll<HTMLElement>("*") ?? [])].find(
+        (w) => w.style.color !== "" && w.textContent !== "",
+      );
+      if (words === undefined) return null;
+      return {
+        words: words.textContent,
+        ink: domColor(words.style.getPropertyValue(INK_PROPERTY), scene.look),
+        // The page's CSS strikes it by this mark (`tokens.css`), which a render test sees done.
+        struck: words.dataset.refState === "gone",
+      };
+    },
     paintOf: (id) => {
       const el = card(id);
       if (el === undefined) return null;
@@ -642,6 +664,19 @@ const mount3d: Mount = async (view, probed) => {
         .map((o) => (o.op === "text" ? o.text : ""))
         .join("");
     },
+    bareOf: (id) => {
+      const canvas = inspect().faceOf(id)?.canvas;
+      const ops = canvas === undefined ? [] : paintedOps(canvas);
+      const at = ops.findIndex((o) => o.op === "text");
+      const words = ops[at];
+      if (words === undefined || words.op !== "text") return null;
+      const after = ops[at + 1];
+      return {
+        words: words.text,
+        ink: hexOf(words.color),
+        struck: after?.op === "stroke" && after.points.every((p) => Math.abs(p.y - words.y) < 1),
+      };
+    },
     paintOf: (id) => {
       const face = inspect().faceOf(id);
       const item = current.nodes.find((n) => n.id === id);
@@ -703,7 +738,7 @@ function wordsSvg(el: Element): DrawnLook["words"] {
 /** `doc` exported as SVG, and parsed back into a document to read. */
 function parsedSvg(doc: CanvasDoc): Document {
   const svg = canvasSvg(doc, {
-    textOf: () => undefined,
+    nameOf: () => undefined,
     bound: (edge) => !edgeUnbound(edge, new Map()),
   });
   return new window.DOMParser().parseFromString(svg, "image/svg+xml");
@@ -736,6 +771,15 @@ export function mountSvg(scene: ProbeScene): Promise<LookProbe> {
       return { line: pathPolygon(d), marks };
     },
     textOf: (id) => item(id)?.textContent ?? null,
+    bareOf: (id) => {
+      const words = item(id)?.querySelector("[data-words]");
+      if (words === null || words === undefined) return null;
+      return {
+        words: words.textContent,
+        ink: domColor(stylePaint(words, "fill"), scene.look),
+        struck: declared(words).get("text-decoration") === "line-through",
+      };
+    },
     paintOf: (id) => {
       const el = item(id);
       if (el === null) return null;
@@ -766,7 +810,6 @@ export const PROBE_LOOK: CardLook = {
   muted: "rgb(80, 80, 80)",
   faint: "rgb(105, 105, 105)",
   primary: "rgb(190, 120, 20)",
-  danger: "rgb(200, 30, 30)",
   axes: { x: "rgb(220, 40, 40)", y: "rgb(20, 160, 70)", z: "rgb(10, 140, 180)" },
   palette: { "1": "rgb(200, 40, 40)" },
   faces: { sans: "sans-serif", serif: "serif", mono: "monospace" },

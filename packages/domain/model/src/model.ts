@@ -480,15 +480,22 @@ export function isSysPrefixed(id: string): boolean {
   return id.startsWith("sys.");
 }
 
-/** A ULID as {@link freshId} mints one: 26 Crockford base-32 characters. */
-const ULID_SHAPE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-/** A reserved id under `sys.`: dot-separated words, nothing prose has between them. */
-const SYS_SHAPE = /^sys\.[\w.-]+$/;
+/**
+ * A ULID as {@link freshId} mints one, 26 Crockford base-32 characters,
+ * alone or after the word kb puts before a node's id to name one it makes
+ * for that node (`view.<id>`).
+ */
+const ULID_SHAPE = /^(?:[a-z]+\.)*[0-9A-HJKMNP-TV-Z]{26}$/;
+/**
+ * A reserved id under `sys.`: words joined by dots, and by the `:` and the
+ * escaped `%3A` a key binding's id holds; nothing prose has between them.
+ */
+const SYS_SHAPE = /^sys\.[\w.:%-]+$/;
 const RESERVED: ReadonlySet<string> = new Set(Object.values(SYSTEM_IDS));
 
 /**
- * Whether `text` can only be a {@link NodeId}: a ULID {@link freshId} mints
- * or a `sys.` id. Asked of text that is a label as often as an id, where the
+ * Whether `text` can only be a {@link NodeId} kb mints: a ULID, alone or after
+ * a word, or a `sys.` id. Asked of text that is as often a label, where the
  * reserved ids that are words too (`pinned`, `views`) are words.
  */
 export function isPlainlyNodeId(text: string): boolean {
@@ -496,9 +503,11 @@ export function isPlainlyNodeId(text: string): boolean {
 }
 
 /**
- * Whether `text` has the shape of a {@link NodeId}: {@link isPlainlyNodeId},
- * or one of the {@link SYSTEM_IDS}. Shape only: whether such a node exists is
- * the store's to say.
+ * Whether `text` has the shape of a {@link NodeId} kb mints:
+ * {@link isPlainlyNodeId}, or one of the {@link SYSTEM_IDS}.
+ * A node may be given any other id, so what is stored as a reference is one
+ * whatever its shape; this tells an id only where text may hold either.
+ * Shape only: whether such a node exists is the store's to say.
  */
 export function isNodeIdShaped(text: string): boolean {
   return isPlainlyNodeId(text) || RESERVED.has(text);

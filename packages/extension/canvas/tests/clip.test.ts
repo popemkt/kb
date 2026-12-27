@@ -73,7 +73,7 @@ describe("a frame clips what it holds", () => {
   test("the SVG export draws a member inside a clip of its frame's reach", () => {
     const svg = canvasSvg(
       { nodes: [frame("f", 0, 0), note("in", "f"), note("free")], edges: [] },
-      { textOf: () => undefined, bound: () => true },
+      { nameOf: () => undefined, bound: () => true },
     );
     expect(svg).toContain('<clipPath id="kb-clip-0"><polygon points="');
     expect(svg).toMatch(/<g data-item-clip="" clip-path="url\(#kb-clip-0\)"><g data-card-id="in"/);

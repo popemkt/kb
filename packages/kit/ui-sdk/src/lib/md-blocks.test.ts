@@ -11,7 +11,10 @@ import { MdDocument } from "../components/md-view";
 import { documentNodes, MD_FROM_ATTR } from "./md-blocks";
 import type { RefLook } from "./md-edit";
 
-const PLAIN_INK: RefLook = { ink: () => null, name: (id, label) => label ?? id };
+const PLAIN_INK: RefLook = {
+  read: ({ id, label }) => ({ name: label ?? id, state: "live" }),
+  ink: () => null,
+};
 
 const LESSON = [
   "# TypeScript Casting & Type Assertions Deep Dive",

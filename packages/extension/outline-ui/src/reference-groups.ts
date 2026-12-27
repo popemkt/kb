@@ -1,5 +1,10 @@
 import { type SchemaIndex, type TagBadge, WORKSPACE_ROOT_ID } from "@kb/ui-sdk";
-import { type BacklinkRow, rowBreadcrumbs } from "./backlinks";
+import {
+  type BacklinkRelation,
+  type BacklinkRow,
+  relationWords,
+  rowBreadcrumbs,
+} from "./backlinks";
 import type { Crumb } from "./crumbs";
 
 /**
@@ -19,12 +24,9 @@ export interface ReferenceGroup<Row> {
 
 /**
  * References through one field: the nodes that hold this one as their
- * `field` (DESIGN-UI.md → References).
+ * `field` (DESIGN-UI.md → References), and how they relate to it.
  */
-export interface RelationGroup {
-  readonly field: string;
-  /** How they relate to the node, from its side ("as rule", "influenced by"). */
-  readonly label: string;
+export interface RelationGroup extends BacklinkRelation {
   /** The tags every row carries, which the heading says once for them all. */
   readonly tags: readonly TagBadge[];
   /** The rows, the newest edit first, each with the tags the others do not share. */
@@ -39,32 +41,33 @@ export function groupByRelation(
   rows: readonly BacklinkRow[],
   schema: SchemaIndex,
 ): RelationGroup[] {
-  const byField = new Map<string, { label: string; members: BacklinkRow[] }>();
+  const byField = new Map<string, { relation: BacklinkRelation; members: BacklinkRow[] }>();
   for (const row of rows)
-    for (const { field, label } of row.relations) {
-      const group = byField.get(field) ?? { label, members: [] };
+    for (const relation of row.relations) {
+      const group = byField.get(relation.field) ?? { relation, members: [] };
       group.members.push(row);
-      byField.set(field, group);
+      byField.set(relation.field, group);
     }
 
   const editedAt = (row: BacklinkRow) => schema.get(row.id)?.updatedAt ?? "";
-  return [...byField]
-    .map(([field, { label, members }]): RelationGroup => {
+  return [...byField.values()]
+    .map(({ relation, members }): RelationGroup => {
       const [first, ...others] = members;
       const tags = (first?.tags ?? []).filter((tag) =>
         others.every((row) => row.tags.some(({ id }) => id === tag.id)),
       );
       const shared = new Set(tags.map(({ id }) => id));
       return {
-        field,
-        label,
+        ...relation,
         tags,
         rows: members
           .map((row) => ({ ...row, tags: row.tags.filter(({ id }) => !shared.has(id)) }))
           .toSorted((a, b) => editedAt(b).localeCompare(editedAt(a)) || a.id.localeCompare(b.id)),
       };
     })
-    .toSorted((a, b) => b.rows.length - a.rows.length || a.label.localeCompare(b.label));
+    .toSorted(
+      (a, b) => b.rows.length - a.rows.length || relationWords(a).localeCompare(relationWords(b)),
+    );
 }
 
 /** The latest edit among `ids`, as the ISO stamp compares. */
