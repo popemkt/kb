@@ -592,6 +592,15 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 - **rule** — Editor first (the editor is the main human editing surface)
 - **node** — `01M5CRYMXMMZC9S8GS00CE6DFB`
 
+### GAP: a saved query file is a node only while a host serves the store
+
+- **expected** — A read answers alike with a host and without one: `kb backlinks`, `kb search` and `kb query` find a saved query file (`.kb/queries/*.edn`), and what it names, in both.
+- **current** — `savedQueryNodes` makes each file a node of the host's index (`sys.query.<name>`). A one-shot command opens the store with no such node, so it lists no saved query file among the references of what the file names.
+- **impact** — A node that only a saved query file names looks unused to a one-shot command, and used to the page. In a store that holds its queries as nodes nothing differs.
+- **closes** — The question of who refers to a node reads the files through the `SavedQueries` service in both modes, and a test asks it with and without a host.
+- **rule** — Hosts are accelerators: the store is the truth
+- **node** — `01MATZCH56CJG7BFFSXRVY3AAA`
+
 ### GAP: a seeded tag or field takes a description only with force
 
 - **expected** — A description is a setting any node takes, a seeded tag's or field's included: a person describes a family's tag and its hint shows in the tag picker, without force, and takes it back.
@@ -2115,7 +2124,7 @@ checks it. `enforcement` is honest: **`prose` means nothing checks it** —
 ### GAP: the view filter is stored in its legacy map syntax, and its text-anywhere row has no datalog form
 
 - **expected** — sys.f.view.filter holds a view's narrowing as the printed :where of its conditions (printEdn), the form sys.f.query holds, so any condition the query placement can hold the narrowing can too, and both lift and lower through one IR
-- **current** — frame.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
+- **current** — view-filter.ts reads {:field <id> :eq <v>} as field-is <id> with a label value and {:text <s>} as anywhere-contains, and writes those two back; anywhere-contains (node text or any value, a ref by its node's label) is a narrowing-only row, because the IR has no attribute variable to say any field
 - **impact** — A view's narrowing can hold only the two rows the legacy syntax spells; the narrowing placement has one row the query placement lacks
 - **closes** — An IR form for text-anywhere (an attribute-variable pattern, or a derived searchable-text attribute the index builds), then storing the narrowing as printed EDN with the legacy maps read on the way in
 - **node** — `01M5E7S398F4GM2490R3RZ3ZPP`

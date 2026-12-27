@@ -84,7 +84,8 @@ describe("a node as the wire carries it", () => {
         fc.record({ t: fc.constantFrom("str", "date", "ref"), v: fc.string() }),
         fc.record({
           t: fc.constant("num"),
-          v: fc.double({ noNaN: true, noDefaultInfinity: true }),
+          // JSON has one zero.
+          v: fc.double({ noNaN: true, noDefaultInfinity: true }).filter((n) => !Object.is(n, -0)),
         }),
         fc.record({ t: fc.constant("bool"), v: fc.boolean() }),
       ),

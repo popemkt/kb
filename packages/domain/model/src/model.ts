@@ -487,12 +487,21 @@ const SYS_SHAPE = /^sys\.[\w.-]+$/;
 const RESERVED: ReadonlySet<string> = new Set(Object.values(SYSTEM_IDS));
 
 /**
- * Whether `text` has the shape of a {@link NodeId}: a ULID {@link freshId}
- * mints, a `sys.` id, or one of the {@link SYSTEM_IDS}. Shape only: whether
- * such a node exists is the store's to say.
+ * Whether `text` can only be a {@link NodeId}: a ULID {@link freshId} mints
+ * or a `sys.` id. Asked of text that is a label as often as an id, where the
+ * reserved ids that are words too (`pinned`, `views`) are words.
+ */
+export function isPlainlyNodeId(text: string): boolean {
+  return ULID_SHAPE.test(text) || SYS_SHAPE.test(text);
+}
+
+/**
+ * Whether `text` has the shape of a {@link NodeId}: {@link isPlainlyNodeId},
+ * or one of the {@link SYSTEM_IDS}. Shape only: whether such a node exists is
+ * the store's to say.
  */
 export function isNodeIdShaped(text: string): boolean {
-  return ULID_SHAPE.test(text) || SYS_SHAPE.test(text) || RESERVED.has(text);
+  return isPlainlyNodeId(text) || RESERVED.has(text);
 }
 
 /**

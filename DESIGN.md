@@ -1192,8 +1192,8 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   field already says what its values are, and a flag that disagreed with it
   would only be refused by the write check.
 - **Refs / `:node/mentions` (the reference relationship, carrier-independent).**
-  Two things carry a reference in this model, and `:node/mentions` is emitted
-  from **both**:
+  Three things carry a reference in this model, and `:node/mentions` is emitted
+  from **each**:
   1. a wiki-link in **text** — `[[node-id|label]]` or bare `[[node-id]]`,
      read by the inline grammar, the token's one statement
      (`@kb/model`'s `inline.ts`, `refTokenAt`; `mention.ts`'s
@@ -1204,7 +1204,30 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
      holds (`nodeMentions` in `@kb/query`): a text field's value is written,
      rendered and followed exactly like node text (DESIGN-UI.md → Field
      values), so a token in it references exactly like one in node text;
-  2. a `{t:"ref"}` **prop value** — a typed field pointing at a node.
+  2. a `{t:"ref"}` **prop value** — a typed field pointing at a node;
+  3. an id written in a **stored query or a view's filter**, so a saved
+     query, a lens and a view are referrers of what they are about. A
+     `{t:"str"}` value that is one datalog query is a stored query, in
+     whichever field it is: the field that holds one is a text field, so
+     only the value can say it. A query points at each node whose id it
+     compares with `:node/id` (in a pattern, a lookup ref, or a predicate
+     that compares for equality) and at each field it reads
+     (`:f/<field id>`). A [view's filter](#view-nodes) points at its field,
+     and at the value it asks for when that can only be an id: a ULID or a
+     `sys.` id, not a label that is also one (`pinned`). Both are parsed,
+     never searched: a query's other strings, a query that does not
+     parse and a filter for words point at nothing. A node kb ships is no
+     exception: `sys.f.type` lists the queries that read a node's tags,
+     which are what a change to it would reach. A saved query file is a
+     referrer only where it is a node, under a host
+     (GAP [[01MATZCH56CJG7BFFSXRVY3AAA]]). So a query that asks what links
+     to a node is one of its own answers, with every other stored query, lens
+     and view that names the node (a view focused on it is one by its ref).
+     `kb query`, a generated page, a graph lens and an ontology give that
+     answer whole; only the outline leaves a query's own node out of the
+     results it draws under it. A query that wants none of them says so:
+     `(not [?n :f/sys.f.view _])` leaves out the view nodes and
+     `(not [?n :f/sys.f.query _])` the query nodes.
 
   Each is a **carrier** (`RefCarrier`) of the derived attribute, and the
   index reads them through one table: the derived ref attributes
@@ -1219,7 +1242,9 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   values that carry references (`refCarriers`, `ValueRefCarrier`;
   Extension families), which `derivedWith` adds to the mention entry: one
   field's values (`field`, as canvas reads its document field) or every
-  field's (no `field`, as a date carrier reads any date-typed field). The
+  field's (no `field`, as a date carrier reads any date-typed field). Core
+  declares the third kind the same way (`QUERY_CARRIER` in `@kb/query`,
+  `FILTER_CARRIER` in `@kb/views`). The
   carrier reads each value with the field it is in, the field's id and
   declared type (`ValueField`, typed by `fieldTypeOf`), because a date and
   a text are both stored as `{t:"str"}` and only the field says which. A
@@ -1255,7 +1280,7 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   `backlinksQuery` is the single owner of that EDN, and the browser reads it
   through the `@kb/queries` alias rather than keeping a copy.)
 
-  **Why both carriers, one attribute.** A ref prop _is_ a relationship. When
+  **Why one attribute for every carrier.** A ref prop _is_ a relationship. When
   only text tokens made the reference, `kb backlinks` and the UI's References
   section silently missed every prop-borne reference — a status value did not
   know its tasks, a tag did not know its instances, and a contextual reference
@@ -1267,7 +1292,8 @@ set`, MCP and the UI all replace in one write), a many-valued field gains
   therefore read from its own carrier (`collectEdges` in `@kb/graph`,
   `packages/extension/graph/src/edges.ts`, scans text tokens — `nodeMentions`,
   the same reader the index uses — children and ref props separately and
-  never queries `:node/mentions`, which would double every prop edge). The
+  never queries `:node/mentions`, which would double every prop edge); an id
+  in a query or a filter has no edge kind, so a graph draws none for it. The
   field a reference comes through is the other lens: each carrier reads a
   reference with the field whose value holds it (none for the node's own
   text or its owner), and `NodeIndex.referenceFields(node, target)` answers
@@ -1976,7 +2002,7 @@ The vocabulary is `@kb/model`'s `view-node.ts`; the plan it comes from is
   or text is `v`, or a literal whose text is), and `{:text "<s>"}` is
   `anywhere-contains` (the node's text or any value's label contains `s`,
   ignoring case), a row only the narrowing holds, as the IR cannot say "any
-  field" (GAP [[01M5E7S398F4GM2490R3RZ3ZPP]]). `@kb/views`' `frame.ts` is
+  field" (GAP [[01M5E7S398F4GM2490R3RZ3ZPP]]). `@kb/views`' `view-filter.ts` is
   the one reader and writer of the syntax, so stored filters read as they
   always did and nothing is migrated; a filter is written back in its
   canonical spelling. `frameRows` narrows in JS through the model's
@@ -2904,9 +2930,12 @@ same lane. One path to a client, whatever a node's provenance.
   one character; and a number is one however it is written (`12N`, `1.5M`,
   `0x1F`, and `3/2`, which is 1.5). What has no value here is refused by name:
   a tag (`#inst`), `##Inf`, a number with a 0 in front, and what Clojure's
-  reader adds to EDN (`'x`, `::x`, `#"x"`). A text that is not one value is
-  told what is wrong and at which line and column, in the same words on every
-  surface; the query builder's EDN tab says them while a person types.
+  reader adds to EDN (`'x`, `::x`, `#"x"`). So is a value more than 256 deep
+  in others: every text in the store is asked whether it is a query
+  ([Data model](#data-model--everything-is-a-node) → Refs), and none may cost
+  the asker its stack. A text that is not one value is told what is wrong and
+  at which line and column, in the same words on every surface; the query
+  builder's EDN tab says them while a person types.
 - **Beside its clauses**, a query says what it is given and what a row is.
   `:in` names the inputs, each once, and a query of what they bind needs no
   `:where`. One of them may be a pull's pattern, `(pull ?n ?p)`, as a list

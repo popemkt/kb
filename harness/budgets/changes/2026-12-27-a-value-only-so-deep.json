@@ -1,0 +1,7 @@
+{
+  "reason": "The EDN reader refuses a value more than 256 deep in others (DESIGN.md → Query layer, \"What is read\"), since every text in a store is now asked whether it is a query, and one nested thousands deep ran every reader of references out of stack. The reader counts how deep it is and says so. Measured: the CLI 2,491,231 to 2,491,569 bytes, the page's query worker 204,893 to 205,129.",
+  "raise": {
+    "cli-closure": { "bytes": 338 },
+    "page-eager": { "worker": 236 }
+  }
+}

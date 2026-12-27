@@ -2353,7 +2353,7 @@ asks for more (`references-section.tsx`).
 - **Mentioned in, by place.** Every other reference is under **Mentioned
   in**: a node whose own text names this one, and one that points here
   through a system field only (a canvas that places it, a tag that has the
-  field). They are grouped by place: the parent, the node whose page shows
+  field, a query or a view's filter that names it). They are grouped by place: the parent, the node whose page shows
   the reference in context (`groupByPlace`). Each place is drawn as its own
   row, and its references are drawn under it one level in, so the list reads
   as that place's outline does. The place written in most recently comes

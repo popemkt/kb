@@ -123,6 +123,7 @@ export {
   extensionNodeId,
   freshId,
   isNodeIdShaped,
+  isPlainlyNodeId,
   isSysPrefixed,
   migrationRecordId,
   migrationStateId,

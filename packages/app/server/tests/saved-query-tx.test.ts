@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { openKb, kbRuntimeLayer } from "@kb/runtime";
 import { JsonlStore } from "@kb/store-jsonl";
+import { backlinksQuery } from "@kb/query";
 import { SYSTEM_IDS, type KbNode } from "@kb/model";
 import { GraphSnapshotSchema, type KbContext, type ServerMessage } from "@kb/contracts";
 import { ingestExternalWrite, ingestSavedQueries } from "../src/server.ts";
@@ -124,6 +125,31 @@ describe("saved queries are a logged transaction", () => {
       await ingest(dir, ctx, queries);
       expect(ctx.log.head).toBe(before + 1);
       expect(txFrames(client)).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("one is among the references of what it names, as its file changes", async () => {
+    const dir = await root();
+    try {
+      const file = join(dir, ".kb", "queries", "todos.edn");
+      const ctx = await openKb(dir);
+      const queries = await adopted(dir, ctx);
+      const referrers = (id: string) =>
+        ctx.index
+          .runDatalog(backlinksQuery(id))
+          .map(([from]) => String(from))
+          .toSorted();
+      const before = referrers(SYSTEM_IDS.pinnedRoot);
+
+      await writeFile(file, text(SYSTEM_IDS.pinnedRoot));
+      await ingest(dir, ctx, queries);
+      expect(referrers(SYSTEM_IDS.pinnedRoot)).toEqual([...before, "sys.query.todos"].toSorted());
+
+      await rm(file);
+      await ingest(dir, ctx, queries);
+      expect(referrers(SYSTEM_IDS.pinnedRoot)).toEqual(before);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

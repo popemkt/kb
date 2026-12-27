@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { FileSystem } from "effect/FileSystem";
 import { KbCtx, SavedQueries } from "@kb/contracts";
+import { comparisonsWith, queryForm } from "@kb/datalog";
 import { SYSTEM_IDS, type KbNode, type NodeId } from "@kb/model";
 import { parseViewFilterEdn } from "@kb/views";
 import {
@@ -17,7 +18,6 @@ import {
 } from "./model.ts";
 import { isFile, pathInRoot } from "./repo-files.ts";
 import { findInvocationUnwired } from "./surface-invocations.ts";
-import { textMatchesOf } from "./text-matches.ts";
 
 /** GitHub's anchor for a heading: lower case, punctuation dropped (`_` and `-` kept), spaces to `-`. */
 function githubHeadingSlug(heading: string): string {
@@ -154,9 +154,18 @@ const findHomeBroken = Effect.fn("ext.check.findHomeBroken")(function* (
   return homeBroken;
 });
 
-/** What a query names by text: the literals it matches node text against by equality. */
+/** The comparisons with node text that name a node by it, as the rule counts them (AGENTS.md → Extensions, `ref-by-text`). */
+const NAMING: ReadonlySet<string> = new Set(["pattern", "=", "not="]);
+
+/** What a query names by text: the literals it matches node text against, by {@link NAMING}. */
 function queryTextRef(edn: string): string | undefined {
-  const texts = textMatchesOf(edn);
+  const query = queryForm(edn);
+  const texts =
+    query === null
+      ? []
+      : comparisonsWith(query, ":node/text").flatMap(({ by, text }) =>
+          NAMING.has(by) ? [text] : [],
+        );
   return texts.length === 0
     ? undefined
     : `matches node text against ${texts.map((text) => JSON.stringify(text)).join(", ")}`;
