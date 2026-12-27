@@ -16,6 +16,7 @@ import {
   writesOf,
   type KbNode,
   type NodeId,
+  type Provenances,
   type StoredGraph,
   type StoreTx,
 } from "@kb/model";
@@ -140,6 +141,12 @@ export interface PersistOptions {
    * for the values it held.
    */
   readonly putsBack?: "state" | readonly KbNode[];
+  /**
+   * What the commit says of where nodes were, where the plan worked it out:
+   * several calls committed as one say what each alone would (`node.batch`).
+   * Without it, the commit works it out of the transaction.
+   */
+  readonly says?: Provenances;
 }
 
 /**
@@ -344,7 +351,7 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   const write =
     options.putsBack === "state"
       ? chosen
-      : withProvenances(chosen, stored, yield* provenancesOf(chosen, stored));
+      : withProvenances(chosen, stored, options.says ?? (yield* provenancesOf(chosen, stored)));
   const commit = yield* store.commitEffect(
     write,
     { at, origin, ...callRecord(call?.invocation) },
@@ -373,8 +380,12 @@ const persistAttempt = Effect.fn("kb.persist.attempt")(function* (
   return commit;
 });
 
-/** What a plan answers: the transaction, and which of its nodes it puts back as a store held them. */
-export interface PlannedWrite {
+/**
+ * What a plan answers: the transaction, which of its nodes it puts back as a
+ * store held them, and what the commit says of it where the plan knows
+ * ({@link PersistOptions.says}).
+ */
+export interface PlannedWrite extends Pick<PersistOptions, "says"> {
   readonly upserts: readonly KbNode[];
   readonly deletes: readonly NodeId[];
   readonly putBack?: readonly KbNode[];
@@ -440,6 +451,7 @@ export const persistPlannedEffect = Effect.fn("kb.persistPlanned")(function* <
             ...options,
             expected,
             ...(putsBack === undefined ? {} : { putsBack }),
+            ...(write.says === undefined ? {} : { says: write.says }),
           }),
           write,
         ),

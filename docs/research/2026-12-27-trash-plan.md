@@ -223,6 +223,9 @@ notes under an occurrence, goes to Trash whole.
   trashed one can be restored only this way, and without `to` is refused, naming
   the root it is in.
 
+In a batch no place is chosen, for a restore as for an add: one with no place to
+go back to is refused there unless the call gives `to`.
+
 The action's message states the fact. The CLI adds the two ways out, since they
 are its commands.
 
@@ -292,7 +295,9 @@ Where: `persistAttempt` in `packages/application/operations/src/session.ts`,
 after the refusals and the seed choices, before `store.commitEffect`. There
 every path passes (an action, a batch, a merge, `kb mv`, a drag, a migration,
 `store.restore`), for the JSONL store, the SQLite store and the page's local
-copy alike. It compares the graph before and after the write.
+copy alike. It compares the graph before and after the write. A batch works it
+out for each of its calls as it plans them, so a later call reads where an
+earlier one took a node from, and hands the commit what came of it.
 
 | A node goes | Then |
 |---|---|

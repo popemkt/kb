@@ -191,13 +191,14 @@ export {
   planReturn,
   provenancesOf,
   removedBy,
+  splitProvenance,
   TRASH_FIELDS,
   trashProvenanceOf,
   trashRootOf,
   trashedIn,
   withProvenances,
 } from "./trash.ts";
-export type { JudgedWrite } from "./trash.ts";
+export type { JudgedWrite, Provenances } from "./trash.ts";
 export { descriptionOf, descriptionValueOf } from "./description.ts";
 export {
   isA,

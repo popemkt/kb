@@ -1697,8 +1697,9 @@ values.
   `persistEffect`). It compares the graph before and after the write, so an
   action, a batch, a merge of two nodes, a raw transaction and the page's own
   copy of the store say it alike, and it adds a node the write left alone where
-  only the lists around it changed. A write that names nothing in Trash is
-  committed as it is. The day is the commit's, whatever day the write gave.
+  only the lists around it changed. For a batch it is worked out call by call
+  ([Batches of writes](#batches-of-writes--nodebatch)). A write that names
+  nothing in Trash is committed as it is. The day is the commit's, whatever day the write gave.
 
   | A node goes                                           | The commit writes                                      |
   | ----------------------------------------------------- | ------------------------------------------------------ |
@@ -6524,7 +6525,9 @@ can use it to retag query results, and a script can call it through
 input is that action's own input, read by its own schema, less `force`,
 which the batch states once for the whole commit; a `node.add` names its
 `parent` (`null` for the top level), since a batch decides the place of every
-node it adds, and never asks the capture target for one. A batched `field.define` or
+node it adds, and never asks the capture target for one. For the same reason a
+`node.restore` that finds no place to go back to is refused there, unless `to`
+names one. A batched `field.define` or
 `tag.define` names its id so later calls can reference it, and is planned
 by its action's own definition planner (`fieldDefinitionInput`,
 `tagDefinitionInput`), so a tag made in a picker and the rows it tags are
@@ -6536,7 +6539,11 @@ before the next is planned, so a later call sees an
 earlier one: two moves into one parent at `position` and `position + 1` land
 in that order, and an update of a node an earlier call deleted is refused
 as `not_found`, while a delete of a node already gone deletes nothing, as
-`node.delete` does. A call finds a virtual node (a saved query, read from its
+`node.delete` does. The state takes with each call what a commit of it alone
+would say of where a node in Trash was ([What Trash is](#what-trash-is)), so
+the calls leave the nodes as they would one by one: a node a call put in Trash
+is one a later call can put back. The rules about the commit judge what the
+callers wrote, and the commit writes the rest (`PlannedWrite.says`). A call finds a virtual node (a saved query, read from its
 file) as its action does alone, so the commit refuses a batch that writes to
 one, as it refuses the action. A failure names its call (`call N:` in the
 message, `details.call`, 0-based), with the call's own message beside it

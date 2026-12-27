@@ -215,7 +215,7 @@ export function judgedWrite(tx: StoreTx, before: StoredGraph): JudgedWrite {
 }
 
 /** What the commit says of where nodes were: the {@link TRASH_FIELDS} each of them then holds, none for one that left. */
-type Provenances = ReadonlyMap<NodeId, KbNode["props"]>;
+export type Provenances = ReadonlyMap<NodeId, KbNode["props"]>;
 
 /**
  * What the commit of `tx` over `before` says of the nodes it takes over the

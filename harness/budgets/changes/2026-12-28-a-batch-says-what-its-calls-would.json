@@ -1,0 +1,8 @@
+{
+  "reason": "A batch lays over its working state what a commit of each call alone would say of where a node in Trash was, so a later call reads it, and hands the commit what came of it (node-batch.ts, session.ts; DESIGN.md → Batches of writes). It reads those values apart from a node's others and names their type, two more of the model's surface. The command and the page both run a batch.",
+  "raise": {
+    "surface": { "@kb/model": 2 },
+    "page-eager": { "bytes": 875 },
+    "cli-closure": { "bytes": 1395 }
+  }
+}
