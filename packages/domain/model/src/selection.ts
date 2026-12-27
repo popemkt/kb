@@ -4,6 +4,7 @@
  * move, a delete or an export of several rows is about. Isomorphic, so the
  * page's gestures and the domain's export pick the same rows.
  */
+import { walkUp } from "./forest.ts";
 import type { NodeId } from "./model.ts";
 
 /**
@@ -19,13 +20,7 @@ export function selectionRoots(
 ): NodeId[] {
   const chosen = new Set(ids);
   const heldAbove = (id: NodeId): boolean => {
-    const seen = new Set<NodeId>([id]);
-    let parent = parentOf(id) ?? null;
-    while (parent !== null && !seen.has(parent)) {
-      if (chosen.has(parent)) return true;
-      seen.add(parent);
-      parent = parentOf(parent) ?? null;
-    }
+    for (const above of walkUp(id, parentOf)) if (above !== id && chosen.has(above)) return true;
     return false;
   };
   return [...new Set(ids)].filter((id) => !heldAbove(id));

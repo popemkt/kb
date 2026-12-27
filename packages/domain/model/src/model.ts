@@ -340,6 +340,23 @@ export const SYSTEM_IDS = {
    */
   managedByField: "sys.f.managedBy",
   /**
+   * On a field node: its values do not keep what they name (checkbox, one).
+   * A value of a field marked so is no reference that holds a node back
+   * (DESIGN.md → Removal; `isWeakField`), such as where a node in Trash came
+   * from. It is the field's to declare, so no code lists the fields.
+   */
+  weakField: "sys.f.weak",
+  /**
+   * Trash (DESIGN.md → Removal, `trash.ts`): the node whose children are what
+   * was put there, and what each of them says of where it was: the day it
+   * went in (date), the parent it left (ref; none for the top level) and its
+   * rank there (text).
+   */
+  trash: "sys.trash",
+  trashAtField: "sys.f.trash.at",
+  trashFromField: "sys.f.trash.from",
+  trashRankField: "sys.f.trash.rank",
+  /**
    * Locks (DESIGN.md → Data model → Locks, `lock.ts`). A lock is a node of
    * `sys.tag.lock`: its holder (ref, one: an extension's node), what it
    * keeps (refs, many, to `sys.f.lock.keeps`' four children), the fields

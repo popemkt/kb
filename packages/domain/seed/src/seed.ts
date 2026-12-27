@@ -488,6 +488,36 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     // Which family manages a field is kb's wiring: tucked.
     { one: true, show: "tucked" },
   );
+  // Whether a field's values keep what they name is its owner's to say, and
+  // kb's wiring like the two above: tucked.
+  const weakField = singleField(SYSTEM_IDS.weakField, "does not keep what it names", "checkbox", {
+    show: "tucked",
+  });
+  /*
+   * Trash (DESIGN.md → Removal): the place, at the top level, and what a node
+   * put there says of where it was, which core manages. That it was under a
+   * node does not keep that node, nor does the day it went in keep the day:
+   * both weak.
+   */
+  const managedByCore: KbNode["props"] = {
+    [SYSTEM_IDS.managedByField]: [{ t: "ref", v: extensionNodeId("core") }],
+  };
+  const managedWeak: KbNode["props"] = {
+    ...managedByCore,
+    [SYSTEM_IDS.weakField]: [{ t: "bool", v: true }],
+  };
+  const trashFields = [
+    singleField(SYSTEM_IDS.trashAtField, "in Trash since", "date", { props: managedWeak }),
+    singleField(SYSTEM_IDS.trashFromField, "was under", "ref", {
+      show: "hidden",
+      props: managedWeak,
+    }),
+    singleField(SYSTEM_IDS.trashRankField, "was at", "text", {
+      show: "hidden",
+      props: managedByCore,
+    }),
+  ];
+  const trash = mk(SYSTEM_IDS.trash, "Trash");
   /*
    * Locks (DESIGN.md → Data model → Locks): a lock is a node of `sys.tag.lock`
    * naming its holder, which aspects it keeps, optional scoped fields, and an
@@ -774,6 +804,9 @@ export function systemSeedNodes(at: string = nowIso()): KbNode[] {
     extensionEnabledField,
     configuresField,
     managedByField,
+    weakField,
+    ...trashFields,
+    trash,
     lockHolderField,
     lockKeepsField,
     ...lockKeepsOptions,

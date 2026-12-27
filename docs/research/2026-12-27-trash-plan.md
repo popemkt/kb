@@ -51,7 +51,7 @@ One module owns the concept, `packages/domain/model/src/trash.ts`:
 |---|---|
 | `trashRootOf(graph, id)` | the child of `sys.trash` that `id` is, or is under; undefined when it is not in Trash |
 | `trashedIn(graph)` | the same for every node at once (id to root), walked down from `sys.trash`; the page keeps one per graph snapshot |
-| `trashProvenanceOf(graph, root)` | where a root came from and when, or that it is not known |
+| `trashProvenanceOf(root)` | where a root (the node, not its id) came from and when, or that it is not known |
 | `removedBy(tx, graph)` | every node a write takes from the person: those it deletes, and whole subtrees it moves into Trash |
 | `outOfTrash(graph, id)` | the writes that bring `id` out of Trash, root by root, for a place kb chose |
 | `trashSettingsOf(graph)` | whether Trash is on, and how many days |
@@ -66,7 +66,7 @@ One module owns the concept, `packages/domain/model/src/trash.ts`:
 
 | Id | Name shown | Type | What it is |
 |---|---|---|---|
-| `sys.trash` | Trash | node | the place. A table view over `trash.at` and `trash.from` is named by its `sys.f.views`; the view node is filed with core's other views, not under `sys.trash`, or it would be in Trash |
+| `sys.trash` | Trash | node | the place. It opens in the store's default view until phase 6 gives it a table over `trash.at` and `trash.from`: the table is the collections family's view, and core's seed names no family's view (`DESIGN.md`, View nodes) |
 | `sys.f.trash.at` | in Trash since | date | the day it was put there. A day, not a moment: kb's date fields hold only `YYYY-MM-DD` |
 | `sys.f.trash.from` | was under | ref, hidden | the parent it left. Absent while `at` is present means it was at the top level |
 | `sys.f.trash.rank` | was at | text, hidden | its order among its old siblings |
@@ -112,7 +112,8 @@ pass it.
 
 ### 2.3 One mark on a field node
 
-`sys.f.weak`, "does not keep what it names". A value of a field marked so is
+`sys.f.weak`, "does not keep what it names", a checkbox read by `isWeakField`
+(`packages/domain/model/src/field-type.ts`). A value of a field marked so is
 not counted as a reference that holds a node back. It is data on the field, so
 any family can use it, and there is no list of ids in code. It is set on
 `trash.from`, `trash.at` (a date also names its day) and the capture receipt's
@@ -769,7 +770,7 @@ lens and a view filter.
 
 ### Phase 3. The place (L)
 
-- `model/src/trash.ts`; seed `sys.trash`, its three fields and its view; the
+- `model/src/trash.ts`; seed `sys.trash` and its three fields; the
   commit step (`operations/src/session.ts`); `removedBy` in
   `model/src/{system-write,lock,seen}.ts`, `operations/src/write-refusal.ts`,
   `contract/sandbox/src/script-reach.ts`; `model/src/merge.ts` and the day in
@@ -832,6 +833,11 @@ the store benchmark within its budget.
 
 ### Phase 6. The page (L)
 
+- The table `sys.trash` opens in. The family that provides the table names it
+  for Trash in its declaration, as a family names the view a tag's nodes open
+  in, and the fold writes it as `sys.f.views` on `sys.trash`; a store that has
+  Trash already gains it on opening (the seed fills an absent slot). The view
+  node is not under `sys.trash`, or it would be in Trash.
 - The trashed look, the Trash page and sidebar row, the banner, the dialog, the
   delete key, drag, focus after a delete, undo and redo, touch words. Loaded
   on demand, inside the page-bundle budget. `DESIGN-UI.md` updated.
