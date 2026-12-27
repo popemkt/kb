@@ -573,7 +573,8 @@ Nothing was deleted · kb trash shows what is there now
 `kb search --trashed` includes what is in Trash. `kb get` on a trashed node
 adds `in Trash since 2026-12-27, from Plan for spring`. `kb query` is raw and
 hides nothing; when its rows name trashed nodes it says so on stderr:
-`2 of these are in Trash`.
+`2 of these are in Trash`. These three, and the `trashed` ids of section 7.2,
+are in no phase of section 10 yet.
 
 ### 7.2 MCP
 
@@ -614,14 +615,22 @@ each node it answers with. `shownQuery` in `@kb/query` adds it, and every
 runner that *shows* rows uses it: views, docs, ontology, charts, the graph
 lens, backlinks, the page's queries. The clause goes into the query, not a
 filter over the rows after it, because counts and sums would still count
-trashed nodes.
+trashed nodes. What stands is in `DESIGN.md`, Removal, Out of sight.
 
-`graph.query` and subscriptions stay raw: a program gets what it asks. Search
-filters before its limit. Lists read by code (pickers, pins, days) read the
-set of section 1. A name typed by a person resolves to a live node first.
+`graph.query` and subscriptions stay raw: a program gets what it asks. So does
+a check on a write, such as whether a value is one its field takes, since a
+write may name a node in Trash by its id. Search filters before its limit. A
+name typed by a person resolves to a live node first.
 
-A saved query in a form `@kb/query` cannot rewrite runs as written. Every
-query kb ships or this repository holds can be rewritten
+Lists read by code read the set of section 1, worked out once per version of
+the graph, and leave it out where the list is made, not where it is drawn. A
+scan that many lists share leaves it out for all of them: the nodes of a tag
+(`nodesOfKind`), an ontology's members, the nodes a graph draws, the threads
+on a canvas. The days themselves are not among them: a day in Trash keeps its
+place in the calendar until phase 7 says what opening it does.
+
+Text `@kb/query` cannot read as a query runs as written, for the engine to
+refuse. Every query kb ships or this repository holds can be rewritten
 (`stored-queries.test.ts` proves it).
 
 **A query about Trash is left alone.** When the query itself names `sys.trash`
@@ -653,8 +662,8 @@ resolving names, since a trashed node's name still shows.
 | days | A day, week or year in Trash keeps its key, so no second one can be made, and the family's setting still names a journal in Trash. Opening today or capturing to it restores it, and what it is under, with a notice (`outOfTrash`, section 2.5): deleting "Daily notes" and then capturing brings all of it back. Merely loading the app restores nothing |
 | routines, Google | a trashed event, calendar or account reads as removed: its copy in Google goes, and a restore publishes it again. `routines-host/src/graph.ts` reads raw rows, so it filters |
 | locations | `forget` goes through `planRemoval`; the register leaves trashed places out |
-| canvas | cards of trashed nodes stay, in the trashed look; canvas lists and comments leave them out |
-| gallery, pins, Views | leave them out; a dropped pin with no note vanishes, one with a note goes to Trash |
+| canvas | cards of trashed nodes stay, in the trashed look; canvas lists and comments leave them out (phase 5) |
+| gallery, pins, Views | leave them out (phase 5); a dropped pin with no note vanishes, one with a note goes to Trash |
 | capture | a parent named in advance that is in Trash is refused, naming it: the phone keeps the capture, and nobody would read a remark in the answer |
 | check, docs | a rule in Trash is not in `docs/rules.md` and not audited |
 | extensions, scripts | a script may trash inside its subject; a reaction that wants "trashed or restored" listens for `fields: ["sys.f.trash.at"]`, which exists today |
@@ -815,15 +824,19 @@ undone paste; and the CLI output tests against section 7.1 word for word.
   (`datalog/src/read-set.ts`), held by `read-set.test.ts` with walks from a
   named node, and by a count of re-runs, since the benchmark asserts nothing.
   Done; section 7.4 has the numbers.
-- `shownQuery` in `@kb/query`, used by `operations/src/{actions,ontology,
+- Done: `shownQuery` in `@kb/query`, used by `operations/src/{actions,ontology,
   view-markdown}.ts`, `operations/src/docs/docs.ts`, `chart`, `canvas`,
   `graph`, and `ui-sdk`'s query hooks; the shown nodes in `TemplateContext`
   (`contracts/src/template.ts`, `ext-docs/src/{nodes,rules,todos}.ts`); search
   (`query/src/index/text-search.ts`); names that prefer live nodes; the page's
-  snapshot set beside `schemaOf` (`ui-sdk/src/lib/page-graph.ts`), used by
+  snapshot set beside `schemaOf` (`ui-sdk/src/lib/schema.ts`), used by
   `refs.ts`, `palette-index.ts` and the tag and field pickers
   (`outline-ui/src/outline-steps.tsx`, `query-builder/conditions.tsx`);
-  `routines-host/src/graph.ts`, `ext-check`, `extension-impact.ts`.
+  `routines-host/src/graph.ts`, `ext-check`, `extension-impact.ts`. The other
+  lists of section 8 came with it, since each is the same reading: pins,
+  canvas lists and comments, the gallery, a day's touched nodes. The Views
+  list needs nothing: its rows are its children, and a view in Trash is not
+  one of them.
 
 *Useful alone:* what is in Trash stops turning up in results.
 *Red without it:* one test per surface with a trashed node, its child and its
@@ -849,9 +862,9 @@ package.
 
 ### Phase 7. Families, then on by default (M)
 
-- Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`, `pinned.ts`, the Views
-  list, `locations`, `capture-submit.ts`, duplicates on restoring an
-  occurrence. Last commit: unset means on.
+- Section 8: `days/src/plan.ts`, `days-ui/src/today.ts`, `locations`,
+  `capture-submit.ts`, duplicates on restoring an occurrence, a shortcut in
+  Trash that still has its key. Last commit: unset means on.
 
 *Red without it:* `days-today.test.ts` and `plan.test.ts` with a day, a week
 and the journal in Trash, `capture-target.test.ts`, the families' own suites;

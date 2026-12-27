@@ -43,7 +43,7 @@
       "kit/ui-sdk/src/lib/md-edit.ts": 2,
       "kit/ui-sdk/src/lib/page-ports.ts": 3,
       "kit/ui-sdk/src/lib/pinned-nav.test.ts": 6,
-      "kit/ui-sdk/src/lib/pinned.test.ts": 16,
+      "kit/ui-sdk/src/lib/pinned.test.ts": 13,
       "kit/ui-sdk/src/lib/plugins.ts": 1,
       "kit/ui-sdk/src/lib/refusal.test.ts": 3,
       "kit/ui-sdk/src/lib/router.ts": 1,

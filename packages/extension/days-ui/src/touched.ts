@@ -1,10 +1,10 @@
 /**
  * What a period made or edited (DESIGN-UI.md → Days): the nodes whose
  * created or updated instant falls within a day, week or year in the
- * page's zone, without the store's scaffolding.
+ * page's zone, without the store's scaffolding and what is in Trash.
  */
 import { DAYS_IDS, dayKeyAt, isDayKey, weekKey, yearKey } from "@kb/days";
-import { isScaffolding, type NodeLike } from "@kb/model";
+import { isScaffolding, trashedIn, type NodeLike } from "@kb/model";
 
 /** The most "made or edited" rows a period's page lists. */
 const MOST_TOUCHED = 30;
@@ -53,10 +53,12 @@ export function touchedIn(
   zone: string,
 ): readonly string[] {
   const scaffold = scaffoldIds(nodes);
+  const trashed = trashedIn(nodes);
   return [...nodes.values()]
     .filter(
       (node) =>
         !scaffold.has(node.id) &&
+        !trashed.has(node.id) &&
         (within(node.createdAt, key, zone) || within(node.updatedAt, key, zone)),
     )
     .toSorted((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))

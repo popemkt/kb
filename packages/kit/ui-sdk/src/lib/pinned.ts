@@ -33,6 +33,7 @@
  * field, different mechanism, same English word. Nothing here touches those.
  */
 import type { SidebarNavItem } from "../components/sidebar-row";
+import { trashedOf } from "./schema";
 import type { NodeMap, OutlineNode } from "./types";
 import { contextualTargetOf, refName, refStateOf, type RefState, SYSTEM_IDS } from "@kb/model";
 
@@ -66,14 +67,16 @@ interface PinnedNavItem extends SidebarNavItem {
 
 /**
  * Targets of the Pinned list, in list order, as the Pinned section lists
- * them. One deleted since has its row still: the pin is in the list, and a
- * section that left it out would show less than the list it is.
+ * them, but for those in Trash: the pin stays in the list, and shows again
+ * when its node is restored. One deleted for good has its row still, since
+ * nothing else says that a pin is left to take out.
  */
 export function listPinnedNavItems(nodes: NodeMap): PinnedNavItem[] {
   const nodeOf = (id: string) => nodes.get(id);
+  const trashed = trashedOf(nodes);
   return pinnedRefIds(nodes).flatMap((refId) => {
     const id = contextualTargetOf(nodeOf(refId));
-    if (id === null) return [];
+    if (id === null || trashed.has(id) || trashed.has(refId)) return [];
     return [{ id, label: refName(id, nodeOf), state: refStateOf(id, nodeOf) }];
   });
 }

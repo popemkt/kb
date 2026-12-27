@@ -93,6 +93,24 @@ describe("palette index", () => {
     expect(index.system().map(({ id }) => id)).toEqual([SYSTEM_IDS.field, SYSTEM_IDS.command]);
   });
 
+  it("offers nothing in Trash, among its nodes, its commands or the last stood at", () => {
+    const index = withRecent(
+      buildPaletteIndex([
+        { ...node(SYSTEM_IDS.trash, "Trash"), children: ["n.gone", "cmd.gone"] },
+        { ...node("n.gone", "Shelf plan"), children: ["n.under"] },
+        node("n.under", "Shelf under it"),
+        node("cmd.gone", "Shelf command", COMMAND),
+        node("n.live", "Shelf"),
+      ]),
+      ["n.gone", "n.live"],
+    );
+    expect(idsOf(index, "shelf")).toEqual(["n.live"]);
+    const lead = browsePalette(index, ["n.gone", "n.live"], []);
+    expect(lead.flatMap((row) => (row.kind === "item" ? [row.id] : []))).toEqual(["n.live"]);
+    // Trash itself is offered, to a query for it.
+    expect(idsOf(index, "trash")).toEqual([SYSTEM_IDS.trash]);
+  });
+
   it("puts the node each query means first, and has every one of them in its rows", () => {
     const index = buildPaletteIndex(NODE_NAMES.map((name, i) => node(`n.${i}`, name)));
     const places = ASKED.map(([query, means]) =>

@@ -1651,7 +1651,8 @@ and whatever names it still finds it.
 - **A program gets what it asks.** `graph.query`, a program's subscription and
   a query an action asks for its own use run as written, over every node.
 - **A list read by code leaves it out where it is made**, from one reading of
-  what is in Trash per version of the graph (`NodeIndex.trashed`). The model's
+  what is in Trash per version of the graph: `NodeIndex.trashed` for a host,
+  `trashedOf` beside the page's schema (`liveRows`, `rowsOfKind`). The model's
   scans leave it out for every caller: `nodesOfKind`, an ontology's members,
   the nodes a graph draws (`visibleNodes`), a canvas's comment threads.
 - **Search leaves it out before its limit**, so what is in Trash takes no

@@ -19,7 +19,7 @@ import {
   type GraphNode,
   type WorkflowParams,
 } from "@kb/gallery";
-import { assetSrcUrl, cn, EnumSelect, useNodes } from "@kb/ui-sdk";
+import { assetSrcUrl, cn, EnumSelect, liveRows, useNodes } from "@kb/ui-sdk";
 import { updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
 import { Tabs } from "../tabs";
@@ -385,7 +385,7 @@ const MODES: ReadonlyArray<{ readonly id: Mode; readonly label: string }> = [
 
 function Remix({ frame, from }: { readonly frame: ComposerFrame; readonly from: string | null }) {
   const nodes = useNodes();
-  const looks = useMemo(() => looksOf(nodes.values()), [nodes]);
+  const looks = useMemo(() => looksOf(liveRows(nodes)), [nodes]);
   const [mode, setMode] = useState<Mode>("mix");
   return (
     <div data-testid="gallery-remix" className="flex h-full min-h-0 flex-col">

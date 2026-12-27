@@ -126,6 +126,7 @@ const removeTag: PaletteStep = {
   label: "Remove tag",
   placeholder: "Search the tags these carry...",
   icon: <HashIcon size={12} weight="regular" />,
+  // One in Trash is listed too: it is still on the row.
   candidates: (graph) => {
     const schema = schemaOf(graph);
     const carried = tagsCarried(schema, graph.targetNodeIds);

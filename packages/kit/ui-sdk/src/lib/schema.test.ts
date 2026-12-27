@@ -3,7 +3,8 @@ import type { WireNode } from "@kb/contracts";
 import { partOfGraph, wireToOutlineMap } from "./graph-projection";
 import { isRowOpen } from "./graph-view";
 import { placeOfInstance } from "./instance-key";
-import { rowsOfKind, schemaOf, schemaOfGraph } from "./schema";
+import { liveRows, rowsOfKind, schemaOf, schemaOfGraph, trashedOf } from "./schema";
+import { WORKSPACE_ROOT_ID } from "./types";
 import { SYSTEM_IDS } from "@kb/model";
 
 const ISO = "2026-10-16T00:00:00.000Z";
@@ -109,9 +110,33 @@ describe("schemaOfGraph", () => {
   });
 });
 
-it("the rows of a kind are those whose kind slot names it", () => {
-  const typed = (id: string, field: string) =>
-    wire(id, [], { [field]: [{ t: "ref", v: SYSTEM_IDS.tag }] });
-  const schema = schemaOf({ wireNodes: [typed("t", SYSTEM_IDS.typeField), typed("n", "f.about")] });
-  expect(rowsOfKind(schema, SYSTEM_IDS.tag).map(({ id }) => id)).toEqual(["t"]);
+describe("what a list the page draws leaves out", () => {
+  const tag = { [SYSTEM_IDS.typeField]: [{ t: "ref" as const, v: SYSTEM_IDS.tag }] };
+  const schema = schemaOf({
+    wireNodes: [
+      wire(SYSTEM_IDS.trash, ["t.gone", "n.gone"]),
+      wire("t.gone", [], tag),
+      wire("t.live", [], tag),
+      wire("n.gone", ["n.under"]),
+      wire("n.under"),
+      wire("n.live"),
+      wire("n.of-tag", [], { [SYSTEM_IDS.typeField]: [{ t: "ref", v: "t.gone" }] }),
+    ],
+  });
+
+  it("is what is in Trash, read once a version, and each still a row by its id", () => {
+    expect([...trashedOf(schema)]).toEqual([
+      ["t.gone", "t.gone"],
+      ["n.gone", "n.gone"],
+      ["n.under", "n.gone"],
+    ]);
+    expect(trashedOf(schema)).toBe(trashedOf(schema));
+    expect(schema.get("n.under")?.text).toBe("n.under");
+  });
+
+  it("is no row a walk lists, and no tag or field a picker offers", () => {
+    const listed = liveRows(schema).map(({ id }) => id);
+    expect(listed).toEqual([WORKSPACE_ROOT_ID, SYSTEM_IDS.trash, "t.live", "n.live", "n.of-tag"]);
+    expect(rowsOfKind(schema, SYSTEM_IDS.tag).map(({ id }) => id)).toEqual(["t.live"]);
+  });
 });

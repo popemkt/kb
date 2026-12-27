@@ -424,9 +424,11 @@ export {
   fieldContextOf,
   type FieldContextSource,
   type SchemaIndex,
+  liveRows,
   rowsOfKind,
   schemaOf,
   schemaOfGraph,
+  trashedOf,
 } from "./lib/schema";
 export {
   DEBUG_FIELDS_STORAGE_KEY,

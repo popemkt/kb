@@ -679,7 +679,8 @@ is made at the top level, appears there. The graph, a day's touched
 nodes, a canvas's node picker and unlinked mentions read the same
 predicate, and search, ⌘K (but where [its own rule](#the-node-menu) shows
 them) and the `[[` picker leave out only `sys.*` nodes, so a tag is found
-wherever a node is. Showing fields too is taking
+wherever a node is. All of them leave out
+[what is in Trash](DESIGN.md#out-of-sight). Showing fields too is taking
 the field kind out of `isScaffolding`'s kinds, in one line.
 
 **Transient nodes replace ghost rows.** There is no permanent phantom bullet at
@@ -3008,7 +3009,9 @@ members only, and resolves its rows' tag chips against the full snapshot.
 Pinned, Canvases and Recent hold inside a scope what they hold outside it,
 and the hint to pin a node shows only when nothing is pinned anywhere. A pin
 that is no member leaves the scope as any navigation to a non-member does,
-and a canvas is a page of its own, outside every scope.
+and a canvas is a page of its own, outside every scope. A pin whose node is
+[in Trash](DESIGN.md#out-of-sight) has no row there and stays in the list, so
+it is back when the node is.
 
 **Scope never dead-ends.** Navigating to a non-member leaves the scope with a
 toast rather than silently doing nothing, and the scope chip

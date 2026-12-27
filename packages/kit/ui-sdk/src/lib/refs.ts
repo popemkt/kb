@@ -9,7 +9,7 @@ import {
   targetTagsOf,
 } from "@kb/model";
 import { allowedRefsOf } from "./field-type";
-import type { FieldContext, SchemaIndex } from "./schema";
+import { liveRows, type FieldContext, type SchemaIndex } from "./schema";
 import { orderCandidates, type PickerCandidate } from "./picker";
 import { recentPicks } from "./picker-recency";
 import { recentNodes } from "./recents";
@@ -101,12 +101,13 @@ type Holder = Pick<OutlineNode, "id" | "props">;
 
 /**
  * How many of the person's nodes hold each id `heldBy` names of them. kb's
- * own nodes (`sys.*`) are not counted: what a picker offers first is the
- * person's vocabulary, not the one kb describes itself with.
+ * own nodes (`sys.*`) are not counted, nor what is in Trash: what a picker
+ * offers first is the person's vocabulary, not the one kb describes itself
+ * with.
  */
 function usesOf(nodes: NodeMap, heldBy: (node: Holder) => Iterable<string>): Map<string, number> {
   const uses = new Map<string, number>();
-  for (const node of nodes.values()) {
+  for (const node of liveRows(nodes)) {
     if (isSysPrefixed(node.id)) continue;
     for (const id of new Set(heldBy(node))) uses.set(id, (uses.get(id) ?? 0) + 1);
   }
@@ -140,9 +141,10 @@ export function placeOf(nodes: NodeMap, id: string): string | undefined {
 }
 
 /**
- * Every node of a map as a picker candidate, in label order. Sorting is the
- * expensive half of a candidate list, and it depends on the map alone, so it
- * is derived once per map identity and shared by every picker that reads it.
+ * Every node of a map that is not in Trash as a picker candidate, in label
+ * order. Sorting is the expensive half of a candidate list, and it depends on
+ * the map alone, so it is derived once per map identity and shared by every
+ * picker that reads it.
  */
 const labelOrdered = new WeakMap<ReadonlyMap<string, OutlineNode>, readonly PickerCandidate[]>();
 
@@ -155,7 +157,7 @@ function candidatesInLabelOrder(
   // Display text), so a pick writes words, not markup, into its label.
   const nodeOf = (id: string) => nodes.get(id);
   const place = (id: string) => placeOf(nodes, id);
-  const all = Array.from(nodes.values(), (n) => ({
+  const all = liveRows(nodes).map((n) => ({
     id: n.id,
     label: nodeName(n.id, nodeOf),
     hint: descriptionOf(n),

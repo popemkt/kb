@@ -30,6 +30,7 @@ import { localIdOf } from "@kb/views";
 import {
   cn,
   familyViews,
+  liveRows,
   navigate,
   useContributions,
   useNarrowViewport,
@@ -56,8 +57,8 @@ function saveIntoOf(node: (id: string) => GraphNode | undefined): string | null 
 
 function useFrame(): ComposerFrame {
   const nodes = useNodes();
-  const library = useMemo(() => libraryOf(nodes.values()), [nodes]);
-  const sources = useMemo(() => imageSourcesOf(nodes.values()), [nodes]);
+  const library = useMemo(() => libraryOf(liveRows(nodes)), [nodes]);
+  const sources = useMemo(() => imageSourcesOf(liveRows(nodes)), [nodes]);
   const model = useContributions(ComposerModelPoint)[0]?.value ?? null;
   const board = useContributions(MoodboardPoint)[0]?.value ?? null;
   return useMemo(() => {
@@ -121,7 +122,7 @@ function Chooser({
   readonly frame: ComposerFrame;
 }) {
   const nodes = useNodes();
-  const looks = useMemo(() => looksOf(nodes.values()), [nodes]);
+  const looks = useMemo(() => looksOf(liveRows(nodes)), [nodes]);
   const last = lastWorkflow();
   // The last way in is offered first, and large, with the family's leading ones.
   const leading = new Set([

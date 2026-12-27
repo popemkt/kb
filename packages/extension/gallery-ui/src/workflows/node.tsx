@@ -10,7 +10,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { lookOf, looksOf, nameOf, type GraphNode, type WorkflowParams } from "@kb/gallery";
 import { refName } from "@kb/model";
-import { navigate, useNodes } from "@kb/ui-sdk";
+import { liveRows, navigate, useNodes } from "@kb/ui-sdk";
 import { nodePath } from "@kb/views";
 import { openLook, updateDraft, useDraft } from "../draft";
 import { useComposer, type ComposerFrame } from "../frame";
@@ -44,7 +44,7 @@ function NodeSearch({
   const nodes = useNodes();
   const [text, setText] = useState("");
   const query = useDeferredValue(text);
-  const found = useMemo(() => findNodes(nodes.values(), query), [nodes, query]);
+  const found = useMemo(() => findNodes(liveRows(nodes), query), [nodes, query]);
   return (
     <section className="flex flex-col gap-2">
       <span className={HEADING}>What is the look for?</span>
@@ -95,7 +95,7 @@ function ForNode({
 }) {
   const nodes = useNodes();
   const looks = useMemo(
-    () => looksFor(looksOf(nodes.values()), node.id, frame.node),
+    () => looksFor(looksOf(liveRows(nodes)), node.id, frame.node),
     [nodes, node.id, frame.node],
   );
   const words = seedOf(node, frame.node).split("\n");

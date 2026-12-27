@@ -22,7 +22,7 @@
  * a story — is its own schema ({@link schemaOfGraph}).
  */
 import type { WireNode } from "@kb/contracts";
-import { typeRefsOf } from "@kb/model";
+import { trashedIn, typeRefsOf } from "@kb/model";
 import type { QueryAnswers } from "./replica-queries";
 import { GraphProjection, isPartialProjection } from "./graph-projection";
 import { graphRowsOf, type GraphRows } from "./graph-rows";
@@ -81,9 +81,34 @@ export function schemaOfGraph(graph: ReadonlyMap<string, OutlineNode>): SchemaIn
   return graphRowsOf(graph) as unknown as SchemaIndex;
 }
 
-/** The rows of `schema` whose kind slot names `kind`: a picker's tags (`sys.tag`) or fields (`sys.field`). */
+const trashedByRows = new WeakMap<ReadonlyMap<string, OutlineNode>, ReadonlyMap<string, string>>();
+
+/**
+ * Every node of `nodes` that is in Trash, each with its root (`trashedIn`),
+ * read once a version. A list code draws leaves them out, as the page's
+ * queries do by themselves (DESIGN.md → Removal → Out of sight).
+ */
+export function trashedOf(nodes: ReadonlyMap<string, OutlineNode>): ReadonlyMap<string, string> {
+  let trashed = trashedByRows.get(nodes);
+  if (trashed === undefined) {
+    trashed = trashedIn(nodes);
+    trashedByRows.set(nodes, trashed);
+  }
+  return trashed;
+}
+
+/** The rows of `nodes` that are not in Trash: what a list that walks them all is of. */
+export function liveRows(nodes: ReadonlyMap<string, OutlineNode>): readonly OutlineNode[] {
+  const trashed = trashedOf(nodes);
+  return [...nodes.values()].filter((row) => !trashed.has(row.id));
+}
+
+/** The rows of `schema` whose kind slot names `kind`, but for those in Trash: a picker's tags (`sys.tag`) or fields (`sys.field`). */
 export function rowsOfKind(schema: SchemaIndex, kind: string): readonly OutlineNode[] {
-  return schema.naming(kind).filter((row) => typeRefsOf(row).includes(kind));
+  const trashed = trashedOf(schema);
+  return schema
+    .naming(kind)
+    .filter((row) => typeRefsOf(row).includes(kind) && !trashed.has(row.id));
 }
 
 /**

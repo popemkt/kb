@@ -12,6 +12,7 @@ import {
   nodeTitleOf,
   plainWords,
   SYSTEM_IDS,
+  trashedIn,
   type ViewHostOf,
   viewHostsOf,
 } from "@kb/model";
@@ -25,7 +26,7 @@ import {
   schemaZoomKind,
 } from "@kb/ui-sdk";
 
-/** What the palette offers: commands, then every other node. */
+/** What the palette offers, which is nothing in Trash: commands, then every other node. */
 export interface PaletteIndex {
   /** The commands of the node the palette acts on, in its menu's order (`withNodeCommands`). */
   readonly nodeCommands: readonly PickerCandidate[];
@@ -38,7 +39,7 @@ export interface PaletteIndex {
   readonly nodes: () => readonly PickerCandidate[];
   /** kb's own nodes (`sys.*`): offered to a query for one, or that nothing else answers. */
   readonly system: () => readonly PickerCandidate[];
-  /** Node `id` as it is offered, or null when the graph holds none. */
+  /** Node `id` as it is offered, or null when the palette offers none. */
   readonly node: (id: string) => PickerCandidate | null;
 }
 
@@ -68,7 +69,9 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
   const commands: WireNode[] = [];
   const own: WireNode[] = [];
   const system: WireNode[] = [];
+  const trashed = trashedIn(byId);
   for (const node of nodes) {
+    if (trashed.has(node.id)) continue;
     if (!isCommandNode(node)) (isSysPrefixed(node.id) ? system : own).push(node);
     else if (node.props[SHORTCUT_IDS.commandContext] === undefined) commands.push(node);
   }
@@ -96,7 +99,7 @@ export function buildPaletteIndex(nodes: readonly WireNode[]): PaletteIndex {
     system: listed(system),
     node: (id) => {
       const node = nodeOf(id);
-      return node === undefined ? null : offered(node);
+      return node === undefined || trashed.has(id) ? null : offered(node);
     },
   };
 }
