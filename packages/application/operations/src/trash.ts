@@ -50,6 +50,7 @@ export const nodeRestoreDef = {
     "that is in Trash comes out alone only with to. node.delete does not go through Trash, so " +
     "what it deleted cannot be restored here.",
   mode: { kind: "write" } as const,
+  places: "to",
   inputSchema: z.object({
     id: z.string(),
     to: z

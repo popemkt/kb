@@ -68,6 +68,7 @@ export const nodeAddDef = {
   mode: { kind: "write" } as const,
   targets: ["parent"],
   mints: "id",
+  places: "parent",
   inputSchema: z.object({
     text: z.string(),
     props: z.array(PropInputSchema).optional(),

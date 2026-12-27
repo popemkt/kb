@@ -72,6 +72,10 @@ implementation modules under `packages/app/server/src/` split by concern:
   When an action declares `mints`, the page takes the final id or ids from
   that key in the local receipt and sends them in the same input key. The
   server therefore commits the identities the page already shows.
+  When it declares `places`, the input that names where a node goes, and a
+  call omits it, the page sends the place its capture target answered there,
+  so the server puts the node where the page shows it
+  ([Days](./DESIGN.md#days)).
 - **Change flow**: server fs-watches `.kb/` (catches CLI/MCP/agent writes
   too) → reloads nodes → applies what moved to its index → broadcasts node-level
   deltas on WS → the client applies deltas → open queries re-run.

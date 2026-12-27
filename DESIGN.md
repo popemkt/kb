@@ -8008,17 +8008,18 @@ is optional and on by default. Its browser half is DESIGN-UI.md →
   just after the person's midnight lands in the person's yesterday.
 - **Captures land in today.** Where a node made with no chosen place goes
   is the role `ui.capture-target` ([Provider roles](#provider-roles)), on
-  the page and the registry alike: the page's captures and every
+  the page and the registry alike: the page's captures, every
   `node.add` or `node.addTree` that omits its parent, from `kb add`, MCP or
-  a script. Core owns it, and core's default answers the top level. The
+  a script, and a [`node.restore`](#taking-a-node-out-of-trash--noderestore)
+  of a node with no place to go back to. Core owns it, and core's default answers the top level. The
   days manifest claims a replacement at priority 50 that answers today's
   node: on the page in the page's day, and on the registry in the store's
   (`captureToday`), planning the day and whatever is missing above it into
-  the add's own transaction. A `node.add` with no parent run in a tab (a
+  the add's own transaction. Any of these run in a tab (by a
   WebMCP tool, a script) commits locally under the page's day and pushes
-  the place the page's capture target chose, as context it filled
-  (`asFilled`), so the server commits it under the same day and nothing
-  moves when the tab's day and the store's differ
+  the place the page's capture target chose, in the input its action
+  declares for one (`places`), so the server commits it under the same day
+  and nothing moves when the tab's day and the store's differ
   (`capture-zones.scenario.test.ts`); from `kb` or MCP it lands in the
   store's day. If
   days fails, the role's recovery demotes it and core's default answers.
@@ -8722,8 +8723,8 @@ page's key (`CaptureTargetService`) answers the page's own captures, and
 the registry's (`CapturePlannerService`) answers a write that omits its
 parent. The registry's is its first live server role. Given the store's
 nodes, it answers a place and what that place needs made first, and
-`node.add` and `node.addTree` commit both with the node in one transaction,
-with the place out of Trash first ([Removal](#removal)).
+`node.add`, `node.addTree` and `node.restore` commit both with the node in one
+transaction, with the place out of Trash first ([Removal](#removal)).
 A handler reaches it through the `CaptureTarget` service, which each
 runtime gives at the invoke tip (the registry's role on the server, the
 page's in a tab), so `kb add`, an MCP tool call and a script land where the

@@ -338,6 +338,15 @@ export interface ActionDefinition<
    * never inferred.
    */
   mints?: string;
+  /**
+   * The key of its input that names the parent a call puts its node under,
+   * null being the top level: a call that omits it may have the capture
+   * target asked for one ({@link CaptureTarget}). A write the page commits
+   * first is pushed with the place the page's capture target answered there,
+   * so the server puts the node where the page shows it (DESIGN-UI.md →
+   * Mutations). Declared by the action, never inferred.
+   */
+  places?: string;
   inputSchema: TIn;
   outputSchema: TOut;
   /**
