@@ -124,7 +124,7 @@ const SURFACES: LockWritePathSurfaces = {
       });
       return { ok: true };
     } catch (err) {
-      if (err instanceof KbClientError) return { ok: false, code: err.code };
+      if (err instanceof KbClientError) return { ok: false, code: err.code, message: err.message };
       throw err;
     } finally {
       await client.close();
@@ -134,10 +134,18 @@ const SURFACES: LockWritePathSurfaces = {
   async syncRoutines(root, nodeId) {
     const ctx = await openKb(root);
     try {
+      let writeReceipt: ActionReceipt | undefined;
       const host: UiHostService = {
         root,
         invoke: (invocation) =>
-          invokeReceiptEffect(ctx, invocation).pipe(Effect.provide(kbRuntimeLayer(ctx))),
+          invokeReceiptEffect(ctx, invocation).pipe(
+            Effect.tap((receipt) =>
+              Effect.sync(() => {
+                if (invocation.id === "node.update") writeReceipt = receipt;
+              }),
+            ),
+            Effect.provide(kbRuntimeLayer(ctx)),
+          ),
       };
       const routines = makeRoutineHost(host);
       const ok = await Effect.runPromise(
@@ -153,7 +161,7 @@ const SURFACES: LockWritePathSurfaces = {
             Effect.orElseSucceed(() => false),
           ),
       );
-      return { ok };
+      return { ok, ...(writeReceipt === undefined ? {} : { receipt: writeReceipt }) };
     } finally {
       await Effect.runPromise(ctx.store.closeEffect);
     }
