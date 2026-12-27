@@ -38,8 +38,8 @@ import {
   nodeDeleteDef,
   nodeUpdateDef,
   planMissingFields,
+  planNodeDelete,
   planNodeUpdate,
-  planRemoval,
   tagDefineDef,
   tagDefinitionInput,
 } from "./actions.ts";
@@ -173,7 +173,7 @@ const planCall = Effect.fn("node.batch.call")(function* (
   }
   if (call.action === "node.delete") {
     const { id } = call.input;
-    return { id, write: planRemoval(stored, id, nodeOf(id), at) };
+    return { id, write: planNodeDelete(stored, id, at, nodeOf) };
   }
   if (call.action === "node.restore") {
     return { id: call.input.id, write: yield* planRestore(stored, call.input, at) };

@@ -9,7 +9,9 @@
  * Sibling ranks). Pinning is the home store's Pinned list, as for any node.
  */
 import {
+  IndexedNodes,
   nodeName,
+  planRemoval,
   SYSTEM_IDS,
   seededField,
   seededTag,
@@ -177,9 +179,9 @@ export function registerWrites(
 }
 
 /**
- * What forgetting the location `id` writes: the node deleted, with the list
- * entry and any Pinned reference to it, or null when `id` is no location.
- * The directory it names is never touched.
+ * What forgetting the location `id` writes: its removal (`planRemoval`), and
+ * that of each row of the Pinned list that shows it; null when `id` is no
+ * location. The directory it names is never touched.
  */
 export function forgetWrites(
   nodes: readonly KbNode[],
@@ -193,13 +195,12 @@ export function forgetWrites(
     const target = byId.get(refId)?.props[SYSTEM_IDS.refTargetField]?.[0];
     return target?.t === "ref" && target.v === id;
   });
-  const gone = new Set([id, ...pins]);
-  const upserts = [LOCATION_IDS.list, SYSTEM_IDS.pinnedRoot].flatMap((parentId) => {
-    const parent = byId.get(parentId);
-    if (parent === undefined || !parent.children.some((child) => gone.has(child))) return [];
-    return [
-      { ...parent, children: parent.children.filter((child) => !gone.has(child)), updatedAt: at },
-    ];
-  });
-  return { id, upserts, deletes: [...gone] };
+  const graph = IndexedNodes.of(nodes);
+  const removals = [id, ...pins].map((one) => planRemoval(graph, one, at));
+  const written = new Set(removals.flatMap((removal) => removal.written));
+  return {
+    id,
+    upserts: [...written].flatMap((one) => graph.get(one) ?? []),
+    deletes: removals.flatMap((removal) => removal.deletes),
+  };
 }

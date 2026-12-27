@@ -23,8 +23,6 @@ import {
   domainError,
   fieldsInOrder,
   freshId,
-  rankForInsert,
-  type RankSlot,
   type IndexedNodes,
   isUnder,
   resolveFieldIn,
@@ -37,6 +35,8 @@ import {
   syncDomain,
   planNodeAdd,
   planNodeMove,
+  planRemoval,
+  type Removal,
   isSysPrefixed,
   type NodeGraph,
   type StoredGraph,
@@ -327,27 +327,6 @@ function cloneNode(n: KbNode): KbNode {
   };
 }
 
-function detachFromParents(stored: StoredGraph, childId: NodeId, at: string): KbNode[] {
-  return stored.parentsOf(childId).map((parent) => {
-    const c = cloneNode(parent);
-    c.children = c.children.filter((id) => id !== childId);
-    c.updatedAt = at;
-    return c;
-  });
-}
-
-/** The id of `node`, then those of everything under it. */
-function subtreeIds(stored: StoredGraph, node: KbNode): NodeId[] {
-  const ids = new Set([node.id]);
-  const open = [...node.children];
-  for (let id = open.pop(); id !== undefined; id = open.pop()) {
-    if (ids.has(id)) continue;
-    ids.add(id);
-    open.push(...(stored.get(id)?.children ?? []));
-  }
-  return [...ids];
-}
-
 /** What `node` holds, its fields in the order fields are listed in (`fieldsInOrder`). */
 function propsInOrder(ctx: KbContext<NodeIndex>, node: KbNode): KbNode["props"] {
   return Object.fromEntries(
@@ -471,28 +450,23 @@ export interface PlannedNodeWrite {
   readonly deletes: NodeId[];
 }
 
-/** What a removal writes, and what became of the node: `absent` when there was none. */
-type Removal = PlannedNodeWrite & Pick<z.infer<typeof nodeDeleteDef.outputSchema>, "outcome">;
-
 /**
- * What taking `id` out of `stored` writes, stated once for every action that
- * does (`node.delete`, a batch of it, and the node a `node.merge` takes in):
- * its node goes with everything under it, and every list that names it lets
- * go of it. `node` is given as it stands when it goes, since a merge has
- * given its children away by then. Without one there is nothing to delete,
- * and a list that still names it (a hand edit's) is mended.
+ * What one `node.delete` writes over `stored`, stated once for the action and
+ * a batch of it (`node.batch`): the removal ({@link planRemoval}) of the node
+ * `nodeOf` reads, and what became of it.
  */
-export function planRemoval(
+export function planNodeDelete(
   stored: StoredGraph,
   id: NodeId,
-  node: KbNode | undefined,
   at: string,
-): Removal {
-  return {
-    outcome: node === undefined ? "absent" : "deleted",
-    upserts: detachFromParents(stored, id, at),
-    deletes: node === undefined ? [] : subtreeIds(stored, node),
-  };
+  nodeOf: (id: NodeId) => KbNode | undefined,
+): PlannedNodeWrite & Pick<Removal, "outcome"> {
+  const { graph, upserts } = placedGraph(stored, []);
+  // A node that is not stored is put, so the commit is what refuses it.
+  const node = nodeOf(id);
+  if (node !== undefined && !graph.has(id)) graph.put(node);
+  const { outcome, written, deletes } = planRemoval(graph, id, at);
+  return { outcome, upserts: upserts(written), deletes: [...deletes] };
 }
 
 export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
@@ -502,7 +476,7 @@ export const nodeDeleteEffect = Effect.fn("node.delete")(function* (
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) => Effect.succeed(planRemoval(stored, input.id, nodeById(ctx, input.id), at)),
+    (stored) => Effect.succeed(planNodeDelete(stored, input.id, at, (id) => nodeById(ctx, id))),
     forcedBy(input),
   );
   const { outcome } = present(planned, "a removal always says what became of the node");
@@ -593,6 +567,43 @@ export const nodeUpdateEffect = Effect.fn("node.update")(function* (
   return { id: input.id, node: asLeft(ctx, node) };
 });
 
+/**
+ * What a `node.merge` writes over `stored`: the other node with the text and
+ * the children it takes, and the removal of the one it takes in. `ctx` reads
+ * the two nodes.
+ */
+const planNodeMerge = Effect.fn("node.merge.plan")(function* (
+  ctx: KbContext<NodeIndex>,
+  stored: StoredGraph,
+  input: z.infer<typeof nodeMergeDef.inputSchema>,
+  at: string,
+): Effect.fn.Return<PlannedNodeWrite & { node: KbNode }, DomainError> {
+  if (isUnder(stored, input.into, input.id)) {
+    return yield* domainError(
+      "invalid_move",
+      `cannot merge ${input.id} into itself or its own descendant ${input.into}`,
+      { id: input.id, into: input.into },
+    );
+  }
+  const { graph, upserts } = placedGraph(stored, []);
+  const source = yield* syncDomain(() => requireNode(ctx, input.id));
+  const target = yield* syncDomain(() => requireNode(ctx, input.into));
+  // Its children go to the other, so it is removed without them. One that is
+  // not stored is put all the same: the commit is what refuses it.
+  graph.put({ ...source, children: [] });
+  graph.put({ ...target, text: target.text + source.text, updatedAt: at });
+  const moved = source.children.flatMap((id) => graph.get(id) ?? []);
+  const placed = yield* syncDomain(() =>
+    moved.flatMap((child) => planNodeMove(graph, child, { parent: input.into }, at)),
+  );
+  const removal = planRemoval(graph, input.id, at);
+  return {
+    node: present(graph.get(input.into), "a merge keeps its target"),
+    upserts: upserts([input.into, ...placed, ...removal.written]),
+    deletes: [...removal.deletes],
+  };
+});
+
 export const nodeMergeEffect = Effect.fn("node.merge")(function* (
   input: z.infer<typeof nodeMergeDef.inputSchema>,
 ): Effect.fn.Return<{ id: string; node: KbNode }, DomainError, KbWriteEnv> {
@@ -600,44 +611,7 @@ export const nodeMergeEffect = Effect.fn("node.merge")(function* (
   const at = yield* currentIso;
   const planned = yield* persistPlannedEffect(
     ctx,
-    (stored) =>
-      Effect.gen(function* () {
-        if (isUnder(stored, input.into, input.id)) {
-          return yield* domainError(
-            "invalid_move",
-            `cannot merge ${input.id} into itself or its own descendant ${input.into}`,
-            { id: input.id, into: input.into },
-          );
-        }
-        const source = yield* syncDomain(() => requireNode(ctx, input.id));
-        // Its children go to the other, so it is removed without them.
-        const removal = planRemoval(stored, input.id, { ...source, children: [] }, at);
-        const detachedTarget = removal.upserts.find((node) => node.id === input.into);
-        const target = yield* syncDomain(() =>
-          cloneNode(detachedTarget ?? requireNode(ctx, input.into)),
-        );
-        // Each child joins the group after the last, ranked as a placement there is.
-        const group: RankSlot[] = target.children.flatMap((id) => stored.get(id) ?? []);
-        const moved = source.children.flatMap((id) => {
-          const child = stored.get(id);
-          if (child === undefined) return [];
-          const placed = {
-            ...cloneNode(child),
-            order: rankForInsert(group, group.length, child.order),
-          };
-          placed.updatedAt = at;
-          group.push(placed);
-          return [placed];
-        });
-        target.text += source.text;
-        target.children = [...target.children, ...source.children];
-        target.updatedAt = at;
-        return {
-          node: target,
-          upserts: [...removal.upserts.filter((n) => n.id !== target.id), target, ...moved],
-          deletes: removal.deletes,
-        };
-      }),
+    (stored) => planNodeMerge(ctx, stored, input, at),
     forcedBy(input),
   );
   const { node } = present(planned, "a merge always writes");

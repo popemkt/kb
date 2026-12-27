@@ -1,0 +1,12 @@
+{
+  "reason": "What taking a node away writes is planned by the model, over the graph a write is planned in, so node.delete, a merge and a forgotten location share one planner (planRemoval). It is a module beside the one that plans an add and a move.",
+  "raise": {
+    "surface": {
+      "@kb/model": 2
+    },
+    "cli-closure": {
+      "bytes": 67,
+      "modules": 1
+    }
+  }
+}
